@@ -13,7 +13,9 @@ type LoweredKey struct {
 	// Member is the component type of the emitted member the value lands on. It
 	// is PropertySource.Member inside a same-name sibling group. Outside one the
 	// report names the component with no member: the place is the same, read
-	// under the plain owner (Transformer.ComponentPlainOwners).
+	// under the plain owner (Transformer.ComponentPlainOwners). That holds for
+	// an entry under the component's own name; a member emitted under another
+	// name is a component of its own, and its entries are read at its own name.
 	//
 	// On a place of a trait lowering rule Member is empty: the emitted trait sits
 	// on whichever member of the component holds it, so the place is matched by
@@ -117,13 +119,17 @@ func (t *Transformer) ComponentLoweringKeys() map[string]map[string][]LoweredKey
 	return loweringKeysOf(t.componentLoweringRules)
 }
 
-// PlainOwner names the member of a lowered component type whose object keeps the
-// input component's name in every document the rule lowers. The provenance
-// report names no member for a component whose emitted members form no same-name
-// sibling group, and a LoweredKey of that type is then read under this member.
+// PlainOwner names the member of a lowered component type that is emitted under
+// the input component's own name in every document the rule lowers. It is the
+// member's name that is meant: an authored objectName can still name the object
+// the member generates otherwise. The provenance report names no member for an
+// entry of that component whose emitted members form no same-name sibling group,
+// and a LoweredKey of that type is then read under this member. A member the rule
+// emits under another name (a generated source, a Pooler, a database) is a
+// component of its own, and the report speaks of it by that name.
 //
-// The ObjectStore a postgresql backup adds carries the component's name too, in
-// some documents; the plain owner is the member that carries it in all of them.
+// The ObjectStore a postgresql backup adds is emitted under the component's name
+// too, in some documents; the plain owner is the member that is in all of them.
 type PlainOwner struct {
 	// Member is the component type of the member.
 	Member string `json:"member" yaml:"member"`
@@ -143,7 +149,7 @@ func (o PlainOwner) LiveFor(props map[string]any) bool {
 // PlainOwnerDeclarer is an optional interface for a component lowering rule that
 // implements LoweringKeyDeclarer. It declares the plain owner of the rule's type
 // (PlainOwner), one for each document: the owners a document makes live
-// (PlainOwner.LiveFor) are exactly one. A rule with no member that keeps the
+// (PlainOwner.LiveFor) are exactly one. A rule with no member emitted under the
 // component's name in every document does not implement it.
 type PlainOwnerDeclarer interface {
 	PlainOwners() []PlainOwner

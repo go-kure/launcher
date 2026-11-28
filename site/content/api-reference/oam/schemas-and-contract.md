@@ -926,10 +926,14 @@ A component type defined by a model publishes no map.
 
 ### The plain owner
 
-Where a component's members form no same-name group, the report names no member, and a
-reader that goes from an entry back to a key needs to know which member the entry is
-read under. That is the member whose object keeps the input component's name in every
-document the rule lowers, its plain owner. `Transformer.ComponentPlainOwners()` returns
+Where a component's members form no same-name group, the report names no member for an
+entry under the component's own name, and a reader that goes from such an entry back to a
+key needs to know which member it is read under. That is the member emitted under the
+input component's own name in every document the rule lowers, its plain owner. It is the
+member's name that is meant: an `objectName` can name the object the member generates
+otherwise. A member emitted under another name (a generated source, a Pooler, a database)
+is a component of its own, and the report speaks of it by that name, with no member.
+`Transformer.ComponentPlainOwners()` returns
 it by component type, beside the key maps, as a list of `PlainOwner` (`Member`, and
 `When` as a place's conditions, read by `PlainOwner.LiveFor`): the owners live for one
 document are exactly one. A rule declares it with `PlainOwners()` (`oam.PlainOwnerDeclarer`)
@@ -946,7 +950,7 @@ type with a key map has one:
 A `webservice` always emits its `service` under the component's name too, so its report
 always names members and its plain owner is never read for an entry with no member. A
 test builds each type's documents through its rule and fails where the published owner
-no longer carries the component's name. `ComponentPlainOwners()` returns a copy, as
+is no longer emitted under the component's name. `ComponentPlainOwners()` returns a copy, as
 `ComponentLoweringKeys()` does.
 
 The map is structure, not a report. A place holds an entry whether the author wrote

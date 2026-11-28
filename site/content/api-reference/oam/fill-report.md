@@ -74,7 +74,7 @@ members the rule emits. `webservice` and `worker` publish where each of their ke
 back to the key an author writes. A probe row names the member in `Fill.Member`.
 
 `oci`, `helm` and `postgresql` publish the same map. Where the report names no member, an
-entry is read under the type's plain owner (`Transformer.ComponentPlainOwners()`, see
+entry under the component's own name is read under the type's plain owner (`Transformer.ComponentPlainOwners()`, see
 [The plain owner](schemas-and-contract.md#the-plain-owner)). The `expose` trait rule publishes one
 through `Transformer.TraitLoweringKeys()`; its places name no member.
 
