@@ -26,35 +26,44 @@ type ManifestInline struct {
 // The evaluation is the one an emit does (Expand), with the when of every part treated as true.
 // A part whose when is false is evaluated and returned, and a later part that reads it
 // (`parts.<id>.<key>`) finds it bound, so the text is what the part would emit were its when true.
-// naming and partName are those of Expand, and the text of a part that reads `parts.<id>.name`
-// holds the name they give.
+// naming is the Naming hook of the build and partName turns the name of a part into the name of its
+// component, as the allocator of a lowering does. The outputs of a part are asked as an emit asks
+// them, about a member the model emits, so a read of `parts.<id>.name` holds the name an emit gives.
 //
 // The build limits of a render apply, from a budget of the call's own: MaxBuildParts, MaxBuildCost
 // and MaxBuildPropertyBytes, and a deadline of timeout, or BuildTimeout where timeout is zero
 // (a negative one is refused). They stop the call whatever sc.Ctx holds; sc.Ctx, where set, stops
 // it too. Any failure returns no output, never a part of it.
 //
-// Four limits of that reading, each fail-closed:
+// Three limits of that reading, each fail-closed:
 //   - A when that guards its own expressions (`when: inputs.db != null` over `${ inputs.db.name }`)
 //     makes the whole call fail when db is null, for the expression runs unguarded. What that
 //     means is the caller's to decide.
 //   - The limits count the parts whose when is false, so a model that emits within them can be
 //     refused here.
-//   - A part whose type is itself a model is asked for its outputs under that model's own default
-//     budget, not this call's.
 //   - Index reads 0 for a part with no forEach.
 func (c *Compiled) ManifestInlines(tr *oam.Transformer, sc Scope, naming func(oam.NameRequest) (string, bool), partName func(string) (string, error), timeout time.Duration) ([]ManifestInline, error) {
 	if timeout < 0 {
 		return nil, errors.Errorf("model: invalid build timeout %s: must not be negative", timeout)
 	}
-	budget := newBuildBudget(timeout)
 	parent := sc.Ctx
 	if parent == nil {
 		parent = context.Background()
 	}
+	if err := parent.Err(); err != nil {
+		return nil, errors.Wrap(err, "model: manifest inlines")
+	}
+	budget := newBuildBudget(timeout)
 	ctx, cancel := context.WithTimeout(parent, max(budget.remaining(), time.Nanosecond))
 	defer cancel()
 	sc.Ctx, sc.budget, sc.ignoreWhen = ctx, budget, true
+	// The outputs of a part are asked as an emit asks them, about a member the model emits, from a
+	// run that holds this call's budget.
+	lctx := oam.LoweringContext{Document: &oam.Application{Metadata: oam.Metadata{Name: sc.Self.Application}}, Namer: oam.NewNameAllocator()}
+	lctx.RunState(budgetKey{}, func() any { return budget })
+	sc.queryOutputs = func(comp *oam.Component, naming func(oam.NameRequest) (string, bool)) ([]oam.Output, error) {
+		return tr.ComponentOutputsWithin(lctx, comp, naming)
+	}
 	exp, err := c.expand(tr, sc, naming, partName)
 	if err != nil {
 		return nil, err
@@ -65,6 +74,9 @@ func (c *Compiled) ManifestInlines(tr *oam.Transformer, sc Scope, naming func(oa
 	}
 	if err == nil {
 		err = budget.checkDeadline()
+	}
+	if err == nil {
+		err = parent.Err()
 	}
 	if err != nil {
 		return nil, errors.Wrap(err, "model: manifest inlines")

@@ -121,11 +121,40 @@ const inlineEmitParts = `
 // emitted. The same model with the input on is built in a Transform, and the inline its emit hook
 // sees is what the call returns with the input off.
 func TestManifestInlines_MatchesTheEmittedInline(t *testing.T) {
+	emitted := emittedInlines(t, nil)
+	got := inlinesAsEmitted(t, nil)
+	if !reflect.DeepEqual(got, emitted) {
+		t.Fatalf("ManifestInlines = %+v\nemitted        = %+v", got, emitted)
+	}
+	if !strings.Contains(got[0].Inline, "orders-db-gated") {
+		t.Errorf("the read of parts.db.name did not bind: %q", got[0].Inline)
+	}
+}
+
+// The Naming hook of the build does not name the object of a part that the model emits, so a
+// read of parts.<id>.name carries the same name here as in the emitted inline (an emit asks for
+// the outputs of a part as a member the rule emits, ComponentOutputsWithin).
+func TestManifestInlines_NamingHookMatchesTheEmit(t *testing.T) {
+	naming := hookedNaming(oam.NameRoleObject)
+	emitted := emittedInlines(t, naming)
+	got := inlinesAsEmitted(t, naming)
+	if !reflect.DeepEqual(got, emitted) {
+		t.Fatalf("ManifestInlines = %+v\nemitted        = %+v", got, emitted)
+	}
+	if !strings.Contains(got[0].Inline, "orders-db-gated") || strings.Contains(got[0].Inline, "h-") {
+		t.Errorf("the read of parts.db.name carries the hook's name: %q", got[0].Inline)
+	}
+}
+
+// emittedInlines builds the model of inlineEmitParts with the input on in a Transform under naming
+// and returns the inline of each manifests component its emit hook sees.
+func emittedInlines(t *testing.T, naming func(oam.NameRequest) (string, bool)) []model.ManifestInline {
+	t.Helper()
 	tr, _ := registered(t, inlineDoc(inlineEmitParts))
 	var emitted []model.ManifestInline
 	seen := map[string]int{}
 	comps := []oam.Component{{Name: "orders", Type: webappType, Properties: map[string]any{"on": true}}}
-	_, err := objectsWith(t, tr, comps, nil, func(e oam.ModelEmit) error {
+	_, err := objectsWith(t, tr, comps, naming, func(e oam.ModelEmit) error {
 		if e.Part != "gated" && e.Part != "each" {
 			return nil
 		}
@@ -137,19 +166,40 @@ func TestManifestInlines_MatchesTheEmittedInline(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Transform with the input on: %v", err)
 	}
-	c := compileInlines(t, inlineEmitParts)
-	got, err := c.ManifestInlines(expandTransformer(t), inlineScope, nil, func(name string) (string, error) { return "orders-" + name, nil }, 0)
-	if err != nil {
-		t.Fatalf("ManifestInlines: %v", err)
-	}
 	if len(emitted) != 3 {
 		t.Fatalf("the emit hook saw %d manifests components, want 3: %+v", len(emitted), emitted)
 	}
-	if !reflect.DeepEqual(got, emitted) {
-		t.Fatalf("ManifestInlines = %+v\nemitted        = %+v", got, emitted)
+	return emitted
+}
+
+// inlinesAsEmitted is ManifestInlines of the same model with the input off, naming parts as the
+// allocator of the build does ("<component>-<part>").
+func inlinesAsEmitted(t *testing.T, naming func(oam.NameRequest) (string, bool)) []model.ManifestInline {
+	t.Helper()
+	got, err := compileInlines(t, inlineEmitParts).ManifestInlines(expandTransformer(t), inlineScope, naming, func(name string) (string, error) { return "orders-" + name, nil }, 0)
+	if err != nil {
+		t.Fatalf("ManifestInlines: %v", err)
 	}
-	if !strings.Contains(got[0].Inline, "orders-db-gated") {
-		t.Errorf("the read of parts.db.name did not bind: %q", got[0].Inline)
+	return got
+}
+
+// A context the caller cancelled stops the call, though no expression is left to notice it: the
+// parts here hold literal text only.
+func TestManifestInlines_CancelledContextStopsTheCall(t *testing.T) {
+	c := compileInlines(t, `
+    - id: lit
+      name: lit
+      type: manifests.launcher.gokure.dev@v1`+cmProps(`"lit"`))
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	sc := inlineScope
+	sc.Ctx = ctx
+	got, err := c.ManifestInlines(expandTransformer(t), sc, nil, nil, 0)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("ManifestInlines under a cancelled context = %+v, %v, want context.Canceled", got, err)
+	}
+	if got != nil {
+		t.Errorf("a failed call gave output: %+v", got)
 	}
 }
 
