@@ -65,6 +65,16 @@ func named(t *testing.T, docs []map[string]any, kind, name string) map[string]an
 	return nil
 }
 
+// mountPaths is the first container's volume mounts of a StatefulSet, as mount name to path.
+func mountPaths(t *testing.T, sts map[string]any) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	for _, m := range at(t, sts, "spec", "template", "spec", "containers", 0, "volumeMounts").([]any) {
+		out[at(t, m, "name").(string)] = at(t, m, "mountPath").(string)
+	}
+	return out
+}
+
 const datastoreMinimal = "        image: reg/db:1\n        ports: [{name: db, port: 3306}]\n"
 
 // datastoreAll sets every optional input.
@@ -167,14 +177,14 @@ func TestShippedDatastoreAllParts(t *testing.T) {
 	if got := at(t, sts, "spec", "volumeClaimTemplates", 0, "spec", "resources", "requests", "storage"); got != "10Gi" {
 		t.Errorf("claim size = %v, want 10Gi", got)
 	}
-	mounts := asText(t, at(t, sts, "spec", "template", "spec", "containers", 0, "volumeMounts"))
-	for _, want := range []string{"mountPath: /var/lib/db", "mountPath: /etc/db"} {
-		if !strings.Contains(mounts, want) {
-			t.Errorf("volumeMounts do not hold %q:\n%s", want, mounts)
-		}
+	// Each mount's name and path together: the claim `data` holds the data directory and the
+	// volume `config` holds the configuration, and a swap of the two would pass a text search.
+	if got, want := mountPaths(t, sts), map[string]string{"data": "/var/lib/db", "config": "/etc/db"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("volumeMounts (name to path) = %v, want %v", got, want)
 	}
-	if got := asText(t, at(t, sts, "spec", "template", "spec", "volumes")); !strings.Contains(got, "name: orders-config") {
-		t.Errorf("the config volume does not name the ConfigMap the model wrote:\n%s", got)
+	volumes := at(t, sts, "spec", "template", "spec", "volumes").([]any)
+	if len(volumes) != 1 || at(t, volumes[0], "name") != "config" || at(t, volumes[0], "configMap", "name") != "orders-config" {
+		t.Errorf("the pod volumes are %v, want one volume named config that reads the ConfigMap orders-config", volumes)
 	}
 	container := at(t, sts, "spec", "template", "spec", "containers", 0)
 	if got := asText(t, container); !strings.Contains(got, "/entrypoint.sh") || !strings.Contains(got, "--verbose") || !strings.Contains(got, "name: MODE") {
@@ -186,8 +196,8 @@ func TestShippedDatastoreAllParts(t *testing.T) {
 func TestShippedDatastoreStorageDefaultsItsMountPath(t *testing.T) {
 	docs := mustBuildDatastore(t, datastoreMinimal+"        storage: {size: 1Gi}\n")
 	sts := named(t, docs, "StatefulSet", "orders-store")
-	if got := asText(t, at(t, sts, "spec", "template", "spec", "containers", 0, "volumeMounts")); !strings.Contains(got, "mountPath: /data") {
-		t.Errorf("the default mount path is not /data:\n%s", got)
+	if got, want := mountPaths(t, sts), map[string]string{"data": "/data"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("volumeMounts (name to path) = %v, want %v", got, want)
 	}
 }
 

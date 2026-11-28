@@ -247,7 +247,7 @@ components:
 | `image` | string, required | The container image. |
 | `ports` | list of `{name, port, protocol}`, required | Container ports and the ports of both Services. `protocol` defaults to `TCP`. A port is required because the client Service needs one. |
 | `replicas` | integer, 1 | The number of pods. |
-| `storage` | `{size, mountPath}` | One claim template `data`, `ReadWriteOnce`, mounted at `mountPath` (default `/data`). Without it the pods have no volume. |
+| `storage` | `{size, mountPath}` | One claim template `data`, `ReadWriteOnce`, mounted at `mountPath` (default `/data`). Without it the pods have no persistent data volume (a `config` still writes its own volume). |
 | `env`, `command`, `args` | as in the workload model | The container's environment, command and arguments. |
 | `config` | `{mountPath, data}` | Writes a ConfigMap from `data` (file name to text) and mounts it at `mountPath`. |
 | `disruption` | `{maxUnavailable}` | Writes a PodDisruptionBudget. `maxUnavailable` is a count or a percentage, and is required inside `disruption`. |
@@ -272,8 +272,9 @@ cannot be conditional, so the budget and the ConfigMap are kind parts switched b
 publish no bound on the model. The refusal comes from the StatefulSet part at build, under the environment
 policy, as for the workload model (`datastore_policy_test.go`).
 
-**Not covered.** A hash of the config: a change to `config` does not roll the pods, so bump `restartToken`
-with it (a hash is a CEL function and its own design). A store preset (MariaDB, Redis), credentials and
+**Not covered.** A hash of the config: a change to the text in `config.data` does not roll the pods, so bump
+`restartToken` with it (a hash is a CEL function and its own design). Adding or removing `config`, or changing
+`config.mountPath`, does change the pod template and rolls the pods. A store preset (MariaDB, Redis), credentials and
 replication wiring (pass secrets by `env`), backup, probes, resources, a security context beyond the token
 default, and a configuration-defined trait (go-kure/launcher#102). A store that has an operator type
 (`postgresql`) is better served by it.
