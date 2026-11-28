@@ -231,7 +231,9 @@ limits stop it whatever `scope.Ctx` holds, and `scope.Ctx`, where set, stops it 
 `inline` (one that sets a `url`) gives no entry, and an `inline` that is not a string is refused. A
 failure returns no output. `naming` is the Naming hook of the build, and the outputs of a part are
 asked as an emit asks them, about a member the model emits, so a read of `parts.<id>.name` holds
-the name an emit gives. Three limits, each fail-closed:
+the name an emit gives. It applies no image policy: an image reference is held to no level, so a
+part that an emit under a stricter level would refuse does not stop the call. Three limits, each
+fail-closed:
 
 - A `when` that guards its own expressions (`when: inputs.db != null` over `${ inputs.db.name }`)
   makes the whole call fail when `db` is null, because the expression runs unguarded. What that

@@ -29,6 +29,8 @@ type ManifestInline struct {
 // naming is the Naming hook of the build and partName turns the name of a part into the name of its
 // component, as the allocator of a lowering does. The outputs of a part are asked as an emit asks
 // them, about a member the model emits, so a read of `parts.<id>.name` holds the name an emit gives.
+// It applies no image policy: an image reference is held to no level, so a part that an emit under a
+// stricter level would refuse does not stop the call.
 //
 // The build limits of a render apply, from a budget of the call's own: MaxBuildParts, MaxBuildCost
 // and MaxBuildPropertyBytes, and a deadline of timeout, or BuildTimeout where timeout is zero
@@ -58,8 +60,9 @@ func (c *Compiled) ManifestInlines(tr *oam.Transformer, sc Scope, naming func(oa
 	defer cancel()
 	sc.Ctx, sc.budget, sc.ignoreWhen = ctx, budget, true
 	// The outputs of a part are asked as an emit asks them, about a member the model emits, from a
-	// run that holds this call's budget.
-	lctx := oam.LoweringContext{Document: &oam.Application{Metadata: oam.Metadata{Name: sc.Self.Application}}, Namer: oam.NewNameAllocator()}
+	// run that holds this call's budget. The call judges nothing, so it holds no image reference to
+	// a level: the level only refuses, and never changes a name.
+	lctx := oam.LoweringContext{Document: &oam.Application{Metadata: oam.Metadata{Name: sc.Self.Application}}, Namer: oam.NewNameAllocator()}.WithImageLevel(oam.ImageLevelAny)
 	lctx.RunState(budgetKey{}, func() any { return budget })
 	sc.queryOutputs = func(comp *oam.Component, naming func(oam.NameRequest) (string, bool)) ([]oam.Output, error) {
 		return tr.ComponentOutputsWithin(lctx, comp, naming)
