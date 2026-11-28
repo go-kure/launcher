@@ -9,6 +9,14 @@ const (
 	ociKustomizationMember = fluxcdKustomizationType
 )
 
+// PlainOwners implements oam.PlainOwnerDeclarer: the Kustomization keeps the
+// component's name in every document. The ocirepository does only where the
+// source is the component's own, and one that source.name or a shared source
+// names is a component of the document beside it.
+func (OCIRule) PlainOwners() []oam.PlainOwner {
+	return []oam.PlainOwner{{Member: ociKustomizationMember}}
+}
+
 // LoweringKeys implements oam.LoweringKeyDeclarer: where each property of an oci
 // component lands in the ocirepository and fluxcd-kustomization members.
 //

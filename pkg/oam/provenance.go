@@ -91,7 +91,8 @@ type PropertySource struct {
 	// Component is the component's name.
 	Component string `json:"component" yaml:"component"`
 	// Member is the component type of a member of a same-name sibling group, whose
-	// members share a name; empty for every other component.
+	// members share a name; empty for every other component, whose entries are
+	// read under the plain owner of its type (Transformer.ComponentPlainOwners).
 	Member string `json:"member,omitempty" yaml:"member,omitempty"`
 	// Trait is the trait type, empty for a property of the component itself.
 	Trait string `json:"trait,omitempty" yaml:"trait,omitempty"`

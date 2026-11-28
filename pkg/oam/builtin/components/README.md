@@ -111,6 +111,14 @@ The map says where to read, never which source supplied the value: an omitted `p
 `ports[0].containerPort`, and no report tells them apart: whether the author wrote such a
 key is read from the document.
 
+Each of these types also publishes its plain owner, the member whose object keeps the
+component's name in every document (`Transformer.ComponentPlainOwners()`, declared by the
+rule's `PlainOwners()` beside its `LoweringKeys()`): `role-deployment` for `webservice` and
+`worker`, `fluxcd-kustomization` for `oci`, `cnpg-cluster` for `postgresql`, and for `helm`
+the `helmrelease`, or the `helmtemplate` under `delivery: template`. A report with no member
+names the component, and this is the member to read it under. The table is under
+[The plain owner](/site/content/api-reference/oam/schemas-and-contract.md#the-plain-owner).
+
 ## Traits a lowering rule forwards
 
 A rule that emits several components decides which of them carries each authored trait,
