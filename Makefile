@@ -214,7 +214,7 @@ lint: ## Run linters with golangci-lint
 		[ $$rc -eq 0 ] || { echo "$(COLOR_RED)golangci-lint install failed$(COLOR_RESET)"; exit 1; }; \
 	fi
 	@PATH="$$(go env GOPATH)/bin:$$PATH" golangci-lint --version
-	@PATH="$$(go env GOPATH)/bin:$$PATH" golangci-lint run --timeout=10m $(LINT_FLAGS) ./...
+	@PATH="$$(go env GOPATH)/bin:$$PATH" golangci-lint run --timeout=20m $(LINT_FLAGS) ./...
 	@echo "$(COLOR_GREEN)Linting passed$(COLOR_RESET)"
 
 .PHONY: lint-fast
