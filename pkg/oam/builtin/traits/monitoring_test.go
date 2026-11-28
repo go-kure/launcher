@@ -11,6 +11,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/builtin/registry"
 	"github.com/go-kure/launcher/pkg/oam/builtin/traits"
 	"github.com/go-kure/launcher/pkg/oam/shipped"
 )
@@ -410,7 +411,11 @@ func TestMonitoring_ObjectKindPolicyReadsShippedScopes(t *testing.T) {
 		}
 	}
 
+	// A shipped model names built-in kinds, so the identities are declared first, as a consumer does.
 	tr := disruptionTransformer()
+	if err := registry.DeclareTypes(tr); err != nil {
+		t.Fatalf("DeclareTypes: %v", err)
+	}
 	if _, err := shipped.Load(tr); err != nil {
 		t.Fatalf("shipped.Load: %v", err)
 	}

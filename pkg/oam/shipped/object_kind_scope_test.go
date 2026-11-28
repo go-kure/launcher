@@ -6,6 +6,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/builtin/registry"
 	"github.com/go-kure/launcher/pkg/oam/shipped"
 )
 
@@ -22,6 +23,29 @@ func (*noClusterPolicy) ForbiddenObjectKinds() []schema.GroupKind { return nil }
 func (*noClusterPolicy) AllowClusterScopedObjects() bool          { return false }
 
 var _ oam.ObjectKindPolicy = (*noClusterPolicy)(nil)
+
+// scopeTransformer registers every built-in and declares its type identities, as a
+// consumer does: a shipped model names built-in kinds, so the embedded set loads on it only.
+func scopeTransformer(t *testing.T) *oam.Transformer {
+	t.Helper()
+	tr := oam.NewTransformer(registry.ComponentHandlers(), nil)
+	for _, r := range registry.ComponentLoweringRules() {
+		tr.RegisterBuiltinComponentLowering(r)
+	}
+	for name, h := range registry.TraitHandlers() {
+		tr.RegisterBuiltinTrait(name, h)
+	}
+	for name, h := range registry.PolicyHandlers() {
+		tr.RegisterPolicy(name, h)
+	}
+	for _, r := range registry.TraitLoweringRules() {
+		tr.RegisterBuiltinTraitLowering(r)
+	}
+	if err := registry.DeclareTypes(tr); err != nil {
+		t.Fatalf("DeclareTypes: %v", err)
+	}
+	return tr
+}
 
 func TestObjectKindPolicy_ShippedVictoriaMetricsKindsAreNamespaced(t *testing.T) {
 	rule := map[string]any{"groups": []any{map[string]any{
@@ -41,7 +65,7 @@ func TestObjectKindPolicy_ShippedVictoriaMetricsKindsAreNamespaced(t *testing.T)
 		{"vm-pod-scrape", podScrape},
 	} {
 		t.Run(c.typ, func(t *testing.T) {
-			tr := oam.NewTransformer(nil, nil)
+			tr := scopeTransformer(t)
 			if _, err := shipped.Load(tr); err != nil {
 				t.Fatalf("shipped.Load: %v", err)
 			}
