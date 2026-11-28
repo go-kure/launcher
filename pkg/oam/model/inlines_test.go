@@ -328,6 +328,25 @@ func TestManifestInlines_ReadsAWhenFalsePart(t *testing.T) {
 	}
 }
 
+// The call judges nothing, so it holds no image reference to a level: a part whose image the
+// build's policy may admit (`nginx:latest` is refused at the default level) does not stop it.
+func TestManifestInlines_AppliesNoImagePolicy(t *testing.T) {
+	c := compileInlines(t, `
+    - id: web
+      name: web
+      type: `+webType+`
+      properties:
+        image: nginx:latest
+    - id: live
+      name: live
+      type: manifests.launcher.gokure.dev@v1`+cmProps(`"live"`))
+	got := inlinesOK(t, c)
+	want := []model.ManifestInline{{Part: "live", Index: 0, Inline: wantCM(`"live"`)}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("ManifestInlines = %+v, want %+v", got, want)
+	}
+}
+
 // A manifests part with a url has no inline and gives none. An inline that is not a string, and a
 // negative timeout, are refused.
 func TestManifestInlines_Edges(t *testing.T) {
