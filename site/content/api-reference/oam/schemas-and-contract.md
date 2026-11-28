@@ -932,7 +932,7 @@ key needs to know which member it is read under. That is the member emitted unde
 input component's own name in every document the rule lowers, its plain owner. It is the
 member's name that is meant: an `objectName` can name the object the member generates
 otherwise. A member emitted under another name (a generated source, a Pooler, a database)
-is a component of its own, and the report speaks of it by that name, with no member.
+is a component of its own, and the report speaks of it by that name.
 `Transformer.ComponentPlainOwners()` returns
 it by component type, beside the key maps, as a list of `PlainOwner` (`Member`, and
 `When` as a place's conditions, read by `PlainOwner.LiveFor`): the owners live for one
