@@ -181,7 +181,7 @@ constant; `TestBuiltinPolicyRefusalsCarryAClass` (`pkg/oam`) fails on one that d
 and the nine kinds that take a pod as the API
 type (`pod`, `podtemplate`, `deployment`, `statefulset`, `daemonset`, `job`, `cronjob`, `replicaset`, `replicationcontroller`) publish, in `boundedBy`,
 the classes an authored value at a property can cause, and so do the Flux source family (`helm`, `gitrepository`, `helmrepository`, `ocirepository`, `oci`, `bucket`, `helmrelease`, `imagerepository` and `resourcesetinputprovider`) and `manifests`
-for where each is fetched from and, on `manifests`, the objects the source carries; `passthrough` for the object it emits; `helmtemplate` for the host of its chart and its `secretValues`; `fluxcd-provider`, which fetches nothing, for its `address`;
+for where each is fetched from and, on `manifests`, the objects the source carries; `passthrough` for the object it emits; `helmtemplate` for the host of its chart, its `secretValues` and the objects its chart renders (`values` and `secretValues`); `fluxcd-provider`, which fetches nothing, for its `address`;
 `crd` for the host of its `url`; `horizontalpodautoscaler` for its `maxReplicas`; `persistentvolume` for a `hostPath` or `local` source and its `capacity`; `persistentvolumeclaim` for its `size`; `metallb-bgppeer` for its `password` and `certificate` for its `keystores`; `issuer` and `clusterissuer` for the pod of an HTTP01 solver; `secretstore` and `clustersecretstore` for the credentials they hold in the clear; `externalsecret` and `clusterexternalsecret` for the object their `target.manifest` has the operator write;
 and `postgresql` and the CloudNativePG kinds (`cnpg-cluster`, `cnpg-pooler`, `cnpg-objectstore`, `cnpg-imagecatalog` and `cnpg-clusterimagecatalog`) for what their policy check raises. The list of properties is in
 `site/content/api-reference/oam/policy-and-capability.md`, "Declared bounds". What is
@@ -192,8 +192,8 @@ particular to this package:
   declare none. A type states its own bounds in its `PropertySchema`, through
   `oam.DeclareBounds` and one of `workloadBounds`, `roleBounds`, `podBounds`,
   `podTemplateBounds`, `registryBounds` (the properties that name where a source is
-  fetched from), `manifestsBounds`, `passthroughBounds` or `helmTemplateBounds`
-  (`bounds.go`); `fluxcd-provider` states its one
+  fetched from), `manifestsBounds`, `passthroughBounds`, `helmTemplateBounds` or
+  `helmBounds` (`bounds.go`); `fluxcd-provider` states its one
   `explicit-secret` bound, on `address`, in its own schema. `postgresql` and the CloudNativePG kinds
   use `postgresqlBounds`, `cnpgClusterBounds`, `cnpgPoolerBounds` (the pod classes of `podTemplateBounds`
   on `template`, and `registry` on `pgbouncer`), `cnpgObjectStoreBounds` and `cnpgImageCatalogBounds`.
@@ -212,11 +212,14 @@ particular to this package:
   object `enforceRenderedObjectPolicy` holds (the registry, privilege, host namespace,
   host path, capability and resource rules of a pod, the storage of a claim and of a
   PersistentVolume, and the replica maximum). `url` lists `registry` for its own host too.
-  A `helmtemplate` declares only what sits on a property, `registry` on `source.url` and
-  `explicit-secret` on `secretValues`: the objects its chart renders come from `source` and
-  `values` together, so their classes are declared on neither `helmtemplate` nor `helm`
-  under template delivery. `object-kind` is the transform's check on every application, so
-  no property declares it.
+  A `helmtemplate` declares `registry` on `source.url`, and on its two open nodes the classes
+  of the objects its chart renders (`renderedClasses`): `values` lists nine, `secretValues` those
+  nine and `explicit-secret`, since a value there is refused itself. A Secret a chart renders is
+  not refused, so `values` has no `explicit-secret`. `source.url`, `chart` and `version` name the
+  chart and declare none of them. `helm` declares `explicit-secret` on `secretValues` under both
+  deliveries (`helmBounds`) and nothing on `values`: under template delivery it is bounded as
+  `helmtemplate` is. `object-kind` is the transform's check on every application, so no property
+  declares it.
 - **A declaration needs a row.** `TestBoundedBy_DeclaredAndTested`
   (`pkg/oam/builtin/registry`) fails for a declared class with no row in its table, and for
   a row no schema declares. A row changes the value at or below its path in a document that passes, with the keys that

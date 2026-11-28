@@ -280,15 +280,23 @@ var documents = func() []document {
 	}
 }()
 
+// boundsChartTemplate renders the object authored at `values.object` (or
+// `secretValues.object`) and, where none is, the ConfigMap the strict policy
+// passes. The chart has no default `object`: Helm merges authored maps over a
+// chart's defaults, so a default ConfigMap would leave its `data` in a Pod.
+const boundsChartTemplate = "{{ if .Values.object }}{{ toYaml .Values.object }}{{ else }}" + manifestsConfigMap + "{{ end }}\n"
+
 // boundsChart is the chart a helmtemplate row renders, as the archive the
-// content source serves: one ConfigMap, which the strict policy passes.
+// content source serves: one template that renders the object a row authors
+// below `object` of `values` or `secretValues`, and else one ConfigMap, which
+// the strict policy passes.
 var boundsChart = sync.OnceValue(func() []byte {
 	var buf bytes.Buffer
 	gz := gzip.NewWriter(&buf)
 	tw := tar.NewWriter(gz)
 	for _, f := range []struct{ name, body string }{
 		{"app/Chart.yaml", "apiVersion: v2\nname: app\nversion: 1.0.0\n"},
-		{"app/templates/settings.yaml", manifestsConfigMap},
+		{"app/templates/settings.yaml", boundsChartTemplate},
 	} {
 		if err := tw.WriteHeader(&tar.Header{Name: f.name, Mode: 0o644, Size: int64(len(f.body))}); err != nil {
 			panic(err)
@@ -485,8 +493,8 @@ func fluxAndManifestsRows() []boundRow {
 // a passthrough, an open node. Each carries every class of documents, as one
 // check holds the objects of all three. RefusalObjectKind is the transform's,
 // on every application, and no handler raises it; the classes a chart's rendered
-// objects raise are not declared on helmtemplate, whose render comes from source
-// and values together.
+// objects raise are declared on the `values` and `secretValues` of helmtemplate
+// (helmTemplateRows).
 func documentRows() []boundRow {
 	var rows []boundRow
 	for _, d := range documents {
@@ -502,16 +510,41 @@ func documentRows() []boundRow {
 	return rows
 }
 
-// helmTemplateRows are the bounds of helmtemplate that sit on a property: the
-// host of source.url, held before any request, and secretValues. The chart is
-// served from the content source, so a row needs no request.
+// helmTemplateRows are the bounds of helmtemplate: the host of source.url, held
+// before any request, `secretValues`, and the classes of the objects the chart
+// renders, declared on `values` and `secretValues` (open nodes), where a value
+// can cause each of them alone. The chart is served from the content source, so
+// a row needs no request, and renders the object a row writes at `object`
+// (boundsChartTemplate). A Secret a chart renders is not refused
+// (enforceExplicitSecretObject), so `values` has no explicit-secret row.
 func helmTemplateRows() []boundRow {
-	return []boundRow{
+	rows := []boundRow{
 		{typ: "helmtemplate", path: "source.url", class: oam.RefusalRegistry, relax: anyRegistry,
 			change: []set{{at: "source.url", value: "https://elsewhere.example/charts"}}},
 		{typ: "helmtemplate", path: "secretValues", class: oam.RefusalExplicitSecret, strict: forbidSecrets, relax: allowSecrets,
 			change: []set{{at: "secretValues", value: map[string]any{"password": "hunter2"}}}},
 	}
+	for _, d := range documents {
+		if d.class == oam.RefusalExplicitSecret {
+			continue
+		}
+		for _, node := range []string{"values", "secretValues"} {
+			rows = append(rows, boundRow{typ: "helmtemplate", path: node, class: d.class, strict: d.strict, relax: d.relax,
+				change: []set{{at: node + ".object", value: d.object()}}})
+		}
+	}
+	return rows
+}
+
+// helmSecretValuesRows are the explicit-secret bound of `secretValues` of helm:
+// under delivery: flux a secret trait on the HelmRelease refuses it, under
+// delivery: template the helmtemplate it lowers to.
+func helmSecretValuesRows() []boundRow {
+	row := func(with ...set) boundRow {
+		return boundRow{typ: "helm", path: "secretValues", class: oam.RefusalExplicitSecret, strict: forbidSecrets, relax: allowSecrets,
+			with: with, change: []set{{at: "secretValues", value: map[string]any{"password": "hunter2"}}}}
+	}
+	return []boundRow{row(), row(set{at: "delivery", value: "template"})}
 }
 
 // helmBucketSource makes the passing document of a helm row read its chart from
@@ -909,6 +942,7 @@ func boundRows() []boundRow {
 	rows = append(rows, fluxAndManifestsRows()...)
 	rows = append(rows, documentRows()...)
 	rows = append(rows, helmTemplateRows()...)
+	rows = append(rows, helmSecretValuesRows()...)
 	rows = append(rows, fluxSourceRows()...)
 	rows = append(rows, postgresqlRows()...)
 	rows = append(rows, cnpgClusterRows()...)

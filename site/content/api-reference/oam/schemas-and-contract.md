@@ -195,7 +195,10 @@ class a value at an undeclared key below the node can cause, with no path; a pro
 node does declare carries its own. For an array of open items the list is on the array where
 its items declare no property, and on the items where they do. A string property whose value
 is a document the handler reads object by object, or the url that document is fetched from
-(`inline` and `url` of `manifests`), lists the classes of the refusals of those objects.
+(`inline` and `url` of `manifests`), lists the classes of the refusals of those objects. A
+property declares a class when a value at it alone can cause it: the properties that name a
+chart (`source.url`, `chart` and `version` of `helmtemplate`) declare none of the classes of the
+objects it renders, which sit on its `values` and `secretValues`.
 Nothing reads `boundedBy` to accept or refuse
 a value, so a document is accepted as it is with or without it, and a consumer that predates
 the key ignores it.
