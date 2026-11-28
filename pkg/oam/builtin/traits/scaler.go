@@ -131,7 +131,13 @@ func (h *ScalerHandler) parseProperties(props map[string]any, app *stack.Applica
 	// minReplicas/maxReplicas are optional at parse time: a policy default may
 	// supply them. When present they must be int32 whole numbers (coerceInt32); the
 	// effective-value checks (>=1, max>=min, PDB) run in validateEffective after ApplyPolicy.
-	if _, exists := props["minReplicas"]; exists {
+	// A present null reads as an absent key: a model writes `${ inputs.x }` for a property, and
+	// an input that is not set is a null (go-kure/launcher#1759).
+	set := func(key string) bool {
+		v, exists := props[key]
+		return exists && !oam.IsNullValue(v)
+	}
+	if set("minReplicas") {
 		minReplicas, err := coerceInt32(props["minReplicas"])
 		if err != nil {
 			return nil, errors.Errorf("minReplicas: %w", err)
@@ -140,7 +146,7 @@ func (h *ScalerHandler) parseProperties(props map[string]any, app *stack.Applica
 		config.explicitMinReplicas = true
 	}
 
-	if _, exists := props["maxReplicas"]; exists {
+	if set("maxReplicas") {
 		maxReplicas, err := coerceInt32(props["maxReplicas"])
 		if err != nil {
 			return nil, errors.Errorf("maxReplicas: %w", err)
@@ -149,7 +155,7 @@ func (h *ScalerHandler) parseProperties(props map[string]any, app *stack.Applica
 		config.explicitMaxReplicas = true
 	}
 
-	if _, exists := props["cpuUtilization"]; exists {
+	if set("cpuUtilization") {
 		cpu, err := coerceInt32(props["cpuUtilization"])
 		if err != nil {
 			return nil, errors.Errorf("cpuUtilization: %w", err)
@@ -160,7 +166,7 @@ func (h *ScalerHandler) parseProperties(props map[string]any, app *stack.Applica
 		config.CPUUtilization = &cpu
 	}
 
-	if _, exists := props["memoryUtilization"]; exists {
+	if set("memoryUtilization") {
 		mem, err := coerceInt32(props["memoryUtilization"])
 		if err != nil {
 			return nil, errors.Errorf("memoryUtilization: %w", err)
