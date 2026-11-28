@@ -83,9 +83,9 @@ type Handler struct {
 }
 
 // Load reads the ComponentDefinition at path and the CRD it pins. It refuses a CRD
-// whose SHA-256 differs from the pinned one, one that does not define the emitted
-// kind in a served version with a structural schema, and a document with a field it
-// does not know. The emitted object is namespaced or cluster-scoped as the CRD says.
+// whose SHA-256 differs from the pinned one, one whose spec.scope is neither Namespaced
+// nor Cluster, one that does not define the emitted kind in a served version with a
+// structural schema, and a document with a field it does not know. The emitted object is namespaced or cluster-scoped as the CRD says.
 func Load(path string) (*Handler, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -202,6 +202,12 @@ func build(doc *document, readCRD crdReader) (*Handler, error) {
 	if crd.Spec.Group != group || crd.Spec.Names.Kind != doc.Spec.Emits.Kind {
 		return nil, errors.Errorf("CRD defines %s in group %s, spec.emits names %s in group %s",
 			crd.Spec.Names.Kind, crd.Spec.Group, doc.Spec.Emits.Kind, group)
+	}
+	// The scope is read by the object kind check (DeclaredKindScope), which must not take
+	// a value the API server would refuse as namespaced.
+	if crd.Spec.Scope != apiextv1.NamespaceScoped && crd.Spec.Scope != apiextv1.ClusterScoped {
+		return nil, errors.Errorf("CRD %q has spec.scope %q, want %q or %q",
+			doc.Spec.Schema.CRD, crd.Spec.Scope, apiextv1.NamespaceScoped, apiextv1.ClusterScoped)
 	}
 	i := slices.IndexFunc(crd.Spec.Versions, func(v apiextv1.CustomResourceDefinitionVersion) bool {
 		return v.Name == version && v.Served
