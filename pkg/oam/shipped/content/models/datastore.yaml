@@ -1,0 +1,136 @@
+# Shipped by launcher (go-kure/launcher#1755): one generic replicated stateful store, a StatefulSet
+# with its headless and client Services, an optional ConfigMap and an optional PodDisruptionBudget.
+# The inputs and the limits of the model format that shape this file are in ../../README.md
+# ("The datastore model"). A model input cannot declare `boundedBy`, so the replica count, the storage
+# size and the image are held to the environment policy by the statefulset part at build.
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: Model
+metadata:
+  name: datastore.launcher.gokure.dev
+  version: v1
+spec:
+  celEnv: "1"
+  inputs:
+    image: {type: string, required: true}
+    replicas: {type: integer, default: 1}
+    ports:
+      type: array
+      required: true
+      items:
+        type: object
+        properties:
+          name: {type: string, required: true}
+          port: {type: integer, required: true}
+          protocol: {type: string}
+    storage:
+      type: object
+      properties:
+        size: {type: string, required: true}
+        mountPath: {type: string}
+    env:
+      type: array
+      items:
+        type: object
+        properties:
+          name: {type: string, required: true}
+          value: {type: string}
+          valueFrom:
+            type: object
+            properties:
+              secretKeyRef:
+                type: object
+                properties: {name: {type: string, required: true}, key: {type: string, required: true}}
+              configMapKeyRef:
+                type: object
+                properties: {name: {type: string, required: true}, key: {type: string, required: true}}
+    command: {type: array, items: {type: string}}
+    args: {type: array, items: {type: string}}
+    config:
+      type: object
+      properties:
+        mountPath: {type: string, required: true}
+        data: {type: object, required: true, additionalPropertiesSchema: {type: string}}
+    disruption:
+      type: object
+      properties:
+        maxUnavailable: {types: [integer, string], required: true}
+    restartToken: {type: string}
+  outputs: {}
+  parts:
+    # The governing Service of the StatefulSet: no virtual IP, so each pod has a stable DNS name.
+    # The pods carry the instance label the model writes, and every selector below names it.
+    - id: headless
+      type: service@v1
+      properties:
+        clusterIP: None
+        selector:
+          app.kubernetes.io/instance: "${ self.name }"
+        ports: >-
+          ${ inputs.ports.map(p, {'name': p.name, 'port': p.port,
+          'protocol': 'protocol' in p ? p.protocol : 'TCP'}) }
+
+    - id: client
+      type: service@v1
+      properties:
+        selector:
+          app.kubernetes.io/instance: "${ self.name }"
+        ports: >-
+          ${ inputs.ports.map(p, {'name': p.name, 'port': p.port,
+          'protocol': 'protocol' in p ? p.protocol : 'TCP'}) }
+
+    - id: config
+      type: configmap@v1
+      when: ${ inputs.config != null }
+      properties:
+        data: "${ inputs.config.data }"
+
+    # A trait cannot be conditional, so the optional parts are kind parts, and the claim, the mounts
+    # and the volumes are written by the expressions below. The restart token is an annotation on
+    # the pod template: a changed value rolls the pods, as a changed config hash would.
+    - id: store
+      type: statefulset.apps@v1
+      properties:
+        replicas: "${ inputs.replicas }"
+        serviceName: "${ parts.headless.name }"
+        selector:
+          matchLabels:
+            app.kubernetes.io/instance: "${ self.name }"
+        template:
+          metadata:
+            labels:
+              app.kubernetes.io/instance: "${ self.name }"
+            annotations: >-
+              ${ inputs.restartToken != null ?
+              {'launcher.gokure.dev/restart-token': inputs.restartToken} : {} }
+          spec:
+            automountServiceAccountToken: false
+            containers:
+              - name: store
+                image: "${ inputs.image }"
+                command: "${ inputs.command }"
+                args: "${ inputs.args }"
+                env: "${ inputs.env }"
+                ports: >-
+                  ${ inputs.ports.map(p, {'name': p.name, 'containerPort': p.port,
+                  'protocol': 'protocol' in p ? p.protocol : 'TCP'}) }
+                volumeMounts: >-
+                  ${ (inputs.storage != null ?
+                  [{'name': 'data', 'mountPath': 'mountPath' in inputs.storage ? inputs.storage.mountPath : '/data'}] : []) +
+                  (inputs.config != null ?
+                  [{'name': 'config', 'mountPath': inputs.config.mountPath}] : []) }
+            volumes: >-
+              ${ inputs.config != null ?
+              [{'name': 'config', 'configMap': {'name': parts.config.name}}] : [] }
+        volumeClaimTemplates: >-
+          ${ inputs.storage != null ?
+          [{'metadata': {'name': 'data'},
+          'spec': {'accessModes': ['ReadWriteOnce'], 'resources': {'requests': {'storage': inputs.storage.size}}}}] : [] }
+
+    - id: budget
+      type: poddisruptionbudget.policy@v1
+      when: ${ inputs.disruption != null }
+      properties:
+        maxUnavailable: "${ inputs.disruption.maxUnavailable }"
+        selector:
+          matchLabels:
+            app.kubernetes.io/instance: "${ self.name }"
