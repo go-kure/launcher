@@ -113,6 +113,7 @@ func TestEmbeddedContentLoads(t *testing.T) {
 	for _, m := range []struct{ name, identity, file string }{
 		{"s3-access.launcher.gokure.dev", "s3-access.launcher.gokure.dev@v1", "model s3-access.yaml"},
 		{"workload.launcher.gokure.dev", "workload.launcher.gokure.dev@v1", "model workload.yaml"},
+		{"datastore.launcher.gokure.dev", "datastore.launcher.gokure.dev@v1", "model datastore.yaml"},
 	} {
 		if _, err := tr.ResolveComponentType(m.identity); err != nil {
 			t.Errorf("%s: %v", m.identity, err)
@@ -292,4 +293,51 @@ func TestShippedFilesRefuseAsAWhole(t *testing.T) {
 		_, err := LoadFS(oam.NewTransformer(nil, nil), defs, fstest.MapFS{})
 		wantError(t, err, `shipped definition "vmrule.yaml"`)
 	})
+}
+
+// TestDatastoreKindsResolve: the data store model (go-kure/launcher#1755) is the first shipped
+// model whose parts are a StatefulSet, a Service and a PodDisruptionBudget, and no model or test
+// used those kinds before. Each full identity a part writes resolves, and a one-part model of
+// each registers and builds, so a part type that does not resolve fails here and not at a
+// user's first build.
+func TestDatastoreKindsResolve(t *testing.T) {
+	kinds := []struct{ identity, props string }{
+		{"statefulset.apps@v1", `{selector: {matchLabels: {a: b}}, template: {metadata: {labels: {a: b}}, spec: {containers: [{name: c, image: "reg/x:1"}]}}}`},
+		{"service@v1", `{ports: [{port: 80}]}`},
+		{"poddisruptionbudget.policy@v1", `{minAvailable: 1, selector: {matchLabels: {a: b}}}`},
+		{"configmap@v1", `{data: {k: v}}`},
+	}
+	for _, k := range kinds {
+		t.Run(k.identity, func(t *testing.T) {
+			tr := builtinTransformer(t)
+			if _, err := tr.ResolveComponentType(k.identity); err != nil {
+				t.Fatalf("%s does not resolve: %v", k.identity, err)
+			}
+			model := `apiVersion: launcher.gokure.dev/v1alpha1
+kind: Model
+metadata:
+  name: probe.acme.example
+  version: v1
+spec:
+  celEnv: "1"
+  outputs: {}
+  parts:
+    - id: p
+      type: ` + k.identity + `
+      properties: ` + k.props + "\n"
+			if _, err := LoadFS(tr, fstest.MapFS{}, fstest.MapFS{"probe.yaml": {Data: []byte(model)}}); err != nil {
+				t.Fatalf("a model with a %s part does not register: %v", k.identity, err)
+			}
+			app := &oam.Application{
+				APIVersion: oam.SupportedAPIVersion, Kind: "Application",
+				Metadata: oam.Metadata{Name: "shop", Namespace: "demo"},
+				Spec: oam.ApplicationSpec{Components: []oam.Component{
+					{Name: "orders", Type: "probe.acme.example@v1", Properties: map[string]any{}},
+				}},
+			}
+			if _, err := tr.Transform(app, oam.TransformContext{Namespace: "demo"}); err != nil {
+				t.Errorf("a model with a %s part does not build: %v", k.identity, err)
+			}
+		})
+	}
 }

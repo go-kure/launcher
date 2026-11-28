@@ -36,6 +36,7 @@ A model names such a kind by its identity, `<kind>.<group>@<version>`
 |---|---|---|
 | `s3-access.launcher.gokure.dev@v1` | the settings of an S3 bucket as a ConfigMap and, by the credentials route, the credentials as a Secret or an ExternalSecret | [The s3-access model](#the-s3-access-model) |
 | `workload.launcher.gokure.dev@v1` (short name `workload`) | one workload in the mode `service`, `worker` or `job`, with an optional volume, exposure, database, monitoring, scaling and backup | [The workload model](#the-workload-model) |
+| `datastore.launcher.gokure.dev@v1` (short name `datastore`) | one replicated stateful store: a StatefulSet with a headless and a client Service, and optionally a ConfigMap and a PodDisruptionBudget | [The datastore model](#the-datastore-model) |
 
 An application authors a shipped model by its identity, with no `models/` directory
 (`examples/s3-access`, `examples/workload-model`).
@@ -206,6 +207,62 @@ config changes stays Go. There is no model per mode.
 object kind check counts the scope its pinned CRD gives the kind whatever the policy says. A definition
 an application supplies is not marked: it counts only for a kind the policy names in
 `TrustedScopePolicy` (go-kure/launcher#1758).
+
+## The datastore model
+
+`content/models/datastore.yaml` is one model of type `datastore.launcher.gokure.dev@v1`
+(go-kure/launcher#1755), written `type: datastore@v1` in an application. It is one generic model for
+a replicated stateful store (a database, a cache, a queue): it writes the objects such a store
+needs and agrees their selectors and labels, and it knows no store in particular.
+
+```yaml
+components:
+  - name: orders
+    type: datastore@v1
+    properties:
+      image: registry.example.org/mariadb:11.4
+      replicas: 3
+      ports: [{name: db, port: 3306}]
+      storage: {size: 10Gi, mountPath: /var/lib/mysql}
+      config: {mountPath: /etc/mysql/conf.d, data: {my.cnf: "[mysqld]\nmax_connections=200\n"}}
+      disruption: {maxUnavailable: 1}
+```
+
+| Input | Type and default | What it does |
+|---|---|---|
+| `image` | string, required | The container image. |
+| `ports` | list of `{name, port, protocol}`, required | Container ports and the ports of both Services. `protocol` defaults to `TCP`. A port is required because the client Service needs one. |
+| `replicas` | integer, 1 | The number of pods. |
+| `storage` | `{size, mountPath}` | One claim template `data`, `ReadWriteOnce`, mounted at `mountPath` (default `/data`). Without it the pods have no volume. |
+| `env`, `command`, `args` | as in the workload model | The container's environment, command and arguments. |
+| `config` | `{mountPath, data}` | Writes a ConfigMap from `data` (file name to text) and mounts it at `mountPath`. |
+| `disruption` | `{maxUnavailable}` | Writes a PodDisruptionBudget. `maxUnavailable` is a count or a percentage, and is required inside `disruption`. |
+| `restartToken` | string | Written as the pod template annotation `launcher.gokure.dev/restart-token`. Changing it rolls the pods. |
+
+**What it writes.** Parts are always named `<component>-<part>`, so a component `orders` writes:
+
+| Object | Name | Written when |
+|---|---|---|
+| Service, `clusterIP: None` (the StatefulSet's governing Service) | `orders-headless` | always |
+| Service, with a virtual IP: the address a client connects to | `orders-client` | always |
+| ConfigMap | `orders-config` | `config` is set |
+| StatefulSet | `orders-store` (pods `orders-store-0`, ...) | always |
+| PodDisruptionBudget | `orders-budget` | `disruption` is set |
+
+The pods carry the label `app.kubernetes.io/instance: <component>`, and the StatefulSet selector, both
+Services and the budget select on it. The model writes no `app` label (launcher adds its own) and sets
+`automountServiceAccountToken: false` on the pods. A part cannot choose its type from an input and a trait
+cannot be conditional, so the budget and the ConfigMap are kind parts switched by `disruption` and `config`.
+
+**Limits.** A model input cannot declare `boundedBy`, so the replica count, the storage size and the image
+publish no bound on the model. The refusal comes from the StatefulSet part at build, under the environment
+policy, as for the workload model (`datastore_policy_test.go`).
+
+**Not covered.** A hash of the config: a change to `config` does not roll the pods, so bump `restartToken`
+with it (a hash is a CEL function and its own design). A store preset (MariaDB, Redis), credentials and
+replication wiring (pass secrets by `env`), backup, probes, resources, a security context beyond the token
+default, and a configuration-defined trait (go-kure/launcher#102). A store that has an operator type
+(`postgresql`) is better served by it.
 
 ## Where the CRDs come from
 
