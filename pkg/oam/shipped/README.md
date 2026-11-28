@@ -147,7 +147,7 @@ components:
 | `port` | integer, no default | `service`: the container port and the Service port. Unset, the model writes nothing and the `webservice` default applies, 80. Before go-kure/launcher#1757 the model wrote 8080. |
 | `volume` | `{size, mountPath, backup{schedule, repository}}` | Writes a claim named `<component>-data` and mounts it at `mountPath` in every mode. `backup` adds a `volsync` ReplicationSource for the claim; `repository` is the name of the restic Secret, which is referenced and never built. |
 | `exposure` | `{hostnames}` | `service` only. Carries the `expose` trait on the Service, so the ClusterProfile's `expose` capability picks an Ingress or an HTTPRoute. |
-| `database` | `{storageSize, version, backup}` | Writes a `postgresql` component. `version` is the major version, a string such as `"17"`, and defaults to the component's `16`; an empty string is refused. `backup` has the shape of that component's `backup` property (an S3 `objectStore`, `retentionPolicy`, `schedules`) and writes its object store and one ScheduledBackup for each schedule. |
+| `database` | `{storageSize, version, backup, databases, managedRoles}` | Writes a `postgresql` component. `version` is the major version, a string such as `"17"`, and defaults to the component's `16`; an empty string is refused. `backup` has the shape of that component's `backup` property (an S3 `objectStore`, `retentionPolicy`, `schedules`) and writes its object store and one ScheduledBackup for each schedule. `databases` and `managedRoles` are that component's properties of the same names, with the keys it reads: each `databases` entry writes one more `Database` object in the same Cluster, and each `managedRoles` entry one role of it (see "A second database" below). |
 | `monitoring` | `{port, path, interval, rules, scrapeName, ruleName}` | The property shape of the `monitoring` trait. Writes a `VMServiceScrape` in `service` mode, a `VMPodScrape` in `worker` and `job` mode, and a `VMRule` when `rules` is set. |
 
 Each optional input is a part of the model that is emitted only when the input is set; a build
@@ -156,6 +156,19 @@ a number: in `service` mode it defaults to the Service's `http` port, a number i
 `targetPort`, which names a port of the pod, and the model declares only `port` on the pod, so use
 the number of `port` (the build does not check it); in `worker` and `job` mode it is required and is a number, written as `portNumber`:
 the model writes no container port in those modes, so a port name would name nothing.
+
+**A second database.** `database.databases` adds databases to the one Cluster, each owned by a
+role, and `DATABASE_URI` stays the first database's: the generated Secret `<component>-db-app`
+holds one `dbname`, so the model writes no variable for another. The application reads the second
+database's credentials in one of two ways, and `kurel build` shows both as objects and references.
+(1) A role the caller owns: create a Secret of type `kubernetes.io/basic-auth` with `username` and
+`password`, name it in `managedRoles[].passwordSecret`, set the role as the database's `owner`, and
+read its keys with `env[].valueFrom.secretKeyRef`. (2) The cluster's own role: `owner: app` needs
+no `managedRoles`, and the application reads `password` from `<component>-db-app`. Either way the
+host is the read-write Service `<component>-db-rw`. The model does not check that `owner` names an
+existing role, so a wrong owner fails in the operator, not in the build. The model proves the
+objects and the references; whether the operator reconciles the role and the database on a live
+cluster is not proven here.
 
 **Moving from a plain `webservice`, `worker` or `job`.** A part is named `<component>-<part name>`,
 so a component `shop` of this model writes objects named `shop-app` (the Deployment, the Service,
@@ -178,7 +191,7 @@ parse) and refuses them with its own text.
   repeats that part's condition. The `DATABASE_URI` environment entry is written in each of the
   workload parts, because a model value cannot read a part.
 - An input object must declare every key it takes. `env`, `envFrom`, `resources`, `monitoring.rules`
-  and `database.backup` declare theirs, and a key they do not declare is refused.
+  and `database.backup`, `database.databases` and `database.managedRoles` declare theirs, and a key they do not declare is refused.
 - A `null` is written to a generic-route object, and the CRD refuses it. So `path` and `interval`
   are written as `/metrics` and `30s` when unset. The `monitoring` trait leaves both out and lets
   VictoriaMetrics' defaults apply.

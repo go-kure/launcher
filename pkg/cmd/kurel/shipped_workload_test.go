@@ -121,7 +121,7 @@ func asText(t *testing.T, v any) string {
 
 // allWorkloadKinds is every kind the model can write; a build that does not ask for one lists it as absent.
 var allWorkloadKinds = []string{
-	"Deployment", "Service", "ServiceAccount", "Job", "PersistentVolumeClaim", "Cluster", "ObjectStore",
+	"Deployment", "Service", "ServiceAccount", "Job", "PersistentVolumeClaim", "Cluster", "Database", "ObjectStore",
 	"ScheduledBackup", "Ingress", "ReplicationSource", "VMServiceScrape", "VMPodScrape", "VMRule",
 }
 
@@ -225,6 +225,54 @@ func TestShippedWorkloadParts(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestShippedWorkloadDatabases: database.databases and database.managedRoles reach the postgresql
+// component (go-kure/launcher#1767), so one Cluster holds a second database owned by a role the
+// caller manages. The application reads that role's credentials from the Secret the caller owns,
+// named in passwordSecret, by an env valueFrom; DATABASE_URI stays the initdb database's.
+func TestShippedWorkloadDatabases(t *testing.T) {
+	docs := mustBuildWorkload(t, workloadComponent("orders", `        image: reg/orders:1
+        env:
+          - name: AUDIT_DB_PASSWORD
+            valueFrom: {secretKeyRef: {name: audit-credentials, key: password}}
+        database:
+          storageSize: 1Gi
+          managedRoles:
+            - {name: audit, login: true, passwordSecret: audit-credentials}
+          databases:
+            - {name: audit, owner: audit}
+`))
+	present := []string{"Deployment", "Service", "ServiceAccount", "Cluster", "Database"}
+	requireKinds(t, docs, present, kindsWithout(allWorkloadKinds, present...))
+	if n := len(objectsOf(docs, "Cluster")); n != 1 {
+		t.Fatalf("%d Cluster objects, want 1", n)
+	}
+	dbs := objectsOf(docs, "Database")
+	if len(dbs) != 1 {
+		t.Fatalf("%d Database objects, want 1", len(dbs))
+	}
+	for _, want := range []string{"name: orders-db-audit", "name: orders-db\n", "owner: audit"} {
+		if got := asText(t, dbs[0]); !strings.Contains(got, want) {
+			t.Errorf("the Database does not hold %q:\n%s", want, got)
+		}
+	}
+	if got := asText(t, objectsOf(docs, "Cluster")[0]); !strings.Contains(got, "name: audit-credentials") {
+		t.Errorf("the Cluster does not name the role's password Secret:\n%s", got)
+	}
+	deployment := asText(t, objectsOf(docs, "Deployment")[0])
+	for _, want := range []string{"name: AUDIT_DB_PASSWORD", "name: audit-credentials", "name: DATABASE_URI", "name: orders-db-app", "key: uri"} {
+		if !strings.Contains(deployment, want) {
+			t.Errorf("the Deployment does not hold %q:\n%s", want, deployment)
+		}
+	}
+}
+
+// TestShippedWorkloadDatabasesNeedAnOwner: a databases entry takes a name and an owner, as the
+// postgresql component does.
+func TestShippedWorkloadDatabasesNeedAnOwner(t *testing.T) {
+	_, err := buildWorkload(t, workloadComponent("orders", "        image: reg/orders:1\n        database:\n          databases:\n            - {name: audit}\n"))
+	requireRefused(t, err, "owner")
 }
 
 // TestShippedWorkloadMonitoringPortInServiceMode: the monitoring port reaches the scrape object
