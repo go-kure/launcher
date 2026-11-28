@@ -13,8 +13,10 @@ err = set.Clash(h.TypeName(), h.Identity()) // refuses an application's type tha
 ```
 
 The transformer must have registered the built-ins and declared their identities
-(`registry.DeclareTypes`, as `kurel build` does) before `Load`. On one that has not, `Load` refuses with
-`shipped model "s3-access.yaml": model: spec.parts[0].type: unknown type reference "secret@v1": no registered type is named "secret"`.
+(`registry.DeclareTypes`, as `kurel build` does) before `Load`. On one that has not, `Load` refuses and names
+a shipped model file and a type reference it cannot resolve, in the form
+`shipped model "<file>": model: spec.parts[<n>].type: unknown type reference "<kind>@v1": no registered type is named "<kind>"`.
+The models load in file name order, so the file and the kind it names change when a model is added.
 `Load` does not declare them itself: the caller owns what its transformer registers.
 
 ## What ships
