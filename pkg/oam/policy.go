@@ -219,8 +219,9 @@ type ObjectKindPolicy interface {
 // A kind is matched as AllowedObjectKinds matches it: by API group and kind, in
 // any version, and an entry whose Kind is "*" matches every kind of its group. An
 // entry with no Kind is refused when the transform starts. A Policy that does not
-// implement it, or one that implements it without ObjectKindPolicy, trusts the
-// declarations of shipped handlers only.
+// implement it trusts the declarations of shipped handlers only. It has no effect
+// on a Policy that does not also implement ObjectKindPolicy: no object kind check
+// runs, so its list is not read.
 type TrustedScopePolicy interface {
 	// TrustedScopeKinds lists the kinds whose declared scope the check takes
 	// from a handler that is not shipped. Nil or empty means none.
