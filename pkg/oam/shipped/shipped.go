@@ -37,10 +37,11 @@ type Set struct {
 //
 // The shipped models name built-in kinds by identity (`secret@v1`), so t must have registered
 // the built-ins and declared their type identities first (registry.DeclareTypes). On a
-// transformer that has not, Load refuses and names the model file and the first kind it cannot
-// resolve: shipped model "s3-access.yaml": model: spec.parts[0].type: unknown type reference
-// "secret@v1": no registered type is named "secret". Load does not declare them itself, because
-// the caller owns what t registers.
+// transformer that has not, Load refuses and names a model file and a kind it cannot resolve:
+// shipped model "<file>": model: spec.parts[<n>].type: unknown type reference "<kind>@v1": no
+// registered type is named "<kind>". The models load in file name order, so which file and kind
+// it names changes when a model is added. Load does not declare them itself, because the caller
+// owns what t registers.
 func Load(t *oam.Transformer) (*Set, error) {
 	definitions, err := fs.Sub(content, "content/definitions")
 	if err != nil {
