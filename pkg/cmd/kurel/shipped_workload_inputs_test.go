@@ -252,7 +252,8 @@ func TestShippedWorkloadPortDefault(t *testing.T) {
 // writes objects named `shop-app` where a plain webservice named `shop` writes `shop`. A caller
 // that moves to the model renames its objects.
 func TestShippedWorkloadObjectNames(t *testing.T) {
-	names := func(docs []map[string]any, kinds ...string) map[string]string {
+	names := func(t *testing.T, docs []map[string]any, kinds ...string) map[string]string {
+		t.Helper()
 		got := map[string]string{}
 		for _, k := range kinds {
 			objs := objectsOf(docs, k)
@@ -273,7 +274,7 @@ func TestShippedWorkloadObjectNames(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.mode, func(t *testing.T) {
-			got := names(mustBuildWorkload(t, workloadComponent("shop", inputProps(tt.mode))), tt.kinds...)
+			got := names(t, mustBuildWorkload(t, workloadComponent("shop", inputProps(tt.mode))), tt.kinds...)
 			for k, name := range got {
 				if name != "shop-app" {
 					t.Errorf("the %s is named %q, want shop-app", k, name)
@@ -287,7 +288,7 @@ func TestShippedWorkloadObjectNames(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for k, name := range names(decodeObjects(t, out), "Deployment", "Service", "ServiceAccount") {
+		for k, name := range names(t, decodeObjects(t, out), "Deployment", "Service", "ServiceAccount") {
 			if name != "shop" {
 				t.Errorf("the plain %s is named %q, want shop", k, name)
 			}
