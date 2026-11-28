@@ -109,7 +109,7 @@ func TestExclusive_AcceptsOneKeyOrNone(t *testing.T) {
 // part would fail with a division by zero if it were evaluated, so a refusal that names the
 // group proves the group was checked first.
 func TestExclusive_RefusesBothKeysOfAModelPart(t *testing.T) {
-	err := transformNestedBothKeys(t, traitWhenDoc(exclusiveInputs, exclusiveParts), true)
+	err := transformNestedBothKeys(t, traitWhenDoc(exclusiveInputs, exclusiveParts), true, false)
 	if err == nil {
 		t.Fatal("an outer model that sets both keys of the inner model's group was accepted")
 	}
@@ -127,7 +127,7 @@ func TestExclusive_RefusesBothKeysOfAModelPart(t *testing.T) {
 // engine checks what the outer model emitted, and that query renders the inner model. The group
 // still refuses both keys, naming both.
 func TestExclusive_RefusesBothKeysOfAModelPartThatPublishesOutputs(t *testing.T) {
-	err := transformNestedBothKeys(t, innerWithOutputs(), false)
+	err := transformNestedBothKeys(t, innerWithOutputs(), false, false)
 	if err == nil {
 		t.Fatal("an outer model that sets both keys of the inner model's group was accepted")
 	}
@@ -142,12 +142,30 @@ func TestExclusive_RefusesBothKeysOfAModelPartThatPublishesOutputs(t *testing.T)
 // before the group is refused. This pins what the README says, so a change to the order is a
 // change to both.
 func TestExclusive_APartOfAModelThatPublishesOutputsFailsBeforeTheGroupIsRefused(t *testing.T) {
-	err := transformNestedBothKeys(t, innerWithOutputs(), true)
+	err := transformNestedBothKeys(t, innerWithOutputs(), true, false)
 	if err == nil {
 		t.Fatal("an outer model that sets both keys of the inner model's group was accepted")
 	}
 	if !strings.Contains(err.Error(), "division") {
 		t.Errorf("error %q is not the evaluation failure of the trap part", err)
+	}
+}
+
+// The query for outputs is made only for a part with no forEach (a repeated part has no one
+// answer), so the same inner model in a forEach part is refused by the group before it is
+// rendered, whatever its outputs.
+func TestExclusive_AModelThatPublishesOutputsInAForEachPartIsRefusedBeforeItIsRendered(t *testing.T) {
+	err := transformNestedBothKeys(t, innerWithOutputs(), true, true)
+	if err == nil {
+		t.Fatal("an outer model that sets both keys of the inner model's group was accepted")
+	}
+	for _, w := range []string{"replicas", "scaling", "mutually exclusive"} {
+		if !strings.Contains(err.Error(), w) {
+			t.Errorf("error %q does not contain %q", err, w)
+		}
+	}
+	if strings.Contains(err.Error(), "division") {
+		t.Errorf("error %q comes from evaluating a part: a forEach part is not queried for its outputs", err)
 	}
 }
 
@@ -159,13 +177,18 @@ func innerWithOutputs() string {
 
 // transformNestedBothKeys registers the inner model and an outer model that emits it with both
 // keys of its group set (and the trap part switched on when trap is true), then transforms a
-// component of the outer model.
-func transformNestedBothKeys(t *testing.T, inner string, trap bool) error {
+// component of the outer model. The part that emits the inner model has a one-element forEach
+// when forEach is true.
+func transformNestedBothKeys(t *testing.T, inner string, trap, forEach bool) error {
 	t.Helper()
 	tr, reg := registered(t, inner)
+	loop := ""
+	if forEach {
+		loop = "\n      forEach: {as: item, in: \"${ lists.range(1) }\"}"
+	}
 	outer, err := model.Load([]byte(strings.Replace(modelHeader, "webapp.acme.example", "outer.acme.example", 1) + `
     - id: inner
-      name: inner
+      name: inner` + loop + `
       type: ` + webappType + `
       properties:
         replicas: 2
