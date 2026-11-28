@@ -58,6 +58,11 @@ func (r *Rule) ComponentType() string { return r.m.Key() }
 // PropertySchema publishes the inputs of the model as the schema of its component.
 func (r *Rule) PropertySchema() map[string]oam.PropertySchema { return r.m.Spec.Inputs }
 
+// ExclusiveProperties (oam.ExclusivePropertiesProvider) publishes the groups of spec.exclusive.
+// The engine refuses a component that sets two keys of one, on what the author wrote and before
+// LowerComponent runs, so an input that only has a default does not count.
+func (r *Rule) ExclusiveProperties() []oam.ExclusiveGroup { return r.m.Spec.Exclusive }
+
 // EmitsAuthoredTraits (oam.AuthoredTraitEmitter) reports that the traits a model writes on
 // its parts are authored in kind: the engine resolves their capability, refuses a missing
 // binding and a platform-reserved value, and records the consumed capability, as it does for

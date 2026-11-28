@@ -46,6 +46,14 @@ type Spec struct {
 	// that key. The key is mandatory: nil (left out, or null) is refused when the model is
 	// registered, and an empty mapping says the model publishes nothing.
 	Outputs map[string]string `yaml:"outputs"`
+	// Exclusive lists groups of top-level input names of which a component sets at most one.
+	// It takes the shape and the rules of oam.PropertySchema.Exclusive, with one difference: a
+	// group's Required is refused, because the engine enforces at most one at a top level and
+	// leaves "at least one" to the document. A group is checked on what the author wrote, so an
+	// input that only has a default does not count as set. The rule publishes the groups
+	// (oam.ExclusivePropertiesProvider), so the engine refuses a component that sets two keys of
+	// a group before any part is evaluated, naming both keys.
+	Exclusive []oam.ExclusiveGroup `yaml:"exclusive,omitempty"`
 	// Parts are the components and traits the model expands to.
 	Parts []Part `yaml:"parts"`
 }
@@ -88,7 +96,10 @@ type ForEach struct {
 // PartTrait is one trait on an emitted component. Type is the full identity of
 // the trait type: `name@version`.
 type PartTrait struct {
-	Type       string         `yaml:"type"`
+	Type string `yaml:"type"`
+	// When is an optional expression. The trait is emitted only when it is true. It has the
+	// grammar and the scope of Part.When: one `${ }` hole that gives a bool, no loop variable.
+	When       string         `yaml:"when,omitempty"`
 	Properties map[string]any `yaml:"properties,omitempty"`
 }
 

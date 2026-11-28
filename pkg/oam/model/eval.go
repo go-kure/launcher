@@ -138,7 +138,7 @@ func Compile(m *Model) (*Compiled, error) { return CreateCache().Compile(m) }
 // Compile compiles every expression site of m, reusing the sites already in the cache.
 // It reports the first failure, which wraps ErrInvalid and names the site. The order is
 // the values, then for each part: when, forEach.in, name, the properties (keys sorted at
-// every level), the trait properties and the annotations.
+// every level), for each trait its when and then its properties, and the annotations.
 func (c *Cache) Compile(m *Model) (*Compiled, error) {
 	w := &walker{cache: c, key: m.Key(), declared: scopeTypes(m), notYet: map[string]bool{}, conds: map[string]condPart{}, nulls: map[string]bool{}, sites: map[string]*site{}}
 	for _, v := range m.Spec.Values {
@@ -473,7 +473,20 @@ func (w *walker) part(base string, p Part) error {
 		return err
 	}
 	for j, t := range p.Traits {
-		if err := w.walkMap(base+".traits["+strconv.Itoa(j)+"].properties", t.Properties, spec); err != nil {
+		tbase := base + ".traits[" + strconv.Itoa(j) + "]"
+		if t.When != "" {
+			// A trait's when has the scope of a part's: no loop variable (spec is not passed).
+			_, err := w.site(tbase+".when", t.When, siteSpec{strict: true, check: func(out *cel.Type) error {
+				if out.Kind() != types.BoolKind {
+					return invalid(tbase+".when", "must give a bool, got %s", out)
+				}
+				return nil
+			}})
+			if err != nil {
+				return err
+			}
+		}
+		if err := w.walkMap(tbase+".properties", t.Properties, spec); err != nil {
 			return err
 		}
 	}
