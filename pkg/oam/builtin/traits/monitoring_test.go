@@ -12,6 +12,7 @@ import (
 
 	"github.com/go-kure/launcher/pkg/oam"
 	"github.com/go-kure/launcher/pkg/oam/builtin/traits"
+	"github.com/go-kure/launcher/pkg/oam/shipped"
 )
 
 // The monitoring trait writes the VictoriaMetrics objects of a workload: a
@@ -35,13 +36,19 @@ func monitoringTrait(props map[string]any) oam.Trait {
 // of a Generate.
 func monitoringObjects(t *testing.T, policy oam.Policy, comps ...oam.Component) ([]*unstructured.Unstructured, error) {
 	t.Helper()
+	return monitoringObjectsOn(t, disruptionTransformer(), policy, comps...)
+}
+
+// monitoringObjectsOn is monitoringObjects on the transformer tr.
+func monitoringObjectsOn(t *testing.T, tr *oam.Transformer, policy oam.Policy, comps ...oam.Component) ([]*unstructured.Unstructured, error) {
+	t.Helper()
 	app := &oam.Application{
 		APIVersion: oam.SupportedAPIVersion,
 		Kind:       "Application",
 		Metadata:   oam.Metadata{Name: "pkg", Namespace: "default"},
 		Spec:       oam.ApplicationSpec{Components: comps},
 	}
-	cluster, err := disruptionTransformer().Transform(app, oam.TransformContext{Policy: policy})
+	cluster, err := tr.Transform(app, oam.TransformContext{Policy: policy})
 	if err != nil {
 		return nil, err
 	}
@@ -379,23 +386,44 @@ func TestMonitoring_SchemaDeclaresNoBound(t *testing.T) {
 	walk("", (&traits.MonitoringHandler{}).PropertySchema())
 }
 
-// TestMonitoring_ObjectKindPolicyRefusesUnknownScope pins a limit, tracked by
-// go-kure/launcher#1744: the base library does not know the scope of the
-// VictoriaMetrics kinds and checkObjectKind passes it no CRD scopes, so under a
-// policy that does not allow cluster-scoped objects the trait's objects are
-// refused as of unknown scope, as any custom resource of an unregistered kind is.
-func TestMonitoring_ObjectKindPolicyRefusesUnknownScope(t *testing.T) {
-	comp := disruptionComponent("web", "webservice", monitoringTrait(map[string]any{}))
-	_, err := monitoringObjects(t, &kindOnlyPolicy{forbidden: []schema.GroupKind{{Group: "rbac.authorization.k8s.io", Kind: "*"}}}, comp)
+// TestMonitoring_ObjectKindPolicyReadsShippedScopes (go-kure/launcher#1744):
+// the VictoriaMetrics kinds are not built in, but launcher ships a definition
+// for each, pinning a namespaced CRD. Where the shipped definitions are loaded
+// the object kind check reads that scope, so under a policy that does not allow
+// cluster-scoped objects the trait's objects pass; with none loaded the kinds
+// are of unknown scope and are refused, as any custom resource of an
+// unregistered kind is.
+func TestMonitoring_ObjectKindPolicyReadsShippedScopes(t *testing.T) {
+	comp := disruptionComponent("web", "webservice", monitoringTrait(map[string]any{"rules": []any{
+		map[string]any{"name": "g", "rules": []any{map[string]any{"alert": "Down", "expr": "up == 0"}}},
+	}}))
+	policy := &kindOnlyPolicy{forbidden: []schema.GroupKind{{Group: "rbac.authorization.k8s.io", Kind: "*"}}}
+
+	_, err := monitoringObjects(t, policy, comp)
 	var v *oam.ViolationError
 	if !errors.As(err, &v) || v.Class != oam.RefusalObjectKind || v.Component != "web" {
-		t.Fatalf("err = %v, want component web's violation of class %q", err, oam.RefusalObjectKind)
+		t.Fatalf("with no definition loaded: err = %v, want component web's violation of class %q", err, oam.RefusalObjectKind)
 	}
 	for _, part := range []string{"VMServiceScrape", "scope"} {
 		if !strings.Contains(err.Error(), part) {
 			t.Errorf("refusal %q does not contain %q", err, part)
 		}
 	}
+
+	tr := disruptionTransformer()
+	if _, err := shipped.Load(tr); err != nil {
+		t.Fatalf("shipped.Load: %v", err)
+	}
+	objs, err := monitoringObjectsOn(t, tr, policy, comp)
+	if err != nil {
+		t.Fatalf("with the shipped definitions loaded: %v", err)
+	}
+	got := kindsOf(objs)
+	slices.Sort(got)
+	if want := []string{"VMRule/web-rules", "VMServiceScrape/web"}; !slices.Equal(got, want) {
+		t.Errorf("generated %v, want %v", got, want)
+	}
+
 	// Where cluster-scoped objects are allowed the scope is not read.
 	if _, err := monitoringObjects(t, &kindOnlyPolicy{allowCluster: true}, comp); err != nil {
 		t.Errorf("under a policy that allows cluster-scoped objects: %v", err)

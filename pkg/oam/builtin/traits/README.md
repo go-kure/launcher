@@ -975,14 +975,17 @@ traits:
   declares, with its type, and every required field is written.
 - **No policy class.** The trait writes no image, resource, storage, capability,
   host namespace or secret, so its schema declares no `boundedBy`.
-- **A limit: the object kind policy.** The base library does not know the scope
-  of the VictoriaMetrics kinds, so under a policy that has an object kind
-  check and does not allow cluster-scoped objects the build refuses these
-  objects as of unknown scope (class `object-kind`), as it refuses any custom
-  resource of a kind it does not know. A policy that allows cluster-scoped
-  objects, or sets no object kind policy, builds them. Tracked in
-  go-kure/launcher#1744; `TestMonitoring_ObjectKindPolicyRefusesUnknownScope`
-  pins it.
+- **The object kind policy reads the shipped scopes.** The base library does
+  not know the scope of the VictoriaMetrics kinds, but launcher's shipped
+  definitions pin a namespaced CRD for each. A caller that passes a policy with
+  an object kind check that does not allow cluster-scoped objects, and loads
+  them (`shipped.Load`), builds these objects. With none loaded the build
+  refuses them as of unknown scope (class `object-kind`), as it refuses any
+  custom resource of a kind it does not know. A policy that allows
+  cluster-scoped objects, or sets no object kind policy, builds them either
+  way. `kurel build` passes no object kind policy, so it runs no such check.
+  `TestMonitoring_ObjectKindPolicyReadsShippedScopes` pins both
+  (go-kure/launcher#1744).
 - **Not covered.** One endpoint per trait. A `deployment` or
   `statefulset` with a separate `service` component does not admit the trait.
   The workload model's monitoring part (go-kure/launcher#1737) follows this

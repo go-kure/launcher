@@ -1013,6 +1013,11 @@ func (t *Transformer) transform(app *Application, ctx TransformContext, hook *tr
 	if err != nil {
 		return nil, nil, err
 	}
+	if objectKinds != nil {
+		// A loaded definition's CRD pins the scope of the kind it describes
+		// (go-kure/launcher#1744).
+		objectKinds.crdScopes = t.declaredKindScopes()
+	}
 	// The namespace override (kurel build --namespace) and the Flux namespace are stamped
 	// onto metadata.namespace as given, so both must be DNS-1123 labels. The messages name
 	// the value as a CLI reader knows it, not the field.

@@ -196,9 +196,9 @@ type ObjectKindPolicy interface {
 	ForbiddenObjectKinds() []schema.GroupKind
 	// AllowClusterScopedObjects says whether the build may emit an object of a
 	// cluster-scoped kind. A kind whose scope the build does not know (neither
-	// built in nor registered with kure, such as a custom resource whose CRD is
-	// installed apart from the build) counts as cluster-scoped, whatever
-	// namespace the object states.
+	// built in, registered with kure, nor described by a loaded component
+	// definition, such as a custom resource whose CRD is installed apart from the
+	// build) counts as cluster-scoped, whatever namespace the object states.
 	AllowClusterScopedObjects() bool
 }
 

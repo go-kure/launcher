@@ -40,9 +40,11 @@ var (
 //
 // The trait raises no refusal of a policy class (it writes no image, resource,
 // storage, capability, host namespace or secret), so its schema declares no
-// boundedBy. The object kind policy still holds its objects, and refuses them
-// where it does not allow cluster-scoped objects, because the scope of these
-// kinds is unknown to the build (go-kure/launcher#1744).
+// boundedBy. The object kind policy still holds its objects. The scope of these
+// kinds is the one the CRDs of launcher's shipped definitions pin (namespaced),
+// so where those are loaded (shipped.Load) they pass a policy that does not allow
+// cluster-scoped objects; with none loaded they are of unknown scope and are
+// refused (go-kure/launcher#1744).
 type MonitoringHandler struct{}
 
 // CanHandle returns true for the monitoring trait type.

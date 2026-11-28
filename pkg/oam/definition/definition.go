@@ -34,6 +34,7 @@ import (
 	"k8s.io/apiextensions-apiserver/pkg/apiserver/schema/listtype"
 	"k8s.io/apiextensions-apiserver/pkg/apiserver/schema/pruning"
 	"k8s.io/apiextensions-apiserver/pkg/apiserver/validation"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	utiljson "k8s.io/apimachinery/pkg/util/json"
 	sigsyaml "sigs.k8s.io/yaml"
 
@@ -311,6 +312,18 @@ func (h *Handler) TypeName() string { return h.typeName }
 
 // Identity is the type identity a model names the type by: <kind>.<group>@<version>.
 func (h *Handler) Identity() oam.TypeID { return h.identity }
+
+// DeclaredKindScope is the kind the definition emits and the scope its pinned CRD gives it
+// (oam.KindScopeDeclarer), which the object kind check reads for an object of the kind
+// whatever component or trait emits it (go-kure/launcher#1744).
+func (h *Handler) DeclaredKindScope() (schema.GroupKind, apiextv1.ResourceScope) {
+	group, _, _ := strings.Cut(h.apiVersion, "/")
+	scope := apiextv1.NamespaceScoped
+	if h.clusterScoped {
+		scope = apiextv1.ClusterScoped
+	}
+	return schema.GroupKind{Group: group, Kind: h.kind}, scope
+}
 
 // CanHandle claims the definition's own type.
 func (h *Handler) CanHandle(componentType string) bool { return componentType == h.typeName }

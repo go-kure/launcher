@@ -103,6 +103,12 @@ instead of `RegisterComponent`, so that `ParseWithExtraTypes` with that transfor
 alone stays refused. The rule is under
 [Parsing and type identity](/site/content/api-reference/oam/parsing-and-types.md#parsing).
 
+A component handler whose type is declared by a CRD the build holds can also implement
+`KindScopeDeclarer`: it states the kind its type emits and the scope the CRD gives it, and the object
+kind check (`ObjectKindPolicy`) reads that scope for the kind, so a kind kure does not register is not of
+unknown scope where the definition is loaded (go-kure/launcher#1744). `definition.Handler` implements it.
+The rule is under [Policy and capability](/site/content/api-reference/oam/policy-and-capability.md).
+
 A path that a document names, such as an environment binding's profile or a component
 definition's CRD file, is read through `ResolveInside(dir, rel)`. It resolves every symlink and
 returns `ErrPathOutsideDirectory` for a target outside `dir`, which the text of a relative path
