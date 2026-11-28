@@ -157,10 +157,11 @@ the model writes no container port in those modes, so a port name would name not
 
 **What the model format cannot express, and what the model does instead.**
 
-- A trait cannot be conditional. The volume backup is the `volsync` trait on a part of its own, a
-  `serviceaccount` that exists to carry it, so a volume backup writes one extra ServiceAccount,
-  `<component>-backup`. The `expose` trait must sit on the component that owns the Service, so the
-  `service` mode has two parts with one property list, one with the trait and one without.
+- The model format can make a trait conditional (`traits[].when`), and this model does not use it yet.
+  The volume backup is still the `volsync` trait on a part of its own, a `serviceaccount` that exists
+  to carry it, so a volume backup writes one extra ServiceAccount, `<component>-backup`. The `expose`
+  trait must sit on the component that owns the Service, so the `service` mode has two parts with one
+  property list, one with the trait and one without.
 - A part's type cannot depend on an input, so each mode is a part, and a read of a part's outputs
   repeats that part's condition. The `DATABASE_URI` environment entry is written in each of the
   workload parts, because a model value cannot read a part.
@@ -172,9 +173,10 @@ the model writes no container port in those modes, so a port name would name not
 - A part is named `<component>-<part name>`, and `objectName` is refused on it. So `scrapeName` and
   `ruleName` are the suffix of the object name (defaults `<component>-scrape` and
   `<component>-rules`), where the trait uses them as the whole name.
-- A model cannot refuse an input combination. `exposure` and `port` are read in `service` mode only and
-  are not read in another. `monitoring.port` is required in `worker` and `job` mode; without it the
-  build fails with `no such key: port` and names the part.
+- The model format can refuse two inputs set together (`spec.exclusive`), and this model declares no
+  group yet. `exposure` and `port` are read in `service` mode only and are not read in another.
+  `monitoring.port` is required in `worker` and `job` mode; without it the build fails with
+  `no such key: port` and names the part.
 - The scrape selects the `app` label of the workload by the name of its Deployment (the Job's name in
   `job` mode). A `Naming` hook that renames the Deployment and not the label breaks the match.
 

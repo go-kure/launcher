@@ -92,6 +92,19 @@ func compileModel(m *Model) (*compiledModel, error) {
 			}
 			cm.elemTypes[p.ID] = out.Parameters()[0]
 		}
+		for j, t := range p.Traits {
+			if t.When == "" {
+				continue
+			}
+			path := base + ".traits[" + strconv.Itoa(j) + "].when"
+			out, err := compileHole(env, path, t.When, nil, declared)
+			if err != nil {
+				return nil, err
+			}
+			if out.Kind() != types.BoolKind {
+				return nil, invalid(path, "must give a bool, got %s", out)
+			}
+		}
 	}
 	return cm, nil
 }

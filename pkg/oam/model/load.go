@@ -202,6 +202,9 @@ func validate(m *Model) error {
 	if err := validateInputs(m.Spec.Inputs); err != nil {
 		return err
 	}
+	if err := validateExclusive(m.Spec.Exclusive, m.Spec.Inputs); err != nil {
+		return err
+	}
 	if err := validateValues(m.Spec.Values); err != nil {
 		return err
 	}
@@ -273,6 +276,23 @@ func validateInputs(inputs map[string]oam.PropertySchema) error {
 		if err := validateNonProperty(path, inputs[name]); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// validateExclusive checks the groups of spec.exclusive with the rules pkg/oam holds a group of
+// an object's properties to, the inputs being the properties of the top level: at least two
+// keys, every key a declared input, no key twice and no key Required. A group's own required is
+// refused: the engine enforces at most one at a top level, so it would be read by nothing.
+func validateExclusive(groups []oam.ExclusiveGroup, inputs map[string]oam.PropertySchema) error {
+	for i, g := range groups {
+		if g.Required {
+			return invalid("spec.exclusive["+strconv.Itoa(i)+"].required", "is not supported: a model's groups allow at most one key, and \"exactly one\" is not enforced at the top level of a component")
+		}
+	}
+	node := oam.PropertySchema{Type: oam.PropertyTypeObject, Properties: inputs, Exclusive: groups}
+	if err := oam.CheckSchemaNodeGroups(node, "spec.exclusive"); err != nil {
+		return errors.Errorf("%w: %s", ErrInvalid, err.Error())
 	}
 	return nil
 }

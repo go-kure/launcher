@@ -418,7 +418,18 @@ func (c *Compiled) buildComponent(base string, p Part, sc Scope) (oam.Component,
 	}
 	comp.Properties = props
 	for j, t := range p.Traits {
-		tp, err := c.evalMap(base+".traits["+strconv.Itoa(j)+"].properties", t.Properties, sc)
+		tbase := base + ".traits[" + strconv.Itoa(j) + "]"
+		if t.When != "" {
+			on, _, err := c.Eval(tbase+".when", sc)
+			if err != nil {
+				return comp, err
+			}
+			// A null reads as false, as the when of a part does.
+			if b, _ := on.(bool); !b {
+				continue
+			}
+		}
+		tp, err := c.evalMap(tbase+".properties", t.Properties, sc)
 		if err != nil {
 			return comp, err
 		}
