@@ -196,10 +196,35 @@ type ObjectKindPolicy interface {
 	ForbiddenObjectKinds() []schema.GroupKind
 	// AllowClusterScopedObjects says whether the build may emit an object of a
 	// cluster-scoped kind. A kind whose scope the build does not know (neither
-	// built in, registered with kure, nor described by a loaded component
-	// definition, such as a custom resource whose CRD is installed apart from the
-	// build) counts as cluster-scoped, whatever namespace the object states.
+	// built in, registered with kure, nor described by a component definition
+	// launcher ships or one the policy trusts, TrustedScopePolicy; such as a
+	// custom resource whose CRD is installed apart from the build) counts as
+	// cluster-scoped, whatever namespace the object states.
 	AllowClusterScopedObjects() bool
+}
+
+// TrustedScopePolicy is an optional interface of a Policy that also implements
+// ObjectKindPolicy: the kinds whose declared scope the object kind check takes
+// from a component handler that launcher does not ship (go-kure/launcher#1758).
+//
+// A handler declares the scope of the kind its type emits (KindScopeDeclarer),
+// and a declared scope relaxes the check: a kind of unknown scope is taken as
+// cluster-scoped, a kind a handler declares namespaced is not. The check counts
+// the declaration of a handler that launcher ships, and of any other handler only
+// for a kind this method names, so a definition a package author supplies cannot
+// relax a policy the author does not own. An opted-in kind whose declared scope
+// is cluster is still refused where the policy does not allow cluster-scoped
+// objects: the entry trusts the declaration, it allows no object.
+//
+// A kind is matched as AllowedObjectKinds matches it: by API group and kind, in
+// any version, and an entry whose Kind is "*" matches every kind of its group. An
+// entry with no Kind is refused when the transform starts. A Policy that does not
+// implement it, or one that implements it without ObjectKindPolicy, trusts the
+// declarations of shipped handlers only.
+type TrustedScopePolicy interface {
+	// TrustedScopeKinds lists the kinds whose declared scope the check takes
+	// from a handler that is not shipped. Nil or empty means none.
+	TrustedScopeKinds() []schema.GroupKind
 }
 
 // Enforceable is implemented by component and trait ApplicationConfig types that

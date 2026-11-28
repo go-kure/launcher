@@ -107,6 +107,10 @@ A component handler whose type is declared by a CRD the build holds can also imp
 `KindScopeDeclarer`: it states the kind its type emits and the scope the CRD gives it, and the object
 kind check (`ObjectKindPolicy`) reads that scope for the kind, so a kind kure does not register is not of
 unknown scope where the definition is loaded (go-kure/launcher#1744). `definition.Handler` implements it.
+The check counts a declaration only from a handler marked with `Transformer.MarkScopeTrusted`
+(`shipped.Load` marks what launcher ships) or for a kind the policy names in the optional
+`TrustedScopePolicy.TrustedScopeKinds()`, so an author's definition cannot relax a policy it does not own
+(go-kure/launcher#1758).
 The rule is under [Policy and capability](/site/content/api-reference/oam/policy-and-capability.md).
 
 A path that a document names, such as an environment binding's profile or a component

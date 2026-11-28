@@ -74,6 +74,9 @@ func LoadFS(t *oam.Transformer, definitions, models fs.FS) (*Set, error) {
 		if err := definition.Register(t, h); err != nil {
 			return nil, errors.Wrapf(err, "shipped definition %q", name)
 		}
+		// The object kind check counts the scope a shipped definition's CRD pins
+		// whatever the policy says (go-kure/launcher#1758).
+		t.MarkScopeTrusted(h.TypeName())
 		origin := "definition " + name
 		s.origins[h.TypeName()] = origin
 		s.origins[h.Identity().Canonical().String()] = origin

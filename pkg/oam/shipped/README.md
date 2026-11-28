@@ -183,6 +183,11 @@ the model writes no container port in those modes, so a port name would name not
 allow cluster-scoped objects refuses them (go-kure/launcher#1744). Restarting the workload when a
 config changes stays Go. There is no model per mode.
 
+**Scopes.** `Load` marks every definition it registers with `Transformer.MarkScopeTrusted`, so the
+object kind check counts the scope its pinned CRD gives the kind whatever the policy says. A definition
+an application supplies is not marked: it counts only for a kind the policy names in
+`TrustedScopePolicy` (go-kure/launcher#1758).
+
 ## Where the CRDs come from
 
 A CRD is taken from a release asset, never a branch. The three files are documents of
