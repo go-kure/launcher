@@ -52,7 +52,14 @@ spec:
       properties:
         requests: {type: object, additionalPropertiesSchema: {types: [string, integer, number]}}
         limits: {type: object, additionalPropertiesSchema: {types: [string, integer, number]}}
-    replicas: {type: integer, default: 1}
+    replicas: {type: integer}
+    scaling:
+      type: object
+      properties:
+        minReplicas: {type: integer}
+        maxReplicas: {type: integer}
+        cpuUtilization: {type: integer}
+        memoryUtilization: {type: integer}
     port: {type: integer}
     volume:
       type: object
@@ -128,6 +135,8 @@ spec:
                     for: {type: string}
                     labels: {type: object, additionalPropertiesSchema: {type: string}}
                     annotations: {type: object, additionalPropertiesSchema: {type: string}}
+  exclusive:
+    - keys: [replicas, scaling]
   outputs: {}
   parts:
     - id: claim
@@ -146,7 +155,11 @@ spec:
         backup: "${ 'backup' in inputs.database ? inputs.database.backup : null }"
 
     # The four workload parts share one property list. A part cannot choose its type from an
-    # input and a trait cannot be conditional, so the mode and the exposure each pick a part.
+    # input, so the mode picks a part, and so does the exposure: `svcx` is `svc` with the `expose`
+    # trait, a copy that a conditional trait would let a later change fold. The `scaler` trait is
+    # conditional on `scaling`, and it also sits on the `job` part, where the build refuses it
+    # (a Job has nothing to scale). A part that sets `scaling` writes a null `replicas`, and the
+    # scaler builds the workload with no count; otherwise `replicas` is written, 1 when unset.
     - id: svc
       name: app
       type: webservice@v1
@@ -154,7 +167,7 @@ spec:
       properties:
         image: "${ inputs.image }"
         port: "${ inputs.port }"
-        replicas: "${ inputs.replicas }"
+        replicas: "${ inputs.scaling == null && inputs.replicas == null ? 1 : inputs.replicas }"
         command: "${ inputs.command }"
         args: "${ inputs.args }"
         resources: "${ inputs.resources }"
@@ -165,6 +178,14 @@ spec:
         volumes: >-
           ${ inputs.volume != null ?
           [{'name': 'data', 'type': 'pvc', 'mountPath': inputs.volume.mountPath, 'claimName': parts.claim.name}] : [] }
+      traits:
+        - type: scaler.launcher.gokure.dev@v1
+          when: ${ inputs.scaling != null }
+          properties:
+            minReplicas: "${ 'minReplicas' in inputs.scaling ? inputs.scaling.minReplicas : null }"
+            maxReplicas: "${ 'maxReplicas' in inputs.scaling ? inputs.scaling.maxReplicas : null }"
+            cpuUtilization: "${ 'cpuUtilization' in inputs.scaling ? inputs.scaling.cpuUtilization : null }"
+            memoryUtilization: "${ 'memoryUtilization' in inputs.scaling ? inputs.scaling.memoryUtilization : null }"
 
     - id: svcx
       name: app
@@ -173,7 +194,7 @@ spec:
       properties:
         image: "${ inputs.image }"
         port: "${ inputs.port }"
-        replicas: "${ inputs.replicas }"
+        replicas: "${ inputs.scaling == null && inputs.replicas == null ? 1 : inputs.replicas }"
         command: "${ inputs.command }"
         args: "${ inputs.args }"
         resources: "${ inputs.resources }"
@@ -188,6 +209,13 @@ spec:
         - type: expose.launcher.gokure.dev@v1
           properties:
             hostnames: "${ inputs.exposure.hostnames }"
+        - type: scaler.launcher.gokure.dev@v1
+          when: ${ inputs.scaling != null }
+          properties:
+            minReplicas: "${ 'minReplicas' in inputs.scaling ? inputs.scaling.minReplicas : null }"
+            maxReplicas: "${ 'maxReplicas' in inputs.scaling ? inputs.scaling.maxReplicas : null }"
+            cpuUtilization: "${ 'cpuUtilization' in inputs.scaling ? inputs.scaling.cpuUtilization : null }"
+            memoryUtilization: "${ 'memoryUtilization' in inputs.scaling ? inputs.scaling.memoryUtilization : null }"
 
     - id: wrk
       name: app
@@ -195,7 +223,7 @@ spec:
       when: ${ inputs.mode == 'worker' }
       properties:
         image: "${ inputs.image }"
-        replicas: "${ inputs.replicas }"
+        replicas: "${ inputs.scaling == null && inputs.replicas == null ? 1 : inputs.replicas }"
         command: "${ inputs.command }"
         args: "${ inputs.args }"
         resources: "${ inputs.resources }"
@@ -206,6 +234,14 @@ spec:
         volumes: >-
           ${ inputs.volume != null ?
           [{'name': 'data', 'type': 'pvc', 'mountPath': inputs.volume.mountPath, 'claimName': parts.claim.name}] : [] }
+      traits:
+        - type: scaler.launcher.gokure.dev@v1
+          when: ${ inputs.scaling != null }
+          properties:
+            minReplicas: "${ 'minReplicas' in inputs.scaling ? inputs.scaling.minReplicas : null }"
+            maxReplicas: "${ 'maxReplicas' in inputs.scaling ? inputs.scaling.maxReplicas : null }"
+            cpuUtilization: "${ 'cpuUtilization' in inputs.scaling ? inputs.scaling.cpuUtilization : null }"
+            memoryUtilization: "${ 'memoryUtilization' in inputs.scaling ? inputs.scaling.memoryUtilization : null }"
 
     - id: job
       name: app
@@ -230,10 +266,19 @@ spec:
             volumes: >-
               ${ inputs.volume != null ?
               [{'name': 'data', 'persistentVolumeClaim': {'claimName': parts.claim.name}}] : [] }
+      traits:
+        - type: scaler.launcher.gokure.dev@v1
+          when: ${ inputs.scaling != null }
+          properties:
+            minReplicas: "${ 'minReplicas' in inputs.scaling ? inputs.scaling.minReplicas : null }"
+            maxReplicas: "${ 'maxReplicas' in inputs.scaling ? inputs.scaling.maxReplicas : null }"
+            cpuUtilization: "${ 'cpuUtilization' in inputs.scaling ? inputs.scaling.cpuUtilization : null }"
+            memoryUtilization: "${ 'memoryUtilization' in inputs.scaling ? inputs.scaling.memoryUtilization : null }"
 
-    # The volume backup is the `volsync` trait. A trait cannot be conditional, so a part of its
-    # own carries it; the carrier is a ServiceAccount, which the build writes beside the trait's
-    # ReplicationSource. The restic repository Secret is referenced and never built.
+    # The volume backup is the `volsync` trait. A part of its own carries it, from before a trait
+    # could be conditional, and a later change can fold it. The carrier is a ServiceAccount, which
+    # the build writes beside the trait's ReplicationSource. The restic repository Secret is
+    # referenced and never built.
     - id: backup
       type: serviceaccount@v1
       when: ${ inputs.volume != null && 'backup' in inputs.volume }
