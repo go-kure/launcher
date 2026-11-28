@@ -39,10 +39,16 @@ spec:
             properties:
               secretKeyRef:
                 type: object
-                properties: {name: {type: string, required: true}, key: {type: string, required: true}}
+                properties: {name: {type: string, required: true}, key: {type: string, required: true}, optional: {type: boolean}}
               configMapKeyRef:
                 type: object
-                properties: {name: {type: string, required: true}, key: {type: string, required: true}}
+                properties: {name: {type: string, required: true}, key: {type: string, required: true}, optional: {type: boolean}}
+              fieldRef:
+                type: object
+                properties: {fieldPath: {type: string, required: true}, apiVersion: {type: string}}
+              resourceFieldRef:
+                type: object
+                properties: {resource: {type: string, required: true}, containerName: {type: string}, divisor: {type: string}}
     command: {type: array, items: {type: string}}
     args: {type: array, items: {type: string}}
     config:
@@ -84,7 +90,8 @@ spec:
       properties:
         data: "${ inputs.config.data }"
 
-    # A trait cannot be conditional, so the optional parts are kind parts, and the claim, the mounts
+    # The optional ConfigMap and budget are kind parts switched by `when`, this model's choice (a
+    # `when` on a trait would keep the component and drop only the trait). The claim, the mounts
     # and the volumes are written by the expressions below. The restart token is an annotation on
     # the pod template: a changed value rolls the pods, as a changed config hash would.
     - id: store
