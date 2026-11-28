@@ -297,14 +297,38 @@ func passthroughBounds() map[string][]oam.RefusalClass {
 	return map[string][]oam.RefusalClass{"object": documentClasses()}
 }
 
-// helmTemplateBounds are the bounds of helmtemplate that sit on a property: the
-// host source.url is fetched from, and secretValues, refused under a policy that
-// forbids explicit secrets (HelmTemplateConfig.ApplyPolicy). The classes of the
-// objects the chart renders are not declared: the render comes from source and
-// values together, which no property of the document holds alone.
+// renderedClasses are the classes of the refusals of the objects a chart
+// renders (enforceRenderedObjectPolicy): those of documentClasses without
+// explicit-secret, since a Secret a chart renders is not refused
+// (enforceExplicitSecretObject is no part of that check).
+func renderedClasses() []oam.RefusalClass {
+	return slices.DeleteFunc(documentClasses(), func(c oam.RefusalClass) bool { return c == oam.RefusalExplicitSecret })
+}
+
+// helmTemplateBounds are the bounds of helmtemplate: the host source.url is
+// fetched from, and the two open nodes a value of which reaches the render.
+// `values` lists renderedClasses: a value there alone can cause each. A value at
+// `secretValues` can cause the same and also the refusal of the property itself
+// (HelmTemplateConfig.ApplyPolicy), under a policy that forbids explicit
+// secrets, so it lists every class of documentClasses. source.url, chart and
+// version name the chart and no value at one causes a rendered class alone: they
+// declare none of these (the contract of oam.PropertySchema.BoundedBy).
 func helmTemplateBounds() map[string][]oam.RefusalClass {
 	b := registryBounds("source.url")
-	b["secretValues"] = []oam.RefusalClass{oam.RefusalExplicitSecret}
+	b["values"] = renderedClasses()
+	b["secretValues"] = documentClasses()
+	return b
+}
+
+// helmBounds are the bounds of helm: the registry bounds of its sources, and
+// explicit-secret on secretValues, which a secret trait on the HelmRelease
+// refuses under delivery: flux and the helmtemplate it lowers to refuses under
+// delivery: template. `values` declares none: under delivery: flux the cluster
+// renders the chart and no object is read, and under delivery: template the
+// helmtemplate holds it as helmTemplateBounds says.
+func helmBounds() map[string][]oam.RefusalClass {
+	b := registryBounds("source.url", "source.endpoint", "source.provider")
+	maps.Copy(b, secretBounds("secretValues"))
 	return b
 }
 

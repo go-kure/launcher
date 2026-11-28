@@ -215,7 +215,10 @@ may sit beside `Properties` (declared keys keep their own schema), and only an o
 `BoundedBy` (published as `boundedBy`) names the refusal classes an authored value at a property
 can cause under the environment policy, and never the limit. Nothing reads it to accept or refuse
 a value. A handler states its bounds with `DeclareBounds`, over fragments it may share with other
-schemas. The two flat call sites and a model input refuse the key (go-kure/launcher#1580).
+schemas. A property declares a class when a value at it alone can cause it: the properties that name a
+chart (`source.url`, `chart`, `version` of `helmtemplate`) declare none of the classes of the objects it
+renders, which sit on its `values` and `secretValues`. The two flat call sites and a model input refuse
+the key (go-kure/launcher#1580).
 
 Full text: [Property schemas and contract metadata](/site/content/api-reference/oam/schemas-and-contract.md#property-schemas).
 
