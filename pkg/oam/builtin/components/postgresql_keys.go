@@ -11,6 +11,13 @@ const (
 	postgresqlScheduledBackupMemberType = "cnpg-scheduledbackup"
 )
 
+// PlainOwners implements oam.PlainOwnerDeclarer: the Cluster keeps the
+// component's name in every document. The ObjectStore a backup adds carries it
+// too, but only with a backup.
+func (PostgresqlRule) PlainOwners() []oam.PlainOwner {
+	return []oam.PlainOwner{{Member: postgresqlClusterMemberType}}
+}
+
 // LoweringKeys implements oam.LoweringKeyDeclarer. The rule forwards no key as
 // written: it parses each and builds the specs of its members, so the places are
 // declared here, beside those builders (PostgresqlConfig.clusterSpec,

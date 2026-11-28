@@ -13,7 +13,7 @@ type LoweredKey struct {
 	// Member is the component type of the emitted member the value lands on. It
 	// is PropertySource.Member inside a same-name sibling group. Outside one the
 	// report names the component with no member: the place is the same, read
-	// under the plain owner.
+	// under the plain owner (Transformer.ComponentPlainOwners).
 	//
 	// On a place of a trait lowering rule Member is empty: the emitted trait sits
 	// on whichever member of the component holds it, so the place is matched by
@@ -79,10 +79,16 @@ func (k LoweredKey) LiveFor(props map[string]any) bool {
 func cloneLoweredKeys(places []LoweredKey) []LoweredKey {
 	out := slices.Clone(places)
 	for i := range out {
-		out[i].When = slices.Clone(out[i].When)
-		for j := range out[i].When {
-			out[i].When[j].Values = slices.Clone(out[i].When[j].Values)
-		}
+		out[i].When = cloneLoweredWhen(out[i].When)
+	}
+	return out
+}
+
+// cloneLoweredWhen copies conditions with their values.
+func cloneLoweredWhen(when []LoweredWhen) []LoweredWhen {
+	out := slices.Clone(when)
+	for i := range out {
+		out[i].Values = slices.Clone(out[i].Values)
 	}
 	return out
 }
@@ -109,6 +115,58 @@ type LoweringKeyDeclarer interface {
 // is always non-nil and the caller's own: writing to it reaches no rule.
 func (t *Transformer) ComponentLoweringKeys() map[string]map[string][]LoweredKey {
 	return loweringKeysOf(t.componentLoweringRules)
+}
+
+// PlainOwner names the member of a lowered component type whose object keeps the
+// input component's name in every document the rule lowers. The provenance
+// report names no member for a component whose emitted members form no same-name
+// sibling group, and a LoweredKey of that type is then read under this member.
+//
+// The ObjectStore a postgresql backup adds carries the component's name too, in
+// some documents; the plain owner is the member that carries it in all of them.
+type PlainOwner struct {
+	// Member is the component type of the member.
+	Member string `json:"member" yaml:"member"`
+	// When limits the owner to components whose properties meet every one of the
+	// conditions, as LoweredKey.When does. Empty means every component: a type
+	// whose owner follows one of its properties declares one owner for each value.
+	When []LoweredWhen `json:"when,omitempty" yaml:"when,omitempty"`
+}
+
+// LiveFor reports whether the member is the plain owner of a component with the
+// authored properties props: every condition of When holds, as LoweredKey.LiveFor
+// reads it.
+func (o PlainOwner) LiveFor(props map[string]any) bool {
+	return LoweredKey{When: o.When}.LiveFor(props)
+}
+
+// PlainOwnerDeclarer is an optional interface for a component lowering rule that
+// implements LoweringKeyDeclarer. It declares the plain owner of the rule's type
+// (PlainOwner), one for each document: the owners a document makes live
+// (PlainOwner.LiveFor) are exactly one. A rule with no member that keeps the
+// component's name in every document does not implement it.
+type PlainOwnerDeclarer interface {
+	PlainOwners() []PlainOwner
+}
+
+// ComponentPlainOwners returns the plain owner of every registered component
+// lowering rule that implements PlainOwnerDeclarer, by component type. A rule
+// that does not implement it is omitted. The result is always non-nil and the
+// caller's own: writing to it reaches no rule.
+func (t *Transformer) ComponentPlainOwners() map[string][]PlainOwner {
+	out := make(map[string][]PlainOwner)
+	for name, r := range t.componentLoweringRules {
+		d, ok := any(r).(PlainOwnerDeclarer)
+		if !ok {
+			continue
+		}
+		owners := slices.Clone(d.PlainOwners())
+		for i := range owners {
+			owners[i].When = cloneLoweredWhen(owners[i].When)
+		}
+		out[name] = owners
+	}
+	return out
 }
 
 // TraitLoweringKeys is ComponentLoweringKeys for the registered trait lowering

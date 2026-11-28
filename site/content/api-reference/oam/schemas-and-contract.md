@@ -924,6 +924,31 @@ A component type defined by a model publishes no map.
 
 `ComponentLoweringKeys()` returns a copy: writing to it changes no rule's map.
 
+### The plain owner
+
+Where a component's members form no same-name group, the report names no member, and a
+reader that goes from an entry back to a key needs to know which member the entry is
+read under. That is the member whose object keeps the input component's name in every
+document the rule lowers, its plain owner. `Transformer.ComponentPlainOwners()` returns
+it by component type, beside the key maps, as a list of `PlainOwner` (`Member`, and
+`When` as a place's conditions, read by `PlainOwner.LiveFor`): the owners live for one
+document are exactly one. A rule declares it with `PlainOwners()` (`oam.PlainOwnerDeclarer`)
+beside its `LoweringKeys()`, and a rule that declares none is left out. Every built-in
+type with a key map has one:
+
+| Type | Plain owner | Why only it |
+|------|-------------|-------------|
+| `postgresql` | `cnpg-cluster` | the backup `cnpg-objectstore` carries the name too, with a `backup` |
+| `oci` | `fluxcd-kustomization` | the `ocirepository` carries it only for the component's own source |
+| `helm` | `helmrelease`, or `helmtemplate` where `delivery` is `template` | one member, which follows `delivery`; a generated source never takes the name |
+| `webservice`, `worker` | `role-deployment` | the `service` and `serviceaccount` members carry the name in some or all documents |
+
+A `webservice` always emits its `service` under the component's name too, so its report
+always names members and its plain owner is never read for an entry with no member. A
+test builds each type's documents through its rule and fails where the published owner
+no longer carries the component's name. `ComponentPlainOwners()` returns a copy, as
+`ComponentLoweringKeys()` does.
+
 The map is structure, not a report. A place holds an entry whether the author wrote
 the key or the rule, the policy or a built-in default filled it: an omitted `port`
 and an authored one are both `rendered` at `ports[0].containerPort`, and no report

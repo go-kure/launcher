@@ -116,6 +116,21 @@ func (r WorkerRule) keys() roleKeys {
 	return roleKeys{schema: r.PropertySchema(), evaluated: roleEvaluatedKeys(false)}
 }
 
+// rolePlainOwners is the plain owner of a role rule: the role-deployment member
+// keeps the component's name in every document, beside the service and the
+// serviceaccount member that carry it in some or all of them.
+func rolePlainOwners() []oam.PlainOwner {
+	return []oam.PlainOwner{{Member: roleDeploymentMember}}
+}
+
+// PlainOwners implements oam.PlainOwnerDeclarer. A webservice always emits its
+// service under the component's name too, so its report always names members.
+func (WebserviceRule) PlainOwners() []oam.PlainOwner { return rolePlainOwners() }
+
+// PlainOwners implements oam.PlainOwnerDeclarer: a worker with an authored
+// serviceAccountName emits its role-deployment alone.
+func (WorkerRule) PlainOwners() []oam.PlainOwner { return rolePlainOwners() }
+
 // LoweringKeys implements oam.LoweringKeyDeclarer: where each property of a
 // webservice lands in its role-deployment and service members.
 func (r WebserviceRule) LoweringKeys() map[string][]oam.LoweredKey { return r.keys().loweringKeys() }

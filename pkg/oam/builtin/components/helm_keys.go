@@ -17,6 +17,17 @@ const (
 	helmSecretTrait      = "secret"
 )
 
+// PlainOwners implements oam.PlainOwnerDeclarer: the one component the rule
+// emits under the component's name follows delivery, a helmrelease for flux (the
+// default) and a helmtemplate for template. A source the rule generates never
+// takes the component's own name.
+func (HelmRule) PlainOwners() []oam.PlainOwner {
+	return []oam.PlainOwner{
+		{Member: helmReleaseMember, When: []oam.LoweredWhen{{Key: "delivery", Values: []string{"", "flux"}}}},
+		{Member: helmTemplateType, When: []oam.LoweredWhen{{Key: "delivery", Values: []string{"template"}}}},
+	}
+}
+
 // LoweringKeys implements oam.LoweringKeyDeclarer. The keys the rule forwards
 // come from helmPassthroughKeys and helmFluxOnlyKeys, the slices it forwards and
 // refuses with; the places of the keys it builds are declared here, beside
