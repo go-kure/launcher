@@ -1,6 +1,6 @@
 # Built-in offering plan (draft)
 
-**Status: draft.** Nothing on this page is scheduled, and nothing is built. Where Serge has answered, the page says "decided" with the date and, where it matters, his words. Every other "include", "combine" and "not" is a **proposal** for Serge, with its reason. What this page cannot settle is listed at the end as open questions.
+**Status: draft.** Nothing on this page is scheduled, and nothing is built. Where Serge has answered, the page says "decided" with the date and, where it matters, his words. Every other "include", "combine" and "not" is a **proposal** for Serge, with its reason. The questions of the first draft are listed at the end with the answer to each; none is open.
 
 This page builds on the [Conclusion of the Helm chart pattern survey](https://github.com/go-kure/launcher/blob/main/docs/oam/research-helm-chart-patterns.md#conclusion) (go-kure/launcher#1637). It does not repeat the survey's counts; follow the links there for the evidence.
 
@@ -17,7 +17,7 @@ Read [Model and Layers](https://github.com/go-kure/launcher/blob/main/docs/oam/m
 | Generic route | A `ComponentDefinition` over a pinned CRD, which makes a kind available with no handler (go-kure/launcher#1712, merged). | go-kure/launcher#102 |
 | Part | One entry of a model: a component or a trait that the model expands to. | model README |
 
-A configuration model defines a **component** type. The model README says a trait on a component of a model type is refused. So a configuration-defined **trait** type does not exist today (see the open questions).
+A configuration model defines a **component** type. The model README says a trait on a component of a model type is refused. So a configuration-defined **trait** type does not exist today, and none is being built: see "Traits" for the decision of 2026-11-28.
 
 ## What the page proposes, in one table
 
@@ -29,7 +29,7 @@ A configuration model defines a **component** type. The model README says a trai
 | Generic monitoring part: a scrape and a rule | Include | Both a part of the workload model (go-kure/launcher#1737) and a Go trait (decided 2026-11-27, see Traits; the trait is built, go-kure/launcher#1736) | It serves the most widespread use case in the survey's charts. It lowers to VictoriaMetrics kinds only. |
 | Generic backup part | Include | Lowers to `cnpg-scheduledbackup` for a database and to VolSync for a volume | Decided on 2026-11-27 (see Backups). It needs no new kind. |
 | S3 storage: create a bucket, and consume one | Include, as a base offering (decided 2026-11-27) | Create: backend specific. Consume: one configuration model for every S3 (go-kure/launcher#1738) | Two separate concerns, researched on 2026-11-28 (see S3 as a base offering). |
-| Data store model | Include, low priority | Configuration model | An operator type is the better route where one exists, so the value is where none does. |
+| Data store model | Include, low priority | Configuration model, one generic model (go-kure/launcher#1755) | An operator type is the better route where one exists, so the value is where none does. |
 | Operator install model | Not for now | | `helm` already delivers most of it, so the value is low (survey, Conclusion). The per-namespace grant needs Go. |
 | Many-service application | Not | | It is the worked example of what the mechanism must build. A user writes a model for it. |
 | Generic dashboard part or trait (Grafana, Perses) | Not | | The content of the dashboards is too different (Serge, 2026-11-27). The kinds stay by hand. |
@@ -43,7 +43,7 @@ A configuration model defines a **component** type. The model README says a trai
 
 - **Decided 2026-11-28:** a generic-route definition, with no Go, for each VictoriaMetrics kind the generic monitoring part lowers to: `VMServiceScrape`, `VMPodScrape` and `VMRule`, shipped in the binary with each CRD pinned to an operator release (go-kure/launcher#1735). They have no built-in type, and a generic-route definition is enough for a model to write them (see "What a model part can write").
 - **Proposal:** the other VictoriaMetrics scrape and configuration kinds (`VMProbe`, `VMNodeScrape`, `VMStaticScrape`, `VMScrapeConfig`, `VMAlertmanagerConfig`) go by hand through the generic route, because no part lowers to them.
-- **Proposal:** the VictoriaMetrics instance kinds (`VMAgent`, `VMAlert`, `VMAlertmanager`, `VMSingle`, `VMCluster`, `VMAuth` and the log and trace families) run pods from settings in the resource. They wait for the pod policy of go-kure/launcher#1705, or a Go type. They are not part of the generic monitoring part (see below).
+- **Proposal:** the VictoriaMetrics instance kinds (`VMAgent`, `VMAlert`, `VMAlertmanager`, `VMSingle`, `VMCluster`, `VMAuth` and the log and trace families) run pods from settings in the resource. A design read of 2026-11-28 on go-kure/launcher#1705 found that a pod policy that reads pod spec paths in a definition covers only nodes shaped as a pod spec. A kind such as `VMAgent` mixes pod and container settings in one `securityContext`, so a path cannot read it correctly: the instance kinds need a Go type, as the Prometheus Operator instance kinds have. go-kure/launcher#1705 is not scheduled. They are not part of the generic monitoring part (see below).
 - Nothing is proposed as a built-in type for Grafana, Perses, Forecastle, Velero or the low-priority kinds of the survey's list. They are by hand.
 
 ### Models: Go lowering rules and configuration models
@@ -69,7 +69,10 @@ A trait adds a capability to a component. Today the built-in traits are Go handl
   - **Built (go-kure/launcher#1736):** the `monitoring` trait. On a plain `webservice` or `worker` it writes a `VMServiceScrape` (a component with a Service) or a `VMPodScrape`, and a `VMRule` when rule groups are given. Its properties are named after the VictoriaMetrics field they fill: `port`, `path`, `interval` and `rules` (groups of rules with `expr`), with `scrapeName` and `ruleName` for the object names; the selector is the component's own `app` label. The objects are written unstructured and held to the CRDs of operator release v0.76.0 by a test, so launcher takes no dependency on the operator's Go module (measured on a copy of the tree: 63 more lines in `go.mod` and 947 in `go.sum`, from the VictoriaMetrics monorepo, VictoriaLogs and their dependencies). The trait raises no policy refusal, so it declares no `boundedBy`. A limit, tracked in go-kure/launcher#1744: under an object kind policy that does not allow cluster-scoped objects the build refuses these objects, because the scope of the VictoriaMetrics kinds is unknown to it. The workload model's monitoring part (go-kure/launcher#1737) follows this property shape; it is built, with the differences listed in the traits README.
 - **Proposal:** no S3 trait. S3 is a consume model, with creation backend specific (see S3 as a base offering).
 - **Proposal:** no dashboard trait (see above).
-- A configuration-defined trait type is not proposed here, and Serge's answer above does not address it. It would need a mechanism that go-kure/launcher#102 has to design. See the open questions.
+- **Decided 2026-11-28: a trait defined without Go is tracked, deferred until after GA at least, and not started.** Serge, typed 2026-11-28 18:42 CET, answering whether launcher should get a way to define a trait without Go code: "have a ticket track this feature, take it into account when designing and coding related things, but refrain from starting any implementation now; the ticket should remain deferred post GA at least". go-kure/launcher#102 is that ticket and the one tracker, with no successor issue.
+  - A trait stays Go code for now. A configuration model and a `ComponentDefinition` stay component-only.
+  - Related design and code take the feature into account. For example, a configuration model cannot state a `boundedBy` declaration on an input today (`validateSchema` in `pkg/oam/model/load.go` refuses it), so a future configuration trait needs a rule for deriving its bounds, and nothing built now should make such a rule impossible.
+  - The shape to start from when the time comes, as go-kure/launcher#102 records it: a configuration trait built on the model engine, which adds objects and asks for built-in traits on its carrier. A generic patch format is not proposed, because it would reopen every policy check.
 
 ### What a model part can write
 
@@ -82,7 +85,7 @@ Read from the code and tried with a model in a local test on 2026-11-27.
 - **Decided 2026-11-28: the list of what gets built, and what is Go and what is a configuration model.** Serge, typed and relayed about 00:24 CET, answered "yes" to: "Do you confirm the call 6 list as sent, with no conversion of existing Go types for now?" The list:
   - **Go code:** the mechanism that ships built-in definitions and models in the binary (go-kure/launcher#1735), and a monitoring trait (go-kure/launcher#1736).
   - **Definitions, no Go:** `VMServiceScrape`, `VMPodScrape` and `VMRule`, each with its CRD pinned to an operator release (go-kure/launcher#1735).
-  - **Configuration models:** the workload model with its monitoring and backup parts (go-kure/launcher#1737, built as `workload@v1`; the database backup is the `postgresql` component's `backup` property, because only that component writes the plugin entry the Cluster needs, and the volume backup is the `volsync` trait on a carrier part); the S3 access model (go-kure/launcher#1738); the data store model (low priority, no issue yet); thin per-mode models only if wanted.
+  - **Configuration models:** the workload model with its monitoring and backup parts (go-kure/launcher#1737, built as `workload@v1`; the database backup is the `postgresql` component's `backup` property, because only that component writes the plugin entry the Cluster needs, and the volume backup is the `volsync` trait on a carrier part); the S3 access model (go-kure/launcher#1738); the data store model (low priority; one generic configuration model for a replicated stateful store, go-kure/launcher#1755); thin per-mode models only if wanted.
   - **No existing Go type is converted for now.** A definition over a resource that runs pods carries no policy limits, because the policy check passes a custom resource "whatever it holds: the pods its controller creates are not covered" (go-kure/launcher#1705; `pkg/oam/builtin/components/passthrough.go`, the `ApplyPolicy` comment). A component of a model type cannot carry a trait (`pkg/oam/model/README.md`, "Traits on a model component are not supported").
 - **Decided 2026-11-28: a name clash is refused.** Serge, typed and relayed about 00:26 CET, answered "refused" to: "when an application's definition has the same name as a built-in one, should the clash be refused (the lead's recommendation), yes or no?" So an application's own definition or model that names a shipped type is refused, and a shipped type is never replaced silently.
 - **The `volsync` trait from a model part: yes.** See Backups.
@@ -130,7 +133,7 @@ Source: the VictoriaMetrics operator's page on Prometheus integration, read on 2
 | Combine or not | Proposal | Reason |
 |---|---|---|
 | Scrape and rule, in one generic part | Combine | They attach to one workload and share its selector and port. One part says "watch this, alert on that". |
-| Scrape and rule with an instance kind | Do not combine | An instance kind runs pods and needs the pod policy of go-kure/launcher#1705. A workload does not own the cluster's monitoring stack. |
+| Scrape and rule with an instance kind | Do not combine | An instance kind runs pods and needs a Go type for its pod settings (go-kure/launcher#1705, not scheduled). A workload does not own the cluster's monitoring stack. |
 | The generic part with the alerting configuration | Do not combine | Alert routing is the cluster's policy, not application content. It stays a kind by hand. |
 | The generic part with dashboards | Do not combine | The content is too different to share a form. |
 | The generic part with the converted Prometheus Operator kinds | Do not choose between them | The part writes VictoriaMetrics kinds. A user who writes `ServiceMonitor` by hand gets conversion only if the conversion is on and the CRDs are installed; the infra component turns it on (decided 2026-11-28, see below). |
@@ -263,8 +266,8 @@ None of these is a fact on this page.
 - Whether the External Secrets Operator can read a Secret that a Garage operator created, so that the consume model could re-format it for another application.
 - Production use, and the upgrade record, of either Garage operator.
 
-## Open questions
+## Questions of the first draft
 
-None of these is decided here. Questions 1, 3, 4, 5 and 6 of the first draft were answered by Serge on 2026-11-27 and 2026-11-28 and are recorded in the sections above (the Prometheus Operator types, S3, the workload model, the conversion, and how definitions and models reach a user). He confirmed the list of what gets built, and which items are Go and which are configuration models, on 2026-11-28 (see "What a model part can write"). Question 2 is the only open question. Its number is kept so that earlier references still point at the same question.
+None is open. Questions 1, 3, 4, 5 and 6 of the first draft were answered by Serge on 2026-11-27 and 2026-11-28 and are recorded in the sections above (the Prometheus Operator types, S3, the workload model, the conversion, and how definitions and models reach a user). He confirmed the list of what gets built, and which items are Go and which are configuration models, on 2026-11-28 (see "What a model part can write"). Question 2 was answered on 2026-11-28. Its number is kept so that earlier references still point at the same question.
 
-- **Question 2: a trait defined without Go.** Serge's answer on where a generic part lives ("3. Both.", see Traits) settles the monitoring part. It does not address this: does launcher want a way to define a trait without Go? A trait is Go today. This is a design question for go-kure/launcher#102, and it is not among his answers.
+- **Question 2: a trait defined without Go. Decided 2026-11-28.** Does launcher want a way to define a trait without Go? The answer: a ticket tracks the feature (go-kure/launcher#102), it stays deferred until after GA at least, and no implementation starts. His words and what follows from them are under Traits. His answer on where a generic part lives ("3. Both.") settled the monitoring part and did not address this.
