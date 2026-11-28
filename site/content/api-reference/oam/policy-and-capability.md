@@ -125,7 +125,8 @@ definition launcher ships (`shipped.Load` marks what it registers, through
 `schema.GroupKind` in any version, `*` for a whole group, an entry with no `Kind` fails the
 transform). A definition a package author supplies is not trusted by default: it cannot relax a
 policy the author does not own, and its declaration is ignored whole. An opted-in kind whose
-CRD says cluster-scoped is still refused: the entry trusts the declaration and allows no object.
+CRD says cluster-scoped is still refused where the policy does not allow cluster-scoped objects:
+the entry trusts the declaration and allows no object.
 A policy that implements `TrustedScopePolicy` without `ObjectKindPolicy` changes nothing. A
 library caller that held author definitions to an object kind policy and relied on their scope
 since go-kure/launcher#1750 adds the kinds to `TrustedScopeKinds()`. A kind of unknown scope
