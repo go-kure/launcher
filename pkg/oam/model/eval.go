@@ -64,6 +64,10 @@ type Scope struct {
 	// budget is the limits of the build this evaluation belongs to. A rule sets it, and a
 	// direct Eval or Expand has none.
 	budget *buildBudget
+
+	// ignoreWhen makes an expansion treat the when of every part as true. Only ManifestInlines
+	// sets it: an emit never does.
+	ignoreWhen bool
 }
 
 // segment is one piece of a template: literal text, or a compiled hole when prog is set.

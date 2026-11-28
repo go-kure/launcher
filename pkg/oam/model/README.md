@@ -219,6 +219,27 @@ component. The lowering rule passes the name allocator here. A nil `partName` ke
 than 50 components in one call fail with `model.ErrLimit`. The count comes after `when` and
 `forEach`. `Expand` checks no trait against a capability and runs no transform.
 
+**Manifest inlines.** `Compiled.ManifestInlines(tr, scope, naming, partName, timeout)` evaluates the
+`inline` property of every `manifests` part and returns the text for each, as `ManifestInline`
+(`Part`, `Index`, `Inline`), in part order and then element order. It evaluates without emitting,
+and it judges nothing: what to make of the text is the caller's. It runs the expansion of `Expand`
+with the `when` of every part treated as true, so a part whose `when` is false is evaluated and
+returned, and a later part that reads it finds it bound. It runs under the limits of one build,
+from a budget of its own: 500 parts, 10,000,000 cost units, 1 MiB of properties and a deadline of
+`timeout` (`BuildTimeout`, one second, where `timeout` is zero; a negative one is refused). Those
+limits stop it whatever `scope.Ctx` holds, and `scope.Ctx`, where set, stops it too. A part with no
+`inline` (one that sets a `url`) gives no entry, and an `inline` that is not a string is refused. A
+failure returns no output. Four limits, each fail-closed:
+
+- A `when` that guards its own expressions (`when: inputs.db != null` over `${ inputs.db.name }`)
+  makes the whole call fail when `db` is null, because the expression runs unguarded. What that
+  means is the caller's to decide.
+- The limits count the parts whose `when` is false, so a model that emits within them can be
+  refused here.
+- A part whose type is itself a model is asked for its outputs under that model's own default
+  budget, not this call's.
+- `Index` is the element of `forEach` and reads 0 for a part with no `forEach`.
+
 ## Lowering
 
 `model.NewRegistry(tr)` returns a registry for one Transformer. `Register(m)` compiles the model and
@@ -479,6 +500,7 @@ identity names one definition: a changed model under the same identity must use 
 | `(*Cache).Compile(m)` | The same, with a shared cache from `model.CreateCache()`. `Len()` counts the cached sites. |
 | `(*Compiled).Eval(path, scope)` | Runs one site. Returns the Go value, the actual cost and an error. |
 | `(*Compiled).Expand(tr, scope, naming, partName)` | Builds the components of the parts in document order and binds `parts.<id>.name` and `parts.<id>.<key>.name` from `Transformer.ComponentOutputsNamed`. It runs no transform. |
+| `(*Compiled).ManifestInlines(tr, scope, naming, partName, timeout)` | Returns the evaluated `inline` of every `manifests` part with each `when` treated as true, under the limits of one build. It emits nothing and judges nothing. |
 | `model.NewRegistry(tr)` | Returns a registry for one Transformer. |
 | `(*Registry).Register(m)` | Compiles `m`, refuses it as the Lowering section says, then registers its rule and declares its type. |
 | `(*Registry).RegisterLazy(m, source)` | `Register` for a model that ships with the program: every check but the compile is made now, and the expressions compile once, at the first build that uses the model (`sync.Once`, safe for concurrent first use). A model that does not compile fails that build, and every later one, with `source` in the error. The caller proves the model compiles, as `pkg/oam/shipped` does with a test that compiles each embedded model. |

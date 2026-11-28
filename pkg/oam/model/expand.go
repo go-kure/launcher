@@ -330,7 +330,7 @@ func (c *Compiled) publish(exp *expansion) ([]oam.OutputDecl, error) {
 // expandPart builds the components of one part and, for a part that is read, binds its outputs
 // in sc.Parts. have is the number of components the earlier parts gave.
 func (c *Compiled) expandPart(tr *oam.Transformer, base string, p Part, sc Scope, naming func(oam.NameRequest) (string, bool), partName func(string) (string, error), have int) ([]oam.Component, error) {
-	if p.When != "" {
+	if p.When != "" && !sc.ignoreWhen {
 		on, _, err := c.Eval(base+".when", sc)
 		if err != nil {
 			return nil, err
