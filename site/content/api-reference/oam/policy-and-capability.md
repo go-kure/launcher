@@ -116,9 +116,13 @@ and not as an object of its own (a kind ending in `List` through every List it h
 whose items is null, as Kustomize drops it; any other envelope one level, as Flux expands it), each object a layout augmenter adds or edits among those its
 Generate returned, and the ConfigMap of each configMapGenerator entry it adds under a new name.
 The scope is kure's
-`manifest.Scope`; a kind of unknown scope (neither built in nor registered with kure, such as a
-custom resource whose CRD is installed apart from the build) counts as cluster-scoped whatever
-namespace the object states. The refusal comes at generation (`GenerateApplications`, or kure's layout walk), a
+`manifest.Scope`, given the scope the CRD of every loaded component definition pins for the kind
+it emits (a component handler declares it through `KindScopeDeclarer`; `definition.Handler` does),
+for an object of that kind whatever component or trait emits it. A kind of unknown scope (neither
+built in, registered with kure, nor described by a loaded definition, such as a custom resource
+whose CRD is installed apart from the build) counts as cluster-scoped whatever namespace the
+object states. This applies to a caller that passes an object kind policy and loads the
+definitions, a library caller: `kurel build` passes no object kind policy and runs no such check. The refusal comes at generation (`GenerateApplications`, or kure's layout walk), a
 `ViolationError` naming the owning component, of class `RefusalObjectKind`. **A policy that
 does not implement it allows every kind and cluster-scoped objects**, as does `NoopPolicy`, and
 the check does not run. Not covered: what a chart Flux installs renders on the cluster, objects

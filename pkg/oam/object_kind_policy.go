@@ -9,6 +9,7 @@ import (
 	"github.com/go-kure/kure/pkg/kubernetes"
 	"github.com/go-kure/kure/pkg/manifest"
 	"github.com/go-kure/kure/pkg/stack/layout"
+	apiextv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -37,6 +38,47 @@ type objectKindRules struct {
 	forbidden objectKindSet
 	// allowCluster is AllowClusterScopedObjects.
 	allowCluster bool
+	// crdScopes is the scope each kind that a registered component handler
+	// declares has (Transformer.declaredKindScopes), which kure's manifest.Scope
+	// reads before it gives up on a custom resource. Nil: no handler declares one.
+	crdScopes map[schema.GroupKind]apiextv1.ResourceScope
+}
+
+// KindScopeDeclarer is implemented by a component handler whose type is declared
+// by a CustomResourceDefinition the build holds: it states the kind that type
+// emits and the scope the CRD gives it (go-kure/launcher#1744). Under an object
+// kind policy that does not allow cluster-scoped objects the check takes that
+// scope for every object of the kind, whatever component or trait emits it, so a
+// kind kure does not register is no longer of unknown scope where a loaded
+// definition describes it. A kind no handler declares stays unknown, and so does
+// one only a CRD installed apart from the build describes. The scope of a
+// built-in kind is kure's and no declaration changes it.
+type KindScopeDeclarer interface {
+	DeclaredKindScope() (schema.GroupKind, apiextv1.ResourceScope)
+}
+
+// declaredKindScopes returns the scope each registered component handler that
+// implements KindScopeDeclarer declares for its kind. Two handlers that declare
+// one kind with different scopes leave it cluster-scoped, so the check refuses
+// it where the policy does not allow cluster-scoped objects, never passes it on
+// the strength of one of them.
+func (t *Transformer) declaredKindScopes() map[schema.GroupKind]apiextv1.ResourceScope {
+	var scopes map[schema.GroupKind]apiextv1.ResourceScope
+	for _, h := range t.componentHandlers {
+		d, ok := h.(KindScopeDeclarer)
+		if !ok {
+			continue
+		}
+		gk, scope := d.DeclaredKindScope()
+		if scopes == nil {
+			scopes = map[schema.GroupKind]apiextv1.ResourceScope{}
+		}
+		if held, declared := scopes[gk]; declared && held != scope {
+			scope = apiextv1.ClusterScoped
+		}
+		scopes[gk] = scope
+	}
+	return scopes
 }
 
 // objectKindSet is a list of kinds as the check matches it.
@@ -322,16 +364,20 @@ func (o *ownedConfig) recheckEmitted(l *layout.ManifestLayout, before layoutReso
 //
 // The kind is the one the object states, else its Go type's
 // (objectGroupVersionKind). An object whose kind cannot be told is refused: the
-// check cannot hold it to the policy. The scope is kure's (manifest.Scope); a
-// kind whose scope kure does not know is taken as cluster-scoped, whatever
-// namespace the object states, so the check fails closed: the namespace is the
-// author's to write, and the API server ignores it on a cluster-scoped kind.
+// check cannot hold it to the policy. The scope is kure's (manifest.Scope),
+// given the scopes the transformer's component handlers declare for their kinds
+// (KindScopeDeclarer): a loaded definition's CRD pins the scope of the kind it
+// describes. A kind whose scope neither kure nor a loaded definition gives is
+// taken as cluster-scoped, whatever namespace the object states, so the check
+// fails closed: the namespace is the author's to write, and the API server
+// ignores it on a cluster-scoped kind.
 //
 // The scope a CustomResourceDefinition in the build gives its kind is not read:
 // it could not change the outcome. A CRD is itself cluster-scoped, so a policy
 // that does not allow cluster-scoped objects refuses the build that emits it,
 // and a policy that does allow them reads no scope. A kind whose CRD is
-// installed apart from the build is of unknown scope here, and refused.
+// installed apart from the build, and that no loaded definition describes, is of
+// unknown scope here, and refused.
 func (o *ownedConfig) checkObjectKind(obj client.Object) error {
 	gvk, ok := objectGroupVersionKind(obj)
 	if !ok {
@@ -350,7 +396,7 @@ func (o *ownedConfig) checkObjectKind(obj client.Object) error {
 	}
 	probe := &unstructured.Unstructured{}
 	probe.SetGroupVersionKind(gvk)
-	switch manifest.Scope(probe, nil) {
+	switch manifest.Scope(probe, o.kinds.crdScopes) {
 	case manifest.ScopeCluster:
 		return o.objectKindViolation(where + ": the kind is cluster-scoped, and the object kind policy does not allow cluster-scoped objects")
 	case manifest.ScopeUnknown:
