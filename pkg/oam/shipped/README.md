@@ -7,9 +7,15 @@ The component definitions and models that launcher ships inside the `kurel` bina
 `definitions/` and `models/`, so an application authors a shipped type with no file of its own.
 
 ```go
-set, err := shipped.Load(transformer) // registers the embedded set; refuses a file that does not load
+err := registry.DeclareTypes(transformer)   // first: the models name built-in kinds by identity
+set, err := shipped.Load(transformer)       // registers the embedded set; refuses a file that does not load
 err = set.Clash(h.TypeName(), h.Identity()) // refuses an application's type that is shipped
 ```
+
+The transformer must have registered the built-ins and declared their identities
+(`registry.DeclareTypes`, as `kurel build` does) before `Load`. On one that has not, `Load` refuses with
+`shipped model "s3-access.yaml": model: spec.parts[0].type: unknown type reference "secret@v1": no registered type is named "secret"`.
+`Load` does not declare them itself: the caller owns what its transformer registers.
 
 ## What ships
 
