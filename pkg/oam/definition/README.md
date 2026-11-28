@@ -33,10 +33,14 @@ which applies its own per-object rules. The CRD's `spec.scope` decides whether t
 namespaced.
 
 The scope reaches the object kind policy too. `Handler.DeclaredKindScope` (`oam.KindScopeDeclarer`)
-states the kind the definition emits and the scope its CRD gives it, and the transform hands the
-scopes of every registered handler that declares one to the object kind check. Under a policy that does
-not allow cluster-scoped objects, an object of that kind passes when the CRD is namespaced and is refused
-when it is cluster-scoped, whatever component or trait emits it (go-kure/launcher#1744). A kind no loaded
+states the kind the definition emits and the scope its CRD gives it. The transform hands the object kind
+check that scope only for a handler marked with `Transformer.MarkScopeTrusted` (`shipped.Load` marks the
+definitions launcher ships) or for a kind the policy names in the optional `oam.TrustedScopePolicy`
+(`TrustedScopeKinds()`, matched like `AllowedObjectKinds()`). A definition an author supplies, registered
+with `Register` alone, is neither: its declaration is ignored, so it cannot relax a policy the author does
+not own (go-kure/launcher#1758). Under a policy that does not allow cluster-scoped objects, an object of a
+kind that counts passes when the CRD is namespaced and is refused when it is cluster-scoped, whatever
+component or trait emits it, an opted-in kind included (go-kure/launcher#1744). A kind no counted
 definition describes stays of unknown scope and is refused. This holds for a caller that passes an object
 kind policy and loads the definition, a library caller: `kurel build` passes no object kind policy and runs no
 object kind check.

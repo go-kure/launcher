@@ -341,6 +341,10 @@ type Transformer struct {
 
 	// authoredComponentTypes is the types registered with RegisterAuthoredComponent.
 	authoredComponentTypes map[string]bool
+
+	// scopeTrusted is the component types whose handler's declared kind scope the
+	// object kind check counts whatever the policy says (MarkScopeTrusted).
+	scopeTrusted map[string]bool
 }
 
 // NewTransformer creates a Transformer pre-loaded with component and trait handlers.
@@ -388,6 +392,23 @@ func (t *Transformer) RegisterComponent(typeName string, h ComponentHandler) {
 		panic("oam: component handler does not claim type " + typeName)
 	}
 	t.componentHandlers[typeName] = h
+}
+
+// MarkScopeTrusted makes the object kind check count the kind scope the handler
+// registered under typeName declares (KindScopeDeclarer), whatever the policy's
+// TrustedScopePolicy names. The caller vouches for the declaration: shipped.Load
+// marks what launcher ships, and a definition a package author supplies is left
+// unmarked, so that only a policy that names its kind relaxes the check
+// (go-kure/launcher#1758). Panics if no component handler is registered under
+// typeName.
+func (t *Transformer) MarkScopeTrusted(typeName string) {
+	if _, exists := t.componentHandlers[typeName]; !exists {
+		panic("oam: no component handler registered for type " + typeName + " to mark its scope trusted")
+	}
+	if t.scopeTrusted == nil {
+		t.scopeTrusted = make(map[string]bool)
+	}
+	t.scopeTrusted[typeName] = true
 }
 
 // RegisterAuthoredComponent is RegisterComponent for a component type of the caller's
@@ -1014,9 +1035,9 @@ func (t *Transformer) transform(app *Application, ctx TransformContext, hook *tr
 		return nil, nil, err
 	}
 	if objectKinds != nil {
-		// A loaded definition's CRD pins the scope of the kind it describes
-		// (go-kure/launcher#1744).
-		objectKinds.crdScopes = t.declaredKindScopes()
+		// A shipped definition's CRD, and one of a kind the policy trusts, pins the
+		// scope of the kind it describes (go-kure/launcher#1744, go-kure/launcher#1758).
+		objectKinds.crdScopes = t.declaredKindScopes(objectKinds.trusted)
 	}
 	// The namespace override (kurel build --namespace) and the Flux namespace are stamped
 	// onto metadata.namespace as given, so both must be DNS-1123 labels. The messages name

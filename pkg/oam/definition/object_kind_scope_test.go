@@ -26,9 +26,30 @@ func (*noClusterPolicy) AllowClusterScopedObjects() bool          { return false
 
 var _ oam.ObjectKindPolicy = (*noClusterPolicy)(nil)
 
+// trustingPolicy is a noClusterPolicy that trusts the declared scope of the
+// kinds it lists (oam.TrustedScopePolicy, go-kure/launcher#1758).
+type trustingPolicy struct {
+	noClusterPolicy
+	trusted []schema.GroupKind
+}
+
+func (p *trustingPolicy) TrustedScopeKinds() []schema.GroupKind { return p.trusted }
+
+var _ oam.TrustedScopePolicy = (*trustingPolicy)(nil)
+
+// batchJob is the kind the example definition emits.
+var batchJob = schema.GroupKind{Group: "example.gokure.dev", Kind: "BatchJob"}
+
 // generateBatchJob loads the definition at def, registers it on a transformer
-// and generates one batch-job component under noClusterPolicy.
+// and generates one batch-job component under noClusterPolicy, which trusts no
+// kind.
 func generateBatchJob(t *testing.T, def string) error {
+	t.Helper()
+	return generateBatchJobUnder(t, def, &noClusterPolicy{})
+}
+
+// generateBatchJobUnder is generateBatchJob under policy.
+func generateBatchJobUnder(t *testing.T, def string, policy oam.Policy) error {
 	t.Helper()
 	h, err := definition.Load(def)
 	if err != nil {
@@ -46,7 +67,7 @@ func generateBatchJob(t *testing.T, def string) error {
 			Name: "nightly", Type: "batch-job", Properties: map[string]any{"image": "registry.example/team/job:1.0.0", "mode": "batch"},
 		}}},
 	}
-	cluster, err := tr.Transform(app, oam.TransformContext{Policy: &noClusterPolicy{}})
+	cluster, err := tr.Transform(app, oam.TransformContext{Policy: policy})
 	if err != nil {
 		return err
 	}
@@ -55,10 +76,50 @@ func generateBatchJob(t *testing.T, def string) error {
 }
 
 // A definition whose CRD is namespaced is built under a policy that does not
-// allow cluster-scoped objects: the kind it describes is not of unknown scope.
+// allow cluster-scoped objects once the policy trusts the kind it describes, by
+// kind or by group: the kind is not of unknown scope.
 func TestObjectKindPolicy_NamespacedDefinitionPasses(t *testing.T) {
-	if err := generateBatchJob(t, copyExample(t)); err != nil {
-		t.Errorf("a component of a definition with a namespaced CRD: %v", err)
+	for name, trusted := range map[string][]schema.GroupKind{
+		"the kind":  {batchJob},
+		"the group": {{Group: batchJob.Group, Kind: "*"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err := generateBatchJobUnder(t, copyExample(t), &trustingPolicy{trusted: trusted}); err != nil {
+				t.Errorf("a component of a definition with a namespaced CRD, its %s trusted: %v", name, err)
+			}
+		})
+	}
+}
+
+// A policy that trusts another kind, another group or nothing leaves the kind of
+// an author's definition of unknown scope.
+func TestObjectKindPolicy_DefinitionOfAnotherKindIsNotTrusted(t *testing.T) {
+	for name, trusted := range map[string][]schema.GroupKind{
+		"nothing":       nil,
+		"another kind":  {{Group: batchJob.Group, Kind: "CronJob"}},
+		"another group": {{Group: "other.gokure.dev", Kind: "*"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := generateBatchJobUnder(t, copyExample(t), &trustingPolicy{trusted: trusted})
+			var v *oam.ViolationError
+			if !errors.As(err, &v) || v.Class != oam.RefusalObjectKind || !strings.Contains(err.Error(), "does not know the kind's scope") {
+				t.Errorf("err = %v, want a refusal that says the kind's scope is unknown", err)
+			}
+		})
+	}
+}
+
+// A definition an author supplies does not relax the check, whatever its CRD
+// says: a policy that does not name the kind in TrustedScopeKinds takes the kind
+// as of unknown scope (go-kure/launcher#1758).
+func TestObjectKindPolicy_AuthorDefinitionDoesNotRelaxTheCheck(t *testing.T) {
+	err := generateBatchJob(t, copyExample(t))
+	var v *oam.ViolationError
+	if !errors.As(err, &v) || v.Class != oam.RefusalObjectKind {
+		t.Fatalf("err = %v, want a violation of class %q", err, oam.RefusalObjectKind)
+	}
+	if !strings.Contains(err.Error(), "does not know the kind's scope") {
+		t.Errorf("refusal %q does not say the kind's scope is unknown", err)
 	}
 }
 
@@ -87,7 +148,8 @@ func TestLoad_RefusesACRDScopeThatIsNeitherNamespacedNorCluster(t *testing.T) {
 }
 
 // A definition whose CRD is cluster-scoped is refused for that scope, not for an
-// unknown one.
+// unknown one, where the policy trusts its kind: opting in trusts the scope, it
+// allows no cluster-scoped object.
 func TestObjectKindPolicy_ClusterScopedDefinitionIsRefused(t *testing.T) {
 	def := copyExample(t)
 	crdPath := filepath.Join(filepath.Dir(def), "crds", "batchjob.yaml")
@@ -100,7 +162,7 @@ func TestObjectKindPolicy_ClusterScopedDefinitionIsRefused(t *testing.T) {
 	}
 	writeCRD(t, def, strings.Replace(string(crd), "scope: Namespaced", "scope: Cluster", 1))
 
-	err = generateBatchJob(t, def)
+	err = generateBatchJobUnder(t, def, &trustingPolicy{trusted: []schema.GroupKind{batchJob}})
 	var v *oam.ViolationError
 	if !errors.As(err, &v) || v.Class != oam.RefusalObjectKind {
 		t.Fatalf("err = %v, want a violation of class %q", err, oam.RefusalObjectKind)
