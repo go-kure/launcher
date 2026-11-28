@@ -235,6 +235,12 @@ See [Property schemas and contract metadata](/site/content/api-reference/oam/sch
 
 See [Property schemas and contract metadata](/site/content/api-reference/oam/schemas-and-contract.md#lowering-keys).
 
+`Transformer.ComponentPlainOwners()` publishes, beside the key maps, the member each of those
+component types emits under the component's own name in every document (`PlainOwner`, declared by a
+rule's `PlainOwners()`). Where the report names no member for an entry under that name, the entry
+is read under it. See
+[The plain owner](/site/content/api-reference/oam/schemas-and-contract.md#the-plain-owner).
+
 ### The "no handler" error
 
 See [Property schemas and contract metadata](/site/content/api-reference/oam/schemas-and-contract.md#the-no-handler-error).
