@@ -2,6 +2,7 @@ package model_test
 
 import (
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -108,23 +109,7 @@ func TestExclusive_AcceptsOneKeyOrNone(t *testing.T) {
 // part would fail with a division by zero if it were evaluated, so a refusal that names the
 // group proves the group was checked first.
 func TestExclusive_RefusesBothKeysOfAModelPart(t *testing.T) {
-	tr, reg := registered(t, traitWhenDoc(exclusiveInputs, exclusiveParts))
-	outer, err := model.Load([]byte(strings.Replace(modelHeader, "webapp.acme.example", "outer.acme.example", 1) + `
-    - id: inner
-      name: inner
-      type: ` + webappType + `
-      properties:
-        replicas: 2
-        scaling: hpa
-        trap: true
-`))
-	if err != nil {
-		t.Fatalf("Load: %v", err)
-	}
-	if err := reg.Register(outer); err != nil {
-		t.Fatalf("Register: %v", err)
-	}
-	_, err = transformModelApp(t, tr, []oam.Component{{Name: "orders", Type: "outer.acme.example@v1"}}, nil)
+	err := transformNestedBothKeys(t, traitWhenDoc(exclusiveInputs, exclusiveParts), true)
 	if err == nil {
 		t.Fatal("an outer model that sets both keys of the inner model's group was accepted")
 	}
@@ -136,6 +121,65 @@ func TestExclusive_RefusesBothKeysOfAModelPart(t *testing.T) {
 	if strings.Contains(err.Error(), "division") {
 		t.Errorf("error %q comes from evaluating a part: the group must be checked first", err)
 	}
+}
+
+// The inner model publishes an output, so the outer model's expansion asks for it before the
+// engine checks what the outer model emitted, and that query renders the inner model. The group
+// still refuses both keys, naming both.
+func TestExclusive_RefusesBothKeysOfAModelPartThatPublishesOutputs(t *testing.T) {
+	err := transformNestedBothKeys(t, innerWithOutputs(), false)
+	if err == nil {
+		t.Fatal("an outer model that sets both keys of the inner model's group was accepted")
+	}
+	for _, w := range []string{"replicas", "scaling", "mutually exclusive"} {
+		if !strings.Contains(err.Error(), w) {
+			t.Errorf("error %q does not contain %q", err, w)
+		}
+	}
+}
+
+// Because of that query, a part of the inner model that fails when it is evaluated is reported
+// before the group is refused. This pins what the README says, so a change to the order is a
+// change to both.
+func TestExclusive_APartOfAModelThatPublishesOutputsFailsBeforeTheGroupIsRefused(t *testing.T) {
+	err := transformNestedBothKeys(t, innerWithOutputs(), true)
+	if err == nil {
+		t.Fatal("an outer model that sets both keys of the inner model's group was accepted")
+	}
+	if !strings.Contains(err.Error(), "division") {
+		t.Errorf("error %q is not the evaluation failure of the trap part", err)
+	}
+}
+
+// innerWithOutputs is the model of the group tests with one output, so a query for its outputs
+// renders it.
+func innerWithOutputs() string {
+	return strings.Replace(traitWhenDoc(exclusiveInputs, exclusiveParts), "outputs: {}", "outputs:\n    cfg: \"${ parts.cfg.name }\"", 1)
+}
+
+// transformNestedBothKeys registers the inner model and an outer model that emits it with both
+// keys of its group set (and the trap part switched on when trap is true), then transforms a
+// component of the outer model.
+func transformNestedBothKeys(t *testing.T, inner string, trap bool) error {
+	t.Helper()
+	tr, reg := registered(t, inner)
+	outer, err := model.Load([]byte(strings.Replace(modelHeader, "webapp.acme.example", "outer.acme.example", 1) + `
+    - id: inner
+      name: inner
+      type: ` + webappType + `
+      properties:
+        replicas: 2
+        scaling: hpa
+        trap: ` + strconv.FormatBool(trap) + `
+`))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if err := reg.Register(outer); err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+	_, err = transformModelApp(t, tr, []oam.Component{{Name: "orders", Type: "outer.acme.example@v1"}}, nil)
+	return err
 }
 
 // The group is published beside the handlers' own, so a consumer that builds a form from the
