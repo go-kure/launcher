@@ -90,6 +90,21 @@ bin/kurel build examples/s3-access --profile examples/cluster-profiles/minimal.y
 The model needs no `models/` directory. Its inputs, the three credentials routes and the keys each
 `format` writes are in the [shipped definitions and models](../pkg/oam/shipped/README.md#the-s3-access-model).
 
+## Shipped workload model example
+
+Directory: [`workload-model/`](workload-model/)
+
+```bash
+bin/kurel build examples/workload-model --profile examples/cluster-profiles/minimal.yaml
+```
+
+| File | Purpose |
+|------|---------|
+| [`app.yaml`](workload-model/app.yaml) | Three components of the model that ships in the binary, `workload@v1`: a service with every optional part, a worker and a job |
+
+The package has no `models/` directory: the model is part of the binary. The inputs and the parts
+are in [Shipped definitions and models](../pkg/oam/shipped/README.md#the-workload-model).
+
 ## Custom component example
 
 Directory: [`custom-component/`](custom-component/)
