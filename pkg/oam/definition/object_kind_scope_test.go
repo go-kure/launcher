@@ -62,6 +62,30 @@ func TestObjectKindPolicy_NamespacedDefinitionPasses(t *testing.T) {
 	}
 }
 
+// A CRD whose spec.scope is neither Namespaced nor Cluster does not load: the
+// object kind check would otherwise take the kind it describes as namespaced and
+// pass it under a policy that does not allow cluster-scoped objects.
+func TestLoad_RefusesACRDScopeThatIsNeitherNamespacedNorCluster(t *testing.T) {
+	for _, scope := range []string{"scope: Clustr", "scope: namespaced", ""} {
+		t.Run(scope, func(t *testing.T) {
+			def := copyExample(t)
+			crd, err := os.ReadFile(filepath.Join(filepath.Dir(def), "crds", "batchjob.yaml"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			replacement := scope
+			if replacement != "" {
+				replacement = "  " + replacement + "\n"
+			}
+			writeCRD(t, def, strings.Replace(string(crd), "  scope: Namespaced\n", replacement, 1))
+			_, err = definition.Load(def)
+			if err == nil || !strings.Contains(err.Error(), "spec.scope") {
+				t.Fatalf("Load = %v, want a refusal that names spec.scope", err)
+			}
+		})
+	}
+}
+
 // A definition whose CRD is cluster-scoped is refused for that scope, not for an
 // unknown one.
 func TestObjectKindPolicy_ClusterScopedDefinitionIsRefused(t *testing.T) {
