@@ -229,15 +229,15 @@ from a budget of its own: 500 parts, 10,000,000 cost units, 1 MiB of properties 
 `timeout` (`BuildTimeout`, one second, where `timeout` is zero; a negative one is refused). Those
 limits stop it whatever `scope.Ctx` holds, and `scope.Ctx`, where set, stops it too. A part with no
 `inline` (one that sets a `url`) gives no entry, and an `inline` that is not a string is refused. A
-failure returns no output. Four limits, each fail-closed:
+failure returns no output. `naming` is the Naming hook of the build, and the outputs of a part are
+asked as an emit asks them, about a member the model emits, so a read of `parts.<id>.name` holds
+the name an emit gives. Three limits, each fail-closed:
 
 - A `when` that guards its own expressions (`when: inputs.db != null` over `${ inputs.db.name }`)
   makes the whole call fail when `db` is null, because the expression runs unguarded. What that
   means is the caller's to decide.
 - The limits count the parts whose `when` is false, so a model that emits within them can be
   refused here.
-- A part whose type is itself a model is asked for its outputs under that model's own default
-  budget, not this call's.
 - `Index` is the element of `forEach` and reads 0 for a part with no `forEach`.
 
 ## Lowering
