@@ -31,9 +31,10 @@ func mustBuildDatastore(t *testing.T, props string) []map[string]any {
 	return docs
 }
 
-// at reads a value out of decoded YAML by a path of map keys and list indexes, and fails the test
-// where the path leads nowhere.
-func at(t *testing.T, v any, path ...any) any {
+// datastoreAt reads a value out of decoded YAML by a path of map keys and list indexes, and fails
+// the test where the path leads nowhere. It differs from the package's at, which returns nil there:
+// the datastore tests assert on what they read, so a missing path should name itself.
+func datastoreAt(t *testing.T, v any, path ...any) any {
 	t.Helper()
 	for _, p := range path {
 		switch k := p.(type) {
@@ -57,7 +58,7 @@ func at(t *testing.T, v any, path ...any) any {
 func named(t *testing.T, docs []map[string]any, kind, name string) map[string]any {
 	t.Helper()
 	for _, d := range objectsOf(docs, kind) {
-		if at(t, d, "metadata", "name") == name {
+		if datastoreAt(t, d, "metadata", "name") == name {
 			return d
 		}
 	}
@@ -69,8 +70,8 @@ func named(t *testing.T, docs []map[string]any, kind, name string) map[string]an
 func mountPaths(t *testing.T, sts map[string]any) map[string]string {
 	t.Helper()
 	out := map[string]string{}
-	for _, m := range at(t, sts, "spec", "template", "spec", "containers", 0, "volumeMounts").([]any) {
-		out[at(t, m, "name").(string)] = at(t, m, "mountPath").(string)
+	for _, m := range datastoreAt(t, sts, "spec", "template", "spec", "containers", 0, "volumeMounts").([]any) {
+		out[datastoreAt(t, m, "name").(string)] = datastoreAt(t, m, "mountPath").(string)
 	}
 	return out
 }
@@ -107,37 +108,37 @@ func TestShippedDatastoreMinimal(t *testing.T) {
 	}
 	headless := named(t, docs, "Service", "orders-headless")
 	client := named(t, docs, "Service", "orders-client")
-	if got := at(t, headless, "spec", "clusterIP"); got != "None" {
+	if got := datastoreAt(t, headless, "spec", "clusterIP"); got != "None" {
 		t.Errorf("headless clusterIP = %v, want None", got)
 	}
-	if got := at(t, client, "spec", "clusterIP"); got != nil {
+	if got := datastoreAt(t, client, "spec", "clusterIP"); got != nil {
 		t.Errorf("client clusterIP = %v, want none (a virtual IP)", got)
 	}
 	sts := named(t, docs, "StatefulSet", "orders-store")
-	if got := at(t, sts, "spec", "serviceName"); got != "orders-headless" {
+	if got := datastoreAt(t, sts, "spec", "serviceName"); got != "orders-headless" {
 		t.Errorf("serviceName = %v, want orders-headless", got)
 	}
 	want := map[string]any{"app.kubernetes.io/instance": "orders"}
-	if got := at(t, sts, "spec", "selector", "matchLabels"); !reflect.DeepEqual(got, want) {
+	if got := datastoreAt(t, sts, "spec", "selector", "matchLabels"); !reflect.DeepEqual(got, want) {
 		t.Errorf("StatefulSet selector = %v, want %v", got, want)
 	}
-	if got := at(t, headless, "spec", "selector"); !reflect.DeepEqual(got, want) {
+	if got := datastoreAt(t, headless, "spec", "selector"); !reflect.DeepEqual(got, want) {
 		t.Errorf("headless selector = %v, want %v", got, want)
 	}
-	if got := at(t, client, "spec", "selector"); !reflect.DeepEqual(got, want) {
+	if got := datastoreAt(t, client, "spec", "selector"); !reflect.DeepEqual(got, want) {
 		t.Errorf("client selector = %v, want %v", got, want)
 	}
-	labels := at(t, sts, "spec", "template", "metadata", "labels").(map[string]any)
+	labels := datastoreAt(t, sts, "spec", "template", "metadata", "labels").(map[string]any)
 	if labels["app.kubernetes.io/instance"] != "orders" {
 		t.Errorf("pod labels %v lack the instance label", labels)
 	}
-	if got := at(t, sts, "spec", "template", "spec", "automountServiceAccountToken"); got != false {
+	if got := datastoreAt(t, sts, "spec", "template", "spec", "automountServiceAccountToken"); got != false {
 		t.Errorf("automountServiceAccountToken = %v, want false", got)
 	}
-	if got := at(t, sts, "spec", "template", "spec", "containers", 0, "ports", 0, "containerPort"); got != 3306 {
+	if got := datastoreAt(t, sts, "spec", "template", "spec", "containers", 0, "ports", 0, "containerPort"); got != 3306 {
 		t.Errorf("containerPort = %v, want 3306", got)
 	}
-	if got := at(t, client, "spec", "ports", 0, "port"); got != 3306 {
+	if got := datastoreAt(t, client, "spec", "ports", 0, "port"); got != 3306 {
 		t.Errorf("client port = %v, want 3306", got)
 	}
 	// Nothing optional leaks into the minimal build.
@@ -155,26 +156,26 @@ func TestShippedDatastoreAllParts(t *testing.T) {
 	docs := mustBuildDatastore(t, datastoreAll)
 	requireKinds(t, docs, allDatastoreKinds, nil)
 	sts := named(t, docs, "StatefulSet", "orders-store")
-	if got := at(t, sts, "spec", "replicas"); got != 3 {
+	if got := datastoreAt(t, sts, "spec", "replicas"); got != 3 {
 		t.Errorf("replicas = %v, want 3", got)
 	}
 	cm := named(t, docs, "ConfigMap", "orders-config")
-	if got := at(t, cm, "data", "db.cnf"); got != "[mysqld]\nmax_connections=100\n" {
+	if got := datastoreAt(t, cm, "data", "db.cnf"); got != "[mysqld]\nmax_connections=100\n" {
 		t.Errorf("config data = %q", got)
 	}
 	pdb := named(t, docs, "PodDisruptionBudget", "orders-budget")
-	if got := at(t, pdb, "spec", "maxUnavailable"); got != 1 {
+	if got := datastoreAt(t, pdb, "spec", "maxUnavailable"); got != 1 {
 		t.Errorf("maxUnavailable = %v, want 1", got)
 	}
 	want := map[string]any{"app.kubernetes.io/instance": "orders"}
-	if got := at(t, pdb, "spec", "selector", "matchLabels"); !reflect.DeepEqual(got, want) {
+	if got := datastoreAt(t, pdb, "spec", "selector", "matchLabels"); !reflect.DeepEqual(got, want) {
 		t.Errorf("budget selector = %v, want %v", got, want)
 	}
 	// The claim template and the mounts.
-	if got := at(t, sts, "spec", "volumeClaimTemplates", 0, "metadata", "name"); got != "data" {
+	if got := datastoreAt(t, sts, "spec", "volumeClaimTemplates", 0, "metadata", "name"); got != "data" {
 		t.Errorf("claim template name = %v, want data", got)
 	}
-	if got := at(t, sts, "spec", "volumeClaimTemplates", 0, "spec", "resources", "requests", "storage"); got != "10Gi" {
+	if got := datastoreAt(t, sts, "spec", "volumeClaimTemplates", 0, "spec", "resources", "requests", "storage"); got != "10Gi" {
 		t.Errorf("claim size = %v, want 10Gi", got)
 	}
 	// Each mount's name and path together: the claim `data` holds the data directory and the
@@ -182,11 +183,11 @@ func TestShippedDatastoreAllParts(t *testing.T) {
 	if got, want := mountPaths(t, sts), map[string]string{"data": "/var/lib/db", "config": "/etc/db"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("volumeMounts (name to path) = %v, want %v", got, want)
 	}
-	volumes := at(t, sts, "spec", "template", "spec", "volumes").([]any)
-	if len(volumes) != 1 || at(t, volumes[0], "name") != "config" || at(t, volumes[0], "configMap", "name") != "orders-config" {
+	volumes := datastoreAt(t, sts, "spec", "template", "spec", "volumes").([]any)
+	if len(volumes) != 1 || datastoreAt(t, volumes[0], "name") != "config" || datastoreAt(t, volumes[0], "configMap", "name") != "orders-config" {
 		t.Errorf("the pod volumes are %v, want one volume named config that reads the ConfigMap orders-config", volumes)
 	}
-	container := at(t, sts, "spec", "template", "spec", "containers", 0)
+	container := datastoreAt(t, sts, "spec", "template", "spec", "containers", 0)
 	if got := asText(t, container); !strings.Contains(got, "/entrypoint.sh") || !strings.Contains(got, "--verbose") || !strings.Contains(got, "name: MODE") {
 		t.Errorf("command, args and env do not reach the container:\n%s", got)
 	}
@@ -198,6 +199,33 @@ func TestShippedDatastoreStorageDefaultsItsMountPath(t *testing.T) {
 	sts := named(t, docs, "StatefulSet", "orders-store")
 	if got, want := mountPaths(t, sts), map[string]string{"data": "/data"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("volumeMounts (name to path) = %v, want %v", got, want)
+	}
+}
+
+// TestShippedDatastoreEnvFieldRef: env is as in the workload model, so a pod's own name (the usual
+// peer-discovery input of a replicated store) and a resource field reach the container.
+func TestShippedDatastoreEnvFieldRef(t *testing.T) {
+	docs := mustBuildDatastore(t, datastoreMinimal+`        env:
+          - name: POD_NAME
+            valueFrom: {fieldRef: {fieldPath: metadata.name}}
+          - name: MEMORY_LIMIT
+            valueFrom: {resourceFieldRef: {resource: limits.memory}}
+          - name: PASSWORD
+            valueFrom: {secretKeyRef: {name: db-auth, key: password, optional: true}}
+`)
+	sts := named(t, docs, "StatefulSet", "orders-store")
+	env := map[string]any{}
+	for _, e := range datastoreAt(t, sts, "spec", "template", "spec", "containers", 0, "env").([]any) {
+		env[datastoreAt(t, e, "name").(string)] = datastoreAt(t, e, "valueFrom")
+	}
+	if got := datastoreAt(t, env["POD_NAME"], "fieldRef", "fieldPath"); got != "metadata.name" {
+		t.Errorf("POD_NAME fieldPath = %v, want metadata.name (env %v)", got, env)
+	}
+	if got := datastoreAt(t, env["MEMORY_LIMIT"], "resourceFieldRef", "resource"); got != "limits.memory" {
+		t.Errorf("MEMORY_LIMIT resource = %v, want limits.memory (env %v)", got, env)
+	}
+	if got := datastoreAt(t, env["PASSWORD"], "secretKeyRef", "optional"); got != true {
+		t.Errorf("PASSWORD optional = %v, want true (env %v)", got, env)
 	}
 }
 
@@ -224,7 +252,7 @@ func TestShippedDatastoreEachOptionalPartAlone(t *testing.T) {
 // podTemplateOf is the pod template of the built StatefulSet.
 func podTemplateOf(t *testing.T, docs []map[string]any) map[string]any {
 	t.Helper()
-	return at(t, named(t, docs, "StatefulSet", "orders-store"), "spec", "template").(map[string]any)
+	return datastoreAt(t, named(t, docs, "StatefulSet", "orders-store"), "spec", "template").(map[string]any)
 }
 
 // TestShippedDatastoreRestartToken: a changed token changes the pod template, and only its
@@ -240,18 +268,18 @@ func TestShippedDatastoreRestartToken(t *testing.T) {
 		t.Fatal("a restartToken left the pod template as it was")
 	}
 	const key = "launcher.gokure.dev/restart-token"
-	if got := at(t, one, "metadata", "annotations", key); got != "one" {
+	if got := datastoreAt(t, one, "metadata", "annotations", key); got != "one" {
 		t.Errorf("annotation %s = %v, want one", key, got)
 	}
-	if got := at(t, two, "metadata", "annotations", key); got != "two" {
+	if got := datastoreAt(t, two, "metadata", "annotations", key); got != "two" {
 		t.Errorf("annotation %s = %v, want two", key, got)
 	}
-	if annotations := at(t, none, "metadata"); strings.Contains(asText(t, annotations), "restart-token") {
+	if annotations := datastoreAt(t, none, "metadata"); strings.Contains(asText(t, annotations), "restart-token") {
 		t.Errorf("no token wrote an annotation: %v", annotations)
 	}
 	// The token is the only difference between the two templates.
-	delete(at(t, one, "metadata", "annotations").(map[string]any), key)
-	delete(at(t, two, "metadata", "annotations").(map[string]any), key)
+	delete(datastoreAt(t, one, "metadata", "annotations").(map[string]any), key)
+	delete(datastoreAt(t, two, "metadata", "annotations").(map[string]any), key)
 	if !reflect.DeepEqual(one, two) {
 		t.Errorf("the templates differ beyond the token:\none: %s\ntwo: %s", asText(t, one), asText(t, two))
 	}

@@ -253,8 +253,9 @@ components:
 
 The pods carry the label `app.kubernetes.io/instance: <component>`, and the StatefulSet selector, both
 Services and the budget select on it. The model writes no `app` label (launcher adds its own) and sets
-`automountServiceAccountToken: false` on the pods. A part cannot choose its type from an input and a trait
-cannot be conditional, so the budget and the ConfigMap are kind parts switched by `disruption` and `config`.
+`automountServiceAccountToken: false` on the pods. The budget and the ConfigMap are kind parts of their own,
+each switched by a `when` on `disruption` and `config`: this model's choice, because each is an object of its
+own and not a trait of the StatefulSet.
 
 **Limits.** A model input cannot declare `boundedBy`, so the replica count, the storage size and the image
 publish no bound on the model. The refusal comes from the StatefulSet part at build, under the environment
