@@ -34,6 +34,13 @@ type Set struct {
 }
 
 // Load registers the embedded definitions and models on t and returns what it shipped.
+//
+// The shipped models name built-in kinds by identity (`secret@v1`), so t must have registered
+// the built-ins and declared their type identities first (registry.DeclareTypes). On a
+// transformer that has not, Load refuses and names the model file and the first kind it cannot
+// resolve: shipped model "s3-access.yaml": model: spec.parts[0].type: unknown type reference
+// "secret@v1": no registered type is named "secret". Load does not declare them itself, because
+// the caller owns what t registers.
 func Load(t *oam.Transformer) (*Set, error) {
 	definitions, err := fs.Sub(content, "content/definitions")
 	if err != nil {
@@ -50,6 +57,9 @@ func Load(t *oam.Transformer) (*Set, error) {
 // that does not exist holds nothing. Every *.yaml file directly in definitions is a
 // ComponentDefinition, and every one in models is a Model; a file that does not load refuses
 // the whole load, naming it.
+//
+// Like Load, it needs the built-in type identities declared on t (registry.DeclareTypes) when a
+// model names a built-in kind, and refuses with an unknown type reference otherwise.
 func LoadFS(t *oam.Transformer, definitions, models fs.FS) (*Set, error) {
 	s := &Set{origins: map[string]string{}}
 	names, err := yamlFiles(definitions)

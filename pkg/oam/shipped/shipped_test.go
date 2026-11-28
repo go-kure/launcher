@@ -6,6 +6,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
 	"github.com/go-kure/launcher/pkg/oam/builtin/registry"
 	"github.com/go-kure/launcher/pkg/oam/model"
@@ -17,6 +18,15 @@ const ruleIdentity = "vmrule.operator.victoriametrics.com@v1beta1"
 // consumer does. A shipped model names built-in kinds, so the embedded set loads on it only.
 func builtinTransformer(t *testing.T) *oam.Transformer {
 	t.Helper()
+	tr := registeredTransformer()
+	if err := registry.DeclareTypes(tr); err != nil {
+		t.Fatalf("DeclareTypes: %v", err)
+	}
+	return tr
+}
+
+// registeredTransformer registers every built-in and declares none of their identities.
+func registeredTransformer() *oam.Transformer {
 	tr := oam.NewTransformer(registry.ComponentHandlers(), nil)
 	for _, r := range registry.ComponentLoweringRules() {
 		tr.RegisterBuiltinComponentLowering(r)
@@ -29,9 +39,6 @@ func builtinTransformer(t *testing.T) *oam.Transformer {
 	}
 	for _, r := range registry.TraitLoweringRules() {
 		tr.RegisterBuiltinTraitLowering(r)
-	}
-	if err := registry.DeclareTypes(tr); err != nil {
-		t.Fatalf("DeclareTypes: %v", err)
 	}
 	return tr
 }
@@ -124,6 +131,18 @@ func TestEmbeddedContentLoads(t *testing.T) {
 		}
 		wantError(t, set.Clash(c.name, oam.TypeID{}), `"`+c.name+`"`, "shipped by launcher")
 		wantError(t, set.Clash("", id), `"`+c.identity+`"`, "shipped by launcher")
+	}
+}
+
+// TestLoadNeedsDeclaredTypes: the shipped models name built-in kinds by identity, so Load on a
+// transformer that registered the built-ins and did not declare their identities
+// (registry.DeclareTypes) refuses, naming the model file and the first kind it cannot resolve.
+// The doc comment of Load and the README say so.
+func TestLoadNeedsDeclaredTypes(t *testing.T) {
+	_, err := Load(registeredTransformer())
+	wantError(t, err, `shipped model "s3-access.yaml"`, `unknown type reference "secret@v1"`)
+	if !errors.Is(err, oam.ErrTypeReferenceUnknown) {
+		t.Errorf("the refusal does not wrap ErrTypeReferenceUnknown: %v", err)
 	}
 }
 
