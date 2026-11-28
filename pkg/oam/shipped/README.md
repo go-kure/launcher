@@ -140,12 +140,14 @@ components:
 | `mode` | `service` (default), `worker` or `job` | Picks the workload: `webservice` (Deployment, Service, ServiceAccount), `worker` (Deployment, ServiceAccount) or `job` (a Job, `restartPolicy: OnFailure`). Another word is refused. |
 | `image` | string, required | The container image, in every mode. |
 | `command`, `args` | lists of strings | The container's command and arguments. |
-| `env` | list of `{name, value, valueFrom{secretKeyRef, configMapKeyRef}}` | The container's environment. With `database` set, `DATABASE_URI` is added from the `uri` key of the database's application Secret. |
+| `env` | list of `{name, value, valueFrom{secretKeyRef, configMapKeyRef, fieldRef, resourceFieldRef}}` | The container's environment. A key reference takes `{name, key, optional}`, `fieldRef` takes `{fieldPath, apiVersion}` and `resourceFieldRef` takes `{resource, containerName, divisor}`. With `database` set, `DATABASE_URI` is added from the `uri` key of the database's application Secret. |
+| `envFrom` | list of `{prefix, configMapRef{name, optional}, secretRef{name, optional}}` | Imports every key of a ConfigMap or a Secret as an environment variable, in every mode. |
+| `resources` | `{requests, limits}`, each a map of resource name to quantity | The container's requests and limits, in every mode. Unset in `service` and `worker` mode, the component's default applies, as on a plain `webservice` or `worker`; in `job` mode nothing is written. `limits.cpu: unlimited` and `limits.memory: unlimited` opt out of the default in `service` and `worker` mode and are refused in `job` mode, which has no default and takes a quantity. |
 | `replicas` | integer, 1 | `service` and `worker`. |
-| `port` | integer, 8080 | `service`: the container port and the Service port. |
+| `port` | integer, no default | `service`: the container port and the Service port. Unset, the model writes nothing and the `webservice` default applies, 80. Before go-kure/launcher#1757 the model wrote 8080. |
 | `volume` | `{size, mountPath, backup{schedule, repository}}` | Writes a claim named `<component>-data` and mounts it at `mountPath` in every mode. `backup` adds a `volsync` ReplicationSource for the claim; `repository` is the name of the restic Secret, which is referenced and never built. |
 | `exposure` | `{hostnames}` | `service` only. Carries the `expose` trait on the Service, so the ClusterProfile's `expose` capability picks an Ingress or an HTTPRoute. |
-| `database` | `{storageSize, backup}` | Writes a `postgresql` component. `backup` has the shape of that component's `backup` property (an S3 `objectStore`, `retentionPolicy`, `schedules`) and writes its object store and one ScheduledBackup for each schedule. |
+| `database` | `{storageSize, version, backup}` | Writes a `postgresql` component. `version` is the major version, a string such as `"17"`, and defaults to the component's `16`; an empty string is refused. `backup` has the shape of that component's `backup` property (an S3 `objectStore`, `retentionPolicy`, `schedules`) and writes its object store and one ScheduledBackup for each schedule. |
 | `monitoring` | `{port, path, interval, rules, scrapeName, ruleName}` | The property shape of the `monitoring` trait. Writes a `VMServiceScrape` in `service` mode, a `VMPodScrape` in `worker` and `job` mode, and a `VMRule` when `rules` is set. |
 
 Each optional input is a part of the model that is emitted only when the input is set; a build
@@ -154,6 +156,16 @@ a number: in `service` mode it defaults to the Service's `http` port, a number i
 `targetPort`, which names a port of the pod, and the model declares only `port` on the pod, so use
 the number of `port` (the build does not check it); in `worker` and `job` mode it is required and is a number, written as `portNumber`:
 the model writes no container port in those modes, so a port name would name nothing.
+
+**Moving from a plain `webservice`, `worker` or `job`.** A part is named `<component>-<part name>`,
+so a component `shop` of this model writes objects named `shop-app` (the Deployment, the Service,
+the ServiceAccount, or the Job), where a plain `webservice` named `shop` writes `shop`. A caller that
+moves to the model renames its objects, and anything that names one of them (a Service address, a
+selector, a patch) changes with it (`TestShippedWorkloadObjectNames` builds both). In `job` mode the
+model writes the container as the Kubernetes API has it, so `resources`, `envFrom` and `valueFrom` reach
+it unchanged and `kurel build` holds them to the API's field shapes only; in `service` and `worker`
+mode the component checks the values (a `fieldPath` the API does not take, a quantity that does not
+parse) and refuses them with its own text.
 
 **What the model format cannot express, and what the model does instead.**
 
@@ -164,8 +176,8 @@ the model writes no container port in those modes, so a port name would name not
 - A part's type cannot depend on an input, so each mode is a part, and a read of a part's outputs
   repeats that part's condition. The `DATABASE_URI` environment entry is written in each of the
   workload parts, because a model value cannot read a part.
-- An input object must declare every key it takes. `env`, `monitoring.rules` and `database.backup`
-  declare theirs, and a key they do not declare is refused.
+- An input object must declare every key it takes. `env`, `envFrom`, `resources`, `monitoring.rules`
+  and `database.backup` declare theirs, and a key they do not declare is refused.
 - A `null` is written to a generic-route object, and the CRD refuses it. So `path` and `interval`
   are written as `/metrics` and `30s` when unset. The `monitoring` trait leaves both out and lets
   VictoriaMetrics' defaults apply.
@@ -178,7 +190,7 @@ the model writes no container port in those modes, so a port name would name not
 - The scrape selects the `app` label of the workload by the name of its Deployment (the Job's name in
   `job` mode). A `Naming` hook that renames the Deployment and not the label breaks the match.
 
-**Not covered.** Probes, resources, a security context, sidecars and scaling are not inputs; the
+**Not covered.** Probes, a security context, sidecars and scaling are not inputs; the
 `monitoring` objects are held to the object kind policy as the trait's are, so a policy that does not
 allow cluster-scoped objects refuses them (go-kure/launcher#1744). Restarting the workload when a
 config changes stays Go. There is no model per mode.

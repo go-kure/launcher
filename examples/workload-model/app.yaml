@@ -14,6 +14,15 @@ spec:
       properties:
         image: registry.example.org/orders:1.0.0
         port: 8080
+        resources:
+          requests: {cpu: 250m, memory: 256Mi}
+          limits: {memory: 512Mi}
+        envFrom:
+          - configMapRef: {name: orders-config}
+          - secretRef: {name: orders-secrets, optional: true}
+        env:
+          - name: POD_NAME
+            valueFrom: {fieldRef: {fieldPath: metadata.name}}
         volume:
           size: 1Gi
           mountPath: /data
@@ -24,6 +33,7 @@ spec:
           hostnames: [orders.example.org]
         database:
           storageSize: 5Gi
+          version: "17"
           backup:
             objectStore:
               destinationPath: s3://backups/orders
@@ -57,4 +67,7 @@ spec:
         mode: job
         image: registry.example.org/report:1.0.0
         command: [/report, --all]
+        resources:
+          requests: {cpu: 100m, memory: 128Mi}
+          limits: {memory: 256Mi}
         volume: {size: 1Gi, mountPath: /out}
