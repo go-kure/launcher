@@ -137,11 +137,13 @@ func TestEmbeddedContentLoads(t *testing.T) {
 
 // TestLoadNeedsDeclaredTypes: the shipped models name built-in kinds by identity, so Load on a
 // transformer that registered the built-ins and did not declare their identities
-// (registry.DeclareTypes) refuses, naming the model file and the first kind it cannot resolve.
-// The doc comment of Load and the README say so.
+// (registry.DeclareTypes) refuses, and the refusal names a model file and a kind it cannot
+// resolve. It checks that shape, not which model or which kind: the models load in file name
+// order, so the first one named changes whenever a model is added. The doc comment of Load and
+// the README say so.
 func TestLoadNeedsDeclaredTypes(t *testing.T) {
 	_, err := Load(registeredTransformer())
-	wantError(t, err, `shipped model "s3-access.yaml"`, `unknown type reference "secret@v1"`)
+	wantError(t, err, `shipped model "`, `unknown type reference "`)
 	if !errors.Is(err, oam.ErrTypeReferenceUnknown) {
 		t.Errorf("the refusal does not wrap ErrTypeReferenceUnknown: %v", err)
 	}
