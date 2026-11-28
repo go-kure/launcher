@@ -1,0 +1,319 @@
+package model_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/model"
+)
+
+// These tests pin ManifestInlines (go-kure/launcher#1593): the evaluated inline of every
+// manifests part, with each when treated as true, under the limits of a build.
+
+// inlineDoc is a model with a bool input `on` (false) and the given parts.
+func inlineDoc(parts string) string {
+	return strings.Replace(modelHeader, "  parts:\n", "  inputs:\n    on:\n      type: boolean\n      default: false\n  parts:\n", 1) + parts
+}
+
+func compileInlines(t *testing.T, parts string) *model.Compiled {
+	t.Helper()
+	m, err := model.Load([]byte(inlineDoc(parts)))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	c, err := model.Compile(m)
+	if err != nil {
+		t.Fatalf("Compile: %v", err)
+	}
+	return c
+}
+
+// cmProps is the properties of a manifests part that holds one ConfigMap named by the YAML text name.
+func cmProps(name string) string {
+	return `
+      properties:
+        inline: |
+          apiVersion: v1
+          kind: ConfigMap
+          metadata:
+            name: ` + name + "\n"
+}
+
+// wantCM is the inline text cmProps(name) evaluates to.
+func wantCM(name string) string {
+	return "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: " + name + "\n"
+}
+
+var inlineScope = model.Scope{
+	Inputs: map[string]any{"on": false},
+	Self:   model.Self{Name: "orders", Application: "shop"},
+}
+
+func inlinesOK(t *testing.T, c *model.Compiled) []model.ManifestInline {
+	t.Helper()
+	got, err := c.ManifestInlines(expandTransformer(t), inlineScope, nil, nil, 0)
+	if err != nil {
+		t.Fatalf("ManifestInlines: %v", err)
+	}
+	return got
+}
+
+// Acceptance 1: a part whose when is false is evaluated and returned, in part order, beside one
+// whose when is true.
+func TestManifestInlines_EvaluatesAPartWhoseWhenIsFalse(t *testing.T) {
+	c := compileInlines(t, `
+    - id: off
+      name: off
+      type: manifests.launcher.gokure.dev@v1
+      when: "${ false }"`+cmProps(`"off"`)+`    - id: live
+      name: live
+      type: manifests.launcher.gokure.dev@v1
+      when: "${ true }"`+cmProps(`"live"`))
+	got := inlinesOK(t, c)
+	want := []model.ManifestInline{
+		{Part: "off", Index: 0, Inline: wantCM(`"off"`)},
+		{Part: "live", Index: 0, Inline: wantCM(`"live"`)},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("ManifestInlines = %+v, want %+v", got, want)
+	}
+}
+
+const inlineEmitParts = `
+    - id: db
+      name: db
+      type: secret@v1
+      properties: {}
+    - id: gated
+      name: gated
+      type: manifests.launcher.gokure.dev@v1
+      when: "${ inputs.on }"
+      properties:
+        inline: |
+          apiVersion: v1
+          kind: ConfigMap
+          metadata:
+            name: "${ parts.db.name }-gated"
+          data:
+            from: "${ self.name }"
+    - id: each
+      name: "each-${ item }"
+      type: manifests.launcher.gokure.dev@v1
+      when: "${ inputs.on }"
+      forEach:
+        as: item
+        in: "${ ['a', 'b'] }"
+      properties:
+        inline: |
+          apiVersion: v1
+          kind: ConfigMap
+          metadata:
+            name: "${ parts.db.name }-${ item }"
+`
+
+// Acceptance 3: a part that reads parts.<id>.<key> and a forEach part evaluate as they do when
+// emitted. The same model with the input on is built in a Transform, and the inline its emit hook
+// sees is what the call returns with the input off.
+func TestManifestInlines_MatchesTheEmittedInline(t *testing.T) {
+	tr, _ := registered(t, inlineDoc(inlineEmitParts))
+	var emitted []model.ManifestInline
+	seen := map[string]int{}
+	comps := []oam.Component{{Name: "orders", Type: webappType, Properties: map[string]any{"on": true}}}
+	_, err := objectsWith(t, tr, comps, nil, func(e oam.ModelEmit) error {
+		if e.Part != "gated" && e.Part != "each" {
+			return nil
+		}
+		s, _ := e.Properties["inline"].(string)
+		emitted = append(emitted, model.ManifestInline{Part: e.Part, Index: seen[e.Part], Inline: s})
+		seen[e.Part]++
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("Transform with the input on: %v", err)
+	}
+	c := compileInlines(t, inlineEmitParts)
+	got, err := c.ManifestInlines(expandTransformer(t), inlineScope, nil, func(name string) (string, error) { return "orders-" + name, nil }, 0)
+	if err != nil {
+		t.Fatalf("ManifestInlines: %v", err)
+	}
+	if len(emitted) != 3 {
+		t.Fatalf("the emit hook saw %d manifests components, want 3: %+v", len(emitted), emitted)
+	}
+	if !reflect.DeepEqual(got, emitted) {
+		t.Fatalf("ManifestInlines = %+v\nemitted        = %+v", got, emitted)
+	}
+	if !strings.Contains(got[0].Inline, "orders-db-gated") {
+		t.Errorf("the read of parts.db.name did not bind: %q", got[0].Inline)
+	}
+}
+
+// costlyPart is one part whose one expression ends at once and spends about 1,500 cost units.
+const costlyPart = `
+    - id: costly
+      name: costly
+      type: manifests.launcher.gokure.dev@v1
+      properties:
+        inline: |
+          apiVersion: v1
+          kind: ConfigMap
+          metadata:
+            name: x
+          data:
+            n: "${ string(lists.range(100).map(i, i).size()) }"
+`
+
+// Acceptance 2: the budget of the build stops the call, and the caller's context (never
+// cancelled here) does not. The same site read directly through Eval has no budget and gives its
+// value. No test runs a real runaway: the limit is lowered under an expression that ends at once.
+func TestManifestInlines_StoppedByTheBuildBudget(t *testing.T) {
+	c := compileInlines(t, costlyPart)
+	sc := inlineScope
+	sc.Ctx = context.Background()
+
+	v, _, err := c.Eval("spec.parts[0].properties.inline", sc)
+	if err != nil || !strings.Contains(v.(string), `n: "100"`) {
+		t.Fatalf("Eval with no budget = %v, %v, want the text with n: \"100\"", v, err)
+	}
+
+	t.Run("cost", func(t *testing.T) {
+		defer model.SetBuildCostLimit(500)()
+		got, err := c.ManifestInlines(expandTransformer(t), sc, nil, nil, 0)
+		if !errors.Is(err, model.ErrLimit) || !strings.Contains(err.Error(), "cost units") {
+			t.Fatalf("ManifestInlines under a cost limit = %+v, %v, want ErrLimit naming cost units", got, err)
+		}
+		if got != nil {
+			t.Errorf("a failed call gave output: %+v", got)
+		}
+	})
+	t.Run("deadline", func(t *testing.T) {
+		now := time.Now()
+		reads := 0
+		defer model.SetBuildClock(func() time.Time {
+			reads++
+			if reads > 2 { // the start of the budget and the time left for the context
+				return now.Add(2 * model.BuildTimeout)
+			}
+			return now
+		})()
+		got, err := c.ManifestInlines(expandTransformer(t), sc, nil, nil, 0)
+		if !errors.Is(err, model.ErrLimit) || !strings.Contains(err.Error(), "longer than") {
+			t.Fatalf("ManifestInlines past the deadline = %+v, %v, want ErrLimit naming the deadline", got, err)
+		}
+	})
+}
+
+// An error returns no partial output, and names the site.
+func TestManifestInlines_ErrorReturnsNoPartialOutput(t *testing.T) {
+	c := compileInlines(t, `
+    - id: fine
+      name: fine
+      type: manifests.launcher.gokure.dev@v1`+cmProps(`"fine"`)+`    - id: bad
+      name: bad
+      type: manifests.launcher.gokure.dev@v1
+      properties:
+        inline: |
+          data: "${ 1 / 0 }"
+`)
+	got, err := c.ManifestInlines(expandTransformer(t), inlineScope, nil, nil, 0)
+	if err == nil {
+		t.Fatalf("ManifestInlines accepted a part that divides by zero: %+v", got)
+	}
+	if got != nil {
+		t.Errorf("a failed call gave output: %+v", got)
+	}
+	if !strings.Contains(err.Error(), "spec.parts[1].properties.inline") {
+		t.Errorf("error %q does not name the site", err)
+	}
+}
+
+// forEach is expanded and charged: the elements come in order with their index, and the elements
+// of a part whose when is false count toward the limit of one render.
+func TestManifestInlines_ForEachIsExpandedAndCharged(t *testing.T) {
+	many := func(n int) string {
+		return fmt.Sprintf(`
+    - id: many
+      name: "m-${ item }"
+      type: manifests.launcher.gokure.dev@v1
+      when: "${ false }"
+      forEach:
+        as: item
+        in: "${ lists.range(%d) }"`, n) + cmProps(`"m-${ item }"`)
+	}
+	got := inlinesOK(t, compileInlines(t, many(50)))
+	if len(got) != 50 {
+		t.Fatalf("got %d inlines, want 50", len(got))
+	}
+	if last := got[49]; last.Part != "many" || last.Index != 49 || last.Inline != wantCM(`"m-49"`) {
+		t.Errorf("last = %+v", last)
+	}
+	_, err := compileInlines(t, many(51)).ManifestInlines(expandTransformer(t), inlineScope, nil, nil, 0)
+	if !errors.Is(err, model.ErrLimit) || !strings.Contains(err.Error(), "more than 50 parts") {
+		t.Fatalf("51 elements: %v, want ErrLimit naming 50 parts", err)
+	}
+}
+
+// A part that is read only where its when holds still binds, and a reader whose own when is what
+// guards the read evaluates, because each when is treated as true.
+func TestManifestInlines_ReadsAWhenFalsePart(t *testing.T) {
+	c := compileInlines(t, `
+    - id: opt
+      name: opt
+      type: secret@v1
+      when: "${ inputs.on }"
+      properties: {}
+    - id: user
+      name: user
+      type: manifests.launcher.gokure.dev@v1
+      when: "${ inputs.on }"`+cmProps(`"${ parts.opt.name }"`))
+	got := inlinesOK(t, c)
+	want := []model.ManifestInline{{Part: "user", Index: 0, Inline: wantCM(`"opt"`)}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("ManifestInlines = %+v, want %+v", got, want)
+	}
+}
+
+// A manifests part with a url has no inline and gives none. An inline that is not a string, and a
+// negative timeout, are refused.
+func TestManifestInlines_Edges(t *testing.T) {
+	t.Run("url part gives none", func(t *testing.T) {
+		got := inlinesOK(t, compileInlines(t, `
+    - id: remote
+      name: remote
+      type: manifests.launcher.gokure.dev@v1
+      properties:
+        url: "https://example.invalid/x.yaml"
+    - id: live
+      name: live
+      type: manifests.launcher.gokure.dev@v1`+cmProps(`"live"`)))
+		want := []model.ManifestInline{{Part: "live", Index: 0, Inline: wantCM(`"live"`)}}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("ManifestInlines = %+v, want %+v", got, want)
+		}
+	})
+	t.Run("inline that is not a string", func(t *testing.T) {
+		c := compileInlines(t, `
+    - id: num
+      name: num
+      type: manifests.launcher.gokure.dev@v1
+      properties:
+        inline: 5
+`)
+		got, err := c.ManifestInlines(expandTransformer(t), inlineScope, nil, nil, 0)
+		if err == nil || !strings.Contains(err.Error(), "spec.parts[0].properties.inline") {
+			t.Fatalf("ManifestInlines = %+v, %v, want an error naming the site", got, err)
+		}
+	})
+	t.Run("negative timeout", func(t *testing.T) {
+		c := compileInlines(t, costlyPart)
+		_, err := c.ManifestInlines(expandTransformer(t), inlineScope, nil, nil, -time.Second)
+		if err == nil || !strings.Contains(err.Error(), "negative") {
+			t.Fatalf("ManifestInlines with a negative timeout: %v, want a refusal", err)
+		}
+	})
+}
