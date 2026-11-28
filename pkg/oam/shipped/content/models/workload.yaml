@@ -25,12 +25,35 @@ spec:
             properties:
               secretKeyRef:
                 type: object
-                properties: {name: {type: string, required: true}, key: {type: string, required: true}}
+                properties: {name: {type: string, required: true}, key: {type: string, required: true}, optional: {type: boolean}}
               configMapKeyRef:
                 type: object
-                properties: {name: {type: string, required: true}, key: {type: string, required: true}}
+                properties: {name: {type: string, required: true}, key: {type: string, required: true}, optional: {type: boolean}}
+              fieldRef:
+                type: object
+                properties: {fieldPath: {type: string, required: true}, apiVersion: {type: string}}
+              resourceFieldRef:
+                type: object
+                properties: {resource: {type: string, required: true}, containerName: {type: string}, divisor: {type: string}}
+    envFrom:
+      type: array
+      items:
+        type: object
+        properties:
+          prefix: {type: string}
+          configMapRef:
+            type: object
+            properties: {name: {type: string, required: true}, optional: {type: boolean}}
+          secretRef:
+            type: object
+            properties: {name: {type: string, required: true}, optional: {type: boolean}}
+    resources:
+      type: object
+      properties:
+        requests: {type: object, additionalPropertiesSchema: {types: [string, integer, number]}}
+        limits: {type: object, additionalPropertiesSchema: {types: [string, integer, number]}}
     replicas: {type: integer, default: 1}
-    port: {type: integer, default: 8080}
+    port: {type: integer}
     volume:
       type: object
       properties:
@@ -49,6 +72,7 @@ spec:
       type: object
       properties:
         storageSize: {type: string}
+        version: {type: string}
         backup:
           type: object
           properties:
@@ -118,6 +142,7 @@ spec:
       when: ${ inputs.database != null }
       properties:
         storageSize: "${ 'storageSize' in inputs.database ? inputs.database.storageSize : null }"
+        version: "${ 'version' in inputs.database ? inputs.database.version : null }"
         backup: "${ 'backup' in inputs.database ? inputs.database.backup : null }"
 
     # The four workload parts share one property list. A part cannot choose its type from an
@@ -132,6 +157,8 @@ spec:
         replicas: "${ inputs.replicas }"
         command: "${ inputs.command }"
         args: "${ inputs.args }"
+        resources: "${ inputs.resources }"
+        envFrom: "${ inputs.envFrom }"
         env: >-
           ${ (inputs.env == null ? [] : inputs.env) + (inputs.database != null ?
           [{'name': 'DATABASE_URI', 'valueFrom': {'secretKeyRef': {'name': parts.db.app_secret.name, 'key': 'uri'}}}] : []) }
@@ -149,6 +176,8 @@ spec:
         replicas: "${ inputs.replicas }"
         command: "${ inputs.command }"
         args: "${ inputs.args }"
+        resources: "${ inputs.resources }"
+        envFrom: "${ inputs.envFrom }"
         env: >-
           ${ (inputs.env == null ? [] : inputs.env) + (inputs.database != null ?
           [{'name': 'DATABASE_URI', 'valueFrom': {'secretKeyRef': {'name': parts.db.app_secret.name, 'key': 'uri'}}}] : []) }
@@ -169,6 +198,8 @@ spec:
         replicas: "${ inputs.replicas }"
         command: "${ inputs.command }"
         args: "${ inputs.args }"
+        resources: "${ inputs.resources }"
+        envFrom: "${ inputs.envFrom }"
         env: >-
           ${ (inputs.env == null ? [] : inputs.env) + (inputs.database != null ?
           [{'name': 'DATABASE_URI', 'valueFrom': {'secretKeyRef': {'name': parts.db.app_secret.name, 'key': 'uri'}}}] : []) }
@@ -189,6 +220,8 @@ spec:
                 image: "${ inputs.image }"
                 command: "${ inputs.command }"
                 args: "${ inputs.args }"
+                resources: "${ inputs.resources }"
+                envFrom: "${ inputs.envFrom }"
                 env: >-
                   ${ (inputs.env == null ? [] : inputs.env) + (inputs.database != null ?
                   [{'name': 'DATABASE_URI', 'valueFrom': {'secretKeyRef': {'name': parts.db.app_secret.name, 'key': 'uri'}}}] : []) }
