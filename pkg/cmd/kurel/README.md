@@ -339,7 +339,7 @@ and `vm-pod-scrape`, which emit `VMRule`, `VMServiceScrape` and `VMPodScrape`
 (`operator.victoriametrics.com/v1beta1`), each checked against the CRD of the VictoriaMetrics operator
 release v0.76.0 that the binary carries. A model names such a kind by its identity, for example
 `vmrule.operator.victoriametrics.com@v1beta1`. One model ships too, `workload@v1`: a service, a
-worker or a job with an optional volume, exposure, database, monitoring and backup
+worker or a job with an optional volume, exposure, database, monitoring, scaling and backup
 (go-kure/launcher#1737; its inputs are in
 [`pkg/oam/shipped`](https://github.com/go-kure/launcher/blob/main/pkg/oam/shipped/README.md), and
 [`examples/workload-model`](https://github.com/go-kure/launcher/tree/main/examples/workload-model)

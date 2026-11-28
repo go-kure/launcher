@@ -35,7 +35,7 @@ A model names such a kind by its identity, `<kind>.<group>@<version>`
 | Model | Writes | Detail |
 |---|---|---|
 | `s3-access.launcher.gokure.dev@v1` | the settings of an S3 bucket as a ConfigMap and, by the credentials route, the credentials as a Secret or an ExternalSecret | [The s3-access model](#the-s3-access-model) |
-| `workload.launcher.gokure.dev@v1` (short name `workload`) | one workload in the mode `service`, `worker` or `job`, with an optional volume, exposure, database, monitoring and backup | [The workload model](#the-workload-model) |
+| `workload.launcher.gokure.dev@v1` (short name `workload`) | one workload in the mode `service`, `worker` or `job`, with an optional volume, exposure, database, monitoring, scaling and backup | [The workload model](#the-workload-model) |
 
 An application authors a shipped model by its identity, with no `models/` directory
 (`examples/s3-access`, `examples/workload-model`).
@@ -143,7 +143,8 @@ components:
 | `env` | list of `{name, value, valueFrom{secretKeyRef, configMapKeyRef, fieldRef, resourceFieldRef}}` | The container's environment. A key reference takes `{name, key, optional}`, `fieldRef` takes `{fieldPath, apiVersion}` and `resourceFieldRef` takes `{resource, containerName, divisor}`. With `database` set, `DATABASE_URI` is added from the `uri` key of the database's application Secret. |
 | `envFrom` | list of `{prefix, configMapRef{name, optional}, secretRef{name, optional}}` | Imports every key of a ConfigMap or a Secret as an environment variable, in every mode. |
 | `resources` | `{requests, limits}`, each a map of resource name to quantity | The container's requests and limits, in every mode. Unset in `service` and `worker` mode, the component's default applies, as on a plain `webservice` or `worker`; in `job` mode nothing is written. `limits.cpu: unlimited` and `limits.memory: unlimited` opt out of the default in `service` and `worker` mode and are refused in `job` mode, which has no default and takes a quantity. |
-| `replicas` | integer, 1 | `service` and `worker`. |
+| `replicas` | integer, no default | `service` and `worker`: the Deployment's replica count. Unset, and with no `scaling`, the model writes 1, as it did when 1 was the default (an environment policy's default count never reaches it). Refused beside `scaling`. |
+| `scaling` | `{minReplicas, maxReplicas, cpuUtilization, memoryUtilization}`, no default | `service` and `worker`: the `scaler` trait on the workload, so the build writes a `HorizontalPodAutoscaler` and builds the Deployment with no `spec.replicas`, which the autoscaler owns. A key left out is left out of the trait: `minReplicas` and `maxReplicas` may come from an environment policy default, and with neither target the trait scales on CPU at 80. `enablePDB`, `hpaName` and `pdbName` are not inputs; a caller who wants them uses a plain `webservice`. Set together with `replicas`, the build refuses both (`"replicas" and "scaling" are mutually exclusive`). In `job` mode the build refuses it: a Job has nothing to scale, and the trait names the type (`trait "scaler" is not supported on component type "job"`). |
 | `port` | integer, no default | `service`: the container port and the Service port. Unset, the model writes nothing and the `webservice` default applies, 80. Before go-kure/launcher#1757 the model wrote 8080. |
 | `volume` | `{size, mountPath, backup{schedule, repository}}` | Writes a claim named `<component>-data` and mounts it at `mountPath` in every mode. `backup` adds a `volsync` ReplicationSource for the claim; `repository` is the name of the restic Secret, which is referenced and never built. |
 | `exposure` | `{hostnames}` | `service` only. Carries the `expose` trait on the Service, so the ClusterProfile's `expose` capability picks an Ingress or an HTTPRoute. |
@@ -169,11 +170,13 @@ parse) and refuses them with its own text.
 
 **What the model format cannot express, and what the model does instead.**
 
-- The model format can make a trait conditional (`traits[].when`), and this model does not use it yet.
-  The volume backup is still the `volsync` trait on a part of its own, a `serviceaccount` that exists
-  to carry it, so a volume backup writes one extra ServiceAccount, `<component>-backup`. The `expose`
-  trait must sit on the component that owns the Service, so the `service` mode has two parts with one
-  property list, one with the trait and one without.
+- The model format can make a trait conditional (`traits[].when`), and this model uses it for the
+  `scaler` trait, which sits on each workload part under `when: ${ inputs.scaling != null }`. The two
+  older workarounds stay for now. The volume backup is still the `volsync` trait on a part of its own,
+  a `serviceaccount` that exists to carry it, so a volume backup writes one extra ServiceAccount,
+  `<component>-backup`. The `expose` trait must sit on the component that owns the Service, so the
+  `service` mode has two parts with one property list, one with the trait and one without. A later
+  change can fold both.
 - A part's type cannot depend on an input, so each mode is a part, and a read of a part's outputs
   repeats that part's condition. The `DATABASE_URI` environment entry is written in each of the
   workload parts, because a model value cannot read a part.
@@ -185,14 +188,16 @@ parse) and refuses them with its own text.
 - A part is named `<component>-<part name>`, and `objectName` is refused on it. So `scrapeName` and
   `ruleName` are the suffix of the object name (defaults `<component>-scrape` and
   `<component>-rules`), where the trait uses them as the whole name.
-- The model format can refuse two inputs set together (`spec.exclusive`), and this model declares no
-  group yet. `exposure` and `port` are read in `service` mode only and are not read in another.
+- The model format can refuse two inputs set together (`spec.exclusive`), and this model declares one
+  group, `replicas` and `scaling`. `exposure` and `port` are read in `service` mode only and are not
+  read in another.
   `monitoring.port` is required in `worker` and `job` mode; without it the build fails with
   `no such key: port` and names the part.
 - The scrape selects the `app` label of the workload by the name of its Deployment (the Job's name in
   `job` mode). A `Naming` hook that renames the Deployment and not the label breaks the match.
 
-**Not covered.** Probes, a security context, sidecars and scaling are not inputs; the
+**Not covered.** Probes, a security context and sidecars are not inputs, and scaling takes only the
+range and the two targets of `scaling` (no PodDisruptionBudget, no object names); the
 `monitoring` objects are held to the object kind policy as the trait's are, so a policy that does not
 allow cluster-scoped objects refuses them (go-kure/launcher#1744). Restarting the workload when a
 config changes stays Go. There is no model per mode.
