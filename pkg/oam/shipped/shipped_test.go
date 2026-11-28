@@ -94,7 +94,7 @@ func wantError(t *testing.T, err error, want ...string) {
 	}
 }
 
-// TestEmbeddedContentLoads registers the embedded set on an empty Transformer: the three
+// TestEmbeddedContentLoads registers the embedded definitions on an empty Transformer: the three
 // kinds resolve by identity, and each is a shipped type by name and by identity.
 func TestEmbeddedContentLoads(t *testing.T) {
 	tr := builtinTransformer(t)
@@ -102,12 +102,16 @@ func TestEmbeddedContentLoads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The shipped model: its identity resolves and is a shipped type.
-	const s3 = "s3-access.launcher.gokure.dev@v1"
-	if _, err := tr.ResolveComponentType(s3); err != nil {
-		t.Errorf("%s: %v", s3, err)
+	// The shipped models: each identity resolves and is a shipped type.
+	for _, m := range []struct{ name, identity, file string }{
+		{"s3-access.launcher.gokure.dev", "s3-access.launcher.gokure.dev@v1", "model s3-access.yaml"},
+		{"workload.launcher.gokure.dev", "workload.launcher.gokure.dev@v1", "model workload.yaml"},
+	} {
+		if _, err := tr.ResolveComponentType(m.identity); err != nil {
+			t.Errorf("%s: %v", m.identity, err)
+		}
+		wantError(t, set.Clash("", oam.TypeID{Name: m.name, Version: "v1"}), `"`+m.identity+`.0.0"`, m.file)
 	}
-	wantError(t, set.Clash("", oam.TypeID{Name: "s3-access.launcher.gokure.dev", Version: "v1"}), `"s3-access.launcher.gokure.dev@v1.0.0"`, "model s3-access.yaml")
 	for _, c := range []struct{ name, identity string }{
 		{"vm-rule", ruleIdentity},
 		{"vm-pod-scrape", "vmpodscrape.operator.victoriametrics.com@v1beta1"},
