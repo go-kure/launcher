@@ -25,8 +25,9 @@ COVERAGE_DIR := coverage
 KUREL_BIN := $(BUILD_DIR)/kurel
 
 # Test configuration
-# Per-test-binary budget; matches the -timeout 10m of CI's test job (ci.yml).
-TEST_TIMEOUT := 10m
+# Per-test-binary budget; matches the -timeout 20m of CI's test job (ci.yml). It is a hang guard:
+# pkg/cmd/kurel alone takes about 500 s of it under -race there, and the job's timeout-minutes bounds the run.
+TEST_TIMEOUT := 20m
 TEST_PACKAGES := ./...
 COVERAGE_THRESHOLD := 80
 

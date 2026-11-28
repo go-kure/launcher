@@ -192,8 +192,9 @@ Runs on main and `release/*` branches only (not PRs):
 - Golangci-lint Version: `v2.15.0`
 - govulncheck Version: `v1.10.0` (pinned via the `GOVULNCHECK_VERSION` workflow env)
 - Coverage Threshold: `80%`
-- Test Timeout: `10m` per test binary (the `test` job's `go test -timeout`); `TEST_TIMEOUT` in the
-  `Makefile` is the local copy and matches it
+- Test Timeout: `20m` per test binary (the `test` job's `go test -timeout`); `TEST_TIMEOUT` in the
+  `Makefile` is the local copy and matches it. It is a hang guard, not a speed budget: `pkg/cmd/kurel`
+  takes about 500 s of it under `-race` in CI, and the job's `timeout-minutes` bounds the whole run
 
 ### Features
 
