@@ -108,6 +108,38 @@ spec:
               items:
                 type: object
                 properties: {name: {type: string, required: true}, schedule: {type: string, required: true}}
+        databases:
+          type: array
+          items:
+            type: object
+            properties:
+              name: {type: string, required: true}
+              owner: {type: string, required: true}
+              objectName: {type: string}
+              ensure: {type: string}
+              databaseReclaimPolicy: {type: string}
+              extensions:
+                type: array
+                items:
+                  type: object
+                  properties: {name: {type: string, required: true}, ensure: {type: string}}
+        managedRoles:
+          type: array
+          items:
+            type: object
+            properties:
+              name: {type: string, required: true}
+              ensure: {type: string}
+              passwordSecret: {type: string}
+              comment: {type: string}
+              login: {type: boolean}
+              superuser: {type: boolean}
+              createdb: {type: boolean}
+              createrole: {type: boolean}
+              replication: {type: boolean}
+              inherit: {type: boolean}
+              connectionLimit: {type: integer}
+              inRoles: {type: array, items: {type: string}}
     monitoring:
       type: object
       properties:
@@ -153,6 +185,8 @@ spec:
         storageSize: "${ 'storageSize' in inputs.database ? inputs.database.storageSize : null }"
         version: "${ 'version' in inputs.database ? inputs.database.version : null }"
         backup: "${ 'backup' in inputs.database ? inputs.database.backup : null }"
+        databases: "${ 'databases' in inputs.database ? inputs.database.databases : null }"
+        managedRoles: "${ 'managedRoles' in inputs.database ? inputs.database.managedRoles : null }"
 
     # The four workload parts share one property list. A part cannot choose its type from an
     # input, so the mode picks a part, and so does the exposure: `svcx` is `svc` with the `expose`
