@@ -2,6 +2,7 @@ package shipped
 
 import (
 	"io/fs"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -9,6 +10,7 @@ import (
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
 	"github.com/go-kure/launcher/pkg/oam/builtin/registry"
+	"github.com/go-kure/launcher/pkg/oam/definition"
 	"github.com/go-kure/launcher/pkg/oam/model"
 )
 
@@ -132,6 +134,134 @@ func TestEmbeddedContentLoads(t *testing.T) {
 		}
 		wantError(t, set.Clash(c.name, oam.TypeID{}), `"`+c.name+`"`, "shipped by launcher")
 		wantError(t, set.Clash("", id), `"`+c.identity+`"`, "shipped by launcher")
+	}
+}
+
+// embeddedFiles lists the *.yaml files of one embedded content directory: the ground truth for
+// which files ship, read apart from the accessors under test.
+func embeddedFiles(t *testing.T, dir string) []string {
+	t.Helper()
+	sub, err := fs.Sub(content, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names, err := yamlFiles(sub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(names) == 0 {
+		t.Fatalf("%s embeds no file: the check below proves nothing", dir)
+	}
+	return names
+}
+
+// TestAccessorsRegisterWhatLoadRegisters (go-kure/launcher#1776): a consumer that registers the
+// items Definitions and Models return, as their doc comments say, on its own transformer gets the
+// types, identities and lowering rules that Load registers on another, and Set.Clash reads the
+// keys the doc names.
+func TestAccessorsRegisterWhatLoadRegisters(t *testing.T) {
+	loaded := builtinTransformer(t)
+	set, err := Load(loaded)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defs, err := Definitions()
+	if err != nil {
+		t.Fatal(err)
+	}
+	models, err := Models()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The files, in load order, are the ones the embedded directories hold.
+	var defFiles, modelFiles []string
+	for _, d := range defs {
+		defFiles = append(defFiles, d.File)
+	}
+	for _, m := range models {
+		modelFiles = append(modelFiles, m.File)
+	}
+	if want := embeddedFiles(t, "content/definitions"); !slices.Equal(defFiles, want) {
+		t.Errorf("definition files = %v, want %v", defFiles, want)
+	}
+	if want := embeddedFiles(t, "content/models"); !slices.Equal(modelFiles, want) {
+		t.Errorf("model files = %v, want %v", modelFiles, want)
+	}
+
+	// The consumer's path: Register and MarkScopeTrusted per definition, then RegisterLazy per model.
+	own := builtinTransformer(t)
+	for _, d := range defs {
+		if err := definition.Register(own, d.Handler); err != nil {
+			t.Fatalf("definition %s: %v", d.File, err)
+		}
+		own.MarkScopeTrusted(d.Handler.TypeName())
+	}
+	rules := model.NewRegistry(own)
+	for _, m := range models {
+		if err := rules.RegisterLazy(m.Model, "shipped model "+m.File); err != nil {
+			t.Fatalf("model %s: %v", m.File, err)
+		}
+	}
+
+	for _, d := range defs {
+		name := d.Handler.TypeName()
+		for label, tr := range map[string]*oam.Transformer{"Load": loaded, "accessors": own} {
+			if _, ok := tr.ComponentHandlerFor(name); !ok {
+				t.Errorf("%s: no handler for %q (%s)", label, name, d.File)
+			}
+		}
+		gotLoad, errLoad := loaded.ResolveComponentType(d.Handler.Identity().String())
+		gotOwn, errOwn := own.ResolveComponentType(d.Handler.Identity().String())
+		if errLoad != nil || errOwn != nil || gotLoad != gotOwn {
+			t.Errorf("%s: identity resolves to %v (%v) after Load and %v (%v) after the accessors", d.File, gotLoad, errLoad, gotOwn, errOwn)
+		}
+		wantError(t, set.Clash(name, oam.TypeID{}), `"`+name+`"`, "definition "+d.File)
+		wantError(t, set.Clash("", d.Handler.Identity()), "definition "+d.File)
+	}
+	for _, m := range models {
+		key := m.Model.Key()
+		for label, tr := range map[string]*oam.Transformer{"Load": loaded, "accessors": own} {
+			if _, ok := tr.ComponentLoweringRuleFor(key); !ok {
+				t.Errorf("%s: no lowering rule for %q (%s)", label, key, m.File)
+			}
+		}
+		gotLoad, errLoad := loaded.ResolveComponentType(key)
+		gotOwn, errOwn := own.ResolveComponentType(key)
+		if errLoad != nil || errOwn != nil || gotLoad != gotOwn {
+			t.Errorf("%s: %s resolves to %v (%v) after Load and %v (%v) after the accessors", m.File, key, gotLoad, errLoad, gotOwn, errOwn)
+		}
+		wantError(t, set.Clash("", m.Model.Identity()), "model "+m.File)
+	}
+
+	// Every lowering rule, the built-ins' and the shipped models', is the same set on both.
+	got, want := own.LowerableTypes().ComponentTypes, loaded.LowerableTypes().ComponentTypes
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("lowering rules after the accessors = %v, after Load = %v", got, want)
+	}
+}
+
+// TestModelsAreShared: the models are decoded once for the process, so every call returns the
+// same read-only *model.Model, as Load shares them.
+func TestModelsAreShared(t *testing.T) {
+	first, err := Models()
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := Models()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(first) == 0 || len(first) != len(second) {
+		t.Fatalf("Models returned %d then %d items", len(first), len(second))
+	}
+	for i := range first {
+		if first[i].Model != second[i].Model {
+			t.Errorf("%s: the second call decoded the model again", first[i].File)
+		}
 	}
 }
 
