@@ -773,7 +773,9 @@ object by object declares the classes of the refusals of those objects (`documen
 (`renderedClasses`, the classes of `documentClasses` except `explicit-secret`: a Secret a chart renders is not
 refused); `secretValues` lists the same and `explicit-secret`. `source.url`, `chart` and `version` declare none of
 the rendered classes. `helm` declares `explicit-secret` on `secretValues` under both deliveries (`helmBounds`) and
-nothing on `values`: under `delivery: template` it is bounded as `helmtemplate` is. `fluxcd-provider` is not a
+nothing on `values`: under `delivery: template` it is bounded as `helmtemplate` is, which its description says and
+`TestBoundedBy_HelmValuesUnderTemplate` holds (the refusal under template, no refusal under flux, and the place `values`
+lowers to). `fluxcd-provider` is not a
 source: it declares `explicit-secret` on `address`. `crd` declares `registry` on `url` (its `inline` source
 declares nothing), `horizontalpodautoscaler` `replica-maximum` on `maxReplicas`, `persistentvolume`
 `host-path` on `hostPath` and `local` and `storage-maximum` on its open `capacity` node (the bound applies to
