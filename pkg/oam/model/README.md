@@ -71,7 +71,10 @@ spec:
 | `parts[].name`, `properties`, `annotations` | Optional. Strings may hold `${ }` expressions. `name` is a string template. |
 
 A string that is exactly one `${ expr }` keeps the CEL type of the result. A string with `${ }`
-inside is a string template. `$${` writes a literal `${`. `values[].expr`, `when` and
+inside is a string template. `$${` writes a literal `${`. So `$$${X}` writes `$${X}`, the
+form that [Flux post-build variable
+substitution](https://fluxcd.io/flux/components/kustomize/kustomizations/#post-build-variable-substitution)
+turns into a literal `${X}` where it runs over the object. `values[].expr`, `when` and
 `forEach.in` take exactly one hole and no other text. `Load` stores all these strings as
 written and compiles none of them.
 
