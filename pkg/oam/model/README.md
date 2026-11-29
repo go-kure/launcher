@@ -325,9 +325,10 @@ inside a transform only: a query for the outputs of a model component made outsi
 (`ComponentOutputs`, `ComponentOutputsNamed`) renders under its own budget and keeps the default, because
 neither function takes a transform context. The other limits of a build are constants.
 
-The byte limit is a proxy and is named for what it measures: the size of the emitted properties. The
-exact size of the rendered YAML of the whole build is not checked, because the rule emits components and
-the renderer makes the YAML later (go-kure/launcher#1509 tracks the exact check). The deadline stops a long
+The byte limit is a proxy and is named for what it measures: the size of the emitted properties.
+launcher puts no limit on the size of a build's rendered YAML: a `Transform` returns the cluster and not
+its YAML, so a caller that writes the output bounds it where it needs a bound. `kurel build` writes its
+output with no such bound. The deadline stops a long
 comprehension through the context of the evaluation (`Scope.Ctx`; a nil context reads as
 `context.Background()`), and the program checks it every 100 steps of the comprehension. The stop is
 cooperative: one long call of a function and a compile are not interrupted, and memory is not bounded. The
