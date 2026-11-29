@@ -2,6 +2,7 @@ package shipped
 
 import (
 	"io/fs"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -207,6 +208,17 @@ func TestAccessorsRegisterWhatLoadRegisters(t *testing.T) {
 
 	for _, d := range defs {
 		name := d.Handler.TypeName()
+		// The content, read against a decode of the embedded file made apart from the accessor.
+		indep, err := definition.LoadFS(embeddedDefinitions(t), d.File)
+		if err != nil {
+			t.Fatalf("definition %s: %v", d.File, err)
+		}
+		gotKind, gotScope := d.Handler.DeclaredKindScope()
+		wantKind, wantScope := indep.DeclaredKindScope()
+		if name != indep.TypeName() || d.Handler.Identity() != indep.Identity() || gotKind != wantKind || gotScope != wantScope ||
+			!reflect.DeepEqual(d.Handler.PropertySchema(), indep.PropertySchema()) {
+			t.Errorf("definition %s differs from a decode of its embedded file", d.File)
+		}
 		for label, tr := range map[string]*oam.Transformer{"Load": loaded, "accessors": own} {
 			if _, ok := tr.ComponentHandlerFor(name); !ok {
 				t.Errorf("%s: no handler for %q (%s)", label, name, d.File)
@@ -222,6 +234,19 @@ func TestAccessorsRegisterWhatLoadRegisters(t *testing.T) {
 	}
 	for _, m := range models {
 		key := m.Model.Key()
+		// The content, read against a decode of the embedded file made apart from the accessor and
+		// from the cache Load and Models share.
+		data, err := fs.ReadFile(content, "content/models/"+m.File)
+		if err != nil {
+			t.Fatal(err)
+		}
+		indep, err := model.Load(data)
+		if err != nil {
+			t.Fatalf("model %s: %v", m.File, err)
+		}
+		if !reflect.DeepEqual(m.Model, indep) {
+			t.Errorf("model %s differs from a decode of its embedded file", m.File)
+		}
 		for label, tr := range map[string]*oam.Transformer{"Load": loaded, "accessors": own} {
 			if _, ok := tr.ComponentLoweringRuleFor(key); !ok {
 				t.Errorf("%s: no lowering rule for %q (%s)", label, key, m.File)
