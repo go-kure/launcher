@@ -38,10 +38,11 @@ import (
 //
 // Before either step, a config that sets SecretValues is refused under a policy
 // that forbids explicit secrets (oam.ExplicitSecretPolicy); a policy that does
-// not implement that interface allows it. A violation on a rendered object is
-// reported as for any chart: it names the object and quotes what the policy
-// refuses in it (an image reference, a quantity), which the chart may have
-// rendered from a sensitive value.
+// not implement that interface allows it. A violation on a rendered object
+// names the object and quotes what the policy refuses in it (an image
+// reference, a quantity), which the chart may have rendered from a sensitive
+// value, so with SecretValues set it is withheld unless the render without them
+// is refused the same way (checkRenderedObjects).
 func (c *HelmTemplateConfig) ApplyPolicy(p oam.Policy) error {
 	if p == nil {
 		return nil
@@ -62,14 +63,9 @@ func (c *HelmTemplateConfig) ApplyPolicy(p oam.Policy) error {
 	if err := c.render(c.renderChart, helmTemplateType, c.Name, src); err != nil {
 		return err
 	}
-	for _, g := range c.hookGroups {
-		for _, obj := range g.Resources {
-			if err := enforceRenderedObjectPolicy(obj, p); err != nil {
-				return errors.Wrapf(err, "%s: rendered %s", helmTemplateType, renderedObjectRef(obj))
-			}
-		}
-	}
-	return nil
+	return checkRenderedObjects(c.renderChart, helmTemplateType, c.Name, src, c.hookGroups, helmTemplateType, []renderedCheck{
+		{"policy", func(obj client.Object) error { return enforceRenderedObjectPolicy(obj, p) }},
+	})
 }
 
 // renderedObjectRef names a rendered object in an error: its kind and its

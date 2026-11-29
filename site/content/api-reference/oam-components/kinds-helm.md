@@ -339,8 +339,8 @@ implement that optional interface allows it.
 *No refusal of the property repeats a value.* It names `secretValues`, a path by
 its keys, or the type of a wrong value, and never wraps an encoding or decoding
 error, which could quote one. Under `delivery: template` an error about an
-object the chart rendered is another matter (see **helmtemplate**, "not
-covered").
+object the chart rendered is another matter: some such refusals are withheld and
+the rest are not covered (see **helmtemplate**).
 
 **Security note.** `secretValues` keeps sensitive values out of the HelmRelease
 and the values ConfigMap. It does not encrypt them. The generated Secret is in
@@ -810,19 +810,29 @@ security note under **helm**. Further:
   cause is withheld because it can repeat a sensitive value`. To debug such a
   chart, render it with placeholder values in `values`. The second render
   repeats the fetch;
-- *not covered:* an error about a rendered object. No check that runs on what
-  the chart rendered, once it has decoded, scrubs its error. It names the object
-  it refuses by kind and name, and can quote any part of the object it refuses
-  or locates the refusal by. The policy checks (see **Policy**) quote a
-  container's or a volume's name, an image reference, a resource quantity, a
-  capability; the transform's component label quotes the key of a label that is
-  not a string. So any part of a rendered object can reach an error: a chart
-  that builds one from a sensitive value has it quoted there. The refusal of a
-  field the kind's type does not declare is not among them: it is a decode
-  failure, withheld as above. The refusal of a `scopeOverrides` entry that
-  contradicts a CustomResourceDefinition the chart renders (see **Scope
-  overrides** below) is such an error and is not withheld: it names the kind,
-  the object's name and the two scopes, never a value;
+- a refusal of a rendered object by the container name, volume mount or pod
+  rule checks, or by the policy checks the component runs on each rendered
+  object (see **Policy**), quotes what it refuses. The chart is rendered a
+  second time with `values` alone and the same checks run on it. If they refuse it in the same words, the refusal is
+  reported as it is. Otherwise the object's name and namespace and the cause are
+  withheld: `rendered Deployment is refused by the volume mount check with
+  secretValues, and not the same way without them; the object's name and the
+  cause are withheld because they can repeat a sensitive value` (the check is
+  `container name`, `volume mount`, `pod rules` or `policy`; an object the
+  decode has no type for is called `object`). A policy refusal keeps its class.
+  A chart whose output differs from one render to the next has such a cause
+  withheld even when no sensitive value is in it;
+- *not covered:* any other error about a rendered object, the transform's
+  refusals included (its object kind policy, its component label). It names the
+  object it refuses and can quote any part of the object it refuses or locates
+  the refusal by; the component label quotes the key of a label that is not a
+  string. A chart that builds such a part from a sensitive value has it
+  quoted there. The refusal of a field the kind's type does not declare is not
+  among them: it is a decode failure, withheld as above. The refusal of a
+  `scopeOverrides` entry that contradicts a CustomResourceDefinition the chart
+  renders (see **Scope overrides** below) is such an error and is not withheld:
+  it names the kind, the two scopes and the object's name, which the chart may
+  have built from a value;
 - Helm's own warnings about a values conflict quote the value Helm drops. With
   the refusal above that is never a value of `secretValues`: for a top-level
   `global` it is the dependency's `global` entry from `values`, and for a

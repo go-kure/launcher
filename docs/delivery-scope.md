@@ -728,14 +728,18 @@ Explicit values are written into a Secret by `secretValues` under Flux delivery 
 - **Limits:** a Secret in the output is base64, not encrypted: the output is as sensitive
   as the document. The Secret's name carries 40 bits of a digest of the tree. No refusal of
   the property repeats a value, and the cause of a render that fails with `secretValues` is
-  withheld. An error about an object the render produced is not scrubbed: it names that
-  object and can quote any part of it the check refuses or locates the refusal by (a
-  container's or a volume's name, an image reference, a label key), so a chart that
-  renders a sensitive value into the object has it quoted there; the refusal of a
+  withheld. A refusal of a rendered object by the container name, volume mount or pod rule
+  check, or by the environment policy check the component runs on each rendered object, is
+  reported only when the render without `secretValues` is refused in the same words;
+  otherwise the object's name and the cause are withheld (go-kure/launcher#1784). No other
+  error about an object the render produced is scrubbed, the transform's refusals included
+  (the component label, the object kind policy): it names that object and can quote any part
+  of it the check refuses or locates the refusal by (a label key or value), so a chart that
+  renders a sensitive value into the object has it quoted there. So does the refusal of a
   `scopeOverrides` entry that contradicts a rendered CustomResourceDefinition (§7,
-  item 11) is reported as it is, since it names a kind, an object and two scopes, never a
-  value. Under template delivery, out-of-band secrets go through the chart's own
-  `existingSecret`-style values.
+  item 11): it names a kind, two scopes and the object's name, which the chart may have
+  built from a value. Under template delivery, out-of-band secrets go through the chart's
+  own `existingSecret`-style values.
 
 ---
 
