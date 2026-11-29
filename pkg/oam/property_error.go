@@ -18,6 +18,8 @@ const (
 	// PropertyErrorExclusive is a breach of an exclusive group: two of its keys set, or
 	// none of a group that needs one.
 	PropertyErrorExclusive PropertyErrorKind = "exclusive"
+	// PropertyErrorAtLeastOne is an at-least-one group none of whose keys is set.
+	PropertyErrorAtLeastOne PropertyErrorKind = "at-least-one"
 	// PropertyErrorType is a value of a type the schema does not allow.
 	PropertyErrorType PropertyErrorKind = "type"
 	// PropertyErrorEnum is a value outside the schema's allowed set.
@@ -54,9 +56,9 @@ type PropertyError struct {
 	Policy    string
 	// Field is the refused location below the properties: dotted keys, an array element
 	// as [n], for example "probes.httpGet[0].port". For an unsupported-field and a
-	// required refusal it is the key itself; for an exclusive refusal the object holding
-	// the group, and empty for the top level; for a schema refusal the node whose
-	// declaration is wrong. Empty also where Position is.
+	// required refusal it is the key itself; for an exclusive or at-least-one refusal
+	// the object holding the group, and empty for the top level; for a schema refusal
+	// the node whose declaration is wrong. Empty also where Position is.
 	Field string
 
 	msg string

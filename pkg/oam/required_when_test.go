@@ -81,7 +81,7 @@ func TestRequiredWhen_SchemaErrors(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			p := map[string]any{"o": map[string]any{"type": "emptyDir"}}
 			wantError(t, validateProperties(tc.schema, p, "properties"), tc.want)
-			wantError(t, checkNestedRequired(tc.schema, nil, p, "properties", ""), tc.want)
+			wantError(t, checkNestedRequired(tc.schema, keyGroups{}, p, "properties", ""), tc.want)
 			// A malformed rule is the schema's error, reported before the document's.
 			q := map[string]any{"o": map[string]any{"type": "csi", "devicePath": "/x"}}
 			wantError(t, validateProperties(tc.schema, q, "properties"), tc.want)
@@ -95,7 +95,7 @@ func TestRequiredWhen_SchemaErrors(t *testing.T) {
 		}
 		want := `properties: schema declares requiredWhen on "path" naming key "nope", which is not a declared property`
 		wantError(t, validateProperties(schema, map[string]any{"mode": "x"}, "properties"), want)
-		wantError(t, validateAuthoredTopLevel(schema, nil, map[string]any{"mode": "x"}, "properties"), want)
+		wantError(t, validateAuthoredTopLevel(schema, keyGroups{}, map[string]any{"mode": "x"}, "properties"), want)
 	})
 }
 
@@ -163,7 +163,7 @@ func TestRequiredWhen_Validate(t *testing.T) {
 	t.Run("the check follows the same set test after a merge", func(t *testing.T) {
 		for _, tc := range tests {
 			p := map[string]any{"o": tc.obj}
-			err := checkNestedRequired(schema, nil, p, "properties", "")
+			err := checkNestedRequired(schema, keyGroups{}, p, "properties", "")
 			if tc.want == "" {
 				if err != nil {
 					t.Fatalf("%s: unexpected error: %v", tc.name, err)
@@ -176,7 +176,7 @@ func TestRequiredWhen_Validate(t *testing.T) {
 
 	t.Run("the refusal names the capability after a merge", func(t *testing.T) {
 		p := map[string]any{"o": map[string]any{"type": "csi"}}
-		err := checkNestedRequired(schema, nil, p, "properties", "store")
+		err := checkNestedRequired(schema, keyGroups{}, p, "properties", "store")
 		wantError(t, err, `properties.o: "csi" is required when "type" is "csi"; neither the trait nor capability "store"'s rendering sets it`)
 	})
 }
@@ -194,7 +194,7 @@ func TestRequiredWhen_ArrayItems(t *testing.T) {
 	}}
 	want := `properties.vols[1]: "csi" is required when "type" is "csi"`
 	wantError(t, validateProperties(schema, p, "properties"), want)
-	wantError(t, checkNestedRequired(schema, nil, p, "properties", ""), want)
+	wantError(t, checkNestedRequired(schema, keyGroups{}, p, "properties", ""), want)
 
 	ok := map[string]any{"vols": []any{map[string]any{"type": "csi", "csi": "d"}, map[string]any{}}}
 	if err := validateProperties(schema, ok, "properties"); err != nil {
@@ -216,11 +216,11 @@ func TestRequiredWhen_TopLevel(t *testing.T) {
 	// An authored document's top level enforces it as it enforces Required, and the
 	// relaxed schema of a capability-bound trait does not: the rendering may supply it.
 	want := `properties: "name" is required when "kind" is "named"`
-	wantError(t, validateAuthoredTopLevel(schema, nil, map[string]any{"kind": "named"}, "properties"), want)
-	if err := validateAuthoredTopLevel(relaxObjectRequired(schema), nil, map[string]any{"kind": "named"}, "properties"); err != nil {
+	wantError(t, validateAuthoredTopLevel(schema, keyGroups{}, map[string]any{"kind": "named"}, "properties"), want)
+	if err := validateAuthoredTopLevel(relaxObjectRequired(schema), keyGroups{}, map[string]any{"kind": "named"}, "properties"); err != nil {
 		t.Fatalf("a relaxed schema must not enforce requiredWhen: %v", err)
 	}
-	wantError(t, checkNestedRequired(schema, nil, map[string]any{"kind": "named"}, "properties", ""), want)
+	wantError(t, checkNestedRequired(schema, keyGroups{}, map[string]any{"kind": "named"}, "properties", ""), want)
 }
 
 // TestRequiredWhen_Relaxation: relaxation clears the rule on a copy and never
@@ -330,9 +330,9 @@ func TestCheckSchemaNodeNotProperty(t *testing.T) {
 		t.Fatalf("a node with no rule: %v", err)
 	}
 	items := map[string]PropertySchema{"v": {Type: PropertyTypeArray, Items: &PropertySchema{Type: PropertyTypeString, RequiredWhen: rule}}}
-	wantError(t, checkObjectGroups(items, nil, "properties"), "properties.v[]: "+want)
+	wantError(t, checkObjectGroups(items, keyGroups{}, "properties"), "properties.v[]: "+want)
 	open := map[string]PropertySchema{"v": {Type: PropertyTypeObject, AdditionalPropertiesSchema: &PropertySchema{Type: PropertyTypeString, RequiredWhen: rule}}}
-	wantError(t, checkObjectGroups(open, nil, "properties"), "properties.v.*: "+want)
+	wantError(t, checkObjectGroups(open, keyGroups{}, "properties"), "properties.v.*: "+want)
 }
 
 // TestCheckSchemaNodeGroups_RequiredWhen: the exported node check a model loader
@@ -354,6 +354,6 @@ func TestCheckSchemaNodeGroups_RequiredWhen(t *testing.T) {
 
 	// The walk a validator makes reaches a rule under an array's items.
 	arr := map[string]PropertySchema{"v": {Type: PropertyTypeArray, Items: &bad}}
-	wantError(t, checkObjectGroups(arr, nil, "properties"),
+	wantError(t, checkObjectGroups(arr, keyGroups{}, "properties"),
 		`properties.v[]: schema declares requiredWhen on "b" naming key "zz", which is not a declared property`)
 }

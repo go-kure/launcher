@@ -26,7 +26,7 @@ func objectWithRequiredImage() PropertySchema {
 func TestCheckNestedRequired_ReachesTheValueOfAnOpenKey(t *testing.T) {
 	schema := appsOf(objectWithRequiredImage())
 
-	err := checkNestedRequired(schema, nil, map[string]any{"apps": map[string]any{"web": map[string]any{}}}, "properties", "")
+	err := checkNestedRequired(schema, keyGroups{}, map[string]any{"apps": map[string]any{"web": map[string]any{}}}, "properties", "")
 	pe := propertyErrorOf(t, err)
 	if pe.Kind != PropertyErrorRequired {
 		t.Fatalf("kind = %q, want %q: %v", pe.Kind, PropertyErrorRequired, err)
@@ -36,7 +36,7 @@ func TestCheckNestedRequired_ReachesTheValueOfAnOpenKey(t *testing.T) {
 	}
 
 	ok := map[string]any{"apps": map[string]any{"web": map[string]any{"image": "x"}}}
-	if err := checkNestedRequired(schema, nil, ok, "properties", ""); err != nil {
+	if err := checkNestedRequired(schema, keyGroups{}, ok, "properties", ""); err != nil {
 		t.Errorf("a value that sets its required key must pass, got: %v", err)
 	}
 }
@@ -51,7 +51,7 @@ func TestCheckNestedRequired_ValueSchemaWithNoDeclaredProperties(t *testing.T) {
 		},
 	})
 	value := map[string]any{"apps": map[string]any{"web": map[string]any{"blue": map[string]any{}}}}
-	err := checkNestedRequired(inner, nil, value, "properties", "")
+	err := checkNestedRequired(inner, keyGroups{}, value, "properties", "")
 	if pe := propertyErrorOf(t, err); pe.Kind != PropertyErrorRequired {
 		t.Fatalf("kind = %q, want %q: %v", pe.Kind, PropertyErrorRequired, err)
 	}
@@ -59,7 +59,7 @@ func TestCheckNestedRequired_ValueSchemaWithNoDeclaredProperties(t *testing.T) {
 
 func TestCheckNestedRequired_ElementsOfAnArrayUnderAnOpenKey(t *testing.T) {
 	schema := appsOf(PropertySchema{Type: PropertyTypeArray, Items: ptrSchema(objectWithRequiredImage())})
-	err := checkNestedRequired(schema, nil, map[string]any{"apps": map[string]any{"web": []any{map[string]any{}}}}, "properties", "")
+	err := checkNestedRequired(schema, keyGroups{}, map[string]any{"apps": map[string]any{"web": []any{map[string]any{}}}}, "properties", "")
 	if pe := propertyErrorOf(t, err); pe.Kind != PropertyErrorRequired {
 		t.Fatalf("kind = %q, want %q: %v", pe.Kind, PropertyErrorRequired, err)
 	}
@@ -68,7 +68,7 @@ func TestCheckNestedRequired_ElementsOfAnArrayUnderAnOpenKey(t *testing.T) {
 // A null under an open key is absent, as a null array element is.
 func TestCheckNestedRequired_NullUnderAnOpenKeyIsSkipped(t *testing.T) {
 	schema := appsOf(objectWithRequiredImage())
-	if err := checkNestedRequired(schema, nil, map[string]any{"apps": map[string]any{"web": nil}}, "properties", ""); err != nil {
+	if err := checkNestedRequired(schema, keyGroups{}, map[string]any{"apps": map[string]any{"web": nil}}, "properties", ""); err != nil {
 		t.Errorf("a null value is absent, got: %v", err)
 	}
 }
@@ -80,7 +80,7 @@ func TestCheckNestedRequired_DeclaredKeyIsNotAnOpenKey(t *testing.T) {
 	apps.Properties = map[string]PropertySchema{"mode": {Type: PropertyTypeObject}}
 	schema["apps"] = apps
 	value := map[string]any{"apps": map[string]any{"mode": map[string]any{}}}
-	if err := checkNestedRequired(schema, nil, value, "properties", ""); err != nil {
+	if err := checkNestedRequired(schema, keyGroups{}, value, "properties", ""); err != nil {
 		t.Errorf("the declared key has its own schema, got: %v", err)
 	}
 }

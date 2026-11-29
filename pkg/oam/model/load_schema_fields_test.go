@@ -39,6 +39,7 @@ var inputFieldDecisions = map[string]inputFieldDecision{
 	"additionalPropertiesSchema": {accepted: true, body: []string{"type: object", "additionalPropertiesSchema: {type: string}"}},
 	"platformReserved":           {accepted: true, body: []string{"type: string", "platformReserved: true"}},
 	"exclusive":                  {accepted: true, body: []string{"type: object", "properties: {a: {type: string}, b: {type: string}}", "exclusive: [{keys: [a, b]}]"}},
+	"atLeastOne":                 {accepted: true, body: []string{"type: object", "properties: {a: {type: string}, b: {type: string}}", "atLeastOne: [{keys: [a, b]}]"}},
 	"gate":                       {accepted: true, body: []string{"type: string", "gate: SomeGate"}},
 	"gatedPaths":                 {accepted: true, body: []string{"type: object", "additionalProperties: true", "gatedPaths: {a: SomeGate}"}},
 	"valueGatedPaths":            {accepted: true, body: []string{"type: object", "additionalProperties: true", "valueGatedPaths: {a: {v: SomeGate}}"}},

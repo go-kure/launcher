@@ -32,6 +32,12 @@ func (h *ValidatingAdmissionPolicyHandler) CanHandle(componentType string) bool 
 	return componentType == "validatingadmissionpolicy"
 }
 
+// AtLeastOneProperties implements oam.AtLeastOnePropertiesProvider: a policy
+// holds a validation, an audit annotation or both. An empty list holds none.
+func (h *ValidatingAdmissionPolicyHandler) AtLeastOneProperties() []oam.AtLeastOneGroup {
+	return []oam.AtLeastOneGroup{{Keys: []string{"validations", "auditAnnotations"}}}
+}
+
 // PropertySchema declares every top-level
 // admissionregistrationv1.ValidatingAdmissionPolicySpec field by its json
 // name.

@@ -36,6 +36,12 @@ func (h *CiliumClusterwideNetworkPolicyHandler) CanHandle(componentType string) 
 	return componentType == "cilium-clusterwidenetworkpolicy"
 }
 
+// AtLeastOneProperties implements oam.AtLeastOnePropertiesProvider: a policy
+// holds a rule under `spec`, `specs` or both. An empty `specs` holds none.
+func (h *CiliumClusterwideNetworkPolicyHandler) AtLeastOneProperties() []oam.AtLeastOneGroup {
+	return []oam.AtLeastOneGroup{{Keys: []string{"spec", "specs"}}}
+}
+
 // PropertySchema declares the two authorable
 // ciliumv2.CiliumClusterwideNetworkPolicy fields by their json names: open
 // objects whose content is checked by the strict decode, not by this schema.

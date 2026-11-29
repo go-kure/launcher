@@ -113,6 +113,42 @@ func exclusiveProperties(handler any) []ExclusiveGroup {
 	return nil
 }
 
+// AtLeastOnePropertiesProvider is an optional interface implemented by a handler or
+// lowering rule whose top-level properties hold an "at least one of" rule:
+// PropertySchema.AtLeastOne for the top level, which is a map with no node to carry
+// it. Read only alongside PropertySchemaProvider, and published through
+// HandlerSchemaSet.AtLeastOne.
+type AtLeastOnePropertiesProvider interface {
+	AtLeastOneProperties() []AtLeastOneGroup
+}
+
+// atLeastOneProperties returns handler's top-level at-least-one groups, nil when it
+// declares none.
+func atLeastOneProperties(handler any) []AtLeastOneGroup {
+	if p, ok := handler.(AtLeastOnePropertiesProvider); ok {
+		return p.AtLeastOneProperties()
+	}
+	return nil
+}
+
+// keyGroups are the key groups of one object: a schema node's, or those of a
+// handler's top level, which is a map with no node to carry them. The kinds travel
+// together so that no call site holds one and drops the other.
+type keyGroups struct {
+	exclusive  []ExclusiveGroup
+	atLeastOne []AtLeastOneGroup
+}
+
+// topGroups returns the groups handler declares for its top level.
+func topGroups(handler any) keyGroups {
+	return keyGroups{exclusive: exclusiveProperties(handler), atLeastOne: atLeastOneProperties(handler)}
+}
+
+// groups returns the groups a schema node declares for its own keys.
+func (s PropertySchema) groups() keyGroups {
+	return keyGroups{exclusive: s.Exclusive, atLeastOne: s.AtLeastOne}
+}
+
 // ContractMetadata is optional registration metadata describing the contract a
 // handler or lowering rule implements: its family, version, the ClusterProfile
 // capability keys it requires, what it needs in the cluster beside the build's

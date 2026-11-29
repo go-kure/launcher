@@ -302,12 +302,12 @@ func validateAuthoredComponentAgainst(handler ComponentHandler, props map[string
 		_, keys := d.CapabilityDefaults()
 		// The schema as declared is checked before relaxation clears a RequiredWhen
 		// that may be the malformed one, as the trait path does.
-		if err := checkObjectGroups(schema, exclusiveProperties(handler), path); err != nil {
+		if err := checkObjectGroups(schema, topGroups(handler), path); err != nil {
 			return err
 		}
 		schema = withoutRequired(schema, keys)
 	}
-	return validateAuthoredTopLevel(schema, exclusiveProperties(handler), props, path)
+	return validateAuthoredTopLevel(schema, topGroups(handler), props, path)
 }
 
 // withoutRequired returns schema with Required cleared on keys. schema is never
@@ -424,27 +424,28 @@ func (t *Transformer) validateAuthoredTraitAt(trait *Trait, capabilities map[str
 		return withUnsupportedFieldHint(handler, validateAuthoredTraitAgainst(handler, trait.Properties, path))
 	}
 	schema := withEngineTraitProperties(p.PropertySchema())
-	exclusive := exclusiveProperties(handler)
+	groups := topGroups(handler)
 	// The groups are held to the schema as declared, before relaxation clears the
 	// Required that makes a group malformed, and before a value the rendering would
 	// otherwise be checked first on.
-	if err := checkObjectGroups(schema, exclusive, path); err != nil {
+	if err := checkObjectGroups(schema, groups, path); err != nil {
 		return withUnsupportedFieldHint(handler, err)
 	}
-	if err := validateAuthoredTopLevel(relaxObjectRequired(schema), exclusive, trait.Properties, path); err != nil {
+	if err := validateAuthoredTopLevel(relaxObjectRequired(schema), groups, trait.Properties, path); err != nil {
 		return withUnsupportedFieldHint(handler, err)
 	}
 	// Looked up only after validation, which normalizes what the author wrote: a scope
 	// of a named string type matches its binding here, as it does in Transform.
 	merged, matchedKey, _ := resolveCapability(*trait, capabilities, nil)
-	return checkNestedRequired(schema, exclusive, merged.Properties, path, matchedKey)
+	return checkNestedRequired(schema, groups, merged.Properties, path, matchedKey)
 }
 
 // relaxObjectRequired returns schema with Required cleared at the top level, on
 // every field of an object reached from it through object fields alone, the objects a
-// capability rendering merges into, and on that object's exclusive groups: the
-// rendering may supply a group's key too. Everything under an array's Items keeps its
-// flags: a list is authored whole, never merged into, so a required key of one of its
+// capability rendering merges into, and on that object's exclusive groups; its
+// at-least-one groups are dropped. The rendering may supply a group's key too.
+// Everything under an array's Items keeps its flags and groups: a list is authored
+// whole, never merged into, so a required key of one of its
 // elements is genuinely missing when the author leaves it out. The value schema of an
 // open object (AdditionalPropertiesSchema) is relaxed like a declared object field:
 // the rendering merges into the object a key of the open object holds, as it merges
@@ -472,6 +473,7 @@ func relaxFieldRequired(field PropertySchema) PropertySchema {
 		for i := range field.Exclusive {
 			field.Exclusive[i].Required = false
 		}
+		field.AtLeastOne = nil
 	}
 	if field.AdditionalPropertiesSchema != nil {
 		relaxed := relaxFieldRequired(*field.AdditionalPropertiesSchema)
@@ -544,7 +546,7 @@ func validateAuthoredTraitAgainst(handler any, props map[string]any, path string
 	if !ok {
 		return validateEngineTraitProperties(props, path)
 	}
-	return validateAuthoredTopLevel(withEngineTraitProperties(p.PropertySchema()), exclusiveProperties(handler), props, path)
+	return validateAuthoredTopLevel(withEngineTraitProperties(p.PropertySchema()), topGroups(handler), props, path)
 }
 
 // validateEngineTraitProperties checks only the engineTraitProperties keys present
@@ -604,7 +606,7 @@ func validateAuthoredAgainst(handler any, props map[string]any, path string) err
 	if !ok {
 		return nil
 	}
-	return validateAuthoredTopLevel(p.PropertySchema(), exclusiveProperties(handler), props, path)
+	return validateAuthoredTopLevel(p.PropertySchema(), topGroups(handler), props, path)
 }
 
 // validateAuthoredProperties is validateProperties for an authored document: it
@@ -639,20 +641,20 @@ func validateAuthoredAgainst(handler any, props map[string]any, path string) err
 // []any/map[string]any, and the handler downstream must see the shape validation
 // actually checked.
 //
-// It checks no top-level exclusive groups; validateAuthoredTopLevel takes them.
+// It checks no top-level key groups; validateAuthoredTopLevel takes them.
 func validateAuthoredProperties(schema map[string]PropertySchema, props map[string]any, path string) error {
-	return validateAuthoredTopLevel(schema, nil, props, path)
+	return validateAuthoredTopLevel(schema, keyGroups{}, props, path)
 }
 
 // validateAuthoredTopLevel is validateAuthoredProperties with the handler's top-level
-// exclusive groups (ExclusivePropertiesProvider). A malformed group anywhere in the
-// schema, under an object or array props leaves out included, is reported first, as
-// the schema's error (checkObjectGroups); then every key is checked, then
-// Required (checkTopLevelRequired); the groups are held to at most one last, and
-// their Required is not enforced: a group's "at least one" is a rule of the whole
-// document that the capability merge may complete.
-func validateAuthoredTopLevel(schema map[string]PropertySchema, exclusive []ExclusiveGroup, props map[string]any, path string) error {
-	if err := checkObjectGroups(schema, exclusive, path); err != nil {
+// key groups (topGroups). A malformed group anywhere in the schema, under an object
+// or array props leaves out included, is reported first, as the schema's error
+// (checkObjectGroups); then every key is checked, then Required
+// (checkTopLevelRequired); the exclusive groups are held to at most one last. Their
+// Required is not enforced and neither are the at-least-one groups: "at least one"
+// is a rule of the whole document that the capability merge may complete.
+func validateAuthoredTopLevel(schema map[string]PropertySchema, groups keyGroups, props map[string]any, path string) error {
+	if err := checkObjectGroups(schema, groups, path); err != nil {
 		return err
 	}
 	for _, key := range slices.Sorted(maps.Keys(props)) {
@@ -669,5 +671,5 @@ func validateAuthoredTopLevel(schema map[string]PropertySchema, exclusive []Excl
 	if err := checkTopLevelRequired(schema, props, path, ""); err != nil {
 		return err
 	}
-	return checkExclusive(exclusive, schema, props, false, path, "")
+	return checkExclusive(groups.exclusive, schema, props, false, path, "")
 }

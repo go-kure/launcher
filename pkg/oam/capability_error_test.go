@@ -92,7 +92,7 @@ func capabilityRefusals() []capabilityRefusal {
 			inner: innerPropertyError,
 			build: func(t *testing.T) error {
 				p := map[string]any{"o": map[string]any{"type": "csi"}}
-				return checkNestedRequired(volumeLikeObject(), nil, p, "properties", "store")
+				return checkNestedRequired(volumeLikeObject(), keyGroups{}, p, "properties", "store")
 			}},
 		{name: "exclusive, both set", key: "oneof",
 			text:  `component "web": trait "oneof": properties.source: "git" and "oci" are mutually exclusive; the trait merged with capability "oneof"'s rendering sets them together`,

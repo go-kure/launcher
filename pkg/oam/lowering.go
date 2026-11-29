@@ -1768,11 +1768,11 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 			// (transform.go). Every capability-processing step below is skipped
 			// entirely for a sealed trait; its Properties are final.
 			p, declaresSchema := rule.(PropertySchemaProvider)
-			// The rule's exclusive groups are held to the schema as declared before
+			// The rule's key groups are held to the schema as declared before
 			// anything below reads the trait's values or merges a rendering into them,
 			// as applyTraits holds a handler's (transform.go).
 			if declaresSchema {
-				if err := checkObjectGroups(p.PropertySchema(), exclusiveProperties(p), "properties"); err != nil {
+				if err := checkObjectGroups(p.PropertySchema(), topGroups(p), "properties"); err != nil {
 					return false, steps, errors.Wrapf(err, "%s", traitOrigin)
 				}
 			}
@@ -1831,7 +1831,7 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 					}
 					// Nested Required on the merged properties, as applyTraits checks it
 					// (go-kure/launcher#765).
-					if err := checkNestedRequired(p.PropertySchema(), exclusiveProperties(p), resolvedTrait.Properties, "properties", boundCapability(matched, matchedKey)); err != nil {
+					if err := checkNestedRequired(p.PropertySchema(), topGroups(p), resolvedTrait.Properties, "properties", boundCapability(matched, matchedKey)); err != nil {
 						return false, steps, errors.Wrapf(err, "%s", traitOrigin)
 					}
 				}

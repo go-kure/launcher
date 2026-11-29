@@ -33,6 +33,7 @@ var flatSiteDecisions = map[string]flatSiteDecision{
 	"additionalPropertiesSchema": {sample: `additionalPropertiesSchema: {type: string}`},
 	"platformReserved":           {sample: `platformReserved: false`},
 	"exclusive":                  {sample: `exclusive: []`},
+	"atLeastOne":                 {sample: `atLeastOne: []`},
 	"gate":                       {sample: `gate: SomeGate`},
 	"gatedPaths":                 {sample: `gatedPaths: {}`},
 	"valueGatedPaths":            {sample: `valueGatedPaths: {}`},

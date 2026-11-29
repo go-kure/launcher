@@ -143,6 +143,7 @@ func newPerrTransformer() *Transformer {
 			"perr-union-one":       perrBadComp("perr-union-one", one(PropertySchema{Types: []PropertyType{PropertyTypeString}})),
 			"perr-union-array":     perrBadComp("perr-union-array", one(PropertySchema{Types: []PropertyType{PropertyTypeString, PropertyTypeArray}})),
 			"perr-union-duplicate": perrBadComp("perr-union-duplicate", one(PropertySchema{Types: []PropertyType{PropertyTypeString, PropertyTypeString}})),
+			"perr-alo":             perrBadComp("perr-alo", map[string]PropertySchema{"o": {Type: PropertyTypeObject, Properties: ab, AtLeastOne: []AtLeastOneGroup{{Keys: []string{"a", "b"}}}}}),
 			"perr-rsv":             perrComp{typ: "perr-rsv", perrSchema: perrReservedSchema()},
 			"perr-empty-key": perrBadComp("perr-empty-key", map[string]PropertySchema{
 				"o": {Type: PropertyTypeObject, Properties: map[string]PropertySchema{"ok": str}},
@@ -301,5 +302,9 @@ func perrCases() []perrCase {
 			kind: "platform-reserved", pos: "trait", comp: "web", trait: "perr-rsv-trait", field: "locked"},
 		{name: "trait reserved nested", app: perrWithTrait("perr-rsv-trait", map[string]any{"box": map[string]any{"sealed": "x"}}),
 			kind: "platform-reserved", pos: "trait", comp: "web", trait: "perr-rsv-trait", field: "box.sealed"},
+
+		// at-least-one (go-kure/launcher#1770).
+		{name: "component at least one nested", app: perrNamedApp("web", "perr-alo", map[string]any{"o": map[string]any{}}),
+			kind: "at-least-one", pos: "component", comp: "web", field: "o"},
 	}
 }

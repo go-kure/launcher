@@ -207,10 +207,12 @@ to declare a constrained schema for their user-facing properties. `PropertySchem
 single schema vocabulary — the same type also backs `kurel.yaml` parameters (`ParameterDecl`) and
 `CapabilityDefinition` rendering properties. It has `Type` (string/integer/boolean/number/array/object),
 `Types`, `Description`, `Required`, `Default`, `Enum`, nested `Properties`, `Items`, `AdditionalProperties`
-(default false; escape-hatch fields set it true), `AdditionalPropertiesSchema`, `Exclusive` and `RequiredWhen`
+(default false; escape-hatch fields set it true), `AdditionalPropertiesSchema`, `Exclusive` (at most or
+exactly one of a group of keys), `AtLeastOne` (at least one of a group of keys, an empty array not
+counted) and `RequiredWhen`
 (a property required while a sibling key is set, or set to a value; see "Property schemas" in the API
 reference). The rich fields
-(`Types`, `Enum`, `Properties`, `Items`, `AdditionalProperties`, `AdditionalPropertiesSchema`, `Exclusive`, `RequiredWhen`) are
+(`Types`, `Enum`, `Properties`, `Items`, `AdditionalProperties`, `AdditionalPropertiesSchema`, `Exclusive`, `AtLeastOne`, `RequiredWhen`) are
 meaningful only for handler properties: the two flat call sites (kurel
 parameters, capability rendering) reject them at decode time, so unifying the type does not widen
 their accepted behavior.
