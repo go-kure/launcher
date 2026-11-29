@@ -820,8 +820,9 @@ security note under **helm**. Further:
   cause are withheld because they can repeat a sensitive value` (the check is
   `container name`, `volume mount`, `pod rules` or `policy`; an object the
   decode has no type for is called `object`). A policy refusal keeps its class.
-  A chart whose output differs from one render to the next has such a cause
-  withheld even when no sensitive value is in it;
+  Only the refusal's words are compared, so a refusal that differs from one
+  render to the next, because the chart puts a random name in what is refused
+  for one, is withheld even when no sensitive value is in it;
 - *not covered:* any other error about a rendered object, the transform's
   refusals included (its object kind policy, its component label). It names the
   object it refuses and can quote any part of the object it refuses or locates
