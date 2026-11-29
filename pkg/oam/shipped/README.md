@@ -65,6 +65,35 @@ a shipped definition or model. The refusal names the
 type and the shipped file, and `kurel build` adds the application's file. Another version of a
 shipped kind is another type and is not a clash. There is no override.
 
+## Reading the shipped items without registering them
+
+A consumer that keeps its own type bookkeeping (type sets, published schemas, identity declarations) reads the
+items and registers them through its own path (go-kure/launcher#1776):
+
+```go
+defs, err := shipped.Definitions() // []shipped.DefinitionFile{File, Handler}, in file name order
+models, err := shipped.Models()    // []shipped.ModelFile{File, Model}, in file name order
+```
+
+`Load` and `LoadFS` are unchanged. The consumer does what `LoadFS` does for each item:
+
+1. Declare the built-ins' identities first (`registry.DeclareTypes`): a shipped model names built-in kinds by identity.
+2. Register every definition, in the order returned, with `definition.Register(t, h)`, then call
+   `t.MarkScopeTrusted(h.TypeName())`. Without the mark the object kind check counts the scope a definition's pinned
+   CRD gives its kind only for a kind the policy names (go-kure/launcher#1758).
+3. Register every model after all the definitions, in the order returned, with
+   `model.NewRegistry(t).RegisterLazy(m.Model, "shipped model "+m.File)`, or `Register` to compile it now. A test
+   compiles each shipped model, and the source text names the file if a lazy compile fails at the first build.
+4. Keep its own record of what is shipped: a `Set` for `Set.Clash` comes only from `Load` and `LoadFS`, and a consumer
+   cannot build one. `Set.Clash` reads a definition by `Handler.TypeName()` and by
+   `Handler.Identity().Canonical().String()`, and a model by `Model.Key()`; the consumer keys its record the same way,
+   each to its file.
+
+A model is decoded once for the process and shared, so never modify one. Definitions are decoded again on every call,
+as `Load` decodes them on every build. A file that does not load refuses the call and names the file, with the text
+`LoadFS` gives. A test registers the returned items on a transformer and compares what it holds with what `Load`
+registers on another.
+
 ## The s3-access model
 
 `s3-access.launcher.gokure.dev@v1` (go-kure/launcher#1738) says how to reach an S3 bucket, whatever

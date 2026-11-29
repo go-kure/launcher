@@ -9,6 +9,9 @@
 //
 // A shipped type is never replaced: Set.Clash is how a caller refuses an application's
 // definition or model that names one.
+//
+// A caller that registers types through its own path reads the items with Definitions and
+// Models instead of calling Load (go-kure/launcher#1776).
 package shipped
 
 import (
@@ -105,6 +108,100 @@ func LoadFS(t *oam.Transformer, definitions, models fs.FS) (*Set, error) {
 		s.origins[m.Key()] = "model " + name
 	}
 	return s, nil
+}
+
+// DefinitionFile is one shipped ComponentDefinition and the file it was read from.
+type DefinitionFile struct {
+	// File is the base name of the file in content/definitions, such as "vmrule.yaml".
+	File    string
+	Handler *definition.Handler
+}
+
+// ModelFile is one shipped Model and the file it was read from.
+type ModelFile struct {
+	// File is the base name of the file in content/models, such as "workload.yaml".
+	File string
+	// Model is read-only and shared: every call returns the one the process decoded. Never
+	// modify it.
+	Model *model.Model
+}
+
+// Definitions returns the shipped component definitions in the order Load registers them (file
+// name order), each decoded and with the file it came from, and registers nothing. It is for a
+// consumer that keeps its own type bookkeeping (type sets, published schemas, identity
+// declarations) and registers the items through its own path. Every call decodes the
+// definitions again, as Load does on every build.
+//
+// What Load does for each item, and a consumer that registers them itself must do too:
+//
+//   - Declare the built-ins' identities first (registry.DeclareTypes): a shipped model names
+//     built-in kinds by identity.
+//   - Register the definitions in the order returned, then the models of Models in its order, so
+//     that a shipped model may name a shipped definition's type.
+//   - Register each definition with definition.Register, then call
+//     Transformer.MarkScopeTrusted with its Handler.TypeName(). Without the mark the object
+//     kind check counts the scope the definition's pinned CRD gives its kind only for a kind
+//     the policy names (go-kure/launcher#1758).
+//
+// A Set, for Set.Clash, comes only from Load and LoadFS: a consumer cannot build one for its own
+// registration. It keeps its own record of what is shipped instead, keyed as Set.Clash reads: a
+// definition by Handler.TypeName() and by Handler.Identity().Canonical().String(), a model by
+// Model.Key(), each to its file.
+//
+// A file that does not load refuses the call with the text LoadFS gives for it: shipped
+// definition "<file>": ....
+func Definitions() ([]DefinitionFile, error) {
+	root, err := fs.Sub(content, "content/definitions")
+	if err != nil {
+		return nil, err
+	}
+	names, err := yamlFiles(root)
+	if err != nil {
+		return nil, errors.Wrap(err, "shipped definitions")
+	}
+	out := make([]DefinitionFile, 0, len(names))
+	for _, name := range names {
+		h, err := definition.LoadFS(root, name)
+		if err != nil {
+			return nil, errors.Wrapf(err, "shipped definition %q", name)
+		}
+		out = append(out, DefinitionFile{File: name, Handler: h})
+	}
+	return out, nil
+}
+
+// Models returns the shipped models in the order Load registers them (file name order), each
+// with the file it came from, and registers nothing. The consumer registers them after the
+// definitions of Definitions, whose doc comment lists what registering them involves. Register
+// each with model.NewRegistry(t).RegisterLazy(m.Model, "shipped model "+m.File), or with
+// Register to compile it now: the shipped models compile (TestEmbeddedModelsCompile), and a
+// lazy registration's source text names the file when a compile at first use fails. Models are
+// decoded once for the process and shared, as Load shares them.
+//
+// A file that does not load refuses the call with the text LoadFS gives for it: shipped model
+// "<file>": ....
+func Models() ([]ModelFile, error) {
+	root, err := fs.Sub(content, "content/models")
+	if err != nil {
+		return nil, err
+	}
+	names, err := yamlFiles(root)
+	if err != nil {
+		return nil, errors.Wrap(err, "shipped models")
+	}
+	out := make([]ModelFile, 0, len(names))
+	for _, name := range names {
+		data, err := fs.ReadFile(root, name)
+		if err != nil {
+			return nil, errors.Wrapf(err, "shipped model %q", name)
+		}
+		m, err := loadModel(data)
+		if err != nil {
+			return nil, errors.Wrapf(err, "shipped model %q", name)
+		}
+		out = append(out, ModelFile{File: name, Model: m})
+	}
+	return out, nil
 }
 
 // decodedModels holds each model decoded so far by its text. Every build loads the shipped set,
