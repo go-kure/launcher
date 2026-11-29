@@ -39,8 +39,9 @@ func TestHelmTemplate_PodRuleRefusalIsNotCached(t *testing.T) {
 	}
 }
 
-// TestHelmTemplate_PodRuleRefusalWithSecretValues: with secretValues set, the
-// refusal is reported as it came, not routed through secretRenderFailure, which
+// TestHelmTemplate_PodRuleRefusalWithSecretValues: with secretValues set, a
+// refusal that the render without them gets word for word is reported as it
+// came (checkRenderedObjects), not routed through secretRenderFailure, which
 // withholds the cause of a failed render.
 func TestHelmTemplate_PodRuleRefusalWithSecretValues(t *testing.T) {
 	cfg := secretTemplateFixture(t, nil, map[string]any{"token": "s3cret"}, func(string, string, map[string]any, ...helm.RenderOption) ([]byte, error) {

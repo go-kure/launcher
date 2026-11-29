@@ -40,10 +40,10 @@ func TestHelmTemplate_RefusedRenderIsNotCached(t *testing.T) {
 	}
 }
 
-// TestHelmTemplate_MountRefusalWithSecretValues: with secretValues set, the
-// mount refusal is reported as it came, the value quoted as the policy path and
-// the scope-override refusal quote theirs, and not routed through
-// secretRenderFailure, which withholds the cause of a failed render.
+// TestHelmTemplate_MountRefusalWithSecretValues: with secretValues set, a
+// mount refusal that the render without them gets word for word is reported as
+// it came (checkRenderedObjects), and not routed through secretRenderFailure,
+// which withholds the cause of a failed render.
 func TestHelmTemplate_MountRefusalWithSecretValues(t *testing.T) {
 	cfg := secretTemplateFixture(t, nil, map[string]any{"token": "s3cret"}, func(string, string, map[string]any, ...helm.RenderOption) ([]byte, error) {
 		return []byte(mcBadDeployment), nil

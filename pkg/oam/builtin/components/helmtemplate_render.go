@@ -14,6 +14,7 @@ import (
 	"github.com/go-kure/kure/pkg/stack/layout"
 	chartutil "helm.sh/helm/v4/pkg/chart/v2/util"
 	apiextv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/util/validation"
@@ -299,14 +300,14 @@ type chartRender struct {
 // src.Values, and neither render failure above is reported as it came: a
 // template error can quote the value it failed on, and a parse error the
 // rendered text around it. secretRenderFailure reports what can be said
-// without them. The scope-override refusal is reported as it is either way: it
-// names the object's kind and name and the two scopes, never a value.
+// without them. A refusal by the checks each rendered object is held to is
+// withheld unless the render without them gets the same one
+// (checkRenderedObjects). The scope-override refusal is reported as it is
+// either way: it names the object's kind and name and the two scopes, and the
+// name is the chart's, which may have built it from a value.
 func (r *chartRender) render(renderFn renderChartFunc, componentType, name string, src chartSource) error {
 	if r.rendered {
 		return nil
-	}
-	if renderFn == nil {
-		renderFn = helm.RenderChart
 	}
 	groups, err := renderChartGroups(renderFn, componentType, name, src, mergeSecretValues(src.Values, src.SecretValues))
 	if err != nil {
@@ -322,35 +323,95 @@ func (r *chartRender) render(renderFn renderChartFunc, componentType, name strin
 	// app.yaml mount, and its pod spec to the container name, lifecycle sleep and
 	// regular init container rules, policy or none, as those of the kind
 	// components are (go-kure/launcher#1223, go-kure/launcher#1253,
-	// go-kure/launcher#1238). Like the scope refusal above, these are reported as
-	// they came even with secretValues set, quoting the value as the policy
-	// check quotes what it refuses, and nothing is kept of the render. They run
+	// go-kure/launcher#1238), and nothing is kept of a refused render. They run
 	// in the order the typed pod reader applies them (validateAuthoredPodSpec):
 	// container names, then mounts, then the pod rules, so a chart, a
 	// passthrough component and a manifests source (validateManifestObjects,
 	// go-kure/launcher#1297) refuse an object with the same first error. Hook
 	// groups are included.
-	for _, g := range groups {
-		for _, obj := range g.Resources {
-			if err := validateObjectContainerNames(obj); err != nil {
-				return errors.Wrapf(err, "%s %q: rendered %s", componentType, name, renderedObjectRef(obj))
-			}
-			if err := validateObjectMounts(obj); err != nil {
-				return errors.Wrapf(err, "%s %q: rendered %s", componentType, name, renderedObjectRef(obj))
-			}
-			if err := validateObjectPodRules(obj); err != nil {
-				return errors.Wrapf(err, "%s %q: rendered %s", componentType, name, renderedObjectRef(obj))
-			}
-		}
+	if err := checkRenderedObjects(renderFn, componentType, name, src, groups, fmt.Sprintf("%s %q", componentType, name), []renderedCheck{
+		{"container name", validateObjectContainerNames},
+		{"volume mount", validateObjectMounts},
+		{"pod rules", validateObjectPodRules},
+	}); err != nil {
+		return err
 	}
 	r.hookGroups = groups
 	r.rendered = true
 	return nil
 }
 
-// renderChartGroups renders src with values and parses the result into hook
-// groups, with render's two errors.
+// renderedCheck is one check a rendered object is held to, with the name a
+// withheld refusal calls it by.
+type renderedCheck struct {
+	name  string
+	check func(client.Object) error
+}
+
+// checkRenderedObjects holds every object of groups, src's render, to checks
+// and returns the first refusal, as `<prefix>: rendered <object>: …`.
+//
+// A check quotes what it refuses, which the chart may have built from a
+// sensitive value. With src.SecretValues set, the refusal is therefore returned
+// only when the render with src.Values alone gets the same one, word for word:
+// that text is made without any sensitive value. Otherwise the object's name,
+// its namespace and the check's text are withheld. The error then names the
+// check and, for an object of a type the decode knows, its kind, and a policy
+// refusal keeps its class (go-kure/launcher#1784).
+func checkRenderedObjects(renderFn renderChartFunc, componentType, name string, src chartSource, groups []helm.HookGroup, prefix string, checks []renderedCheck) error {
+	obj, check, refusal := firstRenderedRefusal(groups, prefix, checks)
+	if refusal == nil || len(src.SecretValues) == 0 {
+		return refusal
+	}
+	plain, err := renderChartGroups(renderFn, componentType, name, src, src.Values)
+	if err == nil {
+		err = stampRenderedNamespaces(src.Namespace, src.ScopeOverrides, plain)
+	}
+	if err == nil {
+		if _, _, same := firstRenderedRefusal(plain, prefix, checks); same != nil && same.Error() == refusal.Error() {
+			return refusal
+		}
+	}
+	// An untyped object's kind is whatever the chart wrote.
+	kind := "object"
+	if _, untyped := obj.(*unstructured.Unstructured); !untyped {
+		kind = obj.GetObjectKind().GroupVersionKind().Kind
+	}
+	withheld := fmt.Sprintf("%s: rendered %s is refused by the %s check with %s, and not the same way without them; the object's name and the cause are withheld because they can repeat a sensitive value", prefix, kind, check, helmSecretValuesKey)
+	var policy *oam.PolicyRefusal
+	if errors.As(refusal, &policy) {
+		// The refusal is copied, not built anew, so its class stays the one its
+		// own constructor named.
+		kept := *policy
+		kept.Message = withheld
+		return &kept
+	}
+	return errors.New(withheld)
+}
+
+// firstRenderedRefusal returns the first object of groups that one of checks
+// refuses, taken group by group, object by object and check by check, with that
+// check's name and its refusal. The refusal is nil when every object passes.
+func firstRenderedRefusal(groups []helm.HookGroup, prefix string, checks []renderedCheck) (client.Object, string, error) {
+	for _, g := range groups {
+		for _, obj := range g.Resources {
+			for _, c := range checks {
+				if err := c.check(obj); err != nil {
+					return obj, c.name, errors.Wrapf(err, "%s: rendered %s", prefix, renderedObjectRef(obj))
+				}
+			}
+		}
+	}
+	return nil, "", nil
+}
+
+// renderChartGroups renders src with values, by renderFn or, when it is nil,
+// helm.RenderChart, and parses the result into hook groups, with render's two
+// errors.
 func renderChartGroups(renderFn renderChartFunc, componentType, name string, src chartSource, values map[string]any) ([]helm.HookGroup, error) {
+	if renderFn == nil {
+		renderFn = helm.RenderChart
+	}
 	raw, err := renderFn(src.chartURL(), src.Version, values, src.renderOptions()...)
 	if err != nil {
 		return nil, errors.Wrapf(err, "%s %q: rendering chart", componentType, name)

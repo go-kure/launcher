@@ -261,7 +261,7 @@ func TestHelmTemplateConfig_DirectConfigNestedGlobal(t *testing.T) {
 // secretValues set, the refusal of a scope override that contradicts a
 // CustomResourceDefinition the chart renders is reported as it is, where a
 // render failure is withheld: it names the component, the object's kind and
-// name and the two scopes, and no value.
+// name and the two scopes, and nothing else of the object.
 func TestHelmTemplateConfig_SecretValuesScopeOverrideRefusalIsReported(t *testing.T) {
 	raw := nsRender(nsFixtureCRD("Widget", "widgets", "Namespaced", ""), nsDoc("fixtures.example.com/v1", "Widget", "w", "", ""))
 	cfg := scopeFixture(t, []any{scopeEntry("fixtures.example.com/v1", "Widget", "Cluster")}, raw)

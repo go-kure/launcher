@@ -703,8 +703,9 @@ same preconditions, and `Bidirectional` needs `securityContext.privileged:
 true` on that container, with the error naming the container and the mount's
 position. A `passthrough`
 object is refused when the component is read; a chart is refused when it is
-rendered, and the refusal quotes the mount value even with `secretValues` set,
-as the environment policy check quotes what it refuses. A workload in an API
+rendered, and with `secretValues` set that refusal is reported only when the
+render without them is refused in the same words; otherwise the object's name
+and the cause are withheld (see **helmtemplate**). A workload in an API
 version kure's scheme does not register is not read by this rule: the
 environment policy check refuses it as unreadable. `bindMountOptions`, the
 mount path and the volume a mount names are not checked by this rule;
