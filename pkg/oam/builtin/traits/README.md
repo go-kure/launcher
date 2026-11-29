@@ -953,7 +953,10 @@ traits:
   Service port forwards to: the port's `targetPort`, a number or a container
   port name, else its own number. A UDP or SCTP port is the exception: its
   Service port number is written whatever its `targetPort`, since the scrape
-  runs over TCP. A number set as `port` is the pod's port
+  runs over TCP. **Pre-GA output change** (go-kure/launcher#1778): an unnamed
+  TCP port whose `targetPort` differs from its number used to be scraped on the
+  Service port number; the same `app.yaml` now generates the `targetPort`. A
+  number set as `port` is the pod's port
   (`endpoints[].targetPort`) and need not be the first port's. On pods a name is
   a container port's name (`podMetricsEndpoints[].port`) and a number is the
   pod's port too (`podMetricsEndpoints[].portNumber`).
