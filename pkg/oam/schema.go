@@ -276,7 +276,9 @@ type ExclusiveGroup struct {
 // The group is enforced where ExclusiveGroup.Required is: not on an authored
 // document's top level, nor on a top level after a capability merge, while a
 // capability-bound trait's nested groups are checked on the properties merged with
-// the capability rendering. Emitted properties are held to it at every level.
+// the capability rendering. Emitted properties are held to it at every level, except
+// the top level of a trait a rule writes under AuthoredTraitEmitter, which is checked
+// as an authored trait is.
 type AtLeastOneGroup struct {
 	// Keys are the group's keys, at least two.
 	Keys []string `json:"keys" yaml:"keys"`

@@ -80,7 +80,9 @@ top level is held to at most one only, and a capability-bound trait's nested gro
 the properties merged with the rendering, where a merge that sets two keys of a group is refused
 naming the capability. A component's capability defaults (`ComponentCapabilityDefaults`) are held to
 the authored bound once merged: a default that fills one key of a top-level group beside an authored
-key of it is refused, naming the capability. Emitted properties are held to both bounds at every level. A group of fewer
+key of it is refused, naming the capability. Emitted properties are held to both bounds at every level, with one exception:
+a trait a rule writes under `AuthoredTraitEmitter` (a model's traits) is checked as an authored trait is, so its top
+level is held to at most one only. A group of fewer
 than two keys, a key the object does not declare, a key in two groups, a `Required` key, or groups
 on a non-object node is a schema error. Property validation always refuses it, whatever the
 document supplies: `ValidateAuthoredProperties*` and the check of emitted properties hold the whole
@@ -102,9 +104,11 @@ more. A key counts as set when it is present, not a null **and not an empty arra
 handler's top level declares its groups through the optional `AtLeastOnePropertiesProvider`
 (`AtLeastOneProperties() []AtLeastOneGroup`), and `HandlerSchemaSet.AtLeastOne` publishes them by
 position and type name; it is nil when none is declared. The group is enforced where an exclusive
-group's `Required` is: not on an authored document's top level (the handler's own refusal covers that
-at build), nor on a top level after a capability merge; a capability-bound trait's nested groups are
-checked on the properties merged with the rendering; emitted properties are held to it at every level.
+group's `Required` is: not on an authored document's top level (a handler that needs the rule there
+refuses it itself, as the built-ins do), nor on a top level after a capability merge; a
+capability-bound trait's nested groups are checked on the properties merged with the rendering.
+Emitted properties are held to it at every level, except the top level of a trait a rule writes under
+`AuthoredTraitEmitter` (a model's traits), which is checked as an authored trait is.
 The refusal is the `at-least-one` kind: `at least one of "a" and "b" is required`. A malformed group
 (fewer than two keys, a key the object does not declare, a key in two at-least-one groups, a
 `Required` key, or groups on a non-object node) is a schema error reported as an exclusive group's is,
