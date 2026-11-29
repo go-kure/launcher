@@ -355,9 +355,9 @@ A required key inside an array element is checked as written, because a renderin
 into a list.
 
 A group that asks for a key to be set (an `ExclusiveGroup` with `Required`, an `AtLeastOneGroup`) is
-checked on nested objects only. For a bound trait they are checked on the merged properties. A
+checked on an authored document's nested objects; for a bound trait, on the merged properties. A
 handler's top-level group of either sort is not enforced on an authored document or after a
-capability merge; the handler's own refusal covers it at build.
+capability merge, so a handler that needs it there refuses it itself.
 
 ---
 
