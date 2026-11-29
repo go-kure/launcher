@@ -339,3 +339,52 @@ spec:
 	_, err := runKurel(t, "build", dir, "--profile", workloadProfile)
 	requireRefused(t, err, "datastore.launcher.gokure.dev@v1.0.0", "shipped", "model datastore.yaml")
 }
+
+// TestShippedDatastoreClientIsReadByANestingModel: an application's model that nests datastore@v1
+// as a part reads the client Service's name as parts.<id>.client.name (go-kure/launcher#1766), and
+// the name it reads is the name of the Service the build wrote, not a convention the caller repeats.
+func TestShippedDatastoreClientIsReadByANestingModel(t *testing.T) {
+	model := `apiVersion: launcher.gokure.dev/v1alpha1
+kind: Model
+metadata:
+  name: stack.acme.example
+  version: v1
+spec:
+  celEnv: "1"
+  outputs:
+    address: "${ parts.db.client.name }"
+  parts:
+    - id: db
+      type: datastore@v1
+      properties:
+        image: reg/db:1
+        ports: [{name: db, port: 3306}]
+    - id: cfg
+      type: configmap@v1
+      properties:
+        data:
+          address: "${ parts.db.client.name }"
+`
+	dir := modelPackage(t, workloadAppHead+"    - name: orders\n      type: stack.acme.example@v1\n      properties: {}\n",
+		map[string]string{"models/stack.yaml": model})
+	out, err := runKurel(t, "build", dir, "--profile", workloadProfile)
+	if err != nil {
+		t.Fatalf("build: %v", err)
+	}
+	docs := decodeObjects(t, out)
+
+	// The client Service is the one with a virtual IP; the headless one has clusterIP None.
+	var clients []string
+	for _, svc := range objectsOf(docs, "Service") {
+		if datastoreAt(t, svc, "spec", "clusterIP") != "None" {
+			clients = append(clients, datastoreAt(t, svc, "metadata", "name").(string))
+		}
+	}
+	if !reflect.DeepEqual(clients, []string{"orders-db-client"}) {
+		t.Fatalf("the build wrote the client Services %v, want [orders-db-client]", clients)
+	}
+	cm := named(t, docs, "ConfigMap", "orders-cfg")
+	if got := datastoreAt(t, cm, "data", "address"); got != clients[0] {
+		t.Errorf("the ConfigMap reads the address %v, but the build wrote the client Service %s", got, clients[0])
+	}
+}
