@@ -566,7 +566,8 @@ jobs:
   test:
     name: test
     runs-on: autops-kube-kure
-    timeout-minutes: 35
+    # 50 min: throttled runners spent 25 min on setup before the tests started (go-kure/launcher#1773)
+    timeout-minutes: 50
     needs: [changes]
     if: (github.event_name != 'pull_request' && github.event_name != 'merge_group') || needs.changes.outputs.go == 'true'
 
@@ -1416,7 +1417,8 @@ jobs:
   validate-manifests:
     name: validate-manifests
     runs-on: autops-kube-kure
-    timeout-minutes: 10
+    # 20 min: the previous 10-minute job limit expired while building kurel (go-kure/launcher#1773)
+    timeout-minutes: 20
     needs: [changes]
     if: (github.event_name != 'pull_request' && github.event_name != 'merge_group') || needs.changes.outputs.go == 'true'
     # Non-blocking for the first cycle: a flux-schema catalog gap (a real
