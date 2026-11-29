@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/go-kure/kure/pkg/stack"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -365,6 +366,16 @@ func TestMonitoring_TwoComponents(t *testing.T) {
 	slices.Sort(got)
 	if want := []string{"VMPodScrape/jobs", "VMServiceScrape/web"}; !slices.Equal(got, want) {
 		t.Errorf("generated %v, want %v", got, want)
+	}
+}
+
+// TestMonitoring_PortDescriptionFitsCap (go-kure/launcher#1772): a consumer
+// that caps a published property description at 400 characters takes the
+// port's.
+func TestMonitoring_PortDescriptionFitsCap(t *testing.T) {
+	description := (&traits.MonitoringHandler{}).PropertySchema()["port"].Description
+	if n := utf8.RuneCountInString(description); n == 0 || n > 400 {
+		t.Errorf("the port description has %d characters, want 1 to 400: %q", n, description)
 	}
 }
 

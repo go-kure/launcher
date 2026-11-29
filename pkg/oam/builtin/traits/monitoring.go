@@ -60,7 +60,7 @@ func (h *MonitoringHandler) PropertySchema() map[string]oam.PropertySchema {
 	return map[string]oam.PropertySchema{
 		"port": {
 			Types:       []oam.PropertyType{oam.PropertyTypeInteger, oam.PropertyTypeString},
-			Description: "The port to scrape. A name is the Service's port name on a component with a Service (endpoints[].port; it must be the name of the Service's first port, the one the trait scrapes), else a container port's name (podMetricsEndpoints[].port); a number from 1 to 65535 is the pod's port (targetPort, or portNumber without a Service). Default on a component with a Service: its Service port. Required on a component without one, which declares no port of its own.",
+			Description: "The port to scrape. A name is the Service's first port name on a component with a Service, else a container port's name; a number from 1 to 65535 is the pod's port. Default on a component with a Service: its Service port. Required on a component without one.",
 		},
 		"path": {
 			Type:        oam.PropertyTypeString,
