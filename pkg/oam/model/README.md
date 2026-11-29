@@ -87,7 +87,11 @@ So `types: [string]`, `types: [string, string]` and `types: [string, object]` ar
 are the union rules of the shared validator in `pkg/oam`. A malformed exclusive group on any node of an
 input schema is refused too, with the path of that node: a group of fewer than two keys, a key the
 node does not declare, a key in two groups, a `Required` key, or groups on a node that is not an
-object. These are the group rules of the same validator. A schema may set `requiredWhen` on a
+object. These are the group rules of the same validator. A schema may set `atLeastOne` on an
+object: groups `{keys: [a, b]}` of its `properties` of which a value sets at least one, an empty
+array not counted (`oam.AtLeastOneGroup`); a malformed one is refused the same way. There is no
+`spec.atLeastOne`: the engine enforces no "at least one" on the top level of an authored component,
+which is why `spec.exclusive` refuses `required`. A schema may set `requiredWhen` on a
 property of an object: `{key, equals}`, the property being required while the sibling `key` is set,
 or set to `equals` (a string or a boolean). The loader refuses a malformed rule with the path of the
 object: a key the object does not declare, the property itself, a `required` property, or an `equals`

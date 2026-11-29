@@ -120,6 +120,20 @@ type PropertySchema struct {
 	// Required) is a schema error validatePropertyValue reports as soon as a value
 	// reaches the object.
 	Exclusive []ExclusiveGroup `json:"exclusive,omitempty" yaml:"exclusive,omitempty"`
+	// AtLeastOne names groups of this object's Properties keys of which a value sets
+	// at least one (AtLeastOneGroup): the published form of an API's "at least one
+	// of", where every key may be set together (go-kure/launcher#1770). Meaningful
+	// only on a Type==object node; a handler's top-level keys take their groups from
+	// AtLeastOnePropertiesProvider. Like Exclusive, only meaningful for handler
+	// properties: the two flat call sites reject the key at decode time
+	// (flatschema.go's key allow-sets leave it out).
+	//
+	// A consumer that predates AtLeastOne reads each key as the optional key it is
+	// declared as, so it accepts a value setting none; the field is additive for it. A
+	// malformed group (fewer than two keys, a key Properties does not declare, a key
+	// listed twice or declared Required) is a schema error validatePropertyValue
+	// reports as soon as a value reaches the object.
+	AtLeastOne []AtLeastOneGroup `json:"atLeastOne,omitempty" yaml:"atLeastOne,omitempty"`
 	// Gate names the Kubernetes feature gate (a row of the lifecycle table in
 	// featuregates.go) the property needs on the cluster. When the ClusterProfile
 	// states a target version (spec.kubernetesVersion) below the version where the
@@ -250,4 +264,20 @@ type ExclusiveGroup struct {
 	Keys []string `json:"keys" yaml:"keys"`
 	// Required makes the group exactly one of Keys rather than at most one.
 	Required bool `json:"required,omitempty" yaml:"required,omitempty"`
+}
+
+// AtLeastOneGroup is one group of PropertySchema.AtLeastOne: keys of one object, at
+// least one of which a value sets. A key is set when it is present, not a null and
+// not an empty array. That differs from ExclusiveGroup, where an empty array counts
+// as set: the three built-in kinds that declare such a group refuse an empty list as
+// none set, and the schema says what the build enforces. An empty object and an empty
+// string set their key.
+//
+// The group is enforced where ExclusiveGroup.Required is: not on an authored
+// document's top level, nor on a top level after a capability merge, while a
+// capability-bound trait's nested groups are checked on the properties merged with
+// the capability rendering. Emitted properties are held to it at every level.
+type AtLeastOneGroup struct {
+	// Keys are the group's keys, at least two.
+	Keys []string `json:"keys" yaml:"keys"`
 }

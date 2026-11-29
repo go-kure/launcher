@@ -73,21 +73,21 @@ import (
 // AdditionalPropertiesSchema escape — those apply only within a nested object field
 // that declares them.
 //
-// It checks no top-level exclusive groups; validateTopLevelProperties takes them.
+// It checks no top-level key groups; validateTopLevelProperties takes them.
 func validateProperties(schema map[string]PropertySchema, props map[string]any, path string) error {
-	return validateTopLevelProperties(schema, nil, props, path)
+	return validateTopLevelProperties(schema, keyGroups{}, props, path)
 }
 
 // validateTopLevelProperties is validateProperties with the handler's top-level
-// exclusive groups (ExclusivePropertiesProvider), held as a nested object's
-// PropertySchema.Exclusive is. Every group the schema declares is checked for shape
-// first (checkObjectGroups), so one under an object or array props leaves out is
-// refused too.
-func validateTopLevelProperties(schema map[string]PropertySchema, exclusive []ExclusiveGroup, props map[string]any, path string) error {
-	if err := checkObjectGroups(schema, exclusive, path); err != nil {
+// key groups (topGroups), held as a nested object's PropertySchema.Exclusive and
+// AtLeastOne are. Every group the schema declares is checked for shape first
+// (checkObjectGroups), so one under an object or array props leaves out is refused
+// too.
+func validateTopLevelProperties(schema map[string]PropertySchema, groups keyGroups, props map[string]any, path string) error {
+	if err := checkObjectGroups(schema, groups, path); err != nil {
 		return err
 	}
-	return validateObjectProperties(schema, exclusive, false, nil, props, path)
+	return validateObjectProperties(schema, groups, false, nil, props, path)
 }
 
 // validateObjectProperties is validateProperties widened with additionalAllowed and
@@ -97,11 +97,11 @@ func validateTopLevelProperties(schema map[string]PropertySchema, exclusive []Ex
 //
 // Keys are visited in sorted order at both stages so a props map with several
 // problems always reports the same one, rather than a different error per run. A
-// malformed exclusive group is reported first, as the schema's error rather than the
+// malformed key group is reported first, as the schema's error rather than the
 // document's; the groups are then checked with Required, before any value: both are
-// rules of which keys are present.
-func validateObjectProperties(schema map[string]PropertySchema, exclusive []ExclusiveGroup, additionalAllowed bool, valueSchema *PropertySchema, props map[string]any, path string) error {
-	if err := checkExclusiveGroups(exclusive, schema, path); err != nil {
+// rules of which keys are set.
+func validateObjectProperties(schema map[string]PropertySchema, groups keyGroups, additionalAllowed bool, valueSchema *PropertySchema, props map[string]any, path string) error {
+	if err := checkGroups(groups, schema, path); err != nil {
 		return err
 	}
 	for _, key := range slices.Sorted(maps.Keys(schema)) {
@@ -120,7 +120,10 @@ func validateObjectProperties(schema map[string]PropertySchema, exclusive []Excl
 			return requiredError(path, key, "")
 		}
 	}
-	if err := checkExclusive(exclusive, schema, props, true, path, ""); err != nil {
+	if err := checkExclusive(groups.exclusive, schema, props, true, path, ""); err != nil {
+		return err
+	}
+	if err := checkAtLeastOne(groups.atLeastOne, schema, props, path, ""); err != nil {
 		return err
 	}
 	// After the groups, as checkNestedRequired orders them: a document that sets both
@@ -208,11 +211,15 @@ func validateObjectProperties(schema map[string]PropertySchema, exclusive []Excl
 // capability is the matched binding's key, "" when none matched; it only words the
 // error.
 //
-// exclusive is the top level's groups, held to at most one: the rendering may set a
-// top-level key the author also set. Their Required is not checked; a nested
-// object's groups are checked in full, with its Required.
-func checkNestedRequired(schema map[string]PropertySchema, exclusive []ExclusiveGroup, props map[string]any, path, capability string) error {
-	if err := checkExclusive(exclusive, schema, props, false, path, capability); err != nil {
+// groups are the top level's, of which only the exclusive ones are enforced, and
+// only to at most one: the rendering may set a top-level key the author also set.
+// Their Required is not checked and neither are the at-least-one groups, which are
+// held to their shape alone; a nested object's groups are checked in full.
+func checkNestedRequired(schema map[string]PropertySchema, groups keyGroups, props map[string]any, path, capability string) error {
+	if err := checkGroups(groups, schema, path); err != nil {
+		return err
+	}
+	if err := checkExclusive(groups.exclusive, schema, props, false, path, capability); err != nil {
 		return err
 	}
 	if err := checkTopLevelRequired(schema, props, path, capability); err != nil {
@@ -389,7 +396,7 @@ func checkRequiredIn(field PropertySchema, value any, path, capability string) e
 		if !ok {
 			return nil
 		}
-		if err := checkExclusiveGroups(field.Exclusive, field.Properties, path); err != nil {
+		if err := checkGroups(field.groups(), field.Properties, path); err != nil {
 			return err
 		}
 		if len(field.Properties) > 0 {
@@ -404,7 +411,10 @@ func checkRequiredIn(field PropertySchema, value any, path, capability string) e
 			if err := checkExclusive(field.Exclusive, field.Properties, obj, true, path, capability); err != nil {
 				return err
 			}
-			if err := checkNestedRequired(field.Properties, nil, obj, path, capability); err != nil {
+			if err := checkAtLeastOne(field.AtLeastOne, field.Properties, obj, path, capability); err != nil {
+				return err
+			}
+			if err := checkNestedRequired(field.Properties, keyGroups{}, obj, path, capability); err != nil {
 				return err
 			}
 		}
@@ -491,12 +501,82 @@ func checkExclusive(groups []ExclusiveGroup, schema map[string]PropertySchema, p
 	return nil
 }
 
+// checkAtLeastOne holds props to groups, the at-least-one groups of the object
+// schema declares: at least one key of each group set (setsAtLeastOne). It is
+// called only where ExclusiveGroup.Required is enforced.
+//
+// The groups are checked first, since it is the schema that is wrong when they fail.
+// capability is checkNestedRequired's, "" outside it; it only words the error.
+func checkAtLeastOne(groups []AtLeastOneGroup, schema map[string]PropertySchema, props map[string]any, path, capability string) error {
+	if err := checkAtLeastOneGroups(groups, schema, path); err != nil {
+		return err
+	}
+	for _, group := range groups {
+		if slices.ContainsFunc(group.Keys, func(key string) bool {
+			v, present := props[key]
+			return present && setsAtLeastOne(v)
+		}) {
+			continue
+		}
+		if capability == "" {
+			return propertyErrorf(PropertyErrorAtLeastOne, path, "at least one of %s is required", quotedKeys(group.Keys))
+		}
+		return withCapability(capability, propertyErrorf(PropertyErrorAtLeastOne, path, "at least one of %s is required; neither the trait nor capability %q's rendering sets one", quotedKeys(group.Keys), capability))
+	}
+	return nil
+}
+
+// setsAtLeastOne reports whether a present value sets its key for an
+// AtLeastOneGroup: not a null and not an empty array.
+func setsAtLeastOne(v any) bool {
+	if isNullValue(v) {
+		return false
+	}
+	items, isArray := asArrayValue(v)
+	return !isArray || len(items) > 0
+}
+
+// checkGroups reports a malformed group of one object, of either kind, and a
+// malformed RequiredWhen among schema's properties first (checkExclusiveGroups).
+// Every object visit and CheckSchemaNodeGroups pass through it, so a rule is refused
+// wherever a group would be, as the schema's error and before the document's.
+func checkGroups(groups keyGroups, schema map[string]PropertySchema, path string) error {
+	if err := checkExclusiveGroups(groups.exclusive, schema, path); err != nil {
+		return err
+	}
+	return checkAtLeastOneGroups(groups.atLeastOne, schema, path)
+}
+
+// checkAtLeastOneGroups reports a malformed at-least-one group, by the rules of an
+// exclusive one: fewer than two keys, a key schema does not declare, a key listed
+// twice across the groups, or a key declared Required, which would leave the group
+// nothing to say.
+func checkAtLeastOneGroups(groups []AtLeastOneGroup, schema map[string]PropertySchema, path string) error {
+	seen := make(map[string]bool)
+	for i, group := range groups {
+		if len(group.Keys) < 2 {
+			return propertyErrorf(PropertyErrorSchema, path, "schema declares at-least-one group %d with %d key(s); a group needs at least two", i, len(group.Keys))
+		}
+		for _, key := range group.Keys {
+			field, declared := schema[key]
+			switch {
+			case !declared:
+				return propertyErrorf(PropertyErrorSchema, path, "schema declares at-least-one key %q, which is not a declared property", key)
+			case seen[key]:
+				return propertyErrorf(PropertyErrorSchema, path, "schema lists at-least-one key %q twice", key)
+			case field.Required:
+				return propertyErrorf(PropertyErrorSchema, path, "schema declares at-least-one key %q Required; a group's keys are optional, and the group says one is set", key)
+			}
+			seen[key] = true
+		}
+	}
+	return nil
+}
+
 // checkExclusiveGroups reports a malformed group: fewer than two keys, a key schema
 // does not declare, a key listed twice across the groups, or a key declared Required,
 // which would make every other key of its group unsettable. It reports a malformed
-// RequiredWhen among schema's properties first (checkRequiredWhenRules): this is the
-// one funnel every object visit and CheckSchemaNodeGroups pass through, so a rule is
-// refused wherever a group would be, as the schema's error and before the document's.
+// RequiredWhen among schema's properties first (checkRequiredWhenRules).
 func checkExclusiveGroups(groups []ExclusiveGroup, schema map[string]PropertySchema, path string) error {
 	if err := checkRequiredWhenRules(schema, path); err != nil {
 		return err
@@ -522,15 +602,15 @@ func checkExclusiveGroups(groups []ExclusiveGroup, schema map[string]PropertySch
 	return nil
 }
 
-// checkObjectGroups reports a malformed group of the top level, exclusive, or of any
+// checkObjectGroups reports a malformed group of the top level, groups, or of any
 // node the schema declares under it, through object fields and array Items alike: a
 // capability rendering may supply a value there that validation of what the author
 // wrote never visits, and relaxObjectRequired clears the Required that makes a group
 // malformed. It reads schema as declared, so a caller that relaxes, fills or merges
 // runs it first: a malformed group is refused, whatever the values, before the keys
 // it names are checked.
-func checkObjectGroups(schema map[string]PropertySchema, exclusive []ExclusiveGroup, path string) error {
-	if err := checkExclusiveGroups(exclusive, schema, path); err != nil {
+func checkObjectGroups(schema map[string]PropertySchema, groups keyGroups, path string) error {
+	if err := checkGroups(groups, schema, path); err != nil {
 		return err
 	}
 	for _, key := range slices.Sorted(maps.Keys(schema)) {
@@ -554,19 +634,28 @@ func CheckSchemaNodeNotProperty(field PropertySchema, path string) error {
 	return nil
 }
 
-// CheckSchemaNodeGroups reports a malformed exclusive group on one declared node: an
-// object node with fewer than two keys in a group, a key it does not declare, a key
-// listed twice across its groups or a key declared Required, or any node that is not an
-// object and still declares groups. An object node's properties are also held to the
-// rules of RequiredWhen (checkRequiredWhenRules). It checks this node only and does not recurse: a
-// caller that owns the walk, such as the loader of a model, calls it for each node it
-// visits and spells the path itself. path prefixes the error.
+// CheckSchemaNodeGroups reports a malformed exclusive or at-least-one group on one
+// declared node: an object node with fewer than two keys in a group, a key it does
+// not declare, a key listed twice across its groups of one kind or a key declared
+// Required, or any node that is not an object and still declares groups. An object
+// node's properties are also held to the rules of RequiredWhen
+// (checkRequiredWhenRules). It checks this node only and does not recurse: a caller
+// that owns the walk, such as the loader of a model, calls it for each node it visits
+// and spells the path itself. path prefixes the error.
 func CheckSchemaNodeGroups(field PropertySchema, path string) error {
+	if field.Type == PropertyTypeObject {
+		return checkGroups(field.groups(), field.Properties, path)
+	}
+	return checkNoGroups(field, path)
+}
+
+// checkNoGroups refuses a group on a node that is not an object.
+func checkNoGroups(field PropertySchema, path string) error {
 	switch {
-	case field.Type == PropertyTypeObject:
-		return checkExclusiveGroups(field.Exclusive, field.Properties, path)
 	case len(field.Exclusive) > 0:
 		return propertyErrorf(PropertyErrorSchema, path, "schema declares exclusive groups on a non-object node; they name keys of an object")
+	case len(field.AtLeastOne) > 0:
+		return propertyErrorf(PropertyErrorSchema, path, "schema declares at-least-one groups on a non-object node; they name keys of an object")
 	}
 	return nil
 }
@@ -682,8 +771,10 @@ func validatePropertyValue(schema PropertySchema, value any, path string) (any, 
 		// unsupported Type below.
 		return value, propertyErrorf(PropertyErrorSchema, path, "schema declares both type %q and types %v; set exactly one", schema.Type, schema.Types)
 	}
-	if len(schema.Exclusive) > 0 && schema.Type != PropertyTypeObject {
-		return value, propertyErrorf(PropertyErrorSchema, path, "schema declares exclusive groups on a non-object node; they name keys of an object")
+	if schema.Type != PropertyTypeObject {
+		if err := checkNoGroups(schema, path); err != nil {
+			return value, err
+		}
 	}
 	if schema.AdditionalPropertiesSchema != nil && schema.Type != PropertyTypeObject {
 		return value, propertyErrorf(PropertyErrorSchema, path, "schema declares a value schema for open keys on a non-object node; it types the keys of an object")
@@ -773,7 +864,7 @@ func validatePropertyValue(schema PropertySchema, value any, path string) (any, 
 		// decides whether that is accepted. Skipping the call
 		// here previously let AdditionalProperties:false silently accept anything when
 		// a handler declared an object-typed field with no sub-schema at all.
-		if err := validateObjectProperties(schema.Properties, schema.Exclusive, schema.AdditionalProperties, schema.AdditionalPropertiesSchema, obj, path); err != nil {
+		if err := validateObjectProperties(schema.Properties, schema.groups(), schema.AdditionalProperties, schema.AdditionalPropertiesSchema, obj, path); err != nil {
 			return value, err
 		}
 		value = obj
@@ -1813,7 +1904,7 @@ func (t *Transformer) validateEmittedComponentAs(comp *Component, member bool) e
 				return errors.Errorf("%s: %w", path, emittedObjectNameError(nil))
 			}
 			if p, declares := h.(PropertySchemaProvider); declares {
-				return validateEmittedAgainst(withObjectProperties(h, p.PropertySchema()), exclusiveProperties(h), &comp.Properties, path)
+				return validateEmittedAgainst(withObjectProperties(h, p.PropertySchema()), topGroups(h), &comp.Properties, path)
 			}
 		}
 		return validateEmittedProperties(h, &comp.Properties, path)
@@ -1914,14 +2005,14 @@ func validateEmittedProperties(handler any, props *map[string]any, path string) 
 	if !ok {
 		return nil
 	}
-	return validateEmittedAgainst(p.PropertySchema(), exclusiveProperties(handler), props, path)
+	return validateEmittedAgainst(p.PropertySchema(), topGroups(handler), props, path)
 }
 
 // validateEmittedAgainst is validateEmittedProperties for a schema and top-level
-// exclusive groups already in hand.
-func validateEmittedAgainst(schema map[string]PropertySchema, exclusive []ExclusiveGroup, props *map[string]any, path string) error {
+// key groups already in hand.
+func validateEmittedAgainst(schema map[string]PropertySchema, groups keyGroups, props *map[string]any, path string) error {
 	*props = copyPropertyMap(*props)
-	return validateTopLevelProperties(schema, exclusive, *props, path)
+	return validateTopLevelProperties(schema, groups, *props, path)
 }
 
 // copyPropertyMap copies m and every map, slice and array in it, whatever its Go

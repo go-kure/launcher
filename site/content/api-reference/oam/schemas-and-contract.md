@@ -13,8 +13,8 @@ to declare a constrained schema for their user-facing properties. `PropertySchem
 single schema vocabulary — the same type also backs `kurel.yaml` parameters (`ParameterDecl`) and
 `CapabilityDefinition` rendering properties. It has `Type` (string/integer/boolean/number/array/object),
 `Types`, `Description`, `Required`, `Default`, `Enum`, nested `Properties`, `Items`, `AdditionalProperties`
-(default false; escape-hatch fields set it true), `AdditionalPropertiesSchema`, `Exclusive` and `RequiredWhen`. The rich fields
-(`Types`, `Enum`, `Properties`, `Items`, `AdditionalProperties`, `AdditionalPropertiesSchema`, `Exclusive`, `RequiredWhen`) are
+(default false; escape-hatch fields set it true), `AdditionalPropertiesSchema`, `Exclusive`, `AtLeastOne` and `RequiredWhen`. The rich fields
+(`Types`, `Enum`, `Properties`, `Items`, `AdditionalProperties`, `AdditionalPropertiesSchema`, `Exclusive`, `AtLeastOne`, `RequiredWhen`) are
 meaningful only for handler properties: the two flat call sites (kurel
 parameters, capability rendering) reject them at decode time, so unifying the type does not widen
 their accepted behavior.
@@ -36,7 +36,7 @@ rules:
   leaves open, a null is left alone as before.
 - Only an object may carry it. A value schema on any other node is a schema error, in validation
   and in the model loader.
-- The walks that follow `Items` follow it too: nested `Required`, exclusive groups, the
+- The walks that follow `Items` follow it too: nested `Required`, exclusive and at-least-one groups, the
   platform-reserved check, feature gates, and the static Enum null check, which names a member of
   the value schema at the path `*`. The authored check of a trait a capability binds relaxes `Required`
   inside the value schema, as inside a declared object, because the rendering merges into the object an
@@ -62,7 +62,7 @@ union, is a schema error reported as soon as a value reaches the leaf. Every Kub
 `port`, the `service` kind's `ports[].targetPort` — declares `integer`/`string`, and every `resource.Quantity` leaf (`cpu`, `memory`, a claim's
 `storage`) declares `string`/`number`, because their parsers take a fractional number too. `Type`
 stays empty on a union leaf, so a schema consumer that does not read `Types` sees an untyped leaf and
-keeps accepting every member. `Transformer.HandlerSchemas()` returns a `HandlerSchemaSet{ Components, Traits, Policies, Exclusive }`
+keeps accepting every member. `Transformer.HandlerSchemas()` returns a `HandlerSchemaSet{ Components, Traits, Policies, Exclusive, AtLeastOne }`
 of every registered handler and lowering rule that declares one, so the downstream runtime's validator can check a
 component's, trait's or policy's properties before the handler is invoked. Built-in examples: the `configmap` trait and the
 `passthrough` component.
@@ -94,6 +94,24 @@ that does not read `Exclusive` sees each key as the optional key it is declared 
 `CheckSchemaNodeGroups(field, path)` applies those five rules to one declared node and does not
 recurse, for a caller that walks a schema itself and spells the path itself. `model.Load` calls it
 for each node of the input schemas it visits, so a malformed group in a model is refused at load.
+
+`AtLeastOne` (published as `atLeastOne`) is the "at least one of" idiom: on an `object` node it lists
+groups of that object's `Properties` keys, `AtLeastOneGroup{ Keys }`, of which a value sets one or
+more. A key counts as set when it is present, not a null **and not an empty array**. That differs from
+`Exclusive`, which counts `[]` as set; an empty object and an empty string do set their key. A
+handler's top level declares its groups through the optional `AtLeastOnePropertiesProvider`
+(`AtLeastOneProperties() []AtLeastOneGroup`), and `HandlerSchemaSet.AtLeastOne` publishes them by
+position and type name; it is nil when none is declared. The group is enforced where an exclusive
+group's `Required` is: not on an authored document's top level (the handler's own refusal covers that
+at build), nor on a top level after a capability merge; a capability-bound trait's nested groups are
+checked on the properties merged with the rendering; emitted properties are held to it at every level.
+The refusal is the `at-least-one` kind: `at least one of "a" and "b" is required`. A malformed group
+(fewer than two keys, a key the object does not declare, a key in two at-least-one groups, a
+`Required` key, or groups on a non-object node) is a schema error reported as an exclusive group's is,
+`CheckSchemaNodeGroups` included. A consumer that does not read `AtLeastOne` sees each key as the
+optional key it is declared as. The built-in `cilium-networkpolicy` and
+`cilium-clusterwidenetworkpolicy` (`spec`, `specs`) and `validatingadmissionpolicy` (`validations`,
+`auditAnnotations`) declare one.
 
 `RequiredWhen` (published as `requiredWhen`) is `Required` under a condition. On a property of an
 `object` node (or of a handler's top level) it names a sibling key of the same object:
@@ -306,7 +324,7 @@ own reads these fields and parses no text:
 
 | Field | Holds |
 |---|---|
-| `Kind` | `unsupported-field`, `required`, `exclusive`, `type`, `enum`, `range`, `null-element`, `platform-reserved` (an authored value for a `PlatformReserved` key), or `schema` (the handler's own schema is malformed, so the document is not at fault) |
+| `Kind` | `unsupported-field`, `required`, `exclusive`, `at-least-one`, `type`, `enum`, `range`, `null-element`, `platform-reserved` (an authored value for a `PlatformReserved` key), or `schema` (the handler's own schema is malformed, so the document is not at fault) |
 | `Position` | `component`, `trait` or `policy`; empty where the refusal was made on no authored document (a schema, a property a rule emitted) |
 | `Component`, `Trait`, `Policy` | the component's name (for a trait, the one it sits on), the trait's type, the policy's name; empty where they do not apply |
 | `Field` | the location below `properties`: dotted keys, array elements as `[n]`, as in `probes.httpGet[0].port`. For `unsupported-field`, `required` and `platform-reserved` it is the key itself; for `exclusive` the object holding the group, empty at the top level; for `schema` the node whose declaration is wrong |

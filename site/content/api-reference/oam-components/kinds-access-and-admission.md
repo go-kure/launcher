@@ -125,7 +125,9 @@ the API server's validation at Kubernetes v1.37.1: a policy holds
 (`matchConstraints.resourceRules: required …`), a rule names at least one
 operation, API group, API version and resource, an authored `paramKind`
 its `apiVersion` and `kind`. A validating policy holds at least one of
-`validations` and `auditAnnotations`. A mutating policy holds at least one
+`validations` and `auditAnnotations`, an empty list counted as none; the
+`validatingadmissionpolicy` schema publishes this as an `atLeastOne` group
+(`HandlerSchemas().AtLeastOne`). A mutating policy holds at least one
 mutation, each with the patch its `patchType` names and that patch's
 `expression` (`mutations[0].jsonPatch: required with the patchType
 JSONPatch …`), and a `reinvocationPolicy`, which the API server does not

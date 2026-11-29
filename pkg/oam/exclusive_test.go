@@ -161,12 +161,12 @@ func TestExclusive_SchemaErrors(t *testing.T) {
 		t.Run(tc.name+", before a missing Required key", func(t *testing.T) {
 			p := map[string]any{"o": map[string]any{}}
 			wantError(t, validateProperties(tc.schema, p, "properties"), tc.want)
-			wantError(t, checkNestedRequired(tc.schema, nil, p, "properties", ""), tc.want)
+			wantError(t, checkNestedRequired(tc.schema, keyGroups{}, p, "properties", ""), tc.want)
 		})
 	}
 
 	t.Run("a malformed top-level group", func(t *testing.T) {
-		top := []ExclusiveGroup{{Keys: []string{"inline", "nope"}}}
+		top := keyGroups{exclusive: []ExclusiveGroup{{Keys: []string{"inline", "nope"}}}}
 		want := `properties: schema declares exclusive key "nope", which is not a declared property`
 		wantError(t, validateTopLevelProperties(oneOfSchema(), top, map[string]any{"inline": "x"}, "properties"), want)
 		wantError(t, validateAuthoredTopLevel(oneOfSchema(), top, map[string]any{"inline": "x"}, "properties"), want)
@@ -175,8 +175,8 @@ func TestExclusive_SchemaErrors(t *testing.T) {
 		schema := oneOfSchema()
 		schema["inline"] = PropertySchema{Type: PropertyTypeString, Required: true}
 		want := `properties: schema declares exclusive key "inline" Required; a group's keys are optional, and the group's Required says one is set`
-		wantError(t, validateTopLevelProperties(schema, oneOfTop(), map[string]any{}, "properties"), want)
-		wantError(t, validateAuthoredTopLevel(schema, oneOfTop(), map[string]any{"zz": "x"}, "properties"), want)
+		wantError(t, validateTopLevelProperties(schema, keyGroups{exclusive: oneOfTop()}, map[string]any{}, "properties"), want)
+		wantError(t, validateAuthoredTopLevel(schema, keyGroups{exclusive: oneOfTop()}, map[string]any{"zz": "x"}, "properties"), want)
 	})
 }
 
@@ -631,7 +631,7 @@ func TestExclusive_SchemaErrorsOnUnusedNodes(t *testing.T) {
 			wantError(t, err, tc.want)
 			emitted := map[string]any{}
 			maps.Copy(emitted, tc.props)
-			wantError(t, validateTopLevelProperties(schema, oneOfTop(), emitted, "properties"), tc.want)
+			wantError(t, validateTopLevelProperties(schema, keyGroups{exclusive: oneOfTop()}, emitted, "properties"), tc.want)
 		})
 	}
 }
@@ -694,7 +694,7 @@ func TestExclusive_SchemaErrorsBeforeCapabilities(t *testing.T) {
 		// The merged properties' own check, which applyTraits and the lowering
 		// fixpoint run, reports it too.
 		schema := (&emptyObjectGroupTrait{}).PropertySchema()
-		wantError(t, checkNestedRequired(schema, nil, map[string]any{"source": map[string]any{}}, "properties", ""), want)
+		wantError(t, checkNestedRequired(schema, keyGroups{}, map[string]any{"source": map[string]any{}}, "properties", ""), want)
 	})
 
 	// Transform with no prior authored check: the top-level pair the merge sets

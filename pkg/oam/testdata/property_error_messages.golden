@@ -55,3 +55,4 @@ component reserved nested	component "web": properties.box: "sealed" is platform-
 component reserved in array element	component "web": properties.items[0]: "k" is platform-reserved and may only be set via ClusterProfile capability rendering: oam: property is platform-reserved
 trait reserved top	component "web" trait "perr-rsv-trait": properties: "locked" is platform-reserved and may only be set via ClusterProfile capability rendering: oam: property is platform-reserved
 trait reserved nested	component "web" trait "perr-rsv-trait": properties.box: "sealed" is platform-reserved and may only be set via ClusterProfile capability rendering: oam: property is platform-reserved
+component at least one nested	component "web" (type "perr-alo"): properties.o: at least one of "a" and "b" is required

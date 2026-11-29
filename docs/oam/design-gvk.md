@@ -352,8 +352,12 @@ Two cases are not refused at authoring time, because the platform may supply the
   it, so its absence is accepted.
 
 A required key inside an array element is checked as written, because a rendering never merges
-into a list. A group's "at least one of" rule (`ExclusiveGroups`) is not a `Required` rule and
-is not enforced for the capability case at authoring time.
+into a list.
+
+A group that asks for a key to be set (an `ExclusiveGroup` with `Required`, an `AtLeastOneGroup`) is
+checked on nested objects only. For a bound trait they are checked on the merged properties. A
+handler's top-level group of either sort is not enforced on an authored document or after a
+capability merge; the handler's own refusal covers it at build.
 
 ---
 

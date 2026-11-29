@@ -46,6 +46,12 @@ type ciliumNetworkPolicyProperties struct {
 	Specs ciliumapi.Rules `json:"specs,omitempty"`
 }
 
+// AtLeastOneProperties implements oam.AtLeastOnePropertiesProvider: a policy
+// holds a rule under `spec`, `specs` or both. An empty `specs` holds none.
+func (h *CiliumNetworkPolicyHandler) AtLeastOneProperties() []oam.AtLeastOneGroup {
+	return []oam.AtLeastOneGroup{{Keys: []string{"spec", "specs"}}}
+}
+
 // PropertySchema declares the two authorable ciliumv2.CiliumNetworkPolicy
 // fields by their json names: open objects whose content is checked by the
 // strict decode, not by this schema.

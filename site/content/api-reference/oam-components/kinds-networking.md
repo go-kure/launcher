@@ -296,6 +296,10 @@ The component's properties are those two fields, decoded strictly into that type
 under the null contract, and `TestCoreKindSchemas_CoverSpec` holds the two keys
 to the linked `CiliumNetworkPolicy` type.
 
+At least one of the two must be set, and an empty `specs` sets nothing. The
+schema publishes this as an `atLeastOne` group (`HandlerSchemas().AtLeastOne`).
+What a rule must hold in turn is not published, since a rule is an open object.
+
 The whole rule is authorable: `endpointSelector`, `ingress`, `ingressDeny`,
 `egress`, `egressDeny`, `labels`, `enableDefaultDeny`, `description`, `log`.
 
@@ -948,6 +952,10 @@ by its path (see that entry).
 It differs from the namespaced kind in two things: its rules reach every
 namespace of the cluster, and a rule selects endpoints or nodes, by
 `endpointSelector` or by `nodeSelector`.
+
+At least one of `spec` and `specs` must be set, and an empty `specs` sets
+nothing. The schema publishes this as an `atLeastOne` group, as the namespaced
+kind's does.
 
 **Required.** Inside a rule the CRD requires 59 fields that the Cilium type
 writes whether or not they were authored, so that the object would not show the

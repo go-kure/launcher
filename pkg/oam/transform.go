@@ -461,7 +461,42 @@ type HandlerSchemaSet struct {
 	// none declares a group, so a set without one marshals exactly as it did before
 	// the field existed (go-kure/launcher#790).
 	Exclusive *HandlerExclusiveSet `json:",omitempty" yaml:",omitempty"`
+	// AtLeastOne holds the top-level at-least-one groups of the handlers and rules
+	// above that also implement AtLeastOnePropertiesProvider, keyed as Exclusive is.
+	// It is nil when none declares a group, so a set without one marshals exactly as
+	// it did before the field existed (go-kure/launcher#1770).
+	AtLeastOne *HandlerAtLeastOneSet `json:",omitempty" yaml:",omitempty"`
 }
+
+// HandlerAtLeastOneSet is HandlerSchemaSet.AtLeastOne: top-level at-least-one groups
+// by position and type name. A position no type declares a group in is nil.
+type HandlerAtLeastOneSet struct {
+	Components map[string][]AtLeastOneGroup `json:",omitempty" yaml:",omitempty"`
+	Traits     map[string][]AtLeastOneGroup `json:",omitempty" yaml:",omitempty"`
+	Policies   map[string][]AtLeastOneGroup `json:",omitempty" yaml:",omitempty"`
+}
+
+// addAtLeastOne is addExclusive for handler's top-level at-least-one groups.
+func (set *HandlerSchemaSet) addAtLeastOne(position func(*HandlerAtLeastOneSet) *map[string][]AtLeastOneGroup, name string, handler any) {
+	groups := atLeastOneProperties(handler)
+	if len(groups) == 0 {
+		return
+	}
+	if set.AtLeastOne == nil {
+		set.AtLeastOne = &HandlerAtLeastOneSet{}
+	}
+	m := position(set.AtLeastOne)
+	if *m == nil {
+		*m = make(map[string][]AtLeastOneGroup)
+	}
+	(*m)[name] = groups
+}
+
+func atLeastOneComponents(a *HandlerAtLeastOneSet) *map[string][]AtLeastOneGroup {
+	return &a.Components
+}
+func atLeastOneTraits(a *HandlerAtLeastOneSet) *map[string][]AtLeastOneGroup   { return &a.Traits }
+func atLeastOnePolicies(a *HandlerAtLeastOneSet) *map[string][]AtLeastOneGroup { return &a.Policies }
 
 // HandlerExclusiveSet is HandlerSchemaSet.Exclusive: top-level exclusive groups by
 // position and type name. A position no type declares a group in is nil.
@@ -494,10 +529,10 @@ func exclusivePolicies(e *HandlerExclusiveSet) *map[string][]ExclusiveGroup   { 
 
 // HandlerSchemas returns the property schemas of every registered component,
 // trait and policy handler, and every component, trait and policy lowering rule,
-// that implements PropertySchemaProvider, with the top-level exclusive groups of
-// those that also implement ExclusivePropertiesProvider. Handlers and rules that do
-// not implement PropertySchemaProvider are omitted. The three schema maps are always
-// non-nil.
+// that implements PropertySchemaProvider, with the top-level exclusive and
+// at-least-one groups of those that also implement ExclusivePropertiesProvider or
+// AtLeastOnePropertiesProvider. Handlers and rules that do not implement
+// PropertySchemaProvider are omitted. The three schema maps are always non-nil.
 func (t *Transformer) HandlerSchemas() HandlerSchemaSet {
 	set := HandlerSchemaSet{
 		Components: make(map[string]map[string]PropertySchema),
@@ -510,12 +545,14 @@ func (t *Transformer) HandlerSchemas() HandlerSchemaSet {
 		if p, ok := h.(PropertySchemaProvider); ok {
 			set.Components[name] = withObjectProperties(h, p.PropertySchema())
 			set.addExclusive(exclusiveComponents, name, h)
+			set.addAtLeastOne(atLeastOneComponents, name, h)
 		}
 	}
 	for name, h := range t.traitHandlers {
 		if p, ok := h.(PropertySchemaProvider); ok {
 			set.Traits[name] = p.PropertySchema()
 			set.addExclusive(exclusiveTraits, name, h)
+			set.addAtLeastOne(atLeastOneTraits, name, h)
 		}
 	}
 	// A trait type reachable only through a TraitLoweringRule (e.g. "expose", which
@@ -526,6 +563,7 @@ func (t *Transformer) HandlerSchemas() HandlerSchemaSet {
 		if p, ok := r.(PropertySchemaProvider); ok {
 			set.Traits[name] = p.PropertySchema()
 			set.addExclusive(exclusiveTraits, name, r)
+			set.addAtLeastOne(atLeastOneTraits, name, r)
 		}
 	}
 	// Mirror the trait-lowering-rule loop above for component-lowering rules: a
@@ -539,6 +577,7 @@ func (t *Transformer) HandlerSchemas() HandlerSchemaSet {
 		if p, ok := r.(PropertySchemaProvider); ok {
 			set.Components[name] = p.PropertySchema()
 			set.addExclusive(exclusiveComponents, name, r)
+			set.addAtLeastOne(atLeastOneComponents, name, r)
 		}
 	}
 	// Policies publish from both of their registries for the same reason:
@@ -549,12 +588,14 @@ func (t *Transformer) HandlerSchemas() HandlerSchemaSet {
 		if p, ok := h.(PropertySchemaProvider); ok {
 			set.Policies[name] = p.PropertySchema()
 			set.addExclusive(exclusivePolicies, name, h)
+			set.addAtLeastOne(atLeastOnePolicies, name, h)
 		}
 	}
 	for name, r := range t.policyLoweringRules {
 		if p, ok := r.(PropertySchemaProvider); ok {
 			set.Policies[name] = p.PropertySchema()
 			set.addExclusive(exclusivePolicies, name, r)
+			set.addAtLeastOne(atLeastOnePolicies, name, r)
 		}
 	}
 	return set
@@ -1886,10 +1927,10 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 				where := traitLocation(&entry.component, trait.origin)
 				return nil, &TransformError{Message: noHandlerMessage("trait", trait.Type, where, deliveryTraitTypes)}
 			}
-			// The handler's exclusive groups are held to the schema as declared before
+			// The handler's key groups are held to the schema as declared before
 			// anything below reads the trait's values or merges a rendering into them.
 			if p, ok := handler.(PropertySchemaProvider); ok {
-				if err := checkObjectGroups(p.PropertySchema(), exclusiveProperties(p), "properties"); err != nil {
+				if err := checkObjectGroups(p.PropertySchema(), topGroups(p), "properties"); err != nil {
 					return nil, &TransformError{
 						Message: fmt.Sprintf("component %q trait %q", entry.component.Name, trait.Type),
 						Cause:   err,
@@ -1966,7 +2007,7 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 					// Nested Required is checked on the merged properties, where a
 					// rendering may have supplied a required key the author left out
 					// (go-kure/launcher#765). It runs whether or not a binding matched.
-					if err := checkNestedRequired(p.PropertySchema(), exclusiveProperties(p), resolved.Properties, "properties", boundCapability(matched, matchedKey)); err != nil {
+					if err := checkNestedRequired(p.PropertySchema(), topGroups(p), resolved.Properties, "properties", boundCapability(matched, matchedKey)); err != nil {
 						return nil, &TransformError{
 							Message: fmt.Sprintf("component %q trait %q", entry.component.Name, trait.Type),
 							Cause:   err,
@@ -2253,7 +2294,7 @@ func mergeRenderedProperties(rendered, authored map[string]any, rec *ownerRecord
 // shares a value with the profile and an integer stays an integer. A filled value
 // that is not a property value (checkRenderedValue) is an error, never shared
 // instead; TransformWithPolicy refuses one before this runs (checkCapabilityRenderings).
-// The schema's exclusive groups are checked for shape first (checkObjectGroups),
+// The schema's key groups are checked for shape first (checkObjectGroups),
 // each filled value is then validated against the component's schema
 // (validateCapabilityFill), and the merged properties against its top-level
 // exclusive groups.
@@ -2282,7 +2323,7 @@ func (t *Transformer) applyComponentCapabilityDefaults(d ComponentCapabilityDefa
 	// values have.
 	p, declares := d.(PropertySchemaProvider)
 	if declares {
-		if err := checkObjectGroups(p.PropertySchema(), exclusiveProperties(d), "properties"); err != nil {
+		if err := checkObjectGroups(p.PropertySchema(), topGroups(d), "properties"); err != nil {
 			return nil, withCapability(key, errors.Wrapf(err, "capability %q defaults", key))
 		}
 	}
