@@ -87,7 +87,7 @@ preflight reject every valid use of the trait.
 | `topology-spread` | (modifies the Deployment's PodSpec) | (no properties; an authored engine-owned `scope` is accepted; a capability rendering carries no keys). Stamps launcher's default topology spread constraints — the ones `webservice` and `worker` apply from `topologySpread` — onto every typed Deployment the component generates (one a launcher kind builds, or one decoded from a `manifests` source or a `helmtemplate` chart render), from its post-policy `spec.replicas`, or from the `minReplicas` of the `scaler` that scales the Deployment, wherever in the bundle that `scaler` sits (a launcher-built Deployment under a `scaler` has no `spec.replicas`; an adopted one keeps its own, which is then ignored): none at 1 replica, a hostname spread from 2, a zone spread added from 3. Refuses a Deployment that already carries constraints or whose selector is not `matchLabels` alone, and a component with no typed Deployment (a `pod` component, for one: the trait is Deployment-only); a Deployment passed through as raw, unstructured output (`passthrough`) is not inspected (see below). |
 | `scaler` | HorizontalPodAutoscaler (+ optional PDB) | `minReplicas`, `maxReplicas` (both optional; policy defaults `scalerMinReplicas`/`scalerMaxReplicas`, each reported to the provenance report as a `policy` entry at `minReplicas`/`maxReplicas`; policy cap `maxReplicas`), `cpuUtilization`, `memoryUtilization`, `enablePDB`, `hpaName` and `pdbName` (optional; the objects' names, default `<component>-hpa` and `<component>-pdb`; `pdbName` without `enablePDB: true` names no object and is refused; a `null` value of `minReplicas`, `maxReplicas`, `cpuUtilization` or `memoryUtilization` reads as the key left out, so a model can write `${ inputs.x }` for a property whose input is not set, go-kure/launcher#1759). Admitted on `webservice`, `worker`, `deployment` and `statefulset` only; the HPA's `scaleTargetRef` takes its kind from the component's settled type (`Deployment`, or `StatefulSet` for a `statefulset`). On a `webservice` or `worker` with a non-RWX claim (the claims that cap the component at one replica, see the components README's "Non-RWX volumes"), an effective `maxReplicas` above 1 fails the build, naming the trait and the claim: the HPA would otherwise scale the Deployment past the one pod the claim allows. The raw `deployment` has none either: it has no `pvc` volume type and reports no claim. A `statefulset` has no such check: its `volumeClaimTemplates` give one claim per pod, and a claim shared through `template.spec.volumes` stays as unguarded under a `scaler` as it is under authored replicas. The HPA owns the replica count, so the Deployment or StatefulSet it scales is built without `spec.replicas`, and a component that authors `replicas` beside a `scaler` is refused (go-kure/launcher#1179); see the components README's "Replicas under a `scaler`". |
 | `disruption` | PodDisruptionBudget | `minAvailable` or `maxUnavailable` (exactly one, required, no default; a whole number from 0 or a percentage string from `"0%"` to `"100%"`), `unhealthyPodEvictionPolicy` (optional; `IfHealthyBudget` or `AlwaysAllow`), `pdbName` (optional; the object's name, default `<component>-pdb`). Any other key is refused. Admitted on `webservice`, `worker`, `deployment` and `statefulset` only. Selects the component's pods by the `app` label. Refused beside a `scaler` with `enablePDB: true` on the same component: see "The disruption trait" below (go-kure/launcher#1266). |
-| `monitoring` | VMServiceScrape (a component with a Service) or VMPodScrape (one without), and a VMRule when `rules` is given | `port` (a name or a number from 1 to 65535; default on a component with a Service: its Service port; required without one), `path` (starts with `/`), `interval`, `rules[]` (groups of `name`, optional `interval` and `rules[]` of `alert` or `record`, `expr`, `for`, `labels`, `annotations`), `scrapeName` and `ruleName` (optional; default `<component>` and `<component>-rules`). Any other key is refused. Admitted on `webservice` and `worker`. Selects the component's Service or pods by the `app` label. VictoriaMetrics operator kinds only: see "The monitoring trait" below (go-kure/launcher#1736). |
+| `monitoring` | VMServiceScrape (a component with a Service) or VMPodScrape (one without), and a VMRule when `rules` is given | `port` (a name or a number from 1 to 65535; default on a component with a Service: its Service port; required without one), `path` (starts with `/`), `interval`, `rules[]` (groups of `name`, optional `interval` and `rules[]` of `alert` or `record`, `expr`, `for`, `labels`, `annotations`), `scrapeName` and `ruleName` (optional; default `<component>` and `<component>-rules`). Any other key is refused. Admitted on `webservice`, `worker`, `service` and `role-deployment`. Selects the component's Service or pods by the `app` label. VictoriaMetrics operator kinds only: see "The monitoring trait" below (go-kure/launcher#1736). |
 
 ### Operational (FluxCD)
 | `type` | Effect | Key properties |
@@ -942,20 +942,21 @@ traits:
 - **The scrape follows the component.** A component with a Service (a
   `webservice`, whose trait is routed to its Service member) gets a
   `VMServiceScrape` that selects the Service by the component's `app` label and
-  scrapes its port: the Service port's name, else its number as `targetPort`. A
-  component without a Service (a `worker`) gets a `VMPodScrape` that selects its
-  pods by the same label. The selector is not a property.
+  scrapes its port: the Service port's name, else the pod port behind it as
+  `targetPort`. A component without a Service (a `worker`) gets a `VMPodScrape`
+  that selects its pods by the same label. The selector is not a property.
 - **`port`** is a name or a number from 1 to 65535. On a Service a name is the
   Service port's name (`endpoints[].port`) and must be the name of the
   Service's first port (any other name is refused, as a routing trait refuses
-  one for an implicit backend). Left out, the scrape takes that port's name; a
-  port with no name is written as its Service port number in
-  `endpoints[].targetPort`. The Service's own `targetPort` is not read, so
-  where such a port forwards to another number, set `port` to that number. A
-  number is the pod's port (`endpoints[].targetPort`) and need not be the
-  first port's. On pods a name is a container port's name
-  (`podMetricsEndpoints[].port`) and a number is the pod's port too
-  (`podMetricsEndpoints[].portNumber`).
+  one for an implicit backend). Left out, the scrape takes that port's name. For
+  a port with no name it writes, in `endpoints[].targetPort`, the pod port that
+  Service port forwards to: the port's `targetPort`, a number or a container
+  port name, else its own number. A UDP or SCTP port is the exception: its
+  Service port number is written whatever its `targetPort`, since the scrape
+  runs over TCP. A number set as `port` is the pod's port
+  (`endpoints[].targetPort`) and need not be the first port's. On pods a name is
+  a container port's name (`podMetricsEndpoints[].port`) and a number is the
+  pod's port too (`podMetricsEndpoints[].portNumber`).
   A worker declares no port of its own, so `port` is required there. A Service
   with no ports is refused unless `port` is a number.
 - **`path` and `interval` are written only when set**, so VictoriaMetrics' own

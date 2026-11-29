@@ -185,6 +185,42 @@ func TestMonitoring_WebserviceIntegerPortIsATargetPort(t *testing.T) {
 	}
 }
 
+// TestMonitoring_ServiceUnnamedPortScrapesThePodPort (go-kure/launcher#1778):
+// with `port` left out and the Service's one port unnamed, the scrape's
+// targetPort is the pod port that Service port forwards to. A UDP or SCTP port
+// keeps its Service port number: no TCP scrape reaches its pod port.
+func TestMonitoring_ServiceUnnamedPortScrapesThePodPort(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		port map[string]any
+		want any
+	}{
+		{"numbered targetPort", map[string]any{"port": 80, "targetPort": 8080}, int64(8080)},
+		{"named targetPort", map[string]any{"port": 80, "targetPort": "metrics"}, "metrics"},
+		{"no targetPort", map[string]any{"port": 80}, int64(80)},
+		{"UDP port", map[string]any{"port": 80, "targetPort": 8080, "protocol": "UDP"}, int64(80)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			objs, err := monitoringObjects(t, nil, oam.Component{
+				Name:       "web",
+				Type:       "service",
+				Properties: map[string]any{"ports": []any{tc.port}},
+				Traits:     []oam.Trait{monitoringTrait(nil)},
+			})
+			if err != nil {
+				t.Fatalf("transform: %v", err)
+			}
+			ep := nested(t, onlyOfKind(t, objs, "VMServiceScrape"), "spec", "endpoints").([]any)[0].(map[string]any)
+			if _, has := ep["port"]; has {
+				t.Errorf("endpoint writes a port name for an unnamed port: %v", ep)
+			}
+			if got := ep["targetPort"]; got != tc.want {
+				t.Errorf("targetPort = %v (%T), want %v (%T)", got, got, tc.want, tc.want)
+			}
+		})
+	}
+}
+
 // TestMonitoring_WorkerWritesAPodScrape: a worker has no Service, so the scrape
 // is a VMPodScrape that selects its pods by the `app` label, on the port the
 // author names (a worker declares no ports of its own).

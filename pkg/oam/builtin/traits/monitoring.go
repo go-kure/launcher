@@ -8,6 +8,7 @@ import (
 	"github.com/go-kure/kure/pkg/stack"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/util/intstr"
 	"k8s.io/apimachinery/pkg/util/validation"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -387,10 +388,30 @@ type MonitoringConfig struct {
 
 	// hasService says the component generates a Service (servicePortNamer knows
 	// its port names), read from the component's config by readService; the
-	// Service's port name and number are what `port` defaults to.
+	// Service's port name and number are what `port` defaults to. For an
+	// unnamed port the scrape names servicePodPort, the pod port behind it
+	// (resolvePodPort).
 	hasService       bool
 	servicePortName  string
 	servicePortValue int32
+	servicePodPort   any
+}
+
+// resolvePodPort returns the pod port the Service port servicePort forwards to,
+// as a scrape's targetPort takes it: an int64 or a container port name. The
+// config's routing target answers for TCP ports only; without one, or for a
+// UDP or SCTP port, it is servicePort itself.
+func resolvePodPort(app *stack.Application, servicePort int32) any {
+	if rt, ok := app.Config.(serviceRoutingTargeter); ok {
+		_, targets := rt.ServiceRoutingTarget([]intstr.IntOrString{intstr.FromInt32(servicePort)})
+		if len(targets) == 1 {
+			if targets[0].Type == intstr.String {
+				return targets[0].StrVal
+			}
+			return int64(targets[0].IntVal)
+		}
+	}
+	return int64(servicePort)
 }
 
 // readService reads from the component's config whether it has a Service and,
@@ -402,6 +423,7 @@ func (c *MonitoringConfig) readService(app *stack.Application) error {
 			c.hasService = true
 			c.servicePortName = name
 			c.servicePortValue = resolveDefaultPort(app)
+			c.servicePodPort = resolvePodPort(app, c.servicePortValue)
 		}
 	}
 	switch {
@@ -474,7 +496,7 @@ func (c *MonitoringConfig) endpoint() map[string]any {
 	case c.hasService && c.servicePortName != "":
 		ep["port"] = c.servicePortName
 	case c.hasService:
-		ep["targetPort"] = int64(c.servicePortValue)
+		ep["targetPort"] = c.servicePodPort
 	case c.portName != "":
 		ep["port"] = c.portName
 	default:
