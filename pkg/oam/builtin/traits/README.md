@@ -946,11 +946,12 @@ traits:
   component without a Service (a `worker`) gets a `VMPodScrape` that selects its
   pods by the same label. The selector is not a property.
 - **`port`** is a name or a number from 1 to 65535. On a Service a name is the
-  Service port's name (`port`), which must be the name of the Service's first
-  port, the one the trait scrapes (any other name is refused, as a routing
-  trait refuses one for an implicit backend), and a number the pod's port
-  (`targetPort`); on pods a name is a container port's name (`port`) and a
-  number is `portNumber`.
+  Service port's name (`endpoints[].port`), which must be the name of the
+  Service's first port, the one the trait scrapes (any other name is refused,
+  as a routing trait refuses one for an implicit backend), and a number is the
+  pod's port (`endpoints[].targetPort`); on pods a name is a container port's
+  name (`podMetricsEndpoints[].port`) and a number is the pod's port too
+  (`podMetricsEndpoints[].portNumber`).
   A worker declares no port of its own, so `port` is required there. A Service
   with no ports is refused unless `port` is set.
 - **`path` and `interval` are written only when set**, so VictoriaMetrics' own
