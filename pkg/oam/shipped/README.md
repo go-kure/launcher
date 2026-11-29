@@ -271,6 +271,12 @@ Services and the budget select on it. The model writes no `app` label (launcher 
 each switched by a `when` on `disruption` and `config`: this model's choice, because each is an object of its
 own and not a trait of the StatefulSet.
 
+**Output.** The model publishes one output, `client`: the name of the client Service. A model that nests
+`datastore@v1` as a part reads it as `parts.<id>.client.name`
+(go-kure/launcher#1766; `TestShippedDatastoreClientIsReadByANestingModel`), so a caller does not repeat the
+`<component>-client` convention. Another engine goes beside the workload as a datastore component: the
+workload reads its address from `client` and takes its credentials by `env`.
+
 **Limits.** A model input cannot declare `boundedBy`, so the replica count, the storage size and the image
 publish no bound on the model. The refusal comes from the StatefulSet part at build, under the environment
 policy, as for the workload model (`datastore_policy_test.go`).

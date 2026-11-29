@@ -61,7 +61,8 @@ spec:
       properties:
         maxUnavailable: {types: [integer, string], required: true}
     restartToken: {type: string}
-  outputs: {}
+  outputs:
+    client: "${ parts.client.name }"
   parts:
     # The governing Service of the StatefulSet: no virtual IP, so each pod has a stable DNS name.
     # The pods carry the instance label the model writes, and every selector below names it.
