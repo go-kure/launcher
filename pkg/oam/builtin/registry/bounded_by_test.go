@@ -6,6 +6,7 @@ import (
 	"compress/gzip"
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"sort"
 	"strings"
@@ -1150,6 +1151,102 @@ func TestBoundedBy_DeclaredAndTested(t *testing.T) {
 	for _, key := range missing {
 		t.Errorf("tested and not declared: %s", key)
 	}
+}
+
+// TestBoundedBy_HelmValuesUnderTemplate holds what the description of helm's
+// `values` says: under delivery: template it is held to the environment policy
+// as helmtemplate's `values` is, and bounded as that property is. helm declares
+// no class there (helmBounds): under the default flux delivery no object is read,
+// so a declaration would be false for it, and no row can stand for it. A consumer
+// reads the bound through the place helm lowers `values` to
+// (Transformer.ComponentLoweringKeys), and the three parts hold each step of that
+// join: the refusal under template, the control under flux, and the place.
+func TestBoundedBy_HelmValuesUnderTemplate(t *testing.T) {
+	var privileged document
+	for _, d := range documents {
+		if d.class == oam.RefusalPrivileged {
+			privileged = d
+		}
+	}
+	if privileged.body == "" {
+		t.Fatal("no document of class privileged: the test would hold nothing")
+	}
+	// build lowers a component of typ whose `values` renders a privileged pod
+	// under the strict policy, with the delivery a helm component is given.
+	build := func(typ, delivery string) error {
+		comp, props := boundDocument(t, false, typ)
+		if delivery != "" {
+			props["delivery"] = delivery
+		}
+		set{at: "values.object", value: privileged.object()}.apply(t, props)
+		_, _, err := probe.Run(newTransformer(), []oam.Component{comp}, boundsStrict())
+		return err
+	}
+	refusal := func(t *testing.T, err error) string {
+		t.Helper()
+		var v *oam.ViolationError
+		var r *oam.PolicyRefusal
+		switch {
+		case err == nil:
+			t.Fatal("the rendered pod is not refused")
+		case !errors.As(err, &v) || !errors.As(err, &r):
+			t.Fatalf("the rendered pod fails with no refusal by the policy: %v", err)
+		case v.Class != oam.RefusalPrivileged:
+			t.Fatalf("the rendered pod is refused with class %q, want %q: %v", v.Class, oam.RefusalPrivileged, err)
+		}
+		return err.Error()
+	}
+
+	t.Run("template delivery refuses as helmtemplate does", func(t *testing.T) {
+		const rendered = "helmtemplate: rendered Pod"
+		viaHelm := refusal(t, build("helm", "template"))
+		viaHelmTemplate := refusal(t, build("helmtemplate", ""))
+		for name, msg := range map[string]string{"helm": viaHelm, "helmtemplate": viaHelmTemplate} {
+			if !strings.Contains(msg, rendered) {
+				t.Errorf("the refusal of a %s component does not come from the rendered object check (no %q): %s", name, rendered, msg)
+			}
+		}
+	})
+
+	t.Run("flux delivery reads no object", func(t *testing.T) {
+		if err := build("helm", ""); err != nil {
+			t.Errorf("the same values are refused under the default delivery: %v", err)
+		}
+		if err := build("helm", "flux"); err != nil {
+			t.Errorf("the same values are refused under delivery: flux: %v", err)
+		}
+	})
+
+	t.Run("the place helm lowers values to is helmtemplate's values", func(t *testing.T) {
+		tr := newTransformer()
+		want := oam.LoweredKey{
+			Member: "helmtemplate", Path: "values", Unchanged: true,
+			When: []oam.LoweredWhen{{Key: "delivery", Values: []string{"template"}}},
+		}
+		places := tr.ComponentLoweringKeys()["helm"]["values"]
+		if !slices.ContainsFunc(places, func(k oam.LoweredKey) bool { return reflect.DeepEqual(k, want) }) {
+			t.Errorf("helm lowers values to %+v, which has no place %+v", places, want)
+		}
+
+		schemas := tr.HandlerSchemas().Components
+		if got := schemas["helm"]["values"].BoundedBy; len(got) != 0 {
+			t.Errorf("helm declares %v on values: it is bounded under template only, and a declaration would hold for flux too", got)
+		}
+		bounded := schemas["helmtemplate"]["values"].BoundedBy
+		wantCount := 0
+		for _, d := range documents {
+			if d.class == oam.RefusalExplicitSecret {
+				continue
+			}
+			wantCount++
+			if !slices.Contains(bounded, d.class) {
+				t.Errorf("helmtemplate declares %v on values, without %q", bounded, d.class)
+			}
+		}
+		if len(bounded) != wantCount {
+			t.Errorf("helmtemplate declares %d classes on values (%v), want the %d rendered ones", len(bounded), bounded, wantCount)
+		}
+	})
 }
 
 // boundedClasses are the classes the declaring types can cause from a property.

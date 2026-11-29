@@ -216,6 +216,16 @@ fragment that several schemas share carries no bound, so a bound never reaches a
 did not state it. Like `Gate`, the key is rejected at the two flat call sites, and a
 component model (`pkg/oam/model`) may not write it on an input.
 
+One bound is read through a lowering place and not through the property. `helm` declares no class
+on `values`: under `delivery: flux` the cluster renders the chart and no object is read, so a class
+declared there would be false for the default delivery. Under `delivery: template` the value is
+handed unchanged to the `values` property of the `helmtemplate` it lowers to, which is held to the
+environment policy and declares the classes of the objects a chart renders. A consumer reads `values`
+of `helm` under `delivery: template` as that `values` bound, through the place `ComponentLoweringKeys()`
+reports for the key (`helmtemplate`, `values`, unchanged, when `delivery` is `template`). That map is a
+Go method and not part of `HandlerSchemaSet`, so a consumer that reads the published schemas as JSON
+finds no bound on `values` of `helm`, which claims nothing. A test holds each step of the join.
+
 Separately, `validateProperties` (`property_validate.go`) checks an EMITTED
 component/trait/policy's properties against its TARGET handler's declared schema —
 enforcing `Required`, `Type`/`Types`, `Enum`, and nested `Properties`/`Items`/

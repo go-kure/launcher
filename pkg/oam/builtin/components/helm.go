@@ -195,7 +195,7 @@ func (HelmRule) PropertySchema() map[string]oam.PropertySchema {
 				"prefix":     str("Object prefix of an inline Bucket source, for server-side filtering. Only with an inline kind Bucket."),
 			},
 		},
-		"values":              object("Helm values tree. Must be representable as JSON."),
+		"values":              object("Helm values tree. Must be representable as JSON. Under delivery: template it is held to the environment policy as helmtemplate's values is, and bounded as that property is."),
 		"secretValues":        object("Sensitive part of the Helm values tree, kept out of the HelmRelease and of any ConfigMap. Under delivery: flux it is emitted as a Secret (base64-encoded, not encrypted) by a secret trait on the HelmRelease, referenced by a valuesFrom entry placed after the values ConfigMap's and before the authored ones; under delivery: template it is merged over values for the render. A path set in both values and secretValues is refused, and so is a key named global below the top level. An environment policy may forbid it."),
 		"valuesMode":          {Type: oam.PropertyTypeString, Enum: []any{"inline", "configMap"}, Description: "How values reach the HelmRelease: inline keeps them in spec.values; configMap moves non-empty values into a ConfigMap emitted by a configmap trait on the HelmRelease, referenced by a valuesFrom entry placed before the authored ones. Unset means inline. configMap is refused under delivery: template."},
 		"valuesConfigMapName": str("Name of the ConfigMap valuesMode: configMap generates, in place of <component>-values-<hash>. It is used as written, with no hash: the name then stays the same when the values change. Refused without valuesMode: configMap, with empty values, and under delivery: template."),
