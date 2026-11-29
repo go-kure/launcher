@@ -105,6 +105,8 @@ func TestTemplateWalker(t *testing.T) {
 		{"a plain string stays", "plain", "plain"},
 		{"an escape writes a literal open", "$${inputs.image}", "${inputs.image}"},
 		{"an escape then a hole", "$${a} ${inputs.image}", "${a} nginx"},
+		{"a dollar before an escaped open stays", "$$${inputs.image}", "$${inputs.image}"},
+		{"a dollar before an escape, then a hole", "$$${a} ${inputs.image}", "$${a} nginx"},
 		{"an empty escaped pair", "$${}", "${}"},
 		{"a lone dollar stays", "cost $5", "cost $5"},
 		{"a double dollar without an open stays", "a$$b", "a$$b"},
