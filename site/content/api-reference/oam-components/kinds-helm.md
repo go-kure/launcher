@@ -746,6 +746,12 @@ and renders the chart at build time and emits the rendered manifests, each
 checked against the environment policy (see **Policy** below). It creates no
 source CR and no `HelmRelease`.
 
+The dependencies of a chart with `apiVersion` `v1` or `v2` are processed as
+`helm template` processes them: a subchart that its `condition` or `tags`
+disable is not rendered, and dependency aliases and `import-values` apply. Two
+charts `helm template` refuses still render: one whose archive lacks a declared
+dependency, which is left out, and one of type `library`.
+
 ### Properties
 
 **Properties.** `source` is required: `url` (required) is an `http://` or

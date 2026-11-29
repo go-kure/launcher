@@ -47,8 +47,8 @@ Receiver's `resources` another application's Flux objects, an
 ImagePolicy's `imageRepositoryRef` another application's ImageRepository,
 the source of an ImageUpdateAutomation or of an ArtifactGenerator another
 application's source, a ResourceSetInputProvider's selector without a
-`namespace` another application's ExternalArtifacts, and an
-ImageUpdateAutomation without a
+`namespace` or a `namespaceSelector` another application's
+ExternalArtifacts, and an ImageUpdateAutomation without a
 `policySelector` takes every ImagePolicy there. An ImageRepository there
 is in the namespace of every other application's ImagePolicy, so a
 reference to it is not the cross-namespace one the API says `accessFrom`
@@ -177,8 +177,11 @@ The fields, per kind:
   Secret's token or user and password to it. **An `ExternalArtifact`
   provider reads ExternalArtifacts of the cluster instead:
   `selectors[].namespace` names the namespace it lists them in, and
-  `namespace: "*"` lists them "across all namespaces".** Left out, the
-  namespace is the provider's own. **`serviceAccountName` names the
+  `namespace: "*"` lists them "across all namespaces".
+  `selectors[].namespaceSelector` picks the namespaces by their labels
+  instead, and in the API's words "An empty selector matches all
+  namespaces".** With both left out, the namespace is the provider's own.
+  **`serviceAccountName` names the
   account the operator acts as:** in the API's words the ServiceAccount
   "used for authentication with AWS, Azure or GCP services through
   workload identity federation features", taken, without one, from "the
@@ -282,7 +285,8 @@ it sits (a source, a reference, a policy).
   `excludeBranch`, `includeTag`, `excludeTag`, `includeEnvironment`,
   `excludeEnvironment`, `labels`, `limit` and `semver`), `skip` (`labels`),
   `schedule` (each a `cron`, `timeZone` and `window`) and `selectors`
-  (each a `name`, `namespace`, `matchLabels` and `matchExpressions`).
+  (each a `name`, `namespace`, `namespaceSelector`, `matchLabels` and
+  `matchExpressions`).
   `defaultValues` is a free map, written as authored; the regular
   expressions of `filter`, its `semver` range and a schedule's `cron` are
   written as authored and not parsed.
@@ -510,8 +514,8 @@ below builds, and the API server refuses the object at apply.
   `-` and `.`), and its `namespace`, if written, a namespace name (lower
   case letters, digits and `-`, at most 63). One that is not,
   `App_Manifests` for one, builds and is refused at apply.
-- A `resourcesetinputprovider`: seventeen rules, sixteen of them on the
-  spec and one on a selector. `url` must be left out under `Static` and
+- A `resourcesetinputprovider`: eighteen rules, sixteen of them on the
+  spec and two on a selector. `url` must be left out under `Static` and
   `ExternalArtifact` and written under every other type, with the scheme
   the type takes (`http` or `https` for a Git, AzureDevOps and
   `ExternalService` provider, `https` for AWSCodeCommit, `oci` with a
@@ -521,8 +525,9 @@ below builds, and the API server refuses the object at apply.
   only under the AzureDevOps, AWSCodeCommit, artifact-tag and
   `ExternalArtifact` types; `secretRef` and `certSecretRef` not under
   the types that take none; `selectors` written under `ExternalArtifact`
-  and only there; and a selector's `name` not beside `matchLabels` or
-  `matchExpressions`. Each builds and is refused at apply.
+  and only there; a selector's `name` not beside `matchLabels` or
+  `matchExpressions`; and its `namespace` not beside `namespaceSelector`.
+  Each builds and is refused at apply.
 
 **Policy.** Two dimensions of the environment policy reach three of these
 objects: the allowed registries hold the `image` of an `imagerepository`

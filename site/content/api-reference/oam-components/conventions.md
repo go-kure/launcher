@@ -304,7 +304,7 @@ fields and says nothing of the pair.
 | `secretstore`, `clustersecretstore` | `conditions[].namespaceSelector` | the linked type, by the generator's rule (below) |
 | `clusterexternalsecret` | `namespaceSelector`; every entry of `namespaceSelectors` | the same |
 | `imageupdateautomation` | `policySelector` | the same |
-| `resourcesetinputprovider` | every entry of `selectors` | the ResourceSetInputProvider CRD of the linked module, and the linked type, by the generator's rule |
+| `resourcesetinputprovider` | every entry of `selectors`, and its `namespaceSelector` | the ResourceSetInputProvider CRD of the linked module, and the linked type, by the generator's rule |
 | `replicationsource`, `replicationdestination` | the `labelSelector` and `namespaceSelector` of every pod affinity and anti-affinity term of a mover's `moverAffinity`, required or preferred: `rclone`, `restic`, `rsyncTLS`, and on a source `syncthing` | the ReplicationSource and ReplicationDestination CRDs of the linked module |
 
 The Prometheus operator's module, the External Secrets Operator's and Flux's image automation

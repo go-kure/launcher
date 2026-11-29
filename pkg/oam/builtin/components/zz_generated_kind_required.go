@@ -2616,6 +2616,8 @@ var kindRequiredPaths = map[string][]string{
 		"secretRef.name",
 		"selectors[].matchExpressions[].key",
 		"selectors[].matchExpressions[].operator",
+		"selectors[].namespaceSelector.matchExpressions[].key",
+		"selectors[].namespaceSelector.matchExpressions[].operator",
 		"type",
 	},
 	"secretstore": {

@@ -152,6 +152,7 @@ var fluxRulesLeft = map[string]map[string]string{
 		"spec: self.type != 'ExternalArtifact' || (has(self.selectors) && size(self.selectors) > 0)":                                                                                                                                                            "an `ExternalArtifact` provider without a selector builds and is refused at apply: " + fluxOperatorUnchecked,
 		"spec: self.type == 'ExternalArtifact' || !has(self.selectors)":                                "`selectors` on a provider of another type than `ExternalArtifact` builds and is refused at apply: " + fluxOperatorUnchecked,
 		"spec.selectors[]: !has(self.name) || (!has(self.matchLabels) && !has(self.matchExpressions))": "a selector with a `name` and labels or expressions builds and is refused at apply: " + fluxOperatorUnchecked,
+		"spec.selectors[]: !(has(self.__namespace__) && has(self.namespaceSelector))":                  "a selector with a `namespace` and a `namespaceSelector` builds and is refused at apply: " + fluxOperatorUnchecked,
 	},
 }
 
@@ -655,9 +656,9 @@ func TestFluxOperatorKinds_ExpressionRulesMatchCRD(t *testing.T) {
 			}
 		})
 	}
-	// Vacuity guard: the seventeen rules of a ResourceSetInputProvider are read.
-	if total != 17 {
-		t.Errorf("the CRDs declare %d expression rules on the specs, want 17", total)
+	// Vacuity guard: the eighteen rules of a ResourceSetInputProvider are read.
+	if total != 18 {
+		t.Errorf("the CRDs declare %d expression rules on the specs, want 18", total)
 	}
 }
 
