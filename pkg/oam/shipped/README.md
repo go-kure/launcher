@@ -162,8 +162,9 @@ role, and `DATABASE_URI` stays the first database's: the generated Secret `<comp
 holds one `dbname`, so the model writes no variable for another. The application reads the second
 database's credentials in one of two ways, and `kurel build` shows both as objects and references.
 (1) A role the caller owns: create a Secret of type `kubernetes.io/basic-auth` with `username` and
-`password`, name it in `managedRoles[].passwordSecret`, set the role as the database's `owner`, and
-read its keys with `env[].valueFrom.secretKeyRef`. (2) The cluster's own role: `owner: app` needs
+`password`, name it in `managedRoles[].passwordSecret`, set `login: true` on the role (it defaults
+to no login, so the application could not connect with it), set the role as the database's `owner`,
+and read the Secret's keys with `env[].valueFrom.secretKeyRef`. (2) The cluster's own role: `owner: app` needs
 no `managedRoles`, and the application reads `password` from `<component>-db-app`. Either way the
 host is the read-write Service `<component>-db-rw`. The model does not check that `owner` names an
 existing role, so a wrong owner fails in the operator, not in the build. The model proves the
