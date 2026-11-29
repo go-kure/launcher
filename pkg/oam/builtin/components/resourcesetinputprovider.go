@@ -71,10 +71,10 @@ func (h *ResourceSetInputProviderHandler) PropertySchema() map[string]oam.Proper
 			},
 		},
 		"selectors": {
-			Type: oam.PropertyTypeArray, Description: spec + "selectors: the ExternalArtifacts an `ExternalArtifact` provider reads. The API requires them for that type and refuses them for every other. A selector's `namespace` may name another namespace, and `*` every namespace: nothing holds it to the application's own namespace.",
+			Type: oam.PropertyTypeArray, Description: spec + "selectors: the ExternalArtifacts an `ExternalArtifact` provider reads. The API requires them for that type and refuses them for every other. A selector's `namespace` may name another namespace, and `*` every namespace, and its `namespaceSelector` may pick namespaces by label: nothing holds either to the application's own namespace.",
 			Items: &oam.PropertySchema{
 				Type: oam.PropertyTypeObject, AdditionalProperties: true,
-				Description: "One selector: `name`, or `matchLabels` and `matchExpressions`, and `namespace`, the namespace listed (`*` for every namespace; the object's own namespace when unset).",
+				Description: "One selector: `name`, or `matchLabels` and `matchExpressions`; and `namespace` (`*` for every namespace) or `namespaceSelector`, a label selector over namespaces (empty matches all). With neither, the object's own namespace is listed.",
 			},
 		},
 	}, registryBounds("url"))
@@ -172,7 +172,7 @@ var resourceSetInputProviderRequiredText = requiredFields(map[string]string{
 	"secretRef.name":     "the name of the Secret that holds the credentials of the provider",
 	"certSecretRef.name": "the name of the Secret that holds the certificates the provider is connected to with",
 	"schedule[].cron":    "the cron expression of the schedule, such as `0 * * * *`",
-}, labelSelectorRequired("selectors[]"))
+}, labelSelectorRequired("selectors[]", "selectors[].namespaceSelector"))
 
 // ToApplicationConfig decodes an OAM resourcesetinputprovider component into its config.
 func (h *ResourceSetInputProviderHandler) ToApplicationConfig(component *oam.Component, _ string) (stack.ApplicationConfig, error) {

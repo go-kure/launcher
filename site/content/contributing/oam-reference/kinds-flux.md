@@ -72,7 +72,7 @@ unless a line says another file.
     shipped CRD, in both directions, so a dependency bump that adds, drops or
     rewords one fails there. ("such rule", "the list" and "one" are the API
     expression rules the reference lists under "The APIs' expression rules are
-    not checked"; "the ResourceSetInputProvider's list" is its seventeen rules.)
+    not checked"; "the ResourceSetInputProvider's list" is its eighteen rules.)
   - `TestProviderAddressCredentialTypes_InUpstreamEnum` holds the list to the
     API's values of `type`. ("the list" is the reference's list of Provider types
     whose `address` is the credential, or can be; the test is in

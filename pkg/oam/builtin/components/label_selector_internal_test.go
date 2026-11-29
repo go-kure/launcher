@@ -445,7 +445,7 @@ func TestLabelSelectorPaths_FindsAnInlineSelector(t *testing.T) {
 	if got, want := labelSelectorPaths(reflect.TypeFor[probe]()), []string{"keyed{}", "listed[]", "named", "pointer"}; !slices.Equal(got, want) {
 		t.Errorf("labelSelectorPaths(probe) = %v, want %v", got, want)
 	}
-	if got, want := labelSelectorPaths(reflect.TypeFor[fluxoperatorv1.ResourceSetInputProviderSpec]()), []string{"selectors[]"}; !slices.Equal(got, want) {
+	if got, want := labelSelectorPaths(reflect.TypeFor[fluxoperatorv1.ResourceSetInputProviderSpec]()), []string{"selectors[]", "selectors[].namespaceSelector"}; !slices.Equal(got, want) {
 		t.Errorf("labelSelectorPaths(ResourceSetInputProviderSpec) = %v, want %v", got, want)
 	}
 }
