@@ -250,8 +250,8 @@ func (o *ownedConfig) withhold(obj client.Object, refusal error) error {
 }
 
 // withheldRefusal is refusal of obj without the object's name and the cause. It
-// names the component, the check and, for an object of a type the decode knows,
-// its kind. It stays the type or class refusal is: a *ReservedMetadataKeyError
+// names the component, the check and, for an object of a registered Go type, the
+// kind of that type. It stays the type or class refusal is: a *ReservedMetadataKeyError
 // and a *ComponentLabelError are built anew with only what the document, the
 // profile or the consumer wrote, so a field added to one later is empty here
 // too; a violation keeps its component, and a policy refusal in it its class.
@@ -260,10 +260,11 @@ func (o *ownedConfig) withheldRefusal(obj client.Object, refusal error) error {
 	if owner == "" {
 		owner = o.entry
 	}
-	// An untyped object's kind is whatever was rendered.
+	// An untyped object's kind is whatever was rendered, and the kind a typed
+	// one states is a field a decorator can write: only its Go type is read.
 	kind, shown := "object", schema.GroupKind{}
 	if _, untyped := obj.(*unstructured.Unstructured); !untyped {
-		if gvk, ok := objectGroupVersionKind(obj); ok {
+		if gvk, ok := registeredKind(obj); ok {
 			kind, shown = gvk.Kind, gvk.GroupKind()
 		}
 	}

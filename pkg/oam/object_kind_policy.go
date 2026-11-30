@@ -299,7 +299,8 @@ func (o *ownedConfig) checkAddedGenerators(l *layout.ManifestLayout, before layo
 		cm.SetName(gen.Name)
 		cm.SetNamespace(l.Namespace)
 		if err := o.checkObjectKind(cm); err != nil {
-			return err
+			// The augmenter's name for it can repeat a sensitive value too.
+			return o.withhold(cm, err)
 		}
 	}
 	for _, c := range l.Children {
@@ -449,6 +450,13 @@ func objectGroupVersionKind(obj client.Object) (schema.GroupVersionKind, bool) {
 	if group, kind := statedOrTypedKind(obj); kind != "" {
 		return schema.GroupVersionKind{Group: group, Kind: kind}, true
 	}
+	return registeredKind(obj)
+}
+
+// registeredKind returns the kind obj's Go type is registered under in kure's
+// scheme, when that is one group and kind. Of a typed object it reads nothing
+// the object states.
+func registeredKind(obj client.Object) (schema.GroupVersionKind, bool) {
 	// A scheme that fails to register leaves the kind untold: the object is
 	// refused, not passed.
 	if err := kubernetes.RegisterSchemes(); err != nil {
