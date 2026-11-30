@@ -43,6 +43,9 @@ type componentOwner interface {
 	// owningComponent returns the authored component the application belongs
 	// to, or "" for one the document as a whole owns.
 	owningComponent() string
+	// sensitiveRenderer returns what the application's objects are without the
+	// sensitive values they can repeat, nil when they repeat none.
+	sensitiveRenderer() SensitiveRenderer
 }
 
 // ownedConfig wraps an application's config once the transform has built the
@@ -92,7 +95,9 @@ type ownedConfig struct {
 	emitted   layoutResources
 	// sensitive says what the config renders without its sensitive values, nil
 	// for a config whose objects hold none (SensitiveRenderer). A refusal of an
-	// object passes through withhold.
+	// object passes through withhold, the wrapped config's own failure to
+	// generate through withholdGeneration, and GenerateApplications hands it to
+	// the checks that read the objects.
 	sensitive SensitiveRenderer
 }
 
@@ -190,11 +195,16 @@ func UnwrapConfig(cfg stack.ApplicationConfig) stack.ApplicationConfig {
 }
 
 // Generate returns the wrapped config's objects, held to the object kind policy
-// and the reserved metadata keys, and labelled with the owning component.
+// and the reserved metadata keys, and labelled with the owning component. A
+// failure of the wrapped config that can quote a sensitive value is withheld
+// (withholdGeneration).
 func (o *ownedConfig) Generate(app *stack.Application) ([]*client.Object, error) {
 	objs, err := o.inner.Generate(app)
-	if err != nil || (o.component == "" && o.reserved == nil && o.kinds == nil && o.target == nil) {
-		return objs, err
+	if err != nil {
+		return nil, o.withholdGeneration(app, err)
+	}
+	if o.component == "" && o.reserved == nil && o.kinds == nil && o.target == nil {
+		return objs, nil
 	}
 	emitted := layoutResources{}
 	for _, p := range objs {
@@ -208,6 +218,58 @@ func (o *ownedConfig) Generate(app *stack.Application) ([]*client.Object, error)
 	}
 	o.setEmitted(emitted)
 	return objs, nil
+}
+
+// withholdGeneration returns refusal, the wrapped config's failure to generate,
+// as it may be reported. What stands between the component's own config and this
+// wrapper, a trait decorator, refuses over the rendered objects and quotes them.
+// So where that config can repeat a sensitive value (SensitiveRenderer,
+// go-kure/launcher#1784), refusal is returned as it came only when the config
+// itself fails in the same words, which it withholds itself where it has to.
+// Any other is withheld whole, whether or not it quotes anything: nothing
+// replays the decorators over the render without the values. A typed error is
+// not kept either.
+func (o *ownedConfig) withholdGeneration(app *stack.Application, refusal error) error {
+	if o.sensitive == nil {
+		return refusal
+	}
+	if own, ok := o.sensitive.(stack.ApplicationConfig); ok {
+		if _, err := own.Generate(app); err != nil && err.Error() == refusal.Error() {
+			return refusal
+		}
+	}
+	if _, sensitive := o.sensitive.RenderWithoutSensitiveValues(); !sensitive {
+		return refusal
+	}
+	return errors.Errorf("component %q: a trait refuses the manifests rendered with secretValues; the cause is withheld because it can quote a rendered object, which can repeat a sensitive value; render with placeholder values in values to read it", o.reportedComponent())
+}
+
+// reportedComponent is the component a withheld refusal names: the owning one,
+// or for a source the document as a whole owns, the entry it came from.
+func (o *ownedConfig) reportedComponent() string {
+	if o.component == "" {
+		return o.entry
+	}
+	return o.component
+}
+
+// sensitiveRenderer returns the wrapper's SensitiveRenderer, nil when it holds
+// none.
+func (o *ownedConfig) sensitiveRenderer() SensitiveRenderer { return o.sensitive }
+
+// sensitiveRendererOf returns the SensitiveRenderer of the ownership wrapper
+// that cfg is or says it wraps (ConfigWrapper), nil when there is none.
+func sensitiveRendererOf(cfg stack.ApplicationConfig) SensitiveRenderer {
+	for {
+		if owned, ok := cfg.(componentOwner); ok {
+			return owned.sensitiveRenderer()
+		}
+		w, ok := cfg.(ConfigWrapper)
+		if !ok {
+			return nil
+		}
+		cfg = w.WrappedApplicationConfig()
+	}
 }
 
 // stamp holds obj to the object kind policy, the reserved metadata keys and the
@@ -256,10 +318,7 @@ func (o *ownedConfig) withhold(obj client.Object, refusal error) error {
 // profile or the consumer wrote, so a field added to one later is empty here
 // too; a violation keeps its component, and a policy refusal in it its class.
 func (o *ownedConfig) withheldRefusal(obj client.Object, refusal error) error {
-	owner := o.component
-	if owner == "" {
-		owner = o.entry
-	}
+	owner := o.reportedComponent()
 	// An untyped object's kind is whatever was rendered, and the kind a typed
 	// one states is a field a decorator can write: only its Go type is read.
 	// Untyped is every runtime.Unstructured, a consumer's own type included:

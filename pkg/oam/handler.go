@@ -441,12 +441,19 @@ type LayoutAugmentationCoverage interface {
 
 // SensitiveRenderer is an optional interface for a component config whose
 // objects can repeat a sensitive value, as those of a helmtemplate chart
-// rendered with secretValues can (go-kure/launcher#1784). A check of the
-// transform's ownership wrapper quotes what it refuses, so a refusal of one of
-// such a config's objects is reported as it came only when the objects the
-// config yields without the sensitive values are refused in the same words.
-// Otherwise the object's name and the cause are withheld, and the error keeps
-// its type or class.
+// rendered with secretValues can (go-kure/launcher#1784). A check quotes what it
+// refuses, so each of these reports a refusal or a warning over such a config's
+// objects as it is only when it reads the same without the sensitive values:
+//
+//   - the transform's ownership wrapper, for its own checks: otherwise the
+//     object's name and the cause are withheld, and the error keeps its type or
+//     class;
+//   - CheckInDocumentCollisions and WarnForcedVolumes, over an inventory
+//     GenerateApplications returned: otherwise the object's name is withheld.
+//
+// A trait decorator's refusal is not compared: the ownership wrapper withholds
+// every error of the wrapped config's Generate that the config's own Generate
+// does not return in the same words, and its type with it.
 //
 // The transform reads it on the config the component's handler returns, before
 // any trait wraps it, so a decorator forwards nothing. A trait's

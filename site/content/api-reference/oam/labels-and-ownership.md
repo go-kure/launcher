@@ -188,6 +188,16 @@ object kind policy, the Service name rule) keeps its component and its class. Th
 reads the interface on the config the component's handler returns, so a trait decorator
 forwards nothing. A refusal of an object of a trait's sub-application is reported as it came.
 
+**A trait decorator's refusal over such objects** is not compared. The ownership wrapper
+returns an error of the wrapped config's `Generate` as it came only when that component's own
+config fails in the same words. Any other, a trait's refusal over the rendered objects among
+them, is replaced by `component "<name>": a trait refuses the manifests rendered with
+secretValues; the cause is withheld because it can quote a rendered object, which can repeat a
+sensitive value; render with placeholder values in values to read it`. The error is untyped: a
+typed error of a consumer's own decorator is not kept. The in-document collision check and
+the forced-volume warnings compare as the wrapper does
+([Lowering](transform-and-lowering.md#lowering)).
+
 **One value besides the owner's, under the key `app` only.** `app` is the label the built-in
 kinds and traits write themselves, valued with the name of the component after lowering they
 generate for. That is the owner's, except for an entry a lowering rule emitted under a name

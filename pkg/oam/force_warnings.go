@@ -139,17 +139,55 @@ func fluxExpanded(obj client.Object) []client.Object {
 // GenerateApplications' result, after CheckInDocumentCollisions; the warnings
 // follow generation order. With no warning handler it does nothing. A nil entry,
 // or a nil object inside one, is skipped.
+//
+// Where an application can repeat a sensitive value (SensitiveRenderer, carried
+// by GenerateApplications), a warning is given as it is only when the objects
+// without those values give it in the same words; otherwise the volume's name,
+// namespace and reasons are withheld (go-kure/launcher#1784).
 func (t *Transformer) WarnForcedVolumes(apps []GeneratedApplication) {
 	if t.warnHandler == nil {
 		return
 	}
-	scan := forceScan{found: map[objectIdentity]*forcedVolume{}}
-	scan.addGenerated(apps)
-	for _, id := range scan.order {
-		if v := scan.found[id]; v.forced() {
-			t.warnHandler(v.warning())
+	volumes := forcedVolumes(apps)
+	if len(volumes) == 0 {
+		return
+	}
+	plain, components := withoutSensitiveValues(apps)
+	same := map[string]bool{}
+	if components != nil {
+		for _, v := range forcedVolumes(plain) {
+			same[v.warning()] = true
 		}
 	}
+	for _, v := range volumes {
+		warning := v.warning()
+		if components != nil && !same[warning] {
+			warning = v.withheldWarning()
+		}
+		t.warnHandler(warning)
+	}
+}
+
+// forcedVolumes returns the volumes of apps that are warned about, in
+// generation order.
+func forcedVolumes(apps []GeneratedApplication) []*forcedVolume {
+	scan := forceScan{found: map[objectIdentity]*forcedVolume{}}
+	scan.addGenerated(apps)
+	var out []*forcedVolume
+	for _, id := range scan.order {
+		if v := scan.found[id]; v.forced() {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// withheldWarning is the volume's warning without its name, namespace and
+// reasons. Its kind is one of the two scanned for, and its producer is named by
+// the document.
+func (v *forcedVolume) withheldWarning() string {
+	return fmt.Sprintf("a %s of %s is force-applied or to be: an update to an immutable field can delete and recreate it and lose its data; "+
+		"its name is withheld because it can repeat a sensitive value", v.kind, v.producer)
 }
 
 // forceSelected reports whether Flux's force selector matches obj, as fluxcd/pkg/ssa
