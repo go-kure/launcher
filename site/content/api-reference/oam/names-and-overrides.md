@@ -166,6 +166,12 @@ hook gave; `ComponentType` is `helmtemplate`, also for a `helm` component under
 a hook-group name, one that is no DNS-1123 subdomain, is not this error: a transform checks
 the prefix before any name is built, so only a prefix no transform resolved reaches it.
 
+With `secretValues` set, the phase that ends a name is the chart's to write and can repeat
+a sensitive value. Either refusal is then withheld unless the render without those values
+gets the same one: the over-long one is still a `*oam.HookGroupNameError` that answers to the
+sentinel, with `Name` and `Length` empty and a text of its own
+([`helmtemplate`](/site/content/api-reference/oam-components/kinds-helm.md)).
+
 **Limit: the transform holds the prefixes apart, not the names built from them.** Those
 exist only after the render, and two different prefixes can still give one Kustomization
 name. Two shapes:

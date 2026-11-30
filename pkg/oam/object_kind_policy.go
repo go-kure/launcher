@@ -366,10 +366,10 @@ func (o *ownedConfig) recheckEmitted(l *layout.ManifestLayout, before layoutReso
 			continue
 		}
 		if err := o.checkObjectKinds(r); err != nil {
-			return err
+			return o.withhold(r, err)
 		}
 		if err := o.checkServiceNames(r); err != nil {
-			return err
+			return o.withhold(r, err)
 		}
 	}
 	for _, c := range l.Children {

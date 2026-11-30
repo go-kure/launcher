@@ -27,6 +27,9 @@ var ErrHookGroupNameTooLong = errors.New("oam: hook-group name too long")
 // checked: a config built directly, and a prefix set on a config after its
 // transform. It is found with errors.As, or recognised with
 // errors.Is(err, ErrHookGroupNameTooLong).
+//
+// Under secretValues a refusal whose name can repeat a sensitive value is
+// withheld (Withheld): the same type, with no Name and no Length.
 type HookGroupNameError struct {
 	// ComponentType is the type of the component whose config built the name,
 	// which leads the text: "helmtemplate", also for a helm component under
@@ -45,11 +48,28 @@ type HookGroupNameError struct {
 	Limit int
 	// Prefix is the prefix Name begins with, as the author or the hook gave it.
 	Prefix string
+	// withheld is the text of a refusal that is withheld, empty otherwise.
+	withheld string
+}
+
+// Withheld returns a copy of e as it is reported when Name can repeat a
+// sensitive value (SensitiveRenderer, go-kure/launcher#1784): Name and Length
+// are cleared and Error returns text, which the caller writes without any
+// sensitive value. ComponentType, Component, Role, Limit and Prefix stay. e is
+// not changed.
+func (e *HookGroupNameError) Withheld(text string) *HookGroupNameError {
+	kept := *e
+	kept.Name, kept.Length, kept.withheld = "", 0, text
+	return &kept
 }
 
 // Error returns the refusal's text. The prefix length it asks for is what Limit
-// leaves beside the part of Name that follows Prefix.
+// leaves beside the part of Name that follows Prefix. A withheld refusal
+// (Withheld) returns the text it was given.
 func (e *HookGroupNameError) Error() string {
+	if e.withheld != "" {
+		return e.withheld
+	}
 	return fmt.Sprintf("%s: component %q: hook-group name %q (role %q) is %d characters, and a Flux Kustomization name has at most %d; its prefix %q was set by %s or returned by the Naming hook and is never shortened: use a prefix of at most %d characters, or none for the default, which is shortened",
 		e.ComponentType, e.Component, e.Name, e.Role, e.Length, e.Limit, e.Prefix, HookGroupNamePrefixProperty, e.Limit-(e.Length-len(e.Prefix)))
 }

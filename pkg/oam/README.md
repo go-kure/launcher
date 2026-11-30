@@ -44,6 +44,11 @@ document as a whole (go-kure/launcher#788). The transform records that as its la
 two things follow from it: each application reports its owner, and each object it generates
 carries the owner's component label.
 
+A component config whose objects can repeat a sensitive value implements `SensitiveRenderer`:
+a check of the ownership wrapper that refuses one of them withholds the object's name and the
+cause unless the render without those values is refused in the same words
+(go-kure/launcher#1784).
+
 Full text: [Component label and ownership](/site/content/api-reference/oam/labels-and-ownership.md#component-label-and-ownership).
 
 ## Reserved metadata keys

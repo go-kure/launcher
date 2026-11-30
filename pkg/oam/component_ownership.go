@@ -1,6 +1,7 @@
 package oam
 
 import (
+	"fmt"
 	"maps"
 	"reflect"
 	"slices"
@@ -89,6 +90,10 @@ type ownedConfig struct {
 	// no earlier generation's objects are kept. emittedMu guards it.
 	emittedMu sync.Mutex
 	emitted   layoutResources
+	// sensitive says what the config renders without its sensitive values, nil
+	// for a config whose objects hold none (SensitiveRenderer). A refusal of an
+	// object passes through withhold.
+	sensitive SensitiveRenderer
 }
 
 // wrapOwnedConfig wraps inner for the component that owns its application; an
@@ -129,7 +134,14 @@ func wrapOwnedEntryConfigTarget(inner stack.ApplicationConfig, component, entry,
 // spec.featureGates, which win over the release for each gate they name
 // (go-kure/launcher#1231).
 func wrapOwnedEntryConfigGates(inner stack.ApplicationConfig, component, entry, labelKey string, reserved *reservedMetadataKeys, kinds *objectKindRules, target *KubernetesVersion, gates map[string]bool) stack.ApplicationConfig {
-	owned := &ownedConfig{inner: inner, component: component, entry: entry, labelKey: labelKey, reserved: reserved, kinds: kinds, target: target, gates: gates}
+	return wrapOwnedEntryConfigSensitive(inner, component, entry, labelKey, reserved, kinds, target, gates, nil)
+}
+
+// wrapOwnedEntryConfigSensitive is wrapOwnedEntryConfigGates with the
+// component's own config as a SensitiveRenderer, nil when it is none
+// (go-kure/launcher#1784).
+func wrapOwnedEntryConfigSensitive(inner stack.ApplicationConfig, component, entry, labelKey string, reserved *reservedMetadataKeys, kinds *objectKindRules, target *KubernetesVersion, gates map[string]bool, sensitive SensitiveRenderer) stack.ApplicationConfig {
+	owned := &ownedConfig{inner: inner, component: component, entry: entry, labelKey: labelKey, reserved: reserved, kinds: kinds, target: target, gates: gates, sensitive: sensitive}
 	augmenter, ok := inner.(layout.LayoutAugmenter)
 	if !ok {
 		return owned
@@ -200,9 +212,104 @@ func (o *ownedConfig) Generate(app *stack.Application) ([]*client.Object, error)
 
 // stamp holds obj to the object kind policy, the reserved metadata keys and the
 // component label as the wrapped config left it, then labels it with the owning
-// component. The checks come first, so they never read the label the wrapper
-// itself writes.
+// component (checkAndLabel). A refusal of an object that can repeat a sensitive
+// value is withheld (withhold).
 func (o *ownedConfig) stamp(obj client.Object) error {
+	if err := o.checkAndLabel(obj); err != nil {
+		return o.withhold(obj, err)
+	}
+	return nil
+}
+
+// withhold returns refusal, the wrapper's refusal of obj, as it may be
+// reported. A check quotes what it refuses, which a config may have built from a
+// sensitive value (SensitiveRenderer, go-kure/launcher#1784). The refusal of
+// such a config's object is therefore returned as it came only when the first
+// object of the render without those values that checkAndLabel refuses gets the
+// same one, word for word: that text is made without any sensitive value.
+// Otherwise it is withheld (withheldRefusal).
+func (o *ownedConfig) withhold(obj client.Object, refusal error) error {
+	if o.sensitive == nil {
+		return refusal
+	}
+	plain, sensitive := o.sensitive.RenderWithoutSensitiveValues()
+	if !sensitive {
+		return refusal
+	}
+	for _, p := range plain {
+		// The objects are this call's own, so the label they are given is no
+		// one else's.
+		if same := o.checkAndLabel(p); same != nil {
+			if same.Error() == refusal.Error() {
+				return refusal
+			}
+			break
+		}
+	}
+	return o.withheldRefusal(obj, refusal)
+}
+
+// withheldRefusal is refusal of obj without the object's name and the cause. It
+// names the component, the check and, for an object of a type the decode knows,
+// its kind. It stays the type or class refusal is: a *ReservedMetadataKeyError
+// and a *ComponentLabelError are built anew with only what the document, the
+// profile or the consumer wrote, so a field added to one later is empty here
+// too; a violation keeps its component, and a policy refusal in it its class.
+func (o *ownedConfig) withheldRefusal(obj client.Object, refusal error) error {
+	owner := o.component
+	if owner == "" {
+		owner = o.entry
+	}
+	// An untyped object's kind is whatever was rendered.
+	kind, shown := "object", schema.GroupKind{}
+	if _, untyped := obj.(*unstructured.Unstructured); !untyped {
+		if gvk, ok := objectGroupVersionKind(obj); ok {
+			kind, shown = gvk.Kind, gvk.GroupKind()
+		}
+	}
+	text := func(check string) string {
+		return fmt.Sprintf("a rendered %s is refused by the %s check with secretValues, and not the same way without them; the object's name and the cause are withheld because they can repeat a sensitive value", kind, check)
+	}
+	prefixed := func(check string) string { return fmt.Sprintf("component %q: %s", owner, text(check)) }
+
+	var reserved *ReservedMetadataKeyError
+	if errors.As(refusal, &reserved) {
+		return &ReservedMetadataKeyError{
+			Component: reserved.Component, Entry: reserved.Entry, Kind: shown,
+			withheld: prefixed("reserved metadata keys"),
+		}
+	}
+	var label *ComponentLabelError
+	if errors.As(refusal, &label) {
+		return &ComponentLabelError{
+			Refused: label.Refused, Component: label.Component, Key: label.Key, Want: label.Want, Kind: shown,
+			withheld: prefixed("component label"),
+		}
+	}
+	var violation *ViolationError
+	if errors.As(refusal, &violation) {
+		var policy *PolicyRefusal
+		if errors.As(violation.Cause, &policy) {
+			// Copied, not built anew, so its class stays the one its own
+			// constructor named.
+			kept := *policy
+			check := "policy"
+			if kept.Class == RefusalObjectKind {
+				check = "object kind"
+			}
+			kept.Message = text(check)
+			return NewViolationError(violation.Component, &kept)
+		}
+		// The Service name rule is the library's, and carries no policy class.
+		return NewViolationError(violation.Component, errors.New(text("service name")))
+	}
+	// An object, or a label of one, that the wrapper cannot read.
+	return errors.New(prefixed("metadata"))
+}
+
+// checkAndLabel checks obj and then labels it. The checks come first, so they
+// never read the label the wrapper itself writes.
+func (o *ownedConfig) checkAndLabel(obj client.Object) error {
 	if isNullValue(obj) {
 		return nil
 	}
@@ -468,11 +575,14 @@ func markComponentOwnership(cluster *stack.Cluster, order *componentOrder, subAp
 	// The owner of each application, with the component after lowering it came
 	// from, and of each component after lowering by name; "" is the document as
 	// a whole.
-	type owner struct{ component, entry string }
+	type owner struct {
+		component, entry string
+		sensitive        SensitiveRenderer
+	}
 	owners := map[*stack.Application]owner{}
 	byEntryName := map[string]string{}
 	record := func(e componentEntry, component string) {
-		owners[e.app] = owner{component: component, entry: e.component.Name}
+		owners[e.app] = owner{component: component, entry: e.component.Name, sensitive: e.sensitive}
 		byEntryName[e.component.Name] = component
 		for _, m := range e.members {
 			// A sibling group's members share its name (stampSiblingGroups), so
@@ -495,7 +605,11 @@ func markComponentOwnership(cluster *stack.Cluster, order *componentOrder, subAp
 	// sibling group that is a member, which record covers.
 	for _, s := range subApps {
 		for _, sub := range s.subApps {
-			owners[sub] = owners[s.owner]
+			// A sub-application's objects are the trait's, not what the component's
+			// config rendered.
+			own := owners[s.owner]
+			own.sensitive = nil
+			owners[sub] = own
 		}
 	}
 	walkBundles(cluster.Node, func(bundle *stack.Bundle) {
@@ -508,7 +622,7 @@ func markComponentOwnership(cluster *stack.Cluster, order *componentOrder, subAp
 				entry := synthesizedPolicyComponent(app.Config)
 				own = owner{component: byEntryName[entry], entry: entry}
 			}
-			app.Config = wrapOwnedEntryConfigGates(app.Config, own.component, own.entry, labelKey, reserved, kinds, target, gates)
+			app.Config = wrapOwnedEntryConfigSensitive(app.Config, own.component, own.entry, labelKey, reserved, kinds, target, gates, own.sensitive)
 		}
 	})
 	return nil

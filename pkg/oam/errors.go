@@ -19,7 +19,9 @@ var ErrPlatformReserved = errors.New("oam: property is platform-reserved")
 // reserves. It comes from generation, not from the transform: the objects of a
 // rendered chart and of a trait exist only then. The error that answers to it is
 // a *ReservedMetadataKeyError, which errors.As finds and which says the owner,
-// the object, the key and the entry that reserves it.
+// the object, the key and the entry that reserves it. A withheld one, of an
+// object that can repeat a sensitive value (SensitiveRenderer), is that type too
+// and says the owner and the entry, not the object or the key.
 var ErrReservedMetadataKey = errors.New("oam: metadata key is reserved")
 
 // ErrComponentLabelValue is returned when what a component generates holds the
@@ -30,7 +32,10 @@ var ErrReservedMetadataKey = errors.New("oam: metadata key is reserved")
 // property that holds such a value, and for an entry a lowering rule emitted
 // whose `app` label value is another component's. The error that answers to it
 // is a *ComponentLabelError, which errors.As finds and which says which of the
-// four it is, the component, the object, the path, the key and the value.
+// four it is, the component, the object, the path, the key and the value. A
+// withheld one, of an object that can repeat a sensitive value
+// (SensitiveRenderer), is that type too and says which it is, the component and
+// the key, not the object, the path or the value.
 var ErrComponentLabelValue = errors.New("oam: label value is not the component's")
 
 // CapabilityError marks a refusal that names a capability in its text, and holds the

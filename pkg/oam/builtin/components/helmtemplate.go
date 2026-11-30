@@ -2,6 +2,7 @@ package components
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 
 	"github.com/go-kure/kure/pkg/manifest"
@@ -379,6 +380,59 @@ func (c *HelmTemplateConfig) Generate(_ *stack.Application) ([]*client.Object, e
 	return c.objects(), nil
 }
 
+// RenderWithoutSensitiveValues implements oam.SensitiveRenderer: with
+// SecretValues set, the objects of the chart rendered without them, in Generate's
+// order, and none when it does not render that way. It renders on each call and
+// caches nothing, so it costs a fetch; the transform calls it only to report a
+// refusal.
+func (c *HelmTemplateConfig) RenderWithoutSensitiveValues() ([]client.Object, bool) {
+	if len(c.SecretValues) == 0 {
+		return nil, false
+	}
+	groups, err := c.groupsWithoutSecretValues()
+	if err != nil {
+		return nil, true
+	}
+	var objects []client.Object
+	for _, g := range groups {
+		objects = append(objects, g.Resources...)
+	}
+	return objects, true
+}
+
+// groupsWithoutSecretValues is renderWithoutSecretValues for c.
+func (c *HelmTemplateConfig) groupsWithoutSecretValues() ([]helm.HookGroup, error) {
+	src, err := c.source()
+	if err != nil {
+		return nil, err
+	}
+	return renderWithoutSecretValues(c.renderChart, helmTemplateType, c.Name, src)
+}
+
+// reportableHookGroupName returns refusal, hookGroupNaming.check's refusal of a
+// hook-group name, as it may be reported. The name ends in a slug of the hook
+// phase the chart wrote (hookGroupDir), so with SecretValues set the refusal is
+// returned as it came only when the hook groups of the render without them are
+// refused in the same words. A withheld over-long refusal stays an
+// *oam.HookGroupNameError (go-kure/launcher#1784). A nil refusal stays nil.
+func (c *HelmTemplateConfig) reportableHookGroupName(refusal error) error {
+	if refusal == nil || len(c.SecretValues) == 0 {
+		return refusal
+	}
+	if plain, err := c.groupsWithoutSecretValues(); err == nil {
+		without := chartRender{hookGroups: plain}
+		if same := c.hookGroupNaming().check(without.childSuffixes()); same != nil && same.Error() == refusal.Error() {
+			return refusal
+		}
+	}
+	withheld := fmt.Sprintf("%s: component %q: a hook-group name of the chart rendered with %s is refused, and not the same way without them; the name and the cause are withheld because they can repeat a sensitive value", helmTemplateType, c.Name, helmSecretValuesKey)
+	var tooLong *oam.HookGroupNameError
+	if errors.As(refusal, &tooLong) {
+		return tooLong.Withheld(withheld)
+	}
+	return errors.New(withheld)
+}
+
 // SetApplicationName implements oam.ApplicationNameSetter: the transform hands
 // over the name of the application the component belongs to, which the
 // hook-group child layout names then begin with.
@@ -428,8 +482,9 @@ func (c *HelmTemplateConfig) AugmentLayout(ml *layout.ManifestLayout) error {
 	if err := c.ensureRendered(); err != nil {
 		return err
 	}
+	// partition refuses a child name and nothing else.
 	if err := c.partition(c.hookGroupNaming(), ml); err != nil {
-		return err
+		return c.reportableHookGroupName(err)
 	}
 	if c.LayoutKustomizationName != "" && ml.KustomizationName == "" {
 		ml.KustomizationName = c.LayoutKustomizationName
@@ -453,7 +508,7 @@ func (c *HelmTemplateConfig) CheckHookGroupNames() error {
 	if !c.rendered {
 		return nil
 	}
-	return c.hookGroupNaming().check(c.childSuffixes())
+	return c.reportableHookGroupName(c.hookGroupNaming().check(c.childSuffixes()))
 }
 
 // GenerateCoversAugmentLayout implements oam.LayoutAugmentationCoverage and is
@@ -469,6 +524,7 @@ var (
 	_ oam.ApplicationNameSetter      = (*HelmTemplateConfig)(nil)
 	_ oam.HookGroupNamePrefixSetter  = (*HelmTemplateConfig)(nil)
 	_ oam.HookGroupNameChecker       = (*HelmTemplateConfig)(nil)
+	_ oam.SensitiveRenderer          = (*HelmTemplateConfig)(nil)
 
 	_ oam.LayoutKustomizationNameSetter = (*HelmTemplateConfig)(nil)
 )

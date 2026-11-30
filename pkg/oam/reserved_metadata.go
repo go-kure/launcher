@@ -264,6 +264,13 @@ func (o *ownedConfig) checkReservedHolder(held heldMetadata, refusal ReservedMet
 //
 // Generation returns it, on its own or wrapped, so it is found with errors.As.
 // It answers to ErrReservedMetadataKey under errors.Is, which it unwraps to.
+//
+// One refusal is withheld: of an object that can repeat a sensitive value, when
+// the render without those values is not refused in the same words
+// (SensitiveRenderer, go-kure/launcher#1784). It holds Component, Entry and,
+// for an object of a type the decode knows, Kind. Every other field is zero and
+// says nothing of the object, Holder and Annotation included, and Error returns
+// a text that names neither the object nor the key.
 type ReservedMetadataKeyError struct {
 	// Component is the component that owns the object. It is empty for an object
 	// of an application the document as a whole owns (a generated source several
@@ -297,6 +304,8 @@ type ReservedMetadataKeyError struct {
 	// Entry is the entry of the consumer's list that reserves Key: Key itself,
 	// or a prefix ending in "/" that Key is under.
 	Entry string
+	// withheld is the text of a refusal that is withheld, empty otherwise.
+	withheld string
 }
 
 // ReservedKeyHolder says which metadata of an object holds the key a
@@ -415,6 +424,9 @@ func (h ReservedKeyHolder) prefix() string {
 // says the key is reserved for the platform, as ErrPlatformReserved says of a
 // property.
 func (e *ReservedMetadataKeyError) Error() string {
+	if e.withheld != "" {
+		return e.withheld
+	}
 	owner := "the document"
 	if e.Component != "" {
 		owner = fmt.Sprintf("component %q", e.Component)

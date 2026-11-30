@@ -712,6 +712,13 @@ func (o *ownedConfig) componentLabelRefusal(g generatedObject, refused Component
 // Generation returns the first three and the transform the other two, each on its
 // own or wrapped, so it is found with errors.As. It answers to
 // ErrComponentLabelValue under errors.Is, which it unwraps to.
+//
+// One refusal is withheld: of an object that can repeat a sensitive value, when
+// the render without those values is not refused in the same words
+// (SensitiveRenderer, go-kure/launcher#1784). It holds Refused, Component, Key,
+// Want and, for an object of a type the decode knows, Kind. Every other field is
+// empty, and Error returns a text that names neither the object nor what it
+// holds.
 type ComponentLabelError struct {
 	// Refused says what is refused.
 	Refused ComponentLabelRefusal
@@ -759,6 +766,8 @@ type ComponentLabelError struct {
 	// Other is the component whose label value the entry's is, for an entry;
 	// empty otherwise.
 	Other string
+	// withheld is the text of a refusal that is withheld, empty otherwise.
+	withheld string
 }
 
 // ComponentLabelRefusal says which refusal a ComponentLabelError is.
@@ -793,6 +802,9 @@ const (
 // Error returns the refusal's text, which the document's author reads: what
 // holds the value, whose label it is not, and what to do.
 func (e *ComponentLabelError) Error() string {
+	if e.withheld != "" {
+		return e.withheld
+	}
 	switch e.Refused {
 	case ComponentLabelSelectorRequiresAnother:
 		return fmt.Sprintf("%s: %s requires %s for the label %q, not the component label of component %q (%q): launcher sets that label on the pod template, and the NetworkPolicies generated for the component select by it; take the label out of the selector, or require that value",
