@@ -54,8 +54,10 @@ A missing `content/models` directory holds no model. A shipped model registers w
 `Registry.RegisterLazy`: its expressions compile at the first build that uses it, not at every load, because
 every `kurel build` loads this set and compiling one model cost about 4 ms in a loaded process and about 22 ms
 more in a fresh `kurel build` (measured on one host, go-kure/launcher#1748). A test compiles each embedded model, so a model that
-does not compile fails CI, and a first use that finds one names the shipped file. A shipped model's file is
-also decoded once for the process, because a decoded model is read-only.
+does not compile fails CI, and a first use that finds one names the shipped file. The definitions and a
+shipped model's file are also decoded once for the process (go-kure/launcher#1790): a definition's handler does not
+change after the load, and a decoded model is read-only. `LoadFS` decodes the definitions on every call, because the
+file systems are the caller's.
 
 ## A shipped type is never replaced
 
@@ -75,7 +77,7 @@ defs, err := shipped.Definitions() // []shipped.DefinitionFile{File, Handler}, i
 models, err := shipped.Models()    // []shipped.ModelFile{File, Model}, in file name order
 ```
 
-`Load` and `LoadFS` are unchanged. The consumer does what `LoadFS` does for each item:
+The consumer does what `Load` does for each item:
 
 1. Declare the built-ins' identities first (`registry.DeclareTypes`): a shipped model names built-in kinds by identity.
 2. Register every definition, in the order returned, with `definition.Register(t, h)`, then call
@@ -89,10 +91,10 @@ models, err := shipped.Models()    // []shipped.ModelFile{File, Model}, in file 
    `Handler.Identity().Canonical().String()`, and a model by `Model.Key()`; the consumer keys its record the same way,
    each to its file.
 
-A model is decoded once for the process and shared, so never modify one. Definitions are decoded again on every call,
-as `Load` decodes them on every build. A file that does not load refuses the call and names the file, with the text
-`LoadFS` gives. A test registers the returned items on a transformer and compares what it holds with what `Load`
-registers on another.
+Definitions and models are decoded once for the process and shared, as `Load` shares them: every call returns a new
+slice of the same items. A definition's handler is read-only (`PropertySchema` returns a copy), and a model must never
+be modified. A file that does not load refuses the call and names the file, with the text `LoadFS` gives. A test
+registers the returned items on a transformer and compares what it holds with what `Load` registers on another.
 
 ## The s3-access model
 

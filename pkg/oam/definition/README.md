@@ -18,6 +18,9 @@ err = definition.Register(transformer, h)              // the type is now author
 file system, relative to the definition's directory. It runs every check `Load` runs. It is how the
 definitions embedded in the binary load (see [shipped definitions](https://github.com/go-kure/launcher/blob/main/pkg/oam/shipped/README.md)).
 
+A `Handler` does not change after the load, and `PropertySchema` returns a copy, so one handler may
+be registered on several transformers and used by them at once.
+
 `Load` refuses a document with a field it does not know, a `crd` path that leaves the definition's
 directory (by `..`, an absolute path or a symlink), a digest that differs, a CRD whose `spec.scope` is neither `Namespaced` nor `Cluster`, a CRD that does not define the emitted kind in a served
 version, and a schema that is not structural. `Register` refuses a type name the transformer
