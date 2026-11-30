@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -109,6 +110,45 @@ func TestLoad_Example(t *testing.T) {
 	}
 	if got := schema["port"].Types; len(got) != 2 {
 		t.Errorf("port Types = %v, want string and integer", got)
+	}
+}
+
+// A handler may be shared between transformers (go-kure/launcher#1790), so what
+// PropertySchema returns is the caller's own: a write into it reaches no later call.
+func TestPropertySchema_IsTheCallersOwn(t *testing.T) {
+	load := func() *definition.Handler {
+		h, err := definition.Load(filepath.Join(exampleDefinitions, "batchjob.yaml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return h
+	}
+	// A second handler's schema, which the writes below cannot reach, is what to expect.
+	h, want := load(), load().PropertySchema()
+
+	// No map, slice or pointer of one call is in another's.
+	first, second := h.PropertySchema(), h.PropertySchema()
+	for name, p := range first {
+		a, b := reflect.ValueOf(p), reflect.ValueOf(second[name])
+		for i := range a.NumField() {
+			switch f := a.Field(i); f.Kind() {
+			case reflect.Map, reflect.Slice, reflect.Pointer:
+				if !f.IsNil() && f.Pointer() == b.Field(i).Pointer() {
+					t.Errorf("%s: two calls share %s", name, a.Type().Field(i).Name)
+				}
+			}
+		}
+	}
+
+	first["added"] = oam.PropertySchema{Type: oam.PropertyTypeString}
+	delete(first, "mode")
+	image := first["image"]
+	image.Required = false
+	first["image"] = image
+	first["port"].Types[0] = oam.PropertyTypeBoolean
+
+	if got := h.PropertySchema(); !reflect.DeepEqual(got, want) {
+		t.Errorf("after a caller wrote into a returned schema, PropertySchema = %+v, want %+v", got, want)
 	}
 }
 
