@@ -362,6 +362,69 @@ func TestOwnedConfig_WithheldRefusalHidesAnUntypedKind(t *testing.T) {
 	}
 }
 
+// A typed object states its own kind, which a decorator can write: the kind
+// shown and kept is the one its Go type is registered under.
+func TestOwnedConfig_WithheldRefusalTakesATypedKindFromItsType(t *testing.T) {
+	for _, name := range []string{"component label value", "reserved key"} {
+		t.Run(name, func(t *testing.T) {
+			s := wrSiteNamed(t, name)
+			build := func(v string) client.Object {
+				obj := s.build(v).(*corev1.ConfigMap)
+				obj.Kind = "Kind-" + v
+				return obj
+			}
+			cfg := &sensitiveObjects{build: build, token: wrToken, plain: "plain", sensitive: true}
+			err := s.generate(t, cfg, cfg)
+			if want := wrWithheld("ConfigMap", s.check); err.Error() != want {
+				t.Errorf("err = %q, want %q", err, want)
+			}
+			if found := carries(reflect.ValueOf(err), "err"); found != nil {
+				t.Errorf("fields carry the value: %v", found)
+			}
+		})
+	}
+}
+
+// sensitiveGeneratorAugmenter adds a configMapGenerator named after a value when
+// it augments the layout, which the wrapper holds to the object kind policy.
+type sensitiveGeneratorAugmenter struct {
+	sensitiveObjects
+	generator string
+}
+
+func (c *sensitiveGeneratorAugmenter) AugmentLayout(l *layout.ManifestLayout) error {
+	l.ConfigMapGenerators = append(l.ConfigMapGenerators, layout.ConfigMapGeneratorSpec{Name: c.generator})
+	return nil
+}
+
+func TestOwnedConfig_WithholdsSensitiveGenerator(t *testing.T) {
+	forbidden, err := parseObjectKinds("test", []schema.GroupKind{{Kind: "ConfigMap"}})
+	if err != nil {
+		t.Fatalf("parseObjectKinds: %v", err)
+	}
+	s := wrSite{kinds: &objectKindRules{forbidden: forbidden, allowCluster: true}}
+	augment := func(t *testing.T, sensitive bool) error {
+		t.Helper()
+		cfg := &sensitiveGeneratorAugmenter{
+			sensitiveObjects: sensitiveObjects{
+				build: func(v string) client.Object { return wrService(v) }, token: "api", plain: "api", sensitive: sensitive,
+			},
+			generator: "gen-" + wrToken,
+		}
+		wrapped := s.wrap(t, cfg, cfg)
+		if _, err := wrapped.Generate(nil); err != nil {
+			t.Fatalf("Generate: %v", err)
+		}
+		return wrapped.(layout.LayoutAugmenter).AugmentLayout(&layout.ManifestLayout{})
+	}
+	if err, want := augment(t, true), wrWithheld("object", "object kind"); err == nil || err.Error() != want {
+		t.Errorf("err = %v, want %q", err, want)
+	}
+	if err := augment(t, false); err == nil || !strings.Contains(err.Error(), wrToken) {
+		t.Errorf("err = %v, want the refusal as it came", err)
+	}
+}
+
 // sensitiveAugmenter renames the Service its Generate returned when it augments
 // the layout: the wrapper reads it again there (recheckEmitted).
 type sensitiveAugmenter struct {
