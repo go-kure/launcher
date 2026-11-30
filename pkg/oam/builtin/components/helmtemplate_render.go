@@ -300,11 +300,10 @@ type chartRender struct {
 // src.Values, and neither render failure above is reported as it came: a
 // template error can quote the value it failed on, and a parse error the
 // rendered text around it. secretRenderFailure reports what can be said
-// without them. A refusal by the checks each rendered object is held to is
-// withheld unless the render without them gets the same one
-// (checkRenderedObjects). The scope-override refusal is reported as it is
-// either way: it names the object's kind and name and the two scopes, and the
-// name is the chart's, which may have built it from a value.
+// without them. A refusal of a contradicted scope override, which names the
+// object, and one by the checks each rendered object is held to
+// (checkRenderedObjects) are each withheld unless the render without them
+// (renderWithoutSecretValues) gets the same one.
 func (r *chartRender) render(renderFn renderChartFunc, componentType, name string, src chartSource) error {
 	if r.rendered {
 		return nil
@@ -317,6 +316,13 @@ func (r *chartRender) render(renderFn renderChartFunc, componentType, name strin
 		return err
 	}
 	if err := stampRenderedNamespaces(src.Namespace, src.ScopeOverrides, groups); err != nil {
+		if len(src.SecretValues) > 0 {
+			// The kind is withheld with the name: an object's kind is the
+			// chart's to write.
+			if _, same := renderWithoutSecretValues(renderFn, componentType, name, src); same == nil || same.Error() != err.Error() {
+				err = errors.Errorf("a %s entry is contradicted by a CustomResourceDefinition the chart renders with %s, and not the same way without them; the object's name and the cause are withheld because they can repeat a sensitive value", scopeOverridesKey, helmSecretValuesKey)
+			}
+		}
 		return errors.Wrapf(err, "%s %q", componentType, name)
 	}
 	// The volumeMounts of a rendered workload are held to the rules of an
@@ -363,11 +369,7 @@ func checkRenderedObjects(renderFn renderChartFunc, componentType, name string, 
 	if refusal == nil || len(src.SecretValues) == 0 {
 		return refusal
 	}
-	plain, err := renderChartGroups(renderFn, componentType, name, src, src.Values)
-	if err == nil {
-		err = stampRenderedNamespaces(src.Namespace, src.ScopeOverrides, plain)
-	}
-	if err == nil {
+	if plain, err := renderWithoutSecretValues(renderFn, componentType, name, src); err == nil {
 		if _, _, same := firstRenderedRefusal(plain, prefix, checks); same != nil && same.Error() == refusal.Error() {
 			return refusal
 		}
@@ -417,6 +419,21 @@ func renderChartGroups(renderFn renderChartFunc, componentType, name string, src
 		return nil, errors.Wrapf(err, "%s %q: rendering chart", componentType, name)
 	}
 	return parseChartManifests(raw)
+}
+
+// renderWithoutSecretValues renders src with src.Values alone and stamps the
+// namespaces, as render does: what the chart yields with no sensitive value in
+// it, to compare a refusal with. The groups are the caller's own, and nothing is
+// cached.
+func renderWithoutSecretValues(renderFn renderChartFunc, componentType, name string, src chartSource) ([]helm.HookGroup, error) {
+	groups, err := renderChartGroups(renderFn, componentType, name, src, src.Values)
+	if err != nil {
+		return nil, err
+	}
+	if err := stampRenderedNamespaces(src.Namespace, src.ScopeOverrides, groups); err != nil {
+		return nil, err
+	}
+	return groups, nil
 }
 
 // secretRenderFailure reports a render with secretValues that failed, without

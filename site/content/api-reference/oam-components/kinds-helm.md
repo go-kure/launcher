@@ -823,17 +823,41 @@ security note under **helm**. Further:
   Only the refusal's words are compared, so a refusal that differs from one
   render to the next, because the chart puts a random name in what is refused
   for one, is withheld even when no sensitive value is in it;
-- *not covered:* any other error about a rendered object, the transform's
-  refusals included (its object kind policy, its component label). It names the
-  object it refuses and can quote any part of the object it refuses or locates
-  the refusal by; the component label quotes the key of a label that is not a
-  string. A chart that builds such a part from a sensitive value has it
-  quoted there. The refusal of a field the kind's type does not declare is not
-  among them: it is a decode failure, withheld as above. The refusal of a
-  `scopeOverrides` entry that contradicts a CustomResourceDefinition the chart
-  renders (see **Scope overrides** below) is such an error and is not withheld:
-  it names the kind, the two scopes and the object's name, which the chart may
-  have built from a value;
+- the refusal of a `scopeOverrides` entry that contradicts a
+  CustomResourceDefinition the chart renders (see **Scope overrides** below)
+  names an object, and is compared the same way. Withheld, it reads
+  `helmtemplate "<component>": a scopeOverrides entry is contradicted by a
+  CustomResourceDefinition the chart renders with secretValues, and not the
+  same way without them; the object's name and the cause are withheld because
+  they can repeat a sensitive value`. The kind is withheld with the name;
+- the refusal of a hook-group name, which ends in a slug of the hook phase the
+  chart wrote, likewise. Withheld, it reads `helmtemplate: component
+  "<component>": a hook-group name of the chart rendered with secretValues is
+  refused, and not the same way without them; the name and the cause are
+  withheld because they can repeat a sensitive value`. An over-long one stays a
+  `*oam.HookGroupNameError`, with no name and no length;
+- what the transform's ownership wrapper refuses of a rendered object (the
+  object kind policy, the Service name rule, the reserved metadata keys, the
+  component label, and a label or metadata it cannot read) likewise, against the
+  same checks on the render without them. Withheld, it reads `component
+  "<component>": a rendered ConfigMap is refused by the object kind check with
+  secretValues, and not the same way without them; the object's name and the
+  cause are withheld because they can repeat a sensitive value` (the check is
+  `object kind`, `service name`, `reserved metadata keys`, `component label` or
+  `metadata`). A policy refusal keeps its class, and a reserved-key or
+  component-label refusal its type, with the fields read from the object empty
+  (see [Component label and
+  ownership](/site/content/api-reference/oam/labels-and-ownership.md#component-label-and-ownership)).
+  The render without them passes through no trait, so a refusal a trait causes
+  is withheld too;
+- *not covered:* any other error about a rendered object. A trait's refusal can
+  quote the workload it acts on (a claim-template collision names the
+  StatefulSet, a mount-path collision the chart's volume); a collision refusal
+  over the generated objects names them, as a forced-volume warning does; and
+  an error of the base library's layout writer is its own. A chart that builds
+  such a part from a sensitive value has it quoted there. The refusal of a field
+  the kind's type does not declare is not among them: it is a decode failure,
+  withheld as above;
 - Helm's own warnings about a values conflict quote the value Helm drops. With
   the refusal above that is never a value of `secretValues`: for a top-level
   `global` it is the dependency's `global` entry from `values`, and for a
@@ -929,7 +953,8 @@ chart renders for the kind, when the chart is rendered (`helmtemplate
 CustomResourceDefinition for Widget.fixtures.example.com the chart renders
 declares Namespaced; …`): that CRD defines the scope the cluster will serve, so
 no cluster can honour the entry. The message names the object's kind and name
-and the two scopes, nothing else of the object. A `HelmTemplateConfig` built
+and the two scopes, nothing else of the object; with `secretValues` set it can
+be withheld (see above). A `HelmTemplateConfig` built
 directly holds the overrides in `ScopeOverrides`, where a value other than the
 two scopes is refused before the render.
 
@@ -1165,7 +1190,8 @@ the name of every child, directory and Kustomization alike. Such a prefix is a
 DNS-1123 subdomain and is never shortened: a child name over 63 characters built
 from it fails the transform, in an error with the component, the role and the
 full name (`*oam.HookGroupNameError`, which answers to
-`oam.ErrHookGroupNameTooLong`), and two components of one document that resolve
+`oam.ErrHookGroupNameTooLong`; with `secretValues` set the name can be withheld,
+see above), and two components of one document that resolve
 to one prefix fail the transform. The transform has the chart rendered by its
 policy step, with or without a policy of the caller's, and asks the config then
 (`CheckHookGroupNames`); `AugmentLayout` returns the same error for a config

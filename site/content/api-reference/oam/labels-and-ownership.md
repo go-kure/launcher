@@ -177,6 +177,17 @@ write, that of the name of the component after lowering, then to the owner's as 
 a refused value there is `ComponentLabelInLabelsProperty` too, with the name it fails as
 `Component` and that name's value as `Want`.
 
+**A withheld refusal.** The objects of a config that implements `SensitiveRenderer` (a
+`helmtemplate` chart rendered with `secretValues`) can repeat a sensitive value, so a
+refusal of one is reported as it came only when the same checks refuse the render without
+those values in the same words (go-kure/launcher#1784). Otherwise the text names the
+component, the check and, for an object of a type launcher decodes, its kind, and withholds
+the object's name and the cause. It is still a `*ComponentLabelError`, holding `Refused`,
+`Component`, `Key`, `Want` and that `Kind`; every other field is empty. A violation (the
+object kind policy, the Service name rule) keeps its component and its class. The transform
+reads the interface on the config the component's handler returns, so a trait decorator
+forwards nothing. A refusal of an object of a trait's sub-application is reported as it came.
+
 **One value besides the owner's, under the key `app` only.** `app` is the label the built-in
 kinds and traits write themselves, valued with the name of the component after lowering they
 generate for. That is the owner's, except for an entry a lowering rule emitted under a name
@@ -481,6 +492,12 @@ if errors.As(err, &refused) {
     // refused.Holder, refused.Path, refused.Annotation, refused.Key, refused.Entry
 }
 ```
+
+A refusal of an object that can repeat a sensitive value can be withheld, as a component
+label refusal is ([above](#component-label-and-ownership)). It is still a
+`*ReservedMetadataKeyError`, holding `Component`, `Entry` and, for an object of a type
+launcher decodes, `Kind`; every other field is zero, `Holder` and `Annotation` included, and
+says nothing of the object.
 
 `Component` is empty for an object the document as a whole owns. `Kind` (group and kind),
 `Namespace` and `Name` are the object's as it was generated: the namespace is empty when the

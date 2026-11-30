@@ -728,18 +728,19 @@ Explicit values are written into a Secret by `secretValues` under Flux delivery 
 - **Limits:** a Secret in the output is base64, not encrypted: the output is as sensitive
   as the document. The Secret's name carries 40 bits of a digest of the tree. No refusal of
   the property repeats a value, and the cause of a render that fails with `secretValues` is
-  withheld. A refusal of a rendered object by the container name, volume mount or pod rule
-  check, or by the environment policy check the component runs on each rendered object, is
-  reported only when the render without `secretValues` is refused in the same words;
-  otherwise the object's name and the cause are withheld (go-kure/launcher#1784). No other
-  error about an object the render produced is scrubbed, the transform's refusals included
-  (the component label, the object kind policy): it names that object and can quote any part
-  of it the check refuses or locates the refusal by (a label key or value), so a chart that
-  renders a sensitive value into the object has it quoted there. So does the refusal of a
-  `scopeOverrides` entry that contradicts a rendered CustomResourceDefinition (§7,
-  item 11): it names a kind, two scopes and the object's name, which the chart may have
-  built from a value. Under template delivery, out-of-band secrets go through the chart's
-  own `existingSecret`-style values.
+  withheld. A refusal of a rendered object is reported only when the render without
+  `secretValues` is refused in the same words, and otherwise the object's name and the cause
+  are withheld (go-kure/launcher#1784). That holds for the container name, volume mount and
+  pod rule checks; the environment policy check the component runs on each rendered object;
+  a `scopeOverrides` entry that contradicts a rendered CustomResourceDefinition (§7, item
+  11); a hook-group name, which ends in the hook phase the chart wrote; and what the
+  transform's ownership wrapper refuses (the object kind policy, the Service name rule, the
+  reserved metadata keys, the component label, metadata it cannot read). No other error
+  about an object the render produced is scrubbed: a trait's refusal, a collision refusal or
+  a forced-volume warning over the generated objects and an error of the base library's
+  layout writer can name the object or quote part of it, so a chart that renders a sensitive
+  value there has it quoted. Under template delivery, out-of-band secrets go through the
+  chart's own `existingSecret`-style values.
 
 ---
 

@@ -983,6 +983,9 @@ type componentEntry struct {
 	// the group's own entries, in emission order. index and component are then
 	// the first member's, and app is the group's one application.
 	members []componentEntry
+	// sensitive is the config the component's handler returned, when it is a
+	// SensitiveRenderer; nil otherwise, and on a collapsed sibling group.
+	sensitive SensitiveRenderer
 }
 
 // Transform converts an OAM Application to a kure Cluster.
@@ -1511,11 +1514,14 @@ func (t *Transformer) createApplications(app *Application, namespace string, ctx
 		}
 
 		stackApp := stack.NewApplication(component.Name, namespace, config)
+		// Read on the handler's own config, which a trait decorator wraps later.
+		sensitive, _ := config.(SensitiveRenderer)
 		entries = append(entries, componentEntry{
 			index:     i,
 			component: component,
 			app:       stackApp,
 			tier:      tier,
+			sensitive: sensitive,
 		})
 	}
 

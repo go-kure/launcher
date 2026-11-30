@@ -2,6 +2,7 @@ package oam
 
 import (
 	"github.com/go-kure/kure/pkg/stack"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/go-kure/launcher/pkg/oam/netpol"
 )
@@ -436,6 +437,27 @@ type ServiceAccountNamer interface {
 // coverage of must never be assumed safe to skip.
 type LayoutAugmentationCoverage interface {
 	GenerateCoversAugmentLayout() bool
+}
+
+// SensitiveRenderer is an optional interface for a component config whose
+// objects can repeat a sensitive value, as those of a helmtemplate chart
+// rendered with secretValues can (go-kure/launcher#1784). A check of the
+// transform's ownership wrapper quotes what it refuses, so a refusal of one of
+// such a config's objects is reported as it came only when the objects the
+// config yields without the sensitive values are refused in the same words.
+// Otherwise the object's name and the cause are withheld, and the error keeps
+// its type or class.
+//
+// The transform reads it on the config the component's handler returns, before
+// any trait wraps it, so a decorator forwards nothing. A trait's
+// sub-applications do not take it, and neither does a sibling group.
+type SensitiveRenderer interface {
+	// RenderWithoutSensitiveValues reports whether sensitive values are part of
+	// the config's output and, if so, returns the objects it yields without
+	// them, in the order Generate returns its own. objects is nil when it yields
+	// none that way, a failure to make them included. The caller may change the
+	// objects: no other call returns them.
+	RenderWithoutSensitiveValues() (objects []client.Object, sensitive bool)
 }
 
 // EndpointProvider is an optional ComponentHandler or ComponentLoweringRule interface: it
