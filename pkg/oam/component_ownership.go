@@ -224,22 +224,24 @@ func (o *ownedConfig) Generate(app *stack.Application) ([]*client.Object, error)
 // as it may be reported. What stands between the component's own config and this
 // wrapper, a trait decorator, refuses over the rendered objects and quotes them.
 // So where that config can repeat a sensitive value (SensitiveRenderer,
-// go-kure/launcher#1784), refusal is returned as it came only when the config
-// itself fails in the same words, which it withholds itself where it has to.
-// Any other is withheld whole, whether or not it quotes anything: nothing
-// replays the decorators over the render without the values. A typed error is
-// not kept either.
+// go-kure/launcher#1784) and a value is set, the only error reported as it came
+// is the config's own: when the config itself fails in refusal's words, that
+// failure is returned, which the config withholds itself where it has to. Not
+// refusal, which a decorator can build to read the same and hold more. Any other
+// is withheld whole, whether or not it quotes anything: nothing replays the
+// decorators over the render without the values. A typed error of a decorator's
+// is not kept either.
 func (o *ownedConfig) withholdGeneration(app *stack.Application, refusal error) error {
 	if o.sensitive == nil {
 		return refusal
 	}
-	if own, ok := o.sensitive.(stack.ApplicationConfig); ok {
-		if _, err := own.Generate(app); err != nil && err.Error() == refusal.Error() {
-			return refusal
-		}
-	}
 	if _, sensitive := o.sensitive.RenderWithoutSensitiveValues(); !sensitive {
 		return refusal
+	}
+	if own, ok := o.sensitive.(stack.ApplicationConfig); ok {
+		if _, err := own.Generate(app); err != nil && err.Error() == refusal.Error() {
+			return err
+		}
 	}
 	return errors.Errorf("component %q: a trait refuses the manifests rendered with secretValues; the cause is withheld because it can quote a rendered object, which can repeat a sensitive value; render with placeholder values in values to read it", o.reportedComponent())
 }

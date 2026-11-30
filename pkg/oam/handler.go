@@ -453,7 +453,8 @@ type LayoutAugmentationCoverage interface {
 //
 // A trait decorator's refusal is not compared: the ownership wrapper withholds
 // every error of the wrapped config's Generate that the config's own Generate
-// does not return in the same words, and its type with it.
+// does not return in the same words, and its type with it. Where it does, the
+// wrapper returns the config's own error, not the decorator's.
 //
 // The transform reads it on the config the component's handler returns, before
 // any trait wraps it, so a decorator forwards nothing. A trait's
