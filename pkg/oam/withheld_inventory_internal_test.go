@@ -117,6 +117,48 @@ func TestOwnedConfig_WithholdsSensitiveTraitRefusal(t *testing.T) {
 	})
 }
 
+// diagnosedError is a consumer decorator's error that reads as the one it wraps
+// and holds more than it prints.
+type diagnosedError struct {
+	cause error
+	held  string
+}
+
+func (e *diagnosedError) Error() string { return e.cause.Error() }
+
+// diagnosingTrait wraps its inner config's error in a diagnosedError.
+type diagnosingTrait struct{ inner stack.ApplicationConfig }
+
+func (c diagnosingTrait) Generate(app *stack.Application) ([]*client.Object, error) {
+	objects, err := c.inner.Generate(app)
+	if err != nil {
+		return nil, &diagnosedError{cause: err, held: wrToken}
+	}
+	return objects, nil
+}
+
+// A decorator's error that reads as the component's own is not returned: the
+// component's is, which holds nothing of the decorator's. With no sensitive
+// value the decorator's error stays as it came.
+func TestOwnedConfig_ReturnsTheComponentsOwnError(t *testing.T) {
+	own := errors.New("render templates failed")
+	for _, sensitive := range []bool{true, false} {
+		cfg := &sensitiveList{sensitive: sensitive, fails: own}
+		wrapped := wrapOwnedEntryConfigSensitive(diagnosingTrait{inner: cfg}, "web", "web", ownershipKey, nil, nil, nil, nil, cfg)
+		_, err := wrapped.Generate(nil)
+		if err == nil || err.Error() != own.Error() {
+			t.Fatalf("sensitive %t: err = %v, want %q", sensitive, err, own)
+		}
+		var diagnosed *diagnosedError
+		if got := errors.As(err, &diagnosed); got == sensitive {
+			t.Errorf("sensitive %t: errors.As finds the decorator's error = %t", sensitive, got)
+		}
+		if got := errors.Is(err, own); got != sensitive {
+			t.Errorf("sensitive %t: err is the component's own error = %t", sensitive, got)
+		}
+	}
+}
+
 // declaredWrapper is a caller's own wrapper that says what it wraps.
 type declaredWrapper struct{ inner stack.ApplicationConfig }
 
