@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -131,11 +132,10 @@ func TestPropertySchema_IsTheCallersOwn(t *testing.T) {
 	for name, p := range first {
 		a, b := reflect.ValueOf(p), reflect.ValueOf(second[name])
 		for i := range a.NumField() {
-			switch f := a.Field(i); f.Kind() {
-			case reflect.Map, reflect.Slice, reflect.Pointer:
-				if !f.IsNil() && f.Pointer() == b.Field(i).Pointer() {
-					t.Errorf("%s: two calls share %s", name, a.Type().Field(i).Name)
-				}
+			f := a.Field(i)
+			reference := slices.Contains([]reflect.Kind{reflect.Map, reflect.Slice, reflect.Pointer}, f.Kind())
+			if reference && !f.IsNil() && f.Pointer() == b.Field(i).Pointer() {
+				t.Errorf("%s: two calls share %s", name, a.Type().Field(i).Name)
 			}
 		}
 	}
