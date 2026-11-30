@@ -343,22 +343,33 @@ func TestOwnedConfig_WithheldRefusalKeepsItsClass(t *testing.T) {
 	})
 }
 
-// A kind is shown, and kept on the typed refusal, only for an object of a type
-// the decode knows: an unstructured object's kind is whatever was rendered.
+// ownUnstructured is a consumer's own type over an unstructured object: the
+// scheme takes the kind it states, as it does the plain type's.
+type ownUnstructured struct{ *unstructured.Unstructured }
+
+// A kind is shown, and kept on the typed refusal, only for an object of a
+// registered Go type: an unstructured object's kind is whatever was rendered.
 func TestOwnedConfig_WithheldRefusalHidesAnUntypedKind(t *testing.T) {
-	build := func(v string) client.Object {
+	untyped := func(v string) *unstructured.Unstructured {
 		return &unstructured.Unstructured{Object: map[string]any{
 			"apiVersion": "example.io/v1", "kind": "Kind-" + v,
 			"metadata": map[string]any{"name": v, "labels": map[string]any{ownershipKey: v}},
 		}}
 	}
-	cfg := &sensitiveObjects{build: build, token: wrToken, plain: "plain", sensitive: true}
-	err := wrSite{}.generate(t, cfg, cfg)
-	if want := wrWithheld("object", "component label"); err.Error() != want {
-		t.Errorf("err = %q, want %q", err, want)
-	}
-	if found := carries(reflect.ValueOf(err), "err"); found != nil {
-		t.Errorf("fields carry the value: %v", found)
+	for name, build := range map[string]func(string) client.Object{
+		"unstructured":          func(v string) client.Object { return untyped(v) },
+		"a type that embeds it": func(v string) client.Object { return ownUnstructured{untyped(v)} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg := &sensitiveObjects{build: build, token: wrToken, plain: "plain", sensitive: true}
+			err := wrSite{}.generate(t, cfg, cfg)
+			if want := wrWithheld("object", "component label"); err.Error() != want {
+				t.Errorf("err = %q, want %q", err, want)
+			}
+			if found := carries(reflect.ValueOf(err), "err"); found != nil {
+				t.Errorf("fields carry the value: %v", found)
+			}
+		})
 	}
 }
 
