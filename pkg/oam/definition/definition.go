@@ -69,7 +69,8 @@ type document struct {
 	} `yaml:"spec"`
 }
 
-// Handler is the component handler of one loaded definition.
+// Handler is the component handler of one loaded definition. Nothing changes it after the
+// load, so one handler may be registered on several transformers and used by them at once.
 type Handler struct {
 	typeName      string
 	identity      oam.TypeID
@@ -334,8 +335,17 @@ func (h *Handler) DeclaredKindScope() (schema.GroupKind, apiextv1.ResourceScope)
 // CanHandle claims the definition's own type.
 func (h *Handler) CanHandle(componentType string) bool { return componentType == h.typeName }
 
-// PropertySchema is the published top level of the CRD's spec.
-func (h *Handler) PropertySchema() map[string]oam.PropertySchema { return h.properties }
+// PropertySchema is the published top level of the CRD's spec. Each call returns a copy, which
+// is the caller's to change: the handler may be shared (see Handler).
+func (h *Handler) PropertySchema() map[string]oam.PropertySchema {
+	out := maps.Clone(h.properties)
+	// Types is the one reference topLevelProperties sets in a property.
+	for name, p := range out {
+		p.Types = slices.Clone(p.Types)
+		out[name] = p
+	}
+	return out
+}
 
 // ToApplicationConfig checks the properties as the custom resource's spec and emits
 // the object through the passthrough handler.

@@ -18,6 +18,7 @@ import (
 	"embed"
 	"io/fs"
 	"path"
+	"slices"
 	"sync"
 
 	"github.com/go-kure/launcher/pkg/errors"
@@ -45,8 +46,11 @@ type Set struct {
 // registered type is named "<kind>". The models load in file name order, so which file and kind
 // it names changes when a model is added. Load does not declare them itself, because the caller
 // owns what t registers.
+//
+// Every Load registers the handlers that Definitions returns, so the definitions and models are
+// decoded once for the process, not on every Load.
 func Load(t *oam.Transformer) (*Set, error) {
-	definitions, err := fs.Sub(content, "content/definitions")
+	definitions, err := Definitions()
 	if err != nil {
 		return nil, err
 	}
@@ -54,7 +58,16 @@ func Load(t *oam.Transformer) (*Set, error) {
 	if err != nil {
 		return nil, err
 	}
-	return LoadFS(t, definitions, models)
+	s := newSet()
+	for _, d := range definitions {
+		if err := s.addDefinition(t, d); err != nil {
+			return nil, err
+		}
+	}
+	if err := s.addModels(t, models); err != nil {
+		return nil, err
+	}
+	return s, nil
 }
 
 // LoadFS is Load for definitions and models read from the roots of two file systems. A root
@@ -64,56 +77,87 @@ func Load(t *oam.Transformer) (*Set, error) {
 //
 // Like Load, it needs the built-in type identities declared on t (registry.DeclareTypes) when a
 // model names a built-in kind, and refuses with an unknown type reference otherwise.
+//
+// It decodes the definitions on every call: the file systems are the caller's, and may hold
+// other files each time.
 func LoadFS(t *oam.Transformer, definitions, models fs.FS) (*Set, error) {
-	s := &Set{origins: map[string]string{}}
+	s := newSet()
 	names, err := yamlFiles(definitions)
 	if err != nil {
 		return nil, errors.Wrap(err, "shipped definitions")
 	}
 	for _, name := range names {
-		h, err := definition.LoadFS(definitions, name)
+		d, err := loadDefinition(definitions, name)
 		if err != nil {
-			return nil, errors.Wrapf(err, "shipped definition %q", name)
+			return nil, err
 		}
-		if err := definition.Register(t, h); err != nil {
-			return nil, errors.Wrapf(err, "shipped definition %q", name)
+		if err := s.addDefinition(t, d); err != nil {
+			return nil, err
 		}
-		// The object kind check counts the scope a shipped definition's CRD pins
-		// whatever the policy says (go-kure/launcher#1758).
-		t.MarkScopeTrusted(h.TypeName())
-		origin := "definition " + name
-		s.origins[h.TypeName()] = origin
-		s.origins[h.Identity().Canonical().String()] = origin
 	}
+	if err := s.addModels(t, models); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
 
-	names, err = yamlFiles(models)
+func newSet() *Set { return &Set{origins: map[string]string{}} }
+
+// loadDefinition decodes the definition file name of fsys.
+func loadDefinition(fsys fs.FS, name string) (DefinitionFile, error) {
+	h, err := definition.LoadFS(fsys, name)
 	if err != nil {
-		return nil, errors.Wrap(err, "shipped models")
+		return DefinitionFile{}, errors.Wrapf(err, "shipped definition %q", name)
+	}
+	return DefinitionFile{File: name, Handler: h}, nil
+}
+
+// addDefinition registers d on t as a shipped definition.
+func (s *Set) addDefinition(t *oam.Transformer, d DefinitionFile) error {
+	if err := definition.Register(t, d.Handler); err != nil {
+		return errors.Wrapf(err, "shipped definition %q", d.File)
+	}
+	// The object kind check counts the scope a shipped definition's CRD pins
+	// whatever the policy says (go-kure/launcher#1758).
+	t.MarkScopeTrusted(d.Handler.TypeName())
+	origin := "definition " + d.File
+	s.origins[d.Handler.TypeName()] = origin
+	s.origins[d.Handler.Identity().Canonical().String()] = origin
+	return nil
+}
+
+// addModels registers the models of the root of models on t as shipped models.
+func (s *Set) addModels(t *oam.Transformer, models fs.FS) error {
+	names, err := yamlFiles(models)
+	if err != nil {
+		return errors.Wrap(err, "shipped models")
 	}
 	registry := model.NewRegistry(t)
 	for _, name := range names {
 		data, err := fs.ReadFile(models, name)
 		if err != nil {
-			return nil, errors.Wrapf(err, "shipped model %q", name)
+			return errors.Wrapf(err, "shipped model %q", name)
 		}
 		m, err := loadModel(data)
 		if err != nil {
-			return nil, errors.Wrapf(err, "shipped model %q", name)
+			return errors.Wrapf(err, "shipped model %q", name)
 		}
 		// Compiled at the first use, not here: every build runs this, and compiling a model's
 		// expressions costs most of the load. TestEmbeddedModelsCompile proves each one does.
 		if err := registry.RegisterLazy(m, "shipped model "+name); err != nil {
-			return nil, errors.Wrapf(err, "shipped model %q", name)
+			return errors.Wrapf(err, "shipped model %q", name)
 		}
 		s.origins[m.Key()] = "model " + name
 	}
-	return s, nil
+	return nil
 }
 
 // DefinitionFile is one shipped ComponentDefinition and the file it was read from.
 type DefinitionFile struct {
 	// File is the base name of the file in content/definitions, such as "vmrule.yaml".
-	File    string
+	File string
+	// Handler is read-only and shared: every call returns the one the process decoded. It has
+	// no method that changes it.
 	Handler *definition.Handler
 }
 
@@ -129,8 +173,9 @@ type ModelFile struct {
 // Definitions returns the shipped component definitions in the order Load registers them (file
 // name order), each decoded and with the file it came from, and registers nothing. It is for a
 // consumer that keeps its own type bookkeeping (type sets, published schemas, identity
-// declarations) and registers the items through its own path. Every call decodes the
-// definitions again, as Load does on every build.
+// declarations) and registers the items through its own path. Definitions are decoded once for
+// the process and shared, as Load shares them: every call returns a new slice of the same
+// handlers, which are read-only.
 //
 // What Load does for each item, and a consumer that registers them itself must do too:
 //
@@ -151,6 +196,14 @@ type ModelFile struct {
 // A file that does not load refuses the call with the text LoadFS gives for it: shipped
 // definition "<file>": ....
 func Definitions() ([]DefinitionFile, error) {
+	definitions, err := decodedDefinitions()
+	return slices.Clone(definitions), err
+}
+
+// decodedDefinitions decodes the embedded definitions once for the process: every build loads
+// them, and decoding them is costly (go-kure/launcher#1790). A refusal is kept, because the
+// bytes are embedded and a second decode could not differ.
+var decodedDefinitions = sync.OnceValues(func() ([]DefinitionFile, error) {
 	root, err := fs.Sub(content, "content/definitions")
 	if err != nil {
 		return nil, err
@@ -161,14 +214,14 @@ func Definitions() ([]DefinitionFile, error) {
 	}
 	out := make([]DefinitionFile, 0, len(names))
 	for _, name := range names {
-		h, err := definition.LoadFS(root, name)
+		d, err := loadDefinition(root, name)
 		if err != nil {
-			return nil, errors.Wrapf(err, "shipped definition %q", name)
+			return nil, err
 		}
-		out = append(out, DefinitionFile{File: name, Handler: h})
+		out = append(out, d)
 	}
 	return out, nil
-}
+})
 
 // Models returns the shipped models in the order Load registers them (file name order), each
 // with the file it came from, and registers nothing. The consumer registers them after the
