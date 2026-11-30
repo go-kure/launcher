@@ -262,8 +262,10 @@ func (o *ownedConfig) withheldRefusal(obj client.Object, refusal error) error {
 	}
 	// An untyped object's kind is whatever was rendered, and the kind a typed
 	// one states is a field a decorator can write: only its Go type is read.
+	// Untyped is every runtime.Unstructured, a consumer's own type included:
+	// the scheme takes the kind each of them states.
 	kind, shown := "object", schema.GroupKind{}
-	if _, untyped := obj.(*unstructured.Unstructured); !untyped {
+	if _, untyped := obj.(runtime.Unstructured); !untyped {
 		if gvk, ok := registeredKind(obj); ok {
 			kind, shown = gvk.Kind, gvk.GroupKind()
 		}
