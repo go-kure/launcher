@@ -46,8 +46,9 @@ carries the owner's component label.
 
 A component config whose objects can repeat a sensitive value implements `SensitiveRenderer`:
 a check of the ownership wrapper that refuses one of them withholds the object's name and the
-cause unless the render without those values is refused in the same words
-(go-kure/launcher#1784).
+cause unless the render without those values is refused in the same words, and so do
+`CheckInDocumentCollisions` and `WarnForcedVolumes` over a `GenerateApplications` inventory.
+A trait decorator's refusal is withheld without that comparison (go-kure/launcher#1784).
 
 Full text: [Component label and ownership](/site/content/api-reference/oam/labels-and-ownership.md#component-label-and-ownership).
 

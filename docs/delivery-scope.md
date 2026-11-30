@@ -735,12 +735,24 @@ Explicit values are written into a Secret by `secretValues` under Flux delivery 
   a `scopeOverrides` entry that contradicts a rendered CustomResourceDefinition (§7, item
   11); a hook-group name, which ends in the hook phase the chart wrote; and what the
   transform's ownership wrapper refuses (the object kind policy, the Service name rule, the
-  reserved metadata keys, the component label, metadata it cannot read). No other error
-  about an object the render produced is scrubbed: a trait's refusal, a collision refusal or
-  a forced-volume warning over the generated objects and an error of the base library's
-  layout writer can name the object or quote part of it, so a chart that renders a sensitive
-  value there has it quoted. Under template delivery, out-of-band secrets go through the
-  chart's own `existingSecret`-style values.
+  reserved metadata keys, the component label, metadata it cannot read). Over the generated
+  objects, a collision of the in-document check and a forced-volume warning are held to the
+  same rule (`CheckInDocumentCollisions`, `Transformer.WarnForcedVolumes`).
+  A trait's refusal is not compared: every failure to generate a `secretValues` component's
+  application that the component alone does not report in the same words is withheld whole,
+  whether or not it quotes anything, and a trait's typed error is not kept; render with
+  placeholder values in `values` to read it.
+- **Not withheld,** each for its reason, so a chart that renders a sensitive value there can
+  have it quoted:
+  - a refusal of `CheckCrossDocumentCollisions`: it takes a `GeneratedDocument`, which only
+    the caller builds and which says nothing about sensitive values;
+  - a collision or a forced-volume warning over a `GeneratedApplication` the caller built
+    itself: only `GenerateApplications` records what an application's objects are without the
+    values;
+  - an error of the base library's layout writer: launcher does not call it, so it reaches
+    the caller that does, as the library words it.
+- Under template delivery, out-of-band secrets go through the chart's own
+  `existingSecret`-style values.
 
 ---
 

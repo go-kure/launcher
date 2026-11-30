@@ -375,6 +375,17 @@ traits of one component whose sub-applications share a name read as `2 sub-appli
 both of those shapes within one bundle (two applications of one name), so
 the check meets them only in a cluster built some other way. A repeat within one application is not reported. `kurel build` runs both before it writes anything.
 
+**Sensitive values.** `GenerateApplications` records, for a component whose config implements
+`SensitiveRenderer`, what its objects are without the sensitive values
+(go-kure/launcher#1784). Where such a value is set, `CheckInDocumentCollisions` runs again on
+those objects, and a collision it does not report there in the same words keeps its place in
+the refusal with no identity and no producer: `a generated object is generated more than once;
+its name and producers are withheld because they can repeat a sensitive value of component
+"<name>" (render with placeholder values in values to read them)`. A forced-volume warning
+(below) is compared the same way and, withheld, names only the volume's kind and producer. An
+inventory a caller built itself carries no such record, and `CheckCrossDocumentCollisions`
+takes none: both quote the objects as they are.
+
 Both checks also hold an object a controller generates for a generated object as generated: for a HelmRelease with a chart template
 (`spec.chart`), helm-controller generates a source of the template's kind named
 `<namespace>-<name>` after the HelmRelease, takes over any object of that name and deletes

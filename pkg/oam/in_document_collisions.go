@@ -2,6 +2,7 @@ package oam
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/go-kure/kure/pkg/stack"
@@ -41,6 +42,47 @@ type GeneratedApplication struct {
 	// only say why: they are not read when Forced is false, and a value a caller
 	// built with Forced alone names neither and is read as its bundle's force.
 	forceReplace, bundleForce bool
+	// sensitive says what the application's objects are without the sensitive
+	// values they can repeat (SensitiveRenderer), nil when they repeat none.
+	// GenerateApplications reads it from the ownership wrapper; a value a caller
+	// built has none (go-kure/launcher#1784).
+	sensitive SensitiveRenderer
+}
+
+// withoutSensitiveValues returns apps with the objects of every application that
+// can repeat a sensitive value replaced by the ones it has without them, none
+// where it has none that way, and the components of those applications, each
+// once. components is nil when no application is such a one. Each of them is
+// rendered anew, so a check calls this only once it has something to report.
+func withoutSensitiveValues(apps []GeneratedApplication) (plain []GeneratedApplication, components []string) {
+	plain = slices.Clone(apps)
+	for i, app := range apps {
+		if app.sensitive == nil {
+			continue
+		}
+		objects, sensitive := app.sensitive.RenderWithoutSensitiveValues()
+		if !sensitive {
+			continue
+		}
+		plain[i].Objects = nil
+		for j := range objects {
+			plain[i].Objects = append(plain[i].Objects, &objects[j])
+		}
+		if name := app.componentOrName(); !slices.Contains(components, name) {
+			components = append(components, name)
+		}
+	}
+	return plain, components
+}
+
+// anyComponent names components as one of which a value belongs to: `component
+// "a" or component "b"`.
+func anyComponent(components []string) string {
+	named := make([]string, len(components))
+	for i, c := range components {
+		named[i] = fmt.Sprintf("component %q", c)
+	}
+	return strings.Join(named, " or ")
 }
 
 // String names the application as a collision error names its producer: a
@@ -126,6 +168,7 @@ func generateBundle(bundle *stack.Bundle, out *[]GeneratedApplication) error {
 		*out = append(*out, GeneratedApplication{
 			Name: app.Name, Component: component, Objects: objs,
 			Forced: bundleForce || forceReplace, forceReplace: forceReplace, bundleForce: bundleForce,
+			sensitive: sensitiveRendererOf(app.Config),
 		})
 	}
 	// Merged after every application of the bundle has generated, as
@@ -197,7 +240,57 @@ func withMissing(m, bundleValues map[string]string) map[string]string {
 // generated object of its identity, the claimant's own application's included,
 // and with another claim of it; those collisions follow the others, and an
 // object both claimed and generated twice is reported once, among them.
+//
+// Where an application can repeat a sensitive value (SensitiveRenderer, carried
+// by GenerateApplications), the same check runs on the objects without those
+// values, and only what it reports in the same words is reported as it is
+// (go-kure/launcher#1784). Any other collision keeps its place in the refusal
+// with nothing of the object and no producer, and any other refusal is withheld
+// whole. An inventory a caller built itself carries no such answer, and neither
+// does a GeneratedDocument (CheckCrossDocumentCollisions): both are quoted as
+// they come.
 func CheckInDocumentCollisions(apps []GeneratedApplication) error {
+	refusal := inDocumentCollisions(apps)
+	if refusal == nil {
+		return nil
+	}
+	plain, components := withoutSensitiveValues(apps)
+	if components == nil {
+		return refusal
+	}
+	return withheldCollisions(refusal, inDocumentCollisions(plain), components)
+}
+
+// withheldCollisions returns refusal, inDocumentCollisions' of an inventory in
+// which components can repeat a sensitive value, as it may be reported beside
+// without, the same check's answer on the objects without those values.
+func withheldCollisions(refusal, without error, components []string) error {
+	var found *GeneratedObjectCollisionError
+	if !errors.As(refusal, &found) {
+		// A refusal of one object, which it quotes.
+		if without != nil && without.Error() == refusal.Error() {
+			return refusal
+		}
+		return errors.Errorf("generated-object collision check: a generated object is refused, and not the same way without sensitive values; the cause is withheld because it can repeat a sensitive value of %s (render with placeholder values in values to read it)", anyComponent(components))
+	}
+	same := map[string]bool{}
+	var plain *GeneratedObjectCollisionError
+	if errors.As(without, &plain) {
+		for _, c := range plain.Collisions {
+			same[c.String()] = true
+		}
+	}
+	collisions := slices.Clone(found.Collisions)
+	for i, c := range collisions {
+		if !same[c.String()] {
+			collisions[i] = ObjectCollision{withheld: fmt.Sprintf("a generated object is generated more than once; its name and producers are withheld because they can repeat a sensitive value of %s (render with placeholder values in values to read them)", anyComponent(components))}
+		}
+	}
+	return &GeneratedObjectCollisionError{Scope: found.Scope, Collisions: collisions}
+}
+
+// inDocumentCollisions is CheckInDocumentCollisions on the objects as they are.
+func inDocumentCollisions(apps []GeneratedApplication) error {
 	generators := map[objectIdentity][]int{}
 	var colliding []objectIdentity
 	var claims []claimAt

@@ -850,14 +850,35 @@ security note under **helm**. Further:
   ownership](/site/content/api-reference/oam/labels-and-ownership.md#component-label-and-ownership)).
   The render without them passes through no trait, so a refusal a trait causes
   is withheld too;
-- *not covered:* any other error about a rendered object. A trait's refusal can
-  quote the workload it acts on (a claim-template collision names the
-  StatefulSet, a mount-path collision the chart's volume); a collision refusal
-  over the generated objects names them, as a forced-volume warning does; and
-  an error of the base library's layout writer is its own. A chart that builds
-  such a part from a sensitive value has it quoted there. The refusal of a field
-  the kind's type does not declare is not among them: it is a decode failure,
-  withheld as above;
+- a trait's own refusal can quote the workload it acts on (a claim-template
+  collision names the StatefulSet, a mount-path collision the chart's volume),
+  and it is **not** compared: every failure to generate the component's
+  application that the component alone does not report in the same words reads
+  `component "<component>": a trait refuses the manifests rendered with
+  secretValues; the cause is withheld because it can quote a rendered object,
+  which can repeat a sensitive value; render with placeholder values in values to
+  read it`. That includes a refusal that quotes nothing of the chart, and a
+  trait of a library caller's own: its typed error is not kept;
+- a collision the in-document check finds (`CheckInDocumentCollisions`) is
+  reported as it is only when the objects rendered with `values` alone collide
+  in the same words. Otherwise its line reads `a generated object is generated
+  more than once; its name and producers are withheld because they can repeat a
+  sensitive value of component "<component>" (render with placeholder values in
+  values to read them)`, naming every `secretValues` component of the document.
+  The refusal stays a `*oam.GeneratedObjectCollisionError`, and the withheld
+  collision's fields are empty. An object the check cannot read (one with no
+  kind) is withheld the same way;
+- a forced-volume warning (`Transformer.WarnForcedVolumes`) likewise. Withheld,
+  it reads `a PersistentVolumeClaim of component "<component>" is force-applied
+  or to be: an update to an immutable field can delete and recreate it and lose
+  its data; its name is withheld because it can repeat a sensitive value`;
+- *not covered:* a refusal of `CheckCrossDocumentCollisions`, whose input only
+  the caller builds; a collision or a warning over a `GeneratedApplication` the
+  caller built itself rather than got from `GenerateApplications`; and an error
+  of the base library's layout writer, which launcher does not call. A chart that
+  builds such a part from a sensitive value has it quoted there. The refusal of a
+  field the kind's type does not declare is not among them: it is a decode
+  failure, withheld as above;
 - Helm's own warnings about a values conflict quote the value Helm drops. With
   the refusal above that is never a value of `secretValues`: for a top-level
   `global` it is the dependency's `global` entry from `values`, and for a
