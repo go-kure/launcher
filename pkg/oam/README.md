@@ -190,8 +190,8 @@ the traits the model emitted the component with. Those are in the order of the p
 with only its type, as the model wrote it, and its evaluated properties. A trait whose `when` is
 false is not among them, and the capability merge and trait lowering have not run on them. Every map,
 slice and array in the properties and the traits is copied. Another Go value (a pointer, a struct)
-that a model built in Go holds is shared, so a hook must not change it or what it refers to. A model
-loaded from YAML holds no pointer. A hook error fails the transform and names the model and the part. A Go lowering rule
+that a model built in Go holds is shared, so a hook must not change it or what it refers to. The
+property values of a model loaded from YAML hold no pointer. A hook error fails the transform and names the model and the part. A Go lowering rule
 and an authored component never reach the hook, and a nil hook asks nothing. The model rule keeps the
 limits of the whole build (parts, cost, emitted properties bytes and time) in `LoweringContext.RunState`,
 so that they belong to one transform. A caller sets the time limit of a build in
