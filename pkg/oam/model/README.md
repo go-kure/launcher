@@ -300,10 +300,9 @@ A component of the model type lowers into the components of its parts.
   model, the part, the type as written, the name, the properties and the traits the part emitted.
   Each trait has its type as written and its evaluated properties, in the order of the part, and a
   trait whose `when` is false is not reported. The traits are told as the model emitted them, before
-  the capability merge. Every map, slice and array in the properties and the traits is copied.
-  Another Go value (a pointer, a struct) that a model built in Go holds is shared, so a hook must not
-  change it or what it refers to. The property values of a model loaded from YAML hold no pointer.
-  The rule tells the hook
+  the capability merge. Every map, slice and array in the properties and the traits is copied. A
+  pointer or a struct in them is not followed: what it refers to is shared, so a hook must not change
+  that. The rule tells the hook
   after the whole render succeeded, so a render that fails reports nothing. A direct `Expand` calls no hook:
   its components are not emitted by a build. A hook error fails the build and names the model and the
   part.
