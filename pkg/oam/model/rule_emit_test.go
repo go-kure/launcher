@@ -106,6 +106,11 @@ const emitTraitParts = `
             maxReplicas: 4
         - type: prune-protection.launcher.gokure.dev@v1
           properties: {}
+        - type: configmap.launcher.gokure.dev@v1
+          properties:
+            name: web-extra
+            data:
+              k: "${ 'kept' }"
     - id: many
       name: "api-${ item }"
       type: webservice.launcher.gokure.dev@v1
@@ -147,6 +152,7 @@ func TestRule_EmitHookSeesEmittedTraits(t *testing.T) {
 		"orders-web": {
 			scaler(int64(2), 4),
 			{Type: "prune-protection.launcher.gokure.dev@v1", Properties: map[string]any{}},
+			{Type: "configmap.launcher.gokure.dev@v1", Properties: map[string]any{"name": "web-extra", "data": map[string]any{"k": "kept"}}},
 		},
 		"orders-api-a": {scaler(1, int64(3))},
 		"orders-api-b": {scaler(1, int64(5))},
@@ -157,8 +163,8 @@ func TestRule_EmitHookSeesEmittedTraits(t *testing.T) {
 	}
 }
 
-// Case A7: a change the hook makes to the traits it was handed, to the properties of one or to the
-// list itself, does not reach the build.
+// Case A7: a change the hook makes to the traits it was handed, to a property of one at the top or
+// further down, or to the list itself, does not reach the build.
 func TestRule_EmitHookTraitsAreACopy(t *testing.T) {
 	tr, _ := registered(t, modelHeader+emitTraitParts)
 	var changed int
@@ -168,6 +174,9 @@ func TestRule_EmitHookTraitsAreACopy(t *testing.T) {
 			if _, ok := e.Traits[i].Properties["maxReplicas"]; ok {
 				e.Traits[i].Properties["maxReplicas"] = 9
 			}
+			if d, ok := e.Traits[i].Properties["data"].(map[string]any); ok {
+				d["k"] = "changed"
+			}
 			e.Traits[i] = oam.Trait{Type: "unknown.acme.example@v1"}
 		}
 		return nil
@@ -175,8 +184,15 @@ func TestRule_EmitHookTraitsAreACopy(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Transform: %v", err)
 	}
-	if changed != 4 {
-		t.Fatalf("the hook changed %d traits, want 4", changed)
+	if changed != 5 {
+		t.Fatalf("the hook changed %d traits, want 5", changed)
+	}
+	cm, ok := objs[[2]string{"ConfigMap", "web-extra"}]
+	if !ok {
+		t.Fatalf("the build made no ConfigMap web-extra: %v", names(objs, "ConfigMap"))
+	}
+	if got := prop(t, cm, "data", "k"); got != "kept" {
+		t.Errorf("web-extra: the build read data.k = %v after the hook changed its copy, want kept", got)
 	}
 	for name, want := range map[string]float64{"orders-web-hpa": 4, "orders-api-a-hpa": 3, "orders-api-b-hpa": 5} {
 		hpa, ok := objs[[2]string{"HorizontalPodAutoscaler", name}]

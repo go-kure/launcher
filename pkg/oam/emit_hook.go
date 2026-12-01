@@ -15,13 +15,16 @@ type ModelEmit struct {
 	Type string
 	// Name is the name the build gave the component.
 	Name string
-	// Properties are the evaluated properties of the component. It is a copy: a change
-	// to it does not reach the build.
+	// Properties are the evaluated properties of the component. Every map, slice and array
+	// in them is copied, so a change to one does not reach the build. Another Go value (a
+	// pointer, a struct) that a model built in Go holds is shared, so a hook must not change
+	// it or what it refers to. A model loaded from YAML holds no pointer.
 	Properties map[string]any
 	// Traits are the traits the model emitted the component with, in the order of the part:
 	// each has the type as the model wrote it and the evaluated properties, and a trait whose
 	// when is false is not among them. A trait here holds its Type and Properties only. It is
-	// nil where there are none, and it is a copy, as Properties is.
+	// nil where there are none. The list and the trait properties are copied, and other values
+	// in them shared, as for Properties.
 	Traits []Trait
 }
 
