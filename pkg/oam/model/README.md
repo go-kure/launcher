@@ -297,7 +297,10 @@ A component of the model type lowers into the components of its parts.
   hook, because the build gives it to that rule. A direct `Expand` keeps the hook, because a later
   `Transform` asks it.
 - The rule tells the `TransformContext.EmitHook` of the run about each component it emits, with the
-  model, the part, the type as written, the name and a copy of the properties. It does so after the
+  model, the part, the type as written, the name, a copy of the properties and a copy of the traits
+  the part emitted. Each trait has its type as written and its evaluated properties, in the order of
+  the part, and a trait whose `when` is false is not reported. The traits are told as the model
+  emitted them, before the capability merge. It does so after the
   whole render succeeded, so a render that fails reports nothing. A direct `Expand` calls no hook:
   its components are not emitted by a build. A hook error fails the build and names the model and the
   part.

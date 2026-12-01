@@ -87,6 +87,108 @@ func TestRule_EmitHookSeesEachEmittedComponent(t *testing.T) {
 	}
 }
 
+// emitTraitParts has a part whose first trait is skipped, a forEach part whose trait differs by
+// element and a part with no traits. None of the trait types needs a capability.
+const emitTraitParts = `
+    - id: web
+      name: web
+      type: webservice.launcher.gokure.dev@v1
+      properties:
+        image: registry.example/app:1
+        port: 8080
+      traits:
+        - type: security-context.launcher.gokure.dev@v1
+          when: "${ false }"
+          properties: {}
+        - type: scaler.launcher.gokure.dev@v1
+          properties:
+            minReplicas: "${ 1 + 1 }"
+            maxReplicas: 4
+        - type: prune-protection.launcher.gokure.dev@v1
+          properties: {}
+    - id: many
+      name: "api-${ item }"
+      type: webservice.launcher.gokure.dev@v1
+      forEach:
+        as: item
+        in: "${ ['a', 'b'] }"
+      properties:
+        image: registry.example/app:1
+        port: 8080
+      traits:
+        - type: scaler.launcher.gokure.dev@v1
+          properties:
+            maxReplicas: "${ item == 'a' ? 3 : 5 }"
+            minReplicas: 1
+    - id: bare
+      name: bare
+      type: configmap@v1
+      properties:
+        data:
+          k: v
+`
+
+// Case A6: the hook is told the traits each component was emitted with, in part order, with the type
+// as the model wrote it and the evaluated properties. A trait whose when is false is not told, and a
+// component with no traits has none. A trait carries its type and properties and nothing else.
+func TestRule_EmitHookSeesEmittedTraits(t *testing.T) {
+	tr, _ := registered(t, modelHeader+emitTraitParts)
+	got := map[string][]oam.Trait{}
+	if err := transformWith(tr, orders(), func(e oam.ModelEmit) error {
+		got[e.Name] = e.Traits
+		return nil
+	}); err != nil {
+		t.Fatalf("Transform: %v", err)
+	}
+	scaler := func(minimum, maximum any) oam.Trait {
+		return oam.Trait{Type: "scaler.launcher.gokure.dev@v1", Properties: map[string]any{"minReplicas": minimum, "maxReplicas": maximum}}
+	}
+	want := map[string][]oam.Trait{
+		"orders-web": {
+			scaler(int64(2), 4),
+			{Type: "prune-protection.launcher.gokure.dev@v1", Properties: map[string]any{}},
+		},
+		"orders-api-a": {scaler(1, int64(3))},
+		"orders-api-b": {scaler(1, int64(5))},
+		"orders-bare":  nil,
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("the hook saw traits %#v, want %#v", got, want)
+	}
+}
+
+// Case A7: a change the hook makes to the traits it was handed, to the properties of one or to the
+// list itself, does not reach the build.
+func TestRule_EmitHookTraitsAreACopy(t *testing.T) {
+	tr, _ := registered(t, modelHeader+emitTraitParts)
+	var changed int
+	objs, err := objectsWith(t, tr, orders(), nil, func(e oam.ModelEmit) error {
+		for i := range e.Traits {
+			changed++
+			if _, ok := e.Traits[i].Properties["maxReplicas"]; ok {
+				e.Traits[i].Properties["maxReplicas"] = 9
+			}
+			e.Traits[i] = oam.Trait{Type: "unknown.acme.example@v1"}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("Transform: %v", err)
+	}
+	if changed != 4 {
+		t.Fatalf("the hook changed %d traits, want 4", changed)
+	}
+	for name, want := range map[string]float64{"orders-web-hpa": 4, "orders-api-a-hpa": 3, "orders-api-b-hpa": 5} {
+		hpa, ok := objs[[2]string{"HorizontalPodAutoscaler", name}]
+		if !ok {
+			t.Fatalf("the build made no HorizontalPodAutoscaler %s: %v", name, names(objs, "HorizontalPodAutoscaler"))
+		}
+		if got := prop(t, hpa, "spec", "maxReplicas"); got != want {
+			t.Errorf("%s: the build read maxReplicas = %v after the hook changed its copy, want %v", name, got, want)
+		}
+	}
+}
+
 // Case A2: a change the hook makes to the properties it was handed does not reach the build it ran
 // in, for the first part or for any component of a forEach part.
 func TestRule_EmitHookPropertiesAreACopy(t *testing.T) {

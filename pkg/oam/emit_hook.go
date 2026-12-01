@@ -18,6 +18,11 @@ type ModelEmit struct {
 	// Properties are the evaluated properties of the component. It is a copy: a change
 	// to it does not reach the build.
 	Properties map[string]any
+	// Traits are the traits the model emitted the component with, in the order of the part:
+	// each has the type as the model wrote it and the evaluated properties, and a trait whose
+	// when is false is not among them. A trait here holds its Type and Properties only. It is
+	// nil where there are none, and it is a copy, as Properties is.
+	Traits []Trait
 }
 
 // EmitModelComponent tells the EmitHook of the run about a component that the model
@@ -28,12 +33,17 @@ func (l LoweringContext) EmitModelComponent(model, part string, comp Component) 
 	if l.Namer == nil || l.Namer.emit == nil {
 		return nil
 	}
+	var traits []Trait
+	for _, t := range comp.Traits {
+		traits = append(traits, Trait{Type: t.Type, Properties: copyPropertyMap(t.Properties)})
+	}
 	err := l.Namer.emit(ModelEmit{
 		Model:      model,
 		Part:       part,
 		Type:       comp.Type,
 		Name:       comp.Name,
 		Properties: copyPropertyMap(comp.Properties),
+		Traits:     traits,
 	})
 	if err != nil {
 		return errors.Wrapf(err, "emit hook: %s: part %q", model, part)
