@@ -6,8 +6,8 @@ All repository facts were read on 2026-12-02 from each project's own repository 
 
 ## Result
 
-- **MariaDB: build it, as a set of Go kind types and one lowering rule, like CNPG.** The operator covers every capability the CNPG support covers except an image catalog, with its own backup, restore and point-in-time recovery (no plugin). Its API is `v1alpha1` throughout, and its pod settings are flat fields in the resource, so only a Go type can bound them.
-- **MySQL: nothing now.** The cheapest fit is moco, whose resource carries a full pod spec at one path, so it may take the generic route once go-kure/launcher#1705 lands. The fullest is the Percona operator for MySQL, which needs a Go type.
+- **MariaDB: build it, as a set of Go kind types and one lowering rule, like CNPG.** The operator covers most of what the CNPG support covers, with its own backup, restore and point-in-time recovery (no plugin). The gaps are an image catalog and logical replication (none), a proxy (MaxScale, under a source-available licence) and point-in-time recovery on the asynchronous topology only. Its API is `v1alpha1` throughout, and its pod settings are flat fields in the resource, so only a Go type can bound them.
+- **MySQL: nothing now.** The cheapest fit is moco, whose resource carries a full pod spec at one path, so it may take the generic route if go-kure/launcher#1705 is built. The fullest is the Percona operator for MySQL, which needs a Go type.
 - **Valkey and Redis: nothing now.** The Valkey project's own operator says it is not ready for production and has no backup. Redis 8 and later is offered under a choice of RSALv2, SSPLv1 or AGPLv3, which matters for the choice of server.
 - **Other stores (Kafka, RabbitMQ, MongoDB, ClickHouse): nothing now.**
 
@@ -33,7 +33,7 @@ The non-test Go of this support is 3,282 lines in the 12 `cnpg_*.go` files and 3
 
 ## How the two routes meet an operator
 
-The [offering plan](https://github.com/go-kure/launcher/blob/main/docs/oam/plan-builtin-offering.md) splits kinds in two. A **generic route** definition (a `ComponentDefinition` over a pinned CRD, go-kure/launcher#1712) needs no Go, and refuses a CRD whose `spec` is open. An operator that runs pods from settings in its resource carries no pod policy on that route, because the policy check passes a custom resource "whatever it holds". go-kure/launcher#1705 (in progress) adds a list of paths in a definition where the resource holds a pod spec, so the existing pod policy can read them. It reads only nodes shaped as a pod spec. So each candidate is read for one thing: do its pod settings sit at a pod-spec-shaped path (the generic route, after go-kure/launcher#1705), or in flat fields (a Go type, as CNPG has)?
+The [offering plan](https://github.com/go-kure/launcher/blob/main/docs/oam/plan-builtin-offering.md) splits kinds in two. A **generic route** definition (a `ComponentDefinition` over a pinned CRD, go-kure/launcher#1712) needs no Go, and refuses a CRD whose `spec` is open. An operator that runs pods from settings in its resource carries no pod policy on that route, because the policy check passes a custom resource "whatever it holds". go-kure/launcher#1705 is open (the offering plan marks it not scheduled). It asks for a way to declare, in a definition, the paths where a resource holds a pod spec, so the existing pod policy can read them. A path list reads only nodes shaped as a pod spec. So each candidate is read for one thing: do its pod settings sit at a pod-spec-shaped path (the generic route, after go-kure/launcher#1705), or in flat fields (a Go type, as CNPG has)?
 
 ## MariaDB operator
 
@@ -109,7 +109,7 @@ Notes by candidate:
 - **Stale:** `bitpoke/mysql-operator` (last release 2023-05-22) and `radondb/radondb-mysql-kubernetes` (last release 2024-11-07).
 - **New:** `cnmsql/cnmsql` (created 2026-06-10, Apache 2.0, 3 contributors, v0.10.1 on 2026-11-23) copies CNPG's design: `Cluster`, `Database`, `DatabaseUser`, `Backup`, `ScheduledBackup`, `LogicalRestore` and two image catalogs, over Percona Server only. Its API is `v1alpha1` and the evidence of use is thin. Watch only.
 
-**Recommendation.** No Go type for MySQL now. If a MySQL kind is wanted, take moco on the generic route when go-kure/launcher#1705 lands: it is the smallest API (2 kinds) and its pod spec sits where the new check reads it. If the fuller feature set is wanted (users, proxy, point-in-time recovery, S3 backups), Percona PS is the candidate for a Go type, with the cost of flat fields and 4 kinds. The two MySQL-compatible options differ in what they run (semi-synchronous replication against group replication), and that is for the decision, not for this page.
+**Recommendation.** No Go type for MySQL now. If a MySQL kind is wanted, take moco on the generic route if go-kure/launcher#1705 is built: it is the smallest API (2 kinds) and its pod spec sits at one path a path list could name. If the fuller feature set is wanted (users, proxy, point-in-time recovery, S3 backups), Percona PS is the candidate for a Go type, with the cost of flat fields and 4 kinds. The two MySQL-compatible options differ in what they run (semi-synchronous replication against group replication), and that is for the decision, not for this page.
 
 ## Valkey and Redis operators
 
@@ -185,7 +185,7 @@ Each is one row: kinds and licence read from the repository on 2026-12-02. None 
 
 ## Decisions for the maintainer
 
-1. **MariaDB scope.** Build the 10 kind types and the lowering rule in two steps (recommended), build only the kind types and stop, or leave MariaDB to `datastore@v1`. The first gives the support the CNPG support gives; the second leaves users to write the lowering by hand; the third gives no backup, users or databases.
+1. **MariaDB scope.** Build the 10 kind types and the lowering rule in two steps (recommended), build only the kind types and stop, or leave MariaDB to `datastore@v1`. The first gives most of what the CNPG support gives (without an image catalog, logical replication or a proxy, and with point-in-time recovery on one topology only); the second leaves users to write the lowering by hand; the third gives no backup, users or databases.
 2. **MaxScale.** Leave it out of the first set and to a hand-written definition (recommended), or include its kind. The operator's CRD is MIT; the MaxScale server it runs is under the Business Source License.
 3. **MySQL.** None now (recommended), moco on the generic route after go-kure/launcher#1705, or a Percona Go type.
 4. **Valkey and Redis.** None now, `datastore@v1` meanwhile and Valkey as the default engine (recommended), or a Go type for OT-CONTAINER-KIT (Redis only, no backup, Redis 8 licence).
