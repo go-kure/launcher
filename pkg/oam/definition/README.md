@@ -55,7 +55,8 @@ patterns, formats, array items, `additionalProperties`, int-or-string values and
 `x-kubernetes-preserve-unknown-fields`. Not done:
 
 - CEL rules (`x-kubernetes-validations`) are not evaluated.
-- Defaults are not applied.
+- Defaults are not applied. A node listed in `spec.podSpecs` may therefore declare none (see
+  "Pod specs inside the resource").
 - Only the version the document names is read, from a local file or, for `LoadFS`, from the file
   system it is given. Nothing is fetched.
 - An explicit `null` on a property is refused, so a CRD's `nullable` is not reachable.
@@ -106,6 +107,22 @@ spec:
   declared type of the node admits the step (an object that preserves unknown fields is still no
   array), and the build judges what the object holds there. A property the open node does declare is
   followed through its own schema.
+- `Load` also refuses a node the CRD gives a default (go-kure/launcher#1811). The build applies no
+  defaults and the API server adds them after the pod policy has run, so a pod that leaves out a
+  defaulted field (`hostNetwork: true`, say) would be checked without it and run with it. The error
+  names the path of the default. It is refused on the node itself and on any field below it through
+  properties, array items and map values. A default on an ancestor of the node, an open node a
+  path stops at included, is refused only when its value reaches toward the node: it holds the next
+  key of the path, or, for a `[]` step, at least one item, or, for a `{}` step, at least one entry.
+  `spec` with `default: {}`, or a default that holds only sibling keys, still loads, and so does a
+  default on a field outside every listed node. One exception, and it fails closed: where a `{}`
+  step stops at an open map, each property the map declares is one of the values the step visits,
+  and the rest of the path is not followed through them, so a default anywhere below such a
+  property is refused whatever the rest of the path. A definition whose open map declares one lists
+  no path through that map; the error names the default, and dropping it from the CRD loads the
+  definition. A default of `null` is dropped when the schema is read, so
+  it reads as none. Remove the default from the CRD, or leave the node out of `podSpecs`, to load
+  the definition.
 - At build, each node found is read as the spec of a v1 Pod. It meets the refusals of an authored
   workload whatever the policy (a key a `PodSpec` does not declare, a container name used twice, the
   mount and lifecycle rules), then the environment policy: host namespaces, privileged containers,
