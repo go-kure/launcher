@@ -96,10 +96,14 @@ spec:
   bracket or a brace cannot be written.
 - `Load` follows each path through the CRD's schema. It refuses a path that does not start with
   `spec.`, one listed twice, one that names a property the CRD does not declare, a `[]` on a
-  property that is no array, a `{}` on one that is no map, and a path that ends on a property of
-  another type than object. Where the CRD leaves a node open (`x-kubernetes-preserve-unknown-fields`
-  or an open `additionalProperties`), the schema says nothing below it, so `Load` accepts the rest
-  of the path and the build judges what the object holds there.
+  property that is no array, a `{}` on one that is no map, a key, `[]` or `{}` below a node whose
+  declared type cannot hold it, and a path that ends on a property of another type than object. A map
+  whose values have a schema is followed through that schema, for a literal key as for `{}`, also
+  where it preserves unknown fields. Where the CRD leaves a node open
+  (`x-kubernetes-preserve-unknown-fields` or an open `additionalProperties`), the schema says nothing
+  below it, so `Load` accepts the rest of the path, as long as the declared type of the node admits
+  the step (an object that preserves unknown fields is still no array), and the build judges what the
+  object holds there.
 - At build, each node found is read as the spec of a v1 Pod. It meets the refusals of an authored
   workload whatever the policy (a key a `PodSpec` does not declare, a container name used twice, the
   mount and lifecycle rules), then the environment policy: host namespaces, privileged containers,

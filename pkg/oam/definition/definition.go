@@ -354,19 +354,37 @@ func schemaIsOpen(s *structural.Structural) bool {
 
 // podSpecInSchema follows steps from the schema root and reports why they name no
 // node of an object, when the declared schema shows it.
+//
+// A node has the type the CRD declares, open or not: preserving unknown fields keeps
+// an object an object, so a key, `[]` or `{}` below a node of another declared type
+// names nothing. A value schema of additionalProperties is followed before the
+// openness of the node, since a map can preserve unknown fields and still type its
+// values. A node with no declared type, and an open one with a type that admits the
+// step, accepts the rest of the path.
 func podSpecInSchema(root *structural.Structural, steps []components.PodSpecStep) error {
+	// typed errors when the node's declared type cannot hold what the step names.
+	typed := func(s *structural.Structural, at, want string) error {
+		if s.Type != "" && s.Type != want {
+			return errors.Errorf("the CRD declares %s as %s, which cannot be stepped into as %s", at, s.Type, want)
+		}
+		return nil
+	}
 	cur, at := root, ""
 	for _, step := range steps {
+		parent := at
 		at = strings.TrimPrefix(at+"."+step.Key, ".")
+		if err := typed(cur, parent, "object"); err != nil {
+			return err
+		}
 		child, ok := cur.Properties[step.Key]
 		if !ok {
 			switch {
-			case schemaIsOpen(cur):
-				return nil
 			case cur.AdditionalProperties != nil && cur.AdditionalProperties.Structural != nil:
 				// A literal key of a map whose values have a schema: that schema
 				// describes what the key holds.
 				child = *cur.AdditionalProperties.Structural
+			case schemaIsOpen(cur):
+				return nil
 			default:
 				return errors.Errorf("the CRD declares no %s", at)
 			}
@@ -374,6 +392,9 @@ func podSpecInSchema(root *structural.Structural, steps []components.PodSpecStep
 		cur = &child
 		switch {
 		case step.Items:
+			if err := typed(cur, at, "array"); err != nil {
+				return err
+			}
 			if cur.Items == nil {
 				if schemaIsOpen(cur) {
 					return nil
@@ -382,6 +403,9 @@ func podSpecInSchema(root *structural.Structural, steps []components.PodSpecStep
 			}
 			cur, at = cur.Items, at+"[]"
 		case step.Values:
+			if err := typed(cur, at, "object"); err != nil {
+				return err
+			}
 			if cur.AdditionalProperties == nil || cur.AdditionalProperties.Structural == nil {
 				if schemaIsOpen(cur) {
 					return nil
