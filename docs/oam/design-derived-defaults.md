@@ -37,9 +37,13 @@ Two kinds of value are in play, and the page keeps them apart:
 
 ### The kind level fills almost nothing
 
-The raw kinds take the upstream spec as authored. Since go-kure/launcher#1629 they fill nothing
-(`pkg/oam/builtin/components/builtin_defaults.go`, header). A field the API requires and the Go type
-would write empty is refused when unauthored: `refuseUnauthoredRequired`, called from the kind's own
+The five raw workload kinds (`deployment`, `daemonset`, `statefulset`, `job`, `cronjob`) take the
+upstream spec as authored. Since go-kure/launcher#1629 they fill nothing
+(`pkg/oam/builtin/components/builtin_defaults.go`, header). Other kinds do write a value the Go type
+cannot leave unset, and the page keeps that apart from a launcher opinion: it materializes the
+upstream default, as `cnpg-cluster` does for `instances` (`cnpg_cluster.go`) and `cnpg-database` for
+`ensure` (`cnpg_database.go`; `design-operator-cr-components.md`, "No launcher opinions on the kind").
+A field the API requires and the Go type would write empty is refused when unauthored: `refuseUnauthoredRequired`, called from the kind's own
 parse (`kind_policy_free.go`, `policyFreeKind.config`). The paths are generated from the API
 (`kind_required.go`, `zz_generated_kind_required.go`), so they are the list of fields this design
 can act on.
@@ -90,8 +94,10 @@ a table could act, and not a mechanism of its own.
 A config that fills a value reports it, and the provenance report names it as source `builtin`
 (`BuiltinDefaultReporter`, `pkg/oam/policy.go`; `recordBuiltinDefaults`, `pkg/oam/provenance.go`).
 Only a config reports: `provenance.go` reads configs, and `lowering.go` has no fill reporting. A
-lowering rule has no such way, so a value a rule writes reads as authored to the kind and to the
-report.
+lowering rule has no such way. The kind receives a value a rule wrote as an authored property. The
+report does not call it authored: it names a property a rule emitted as `rendered` or `copied`, with
+the rule as its reference (`ruleInput.sourceOf`, `provenance.go`). What a rule cannot do is mark a
+value as a default, which is the `builtin` attribution.
 
 ## Which kinds and fields
 
@@ -101,8 +107,8 @@ The candidate kinds of go-kure/launcher#1637 are not read here, so the table can
 | Kind | Field | Class | Value |
 |---|---|---|---|
 | `certificate` | `secretName` | derived | component name + `-tls` |
-| `deployment`, `statefulset`, `daemonset`, `job` | pod template `automountServiceAccountToken` | constant, guarded | `false` unless the pod template names a `serviceAccountName` |
-| `cronjob` | job template's pod template `automountServiceAccountToken` | constant, guarded | `false` unless the pod template names a `serviceAccountName` |
+| `deployment`, `statefulset`, `daemonset`, `job` | pod template `automountServiceAccountToken` | constant, guarded | `false` unless the pod names a service account (`serviceAccountName` or its alias) |
+| `cronjob` | job template's pod template `automountServiceAccountToken` | constant, guarded | `false` unless the pod names a service account (`serviceAccountName` or its alias) |
 | `cnpg-pooler`, `cnpg-scheduledbackup` | `cluster.name` | wiring | names another component |
 | `cnpg-database` | `cluster` | wiring | names another component |
 
@@ -146,15 +152,17 @@ rows:
   - path: template.spec.automountServiceAccountToken     # a row of another kind
     from:  constant
     value: false
-    unless: template.spec.serviceAccountName             # the one guard
+    unless: serviceAccount                               # the one guard: the pod names an account (name or alias)
 ```
 
 How it works:
 
 1. The rule copies the authored properties. For each row whose path is absent or null (a null is
    absence, as everywhere else) it writes the value. It writes nowhere else.
-2. It emits one kind component with the component's name. The kind parses the result, so its own
-   checks, policy, bounds and endpoints apply unchanged, and nothing is repeated.
+2. It emits one kind component with the component's name, without an authored `objectName`, which the
+   rule names through the naming hook. The kind parses the result, so its own checks, policy and bounds
+   apply unchanged, and nothing is repeated. Endpoints are the exception: the rule delegates the
+   endpoint query to the kind (see the open points).
 3. The published schema is the kind's schema with each row's path made optional and its description
    saying how it is derived. A test holds every row's path to a field of the kind, as the coverage
    tests of the kinds hold their own schema.
@@ -171,9 +179,14 @@ Limits to keep it small:
 - A row addresses a map path. It fills only where the parent map is authored: the pod template of
   the five workload kinds is required, so the parent exists in every valid document, and the table
   never conjures a half-built parent that the kind would then refuse for another reason.
-- One guard: a row may name a path that, when authored, stops the row (`unless`). The constant rows
-  need it, because the 2026-11-19 ask is conditional on the pod naming no service account. A second
-  kind of condition is where the table turns into a language, so it is the reason to leave the table.
+- One guard: a row may name the pod's service account and stop when the pod names one (`unless`). The
+  constant rows need it, because the 2026-11-19 ask is conditional on the pod naming no service
+  account. The guard reads the effective name, as the existing fill does
+  (`tokenAutomountIsBuiltin`: an empty `serviceAccountName`, no automount set): a key written as `""`
+  or null names none and does not stop the row, and the deprecated alias `serviceAccount`, which the
+  raw workload kinds still take (`DeploymentConfig.ServiceAccountName`), names one and does stop it.
+  A presence test on one key would get both wrong. A second kind of condition is where the table turns
+  into a language, so it is the reason to leave the table.
 - No cross-component reads and nothing that needs the post-policy object. Those stay rules and
   traits.
 - A new default is a row. A new higher-level type is one registration line plus its rows, because the
@@ -186,10 +199,19 @@ Open points a build must settle, and which this page does not decide:
 - The rule's key cannot be the kind's: a name is a handler or a rule, never both (`design-gvk.md`,
   "Two Axes of a Type"). The identity carries the short name, a different key carries the dispatch, as
   a declared definition's type name already differs from its identity.
-- The fill must be visible. See "What the reader sees": a rule has no way to report a fill, so a
-  derived value reads as authored. Either a rule gains a way to name the paths it filled, which the
-  provenance report reads as `builtin`, or the page accepts that the built object is the only place
-  the value shows.
+- A fill must read as a default. See "What the reader sees": a rule has no way to report a fill, so
+  the report shows a derived value as `rendered` by the rule, not as `builtin`. Either a rule gains a
+  way to name the paths it filled, which the provenance report reads as `builtin`, or the page accepts
+  the `rendered` attribution.
+- The rule must answer the endpoint query itself. Emitting a kind does not inherit the kind's
+  endpoints: the query asks the authored type's rule and reads no endpoints unless that rule
+  implements an endpoint-provider interface (`componentEndpoints`, `pkg/oam/transform.go`). The rule
+  delegates to the kind's own provider after it applies its rows.
+- The rule must keep the object name. A component that a rule emitted refuses an authored `objectName`
+  and skips the normal object-name hook (`pkg/oam/object_name.go`), so copying the properties would
+  not give the output the kind gives. The rule removes `objectName` from the properties it emits and
+  names the member through `LoweringContext.ResolveMemberName`, as `webservice` does for its members.
+- The `unless` guard reads the effective service account, not a key. See the guard in the limits.
 
 **KISS reading.** Option 4 is the smallest mechanism that covers the inventory: the rows are data, and
 there is one code path. Option 1 repeats one rule per type and Option 2 one model per type with a
@@ -217,8 +239,8 @@ the parsing reference. A shipped model has the same effect, since a model claims
 ### Option B: the same short name, and the higher-level type wins it
 
 The resolver gains a precedence among claimants of one short name, and the kind stays reachable by its
-qualified name. Documents that wrote the required field keep building the same output, because the
-higher-level type is a superset. The change touches `typeid.go` (`shorts`, `Register`, `resolveName`),
+qualified name. Documents that wrote the required field keep building the same output, if the rule
+keeps the object name and the endpoints as option 4 states. The change touches `typeid.go` (`shorts`, `Register`, `resolveName`),
 the tests that today expect ambiguity (`pkg/oam/model/shortname_test.go`) and the documents' meaning
 of the bare name: `certificate` would stop being the opinion-free kind. It would be another change to
 the short-name rules, after go-kure/launcher#1716, go-kure/launcher#1718 and go-kure/launcher#1720,
@@ -239,7 +261,8 @@ page does not pick the names; each type gets one when its rows are chosen.
   enough.
 - `Transformer.ResolveTypes` writes each type as its identity, `name@version`, so a tool can print the
   unambiguous form.
-- The fill report names a derived value as `builtin` once the visibility point above is settled.
+- The fill report names a derived value as `builtin` once the attribution point above is settled;
+  until then it names it as `rendered` by the rule.
 - The kinds reference gets a column or a table, generated from the rows, listing each higher-level
   type, its kind and the paths it fills.
 
@@ -253,9 +276,9 @@ page does not pick the names; each type gets one when its rows are chosen.
 
 ## Consequences
 
-- For a required field (`secretName`) a higher-level type is a superset of its kind: any document
-  that wrote the field builds the same object, and a document that left it out was refused before and
-  now builds.
+- For a required field (`secretName`) a higher-level type is a superset of its kind, on the condition
+  that the rule keeps the object name and the endpoints (option 4): any document that wrote the field
+  builds the same object, and a document that left it out was refused before and now builds.
 - The constant rows differ. Their field is optional on the kind, and a document that leaves it out
   builds today with the field unset (`TestDeploymentHandler_FillsNothing` and the matching cases of
   the other four kinds). A row therefore changes the output of documents that already build. It
@@ -284,8 +307,9 @@ page does not pick the names; each type gets one when its rows are chosen.
 3. **Naming.** A role name (C), the kind's short name won by the higher-level type (B), or the shared
    short name that turns ambiguous (A). Recommendation: C, because it needs no resolver change and
    keeps the kind's name opinion-free.
-4. **Fill visibility.** Let a rule name the paths it filled, so the report shows `builtin`, or accept
-   that a derived value reads as authored. Recommendation: let the rule name them.
+4. **Fill attribution.** Let a rule name the paths it filled, so the report shows `builtin`, or accept
+   that the report shows a derived value as `rendered` by the rule. Recommendation: let the rule name
+   them.
 5. **Which further kinds get rows.** Decide after the candidate kinds of go-kure/launcher#1637 are
    known. Recommendation: no further rows until a kind needs one.
 6. **Implementation ticket.** Whether to file one after the answers above. Recommendation: one ticket
