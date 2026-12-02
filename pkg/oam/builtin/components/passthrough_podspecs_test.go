@@ -134,6 +134,33 @@ func TestPassthroughPodSpecPaths_AMalformedPathIsRefused(t *testing.T) {
 	}
 }
 
+// One path that cannot be read must not switch off the refusals every other node
+// meets whatever the policy: a direct Generate with no policy applied still refuses
+// the duplicate container name in the readable node.
+func TestPassthroughPodSpecPaths_AnUnreadablePathLeavesTheOtherNodesChecked(t *testing.T) {
+	duplicate := map[string]any{"containers": []any{
+		map[string]any{"name": "app", "image": "registry.example/a:1"},
+		map[string]any{"name": "app", "image": "registry.example/b:1"},
+	}}
+	object := podSpecObject(map[string]any{"good": duplicate, "bad": "not a pod", "items": []any{duplicate, "not a pod"}})
+	for _, paths := range [][]string{
+		{"spec.good", "spec.bad"},
+		{"spec.bad", "spec.good"},
+		{"spec.items[]"},
+	} {
+		cfg := podSpecConfig(t, object, paths...)
+		if _, err := cfg.Generate(nil); err == nil || !strings.Contains(err.Error(), "app") {
+			t.Errorf("paths %v: Generate with no policy = %v, want the duplicate container name refused", paths, err)
+		}
+	}
+	// And under a policy the unreadable node is still refused as such.
+	err := podSpecConfig(t, podSpecObject(map[string]any{"good": cleanPodSpec(), "bad": "not a pod"}), "spec.good", "spec.bad").ApplyPolicy(ptStrictPolicy())
+	var refusal *oam.PolicyRefusal
+	if !errors.As(err, &refusal) || refusal.Class != oam.RefusalUnreadableObject {
+		t.Errorf("ApplyPolicy = %v, want an unreadable-object refusal", err)
+	}
+}
+
 func TestPodSpecBounds(t *testing.T) {
 	want := []oam.RefusalClass{
 		oam.RefusalHostNamespace, oam.RefusalPrivileged, oam.RefusalHostPath, oam.RefusalContainerCapability,

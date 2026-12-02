@@ -344,9 +344,12 @@ func checkPodSpecs(root *structural.Structural, paths []string) ([]string, error
 	return holders, nil
 }
 
-// schemaIsOpen reports whether the CRD leaves the keys of s undeclared.
+// schemaIsOpen reports whether the CRD leaves the keys of s, and what they hold,
+// undeclared. A map whose values have a schema is not open: the structural type sets
+// AdditionalProperties.Bool for it too, so the flag alone does not tell, and the
+// values are followed through that schema.
 func schemaIsOpen(s *structural.Structural) bool {
-	return s.XPreserveUnknownFields || s.AdditionalProperties != nil && s.AdditionalProperties.Bool
+	return s.XPreserveUnknownFields || s.AdditionalProperties != nil && s.AdditionalProperties.Bool && s.AdditionalProperties.Structural == nil
 }
 
 // podSpecInSchema follows steps from the schema root and reports why they name no
