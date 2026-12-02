@@ -24,6 +24,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/go-kure/kure/pkg/stack"
@@ -239,7 +240,7 @@ func build(doc *document, readCRD crdReader) (*Handler, error) {
 	}
 	// The API server checks the apiVersion, kind and metadata of such a field apart from
 	// the schema, a check this loader does not run, so the CRD is refused, not half checked.
-	if path, found := embeddedResource(s, ""); found {
+	if path, found := embeddedResource(s); found {
 		return nil, errors.Errorf("the CRD schema marks %s x-kubernetes-embedded-resource, whose apiVersion, kind and metadata checks a component definition does not run", path)
 	}
 	validator, _, err := validation.NewSchemaValidator(internal)
@@ -287,15 +288,27 @@ func build(doc *document, readCRD crdReader) (*Handler, error) {
 
 // embeddedResource finds a field marked x-kubernetes-embedded-resource and returns its
 // path (an array item is [], a map value {}); the root is "the schema root".
-func embeddedResource(s *structural.Structural, path string) (string, bool) {
-	if s.XEmbeddedResource {
-		if path == "" {
-			return "the schema root", true
-		}
+func embeddedResource(s *structural.Structural) (string, bool) {
+	path, found := findInSchema(s, "", func(n *structural.Structural) bool { return n.XEmbeddedResource })
+	if found && path == "" {
+		return "the schema root", true
+	}
+	return path, found
+}
+
+// declaresDefault reports whether the CRD gives s a default. A default of null is dropped
+// when the schema is read, so it reads as none.
+func declaresDefault(s *structural.Structural) bool { return s.Default.Object != nil }
+
+// findInSchema returns the path of the first node that match accepts, in s and below it:
+// s, the items of an array, the properties by name, then the values of a map. The path of
+// s is given; an array item is [], a map value {}.
+func findInSchema(s *structural.Structural, path string, match func(*structural.Structural) bool) (string, bool) {
+	if match(s) {
 		return path, true
 	}
 	if s.Items != nil {
-		if p, ok := embeddedResource(s.Items, path+"[]"); ok {
+		if p, ok := findInSchema(s.Items, path+"[]", match); ok {
 			return p, true
 		}
 	}
@@ -305,12 +318,12 @@ func embeddedResource(s *structural.Structural, path string) (string, bool) {
 		if path != "" {
 			child = path + "." + name
 		}
-		if p, ok := embeddedResource(&prop, child); ok {
+		if p, ok := findInSchema(&prop, child, match); ok {
 			return p, true
 		}
 	}
 	if ap := s.AdditionalProperties; ap != nil && ap.Structural != nil {
-		return embeddedResource(ap.Structural, path+"{}")
+		return findInSchema(ap.Structural, path+"{}", match)
 	}
 	return "", false
 }
@@ -361,19 +374,25 @@ func schemaIsOpen(s *structural.Structural) bool {
 // openness of the node, since a map can preserve unknown fields and still type its
 // values. A node with no declared type, and an open one with a type that admits the
 // step, accepts the rest of the path.
+//
+// The build applies no CRD defaults, and the API server adds them after the pod policy
+// has run, so a default is refused wherever it could supply part of the node: on the
+// node and below it (properties, array items and map values), and on an ancestor, the
+// open node the walk stops at included, when its value holds the next step (the key, an
+// item of the array, a value of the map). A default that holds only sibling keys, or
+// nothing, supplies none of the node and loads.
+//
+// A {} step that stops at an open map selects values the schema does not describe, and
+// each property the map declares is one of them. The rest of the path is not followed
+// through them: a default anywhere below a declared property is refused, whatever the
+// rest of the path, so that no nesting of closed objects below it can be missed. A
+// definition whose open map declares such a default lists no path through that map.
 func podSpecInSchema(root *structural.Structural, steps []components.PodSpecStep) error {
-	// typed errors when the node's declared type cannot hold what the step names.
-	typed := func(s *structural.Structural, at, want string) error {
-		if s.Type != "" && s.Type != want {
-			return errors.Errorf("the CRD declares %s as %s, which cannot be stepped into as %s", at, s.Type, want)
-		}
-		return nil
-	}
 	cur, at := root, ""
 	for _, step := range steps {
 		parent := at
 		at = strings.TrimPrefix(at+"."+step.Key, ".")
-		if err := typed(cur, parent, "object"); err != nil {
+		if err := typedAs(cur, parent, "object"); err != nil {
 			return err
 		}
 		child, ok := cur.Properties[step.Key]
@@ -384,39 +403,117 @@ func podSpecInSchema(root *structural.Structural, steps []components.PodSpecStep
 				// describes what the key holds.
 				child = *cur.AdditionalProperties.Structural
 			case schemaIsOpen(cur):
-				return nil
+				return holdsKey(cur, parent, step.Key)
 			default:
 				return errors.Errorf("the CRD declares no %s", at)
 			}
 		}
+		if err := holdsKey(cur, parent, step.Key); err != nil {
+			return err
+		}
 		cur = &child
 		switch {
 		case step.Items:
-			if err := typed(cur, at, "array"); err != nil {
+			if err := typedAs(cur, at, "array"); err != nil {
 				return err
 			}
 			if cur.Items == nil {
 				if schemaIsOpen(cur) {
-					return nil
+					// A node of no declared type that preserves unknown fields has no items
+					// schema, and its default may still hold the items.
+					return holdsItems(cur, at)
 				}
 				return errors.Errorf("the CRD declares %s as no array", at)
 			}
+			if err := holdsItems(cur, at); err != nil {
+				return err
+			}
 			cur, at = cur.Items, at+"[]"
 		case step.Values:
-			if err := typed(cur, at, "object"); err != nil {
+			if err := typedAs(cur, at, "object"); err != nil {
 				return err
 			}
 			if cur.AdditionalProperties == nil || cur.AdditionalProperties.Structural == nil {
 				if schemaIsOpen(cur) {
-					return nil
+					return openValues(cur, at)
 				}
 				return errors.Errorf("the CRD declares %s as no map", at)
+			}
+			if err := holdsValues(cur, at); err != nil {
+				return err
 			}
 			cur, at = cur.AdditionalProperties.Structural, at+"{}"
 		}
 	}
 	if cur.Type != "" && cur.Type != "object" {
 		return errors.Errorf("the CRD declares %s as %s, and a pod spec is an object", at, cur.Type)
+	}
+	if p, found := findInSchema(cur, at, declaresDefault); found {
+		return defaultAt(p)
+	}
+	return nil
+}
+
+// typedAs errors when the node's declared type cannot hold what the step names.
+func typedAs(s *structural.Structural, at, want string) error {
+	if s.Type != "" && s.Type != want {
+		return errors.Errorf("the CRD declares %s as %s, which cannot be stepped into as %s", at, s.Type, want)
+	}
+	return nil
+}
+
+// defaultAt is the refusal of a default on the node, or below it, that a podSpecs path names.
+func defaultAt(at string) error {
+	return errors.Errorf("the CRD declares a default at %s, which the API server applies after the pod policy has run; a pod spec node and what is below it declare none", at)
+}
+
+// defaultReaches is the refusal of a default on an ancestor that holds what the next step of
+// the path selects.
+func defaultReaches(at, what string) error {
+	if at == "" {
+		at = "the schema root"
+	}
+	return errors.Errorf("the CRD declares a default at %s that holds %s, so the API server supplies the node after the pod policy has run", at, what)
+}
+
+// holdsKey errors when a default of the node at at holds key, the next step of the path.
+func holdsKey(s *structural.Structural, at, key string) error {
+	if defaults, _ := s.Default.Object.(map[string]any); defaults != nil {
+		if _, holds := defaults[key]; holds {
+			return defaultReaches(at, "the key "+strconv.Quote(key)+" of this path")
+		}
+	}
+	return nil
+}
+
+// holdsItems errors when a default of the array at at holds an item.
+func holdsItems(s *structural.Structural, at string) error {
+	if items, _ := s.Default.Object.([]any); len(items) > 0 {
+		return defaultReaches(at, "items of the array this path steps into")
+	}
+	return nil
+}
+
+// holdsValues errors when a default of the map at at holds an entry.
+func holdsValues(s *structural.Structural, at string) error {
+	if values, _ := s.Default.Object.(map[string]any); len(values) > 0 {
+		return defaultReaches(at, "values of the map this path steps into")
+	}
+	return nil
+}
+
+// openValues judges a {} step that stops at an open map. The map may hold entries by default,
+// and each property it declares is a value the step visits, so a default anywhere below one
+// is refused, whatever the rest of the path.
+func openValues(s *structural.Structural, at string) error {
+	if err := holdsValues(s, at); err != nil {
+		return err
+	}
+	for _, key := range slices.Sorted(maps.Keys(s.Properties)) {
+		prop := s.Properties[key]
+		if p, found := findInSchema(&prop, at+"."+key, declaresDefault); found {
+			return defaultAt(p)
+		}
 	}
 	return nil
 }
