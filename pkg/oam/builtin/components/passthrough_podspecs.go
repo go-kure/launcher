@@ -1,0 +1,242 @@
+package components
+
+import (
+	"encoding/json"
+	"fmt"
+	"slices"
+	"sort"
+	"strings"
+
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	utiljson "k8s.io/apimachinery/pkg/util/json"
+
+	"github.com/go-kure/launcher/pkg/errors"
+	"github.com/go-kure/launcher/pkg/oam"
+)
+
+// The pod specs a passthrough object holds inside a custom kind
+// (go-kure/launcher#1705). The pod check reads the pod of the workload kinds kure's
+// scheme registers, so a kind it does not know passes with whatever pod its
+// controller will create. A component definition states where those pods sit, as
+// PassthroughConfig.PodSpecPaths, and each node found there is held to what a
+// native Pod is held to: it is read as the spec of a v1 Pod, in the same order and
+// with the same errors.
+
+// PodSpecStep is one segment of a pod spec path: a key of an object, and what to
+// step into below it.
+type PodSpecStep struct {
+	Key string
+	// Items steps into every item of the array the key holds, written "[]".
+	Items bool
+	// Values steps into every value of the map the key holds, written "{}".
+	Values bool
+}
+
+// ParsePodSpecPath reads a path to a pod spec node, from the root of the emitted
+// object and dotted: `spec.template.spec`, `spec.workers[].template.spec`,
+// `spec.groups{}.template.spec`. It must start with `spec` and name a node below
+// it. A key holding a dot, a bracket or a brace cannot be written.
+func ParsePodSpecPath(path string) ([]PodSpecStep, error) {
+	segments := strings.Split(path, ".")
+	if len(segments) < 2 || segments[0] != "spec" {
+		return nil, errors.New("a pod spec path must start with spec. and name a node below it")
+	}
+	steps := make([]PodSpecStep, 0, len(segments))
+	for _, segment := range segments {
+		step := PodSpecStep{Key: segment}
+		switch {
+		case strings.HasSuffix(segment, "[]"):
+			step.Key, step.Items = strings.TrimSuffix(segment, "[]"), true
+		case strings.HasSuffix(segment, "{}"):
+			step.Key, step.Values = strings.TrimSuffix(segment, "{}"), true
+		}
+		if step.Key == "" || strings.ContainsAny(step.Key, "[]{}") {
+			return nil, errors.Errorf("segment %q of a pod spec path is not a key with an optional [] or {}", segment)
+		}
+		steps = append(steps, step)
+	}
+	if steps[0].Items || steps[0].Values {
+		return nil, errors.New("a pod spec path must start with the plain key spec")
+	}
+	return steps, nil
+}
+
+// PodSpecBounds are the classes of the refusals a pod spec held through
+// PassthroughConfig.PodSpecPaths can cause: those of a pod written as the API
+// type, and an unreadable node. A definition publishes them on the property that
+// holds a path (oam.PropertySchema.BoundedBy).
+func PodSpecBounds() []oam.RefusalClass {
+	return slices.Concat(podTemplateBoundsOn("pod", false)["pod"], []oam.RefusalClass{oam.RefusalUnreadableObject})
+}
+
+// podSpecNode is one node found at a pod spec path: where, as a path with the
+// index or key of every array item and map value on the way, and what it holds.
+type podSpecNode struct {
+	path string
+	spec map[string]any
+}
+
+// parsePodSpecPaths reads the paths as ParsePodSpecPath does. A path the config
+// holds that does not read is a defect of whoever set the field, so it is refused
+// whether or not a policy is applied.
+func parsePodSpecPaths(paths []string) ([][]PodSpecStep, error) {
+	parsed := make([][]PodSpecStep, 0, len(paths))
+	for _, path := range paths {
+		steps, err := ParsePodSpecPath(path)
+		if err != nil {
+			return nil, errors.Wrapf(err, "pod spec path %q", path)
+		}
+		parsed = append(parsed, steps)
+	}
+	return parsed, nil
+}
+
+// podSpecNodes finds the nodes of u that the paths name. A path that leads to
+// nothing (a key u does not have, an empty array) names no node, since the field is
+// optional. A value of the wrong kind on the way, or a node that is no object, is
+// an unreadable object: the refusal's text names where, and nothing in it can be
+// checked.
+//
+// It reads u as the JSON the object is emitted as, so a Go value the caller built
+// (a []map[string]any, a map[string]string) is read as the document it becomes.
+func podSpecNodes(u *unstructured.Unstructured, parsed [][]PodSpecStep) ([]podSpecNode, error) {
+	if len(parsed) == 0 {
+		return nil, nil
+	}
+	unreadable := func(format string, args ...any) error {
+		return oam.NewPolicyRefusal(oam.RefusalUnreadableObject, fmt.Sprintf(format+", so the pod it holds cannot be checked against environment policy", args...))
+	}
+	raw, err := json.Marshal(u.Object)
+	if err != nil {
+		return nil, unreadable("the object does not serialize (%v)", err)
+	}
+	var object map[string]any
+	if err := utiljson.Unmarshal(raw, &object); err != nil {
+		return nil, unreadable("the object does not decode (%v)", err)
+	}
+	var nodes []podSpecNode
+	for _, steps := range parsed {
+		if err := collectPodSpecs(object, "", steps, &nodes, unreadable); err != nil {
+			return nil, err
+		}
+	}
+	return nodes, nil
+}
+
+// collectPodSpecs follows steps below the object cur, which sits at path at.
+func collectPodSpecs(cur map[string]any, at string, steps []PodSpecStep, out *[]podSpecNode, unreadable func(string, ...any) error) error {
+	step := steps[0]
+	at = strings.TrimPrefix(at+"."+step.Key, ".")
+	value, ok := cur[step.Key]
+	if !ok || value == nil {
+		return nil
+	}
+	type child struct {
+		path  string
+		value any
+	}
+	var children []child
+	switch {
+	case step.Items:
+		items, ok := value.([]any)
+		if !ok {
+			return unreadable("%s is not a list", at)
+		}
+		for i, item := range items {
+			children = append(children, child{fmt.Sprintf("%s[%d]", at, i), item})
+		}
+	case step.Values:
+		values, ok := value.(map[string]any)
+		if !ok {
+			return unreadable("%s is not a map", at)
+		}
+		keys := make([]string, 0, len(values))
+		for key := range values {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
+		for _, key := range keys {
+			children = append(children, child{fmt.Sprintf("%s[%q]", at, key), values[key]})
+		}
+	default:
+		children = []child{{at, value}}
+	}
+	for _, c := range children {
+		node, ok := c.value.(map[string]any)
+		switch {
+		case c.value == nil:
+			continue
+		case !ok:
+			return unreadable("%s is not an object", c.path)
+		case len(steps) == 1:
+			*out = append(*out, podSpecNode{path: c.path, spec: node})
+		default:
+			if err := collectPodSpecs(node, c.path, steps[1:], out, unreadable); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// podOf is the v1 Pod whose spec is the node, named as u is: what a pod spec
+// inside a custom kind is read as, so that it meets the code a native Pod meets.
+func podOf(u *unstructured.Unstructured, node podSpecNode) *unstructured.Unstructured {
+	return &unstructured.Unstructured{Object: map[string]any{
+		"apiVersion": "v1",
+		"kind":       "Pod",
+		"metadata":   map[string]any{"name": u.GetName(), "namespace": u.GetNamespace()},
+		"spec":       node.spec,
+	}}
+}
+
+// refusePodSpecNodes holds each pod spec node of u to the refusals a native Pod
+// meets whatever the policy: a key the pod spec does not declare, a container name
+// used twice, and the mount and pod rules of an app.yaml workload. A node that
+// cannot be read passes here and is the policy check's to refuse, exactly as an
+// unreadable workload is (refuseWorkloadPodRules).
+func refusePodSpecNodes(u *unstructured.Unstructured, paths []string) error {
+	parsed, err := parsePodSpecPaths(paths)
+	if err != nil {
+		return err
+	}
+	// podSpecNodes returns no node with its error: an unreadable object is the
+	// policy check's to refuse, so the refusals here have nothing to read.
+	nodes, _ := podSpecNodes(u, parsed)
+	for _, node := range nodes {
+		pod := podOf(u, node)
+		for _, refuse := range []func(*unstructured.Unstructured) error{refuseUndeclaredWorkloadFields, refuseWorkloadContainerNames, refuseWorkloadPodRules} {
+			if err := refuse(pod); err != nil {
+				return errors.Wrap(err, node.path)
+			}
+		}
+	}
+	return nil
+}
+
+// enforcePodSpecPolicy holds each pod spec node of u to the environment policy
+// as a native Pod is held to it (enforceRenderedObjectPolicy): the host
+// namespaces, privileged containers, hostPath volumes, capabilities, the registry
+// allowlist and image level, the cpu, memory and storage maxima, and the
+// refusal of ephemeral containers. A node that cannot be read is refused as an
+// unreadable object.
+func enforcePodSpecPolicy(u *unstructured.Unstructured, paths []string, p oam.Policy) error {
+	parsed, err := parsePodSpecPaths(paths)
+	if err != nil {
+		return err
+	}
+	nodes, err := podSpecNodes(u, parsed)
+	if err != nil {
+		return err
+	}
+	for _, node := range nodes {
+		obj, err := policyObject(podOf(u, node))
+		if err == nil {
+			err = enforceRenderedObjectPolicy(obj, p)
+		}
+		if err != nil {
+			return errors.Wrap(err, node.path)
+		}
+	}
+	return nil
+}

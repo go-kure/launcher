@@ -362,9 +362,16 @@ CRD's declared `spec` fields: a CRD whose `spec` is open (`additionalProperties`
 `x-kubernetes-preserve-unknown-fields` on `spec` itself) is refused at load, and so is one with
 a field marked `x-kubernetes-embedded-resource`, whose apiVersion, kind and metadata checks the
 build does not run. A definition file and a pinned CRD file each hold one YAML document; a
-second is refused. Nothing reads the pod settings
-a custom kind embeds (a privileged container, host networking), so a type that embeds a pod
-template builds with them (go-kure/launcher#1705).
+second is refused.
+
+**Pods inside the resource** (go-kure/launcher#1705). The document may list the nodes that hold a
+pod spec in `spec.podSpecs` (`- spec.template.spec`; `[]` steps into array items and `{}` into map
+values). `build` refuses a path the CRD cannot hold, and holds each node it finds to the checks a
+Pod gets: a privileged container or host networking is refused under a policy that forbids it
+(`kurel` sets none, so `NoopPolicy` denies both), with the node in the error. A definition with no `podSpecs` is
+not checked: a type that embeds a pod template builds with whatever it holds. The
+[definition README](https://github.com/go-kure/launcher/blob/main/pkg/oam/definition/README.md#pod-specs-inside-the-resource)
+has the rules.
 
 ### Platform key domain
 

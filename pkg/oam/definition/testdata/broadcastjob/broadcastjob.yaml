@@ -1,0 +1,11 @@
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: ComponentDefinition
+metadata:
+  name: broadcast-job
+spec:
+  emits:
+    apiVersion: apps.kruise.io/v1beta1
+    kind: BroadcastJob
+  schema:
+    crd: crds/broadcastjobs.yaml
+    sha256: c74d121f38408fc028f2316af398587981502f6f43019baca5334c8976a773ce

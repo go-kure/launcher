@@ -267,6 +267,16 @@ type PassthroughConfig struct {
 	scopeAuthored bool
 	Object        map[string]any
 
+	// PodSpecPaths names the nodes of Object that hold a pod spec, each a path
+	// as ParsePodSpecPath reads one. A custom kind runs pods its controller
+	// builds from them, so each node found is held to what a pod is held to, as
+	// the spec of a v1 Pod: the refusals of an authored workload whatever the
+	// policy, and the environment policy when there is one. Empty, the object's
+	// pods are not read (ApplyPolicy). A component definition sets it, from the
+	// paths its document declares; the authored passthrough type has no property
+	// for it, so an author cannot name where the pods sit.
+	PodSpecPaths []string
+
 	// policy is the environment policy ApplyPolicy was given, kept so that
 	// Generate holds the object it emits to it again. Nil until then.
 	policy oam.Policy
@@ -283,7 +293,8 @@ func (c *PassthroughConfig) ComponentName() string { return c.componentName }
 // reads. A core Secret is refused under a policy that forbids explicit secrets
 // (enforceExplicitSecretObject). An object of any other kind passes, a custom
 // resource included, whatever it holds: the pods its controller creates are
-// not covered. A nil policy checks nothing.
+// not covered, except the pod spec nodes PodSpecPaths names, each held to the
+// policy as a Pod's spec is (enforcePodSpecPolicy). A nil policy checks nothing.
 //
 // The object is authored as a map, and the check reads Go types, so an object
 // whose group, version and kind kure's scheme registers is decoded as that kind
@@ -304,18 +315,22 @@ func (c *PassthroughConfig) ApplyPolicy(p oam.Policy) error {
 	if err != nil {
 		return err
 	}
-	return enforcePassthroughPolicy(u, p)
+	return enforcePassthroughPolicy(u, p, c.PodSpecPaths)
 }
 
-// enforcePassthroughPolicy checks the object passthrough emits against p and
-// names the object in what it refuses; each caller adds the component.
-func enforcePassthroughPolicy(u *unstructured.Unstructured, p oam.Policy) error {
+// enforcePassthroughPolicy checks the object passthrough emits against p, and the
+// pod spec nodes podSpecPaths names inside it, and names the object in what it
+// refuses; each caller adds the component.
+func enforcePassthroughPolicy(u *unstructured.Unstructured, p oam.Policy, podSpecPaths []string) error {
 	err := enforceExplicitSecretObject(u, p)
 	if err == nil {
 		var obj client.Object
 		if obj, err = policyObject(u); err == nil {
 			err = enforceRenderedObjectPolicy(obj, p)
 		}
+	}
+	if err == nil {
+		err = enforcePodSpecPolicy(u, podSpecPaths, p)
 	}
 	if err != nil {
 		return errors.Wrapf(err, "passthrough: object %s", renderedObjectRef(u))
@@ -398,7 +413,7 @@ func (c *PassthroughConfig) Generate(_ *stack.Application) ([]*client.Object, er
 		return nil, err
 	}
 	if c.policy != nil {
-		if err := enforcePassthroughPolicy(u, c.policy); err != nil {
+		if err := enforcePassthroughPolicy(u, c.policy, c.PodSpecPaths); err != nil {
 			return nil, oam.NewViolationError(c.componentName, err)
 		}
 	}
@@ -486,6 +501,12 @@ func (c *PassthroughConfig) validated() (*unstructured.Unstructured, error) {
 	// go-kure/launcher#1223, go-kure/launcher#1236, go-kure/launcher#1237,
 	// go-kure/launcher#1238).
 	if err := refuseWorkloadPodRules(u); err != nil {
+		return nil, errors.Wrapf(err, "passthrough component %q: object %s", c.componentName, renderedObjectRef(u))
+	}
+
+	// The pod spec nodes a definition names are held to the same refusals, each
+	// read as the spec of a Pod (go-kure/launcher#1705).
+	if err := refusePodSpecNodes(u, c.PodSpecPaths); err != nil {
 		return nil, errors.Wrapf(err, "passthrough component %q: object %s", c.componentName, renderedObjectRef(u))
 	}
 

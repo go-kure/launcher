@@ -65,4 +65,61 @@ patterns, formats, array items, `additionalProperties`, int-or-string values and
 - A CRD with a field marked `x-kubernetes-embedded-resource` is refused: the API server checks
   that field's apiVersion, kind and metadata apart from the schema, and this loader does not.
 - A definition file and a pinned CRD file each hold one YAML document; a second is refused.
-- No policy reads the pod settings a resource embeds (go-kure/launcher#1705).
+
+## Pod specs inside the resource
+
+The environment policy reads the pod of a workload kind it knows. A custom resource whose
+controller runs pods is a kind it does not know, so a definition says where the pods sit, and the
+build holds each one to what a Pod is held to (go-kure/launcher#1705). The paths go in
+`spec.podSpecs`:
+
+```yaml
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: ComponentDefinition
+metadata:
+  name: broadcast-job
+spec:
+  emits:
+    apiVersion: apps.kruise.io/v1beta1
+    kind: BroadcastJob
+  schema:
+    crd: crds/broadcastjobs.yaml
+    sha256: c74d121f38408fc028f2316af398587981502f6f43019baca5334c8976a773ce
+  podSpecs:
+    - spec.template.spec
+```
+
+- A path runs from the object root, dotted, and starts with `spec.`. It names a node shaped as a
+  Kubernetes `PodSpec`. For a `PodTemplateSpec`, name its `spec`: `spec.template.spec`.
+- `[]` after a key steps into every item of an array, and `{}` into every value of a map:
+  `spec.workers[].template.spec`, `spec.groups{}.template.spec`. A key that holds a dot, a
+  bracket or a brace cannot be written.
+- `Load` follows each path through the CRD's schema. It refuses a path that does not start with
+  `spec.`, one listed twice, one that names a property the CRD does not declare, a `[]` on a
+  property that is no array, a `{}` on one that is no map, and a path that ends on a property of
+  another type than object. Where the CRD leaves a node open (`x-kubernetes-preserve-unknown-fields`
+  or an open `additionalProperties`), the schema says nothing below it, so `Load` accepts the rest
+  of the path and the build judges what the object holds there.
+- At build, each node found is read as the spec of a v1 Pod. It meets the refusals of an authored
+  workload whatever the policy (a key a `PodSpec` does not declare, a container name used twice, the
+  mount and lifecycle rules), then the environment policy: host namespaces, privileged containers,
+  hostPath volumes, capabilities, the registry allowlist and image reference level, the cpu, memory
+  and storage maxima, and ephemeral containers. The error names the node, with the index or key of
+  every array item and map value on the way (`spec.workers[1].template.spec`,
+  `spec.groups["gpu"].template.spec`).
+- A path the object does not reach (an optional field left out, an empty array) has nothing to
+  check. A value of the wrong kind on the way, or a node that is no object, is refused as an
+  `unreadable-object`.
+- The property at the top of the spec that holds a path publishes the classes those refusals can
+  have (`PropertySchema().BoundedBy`): `host-namespace`, `privileged`, `host-path`,
+  `container-capability`, `registry`, `resource-maximum`, `storage-maximum` and
+  `unreadable-object`.
+
+**A definition with no `podSpecs` is not checked.** Its object passes the environment policy whatever
+pods it holds, as a custom resource emitted by `passthrough` does. A resource whose pod settings do
+not sit in a `PodSpec`-shaped node (one that mixes pod and container fields in one `securityContext`,
+or names its image apart from a container list) cannot be read by a path. A path on such a node is
+refused at build, since it holds keys a `PodSpec` does not declare, and such a kind needs a Go type.
+
+The paths reach the `passthrough` config as `PassthroughConfig.PodSpecPaths`; an authored
+`passthrough` component has no property for them.

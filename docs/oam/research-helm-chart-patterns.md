@@ -870,7 +870,7 @@ Not proposed as defaults: a monitored web service or a web app with a volume and
 
 ### Custom resource kinds to consider for kure and launcher
 
-Chart numbers name charts of the 27 that declare the kind. "Tree" counts are objects in the production tree on go-kure/launcher#1637 and are not added to them. Routes: **generic** is a `ComponentDefinition` over a pinned CRD (go-kure/launcher#1712). **Pods** means the operator runs pods from settings in the resource, so the generic route waits on go-kure/launcher#1705, and a Go type is the other way.
+Chart numbers name charts of the 27 that declare the kind. "Tree" counts are objects in the production tree on go-kure/launcher#1637 and are not added to them. Routes: **generic** is a `ComponentDefinition` over a pinned CRD (go-kure/launcher#1712). **Pods** means the operator runs pods from settings in the resource. The generic route holds a pod spec node a definition lists in `spec.podSpecs` to the pod policy (go-kure/launcher#1705); a kind whose pod settings are not shaped as a pod spec needs a Go type.
 
 | Kind | Family | Why | Route |
 |---|---|---|---|
