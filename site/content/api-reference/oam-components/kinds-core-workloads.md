@@ -2266,7 +2266,12 @@ not per component: `AllowPrivileged()`, `AllowHostNetwork()`, `AllowHostPID()`,
 build cannot read has to be authored in the one it can (`batch/v1`, `apps/v1`).
 
 Not checked: an object of a kind not named above; a custom resource, the pods its controller
-creates and the replica count it sets; what a `Secret` holds (a core Secret is told by its
+creates and the replica count it sets, except the pod specs a component definition names in
+`spec.podSpecs` (go-kure/launcher#1705): a `passthrough` config whose `PodSpecPaths` holds
+such paths reads each node as the spec of a v1 Pod and holds it to everything above, naming the
+node (`passthrough: object BroadcastJob "demo/web": spec.template.spec: …`); see the
+[component definitions](https://github.com/go-kure/launcher/blob/main/pkg/oam/definition/README.md#pod-specs-inside-the-resource) page. An authored `passthrough` component has no
+property for the paths. Not checked either: what a `Secret` holds (a core Secret is told by its
 group and kind alone, and refused only under a policy that forbids explicit secrets). A nil
 policy (a direct `ApplyPolicy(nil)`, or `Generate` on a config no policy was applied
 to) checks nothing, and `ApplyPolicy(nil)` withdraws no policy applied before.

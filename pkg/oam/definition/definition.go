@@ -66,6 +66,10 @@ type document struct {
 			CRD    string `yaml:"crd"`
 			SHA256 string `yaml:"sha256"`
 		} `yaml:"schema"`
+		// PodSpecs lists the nodes of the object that hold a pod spec, each a path
+		// from the object root (components.ParsePodSpecPath). Empty, the pods the
+		// resource's controller creates are not checked against the environment policy.
+		PodSpecs []string `yaml:"podSpecs"`
 	} `yaml:"spec"`
 }
 
@@ -78,6 +82,8 @@ type Handler struct {
 	kind          string
 	clusterScoped bool
 	properties    map[string]oam.PropertySchema
+	// podSpecs are the paths of the pod spec nodes, as the document declares them.
+	podSpecs []string
 
 	structural *structural.Structural
 	validator  validation.SchemaValidator
@@ -251,13 +257,29 @@ func build(doc *document, readCRD crdReader) (*Handler, error) {
 		return nil, errors.New("the CRD's spec is open (additionalProperties or x-kubernetes-preserve-unknown-fields), and a component definition publishes the spec's declared properties only; declare them in the CRD")
 	}
 
+	properties := topLevelProperties(spec)
+	if len(doc.Spec.PodSpecs) > 0 {
+		holders, err := checkPodSpecs(s, doc.Spec.PodSpecs)
+		if err != nil {
+			return nil, err
+		}
+		// The classes sit on the top-level property that holds a path: a consumer
+		// sees the spec's top level only, whatever the node below it.
+		bounds := make(map[string][]oam.RefusalClass, len(holders))
+		for _, name := range holders {
+			bounds[name] = components.PodSpecBounds()
+		}
+		properties = oam.DeclareBounds(properties, bounds)
+	}
+
 	return &Handler{
 		typeName:      doc.Metadata.Name,
 		identity:      oam.TypeID{Name: strings.ToLower(doc.Spec.Emits.Kind) + "." + group, Version: version},
 		apiVersion:    doc.Spec.Emits.APIVersion,
 		kind:          doc.Spec.Emits.Kind,
 		clusterScoped: crd.Spec.Scope == apiextv1.ClusterScoped,
-		properties:    topLevelProperties(spec),
+		properties:    properties,
+		podSpecs:      slices.Clone(doc.Spec.PodSpecs),
 		structural:    s,
 		validator:     validator,
 	}, nil
@@ -291,6 +313,79 @@ func embeddedResource(s *structural.Structural, path string) (string, bool) {
 		return embeddedResource(ap.Structural, path+"{}")
 	}
 	return "", false
+}
+
+// checkPodSpecs refuses a podSpecs path that cannot name a node of the CRD, so that
+// a declaration that matches nothing never reads as a check that runs. It returns
+// the top-level properties of the spec that hold a path.
+//
+// The walk follows the declared properties. It stops, and accepts, at a node the
+// CRD leaves open (x-kubernetes-preserve-unknown-fields, or additionalProperties
+// that takes any value): the schema says nothing below it, so what the node holds
+// is judged only when an object is built.
+func checkPodSpecs(root *structural.Structural, paths []string) ([]string, error) {
+	var holders []string
+	for i, path := range paths {
+		steps, err := components.ParsePodSpecPath(path)
+		if err == nil {
+			if slices.Contains(paths[:i], path) {
+				err = errors.New("the path is listed twice")
+			} else {
+				err = podSpecInSchema(root, steps)
+			}
+		}
+		if err != nil {
+			return nil, errors.Wrapf(err, "spec.podSpecs[%d] %q", i, path)
+		}
+		if holder := steps[1].Key; !slices.Contains(holders, holder) {
+			holders = append(holders, holder)
+		}
+	}
+	return holders, nil
+}
+
+// schemaIsOpen reports whether the CRD leaves the keys of s undeclared.
+func schemaIsOpen(s *structural.Structural) bool {
+	return s.XPreserveUnknownFields || s.AdditionalProperties != nil && s.AdditionalProperties.Bool
+}
+
+// podSpecInSchema follows steps from the schema root and reports why they name no
+// node of an object, when the declared schema shows it.
+func podSpecInSchema(root *structural.Structural, steps []components.PodSpecStep) error {
+	cur, at := root, ""
+	for _, step := range steps {
+		at = strings.TrimPrefix(at+"."+step.Key, ".")
+		child, ok := cur.Properties[step.Key]
+		if !ok {
+			if schemaIsOpen(cur) {
+				return nil
+			}
+			return errors.Errorf("the CRD declares no %s", at)
+		}
+		cur = &child
+		switch {
+		case step.Items:
+			if cur.Items == nil {
+				if schemaIsOpen(cur) {
+					return nil
+				}
+				return errors.Errorf("the CRD declares %s as no array", at)
+			}
+			cur, at = cur.Items, at+"[]"
+		case step.Values:
+			if cur.AdditionalProperties == nil || cur.AdditionalProperties.Structural == nil {
+				if schemaIsOpen(cur) {
+					return nil
+				}
+				return errors.Errorf("the CRD declares %s as no map", at)
+			}
+			cur, at = cur.AdditionalProperties.Structural, at+"{}"
+		}
+	}
+	if cur.Type != "" && cur.Type != "object" {
+		return errors.Errorf("the CRD declares %s as %s, and a pod spec is an object", at, cur.Type)
+	}
+	return nil
 }
 
 // topLevelProperties publishes the top level of the CRD's spec. The nested shape is
@@ -339,9 +434,10 @@ func (h *Handler) CanHandle(componentType string) bool { return componentType ==
 // is the caller's to change: the handler may be shared (see Handler).
 func (h *Handler) PropertySchema() map[string]oam.PropertySchema {
 	out := maps.Clone(h.properties)
-	// Types is the one reference topLevelProperties sets in a property.
+	// Types and BoundedBy are the references a property holds.
 	for name, p := range out {
 		p.Types = slices.Clone(p.Types)
+		p.BoundedBy = slices.Clone(p.BoundedBy)
 		out[name] = p
 	}
 	return out
@@ -400,8 +496,20 @@ func (h *Handler) ToApplicationConfig(component *oam.Component, namespace string
 	// Always stated, false included: unset, passthrough would let its own table of
 	// kinds decide a scope the pinned CRD has already settled.
 	properties := map[string]any{"object": emitted, "clusterScoped": h.clusterScoped}
-	return (&components.PassthroughHandler{}).ToApplicationConfig(
+	cfg, err := (&components.PassthroughHandler{}).ToApplicationConfig(
 		&oam.Component{Name: component.Name, Type: "passthrough", Properties: properties}, namespace)
+	if err != nil {
+		return nil, err
+	}
+	// The pods the resource's controller creates are held to the policy where the
+	// definition says they sit. Only a loaded definition sets the paths: the
+	// authored passthrough type has no property for them.
+	passthrough, ok := cfg.(*components.PassthroughConfig)
+	if !ok {
+		return nil, errors.Errorf("component %q: the passthrough handler returned a %T, not a passthrough config", component.Name, cfg)
+	}
+	passthrough.PodSpecPaths = slices.Clone(h.podSpecs)
+	return passthrough, nil
 }
 
 // Register makes the definition's type authorable on t and declares its identity, so
