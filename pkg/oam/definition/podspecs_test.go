@@ -380,6 +380,33 @@ func TestLoad_PodSpecsPathBelowATypedMapIsRefused(t *testing.T) {
 	}
 }
 
+// A literal key of a map whose values the CRD types as objects is followed through
+// that value schema, so a pod spec below it can be named by the key as well as by {}.
+func TestLoad_PodSpecsPathLiteralKeyOfATypedMap(t *testing.T) {
+	h := loadWithPods(t, "spec.groups.gpu.template.spec")
+	if got := h.PropertySchema()["groups"].BoundedBy; len(got) == 0 {
+		t.Error("groups lists no class, and a pod spec sits below it")
+	}
+	bad := "containers:\n  - name: app\n    image: registry.example/a:1\n    securityContext:\n      privileged: true\n"
+	var pod any
+	if err := yaml.Unmarshal([]byte(bad), &pod); err != nil {
+		t.Fatal(err)
+	}
+	props := map[string]any{"groups": map[string]any{"gpu": map[string]any{"template": map[string]any{"spec": pod}}}}
+	err := buildComponent(h, strictPolicy(), props)
+	if err == nil || !strings.Contains(err.Error(), `spec.groups.gpu.template.spec`) {
+		t.Errorf("build = %v, want the privileged pod refused at spec.groups.gpu.template.spec", err)
+	}
+	// A key the typed map holds with a worse shape is still refused: the value
+	// schema decides what is below it, not the key.
+	def := copyExample(t)
+	writeCRD(t, def, crdWithSchema(versionWithPods))
+	appendPodSpecs(t, def, []string{"spec.groups.gpu.name.spec"})
+	if _, err := definition.Load(def); err == nil {
+		t.Error("loaded a path below a property the value schema does not declare")
+	}
+}
+
 func loadWithPods(t *testing.T, paths ...string) *definition.Handler {
 	t.Helper()
 	def := copyExample(t)

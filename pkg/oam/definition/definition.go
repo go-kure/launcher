@@ -360,10 +360,16 @@ func podSpecInSchema(root *structural.Structural, steps []components.PodSpecStep
 		at = strings.TrimPrefix(at+"."+step.Key, ".")
 		child, ok := cur.Properties[step.Key]
 		if !ok {
-			if schemaIsOpen(cur) {
+			switch {
+			case schemaIsOpen(cur):
 				return nil
+			case cur.AdditionalProperties != nil && cur.AdditionalProperties.Structural != nil:
+				// A literal key of a map whose values have a schema: that schema
+				// describes what the key holds.
+				child = *cur.AdditionalProperties.Structural
+			default:
+				return errors.Errorf("the CRD declares no %s", at)
 			}
-			return errors.Errorf("the CRD declares no %s", at)
 		}
 		cur = &child
 		switch {
