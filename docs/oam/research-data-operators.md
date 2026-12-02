@@ -6,8 +6,8 @@ All repository facts were read on 2026-12-02 from each project's own repository 
 
 ## Result
 
-- **MariaDB: build it, as a set of Go kind types and one lowering rule, like CNPG.** The operator covers most of what the CNPG support covers, with its own backup, restore and point-in-time recovery (no plugin). The gaps are an image catalog and logical replication (none), a proxy (MaxScale, under a source-available licence) and point-in-time recovery on the asynchronous topology only. Its API is `v1alpha1` throughout, and its pod settings are flat fields in the resource, so only a Go type can bound them.
-- **MySQL: nothing now.** The cheapest fit is moco, whose resource carries a full pod spec at one path, so it may take the generic route if go-kure/launcher#1705 is built. The fullest is the Percona operator for MySQL, which needs a Go type.
+- **MariaDB: build it, as a set of Go kind types and one lowering rule, like CNPG.** The operator covers most of what the CNPG support covers, with its own backup, restore and point-in-time recovery (no plugin). The gaps are an image catalog and publication and subscription kinds (none), a proxy (MaxScale, under a source-available licence) and point-in-time recovery on the asynchronous topology only. Its API is `v1alpha1` throughout, and its pod settings are flat fields in the resource, so only a Go type can bound them.
+- **MySQL: nothing now.** The cheapest fit is moco, whose resource carries a full pod spec at one path, so it may take the generic route if go-kure/launcher#1705 is built and the pod settings outside that path (container overrides, and the flat settings of its backup Jobs) are also refused or checked. The fullest is the Percona operator for MySQL, which needs a Go type.
 - **Valkey and Redis: nothing now.** The Valkey project's own operator says it is not ready for production and has no backup. Redis 8 and later is offered under a choice of RSALv2, SSPLv1 or AGPLv3, which matters for the choice of server.
 - **Other stores (Kafka, RabbitMQ, MongoDB, ClickHouse): nothing now.**
 
@@ -27,7 +27,7 @@ Launcher supports CloudNativePG with 11 kind types (`cnpg-cluster`, `cnpg-databa
 | Restore and point-in-time recovery | `postgresql.recovery` |
 | Monitoring | the cluster's `monitoring` settings |
 | Image catalog, version pinning | `cnpg-imagecatalog`, `cnpg-clusterimagecatalog`; `postgresql.version` |
-| Logical replication | `cnpg-publication`, `cnpg-subscription` |
+| Publication and subscription (logical replication of chosen tables) | `cnpg-publication`, `cnpg-subscription` |
 
 The non-test Go of this support is 3,282 lines in the 12 `cnpg_*.go` files and 3,247 lines in the 5 `postgresql*.go` files (counted with `wc -l`, 2026-12-02). That is the size every effort figure below is read against.
 
@@ -57,12 +57,12 @@ Source: `mariadb-operator/mariadb-operator`, files read 2026-12-02 18:45: the 12
 | Database | `Database` (`name`, `characterSet`, `collate`, `cleanupPolicy`) | yes |
 | User and grants | `User` (password secret, `maxUserConnections`, `require` for TLS) and `Grant` (`privileges`, `database`, `table`, `grantOption`): two kinds, where CNPG has one role kind | yes |
 | Pooling or proxy | `MaxScale` (a proxy that balances load and fails over). The operator has no pooler of its own. MaxScale 23.08 is under the Business Source License (`docs/maxscale.md`, line 7) | partial |
-| Backup to object storage | `PhysicalBackup` and `Backup`, each with `schedule`, `maxRetention`, `compression`; `storage` takes `s3`, `azureBlob`, `persistentVolumeClaim`, `volume` or `volumeSnapshot`. The operator runs the Jobs itself, so no plugin is needed | yes |
+| Backup to object storage | `PhysicalBackup` and `Backup`, each with `schedule`, `maxRetention`, `compression`. Their destinations differ: `Backup` (logical) takes `s3`, `persistentVolumeClaim` or `volume`; `PhysicalBackup` takes `s3`, `azureBlob`, `persistentVolumeClaim`, `volume` or `volumeSnapshot`. The operator runs the backups itself, so no plugin is needed | yes |
 | Restore | `Restore`, and `MariaDB.spec.bootstrapFrom` (`backupRef`, `s3`, `volumeSnapshotRef`, `targetRecoveryTime`) | yes |
 | Point-in-time recovery | `PointInTimeRecovery` (binlog archive to `s3` or `azureBlob`) with `bootstrapFrom.pointInTimeRecoveryRef`. Supported only on the asynchronous replication topology; Galera and standalone are "upcoming" (`docs/pitr.md`, lines 27-31) | partial |
 | Monitoring | `spec.metrics`: a mysqld-exporter run as its own Deployment (multi-target, scraped on `/probe`), and a `ServiceMonitor` it creates. `serviceMonitor.enabled: false` opts out, and the ServiceMonitor CRD is then not needed (`docs/metrics.md`, lines 25-55) | yes |
 | Image catalog, version pinning | `spec.image` only; no catalog kind; `updateStrategy` and `mariadbAutoUpgradeEnabled` for major upgrades | partial |
-| Logical replication | none; replication is physical (GTID) | no |
+| Publication and subscription | none; replication copies the whole server's binary log (`docs/replication.md`), and no kind selects what to publish | no |
 | Not in CNPG | `Connection` (a Secret with a connection string for an application), `SqlJob` (run SQL), `ExternalMariaDB` (manage users and databases on an instance outside the cluster) | extra |
 
 **Fit to launcher's model.**
@@ -73,7 +73,7 @@ Source: `mariadb-operator/mariadb-operator`, files read 2026-12-02 18:45: the 12
 - *Monitoring:* launcher supports VictoriaMetrics, and its operator converts a `ServiceMonitor`. The exporter is scraped through `/probe?target=<pod>`, which the shipped `monitoring` trait does not write. A lowering rule would either keep the `ServiceMonitor` the operator creates or set `serviceMonitor.enabled: false` and write a VictoriaMetrics kind. Which of these works was not tried.
 - *Version:* a `mariadb` lowering rule can compose `spec.image` from a `version` input, as `postgresql` does. There is no catalog to bound.
 
-**Effort.** CNPG took 11 kind types and one lowering rule. MariaDB has 12 kinds. `MaxScale` and `ExternalMariaDB` can wait, which leaves 10 (`MariaDB`, `Database`, `User`, `Grant`, `Connection`, `Backup`, `PhysicalBackup`, `Restore`, `PointInTimeRecovery`, `SqlJob`). Each kind needs a strict decode, a schema pinned by a coverage test against the operator's Go types, a defaulted-zero test and a bounds block. The `mariadb` lowering rule is comparable to `postgresql` (databases, users, backup, recovery). With a `v1alpha1` API the schema can change between operator releases, and the coverage tests are what catch it.
+**Effort.** CNPG took 11 kind types and one lowering rule. MariaDB has 12 kinds. `MaxScale` and `ExternalMariaDB` can wait, which leaves 10 (`MariaDB`, `Database`, `User`, `Grant`, `Connection`, `Backup`, `PhysicalBackup`, `Restore`, `PointInTimeRecovery`, `SqlJob`). Each kind needs a strict decode, a schema pinned by a coverage test against the operator's Go types, a defaulted-zero test and a bounds block. The `mariadb` lowering rule is comparable to `postgresql` (databases, users, backup, recovery). With a `v1alpha1` API the schema can change between operator releases. The coverage tests catch an added, removed or retyped top-level field; a field added inside an open nested object (a pod setting under `resources` or `securityContext`, say) is not caught, so a dependency upgrade also needs an audit of the nested pod settings against the bounds.
 
 **Recommendation: build it, in two steps.** First the kind types and their bounds, then the lowering rule. Leave `MaxScale` to a hand-written generic definition (the licence is the maintainer's to weigh).
 
@@ -95,21 +95,21 @@ Files read 2026-12-02 from each repository (CRD files, README, `LICENSE`, `deplo
 | Point-in-time | partial (MySQL Enterprise Backup only) | yes | yes | yes | no field |
 | Proxy | MySQL Router | HAProxy or Router | HAProxy or ProxySQL | none | VTGate |
 | Monitoring | exporter and `ServiceMonitor` | Percona PMM client only | PMM only | exporter; operator PodMonitors | exporter; no monitor object |
-| Pod settings | `spec.podSpec`, an open object merged once | flat per component | flat per component | `spec.podTemplate.spec`, a full typed pod spec | flat per component |
-| Route | pod-spec path (open node), untested | Go type | Go type | pod-spec path, untested | Go type |
+| Pod settings | `spec.podSpec`, an open object merged once | flat per component | flat per component | `spec.podTemplate.spec`, a full typed pod spec; also `spec.podTemplate.overwriteContainers`, and flat `jobConfig` fields on `BackupPolicy` and restore (`volumes`, `env`, security contexts, `affinity`) | flat per component |
+| Route | pod-spec path (open node), untested | Go type | Go type | pod-spec path for the pods only; the container overrides and Job settings need more, untested | Go type |
 
 Notes by candidate:
 
 - **Oracle:** no database or user kinds; the `dbUser` and `grants` block in the metrics settings is commented out "only supported for development purpose" (CRD lines 524-542). Releases are tags only. Status labels: none stated. The CRD file also carries two helper kinds of a Python framework (`zalando.org`) that are not for users.
 - **Percona PS:** the README says GA with group replication, and "tech preview ... we don't recommend using this replication type in production yet" for asynchronous. `ClusterSet` is a fourth kind for cross-cluster replication.
 - **Percona PXC:** the older of the two (repository created 2018); the `v1` CRD is typed, but its ten older versions have an open spec. Which of the two Percona recommends now is *unknown*: the docs name none, and the PS release notes for v1.0.0 call the PXC operator "production-ready" as the alternative.
-- **moco:** a small, typed API. No proxy, no database or user kind, and it does not manage group replication. The pod settings are a full pod spec (`spec.podTemplate.spec`, 42 fields) and a PVC template; a container named `mysqld` must exist. Whether its 9,550-line CRD loads as a definition was not tried.
+- **moco:** a small, typed API. No proxy, no database or user kind, and it does not manage group replication. The pod settings are a full pod spec (`spec.podTemplate.spec`, 42 fields) and a PVC template; a container named `mysqld` must exist. Two more places hold pod settings that a path to the pod spec does not read: `spec.podTemplate.overwriteContainers` (overrides of the operator's own containers) and the flat `jobConfig` of `BackupPolicy` and restore, which takes `volumes`, `env`, `affinity` and both security contexts. Whether its 9,550-line CRD loads as a definition was not tried.
 - **Vitess:** runs MySQL as the storage layer of a sharded topology (VTGate, vttablet, etcd). It is a platform, not a MySQL operator, and no launcher type would be a MySQL instance. Out.
 - **KubeDB:** the installer is under the AppsCode Community License 1.0.0, which is source-available and not open source; the operator source is not public. Out on licence. Its API types repository is Apache 2.0.
 - **Stale:** `bitpoke/mysql-operator` (last release 2023-05-22) and `radondb/radondb-mysql-kubernetes` (last release 2024-11-07).
 - **New:** `cnmsql/cnmsql` (created 2026-06-10, Apache 2.0, 3 contributors, v0.10.1 on 2026-11-23) copies CNPG's design: `Cluster`, `Database`, `DatabaseUser`, `Backup`, `ScheduledBackup`, `LogicalRestore` and two image catalogs, over Percona Server only. Its API is `v1alpha1` and the evidence of use is thin. Watch only.
 
-**Recommendation.** No Go type for MySQL now. If a MySQL kind is wanted, take moco on the generic route if go-kure/launcher#1705 is built: it is the smallest API (2 kinds) and its pod spec sits at one path a path list could name. If the fuller feature set is wanted (users, proxy, point-in-time recovery, S3 backups), Percona PS is the candidate for a Go type, with the cost of flat fields and 4 kinds. The two MySQL-compatible options differ in what they run (semi-synchronous replication against group replication), and that is for the decision, not for this page.
+**Recommendation.** No Go type for MySQL now. If a MySQL kind is wanted, take moco on the generic route if go-kure/launcher#1705 is built: it is the smallest API (2 kinds) and its pod spec sits at one path a path list could name. That route would still need the container overrides and the backup Job settings refused or checked by other means, which go-kure/launcher#1705 does not promise. If the fuller feature set is wanted (users, proxy, point-in-time recovery, S3 backups), Percona PS is the candidate for a Go type, with the cost of flat fields and 4 kinds. The two MySQL-compatible options differ in what they run (semi-synchronous replication against group replication), and that is for the decision, not for this page.
 
 ## Valkey and Redis operators
 
@@ -170,14 +170,14 @@ Each is one row: kinds and licence read from the repository on 2026-12-02. None 
 
 - **A model is enough where no operator is worth its cost.** `datastore@v1` (go-kure/launcher#1755) is a StatefulSet, two Services, a ConfigMap and a budget. A store preset (MariaDB, Redis) is listed there as *not covered*. A Go type pays for itself where an operator gives backup, restore and users, which is the CNPG case and the MariaDB case, and not yet the Valkey case.
 - **The generic route cannot bound flat fields.** go-kure/launcher#1705 reads pod-spec-shaped paths only. MariaDB, Percona, Vitess, OT-CONTAINER-KIT, Dragonfly and the Valkey project's operator all keep pod settings in flat fields, so none of them is helped by it.
-- **A `v1alpha1` API moves.** MariaDB, the Valkey project's operator and Dragonfly are all `v1alpha1`. The coverage test of the CNPG kinds fails when an operator release adds, removes or retypes a field, which is the control for this.
+- **A `v1alpha1` API moves.** MariaDB, the Valkey project's operator and Dragonfly are all `v1alpha1`. The coverage test of the CNPG kinds fails when an operator release adds, removes or retypes a top-level field. It compares top-level keys and broad types only, so nested pod settings need a separate audit on each upgrade.
 
 ## Ranked proposal
 
 | Rank | Candidate | Proposal | Route |
 |---|---|---|---|
 | 1 | MariaDB operator | Build: kind types, then a `mariadb` lowering rule | Go |
-| 2 | moco (MySQL) | Generic-route definition after go-kure/launcher#1705, if a MySQL kind is wanted | Generic |
+| 2 | moco (MySQL) | Generic-route definition after go-kure/launcher#1705, if a MySQL kind is wanted and its container overrides and Job settings are also bounded | Generic, with a gap |
 | 3 | Percona Operator for MySQL | Go type only if the fuller MySQL feature set is wanted | Go |
 | 4 | Valkey project's operator | Re-read when it leaves "not ready for production" | Go, later |
 | 5 | `datastore@v1` for Valkey | Use now for a single instance; no code | Model |
@@ -185,9 +185,9 @@ Each is one row: kinds and licence read from the repository on 2026-12-02. None 
 
 ## Decisions for the maintainer
 
-1. **MariaDB scope.** Build the 10 kind types and the lowering rule in two steps (recommended), build only the kind types and stop, or leave MariaDB to `datastore@v1`. The first gives most of what the CNPG support gives (without an image catalog, logical replication or a proxy, and with point-in-time recovery on one topology only); the second leaves users to write the lowering by hand; the third gives no backup, users or databases.
+1. **MariaDB scope.** Build the 10 kind types and the lowering rule in two steps (recommended), build only the kind types and stop, or leave MariaDB to `datastore@v1`. The first gives most of what the CNPG support gives (without an image catalog, publication and subscription kinds or a proxy, and with point-in-time recovery on one topology only); the second leaves users to write the lowering by hand; the third gives no backup, users or databases.
 2. **MaxScale.** Leave it out of the first set and to a hand-written definition (recommended), or include its kind. The operator's CRD is MIT; the MaxScale server it runs is under the Business Source License.
-3. **MySQL.** None now (recommended), moco on the generic route after go-kure/launcher#1705, or a Percona Go type.
+3. **MySQL.** None now (recommended), moco on the generic route after go-kure/launcher#1705 (with its container overrides and backup Job settings still to be bounded), or a Percona Go type.
 4. **Valkey and Redis.** None now, `datastore@v1` meanwhile and Valkey as the default engine (recommended), or a Go type for OT-CONTAINER-KIT (Redis only, no backup, Redis 8 licence).
 5. **Other stores.** None now (recommended), or name one to research further.
 
