@@ -202,7 +202,7 @@ Garage (Deuxfleurs) is the self-hosting candidate. It has no official operator. 
 | Also does | the Garage cluster itself (`GarageCluster`, `GarageNode`), admin tokens (`GarageAdminToken`), cross-namespace grants (`GarageReferenceGrant`), bucket replication between Garage clusters (`GarageReplication`, off by default), a management handle over an existing Garage, an optional COSI driver | nothing else: it needs a running Garage and its admin token |
 | Needs Garage | v2.0.0 or newer (it drives the admin API v2 only) | the admin API v2 (`/v2/CreateBucket`, `/v2/CreateKey`, `/v2/AllowBucketKey` and others) |
 
-Sources: both READMEs, and the GitHub API for licence, releases, stars, issues and contributors (bots excluded), read 2026-11-28.
+Sources: both READMEs, and the GitHub API for licence, releases, stars, issues and contributors (bots excluded), read 2026-11-28. Only the "Last release" and "Also does" rows were corrected on 2026-12-02 from the live test below; the other rows, the Activity row included, are the 2026-11-28 reading.
 
 **Fallback if no operator is usable.** Garage's own admin API, version v2 as of Garage v2.6.0 (released 2026-11-24), creates the bucket (`CreateBucket`), the key (`CreateKey`, `ImportKey`), the grant (`AllowBucketKey`, `DenyBucketKey`) and the quota and website settings (`UpdateBucket`). Source: the API specification at tag v2.6.0, `doc/api/garage-admin-v2.json`, read 2026-11-28. Calling it from a Job would need code that launcher does not have today.
 
@@ -225,6 +225,7 @@ Tested on 2026-12-02 in a throwaway one-node Talos cluster in Docker, which was 
 - Each operator ran against its own Garage in its own namespaces. For the bmarinov controller the Garage was a single hand-made StatefulSet. The rajsinghtech operator made its own Garage clusters, about 35 of them.
 - 112 cases were planned, one per setting of each CRD (the Garage cluster and node CRDs: one per setting that Garage can show, plus one combined case per group of plain Kubernetes pod fields). 95 cases ran. 17 did not (list at the end).
 - A case counts as **works** when the setting reached Garage or Kubernetes as declared and an S3 round trip, `garage` CLI read or object read showed it. **Fails** means the operator or its admission webhook refused it or it ended in a failed state; the refusal text is given. **Not testable here** means the test cluster could not show the effect.
+- **Evidence.** Every result below comes from the author's own run of 2026-12-02: one record per case (id, verdict, note) and the raw command output behind it. Those records are not stored in this repository, so a reader cannot re-check a row from the repository alone; treat the rows as a report of one run, not as cited sources. The versions and digests above identify what was tested; the case manifests are not in the repository either.
 - Judged by the object's status and conditions, Garage's own view (`garage bucket info`, `key info`, `layout show`), the generated `garage.toml`, and S3 calls with the generated keys.
 
 ##### rajsinghtech/garage-operator: seven CRDs
@@ -339,7 +340,7 @@ Served versions: `GarageCluster` v1alpha1, v1beta1, v1beta2; `GarageBucket` v1al
 
 ##### Not covered
 
-17 planned cases did not run: `GarageReplication` endpoint-form source and destination; `kubeConfigSecretRef` on a bucket and on a key (one Kubernetes cluster only); `GarageCluster` TLS, `remoteClusters` and `connectTo`; the `GarageNode` objects made by hand (8 cases); the operator with webhooks switched off; the COSI driver; the bmarinov controller with a wrong token and with other chart values. Also not covered: more than one node, load, upgrades, and whether either operator runs in production.
+17 planned cases did not run: `GarageReplication` endpoint-form source and destination (1); `kubeConfigSecretRef` on a bucket and on a key (2; one Kubernetes cluster only); `GarageCluster` TLS (1) and the federation case with `remoteClusters` and `connectTo` (1); the `GarageNode` objects made by hand (8); the operator with webhooks switched off (1); the COSI driver (1); the bmarinov controller with a wrong token (1) and with other chart values (1). Also not covered: more than one node, load, upgrades, and whether either operator runs in production.
 
 ### Create, provider S3
 
@@ -379,7 +380,7 @@ None is proposed as a built-in type here. Each can go through the generic route 
 
 | `format` | Keys written |
 |---|---|
-| `plain` | `access-key-id`, `secret-access-key`, `endpoint`, `bucket-name`. The two Garage operators agree only on the first two key names: the endpoint key is `endpoint` in one and `s3-endpoint` in the other, and only one of them writes the bucket name |
+| `plain` | `access-key-id`, `secret-access-key`, `endpoint`, `bucket-name`. The two Garage operators agree only on the first two key names: the endpoint key is `endpoint` in one and `s3-endpoint` in the other, and only one of them writes the bucket name by default (`bmarinov`: always, in the ConfigMap; `rajsinghtech`: only with `includeBucketName`, under the key `bucket` unless renamed) |
 | `aws-env` | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `AWS_ENDPOINT_URL_S3` (the last derived from the AWS SDK's `AWS_ENDPOINT_URL_<SERVICE>` pattern, not printed there) |
 | `credentials-file` | one key, `credentials`, holding an AWS shared credentials file |
 | `restic` | `RESTIC_REPOSITORY`, `RESTIC_PASSWORD` and the AWS key variables, for the `volsync` trait (`RESTIC_PASSWORD` is an input, required for this format) |
