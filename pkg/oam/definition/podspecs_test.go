@@ -380,6 +380,70 @@ func TestLoad_PodSpecsPathBelowATypedMapIsRefused(t *testing.T) {
 	}
 }
 
+// versionWithOpenTypes holds nodes the CRD leaves open and also types: an object that
+// preserves unknown fields, and a map of strings that preserves them too.
+const versionWithOpenTypes = `  - name: v1alpha1
+    served: true
+    storage: true
+    schema:
+      openAPIV3Schema:
+        type: object
+        properties:
+          spec:
+            type: object
+            properties:
+              template:
+                type: object
+                x-kubernetes-preserve-unknown-fields: true
+              workers:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    template: {type: object, x-kubernetes-preserve-unknown-fields: true}
+              groups:
+                type: object
+                x-kubernetes-preserve-unknown-fields: true
+                additionalProperties: {type: string}
+              any:
+                x-kubernetes-preserve-unknown-fields: true
+`
+
+// An open node still has the type the CRD declares: an object is no array and no
+// scalar, and a map of strings that also preserves unknown fields holds no pod.
+func TestLoad_PodSpecsPathBelowAnOpenNodeFollowsItsType(t *testing.T) {
+	cases := []struct {
+		name string
+		path string
+		want string // "" loads
+	}{
+		{"an array step on an open object", "spec.workers[].template[].spec", "spec.workers[].template"},
+		{"an array step on the open template", "spec.template[].spec", "spec.template"},
+		{"a literal key below a typed map that preserves unknown fields", "spec.groups.gpu.spec", "spec.groups.gpu"},
+		{"a map value that is a string", "spec.groups{}.spec", "spec.groups{}"},
+		{"a literal key below the open object", "spec.template.pod.spec", ""},
+		{"a map step on the open object", "spec.template{}.spec", ""},
+		{"an array step below an item's open object", "spec.workers[].template.spec", ""},
+		{"any step below a node with no declared type", "spec.any[].pods{}.spec", ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			def := copyExample(t)
+			writeCRD(t, def, crdWithSchema(versionWithOpenTypes))
+			appendPodSpecs(t, def, []string{c.path})
+			_, err := definition.Load(def)
+			switch {
+			case c.want == "" && err != nil:
+				t.Errorf("Load: %v", err)
+			case c.want != "" && err == nil:
+				t.Error("loaded")
+			case c.want != "" && !strings.Contains(err.Error(), c.want):
+				t.Errorf("error %q does not hold %q", err, c.want)
+			}
+		})
+	}
+}
+
 // A literal key of a map whose values the CRD types as objects is followed through
 // that value schema, so a pod spec below it can be named by the key as well as by {}.
 func TestLoad_PodSpecsPathLiteralKeyOfATypedMap(t *testing.T) {
