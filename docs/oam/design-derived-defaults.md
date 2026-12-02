@@ -122,8 +122,8 @@ first four kinds and under `jobTemplate.spec.template.spec` for `cronjob`.
 
 ### Option 1: a Go lowering rule for each higher-level type
 
-The `postgresql` and `webservice` shape. Full control, and policy and endpoints stay on the kind it
-lowers onto. Each default is code, and each type needs its own copy of the kind's schema.
+The `postgresql` and `webservice` shape. Full control, and policy stays on the kind it lowers onto.
+Each default is code, and each type needs its own copy of the kind's schema.
 
 ### Option 2: a shipped model for each higher-level type
 
