@@ -193,13 +193,13 @@ Garage (Deuxfleurs) is the self-hosting candidate. It has no official operator. 
 | Repository | [github.com/rajsinghtech/garage-operator](https://github.com/rajsinghtech/garage-operator) | [github.com/bmarinov/garage-storage-controller](https://github.com/bmarinov/garage-storage-controller) |
 | Contributors | one main contributor, its owner (267 commits); no other person has more than 23 | one contributor (104 commits) |
 | Licence | Apache-2.0 | Apache-2.0 |
-| Last release | v0.9.3, 2026-11-25 | v0.5.4, 2026-10-20 |
+| Last release | v0.9.5, 2026-12-02 (v0.9.3 when first read, 2026-11-25) | v0.5.4, 2026-10-20 |
 | Activity | created 2026-01-15; last push 2026-11-26; 280 stars; 3 open issues | created 2025-12-01; last push 2026-10-20; 14 stars; 21 open issues |
 | Maturity as stated | not stated in the README | "beta"; its CRDs "are still alpha" |
 | Bucket | `GarageBucket` (`garage.rajsingh.info/v1beta1`): quotas, website hosting | `Bucket` (`garage.getclustered.net/v1alpha1`): name, maximum size, import of an existing bucket |
 | Access | `GarageKey`: per-bucket `read`, `write`, `owner`, or `allBuckets`; imports an existing key | `AccessKey` plus `AccessPolicy` (`read`, `write`, `owner`) |
 | What it writes for a consumer | a Secret shaped by `secretTemplate`: key names, endpoint, region, an optional AWS credentials file | a ConfigMap (`bucket-name`, `s3-endpoint`) and a Secret (`access-key-id`, `secret-access-key`) |
-| Also does | the Garage cluster itself (`GarageCluster`, `GarageNode`), a management handle over an existing Garage, an optional COSI driver | nothing else: it needs a running Garage and its admin token |
+| Also does | the Garage cluster itself (`GarageCluster`, `GarageNode`), admin tokens (`GarageAdminToken`), cross-namespace grants (`GarageReferenceGrant`), bucket replication between Garage clusters (`GarageReplication`, off by default), a management handle over an existing Garage, an optional COSI driver | nothing else: it needs a running Garage and its admin token |
 | Needs Garage | v2.0.0 or newer (it drives the admin API v2 only) | the admin API v2 (`/v2/CreateBucket`, `/v2/CreateKey`, `/v2/AllowBucketKey` and others) |
 
 Sources: both READMEs, and the GitHub API for licence, releases, stars, issues and contributors (bots excluded), read 2026-11-28.
@@ -207,6 +207,139 @@ Sources: both READMEs, and the GitHub API for licence, releases, stars, issues a
 **Fallback if no operator is usable.** Garage's own admin API, version v2 as of Garage v2.6.0 (released 2026-11-24), creates the bucket (`CreateBucket`), the key (`CreateKey`, `ImportKey`), the grant (`AllowBucketKey`, `DenyBucketKey`) and the quota and website settings (`UpdateBucket`). Source: the API specification at tag v2.6.0, `doc/api/garage-admin-v2.json`, read 2026-11-28. Calling it from a Job would need code that launcher does not have today.
 
 Whether either operator runs in production was not researched.
+
+#### Hands-on test of both operators
+
+Tested on 2026-12-02 in a throwaway one-node Talos cluster in Docker, which was destroyed afterwards. This test replaces the source-only reading above for the points it covers. The two comparison rows above that name versions and CRDs were corrected from it.
+
+**Result in short.** Both operators create a bucket and a key, give the key `read`, `write` or `owner` access, and write a Secret that a consumer can use. In round trips with a real S3 client the access rules and the quotas held for both. They differ in size and in how much they check:
+
+- **rajsinghtech/garage-operator** has seven CRDs, runs the Garage cluster too, and validates a lot at admission. It put a hand-changed quota back in under 40 seconds. It refuses to delete a non-empty bucket. It needs cert-manager for its webhooks, and replication and Ingress are off until started with a flag.
+- **bmarinov/garage-storage-controller** has three CRDs and does only buckets, keys and grants. It never deletes a Garage bucket. It does not notice that Garage lost all its buckets: its objects stayed `Ready` and nothing was recreated. A namespace must be enrolled with its own Role and RoleBinding, and in an unenrolled one it still creates the Garage bucket before it fails.
+
+**Recommendation (the choice stays with the owner of go-kure/launcher#1781).** Keep answer C: neither operator is needed for the `s3-access` model, which only consumes a bucket and a key, and a user can pin either operator's CRDs through the generic route. If a built-in create kind is wanted later, `rajsinghtech/garage-operator` is the better base: one Secret with configurable key names (so the `plain`, `aws-env` and credentials-file formats need no second object), drift correction, and clear refusal texts. The costs are its single maintainer, a new release every few days (v0.9.3 on 2026-11-25, v0.9.5 on 2026-12-02), three versions of `GarageCluster`, and the cert-manager dependency. `bmarinov/garage-storage-controller` is the smaller choice, but its ConfigMap and Secret pair, its random bucket-name suffix and its missing health re-check would need work in launcher.
+
+##### What was tested and how
+
+- Versions, pinned by tag and file digest: rajsinghtech/garage-operator v0.9.5 (`install.yaml`, sha256 `190a14c0…`, cut to 8 characters), bmarinov/garage-storage-controller v0.5.4 (`crds-v0.5.4.yaml`, sha256 `f268b88c…`, and chart 0.4.2, sha256 `91ba7a45…`; the chart is older than the app, and the Deployment runs the v0.5.4 image), cert-manager v1.21.3, Garage v2.6.0.
+- Each operator ran against its own Garage in its own namespaces. For the bmarinov controller the Garage was a single hand-made StatefulSet. The rajsinghtech operator made its own Garage clusters, about 35 of them.
+- 112 cases were planned, one per setting of each CRD (the Garage cluster and node CRDs: one per setting that Garage can show, plus one combined case per group of plain Kubernetes pod fields). 95 cases ran. 17 did not (list at the end).
+- A case counts as **works** when the setting reached Garage or Kubernetes as declared and an S3 round trip, `garage` CLI read or object read showed it. **Fails** means the operator or its admission webhook refused it or it ended in a failed state; the refusal text is given. **Not testable here** means the test cluster could not show the effect.
+- Judged by the object's status and conditions, Garage's own view (`garage bucket info`, `key info`, `layout show`), the generated `garage.toml`, and S3 calls with the generated keys.
+
+##### rajsinghtech/garage-operator: seven CRDs
+
+Served versions: `GarageCluster` v1alpha1, v1beta1, v1beta2; `GarageBucket` v1alpha1, v1beta1; `GarageKey`, `GarageNode`, `GarageAdminToken`, `GarageReferenceGrant`, `GarageReplication` v1beta1 (the other served versions are empty stubs).
+
+**`GarageBucket`**
+
+| Setting | Result |
+|---|---|
+| `globalAlias` | works. If empty, the operator adds the object name as an alias (an adopted bucket got two aliases). |
+| `localAliases` | works with a gap: the alias exists but gives the key no access until the key is granted on the bucket. |
+| `quotas` (`maxSize`, `maxObjects`) | works: both refused writes past the limit; `status` size and object counts stay empty for a while. |
+| `website` | works: index and error document served by the web port. |
+| `websiteExposure` (`ingress`, `gateway`, `hostnames`, `backendRef`) | not testable as shipped: off unless the operator runs with `--enable-ingress` (Gateway API also needs its CRDs). After enabling it, the bucket's condition still read "disabled" at the last read; the admin-UI Ingress of the cluster did work. |
+| `keyPermissions` | works: read, read+write and owner grants shown in Garage. A key and a bucket that name each other leave the bucket `Failed` for about a minute, then it recovers. |
+| `lifecycle` | works: rules (prefix, size filters, abort-multipart, disabled rule) read back over S3 with an owner key. Garage's Admin API returns none, so S3 is the read path. |
+| `bucketId` | works: adopts a bucket made by hand, no duplicate. |
+| `deletionPolicy` | works: `Retain` leaves the bucket; `Delete` removes an empty bucket and blocks a non-empty one with `DeletionBlocked` ("never empties buckets automatically"). |
+| `clusterRef` (other namespace) | works only with a grant; without one admission refuses. `kubeConfigSecretRef`: not tested. |
+| v1alpha1 | works: converted, with a deprecation warning that v1alpha1 drops v1beta1-only fields on update. |
+
+**`GarageKey`**
+
+| Setting | Result |
+|---|---|
+| `name` | works. |
+| `permissions.createBucket` | works: S3 `CreateBucket` is refused without it. The bucket it makes belongs to that key only (a local alias), not to the operator. |
+| `bucketPermissions` (`bucketRef`, `bucketId`, `globalAlias`; `read`, `write`, `owner`) | works for all three ways of naming the bucket. |
+| `allBuckets` | works: cluster-wide key, also reaches buckets made later. Across namespaces it is refused unless the grant has `bucketScope: Cluster`. |
+| `importKey` (inline, or `secretRef` with custom key names) | works; the inline form warns that the secret then sits in the object. |
+| `expiresAt`, `neverExpires` | works: Garage refuses the key after expiry; the object stays `Ready` and says nothing. Both together are refused at admission. |
+| `secretTemplate` (`name`, `type`, labels, annotations, key names, `include*`, `additionalData`) | works. Default Secret keys: `access-key-id`, `secret-access-key`, `endpoint` (the full URL), `host`, `region`, `scheme`. `includeWebsiteUrl` wrote no key. `includeCredentialsFile` writes a credentials file with a chosen key and profile name. |
+| `clusterRef.kubeConfigSecretRef` | not tested. |
+| delete | works: the Garage key and the Secret go. |
+
+**`GarageAdminToken`**: works only when a `GarageCluster` names the token's Secret in `spec.admin.adminTokenSecretRef`; then the Secret holds `admin-token` and `admin-endpoint` (key names changeable with `secretTemplate`) and the token works against the Admin API (200; a wrong token 403). `neverExpires` works. `expiresAt` is refused at admission ("unsupported for static bootstrap material"), although the CRD has the field. A token that no cluster consumes ends `Failed`.
+
+**`GarageReferenceGrant`**: works. `from` by namespace, by `namespaceSelector` (labels and expressions) and for the kinds `GarageKey`, `GarageBucket`, `GarageAdminToken`, `GarageReplication`; one `from` kind per grant entry (a grant for keys does not admit buckets). `to` with `bucketScope`: `Referenced` (default) or `Cluster`, which warns that it reaches other tenants' buckets.
+
+**`GarageReplication`**: works after two steps the docs do not make obvious: start the operator with `--enable-replication`, and label the credentials Secrets `garage.rajsingh.info/replication-credentials=true`. Then:
+
+| Setting | Result |
+|---|---|
+| `mode` Copy | works: 4 B and 5 MiB objects copied to the second Garage by a Job running rclone 1.76.0. The operator creates the Jobs itself, there is no CronJob. A run starts on the schedule or when the annotation `garage.rajsingh.info/trigger-sync` is set. |
+| `mode` Mirror, `mirror.maxDeletes`, `maxDeleteSize` | works as a safety stop: with `maxDeletes: 1` and two stray objects, one was deleted, the second refused, and the object stays held (`SafetyHold`) until the annotation is set. Size strings need K, M, G or T ("1Mi" is refused, "1M" is accepted). |
+| `verification: Check` | works (rclone check after the copy; a failing check was not built). |
+| `transfer` | works: the values reach the Job as environment variables and rclone flags. |
+| `retry`, history limits, `schedule` | work as accepted settings; an unreachable endpoint failed the Job with the reason `TransferErrors` (not "unreachable"), after three rclone attempts inside one Job. |
+| `podTemplate`, `resources` | works. |
+| `suspend` | accepted; the "suspended" run case was not built, because one destination bucket may be written by only one replication. |
+| `source` / `destination` by `endpoint` url, region and custom credential key names | not tested. |
+
+**`GarageCluster`** (v1beta2 unless said; about 35 clusters made, almost all started in under a minute)
+
+| Setting | Result |
+|---|---|
+| `replication` (`factor`, `consistencyMode`, `zoneRedundancyMode`, `zoneRedundancyMinZones`) | works: all three consistency modes start ("dangerous" warns). `AtLeast` with min zones 1 is accepted, but `layout show` still reads "maximum". Min zones above the factor is refused. |
+| `database` (`lmdb` with map size, `sqlite`, `fjall` with cache size) | works on Garage v2.6.0. |
+| `blocks` (size, RAM buffer, concurrent reads and writes, compression, scrub, local time zone) | works, all in `garage.toml`. |
+| `s3Api`, `webApi`, `k2vApi` (ports, region, root domain, public endpoint) | works: ports answer, the Service ports follow. `webApi.scheme` showed no effect. |
+| `admin` (port, `metricsRequireToken`, `traceSink`) | works: metrics need the token. `admin.webUI.ingress` works with `--enable-ingress`. |
+| `layoutPolicy` Manual | fails: the cluster stays `Pending` with no pods and no condition names the policy. |
+| `layoutManagement` | `siteRole: Follower` without `remoteClusters` is refused; the other fields were accepted; their effects need several nodes (not testable on one). |
+| `zone`, `zoneFrom`, `defaultNodeTags` | works; `zoneFrom` with a missing node label silently gives zone `default`. |
+| `network` (ports, timeouts, `rpcSecretRef`, `service` type, annotations, labels) | works. |
+| `logging`, `workers` | works: logging becomes `RUST_LOG` and two env switches; workers are set through Garage's worker settings. |
+| `maintenance.suspended` | works: no objects are made while it is set. |
+| `monitoring` | works with a gap: with no ServiceMonitor CRD, nothing is made and nothing says so. |
+| `discovery.kubernetes` | works (config block, with a warning about RBAC); `discovery.consul` not testable (no Consul). |
+| `image`, `imagePullPolicy`, `imagePullSecrets` | works. |
+| `publicEndpoint` | `NodePort` and `LoadBalancer` work. `Headless` and `ExternalIP` are in the CRD but refused at admission. |
+| `storage` (PVC size, class, access modes, labels, annotations, fsync, snapshots, retention policy) | works. Deleting a cluster with `deletionPolicy: Destroy` left the PVCs bound a minute later. `Drain` without `remoteClusters` is refused. Not tested: `volumeClaimTemplateSpec`, `selector`, `dataSourceRef`, `volumeAttributesClassName`, `paths`, `nodeLocalPools`. |
+| `gateway` | not testable here: the gateway pod waited for a PVC and the test cluster had no default StorageClass. |
+| Pod fields as one group each: scheduling (affinity, node selector, tolerations, spread, priority class, PDB), security contexts, extra containers, init containers, volumes, env and `envFrom` (empty prefix refused), labels, annotations, resources, `serviceAccountName` | works. A missing service account leaves the cluster `Pending`, and only a StatefulSet event says why. |
+| `security.tls`, `remoteClusters`, `connectTo` | not tested. |
+| v1beta1 | works: converted, with scheduling fields moved under `storage`; without `storage.metadata` it is refused. |
+
+**`GarageNode`**: the operator creates one per pod and keeps it `Ready` (zone, capacity from the cluster settings; `capacityReservePercent` lowers the node capacity). Making nodes by hand (tags, capacity, `gateway`, `external`, `nodeId`, `zoneFrom`, node-local pools, pod fields) was not run.
+
+**Across CRDs**: admission refuses cross-namespace references without a grant, one writer per replication destination bucket, and several illegal combinations (texts above). The operator corrected a quota changed by hand within 40 seconds. A restart kept every bucket and key (ids unchanged). A cluster pointing at a missing admin-token Secret ends `Failed` with a clear message. The pod restarted once at first start, before its webhook certificate was ready.
+
+##### bmarinov/garage-storage-controller: three CRDs, all `v1alpha1`
+
+| CRD and setting | Result |
+|---|---|
+| `Bucket.spec.name` | works: the Garage bucket gets that name plus a random suffix; a ConfigMap with `bucket-name` and `s3-endpoint` is written. |
+| `Bucket.spec.maxSize`, `maxObjects` | works: shown in Garage; the object limit refused the fourth write (size limit not hit by a write). |
+| `Bucket.spec.existingBucket` (`name`, `ownerKeySecret`) | works: adopts the bucket, no duplicate. Together with `name` it is refused ("exactly one of spec.name or spec.existingBucket"). |
+| `Bucket.spec.configMapName` | works. |
+| `Bucket` delete | works as promised: the ConfigMap goes, the Garage bucket stays. |
+| `AccessKey.spec.secretName` | works: Secret with `access-key-id` and `secret-access-key`; deleting the key removes the Garage key and the Secret, and a policy bound to it stays failed (`AccessKeyMissing`, `PolicyAssignmentFailed`) until deleted. |
+| `AccessPolicy.spec.permissions` (`read`, `write`, `owner`, alone and combined) | works: each shows in Garage and in S3 (write-only can put but not get); an edit changes the grant; deleting the policy removes it. |
+| Policy across namespaces | works as isolation: not admitted ("not found in namespace"); nothing granted. |
+| Namespace enrolment | works with a gap: in an unenrolled namespace the Garage bucket is still created, then `ConfigMapAccessForbidden`; the consumer never gets the name. |
+| Garage lost its data (scaled to zero, back empty) | works with a gap: objects stayed `Ready` and nothing was recreated. |
+| Wrong API token, chart values other than the endpoints and `existingSecret` | not tested. The chart NOTES print an empty image tag. |
+
+##### Side by side
+
+| | rajsinghtech/garage-operator v0.9.5 | bmarinov/garage-storage-controller v0.5.4 |
+|---|---|---|
+| CRDs | 7, some with 3 versions | 3, one version |
+| Garage settings reachable | bucket aliases, quotas, website, lifecycle, key expiry and import, create-bucket right, grants, replication, whole cluster | bucket name, quotas, import, key, grants |
+| What a consumer gets | one Secret: `access-key-id`, `secret-access-key`, `endpoint` (URL), `host`, `region`, `scheme`; keys renamable, optional bucket name, credentials file | a ConfigMap (`bucket-name`, `s3-endpoint`) and a Secret (`access-key-id`, `secret-access-key`), fixed names |
+| Fit with the `plain` format of `s3-access` | `access-key-id` and `secret-access-key` match; `endpoint` is a URL; `bucket-name` only through `includeBucketName` (default key `bucket`) | `access-key-id`, `secret-access-key` match; `bucket-name` match; the endpoint key is `s3-endpoint` and sits in the ConfigMap |
+| Deleting | `Retain` or `Delete`; a non-empty bucket blocks | never deletes a Garage bucket |
+| Drift | corrected in under 40 s | not tested for settings; an empty Garage was not noticed |
+| Failures | clear conditions and refusal texts; some silent gaps (expired key still `Ready`, missing ServiceMonitor, bad zone label) | clear conditions in most cases; objects do not re-check Garage |
+| Install weight | needs cert-manager; webhooks; replication and Ingress off by default | no webhooks; one Deployment; RBAC per namespace |
+| Maintenance | one main contributor; releases every few days | one contributor; last release 2026-10-20 |
+
+##### Not covered
+
+17 planned cases did not run: `GarageReplication` endpoint-form source and destination; `kubeConfigSecretRef` on a bucket and on a key (one Kubernetes cluster only); `GarageCluster` TLS, `remoteClusters` and `connectTo`; the `GarageNode` objects made by hand (8 cases); the operator with webhooks switched off; the COSI driver; the bmarinov controller with a wrong token and with other chart values. Also not covered: more than one node, load, upgrades, and whether either operator runs in production.
 
 ### Create, provider S3
 
