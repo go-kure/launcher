@@ -141,7 +141,7 @@ type:    <higher-level identity>
 kind:    certificate
 rows:
   - path: secretName
-    from:  name            # constant | name | namespace | field
+    from:  name            # constant | name | namespace
     suffix: "-tls"
   - path: template.spec.automountServiceAccountToken     # a row of another kind
     from:  constant
