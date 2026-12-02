@@ -212,7 +212,7 @@ Whether either operator runs in production was not researched.
 
 Tested on 2026-12-02 in a throwaway one-node Talos cluster in Docker, which was destroyed afterwards. This test replaces the source-only reading above for the points it covers. The two comparison rows above that name versions and CRDs were corrected from it.
 
-**Result in short.** Both operators create a bucket and a key, give the key `read`, `write` or `owner` access, and write a Secret that a consumer can use. In round trips with a real S3 client the access rules and the quotas held for both. They differ in size and in how much they check:
+**Result in short.** Both operators create a bucket and a key, give the key `read`, `write` or `owner` access, and write a Secret that a consumer can use. In round trips with a real S3 client the access rules held for both, and the object-count quota (and, for rajsinghtech, the size quota) refused writes past the limit; the bmarinov size quota was only read back from Garage, not hit by a write. They differ in size and in how much they check:
 
 - **rajsinghtech/garage-operator** has seven CRDs, runs the Garage cluster too, and validates a lot at admission. It put a hand-changed quota back in under 40 seconds. It refuses to delete a non-empty bucket. It needs cert-manager for its webhooks, and replication and Ingress are off until started with a flag.
 - **bmarinov/garage-storage-controller** has three CRDs and does only buckets, keys and grants. It never deletes a Garage bucket. It does not notice that Garage lost all its buckets: its objects stayed `Ready` and nothing was recreated. A namespace must be enrolled with its own Role and RoleBinding, and in an unenrolled one it still creates the Garage bucket before it fails.
@@ -239,7 +239,7 @@ Served versions: `GarageCluster` v1alpha1, v1beta1, v1beta2; `GarageBucket` v1al
 | `localAliases` | works with a gap: the alias exists but gives the key no access until the key is granted on the bucket. |
 | `quotas` (`maxSize`, `maxObjects`) | works: both refused writes past the limit; `status` size and object counts stay empty for a while. |
 | `website` | works: index and error document served by the web port. |
-| `websiteExposure` (`ingress`, `gateway`, `hostnames`, `backendRef`) | not testable as shipped: off unless the operator runs with `--enable-ingress` (Gateway API also needs its CRDs). After enabling it, the bucket's condition still read "disabled" at the last read; the admin-UI Ingress of the cluster did work. |
+| `websiteExposure` (`ingress`, `gateway`, `hostnames`, `backendRef`) | not testable as shipped: `ingress` is off unless the operator runs with `--enable-ingress`, and `gateway` needs `--enable-gateway-api` and the Gateway API CRDs (not installed here, so the gateway form was never run). After enabling it, the bucket's condition still read "disabled" at the last read; the admin-UI Ingress of the cluster did work. |
 | `keyPermissions` | works: read, read+write and owner grants shown in Garage. A key and a bucket that name each other leave the bucket `Failed` for about a minute, then it recovers. |
 | `lifecycle` | works: rules (prefix, size filters, abort-multipart, disabled rule) read back over S3 with an owner key. Garage's Admin API returns none, so S3 is the read path. |
 | `bucketId` | works: adopts a bucket made by hand, no duplicate. |
@@ -297,7 +297,7 @@ Served versions: `GarageCluster` v1alpha1, v1beta1, v1beta2; `GarageBucket` v1al
 | `discovery.kubernetes` | works (config block, with a warning about RBAC); `discovery.consul` not testable (no Consul). |
 | `image`, `imagePullPolicy`, `imagePullSecrets` | works. |
 | `publicEndpoint` | `NodePort` and `LoadBalancer` work. `Headless` and `ExternalIP` are in the CRD but refused at admission. |
-| `storage` (PVC size, class, access modes, labels, annotations, fsync, snapshots, retention policy) | works. Deleting a cluster with `deletionPolicy: Destroy` left the PVCs bound a minute later. `Drain` without `remoteClusters` is refused. Not tested: `volumeClaimTemplateSpec`, `selector`, `dataSourceRef`, `volumeAttributesClassName`, `paths`, `nodeLocalPools`. |
+| `storage` (PVC size, class, access modes, labels, annotations, retention policy) | works. The `fsync` and metadata snapshot settings were not run. Deleting a cluster with `deletionPolicy: Destroy` left the PVCs bound a minute later. `Drain` without `remoteClusters` is refused. Not tested: `volumeClaimTemplateSpec`, `selector`, `dataSourceRef`, `volumeAttributesClassName`, `paths`, `nodeLocalPools`. |
 | `gateway` | not testable here: the gateway pod waited for a PVC and the test cluster had no default StorageClass. |
 | Pod fields as one group each: scheduling (affinity, node selector, tolerations, spread, priority class, PDB), security contexts, extra containers, init containers, volumes, env and `envFrom` (empty prefix refused), labels, annotations, resources, `serviceAccountName` | works. A missing service account leaves the cluster `Pending`, and only a StatefulSet event says why. |
 | `security.tls`, `remoteClusters`, `connectTo` | not tested. |
