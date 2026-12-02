@@ -327,6 +327,59 @@ const versionWithPods = `  - name: v1alpha1
                     template: {type: object, x-kubernetes-preserve-unknown-fields: true}
 `
 
+// versionWithTypedMap holds a map whose values the CRD types as strings and a node
+// the CRD leaves open, so that a path below the typed map names no pod spec and one
+// below the open node may.
+const versionWithTypedMap = `  - name: v1alpha1
+    served: true
+    storage: true
+    schema:
+      openAPIV3Schema:
+        type: object
+        properties:
+          spec:
+            type: object
+            properties:
+              groups:
+                type: object
+                additionalProperties: {type: string}
+              open:
+                type: object
+                x-kubernetes-preserve-unknown-fields: true
+`
+
+// A map the CRD gives a value schema is no open node: a path below it must follow
+// that schema, so no path can name a pod spec in a map of strings.
+func TestLoad_PodSpecsPathBelowATypedMapIsRefused(t *testing.T) {
+	cases := []struct {
+		name string
+		path string
+		want string // "" loads
+	}{
+		{"a literal key of a map of strings", "spec.groups.gpu.spec", "spec.groups.gpu"},
+		{"a value of a map of strings", "spec.groups{}.spec", "spec.groups{}"},
+		{"an array step on a map of strings", "spec.groups[].spec", "spec.groups"},
+		{"the map itself, which is a map of strings", "spec.groups{}", "string"},
+		{"a node the CRD leaves open", "spec.open.pod.spec", ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			def := copyExample(t)
+			writeCRD(t, def, crdWithSchema(versionWithTypedMap))
+			appendPodSpecs(t, def, []string{c.path})
+			_, err := definition.Load(def)
+			switch {
+			case c.want == "" && err != nil:
+				t.Errorf("Load: %v", err)
+			case c.want != "" && err == nil:
+				t.Error("loaded")
+			case c.want != "" && !strings.Contains(err.Error(), c.want):
+				t.Errorf("error %q does not hold %q", err, c.want)
+			}
+		})
+	}
+}
+
 func loadWithPods(t *testing.T, paths ...string) *definition.Handler {
 	t.Helper()
 	def := copyExample(t)

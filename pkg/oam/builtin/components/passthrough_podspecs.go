@@ -94,8 +94,8 @@ func parsePodSpecPaths(paths []string) ([][]PodSpecStep, error) {
 // podSpecNodes finds the nodes of u that the paths name. A path that leads to
 // nothing (a key u does not have, an empty array) names no node, since the field is
 // optional. A value of the wrong kind on the way, or a node that is no object, is
-// an unreadable object: the refusal's text names where, and nothing in it can be
-// checked.
+// an unreadable object: the first such refusal is returned, with every node that
+// could be read.
 //
 // It reads u as the JSON the object is emitted as, so a Go value the caller built
 // (a []map[string]any, a map[string]string) is read as the document it becomes.
@@ -115,12 +115,13 @@ func podSpecNodes(u *unstructured.Unstructured, parsed [][]PodSpecStep) ([]podSp
 		return nil, unreadable("the object does not decode (%v)", err)
 	}
 	var nodes []podSpecNode
+	var first error
 	for _, steps := range parsed {
-		if err := collectPodSpecs(object, "", steps, &nodes, unreadable); err != nil {
-			return nil, err
+		if err := collectPodSpecs(object, "", steps, &nodes, unreadable); err != nil && first == nil {
+			first = err
 		}
 	}
-	return nodes, nil
+	return nodes, first
 }
 
 // collectPodSpecs follows steps below the object cur, which sits at path at.
@@ -161,22 +162,30 @@ func collectPodSpecs(cur map[string]any, at string, steps []PodSpecStep, out *[]
 	default:
 		children = []child{{at, value}}
 	}
+	// An item that cannot be read does not hide the others: every readable node is
+	// collected, and the first refusal is the one returned.
+	var first error
+	keep := func(err error) {
+		if first == nil {
+			first = err
+		}
+	}
 	for _, c := range children {
 		node, ok := c.value.(map[string]any)
 		switch {
 		case c.value == nil:
 			continue
 		case !ok:
-			return unreadable("%s is not an object", c.path)
+			keep(unreadable("%s is not an object", c.path))
 		case len(steps) == 1:
 			*out = append(*out, podSpecNode{path: c.path, spec: node})
 		default:
 			if err := collectPodSpecs(node, c.path, steps[1:], out, unreadable); err != nil {
-				return err
+				keep(err)
 			}
 		}
 	}
-	return nil
+	return first
 }
 
 // podOf is the v1 Pod whose spec is the node, named as u is: what a pod spec
@@ -200,8 +209,9 @@ func refusePodSpecNodes(u *unstructured.Unstructured, paths []string) error {
 	if err != nil {
 		return err
 	}
-	// podSpecNodes returns no node with its error: an unreadable object is the
-	// policy check's to refuse, so the refusals here have nothing to read.
+	// podSpecNodes returns the readable nodes beside its error: an unreadable node is
+	// the policy check's to refuse, and must not switch these refusals off for the
+	// nodes that can be read.
 	nodes, _ := podSpecNodes(u, parsed)
 	for _, node := range nodes {
 		pod := podOf(u, node)
