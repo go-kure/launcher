@@ -23,10 +23,13 @@ Two kinds of value are in play, and the page keeps them apart:
 
 - **A derived value**: computed from the component (its name, its namespace, another field). Example:
   `secretName`.
-- **A constant default**: the same value for every component of the kind. The maintainer's comment of
-  2026-11-19 on the issue asks for one: `automountServiceAccountToken: false` on pods that name no
-  service account. Launcher set it on `deployment`, `statefulset`, `daemonset`, `job` and `cronjob`
-  until go-kure/launcher#1629 dropped it, so these kinds follow the upstream default as `pod` does.
+- **A constant default**: the same value for every component of the kind that meets one condition. The
+  maintainer's comment of 2026-11-19 on the issue asks for one: `automountServiceAccountToken: false`
+  on pods that name no service account. The condition matters: the role members of `webservice` and
+  `worker` already fill it this way and leave the field alone beside an authored `serviceAccountName`
+  (`podspec.go`, `buildPodSpec`; `TestBuildPodSpec_AutomountDefault`). Launcher set it on
+  `deployment`, `statefulset`, `daemonset`, `job` and `cronjob` until go-kure/launcher#1629 dropped
+  it, so these kinds follow the upstream default as `pod` does.
   This comment's ask is marked "constant" everywhere below, so the maintainer can split it from the
   derived values if he prefers.
 
@@ -47,9 +50,10 @@ A role-named type is a lowering rule that expands into kind components and write
 the kinds' properties (`design-operator-cr-components.md`, "Semantic components as lowering rules").
 Precedents:
 
-- `webservice` and `worker` (`components/webservice.go`, `worker.go`) are rules, not handlers. They
-  default `port` to 80, `replicas` to 1 and `topologySpread` to true, and write a same-name
-  ServiceAccount with `automountServiceAccountToken: false`.
+- `webservice` and `worker` (`components/webservice.go`, `worker.go`) are rules, not handlers.
+  `webservice` defaults `port` to 80, `replicas` to 1 and `topologySpread` to true. Both write a
+  same-name ServiceAccount with `automountServiceAccountToken: false` (unless `serviceAccountName` is
+  authored) and a `topology-spread` trait. `worker` declares no `port`.
 - `postgresql` derives the image tag from `version`, a `1Gi` storage fallback, `enablePDB` from the
   replica count, and names its pooler `<component-name>-pooler`.
 
@@ -97,8 +101,8 @@ The candidate kinds of go-kure/launcher#1637 are not read here, so the table can
 | Kind | Field | Class | Value |
 |---|---|---|---|
 | `certificate` | `secretName` | derived | component name + `-tls` |
-| `deployment`, `statefulset`, `daemonset`, `job` | pod template `automountServiceAccountToken` | constant | `false` |
-| `cronjob` | job template's pod template `automountServiceAccountToken` | constant | `false` |
+| `deployment`, `statefulset`, `daemonset`, `job` | pod template `automountServiceAccountToken` | constant, guarded | `false` unless the pod template names a `serviceAccountName` |
+| `cronjob` | job template's pod template `automountServiceAccountToken` | constant, guarded | `false` unless the pod template names a `serviceAccountName` |
 | `cnpg-pooler`, `cnpg-scheduledbackup` | `cluster.name` | wiring | names another component |
 | `cnpg-database` | `cluster` | wiring | names another component |
 
@@ -139,6 +143,10 @@ rows:
   - path: secretName
     from:  name            # constant | name | namespace | field
     suffix: "-tls"
+  - path: template.spec.automountServiceAccountToken     # a row of another kind
+    from:  constant
+    value: false
+    unless: template.spec.serviceAccountName             # the one guard
 ```
 
 How it works:
@@ -163,8 +171,11 @@ Limits to keep it small:
 - A row addresses a map path. It fills only where the parent map is authored: the pod template of
   the five workload kinds is required, so the parent exists in every valid document, and the table
   never conjures a half-built parent that the kind would then refuse for another reason.
-- No cross-component reads, no conditions, nothing that needs the post-policy object. Those stay
-  rules and traits.
+- One guard: a row may name a path that, when authored, stops the row (`unless`). The constant rows
+  need it, because the 2026-11-19 ask is conditional on the pod naming no service account. A second
+  kind of condition is where the table turns into a language, so it is the reason to leave the table.
+- No cross-component reads and nothing that needs the post-policy object. Those stay rules and
+  traits.
 - A new default is a row. A new higher-level type is one registration line plus its rows, because the
   type has to be declared and registered like any other.
 
@@ -182,7 +193,8 @@ Open points a build must settle, and which this page does not decide:
 
 **KISS reading.** Option 4 is the smallest mechanism that covers the inventory: the rows are data, and
 there is one code path. Option 1 repeats one rule per type and Option 2 one model per type with a
-copied schema. Option 4 stops being the smallest if the vocabulary grows past the three derivations.
+copied schema. Option 4 stops being the smallest if the vocabulary grows past the three derivations
+and the one guard.
 
 ## Naming and resolving a higher-level type
 
@@ -241,8 +253,14 @@ page does not pick the names; each type gets one when its rows are chosen.
 
 ## Consequences
 
-- A higher-level type is a superset of its kind: any document that wrote the field builds the same
-  object. Documents that left it out were refused before and now build.
+- For a required field (`secretName`) a higher-level type is a superset of its kind: any document
+  that wrote the field builds the same object, and a document that left it out was refused before and
+  now builds.
+- The constant rows differ. Their field is optional on the kind, and a document that leaves it out
+  builds today with the field unset (`TestDeploymentHandler_FillsNothing` and the matching cases of
+  the other four kinds). A row therefore changes the output of documents that already build. It
+  is a document-format change, which launcher may make before its first stable GA release with a
+  `format` changelog entry and a disclosure in the pull request (`AGENTS.md`, Git Workflow).
 - Opinions stay in one place each: the kind keeps none, the rows hold the derived defaults, rules and
   traits hold the rest.
 - The five constant rows are an opinion about the kind's pods. They are the maintainer's ask of
@@ -250,17 +268,19 @@ page does not pick the names; each type gets one when its rows are chosen.
 
 ## What this page does not cover
 
-- Wiring fields, conditions and values that need the post-policy object.
+- Wiring fields, conditions beyond the one guard, and values that need the post-policy object.
 - The kinds that go-kure/launcher#1637 may add.
 - Any change to the resolver beyond what each option above states. No code is written.
 
 ## Decisions for the maintainer
 
 1. **Scope of the first rows.** Take `certificate.secretName` (derived) and the constant
-   `automountServiceAccountToken: false` rows together, or split the constants off. Recommendation:
-   together, in one table, with the constants marked.
+   `automountServiceAccountToken: false` rows together, or split the constants off. The constants
+   need the guard and change the output of documents that build today; `secretName` needs neither.
+   Recommendation: together, in one table, with the constants marked, because the guard is the
+   only condition and the format change is allowed before GA.
 2. **Mechanism.** One declarative table and one rule (option 4), or a rule or model per type.
-   Recommendation: the table, limited to a constant, the name and the namespace.
+   Recommendation: the table, limited to a constant, the name, the namespace and the one guard.
 3. **Naming.** A role name (C), the kind's short name won by the higher-level type (B), or the shared
    short name that turns ambiguous (A). Recommendation: C, because it needs no resolver change and
    keeps the kind's name opinion-free.
