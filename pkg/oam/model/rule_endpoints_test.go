@@ -1,9 +1,11 @@
 package model_test
 
 import (
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
@@ -22,6 +24,8 @@ import (
 type epRule struct {
 	typ string
 	eps []netpol.Endpoint
+	// onAsk, when set, runs each time the endpoints are asked.
+	onAsk func()
 }
 
 func (r epRule) ComponentType() string { return r.typ }
@@ -30,7 +34,15 @@ func (epRule) LowerComponent(c *oam.Component, _ oam.LoweringContext) (oam.Lower
 	return oam.LoweringResult{Components: []oam.Component{{Name: c.Name + "-cfg", Type: "configmap@v1", Properties: map[string]any{}}}}, nil
 }
 
-func (r epRule) Endpoints(*oam.Component) ([]netpol.Endpoint, error) { return r.eps, nil }
+func (r epRule) Endpoints(*oam.Component) ([]netpol.Endpoint, error) {
+	if r.onAsk != nil {
+		r.onAsk()
+	}
+	return r.eps, nil
+}
+
+// slowAsk is what the part type "epslow" runs when its endpoints are asked.
+var slowAsk func()
 
 // namedEndpoint is an endpoint named name, with a selector of its own.
 func namedEndpoint(name, app string) netpol.Endpoint {
@@ -59,8 +71,14 @@ func endpointsTransformer(t *testing.T, docs ...string) *oam.Transformer {
 	tr.RegisterComponentLowering(epRule{typ: "epa", eps: []netpol.Endpoint{namedEndpoint("http", "a")}})
 	tr.RegisterComponentLowering(epRule{typ: "epb", eps: []netpol.Endpoint{namedEndpoint("http", "b")}})
 	tr.RegisterComponentLowering(epRule{typ: "epnone"})
+	tr.RegisterComponentLowering(epRule{typ: "epslow", eps: []netpol.Endpoint{namedEndpoint("http", "slow")}, onAsk: func() {
+		if slowAsk != nil {
+			slowAsk()
+		}
+	}})
 	if err := tr.DeclareComponentTypes(map[string]oam.TypeID{
 		"epa": {Name: "epa", Version: "v1"}, "epb": {Name: "epb", Version: "v1"}, "epnone": {Name: "epnone", Version: "v1"},
+		"epslow": {Name: "epslow", Version: "v1"},
 	}); err != nil {
 		t.Fatalf("DeclareComponentTypes: %v", err)
 	}
@@ -215,6 +233,28 @@ func TestEndpoints_ANestedModelForwardsItsParts(t *testing.T) {
 	want := mustEndpoints(t, tr, oam.Component{Name: "x-inner-app", Type: "webservice@v1", Properties: map[string]any{"image": "nginx:1.27", "port": 8080}})
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("the nested model's endpoints = %+v, want %+v", got, want)
+	}
+}
+
+// TestEndpoints_APartThatOutlastsTheBuildDeadlineFailsTheQuery: the limit of the build holds for the
+// query of the parts too, so a part whose endpoints take longer than the time left fails the query
+// and is not answered after the deadline.
+func TestEndpoints_APartThatOutlastsTheBuildDeadlineFailsTheQuery(t *testing.T) {
+	tr := endpointsTransformer(t, endpointsDoc(`
+    - id: slow
+      type: epslow@v1
+      properties: {}
+`))
+	now := time.Now()
+	t.Cleanup(model.SetBuildClock(func() time.Time { return now }))
+	slowAsk = func() { now = now.Add(time.Hour) }
+	t.Cleanup(func() { slowAsk = nil })
+	_, err := tr.ComponentEndpoints(&oam.Component{Name: "shop", Type: webappType})
+	if err == nil {
+		t.Fatal("the endpoints of a part were answered after the deadline of the build")
+	}
+	if !errors.Is(err, model.ErrLimit) || !strings.Contains(err.Error(), "longer than") {
+		t.Errorf("error %q, want ErrLimit naming the time limit", err)
 	}
 }
 
