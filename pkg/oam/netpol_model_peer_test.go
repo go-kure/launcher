@@ -1,6 +1,7 @@
 package oam
 
 import (
+	"reflect"
 	"slices"
 	"sort"
 	"strings"
@@ -187,6 +188,32 @@ func TestSynthesizeEndpointIngress_FallsBackToTheAuthoredComponent(t *testing.T)
 				t.Errorf("endpoint-ingress policy = %q, want it on %q", got[0], tc.on)
 			}
 		})
+	}
+}
+
+// TestSynthesizeEgress_AnEntryKeepsItsOwnPeers: a part with peers under its own name gets those, and
+// a sibling without gets the authored component's, each to a different destination so that reading
+// the wrong list shows.
+func TestSynthesizeEgress_AnEntryKeepsItsOwnPeers(t *testing.T) {
+	cluster, componentMap := peerFixture(peerEntry{"shop-app", "shop", true}, peerEntry{"shop-worker", "shop", true})
+	own := dbEgressPeer
+	own.Namespace = "own"
+	peers := map[string][]netpol.EgressPeer{"shop": {dbEgressPeer}, "shop-worker": {own}}
+	if err := synthesizeEgressNetworkPolicies(cluster, componentMap, peers, ComponentLabel); err != nil {
+		t.Fatalf("synthesizeEgressNetworkPolicies: %v", err)
+	}
+	got := map[string]string{}
+	for _, a := range cluster.Node.Bundle.Applications {
+		if cfg, ok := a.Config.(*componentEgressPolicyConfig); ok {
+			if len(cfg.Peers) != 1 {
+				t.Fatalf("%s has %d peers, want 1", cfg.ComponentName, len(cfg.Peers))
+			}
+			got[cfg.ComponentName] = cfg.Peers[0].Namespace
+		}
+	}
+	want := map[string]string{"shop-app": "data", "shop-worker": "own"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("destinations = %v, want %v", got, want)
 	}
 }
 
