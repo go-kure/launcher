@@ -32,13 +32,20 @@ The models load in file name order, so the file and the kind it names change whe
 A model names such a kind by its identity, `<kind>.<group>@<version>`
 (`vmrule.operator.victoriametrics.com@v1beta1`).
 
-Each definition states `markerClasses: [secret, image, url, replicas, storage, hostPath]` and lists no
-marker (go-kure/launcher#1818; [field markers](https://github.com/go-kure/launcher/blob/main/pkg/oam/definition/README.md#field-markers)): the three CRDs were
-read for a field of each class and none applies. Every credential in them is a reference to a Secret, never
-a value, and they hold no image, replica count, storage size or volume. The only URLs are the connection
-addresses `proxyURL`, `oauth2.proxy_url` and `oauth2.token_url` of a scrape, which the build does not
-fetch from and no policy reads, so none is marked `url`. Because the classes are stated, no policy refuses
-a shipped definition for leaving one out (`TestShippedDefinitionsStateEveryMarkerClass`).
+Each definition states `markerClasses: [secret, image, url, replicas, storage, hostPath]`
+(go-kure/launcher#1818; [field markers](https://github.com/go-kure/launcher/blob/main/pkg/oam/definition/README.md#field-markers)),
+so no policy refuses it for leaving a class out (`TestShippedDefinitionsStateEveryMarkerClass`). The three CRDs were
+read for a field of each class. They hold no image, replica count, storage size or volume. The credential
+fields are references to a Secret, except the free-form HTTP header lists, which carry credentials by their
+documented use (`Authorization: Bearer ...`): the four header-list paths are marked `secret` and refused under a
+policy that forbids explicit secrets (`spec.groups[].headers[]` and `spec.groups[].notifier_headers[]` of
+`vm-rule`, `spec.endpoints[].vm_scrape_params.headers[]` of `vm-service-scrape`,
+`spec.podMetricsEndpoints[].vm_scrape_params.headers[]` of `vm-pod-scrape`;
+`TestShippedDefinitionsRefuseACredentialInAHeaderList`). **Not checked: the URL parameter maps (`params`,
+`oauth2.endpoint_params`), which are free-form too and may carry a token.** A `secret` marker would refuse every
+scrape that sets a federation matcher under a ban on explicit secrets. The only URLs are the connection
+addresses `proxyURL`, `oauth2.proxy_url` and `oauth2.token_url` of a scrape, which the build does not fetch from
+and no policy reads, so none is marked `url`.
 
 ### Models
 

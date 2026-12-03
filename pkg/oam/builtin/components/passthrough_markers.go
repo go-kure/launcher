@@ -1,8 +1,10 @@
 package components
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"strconv"
@@ -157,13 +159,21 @@ func enforceFieldMarkers(u *unstructured.Unstructured, markers *FieldMarkers, p 
 				u.GetKind(), class, class))
 		}
 	}
+	// The object is read once, at the first marker that needs it, and each marker walks that tree.
+	var object map[string]any
+	var unreadable unreadableFunc
 	for i, field := range markers.Fields {
 		if !field.Class.boundedBy(p) {
 			continue
 		}
-		err := walkPaths(u, [][]PodSpecStep{parsed[i]}, "field", func(path string, value any, unreadable unreadableFunc) error {
+		if object == nil {
+			if object, unreadable, err = readableObject(u, "field"); err != nil {
+				return err
+			}
+		}
+		err := walkObject(object, [][]PodSpecStep{parsed[i]}, func(path string, value any, unreadable unreadableFunc) error {
 			return enforceMarkedValue(field.Class, path, value, u.GetKind(), p, unreadable)
-		})
+		}, unreadable)
 		if err != nil {
 			return err
 		}
@@ -245,17 +255,44 @@ func enforceMarkedValue(class MarkerClass, path string, value any, kind string, 
 		}
 		return errors.Wrap(enforceMaxStorageAt(quantity, p.MaxStorageSize(), path), path)
 	case MarkerHostPath:
+		// encoding/json files hostPath and hostpath under one field and keeps the later, so a
+		// null hostpath would clear the hostPath the object still emits: a volume whose keys fold
+		// together is refused first. The decode then refuses a key a volume does not declare,
+		// which would be dropped unread.
+		if keys, folded := foldedItemKeys(value); folded {
+			return unreadable("%s holds the keys %s in one volume, which are one field when read by name without case", path, keys)
+		}
 		raw, err := json.Marshal(value)
 		if err != nil {
 			return unreadable("%s does not serialize (%v)", path, err)
 		}
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		dec.DisallowUnknownFields()
 		var volumes []corev1.Volume
-		if err := json.Unmarshal(raw, &volumes); err != nil {
-			return unreadable("%s is not a list of volumes (%v)", path, err)
+		if err := dec.Decode(&volumes); err != nil {
+			return unreadable("%s is not a list of volumes this build can read (%v)", path, err)
 		}
 		return errors.Wrap(enforceHostPathVolumes(volumes, p.AllowHostPathVolumes()), path)
 	}
 	return nil
+}
+
+// foldedItemKeys reports two keys of one item of the array value that differ only in case,
+// and names them, in key order.
+func foldedItemKeys(value any) (string, bool) {
+	items, _ := value.([]any)
+	for _, item := range items {
+		fields, _ := item.(map[string]any)
+		seen := make(map[string]string, len(fields))
+		for _, key := range slices.Sorted(maps.Keys(fields)) {
+			folded := strings.ToLower(key)
+			if other, again := seen[folded]; again {
+				return fmt.Sprintf("%q and %q", other, key), true
+			}
+			seen[folded] = key
+		}
+	}
+	return "", false
 }
 
 // numberValue reads a JSON number, as a float64 where it is one and as the nearest float64

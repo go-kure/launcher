@@ -11,8 +11,13 @@ spec:
   schema:
     crd: crds/vmservicescrapes.yaml
     sha256: 5db7bf6f9ccb9e15a18d2c9fc51f40711b95d68f400e776121de5b1550db2103
-  # The CRD was read for a field of each class. Every credential is a reference to a Secret (a
-  # key and a name), never a value; there is no image, replica count, storage size or volume. The
-  # URLs (proxyURL, oauth2.proxy_url, oauth2.token_url) are connection addresses of a scrape, not a
-  # source the build fetches from, and no policy reads them. No marker applies.
+  # The CRD was read for a field of each class. The credential fields are references to a Secret (a
+  # key and a name), except the free-form HTTP header list, which carries credentials by its
+  # documented use (Authorization: Bearer ...) and is marked secret. There is no image, replica count,
+  # storage size or volume. The URLs (proxyURL, oauth2.proxy_url, oauth2.token_url) are connection
+  # addresses of a scrape, not a source the build fetches from, and no policy reads them. The URL
+  # parameter maps (params, oauth2.endpoint_params) are not checked and may carry a token.
   markerClasses: [secret, image, url, replicas, storage, hostPath]
+  markers:
+    - path: spec.endpoints[].vm_scrape_params.headers[]
+      class: secret

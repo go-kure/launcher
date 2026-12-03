@@ -11,6 +11,13 @@ spec:
   schema:
     crd: crds/vmrules.yaml
     sha256: f82638d6b6570daeca8707eb6007f1c1a657e4b223481521cd0679ecd3880991
-  # The CRD was read for a field of each class: a VMRule holds alert and recording rules, with no
-  # secret, image, URL, replica count, storage size or volume. No marker applies.
+  # The CRD was read for a field of each class. A VMRule holds no image, replica count, storage size
+  # or volume. The HTTP header lists of a rule group (headers, notifier_headers) are free-form
+  # strings that carry credentials by their documented use (Authorization: Bearer ...), so they are
+  # marked secret. The URL parameter maps (params) are not checked and may carry a token.
   markerClasses: [secret, image, url, replicas, storage, hostPath]
+  markers:
+    - path: spec.groups[].headers[]
+      class: secret
+    - path: spec.groups[].notifier_headers[]
+      class: secret
