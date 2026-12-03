@@ -150,7 +150,6 @@ func TestVolSyncRestore_Options(t *testing.T) {
 		"name":                    "data-from-offsite",
 		"capacity":                "20Gi",
 		"accessModes":             []any{"ReadWriteOnce", "ReadOnlyMany"},
-		"copyMethod":              "Direct",
 		"storageClassName":        "fast",
 		"volumeSnapshotClassName": "csi-snapclass",
 		"restoreAsOf":             "2026-12-01T03:00:00Z",
@@ -167,16 +166,9 @@ func TestVolSyncRestore_Options(t *testing.T) {
 	if len(r.AccessModes) != 2 || r.AccessModes[1] != corev1.ReadOnlyMany {
 		t.Errorf("accessModes = %v", r.AccessModes)
 	}
-	if r.CopyMethod != volsyncv1alpha1.CopyMethodDirect {
-		t.Errorf("copyMethod = %q, want Direct", r.CopyMethod)
-	}
-	// The storage class names the volume the data is received into, so Direct
-	// keeps it; only the snapshot class means nothing without a snapshot.
-	if r.StorageClassName == nil || *r.StorageClassName != "fast" {
-		t.Errorf("Direct must keep storageClassName fast, got %v", r.StorageClassName)
-	}
-	if r.VolumeSnapshotClassName != nil {
-		t.Errorf("Direct must drop volumeSnapshotClassName, got %v", *r.VolumeSnapshotClassName)
+	if r.StorageClassName == nil || *r.StorageClassName != "fast" ||
+		r.VolumeSnapshotClassName == nil || *r.VolumeSnapshotClassName != "csi-snapclass" {
+		t.Errorf("classes = %v %v, want fast and csi-snapclass", r.StorageClassName, r.VolumeSnapshotClassName)
 	}
 	if r.RestoreAsOf == nil || *r.RestoreAsOf != "2026-12-01T03:00:00Z" {
 		t.Errorf("restoreAsOf = %v", r.RestoreAsOf)
@@ -189,18 +181,109 @@ func TestVolSyncRestore_Options(t *testing.T) {
 	}
 }
 
-// TestVolSyncRestore_Snapshot_KeepsBothClasses: copyMethod Snapshot carries the
-// storage class and the snapshot class.
-func TestVolSyncRestore_Snapshot_KeepsBothClasses(t *testing.T) {
-	_, rd := sourceAndDestination(t, applyVolsync(t, restoreProps(map[string]any{
-		"storageClassName": "fast", "volumeSnapshotClassName": "csi-snapclass",
-	}, nil)))
+// TestVolSyncRestore_AlwaysASnapshot: VolSync v0.16.0's volume populator fills
+// a claim only from a VolumeSnapshot, so a restore has no copy method to
+// choose, whatever the backup's is, and the trait's classes reach it by default.
+func TestVolSyncRestore_AlwaysASnapshot(t *testing.T) {
+	_, rd := sourceAndDestination(t, applyVolsync(t, restoreProps(nil, map[string]any{
+		"copyMethod": "Direct", "storageClassName": "fast", "volumeSnapshotClassName": "csi-snapclass",
+	})))
 	r := rd.Spec.Restic
-	if r.StorageClassName == nil || *r.StorageClassName != "fast" {
-		t.Errorf("storageClassName = %v, want fast", r.StorageClassName)
+	if r.CopyMethod != volsyncv1alpha1.CopyMethodSnapshot {
+		t.Errorf("copyMethod = %q, want Snapshot beside a Direct backup", r.CopyMethod)
 	}
-	if r.VolumeSnapshotClassName == nil || *r.VolumeSnapshotClassName != "csi-snapclass" {
-		t.Errorf("volumeSnapshotClassName = %v, want csi-snapclass", r.VolumeSnapshotClassName)
+	if r.StorageClassName == nil || *r.StorageClassName != "fast" || r.VolumeSnapshotClassName == nil || *r.VolumeSnapshotClassName != "csi-snapclass" {
+		t.Errorf("classes = %v %v, want the trait's fast and csi-snapclass", r.StorageClassName, r.VolumeSnapshotClassName)
+	}
+}
+
+// TestVolSyncRestore_NullIsAbsent: a restore written as null, typed or not, is
+// no restore, and a null key of it takes its default, as one left out does.
+func TestVolSyncRestore_NullIsAbsent(t *testing.T) {
+	for name, v := range map[string]any{"untyped": nil, "typed": map[string]any(nil)} {
+		t.Run("restore "+name, func(t *testing.T) {
+			objs := applyVolsync(t, map[string]any{"sourcePVC": "data", "schedule": "@daily", "restore": v})
+			if len(objs) != 1 {
+				t.Fatalf("got %d objects, want the ReplicationSource alone", len(objs))
+			}
+		})
+	}
+	_, rd := sourceAndDestination(t, applyVolsync(t, restoreProps(map[string]any{
+		"trigger": nil, "accessModes": []any(nil), "name": nil, "restoreAsOf": nil, "previous": nil,
+		"storageClassName": nil, "volumeSnapshotClassName": nil,
+	}, nil)))
+	if rd.Spec.Trigger.Manual != "restore-once" || rd.Name != "data-restore" ||
+		len(rd.Spec.Restic.AccessModes) != 1 || rd.Spec.Restic.RestoreAsOf != nil || rd.Spec.Restic.Previous != nil {
+		t.Errorf("null keys did not take their defaults: %+v", rd)
+	}
+	// A null capacity is no capacity.
+	err := (&traits.VolSyncHandler{}).Apply(&oam.Trait{Type: "volsync", Properties: restoreProps(map[string]any{"capacity": nil}, nil)}, newApp("db", "default"), newBundle())
+	if err == nil || !strings.Contains(err.Error(), "restore.capacity: required") {
+		t.Errorf("null capacity: err = %v", err)
+	}
+}
+
+// TestVolSyncRestore_EmptyTriggerStillRunsOnce: a config built directly with no
+// trigger would restore continuously (an object with no trigger does), so
+// Generate writes the default.
+func TestVolSyncRestore_EmptyTriggerStillRunsOnce(t *testing.T) {
+	cfg := &traits.VolsyncConfig{
+		SourcePVC: "data", Schedule: "@daily", Repository: "db-volsync-secret",
+		Restore: &traits.VolsyncRestore{Capacity: resource.MustParse("1Gi")},
+	}
+	objs, err := cfg.Generate(newApp("db", "default"))
+	if err != nil {
+		t.Fatalf("Generate: %v", err)
+	}
+	_, rd := sourceAndDestination(t, []client.Object{*objs[0], *objs[1]})
+	if rd.Spec.Trigger == nil || rd.Spec.Trigger.Manual != "restore-once" {
+		t.Errorf("trigger = %+v, want manual restore-once", rd.Spec.Trigger)
+	}
+}
+
+// TestVolSyncRestore_StagingClaimNamesAreClaimed: VolSync provisions the claims
+// volsync-<name>-dest and volsync-dst-<name>-cache for the destination and
+// adopts one of that name that has no controller owner, so a claim of the
+// document with either name is refused with both producers named.
+func TestVolSyncRestore_StagingClaimNamesAreClaimed(t *testing.T) {
+	for _, claim := range []string{"volsync-data-restore-dest", "volsync-dst-data-restore-cache"} {
+		t.Run(claim, func(t *testing.T) {
+			tr := oam.NewTransformer(
+				map[string]oam.ComponentHandler{"webservice": &renderComponentHandler{typ: "webservice"}},
+				map[string]oam.TraitHandler{"volsync": &traits.VolSyncHandler{}, "pvc": &traits.PVCHandler{}},
+			)
+			app := &oam.Application{
+				Metadata: oam.Metadata{Name: "myapp", Namespace: "default"},
+				Spec: oam.ApplicationSpec{Components: []oam.Component{{Name: "web", Type: "webservice", Traits: []oam.Trait{
+					{Type: "pvc", Properties: map[string]any{"name": claim, "size": "1Gi"}},
+					{Type: "volsync", Properties: restoreProps(nil, nil)},
+				}}}},
+			}
+			_, err := tr.Transform(app, oam.TransformContext{})
+			if err == nil || !strings.Contains(err.Error(), claim) {
+				t.Fatalf("a claim named %q beside the restore: err = %v, want it refused naming the claim", claim, err)
+			}
+		})
+	}
+}
+
+// TestVolSyncRestore_NameLength: VolSync derives its staging claim, cache claim
+// and snapshot names from the destination's, up to 28 characters over it, so a
+// name over 225 characters is refused when authored or given by the hook, and
+// the default is shortened to fit.
+func TestVolSyncRestore_NameLength(t *testing.T) {
+	_, rd := sourceAndDestination(t, applyVolsync(t, restoreProps(nil, map[string]any{"sourcePVC": strings.Repeat("a", 240)})))
+	if len(rd.Name) > 225 || !strings.HasSuffix(rd.Name, "-restore") {
+		t.Errorf("long default name is %d characters (%q), want at most 225 and the -restore suffix kept", len(rd.Name), rd.Name)
+	}
+	apply := func(name string) error {
+		return (&traits.VolSyncHandler{}).Apply(&oam.Trait{Type: "volsync", Properties: restoreProps(map[string]any{"name": name}, nil)}, newApp("db", "default"), newBundle())
+	}
+	if err := apply(strings.Repeat("b", 225)); err != nil {
+		t.Errorf("a 225-character name: %v", err)
+	}
+	if err := apply(strings.Repeat("b", 226)); err == nil || !strings.Contains(err.Error(), "226 characters, over the 225") {
+		t.Errorf("a 226-character name: err = %v, want the length refused", err)
 	}
 }
 
@@ -217,7 +300,7 @@ func TestVolSyncRestore_Refusals(t *testing.T) {
 		"capacity not a quantity":                     {restoreProps(map[string]any{"capacity": "ten"}, nil), "restore.capacity"},
 		"capacity not a string":                       {restoreProps(map[string]any{"capacity": 10}, nil), "restore.capacity"},
 		"capacity zero":                               {restoreProps(map[string]any{"capacity": "0"}, nil), "restore.capacity must be positive"},
-		"copyMethod Clone":                            {restoreProps(map[string]any{"copyMethod": "Clone"}, nil), `unsupported restore.copyMethod "Clone"; supported: Snapshot, Direct`},
+		"copyMethod Direct":                           {restoreProps(map[string]any{"copyMethod": "Direct"}, nil), "restore.copyMethod: not a property of restore, which is always a Snapshot"},
 		"restoreAsOf not a date":                      {restoreProps(map[string]any{"restoreAsOf": "yesterday"}, nil), "restore.restoreAsOf"},
 		"previous negative":                           {restoreProps(map[string]any{"previous": -1}, nil), "restore.previous"},
 		"trigger empty":                               {restoreProps(map[string]any{"trigger": ""}, nil), "restore.trigger"},
@@ -253,11 +336,6 @@ func TestVolSyncRestore_DefaultNameIsStable(t *testing.T) {
 	_, rd := sourceAndDestination(t, applyVolsync(t, restoreProps(nil, map[string]any{"sourcePVC": "pgdata"})))
 	if rd.Name != "pgdata-restore" {
 		t.Errorf("name = %q, want pgdata-restore", rd.Name)
-	}
-	long := strings.Repeat("a", 250)
-	_, rd = sourceAndDestination(t, applyVolsync(t, restoreProps(nil, map[string]any{"sourcePVC": long})))
-	if len(rd.Name) > 253 || !strings.HasSuffix(rd.Name, "-restore") {
-		t.Errorf("long default name = %q (%d chars), want at most 253 and the -restore suffix kept", rd.Name, len(rd.Name))
 	}
 }
 
@@ -343,27 +421,22 @@ func transformObjects(t *testing.T, comp oam.Component, capabilities map[string]
 
 // TestVolSyncRestore_CapabilityRenderingClasses: the storage class and the
 // snapshot class a ClusterProfile supplies reach the destination as they reach
-// the source. Direct keeps the storage class (it classes the volume the data is
-// received into) and drops the snapshot class.
+// the source, beside a Direct backup too: the restore is always a Snapshot.
 func TestVolSyncRestore_CapabilityRenderingClasses(t *testing.T) {
 	caps := map[string]oam.CapabilityBinding{"volsync": {Rendering: map[string]any{
 		"storageClassName": "fast", "volumeSnapshotClassName": "csi-snapclass",
 	}}}
-	comp := func(copyMethod string) oam.Component {
-		return oam.Component{Name: "web", Type: "webservice", Traits: []oam.Trait{{
-			Type:       "volsync",
-			Properties: restoreProps(map[string]any{"copyMethod": copyMethod}, map[string]any{"copyMethod": copyMethod}),
-		}}}
-	}
-	_, rd := sourceAndDestination(t, transformObjects(t, comp("Snapshot"), caps))
-	r := rd.Spec.Restic
-	if r.StorageClassName == nil || *r.StorageClassName != "fast" || r.VolumeSnapshotClassName == nil || *r.VolumeSnapshotClassName != "csi-snapclass" {
-		t.Errorf("Snapshot: classes = %v %v, want fast and csi-snapclass", r.StorageClassName, r.VolumeSnapshotClassName)
-	}
-	_, rd = sourceAndDestination(t, transformObjects(t, comp("Direct"), caps))
-	r = rd.Spec.Restic
-	if r.StorageClassName == nil || *r.StorageClassName != "fast" || r.VolumeSnapshotClassName != nil {
-		t.Errorf("Direct: classes = %v %v, want storageClassName fast kept and the snapshot class dropped", r.StorageClassName, r.VolumeSnapshotClassName)
+	for _, backup := range []string{"Snapshot", "Direct"} {
+		t.Run(backup, func(t *testing.T) {
+			comp := oam.Component{Name: "web", Type: "webservice", Traits: []oam.Trait{{
+				Type: "volsync", Properties: restoreProps(nil, map[string]any{"copyMethod": backup}),
+			}}}
+			_, rd := sourceAndDestination(t, transformObjects(t, comp, caps))
+			r := rd.Spec.Restic
+			if r.StorageClassName == nil || *r.StorageClassName != "fast" || r.VolumeSnapshotClassName == nil || *r.VolumeSnapshotClassName != "csi-snapclass" {
+				t.Errorf("classes = %v %v, want fast and csi-snapclass", r.StorageClassName, r.VolumeSnapshotClassName)
+			}
+		})
 	}
 }
 

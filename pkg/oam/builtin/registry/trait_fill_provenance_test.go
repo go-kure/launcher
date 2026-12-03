@@ -121,7 +121,6 @@ func traitFillCases() []traitFillCase {
 	add("volsync", "retain.monthly", "retain.monthly", vs, nil, 1, "retain", "monthly")
 	// The restore's own fills, on a trait that authors only its capacity.
 	vsr := with(vs, "10Gi", "restore", "capacity")
-	add("volsync", "restore.copyMethod", "restore.copyMethod", vsr, nil, "Direct", "restore", "copyMethod")
 	add("volsync", "restore.accessModes", "restore.accessModes", vsr, nil, []any{"ReadWriteMany"}, "restore", "accessModes")
 	add("volsync", "restore.trigger", "restore.trigger", vsr, nil, "restore-2", "restore", "trigger")
 
