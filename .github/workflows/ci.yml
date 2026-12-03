@@ -838,7 +838,7 @@ jobs:
   coverage-check:
     name: Coverage Check
     runs-on: autops-kube-kure
-    timeout-minutes: 5
+    timeout-minutes: 10
     needs: test
 
     steps:
