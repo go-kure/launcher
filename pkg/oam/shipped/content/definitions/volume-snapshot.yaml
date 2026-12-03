@@ -1,0 +1,16 @@
+# Shipped by launcher. The CRD is the file client/config/crd/snapshot.storage.k8s.io_volumesnapshots.yaml of the
+# external-snapshotter tag v8.7.1 (see ../../README.md for the source, its digest and the command that fetched it).
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: ComponentDefinition
+metadata:
+  name: volume-snapshot
+spec:
+  emits:
+    apiVersion: snapshot.storage.k8s.io/v1
+    kind: VolumeSnapshot
+  schema:
+    crd: crds/volumesnapshots.yaml
+    sha256: b032116e987fb1d7d93cec7d942833adeb9d95c9bdc7e00c10b280c2fe4a6c33
+  # The CRD was read for a field of each class. A VolumeSnapshot names a claim or a content object and
+  # a class, and holds no secret, image, URL, replica count, storage size or volume.
+  markerClasses: [secret, image, url, replicas, storage, hostPath]

@@ -24,18 +24,32 @@ const shippedCRDs = "../../oam/shipped/content/definitions/crds"
 // app.yaml only, one component of each shipped type.
 func TestShippedDefinitionsKnownWithEmptyAppDir(t *testing.T) {
 	tests := []struct {
-		typ, props, kind string
+		typ, props, kind, apiVersion string
 	}{
-		{"vm-rule", "{groups: [{name: g, rules: [{alert: A, expr: up == 0}]}]}", "kind: VMRule"},
-		{"vm-service-scrape", "{selector: {matchLabels: {app: shop}}, endpoints: [{port: metrics}]}", "kind: VMServiceScrape"},
-		{"vm-pod-scrape", "{selector: {matchLabels: {app: shop}}, podMetricsEndpoints: [{port: metrics}]}", "kind: VMPodScrape"},
+		{"vm-rule", "{groups: [{name: g, rules: [{alert: A, expr: up == 0}]}]}", "kind: VMRule", "operator.victoriametrics.com/v1beta1"},
+		{"vm-service-scrape", "{selector: {matchLabels: {app: shop}}, endpoints: [{port: metrics}]}", "kind: VMServiceScrape", "operator.victoriametrics.com/v1beta1"},
+		{"vm-pod-scrape", "{selector: {matchLabels: {app: shop}}, podMetricsEndpoints: [{port: metrics}]}", "kind: VMPodScrape", "operator.victoriametrics.com/v1beta1"},
+		{"volume-snapshot", "{source: {persistentVolumeClaimName: data}}", "kind: VolumeSnapshot", "snapshot.storage.k8s.io/v1"},
+		{"volume-snapshot-class", "{driver: csi.example, deletionPolicy: Retain}", "kind: VolumeSnapshotClass", "snapshot.storage.k8s.io/v1"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.typ, func(t *testing.T) {
 			dir := modelPackage(t, modelApp(tt.typ, tt.props), nil)
 			out, err := buildModelPackage(t, dir)
-			requireBuilt(t, out, err, tt.kind, "apiVersion: operator.victoriametrics.com/v1beta1")
+			requireBuilt(t, out, err, tt.kind, "apiVersion: "+tt.apiVersion)
 		})
+	}
+}
+
+// TestShippedVolumeSnapshotClassWritesItsFieldsAtTheTopLevel: the kind has no spec, so the
+// built object holds the authored fields beside kind and metadata, and no spec
+// (go-kure/launcher#1821).
+func TestShippedVolumeSnapshotClassWritesItsFieldsAtTheTopLevel(t *testing.T) {
+	dir := modelPackage(t, modelApp("volume-snapshot-class", "{driver: csi.example, deletionPolicy: Retain, parameters: {tier: fast}}"), nil)
+	out, err := buildModelPackage(t, dir)
+	requireBuilt(t, out, err, "kind: VolumeSnapshotClass", "deletionPolicy: Retain", "driver: csi.example", "tier: fast")
+	if strings.Contains(out, "spec:") {
+		t.Errorf("a VolumeSnapshotClass has no spec, and the output holds one:\n%s", out)
 	}
 }
 

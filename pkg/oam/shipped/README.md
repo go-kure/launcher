@@ -28,14 +28,26 @@ The models load in file name order, so the file and the kind it names change whe
 | `vm-rule` | `VMRule` (`operator.victoriametrics.com/v1beta1`) | VictoriaMetrics operator release v0.76.0 |
 | `vm-service-scrape` | `VMServiceScrape` | the same release |
 | `vm-pod-scrape` | `VMPodScrape` | the same release |
+| `volume-snapshot` | `VolumeSnapshot` (`snapshot.storage.k8s.io/v1`, namespaced) | external-snapshotter tag v8.7.1 |
+| `volume-snapshot-class` | `VolumeSnapshotClass` (`snapshot.storage.k8s.io/v1`, cluster-scoped) | the same tag |
 
 A model names such a kind by its identity, `<kind>.<group>@<version>`
-(`vmrule.operator.victoriametrics.com@v1beta1`).
+(`vmrule.operator.victoriametrics.com@v1beta1`, `volumesnapshot.snapshot.storage.k8s.io@v1`).
+
+The snapshot kinds start no pods (go-kure/launcher#1821). A `VolumeSnapshot` takes its closed `spec`
+(`source`, `volumeSnapshotClassName`) as properties. A `VolumeSnapshotClass` has no `spec`: its
+properties are the fields of the object, `driver`, `deletionPolicy` and `parameters`, and a
+policy that allows no cluster-scoped object refuses it (`TestShippedSnapshotKindsFollowTheirScope`).
+Neither lists `podSpecs` or `markers`.
 
 Each definition states `markerClasses: [secret, image, url, replicas, storage, hostPath]`
 (go-kure/launcher#1818; [field markers](https://github.com/go-kure/launcher/blob/main/pkg/oam/definition/README.md#field-markers)),
-so no policy refuses it for leaving a class out (`TestShippedDefinitionsStateEveryMarkerClass`). The three CRDs were
-read for a field of each class. They hold no image, replica count, storage size or volume. The credential
+so no policy refuses it for leaving a class out (`TestShippedDefinitionsStateEveryMarkerClass`). The five CRDs were
+read for a field of each class. They hold no image, replica count, storage size or volume. The snapshot
+kinds hold no secret either: `VolumeSnapshotClass.parameters` is a free map of driver settings, which may
+name a Secret (its name, never its content) and which no marker reaches, since a marker path starts at
+`spec`; nothing reads that map, so a secret written there in the clear passes. In the VictoriaMetrics
+CRDs the credential
 fields are references to a Secret, except the free-form HTTP header lists, which carry credentials by their
 documented use (`Authorization: Bearer ...`): the four header-list paths are marked `secret` and refused under a
 policy that forbids explicit secrets (`spec.groups[].headers[]` and `spec.groups[].notifier_headers[]` of
@@ -336,7 +348,8 @@ default, and a configuration-defined trait (go-kure/launcher#102). A store that 
 
 ## Where the CRDs come from
 
-A CRD is taken from a release asset, never a branch. The three files are documents of
+A CRD is taken from a release asset where the release has one, and never from a branch. The VictoriaMetrics
+files are documents of
 `https://github.com/VictoriaMetrics/operator/releases/download/v0.76.0/crd.yaml` (6101924 bytes,
 sha256 `9362fcf82df73584aa6d97651090be324475345e8e48495eedf810557f00af84`, the digest the release
 lists), split with `yq` 4.54.3:
@@ -348,6 +361,26 @@ yq eval 'select(.metadata.name == "vmrules.operator.victoriametrics.com")' crd.y
 The same command, with `vmpodscrapes` and `vmservicescrapes`, makes the other two. Each definition
 pins its split file's digest. To move to another release, download that release's `crd.yaml`, split
 the three files again and put the new digests in the definitions.
+
+The snapshot CRDs come from the tag instead, because external-snapshotter v8.7.1 (released 2026-11-23) has
+no release assets (`gh release view v8.7.1 --repo kubernetes-csi/external-snapshotter` lists none). They are
+the files of the tag `v8.7.1` under `client/config/crd/`, copied byte for byte (a tag is a name, so the digest
+is what pins the bytes):
+
+| File here | File of the tag | Bytes | sha256 |
+|---|---|---|---|
+| `content/definitions/crds/volumesnapshots.yaml` | `snapshot.storage.k8s.io_volumesnapshots.yaml` | 22409 | `b032116e987fb1d7d93cec7d942833adeb9d95c9bdc7e00c10b280c2fe4a6c33` |
+| `content/definitions/crds/volumesnapshotclasses.yaml` | `snapshot.storage.k8s.io_volumesnapshotclasses.yaml` | 6636 | `75e6565aac2c0f2949ed13ea884bbaa388cb7be576b558b709cf1168e011828d` |
+
+```sh
+gh api -H 'Accept: application/vnd.github.raw' \
+  'repos/kubernetes-csi/external-snapshotter/contents/client/config/crd/snapshot.storage.k8s.io_volumesnapshots.yaml?ref=v8.7.1' \
+  > content/definitions/crds/volumesnapshots.yaml
+```
+
+The same command, with `volumesnapshotclasses`, makes the other file. To move to another release, fetch the
+two files at its tag, compare them with the digests the release publishes where it has any, and put the new
+digests in the definitions.
 
 Only a CRD the loader accepts can ship. It refuses one whose `spec` is open (`VMAuth` and two other
 kinds), so the instance kinds are not shipped.
