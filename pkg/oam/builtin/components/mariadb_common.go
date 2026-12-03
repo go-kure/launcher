@@ -95,7 +95,7 @@ var mariadbJobNotes = map[string]string{
 }
 
 // withMariadbRefDefault returns component with `mariaDbRef.waitForIt` set to the
-// CRD's default, true, where the document leaves it out. The operator's
+// CRD's default, true, where the document leaves it out or writes null. The operator's
 // MariaDBRef encodes waitForIt whatever it holds (no omitempty), so a reference
 // that left it out would reach the API server as false, over the default the
 // API server would have applied. An authored value, false included, is carried
@@ -106,12 +106,17 @@ func withMariadbRefDefault(component *oam.Component) *oam.Component {
 	if !ok {
 		return component
 	}
-	for key := range ref {
-		if strings.EqualFold(key, "waitForIt") {
+	filled := maps.Clone(ref)
+	for key, value := range ref {
+		if !strings.EqualFold(key, "waitForIt") {
+			continue
+		}
+		if !oam.IsNullValue(value) {
 			return component
 		}
+		// A null is absence at every depth (the package's null contract).
+		delete(filled, key)
 	}
-	filled := maps.Clone(ref)
 	filled["waitForIt"] = true
 	copied := *component
 	copied.Properties = maps.Clone(component.Properties)
@@ -395,6 +400,10 @@ type mariadbImage struct {
 	// chosen says the operator chooses the image when ref is empty: the
 	// section that runs it is enabled and the document names no image for it.
 	chosen bool
+	// required says the field must name an image whatever else is set: a
+	// container the document lists runs the image it names, and the operator
+	// chooses none for it.
+	required bool
 }
 
 // mariadbImages returns the images a MariaDB names, or leaves to the operator:
@@ -402,25 +411,25 @@ type mariadbImage struct {
 // when metrics are enabled, and the agent and init container of replication
 // and of galera when either is enabled.
 func mariadbImages(spec *mdbv1.MariaDBSpec) []mariadbImage {
-	images := []mariadbImage{{"image", spec.Image, true}}
+	images := []mariadbImage{{"image", spec.Image, true, false}}
 	for i, c := range spec.InitContainers {
-		images = append(images, mariadbImage{fmt.Sprintf("initContainers[%d].image", i), c.Image, false})
+		images = append(images, mariadbImage{fmt.Sprintf("initContainers[%d].image", i), c.Image, false, true})
 	}
 	for i, c := range spec.SidecarContainers {
-		images = append(images, mariadbImage{fmt.Sprintf("sidecarContainers[%d].image", i), c.Image, false})
+		images = append(images, mariadbImage{fmt.Sprintf("sidecarContainers[%d].image", i), c.Image, false, true})
 	}
 	if m := spec.Metrics; m != nil {
-		images = append(images, mariadbImage{"metrics.exporter.image", m.Exporter.Image, m.Enabled})
+		images = append(images, mariadbImage{"metrics.exporter.image", m.Exporter.Image, m.Enabled, false})
 	}
 	if r := spec.Replication; r != nil {
 		images = append(images,
-			mariadbImage{"replication.agent.image", r.Agent.Image, r.Enabled},
-			mariadbImage{"replication.initContainer.image", r.InitContainer.Image, r.Enabled})
+			mariadbImage{"replication.agent.image", r.Agent.Image, r.Enabled, false},
+			mariadbImage{"replication.initContainer.image", r.InitContainer.Image, r.Enabled, false})
 	}
 	if g := spec.Galera; g != nil {
 		images = append(images,
-			mariadbImage{"galera.agent.image", g.Agent.Image, g.Enabled},
-			mariadbImage{"galera.initContainer.image", g.InitContainer.Image, g.Enabled})
+			mariadbImage{"galera.agent.image", g.Agent.Image, g.Enabled, false},
+			mariadbImage{"galera.initContainer.image", g.InitContainer.Image, g.Enabled, false})
 	}
 	return images
 }
@@ -437,10 +446,18 @@ func mariadbImageReferences(spec *mdbv1.MariaDBSpec) []oam.ImageReference {
 	return refs
 }
 
-// validateMariadbImages holds each named image to level.
+// validateMariadbImages holds each named image to level, and refuses a listed
+// container that names none: an authored empty image passes the required-field
+// check, since the key is there, and would otherwise reach no later check.
 func validateMariadbImages(spec *mdbv1.MariaDBSpec, level oam.ImageReferenceLevel) error {
 	for _, im := range mariadbImages(spec) {
 		if im.ref == "" {
+			if im.required {
+				// The words of the generated required list, which refuses a container
+				// that leaves the key out: the operator chooses no image for a
+				// container the document lists.
+				return errors.Errorf("%s: required (%s)", im.field, fmt.Sprintf(generatedRequiresField, kindRequiredAPI["mariadb"]))
+			}
 			continue
 		}
 		if err := ValidateImageRefAt(im.ref, level); err != nil {

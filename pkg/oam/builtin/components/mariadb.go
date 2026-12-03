@@ -57,9 +57,10 @@ func (h *MariadbHandler) PropertySchema() map[string]oam.PropertySchema {
 		mariadbBounds(reflect.TypeFor[mdbv1.MariaDBSpec](), mariadbBoundsExtra))
 }
 
-// mariadbKindValue is the mariadb kind: see policyHeldKind. The API requires
-// `storage` at the top level, which the type writes whether or not it was
-// authored; its fields are held by the generated required list.
+// mariadbKindValue is the mariadb kind: see policyHeldKind. The CRD requires no
+// field at the top level of the spec, so a document with no `storage` builds
+// with `storage: {}`, which the operator then defaults; the fields the CRD
+// requires below an authored section are held by the generated required list.
 var mariadbKindValue = &policyHeldKind[mdbv1.MariaDBSpec]{
 	policyFreeKind: policyFreeKind[mdbv1.MariaDBSpec]{
 		upstream:          "k8s.mariadb.com/v1alpha1 MariaDBSpec",

@@ -48,6 +48,38 @@ func TestMariadbRestore_WritesWaitForItDefault(t *testing.T) {
 	}
 }
 
+// TestMariadbRestore_NullWaitForItIsAbsent: a null is absence at every depth, so
+// it takes the default as a left-out field does.
+func TestMariadbRestore_NullWaitForItIsAbsent(t *testing.T) {
+	ref := map[string]any{"name": "db", "waitForIt": nil}
+	objs, err := pvTransform("mariadb-restore", &components.MariadbRestoreHandler{}, mariadbJob(map[string]any{"mariaDbRef": ref}), ptStrictPolicy())
+	if err != nil {
+		t.Fatalf("transform: %v", err)
+	}
+	if !restoreOf(t, objs).Spec.MariaDBRef.WaitForIt {
+		t.Errorf("a null waitForIt was written as false, want the API's default true")
+	}
+	if v, kept := ref["waitForIt"]; !kept || v != nil {
+		t.Errorf("the caller's document was changed: %v", ref)
+	}
+}
+
+// TestMariadb_EmptyContainerImageRefused: a listed container runs the image it
+// names and the operator chooses none, so an authored empty image is refused,
+// with or without a policy, though the key is there.
+func TestMariadb_EmptyContainerImageRefused(t *testing.T) {
+	for _, list := range []string{"initContainers", "sidecarContainers"} {
+		props := map[string]any{"storage": map[string]any{"size": "1Gi"}, "image": "registry.example/team/mariadb:11.8.5",
+			list: []any{map[string]any{"name": "extra", "image": ""}}}
+		for name, policy := range map[string]oam.Policy{"strict": ptStrictPolicy(), "none": &stubPolicy{}} {
+			_, err := pvTransform("mariadb", &components.MariadbHandler{}, props, policy)
+			if err == nil || !strings.Contains(err.Error(), list+"[0].image: required") {
+				t.Errorf("%s under the %s policy: an empty image gave %v, want a refusal that names it", list, name, err)
+			}
+		}
+	}
+}
+
 // TestMariadbRestore_CarriesAuthoredWaitForItFalse: the default is filled only
 // where the document leaves the field out, so an author's false is the false
 // the operator receives, and the document the caller holds is not changed.
