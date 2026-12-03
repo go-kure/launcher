@@ -107,7 +107,10 @@ type Handler struct {
 	markers *components.FieldMarkers
 
 	structural *structural.Structural
-	validator  validation.SchemaValidator
+	// defaulted is a copy of structural whose defaults are pruned as the API server prunes
+	// them before it serves the CRD, so defaulting it adds what the server stores.
+	defaulted *structural.Structural
+	validator validation.SchemaValidator
 }
 
 // Load reads the ComponentDefinition at path and the CRD it pins. It refuses a CRD
@@ -304,6 +307,11 @@ func build(doc *document, readCRD crdReader) (*Handler, error) {
 	}
 	properties = oam.DeclareBounds(properties, bounds)
 
+	defaulted := s.DeepCopy()
+	if err := defaulting.PruneDefaults(defaulted); err != nil {
+		return nil, errors.Wrap(err, "pruning the defaults of the CRD schema")
+	}
+
 	return &Handler{
 		typeName:      doc.Metadata.Name,
 		identity:      oam.TypeID{Name: strings.ToLower(doc.Spec.Emits.Kind) + "." + group, Version: version},
@@ -314,6 +322,7 @@ func build(doc *document, readCRD crdReader) (*Handler, error) {
 		podSpecs:      podSpecs,
 		markers:       markers,
 		structural:    s,
+		defaulted:     defaulted,
 		validator:     validator,
 	}, nil
 }
@@ -701,11 +710,11 @@ func (h *Handler) ToApplicationConfig(component *oam.Component, namespace string
 }
 
 // applyDefaults adds to object, the JSON form of the whole custom resource, what the API server
-// stores for it beyond what was authored: the defaults of the CRD's structural schema, by the API
-// server's own algorithm. It is the PolicyView of the config this handler makes, so the pod spec
+// stores for it beyond what was authored: the defaults of the CRD's structural schema, pruned
+// and applied by the API server's own algorithm. It is the PolicyView of the config this handler makes, so the pod spec
 // and marker checks read the object the cluster will run, and nothing else sees the defaults.
 func (h *Handler) applyDefaults(object map[string]any) {
-	defaulting.Default(object, h.structural)
+	defaulting.Default(object, h.defaulted)
 }
 
 // Register makes the definition's type authorable on t and declares its identity, so
