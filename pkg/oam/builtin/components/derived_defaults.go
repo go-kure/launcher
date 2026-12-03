@@ -172,9 +172,19 @@ func (r DerivedDefaultsRule) PropertySchema() map[string]oam.PropertySchema {
 		s.Description += " The type " + r.t.role + " fills " + strings.Join(keys, ".") + " with " + row.describe() + " when it is left out."
 		m[keys[0]] = s
 	}
+	// The three properties the engine reads off a kind component, which the kind's own
+	// schema never lists: the type publishes them as the kind does.
 	m[oam.ObjectNameProperty] = oam.PropertySchema{
 		Type:        oam.PropertyTypeString,
 		Description: "The name of the object this component generates, in place of the component name, as on the kind " + r.t.kind + ".",
+	}
+	m[oam.ObjectLabelsProperty] = oam.PropertySchema{
+		Type: oam.PropertyTypeObject, AdditionalProperties: true,
+		Description: "Labels for the object this component generates, as a map of strings, as on the kind " + r.t.kind + ". They go on the object's own metadata only.",
+	}
+	m[oam.ObjectAnnotationsProperty] = oam.PropertySchema{
+		Type: oam.PropertyTypeObject, AdditionalProperties: true,
+		Description: "Annotations for the object this component generates, as a map of strings, as on the kind " + r.t.kind + ". They go on the object's own metadata only.",
 	}
 	return m
 }
@@ -201,8 +211,9 @@ func (r DerivedDefaultsRule) ContractMetadata() oam.ContractMetadata {
 // names one too (authoredSpelling).
 func namesServiceAccount(pod map[string]any) bool {
 	for _, name := range []string{"serviceAccountName", "serviceAccount"} {
-		v, set := pod[authoredSpelling(pod, name)]
-		if !set || v == nil {
+		// An explicit null names none, a typed nil of a Go caller included.
+		v, set := authoredValue(pod, authoredSpelling(pod, name))
+		if !set {
 			continue
 		}
 		if s, isString := v.(string); !isString || s != "" {
@@ -222,7 +233,9 @@ func namesServiceAccount(pod map[string]any) bool {
 func setLeftOut(m map[string]any, keys []string, row defaultRow, value any) (map[string]any, string, bool) {
 	key := authoredSpelling(m, keys[0])
 	if len(keys) > 1 {
-		child, ok := m[key].(map[string]any)
+		// A parent that is null, a nil map of a Go caller included, is not authored.
+		raw, _ := authoredValue(m, key)
+		child, ok := raw.(map[string]any)
 		if !ok {
 			return m, "", false
 		}
@@ -237,7 +250,7 @@ func setLeftOut(m map[string]any, keys []string, row defaultRow, value any) (map
 	if row.unless == guardServiceAccount && namesServiceAccount(m) {
 		return m, "", false
 	}
-	if v, set := m[key]; set && v != nil {
+	if _, authored := authoredValue(m, key); authored {
 		return m, "", false
 	}
 	out := maps.Clone(m)
@@ -308,15 +321,23 @@ func (r DerivedDefaultsRule) LowerComponent(comp *oam.Component, lctx oam.Loweri
 }
 
 // Endpoints implements oam.EndpointProvider: the kind's own endpoints, asked of the
-// kind after the rows apply, so a hardened type answers what the plain kind does.
+// kind after the rows apply, so a hardened type answers what the plain kind does. The
+// query is prepared as the engine prepares it for the plain kind: `objectName` is read
+// as a name, and it, `labels` and `annotations` are taken off the properties, which the
+// kind's strict decode would otherwise refuse as unknown fields.
 func (r DerivedDefaultsRule) Endpoints(comp *oam.Component) ([]netpol.Endpoint, error) {
 	p, ok := r.t.handler.(oam.EndpointProvider)
 	if !ok {
 		return nil, nil
 	}
+	if _, _, err := parseRawStringField(comp.Properties, oam.ObjectNameProperty, oam.ObjectNameProperty); err != nil {
+		return nil, err
+	}
 	member := *comp
 	member.Type = r.t.kind
 	member.Properties, _ = r.fill(comp)
+	delete(member.Properties, oam.ObjectLabelsProperty)
+	delete(member.Properties, oam.ObjectAnnotationsProperty)
 	return p.Endpoints(&member)
 }
 
