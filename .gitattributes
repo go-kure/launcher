@@ -10,5 +10,6 @@ pkg/oam/builtin/components/testdata/upstream/prometheus-operator/example/prometh
 pkg/oam/builtin/components/testdata/upstream/*/config/crd/bases/*.yaml linguist-generated
 pkg/oam/builtin/components/testdata/upstream/*/config/crds/bases/*.yaml linguist-generated
 # The same for a CRD pinned beside launcher's copy of an operator's types
-# (pkg/oam/internal/vmapi): its own test holds it to the digest it names.
+# (pkg/oam/internal/vmapi): the package that adds the first such file also adds
+# the test that holds it to its digest.
 pkg/oam/internal/vmapi/*/testdata/*.crd.yaml linguist-generated
