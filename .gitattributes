@@ -9,3 +9,6 @@
 pkg/oam/builtin/components/testdata/upstream/prometheus-operator/example/prometheus-operator-crd/*.yaml linguist-generated
 pkg/oam/builtin/components/testdata/upstream/*/config/crd/bases/*.yaml linguist-generated
 pkg/oam/builtin/components/testdata/upstream/*/config/crds/bases/*.yaml linguist-generated
+# The same for a CRD pinned beside launcher's copy of an operator's types
+# (pkg/oam/internal/vmapi): its own test holds it to the digest it names.
+pkg/oam/internal/vmapi/*/testdata/*.crd.yaml linguist-generated
