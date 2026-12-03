@@ -177,6 +177,7 @@ func ComponentHandlers() map[string]oam.ComponentHandler {
 		"validatingadmissionpolicy":        &components.ValidatingAdmissionPolicyHandler{},
 		"validatingadmissionpolicybinding": &components.ValidatingAdmissionPolicyBindingHandler{},
 		"validatingwebhookconfiguration":   &components.ValidatingWebhookConfigurationHandler{},
+		"vm-single":                        &components.VMSingleHandler{},
 		"volumeattributesclass":            &components.VolumeAttributesClassHandler{},
 	}
 }

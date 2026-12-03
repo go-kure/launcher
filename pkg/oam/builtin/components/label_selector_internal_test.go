@@ -56,6 +56,7 @@ import (
 	"sigs.k8s.io/yaml"
 
 	"github.com/go-kure/launcher/pkg/oam"
+	vmv1beta1 "github.com/go-kure/launcher/pkg/oam/internal/vmapi/v1beta1"
 )
 
 // TestValidateLabelSelector_MatchesAPIMachinery holds validateLabelSelector to
@@ -256,6 +257,7 @@ var strictlyDecodedTypes = typesByName([]namedType{
 	{"storagev1.VolumeAttributesClass", reflect.TypeFor[storagev1.VolumeAttributesClass]()},
 	{"swv1beta1.ArtifactGeneratorSpec", reflect.TypeFor[swv1beta1.ArtifactGeneratorSpec]()},
 	{"thanosRulerExternalLabels", reflect.TypeFor[thanosRulerExternalLabels]()},
+	{"vmv1beta1.VMSingleSpec", reflect.TypeFor[vmv1beta1.VMSingleSpec]()},
 	{"volsyncv1alpha1.ReplicationDestinationSpec", reflect.TypeFor[volsyncv1alpha1.ReplicationDestinationSpec]()},
 	{"volsyncv1alpha1.ReplicationSourceSpec", reflect.TypeFor[volsyncv1alpha1.ReplicationSourceSpec]()},
 })
@@ -954,6 +956,13 @@ var labelSelectorKinds = []labelSelectorKind{
 		component: "mariadb-restore", typ: "mdbv1.RestoreSpec", config: kindConfig(&MariadbRestoreHandler{}),
 		base: mariadbBase("mariadb-restore"),
 		crds: crdFileVersion(mariadbModulePath, mariadbCRDs+"restores.yaml", "v1alpha1"),
+	},
+	{
+		component: "vm-single", typ: "vmv1beta1.VMSingleSpec", config: kindConfig(&VMSingleHandler{}),
+		base: map[string]any{},
+		ground: "the CRD of the VictoriaMetrics operator requires key and operator where it describes a selector; under the nodes it leaves open " +
+			"(affinity, topologySpreadConstraints, volumes, serviceScrapeSpec) it describes none, and the kind refuses there what the API server " +
+			"refuses of the pods the operator builds from them",
 	},
 	{
 		component: "metallb-ipaddresspool", typ: "metallbv1beta1.IPAddressPoolSpec", config: kindConfig(&MetalLBIPAddressPoolHandler{}),

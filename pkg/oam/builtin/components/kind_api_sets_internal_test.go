@@ -46,6 +46,7 @@ import (
 	"sigs.k8s.io/yaml"
 
 	"github.com/go-kure/launcher/pkg/oam"
+	vmv1beta1 "github.com/go-kure/launcher/pkg/oam/internal/vmapi/v1beta1"
 )
 
 // A kind component that decodes its properties into an upstream Go type emits
@@ -86,9 +87,25 @@ type apiSource struct {
 // under the directory of the linked module: the properties under spec, their
 // required lists and their defaults.
 func crdAPISource(modulePath, file, version string) func(*testing.T) apiSource {
+	return crdFileAPISource(func(t *testing.T) string {
+		return filepath.Join(linkedModuleDir(t, modulePath), filepath.FromSlash(file))
+	}, version)
+}
+
+// vmCRDAPISource is crdAPISource for a kind of the VictoriaMetrics operator,
+// whose types are launcher's own copy (pkg/oam/internal/vmapi): the CRD is the
+// pinned file beside them, not a file of a linked module.
+func vmCRDAPISource(file string) func(*testing.T) apiSource {
+	return crdFileAPISource(func(*testing.T) string {
+		return filepath.Join("..", "..", "internal", "vmapi", "v1beta1", "testdata", file)
+	}, "v1beta1")
+}
+
+// crdFileAPISource is crdAPISource for the CRD at the path the function gives.
+func crdFileAPISource(path func(*testing.T) string, version string) func(*testing.T) apiSource {
 	return func(t *testing.T) apiSource {
 		t.Helper()
-		file := filepath.Join(linkedModuleDir(t, modulePath), filepath.FromSlash(file))
+		file := path(t)
 		data, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatalf("read the CRD: %v", err)
@@ -311,6 +328,12 @@ type apiSetKind struct {
 	// Go type is newer than the API the source is of. The kind's own tests
 	// show the refusals.
 	absent []string
+	// open maps a node the source leaves open (the CRD preserves unknown fields
+	// there and lists none below it) to the reason the kind types it all the
+	// same. What the type reaches below such a node is not described by the
+	// source, so neither set can name a member there, and the kind passes it as
+	// authored: the API server of the cluster, or the operator, judges it.
+	open map[string]string
 }
 
 // podFieldsNotChecked is the answer of the kinds of the built-in pod types
@@ -744,6 +767,12 @@ var apiSetKinds = []apiSetKind{
 		refused: []string{"policyName", "validationActions"},
 	},
 	{component: "validatingwebhookconfiguration", typ: reflect.TypeFor[admissionregistrationv1.ValidatingWebhookConfiguration](), source: markerAPISource, skip: objectIdentity},
+	// The VictoriaMetrics operator's API, from the CRDs pinned beside launcher's
+	// copy of its types.
+	{
+		component: "vm-single", typ: reflect.TypeFor[vmv1beta1.VMSingleSpec](), source: vmCRDAPISource("vmsingles.crd.yaml"),
+		open: vmOpenNodes,
+	},
 	{component: "volumeattributesclass", typ: reflect.TypeFor[storagev1.VolumeAttributesClass](), source: markerAPISource, skip: objectIdentity},
 }
 
@@ -812,9 +841,25 @@ func TestKindComponents_OmittedRequiredAndWrittenDefaults(t *testing.T) {
 			// its schema is the API server's own. Nothing else may be
 			// missing from a source, or a member of either set could be,
 			// but a field the kind lists as absent and refuses.
+			below := func(path string) bool {
+				for root := range kind.open {
+					if path == root || strings.HasPrefix(path, root+".") || strings.HasPrefix(path, root+"[]") {
+						return true
+					}
+				}
+				return false
+			}
 			for _, path := range sets.undescribed {
-				if !strings.Contains(path, ".metadata.") && !slices.Contains(kind.absent, path) {
+				if !strings.Contains(path, ".metadata.") && !slices.Contains(kind.absent, path) && !below(path) {
 					t.Errorf("the source does not describe %s of %s", path, kind.typ)
+				}
+			}
+			for root, reason := range kind.open {
+				if strings.TrimSpace(reason) == "" {
+					t.Errorf("%s is open without a reason", root)
+				}
+				if !slices.ContainsFunc(sets.undescribed, func(path string) bool { return path != root && strings.HasPrefix(path, root) }) {
+					t.Errorf("%s is listed as open, and the source describes everything below it, or the type reaches nothing there", root)
 				}
 			}
 			for _, path := range kind.absent {

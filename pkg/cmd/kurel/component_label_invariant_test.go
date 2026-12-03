@@ -804,6 +804,12 @@ spec:
 		"name": "policy.example.com", "clientConfig": map[string]any{"url": "https://policy.example.com/check"},
 		"sideEffects": "None", "admissionReviewVersions": []any{"v1"},
 	}}}},
+	// The kinds of the VictoriaMetrics operator's API emit identity and the
+	// authored spec too, namespaced, with no `app` label and no pods of their
+	// own: the pods are the operator's. None checks a name rule of its own.
+	"vm-single": {
+		props: map[string]any{},
+	},
 	"volumeattributesclass": {
 		props: map[string]any{"driverName": "csi.example.com", "parameters": map[string]any{"iops": "3000"}},
 	},

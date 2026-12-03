@@ -223,6 +223,7 @@ The component types parsing accepts without a widening (`validComponentTypes`), 
 | `validatingadmissionpolicy` |
 | `validatingadmissionpolicybinding` |
 | `validatingwebhookconfiguration` |
+| `vm-single` |
 | `volumeattributesclass` |
 | `webservice` |
 | `worker` |

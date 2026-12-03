@@ -220,6 +220,7 @@ at its position.
 | `validatingadmissionpolicy` | Two ValidatingAdmissionPolicies with no namespace: one with a parameter kind, a selector, a match condition, a variable, a validation and an audit annotation, and one named by `objectName` that holds only an audit annotation. Only the environment policy's object kind rules apply to it. |
 | `validatingadmissionpolicybinding` | Two ValidatingAdmissionPolicyBindings with no namespace: one with a named parameter and a namespace selector, and one named by `objectName` whose parameters a selector chooses. Only the environment policy's object kind rules apply to it. |
 | `validatingwebhookconfiguration` | Two ValidatingWebhookConfigurations with no namespace: one whose webhook a Service serves, with a rule, a selector and a match condition, and one named by `objectName` whose webhook a URL serves. Only the environment policy's object kind rules apply to it. |
+| `vm-single` | Each component emits one VMSingle of the VictoriaMetrics operator, named after the component unless `objectName` names it, in the build namespace, with the authored spec as written and no `app` label. |
 | `volumeattributesclass` | Each component emits one object, named after the component unless `objectName` names it, with no namespace. |
 
 The

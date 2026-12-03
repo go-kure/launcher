@@ -2345,6 +2345,31 @@ and by scope, whatever component or trait emits it.
     namespace once bound; a mutating policy changes objects after the build; neither the
     policy a binding names nor its parameters are resolved at build; CEL is compiled by
     the API server.
+- **Shipped: `vm-single`, the VMSingle of the VictoriaMetrics operator's
+  `operator.victoriametrics.com/v1beta1` API** (`vmsingle.go`, `vm_common.go`; operator
+  v0.76.0), the first of the kinds of that operator that start pods
+  (go-kure/launcher#1820).
+  - It decodes the whole `VMSingleSpec` strictly into launcher's copy of the operator's
+    types (`pkg/oam/internal/vmapi/v1beta1`), not the operator's module: that module
+    adds 25 modules and 316 compiled packages to the build (the VictoriaMetrics
+    monorepo, the AWS SDK, OpenTelemetry exporters) and carries no defaulting code. A
+    test holds the copy to the release's CRD in both directions, so a field the
+    operator adds, drops or retypes fails it at a version bump.
+  - Every field the operator fills when it is absent is a pointer in the operator's type
+    and in the copy, so an authored `0` or `false` is written as authored; launcher
+    fills no default.
+  - The environment policy holds `replicaCount`, `hostNetwork`, every image the object
+    names (the image object, composed as the operator composes it, a digest in `tag`;
+    `configReloaderImage`, `vmBackup.image`, each container's), the cpu and memory
+    blocks, the security context the operator copies onto every container,
+    volumes and the storage claim. Under a registry allowlist an image left to the
+    operator is refused where a field names it. A `vpa` section is refused where the
+    policy bounds cpu or memory.
+  - Stated limits: the CRD leaves `affinity`, `containers`, `initContainers`, `volumes`,
+    the probes and a few more nodes open, so the fields the Kubernetes API requires below
+    them are not refused at build; an image the operator starts with no field to name it,
+    and the operator's own configuration (a default image, a global registry prefix), are
+    not seen.
 - **Held: `ResourceSet` and `FluxInstance`** (fluxcd.controlplane.io/v1), each with its
   reason in its inventory row. A ResourceSet's `resourcesTemplate` is a Go template the
   operator renders on the cluster into the objects it reconciles: no build sees them,

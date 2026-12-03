@@ -117,6 +117,7 @@ component udproute *components.UDPRouteHandler
 component validatingadmissionpolicy *components.ValidatingAdmissionPolicyHandler
 component validatingadmissionpolicybinding *components.ValidatingAdmissionPolicyBindingHandler
 component validatingwebhookconfiguration *components.ValidatingWebhookConfigurationHandler
+component vm-single *components.VMSingleHandler
 component volumeattributesclass *components.VolumeAttributesClassHandler
 component-lowering hardened-cronjob components.DerivedDefaultsRule
 component-lowering hardened-daemonset components.DerivedDefaultsRule
