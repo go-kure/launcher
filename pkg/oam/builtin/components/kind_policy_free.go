@@ -179,6 +179,20 @@ type policyFreeKindConfig[T any] struct {
 	// (oam.Component.ObjectMetadata).
 	metadata oam.ObjectMetadata
 	decoded  *T
+	// builtin is the values launcher's own parse supplied that the document did
+	// not hold (oam.BuiltinDefaultReporter): empty for every kind but one whose
+	// handler fills a value before the decode (the mariadb job kinds' waitForIt).
+	builtin []oam.BuiltinDefault
+}
+
+// BuiltinDefaults implements oam.BuiltinDefaultReporter.
+func (c *policyFreeKindConfig[T]) BuiltinDefaults() []oam.BuiltinDefault {
+	return slices.Clone(c.builtin)
+}
+
+// addBuiltin records a value the handler supplied before the decode.
+func (c *policyFreeKindConfig[T]) addBuiltin(d oam.BuiltinDefault) {
+	c.builtin = append(c.builtin, d)
 }
 
 // ImageReferences implements oam.ImageReferenced: the images of the decoded

@@ -37,7 +37,7 @@ var mariadbSqlJobKind = &policyHeldKind[mdbv1.SqlJobSpec]{
 	policyFreeKind: policyFreeKind[mdbv1.SqlJobSpec]{
 		upstream:          "k8s.mariadb.com/v1alpha1 SqlJobSpec",
 		generatedRequired: generatedKindRequired("mariadb-sqljob"),
-		defaultedZeros:    mariadbBackoffZeros,
+		defaultedZeros:    mariadbJobZeros("backoffLimit", "restartPolicy"),
 		build: func(name, namespace string, spec *mdbv1.SqlJobSpec) client.Object {
 			obj := &mdbv1.SqlJob{TypeMeta: mariadbTypeMeta("SqlJob"), ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace}}
 			spec.DeepCopyInto(&obj.Spec)
@@ -49,7 +49,7 @@ var mariadbSqlJobKind = &policyHeldKind[mdbv1.SqlJobSpec]{
 
 // ToApplicationConfig decodes an OAM mariadb-sqljob component into its config.
 func (h *MariadbSqlJobHandler) ToApplicationConfig(component *oam.Component, _ string) (stack.ApplicationConfig, error) {
-	return mariadbSqlJobKind.config(withMariadbRefDefault(component))
+	return mariadbJobConfig("mariadb-sqljob", mariadbSqlJobKind.config, component)
 }
 
 // ContractMetadata declares the mariadb-sqljob kind's contract.

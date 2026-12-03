@@ -6,7 +6,9 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"time"
 
+	"github.com/go-kure/kure/pkg/stack"
 	mdbv1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
 	corev1 "k8s.io/api/core/v1"
 	apiextv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
@@ -107,13 +109,21 @@ var mariadbJobNotes = map[string]string{
 	"volume":          "A hostPath volume is refused unless the policy allows host paths.",
 }
 
-// mariadbBackoffZeros is the defaulted-zero list of the job kinds: the
-// operator's types omit a zero backoffLimit, and the operator then applies its
-// default of 5 attempts, which would run a SqlJob again that its author meant
-// to run once. An authored 0 cannot be carried, so it is refused.
-var mariadbBackoffZeros = defaultedZeroFields{
-	api: "mariadb-operator", defaulter: "operator",
-	fields: map[string]string{"backoffLimit": "5"},
+// mariadbJobZeros is the defaulted-zero list of the job kinds. Each field
+// below is omitted by the operator's type when zero or empty, and a default
+// then takes its place: backoffLimit 5, which would run a SqlJob again that its
+// author meant to run once (the operator's own SetDefaults), restartPolicy
+// OnFailure and logLevel info (the CRD), and a compression of none (the
+// operator's own SetDefaults, for a Backup and a PhysicalBackup that is not of
+// volume snapshots). An authored 0 or "" cannot be carried, so it is refused.
+// A kind lists only the fields its spec has.
+func mariadbJobZeros(fields ...string) defaultedZeroFields {
+	all := map[string]string{"backoffLimit": "5", "restartPolicy": "OnFailure", "logLevel": "info", "compression": "none"}
+	out := make(map[string]string, len(fields))
+	for _, f := range fields {
+		out[f] = all[f]
+	}
+	return defaultedZeroFields{api: "mariadb-operator", defaulter: "operator", fields: out}
 }
 
 // mariadbInstanceZeros is the defaulted-zero list of a MariaDB: the operator's
@@ -125,7 +135,59 @@ var mariadbBackoffZeros = defaultedZeroFields{
 // non-zero value.
 var mariadbInstanceZeros = defaultedZeroFields{
 	api: "mariadb-operator", defaulter: "operator",
-	fields: map[string]string{"replicas": "1", "port": "3306", "maintenance.drainGracePeriodSeconds": "30"},
+	fields: map[string]string{
+		"replicas": "1", "port": "3306", "maintenance.drainGracePeriodSeconds": "30",
+		"image": "the image the operator is configured with",
+		// The CRD's defaults of three service types, the update strategy and the
+		// log level of a bootstrap, and the content type the operator derives from
+		// the bootstrap's references.
+		"service.type": `"ClusterIP"`, "primaryService.type": `"ClusterIP"`, "secondaryService.type": `"ClusterIP"`,
+		"updateStrategy.type":    `"ReplicasFirstPrimaryLast"`,
+		"bootstrapFrom.logLevel": `"info"`,
+	},
+}
+
+// mariadbZerosOf is the defaulted-zero list for a decoded MariaDB: the instance
+// list, and the values the operator fills only where a section is enabled: the
+// metrics exporter's port (9104), the agent's port and probePort (5555, 5566) of
+// an enabled Galera or replication, and an enabled Galera's replicaThreads (1)
+// (MariaDB.SetDefaults, Galera.SetDefaults, operator 26.10.2). These are every
+// integer a SetDefaults of the MariaDB chain fills over a zero; a pointer field
+// is not one, since a zero behind a pointer is carried.
+func mariadbZerosOf(spec *mdbv1.MariaDBSpec) defaultedZeroFields {
+	fields := maps.Clone(mariadbInstanceZeros.fields)
+	const operatorUsername = `"mariadb-operator"`
+	const operatorImage = "the image the operator is configured with"
+	// A bootstrap from a point in time recovery is returned from before the content
+	// type is derived (BootstrapFrom.SetDefaults), so only the others are held.
+	if b := spec.BootstrapFrom; b != nil && b.PointInTimeRecoveryRef == nil {
+		fields["bootstrapFrom.backupContentType"] = "Logical or Physical, from the bootstrap's reference"
+	}
+	if m := spec.Metrics; m != nil && m.Enabled {
+		fields["metrics.exporter.port"] = "9104"
+		fields["metrics.exporter.image"] = operatorImage
+		fields["metrics.username"] = "the metrics user the operator names"
+	}
+	if g := spec.Galera; g != nil && g.Enabled {
+		fields["galera.agent.image"] = operatorImage
+		fields["galera.agent.port"] = "5555"
+		fields["galera.agent.probePort"] = "5566"
+		fields["galera.replicaThreads"] = "1"
+		fields["galera.sst"] = `"mariabackup"`
+		fields["galera.galeraLibPath"] = "the library path the operator is configured with"
+		if b := g.Agent.BasicAuth; b != nil && b.Enabled {
+			fields["galera.agent.basicAuth.username"] = operatorUsername
+		}
+	}
+	if r := spec.Replication; r != nil && r.Enabled {
+		fields["replication.agent.image"] = operatorImage
+		fields["replication.agent.port"] = "5555"
+		fields["replication.agent.probePort"] = "5566"
+		if b := r.Agent.BasicAuth; b != nil && b.Enabled {
+			fields["replication.agent.basicAuth.username"] = operatorUsername
+		}
+	}
+	return defaultedZeroFields{api: mariadbInstanceZeros.api, defaulter: mariadbInstanceZeros.defaulter, fields: fields}
 }
 
 // withMariadbRefDefault returns component with `mariaDbRef.waitForIt` set to the
@@ -140,10 +202,13 @@ var mariadbInstanceZeros = defaultedZeroFields{
 // does not serialize is left for the decode to refuse. Where a key is spelled
 // twice the component is returned as it is, for the decode to refuse the pair.
 // The document is not changed: the component and the reference are copied.
-func withMariadbRefDefault(component *oam.Component) *oam.Component {
+//
+// The second result says whether a value was filled, which the job kinds report
+// as a built-in default (mariadbJobConfig).
+func withMariadbRefDefault(component *oam.Component) (*oam.Component, bool) {
 	_, raw, err := jsonProperties(component.Properties)
 	if err != nil {
-		return component
+		return component, false
 	}
 	// The decode drops a null and finds no pair among nulls, so the reference is
 	// the one spelling that holds a value; two that do are the decode's to refuse.
@@ -154,16 +219,16 @@ func withMariadbRefDefault(component *oam.Component) *oam.Component {
 			continue
 		}
 		if ref != nil {
-			return component
+			return component, false
 		}
 		var ok bool
 		if ref, ok = value.(map[string]any); !ok {
-			return component
+			return component, false
 		}
 		refKey = key
 	}
 	if ref == nil {
-		return component
+		return component, false
 	}
 	filled := maps.Clone(ref)
 	for key, value := range ref {
@@ -173,7 +238,7 @@ func withMariadbRefDefault(component *oam.Component) *oam.Component {
 		if value != nil {
 			// An authored value, or two spellings one of which holds one: the
 			// strict decode carries the value or refuses the pair.
-			return component
+			return component, false
 		}
 		// A null is absence at every depth (the package's null contract), a
 		// pair of them included: the decode finds no ambiguity in nulls.
@@ -183,7 +248,96 @@ func withMariadbRefDefault(component *oam.Component) *oam.Component {
 	copied := *component
 	copied.Properties = maps.Clone(raw)
 	copied.Properties[refKey] = filled
-	return &copied
+	return &copied, true
+}
+
+// refuseZeroMaxRetention refuses an authored zero `maxRetention` on a Backup or
+// a PhysicalBackup. Unlike the omitted fields, a zero duration is encoded, but the
+// operator's SetDefaults reads the zero metav1.Duration as unset and gives it 30
+// days (Backup.SetDefaults and PhysicalBackup.SetDefaults, operator 26.10.2), so
+// an author who wrote 0s gets a retention of a month. The properties are read as
+// the JSON the strict decode reads (jsonProperties); a value that is not a
+// duration is the decode's to refuse.
+func refuseZeroMaxRetention(component *oam.Component) error {
+	if _, raw, err := jsonProperties(component.Properties); err == nil {
+		for key, value := range raw {
+			if !strings.EqualFold(key, "maxRetention") {
+				continue
+			}
+			if s, ok := value.(string); ok {
+				if d, perr := time.ParseDuration(s); perr == nil && d == 0 {
+					return errors.Errorf("%s: %q cannot be carried by the mariadb-operator API types (the operator reads a zero duration as unset, so it would apply its default of 30 days); name a duration above zero", key, s)
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// refuseEmptyInitContainerImages refuses an authored empty `image` of the init
+// container of an enabled Galera or replication. The operator's InitContainer
+// encodes its image whatever it holds, so the empty string is carried, and the
+// operator's SetDefaults then fills the whole init container with its own image
+// when it is zero (Galera.SetDefaults, Replication.SetDefaults, operator
+// 26.10.2) and leaves an empty image in a pod when it is not. The properties are
+// read as the JSON the strict decode reads (jsonProperties).
+func refuseEmptyInitContainerImages(component *oam.Component) error {
+	_, raw, err := jsonProperties(component.Properties)
+	if err != nil {
+		// A value that does not serialize is the strict decode's to refuse.
+		raw = nil
+	}
+	section := func(name string) map[string]any {
+		for key, value := range raw {
+			if strings.EqualFold(key, name) {
+				m, _ := value.(map[string]any)
+				return m
+			}
+		}
+		return nil
+	}
+	child := func(m map[string]any, name string) any {
+		for key, value := range m {
+			if strings.EqualFold(key, name) {
+				return value
+			}
+		}
+		return nil
+	}
+	for _, name := range []string{"galera", "replication"} {
+		s := section(name)
+		if enabled, _ := child(s, "enabled").(bool); !enabled {
+			continue
+		}
+		init, _ := child(s, "initContainer").(map[string]any)
+		if image, isString := child(init, "image").(string); isString && image == "" {
+			return errors.Errorf("%s.initContainer.image: \"\" cannot be carried by the mariadb-operator API types (it names no image, and the operator fills the image it is configured with only when the whole init container is empty); leave it out or name an image", name)
+		}
+	}
+	return nil
+}
+
+// mariadbJobConfig decodes a job kind's component into its config, after
+// withMariadbRefDefault, and records the waitForIt fill, where one was made, on
+// the config as a built-in default: launcher supplied the value, so provenance
+// names it (oam.BuiltinDefaultReporter). An authored value is never reported.
+func mariadbJobConfig(kind string, config func(*oam.Component) (stack.ApplicationConfig, error), component *oam.Component) (stack.ApplicationConfig, error) {
+	if kind == "mariadb-backup" || kind == "mariadb-physicalbackup" {
+		if err := refuseZeroMaxRetention(component); err != nil {
+			return nil, err
+		}
+	}
+	filled, didFill := withMariadbRefDefault(component)
+	cfg, err := config(filled)
+	if err != nil || !didFill {
+		return cfg, err
+	}
+	rec, ok := cfg.(interface{ addBuiltin(oam.BuiltinDefault) })
+	if !ok {
+		return nil, errors.Errorf("internal: a %s config cannot record a built-in default (%T)", kind, cfg)
+	}
+	rec.addBuiltin(oam.BuiltinDefault{Path: "mariaDbRef.waitForIt", Ref: kind + ".mariaDbRef.waitForIt"})
+	return cfg, nil
 }
 
 // mariadbGaleraConfigClaim is the claim the operator gives the configuration of

@@ -66,7 +66,7 @@ var mariadbKindValue = &policyHeldKind[mdbv1.MariaDBSpec]{
 	policyFreeKind: policyFreeKind[mdbv1.MariaDBSpec]{
 		upstream:          "k8s.mariadb.com/v1alpha1 MariaDBSpec",
 		generatedRequired: generatedKindRequired("mariadb"),
-		defaultedZeros:    mariadbInstanceZeros,
+		defaultedZerosFor: mariadbZerosOf,
 		validate: func(spec *mdbv1.MariaDBSpec) error {
 			return validateMariadbImages(spec, oam.ImageLevelTagged)
 		},
@@ -84,6 +84,9 @@ var mariadbKindValue = &policyHeldKind[mdbv1.MariaDBSpec]{
 // ToApplicationConfig decodes an OAM mariadb component into its config. The
 // object takes the namespace of the application it is generated in.
 func (h *MariadbHandler) ToApplicationConfig(component *oam.Component, _ string) (stack.ApplicationConfig, error) {
+	if err := refuseEmptyInitContainerImages(component); err != nil {
+		return nil, err
+	}
 	return mariadbKindValue.config(component)
 }
 
