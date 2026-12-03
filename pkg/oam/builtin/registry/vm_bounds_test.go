@@ -54,6 +54,13 @@ func vmRows() []boundRow {
 			set{at: "securityContext.capabilities.add", value: []any{"NET_ADMIN"}})
 		add("storage", oam.RefusalStorageMaximum, anyStorage, set{at: "storage.resources.requests.storage", value: "1Ti"})
 		add("vpa", oam.RefusalResourceMaximum, anyResources, set{at: "vpa", value: map[string]any{}})
+		// A credential written in the clear: refused where the policy forbids
+		// explicit secrets.
+		rows = append(rows,
+			boundRow{typ: typ, path: "apiServerConfig", class: oam.RefusalExplicitSecret, strict: forbidSecrets, relax: allowSecrets,
+				change: []set{{at: "apiServerConfig.host", value: "https://kube.example"}, {at: "apiServerConfig.bearerToken", value: "token"}}},
+			boundRow{typ: typ, path: "license", class: oam.RefusalExplicitSecret, strict: forbidSecrets, relax: allowSecrets,
+				change: []set{{at: "license.key", value: "key"}}})
 		backup := []set{{at: "vmBackup.image", value: vmImageObject(boundImage)}}
 		addWith("vmBackup", oam.RefusalResourceMaximum, anyCPU, backup, set{at: "vmBackup.resources.limits.cpu", value: "8"})
 		addWith("vmBackup", oam.RefusalRegistry, anyRegistry, backup, set{at: "vmBackup.image", value: vmImageObject(foreignImage)})

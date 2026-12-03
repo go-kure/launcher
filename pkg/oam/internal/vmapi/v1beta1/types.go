@@ -424,6 +424,11 @@ func (m *StringOrArray) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return fmt.Errorf("cannot unmarshal match: %w", err)
 	}
+	// A null reads as absent. The operator's method goes on to take the kind of
+	// the nil value it decoded and panics, so the copy returns first: see doc.go.
+	if raw == nil {
+		return nil
+	}
 	rawType := reflect.TypeOf(raw)
 	switch rawType.Kind() {
 	case reflect.String:

@@ -97,6 +97,7 @@ var kindRequiredAPI = map[string]string{
 	"cnpg-publication":         "CloudNativePG",
 	"cnpg-scheduledbackup":     "CloudNativePG",
 	"cnpg-subscription":        "CloudNativePG",
+	"vm-single":                "VictoriaMetrics operator",
 	// The Cilium kinds but the two network policies, whose list is shared
 	// with the cilium network policy trait and read under the spec and specs
 	// prefixes (requiredfields.CiliumRule): those stay hand-kept.
@@ -177,6 +178,7 @@ var requiredText = map[string]map[string]string{
 	"cilium-loadbalancerippool":    ciliumLoadBalancerIPPoolRequiredText,
 	"cilium-localredirectpolicy":   ciliumLocalRedirectPolicyRequiredText,
 	"cilium-nodeconfig":            ciliumNodeConfigRequiredText,
+	"vm-single":                    vmSingleRequiredText,
 	// The kinds that kept no list by hand: each of their paths says its
 	// class's sentence.
 	"bucket":               nil,

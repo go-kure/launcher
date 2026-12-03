@@ -118,6 +118,24 @@ var kindRequiredForced = map[string]kindForcedParent{
 	"prometheus web.tlsConfig.keySecret.key":                                   webKeyFileInstead("web.tlsConfig"),
 	"thanosruler web.tlsConfig.keySecret.key":                                  webKeyFileInstead("web.tlsConfig"),
 	"prometheus-probe prober.url":                                              {"prober", "refused: the API server refuses a prober without a url (minLength 1), and the type writes the prober whether or not it was authored; the kind's validate refuses a probe without one", nil, true},
+	"vm-single apiServerConfig.basicAuth.password.key":                         vmBasicAuthPassword("apiServerConfig.basicAuth"),
+	"vm-single apiServerConfig.basicAuth.username.key":                         vmBasicAuthUsername("apiServerConfig.basicAuth"),
+	"vm-single scrapeClasses[].basicAuth.password.key":                         vmBasicAuthPassword("scrapeClasses[].basicAuth"),
+	"vm-single scrapeClasses[].basicAuth.username.key":                         vmBasicAuthUsername("scrapeClasses[].basicAuth"),
+}
+
+// vmBasicAuthPassword is the answer for the password of a VictoriaMetrics operator
+// basic auth at at, left out: the API server takes the Secret key reference empty,
+// and the password is read from `password_file` instead.
+func vmBasicAuthPassword(at string) kindForcedParent {
+	return kindForcedParent{at + ".password", "accepted: the API server takes the Secret key reference empty, and the password is read from `password_file` instead", map[string]any{at + ".password_file": "/etc/auth/password"}, false}
+}
+
+// vmBasicAuthUsername is the answer for the username of such a basic auth left
+// out: the API server takes the reference empty; the operator reads the Secret it
+// names, and a basic auth that names none is the author's to complete.
+func vmBasicAuthUsername(at string) kindForcedParent {
+	return kindForcedParent{at + ".username", "accepted: the API server takes the Secret key reference empty, and the operator reads no username from it, which is the author's to complete", nil, false}
 }
 
 // The basic auth blocks of the monitoring kinds: each one's username and
@@ -213,6 +231,7 @@ var generatedKindRequiredLists = map[string]map[string]string{
 	"cilium-loadbalancerippool":    ciliumLoadBalancerIPPoolKind.required,
 	"cilium-localredirectpolicy":   ciliumLocalRedirectPolicyKind.required,
 	"cilium-nodeconfig":            ciliumNodeConfigKind.required,
+	"vm-single":                    vmSingleKindValue.generatedRequired,
 }
 
 // requiredWrittenKind returns the measured kind of a component.
@@ -675,6 +694,10 @@ var generatedKindCRDFiles = map[string]struct{ modulePath, file string }{
 	"metallb-bgppeer":          {metallbModulePath, metallbCRDDir + "/metallb.io_bgppeers.yaml"},
 	"metallb-ipaddresspool":    {metallbModulePath, metallbCRDDir + "/metallb.io_ipaddresspools.yaml"},
 	"metallb-l2advertisement":  {metallbModulePath, metallbCRDDir + "/metallb.io_l2advertisements.yaml"},
+	// The VictoriaMetrics operator's kinds are launcher's own copy of the types
+	// (pkg/oam/internal/vmapi), so the CRD is the file pinned beside them, read by
+	// its path: no module ships it.
+	"vm-single": {"", vmCRDFile("vmsingles.crd.yaml")},
 	// So does Cilium's.
 	"cilium-bgpadvertisement":      {ciliumBGPModulePath, ciliumCRDs + "ciliumbgpadvertisements.yaml"},
 	"cilium-bgpclusterconfig":      {ciliumBGPModulePath, ciliumCRDs + "ciliumbgpclusterconfigs.yaml"},
@@ -690,6 +713,7 @@ var generatedKindCRDFiles = map[string]struct{ modulePath, file string }{
 // generatedKindCRDVersions are the versions the kinds emit of the CRDs
 // generatedKindCRDFiles names, where that version is not v1.
 var generatedKindCRDVersions = map[string]string{
+	"vm-single":                    "v1beta1",
 	"replicationdestination":       "v1alpha1",
 	"replicationsource":            "v1alpha1",
 	"mariadb":                      "v1alpha1",
@@ -737,7 +761,10 @@ func generatedKindCRDOf(t *testing.T, component string) *apiextensionsv1.CustomR
 		}
 	}
 	if f, ok := generatedKindCRDFiles[component]; ok {
-		file = linkedModuleDir(t, f.modulePath) + "/" + f.file
+		file = f.file
+		if f.modulePath != "" {
+			file = linkedModuleDir(t, f.modulePath) + "/" + f.file
+		}
 	}
 	data := vendoredCRD(t, component)
 	if data == nil {

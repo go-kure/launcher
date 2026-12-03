@@ -66,7 +66,7 @@ func (h *VMSingleHandler) PropertySchema() map[string]oam.PropertySchema {
 // vmSingleImages are the images a VMSingle names, or leaves to the operator: the
 // common ones, and the image of the backup manager and the restore it runs.
 func vmSingleImages(spec *vmv1beta1.VMSingleSpec) []vmImage {
-	images := vmCommonImages(&spec.CommonAppsParams, &spec.CommonConfigReloaderParams, spec.ComponentVersion, spec.License)
+	images := vmCommonImages(&spec.CommonAppsParams, &spec.CommonConfigReloaderParams, spec.ComponentVersion, spec.License, spec.HasConfigReloader())
 	if b := spec.VMBackup; b != nil {
 		images = append(images, vmImageField("vmBackup.image", b.Image, true))
 	}
@@ -93,12 +93,15 @@ func enforceVMSingle(spec *vmv1beta1.VMSingleSpec, p oam.Policy) error {
 	return enforceVMWalk(spec, p)
 }
 
-// vmSingleSelectors are the label selectors a VMSingle spec reaches, by path:
-// the type writes the key and the operator of a match expression whether or
-// not they were authored, so the kind refuses an unauthored one
-// (labelSelectorRequired). TestLabelSelectorKinds_CoverEverySelector holds the
-// list to the type: a selector it does not name fails there.
-var vmSingleSelectors = []string{
+// The label selectors a VMSingle spec reaches, by path: the type writes the key
+// and the operator of a match expression whether or not they were authored, so the
+// kind refuses an unauthored one (labelSelectorRequired).
+// TestLabelSelectorKinds_CoverEverySelector holds the two lists to the type: a
+// selector neither names fails there. vmSingleOpenSelectors sit below a node the
+// CRD leaves open, so the generated list does not reach them and the hand list
+// holds them; vmSingleCRDSelectors are described by the CRD, which the generated
+// list holds from its own derivation.
+var vmSingleOpenSelectors = []string{
 	"affinity.podAffinity.preferredDuringSchedulingIgnoredDuringExecution[].podAffinityTerm.labelSelector",
 	"affinity.podAffinity.preferredDuringSchedulingIgnoredDuringExecution[].podAffinityTerm.namespaceSelector",
 	"affinity.podAffinity.requiredDuringSchedulingIgnoredDuringExecution[].labelSelector",
@@ -107,6 +110,13 @@ var vmSingleSelectors = []string{
 	"affinity.podAntiAffinity.preferredDuringSchedulingIgnoredDuringExecution[].podAffinityTerm.namespaceSelector",
 	"affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution[].labelSelector",
 	"affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution[].namespaceSelector",
+	"serviceScrapeSpec.selector",
+	"topologySpreadConstraints[].labelSelector",
+	"volumes[].ephemeral.volumeClaimTemplate.spec.selector",
+	"volumes[].projected.sources[].clusterTrustBundle.labelSelector",
+}
+
+var vmSingleCRDSelectors = []string{
 	"networkPolicy.egress[].to[].namespaceSelector",
 	"networkPolicy.egress[].to[].podSelector",
 	"networkPolicy.ingress[].from[].namespaceSelector",
@@ -121,21 +131,27 @@ var vmSingleSelectors = []string{
 	"scrapeConfigSelector",
 	"serviceScrapeNamespaceSelector",
 	"serviceScrapeSelector",
-	"serviceScrapeSpec.selector",
 	"staticScrapeNamespaceSelector",
 	"staticScrapeSelector",
 	"storage.selector",
-	"topologySpreadConstraints[].labelSelector",
-	"volumes[].ephemeral.volumeClaimTemplate.spec.selector",
-	"volumes[].projected.sources[].clusterTrustBundle.labelSelector",
 }
 
+// vmSingleRequiredText is what the generated paths of a VMSingle say of
+// themselves where it is more than their class's sentence (kind_required.go): the
+// selectors' key and operator, as every kind that holds a selector words them.
+var vmSingleRequiredText = labelSelectorRequired(vmSingleCRDSelectors...)
+
 // vmSingleKindValue is the vm-single kind: see policyHeldKind. The CRD requires
-// no field at the top level of the spec.
+// no field at the top level of the spec; the fields it requires below an
+// authored one that the type writes whether or not they were authored are the
+// generated list's (kind_required.go).
 var vmSingleKindValue = &policyHeldKind[vmv1beta1.VMSingleSpec]{
 	policyFreeKind: policyFreeKind[vmv1beta1.VMSingleSpec]{
 		upstream: "operator.victoriametrics.com/v1beta1 VMSingleSpec",
-		required: labelSelectorRequired(vmSingleSelectors...),
+		// The selectors, those below the nodes the CRD leaves open included, which
+		// the generated list does not reach; it holds the rest, from the CRD.
+		required:          labelSelectorRequired(vmSingleOpenSelectors...),
+		generatedRequired: generatedKindRequired("vm-single"),
 		validateAt: func(spec *vmv1beta1.VMSingleSpec, level oam.ImageReferenceLevel) error {
 			return validateVMImages(vmSingleImages(spec), level)
 		},

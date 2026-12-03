@@ -1160,11 +1160,22 @@ Full entry: [Kinds: core workloads](/site/content/api-reference/oam-components/k
     adds that the walk would reach fails there.
   - An image is `{repository, tag, pullPolicy}`; the build composes the reference as the
     operator does, a digest in `tag`, and holds it to the registry allowlist and the image
-    level. Under an allowlist a repository left out of `image`, an empty `configReloaderImage`
-    and a `vmBackup` with no image are refused, naming the field, since the operator then
-    chooses the image; with no allowlist they stay unset.
+    level; with the licence the operator adds to a tag it derives from `componentVersion`.
+    Under an allowlist a repository left out of `image`, an empty `configReloaderImage` where
+    the operator starts a reloader (`ingestOnlyMode: false`, a relabel rule or a
+    stream-aggregation rule: `VMSingle.HasConfigReloader`) and a `vmBackup` with no image are
+    refused, naming the field, since the operator then chooses the image; with no allowlist
+    they stay unset, and a default VMSingle, which starts no reloader, needs no reloader image.
+  - A credential written in the clear (`apiServerConfig.bearerToken`, `license.key`) is refused,
+    without quoting it, where the policy forbids explicit secrets; the forms that name a Secret
+    pass.
   - A `vpa` section is refused where the policy bounds cpu or memory, and passes as authored
     where it does not.
+  - A field the CRD requires in a node it describes, which the type writes whether or not it
+    was authored, is refused where its parent is authored and it is not (the generated required
+    list of `kind_required.go`, derived from the pinned CRD); a label selector's `key` and
+    `operator` are held the same way, below the open nodes too. An authored null reads as
+    absent everywhere, in a relabel `regex`, `if` and a stream-aggregation `match` too.
   - Limits: the CRD leaves `affinity`, `containers`, `initContainers`, `volumes`,
     `topologySpreadConstraints`, `extraEnvs`, `serviceSpec.spec`, the three probes,
     `dnsConfig`, `securityContext` and `serviceScrapeSpec` open, so the build holds the
