@@ -59,6 +59,11 @@ func (h *FluxcdKustomizationHandler) CanHandle(componentType string) bool {
 // strictly into KustomizationSpec, which refuses an unknown or wrongly typed
 // key at any depth. A test ties this key set to the struct.
 func (h *FluxcdKustomizationHandler) PropertySchema() map[string]oam.PropertySchema {
+	return publishNestedRequired("fluxcd-kustomization", h.declaredSchema())
+}
+
+// declaredSchema is PropertySchema before publishNestedRequired.
+func (h *FluxcdKustomizationHandler) declaredSchema() map[string]oam.PropertySchema {
 	object := func(desc string) oam.PropertySchema {
 		return oam.PropertySchema{Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: desc}
 	}

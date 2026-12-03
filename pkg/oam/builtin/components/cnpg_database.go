@@ -36,6 +36,11 @@ func (h *CnpgDatabaseHandler) CanHandle(componentType string) bool {
 // json name. Scalars carry their type; structured fields are open objects
 // whose content is checked by the strict decode, not by this schema.
 func (h *CnpgDatabaseHandler) PropertySchema() map[string]oam.PropertySchema {
+	return publishNestedRequired("cnpg-database", h.declaredSchema())
+}
+
+// declaredSchema is PropertySchema before publishNestedRequired.
+func (h *CnpgDatabaseHandler) declaredSchema() map[string]oam.PropertySchema {
 	const ref = " Decoded strictly into the CloudNativePG API type: see the DatabaseSpec reference in the CloudNativePG documentation for its fields."
 	str := func(desc string) oam.PropertySchema {
 		return oam.PropertySchema{Type: oam.PropertyTypeString, Description: desc}

@@ -51,6 +51,11 @@ func (h *HelmChartHandler) CanHandle(componentType string) bool {
 // PropertySchema declares every top-level key of sourcev1.HelmChartSpec. A test
 // ties this key set to the struct.
 func (h *HelmChartHandler) PropertySchema() map[string]oam.PropertySchema {
+	return publishNestedRequired("helmchart", h.declaredSchema())
+}
+
+// declaredSchema is PropertySchema before publishNestedRequired.
+func (h *HelmChartHandler) declaredSchema() map[string]oam.PropertySchema {
 	return map[string]oam.PropertySchema{
 		"chart":   fluxSourceRequiredString("HelmChart spec.chart: the chart's name, or its path in a GitRepository or Bucket source."),
 		"version": fluxSourceString("HelmChart spec.version: a semver expression for the chart version, Flux's default * (latest) when unset. Ignored for a chart from a GitRepository or Bucket source."),

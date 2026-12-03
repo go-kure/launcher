@@ -32,6 +32,11 @@ func (h *TLSRouteHandler) CanHandle(componentType string) bool {
 // json name. Structured fields are open objects whose content is checked by
 // the strict decode, not by this schema.
 func (h *TLSRouteHandler) PropertySchema() map[string]oam.PropertySchema {
+	return publishNestedRequired("tlsroute", h.declaredSchema())
+}
+
+// declaredSchema is PropertySchema before publishNestedRequired.
+func (h *TLSRouteHandler) declaredSchema() map[string]oam.PropertySchema {
 	const spec = "TLSRoute spec."
 	return map[string]oam.PropertySchema{
 		"parentRefs":         gatewayRouteParentRefs(spec),

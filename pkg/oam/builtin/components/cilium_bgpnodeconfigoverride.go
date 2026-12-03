@@ -33,6 +33,11 @@ func (h *CiliumBGPNodeConfigOverrideHandler) CanHandle(componentType string) boo
 // an open object whose content is checked by the strict decode, not by this
 // schema.
 func (h *CiliumBGPNodeConfigOverrideHandler) PropertySchema() map[string]oam.PropertySchema {
+	return publishNestedRequired("cilium-bgpnodeconfigoverride", h.declaredSchema())
+}
+
+// declaredSchema is PropertySchema before publishNestedRequired.
+func (h *CiliumBGPNodeConfigOverrideHandler) declaredSchema() map[string]oam.PropertySchema {
 	return map[string]oam.PropertySchema{
 		"bgpInstances": {
 			Type: oam.PropertyTypeArray, Required: true,

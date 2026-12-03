@@ -33,6 +33,11 @@ func (h *CiliumLocalRedirectPolicyHandler) CanHandle(componentType string) bool 
 // fields are open objects whose content is checked by the strict decode, not
 // by this schema.
 func (h *CiliumLocalRedirectPolicyHandler) PropertySchema() map[string]oam.PropertySchema {
+	return publishNestedRequired("cilium-localredirectpolicy", h.declaredSchema())
+}
+
+// declaredSchema is PropertySchema before publishNestedRequired.
+func (h *CiliumLocalRedirectPolicyHandler) declaredSchema() map[string]oam.PropertySchema {
 	return map[string]oam.PropertySchema{
 		"redirectFrontend": {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true, Required: true,

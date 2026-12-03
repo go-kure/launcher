@@ -34,7 +34,7 @@ func (h *CnpgBackupHandler) CanHandle(componentType string) bool {
 // name. Structured fields are open objects whose content is checked by the
 // strict decode, not by this schema.
 func (h *CnpgBackupHandler) PropertySchema() map[string]oam.PropertySchema {
-	return cnpgBackupSchema("Backup", "the backup is taken of")
+	return publishNestedRequired("cnpg-backup", cnpgBackupSchema("Backup", "the backup is taken of"))
 }
 
 // cnpgBackupDefaultedZeroFields lists the BackupSpec fields on which an

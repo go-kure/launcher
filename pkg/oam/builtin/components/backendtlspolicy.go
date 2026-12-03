@@ -32,6 +32,11 @@ func (h *BackendTLSPolicyHandler) CanHandle(componentType string) bool {
 // field by its json name. Structured fields are open objects whose content is
 // checked by the strict decode, not by this schema.
 func (h *BackendTLSPolicyHandler) PropertySchema() map[string]oam.PropertySchema {
+	return publishNestedRequired("backendtlspolicy", h.declaredSchema())
+}
+
+// declaredSchema is PropertySchema before publishNestedRequired.
+func (h *BackendTLSPolicyHandler) declaredSchema() map[string]oam.PropertySchema {
 	const spec = "BackendTLSPolicy spec."
 	return map[string]oam.PropertySchema{
 		"targetRefs": {

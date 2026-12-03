@@ -1136,6 +1136,10 @@ See [Conventions](/site/content/api-reference/oam-components/conventions.md#a-la
 
 See [Conventions](/site/content/api-reference/oam-components/conventions.md#required-fields-a-kind-writes-unauthored-and-does-not-refuse).
 
+### Required fields the published schema carries
+
+See [Conventions](/site/content/api-reference/oam-components/conventions.md#required-fields-the-published-schema-carries).
+
 ### Every spec field is this package's to write
 
 See [Conventions](/site/content/api-reference/oam-components/conventions.md#every-spec-field-is-this-packages-to-write).

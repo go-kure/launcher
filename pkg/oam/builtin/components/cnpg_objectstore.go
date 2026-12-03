@@ -32,6 +32,11 @@ func (h *CnpgObjectStoreHandler) CanHandle(componentType string) bool {
 // its json name. Scalars carry their type; structured fields are open objects
 // whose content is checked by the strict decode, not by this schema.
 func (h *CnpgObjectStoreHandler) PropertySchema() map[string]oam.PropertySchema {
+	return publishNestedRequired("cnpg-objectstore", h.declaredSchema())
+}
+
+// declaredSchema is PropertySchema before publishNestedRequired.
+func (h *CnpgObjectStoreHandler) declaredSchema() map[string]oam.PropertySchema {
 	const ref = " Decoded strictly into the Barman Cloud plugin API type: see the ObjectStoreSpec reference in the plugin's documentation for its fields."
 	return oam.DeclareBounds(map[string]oam.PropertySchema{
 		"configuration":                {Type: oam.PropertyTypeObject, AdditionalProperties: true, Required: true, Description: "Required. The object store: destinationPath (required), endpointURL, the s3Credentials, azureCredentials or googleCredentials, and the wal and data backup settings." + ref},

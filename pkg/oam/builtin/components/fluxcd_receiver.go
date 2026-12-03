@@ -60,6 +60,11 @@ func (h *FluxcdReceiverHandler) ComponentObject() (schema.GroupKind, oam.ObjectS
 // PropertySchema declares every top-level notificationv1.ReceiverSpec field by
 // its json name.
 func (h *FluxcdReceiverHandler) PropertySchema() map[string]oam.PropertySchema {
+	return publishNestedRequired("fluxcd-receiver", h.declaredSchema())
+}
+
+// declaredSchema is PropertySchema before publishNestedRequired.
+func (h *FluxcdReceiverHandler) declaredSchema() map[string]oam.PropertySchema {
 	const spec = "Receiver spec."
 	return map[string]oam.PropertySchema{
 		"type":     fluxSourceRequiredString("Required. " + spec + "type: the sender of the webhook, such as `github`, `gitlab`, `generic-hmac` or `generic-oidc`, which decides how a request is validated; the API lists the values it takes."),
