@@ -89,6 +89,9 @@ func TestShippedDefinitionsStateEveryMarkerClass(t *testing.T) {
 		}}}},
 		{"vm-service-scrape", map[string]any{"selector": selector, "endpoints": []any{map[string]any{"port": "http"}}}},
 		{"vm-pod-scrape", map[string]any{"selector": selector, "podMetricsEndpoints": []any{map[string]any{"port": "http"}}}},
+		// The snapshot kinds (go-kure/launcher#1821) hold none of the classes either.
+		{"volume-snapshot", validSnapshot()},
+		{"volume-snapshot-class", validSnapshotClass()},
 	} {
 		t.Run(c.typ, func(t *testing.T) {
 			tr := scopeTransformer(t)

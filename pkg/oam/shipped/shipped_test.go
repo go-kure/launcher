@@ -127,6 +127,8 @@ func TestEmbeddedContentLoads(t *testing.T) {
 		{"vm-rule", ruleIdentity},
 		{"vm-pod-scrape", "vmpodscrape.operator.victoriametrics.com@v1beta1"},
 		{"vm-service-scrape", "vmservicescrape.operator.victoriametrics.com@v1beta1"},
+		{"volume-snapshot", "volumesnapshot.snapshot.storage.k8s.io@v1"},
+		{"volume-snapshot-class", "volumesnapshotclass.snapshot.storage.k8s.io@v1"},
 	} {
 		id, err := tr.ResolveComponentType(c.identity)
 		if err != nil {
@@ -134,7 +136,8 @@ func TestEmbeddedContentLoads(t *testing.T) {
 			continue
 		}
 		wantError(t, set.Clash(c.name, oam.TypeID{}), `"`+c.name+`"`, "shipped by launcher")
-		wantError(t, set.Clash("", id), `"`+c.identity+`"`, "shipped by launcher")
+		// A version with no pre-release is written in full in the refusal: v1 is v1.0.0.
+		wantError(t, set.Clash("", id), `"`+id.Canonical().String()+`"`, "shipped by launcher")
 	}
 }
 
