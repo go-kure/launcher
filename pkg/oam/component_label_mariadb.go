@@ -47,15 +47,23 @@ func mariadbHolders() []operatorMetadataKind {
 	// into the pod template's metadata), so it is held to both checks.
 	for _, path := range [][]string{
 		{"spec", "bootstrapFrom", "restoreJob", "metadata"},
-		{"spec", "replication", "replica", "bootstrapFrom", "restoreJob", "metadata"},
 		{"spec", "galera", "initJob", "metadata"},
 		{"spec", "galera", "recovery", "job", "metadata"},
 	} {
 		rows = append(rows, operatorMetadataKind{mariadbGroup, "MariaDB", metadataHolder{path: path, in: reservedKeyInMariadbJob}})
 	}
+	// The restore Job of a replica's bootstrap is built from a physical backup,
+	// and its pod metadata comes from spec.inheritMetadata and spec.podMetadata
+	// alone (BuildPhysicalBackupRestoreJob, operator 26.10.2): its own metadata
+	// reaches no pod, so the reserved keys are all that hold it.
+	noPods(reservedKeyInMariadbReplicaJob, "spec", "replication", "replica", "bootstrapFrom", "restoreJob", "metadata")
 	return rows
 }
 
 // reservedKeyInMariadbJob is the metadata of a Job a MariaDB's bootstrap,
 // Galera init or Galera recovery runs.
 const reservedKeyInMariadbJob ReservedKeyHolder = "job metadata"
+
+// reservedKeyInMariadbReplicaJob is the metadata of the restore Job of a
+// replica's bootstrap, which reaches no pod.
+const reservedKeyInMariadbReplicaJob ReservedKeyHolder = "replica restore job metadata"

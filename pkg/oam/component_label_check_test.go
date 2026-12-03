@@ -294,7 +294,6 @@ func labelHolderRows() []labelHolderRow {
 		"podMetadata":          {"spec", "podMetadata"},
 		"exporter podMetadata": {"spec", "metrics", "exporter", "podMetadata"},
 		"bootstrap restoreJob": {"spec", "bootstrapFrom", "restoreJob", "metadata"},
-		"replica restoreJob":   {"spec", "replication", "replica", "bootstrapFrom", "restoreJob", "metadata"},
 		"galera initJob":       {"spec", "galera", "initJob", "metadata"},
 		"galera recovery job":  {"spec", "galera", "recovery", "job", "metadata"},
 	} {
