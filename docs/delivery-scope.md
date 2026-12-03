@@ -2261,6 +2261,31 @@ and by scope, whatever component or trait emits it.
   - The `volsync` trait still builds a ReplicationSource for a workload's claim, named
     `<sourcePVC>-backup`; its object and a `replicationsource` component's of the same
     name are refused as a collision.
+- **Shipped: the five kinds of the mariadb-operator's `k8s.mariadb.com/v1alpha1` API that
+  start pods,** `mariadb`, `mariadb-backup`, `mariadb-physicalbackup`, `mariadb-restore`
+  and `mariadb-sqljob` (`mariadb.go`, `mariadb_backup.go`, `mariadb_physicalbackup.go`,
+  `mariadb_restore.go`, `mariadb_sqljob.go`, with what they share in `mariadb_common.go`),
+  operator release 26.10.2 (go-kure/launcher#1819), each the strict projection of its spec
+  type, declaring its namespaced object and taking `objectName`. All are built on
+  `policyHeldKind`; no `Policy` method is added, and no capability is required.
+  - **The environment policy is applied by one walk of the decoded type, not by a list of
+    paths:** every resource block gets the cpu and memory maxima, every security context
+    the `privileged` and capability checks, every host path volume the host-path check,
+    every volume claim and `storage.size` the storage maximum, and a MariaDB's `replicas`
+    the replica maximum; a MariaDB's images (the instance, each init and sidecar
+    container, the exporter, and the agent and init container of replication and galera)
+    go to the registry allowlist, one of an enabled section left out being refused under
+    one. The declared bounds are derived from the same types, and a test pins the places
+    each kind reaches. The job kinds name no image of their own. **Not held:** the
+    operator's pod security context (no `hostProcess` field), an `emptyDir` size limit,
+    and the operator's admission webhooks and controller code, which were not read.
+  - **The typed module adds one require and three indirect ones**
+    (`github.com/mariadb-operator/mariadb-operator/v26`, MIT licence; `robfig/cron/v3`,
+    `sethvargo/go-envconfig`, `distribution/reference`). The module's API package imports
+    13 packages of the operator's own tree; none has an `init` function.
+  - The kinds that start no pod (`Database`, `User`, `Grant`, `Connection`,
+    `PointInTimeRecovery`, `ExternalMariaDB`) are to ship as definitions, and a `mariadb`
+    lowering rule or model is a separate layer; neither is built.
 - **Shipped: the `secret` kind** (`secret.go`), the `secret` trait's twin (§4.3).
   - It projects a v1 Secret through the parser and the generator the trait runs
     (`ParseSecretProperties`, `GenerateSecret`): `stringData`, `data`, `type`,

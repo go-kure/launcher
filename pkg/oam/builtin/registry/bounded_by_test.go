@@ -964,6 +964,7 @@ func boundRows() []boundRow {
 	rows = append(rows, providerKindRows()...)
 	rows = append(rows, monitoringKindRows()...)
 	rows = append(rows, volsyncKindRows()...)
+	rows = append(rows, mariadbRows()...)
 	rows = append(rows,
 		boundRow{trait: true, typ: "scaler", path: "maxReplicas", class: oam.RefusalReplicaMaximum,
 			change: []set{{at: "maxReplicas", value: 9}}, relax: anyReplicas},
@@ -1092,6 +1093,8 @@ func boundDocument(t *testing.T, trait bool, typ string) (oam.Component, map[str
 		props = map[string]any{"sourcePVC": "data"}
 	case "replicationdestination":
 		props = map[string]any{}
+	case "mariadb", "mariadb-backup", "mariadb-physicalbackup", "mariadb-restore", "mariadb-sqljob":
+		props = mariadbPassing(typ)
 	case "postgresql", "cnpg-cluster":
 		props = map[string]any{"imageName": boundImage}
 	case "cnpg-pooler":

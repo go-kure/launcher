@@ -188,6 +188,11 @@ var generatedKindRequiredLists = map[string]map[string]string{
 	"udproute":                     udpRouteKind.required,
 	"replicationdestination":       replicationDestinationKind.generatedRequired,
 	"replicationsource":            replicationSourceKind.generatedRequired,
+	"mariadb":                      mariadbKindValue.generatedRequired,
+	"mariadb-backup":               mariadbBackupKind.generatedRequired,
+	"mariadb-physicalbackup":       mariadbPhysicalBackupKind.generatedRequired,
+	"mariadb-restore":              mariadbRestoreKind.generatedRequired,
+	"mariadb-sqljob":               mariadbSqlJobKind.generatedRequired,
 	"metallb-bgpadvertisement":     metallbBGPAdvertisementKind.required,
 	"metallb-bgppeer":              metallbBGPPeerKind.required,
 	"metallb-ipaddresspool":        metallbIPAddressPoolKind.required,
@@ -659,6 +664,12 @@ var generatedKindCRDFiles = map[string]struct{ modulePath, file string }{
 	// VolSync's module ships the CRDs its chart installs.
 	"replicationdestination": {volsyncModulePath, volsyncCRDs + "replicationdestinations.yaml"},
 	"replicationsource":      {volsyncModulePath, volsyncCRDs + "replicationsources.yaml"},
+	// So does mariadb-operator's.
+	"mariadb":                {mariadbModulePath, mariadbCRDs + "mariadbs.yaml"},
+	"mariadb-backup":         {mariadbModulePath, mariadbCRDs + "backups.yaml"},
+	"mariadb-physicalbackup": {mariadbModulePath, mariadbCRDs + "physicalbackups.yaml"},
+	"mariadb-restore":        {mariadbModulePath, mariadbCRDs + "restores.yaml"},
+	"mariadb-sqljob":         {mariadbModulePath, mariadbCRDs + "sqljobs.yaml"},
 	// So does MetalLB's.
 	"metallb-bgpadvertisement": {metallbModulePath, metallbCRDDir + "/metallb.io_bgpadvertisements.yaml"},
 	"metallb-bgppeer":          {metallbModulePath, metallbCRDDir + "/metallb.io_bgppeers.yaml"},
@@ -681,6 +692,11 @@ var generatedKindCRDFiles = map[string]struct{ modulePath, file string }{
 var generatedKindCRDVersions = map[string]string{
 	"replicationdestination":       "v1alpha1",
 	"replicationsource":            "v1alpha1",
+	"mariadb":                      "v1alpha1",
+	"mariadb-backup":               "v1alpha1",
+	"mariadb-physicalbackup":       "v1alpha1",
+	"mariadb-restore":              "v1alpha1",
+	"mariadb-sqljob":               "v1alpha1",
 	"metallb-bgpadvertisement":     metallbVersion,
 	"metallb-bgppeer":              metallbPeerVersion,
 	"metallb-ipaddresspool":        metallbVersion,

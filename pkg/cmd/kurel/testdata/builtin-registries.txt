@@ -63,6 +63,11 @@ component job *components.JobHandler
 component limitrange *components.LimitRangeHandler
 component listenerset *components.ListenerSetHandler
 component manifests *components.ManifestsHandler
+component mariadb *components.MariadbHandler
+component mariadb-backup *components.MariadbBackupHandler
+component mariadb-physicalbackup *components.MariadbPhysicalBackupHandler
+component mariadb-restore *components.MariadbRestoreHandler
+component mariadb-sqljob *components.MariadbSqlJobHandler
 component metallb-bfdprofile *components.MetalLBBFDProfileHandler
 component metallb-bgpadvertisement *components.MetalLBBGPAdvertisementHandler
 component metallb-bgppeer *components.MetalLBBGPPeerHandler

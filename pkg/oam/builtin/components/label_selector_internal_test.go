@@ -31,6 +31,7 @@ import (
 	sourcev1 "github.com/fluxcd/source-controller/api/v1"
 	swv1beta1 "github.com/fluxcd/source-watcher/api/v2/v1beta1"
 	"github.com/go-kure/kure/pkg/stack"
+	mdbv1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
 	monitoringv1 "github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring/v1"
 	metallbv1beta1 "go.universe.tf/metallb/api/v1beta1"
 	metallbv1beta2 "go.universe.tf/metallb/api/v1beta2"
@@ -212,6 +213,11 @@ var strictlyDecodedTypes = typesByName([]namedType{
 	{"imagev1.ImagePolicySpec", reflect.TypeFor[imagev1.ImagePolicySpec]()},
 	{"imagev1.ImageRepositorySpec", reflect.TypeFor[imagev1.ImageRepositorySpec]()},
 	{"kustv1.KustomizationSpec", reflect.TypeFor[kustv1.KustomizationSpec]()},
+	{"mdbv1.BackupSpec", reflect.TypeFor[mdbv1.BackupSpec]()},
+	{"mdbv1.MariaDBSpec", reflect.TypeFor[mdbv1.MariaDBSpec]()},
+	{"mdbv1.PhysicalBackupSpec", reflect.TypeFor[mdbv1.PhysicalBackupSpec]()},
+	{"mdbv1.RestoreSpec", reflect.TypeFor[mdbv1.RestoreSpec]()},
+	{"mdbv1.SqlJobSpec", reflect.TypeFor[mdbv1.SqlJobSpec]()},
 	{"metallbv1beta1.BFDProfileSpec", reflect.TypeFor[metallbv1beta1.BFDProfileSpec]()},
 	{"metallbv1beta1.BGPAdvertisementSpec", reflect.TypeFor[metallbv1beta1.BGPAdvertisementSpec]()},
 	{"metallbv1beta1.CommunitySpec", reflect.TypeFor[metallbv1beta1.CommunitySpec]()},
@@ -928,6 +934,26 @@ var labelSelectorKinds = []labelSelectorKind{
 		component: "replicationdestination", typ: "volsyncv1alpha1.ReplicationDestinationSpec", config: kindConfig(&ReplicationDestinationHandler{}),
 		base: map[string]any{},
 		crds: crdFileVersion(volsyncModulePath, volsyncCRDs+"replicationdestinations.yaml", "v1alpha1"),
+	},
+	{
+		component: "mariadb", typ: "mdbv1.MariaDBSpec", config: kindConfig(&MariadbHandler{}),
+		base: mariadbBase("mariadb"),
+		crds: crdFileVersion(mariadbModulePath, mariadbCRDs+"mariadbs.yaml", "v1alpha1"),
+	},
+	{
+		component: "mariadb-backup", typ: "mdbv1.BackupSpec", config: kindConfig(&MariadbBackupHandler{}),
+		base: mariadbBase("mariadb-backup"),
+		crds: crdFileVersion(mariadbModulePath, mariadbCRDs+"backups.yaml", "v1alpha1"),
+	},
+	{
+		component: "mariadb-physicalbackup", typ: "mdbv1.PhysicalBackupSpec", config: kindConfig(&MariadbPhysicalBackupHandler{}),
+		base: mariadbBase("mariadb-physicalbackup"),
+		crds: crdFileVersion(mariadbModulePath, mariadbCRDs+"physicalbackups.yaml", "v1alpha1"),
+	},
+	{
+		component: "mariadb-restore", typ: "mdbv1.RestoreSpec", config: kindConfig(&MariadbRestoreHandler{}),
+		base: mariadbBase("mariadb-restore"),
+		crds: crdFileVersion(mariadbModulePath, mariadbCRDs+"restores.yaml", "v1alpha1"),
 	},
 	{
 		component: "metallb-ipaddresspool", typ: "metallbv1beta1.IPAddressPoolSpec", config: kindConfig(&MetalLBIPAddressPoolHandler{}),

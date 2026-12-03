@@ -557,6 +557,26 @@ spec:
 	"manifests": {
 		props: map[string]any{"inline": "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: cm\ndata:\n  k: v\n"},
 	},
+	// The kinds of the mariadb-operator's API emit identity and the authored spec
+	// too, namespaced, with no `app` label and no pods of their own: the pods are
+	// the operator's. None checks a name rule of its own.
+	"mariadb": {
+		props: map[string]any{"storage": map[string]any{"size": "1Gi"}},
+	},
+	"mariadb-backup": {
+		props: map[string]any{"mariaDbRef": map[string]any{"name": "db"}, "storage": map[string]any{"volume": map[string]any{"emptyDir": map[string]any{}}}},
+	},
+	"mariadb-physicalbackup": {
+		props: map[string]any{"mariaDbRef": map[string]any{"name": "db"}, "storage": map[string]any{"volume": map[string]any{"emptyDir": map[string]any{}}}},
+	},
+	"mariadb-restore": {
+		props: map[string]any{"mariaDbRef": map[string]any{"name": "db"}, "backupRef": map[string]any{"name": "backup"}},
+	},
+	"mariadb-sqljob": {
+		props: map[string]any{
+			"mariaDbRef": map[string]any{"name": "db"}, "username": "app",
+			"passwordSecretKeyRef": map[string]any{"name": "sql-credentials", "key": "password"}, "sql": "SELECT 1"},
+	},
 	// The kinds of MetalLB's API emit identity and the authored spec too, with
 	// no `app` label and no pods, all namespaced. A selector in one is the
 	// author's label query over Services, namespaces, nodes or pools, so the

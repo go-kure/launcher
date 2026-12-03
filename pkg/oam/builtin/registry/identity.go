@@ -131,6 +131,7 @@ var groupAPIVersions = map[string]string{
 	"external-secrets.io":          "v1",
 	"monitoring.coreos.com":        "v1",
 	"volsync.backube":              "v1alpha1",
+	"k8s.mariadb.com":              "v1alpha1",
 	"source.toolkit.fluxcd.io":     "v1",
 	"helm.toolkit.fluxcd.io":       "v2",
 	"image.toolkit.fluxcd.io":      "v1",

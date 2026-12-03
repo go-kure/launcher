@@ -173,6 +173,11 @@ at its position.
 | `issuer` | An Issuer in the build namespace. No capability is required of the cluster profile to build it. |
 | `limitrange` | |
 | `listenerset` | A ListenerSet in the build namespace. No capability is required of the cluster profile to build it. |
+| `mariadb` | A three-replica Galera MariaDB (`k8s.mariadb.com/v1alpha1`) with an image, storage, resources and the images of the Galera agent and init container, in the build namespace (`testdata/mariadb-component`). No capability is required to build it. |
+| `mariadb-backup` | A scheduled mariadb-operator Backup that names its MariaDB and a claim to write to, in the build namespace. No capability is required to build it. |
+| `mariadb-physicalbackup` | A mariadb-operator PhysicalBackup that names its MariaDB and a claim to write to. No capability is required to build it. |
+| `mariadb-restore` | A mariadb-operator Restore from a named Backup. No capability is required to build it. |
+| `mariadb-sqljob` | A mariadb-operator SqlJob that runs one statement against a named MariaDB. No capability is required to build it. |
 | `metallb-bfdprofile` | Two BFDProfile objects in the build namespace, one with every field, an authored `echoMode: false` among them, and one that authors nothing but its `objectName`. No capability is required to build it. |
 | `metallb-bgpadvertisement` | Three BGPAdvertisement objects in the build namespace: one that rolls addresses up, one with a service selector alone, and one that authors nothing but its `objectName`. No capability is required to build it. |
 | `metallb-bgppeer` | Two BGPPeer objects in the build namespace, at `metallb.io/v1beta2`: one with its address, its timers and the Secret of its password, and an unnumbered one named by `objectName`, which is written with the `passwordSecret: {}` the upstream type always encodes. No capability is required to build it. |

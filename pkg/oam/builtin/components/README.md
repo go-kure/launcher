@@ -311,6 +311,11 @@ service-account token the raw workload kinds stopped writing (go-kure/launcher#1
 | `limitrange` | LimitRange | Kind-named LimitRange: the whole `LimitRangeSpec` (`limits`, required), strictly decoded — see below. |
 | `listenerset` | ListenerSet | Kind-named Gateway API ListenerSet: the whole `ListenerSetSpec`, strictly decoded; `parentRef` with its `name` and at least one of `listeners`, each with its `name`, `port` and `protocol`, are required. No capability is required and no environment policy applies — see below. |
 | `manifests` | any | Raw manifests from `inline`/`url` with namespace stamping + `scopeOverrides`. Every object is checked against the environment policy — see below. The `volumeMounts` of every container and init container of a Pod, PodTemplate, ReplicationController, Deployment, StatefulSet, DaemonSet, ReplicaSet, Job or CronJob are held to the `app.yaml` mount rules, whatever the policy (go-kure/launcher#1212). A `lifecycle` or probe on an init container of those objects without `restartPolicy: Always` is refused the same way (go-kure/launcher#1237), as is a `lifecycle` sleep below zero or longer than the pod's `terminationGracePeriodSeconds` (30 when unset; go-kure/launcher#1236). A container name used by more than one init or regular container of one of those objects is refused the same way, naming both entries (go-kure/launcher#1253). An object that fails several of these checks is refused by the container-name check first, then the mount rules, then the pod rules (the order the typed pod reader applies them in, and a chart render and a `passthrough` component the same), and the first object that fails any check is the one refused (go-kure/launcher#1297). |
+| `mariadb` | MariaDB | Kind-named mariadb-operator MariaDB (`k8s.mariadb.com/v1alpha1`, operator release 26.10.2): the whole `MariaDBSpec`, strictly decoded; `storage` is required. The operator runs the pods, so the environment policy is applied by one walk of the decoded type (`mariadb_common.go`): the `replicas` maximum, the registry allowlist on `image`, on each init and sidecar container, on the metrics exporter and on the agent and init container of replication and galera (an image left out of an enabled section is refused under an allowlist, since the operator then chooses it), the cpu and memory maxima of every `resources`, `privileged` and the capabilities of every `securityContext`, the storage maximum on `storage.size` and on every volume claim template, and a `hostPath` volume unless the policy allows it. Namespaced; no capability is required — see below. |
+| `mariadb-backup` | Backup | Kind-named mariadb-operator Backup: the whole `BackupSpec`, strictly decoded. The operator runs it as a Job (a CronJob with `schedule`); the pod is held as `mariadb` holds its own: the maxima on `resources`, `securityContext`, the storage request of a claim in `storage` or `stagingStorage`, and a `hostPath` volume. It names no image: the operator takes it from the referenced MariaDB. Namespaced; no capability is required — see below. |
+| `mariadb-physicalbackup` | PhysicalBackup | Kind-named mariadb-operator PhysicalBackup: the whole `PhysicalBackupSpec`, strictly decoded, held as `mariadb-backup` is. Namespaced; no capability is required — see below. |
+| `mariadb-restore` | Restore | Kind-named mariadb-operator Restore: the whole `RestoreSpec`, strictly decoded, held as `mariadb-backup` is (its `volume` and `stagingStorage` take the host path and claim checks). Namespaced; no capability is required — see below. |
+| `mariadb-sqljob` | SqlJob | Kind-named mariadb-operator SqlJob: the whole `SqlJobSpec`, strictly decoded; only its `resources` and `securityContext` reach the policy. Namespaced; no capability is required — see below. |
 | `metallb-bfdprofile` | BFDProfile | Kind-named MetalLB BFD profile: the whole `BFDProfileSpec` (`receiveInterval`, `transmitInterval`, `echoInterval`, `detectMultiplier`, `echoMode`, `passiveMode` and `minimumTtl`, none required), strictly decoded. It is the timers of the BFD session of the BGP peers that name it, and so how fast the loss of such a peer is noticed. Namespaced; no environment policy applies and no capability is required — see below. |
 | `metallb-bgpadvertisement` | BGPAdvertisement | Kind-named MetalLB advertisement over BGP: the whole `BGPAdvertisementSpec` (`ipAddressPools`, `ipAddressPoolSelectors`, `peers`, `nodeSelectors`, `serviceSelectors`, `aggregationLength`, `aggregationLengthV6`, `localPref`, `asPathPrepend` and `communities`, none required), strictly decoded. It says which pools' addresses MetalLB announces to which BGP peers, for which Services, and with which route attributes; one that authors nothing limits none of them. `serviceSelectors` is refused beside an aggregation length other than 32 (IPv4) or 128 (IPv6), the CRD's expression rule. Namespaced; no environment policy applies and no capability is required — see below. |
 | `metallb-bgppeer` | BGPPeer | Kind-named MetalLB BGP peer, at `metallb.io/v1beta2`: the whole `BGPPeerSpec` (`myASN`, required; the peer's AS number, its address or interface, its port and timers, `nodeSelectors`, `password`, `passwordSecret`, `bfdProfile` and the switches of the session), strictly decoded. It is a router the cluster's nodes hold a BGP session with, and so one MetalLB announces addresses to. A `connectTime` outside 1 to 65535 seconds, or not a whole number of seconds read in whole milliseconds, is refused, the CRD's two expression rules on a create, and so is a `peerPort: 0`. A `password` written into the object is refused under an environment policy that forbids explicit secrets. Namespaced; no capability is required — see below. |
@@ -948,6 +953,40 @@ Full entry: [Kinds: monitoring](/site/content/api-reference/oam-components/kinds
 
 Opening lines of an entry:
 
+- **mariadb**, **mariadb-backup**, **mariadb-physicalbackup**, **mariadb-restore**,
+  **mariadb-sqljob** (go-kure/launcher#1819) are the kind-named projections of the
+  mariadb-operator's `k8s.mariadb.com/v1alpha1` MariaDB, Backup, PhysicalBackup, Restore and
+  SqlJob (operator release 26.10.2, `github.com/mariadb-operator/mariadb-operator/v26`,
+  MIT licence). Each takes the whole spec type, strictly decoded, under its json names,
+  and emits its one object in the build namespace, named after the component unless
+  `objectName` names it. These are the five kinds of that API that start pods. The
+  operator's API type is the only source of the schema's key set
+  (`TestMariadbKinds_SchemaCoversSpec` holds it both ways), so a field the operator adds,
+  removes or retypes fails a test at the next version bump. The kinds are built on
+  `policyHeldKind` and applied by **one walk of the decoded type**
+  (`mariadb_common.go`, `mariadbWalk`), not by a list of paths: every `ResourceRequirements`
+  gets the cpu and memory maxima, every `SecurityContext` gets `privileged` and the
+  capability lists, every `hostPath` volume is refused unless the policy allows host
+  paths, every volume claim spec and `storage.size` gets the storage maximum, and a
+  MariaDB's `replicas` gets the replica maximum. Its images (the instance, each init and
+  sidecar container, the metrics exporter, and the agent and init container of replication
+  and galera) are held to the registry allowlist, and one of an enabled section left out is
+  refused under an allowlist, since the operator then chooses it. The bounds the schema
+  declares are derived from the same types (`TestMariadbKinds_BoundsAreTheWalks`), and
+  `TestMariadbKinds_WalkPlaces` pins the places each kind reaches, so a place a dependency
+  bump adds shows as a failing test. The four job kinds name no image: the operator takes
+  it from the MariaDB they refer to. **Not held:** the operator's `PodSecurityContext` (the
+  type has no `windowsOptions`, so no `hostProcess` switch), an `emptyDir` `sizeLimit`, the
+  operator's admission webhooks and controller code (not read), and a `mariadb` lowering
+  rule or model, which is a separate layer. The metadata the operator copies onto the pods it
+  runs and onto the objects it creates is held to the reserved keys (`mariadbHolders`).
+  Required fields follow the rule of the other CRD-backed kinds (go-kure/launcher#883): the
+  list is generated from the CRDs the linked module ships, and the five kinds have no
+  base-library constructor, so they stand in `requiredWrittenWithoutConstructor` and have
+  no row of the kind inventory. The kinds of the API that start no pod (`Database`, `User`,
+  `Grant`, `Connection`, `PointInTimeRecovery`, `ExternalMariaDB`) are no Go kinds: they
+  are to ship as definitions, not yet built (go-kure/launcher#1819), and `MaxScale` is out of scope. No
+  capability is required.
 - **webservice / worker** — `image`, `replicas` (default 1), `port` (webservice),
   plus the `DeploymentSpec`-level surface the two share —
   `strategy`, `minReadySeconds`, `revisionHistoryLimit`, `paused` and

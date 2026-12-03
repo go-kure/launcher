@@ -14,6 +14,7 @@ import (
 	imagev1 "github.com/fluxcd/image-reflector-controller/api/v1"
 	sourcev1 "github.com/fluxcd/source-controller/api/v1"
 	swv1beta1 "github.com/fluxcd/source-watcher/api/v2/v1beta1"
+	mdbv1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
 	monitoringv1 "github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring/v1"
 	admissionregistrationv1 "k8s.io/api/admissionregistration/v1"
 	appsv1 "k8s.io/api/apps/v1"
@@ -161,6 +162,7 @@ func TestTypeIDs_MatchTheLinkedAPIPackages(t *testing.T) {
 		"imageupdateautomation":          {autov1.GroupVersion.Group, autov1.GroupVersion.Version},
 		"artifactgenerator":              {swv1beta1.GroupVersion.Group, swv1beta1.GroupVersion.Version},
 		"resourcesetinputprovider":       {fluxoperatorv1.GroupVersion.Group, fluxoperatorv1.GroupVersion.Version},
+		"mariadb":                        {mdbv1.GroupVersion.Group, mdbv1.GroupVersion.Version},
 	} {
 		id, ok := ids[typ]
 		if !ok {

@@ -23,6 +23,7 @@ import (
 	notificationv1 "github.com/fluxcd/notification-controller/api/v1"
 	sourcev1 "github.com/fluxcd/source-controller/api/v1"
 	swv1beta1 "github.com/fluxcd/source-watcher/api/v2/v1beta1"
+	mdbv1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
 	monitoringv1 "github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring/v1"
 	metallbv1beta1 "go.universe.tf/metallb/api/v1beta1"
 	metallbv1beta2 "go.universe.tf/metallb/api/v1beta2"
@@ -599,6 +600,31 @@ var apiSetKinds = []apiSetKind{
 			}
 		}},
 		refused: []string{"listeners", "listeners[].filters.requests[].externalAuth.protocol", "listeners[].name", "listeners[].port", "listeners[].protocol"},
+	},
+	// The mariadb-operator's API, from the CRDs its module ships.
+	{component: "mariadb", typ: reflect.TypeFor[mdbv1.MariaDBSpec](), source: crdAPISource(mariadbModulePath, mariadbCRDs+"mariadbs.yaml", "v1alpha1")},
+	// Each job kind writes the API's default of mariaDbRef.waitForIt itself (the
+	// type encodes the field whatever it holds), and the type's own false is the
+	// API's default of schedule.suspend.
+	{
+		component: "mariadb-backup", typ: reflect.TypeFor[mdbv1.BackupSpec](),
+		source: crdAPISource(mariadbModulePath, mariadbCRDs+"backups.yaml", "v1alpha1"),
+		filled: mariadbWaitForItDefault, harmless: mariadbSuspendDefault,
+	},
+	{
+		component: "mariadb-physicalbackup", typ: reflect.TypeFor[mdbv1.PhysicalBackupSpec](),
+		source: crdAPISource(mariadbModulePath, mariadbCRDs+"physicalbackups.yaml", "v1alpha1"),
+		filled: mariadbWaitForItDefault, harmless: mariadbSuspendDefault,
+	},
+	{
+		component: "mariadb-restore", typ: reflect.TypeFor[mdbv1.RestoreSpec](),
+		source: crdAPISource(mariadbModulePath, mariadbCRDs+"restores.yaml", "v1alpha1"),
+		filled: mariadbWaitForItDefault,
+	},
+	{
+		component: "mariadb-sqljob", typ: reflect.TypeFor[mdbv1.SqlJobSpec](),
+		source: crdAPISource(mariadbModulePath, mariadbCRDs+"sqljobs.yaml", "v1alpha1"),
+		filled: mariadbWaitForItDefault, harmless: mariadbSuspendDefault,
 	},
 	// MetalLB's API, from the CRDs its module ships.
 	{component: "metallb-bfdprofile", typ: reflect.TypeFor[metallbv1beta1.BFDProfileSpec](), source: crdAPISource(metallbModulePath, metallbCRDDir+"/metallb.io_bfdprofiles.yaml", metallbVersion)},
