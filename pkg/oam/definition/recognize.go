@@ -174,7 +174,8 @@ func hasProp(n *structural.Structural, name, ref string) bool {
 type profile struct {
 	// anchored: the node holds the properties that identify the shape.
 	anchored bool
-	// foreign is the number of properties the node holds that the shape does not.
+	// foreign is the number of properties the node holds that the shape does not, or that it has
+	// with a kind the shape cannot hold.
 	foreign int
 	// coverage is the share of the shape's properties the node declares with a compatible kind.
 	coverage float64
@@ -186,7 +187,8 @@ func (p profile) recognized() bool { return p.anchored && p.foreign <= maxForeig
 // whole reports whether the node is read as the whole shape.
 func (p profile) whole() bool { return p.recognized() && p.coverage >= fullCoverage }
 
-// measure fills the foreign count and the coverage of n against the reference shape.
+// measure fills the foreign count (properties the shape lacks, or has with another kind) and the
+// coverage of n against the reference shape.
 func measure(n *structural.Structural, shape string) profile {
 	ref := reference(shape)
 	var p profile
@@ -196,8 +198,13 @@ func measure(n *structural.Structural, shape string) profile {
 			present++
 		}
 	}
-	for name := range n.Properties {
-		if _, ok := ref[name]; !ok {
+	// A property the shape has and the node declares with a kind the shape cannot hold counts as
+	// foreign too: authoring it would fail the pod decode, as a property of the CRD's own does. A
+	// property the CRD leaves open ("any") declares no kind to contradict, as the volumes of the
+	// Argo Rollouts pod spec.
+	for name, prop := range n.Properties {
+		kind, ok := ref[name]
+		if declared := kindOf(&prop); !ok || (declared != "any" && !compatible(kind, declared)) {
 			p.foreign++
 		}
 	}
