@@ -264,6 +264,11 @@ func TestEndpoints_TypesWithAnEntry(t *testing.T) {
 		"webservice": true, "service": true, "postgresql": true, "cnpg-cluster": true, "cnpg-pooler": true,
 		"deployment": true, "role-deployment": true, "statefulset": true, "daemonset": true,
 		"helm": true, "helmrelease": true, "helmtemplate": true,
+		// The types of the derived-defaults table answer the endpoint query of the kind
+		// they build (go-kure/launcher#1631): the pods' ports for a workload, none for a
+		// certificate.
+		"tls-certificate": true, "hardened-cronjob": true, "hardened-daemonset": true, "hardened-deployment": true,
+		"hardened-job": true, "hardened-statefulset": true,
 	}
 	registered := map[string]any{}
 	for typ, h := range builtinComponentHandlers() {

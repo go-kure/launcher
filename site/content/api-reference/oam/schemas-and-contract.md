@@ -629,9 +629,13 @@ Handlers and lowering rules may implement `ContractDescriber` (`ContractMetadata
 ContractMetadata`) to declare registration metadata about the contract they
 implement: `Family`, `Version`, `RequiredCapabilityKeys` (the `ClusterProfile`
 capability keys an entity of this contract needs), `Prerequisites`, `PlatformNeeds` and
-`Readiness` (see below), `Deprecated`, and `DeprecationMessage`. It is primarily a discovery/documentation surface — the engine
+`Readiness` (see below), `Level`, `Deprecated`, and `DeprecationMessage`. It is primarily a discovery/documentation surface — the engine
 does not enforce any of these fields (`CapabilityAware.CapabilityRequired` is what the
-engine actually enforces). It is read in three places. A lowering rule's `Version` composes
+engine actually enforces). It is read in four places. `Level` is `base-kind` for a type
+that projects one object and holds no launcher opinion (every handler), `higher-level-model`
+for a type that adds an opinion on a kind or builds several objects (a lowering rule such as
+`webservice`, `postgresql` or `tls-certificate`), and empty for a trait and a policy;
+`Transformer.TypeCatalog()` reads it (below). A lowering rule's `Version` composes
 the `"@<version>"` suffix on `Origin.Rule` (see below). `Deprecated` turns every
 authored component or trait of that type into one warning through the Transformer's
 warning handler (`SetWarningHandler`), in document order: `component "<name>": type
@@ -644,6 +648,14 @@ collected into `PolicyResult.PlatformNeeds`, a report that never changes the out
 either (see below). Nothing else here is read or enforced. Consumers otherwise: schema publication, artifact
 provenance in a downstream consumer, and deprecation tooling. Metadata rides the
 existing registration mechanism; there is no separate contract registry.
+
+`Transformer.TypeCatalog()` lists every registered component, trait and policy type, in that
+order and by plain name within a position, as a `TypeCatalogEntry`: `position`, `key` (the
+plain name the type is registered under), `qualifiedName` (the declared identity,
+`certificate.cert-manager.io@v1`, or the plain name for a type that declared none),
+`shortName` and, for a component type, `level`. A client shows `qualifiedName` and `level`
+together, so a kind and a higher-level type that share a short name read as two things.
+The JSON form is `{"position":"component","key":"tls-certificate","qualifiedName":"tls-certificate.launcher.gokure.dev@v1","shortName":"tls-certificate","level":"higher-level-model"}`.
 
 `Transformer.HandlerContracts()` returns a `HandlerContractSet{ Components, Traits,
 Policies }` of every registered component, trait and policy handler, and every

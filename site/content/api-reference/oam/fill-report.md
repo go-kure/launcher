@@ -86,6 +86,10 @@ Only a config that reports its fills has `policy` and `builtin` entries. These d
   [policy defaults](../oam-components/policy-and-endpoints.md#policy-defaults--enforcement-ordering).
 - The Cluster a `postgresql` component builds.
 - The `persistentvolumeclaim` component: the policy's default `size`.
+- The derived-defaults types (`tls-certificate` and the five `hardened-*` types): the path the rule
+  filled because the author left it out is a `builtin` entry, with the reference `<type>.<path>`
+  (`hardened-deployment.template.spec.automountServiceAccountToken`). An authored one stays `authored`.
+  The rule reports it by marking the path on the component it emits (`Component.Filled`).
 - The traits in the table under "Property provenance", each with the paths it reports.
 
 The raw `deployment`, `statefulset`, `daemonset`, `job` and `cronjob` kinds are not in the

@@ -1425,6 +1425,11 @@ func (t *Transformer) createApplications(app *Application, namespace string, ctx
 				// synthesized: its properties are the rule's output, each leaf copied
 				// from what the rule was handed or rendered by the rule.
 				rec.fromRule(component.ruleInput, component.Properties, component.origin.Rule)
+				// A path the rule says it filled is a built-in default, not a value it
+				// rendered (go-kure/launcher#1631).
+				for path, ref := range component.Filled {
+					rec.builtin(path, ref)
+				}
 			} else {
 				rec.authored(component.Properties)
 			}

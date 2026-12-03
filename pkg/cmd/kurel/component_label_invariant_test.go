@@ -471,6 +471,25 @@ spec:
 		"parentRefs": []any{map[string]any{"name": "gateway"}},
 		"rules": []any{map[string]any{"backendRefs": []any{
 			map[string]any{"name": "web", "port": 9090}}}}}},
+	// The hardened-* types are lowering rules over the raw workload kinds
+	// (go-kure/launcher#1631): the same document as the kind, the same labels, and
+	// the pod's service-account token default on top.
+	"hardened-cronjob": {
+		props:     rawCronjobProps("ghcr.io/example/app:v1.0.0"),
+		nameBound: 52, longRefusal: "the component name is the CronJob's name, which must be at most 52 characters", labelled: true,
+	},
+	"hardened-daemonset": {
+		props: rawDaemonsetProps("ghcr.io/example/app:v1.0.0"), labelled: true, selectors: 1,
+	},
+	"hardened-deployment": {
+		props: rawDeploymentPropsWith(map[string]any{"replicas": 3}), labelled: true, selectors: 1,
+	},
+	"hardened-job": {
+		props: rawJobProps("ghcr.io/example/app:v1.0.0"), longRefusal: "the component name is the Job's name, which must be at most 63 characters", labelled: true,
+	},
+	"hardened-statefulset": {
+		props: rawStatefulsetProps("ghcr.io/example/app:v1.0.0"), labelled: true, selectors: 1,
+	},
 	// Lowers to the helmrelease terminal plus a generated HelmRepository;
 	// valuesMode configMap with non-empty values adds the values ConfigMap
 	// through a configmap trait, the one labelled object.
@@ -741,6 +760,14 @@ spec:
 		"queryEndpoints": []any{"dnssrv+_http._tcp.thanos-query.monitoring.svc"},
 		"externalLabels": map[string]any{"cluster": "eu-1"}},
 		nameBound: 38, longRefusal: "the component name is the ThanosRuler's name, and the Prometheus operator names the data volume"},
+	// tls-certificate is the certificate kind with secretName left out: the rule
+	// derives it from the component name (go-kure/launcher#1631).
+	"tls-certificate": {
+		props: map[string]any{
+			"dnsNames":  []any{"web.example.com"},
+			"issuerRef": map[string]any{"name": "selfsigned", "kind": "ClusterIssuer"},
+		},
+	},
 	"tlsroute": {props: map[string]any{
 		"hostnames": []any{"db.example.com"},
 		"rules":     []any{map[string]any{"backendRefs": []any{map[string]any{"name": "db", "port": 5432}}}}}},

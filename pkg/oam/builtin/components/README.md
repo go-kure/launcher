@@ -59,8 +59,8 @@ name for any kind:
 | `postgresql.cnpg.io` `Database` | `<component>-<database>`, or `databases[].objectName` | `status.applied` is `true` (`DatabaseStatus.Applied`) | cannot judge |
 | `postgresql.cnpg.io` `ScheduledBackup` | `<component>-<schedule>` | none: `ScheduledBackupStatus` holds schedule times and an error | cannot judge |
 
-The five rules (`webservice`, `worker`, `helm`, `postgresql`, `oci`) also implement
-`oam.LoweringTargetDeclarer`, naming every type they lower into:
+The rules (`webservice`, `worker`, `helm`, `postgresql`, `oci`, and the six types of the derived-defaults
+table) also implement `oam.LoweringTargetDeclarer`, naming every type they lower into:
 
 | Rule | Components | Traits | Policies |
 |------|------------|--------|----------|
@@ -69,6 +69,7 @@ The five rules (`webservice`, `worker`, `helm`, `postgresql`, `oci`) also implem
 | `helm` | `helmrelease`, `helmtemplate`, `helmrepository`, `ocirepository`, `gitrepository`, `bucket` | `configmap`, `secret` | |
 | `postgresql` | `cnpg-cluster`, `cnpg-objectstore`, `cnpg-pooler`, `cnpg-database`, `cnpg-scheduledbackup` | | `dependency`, `placement` |
 | `oci` | `ocirepository`, `fluxcd-kustomization` | | |
+| `tls-certificate`, `hardened-cronjob`, `hardened-daemonset`, `hardened-deployment`, `hardened-job`, `hardened-statefulset` | the one kind each is named for | | |
 
 `Transformer.Seal`, which every transform runs first, refuses a registry that holds a rule
 without all of its targets, whatever the document: `registry incomplete: lowering rule
@@ -195,6 +196,43 @@ example is not a claim that none remain. Do not generalize a rejection note
 from one field to its neighbours: adjudicate against the parser that actually
 reads it.
 
+## Higher-level types over a kind
+
+A kind component keeps no launcher opinion, so a default that follows from the component belongs to a
+higher-level type built on the kind (go-kure/launcher#1631; the design is
+`docs/oam/design-derived-defaults.md`). One table holds every row and one rule, `DerivedDefaultsRule`,
+applies the rows of its type: it fills each row's field when the author left it out (an absent key and a
+null both count), and emits the kind component under the component's own name. The kind then parses what
+the rule wrote, so its checks, its environment policy and its bounds apply unchanged, and the published
+schema is the kind's with the row's field optional and described. The object name (`objectName`, and the
+Naming hook), the endpoints and the outputs are the kind's.
+
+A type takes a role name of its own, so the plain kind keeps its short name and its meaning: `certificate`
+still requires `secretName`. A row fills only where every parent map on its path is authored, and it
+addresses a map path in the grammar of `ParsePodSpecPath`, from the root of the emitted object, as the
+field markers of a component definition do. The one guard, `unless the pod names a service account`, reads
+the effective name: `serviceAccountName`, or the deprecated alias `serviceAccount`; a key written as `""` or
+null names none. A filled path is reported as `builtin` in the provenance report, with the reference
+`<type>.<path>`, and an authored one as `authored`. The table, generated from the rows
+(`DerivedDefaultsTable`, held equal to this text by a test):
+
+<!-- BEGIN GENERATED: derived-defaults (source: derivedTypes in derived_defaults.go) -->
+| Type | Builds on | Path | Value | Class |
+|---|---|---|---|---|
+| `tls-certificate` | `certificate` | `spec.secretName` | the component name followed by "-tls" | derived |
+| `hardened-deployment` | `deployment` | `spec.template.spec.automountServiceAccountToken` | false, unless the pod names a service account (serviceAccountName or the alias serviceAccount) | constant |
+| `hardened-statefulset` | `statefulset` | `spec.template.spec.automountServiceAccountToken` | false, unless the pod names a service account (serviceAccountName or the alias serviceAccount) | constant |
+| `hardened-daemonset` | `daemonset` | `spec.template.spec.automountServiceAccountToken` | false, unless the pod names a service account (serviceAccountName or the alias serviceAccount) | constant |
+| `hardened-job` | `job` | `spec.template.spec.automountServiceAccountToken` | false, unless the pod names a service account (serviceAccountName or the alias serviceAccount) | constant |
+| `hardened-cronjob` | `cronjob` | `spec.jobTemplate.spec.template.spec.automountServiceAccountToken` | false, unless the pod names a service account (serviceAccountName or the alias serviceAccount) | constant |
+<!-- END GENERATED: derived-defaults -->
+
+A constant row changes what a document that uses its type builds, and nothing else: no document that
+writes a plain kind builds differently. The five `hardened-*` types are the constant of the
+service-account token the raw workload kinds stopped writing (go-kure/launcher#1629), on a type of its own.
+`Transformer.TypeCatalog` lists each type with its qualified name and its level (`base-kind` for a kind,
+`higher-level-model` for a type like these, `webservice` or `postgresql`).
+
 ## Component types
 
 | `type` | Produces | Summary |
@@ -248,6 +286,11 @@ reads it.
 | `gatewayclass` | GatewayClass | Kind-named Gateway API GatewayClass: the whole `GatewayClassSpec` (`controllerName`, required, `parametersRef` and `description`), strictly decoded. Cluster-scoped. No capability is required and no environment policy applies — see below. |
 | `gitrepository` | GitRepository | Kind-named: the full Flux `GitRepositorySpec`. |
 | `grpcroute` | GRPCRoute | Kind-named GRPCRoute: the whole `GRPCRouteSpec` (`parentRefs`, `useDefaultGateways`, `hostnames`, `rules`), strictly decoded, on the `httproute` kind's recipe: nothing required or filled, no NetworkPolicy allow rule and no environment policy — see below. |
+| `hardened-cronjob` | CronJob | Higher-level model over the `cronjob` kind: the kind's whole schema and checks, plus one default: the pod's `automountServiceAccountToken` is `false` when the pod names no service account. See "Higher-level types over a kind". |
+| `hardened-daemonset` | DaemonSet | Higher-level model over the `daemonset` kind, with the service-account token default of `hardened-cronjob`. See "Higher-level types over a kind". |
+| `hardened-deployment` | Deployment | Higher-level model over the `deployment` kind, with the service-account token default of `hardened-cronjob`. See "Higher-level types over a kind". |
+| `hardened-job` | Job | Higher-level model over the `job` kind, with the service-account token default of `hardened-cronjob`. See "Higher-level types over a kind". |
+| `hardened-statefulset` | StatefulSet | Higher-level model over the `statefulset` kind, with the service-account token default of `hardened-cronjob`. See "Higher-level types over a kind". |
 | `helm` | via `helmrelease` (+ a values `configmap` trait, a `secretValues` `secret` trait) + a generated `helmrepository`/`ocirepository`/`gitrepository`/`bucket`, or via `helmtemplate` | Role-named Helm component: Flux (`flux`) or client-side `template` delivery. Lowered to the kind-named terminals (`HelmRule`), sharing one generated source per content identity within a document. `endpoints` declares the pods the chart renders (see "Declared endpoints of a chart" below). `secretValues` declares `explicit-secret` in `boundedBy` under both deliveries; under `delivery: template` `values` is bounded as `helmtemplate`'s is. See below. |
 | `helmchart` | HelmChart | Kind-named: the full Flux `HelmChartSpec`, a chart from an existing source. Not the composite removed under this name (go-kure/launcher#350); that is `helm`. Under a delivery whose groups wait for their Flux objects, a component of a later group making the source its `sourceRef` names is refused (go-kure/launcher#1088). |
 | `helmrelease` | HelmRelease | Kind-named: the full Flux `HelmReleaseSpec`, against an existing source, or an OCI chart helm-controller fetches itself (`chart.kind: OCIRepository`). Under a delivery whose groups wait for their Flux objects, a component of a later group making the source its `chartRef` or its chart template's `sourceRef` names is refused (go-kure/launcher#1088). Beside the Flux fields it takes launcher's own `endpoints` (the pods the chart renders), split off before the decode and never part of the emitted spec. |
@@ -310,6 +353,7 @@ reads it.
 | `storageclass` | StorageClass | Kind-named StorageClass: the object's fields beside its identity (`provisioner`, required, `parameters`, `reclaimPolicy`, …), strictly decoded. Cluster-scoped; no environment policy applies — see below. |
 | `tcproute` | TCPRoute | Kind-named Gateway API TCPRoute: the whole `TCPRouteSpec`, strictly decoded; `rules` and a rule's `backendRefs` are required, with the `name` of a backend and the `port` of one that is a Service. An authored object, as the `httproute` kind is: no parent is synthesized from a capability, no NetworkPolicy allow rule is synthesized for it, no capability is required and no environment policy applies — see below. |
 | `thanosruler` | ThanosRuler | Kind-named Prometheus operator ThanosRuler: the whole `ThanosRulerSpec`, strictly decoded, with the spec's `labels` (Prometheus external labels) published as `externalLabels`; no top-level field is required. The operator runs the pods: `image`, `replicas`, `resources`, storage, `containers`, `initContainers`, `volumes` and `securityContext` are held to the environment policy as the Alertmanager's are, and a literal `remoteWrite[].bearerToken` under a policy that forbids explicit secrets. The replica count and memory request the operator fills where they are unset are held, not written. An image the operator chooses, for `thanos-ruler` or its config-reloader, is refused under a policy with allowed registries. No capability is required — see below. |
+| `tls-certificate` | Certificate | Higher-level model over the `certificate` kind: the kind's whole schema and checks, with `secretName` optional and derived as the component name followed by `-tls` when left out. See "Higher-level types over a kind". |
 | `tlsroute` | TLSRoute | Kind-named Gateway API TLSRoute: the whole `TLSRouteSpec`, strictly decoded; `hostnames` is required, and the rest as on a `tcproute`. An authored object on the same terms — see below. |
 | `udproute` | UDPRoute | Kind-named Gateway API UDPRoute: the whole `UDPRouteSpec`, strictly decoded; required as on a `tcproute`, and an authored object on the same terms — see below. |
 | `validatingadmissionpolicy` | ValidatingAdmissionPolicy | Kind-named ValidatingAdmissionPolicy: its `ValidatingAdmissionPolicySpec`, strictly decoded; `matchConstraints` with at least one rule and at least one of `validations` and `auditAnnotations` (published as an `atLeastOne` group) are required. It can deny the requests of any namespace its rules match, once bound. Served from Kubernetes 1.30. Cluster-scoped; only the environment policy's object kind rules apply — see below. |

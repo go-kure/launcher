@@ -35,12 +35,21 @@ var platformNeedsByKind = map[string]string{
 	"cnpg-subscription":        cnpgGroup,
 }
 
-// contract is the metadata of the built-in component type typ.
+// contract is the metadata of the built-in component type typ, a handler: a
+// base kind, one object and no launcher opinion (oam.LevelBaseKind).
 func contract(typ string) oam.ContractMetadata {
-	meta := oam.ContractMetadata{Family: typ, Version: builtin.ContractVersion}
+	meta := oam.ContractMetadata{Family: typ, Version: builtin.ContractVersion, Level: oam.LevelBaseKind}
 	if group, ok := platformNeedsByKind[typ]; ok {
 		meta.PlatformNeeds = []oam.PlatformNeed{{Capability: group}}
 	}
+	return meta
+}
+
+// higherLevel marks the metadata of a built-in component type that is a lowering
+// rule as a higher-level model, one that adds an opinion on a kind or builds
+// several objects from one component (oam.LevelHigherLevelModel).
+func higherLevel(meta oam.ContractMetadata) oam.ContractMetadata {
+	meta.Level = oam.LevelHigherLevelModel
 	return meta
 }
 
@@ -413,7 +422,9 @@ func (h *TLSRouteHandler) ContractMetadata() oam.ContractMetadata {
 }
 
 // ContractMetadata implements oam.ContractDescriber.
-func (WebserviceRule) ContractMetadata() oam.ContractMetadata { return contract("webservice") }
+func (WebserviceRule) ContractMetadata() oam.ContractMetadata {
+	return higherLevel(contract("webservice"))
+}
 
 // LoweringTargets implements oam.LoweringTargetDeclarer: the members under the
 // component's name (a "role-deployment", a "service" and the component's own
@@ -427,7 +438,7 @@ func (WebserviceRule) LoweringTargets() oam.LoweringTargets {
 }
 
 // ContractMetadata implements oam.ContractDescriber.
-func (WorkerRule) ContractMetadata() oam.ContractMetadata { return contract("worker") }
+func (WorkerRule) ContractMetadata() oam.ContractMetadata { return higherLevel(contract("worker")) }
 
 // LoweringTargets implements oam.LoweringTargetDeclarer: the members under the
 // component's name (a "role-deployment" and the component's own "serviceaccount"),
@@ -441,7 +452,7 @@ func (WorkerRule) LoweringTargets() oam.LoweringTargets {
 }
 
 // ContractMetadata implements oam.ContractDescriber.
-func (HelmRule) ContractMetadata() oam.ContractMetadata { return contract(helmType) }
+func (HelmRule) ContractMetadata() oam.ContractMetadata { return higherLevel(contract(helmType)) }
 
 // LoweringTargets implements oam.LoweringTargetDeclarer: the release
 // ("helmrelease") or the rendered chart ("helmtemplate"), the Flux source the
@@ -459,7 +470,7 @@ func (HelmRule) LoweringTargets() oam.LoweringTargets {
 }
 
 // ContractMetadata implements oam.ContractDescriber.
-func (OCIRule) ContractMetadata() oam.ContractMetadata { return contract(ociType) }
+func (OCIRule) ContractMetadata() oam.ContractMetadata { return higherLevel(contract(ociType)) }
 
 // LoweringTargets implements oam.LoweringTargetDeclarer: the source of the
 // artifact ("ocirepository") and the Kustomization that reconciles it.
@@ -475,7 +486,7 @@ func (OCIRule) LoweringTargets() oam.LoweringTargets {
 // recommends it for its own TLS, and those certificates can be supplied by
 // other means, so nothing launcher writes depends on it.
 func (PostgresqlRule) ContractMetadata() oam.ContractMetadata {
-	meta := contract("postgresql")
+	meta := higherLevel(contract("postgresql"))
 	meta.Prerequisites = postgresqlBackupPrerequisites()
 	meta.PlatformNeeds = []oam.PlatformNeed{
 		{Capability: cnpgGroup},

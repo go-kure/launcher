@@ -113,9 +113,15 @@ component validatingadmissionpolicy *components.ValidatingAdmissionPolicyHandler
 component validatingadmissionpolicybinding *components.ValidatingAdmissionPolicyBindingHandler
 component validatingwebhookconfiguration *components.ValidatingWebhookConfigurationHandler
 component volumeattributesclass *components.VolumeAttributesClassHandler
+component-lowering hardened-cronjob components.DerivedDefaultsRule
+component-lowering hardened-daemonset components.DerivedDefaultsRule
+component-lowering hardened-deployment components.DerivedDefaultsRule
+component-lowering hardened-job components.DerivedDefaultsRule
+component-lowering hardened-statefulset components.DerivedDefaultsRule
 component-lowering helm components.HelmRule
 component-lowering oci components.OCIRule
 component-lowering postgresql components.PostgresqlRule
+component-lowering tls-certificate components.DerivedDefaultsRule
 component-lowering webservice components.WebserviceRule
 component-lowering worker components.WorkerRule
 policy dependency *policies.DependencyHandler

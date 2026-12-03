@@ -776,7 +776,10 @@ func TestBuiltinComponentHandlers_RegisteredTypes(t *testing.T) {
 		"volumeattributesclass",
 	}
 	sort.Strings(wantHandlers)
-	wantRules := []string{"helm", "oci", "postgresql", "webservice", "worker"}
+	wantRules := []string{
+		"hardened-cronjob", "hardened-daemonset", "hardened-deployment", "hardened-job", "hardened-statefulset",
+		"helm", "oci", "postgresql", "tls-certificate", "webservice", "worker",
+	}
 
 	got := make([]string, 0, len(builtinComponentHandlers()))
 	for name, h := range builtinComponentHandlers() {

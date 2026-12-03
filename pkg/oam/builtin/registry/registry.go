@@ -39,6 +39,8 @@
 package registry
 
 import (
+	"maps"
+
 	"github.com/go-kure/launcher/pkg/oam"
 	"github.com/go-kure/launcher/pkg/oam/builtin/components"
 	"github.com/go-kure/launcher/pkg/oam/builtin/policies"
@@ -184,13 +186,17 @@ func ComponentHandlers() map[string]oam.ComponentHandler {
 // affecting another caller, and a rule launcher adds later appears here
 // without a change on the caller's side.
 func ComponentLoweringRules() map[string]oam.ComponentLoweringRule {
-	return map[string]oam.ComponentLoweringRule{
+	rules := map[string]oam.ComponentLoweringRule{
 		"webservice": components.WebserviceRule{},
 		"worker":     components.WorkerRule{},
 		"helm":       components.HelmRule{},
 		"postgresql": components.PostgresqlRule{},
 		"oci":        components.OCIRule{},
 	}
+	// The higher-level types of the derived-defaults table
+	// (go-kure/launcher#1631): a role name each, over one kind.
+	maps.Copy(rules, components.DerivedDefaultsRules())
+	return rules
 }
 
 // TraitHandlers returns the built-in trait handlers keyed by type, for

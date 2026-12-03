@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/builtin/components"
 	"github.com/go-kure/launcher/pkg/oam/builtin/registry"
 )
 
@@ -19,7 +20,12 @@ import (
 // provenance report of such a document speaks there.
 
 // rulesWithoutKeyMap names the built-in component lowering rules that publish no
-// key map, each with its reason. It is empty: every built-in component lowering
+// key map, each with its reason. Every rule of the derived-defaults table is here
+// (go-kure/launcher#1631): it hands every authored key to the one kind component
+// at the same path, unchanged, and fills the rows of its table, which the report
+// names as built-in fills (Component.Filled). A map would repeat the kind's schema
+// key by key, 24 of them for a certificate, and the behavioural guard below would
+// need a sample for each. Every other built-in component lowering
 // rule publishes one, and a rule that cannot needs a row here. A rule's map
 // comes from the function the rule forwards with where it has one; the places of
 // the keys it builds are declared beside the rule and held to what it emits by
@@ -27,7 +33,15 @@ import (
 // of a map, and its comment
 // https://github.com/go-kure/launcher/issues/1580#issuecomment-6903630690
 // rejects only "a hand-kept table with nothing behind it".
-var rulesWithoutKeyMap = map[string]string{}
+var rulesWithoutKeyMap = derivedRulesWithoutKeyMap()
+
+func derivedRulesWithoutKeyMap() map[string]string {
+	out := map[string]string{}
+	for name := range components.DerivedDefaultsRules() {
+		out[name] = "derived-defaults rule: every authored key lands unchanged at the same path of the one kind component; a map would repeat the kind's schema"
+	}
+	return out
+}
 
 // keyedRules returns the built-in component lowering rules that publish a key
 // map, by component type.

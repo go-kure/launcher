@@ -179,6 +179,9 @@ LEFT_OUT_PATHS=(
   pkg/oam/name_collision.go
   pkg/oam/generated_object_collision.go
   pkg/oam/outputs.go
+  # A listing of the registered types for a client (go-kure/launcher#1631): it reads no document and refuses
+  # none.
+  pkg/oam/type_catalog.go
   # The refusal is decided elsewhere (go-kure/launcher#1362, go-kure/launcher#1367).
   pkg/oam/policy_refusal.go
   pkg/oam/hook_group_name.go
