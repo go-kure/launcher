@@ -151,6 +151,10 @@ func (r *Rule) EndpointsNamed(comp *oam.Component, lctx oam.LoweringContext) ([]
 	for i := range exp.comps {
 		part := exp.comps[i]
 		partEps, err := r.t.ComponentEndpointsWithin(lctx, &part, lctx.NamingHook())
+		if err == nil {
+			// The limit of the build holds for the query of the parts too.
+			err = budget.checkDeadline()
+		}
 		if err != nil {
 			return nil, errors.Wrapf(err, "model: %s: part %q", r.m.Key(), exp.ids[i])
 		}
