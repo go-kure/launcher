@@ -131,6 +131,10 @@ func TestRecognize_PodSpec(t *testing.T) {
 
 	hostsPod := podSpec(t, everything, 0)
 	hostsPod.Properties["sidecar"] = podSpec(t, everything, 0)
+	// A CRD default can put a pod spec below a field the pod spec has, after the authored object was
+	// checked, so the walk goes on below a listed pod spec.
+	belowACoreField := podSpec(t, everything, 0)
+	belowACoreField.Properties["securityContext"] = podSpec(t, everything, 0)
 	// restartPolicy is a string in core/v1; here the CRD declares an object, which the pod decode refuses.
 	wrongKind := podSpec(t, everything, 0)
 	wrongKind.Properties["restartPolicy"] = open()
@@ -158,6 +162,7 @@ func TestRecognize_PodSpec(t *testing.T) {
 		// The pod checks read a listed node as a native Pod, so a node with a property of the CRD's
 		// own is not listed, and a pod spec in that property is still found.
 		{"a pod spec in the foreign property of another", map[string]structural.Structural{"foo": hostsPod}, []string{"spec.foo.sidecar"}, nil, nil, 0},
+		{"a pod spec below a field of another", map[string]structural.Structural{"foo": belowACoreField}, []string{"spec.foo", "spec.foo.securityContext"}, nil, nil, 0},
 		{"a container with a foreign property", map[string]structural.Structural{"foo": foreignContainer}, nil, nil, nil, 0},
 		{"a field core/v1 declares, with another kind", map[string]structural.Structural{"foo": wrongKind}, nil, nil, nil, 0},
 		{"a field core/v1 declares, left untyped", map[string]structural.Structural{"foo": untyped}, []string{"spec.foo"}, nil, nil, 0},
