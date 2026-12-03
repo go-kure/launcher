@@ -1,0 +1,80 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    launcher.gokure.dev/component: db
+  name: db
+  namespace: default
+spec:
+  selector:
+    matchLabels:
+      app: db
+  strategy: {}
+  template:
+    metadata:
+      labels:
+        app: db
+        launcher.gokure.dev/component: db
+    spec:
+      containers:
+      - image: ghcr.io/example/postgres:v15.0
+        name: db
+        resources: {}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  labels:
+    app: db
+    launcher.gokure.dev/component: db
+  name: data
+  namespace: default
+spec:
+  accessModes:
+  - ReadWriteOnce
+  dataSourceRef:
+    apiGroup: volsync.backube
+    kind: ReplicationDestination
+    name: data-restore
+  resources:
+    requests:
+      storage: 10Gi
+---
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationSource
+metadata:
+  labels:
+    launcher.gokure.dev/component: db
+  name: data-backup
+  namespace: default
+spec:
+  restic:
+    copyMethod: Snapshot
+    customCA: {}
+    pruneIntervalDays: 14
+    repository: db-volsync-secret
+    retain:
+      daily: 7
+      monthly: 3
+      weekly: 4
+  sourcePVC: data
+  trigger:
+    schedule: '@daily'
+---
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationDestination
+metadata:
+  labels:
+    launcher.gokure.dev/component: db
+  name: data-restore
+  namespace: default
+spec:
+  restic:
+    accessModes:
+    - ReadWriteOnce
+    capacity: 10Gi
+    copyMethod: Snapshot
+    customCA: {}
+    repository: db-volsync-secret
+  trigger:
+    manual: restore-once

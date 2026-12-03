@@ -229,7 +229,8 @@ func TestNamingHook_AskedForEveryNameOfEveryRole(t *testing.T) {
 	// httproute trait and a volsync trait as well: their objects, and the Secrets
 	// the first two make other controllers write, have roles of their own. The
 	// expose trait's ingress trait stands for the ingress role.
-	extra := namingSecretTraits + claimHTTPRouteTrait + claimVolSyncTrait + namingMonitoringTrait
+	// The volsync trait authors a restore, so its ReplicationDestination has a role too.
+	extra := namingSecretTraits + claimHTTPRouteTrait + claimVolSyncTrait + "            restore:\n              capacity: 10Gi\n" + namingMonitoringTrait
 	doc := withWebVolume(namingApp(extra, namingDBRecovery+namingChart+jobs+artifact), "")
 	namingTransform(t, doc, withManagedTLS(namingContext(declineEveryName(&requests))))
 
@@ -324,6 +325,7 @@ func TestNamingHook_AskedForEveryNameOfEveryRole(t *testing.T) {
 		{Application: "shop", Component: "web", Role: oam.NameRoleHTTPRoute, Kind: "HTTPRoute.gateway.networking.k8s.io", Default: "web-httproute"},
 		{Application: "shop", Component: "web", Role: subApp, Default: "web-httproute"},
 		{Application: "shop", Component: "web", Role: oam.NameRoleVolSyncReplicationSource, Kind: "ReplicationSource.volsync.backube", Default: "data-backup"},
+		{Application: "shop", Component: "web", Role: oam.NameRoleVolSyncReplicationDestination, Kind: "ReplicationDestination.volsync.backube", Default: "data-restore"},
 		{Application: "shop", Component: "web", Role: subApp, Default: "data-backup"},
 		// The monitoring trait asks for its scrape, then its VMRule, then its sub-application.
 		{Application: "shop", Component: "web", Role: oam.NameRoleMonitoringScrape, Kind: "VMServiceScrape.operator.victoriametrics.com", Default: "web"},
@@ -443,6 +445,31 @@ func TestNamingHook_ReplicationSourceRenamedAlone(t *testing.T) {
 		}
 	}
 	if got := generatedNames(cluster, apps); !slices.Contains(got, "data-offsite: ReplicationSource default/data-offsite") {
+		t.Errorf("the authored name was not used:\n  %s", strings.Join(got, "\n  "))
+	}
+}
+
+// TestNamingHook_ReplicationDestinationRenamedAlone: the hook's answer for the
+// volsync-replicationdestination role names the ReplicationDestination of
+// `restore`, and an authored `restore.name` is not put to the hook.
+func TestNamingHook_ReplicationDestinationRenamedAlone(t *testing.T) {
+	restore := claimVolSyncTrait + "            restore:\n              capacity: 10Gi\n"
+	cluster, apps := namingTransform(t, namingApp(restore, ""), namingContext(renameBy(map[string]string{
+		"volsync-replicationdestination data-restore": "data-recover",
+	})))
+	if got := generatedNames(cluster, apps); !slices.Contains(got, "data-backup: ReplicationDestination default/data-recover") {
+		t.Errorf("the hook's name was not used:\n  %s", strings.Join(got, "\n  "))
+	}
+
+	authored := claimVolSyncTrait + "            restore:\n              capacity: 10Gi\n              name: data-from-offsite\n"
+	var requests []oam.NameRequest
+	cluster, apps = namingTransform(t, namingApp(authored, ""), namingContext(declineEveryName(&requests)))
+	for _, req := range requests {
+		if req.Role == oam.NameRoleVolSyncReplicationDestination {
+			t.Errorf("the hook was asked for the name restore.name sets: %+v", req)
+		}
+	}
+	if got := generatedNames(cluster, apps); !slices.Contains(got, "data-backup: ReplicationDestination default/data-from-offsite") {
 		t.Errorf("the authored name was not used:\n  %s", strings.Join(got, "\n  "))
 	}
 }

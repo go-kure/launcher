@@ -120,7 +120,7 @@ Thirteen traits report the values their handler fills, as `builtin` entries unde
 |---|---|---|
 | `certificate` | `duration`, `renewBefore`, `issuerRef.kind` | |
 | `external-secret` | `refreshInterval`, `secretStoreRef.kind` (not under the `provider` shorthand, which names a ClusterSecretStore by itself) | `targetSecretName`, where the operator creates the Secret; `data[i].remoteRef.key`, `data[i].remoteRef.property` |
-| `volsync` | `copyMethod`, `pruneIntervalDays`, `retain.daily`, `retain.weekly`, `retain.monthly` | `name`, `repository` |
+| `volsync` | `copyMethod`, `pruneIntervalDays`, `retain.daily`, `retain.weekly`, `retain.monthly`; with `restore`: `restore.copyMethod`, `restore.accessModes`, `restore.trigger` | `name`, `repository`; with `restore`: `restore.name` |
 | `scaler` | `cpuUtilization`, only where the properties hold neither `cpuUtilization` nor `memoryUtilization` | `hpaName`; `pdbName`, with `enablePDB` |
 | `disruption` | | `pdbName` |
 | `monitoring` | | `scrapeName`; `ruleName`, only where `rules` is given |

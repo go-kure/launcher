@@ -970,6 +970,9 @@ func boundRows() []boundRow {
 		// The trait's storage request is authored as size only.
 		boundRow{trait: true, typ: "pvc", path: "size", class: oam.RefusalStorageMaximum,
 			change: []set{{at: "size", value: "1Ti"}}, relax: anyStorage},
+		// The restore's capacity sizes the volume the operator provisions.
+		boundRow{trait: true, typ: "volsync", path: "restore.capacity", class: oam.RefusalStorageMaximum,
+			change: []set{{at: "restore.capacity", value: "1Ti"}}, relax: anyStorage},
 	)
 	return rows
 }
@@ -991,8 +994,9 @@ func boundDocument(t *testing.T, trait bool, typ string) (oam.Component, map[str
 	container := func(name string) map[string]any { return map[string]any{"name": name, "image": boundImage} }
 	if trait {
 		props := map[string]map[string]any{
-			"scaler": {"minReplicas": 1, "maxReplicas": 2},
-			"pvc":    {"name": "data", "size": "1Gi"},
+			"scaler":  {"minReplicas": 1, "maxReplicas": 2},
+			"pvc":     {"name": "data", "size": "1Gi"},
+			"volsync": {"sourcePVC": "data", "schedule": "@daily", "restore": map[string]any{"capacity": "1Gi"}},
 		}[typ]
 		if props == nil {
 			t.Fatalf("no passing document for trait %q", typ)

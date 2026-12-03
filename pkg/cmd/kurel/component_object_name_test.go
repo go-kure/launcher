@@ -433,6 +433,47 @@ func TestObjectName_VolsyncTraitAndKindShareOneNameSpace(t *testing.T) {
 	}
 }
 
+// TestObjectName_VolsyncRestoreAndKindShareOneNameSpace: the ReplicationDestination
+// the `volsync` trait's `restore` writes (<sourcePVC>-restore) and the
+// `replicationdestination` component's are one kind, so one name given to both
+// in one namespace is refused with both named, as for the ReplicationSource.
+func TestObjectName_VolsyncRestoreAndKindShareOneNameSpace(t *testing.T) {
+	trait := traitLabelFixtures["volsync"]
+	props := maps.Clone(trait.props)
+	props["restore"] = map[string]any{"capacity": "10Gi"}
+	cases := []struct {
+		name, objectName, want string
+	}{
+		{name: "one name", objectName: "data-restore", want: `name collision: ReplicationDestination.volsync.backube "default/data-restore" is named by component "recover" (role "object", set by properties.objectName) and by component "web" traits[0] "volsync" (role "volsync-replicationdestination", its default)`},
+		{name: "two names"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			app := labelInvariantApp("web", trait.host, trait.hostProps, "volsync", props)
+			spec := app["spec"].(map[string]any)
+			kind := objectNameApp("recover", "replicationdestination", componentLabelFixtures["replicationdestination"].props, tc.objectName)
+			spec["components"] = append(spec["components"].([]any), kind["spec"].(map[string]any)["components"].([]any)...)
+			docs, err := renderLabelInvariantErr(t, app)
+			if tc.want == "" {
+				if err != nil {
+					t.Fatalf("kurel build failed: %v", err)
+				}
+				got := docsOfKind(docs, "ReplicationDestination", "volsync.backube")
+				if want := []string{"data-restore", "recover"}; !slices.Equal(got, want) {
+					t.Errorf("the ReplicationDestination objects are %v, want %v", got, want)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatal("a replicationdestination component and a volsync restore built with one object name; want the collision refused")
+			}
+			if !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("refused with %q, want it to contain %q", err, tc.want)
+			}
+		})
+	}
+}
+
 // TestObjectName_RefusedWhereNoObjectIsDeclared: a component type that declares
 // no object refuses `objectName`, naming the property.
 func TestObjectName_RefusedWhereNoObjectIsDeclared(t *testing.T) {

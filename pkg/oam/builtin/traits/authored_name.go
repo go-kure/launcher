@@ -81,6 +81,9 @@ var (
 	httpRouteKind           = schema.GroupKind{Group: gatewayv1.GroupName, Kind: "HTTPRoute"}
 	ciliumNetworkPolicyKind = schema.GroupKind{Group: ciliumv2.CustomResourceDefinitionGroup, Kind: ciliumv2.CNPKindDefinition}
 	replicationSourceKind   = schema.GroupKind{Group: volsyncv1alpha1.GroupVersion.Group, Kind: "ReplicationSource"}
+	// replicationDestinationKind is the ReplicationDestination of the volsync
+	// trait's `restore`.
+	replicationDestinationKind = schema.GroupKind{Group: volsyncv1alpha1.GroupVersion.Group, Kind: "ReplicationDestination"}
 )
 
 // The kinds of the Secret family's objects: a Secret a trait's object makes
