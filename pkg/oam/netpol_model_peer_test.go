@@ -2,6 +2,8 @@ package oam
 
 import (
 	"slices"
+	"sort"
+	"strings"
 	"testing"
 
 	"github.com/go-kure/kure/pkg/stack"
@@ -60,10 +62,11 @@ var dbEgressPeer = netpol.EgressPeer{
 func synthesizedNames(cluster *stack.Cluster, suffix string) []string {
 	var out []string
 	for _, n := range egressAppNames(cluster) {
-		if len(n) > len(suffix) && n[len(n)-len(suffix):] == suffix {
+		if strings.HasSuffix(n, suffix) && n != suffix {
 			out = append(out, n)
 		}
 	}
+	sort.Strings(out)
 	return out
 }
 
@@ -81,28 +84,22 @@ func TestSynthesizeEgress_FallsBackToTheAuthoredComponent(t *testing.T) {
 			want:    []string{"shop-app-allow-egress-traffic"},
 		},
 		{
-			name:    "two parts that run pods get one policy, on the first by name",
+			name:    "every part gets its own policy",
 			entries: []peerEntry{{"shop-worker", "shop", true}, {"shop-app", "shop", true}},
 			peers:   map[string][]netpol.EgressPeer{"shop": {dbEgressPeer}},
-			want:    []string{"shop-app-allow-egress-traffic"},
+			want:    []string{"shop-app-allow-egress-traffic", "shop-worker-allow-egress-traffic"},
 		},
 		{
-			name:    "a part that runs no pods is skipped for the first that does",
-			entries: []peerEntry{{"shop-aaa", "shop", false}, {"shop-app", "shop", true}},
+			name:    "a part whose config does not say it runs pods gets one too (a Helm or passthrough part)",
+			entries: []peerEntry{{"shop-chart", "shop", false}},
 			peers:   map[string][]netpol.EgressPeer{"shop": {dbEgressPeer}},
-			want:    []string{"shop-app-allow-egress-traffic"},
+			want:    []string{"shop-chart-allow-egress-traffic"},
 		},
 		{
-			name:    "no part runs pods: no policy",
-			entries: []peerEntry{{"shop-config", "shop", false}},
-			peers:   map[string][]netpol.EgressPeer{"shop": {dbEgressPeer}},
-			want:    nil,
-		},
-		{
-			name:    "peers keyed by the emitted name win and the authored name adds nothing",
+			name:    "a part with peers of its own keeps them and the others read the authored component's",
 			entries: []peerEntry{{"shop-app", "shop", true}, {"shop-worker", "shop", true}},
 			peers:   map[string][]netpol.EgressPeer{"shop-worker": {dbEgressPeer}, "shop": {dbEgressPeer}},
-			want:    []string{"shop-worker-allow-egress-traffic"},
+			want:    []string{"shop-app-allow-egress-traffic", "shop-worker-allow-egress-traffic"},
 		},
 		{
 			name:    "a component under its own name is looked up once, as before",
@@ -190,5 +187,64 @@ func TestSynthesizeEndpointIngress_FallsBackToTheAuthoredComponent(t *testing.T)
 				t.Errorf("endpoint-ingress policy = %q, want it on %q", got[0], tc.on)
 			}
 		})
+	}
+}
+
+// TestSynthesizeEgress_UnderTheAppKeyEachPartSelectsItsOwnPods: with ComponentLabelKey "app" a part
+// keeps its own label value beside the authored component's, so each part's policy selects both
+// and the sibling parts are all allowed out (go-kure/launcher#1834 review).
+func TestSynthesizeEgress_UnderTheAppKeyEachPartSelectsItsOwnPods(t *testing.T) {
+	cluster, componentMap := peerFixture(peerEntry{"shop-app", "shop", true}, peerEntry{"shop-worker", "shop", true})
+	peers := map[string][]netpol.EgressPeer{"shop": {dbEgressPeer}}
+	if err := synthesizeEgressNetworkPolicies(cluster, componentMap, peers, appLabelKey); err != nil {
+		t.Fatalf("synthesizeEgressNetworkPolicies: %v", err)
+	}
+	seen := map[string][]string{}
+	for _, a := range cluster.Node.Bundle.Applications {
+		cfg, ok := a.Config.(*componentEgressPolicyConfig)
+		if !ok {
+			continue
+		}
+		np := egressPolicyFromGenerate(t, cfg)
+		if len(np.Spec.PodSelector.MatchExpressions) != 1 {
+			t.Fatalf("%s selector = %+v, want one In expression", a.Name, np.Spec.PodSelector)
+		}
+		seen[cfg.ComponentName] = np.Spec.PodSelector.MatchExpressions[0].Values
+	}
+	for part, want := range map[string][]string{"shop-app": {"shop", "shop-app"}, "shop-worker": {"shop", "shop-worker"}} {
+		if !slices.Equal(seen[part], want) {
+			t.Errorf("%s selects %v, want %v", part, seen[part], want)
+		}
+	}
+}
+
+// TestCheckPeerKeys: a peers key that is the emitted name of one component's entry and the
+// authored name of another component refuses the build, naming the key and both components.
+func TestCheckPeerKeys(t *testing.T) {
+	// Models authored "shop" and "shop-app" emit the entries "shop-app" and "shop-app-web".
+	_, componentMap := peerFixture(peerEntry{"shop-app", "shop", true}, peerEntry{"shop-app-web", "shop-app", true})
+	err := checkPeerKeys(componentMap, []string{"shop-app"})
+	if err == nil {
+		t.Fatal("an ambiguous key was accepted")
+	}
+	for _, want := range []string{`"shop-app"`, `"shop"`, `"shop-app-web"`} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q does not name %s", err, want)
+		}
+	}
+	for name, keys := range map[string][]string{
+		"the authored key of the first":      {"shop"},
+		"a key no entry has":                 {"blog"},
+		"the entry that is its own authored": {"shop-app-web"},
+		"no keys":                            nil,
+	} {
+		if err := checkPeerKeys(componentMap, keys); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	// A component under its own name is never ambiguous with itself.
+	_, own := peerFixture(peerEntry{"shop", "shop", true})
+	if err := checkPeerKeys(own, []string{"shop"}); err != nil {
+		t.Errorf("a component under its own name: %v", err)
 	}
 }

@@ -479,9 +479,10 @@ each a **separate** additive resource (the authored `networkpolicy` /
   escape hatch and is silently skipped (the destination stays authored). The peers are keyed by
   the name of the component the platform knows. Where a lowering rule emitted that component
   under other names (the parts of a component model), a key that names an emitted component is
-  read for it, and else the key of the authored component is: the policy then goes on the first
-  emitted component, by name, that runs pods, and selects the pods by the authored component's
-  label, which every part carries.
+  read for it, and else the key of the authored component is: each emitted component gets its own
+  policy, which selects its own pods. A key that is the emitted name of one component and the
+  authored name of another **fails the transform**, because it would give one component's peers to
+  the other's pods.
 - **Endpoint ingress** (`{comp}-allow-endpoint-ingress`) — the **target side** of a
   connection, from `TransformContext.IngressPeers` (a platform-supplied, non-authorable
   graph-derived input). Each `netpol.IngressPeer` names an `Endpoint` (pod selector + ports)

@@ -876,7 +876,6 @@ func synthesizeEgressNetworkPolicies(cluster *stack.Cluster, componentMap map[st
 			}
 		}
 	}
-	fallback := authoredPeerFallbacks(componentMap, func(name string) bool { return len(egressPeers[name]) > 0 }, true)
 	walkLeafBundles(cluster.Node, func(bundle *stack.Bundle) {
 		var autoApps []*stack.Application
 		for _, app := range bundle.Applications {
@@ -888,9 +887,13 @@ func synthesizeEgressNetworkPolicies(cluster *stack.Cluster, componentMap map[st
 			if !ok || app != entry.app {
 				continue
 			}
+			// An entry with no peers under its own name reads those of the component it was
+			// authored as (go-kure/launcher#1829): the platform keys the peers of a model's
+			// parts by the model's component. Each part gets its own policy, which selects its
+			// own pods (componentPodSelector), whatever the component label key.
 			key := app.Name
-			if authored, ok := fallback[app.Name]; ok {
-				key = authored
+			if len(egressPeers[key]) == 0 {
+				key = authoredComponent(entry.component)
 			}
 			peers := buildEgressPeers(egressPeers[key])
 			if len(peers) == 0 {
@@ -907,18 +910,50 @@ func synthesizeEgressNetworkPolicies(cluster *stack.Cluster, componentMap map[st
 	return nil
 }
 
-// authoredPeerFallbacks finds the component a platform-supplied peer list is read for when it is
-// keyed by the authored component and the lowering emitted that component under other names (the
-// parts of a model, go-kure/launcher#1829). Peers are keyed by the component the platform knows,
-// so the list of "shop" belongs to the parts "shop-app" and "shop-worker" and reaches the same
-// pods the typed component's would: every part carries the label of the authored component.
+// checkPeerKeys refuses a platform-supplied peer key that names two components: the emitted name
+// of an entry whose authored component is another, and the authored name of a different
+// component (go-kure/launcher#1829). The synthesis reads an entry's peers under its emitted name
+// first and under its authored component's name after, so such a key would give one component's
+// peers to the other's pods. Models authored "shop" and "shop-app" can emit the entries
+// "shop-app" and "shop-app-web": the key "shop-app" is then both.
+func checkPeerKeys(componentMap map[string]componentEntry, keys []string) error {
+	authoredBy := map[string]string{} // authored component -> one entry emitted for it
+	for name, e := range componentMap {
+		a := authoredComponent(e.component)
+		if prev, ok := authoredBy[a]; !ok || name < prev {
+			authoredBy[a] = name
+		}
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		e, ok := componentMap[key]
+		if !ok {
+			continue
+		}
+		emittedFor := authoredComponent(e.component)
+		if emittedFor == key {
+			continue
+		}
+		if other, ok := authoredBy[key]; ok {
+			return errors.Errorf("platform peers keyed %q are ambiguous: %q is the emitted name of an entry of the component %q and also the authored name of a component whose entry is %q",
+				key, key, emittedFor, other)
+		}
+	}
+	return nil
+}
+
+// authoredPeerFallbacks finds the component a platform-supplied endpoint-ingress peer list is
+// read for when it is keyed by the authored component and the lowering emitted that component
+// under other names (the parts of a model, go-kure/launcher#1829). Peers are keyed by the
+// component the platform knows, so the list of "shop" belongs to the parts "shop-app" and
+// "shop-worker". The list names its endpoints by their own selectors, so one policy set serves
+// the whole component.
 //
-// It returns, for each such authored component, the one emitted entry that gets the policy,
-// mapped to the authored name, so a model of three parts gets one policy and not three. The entry
-// is the first by name (the first that runs pods where podsOnly: an egress policy selects pods).
-// A component with an entry under its own name, or with any entry that has peers of its own
-// (hasPeers), is left out: its own lookup serves it, and the authored list would repeat it.
-func authoredPeerFallbacks(componentMap map[string]componentEntry, hasPeers func(name string) bool, podsOnly bool) map[string]string {
+// It returns, for each such authored component, the one emitted entry that gets the policies,
+// mapped to the authored name: the first by name. A component with an entry under its own name,
+// or with any entry that has peers of its own (hasPeers), is left out: its own lookup serves it,
+// and the authored list would repeat it.
+func authoredPeerFallbacks(componentMap map[string]componentEntry, hasPeers func(name string) bool) map[string]string {
 	names := make([]string, 0, len(componentMap))
 	for name := range componentMap {
 		names = append(names, name)
@@ -939,25 +974,9 @@ func authoredPeerFallbacks(componentMap map[string]componentEntry, hasPeers func
 		if slices.Contains(emitted, authored) || slices.ContainsFunc(emitted, hasPeers) {
 			continue
 		}
-		for _, name := range emitted {
-			if podsOnly && !configRunsPods(componentMap[name].app.Config) {
-				continue
-			}
-			out[name] = authored
-			break
-		}
+		out[emitted[0]] = authored
 	}
 	return out
-}
-
-// configRunsPods reports whether an application config runs pods (ServiceAccountNamer).
-func configRunsPods(cfg stack.ApplicationConfig) bool {
-	n, ok := cfg.(ServiceAccountNamer)
-	if !ok {
-		return false
-	}
-	_, runsPods := n.ServiceAccountName()
-	return runsPods
 }
 
 // buildEgressPeers normalizes downstream-supplied egress peers for deterministic output:
@@ -1236,7 +1255,7 @@ func synthesizeEndpointIngressNetworkPolicies(cluster *stack.Cluster, componentM
 	if cluster == nil || len(ingressPeers) == 0 {
 		return
 	}
-	fallback := authoredPeerFallbacks(componentMap, func(name string) bool { return len(ingressPeers[name]) > 0 }, false)
+	fallback := authoredPeerFallbacks(componentMap, func(name string) bool { return len(ingressPeers[name]) > 0 })
 	walkLeafBundles(cluster.Node, func(bundle *stack.Bundle) {
 		var autoApps []*stack.Application
 		for _, app := range bundle.Applications {
