@@ -143,7 +143,7 @@ spec:
 A definition need not list a pod spec whose place in the CRD shows it (go-kure/launcher#1833). `Load`
 reads the CRD's schema, and a node under `spec` is a pod spec when it holds the anchor properties of
 a Kubernetes `PodSpec` with the same JSON kinds (`containers`, a list of objects that hold a string
-`name` and a string `image`), holds at most two properties a `PodSpec` does not have, and declares at
+`name` and a string `image`), holds no property a `PodSpec` does not have, and declares at
 least half of the properties a `PodSpec` has. The key it sits under is never read: the pod of an Argo
 Rollouts `Rollout` is found at `spec.template.spec`, and that of a JobSet at
 `spec.replicatedJobs[].template.spec.template.spec`. Each path found joins `podSpecs` and is held to
@@ -154,8 +154,11 @@ recognition also finds changes nothing.
   template has no check of its own.
 - A node that meets the anchor but declares fewer than half of a `PodSpec`'s properties is trimmed,
   and is not listed; the nodes below it are still read, so a whole pod spec in a trimmed one is found.
-  A node that holds more than two foreign properties, such as the flat `spec` of a
-  Prometheus operator kind that mixes pod fields with its own, is not a pod spec at all.
+  A node that holds a foreign property, such as the flat `spec` of a Prometheus operator kind that
+  mixes pod fields with its own, is not a pod spec at all, and neither is a pod spec that holds one
+  property of the CRD's own: the pod checks read a listed node as a native Pod, which refuses a key a
+  `PodSpec` does not declare, and a pod spec in such a property would not be read. List such a node
+  in `podSpecs` by hand; the same refusal then applies to its foreign key.
 - A node the CRD leaves open holds nothing recognition can see, so a pod spec below one still needs
   its path in `podSpecs`. A path the grammar cannot write (a key that holds a dot, a bracket or a
   brace, an array of arrays) is not listed.

@@ -20,14 +20,16 @@ import (
 // (go-kure/launcher#1833), so that a definition does not have to list by hand where its pod specs
 // sit. It is a pure function of the schema, and it never reads the name of a key: a node is a
 // structure when it holds the anchor properties of the core/v1 type, with the same JSON kinds, and
-// few properties that type does not have.
+// no property that type does not have.
 
 const (
 	// maxForeign is the most properties a node may hold that the core/v1 type does not, and still be
-	// read as that type. The Argo Rollouts pod template and a JobSet hold none; the flat spec of a
-	// Prometheus operator kind, which mixes pod fields with at least eight of its own, is not a pod
-	// spec and holds many.
-	maxForeign = 2
+	// read as that type: none. The pod checks read a listed node as a native Pod, which refuses a key
+	// the pod spec does not declare, and read nothing of a property the pod spec does not have, so a
+	// pod spec in one would escape them. The Argo Rollouts pod template and a JobSet hold none; the
+	// flat spec of a Prometheus operator kind, which mixes pod fields with at least eight of its own,
+	// is not a pod spec. A definition lists a node with foreign properties by hand.
+	maxForeign = 0
 	// fullCoverage is the share of the type's properties a node declares to be read as the whole
 	// type. A node that meets the anchor with less is trimmed: its declared fields are core/v1's, but
 	// it is not listed as the whole.
