@@ -145,8 +145,12 @@ spec:
 **A definition with no `podSpecs` does not have its pods checked.** Its object passes the pod part of
 the environment policy whatever pods it holds, as a custom resource emitted by `passthrough` does. A resource whose pod settings do
 not sit in a `PodSpec`-shaped node (one that mixes pod and container fields in one `securityContext`,
-or names its image apart from a container list) cannot be read by a path. A path on such a node is
-refused at build, since it holds keys a `PodSpec` does not declare, and such a kind needs a Go type.
+or names its image apart from a container list) cannot be read by a `podSpecs` path. A `podSpecs` path on
+such a node is refused at build, since it holds keys a `PodSpec` does not declare. What a
+[field marker](#field-markers) can read of such a kind is its image (`image`), its replica count, its
+storage size and its volumes, node by node; the rest of its pod settings (security context, host
+namespaces, capabilities, resources) are not read, and a kind that has to hold those to the policy needs a Go
+type.
 
 The paths reach the `passthrough` config as `PassthroughConfig.PodSpecPaths`; an authored
 `passthrough` component has no property for them.

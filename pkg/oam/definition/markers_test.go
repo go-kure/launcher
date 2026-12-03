@@ -26,6 +26,11 @@ size:
   x-kubernetes-int-or-string: true
   anyOf: [{type: integer}, {type: string}]
 flag: {type: boolean}
+tags:
+  type: array
+  items:
+    x-kubernetes-int-or-string: true
+    anyOf: [{type: integer}, {type: string}]
 volumes:
   type: array
   items:
@@ -369,6 +374,8 @@ func TestMarkers_LoadRefusals(t *testing.T) {
 		{"storage on a boolean", markerProps, allClasses, []marker{{"spec.flag", "storage"}}, "spec.flag"},
 		{"hostPath on a string", markerProps, allClasses, []marker{{"spec.password", "hostPath"}}, "spec.password"},
 		{"hostPath on an object", markerProps, allClasses, []marker{{"spec.groups", "hostPath"}}, "spec.groups"},
+		{"hostPath on an array of int-or-string items", markerProps, allClasses, []marker{{"spec.tags", "hostPath"}}, "spec.tags"},
+		{"hostPath on an array of strings", markerProps, allClasses, []marker{{"spec.workers[].image", "hostPath"}}, "spec.workers[].image"},
 		{"a [] on a property that is no array", markerProps, allClasses, []marker{{"spec.password[].x", "secret"}}, "spec.password"},
 		{"a default on the node", withDefaults + strings.TrimPrefix(markerProps, "password: {type: string}\n"), allClasses, []marker{{"spec.password", "secret"}}, "a default at spec.password"},
 		{"a default on an ancestor that holds the key", `pod:

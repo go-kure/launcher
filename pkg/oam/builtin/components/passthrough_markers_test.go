@@ -1,0 +1,93 @@
+package components_test
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/builtin/components"
+)
+
+// The error texts of ParsePodSpecPath are those of the pod spec paths it read before field
+// markers shared it (go-kure/launcher#1818): a marker path is read by the same function and
+// the same words.
+func TestParsePodSpecPath_ErrorTexts(t *testing.T) {
+	for path, want := range map[string]string{
+		"template.spec": "a pod spec path must start with spec. and name a node below it",
+		"spec":          "a pod spec path must start with spec. and name a node below it",
+		"spec.a[b].c":   `segment "a[b]" of a pod spec path is not a key with an optional [] or {}`,
+		"spec[].x":      "a pod spec path must start with spec. and name a node below it",
+	} {
+		_, err := components.ParsePodSpecPath(path)
+		if err == nil || err.Error() != want {
+			t.Errorf("%q: error %v, want %q", path, err, want)
+		}
+	}
+}
+
+// numberPolicy is NoopPolicy with a replica and a storage maximum.
+type numberPolicy struct {
+	*oam.NoopPolicy
+	maxReplicas *int32
+	maxStorage  string
+}
+
+func (p *numberPolicy) MaxReplicas() *int32    { return p.maxReplicas }
+func (p *numberPolicy) MaxStorageSize() string { return p.maxStorage }
+
+// markedConfig is a passthrough object of a kind outside kure's scheme with one marker of the class
+// at spec.field, and every class stated.
+func markedConfig(t *testing.T, class components.MarkerClass, value any) *components.PassthroughConfig {
+	t.Helper()
+	c := podSpecConfig(t, podSpecObject(map[string]any{"field": value}))
+	c.Markers = &components.FieldMarkers{
+		Stated: components.MarkerClasses(),
+		Fields: []components.FieldMarker{{Path: "spec.field", Class: class}},
+	}
+	return c
+}
+
+// A number is compared with the maximum before it is narrowed or limited, so a count past int32 is
+// over a maximum of int32's own largest value, a number beyond int64 is over any maximum with the
+// class of that maximum, and what is no whole count is refused as unreadable.
+func TestFieldMarkers_NumbersAreComparedBeforeTheyAreNarrowed(t *testing.T) {
+	top := int32(2147483647)
+	three := int32(3)
+	cases := []struct {
+		name   string
+		class  components.MarkerClass
+		value  any
+		policy *numberPolicy
+		want   oam.RefusalClass // "" accepts
+	}{
+		{"replicas at the largest int32 maximum", components.MarkerReplicas, int64(2147483647), &numberPolicy{maxReplicas: &top}, ""},
+		{"replicas one past int32 as an integer", components.MarkerReplicas, int64(2147483648), &numberPolicy{maxReplicas: &top}, oam.RefusalReplicaMaximum},
+		{"replicas one past int32 as a float", components.MarkerReplicas, float64(2147483648), &numberPolicy{maxReplicas: &top}, oam.RefusalReplicaMaximum},
+		{"replicas beyond int64", components.MarkerReplicas, float64(1e20), &numberPolicy{maxReplicas: &three}, oam.RefusalReplicaMaximum},
+		{"replicas beyond int64 with no maximum", components.MarkerReplicas, float64(1e20), &numberPolicy{}, ""},
+		{"replicas over a small maximum", components.MarkerReplicas, int64(5), &numberPolicy{maxReplicas: &three}, oam.RefusalReplicaMaximum},
+		{"replicas under it", components.MarkerReplicas, int64(3), &numberPolicy{maxReplicas: &three}, ""},
+		{"replicas that is no whole number", components.MarkerReplicas, float64(1.5), &numberPolicy{maxReplicas: &three}, oam.RefusalUnreadableObject},
+		{"replicas that is no number", components.MarkerReplicas, "three", &numberPolicy{maxReplicas: &three}, oam.RefusalUnreadableObject},
+		{"storage beyond int64", components.MarkerStorage, float64(1e20), &numberPolicy{maxStorage: "10Gi"}, oam.RefusalStorageMaximum},
+		{"storage as a decimal under the maximum", components.MarkerStorage, float64(1.5), &numberPolicy{maxStorage: "10Gi"}, ""},
+		{"storage as an integer over the maximum", components.MarkerStorage, int64(21474836480), &numberPolicy{maxStorage: "10Gi"}, oam.RefusalStorageMaximum},
+		{"storage that is no quantity", components.MarkerStorage, true, &numberPolicy{maxStorage: "10Gi"}, oam.RefusalUnreadableObject},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			c.policy.NoopPolicy = &oam.NoopPolicy{}
+			err := markedConfig(t, c.class, c.value).ApplyPolicy(c.policy)
+			if c.want == "" {
+				if err != nil {
+					t.Fatalf("refused: %v", err)
+				}
+				return
+			}
+			var refusal *oam.PolicyRefusal
+			if !errors.As(err, &refusal) || refusal.Class != c.want {
+				t.Fatalf("err = %v, want a refusal of class %q", err, c.want)
+			}
+		})
+	}
+}

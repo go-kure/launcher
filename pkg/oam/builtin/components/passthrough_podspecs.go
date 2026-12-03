@@ -37,11 +37,12 @@ type PodSpecStep struct {
 // `spec.groups{}.template.spec`. It must start with `spec` and name a node below
 // it. A key holding a dot, a bracket or a brace cannot be written. It is the one
 // grammar of the nodes a component definition names: the pod specs of podSpecs and
-// the fields of markers (go-kure/launcher#1818).
+// the fields of markers (go-kure/launcher#1818), so its errors say "pod spec path"
+// for both.
 func ParsePodSpecPath(path string) ([]PodSpecStep, error) {
 	segments := strings.Split(path, ".")
 	if len(segments) < 2 || segments[0] != "spec" {
-		return nil, errors.New("a path must start with spec. and name a node below it")
+		return nil, errors.New("a pod spec path must start with spec. and name a node below it")
 	}
 	steps := make([]PodSpecStep, 0, len(segments))
 	for _, segment := range segments {
@@ -53,12 +54,12 @@ func ParsePodSpecPath(path string) ([]PodSpecStep, error) {
 			step.Key, step.Values = strings.TrimSuffix(segment, "{}"), true
 		}
 		if step.Key == "" || strings.ContainsAny(step.Key, "[]{}") {
-			return nil, errors.Errorf("segment %q of a path is not a key with an optional [] or {}", segment)
+			return nil, errors.Errorf("segment %q of a pod spec path is not a key with an optional [] or {}", segment)
 		}
 		steps = append(steps, step)
 	}
 	if steps[0].Items || steps[0].Values {
-		return nil, errors.New("a path must start with the plain key spec")
+		return nil, errors.New("a pod spec path must start with the plain key spec")
 	}
 	return steps, nil
 }

@@ -211,25 +211,35 @@ func enforceMarkedValue(class MarkerClass, path string, value any, kind string, 
 			return enforceFluxSourceHost(kind, path, s, p)
 		}
 	case MarkerReplicas:
-		n, ok := integerValue(value)
-		if !ok {
+		f, ok := numberValue(value)
+		if !ok || f != math.Trunc(f) {
 			return unreadable("%s is not an integer", path)
 		}
-		// The maximum is an int32, as the API's replica count is: a count beyond it is over
-		// every maximum, and is compared as the largest count there is.
-		n = max(min(n, math.MaxInt32), math.MinInt32)
-		return errors.Wrap(enforceMaxReplicas(int32(n), p.MaxReplicas()), path)
+		// The maximum is an int32, as the API's replica count is, so a count beyond int32 is over
+		// every maximum. It is compared before it is narrowed: a clamp would make 2147483648
+		// equal to a maximum of 2147483647.
+		if f > math.MaxInt32 {
+			if limit := p.MaxReplicas(); limit != nil {
+				return errors.Wrap(oam.NewPolicyRefusal(oam.RefusalReplicaMaximum,
+					fmt.Sprintf("replicas %s exceeds enforced maximum %d", strconv.FormatFloat(f, 'f', -1, 64), *limit)), path)
+			}
+			return nil
+		}
+		return errors.Wrap(enforceMaxReplicas(int32(max(f, math.MinInt32)), p.MaxReplicas()), path)
 	case MarkerStorage:
 		var quantity string
 		switch v := value.(type) {
 		case string:
 			quantity = v
-		case int64, float64:
-			n, ok := integerValue(v)
+		case int64:
+			quantity = strconv.FormatInt(v, 10)
+		case float64:
+			f, ok := numberValue(v)
 			if !ok {
 				return unreadable("%s is not a quantity", path)
 			}
-			quantity = strconv.FormatInt(n, 10)
+			// A quantity may be a decimal, and a number past int64 is a quantity too.
+			quantity = strconv.FormatFloat(f, 'f', -1, 64)
 		default:
 			return unreadable("%s is not a quantity", path)
 		}
@@ -248,14 +258,16 @@ func enforceMarkedValue(class MarkerClass, path string, value any, kind string, 
 	return nil
 }
 
-// integerValue reads a JSON number that is a whole number.
-func integerValue(v any) (int64, bool) {
+// numberValue reads a JSON number, as a float64 where it is one and as the nearest float64
+// where it is an int64: a comparison with a maximum that is an int32 or a quantity loses
+// nothing by that, since a count or a size that large is over any maximum either way.
+func numberValue(v any) (float64, bool) {
 	switch n := v.(type) {
 	case int64:
-		return n, true
+		return float64(n), true
 	case float64:
-		if n == math.Trunc(n) && math.Abs(n) < 1<<62 {
-			return int64(n), true
+		if !math.IsInf(n, 0) && !math.IsNaN(n) {
+			return n, true
 		}
 	}
 	return 0, false
