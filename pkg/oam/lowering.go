@@ -759,6 +759,26 @@ type AuthoredTraitEmitter interface {
 	EmitsAuthoredTraits() bool
 }
 
+// AuthoredComponentEmitter is an optional interface for a ComponentLoweringRule whose
+// emitted components carry the author's own property values, with at most the defaults
+// the rule fills itself, and nothing rendered from the platform: the higher-level types
+// over a kind (go-kure/launcher#1631) are the case. Such a component is not marked
+// synthesized, so what the engine does for the authored component of its type applies
+// to it as it does to the plain kind: the handler's capability defaults and capability
+// fill, and the authored property checks. Without it the output of a rule that declares
+// a schema is synthesized, and the engine skips all three, as it must for a rule that
+// renders values of its own.
+type AuthoredComponentEmitter interface {
+	EmitsAuthoredComponents() bool
+}
+
+// emitsAuthoredComponents reports whether rule asks for the components it emits to stay
+// authored (AuthoredComponentEmitter).
+func emitsAuthoredComponents(rule ComponentLoweringRule) bool {
+	e, ok := rule.(AuthoredComponentEmitter)
+	return ok && e.EmitsAuthoredComponents()
+}
+
 // emitsAuthoredTraits reports whether rule asks for its hand-written traits to stay
 // unsealed (AuthoredTraitEmitter).
 func emitsAuthoredTraits(rule ComponentLoweringRule) bool {
@@ -1680,7 +1700,7 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 			for j := range result.Components {
 				result.Components[j].origin = &compOrigin
 				result.Components[j].ruleInput = compInput
-				result.Components[j].synthesized = inputChecked
+				result.Components[j].synthesized = inputChecked && !emitsAuthoredComponents(rule)
 				names[j] = result.Components[j].Name
 				if err := t.validateEmittedComponent(&result.Components[j]); err != nil {
 					return false, steps, errors.Wrapf(err, "%s", compOrigin)
