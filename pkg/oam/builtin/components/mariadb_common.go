@@ -287,23 +287,22 @@ func refuseEmptyInitContainerImages(component *oam.Component) error {
 		// A value that does not serialize is the strict decode's to refuse.
 		raw = nil
 	}
-	section := func(name string) map[string]any {
-		for key, value := range raw {
-			if strings.EqualFold(key, name) {
-				m, _ := value.(map[string]any)
-				return m
-			}
-		}
-		return nil
-	}
-	child := func(m map[string]any, name string) any {
+	// The strict decode finds no pair among nulls and drops a null, so the key
+	// is read through the one spelling that holds a value, as withMariadbRefDefault
+	// reads it; two that hold values are the decode's to refuse.
+	valueOf := func(m map[string]any, name string) any {
 		for key, value := range m {
-			if strings.EqualFold(key, name) {
+			if strings.EqualFold(key, name) && value != nil {
 				return value
 			}
 		}
 		return nil
 	}
+	section := func(name string) map[string]any {
+		m, _ := valueOf(raw, name).(map[string]any)
+		return m
+	}
+	child := valueOf
 	for _, name := range []string{"galera", "replication"} {
 		s := section(name)
 		if enabled, _ := child(s, "enabled").(bool); !enabled {
