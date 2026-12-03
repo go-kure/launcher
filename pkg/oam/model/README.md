@@ -289,6 +289,21 @@ A component of the model type lowers into the components of its parts.
   each against the component the part emitted, asked as a consumer asks it, and refuses a build in
   which the two differ, naming the model component, the output and the part. A model with
   `outputs: {}` renders nothing for the query.
+- The model forwards the endpoints of its parts (`oam.NamedEndpointProvider`), so a connection can
+  name a model component as its target and a consumer builds its connection graph from the
+  model as from a typed component. The rule renders the model once on the allocator of the query
+  and asks the Transformer for the endpoints of each component the render emitted
+  (`Transformer.ComponentEndpointsWithin`), as it asks for their outputs: a part is asked as a
+  consumer would ask the part's own component, under the name the build gives it and under the
+  Naming hook of the run. The endpoints come in part order, a part that declares none adds none,
+  and a model whose parts declare none declares none, so a connection to it is refused as before.
+  Two parts that declare an endpoint of one name fail the query, and the error names the model
+  component, both parts and the endpoint name. The pods of every part carry the label of the
+  authored component, so a platform keys the egress and endpoint-ingress peers of a model
+  application by the component it wrote (`TransformContext.EgressPeers`, `IngressPeers`): the
+  NetworkPolicy synthesis reads the peers of the authored component when the part's own name has
+  none, and emits one policy for the component, on its first part that runs pods for egress and
+  on its first part for endpoint ingress.
 - `parts.<id>.name` and `parts.<id>.<key>.name` read the name that the build gives, under the Naming hook of the run where one
   is set (`LoweringContext.NamingHook`). The hook sees the name of the document as it stands in that
   round. The lowering rule emits a kind part (a Secret or a ConfigMap), and the build names its object
@@ -524,6 +539,7 @@ identity names one definition: a changed model under the same identity must use 
 | `(*Registry).Rule(key)` | Returns the rule registered under a `Key()`, or nil. |
 | `(*Rule).LowerComponent(comp, lctx)` | Lowers a component of the model type into the components of its parts. |
 | `(*Rule).Outputs(comp, lctx)` | Answers the records of `spec.outputs` as forwarded outputs (`oam.OutputProvider`). |
+| `(*Rule).EndpointsNamed(comp, lctx)` | Answers the endpoints of the parts, in part order, as the endpoints of the model component (`oam.NamedEndpointProvider`). |
 | `model.Load(data)` | Decodes one document and checks it. A failure of a decoded document wraps `model.ErrInvalid` and names the field, for example `spec.parts[1].id`. A YAML, `apiVersion` or `kind` failure does not wrap it. A YAML type error, such as a list where a string belongs, names the line of the field and not its path. An explicit tag that does not fit its value, such as `!!bool notabool`, names its line too, when one tagged value is at fault; with two or more, the error has no line. |
 | `(*Model).Identity()` | The model identity as written in `metadata`. |
 | `(*Model).Key()` | The identity with the version in the canonical form (`name@v2.0.0`). The registry returns a version as it was registered, so compare and store this form (`oam.TypeID.Canonical`). |

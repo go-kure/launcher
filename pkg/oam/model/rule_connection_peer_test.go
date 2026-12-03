@@ -1,0 +1,121 @@
+package model_test
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+
+	networkingv1 "k8s.io/api/networking/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/intstr"
+
+	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/netpol"
+)
+
+// TestConnectionPeer_ModelEqualsTypedComponent is go-kure/launcher#1829: an application whose
+// component is a model of one webservice part, and the same application written with the typed
+// webservice component, give the same endpoints, the same endpoint-ingress NetworkPolicy and the
+// same egress NetworkPolicy. The platform keys the peers by the component it knows: "shop" for the
+// model, and "shop-web" for the typed one (the name the model's part is given).
+//
+// The one difference is the label value the egress policy selects: the pods of a component carry
+// the label of the authored component, so the model's pods carry "shop" and the typed ones
+// "shop-web". The test holds each policy to the label its own pods carry.
+func TestConnectionPeer_ModelEqualsTypedComponent(t *testing.T) {
+	tr := endpointsTransformer(t, endpointsDoc(`
+    - id: web
+      type: webservice@v1
+      properties:`+webPartProps))
+
+	modelComp := oam.Component{Name: "shop", Type: webappType}
+	typedComp := oam.Component{Name: "shop-web", Type: "webservice@v1", Properties: map[string]any{"image": "nginx:1.27", "port": 8080}}
+
+	modelEps := mustEndpoints(t, tr, modelComp)
+	typedEps := mustEndpoints(t, tr, typedComp)
+	if len(typedEps) != 1 || !reflect.DeepEqual(modelEps, typedEps) {
+		t.Fatalf("endpoints: the model's %+v, the typed component's %+v", modelEps, typedEps)
+	}
+
+	ingressPeers := func(key string) map[string][]netpol.IngressPeer {
+		return map[string][]netpol.IngressPeer{key: {{
+			Endpoint: typedEps[0],
+			Sources:  []netpol.TrafficSource{{Namespace: "edge", PodSelector: &metav1.LabelSelector{MatchLabels: map[string]string{"app": "gw"}}}},
+		}}}
+	}
+	egressPeers := func(key string) map[string][]netpol.EgressPeer {
+		return map[string][]netpol.EgressPeer{key: {{
+			Namespace:   "data",
+			PodSelector: &metav1.LabelSelector{MatchLabels: map[string]string{"app": "pg"}},
+			Ports:       []intstr.IntOrString{intstr.FromInt32(5432)},
+		}}}
+	}
+	policies := func(comp oam.Component, key string) map[string]*networkingv1.NetworkPolicy {
+		t.Helper()
+		app := &oam.Application{
+			APIVersion: oam.SupportedAPIVersion, Kind: "Application",
+			Metadata: oam.Metadata{Name: "shop", Namespace: "demo"},
+			Spec:     oam.ApplicationSpec{Components: []oam.Component{comp}},
+		}
+		cluster, err := tr.Transform(app, oam.TransformContext{Namespace: "demo", IngressPeers: ingressPeers(key), EgressPeers: egressPeers(key)})
+		if err != nil {
+			t.Fatalf("Transform %s: %v", comp.Name, err)
+		}
+		apps, err := oam.GenerateApplications(cluster)
+		if err != nil {
+			t.Fatalf("GenerateApplications %s: %v", comp.Name, err)
+		}
+		out := map[string]*networkingv1.NetworkPolicy{}
+		for _, a := range apps {
+			for _, o := range a.Objects {
+				if np, ok := (*o).(*networkingv1.NetworkPolicy); ok {
+					out[a.Name] = np
+				}
+			}
+		}
+		return out
+	}
+	onlyWithSuffix := func(all map[string]*networkingv1.NetworkPolicy, suffix string) *networkingv1.NetworkPolicy {
+		t.Helper()
+		var found []*networkingv1.NetworkPolicy
+		var names []string
+		for name, np := range all {
+			names = append(names, name)
+			if strings.HasSuffix(name, suffix) {
+				found = append(found, np)
+			}
+		}
+		if len(found) != 1 {
+			t.Fatalf("want one policy ending %s, have %v", suffix, names)
+		}
+		return found[0]
+	}
+
+	fromModel := policies(modelComp, "shop")
+	fromTyped := policies(typedComp, "shop-web")
+
+	// The endpoint-ingress policy protects the endpoint's own pods: the same spec.
+	mi, ti := onlyWithSuffix(fromModel, "-allow-endpoint-ingress"), onlyWithSuffix(fromTyped, "-allow-endpoint-ingress")
+	if !reflect.DeepEqual(mi.Spec, ti.Spec) {
+		t.Errorf("endpoint-ingress spec: the model's %+v, the typed component's %+v", mi.Spec, ti.Spec)
+	}
+
+	// The egress policy selects the pods of its component: the model's by the authored name.
+	me, te := onlyWithSuffix(fromModel, "-allow-egress-traffic"), onlyWithSuffix(fromTyped, "-allow-egress-traffic")
+	selects := func(np *networkingv1.NetworkPolicy) string {
+		for _, v := range np.Spec.PodSelector.MatchLabels {
+			return v
+		}
+		return ""
+	}
+	if got, want := selects(me), oam.ComponentLabelValue("shop"); got != want {
+		t.Errorf("the model's egress policy selects %q, want the authored component's label %q", got, want)
+	}
+	if got, want := selects(te), oam.ComponentLabelValue("shop-web"); got != want {
+		t.Errorf("the typed egress policy selects %q, want %q", got, want)
+	}
+	me.Spec.PodSelector, te.Spec.PodSelector = metav1.LabelSelector{}, metav1.LabelSelector{}
+	if !reflect.DeepEqual(me.Spec, te.Spec) {
+		t.Errorf("egress spec: the model's %+v, the typed component's %+v", me.Spec, te.Spec)
+	}
+}

@@ -70,7 +70,10 @@ type TransformContext struct {
 	// EgressPeers carries downstream-supplied, graph-derived egress destinations keyed
 	// by OAM component name. Non-authorable: never sourced from OAM YAML or
 	// capability rendering, and never merged into trait properties. nil on the
-	// kurel path, where egress synthesis is a no-op.
+	// kurel path, where egress synthesis is a no-op. A component a lowering rule
+	// emitted under other names (the parts of a model) takes the peers of an emitted
+	// name, else those of its authored component, on its first part that runs pods
+	// (go-kure/launcher#1829).
 	EgressPeers map[string][]netpol.EgressPeer
 	// ComponentLabelKey overrides the pod-label key that synthesized NetworkPolicies
 	// target (the component's own pods: ingress recipients / egress sources). Empty
@@ -120,7 +123,9 @@ type TransformContext struct {
 	// IngressPeers carries platform-supplied, graph-derived target-side allows keyed by OAM
 	// component name (the endpoint owner). Each IngressPeer names an endpoint (selector +
 	// ports) and the sources allowed to reach it. Non-authorable, like EgressPeers. nil on the
-	// kurel path, where endpoint-ingress synthesis is a no-op.
+	// kurel path, where endpoint-ingress synthesis is a no-op. A component emitted under other
+	// names takes the peers of an emitted name, else those of its authored component, on its
+	// first part by name, as EgressPeers does.
 	IngressPeers map[string][]netpol.IngressPeer
 	// Naming is the consumer's say in the names launcher generates
 	// (go-kure/launcher#787). It is asked at least once for each name of a role in
@@ -812,7 +817,7 @@ func (t *Transformer) capabilityValidators(typeName string) (vad ValidateAndAppl
 // generated name (the pooler endpoint of a postgresql component) carries the author's
 // name or the default. A consumer that sets Naming calls ComponentEndpointsNamed.
 func (t *Transformer) ComponentEndpoints(comp *Component) ([]netpol.Endpoint, error) {
-	return t.componentEndpoints(comp, "", nil)
+	return t.componentEndpoints(comp, "", nil, nil, false, "")
 }
 
 // ComponentEndpointsNamed is ComponentEndpoints for a consumer that sets
@@ -840,11 +845,25 @@ func (t *Transformer) ComponentEndpoints(comp *Component) ([]netpol.Endpoint, er
 // where a DocumentLoweringRule renames the document, the name it has after lowering.
 // A nil naming makes this ComponentEndpoints.
 func (t *Transformer) ComponentEndpointsNamed(application string, comp *Component, naming func(NameRequest) (string, bool)) ([]netpol.Endpoint, error) {
-	return t.componentEndpoints(comp, application, naming)
+	return t.componentEndpoints(comp, application, naming, nil, false, "")
 }
 
-func (t *Transformer) componentEndpoints(comp *Component, application string, naming func(NameRequest) (string, bool)) ([]netpol.Endpoint, error) {
-	provider, comp, ok, err := t.queryProvider(comp, application, naming, false, declaresEndpoints)
+// ComponentEndpointsWithin is ComponentEndpointsNamed for a rule that asks about a component it
+// emits while it renders them, under the application of lctx, as ComponentOutputsWithin is for
+// outputs (go-kure/launcher#1829). The query shares the run of lctx (LoweringContext.RunState),
+// so what a rule keeps for the whole build, such as the limits of a model render, counts what
+// the query spends too, and a chain of rules that each ask about the next cannot spend more than
+// one build may. It claims nothing, as the other queries do.
+func (t *Transformer) ComponentEndpointsWithin(lctx LoweringContext, comp *Component, naming func(NameRequest) (string, bool)) ([]netpol.Endpoint, error) {
+	return t.componentEndpoints(comp, lctx.Application(), naming, lctx.Namer, true, lctx.sourceLevel)
+}
+
+// componentEndpoints answers for comp. parent, when it is not nil, is the allocator of the run the
+// query belongs to: the allocator of the query shares its run state. emitted says comp is one a
+// rule emits (queryProvider); sourceLevel is the source reference level of that run, empty for
+// the default.
+func (t *Transformer) componentEndpoints(comp *Component, application string, naming func(NameRequest) (string, bool), parent *NameAllocator, emitted bool, sourceLevel ImageReferenceLevel) ([]netpol.Endpoint, error) {
+	provider, comp, ok, err := t.queryProvider(comp, application, naming, emitted, declaresEndpoints)
 	if err != nil || !ok {
 		return nil, err
 	}
@@ -860,7 +879,14 @@ func (t *Transformer) componentEndpoints(comp *Component, application string, na
 		// nothing is claimed.
 		namer := NewNameAllocator()
 		namer.hook = naming
-		eps, err = named.EndpointsNamed(comp, LoweringContext{Component: comp, Namer: namer, application: application, imageLevel: ImageLevelAny})
+		if parent != nil {
+			if parent.runState == nil {
+				parent.runState = map[any]any{}
+			}
+			namer.runState = parent.runState
+			namer.modelBuildTimeout = parent.modelBuildTimeout
+		}
+		eps, err = named.EndpointsNamed(comp, LoweringContext{Component: comp, Namer: namer, application: application, imageLevel: ImageLevelAny, sourceLevel: sourceLevel})
 	} else if ep, ok := provider.(EndpointProvider); ok {
 		eps, err = ep.Endpoints(comp)
 	} else {
