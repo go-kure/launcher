@@ -5,13 +5,14 @@ package v1beta1
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
 	"reflect"
 
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
+
+	"github.com/go-kure/launcher/pkg/errors"
 )
 
 // APIServerConfig mirrors the operator's type of the same name.
@@ -333,7 +334,7 @@ func (rc *RelabelConfig) UnmarshalJSON(src []byte) error {
 	decoder := json.NewDecoder(bytes.NewReader(src))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode((*rcfg)(rc)); err != nil {
-		return fmt.Errorf("cannot parse relabelConfig: %w", err)
+		return errors.Wrap(err, "cannot parse relabelConfig")
 	}
 
 	if len(rc.SourceLabels) == 0 && len(rc.UnderScoreSourceLabels) > 0 {
@@ -422,7 +423,7 @@ type StringOrArray []string
 func (m *StringOrArray) UnmarshalJSON(data []byte) error {
 	var raw any
 	if err := json.Unmarshal(data, &raw); err != nil {
-		return fmt.Errorf("cannot unmarshal match: %w", err)
+		return errors.Wrap(err, "cannot unmarshal match")
 	}
 	// A null reads as absent. The operator's method goes on to take the kind of
 	// the nil value it decoded and panics, so the copy returns first: see doc.go.
