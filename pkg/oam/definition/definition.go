@@ -2,7 +2,9 @@
 // document and a CustomResourceDefinition file the document pins by SHA-256, with no
 // Go code for the type (go-kure/launcher#1704).
 //
-// A component of such a type takes the custom resource's spec as its properties. The
+// A component of such a type takes the custom resource's spec as its properties, or, for a
+// CRD with no spec (a VolumeSnapshotClass), the fields of the object's top level other than
+// apiVersion, kind, metadata and status (go-kure/launcher#1821). The
 // whole object is checked offline against the CRD's structural schema, unknown
 // fields included, and is then emitted by the passthrough handler, so it meets the
 // same per-object rules a passthrough object meets.
@@ -99,7 +101,10 @@ type Handler struct {
 	apiVersion    string
 	kind          string
 	clusterScoped bool
-	properties    map[string]oam.PropertySchema
+	// noSpec says the CRD has no spec: the component's properties are the fields of the object's
+	// top level, and are emitted there (go-kure/launcher#1821).
+	noSpec     bool
+	properties map[string]oam.PropertySchema
 	// podSpecs are the paths of the pod spec nodes, as the document declares them.
 	podSpecs []string
 	// markers is what the document says about the fields of the kind: the classes it
@@ -270,15 +275,31 @@ func build(doc *document, readCRD crdReader) (*Handler, error) {
 	if err != nil {
 		return nil, errors.Wrap(err, "building the CRD schema validator")
 	}
-	spec, ok := internal.Properties["spec"]
-	if !ok {
-		return nil, errors.New("the CRD schema declares no spec")
+	// The properties are the spec's, or, for a CRD with no spec (a VolumeSnapshotClass), the
+	// fields of the object's own top level (go-kure/launcher#1821).
+	spec, hasSpec := internal.Properties["spec"]
+	noSpec := !hasSpec
+	what := "spec"
+	if noSpec {
+		spec, what = ownFields(internal), "top level"
+		if len(spec.Properties) == 0 {
+			return nil, errors.New("the CRD schema declares no spec and no field of its own")
+		}
+		// A pod spec and a marker are named by a path that starts at spec.
+		for _, listed := range []struct {
+			name string
+			n    int
+		}{{"podSpecs", len(doc.Spec.PodSpecs)}, {"markers", len(doc.Spec.Markers)}} {
+			if listed.n > 0 {
+				return nil, errors.Errorf("spec.%s is listed, and the CRD declares no spec: a path starts at spec, so a definition of such a kind lists none", listed.name)
+			}
+		}
 	}
 	// The top level is published as a closed set of properties, and the property
 	// check refuses any key outside it before the CRD validator runs.
 	if spec.AdditionalProperties != nil && (spec.AdditionalProperties.Allows || spec.AdditionalProperties.Schema != nil) ||
 		spec.XPreserveUnknownFields != nil && *spec.XPreserveUnknownFields {
-		return nil, errors.New("the CRD's spec is open (additionalProperties or x-kubernetes-preserve-unknown-fields), and a component definition publishes the spec's declared properties only; declare them in the CRD")
+		return nil, errors.Errorf("the CRD's %s is open (additionalProperties or x-kubernetes-preserve-unknown-fields), and a component definition publishes the %s's declared properties only; declare them in the CRD", what, what)
 	}
 
 	properties := topLevelProperties(spec)
@@ -318,6 +339,7 @@ func build(doc *document, readCRD crdReader) (*Handler, error) {
 		apiVersion:    doc.Spec.Emits.APIVersion,
 		kind:          doc.Spec.Emits.Kind,
 		clusterScoped: crd.Spec.Scope == apiextv1.ClusterScoped,
+		noSpec:        noSpec,
 		properties:    properties,
 		podSpecs:      podSpecs,
 		markers:       markers,
@@ -577,6 +599,24 @@ func typedAs(s *structural.Structural, at, want string) error {
 	return nil
 }
 
+// objectOwnKeys are the top-level keys of an object that a component of a CRD with no spec never
+// authors: launcher sets the first three, and the cluster owns status.
+var objectOwnKeys = []string{"apiVersion", "kind", "metadata", "status"}
+
+// ownFields is the root schema of a CRD with no spec, reduced to the fields a component
+// authors: the root's declared properties without objectOwnKeys, with its required list and its
+// openness as they are (only a published name is read from the list).
+func ownFields(root *apiext.JSONSchemaProps) apiext.JSONSchemaProps {
+	out := *root
+	out.Properties = make(map[string]apiext.JSONSchemaProps, len(root.Properties))
+	for name, p := range root.Properties {
+		if !slices.Contains(objectOwnKeys, name) {
+			out.Properties[name] = p
+		}
+	}
+	return out
+}
+
 // topLevelProperties publishes the top level of the CRD's spec. The nested shape is
 // left open here and checked in full by the CRD validator. A property of no declared
 // type (the CRD leaves it to x-kubernetes-preserve-unknown-fields) is published as
@@ -619,7 +659,8 @@ func (h *Handler) DeclaredKindScope() (schema.GroupKind, apiextv1.ResourceScope)
 // CanHandle claims the definition's own type.
 func (h *Handler) CanHandle(componentType string) bool { return componentType == h.typeName }
 
-// PropertySchema is the published top level of the CRD's spec. Each call returns a copy, which
+// PropertySchema is the published top level of the CRD's spec, or of the object for a CRD with
+// no spec. Each call returns a copy, which
 // is the caller's to change: the handler may be shared (see Handler).
 func (h *Handler) PropertySchema() map[string]oam.PropertySchema {
 	out := maps.Clone(h.properties)
@@ -632,22 +673,44 @@ func (h *Handler) PropertySchema() map[string]oam.PropertySchema {
 	return out
 }
 
-// ToApplicationConfig checks the properties as the custom resource's spec and emits
-// the object through the passthrough handler.
-func (h *Handler) ToApplicationConfig(component *oam.Component, namespace string) (stack.ApplicationConfig, error) {
-	// A component that authors no properties has the empty spec, never a null one.
-	spec := component.Properties
-	if spec == nil {
-		spec = map[string]any{}
-	}
-	// The validator and the pruner read JSON values (int64, float64), not the Go
-	// values a YAML decode gives.
-	encoded, err := json.Marshal(map[string]any{
+// object is the custom resource the component authors: its properties as the spec, or, for a
+// CRD with no spec, as the fields of its top level. The map is new, and holds the component's
+// own values.
+func (h *Handler) object(component *oam.Component) (map[string]any, error) {
+	object := map[string]any{
 		"apiVersion": h.apiVersion,
 		"kind":       h.kind,
 		"metadata":   map[string]any{"name": component.Name},
-		"spec":       spec,
-	})
+	}
+	if !h.noSpec {
+		// A component that authors no properties has the empty spec, never a null one.
+		spec := component.Properties
+		if spec == nil {
+			spec = map[string]any{}
+		}
+		object["spec"] = spec
+		return object, nil
+	}
+	for _, key := range slices.Sorted(maps.Keys(component.Properties)) {
+		// The match is case-insensitive, as the API server's decode of the identity is.
+		if slices.ContainsFunc(objectOwnKeys, func(own string) bool { return strings.EqualFold(own, key) }) {
+			return nil, errors.Errorf("component %q: %s: not authorable: launcher sets the object's apiVersion, kind and metadata (its name is the component's), and status is the cluster's", component.Name, key)
+		}
+		object[key] = component.Properties[key]
+	}
+	return object, nil
+}
+
+// ToApplicationConfig checks the properties as the custom resource's spec, or as its top-level
+// fields for a CRD with no spec, and emits the object through the passthrough handler.
+func (h *Handler) ToApplicationConfig(component *oam.Component, namespace string) (stack.ApplicationConfig, error) {
+	authored, err := h.object(component)
+	if err != nil {
+		return nil, err
+	}
+	// The validator and the pruner read JSON values (int64, float64), not the Go
+	// values a YAML decode gives.
+	encoded, err := json.Marshal(authored)
 	if err != nil {
 		return nil, errors.Wrapf(err, "component %q: encoding the properties", component.Name)
 	}
@@ -676,15 +739,10 @@ func (h *Handler) ToApplicationConfig(component *oam.Component, namespace string
 
 	// What is emitted is what was authored: the checks above ran on a JSON-converted
 	// copy, which rounds an integer beyond int64. Passthrough keeps every number exact.
-	emitted := map[string]any{
-		"apiVersion": h.apiVersion,
-		"kind":       h.kind,
-		"metadata":   map[string]any{"name": component.Name},
-		"spec":       spec,
-	}
+	// Nothing above changed authored: the checks read the JSON copy of it.
 	// Always stated, false included: unset, passthrough would let its own table of
 	// kinds decide a scope the pinned CRD has already settled.
-	properties := map[string]any{"object": emitted, "clusterScoped": h.clusterScoped}
+	properties := map[string]any{"object": authored, "clusterScoped": h.clusterScoped}
 	cfg, err := (&components.PassthroughHandler{}).ToApplicationConfig(
 		&oam.Component{Name: component.Name, Type: "passthrough", Properties: properties}, namespace)
 	if err != nil {

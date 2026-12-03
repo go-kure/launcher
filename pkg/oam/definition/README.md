@@ -38,6 +38,18 @@ specs in `spec.podSpecs` and the fields of the other classes in `spec.markers`, 
 states in `spec.markerClasses` which classes it was checked for (see "Field markers": a document
 that states none is refused under `NoopPolicy`, which a build with no policy uses).
 
+**A CRD with no `spec`** (a `VolumeSnapshotClass` keeps `driver`, `deletionPolicy` and `parameters` at the
+top level of the object, go-kure/launcher#1821) takes the fields of the object's top level as its
+properties, and emits them there, never under a `spec`. The properties are the CRD's declared top-level
+fields other than `apiVersion`, `kind`, `metadata` and `status`: launcher sets the first three (the name of
+the object is the component's), and the cluster owns `status`. A property of one of those names, in any case,
+is refused as not authorable. Everything else is as for a spec: unknown fields, types, required fields and
+enums are checked by the CRD's schema over the whole object, and the scope is the CRD's. `Load` refuses a
+CRD whose top level is open (as it refuses an open `spec`), one that declares neither a `spec` nor a field
+of its own, and a document of such a kind that lists `spec.podSpecs` or `spec.markers`, since a path of
+either starts at `spec`: a kind with no spec has its pods and its marked fields unread, and states in
+`spec.markerClasses` the classes it was read for, as any definition does.
+
 The scope reaches the object kind policy too. `Handler.DeclaredKindScope` (`oam.KindScopeDeclarer`)
 states the kind the definition emits and the scope its CRD gives it. The transform hands the object kind
 check that scope only for a handler marked with `Transformer.MarkScopeTrusted` (`shipped.Load` marks the
@@ -67,6 +79,8 @@ patterns, formats, array items, `additionalProperties`, int-or-string values and
 - A CRD whose `spec` is open (`additionalProperties` or `x-kubernetes-preserve-unknown-fields`
   on `spec` itself) is refused: the published properties are the declared ones. Open
   properties further down are accepted.
+- A CRD with no `spec` is read at its top level (see above); one that declares neither a `spec` nor a
+  field of its own, and a document that lists a pod spec or a marker path for such a CRD, are refused.
 - A CRD with a field marked `x-kubernetes-embedded-resource` is refused: the API server checks
   that field's apiVersion, kind and metadata apart from the schema, and this loader does not.
 - A definition file and a pinned CRD file each hold one YAML document; a second is refused.
