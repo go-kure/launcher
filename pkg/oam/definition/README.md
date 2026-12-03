@@ -98,8 +98,8 @@ spec:
 - `Load` follows each path through the CRD's schema. It refuses a path that does not start with
   `spec.`, one listed twice, one that names a property the CRD does not declare, a `[]` on a
   property that is no array, a `{}` on one that is no map, a key, `[]` or `{}` below a node whose
-  declared type cannot hold it, and a path that ends on a property of another type than object (an
-  int-or-string property is not refused yet: go-kure/launcher#1807). A map whose values have a
+  declared type cannot hold it, and a path that ends on a node of another type than object, an
+  int-or-string node included (a property, an array item or a map value; go-kure/launcher#1807). A map whose values have a
   schema is followed through that schema, for a literal key as for `{}`, also where it preserves
   unknown fields. A node the CRD leaves open (`x-kubernetes-preserve-unknown-fields` or an open
   `additionalProperties`) says nothing about the keys it does not declare: for a key that has no
