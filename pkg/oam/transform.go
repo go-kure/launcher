@@ -71,9 +71,10 @@ type TransformContext struct {
 	// by OAM component name. Non-authorable: never sourced from OAM YAML or
 	// capability rendering, and never merged into trait properties. nil on the
 	// kurel path, where egress synthesis is a no-op. A component a lowering rule
-	// emitted under other names (the parts of a model) takes the peers of an emitted
-	// name, else those of its authored component, on its first part that runs pods
-	// (go-kure/launcher#1829).
+	// emitted under other names (the parts of a model) takes the peers of its emitted
+	// name, else those of its authored component, and each part gets its own policy
+	// (go-kure/launcher#1829). A key that is the emitted name of one component and the
+	// authored name of another fails the transform.
 	EgressPeers map[string][]netpol.EgressPeer
 	// ComponentLabelKey overrides the pod-label key that synthesized NetworkPolicies
 	// target (the component's own pods: ingress recipients / egress sources). Empty
@@ -1272,6 +1273,18 @@ func (t *Transformer) transform(app *Application, ctx TransformContext, hook *tr
 		}
 	}
 	labelKey := ctx.componentLabelKey()
+	// A peer key that names an emitted entry of one component and the authored name of another
+	// would give the peers to the wrong pods (go-kure/launcher#1829).
+	peerKeys := make([]string, 0, len(ctx.EgressPeers)+len(ctx.IngressPeers))
+	for k := range ctx.EgressPeers {
+		peerKeys = append(peerKeys, k)
+	}
+	for k := range ctx.IngressPeers {
+		peerKeys = append(peerKeys, k)
+	}
+	if err := checkPeerKeys(componentMap, peerKeys); err != nil {
+		return nil, nil, err
+	}
 	if err := synthesizeNetworkPolicies(cluster, componentMap, labelKey); err != nil {
 		return nil, nil, err
 	}

@@ -13,6 +13,61 @@ import (
 	"github.com/go-kure/launcher/pkg/oam/netpol"
 )
 
+// TestConnectionPeer_APassthroughOnlyModelGetsItsEgressPolicy: a part whose config does not
+// declare that it runs pods (a passthrough workload here, as a Helm chart's) is still a part of the
+// authored component, whose peers the platform supplied, so it gets the egress policy
+// (go-kure/launcher#1834 review).
+func TestConnectionPeer_APassthroughOnlyModelGetsItsEgressPolicy(t *testing.T) {
+	tr := endpointsTransformer(t, endpointsDoc(`
+    - id: raw
+      type: passthrough@v1
+      properties:
+        object:
+          apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: raw
+          spec:
+            selector:
+              matchLabels:
+                app: raw
+            template:
+              metadata:
+                labels:
+                  app: raw
+              spec:
+                containers:
+                  - name: c
+                    image: nginx:1.27
+`))
+	app := &oam.Application{
+		APIVersion: oam.SupportedAPIVersion, Kind: "Application",
+		Metadata: oam.Metadata{Name: "shop", Namespace: "demo"},
+		Spec:     oam.ApplicationSpec{Components: []oam.Component{{Name: "shop", Type: webappType}}},
+	}
+	cluster, err := tr.Transform(app, oam.TransformContext{Namespace: "demo", EgressPeers: map[string][]netpol.EgressPeer{"shop": {{
+		Namespace:   "data",
+		PodSelector: &metav1.LabelSelector{MatchLabels: map[string]string{"app": "pg"}},
+		Ports:       []intstr.IntOrString{intstr.FromInt32(5432)},
+	}}}})
+	if err != nil {
+		t.Fatalf("Transform: %v", err)
+	}
+	apps, err := oam.GenerateApplications(cluster)
+	if err != nil {
+		t.Fatalf("GenerateApplications: %v", err)
+	}
+	var found []string
+	for _, a := range apps {
+		if strings.HasSuffix(a.Name, "-allow-egress-traffic") {
+			found = append(found, a.Name)
+		}
+	}
+	if len(found) != 1 {
+		t.Errorf("egress policies = %v, want one for the passthrough part", found)
+	}
+}
+
 // TestConnectionPeer_ModelEqualsTypedComponent is go-kure/launcher#1829: an application whose
 // component is a model of one webservice part, and the same application written with the typed
 // webservice component, give the same endpoints, the same endpoint-ingress NetworkPolicy and the

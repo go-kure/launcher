@@ -91,6 +91,27 @@ refused by the build, so the query's answer for it is never backed by a build.
 
 Full text: [Names and overrides](/site/content/api-reference/oam/names-and-overrides.md#outputs-the-names-a-components-objects-get).
 
+### Endpoints: what a connection can reach
+
+A component type declares the in-cluster endpoints of its pods (a pod selector, ports and an
+optional name) with the optional `EndpointProvider` or `NamedEndpointProvider` interface, and a
+consumer reads them with `Transformer.ComponentEndpoints` (or `ComponentEndpointsNamed`, which takes
+the `Naming` hook) to build its connection graph. A lowering rule that renders other components,
+such as a component model, asks about the ones it emitted with `Transformer.ComponentEndpointsWithin`
+(`ComponentOutputsWithin` for outputs): the query shares the run state and the build deadline of the
+rule's own lowering, so a chain of such rules spends from one budget. A model forwards the endpoints
+of its parts, so a connection can name a model component as its target; two parts that declare an
+endpoint of one name fail the query.
+
+The platform keys `TransformContext.EgressPeers` and `IngressPeers` by the component it knows, which
+for a model is the authored component and not a part's emitted name. The NetworkPolicy synthesis
+reads an entry's peers under its emitted name first and under its authored component's name after:
+each emitted entry gets its own egress policy, and the endpoint-ingress policies of a component go on
+its first entry by name. A key that names an emitted entry of one component and the authored name of
+another refuses the build, because it would give one component's peers to the other's pods.
+
+Full text: [Pipeline](/site/content/api-reference/oam/pipeline.md).
+
 ### `objectName`: the object of a kind component
 
 See [Names and overrides](/site/content/api-reference/oam/names-and-overrides.md#objectname-the-object-of-a-kind-component).

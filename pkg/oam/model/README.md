@@ -302,8 +302,9 @@ A component of the model type lowers into the components of its parts.
   authored component, so a platform keys the egress and endpoint-ingress peers of a model
   application by the component it wrote (`TransformContext.EgressPeers`, `IngressPeers`): the
   NetworkPolicy synthesis reads the peers of the authored component when the part's own name has
-  none, and emits one policy for the component, on its first part that runs pods for egress and
-  on its first part for endpoint ingress.
+  none. Every part gets its own egress policy, which selects its own pods, and the endpoint-ingress
+  policies go on the first part by name. A peers key that is the emitted name of one component's part
+  and the authored name of another component refuses the build.
 - `parts.<id>.name` and `parts.<id>.<key>.name` read the name that the build gives, under the Naming hook of the run where one
   is set (`LoweringContext.NamingHook`). The hook sees the name of the document as it stands in that
   round. The lowering rule emits a kind part (a Secret or a ConfigMap), and the build names its object

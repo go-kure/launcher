@@ -183,6 +183,30 @@ func TestEndpoints_ANameTwoPartsDeclareFailsTheBuild(t *testing.T) {
 	}
 }
 
+// TestEndpoints_ForEachInstancesOfANamedEndpointClash: the instances of one forEach part of a type
+// that declares a named endpoint give the model two endpoints of one name, which a consumer cannot
+// tell apart, so the query fails and names the model component, the part and the instances.
+func TestEndpoints_ForEachInstancesOfANamedEndpointClash(t *testing.T) {
+	tr := endpointsTransformer(t, endpointsDoc(`
+    - id: many
+      name: "w${ item }"
+      type: epa@v1
+      forEach:
+        as: item
+        in: "${ ['a', 'b'] }"
+      properties: {}
+`))
+	_, err := tr.ComponentEndpoints(&oam.Component{Name: "shop", Type: webappType})
+	if err == nil {
+		t.Fatal("two instances declaring an endpoint named http were accepted")
+	}
+	for _, want := range []string{`"shop"`, `"many"`, `"http"`, `shop-wa`, `shop-wb`} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q does not name %s", err, want)
+		}
+	}
+}
+
 // TestEndpoints_UnnamedEndpointsMayRepeat: the clash is of names, as for a single component.
 func TestEndpoints_UnnamedEndpointsMayRepeat(t *testing.T) {
 	tr := endpointsTransformer(t, endpointsDoc(`
