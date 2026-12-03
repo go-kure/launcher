@@ -66,7 +66,7 @@ func (h *VMSingleHandler) PropertySchema() map[string]oam.PropertySchema {
 // vmSingleImages are the images a VMSingle names, or leaves to the operator: the
 // common ones, and the image of the backup manager and the restore it runs.
 func vmSingleImages(spec *vmv1beta1.VMSingleSpec) []vmImage {
-	images := vmCommonImages(&spec.CommonAppsParams, &spec.CommonConfigReloaderParams, spec.ComponentVersion)
+	images := vmCommonImages(&spec.CommonAppsParams, &spec.CommonConfigReloaderParams, spec.ComponentVersion, spec.License)
 	if b := spec.VMBackup; b != nil {
 		images = append(images, vmImageField("vmBackup.image", b.Image, true))
 	}

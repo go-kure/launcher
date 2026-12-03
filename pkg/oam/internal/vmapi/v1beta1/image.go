@@ -3,7 +3,39 @@ package v1beta1
 import (
 	"fmt"
 	"regexp"
+	"strings"
 )
+
+// IsProvided reports whether the spec accepts the enterprise terms or carries a
+// licence key: the operator's License.IsProvided at v0.76.0, which decides
+// whether it appends the enterprise suffix to the tag it derives.
+func (l *License) IsProvided() bool {
+	if l == nil {
+		return false
+	}
+	return l.AcceptEULA || l.Key != nil || l.KeyRef != nil
+}
+
+// EnterpriseTag is the tag the operator writes for a version it derives
+// (componentVersion, or its own default) when a licence is provided: the
+// operator's addEntSuffixToTag (internal/controller/operator/factory/build/
+// defaults.go, v0.76.0). It changes a vX.Y.Z tag with no suffix, or with the
+// suffix -cluster, and leaves every other tag as it is.
+func EnterpriseTag(versionTag string) string {
+	if !strings.HasPrefix(versionTag, "v") || strings.Count(versionTag, ".") != 2 {
+		return versionTag
+	}
+	if strings.Contains(versionTag, "@") {
+		return versionTag
+	}
+	if idx := strings.Index(versionTag, "-"); idx > 0 {
+		if versionTag[idx:] == "-cluster" {
+			versionTag = versionTag[:idx] + "-enterprise-cluster"
+		}
+		return versionTag
+	}
+	return versionTag + "-enterprise"
+}
 
 // imageDigestTagRegexp matches a tag that is a digest (`sha256:<hex>`): the
 // operator writes such a tag after an `@`, not a `:` (operator/v1beta1
