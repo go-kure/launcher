@@ -36,7 +36,7 @@ which applies its own per-object rules. The CRD's `spec.scope` decides whether t
 namespaced. The environment policy reads the object only where the document says where: the pod
 specs in `spec.podSpecs` and the fields of the other classes in `spec.markers`, and a document
 states in `spec.markerClasses` which classes it was checked for (see "Field markers": a document
-that states none is refused in every build).
+that states none is refused under `NoopPolicy`, which a build with no policy uses).
 
 The scope reaches the object kind policy too. `Handler.DeclaredKindScope` (`oam.KindScopeDeclarer`)
 states the kind the definition emits and the scope its CRD gives it. The transform hands the object kind
@@ -206,7 +206,9 @@ reference level other than `any`, `url` when it lists registries, `replicas` and
 a maximum, and `hostPath` unless it allows hostPath volumes. `NoopPolicy`, which every build without a
 policy uses, holds the default level `tagged` and allows no hostPath volume, so it bounds `image` and
 `hostPath`: **a definition lists at least those two, and one that states no `markerClasses` is refused
-in every build.** List a class the CRD has no field of too: it says that none applies.
+under `NoopPolicy`, so by every build that passes no policy.** A policy of a library caller that bounds
+none of the classes refuses no definition. List a class the CRD has no field of too: it says that none
+applies.
 
 Not covered, and each stays a Go type: a secret or a URL in a node the CRD leaves open (a
 `VMAlertmanagerConfig` is one: no marker can see a field the schema does not declare); a value an operator fills in or
