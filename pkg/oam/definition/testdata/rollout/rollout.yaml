@@ -1,0 +1,14 @@
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: ComponentDefinition
+metadata:
+  name: rollout
+spec:
+  emits:
+    apiVersion: argoproj.io/v1alpha1
+    kind: Rollout
+  schema:
+    crd: crds/rollout-crd.yaml
+    sha256: 1562decc7b3720c31cbe382eeb62b6fbfd236f8e81a1f98644a9774d1e7d7933
+  # No podSpecs: the pod sits at spec.template.spec and is found by recognition. Every marker class
+  # is stated, so these tests meet the pod policy and not the refusal of a class left out.
+  markerClasses: [secret, image, url, replicas, storage, hostPath]

@@ -287,6 +287,13 @@ type PassthroughConfig struct {
 	// no property for it.
 	Markers *FieldMarkers
 
+	// PolicyView, when set, changes the copy of the object that the pod spec and marker
+	// checks read, to what the API server will store: a component definition sets it to apply
+	// the CRD's defaults (go-kure/launcher#1833). It gets the JSON form of the whole object and
+	// edits it in place. It never touches the object that is emitted, and the refusals of an
+	// authored object (refusePodSpecNodes) read the object as authored.
+	PolicyView func(object map[string]any)
+
 	// policy is the environment policy ApplyPolicy was given, kept so that
 	// Generate holds the object it emits to it again. Nil until then.
 	policy oam.Policy
@@ -327,13 +334,13 @@ func (c *PassthroughConfig) ApplyPolicy(p oam.Policy) error {
 	if err != nil {
 		return err
 	}
-	return enforcePassthroughPolicy(u, p, c.PodSpecPaths, c.Markers)
+	return enforcePassthroughPolicy(u, p, c.PodSpecPaths, c.Markers, c.PolicyView)
 }
 
 // enforcePassthroughPolicy checks the object passthrough emits against p, the
 // pod spec nodes podSpecPaths names inside it, and the fields markers names, and
 // names the object in what it refuses; each caller adds the component.
-func enforcePassthroughPolicy(u *unstructured.Unstructured, p oam.Policy, podSpecPaths []string, markers *FieldMarkers) error {
+func enforcePassthroughPolicy(u *unstructured.Unstructured, p oam.Policy, podSpecPaths []string, markers *FieldMarkers, view func(map[string]any)) error {
 	err := enforceExplicitSecretObject(u, p)
 	if err == nil {
 		var obj client.Object
@@ -342,10 +349,10 @@ func enforcePassthroughPolicy(u *unstructured.Unstructured, p oam.Policy, podSpe
 		}
 	}
 	if err == nil {
-		err = enforcePodSpecPolicy(u, podSpecPaths, p)
+		err = enforcePodSpecPolicy(u, podSpecPaths, p, view)
 	}
 	if err == nil {
-		err = enforceFieldMarkers(u, markers, p)
+		err = enforceFieldMarkers(u, markers, p, view)
 	}
 	if err != nil {
 		return errors.Wrapf(err, "passthrough: object %s", renderedObjectRef(u))
@@ -428,7 +435,7 @@ func (c *PassthroughConfig) Generate(_ *stack.Application) ([]*client.Object, er
 		return nil, err
 	}
 	if c.policy != nil {
-		if err := enforcePassthroughPolicy(u, c.policy, c.PodSpecPaths, c.Markers); err != nil {
+		if err := enforcePassthroughPolicy(u, c.policy, c.PodSpecPaths, c.Markers, c.PolicyView); err != nil {
 			return nil, oam.NewViolationError(c.componentName, err)
 		}
 	}

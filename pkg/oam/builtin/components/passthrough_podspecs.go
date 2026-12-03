@@ -102,9 +102,9 @@ func parsePodSpecPaths(paths []string) ([][]PodSpecStep, error) {
 //
 // It reads u as the JSON the object is emitted as, so a Go value the caller built
 // (a []map[string]any, a map[string]string) is read as the document it becomes.
-func podSpecNodes(u *unstructured.Unstructured, parsed [][]PodSpecStep) ([]podSpecNode, error) {
+func podSpecNodes(u *unstructured.Unstructured, parsed [][]PodSpecStep, view func(map[string]any)) ([]podSpecNode, error) {
 	var nodes []podSpecNode
-	err := walkPaths(u, parsed, "pod", func(path string, value any, unreadable unreadableFunc) error {
+	err := walkPaths(u, parsed, "pod", view, func(path string, value any, unreadable unreadableFunc) error {
 		node, ok := value.(map[string]any)
 		if !ok {
 			return unreadable("%s is not an object", path)
@@ -129,11 +129,11 @@ type unreadableFunc = func(format string, args ...any) error
 // Both users of the paths go through here, the pod specs a definition lists (podSpecNodes)
 // and the field markers it lists (go-kure/launcher#1818), so one reading decides what a path
 // names.
-func walkPaths(u *unstructured.Unstructured, parsed [][]PodSpecStep, what string, leaf func(path string, value any, unreadable unreadableFunc) error) error {
+func walkPaths(u *unstructured.Unstructured, parsed [][]PodSpecStep, what string, view func(map[string]any), leaf func(path string, value any, unreadable unreadableFunc) error) error {
 	if len(parsed) == 0 {
 		return nil
 	}
-	object, unreadable, err := readableObject(u, what)
+	object, unreadable, err := readableObject(u, what, view)
 	if err != nil {
 		return err
 	}
@@ -142,8 +142,10 @@ func walkPaths(u *unstructured.Unstructured, parsed [][]PodSpecStep, what string
 
 // readableObject reads u as the JSON the object is emitted as, once, and returns that tree with the
 // constructor of the refusal of what cannot be read. A caller that follows several paths reads it
-// once and walks the tree for each (walkObject).
-func readableObject(u *unstructured.Unstructured, what string) (map[string]any, unreadableFunc, error) {
+// once and walks the tree for each (walkObject). A view, when there is one, edits the tree
+// that was just read, which is the caller's own copy: it is how a check sees the object as the API
+// server will store it (PassthroughConfig.PolicyView).
+func readableObject(u *unstructured.Unstructured, what string, view func(map[string]any)) (map[string]any, unreadableFunc, error) {
 	unreadable := func(format string, args ...any) error {
 		return oam.NewPolicyRefusal(oam.RefusalUnreadableObject, fmt.Sprintf(format+", so the "+what+" it holds cannot be checked against environment policy", args...))
 	}
@@ -154,6 +156,9 @@ func readableObject(u *unstructured.Unstructured, what string) (map[string]any, 
 	var object map[string]any
 	if err := utiljson.Unmarshal(raw, &object); err != nil {
 		return nil, nil, unreadable("the object does not decode (%v)", err)
+	}
+	if view != nil {
+		view(object)
 	}
 	return object, unreadable, nil
 }
@@ -258,7 +263,7 @@ func refusePodSpecNodes(u *unstructured.Unstructured, paths []string) error {
 	// podSpecNodes returns the readable nodes beside its error: an unreadable node is
 	// the policy check's to refuse, and must not switch these refusals off for the
 	// nodes that can be read.
-	nodes, _ := podSpecNodes(u, parsed)
+	nodes, _ := podSpecNodes(u, parsed, nil)
 	for _, node := range nodes {
 		pod := podOf(u, node)
 		for _, refuse := range []func(*unstructured.Unstructured) error{refuseUndeclaredWorkloadFields, refuseWorkloadContainerNames, refuseWorkloadPodRules} {
@@ -276,12 +281,12 @@ func refusePodSpecNodes(u *unstructured.Unstructured, paths []string) error {
 // allowlist and image level, the cpu, memory and storage maxima, and the
 // refusal of ephemeral containers. A node that cannot be read is refused as an
 // unreadable object.
-func enforcePodSpecPolicy(u *unstructured.Unstructured, paths []string, p oam.Policy) error {
+func enforcePodSpecPolicy(u *unstructured.Unstructured, paths []string, p oam.Policy, view func(map[string]any)) error {
 	parsed, err := parsePodSpecPaths(paths)
 	if err != nil {
 		return err
 	}
-	nodes, err := podSpecNodes(u, parsed)
+	nodes, err := podSpecNodes(u, parsed, view)
 	if err != nil {
 		return err
 	}

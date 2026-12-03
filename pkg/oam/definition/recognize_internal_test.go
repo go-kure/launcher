@@ -1,0 +1,276 @@
+package definition
+
+import (
+	"bytes"
+	"errors"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"gopkg.in/yaml.v3"
+	apiext "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions"
+	apiextv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
+	structural "k8s.io/apiextensions-apiserver/pkg/apiserver/schema"
+	sigsyaml "sigs.k8s.io/yaml"
+)
+
+// The tests of recognize (go-kure/launcher#1833): a pure function from the structural schema of a
+// CRD to the nodes that hold a Kubernetes structure. A node is a pod spec when it holds the anchor
+// properties of a core/v1 PodSpec with the same JSON kinds and few foreign properties, whatever its
+// key is called. A synthetic node is built from the reference shape, so the tests move with k8s.io/api.
+
+func scalar(kind string) structural.Structural {
+	return structural.Structural{Generic: structural.Generic{Type: kind}}
+}
+
+func object(props map[string]structural.Structural) structural.Structural {
+	return structural.Structural{Generic: structural.Generic{Type: "object"}, Properties: props}
+}
+
+func arrayOf(items structural.Structural) structural.Structural {
+	return structural.Structural{Generic: structural.Generic{Type: "array"}, Items: &items}
+}
+
+func mapOf(values structural.Structural) structural.Structural {
+	n := structural.Structural{Generic: structural.Generic{Type: "object"}}
+	n.AdditionalProperties = &structural.StructuralOrBool{Structural: &values}
+	return n
+}
+
+// open is a node the CRD leaves open: an object with no properties that keeps unknown fields.
+func open() structural.Structural {
+	n := structural.Structural{Generic: structural.Generic{Type: "object"}}
+	n.XPreserveUnknownFields = true
+	return n
+}
+
+// ofKind is a node of the JSON kind a reference property has.
+func ofKind(kind string) structural.Structural {
+	switch kind {
+	case "int-or-string":
+		n := structural.Structural{}
+		n.XIntOrString = true
+		return n
+	case "array":
+		return arrayOf(open())
+	case "object":
+		return open()
+	case "any":
+		return structural.Structural{}
+	}
+	return scalar(kind)
+}
+
+// shapeNode is a node of the reference shape that keeps the properties keep accepts, and foreign
+// properties the shape does not have.
+func shapeNode(t *testing.T, shape string, keep func(name string) bool, foreign int) structural.Structural {
+	t.Helper()
+	ref := reference(shape)
+	if len(ref) == 0 {
+		t.Fatalf("no reference shape %q", shape)
+	}
+	props := map[string]structural.Structural{}
+	for name, kind := range ref {
+		if keep(name) {
+			props[name] = ofKind(kind)
+		}
+	}
+	for i := range foreign {
+		props["foreign"+string(rune('A'+i))] = scalar("string")
+	}
+	return object(props)
+}
+
+func everything(string) bool { return true }
+
+// container is a container node recognition reads: its anchor and a few more properties.
+func container(t *testing.T) structural.Structural {
+	return shapeNode(t, "container", func(n string) bool {
+		return slices.Contains([]string{"name", "image", "command", "args", "env", "resources", "ports"}, n)
+	}, 0)
+}
+
+// podSpec is a pod spec node that keeps the properties keep accepts, with foreign properties.
+func podSpec(t *testing.T, keep func(string) bool, foreign int) structural.Structural {
+	t.Helper()
+	n := shapeNode(t, "podSpec", func(name string) bool { return name == "containers" || keep(name) }, foreign)
+	n.Properties["containers"] = arrayOf(container(t))
+	return n
+}
+
+// below is the root of a CRD schema whose spec holds the nodes.
+func below(children map[string]structural.Structural) *structural.Structural {
+	root := object(map[string]structural.Structural{"spec": object(children)})
+	return &root
+}
+
+func TestRecognize_PodSpec(t *testing.T) {
+	first := func(n int) func(string) bool {
+		names := slices.Sorted(func(yield func(string) bool) {
+			for name := range reference("podSpec") {
+				if !yield(name) {
+					return
+				}
+			}
+		})
+		kept := slices.Clone(names[:n])
+		return func(name string) bool { return slices.Contains(kept, name) }
+	}
+	template := func(spec structural.Structural) structural.Structural {
+		return object(map[string]structural.Structural{"metadata": open(), "spec": spec})
+	}
+	noContainersPod := object(map[string]structural.Structural{"hostNetwork": scalar("boolean"), "nodeSelector": mapOf(scalar("string"))})
+	containersObject := podSpec(t, everything, 0)
+	containersObject.Properties["containers"] = open()
+	noImage := podSpec(t, everything, 0)
+	noImage.Properties["containers"] = arrayOf(object(map[string]structural.Structural{"name": scalar("string")}))
+
+	cases := []struct {
+		name         string
+		children     map[string]structural.Structural
+		podSpecs     []string
+		podTemplates []string
+		trimmed      []string
+		dropped      int
+	}{
+		{"a full pod spec, under any key", map[string]structural.Structural{"foo": podSpec(t, everything, 0)}, []string{"spec.foo"}, nil, nil, 0},
+		{"two foreign properties", map[string]structural.Structural{"foo": podSpec(t, everything, 2)}, []string{"spec.foo"}, nil, nil, 0},
+		{"three foreign properties", map[string]structural.Structural{"foo": podSpec(t, everything, 3)}, nil, nil, nil, 0},
+		{"anchored, with fewer than half the properties", map[string]structural.Structural{"foo": podSpec(t, first(8), 0)}, nil, nil, []string{"spec.foo"}, 0},
+		{"the key podSpec on a node that is none", map[string]structural.Structural{"podSpec": noContainersPod}, nil, nil, nil, 0},
+		{"containers that are not containers", map[string]structural.Structural{"foo": noImage}, nil, nil, nil, 0},
+		{"containers declared as an open object", map[string]structural.Structural{"foo": containersObject}, nil, nil, nil, 0},
+		{"an open node", map[string]structural.Structural{"foo": open()}, nil, nil, nil, 0},
+		{"an array of pod specs", map[string]structural.Structural{"workers": arrayOf(podSpec(t, everything, 0))}, []string{"spec.workers[]"}, nil, nil, 0},
+		{"a map of pod specs", map[string]structural.Structural{"groups": mapOf(podSpec(t, everything, 0))}, []string{"spec.groups{}"}, nil, nil, 0},
+		{"a pod template", map[string]structural.Structural{"template": template(podSpec(t, everything, 0))}, []string{"spec.template.spec"}, []string{"spec.template"}, nil, 0},
+		{"a key the path grammar cannot write", map[string]structural.Structural{"a.b": podSpec(t, everything, 0)}, nil, nil, nil, 1},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := recognize(below(c.children))
+			if !slices.Equal(got.PodSpecs, c.podSpecs) {
+				t.Errorf("PodSpecs = %v, want %v", got.PodSpecs, c.podSpecs)
+			}
+			if !slices.Equal(got.PodTemplates, c.podTemplates) {
+				t.Errorf("PodTemplates = %v, want %v", got.PodTemplates, c.podTemplates)
+			}
+			if !slices.Equal(got.Trimmed, c.trimmed) {
+				t.Errorf("Trimmed = %v, want %v", got.Trimmed, c.trimmed)
+			}
+			if len(got.Dropped) != c.dropped {
+				t.Errorf("Dropped = %v, want %d", got.Dropped, c.dropped)
+			}
+			for _, d := range got.Dropped {
+				if d.Path == "" || d.Reason == "" {
+					t.Errorf("a dropped node names no path or no reason: %+v", d)
+				}
+			}
+		})
+	}
+}
+
+// The spec itself, and a node outside it, are never listed: a path names a node below spec.
+func TestRecognize_ReadsBelowTheSpecOnly(t *testing.T) {
+	root := object(map[string]structural.Structural{
+		"spec":   podSpec(t, everything, 0),
+		"status": object(map[string]structural.Structural{"pod": podSpec(t, everything, 0)}),
+	})
+	got := recognize(&root)
+	if len(got.PodSpecs) != 0 {
+		t.Errorf("PodSpecs = %v, want none", got.PodSpecs)
+	}
+}
+
+// crdSchemas reads the CRD documents of the file at path: the structural schema of every version
+// that has one, by "<kind>/<version>".
+func crdSchemas(t *testing.T, path string) map[string]*structural.Structural {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]*structural.Structural{}
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	for {
+		var node yaml.Node
+		if err := dec.Decode(&node); errors.Is(err, io.EOF) {
+			break
+		} else if err != nil {
+			t.Fatalf("%s: %v", path, err)
+		}
+		raw, err := yaml.Marshal(&node)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var crd apiextv1.CustomResourceDefinition
+		if err := sigsyaml.Unmarshal(raw, &crd); err != nil || crd.Kind != "CustomResourceDefinition" {
+			continue
+		}
+		for _, v := range crd.Spec.Versions {
+			if v.Schema == nil || v.Schema.OpenAPIV3Schema == nil {
+				continue
+			}
+			internal := &apiext.JSONSchemaProps{}
+			if err := apiextv1.Convert_v1_JSONSchemaProps_To_apiextensions_JSONSchemaProps(v.Schema.OpenAPIV3Schema, internal, nil); err != nil {
+				t.Fatalf("%s: %v", path, err)
+			}
+			s, err := structural.NewStructural(internal)
+			if err != nil {
+				continue
+			}
+			out[crd.Spec.Names.Kind+"/"+v.Name] = s
+		}
+	}
+	return out
+}
+
+// crdFiles lists the YAML files below dir.
+func crdFiles(t *testing.T, dir string) []string {
+	t.Helper()
+	var files []string
+	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && strings.HasSuffix(path, ".yaml") {
+			files = append(files, path)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return files
+}
+
+// Over every CRD this repository pins, recognition finds one pod spec: the pod template of the Argo
+// Rollouts Rollout. The Rollout is the control that makes the empty rest mean something: it is a CRD
+// with a full pod template, and a recognizer that found nothing anywhere would fail on it.
+func TestRecognize_OverThePinnedCRDs(t *testing.T) {
+	roots := []string{
+		"testdata/upstream/argo-rollouts",
+		"../builtin/components/testdata/upstream",
+		"../shipped/content/definitions/crds",
+		"testdata/broadcastjob/crds",
+	}
+	found := map[string][]string{}
+	seen := 0
+	for _, root := range roots {
+		for _, file := range crdFiles(t, root) {
+			for key, s := range crdSchemas(t, file) {
+				seen++
+				if got := recognize(s); len(got.PodSpecs) > 0 {
+					found[key] = got.PodSpecs
+				}
+			}
+		}
+	}
+	if seen < 20 {
+		t.Fatalf("read %d CRD schemas, want at least 20: the roots no longer reach the pinned CRDs", seen)
+	}
+	if len(found) != 1 || !slices.Equal(found["Rollout/v1alpha1"], []string{"spec.template.spec"}) {
+		t.Errorf("recognized pod specs = %v over %d schemas, want only Rollout/v1alpha1: [spec.template.spec]", found, seen)
+	}
+}

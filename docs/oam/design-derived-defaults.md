@@ -87,7 +87,8 @@ and `s3-access`. Three costs apply to a model that wraps one kind:
   carries the component's name.
 
 A component definition (`pkg/oam/definition`) declares a type from a pinned CRD. It applies no
-defaults (its package comment says the API server's defaults are not applied), so it is another place
+defaults to the object it checks or emits (its package comment says so; the policy alone reads the object
+with the CRD's defaults applied), so it is another place
 a table could act, and not a mechanism of its own.
 
 ### What the reader sees

@@ -345,11 +345,8 @@ func TestMarkers_ADefinitionThatLeavesAClassOutIsRefusedWhereTheClassIsBounded(t
 }
 
 // What Load refuses: a marker that names no node of the CRD, a node whose declared type cannot
-// hold the class, a class or a path that is wrong, and a CRD default the API server applies
-// after the policy has run.
+// hold the class, and a class or a path that is wrong.
 func TestMarkers_LoadRefusals(t *testing.T) {
-	const withDefaults = `password: {type: string, default: changeme}
-`
 	cases := []struct {
 		name    string
 		props   string
@@ -377,20 +374,6 @@ func TestMarkers_LoadRefusals(t *testing.T) {
 		{"hostPath on an array of int-or-string items", markerProps, allClasses, []marker{{"spec.tags", "hostPath"}}, "spec.tags"},
 		{"hostPath on an array of strings", markerProps, allClasses, []marker{{"spec.workers[].image", "hostPath"}}, "spec.workers[].image"},
 		{"a [] on a property that is no array", markerProps, allClasses, []marker{{"spec.password[].x", "secret"}}, "spec.password"},
-		{"a default on the node", withDefaults + strings.TrimPrefix(markerProps, "password: {type: string}\n"), allClasses, []marker{{"spec.password", "secret"}}, "a default at spec.password"},
-		{"a default on an ancestor that holds the key", `pod:
-  type: object
-  default: {token: x}
-  properties:
-    token: {type: string}
-`, allClasses, []marker{{"spec.pod.token", "secret"}}, `a default at spec.pod that holds the key "token"`},
-		{"a default below a hostPath node", `volumes:
-  type: array
-  items:
-    type: object
-    properties:
-      name: {type: string, default: data}
-`, allClasses, []marker{{"spec.volumes", "hostPath"}}, "a default at spec.volumes[].name"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -400,6 +383,66 @@ func TestMarkers_LoadRefusals(t *testing.T) {
 			}
 			if !strings.Contains(err.Error(), c.want) {
 				t.Errorf("error %q does not hold %q", err, c.want)
+			}
+		})
+	}
+}
+
+// A marker is held to the value the API server will store: a default the CRD declares on the
+// node, on an ancestor, or for an array that holds a volume is read as if the author had written
+// it (go-kure/launcher#1833), and Load takes the CRD, as it refused to before the policy read defaults
+// (go-kure/launcher#1811).
+func TestMarkers_ReadTheDefaultsTheAPIServerApplies(t *testing.T) {
+	cases := []struct {
+		name   string
+		props  string
+		marker marker
+		policy func(*markerPolicy)
+		want   oam.RefusalClass // "" is accepted
+	}{
+		{"a secret by default", "password: {type: string, default: changeme}\n", marker{"spec.password", "secret"},
+			func(p *markerPolicy) { p.noSecrets = true }, oam.RefusalExplicitSecret},
+		{"a replica count by default", "count: {type: integer, default: 5}\n", marker{"spec.count", "replicas"},
+			func(p *markerPolicy) { p.maxReplicas = replicasMax(3) }, oam.RefusalReplicaMaximum},
+		{"a secret under an ancestor default", `pod:
+  type: object
+  default: {token: x}
+  properties:
+    token: {type: string}
+`, marker{"spec.pod.token", "secret"}, func(p *markerPolicy) { p.noSecrets = true }, oam.RefusalExplicitSecret},
+		{"a hostPath volume by default", `volumes:
+  type: array
+  default: [{name: data, hostPath: {path: /var/lib}}]
+  items:
+    type: object
+    properties:
+      name: {type: string}
+      hostPath:
+        type: object
+        properties:
+          path: {type: string}
+`, marker{"spec.volumes", "hostPath"}, nil, oam.RefusalHostPath},
+		{"a replica count by default within the maximum", "count: {type: integer, default: 2}\n", marker{"spec.count", "replicas"},
+			func(p *markerPolicy) { p.maxReplicas = replicasMax(3) }, ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			h, err := definition.Load(markerDef(t, c.props, allClasses, c.marker))
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			err = buildComponent(h, newMarkerPolicy(c.policy), map[string]any{})
+			if c.want == "" {
+				if err != nil {
+					t.Fatalf("refused: %v", err)
+				}
+				return
+			}
+			if got, ok := classOf(err); !ok || got != c.want {
+				t.Errorf("class = %q (violation %v), want %q: %v", got, ok, c.want, err)
+			}
+			if err != nil && !strings.Contains(err.Error(), c.marker.path) {
+				t.Errorf("error %q does not name %s", err, c.marker.path)
 			}
 		})
 	}
