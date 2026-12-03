@@ -277,6 +277,16 @@ type PassthroughConfig struct {
 	// for it, so an author cannot name where the pods sit.
 	PodSpecPaths []string
 
+	// Markers names the nodes of Object that hold a secret, an image, a fetch URL, a
+	// replica count, a storage size or a volume array, and the classes the definition
+	// was checked for (go-kure/launcher#1818). Each node found is held to the check of
+	// its class under the policy, after the pod spec nodes. A policy that bounds a class
+	// the definition does not state refuses the object. Nil, the object's fields are not
+	// read and no class is stated. A component definition sets it, always, so a
+	// definition that states nothing is the refusal; the authored passthrough type has
+	// no property for it.
+	Markers *FieldMarkers
+
 	// policy is the environment policy ApplyPolicy was given, kept so that
 	// Generate holds the object it emits to it again. Nil until then.
 	policy oam.Policy
@@ -294,7 +304,9 @@ func (c *PassthroughConfig) ComponentName() string { return c.componentName }
 // (enforceExplicitSecretObject). An object of any other kind passes, a custom
 // resource included, whatever it holds: the pods its controller creates are
 // not covered, except the pod spec nodes PodSpecPaths names, each held to the
-// policy as a Pod's spec is (enforcePodSpecPolicy). A nil policy checks nothing.
+// policy as a Pod's spec is (enforcePodSpecPolicy), and the fields Markers
+// names, each held to the check of its class (enforceFieldMarkers). A nil policy
+// checks nothing.
 //
 // The object is authored as a map, and the check reads Go types, so an object
 // whose group, version and kind kure's scheme registers is decoded as that kind
@@ -315,13 +327,13 @@ func (c *PassthroughConfig) ApplyPolicy(p oam.Policy) error {
 	if err != nil {
 		return err
 	}
-	return enforcePassthroughPolicy(u, p, c.PodSpecPaths)
+	return enforcePassthroughPolicy(u, p, c.PodSpecPaths, c.Markers)
 }
 
-// enforcePassthroughPolicy checks the object passthrough emits against p, and the
-// pod spec nodes podSpecPaths names inside it, and names the object in what it
-// refuses; each caller adds the component.
-func enforcePassthroughPolicy(u *unstructured.Unstructured, p oam.Policy, podSpecPaths []string) error {
+// enforcePassthroughPolicy checks the object passthrough emits against p, the
+// pod spec nodes podSpecPaths names inside it, and the fields markers names, and
+// names the object in what it refuses; each caller adds the component.
+func enforcePassthroughPolicy(u *unstructured.Unstructured, p oam.Policy, podSpecPaths []string, markers *FieldMarkers) error {
 	err := enforceExplicitSecretObject(u, p)
 	if err == nil {
 		var obj client.Object
@@ -331,6 +343,9 @@ func enforcePassthroughPolicy(u *unstructured.Unstructured, p oam.Policy, podSpe
 	}
 	if err == nil {
 		err = enforcePodSpecPolicy(u, podSpecPaths, p)
+	}
+	if err == nil {
+		err = enforceFieldMarkers(u, markers, p)
 	}
 	if err != nil {
 		return errors.Wrapf(err, "passthrough: object %s", renderedObjectRef(u))
@@ -413,7 +428,7 @@ func (c *PassthroughConfig) Generate(_ *stack.Application) ([]*client.Object, er
 		return nil, err
 	}
 	if c.policy != nil {
-		if err := enforcePassthroughPolicy(u, c.policy, c.PodSpecPaths); err != nil {
+		if err := enforcePassthroughPolicy(u, c.policy, c.PodSpecPaths, c.Markers); err != nil {
 			return nil, oam.NewViolationError(c.componentName, err)
 		}
 	}
@@ -508,6 +523,14 @@ func (c *PassthroughConfig) validated() (*unstructured.Unstructured, error) {
 	// read as the spec of a Pod (go-kure/launcher#1705).
 	if err := refusePodSpecNodes(u, c.PodSpecPaths); err != nil {
 		return nil, errors.Wrapf(err, "passthrough component %q: object %s", c.componentName, renderedObjectRef(u))
+	}
+
+	// A field marker that does not read is refused, policy or none, as a malformed
+	// pod spec path is (go-kure/launcher#1818).
+	if c.Markers != nil {
+		if _, err := c.Markers.parse(); err != nil {
+			return nil, errors.Wrapf(err, "passthrough component %q: object %s", c.componentName, renderedObjectRef(u))
+		}
 	}
 
 	return u, nil

@@ -33,7 +33,10 @@ type of the same qualified name is another version, which is accepted. It then d
 A component of the type takes the resource's `spec` as its properties. The object is checked
 against the CRD's schema, unknown fields included, and emitted by the `passthrough` handler,
 which applies its own per-object rules. The CRD's `spec.scope` decides whether the object is
-namespaced.
+namespaced. The environment policy reads the object only where the document says where: the pod
+specs in `spec.podSpecs` and the fields of the other classes in `spec.markers`, and a document
+states in `spec.markerClasses` which classes it was checked for (see "Field markers": a document
+that states none is refused in every build).
 
 The scope reaches the object kind policy too. `Handler.DeclaredKindScope` (`oam.KindScopeDeclarer`)
 states the kind the definition emits and the scope its CRD gives it. The transform hands the object kind
@@ -88,6 +91,7 @@ spec:
     sha256: c74d121f38408fc028f2316af398587981502f6f43019baca5334c8976a773ce
   podSpecs:
     - spec.template.spec
+  markerClasses: [secret, image, url, replicas, storage, hostPath]   # see "Field markers"
 ```
 
 - A path runs from the object root, dotted, and starts with `spec.`. It names a node shaped as a
@@ -138,11 +142,74 @@ spec:
   `container-capability`, `registry`, `resource-maximum`, `storage-maximum` and
   `unreadable-object`.
 
-**A definition with no `podSpecs` is not checked.** Its object passes the environment policy whatever
-pods it holds, as a custom resource emitted by `passthrough` does. A resource whose pod settings do
+**A definition with no `podSpecs` does not have its pods checked.** Its object passes the pod part of
+the environment policy whatever pods it holds, as a custom resource emitted by `passthrough` does. A resource whose pod settings do
 not sit in a `PodSpec`-shaped node (one that mixes pod and container fields in one `securityContext`,
 or names its image apart from a container list) cannot be read by a path. A path on such a node is
 refused at build, since it holds keys a `PodSpec` does not declare, and such a kind needs a Go type.
 
 The paths reach the `passthrough` config as `PassthroughConfig.PodSpecPaths`; an authored
 `passthrough` component has no property for them.
+
+## Field markers
+
+Outside a pod spec the policy reads a custom resource's secret, image, URL, replica count, storage
+size and volumes only where the document says where (go-kure/launcher#1818). A definition lists the
+nodes in `spec.markers`, and the build holds each to the check launcher already has for its class:
+
+```yaml
+spec:
+  markerClasses: [secret, image, url, replicas, storage, hostPath]
+  markers:
+    - path: spec.image
+      class: image
+    - path: spec.workers[].apiKey
+      class: secret
+```
+
+A marker is a `path`, in the grammar of `podSpecs` (from `spec`, dotted, `[]` into array items, `{}`
+into map values; `components.ParsePodSpecPath` reads both), and a `class`:
+
+| Class | The node holds | Held to |
+|---|---|---|
+| `secret` | a string, secret material when it is not empty | refused as `explicit-secret` under a policy that forbids explicit secrets; the message quotes nothing |
+| `image` | an image reference | the allowed registries (`registry`) and the image reference level |
+| `url` | a URL the build's output fetches a source from | the allowed registries, on the host (an `oci://` URL has to name its registry, as a Flux source's does) |
+| `replicas` | an integer | the replica maximum (`replica-maximum`) |
+| `storage` | a quantity, a string or an int-or-string | the storage maximum (`storage-maximum`) |
+| `hostPath` | an array of volumes | refused as `host-path` unless the policy allows hostPath volumes |
+
+- `Load` follows each path through the CRD with the walk `podSpecs` uses, so the two kinds of path
+  are read alike. It refuses a path the CRD cannot hold, a node whose declared type cannot hold the
+  class (a string for `secret`, `image` and `url`; an integer for `replicas`; a string or an
+  int-or-string for `storage`; an array of objects for `hostPath`), a path listed twice, an unknown
+  class, a marker whose class `markerClasses` does not state, and a CRD default on the node or below
+  it, or on an ancestor that holds the next step: the API server applies defaults after the policy
+  has run. A node the CRD leaves open accepts the path, as for `podSpecs`, and the build judges the
+  value found there: one of the wrong kind is refused as an `unreadable-object`.
+- A node the object does not reach (an optional field left out, an empty array, an empty string
+  for a `secret`) has nothing to check. A class the policy leaves free is not read.
+- The property at the top of the spec that holds a path publishes the classes of its check
+  (`PropertySchema().BoundedBy`): `explicit-secret`, `registry`, `replica-maximum`,
+  `storage-maximum`, and `host-path` with `unreadable-object`. Where a property also holds a
+  `podSpecs` path, the lists join.
+
+**`markerClasses` states what the author read the CRD for.** A policy that bounds a class refuses a
+definition that does not list it, with the class `marker-class-unstated`, so a policy added later
+shows as a refusal and never as a silent pass. An empty list says that no class applies. A policy
+bounds `secret` when it forbids explicit secrets, `image` when it lists registries or holds an image
+reference level other than `any`, `url` when it lists registries, `replicas` and `storage` when it sets
+a maximum, and `hostPath` unless it allows hostPath volumes. `NoopPolicy`, which every build without a
+policy uses, holds the default level `tagged` and allows no hostPath volume, so it bounds `image` and
+`hostPath`: **a definition lists at least those two, and one that states no `markerClasses` is refused
+in every build.** List a class the CRD has no field of too: it says that none applies.
+
+Not covered, and each stays a Go type: a secret or a URL in a node the CRD leaves open (a
+`VMAlertmanagerConfig` is one: no marker can see a field the schema does not declare); a value an operator fills in or
+multiplies; a relation between fields (the CRD's CEL rules are not run); and the address of a backup
+or a database, since launcher's only host policy is the allowed registries, so there is no `host`
+class. A `url` marker is for a source the build's output fetches, not for a connection address: the
+shipped scrape definitions mark none of their proxy and token URLs.
+
+`PassthroughConfig.Markers` carries the classes and the nodes to the `passthrough` config, always set
+by a definition; an authored `passthrough` component has no property for it.

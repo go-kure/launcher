@@ -874,11 +874,13 @@ its text:
 
 - `oam.ViolationError` has a `Class` (`pkg/oam/pipeline.go`), filled from the first
   `oam.PolicyRefusal` in the cause chain (`NewViolationError`, `pkg/oam/policy_refusal.go`).
-- The classes are a closed set of thirteen: host namespace, privileged, host path, container
+- The classes are a closed set of fourteen: host namespace, privileged, host path, container
   capability, registry, resource maximum, resource default limit, storage maximum, replica
-  maximum, explicit secret, trait capability, unreadable object and object kind
-  (`RefusalClasses`; object kind since go-kure/launcher#934, §5.4; resource default limit
-  since go-kure/launcher#1580, an authored request above the policy's default limit). Every built-in refusal by the policy carries
+  maximum, explicit secret, trait capability, unreadable object, object kind and marker class
+  unstated (`RefusalClasses`; object kind since go-kure/launcher#934, §5.4; resource default limit
+  since go-kure/launcher#1580, an authored request above the policy's default limit; marker class
+  unstated since go-kure/launcher#1818, a component definition that does not state a marker class
+  the policy bounds). Every built-in refusal by the policy carries
   one, on every path: a component's `ApplyPolicy`, a trait sub-application's, the
   rendered-object check of template delivery (§5.2), `passthrough` and `manifests` at the
   transform and at generation (§7), and the object kind check at generation (§5.4).

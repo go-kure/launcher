@@ -1,0 +1,262 @@
+package components
+
+import (
+	"encoding/json"
+	"fmt"
+	"math"
+	"slices"
+	"strconv"
+	"strings"
+
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+
+	"github.com/go-kure/launcher/pkg/errors"
+	"github.com/go-kure/launcher/pkg/oam"
+)
+
+// The fields a passthrough object holds inside a custom kind that the environment policy
+// reads by class (go-kure/launcher#1818). The policy reads a custom resource only where a
+// component definition says where: PodSpecPaths for the pods (go-kure/launcher#1705), and
+// the markers here for a secret, an image, a fetch URL, a replica count, a storage size and a
+// volume array. Each node a marker names is held to the check launcher already applies to
+// that class, and the paths are the paths of PodSpecPaths (ParsePodSpecPath).
+
+// MarkerClass names what the node of a field marker holds, and so which check it meets.
+type MarkerClass string
+
+const (
+	// MarkerSecret: a string that is secret material when it is not empty. Refused under a
+	// policy that forbids explicit secrets.
+	MarkerSecret MarkerClass = "secret"
+	// MarkerImage: an image reference. Held to the allowed registries and the image
+	// reference level.
+	MarkerImage MarkerClass = "image"
+	// MarkerURL: a URL the build's output fetches a source from. Held to the allowed
+	// registries, as the url of a Flux source is.
+	MarkerURL MarkerClass = "url"
+	// MarkerReplicas: a replica count. Held to the policy's replica maximum.
+	MarkerReplicas MarkerClass = "replicas"
+	// MarkerStorage: a storage size, a quantity written as a string or a number. Held to
+	// the policy's storage maximum.
+	MarkerStorage MarkerClass = "storage"
+	// MarkerHostPath: an array of volumes, read as []corev1.Volume. A hostPath volume is
+	// refused unless the policy allows it.
+	MarkerHostPath MarkerClass = "hostPath"
+)
+
+// MarkerClasses returns the classes in the order a refusal reads them. The slice is the caller's.
+func MarkerClasses() []MarkerClass {
+	return []MarkerClass{MarkerSecret, MarkerImage, MarkerURL, MarkerReplicas, MarkerStorage, MarkerHostPath}
+}
+
+// ParseMarkerClass reads the class name a definition document writes.
+func ParseMarkerClass(name string) (MarkerClass, error) {
+	c := MarkerClass(name)
+	if !slices.Contains(MarkerClasses(), c) {
+		return "", errors.Errorf("%q is not a marker class (secret, image, url, replicas, storage or hostPath)", name)
+	}
+	return c, nil
+}
+
+// MarkerBounds are the classes of the refusals a node of class c can cause, which a
+// definition publishes on the property that holds the node (oam.PropertySchema.BoundedBy).
+// An image also meets the image reference level, whose refusal carries no class.
+func MarkerBounds(c MarkerClass) []oam.RefusalClass {
+	switch c {
+	case MarkerSecret:
+		return []oam.RefusalClass{oam.RefusalExplicitSecret}
+	case MarkerImage, MarkerURL:
+		return []oam.RefusalClass{oam.RefusalRegistry}
+	case MarkerReplicas:
+		return []oam.RefusalClass{oam.RefusalReplicaMaximum}
+	case MarkerStorage:
+		return []oam.RefusalClass{oam.RefusalStorageMaximum}
+	case MarkerHostPath:
+		return []oam.RefusalClass{oam.RefusalHostPath, oam.RefusalUnreadableObject}
+	}
+	return nil
+}
+
+// boundedBy reports whether policy p refuses some value of the class: the one test of
+// "a policy that bounds a class", written once. A policy bounds the image class unless it
+// holds the level any and lists no registry, and the hostPath class unless it allows
+// hostPath volumes, so NoopPolicy bounds those two.
+func (c MarkerClass) boundedBy(p oam.Policy) bool {
+	switch c {
+	case MarkerSecret:
+		return !oam.ExplicitSecretsAllowed(p)
+	case MarkerImage:
+		return len(p.AllowedRegistries()) > 0 || oam.ImageReferenceLevelOf(p) != oam.ImageLevelAny
+	case MarkerURL:
+		return len(p.AllowedRegistries()) > 0
+	case MarkerReplicas:
+		return p.MaxReplicas() != nil
+	case MarkerStorage:
+		return p.MaxStorageSize() != ""
+	case MarkerHostPath:
+		return !p.AllowHostPathVolumes()
+	}
+	return false
+}
+
+// FieldMarker is one node of the object and the class of what it holds.
+type FieldMarker struct {
+	// Path is a path as ParsePodSpecPath reads one.
+	Path  string
+	Class MarkerClass
+}
+
+// FieldMarkers is what a component definition says about the fields of its kind: the
+// classes it was checked for, and the nodes of those classes. A PassthroughConfig with none
+// (the authored passthrough type) has no marker to check and states no class.
+type FieldMarkers struct {
+	// Stated are the classes the definition's author read the CRD for. An empty list says
+	// that none apply. A class the policy bounds and the definition does not state is
+	// refused, so a policy added later shows as a refusal and never as a silent pass.
+	Stated []MarkerClass
+	// Fields are the nodes, each of a stated class.
+	Fields []FieldMarker
+}
+
+// parse reads the paths of the markers as ParsePodSpecPath does and reads each
+// class. A marker the config holds that does not read is a defect of whoever set the
+// field, so it is refused whether or not a policy is applied.
+func (m *FieldMarkers) parse() ([][]PodSpecStep, error) {
+	parsed := make([][]PodSpecStep, 0, len(m.Fields))
+	for _, f := range m.Fields {
+		if _, err := ParseMarkerClass(string(f.Class)); err != nil {
+			return nil, errors.Wrapf(err, "field marker %q", f.Path)
+		}
+		steps, err := ParsePodSpecPath(f.Path)
+		if err != nil {
+			return nil, errors.Wrapf(err, "field marker path %q", f.Path)
+		}
+		parsed = append(parsed, steps)
+	}
+	return parsed, nil
+}
+
+// enforceFieldMarkers holds the nodes the markers name to the environment policy. First the
+// definition has to have been checked for every class the policy bounds; then each node of
+// a bounded class meets the check of its class. A node the object does not reach (an
+// optional field left out, an empty array) has nothing to check, and a value of the wrong
+// kind is refused as an unreadable object. A class the policy leaves free is not read.
+func enforceFieldMarkers(u *unstructured.Unstructured, markers *FieldMarkers, p oam.Policy) error {
+	if markers == nil {
+		return nil
+	}
+	parsed, err := markers.parse()
+	if err != nil {
+		return err
+	}
+	for _, class := range MarkerClasses() {
+		if class.boundedBy(p) && !slices.Contains(markers.Stated, class) {
+			return oam.NewPolicyRefusal(oam.RefusalMarkerClassUnstated, fmt.Sprintf(
+				"the definition of %s states no marker class `%s`, which the environment policy bounds: list `%s` in markerClasses once its CRD is read for fields of that class",
+				u.GetKind(), class, class))
+		}
+	}
+	for i, field := range markers.Fields {
+		if !field.Class.boundedBy(p) {
+			continue
+		}
+		err := walkPaths(u, [][]PodSpecStep{parsed[i]}, "field", func(path string, value any, unreadable unreadableFunc) error {
+			return enforceMarkedValue(field.Class, path, value, u.GetKind(), p, unreadable)
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// enforceMarkedValue is the check of one class on the value at path. The value is the JSON
+// the object is emitted as, so a number is an int64 or a float64.
+func enforceMarkedValue(class MarkerClass, path string, value any, kind string, p oam.Policy, unreadable unreadableFunc) error {
+	switch class {
+	case MarkerSecret:
+		s, ok := value.(string)
+		if !ok {
+			return unreadable("%s is not a string", path)
+		}
+		// An empty value is none. The message quotes nothing of the value.
+		if s != "" {
+			return oam.NewPolicyRefusal(oam.RefusalExplicitSecret, fmt.Sprintf(
+				"%s: holds a credential in the object, and the environment policy forbids explicit secrets; name a Secret created out of band instead", path))
+		}
+	case MarkerImage:
+		s, ok := value.(string)
+		if !ok {
+			return unreadable("%s is not a string", path)
+		}
+		if s == "" {
+			return nil
+		}
+		if err := enforceAllowedRegistries(s, p.AllowedRegistries()); err != nil {
+			return errors.Wrap(err, path)
+		}
+		return errors.Wrap(ValidateImageRefAt(s, oam.ImageReferenceLevelOf(p)), path)
+	case MarkerURL:
+		s, ok := value.(string)
+		if !ok {
+			return unreadable("%s is not a string", path)
+		}
+		switch {
+		case s == "":
+			return nil
+		case strings.HasPrefix(s, "oci://"):
+			return enforceFluxSourceOCIHost(kind, path, s, false, p)
+		default:
+			return enforceFluxSourceHost(kind, path, s, p)
+		}
+	case MarkerReplicas:
+		n, ok := integerValue(value)
+		if !ok {
+			return unreadable("%s is not an integer", path)
+		}
+		// The maximum is an int32, as the API's replica count is: a count beyond it is over
+		// every maximum, and is compared as the largest count there is.
+		n = max(min(n, math.MaxInt32), math.MinInt32)
+		return errors.Wrap(enforceMaxReplicas(int32(n), p.MaxReplicas()), path)
+	case MarkerStorage:
+		var quantity string
+		switch v := value.(type) {
+		case string:
+			quantity = v
+		case int64, float64:
+			n, ok := integerValue(v)
+			if !ok {
+				return unreadable("%s is not a quantity", path)
+			}
+			quantity = strconv.FormatInt(n, 10)
+		default:
+			return unreadable("%s is not a quantity", path)
+		}
+		return errors.Wrap(enforceMaxStorageAt(quantity, p.MaxStorageSize(), path), path)
+	case MarkerHostPath:
+		raw, err := json.Marshal(value)
+		if err != nil {
+			return unreadable("%s does not serialize (%v)", path, err)
+		}
+		var volumes []corev1.Volume
+		if err := json.Unmarshal(raw, &volumes); err != nil {
+			return unreadable("%s is not a list of volumes (%v)", path, err)
+		}
+		return errors.Wrap(enforceHostPathVolumes(volumes, p.AllowHostPathVolumes()), path)
+	}
+	return nil
+}
+
+// integerValue reads a JSON number that is a whole number.
+func integerValue(v any) (int64, bool) {
+	switch n := v.(type) {
+	case int64:
+		return n, true
+	case float64:
+		if n == math.Trunc(n) && math.Abs(n) < 1<<62 {
+			return int64(n), true
+		}
+	}
+	return 0, false
+}

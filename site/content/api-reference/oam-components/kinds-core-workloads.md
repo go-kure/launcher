@@ -2271,7 +2271,13 @@ creates and the replica count it sets, except the pod specs a component definiti
 such paths reads each node as the spec of a v1 Pod and holds it to everything above, naming the
 node (`passthrough: object BroadcastJob "demo/web": spec.template.spec: …`); see the
 [component definitions](https://github.com/go-kure/launcher/blob/main/pkg/oam/definition/README.md#pod-specs-inside-the-resource) page. An authored `passthrough` component has no
-property for the paths. Not checked either: what a `Secret` holds (a core Secret is told by its
+property for the paths. The same definition may name, in `spec.markers`, the nodes that hold a secret,
+an image, a fetch URL, a replica count, a storage size or a volume array (go-kure/launcher#1818): the
+config's `Markers` holds each to the check of its class, and refuses the object as
+`marker-class-unstated` where the policy bounds a class the definition does not state in
+`spec.markerClasses`; see the
+[field markers](https://github.com/go-kure/launcher/blob/main/pkg/oam/definition/README.md#field-markers)
+page. Not checked either: what a `Secret` holds (a core Secret is told by its
 group and kind alone, and refused only under a policy that forbids explicit secrets). A nil
 policy (a direct `ApplyPolicy(nil)`, or `Generate` on a config no policy was applied
 to) checks nothing, and `ApplyPolicy(nil)` withdraws no policy applied before.

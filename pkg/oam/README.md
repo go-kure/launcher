@@ -240,7 +240,9 @@ a value. A handler states its bounds with `DeclareBounds`, over fragments it may
 schemas. A property declares a class when a value at it alone can cause it: the properties that name a
 chart (`source.url`, `chart`, `version` of `helmtemplate`) declare none of the classes of the objects it
 renders, which sit on its `values` and `secretValues`. The two flat call sites and a model input refuse
-the key (go-kure/launcher#1580).
+the key (go-kure/launcher#1580). A component definition declares the classes of the `podSpecs` and
+`markers` paths it lists on the top-level property that holds each path (go-kure/launcher#1818); the
+class `marker-class-unstated` is about a definition as a whole, so no property declares it.
 
 Full text: [Property schemas and contract metadata](/site/content/api-reference/oam/schemas-and-contract.md#property-schemas).
 

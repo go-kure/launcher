@@ -69,6 +69,12 @@ const (
 	// as allowed, or a cluster-scoped one under a policy that does not allow
 	// them (ObjectKindPolicy).
 	RefusalObjectKind RefusalClass = "object-kind"
+	// RefusalMarkerClassUnstated: a component definition that does not state a
+	// marker class the policy bounds (markerClasses), so the build cannot tell
+	// whether the kind holds a field of that class and refuses rather than passes
+	// (go-kure/launcher#1818). It is about the definition as a whole, so no
+	// property declares it.
+	RefusalMarkerClassUnstated RefusalClass = "marker-class-unstated"
 )
 
 // RefusalClasses returns the classes the library gives its own refusals: the
@@ -88,6 +94,7 @@ func RefusalClasses() []RefusalClass {
 		RefusalTraitCapability,
 		RefusalUnreadableObject,
 		RefusalObjectKind,
+		RefusalMarkerClassUnstated,
 	}
 }
 

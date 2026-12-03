@@ -11,3 +11,6 @@ spec:
   schema:
     crd: crds/vmrules.yaml
     sha256: f82638d6b6570daeca8707eb6007f1c1a657e4b223481521cd0679ecd3880991
+  # The CRD was read for a field of each class: a VMRule holds alert and recording rules, with no
+  # secret, image, URL, replica count, storage size or volume. No marker applies.
+  markerClasses: [secret, image, url, replicas, storage, hostPath]
