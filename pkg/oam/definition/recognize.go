@@ -86,8 +86,9 @@ func jsonKind(t reflect.Type) string {
 		return "array"
 	case reflect.Map, reflect.Struct:
 		return "object"
+	default:
+		return "any"
 	}
-	return "any"
 }
 
 // addFields adds to props the json properties of struct type t, with the fields of an embedded
