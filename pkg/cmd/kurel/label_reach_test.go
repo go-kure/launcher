@@ -296,6 +296,14 @@ var labelReachReservedOnly = []struct {
 	},
 }
 
+// labelReachReservedOnlyAt names a path, by the kind component's type and the
+// path the walk finds, whose field is held to both checks at its other paths
+// and to the reserved keys alone here, with the reason: the field is one type's
+// and its paths do not all reach pods.
+var labelReachReservedOnlyAt = map[string]string{
+	"mariadb spec.replication.replica.bootstrapFrom.restoreJob.metadata": "the restore Job of a replica's bootstrap is built from a physical backup, and its pod metadata comes from spec.inheritMetadata and spec.podMetadata alone (BuildPhysicalBackupRestoreJob in operator 26.10.2)",
+}
+
 // labelReachNotRead names every field the walk finds that the checks do not
 // read, with the reason. A field of a kind's API type that hands metadata on is
 // either refused through (a row of the holders table, pkg/oam
@@ -589,6 +597,7 @@ func TestLabelReach_EveryFieldIsHeldOrListed(t *testing.T) {
 		reservedOnly[entry.field] = true
 	}
 	walked := map[string]bool{}
+	walkedAt := map[string]bool{}
 	types := map[string]reflect.Type{}
 
 	handlers := builtinComponentHandlers()
@@ -605,12 +614,17 @@ func TestLabelReach_EveryFieldIsHeldOrListed(t *testing.T) {
 			hold := labelReachHeld(t, gvk, reach)
 			_, unread := listed[reach.field]
 			walked[reach.field] = true
+			reservedHere := reservedOnly[reach.field]
+			if reason := labelReachReservedOnlyAt[typ+" "+reach.path]; reason != "" {
+				reservedHere = true
+				walkedAt[typ+" "+reach.path] = true
+			}
 			switch {
 			case unread && !hold.is(false, false):
 				t.Errorf("%s: %s (%s) is refused through (%s), and labelReachNotRead lists it as not read: take the entry out", typ, reach.path, reach.field, hold)
-			case reservedOnly[reach.field] && !hold.is(false, true):
+			case reservedHere && !hold.is(false, true):
 				t.Errorf("%s: %s (%s) is not held as labelReachReservedOnly lists it, by the reserved keys alone: %s", typ, reach.path, reach.field, hold)
-			case !unread && !reservedOnly[reach.field] && !hold.is(true, true):
+			case !unread && !reservedHere && !hold.is(true, true):
 				t.Errorf("%s: %s (%s, %s) hands metadata on and is neither held (%s) nor listed: add a row to the holders table (pkg/oam operatorMetadataKinds), or an entry to labelReachReservedOnly or labelReachNotRead",
 					typ, reach.path, reach.field, reach.shape, hold)
 			}
@@ -625,6 +639,11 @@ func TestLabelReach_EveryFieldIsHeldOrListed(t *testing.T) {
 	for _, entry := range labelReachReservedOnly {
 		if !walked[entry.field] {
 			t.Errorf("labelReachReservedOnly names %s, which no kind component's type holds any more: take the entry out", entry.field)
+		}
+	}
+	for at := range labelReachReservedOnlyAt {
+		if !walkedAt[at] {
+			t.Errorf("labelReachReservedOnlyAt names %q, which the walk does not find any more: take the entry out", at)
 		}
 	}
 	for _, entry := range labelReachUnwalked {

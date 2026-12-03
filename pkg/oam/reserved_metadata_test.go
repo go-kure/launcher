@@ -503,6 +503,22 @@ func noPodHolderRows() []noPodHolderRow {
 			[]string{"spec", "storage", "volumeClaimTemplate", "metadata"}, "metadata"},
 		{"a ThanosRuler's storage claim template", "monitoring.coreos.com/v1", "ThanosRuler", ReservedKeyInVolumeClaimTemplate,
 			[]string{"spec", "storage", "volumeClaimTemplate", "metadata"}, "metadata"},
+		// The mariadb-operator's kinds (go-kure/launcher#1819).
+		{"a MariaDB's service template", "k8s.mariadb.com/v1alpha1", "MariaDB", ReservedKeyInServiceTemplate, []string{"spec", "service", "metadata"}, "metadata"},
+		{"a MariaDB's primary service template", "k8s.mariadb.com/v1alpha1", "MariaDB", ReservedKeyInServiceTemplate, []string{"spec", "primaryService", "metadata"}, "metadata"},
+		{"a MariaDB's secondary service template", "k8s.mariadb.com/v1alpha1", "MariaDB", ReservedKeyInServiceTemplate, []string{"spec", "secondaryService", "metadata"}, "metadata"},
+		{"a MariaDB's connection secret template", "k8s.mariadb.com/v1alpha1", "MariaDB", ReservedKeyInSecretTemplate,
+			[]string{"spec", "connection", "secretTemplate", "metadata"}, "metadata"},
+		{"a MariaDB's storage claim template", "k8s.mariadb.com/v1alpha1", "MariaDB", ReservedKeyInVolumeClaimTemplate,
+			[]string{"spec", "storage", "volumeClaimTemplate", "metadata"}, "metadata"},
+		{"a MariaDB's galera config claim template", "k8s.mariadb.com/v1alpha1", "MariaDB", ReservedKeyInVolumeClaimTemplate,
+			[]string{"spec", "galera", "config", "volumeClaimTemplate", "metadata"}, "metadata"},
+		{"a MariaDB's ephemeral volume claim template", "k8s.mariadb.com/v1alpha1", "MariaDB", ReservedKeyInVolumeClaimTemplate,
+			[]string{"spec", "volumes", listStep, "ephemeral", "volumeClaimTemplate", "metadata"}, "metadata"},
+		{"a MariaDB's replica restore job", "k8s.mariadb.com/v1alpha1", "MariaDB", reservedKeyInMariadbReplicaJob,
+			[]string{"spec", "replication", "replica", "bootstrapFrom", "restoreJob", "metadata"}, "metadata"},
+		{"a PhysicalBackup's volume snapshots", "k8s.mariadb.com/v1alpha1", "PhysicalBackup", ReservedKeyInVolumeSnapshot,
+			[]string{"spec", "storage", "volumeSnapshot", "metadata"}, "metadata"},
 	}
 }
 
