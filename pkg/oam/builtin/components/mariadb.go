@@ -5,6 +5,7 @@ import (
 
 	"github.com/go-kure/kure/pkg/stack"
 	mdbv1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
+	apiextv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -65,7 +66,7 @@ var mariadbKindValue = &policyHeldKind[mdbv1.MariaDBSpec]{
 	policyFreeKind: policyFreeKind[mdbv1.MariaDBSpec]{
 		upstream:          "k8s.mariadb.com/v1alpha1 MariaDBSpec",
 		generatedRequired: generatedKindRequired("mariadb"),
-		defaultedZeros:    mariadbReplicasZeros,
+		defaultedZeros:    mariadbInstanceZeros,
 		validate: func(spec *mdbv1.MariaDBSpec) error {
 			return validateMariadbImages(spec, oam.ImageLevelTagged)
 		},
@@ -92,4 +93,9 @@ func (h *MariadbHandler) ContractMetadata() oam.ContractMetadata { return contra
 // ComponentObject declares the mariadb kind's MariaDB.
 func (h *MariadbHandler) ComponentObject() (schema.GroupKind, oam.ObjectScope) {
 	return mariadbKind("MariaDB"), oam.ObjectScopeNamespaced
+}
+
+// DeclaredKindScope declares the MariaDB's scope for the object kind check.
+func (h *MariadbHandler) DeclaredKindScope() (schema.GroupKind, apiextv1.ResourceScope) {
+	return mariadbNamespaced("MariaDB")
 }

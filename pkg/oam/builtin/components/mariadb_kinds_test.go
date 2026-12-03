@@ -186,6 +186,43 @@ func TestMariadb_OmittedReplicasAreHeldAsTheDefault(t *testing.T) {
 	}
 }
 
+// TestMariadb_ZeroPortAndDrainGraceAreRefused: the operator's MariaDB spec omits
+// a zero port and a zero maintenance drain grace period, and the CRD then gives
+// 3306 and 30. Like a zero replica count, an authored zero cannot be carried, so
+// each is refused, naming the field and its default; a non-zero value builds.
+// Together with replicas and the job kinds' backoffLimit (which the operator's
+// own defaulting fills on a Backup and a PhysicalBackup) these are every integer
+// the CRDs of the five kinds default to a non-zero value.
+func TestMariadb_ZeroPortAndDrainGraceAreRefused(t *testing.T) {
+	base := func() map[string]any {
+		return map[string]any{"storage": map[string]any{"size": "1Gi"}, "image": "registry.example/team/mariadb:11.8.5"}
+	}
+	cases := []struct {
+		field, def string
+		set        func(map[string]any, int)
+	}{
+		{"port", "3306", func(p map[string]any, v int) { p["port"] = v }},
+		{"drainGracePeriodSeconds", "30", func(p map[string]any, v int) {
+			p["maintenance"] = map[string]any{"drainGracePeriodSeconds": v}
+		}},
+	}
+	for _, c := range cases {
+		t.Run(c.field, func(t *testing.T) {
+			props := base()
+			c.set(props, 0)
+			_, err := pvTransform("mariadb", &components.MariadbHandler{}, props, ptStrictPolicy())
+			if err == nil || !strings.Contains(err.Error(), c.field) || !strings.Contains(err.Error(), "default "+c.def) {
+				t.Fatalf("an authored %s 0 gave %v, want a refusal that names the field and the default %s", c.field, err, c.def)
+			}
+			props = base()
+			c.set(props, 1)
+			if _, err := pvTransform("mariadb", &components.MariadbHandler{}, props, ptStrictPolicy()); err != nil {
+				t.Fatalf("%s 1: %v", c.field, err)
+			}
+		})
+	}
+}
+
 // TestMariadb_GaleraDefaultClaimIsHeldToTheStorageMaximum: the operator gives an
 // enabled Galera that reuses no storage volume a 100Mi claim for its
 // configuration when the document names none, which the storage maximum must

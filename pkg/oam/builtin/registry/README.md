@@ -70,7 +70,9 @@ both, so two types that read alike are told apart.
 
 `DeclareTypes(t)` declares all three maps on a transformer. Call it after the registration
 sequence, so every type it names is registered. It returns an error when two types claim one
-identity. A document may then author a type as `name@version`, and the transformer resolves
+identity. It also marks trusted the kind scope that a built-in component declares
+(`oam.KindScopeDeclarer`, as the five mariadb-operator kinds do), so the object kind check
+knows a kind kure's scope table does not hold. A document may then author a type as `name@version`, and the transformer resolves
 it to the registered type; the grammar and the resolution rule are in
 [`pkg/oam`](https://pkg.go.dev/github.com/go-kure/launcher/pkg/oam).
 

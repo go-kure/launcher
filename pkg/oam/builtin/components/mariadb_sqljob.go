@@ -5,6 +5,7 @@ import (
 
 	"github.com/go-kure/kure/pkg/stack"
 	mdbv1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
+	apiextv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -59,4 +60,9 @@ func (h *MariadbSqlJobHandler) ContractMetadata() oam.ContractMetadata {
 // ComponentObject declares the mariadb-sqljob kind's SqlJob.
 func (h *MariadbSqlJobHandler) ComponentObject() (schema.GroupKind, oam.ObjectScope) {
 	return mariadbKind("SqlJob"), oam.ObjectScopeNamespaced
+}
+
+// DeclaredKindScope declares the SqlJob's scope for the object kind check.
+func (h *MariadbSqlJobHandler) DeclaredKindScope() (schema.GroupKind, apiextv1.ResourceScope) {
+	return mariadbNamespaced("SqlJob")
 }

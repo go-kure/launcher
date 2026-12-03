@@ -9,6 +9,7 @@ import (
 
 	mdbv1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
 	corev1 "k8s.io/api/core/v1"
+	apiextv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
@@ -68,6 +69,16 @@ func mariadbKind(kind string) schema.GroupKind {
 	return schema.GroupKind{Group: mariadbGroupName, Kind: kind}
 }
 
+// mariadbNamespaced is the declaration (oam.KindScopeDeclarer) of the kind a
+// handler emits: all five are namespaced in the operator's CRDs. kure's scope
+// table does not hold them, so without the declaration the object kind check
+// takes them as of unknown scope and refuses them under a policy that forbids
+// cluster-scoped objects. The registry marks the declaration trusted
+// (registry.DeclareTypes).
+func mariadbNamespaced(kind string) (schema.GroupKind, apiextv1.ResourceScope) {
+	return mariadbKind(kind), apiextv1.NamespaceScoped
+}
+
 // The label selectors of the operator's types, which the generated required
 // lists hold to a key and an operator per expression
 // (TestLabelSelectorKinds_CoverEverySelector reads the types for them). The
@@ -105,11 +116,16 @@ var mariadbBackoffZeros = defaultedZeroFields{
 	fields: map[string]string{"backoffLimit": "5"},
 }
 
-// mariadbReplicasZeros is the defaulted-zero list of a MariaDB: a zero replica
-// count is omitted and the operator then runs 1 instance.
-var mariadbReplicasZeros = defaultedZeroFields{
+// mariadbInstanceZeros is the defaulted-zero list of a MariaDB: the operator's
+// type omits a zero replica count, port and maintenance drain grace period, and
+// the CRD then gives 1 instance, port 3306 and a drain after 30 seconds, which
+// would delay a drain its author asked to be immediate. With the job kinds'
+// backoffLimit (the operator's own defaulting fills it on a Backup and a
+// PhysicalBackup) these are every integer the CRDs of the five kinds default to a
+// non-zero value.
+var mariadbInstanceZeros = defaultedZeroFields{
 	api: "mariadb-operator", defaulter: "operator",
-	fields: map[string]string{"replicas": "1"},
+	fields: map[string]string{"replicas": "1", "port": "3306", "maintenance.drainGracePeriodSeconds": "30"},
 }
 
 // withMariadbRefDefault returns component with `mariaDbRef.waitForIt` set to the
@@ -544,7 +560,7 @@ func enforceMariadbGaleraConfigClaim(spec *mdbv1.MariaDBSpec, p oam.Policy) erro
 // and every place of the walk.
 func enforceMariadb(spec *mdbv1.MariaDBSpec, p oam.Policy) error {
 	// A left-out count is the operator's default of 1 (an authored 0 is refused
-	// at the decode, mariadbReplicasZeros), which the maximum is held against.
+	// at the decode, mariadbInstanceZeros), which the maximum is held against.
 	replicas := spec.Replicas
 	if replicas == 0 {
 		replicas = 1

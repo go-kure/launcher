@@ -5,6 +5,7 @@ import (
 
 	"github.com/go-kure/kure/pkg/stack"
 	mdbv1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
+	apiextv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -64,4 +65,9 @@ func (h *MariadbBackupHandler) ContractMetadata() oam.ContractMetadata {
 // ComponentObject declares the mariadb-backup kind's Backup.
 func (h *MariadbBackupHandler) ComponentObject() (schema.GroupKind, oam.ObjectScope) {
 	return mariadbKind("Backup"), oam.ObjectScopeNamespaced
+}
+
+// DeclaredKindScope declares the Backup's scope for the object kind check.
+func (h *MariadbBackupHandler) DeclaredKindScope() (schema.GroupKind, apiextv1.ResourceScope) {
+	return mariadbNamespaced("Backup")
 }
