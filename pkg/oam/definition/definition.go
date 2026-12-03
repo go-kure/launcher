@@ -606,10 +606,16 @@ func checkMarkers(root *structural.Structural, markers []marker, classes []strin
 func addRecognizedMarkers(root *structural.Structural, markers *components.FieldMarkers, found []recognizedMarker, podSpecs []string, bounds map[string][]oam.RefusalClass) {
 	// The resources of a claim spec are what it requests of storage, not the cpu and memory of a
 	// container, so they are no marker of the resources class.
+	// A claim spec the author marked counts as one, though its schema may not show it so.
 	claimResources := map[string]bool{}
 	for _, m := range found {
 		if m.Class == components.MarkerClaimSpec {
 			claimResources[m.Path+".resources"] = true
+		}
+	}
+	for _, f := range markers.Fields {
+		if f.Class == components.MarkerClaimSpec {
+			claimResources[f.Path+".resources"] = true
 		}
 	}
 	for _, m := range found {

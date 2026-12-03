@@ -418,8 +418,12 @@ func TestAddRecognizedMarkers(t *testing.T) {
 		"bar":   claimNode(nil),
 		"claim": claimNode(nil),
 		"pod":   podSpec(t, everything, 0),
+		// A claim spec the author marked whose schema omits accessModes, so recognition does not read it
+		// as one: the resources below it are still its claim's, and no marker of their own.
+		"adhoc": object(map[string]structural.Structural{"resources": resourcesNode(nil)}),
 	})
 	found := []recognizedMarker{
+		{"spec.adhoc.resources", components.MarkerResources},
 		{"spec.bar", components.MarkerClaimSpec},
 		{"spec.claim", components.MarkerClaimSpec},
 		{"spec.claim.resources", components.MarkerResources},
@@ -428,14 +432,19 @@ func TestAddRecognizedMarkers(t *testing.T) {
 		{"spec.pod.containers[].resources", components.MarkerResources},
 		{"spec.pod.containers[].image", components.MarkerImage},
 	}
+	// The image class is stated, so spec.foo.image reaches the check of the schema, which shows no such node.
 	markers := &components.FieldMarkers{
-		Stated: []components.MarkerClass{components.MarkerResources, components.MarkerClaimSpec},
-		Fields: []components.FieldMarker{{Path: "spec.foo", Class: components.MarkerResources}},
+		Stated: []components.MarkerClass{components.MarkerResources, components.MarkerClaimSpec, components.MarkerImage},
+		Fields: []components.FieldMarker{
+			{Path: "spec.foo", Class: components.MarkerResources},
+			{Path: "spec.adhoc", Class: components.MarkerClaimSpec},
+		},
 	}
 	bounds := map[string][]oam.RefusalClass{}
 	addRecognizedMarkers(root, markers, found, []string{"spec.pod"}, bounds)
 	want := []components.FieldMarker{
 		{Path: "spec.foo", Class: components.MarkerResources},
+		{Path: "spec.adhoc", Class: components.MarkerClaimSpec},
 		{Path: "spec.bar", Class: components.MarkerClaimSpec},
 		{Path: "spec.claim", Class: components.MarkerClaimSpec},
 	}
