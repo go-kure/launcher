@@ -399,10 +399,10 @@ var imageFieldTypes = []imageFieldType{
 			}, emptyNotAllowed: "unset, the operator chooses the image the pods run"},
 			"initContainers[].image": {check: func(reference string) error {
 				return validateMariadbImages(&mdbv1.MariaDBSpec{InitContainers: []mdbv1.Container{{Name: "init", Image: reference}}}, oam.ImageLevelTagged)
-			}},
+			}, emptyRefused: "a listed init container runs the image it names, and the operator chooses none for it"},
 			"sidecarContainers[].image": {check: func(reference string) error {
 				return validateMariadbImages(&mdbv1.MariaDBSpec{SidecarContainers: []mdbv1.Container{{Name: "side", Image: reference}}}, oam.ImageLevelTagged)
-			}},
+			}, emptyRefused: "a listed sidecar container runs the image it names, and the operator chooses none for it"},
 			"metrics.exporter.image": {check: func(reference string) error {
 				return validateMariadbImages(&mdbv1.MariaDBSpec{Metrics: &mdbv1.MariadbMetrics{Enabled: true, Exporter: mdbv1.Exporter{Image: reference}}}, oam.ImageLevelTagged)
 			}, emptyNotAllowed: "unset, the operator chooses the exporter image"},
