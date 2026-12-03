@@ -243,27 +243,33 @@ func TestHandRefusedRequired_RefusedByBuild(t *testing.T) {
 	}
 }
 
-// TestCnpgPooler_OmittedClusterNameFailsSchema: a cnpg-pooler without
-// cluster.name fails schema validation, not the build.
 // TestCnpgPooler_NestedKeyIsReadByExactSpelling pins what the published schema
-// does with a nested key authored in another case: it reads it by its exact
-// spelling, as it already does at the top level, so `Name` does not satisfy a
-// required `name` although the build's decoder would read it. The behaviour is
+// does with a key authored in another case: it reads it by its exact spelling,
+// at the top level and one level down, so `Name` does not satisfy a required
+// `name` although the build's decoder would read it. Each case must fail for
+// the reason it pins: the nested key leaves `name` missing, and the top-level
+// key is refused as an unsupported field. The behaviour is
 // documented in the conventions page; a change to it is made on purpose.
 func TestCnpgPooler_NestedKeyIsReadByExactSpelling(t *testing.T) {
 	h := &CnpgPoolerHandler{}
-	for name, props := range map[string]map[string]any{
-		"nested": {"cluster": map[string]any{"Name": "db"}, "pgbouncer": map[string]any{}},
-		"top":    {"Cluster": map[string]any{"name": "db"}, "pgbouncer": map[string]any{}},
+	for _, tc := range []struct {
+		name  string
+		props map[string]any
+		want  string
+	}{
+		{"nested", map[string]any{"cluster": map[string]any{"Name": "db"}, "pgbouncer": map[string]any{}}, `"name" is required`},
+		{"top", map[string]any{"Cluster": map[string]any{"name": "db"}, "pgbouncer": map[string]any{}}, `unsupported field "Cluster"`},
 	} {
-		app := &oam.Application{Spec: oam.ApplicationSpec{Components: []oam.Component{{Name: "web", Type: "cnpg-pooler", Properties: props}}}}
+		app := &oam.Application{Spec: oam.ApplicationSpec{Components: []oam.Component{{Name: "web", Type: "cnpg-pooler", Properties: tc.props}}}}
 		_, err := oam.NewTransformer(map[string]oam.ComponentHandler{"cnpg-pooler": h}, nil).ValidateAuthoredProperties(app)
-		if err == nil {
-			t.Errorf("%s: a key in another case passed schema validation; the schema reads keys by exact spelling", name)
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: ValidateAuthoredProperties = %v, want a refusal containing %s; the schema reads keys by exact spelling", tc.name, err, tc.want)
 		}
 	}
 }
 
+// TestCnpgPooler_OmittedClusterNameFailsSchema: a cnpg-pooler without
+// cluster.name fails schema validation, not the build.
 func TestCnpgPooler_OmittedClusterNameFailsSchema(t *testing.T) {
 	h := &CnpgPoolerHandler{}
 	app := &oam.Application{Spec: oam.ApplicationSpec{Components: []oam.Component{{
