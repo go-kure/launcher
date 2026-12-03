@@ -12,6 +12,10 @@ Example. Its implementation, history and tests are on the
 `issuer`, `clusterissuer`, `certificate` are
 the kind-named projections of three objects of cert-manager's
 `cert-manager.io/v1` API: an Issuer, a ClusterIssuer and a Certificate.
+The higher-level type `tls-certificate` builds the same Certificate and derives `secretName`
+as the component name followed by `-tls` when it is left out; `certificate` keeps requiring
+it. See
+[Higher-level types over a kind](/pkg/oam/builtin/components/README.md#higher-level-types-over-a-kind).
 
 ### Properties
 

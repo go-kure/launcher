@@ -202,6 +202,13 @@ and that addresses it by any other `portName` is refused at build time
 
 ## deployment
 
+The raw workload kinds (`deployment`, `statefulset`, `daemonset`, `job`, `cronjob`) fill no
+default. The higher-level types `hardened-deployment`, `hardened-statefulset`,
+`hardened-daemonset`, `hardened-job` and `hardened-cronjob` build the same object and also
+set the pod's `automountServiceAccountToken` to `false` when the pod names no service
+account; see
+[Higher-level types over a kind](/pkg/oam/builtin/components/README.md#higher-level-types-over-a-kind).
+
 ### Properties
 
 **deployment** is the kind-named projection of an apps/v1 Deployment, on the

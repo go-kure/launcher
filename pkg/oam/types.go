@@ -44,6 +44,13 @@ type Component struct {
 	Properties  map[string]any    `yaml:"properties"`
 	Traits      []Trait           `yaml:"traits,omitempty"`
 	Annotations map[string]string `yaml:"annotations,omitempty"`
+	// Filled is set by the lowering rule that emitted the component, never
+	// authored: the paths of Properties the rule filled because the author left
+	// them out, each with the reference the provenance report names the fill by
+	// (go-kure/launcher#1631). The report shows such a path as SourceBuiltin
+	// instead of rendered, and a path the rule did not fill is attributed as before.
+	// The map is read, never changed, after the rule returns.
+	Filled map[string]string `yaml:"-"`
 
 	origin *Origin
 	// ruleInput is what the component-position rule that emitted this component was

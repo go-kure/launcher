@@ -287,7 +287,10 @@ the config of each sub-application a trait adds, and on the config a decorating 
 of its component's, once every trait of the document has applied. The raw kinds (`deployment`,
 `daemonset`, `statefulset`, `job`, `cronjob`) take the upstream spec as authored and fill almost
 nothing: a `statefulset` claim template with no `spec.storageClassName` gets the platform's class
-from the `pvc` capability, reported at `volumeClaimTemplates[0].spec.storageClassName`. The contract, the fills of each workload kind and
+from the `pvc` capability, reported at `volumeClaimTemplates[0].spec.storageClassName`. A lowering rule that fills a value the author left out marks the path on the component it emits
+(`Component.Filled`, path to reference), and the report then shows that path as `builtin` with that
+reference, not as `rendered` by the rule: the derived-defaults types of
+[`pkg/oam/builtin/components`](/pkg/oam/builtin/components/README.md) do. The contract, the fills of each workload kind and
 of the traits that report, and what is not reported are
 in [Transform and lowering](/site/content/api-reference/oam/transform-and-lowering.md).
 

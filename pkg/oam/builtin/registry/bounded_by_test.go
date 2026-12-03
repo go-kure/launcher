@@ -718,10 +718,15 @@ func providerKindRows() []boundRow {
 	password := "hunter2"
 	rows := []boundRow{
 		secret("metallb-bgppeer", "password", nil, set{at: "password", value: password}),
-		secret("certificate", "keystores", nil,
-			set{at: "keystores.jks.create", value: true}, set{at: "keystores.jks.password", value: password}),
-		secret("certificate", "keystores", nil,
-			set{at: "keystores.pkcs12.create", value: true}, set{at: "keystores.pkcs12.password", value: password}),
+	}
+	// tls-certificate publishes the bound of the certificate kind it builds on
+	// (go-kure/launcher#1631).
+	for _, typ := range []string{"certificate", "tls-certificate"} {
+		rows = append(rows,
+			secret(typ, "keystores", nil,
+				set{at: "keystores.jks.create", value: true}, set{at: "keystores.jks.password", value: password}),
+			secret(typ, "keystores", nil,
+				set{at: "keystores.pkcs12.create", value: true}, set{at: "keystores.pkcs12.password", value: password}))
 	}
 	// The solver of an issuer is held in the two places it can carry a pod
 	// template, each with a cpu and a memory row.
@@ -927,19 +932,26 @@ func boundRows() []boundRow {
 		rows = append(rows, sharedKindRows(k)...)
 	}
 	rows = append(rows, podRows("pod", "", "")...)
-	for _, typ := range []string{"podtemplate", "replicaset", "replicationcontroller", "deployment", "daemonset", "statefulset", "job"} {
+	// A higher-level type of the derived-defaults table publishes the bounds of its
+	// kind (go-kure/launcher#1631), so each is held to them as the kind is.
+	for _, typ := range []string{"podtemplate", "replicaset", "replicationcontroller", "deployment", "daemonset", "statefulset", "job",
+		"hardened-deployment", "hardened-daemonset", "hardened-statefulset", "hardened-job"} {
 		rows = append(rows, podRows(typ, "template", "template.spec.")...)
 	}
 	// A CronJob holds its pod below the job template.
-	rows = append(rows, podRows("cronjob", "jobTemplate", "jobTemplate.spec.template.spec.")...)
-	for _, typ := range []string{"replicaset", "replicationcontroller", "deployment", "statefulset"} {
+	for _, typ := range []string{"cronjob", "hardened-cronjob"} {
+		rows = append(rows, podRows(typ, "jobTemplate", "jobTemplate.spec.template.spec.")...)
+	}
+	for _, typ := range []string{"replicaset", "replicationcontroller", "deployment", "statefulset", "hardened-deployment", "hardened-statefulset"} {
 		rows = append(rows, boundRow{typ: typ, path: "replicas", class: oam.RefusalReplicaMaximum,
 			change: []set{{at: "replicas", value: 9}}, relax: anyReplicas})
 	}
 	// The claim templates of a StatefulSet are an open node: the bound is on
 	// each one's storage request, below the declared path.
-	rows = append(rows, boundRow{typ: "statefulset", path: "volumeClaimTemplates", class: oam.RefusalStorageMaximum,
-		change: []set{{at: "volumeClaimTemplates[].spec.resources.requests.storage", value: "1Ti"}}, relax: anyStorage})
+	for _, typ := range []string{"statefulset", "hardened-statefulset"} {
+		rows = append(rows, boundRow{typ: typ, path: "volumeClaimTemplates", class: oam.RefusalStorageMaximum,
+			change: []set{{at: "volumeClaimTemplates[].spec.resources.requests.storage", value: "1Ti"}}, relax: anyStorage})
+	}
 	rows = append(rows, fluxAndManifestsRows()...)
 	rows = append(rows, documentRows()...)
 	rows = append(rows, helmTemplateRows()...)
@@ -960,6 +972,15 @@ func boundRows() []boundRow {
 			change: []set{{at: "size", value: "1Ti"}}, relax: anyStorage},
 	)
 	return rows
+}
+
+// derivedKind is the kind a type of the derived-defaults table builds on, and typ
+// itself for any other type: the passing document of such a type is the kind's.
+func derivedKind(typ string) string {
+	if typ == "tls-certificate" {
+		return "certificate"
+	}
+	return strings.TrimPrefix(typ, "hardened-")
 }
 
 // boundDocument is the passing document a row of typ starts from, and the
@@ -987,7 +1008,7 @@ func boundDocument(t *testing.T, trait bool, typ string) (oam.Component, map[str
 		return map[string]any{"metadata": map[string]any{"labels": map[string]any{"tier": "web"}}, "spec": pod()}
 	}
 	var props map[string]any
-	switch typ {
+	switch derivedKind(typ) {
 	case "pod":
 		props = pod()
 	case "podtemplate", "job":

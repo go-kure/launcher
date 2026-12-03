@@ -1,9 +1,10 @@
 # Design: derived defaults for required kind fields
 
-Status: proposal for the maintainer (go-kure/launcher#1631). Nothing on this page is decided
-and nothing is built. Each choice is listed under "Decisions for the maintainer" at the end, with a
-recommendation. The page reads the code at the commit it was written against; a cite names a file and
-the function or text to find, not a line.
+Status: decided and built (go-kure/launcher#1631). The maintainer answered the four questions on
+2026-12-03, and "Decisions" at the end records the answers. The sections up to there are the
+analysis the decision rests on, kept as it was written, with the points a build had to settle answered
+in "Settled in the build". The page reads the code at the commit it was written against; a cite names a
+file and the function or text to find, not a line.
 
 ## Problem
 
@@ -146,10 +147,10 @@ same name.
 type:    <higher-level identity>
 kind:    certificate
 rows:
-  - path: secretName
+  - path: spec.secretName
     from:  name            # constant | name | namespace
     suffix: "-tls"
-  - path: template.spec.automountServiceAccountToken     # a row of another kind
+  - path: spec.template.spec.automountServiceAccountToken     # a row of another kind
     from:  constant
     value: false
     unless: serviceAccount                               # the one guard: the pod names an account (name or alias)
@@ -218,6 +219,36 @@ there is one code path. Option 1 repeats one rule per type and Option 2 one mode
 copied schema. Option 4 stops being the smallest if the vocabulary grows past the three derivations
 and the one guard.
 
+### Settled in the build
+
+Each open point above is answered in `pkg/oam/builtin/components/derived_defaults.go`:
+
+- **Bounds.** The rule publishes the kind's schema entries as they are, so the `BoundedBy` classes
+  stay; only the row's field loses `Required`, and a test holds the bounds of each type to the
+  kind's.
+- **Key.** The type is a rule under its role name, so the identity's leading label is the key
+  (`tls-certificate.launcher.gokure.dev@v1`) and no key differs from the short name (option C below).
+- **Attribution.** The rule names the paths it filled on the component it emits
+  (`oam.Component.Filled`, path to reference), and the provenance report reads them as `builtin` with
+  the reference `<type>.<path>`.
+- **Endpoints, object name and outputs.** The rule asks the kind's endpoint provider after the rows
+  apply; names the object as the kind does (the author's `objectName`, else the Naming hook under the
+  object role, else the component name; `objectName` is removed from the emitted properties); and
+  publishes the kind's one object under `object`, the name `LowerComponent` gives it. The third
+  condition, outputs, is go-kure/launcher#1810: a rule with no `OutputProvider` publishes none, and a
+  model reads a part's object name from the outputs. Every compatibility claim on this page that names
+  the object name and the endpoints holds only with the outputs too.
+- **Path syntax.** A row path is written in the grammar of `ParsePodSpecPath`, from the root of the
+  emitted object (`spec.secretName`), and read by that function, as the field markers of a component
+  definition read theirs (go-kure/launcher#1818). The rule strips the leading `spec` to address the
+  kind's properties. The rows are checked when the rule is built (the path reads, names no array or map
+  of values, and its first key is a property the kind publishes); a path below an open node is held by
+  the kind's strict decode, which refuses an unknown field, in the test that builds every type.
+- **Vocabulary.** A constant and the component name with a suffix. The namespace is not built: no row
+  needs it, and a lowering rule sees the document's namespace, not the final one.
+- **Key map.** The rules publish no lowering key map: every authored key lands unchanged at the same
+  path, which one test holds for all six types, and a map would repeat the kind's schema.
+
 ## Naming and resolving a higher-level type
 
 Today a type claims the leading label of its name as its short name. A short name resolves only when
@@ -240,7 +271,7 @@ the parsing reference. A shipped model has the same effect, since a model claims
 
 The resolver gains a precedence among claimants of one short name, and the kind stays reachable by its
 qualified name. Documents that wrote the required field keep building the same output, if the rule
-keeps the object name and the endpoints as option 4 states. The change touches `typeid.go` (`shorts`, `Register`, `resolveName`),
+keeps the object name, the endpoints and the outputs as option 4 states. The change touches `typeid.go` (`shorts`, `Register`, `resolveName`),
 the tests that today expect ambiguity (`pkg/oam/model/shortname_test.go`) and the documents' meaning
 of the bare name: `certificate` would stop being the opinion-free kind. It would be another change to
 the short-name rules, after go-kure/launcher#1716, go-kure/launcher#1718 and go-kure/launcher#1720,
@@ -261,10 +292,12 @@ page does not pick the names; each type gets one when its rows are chosen.
   enough.
 - `Transformer.ResolveTypes` writes each type as its identity, `name@version`, so a tool can print the
   unambiguous form.
-- The fill report names a derived value as `builtin` once the attribution point above is settled;
-  until then it names it as `rendered` by the rule.
-- The kinds reference gets a column or a table, generated from the rows, listing each higher-level
-  type, its kind and the paths it fills.
+- The fill report names a derived value as `builtin`, with the reference `<type>.<path>`.
+- The components README holds a table generated from the rows, listing each higher-level type, its
+  kind and the paths it fills, and a test holds the two equal.
+- `Transformer.TypeCatalog()` lists every type with its qualified name and its level: `base-kind`
+  for a kind, `higher-level-model` for a type that adds an opinion (`oam.ContractMetadata.Level`).
+  A client shows both, as the maintainer asked.
 
 ## What changes, if anything, in resolution
 
@@ -277,7 +310,7 @@ page does not pick the names; each type gets one when its rows are chosen.
 ## Consequences
 
 - For a required field (`secretName`) a higher-level type is a superset of its kind, on the condition
-  that the rule keeps the object name and the endpoints (option 4): any document that wrote the field
+  that the rule keeps the object name, the endpoints and the outputs (option 4): any document that wrote the field
   builds the same object, and a document that left it out was refused before and now builds.
 - The constant rows differ. Their field is optional on the kind, and a document that leaves it out
   builds today with the field unset (`TestDeploymentHandler_FillsNothing` and the matching cases of
@@ -293,24 +326,26 @@ page does not pick the names; each type gets one when its rows are chosen.
 
 - Wiring fields, conditions beyond the one guard, and values that need the post-policy object.
 - The kinds that go-kure/launcher#1637 may add.
-- Any change to the resolver beyond what each option above states. No code is written.
+- Any change to the resolver beyond what each option above states. The build changes none.
 
-## Decisions for the maintainer
+## Decisions
 
-1. **Scope of the first rows.** Take `certificate.secretName` (derived) and the constant
-   `automountServiceAccountToken: false` rows together, or split the constants off. The constants
-   need the guard and change the output of documents that build today; `secretName` needs neither.
-   Recommendation: together, in one table, with the constants marked, because the guard is the
-   only condition and the format change is allowed before GA.
-2. **Mechanism.** One declarative table and one rule (option 4), or a rule or model per type.
-   Recommendation: the table, limited to a constant, the name, the namespace and the one guard.
-3. **Naming.** A role name (C), the kind's short name won by the higher-level type (B), or the shared
-   short name that turns ambiguous (A). Recommendation: C, because it needs no resolver change and
-   keeps the kind's name opinion-free.
-4. **Fill attribution.** Let a rule name the paths it filled, so the report shows `builtin`, or accept
-   that the report shows a derived value as `rendered` by the rule. Recommendation: let the rule name
-   them.
-5. **Which further kinds get rows.** Decide after the candidate kinds of go-kure/launcher#1637 are
-   known. Recommendation: no further rows until a kind needs one.
-6. **Implementation ticket.** Whether to file one after the answers above. Recommendation: one ticket
-   per chosen mechanism, filed only once the maintainer has chosen.
+The maintainer decided on 2026-12-03:
+
+1. **Scope of the first rows.** The `certificate.secretName` default (`<component>-tls`) ships
+   together with the constant `automountServiceAccountToken: false` rows, in one table, the constants
+   marked. Built as `tls-certificate` and the five `hardened-*` types.
+2. **Mechanism.** One declarative table and one rule (option 4), limited to a constant, the component
+   name, the namespace and the one service-account guard. The table reads alike with the field markers
+   of a component definition (go-kure/launcher#1818): the same path syntax, the same place and one check
+   that each path exists in the kind's schema. The namespace is in the limit, not in the build (see
+   "Settled in the build").
+3. **Naming.** A role name (option C): the plain kind keeps its short name, and a higher-level type
+   gets a role name of its own. His addition: names are always shown fully qualified in a client, with
+   a label that says whether a type is a base kind or a higher-level model; built as
+   `Transformer.TypeCatalog` and `ContractMetadata.Level`.
+4. **Fill attribution.** The rule names the paths it filled, so the report says `builtin`, not
+   `rendered`.
+
+Not put to him, and followed from the page's own recommendation: further kinds get rows only when a kind
+needs one (the candidate kinds of go-kure/launcher#1637 add none here).

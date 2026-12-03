@@ -10,7 +10,7 @@ library instead of keeping its own list. `kurel build` registers exactly these
 | Function | Holds | Register with |
 |---|---|---|
 | `ComponentHandlers()` | every kind component of `pkg/oam/builtin/components` | `oam.NewTransformer` or `RegisterComponent` |
-| `ComponentLoweringRules()` | `webservice`, `worker`, `helm`, `postgresql`, `oci` | `RegisterBuiltinComponentLowering` |
+| `ComponentLoweringRules()` | `webservice`, `worker`, `helm`, `postgresql`, `oci`, and the higher-level types of the derived-defaults table: `tls-certificate` and `hardened-deployment`, `hardened-statefulset`, `hardened-daemonset`, `hardened-job`, `hardened-cronjob` | `RegisterBuiltinComponentLowering` |
 | `TraitHandlers()` | every trait of `pkg/oam/builtin/traits` | `RegisterBuiltinTrait` |
 | `TraitLoweringRules()` | `expose` | `RegisterBuiltinTraitLowering` |
 | `PolicyHandlers()` | `dependency`, `placement` | `RegisterPolicy` |
@@ -59,6 +59,13 @@ a core kind has no group (`configmap@v1`). Every other type is
 go-kure/launcher#1629: it is registered because lowering needs a handler for every member
 type, and a document is not meant to author it. The identity `deployment.apps@v1` belongs
 to the raw `deployment` kind.
+
+A higher-level type over a kind takes a role name, so `tls-certificate` is
+`tls-certificate.launcher.gokure.dev@v1` and the kind keeps `certificate.cert-manager.io@v1` and
+its short name `certificate`. After `DeclareTypes`, `Transformer.TypeCatalog()` lists every type with
+its qualified name (`qualifiedName`) and, for a component type, its `level`: `base-kind` for a
+handler and `higher-level-model` for a lowering rule (`oam.ContractMetadata.Level`). A client shows
+both, so two types that read alike are told apart.
 
 `DeclareTypes(t)` declares all three maps on a transformer. Call it after the registration
 sequence, so every type it names is registered. It returns an error when two types claim one

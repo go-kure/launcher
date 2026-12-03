@@ -158,13 +158,14 @@ func (s PropertySchema) groups() keyGroups {
 // documentation surface — the engine does not enforce any of these fields
 // (CapabilityAware.CapabilityRequired is what the engine actually enforces;
 // RequiredCapabilityKeys here is declarative, for a consumer to introspect). It is
-// read in three places: Version, which loweringRuleIdentity (lowering.go) uses to compose the
+// read in four places: Version, which loweringRuleIdentity (lowering.go) uses to compose the
 // "@<version>" suffix on Origin.Rule for a lowering rule that also implements
 // ContractDescriber; Deprecated with DeprecationMessage, which the transform turns
 // into one warning per authored component or trait of that type, through the
 // Transformer's warning handler (never an error, never a change to the output); and
 // PlatformNeeds, which the transform collects from the components that exist after
-// lowering into PolicyResult.PlatformNeeds (a report, never an error).
+// lowering into PolicyResult.PlatformNeeds (a report, never an error); and
+// Level, which Transformer.TypeCatalog reads into the type listing a client shows.
 // Nothing else on this struct is read or enforced by the engine.
 type ContractMetadata struct {
 	// Family is the contract family this handler/rule belongs to, e.g. "webservice".
@@ -208,12 +209,30 @@ type ContractMetadata struct {
 	// which does not mean its resources are ready at once or need no waiting. An
 	// empty non-nil slice reads the same as nil.
 	Readiness []ContractReadiness
+	// Level says whether the type is a base kind, one that projects one
+	// object and holds no launcher opinion, or a higher-level model, one that
+	// adds an opinion on top of a kind or composes several. Transformer.TypeCatalog
+	// publishes it beside the type's qualified name, so a client can show both.
+	// Empty for a trait and a policy, and for a type that does not say.
+	Level TypeLevel
 	// Deprecated marks the contract as deprecated.
 	Deprecated bool
 	// DeprecationMessage is guidance shown when Deprecated is true (e.g. pointing at
 	// a replacement contract). May be "" even when Deprecated is true.
 	DeprecationMessage string
 }
+
+// TypeLevel is the level of a component type (ContractMetadata.Level).
+type TypeLevel string
+
+const (
+	// LevelBaseKind is a type that projects one object and adds no launcher
+	// opinion to it: the kind-named types, and the types named for one product kind.
+	LevelBaseKind TypeLevel = "base-kind"
+	// LevelHigherLevelModel is a type that adds an opinion on a kind (a default it
+	// fills) or builds several objects from one component.
+	LevelHigherLevelModel TypeLevel = "higher-level-model"
+)
 
 // ContractPrerequisite is one entry of ContractMetadata.Prerequisites. Every
 // field is text for a reader; none is parsed.
