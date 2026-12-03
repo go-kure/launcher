@@ -279,6 +279,88 @@ func TestVolSyncRestore_DirectConfigIsHeldToTheParsersRules(t *testing.T) {
 	}
 }
 
+// TestVolSyncRestore_DirectConfigValuesAreRefused: Generate is exported, so a
+// config built directly reaches it with values parseRestore would have refused:
+// a capacity that is no size, access modes the API server refuses, a date that
+// is not RFC 3339, and a name that cannot name the object. Each is refused,
+// naming the property.
+func TestVolSyncRestore_DirectConfigValuesAreRefused(t *testing.T) {
+	for name, tc := range map[string]struct {
+		restore traits.VolsyncRestore
+		want    string
+	}{
+		"capacity zero":              {traits.VolsyncRestore{Capacity: resource.MustParse("0")}, "restore.capacity"},
+		"capacity negative":          {traits.VolsyncRestore{Capacity: resource.MustParse("-1Gi")}, "restore.capacity"},
+		"access mode unknown":        {traits.VolsyncRestore{AccessModes: []corev1.PersistentVolumeAccessMode{"ReadWriteSometimes"}}, "restore.accessModes"},
+		"ReadWriteOncePod and other": {traits.VolsyncRestore{AccessModes: []corev1.PersistentVolumeAccessMode{corev1.ReadWriteOncePod, corev1.ReadWriteOnce}}, "ReadWriteOncePod must be the only mode"},
+		"restoreAsOf not a date":     {traits.VolsyncRestore{RestoreAsOf: "yesterday"}, "restore.restoreAsOf"},
+		"name not a subdomain":       {traits.VolsyncRestore{Name: "Data_Restore"}, `restore.name "Data_Restore"`},
+		"name too long":              {traits.VolsyncRestore{Name: strings.Repeat("b", 226)}, "226 characters, over the 225"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			restore := tc.restore
+			if restore.Capacity.IsZero() && name != "capacity zero" {
+				restore.Capacity = resource.MustParse("1Gi")
+			}
+			cfg := &traits.VolsyncConfig{SourcePVC: "data", Schedule: "@daily", Repository: "db-volsync-secret", Restore: &restore}
+			_, err := cfg.Generate(newApp("db", "default"))
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("err = %v, want one containing %q", err, tc.want)
+			}
+		})
+	}
+}
+
+// TestVolSyncRestore_DirectConfigName: the destination of a config built
+// directly is named as Apply would name it, not after the application: the
+// restore's own Name, else <sourcePVC>-restore, so a claim's dataSourceRef finds it.
+func TestVolSyncRestore_DirectConfigName(t *testing.T) {
+	for name, tc := range map[string]struct{ name, want string }{
+		"named":   {"my-restore", "my-restore"},
+		"default": {"", "data-restore"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg := &traits.VolsyncConfig{
+				SourcePVC: "data", Schedule: "@daily", Repository: "db-volsync-secret",
+				Restore: &traits.VolsyncRestore{Name: tc.name, Capacity: resource.MustParse("1Gi")},
+			}
+			objs, err := cfg.Generate(newApp("db", "default"))
+			if err != nil {
+				t.Fatalf("Generate: %v", err)
+			}
+			if _, rd := sourceAndDestination(t, []client.Object{*objs[0], *objs[1]}); rd.Name != tc.want {
+				t.Errorf("destination name = %q, want %q", rd.Name, tc.want)
+			}
+		})
+	}
+}
+
+// TestVolSyncRestore_DerivedClaimsAreNotTheSource: VolSync adopts a claim of the
+// name it derives for the destination's staging or cache claim, so a name that
+// derives the claim sourcePVC names would let a restore write into the volume
+// being backed up. It is refused when authored, and for a config built directly.
+func TestVolSyncRestore_DerivedClaimsAreNotTheSource(t *testing.T) {
+	for _, tc := range []struct{ source, name string }{
+		{"volsync-x-dest", "x"},
+		{"volsync-dst-x-cache", "x"},
+	} {
+		t.Run(tc.source, func(t *testing.T) {
+			want := "the claim sourcePVC names"
+			err := (&traits.VolSyncHandler{}).Apply(&oam.Trait{Type: "volsync", Properties: restoreProps(map[string]any{"name": tc.name}, map[string]any{"sourcePVC": tc.source})}, newApp("db", "default"), newBundle())
+			if err == nil || !strings.Contains(err.Error(), want) {
+				t.Errorf("Apply: err = %v, want one containing %q", err, want)
+			}
+			cfg := &traits.VolsyncConfig{
+				SourcePVC: tc.source, Schedule: "@daily", Repository: "db-volsync-secret",
+				Restore: &traits.VolsyncRestore{Name: tc.name, Capacity: resource.MustParse("1Gi")},
+			}
+			if _, err := cfg.Generate(newApp("db", "default")); err == nil || !strings.Contains(err.Error(), want) {
+				t.Errorf("Generate: err = %v, want one containing %q", err, want)
+			}
+		})
+	}
+}
+
 // TestVolSyncRestore_StagingClaimNamesAreClaimed: VolSync provisions the claims
 // volsync-<name>-dest and volsync-dst-<name>-cache for the destination and
 // adopts one of that name that has no controller owner, so a claim of the
@@ -341,6 +423,8 @@ func TestVolSyncRestore_Refusals(t *testing.T) {
 		"copyMethod Direct":                           {restoreProps(map[string]any{"copyMethod": "Direct"}, nil), "restore.copyMethod: not a property of restore, which is always a Snapshot"},
 		"copyMethod null":                             {restoreProps(map[string]any{"copyMethod": nil}, nil), "restore.copyMethod: not a property of restore"},
 		"copyMethod typed nil":                        {restoreProps(map[string]any{"copyMethod": (*string)(nil)}, nil), "restore.copyMethod: not a property of restore"},
+		"staging claim is the source":                 {restoreProps(map[string]any{"name": "x"}, map[string]any{"sourcePVC": "volsync-x-dest"}), "the claim sourcePVC names"},
+		"cache claim is the source":                   {restoreProps(map[string]any{"name": "x"}, map[string]any{"sourcePVC": "volsync-dst-x-cache"}), "the claim sourcePVC names"},
 		"restoreAsOf not a date":                      {restoreProps(map[string]any{"restoreAsOf": "yesterday"}, nil), "restore.restoreAsOf"},
 		"previous negative":                           {restoreProps(map[string]any{"previous": -1}, nil), "restore.previous"},
 		"trigger empty":                               {restoreProps(map[string]any{"trigger": ""}, nil), "restore.trigger"},
