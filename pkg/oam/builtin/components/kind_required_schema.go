@@ -1,0 +1,221 @@
+package components
+
+import (
+	"maps"
+	"slices"
+	"strings"
+
+	"github.com/go-kure/launcher/pkg/oam"
+)
+
+// This file publishes the nested fields a kind refuses unauthored in the
+// kind's property schema (go-kure/launcher#1831). A kind's schema declares its
+// top-level properties and leaves a structured one open, so `cluster` was
+// published required and `cluster.name`, which the build refuses too, was not:
+// a request that passed schema validation failed later in the build, in words
+// the schema never announced.
+//
+// Two sources say what a kind refuses whatever else is authored: its generated
+// required list (kind_required.go), of which only the paths required whenever
+// the kind is built are published, and handRefusedRequired, the fields a
+// kind's own check refuses that the list does not hold. A path under an
+// optional parent stays with the build: publishing it would declare the whole
+// parent tree.
+
+// handRefusedRequired lists, by kind component, the nested fields the kind's
+// own check refuses unauthored and the generated list does not hold, each with
+// what the schema says of it. TestHandRefusedRequired_RefusedByBuild holds each
+// to the kind's refusal of the document without it.
+var handRefusedRequired = map[string]map[string]string{
+	"cnpg-database":     {"cluster.name": cnpgClusterRefText},
+	"cnpg-databaserole": {"cluster.name": cnpgClusterRefText},
+	"cnpg-publication":  {"cluster.name": cnpgClusterRefText},
+	"cnpg-subscription": {"cluster.name": cnpgClusterRefText},
+	"prometheus-probe":  {"prober.url": proberURLRequired},
+	"tcproute":          {"rules[].backendRefs": gatewayRouteBackendRefsText},
+	"tlsroute":          {"rules[].backendRefs": gatewayRouteBackendRefsText},
+	"udproute":          {"rules[].backendRefs": gatewayRouteBackendRefsText},
+}
+
+// gatewayRouteBackendRefsText is what a route kind says of the backends of a
+// rule, which gatewayRouteBackendRefs refuses without.
+const gatewayRouteBackendRefsText = "at least one backend the rule sends traffic to"
+
+// nestedRequiredTypes holds the type of each field publishNestedRequired
+// declares, by kind component and path, where the handler's schema does not
+// declare it: every published node states its type
+// (TestBuiltinHandlerSchemaEveryNodeDeclaresItsType), and the paths hold none.
+// TestNestedRequiredTypes_MatchTheAPI holds each to the type the kind's API
+// gives the field, and to a path the kind publishes.
+var nestedRequiredTypes = map[string]oam.PropertyType{
+	"artifactgenerator artifacts[].copy":                               oam.PropertyTypeArray,
+	"artifactgenerator artifacts[].copy[].from":                        oam.PropertyTypeString,
+	"artifactgenerator artifacts[].copy[].to":                          oam.PropertyTypeString,
+	"artifactgenerator artifacts[].name":                               oam.PropertyTypeString,
+	"artifactgenerator sources[].alias":                                oam.PropertyTypeString,
+	"artifactgenerator sources[].kind":                                 oam.PropertyTypeString,
+	"artifactgenerator sources[].name":                                 oam.PropertyTypeString,
+	"backendtlspolicy validation.hostname":                             oam.PropertyTypeString,
+	"certificate issuerRef.name":                                       oam.PropertyTypeString,
+	"cilium-bgpadvertisement advertisements[].advertisementType":       oam.PropertyTypeString,
+	"cilium-bgpclusterconfig bgpInstances[].name":                      oam.PropertyTypeString,
+	"cilium-bgpnodeconfigoverride bgpInstances[].name":                 oam.PropertyTypeString,
+	"cilium-egressgatewaypolicy egressGateway.nodeSelector":            oam.PropertyTypeObject,
+	"cilium-localredirectpolicy redirectBackend.localEndpointSelector": oam.PropertyTypeObject,
+	"cilium-localredirectpolicy redirectBackend.toPorts":               oam.PropertyTypeArray,
+	"cilium-localredirectpolicy redirectBackend.toPorts[].port":        oam.PropertyTypeString,
+	"cilium-localredirectpolicy redirectBackend.toPorts[].protocol":    oam.PropertyTypeString,
+	"cnpg-backup cluster.name":                                         oam.PropertyTypeString,
+	"cnpg-clusterimagecatalog images[].image":                          oam.PropertyTypeString,
+	"cnpg-clusterimagecatalog images[].major":                          oam.PropertyTypeInteger,
+	"cnpg-imagecatalog images[].image":                                 oam.PropertyTypeString,
+	"cnpg-imagecatalog images[].major":                                 oam.PropertyTypeInteger,
+	"cnpg-objectstore configuration.destinationPath":                   oam.PropertyTypeString,
+	"cnpg-pooler cluster.name":                                         oam.PropertyTypeString,
+	"cnpg-scheduledbackup cluster.name":                                oam.PropertyTypeString,
+	"fluxcd-alert eventSources[].kind":                                 oam.PropertyTypeString,
+	"fluxcd-alert eventSources[].name":                                 oam.PropertyTypeString,
+	"fluxcd-alert providerRef.name":                                    oam.PropertyTypeString,
+	"fluxcd-kustomization sourceRef.kind":                              oam.PropertyTypeString,
+	"fluxcd-kustomization sourceRef.name":                              oam.PropertyTypeString,
+	"fluxcd-receiver resources[].kind":                                 oam.PropertyTypeString,
+	"fluxcd-receiver resources[].name":                                 oam.PropertyTypeString,
+	"gateway listeners[].name":                                         oam.PropertyTypeString,
+	"gateway listeners[].port":                                         oam.PropertyTypeInteger,
+	"gateway listeners[].protocol":                                     oam.PropertyTypeString,
+	"helmchart sourceRef.kind":                                         oam.PropertyTypeString,
+	"helmchart sourceRef.name":                                         oam.PropertyTypeString,
+	"imagepolicy imageRepositoryRef.name":                              oam.PropertyTypeString,
+	"imageupdateautomation sourceRef.kind":                             oam.PropertyTypeString,
+	"imageupdateautomation sourceRef.name":                             oam.PropertyTypeString,
+	"listenerset parentRef.name":                                       oam.PropertyTypeString,
+	"referencegrant from[].group":                                      oam.PropertyTypeString,
+	"referencegrant from[].kind":                                       oam.PropertyTypeString,
+	"referencegrant from[].namespace":                                  oam.PropertyTypeString,
+	"referencegrant to[].group":                                        oam.PropertyTypeString,
+	"referencegrant to[].kind":                                         oam.PropertyTypeString,
+	"cnpg-database cluster.name":                                       oam.PropertyTypeString,
+	"cnpg-databaserole cluster.name":                                   oam.PropertyTypeString,
+	"cnpg-publication cluster.name":                                    oam.PropertyTypeString,
+	"cnpg-subscription cluster.name":                                   oam.PropertyTypeString,
+	"prometheus-probe prober.url":                                      oam.PropertyTypeString,
+	"tcproute rules[].backendRefs":                                     oam.PropertyTypeArray,
+	"tlsroute rules[].backendRefs":                                     oam.PropertyTypeArray,
+	"udproute rules[].backendRefs":                                     oam.PropertyTypeArray,
+}
+
+// unconditionalPaths returns, sorted, the paths of a required list that are
+// required whenever the kind is built: those whose every ancestor is itself in
+// the list. An array mark is not part of the lookup (`a[].b` has the ancestor
+// `a`). A path under a parent the list leaves out is conditional on that
+// parent being authored.
+func unconditionalPaths(paths []string) []string {
+	listed := make(map[string]bool, len(paths))
+	for _, path := range paths {
+		listed[path] = true
+	}
+	var out []string
+	for _, path := range paths {
+		segments := strings.Split(path, ".")
+		unconditional := true
+		for i := 1; i < len(segments) && unconditional; i++ {
+			unconditional = listed[strings.TrimSuffix(strings.Join(segments[:i], "."), "[]")]
+		}
+		if unconditional {
+			out = append(out, path)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// nestedRequiredPaths returns, by path, what the schema of a kind component
+// says of each field it publishes required below the top level: the kind's
+// unconditional generated paths and its handRefusedRequired ones.
+func nestedRequiredPaths(component string) map[string]string {
+	out := map[string]string{}
+	says := generatedKindRequired(component)
+	for _, path := range unconditionalPaths(kindRequiredPaths[component]) {
+		out[path] = says[path]
+	}
+	maps.Copy(out, handRefusedRequired[component])
+	return out
+}
+
+// publishNestedRequired returns schema with the nested required fields of the
+// kind component published: each path of nestedRequiredPaths is Required in
+// the node it names. A field the schema does not declare is declared, with the
+// type nestedRequiredTypes holds for it. Every ancestor of such a path is a path
+// itself (that is what unconditional means), and the paths are taken parents
+// first, so an ancestor is declared before the field below it. A declared node
+// keeps everything it says. The schema is not modified: nodes on a path are
+// copied. A path that cannot be reached, or a field with no recorded type, is
+// left out and fails TestKindSchemas_PublishNestedRequired by name.
+func publishNestedRequired(component string, schema map[string]oam.PropertySchema) map[string]oam.PropertySchema {
+	paths := nestedRequiredPaths(component)
+	if len(paths) == 0 {
+		return schema
+	}
+	out := maps.Clone(schema)
+	for _, path := range slices.Sorted(maps.Keys(paths)) {
+		out = requireAt(out, strings.Split(path, "."), requiredLeaf(nestedRequiredTypes[component+" "+path], paths[path]))
+	}
+	return out
+}
+
+// requiredLeaf is the node declared for a field the schema lacks: of the type,
+// saying why it is required. An object is open, and an array holds open
+// objects, which is all a path below it needs. It is nil for no type.
+func requiredLeaf(typ oam.PropertyType, says string) *oam.PropertySchema {
+	leaf := oam.PropertySchema{Type: typ, Required: true, Description: "Required: " + says}
+	switch typ {
+	case "":
+		return nil
+	case oam.PropertyTypeObject:
+		leaf.AdditionalProperties = true
+	case oam.PropertyTypeArray:
+		leaf.Items = &oam.PropertySchema{Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: "One element of the list, an object."}
+	case oam.PropertyTypeString, oam.PropertyTypeInteger, oam.PropertyTypeBoolean, oam.PropertyTypeNumber:
+		// A scalar needs nothing beyond its type.
+	}
+	return &leaf
+}
+
+// requireAt marks the field named by segments Required below properties,
+// declaring it as leaf where it is missing, and returns the properties it
+// changed. It changes nothing where a node on the way is not declared.
+func requireAt(properties map[string]oam.PropertySchema, segments []string, leaf *oam.PropertySchema) map[string]oam.PropertySchema {
+	key, isArray := strings.CutSuffix(segments[0], "[]")
+	node, declared := properties[key]
+	if len(segments) == 1 {
+		switch {
+		case isArray:
+			return properties
+		case declared:
+			node.Required = true
+		case leaf == nil:
+			return properties
+		default:
+			node = *leaf
+		}
+	} else {
+		if !declared {
+			return properties
+		}
+		if isArray {
+			if node.Items == nil {
+				return properties
+			}
+			item := *node.Items
+			item.Properties = requireAt(maps.Clone(item.Properties), segments[1:], leaf)
+			node.Items = &item
+		} else {
+			node.Properties = requireAt(maps.Clone(node.Properties), segments[1:], leaf)
+		}
+	}
+	if properties == nil {
+		properties = map[string]oam.PropertySchema{}
+	}
+	properties[key] = node
+	return properties
+}

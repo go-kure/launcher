@@ -49,6 +49,11 @@ func (h *ArtifactGeneratorHandler) ComponentObject() (schema.GroupKind, oam.Obje
 // PropertySchema declares every top-level swv1beta1.ArtifactGeneratorSpec
 // field by its json name.
 func (h *ArtifactGeneratorHandler) PropertySchema() map[string]oam.PropertySchema {
+	return publishNestedRequired("artifactgenerator", h.declaredSchema())
+}
+
+// declaredSchema is PropertySchema before publishNestedRequired.
+func (h *ArtifactGeneratorHandler) declaredSchema() map[string]oam.PropertySchema {
 	const spec = "ArtifactGenerator spec."
 	return map[string]oam.PropertySchema{
 		"commonMetadata": fluxSourceObject(spec + "commonMetadata: `labels` and `annotations` that the API says are \"applied to all resources\". They are written into the spec, for the controller; the labels and annotations of the ArtifactGenerator object are the `labels` and `annotations` properties."),

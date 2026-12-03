@@ -31,6 +31,11 @@ func (h *CiliumBGPClusterConfigHandler) CanHandle(componentType string) bool {
 // field by its json name. Structured fields are open objects whose content is
 // checked by the strict decode, not by this schema.
 func (h *CiliumBGPClusterConfigHandler) PropertySchema() map[string]oam.PropertySchema {
+	return publishNestedRequired("cilium-bgpclusterconfig", h.declaredSchema())
+}
+
+// declaredSchema is PropertySchema before publishNestedRequired.
+func (h *CiliumBGPClusterConfigHandler) declaredSchema() map[string]oam.PropertySchema {
 	return map[string]oam.PropertySchema{
 		"nodeSelector": {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true,

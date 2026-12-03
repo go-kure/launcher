@@ -31,6 +31,11 @@ func (h *UDPRouteHandler) CanHandle(componentType string) bool {
 // json name. Structured fields are open objects whose content is checked by
 // the strict decode, not by this schema.
 func (h *UDPRouteHandler) PropertySchema() map[string]oam.PropertySchema {
+	return publishNestedRequired("udproute", h.declaredSchema())
+}
+
+// declaredSchema is PropertySchema before publishNestedRequired.
+func (h *UDPRouteHandler) declaredSchema() map[string]oam.PropertySchema {
 	const spec = "UDPRoute spec."
 	return map[string]oam.PropertySchema{
 		"parentRefs":         gatewayRouteParentRefs(spec),

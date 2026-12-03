@@ -34,7 +34,7 @@ func (h *CnpgImageCatalogHandler) CanHandle(componentType string) bool {
 // json name. Each is a list of open objects whose content is checked by the
 // strict decode, not by this schema.
 func (h *CnpgImageCatalogHandler) PropertySchema() map[string]oam.PropertySchema {
-	return cnpgImageCatalogSchema("ImageCatalog")
+	return publishNestedRequired("cnpg-imagecatalog", cnpgImageCatalogSchema("ImageCatalog"))
 }
 
 // cnpgImageCatalogKind is the cnpg-imagecatalog kind: see policyHeldKind and

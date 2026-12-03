@@ -32,6 +32,11 @@ func (h *CnpgPublicationHandler) CanHandle(componentType string) bool {
 // json name. Structured fields are open objects whose content is checked by
 // the strict decode, not by this schema.
 func (h *CnpgPublicationHandler) PropertySchema() map[string]oam.PropertySchema {
+	return publishNestedRequired("cnpg-publication", h.declaredSchema())
+}
+
+// declaredSchema is PropertySchema before publishNestedRequired.
+func (h *CnpgPublicationHandler) declaredSchema() map[string]oam.PropertySchema {
 	const spec = "Publication spec."
 	return map[string]oam.PropertySchema{
 		"cluster": {

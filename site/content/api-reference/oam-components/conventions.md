@@ -583,6 +583,32 @@ At this pin the file holds 25 members, every one an exception: the accepted
 `cnpg-pooler template.spec.containers` and the 24 pruned owner reference fields. The External
 Secrets kinds' generated paths are held to the API server too, on their vendored CRDs.
 
+### Required fields the published schema carries
+
+A kind's published property schema declares its top-level properties, and leaves a structured one
+open: its content is checked by the strict decode and the required list. So that a request that
+passes schema validation is not refused later by the build in words the schema never announced,
+the schema also carries the nested fields the build refuses whenever the kind is built. They are
+the generated paths whose every ancestor is itself a generated path (`cnpg-pooler`
+`cluster.name`, `certificate` `issuerRef.name`), and the fields a kind's own check refuses
+that no generated list holds (the `cluster.name` of `cnpg-database`, `cnpg-databaserole`,
+`cnpg-publication` and `cnpg-subscription`, the `prober.url` of `prometheus-probe`, the
+`rules[].backendRefs` of the three route kinds). Each is `required` in its node, below the
+object or array element that holds it, so it is enforced where that parent is authored. The
+schema reads a key by its exact spelling, as it already does at the top level: a nested key
+authored in another case (`Name` for `name`), which the build's decoder would read, is now
+refused by schema validation as missing. A field
+the handler does not otherwise describe is declared with the type its API gives it
+(`nestedRequiredTypes`), and what it checks of the value stays the build's and the API server's.
+`TestKindSchemas_PublishNestedRequired` holds the schema to the generated and the hand-refused
+paths, and `TestNestedRequiredTypes_MatchTheAPI` holds each declared type to the API's.
+
+What the schema does not carry is a generated path under an optional parent (`cnpg-pooler`
+`pgbouncer.imageCatalogRef.key`, a field of a pod template): the build refuses it where the
+parent is authored, and publishing it would mean declaring the whole parent tree. A kind that
+has no generated list and refuses a nested field in its own check is carried only where
+`handRefusedRequired` names it.
+
 ### Every spec field is this package's to write
 
 Since go-kure/launcher#361 this package builds against kure's release-1 builder

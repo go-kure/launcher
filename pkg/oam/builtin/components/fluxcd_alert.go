@@ -48,6 +48,11 @@ func (h *FluxcdAlertHandler) ComponentObject() (schema.GroupKind, oam.ObjectScop
 // PropertySchema declares every top-level notificationv1.AlertSpec field
 // by its json name.
 func (h *FluxcdAlertHandler) PropertySchema() map[string]oam.PropertySchema {
+	return publishNestedRequired("fluxcd-alert", h.declaredSchema())
+}
+
+// declaredSchema is PropertySchema before publishNestedRequired.
+func (h *FluxcdAlertHandler) declaredSchema() map[string]oam.PropertySchema {
 	const spec = "Alert spec."
 	regexes := func(desc string) oam.PropertySchema {
 		return oam.PropertySchema{

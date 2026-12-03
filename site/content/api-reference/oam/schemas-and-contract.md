@@ -396,7 +396,9 @@ runs. A component key that its handler lists in `ComponentCapabilityDefaults` is
 the capability, so its absence is accepted.
 
 Nested `Required`, inside an object the author did write, is enforced, and top-level `Required` on a matched trait follows the same
-rule:
+rule. A kind component's published schema carries the nested fields its build refuses whenever the kind is built (`cluster.name` of
+`cnpg-pooler`, `rules[].backendRefs` of `tcproute`), so a request that omits one fails here and not in the build; see
+[Required fields the published schema carries](../oam-components/conventions.md#required-fields-the-published-schema-carries):
 
 - `ValidateAuthoredProperties` knows no profile, so it checks nested `Required` as
   written, on every trait.

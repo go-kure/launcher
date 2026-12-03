@@ -35,6 +35,11 @@ func (h *CnpgScheduledBackupHandler) CanHandle(componentType string) bool {
 // of the schedule. Structured fields are open objects whose content is checked
 // by the strict decode, not by this schema.
 func (h *CnpgScheduledBackupHandler) PropertySchema() map[string]oam.PropertySchema {
+	return publishNestedRequired("cnpg-scheduledbackup", h.declaredSchema())
+}
+
+// declaredSchema is PropertySchema before publishNestedRequired.
+func (h *CnpgScheduledBackupHandler) declaredSchema() map[string]oam.PropertySchema {
 	const spec = "ScheduledBackup spec."
 	schema := cnpgBackupSchema("ScheduledBackup", "the backups are taken of")
 	maps.Copy(schema, map[string]oam.PropertySchema{

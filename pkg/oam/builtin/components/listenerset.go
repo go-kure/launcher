@@ -32,6 +32,11 @@ func (h *ListenerSetHandler) CanHandle(componentType string) bool {
 // its json name. Structured fields are open objects whose content is checked
 // by the strict decode, not by this schema.
 func (h *ListenerSetHandler) PropertySchema() map[string]oam.PropertySchema {
+	return publishNestedRequired("listenerset", h.declaredSchema())
+}
+
+// declaredSchema is PropertySchema before publishNestedRequired.
+func (h *ListenerSetHandler) declaredSchema() map[string]oam.PropertySchema {
 	const spec = "ListenerSet spec."
 	return map[string]oam.PropertySchema{
 		"parentRef": {

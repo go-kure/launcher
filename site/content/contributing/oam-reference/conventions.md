@@ -90,6 +90,28 @@ Text in square brackets is added here to say what a moved sentence refers to.
     fails there until it is one or the other.
     ["there" is that test; it follows the reference's sentence on `apiservice`.]
 
+## Required fields the published schema carries
+
+- **Implementation:**
+  - `publishNestedRequired`, `unconditionalPaths`, `handRefusedRequired` and `nestedRequiredTypes` in
+    `pkg/oam/builtin/components/kind_required_schema.go`; each of the 31 kinds' `PropertySchema()`
+    returns its schema through `publishNestedRequired` (28 wrap their `declaredSchema()`; `cnpg-backup`
+    and the two image catalog kinds wrap their shared schema helper)
+    [the 31 are the generated kinds with an unconditional path the schema did not carry and the eight kinds of `handRefusedRequired`.]
+- **History:**
+  - go-kure/launcher#1831
+    [the issue that named the gap; its first table was one refusal per type from a test run, and the set it names is the one measured against the generated lists.]
+- **Tests:**
+  - `TestKindSchemas_PublishNestedRequired` holds every unconditional generated path and every
+    hand-refused path to a declared, `Required` node of the published schema.
+  - `TestHandRefusedRequired_RefusedByBuild` holds each `handRefusedRequired` entry to the kind's
+    refusal of the document without it, so a path the build stops refusing fails there.
+  - `TestNestedRequiredTypes_MatchTheAPI` holds each type `nestedRequiredTypes` declares to the
+    type the kind's API gives the field.
+  - `TestCnpgPooler_OmittedClusterNameFailsSchema` shows the refusal at schema validation.
+  - `TestCnpgPooler_NestedKeyIsReadByExactSpelling` pins that the schema reads a nested key by its
+    exact spelling, as it does at the top level.
+
 ## Every spec field is this package's to write
 
 - **Implementation:**

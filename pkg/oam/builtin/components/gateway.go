@@ -35,6 +35,11 @@ func (h *GatewayHandler) CanHandle(componentType string) bool {
 // json name. Structured fields are open objects whose content is checked by
 // the strict decode, not by this schema.
 func (h *GatewayHandler) PropertySchema() map[string]oam.PropertySchema {
+	return publishNestedRequired("gateway", h.declaredSchema())
+}
+
+// declaredSchema is PropertySchema before publishNestedRequired.
+func (h *GatewayHandler) declaredSchema() map[string]oam.PropertySchema {
 	const spec = "Gateway spec."
 	return map[string]oam.PropertySchema{
 		"gatewayClassName": {

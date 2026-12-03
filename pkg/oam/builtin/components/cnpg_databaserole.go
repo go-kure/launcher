@@ -41,6 +41,11 @@ func (h *CnpgDatabaseRoleHandler) CanHandle(componentType string) bool {
 // json name. Scalars carry their type; structured fields are open objects
 // whose content is checked by the strict decode, not by this schema.
 func (h *CnpgDatabaseRoleHandler) PropertySchema() map[string]oam.PropertySchema {
+	return publishNestedRequired("cnpg-databaserole", h.declaredSchema())
+}
+
+// declaredSchema is PropertySchema before publishNestedRequired.
+func (h *CnpgDatabaseRoleHandler) declaredSchema() map[string]oam.PropertySchema {
 	const spec = "DatabaseRole spec."
 	str := func(desc string) oam.PropertySchema {
 		return oam.PropertySchema{Type: oam.PropertyTypeString, Description: spec + desc}

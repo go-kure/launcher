@@ -33,6 +33,11 @@ func (h *CiliumEgressGatewayPolicyHandler) CanHandle(componentType string) bool 
 // fields are open objects whose content is checked by the strict decode, not
 // by this schema.
 func (h *CiliumEgressGatewayPolicyHandler) PropertySchema() map[string]oam.PropertySchema {
+	return publishNestedRequired("cilium-egressgatewaypolicy", h.declaredSchema())
+}
+
+// declaredSchema is PropertySchema before publishNestedRequired.
+func (h *CiliumEgressGatewayPolicyHandler) declaredSchema() map[string]oam.PropertySchema {
 	const gateway = "nodeSelector (required: the label query over the nodes, of which the first by name is the gateway), interface (the interface whose first IPv4 address the traffic leaves with) and egressIP (the address the traffic leaves with). With neither of the last two, the first IPv4 address of the interface with the default route."
 	return map[string]oam.PropertySchema{
 		"selectors": {

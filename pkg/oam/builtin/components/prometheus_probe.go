@@ -34,6 +34,11 @@ func (h *PrometheusProbeHandler) CanHandle(componentType string) bool {
 // fields are open objects whose content is checked by the strict decode, not
 // by this schema.
 func (h *PrometheusProbeHandler) PropertySchema() map[string]oam.PropertySchema {
+	return publishNestedRequired("prometheus-probe", h.declaredSchema())
+}
+
+// declaredSchema is PropertySchema before publishNestedRequired.
+func (h *PrometheusProbeHandler) declaredSchema() map[string]oam.PropertySchema {
 	return monitoringSchema(monitoringScrapeSchema("Probe"), map[string]oam.PropertySchema{
 		"jobName": {
 			Type:        oam.PropertyTypeString,

@@ -33,6 +33,11 @@ func (h *CertificateHandler) CanHandle(componentType string) bool {
 // json name. Structured fields are open objects whose content is checked by
 // the strict decode, not by this schema.
 func (h *CertificateHandler) PropertySchema() map[string]oam.PropertySchema {
+	return publishNestedRequired("certificate", h.declaredSchema())
+}
+
+// declaredSchema is PropertySchema before publishNestedRequired.
+func (h *CertificateHandler) declaredSchema() map[string]oam.PropertySchema {
 	const spec = "Certificate spec."
 	const decoded = " Decoded strictly into cert-manager's API type: see "
 	names := func(what string) *oam.PropertySchema {

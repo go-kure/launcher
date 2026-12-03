@@ -34,6 +34,11 @@ func (h *CiliumBGPAdvertisementHandler) CanHandle(componentType string) bool {
 // field by its json name. An entry is an open object whose content is checked
 // by the strict decode, not by this schema.
 func (h *CiliumBGPAdvertisementHandler) PropertySchema() map[string]oam.PropertySchema {
+	return publishNestedRequired("cilium-bgpadvertisement", h.declaredSchema())
+}
+
+// declaredSchema is PropertySchema before publishNestedRequired.
+func (h *CiliumBGPAdvertisementHandler) declaredSchema() map[string]oam.PropertySchema {
 	return map[string]oam.PropertySchema{
 		"advertisements": {
 			Type: oam.PropertyTypeArray, Required: true,

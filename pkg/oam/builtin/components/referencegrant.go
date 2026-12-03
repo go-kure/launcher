@@ -31,6 +31,11 @@ func (h *ReferenceGrantHandler) CanHandle(componentType string) bool {
 // PropertySchema declares every top-level gatewayv1.ReferenceGrantSpec field
 // by its json name.
 func (h *ReferenceGrantHandler) PropertySchema() map[string]oam.PropertySchema {
+	return publishNestedRequired("referencegrant", h.declaredSchema())
+}
+
+// declaredSchema is PropertySchema before publishNestedRequired.
+func (h *ReferenceGrantHandler) declaredSchema() map[string]oam.PropertySchema {
 	const spec = "ReferenceGrant spec."
 	return map[string]oam.PropertySchema{
 		"from": {

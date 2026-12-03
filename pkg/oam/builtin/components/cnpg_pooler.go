@@ -88,6 +88,11 @@ func (h *CnpgPoolerHandler) Endpoints(component *oam.Component) ([]netpol.Endpoi
 // name. Scalars carry their type; structured fields are open objects whose
 // content is checked by the strict decode, not by this schema.
 func (h *CnpgPoolerHandler) PropertySchema() map[string]oam.PropertySchema {
+	return publishNestedRequired("cnpg-pooler", h.declaredSchema())
+}
+
+// declaredSchema is PropertySchema before publishNestedRequired.
+func (h *CnpgPoolerHandler) declaredSchema() map[string]oam.PropertySchema {
 	const ref = " Decoded strictly into the CloudNativePG API type: see the PoolerSpec reference in the CloudNativePG documentation for its fields."
 	obj := func(desc string) oam.PropertySchema {
 		return oam.PropertySchema{Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: desc + ref}
