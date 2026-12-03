@@ -47,6 +47,30 @@ func markedConfig(t *testing.T, class components.MarkerClass, value any) *compon
 	return c
 }
 
+// encoding/json files two keys that differ in case under one field, and keeps the later one: a
+// volume with hostPath and a null hostpath would read as one with no hostPath while the object
+// emitted keeps the hostPath the API server reads. The marker refuses the object, as the strict
+// decode of the built-in kinds refuses folded keys.
+func TestFieldMarkers_HostPathKeysThatFoldTogetherAreRefused(t *testing.T) {
+	path := map[string]any{"path": "/etc"}
+	for name, volume := range map[string]map[string]any{
+		"a null key beside hostPath":      {"name": "v", "hostPath": path, "hostpath": nil},
+		"a second hostPath by case":       {"name": "v", "hostPath": path, "hostpath": map[string]any{"path": "/x"}},
+		"a key a volume does not declare": {"name": "v", "hostPath": path, "extra": true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := markedConfig(t, components.MarkerHostPath, []any{volume}).ApplyPolicy(&numberPolicy{NoopPolicy: &oam.NoopPolicy{}})
+			if err == nil {
+				t.Fatal("accepted under a policy that denies hostPath volumes")
+			}
+			var refusal *oam.PolicyRefusal
+			if !errors.As(err, &refusal) || refusal.Class != oam.RefusalUnreadableObject {
+				t.Errorf("err = %v, want a refusal of class unreadable-object", err)
+			}
+		})
+	}
+}
+
 // A number is compared with the maximum before it is narrowed or limited, so a count past int32 is
 // over a maximum of int32's own largest value, a number beyond int64 is over any maximum with the
 // class of that maximum, and what is no whole count is refused as unreadable.

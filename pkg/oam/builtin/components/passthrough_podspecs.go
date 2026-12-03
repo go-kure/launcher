@@ -133,17 +133,34 @@ func walkPaths(u *unstructured.Unstructured, parsed [][]PodSpecStep, what string
 	if len(parsed) == 0 {
 		return nil
 	}
+	object, unreadable, err := readableObject(u, what)
+	if err != nil {
+		return err
+	}
+	return walkObject(object, parsed, leaf, unreadable)
+}
+
+// readableObject reads u as the JSON the object is emitted as, once, and returns that tree with the
+// constructor of the refusal of what cannot be read. A caller that follows several paths reads it
+// once and walks the tree for each (walkObject).
+func readableObject(u *unstructured.Unstructured, what string) (map[string]any, unreadableFunc, error) {
 	unreadable := func(format string, args ...any) error {
 		return oam.NewPolicyRefusal(oam.RefusalUnreadableObject, fmt.Sprintf(format+", so the "+what+" it holds cannot be checked against environment policy", args...))
 	}
 	raw, err := json.Marshal(u.Object)
 	if err != nil {
-		return unreadable("the object does not serialize (%v)", err)
+		return nil, nil, unreadable("the object does not serialize (%v)", err)
 	}
 	var object map[string]any
 	if err := utiljson.Unmarshal(raw, &object); err != nil {
-		return unreadable("the object does not decode (%v)", err)
+		return nil, nil, unreadable("the object does not decode (%v)", err)
 	}
+	return object, unreadable, nil
+}
+
+// walkObject follows every path of parsed through the tree readableObject returned, as walkPaths
+// describes.
+func walkObject(object map[string]any, parsed [][]PodSpecStep, leaf func(path string, value any, unreadable unreadableFunc) error, unreadable unreadableFunc) error {
 	var first error
 	for _, steps := range parsed {
 		if err := collectNodes(object, "", steps, leaf, unreadable); err != nil && first == nil {
