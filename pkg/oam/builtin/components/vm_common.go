@@ -398,8 +398,16 @@ func vmImageField(field string, im vmv1beta1.Image, chosen bool) vmImage {
 // build/defaults.go addDefaultsToConfigReloader) and each listed init and
 // regular container. The operator may start the config reloader for any of
 // them, so an empty image there is the operator's choice.
-func vmCommonImages(c *vmv1beta1.CommonAppsParams, r *vmv1beta1.CommonConfigReloaderParams) []vmImage {
-	images := []vmImage{vmImageField("image", c.Image, true)}
+//
+// componentVersion is the spec's `componentVersion`: the operator uses it as the
+// tag of `image` when `image.tag` is empty (build/defaults.go
+// addDefaultsToCommonParams, v0.76.0), so the reference is read with it.
+func vmCommonImages(c *vmv1beta1.CommonAppsParams, r *vmv1beta1.CommonConfigReloaderParams, componentVersion string) []vmImage {
+	main := c.Image
+	if main.Tag == "" {
+		main.Tag = componentVersion
+	}
+	images := []vmImage{vmImageField("image", main, true)}
 	if r != nil {
 		switch {
 		case r.ConfigReloaderImage != "":
@@ -418,6 +426,14 @@ func vmCommonImages(c *vmv1beta1.CommonAppsParams, r *vmv1beta1.CommonConfigRelo
 	for i, ctr := range c.Containers {
 		if ctr.Image != "" {
 			images = append(images, vmImage{field: fmt.Sprintf("containers[%d].image", i), ref: ctr.Image})
+		}
+	}
+	// An image volume is pulled by the kubelet as a container's image is, so its
+	// reference is held to the same level (the registry allowlist is held by the
+	// walk, enforceVolumeSourcePolicy).
+	for i, v := range c.Volumes {
+		if v.Image != nil && v.Image.Reference != "" {
+			images = append(images, vmImage{field: fmt.Sprintf("volumes[%d].image.reference", i), ref: v.Image.Reference})
 		}
 	}
 	return images

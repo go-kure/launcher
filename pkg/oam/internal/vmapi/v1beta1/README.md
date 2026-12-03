@@ -15,7 +15,9 @@ the copy true.
 
 - The struct and named types of each kind's spec, with their json tags, names unchanged, and
   the `UnmarshalJSON` and `MarshalJSON` methods that change how a value reads
-  (`StringOrArray`, `TLSConfig`, `RelabelConfig`). Doc comments, validation and defaulting
+  (`StringOrArray`, `TLSConfig`, `RelabelConfig`), `RelabelConfig`'s with one change: it refuses
+  an unknown key, where the operator's drops it, because `encoding/json` applies the strict decoder
+  of the caller to no type that has its own method (`TLSConfig`'s already refuses one). Doc comments, validation and defaulting
   methods, status, and fields tagged `json:"-"` are left out.
 - The types of Kubernetes (`corev1`, `metav1`, `networkingv1`) are the ones launcher already
   imports, not copies.
