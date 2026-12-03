@@ -566,3 +566,43 @@ func TestPodSpecs_GenerateChecksTheObjectItEmits(t *testing.T) {
 		t.Error("Generate emitted a host-network pod after a clean ApplyPolicy")
 	}
 }
+
+// intOrString is the node a CRD declares x-kubernetes-int-or-string: its structural type is
+// empty, so the type check alone does not tell it from a node that may hold an object.
+const intOrString = "{x-kubernetes-int-or-string: true, anyOf: [{type: integer}, {type: string}]}"
+
+// A node that is an int-or-string can never hold a pod spec, so a path that ends on one is
+// refused, as one that ends on a string is, whether the node is a property, an array item or a
+// map value (go-kure/launcher#1807).
+func TestLoad_PodSpecsRefusesAnIntOrStringEndpoint(t *testing.T) {
+	cases := []struct {
+		name  string
+		props string
+		path  string
+		want  string // "" loads
+	}{
+		{"a property", "choice: " + intOrString + "\n", "spec.choice", "spec.choice as int-or-string"},
+		{"an array item", "ports:\n  type: array\n  items: " + intOrString + "\n", "spec.ports[]", "spec.ports[] as int-or-string"},
+		{"a map value", "vals:\n  type: object\n  additionalProperties: " + intOrString + "\n", "spec.vals{}", "spec.vals{} as int-or-string"},
+		{"a property of an array item", "workers:\n  type: array\n  items:\n    type: object\n    properties:\n      port: " + intOrString + "\n", "spec.workers[].port", "spec.workers[].port as int-or-string"},
+		{"a key below an int-or-string node", "choice: " + intOrString + "\n", "spec.choice.spec", "spec.choice.spec"},
+		{"an int-or-string sibling that no path names", "choice: " + intOrString + "\npod: {type: object, properties: {hostNetwork: {type: boolean}}}\n", "spec.pod", ""},
+		{"an object node", "pod: {type: object, properties: {hostNetwork: {type: boolean}}}\n", "spec.pod", ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			def := copyExample(t)
+			writeCRD(t, def, crdWithSchema(defaultsVersion("", c.props)))
+			appendPodSpecs(t, def, []string{c.path})
+			_, err := definition.Load(def)
+			switch {
+			case c.want == "" && err != nil:
+				t.Errorf("Load: %v", err)
+			case c.want != "" && err == nil:
+				t.Error("loaded")
+			case c.want != "" && !strings.Contains(err.Error(), c.want):
+				t.Errorf("error %q does not hold %q", err, c.want)
+			}
+		})
+	}
+}

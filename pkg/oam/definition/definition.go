@@ -445,8 +445,14 @@ func podSpecInSchema(root *structural.Structural, steps []components.PodSpecStep
 			cur, at = cur.AdditionalProperties.Structural, at+"{}"
 		}
 	}
-	if cur.Type != "" && cur.Type != "object" {
-		return errors.Errorf("the CRD declares %s as %s, and a pod spec is an object", at, cur.Type)
+	// An int-or-string node has no declared type, so the type alone does not tell it from a
+	// node that may hold an object.
+	declared := cur.Type
+	if cur.XIntOrString {
+		declared = "int-or-string"
+	}
+	if declared != "" && declared != "object" {
+		return errors.Errorf("the CRD declares %s as %s, and a pod spec is an object", at, declared)
 	}
 	if p, found := findInSchema(cur, at, declaresDefault); found {
 		return defaultAt(p)
