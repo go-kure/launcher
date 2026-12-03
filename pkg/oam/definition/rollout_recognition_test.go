@@ -1,6 +1,10 @@
 package definition_test
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -17,11 +21,12 @@ import (
 // embeds a full pod template at spec.template, as the deployment kind does, and its definition
 // lists no podSpecs: recognition finds the pod. The pod is then held to what the Go kind
 // `deployment` holds its own to, which is the test: the same violations draw the same refusal class
-// from both. The CRD is test data, kept as published (SOURCE in testdata/upstream/argo-rollouts):
+// from both. The CRD is test data, whole but for its descriptions, which recognition never reads,
+// and written as compact JSON (SOURCE in testdata/upstream/argo-rollouts has the command):
 //
 //	repository  github.com/argoproj/argo-rollouts, tag v1.10.2
 //	path        manifests/crds/rollout-crd.yaml
-//	sha256      1562decc7b3720c31cbe382eeb62b6fbfd236f8e81a1f98644a9774d1e7d7933
+//	sha256      498b562cdc09735e674a23e85833534c5efd3a80d70db00f94e28bb28e910117 (upstream's: 1562decc7b3720c31cbe382eeb62b6fbfd236f8e81a1f98644a9774d1e7d7933)
 //	licence     Apache-2.0 (LICENSE at the same tag)
 //
 // No Go kind changes behaviour for this.
@@ -33,17 +38,32 @@ const (
 
 // loadRollout copies the Rollout definition and its CRD to one directory, as the loader reads a
 // definition (the CRD is a path inside the definition's directory), and loads it.
-func loadRollout(t *testing.T) *definition.Handler {
+func loadRollout(t *testing.T) *definition.Handler { return loadRolloutWith(t, nil) }
+
+// loadRolloutWith is loadRollout with the properties of spec.template.spec in the CRD edited first,
+// when edit is not nil.
+func loadRolloutWith(t *testing.T, edit func(podProps map[string]any)) *definition.Handler {
 	t.Helper()
 	dir := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(dir, "crds"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for from, to := range map[string]string{rolloutDefinition: "rollout.yaml", rolloutCRD: "crds/rollout-crd.yaml"} {
-		data, err := os.ReadFile(from)
-		if err != nil {
-			t.Fatal(err)
-		}
+	crd, err := os.ReadFile(rolloutCRD)
+	if err != nil {
+		t.Fatal(err)
+	}
+	def, err := os.ReadFile(rolloutDefinition)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if edit != nil {
+		// The definition pins the sha256 of its CRD, so it pins the edited one.
+		before := sha256.Sum256(crd)
+		crd = editRolloutCRD(t, crd, edit)
+		after := sha256.Sum256(crd)
+		def = bytes.ReplaceAll(def, []byte(hex.EncodeToString(before[:])), []byte(hex.EncodeToString(after[:])))
+	}
+	for to, data := range map[string][]byte{"rollout.yaml": def, "crds/rollout-crd.yaml": crd} {
 		if err := os.WriteFile(filepath.Join(dir, filepath.FromSlash(to)), data, 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -53,6 +73,26 @@ func loadRollout(t *testing.T) *definition.Handler {
 		t.Fatalf("Load: %v", err)
 	}
 	return h
+}
+
+// editRolloutCRD hands edit the properties of spec.template.spec of the CRD, which is JSON, and
+// returns the CRD with what edit left.
+func editRolloutCRD(t *testing.T, data []byte, edit func(podProps map[string]any)) []byte {
+	t.Helper()
+	var crd map[string]any
+	if err := json.Unmarshal(data, &crd); err != nil {
+		t.Fatal(err)
+	}
+	node := crd["spec"].(map[string]any)["versions"].([]any)[0].(map[string]any)["schema"].(map[string]any)["openAPIV3Schema"].(map[string]any)
+	for _, key := range []string{"spec", "template", "spec"} {
+		node = node["properties"].(map[string]any)[key].(map[string]any)
+	}
+	edit(node["properties"].(map[string]any))
+	out, err := json.Marshal(crd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
 }
 
 // deploymentSpec is the spec of a component of either kind: a Rollout and a Deployment both take a
@@ -146,4 +186,32 @@ func TestRollout_RecognizedPodIsHeldToWhatADeploymentIsHeldTo(t *testing.T) {
 			t.Errorf("the rollout refused a clean pod: %v", err)
 		}
 	})
+}
+
+// A property of the CRD's own on a pod spec holds a second pod, and the CRD defaults hostNetwork on
+// it. The outer node is no longer a pod spec recognition lists, since the pod checks would refuse
+// the property as a key the pod spec does not declare; the pod inside it is still found, and held to
+// the pod policy with its default applied (go-kure/launcher#1833).
+func TestRollout_APodInAPropertyOfAnotherIsStillRead(t *testing.T) {
+	h := loadRolloutWith(t, func(podProps map[string]any) {
+		var sidecar map[string]any
+		raw, err := json.Marshal(map[string]any{"type": "object", "properties": podProps})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(raw, &sidecar); err != nil {
+			t.Fatal(err)
+		}
+		sidecar["properties"].(map[string]any)["hostNetwork"] = map[string]any{"type": "boolean", "default": true}
+		podProps["sidecar"] = sidecar
+	})
+	spec := deploymentSpec(t, cleanPod)
+	spec["template"].(map[string]any)["spec"].(map[string]any)["sidecar"] = podProps(t, cleanPod)["template"].(map[string]any)["spec"]
+	err := buildComponent(h, strictPolicy(), spec)
+	if got, ok := refusalClass(err); !ok || got != oam.RefusalHostNamespace {
+		t.Fatalf("class = %q (refusal %v), want %q: %v", got, ok, oam.RefusalHostNamespace, err)
+	}
+	if !strings.Contains(err.Error(), "spec.template.spec.sidecar") {
+		t.Errorf("error %q does not name the node spec.template.spec.sidecar", err)
+	}
 }

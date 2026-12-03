@@ -129,7 +129,12 @@ func TestRecognize_PodSpec(t *testing.T) {
 	noImage := podSpec(t, everything, 0)
 	noImage.Properties["containers"] = arrayOf(object(map[string]structural.Structural{"name": scalar("string")}))
 
-	// A trimmed node is no pod spec, so a whole pod spec below it is still found.
+	hostsPod := podSpec(t, everything, 0)
+	hostsPod.Properties["sidecar"] = podSpec(t, everything, 0)
+	foreignContainer := podSpec(t, everything, 0)
+	foreignContainer.Properties["containers"] = arrayOf(shapeNode(t, "container", func(n string) bool { return n == "name" || n == "image" }, 1))
+
+	// A node that is no pod spec, or a trimmed one, is read below, so a whole pod spec in it is found.
 	wrapper := podSpec(t, first(1), 0)
 	wrapper.Properties["template"] = template(podSpec(t, everything, 0))
 
@@ -142,8 +147,12 @@ func TestRecognize_PodSpec(t *testing.T) {
 		dropped      int
 	}{
 		{"a full pod spec, under any key", map[string]structural.Structural{"foo": podSpec(t, everything, 0)}, []string{"spec.foo"}, nil, nil, 0},
-		{"two foreign properties", map[string]structural.Structural{"foo": podSpec(t, everything, 2)}, []string{"spec.foo"}, nil, nil, 0},
+		{"one foreign property", map[string]structural.Structural{"foo": podSpec(t, everything, 1)}, nil, nil, nil, 0},
 		{"three foreign properties", map[string]structural.Structural{"foo": podSpec(t, everything, 3)}, nil, nil, nil, 0},
+		// The pod checks read a listed node as a native Pod, so a node with a property of the CRD's
+		// own is not listed, and a pod spec in that property is still found.
+		{"a pod spec in the foreign property of another", map[string]structural.Structural{"foo": hostsPod}, []string{"spec.foo.sidecar"}, nil, nil, 0},
+		{"a container with a foreign property", map[string]structural.Structural{"foo": foreignContainer}, nil, nil, nil, 0},
 		{"anchored, with fewer than half the properties", map[string]structural.Structural{"foo": podSpec(t, first(8), 0)}, nil, nil, []string{"spec.foo"}, 0},
 		{"the key podSpec on a node that is none", map[string]structural.Structural{"podSpec": noContainersPod}, nil, nil, nil, 0},
 		{"containers that are not containers", map[string]structural.Structural{"foo": noImage}, nil, nil, nil, 0},
@@ -152,7 +161,7 @@ func TestRecognize_PodSpec(t *testing.T) {
 		{"an array of pod specs", map[string]structural.Structural{"workers": arrayOf(podSpec(t, everything, 0))}, []string{"spec.workers[]"}, nil, nil, 0},
 		{"a map of pod specs", map[string]structural.Structural{"groups": mapOf(podSpec(t, everything, 0))}, []string{"spec.groups{}"}, nil, nil, 0},
 		{"a pod template", map[string]structural.Structural{"template": template(podSpec(t, everything, 0))}, []string{"spec.template.spec"}, []string{"spec.template"}, nil, 0},
-		{"a whole pod spec below a trimmed one", map[string]structural.Structural{"foo": wrapper}, []string{"spec.foo.template.spec"}, []string{"spec.foo.template"}, []string{"spec.foo"}, 0},
+		{"a whole pod spec below a node with a property of its own", map[string]structural.Structural{"foo": wrapper}, []string{"spec.foo.template.spec"}, []string{"spec.foo.template"}, nil, 0},
 		{"a key the path grammar cannot write", map[string]structural.Structural{"a.b": podSpec(t, everything, 0)}, nil, nil, nil, 1},
 	}
 	for _, c := range cases {
