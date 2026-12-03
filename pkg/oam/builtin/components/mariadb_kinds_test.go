@@ -186,6 +186,51 @@ func TestMariadb_OmittedReplicasAreHeldAsTheDefault(t *testing.T) {
 	}
 }
 
+// TestMariadb_AutoUpdateDataPlaneUnderADigestPolicy: with updateStrategy
+// autoUpdateDataPlane true the operator rewrites the agent and init container
+// images of an enabled Galera or replication to the tag or digest of its own
+// configured image (docker.SetTagOrDigest, operator 26.10.2), so a digest the
+// document pins can come out as a tag, which a policy that requires digests
+// must not let through. The refusal names both fields and is raised only at the
+// digest level, for an enabled section with the flag set.
+func TestMariadb_AutoUpdateDataPlaneUnderADigestPolicy(t *testing.T) {
+	const pinned = "registry.example/team/mariadb@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	section := func(name string, enabled bool) map[string]any {
+		return map[string]any{name: map[string]any{"enabled": enabled,
+			"agent":         map[string]any{"image": pinned},
+			"initContainer": map[string]any{"image": pinned}}}
+	}
+	build := func(name string, enabled bool, auto any, level oam.ImageReferenceLevel) error {
+		props := map[string]any{"image": pinned, "storage": map[string]any{"size": "1Gi"}}
+		for k, v := range section(name, enabled) {
+			props[k] = v
+		}
+		if auto != nil {
+			props["updateStrategy"] = map[string]any{"autoUpdateDataPlane": auto}
+		}
+		_, err := pvTransform("mariadb", &components.MariadbHandler{}, props, ilPolicy{&oam.NoopPolicy{}, level})
+		return err
+	}
+	for _, name := range []string{"galera", "replication"} {
+		t.Run(name, func(t *testing.T) {
+			err := build(name, true, true, oam.ImageLevelDigest)
+			if err == nil || !strings.Contains(err.Error(), "autoUpdateDataPlane") || !strings.Contains(err.Error(), name+".enabled") {
+				t.Fatalf("an enabled %s with autoUpdateDataPlane under a digest policy gave %v, want a refusal naming both fields", name, err)
+			}
+			for what, err := range map[string]error{
+				"the flag left out":       build(name, true, nil, oam.ImageLevelDigest),
+				"the flag false":          build(name, true, false, oam.ImageLevelDigest),
+				"the section not enabled": build(name, false, true, oam.ImageLevelDigest),
+				"a tagged-level policy":   build(name, true, true, oam.ImageLevelTagged),
+			} {
+				if err != nil {
+					t.Errorf("%s: %v, want it to build", what, err)
+				}
+			}
+		})
+	}
+}
+
 // TestMariadb_ZeroPortAndDrainGraceAreRefused: the operator's MariaDB spec omits
 // a zero port and a zero maintenance drain grace period, and the CRD then gives
 // 3306 and 30. Like a zero replica count, an authored zero cannot be carried, so
