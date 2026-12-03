@@ -40,10 +40,12 @@ properties are the fields of the object, `driver`, `deletionPolicy` and `paramet
 policy that allows no cluster-scoped object refuses it (`TestShippedSnapshotKindsFollowTheirScope`).
 Neither lists `podSpecs` or `markers`.
 
-Each definition states `markerClasses: [secret, image, url, replicas, storage, hostPath]`
-(go-kure/launcher#1818; [field markers](https://github.com/go-kure/launcher/blob/main/pkg/oam/definition/README.md#field-markers)),
+Each definition states `markerClasses: [secret, image, url, replicas, storage, hostPath, resources, claimSpec]`
+(go-kure/launcher#1818, go-kure/launcher#1833; [field markers](https://github.com/go-kure/launcher/blob/main/pkg/oam/definition/README.md#field-markers)),
 so no policy refuses it for leaving a class out (`TestShippedDefinitionsStateEveryMarkerClass`). The five CRDs were
-read for a field of each class. They hold no image, replica count, storage size or volume. The snapshot
+read for a field of each class, `resources` and `claimSpec` included, which recognition also reads from the CRD
+(`TestRecognize_MarkersOverThePinnedCRDs`). They hold no image, replica count, storage size, volume, resource
+requirements or claim spec. The snapshot
 kinds hold no secret either: `VolumeSnapshotClass.parameters` is a free map of driver settings, which may
 name a Secret (its name, never its content) and which no marker reaches, since a marker path starts at
 `spec`; nothing reads that map, so a secret written there in the clear passes. In the VictoriaMetrics

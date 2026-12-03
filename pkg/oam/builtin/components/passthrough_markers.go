@@ -47,18 +47,24 @@ const (
 	// MarkerHostPath: an array of volumes, read as []corev1.Volume. A hostPath volume is
 	// refused unless the policy allows it.
 	MarkerHostPath MarkerClass = "hostPath"
+	// MarkerResources: an object read as a corev1.ResourceRequirements. Held to the policy's cpu
+	// and memory maxima, as the resources of a container are.
+	MarkerResources MarkerClass = "resources"
+	// MarkerClaimSpec: an object read as a corev1.PersistentVolumeClaimSpec. Its storage request is
+	// held to the policy's storage maximum.
+	MarkerClaimSpec MarkerClass = "claimSpec"
 )
 
 // MarkerClasses returns the classes in the order a refusal reads them. The slice is the caller's.
 func MarkerClasses() []MarkerClass {
-	return []MarkerClass{MarkerSecret, MarkerImage, MarkerURL, MarkerReplicas, MarkerStorage, MarkerHostPath}
+	return []MarkerClass{MarkerSecret, MarkerImage, MarkerURL, MarkerReplicas, MarkerStorage, MarkerHostPath, MarkerResources, MarkerClaimSpec}
 }
 
 // ParseMarkerClass reads the class name a definition document writes.
 func ParseMarkerClass(name string) (MarkerClass, error) {
 	c := MarkerClass(name)
 	if !slices.Contains(MarkerClasses(), c) {
-		return "", errors.Errorf("%q is not a marker class (secret, image, url, replicas, storage or hostPath)", name)
+		return "", errors.Errorf("%q is not a marker class (secret, image, url, replicas, storage, hostPath, resources or claimSpec)", name)
 	}
 	return c, nil
 }
@@ -78,6 +84,10 @@ func MarkerBounds(c MarkerClass) []oam.RefusalClass {
 		return []oam.RefusalClass{oam.RefusalStorageMaximum}
 	case MarkerHostPath:
 		return []oam.RefusalClass{oam.RefusalHostPath, oam.RefusalUnreadableObject}
+	case MarkerResources:
+		return []oam.RefusalClass{oam.RefusalResourceMaximum, oam.RefusalUnreadableObject}
+	case MarkerClaimSpec:
+		return []oam.RefusalClass{oam.RefusalStorageMaximum, oam.RefusalUnreadableObject}
 	}
 	return nil
 }
@@ -100,6 +110,10 @@ func (c MarkerClass) boundedBy(p oam.Policy) bool {
 		return p.MaxStorageSize() != ""
 	case MarkerHostPath:
 		return !p.AllowHostPathVolumes()
+	case MarkerResources:
+		return p.MaxCPU() != "" || p.MaxMemory() != ""
+	case MarkerClaimSpec:
+		return p.MaxStorageSize() != ""
 	}
 	return false
 }
@@ -276,8 +290,110 @@ func enforceMarkedValue(class MarkerClass, path string, value any, kind string, 
 			return unreadable("%s is not a list of volumes this build can read (%v)", path, err)
 		}
 		return errors.Wrap(enforceHostPathVolumes(volumes, p.AllowHostPathVolumes()), path)
+	case MarkerResources:
+		var res corev1.ResourceRequirements
+		if err := decodeMarked(value, &res, path, unreadable); err != nil {
+			return err
+		}
+		return errors.Wrap(enforceMaxContainerResources(res, p), path)
+	case MarkerClaimSpec:
+		var spec corev1.PersistentVolumeClaimSpec
+		if err := decodeMarked(value, &spec, path, unreadable); err != nil {
+			return err
+		}
+		request, ok := spec.Resources.Requests[corev1.ResourceStorage]
+		if !ok {
+			return nil
+		}
+		return errors.Wrap(enforceMaxStorageAt(request.String(), p.MaxStorageSize(), path+".resources.requests.storage"), path)
 	}
 	return nil
+}
+
+// decodeMarked reads the value at path into out, a pointer to a structure of the API, as strictly
+// as the hostPath class reads a volume: every object key is the exact name of a field the structure
+// declares (encoding/json would match a key to a field without case and keep the later of two, so a
+// null spelling after the field would clear what the object still emits), and no field is unknown.
+func decodeMarked(value any, out any, path string, unreadable unreadableFunc) error {
+	if key, undeclared := undeclaredKey(reflect.TypeOf(out).Elem(), value); undeclared {
+		return unreadable("%s holds the key %q, which is no field of that structure by that exact name", path, key)
+	}
+	raw, err := json.Marshal(value)
+	if err != nil {
+		return unreadable("%s does not serialize (%v)", path, err)
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(out); err != nil {
+		return unreadable("%s is not a structure this build can read (%v)", path, err)
+	}
+	return nil
+}
+
+var unmarshalerType = reflect.TypeFor[json.Unmarshaler]()
+
+// jsonFields returns the exact names of the fields of the structure t as encoding/json reads them,
+// with the fields of an embedded structure as its own, each with its type.
+func jsonFields(t reflect.Type) map[string]reflect.Type {
+	names := map[string]reflect.Type{}
+	for i := range t.NumField() {
+		field := t.Field(i)
+		name, options, _ := strings.Cut(field.Tag.Get("json"), ",")
+		switch {
+		case field.Anonymous && name == "" || options == "inline":
+			ft := field.Type
+			for ft.Kind() == reflect.Pointer {
+				ft = ft.Elem()
+			}
+			maps.Copy(names, jsonFields(ft))
+		case name != "" && name != "-":
+			names[name] = field.Type
+		}
+	}
+	return names
+}
+
+// undeclaredKey returns the first key, in key order, of an object in value that is not the exact name
+// of a field of the Go type t at that place, and so decides which spelling decodes. A type that reads
+// itself (a Quantity) is a leaf.
+func undeclaredKey(t reflect.Type, value any) (string, bool) {
+	for t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	if reflect.PointerTo(t).Implements(unmarshalerType) {
+		return "", false
+	}
+	switch t.Kind() {
+	case reflect.Struct:
+		fields := jsonFields(t)
+		object, _ := value.(map[string]any)
+		for _, key := range slices.Sorted(maps.Keys(object)) {
+			ft, known := fields[key]
+			if !known {
+				return key, true
+			}
+			if bad, undeclared := undeclaredKey(ft, object[key]); undeclared {
+				return bad, true
+			}
+		}
+	case reflect.Slice:
+		items, _ := value.([]any)
+		for _, item := range items {
+			if bad, undeclared := undeclaredKey(t.Elem(), item); undeclared {
+				return bad, true
+			}
+		}
+	case reflect.Map:
+		object, _ := value.(map[string]any)
+		for _, key := range slices.Sorted(maps.Keys(object)) {
+			if bad, undeclared := undeclaredKey(t.Elem(), object[key]); undeclared {
+				return bad, true
+			}
+		}
+	default:
+		// A scalar holds no key.
+	}
+	return "", false
 }
 
 // volumeFieldNames are the keys of a corev1.Volume as the API reads them, by exact name: its

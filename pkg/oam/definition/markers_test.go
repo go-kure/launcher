@@ -67,7 +67,7 @@ pod:
 `
 
 // allClasses is the markerClasses line of a definition that has read its CRD for every class.
-const allClasses = "[secret, image, url, replicas, storage, hostPath]"
+const allClasses = "[secret, image, url, replicas, storage, hostPath, resources, claimSpec]"
 
 // marker is one entry of a definition's markers list.
 type marker struct{ path, class string }

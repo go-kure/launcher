@@ -76,9 +76,11 @@ type document struct {
 		// resource's controller creates are not checked against the environment policy.
 		PodSpecs []string `yaml:"podSpecs"`
 		// Markers lists the nodes of the object that hold a secret, an image, a fetch URL,
-		// a replica count, a storage size or a volume array, each a path in the grammar of
-		// PodSpecs and the class of what it holds (go-kure/launcher#1818). Each node is
-		// held to the check launcher has for its class.
+		// a replica count, a storage size, a volume array, resource requirements or a claim
+		// spec, each a path in the grammar of PodSpecs and the class of what it holds
+		// (go-kure/launcher#1818). Each node is held to the check launcher has for its class.
+		// The CRD is read for the nodes of the stated classes outside a pod spec too
+		// (go-kure/launcher#1833), so a node the document leaves out is still held to it.
 		Markers []marker `yaml:"markers"`
 		// MarkerClasses lists the classes the author read the CRD for. An empty list, or
 		// none, says that no class was read; a class the environment policy bounds and
@@ -326,6 +328,7 @@ func build(doc *document, readCRD crdReader) (*Handler, error) {
 	if err != nil {
 		return nil, err
 	}
+	addRecognizedMarkers(s, markers, recognize(s).Markers, podSpecs, bounds)
 	properties = oam.DeclareBounds(properties, bounds)
 
 	defaulted := s.DeepCopy()
@@ -542,6 +545,8 @@ func markerTypeFits(s *structural.Structural, at string, class components.Marker
 		// An items schema of no declared type holds anything; an int-or-string one is not that.
 		need, fits = "an array of volume objects", declared == "array" && s.Items != nil &&
 			(declaredType(s.Items) == "object" || declaredType(s.Items) == "")
+	case components.MarkerResources, components.MarkerClaimSpec:
+		need, fits = "an object", declared == "object"
 	}
 	if declared == "" || fits {
 		return nil
@@ -589,6 +594,48 @@ func checkMarkers(root *structural.Structural, markers []marker, classes []strin
 		bounds[holder] = slices.Concat(bounds[holder], components.MarkerBounds(class))
 	}
 	return out, nil
+}
+
+// addRecognizedMarkers adds to markers the nodes recognition read as a marker of a class the
+// definition states, so that a node the author did not write down is held to the check of its class
+// all the same. Recognition states no class: a class the document leaves out stays unstated, and
+// the policy refuses it where it bounds it. A node is not added below a pod spec, which the pod
+// policy already reads whole (a container's image, its resources, the volumes), where the path
+// is already a marker, where the CRD does not show a node that can hold the class, or where the
+// path does not read.
+func addRecognizedMarkers(root *structural.Structural, markers *components.FieldMarkers, found []recognizedMarker, podSpecs []string, bounds map[string][]oam.RefusalClass) {
+	// The resources of a claim spec are what it requests of storage, not the cpu and memory of a
+	// container, so they are no marker of the resources class.
+	claimResources := map[string]bool{}
+	for _, m := range found {
+		if m.Class == components.MarkerClaimSpec {
+			claimResources[m.Path+".resources"] = true
+		}
+	}
+	for _, m := range found {
+		if !slices.Contains(markers.Stated, m.Class) || underAPodSpec(m.Path, podSpecs) ||
+			m.Class == components.MarkerResources && claimResources[m.Path] ||
+			slices.ContainsFunc(markers.Fields, func(f components.FieldMarker) bool { return f.Path == m.Path }) {
+			continue
+		}
+		steps, err := components.ParsePodSpecPath(m.Path)
+		if err != nil || markerInSchema(root, steps, m.Class) != nil {
+			continue
+		}
+		markers.Fields = append(markers.Fields, components.FieldMarker{Path: m.Path, Class: m.Class})
+		holder := steps[1].Key
+		bounds[holder] = slices.Concat(bounds[holder], components.MarkerBounds(m.Class))
+	}
+}
+
+// underAPodSpec reports whether path is a node of one of the pod spec paths, or sits below one.
+func underAPodSpec(path string, podSpecs []string) bool {
+	for _, p := range podSpecs {
+		if rest, ok := strings.CutPrefix(path, p); ok && (rest == "" || strings.ContainsRune(".[{", rune(rest[0]))) {
+			return true
+		}
+	}
+	return false
 }
 
 // typedAs errors when the node's declared type cannot hold what the step names.

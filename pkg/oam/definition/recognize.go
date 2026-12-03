@@ -45,8 +45,18 @@ type recognition struct {
 	// Trimmed are the paths of nodes that meet the anchor of a pod spec but declare fewer than half of
 	// its properties: not read as a pod spec, and never listed.
 	Trimmed []string
+	// Markers are the nodes outside a pod spec that hold what a marker class reads: resource
+	// requirements, a claim spec, the image of a container and an array of volumes, each with its
+	// class, sorted by path. A definition adds those of the classes it states, and none below a pod spec.
+	Markers []recognizedMarker
 	// Dropped are nodes recognition found and could not list, each with the reason.
 	Dropped []dropped
+}
+
+// recognizedMarker is a node recognition reads as a field marker of a class.
+type recognizedMarker struct {
+	Path  string
+	Class components.MarkerClass
 }
 
 // dropped is a recognized node that is not listed.
@@ -122,6 +132,9 @@ var referenceShapes = sync.OnceValue(func() map[string]map[string]string {
 		"container":   reflect.TypeFor[corev1.Container](),
 		"podSpec":     reflect.TypeFor[corev1.PodSpec](),
 		"podTemplate": reflect.TypeFor[corev1.PodTemplateSpec](),
+		"resources":   reflect.TypeFor[corev1.ResourceRequirements](),
+		"claimSpec":   reflect.TypeFor[corev1.PersistentVolumeClaimSpec](),
+		"volume":      reflect.TypeFor[corev1.Volume](),
 	} {
 		props := map[string]string{}
 		addFields(props, t)
@@ -130,7 +143,8 @@ var referenceShapes = sync.OnceValue(func() map[string]map[string]string {
 	return out
 })
 
-// reference is the properties of a core/v1 shape ("container", "podSpec" or "podTemplate") and the
+// reference is the properties of a core/v1 shape ("container", "podSpec", "podTemplate", "resources",
+// "claimSpec" or "volume") and the
 // JSON kind of each. The map is the caller's.
 func reference(shape string) map[string]string { return maps.Clone(referenceShapes()[shape]) }
 
@@ -253,6 +267,64 @@ func asPodTemplate(n *structural.Structural) profile {
 	return p
 }
 
+// isQuantityMap reports whether n declares a map whose values are quantities, as the limits and
+// requests of a ResourceRequirements are.
+func isQuantityMap(n *structural.Structural) bool {
+	if kindOf(n) != "object" || n.AdditionalProperties == nil || n.AdditionalProperties.Structural == nil {
+		return false
+	}
+	value := kindOf(n.AdditionalProperties.Structural)
+	return value == "int-or-string" || value == "string"
+}
+
+// asResources reads n as a core/v1 ResourceRequirements: an object whose anchor is a map of
+// quantities for both limits and requests.
+func asResources(n *structural.Structural) profile {
+	if kindOf(n) != "object" || len(n.Properties) == 0 {
+		return profile{}
+	}
+	limits, hasLimits := n.Properties["limits"]
+	requests, hasRequests := n.Properties["requests"]
+	if !hasLimits || !hasRequests || !isQuantityMap(&limits) || !isQuantityMap(&requests) {
+		return profile{}
+	}
+	p := measure(n, "resources")
+	p.anchored = true
+	return p
+}
+
+// asClaimSpec reads n as a core/v1 PersistentVolumeClaimSpec: an object whose anchor is a list of
+// strings, accessModes, and a resources node that holds a map of quantities for its requests.
+func asClaimSpec(n *structural.Structural) profile {
+	if kindOf(n) != "object" || len(n.Properties) == 0 {
+		return profile{}
+	}
+	modes, hasModes := n.Properties["accessModes"]
+	resources, hasResources := n.Properties["resources"]
+	if !hasModes || !hasResources || kindOf(&modes) != "array" || modes.Items == nil || kindOf(modes.Items) != "string" {
+		return profile{}
+	}
+	requests, ok := resources.Properties["requests"]
+	if kindOf(&resources) != "object" || !ok || !isQuantityMap(&requests) {
+		return profile{}
+	}
+	p := measure(n, "claimSpec")
+	p.anchored = true
+	return p
+}
+
+// asVolumes reads n as an array of core/v1 Volumes: an array whose items are objects that hold a
+// string name and a hostPath object, the volume source the policy refuses, and no property a Volume
+// does not have.
+func asVolumes(n *structural.Structural) profile {
+	if kindOf(n) != "array" || n.Items == nil || kindOf(n.Items) != "object" || len(n.Items.Properties) == 0 {
+		return profile{}
+	}
+	p := measure(n.Items, "volume")
+	p.anchored = hasProp(n.Items, "name", "string") && hasProp(n.Items, "hostPath", "object")
+	return p
+}
+
 // segment is one step of a path: a key and what to step into below it.
 type segment struct{ key, step string }
 
@@ -273,6 +345,7 @@ func recognize(root *structural.Structural) recognition {
 	slices.Sort(r.out.PodSpecs)
 	slices.Sort(r.out.PodTemplates)
 	slices.Sort(r.out.Trimmed)
+	slices.SortFunc(r.out.Markers, func(a, b recognizedMarker) int { return strings.Compare(a.Path, b.Path) })
 	return r.out
 }
 
@@ -291,6 +364,18 @@ func (r *recognizer) walk(n *structural.Structural, segs []segment) {
 		if asPodTemplate(n).recognized() {
 			r.list(&r.out.PodTemplates, segs, false)
 		}
+		if asResources(n).recognized() {
+			r.mark(segs, components.MarkerResources)
+		}
+		if asClaimSpec(n).recognized() {
+			r.mark(segs, components.MarkerClaimSpec)
+		}
+		if asContainer(n).recognized() {
+			r.mark(append(slices.Clone(segs), segment{key: "image"}), components.MarkerImage)
+		}
+		if asVolumes(n).recognized() {
+			r.mark(segs, components.MarkerHostPath)
+		}
 	}
 	for _, key := range slices.Sorted(maps.Keys(n.Properties)) {
 		child := n.Properties[key]
@@ -301,6 +386,16 @@ func (r *recognizer) walk(n *structural.Structural, segs []segment) {
 	}
 	if ap := n.AdditionalProperties; ap != nil && ap.Structural != nil && len(segs) > 1 {
 		r.walk(ap.Structural, stepped(segs, "{}"))
+	}
+}
+
+// mark adds the node at segs to the markers with its class, or drops it with the reason when its
+// path cannot be written.
+func (r *recognizer) mark(segs []segment, class components.MarkerClass) {
+	var paths []string
+	r.list(&paths, segs, false)
+	for _, path := range paths {
+		r.out.Markers = append(r.out.Markers, recognizedMarker{Path: path, Class: class})
 	}
 }
 

@@ -322,7 +322,7 @@ spec:
   schema:
     crd: crds/batchjob.yaml    # a path inside the definitions directory
     sha256: cfb60f39a4e9a865e50e0e0a4d176aff45c02d69a7cb87318ef0041de243df36
-  markerClasses: [secret, image, url, replicas, storage, hostPath]   # the classes the CRD was read for
+  markerClasses: [secret, image, url, replicas, storage, hostPath, resources, claimSpec]   # the classes the CRD was read for
   markers:
     - path: spec.image         # a node that holds an image reference
       class: image
@@ -387,11 +387,15 @@ no pods checked: a type that embeds a pod template in a node the CRD leaves open
 [definition README](https://github.com/go-kure/launcher/blob/main/pkg/oam/definition/README.md#pod-specs-inside-the-resource)
 has the rules.
 
-**Fields of the other classes** (go-kure/launcher#1818). `spec.markers` lists the nodes that hold a secret,
-an image, a fetch URL, a replica count, a storage size or a volume array, each with its class, and the
-build holds each to the check of that class. `spec.markerClasses` lists the classes the author read the
+**Fields of the other classes** (go-kure/launcher#1818, go-kure/launcher#1833). `spec.markers` lists the
+nodes that hold a secret, an image, a fetch URL, a replica count, a storage size, a volume array, resource
+requirements or a claim spec, each with its class, and the build holds each to the check of that class; the
+CRD is read for the resource requirements, claim specs, container images and volume arrays outside a pod spec
+too, for the classes stated. `spec.markerClasses` lists the classes the author read the
 CRD for. **A definition must state the classes the policy bounds, and `kurel`'s `NoopPolicy` bounds
-`image` and `hostPath`, so a definition with no `markerClasses` is refused by `kurel build`**; list every
+`image` and `hostPath`, so a definition with no `markerClasses` is refused by `kurel build`**; a policy with a cpu,
+memory or storage maximum also bounds `resources` and `claimSpec`, so a definition that states only the six
+older classes is refused under it as `marker-class-unstated` until `resources` and `claimSpec` are added; list every
 class the CRD has no field of too. The
 [definition README](https://github.com/go-kure/launcher/blob/main/pkg/oam/definition/README.md#field-markers)
 has the classes and the rules.

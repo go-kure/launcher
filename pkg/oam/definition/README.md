@@ -106,7 +106,7 @@ spec:
     sha256: c74d121f38408fc028f2316af398587981502f6f43019baca5334c8976a773ce
   podSpecs:
     - spec.template.spec
-  markerClasses: [secret, image, url, replicas, storage, hostPath]   # see "Field markers"
+  markerClasses: [secret, image, url, replicas, storage, hostPath, resources, claimSpec]   # see "Field markers"
 ```
 
 - A path runs from the object root, dotted, and starts with `spec.`. It names a node shaped as a
@@ -199,12 +199,13 @@ The paths reach the `passthrough` config as `PassthroughConfig.PodSpecPaths`; an
 ## Field markers
 
 Outside a pod spec the policy reads a custom resource's secret, image, URL, replica count, storage
-size and volumes only where the document says where (go-kure/launcher#1818). A definition lists the
-nodes in `spec.markers`, and the build holds each to the check launcher already has for its class:
+size, volumes, resource requirements and claim specs only where the document says where
+(go-kure/launcher#1818, go-kure/launcher#1833). A definition lists the nodes in `spec.markers`, and
+the build holds each to the check launcher already has for its class:
 
 ```yaml
 spec:
-  markerClasses: [secret, image, url, replicas, storage, hostPath]
+  markerClasses: [secret, image, url, replicas, storage, hostPath, resources, claimSpec]
   markers:
     - path: spec.image
       class: image
@@ -223,11 +224,14 @@ into map values; `components.ParsePodSpecPath` reads both), and a `class`:
 | `replicas` | an integer | the replica maximum (`replica-maximum`) |
 | `storage` | a quantity, a string or an int-or-string | the storage maximum (`storage-maximum`) |
 | `hostPath` | an array of volumes | refused as `host-path` unless the policy allows hostPath volumes |
+| `resources` | an object read as Kubernetes `ResourceRequirements` | the cpu and memory maxima on its requests and limits (`resource-maximum`) |
+| `claimSpec` | an object read as a Kubernetes `PersistentVolumeClaimSpec` | the storage maximum on `resources.requests.storage` (`storage-maximum`) |
 
 - `Load` follows each path through the CRD with the walk `podSpecs` uses, so the two kinds of path
   are read alike. It refuses a path the CRD cannot hold, a node whose declared type cannot hold the
   class (a string for `secret`, `image` and `url`; an integer for `replicas`; a string or an
-  int-or-string for `storage`; an array of objects for `hostPath`), a path listed twice, an unknown
+  int-or-string for `storage`; an array of objects for `hostPath`; an object for `resources` and
+  `claimSpec`), a path listed twice, an unknown
   class, and a marker whose class `markerClasses` does not state. A CRD default on the node, below it
   or above it is read as the API server will store it, as for `podSpecs`: a secret a default fills in
   is refused where the policy forbids secrets, and a replica count a default sets is held to the
@@ -239,22 +243,58 @@ into map values; `components.ParsePodSpecPath` reads both), and a `class`:
 - A `hostPath` marker reads each volume by the exact names of the fields of a Kubernetes `Volume`: a key
   that is none of them, a case variant of `hostPath` included, is refused as `unreadable-object`, since the
   decoder would file it under `hostPath` and let a null clear the `hostPath` the object still emits.
+- A `resources` or `claimSpec` marker reads its node by the exact names of the fields of the
+  Kubernetes structure, at every level, as a `hostPath` marker reads a volume: a key that is none of
+  them, a case variant or a Unicode fold of one included, is refused as `unreadable-object`, and so is
+  a value the structure cannot hold (a quantity that is none).
 - The property at the top of the spec that holds a path publishes the classes of its check
   (`PropertySchema().BoundedBy`): `explicit-secret`, `registry`, `replica-maximum`,
-  `storage-maximum`, and `host-path` with `unreadable-object`. Where a property also holds a
-  `podSpecs` path, the lists join.
+  `storage-maximum`, `resource-maximum`, and `host-path`, `resource-maximum` and `storage-maximum`
+  with `unreadable-object`. Where a property also holds a `podSpecs` path, the lists join.
 
 **`markerClasses` states what the author read the CRD for.** A policy that bounds a class refuses a
 definition that does not list it, with the class `marker-class-unstated`, so a policy added later
 shows as a refusal and never as a silent pass. An empty list says that no class applies. A policy
 bounds `secret` when it forbids explicit secrets, `image` when it lists registries or holds an image
 reference level other than `any`, `url` when it lists registries, `replicas` and `storage` when it sets
-a maximum, and `hostPath` unless it allows hostPath volumes. `NoopPolicy`, which every build without a
+a maximum, `hostPath` unless it allows hostPath volumes, `resources` when it sets a cpu or a memory
+maximum, and `claimSpec` when it sets a storage maximum. `NoopPolicy`, which every build without a
 policy uses, holds the default level `tagged` and allows no hostPath volume, so it bounds `image` and
 `hostPath`: **a definition lists at least those two, and one that states no `markerClasses` is refused
 under `NoopPolicy`, so by every build that passes no policy.** A policy of a library caller that bounds
 none of the classes refuses no definition. List a class the CRD has no field of too: it says that none
 applies.
+
+**Output change, go-kure/launcher#1833: the classes `resources` and `claimSpec`.** A definition
+written before them lists the six classes, and a policy with a cpu, a memory or a storage maximum
+bounds the two new ones, so it refuses that definition with `marker-class-unstated`: the definition of
+`<Kind>` states no marker class `resources`, which the environment policy bounds: list `resources` in
+markerClasses once its CRD is read for fields of that class. The one-line fix, after reading the CRD
+for such a node, is to add the class (and `claimSpec`) to `spec.markerClasses`. The three shipped
+VictoriaMetrics definitions state both, having been read: their CRDs hold no resource requirements and no
+claim spec, so the statement adds no check there.
+
+### Markers recognition finds
+
+Recognition reads the CRD for the nodes a class reads, as it does for pod specs, so that a definition
+need not write them down. By the shape of the node and never by its key, a node outside a pod spec is
+read as a marker of a class when it is:
+
+- resource requirements: an object whose `limits` and `requests` are maps of quantities, and which
+  holds no property `ResourceRequirements` does not (`resources`);
+- a claim spec: an object with `accessModes`, a list of strings, and `resources` with a map of quantities
+  as its `requests`, and no property a `PersistentVolumeClaimSpec` does not have (`claimSpec`; the
+  `resources` below it is the claim's request for storage, and no marker of its own);
+- a container: an object with a string `name` and `image` and no property a `Container` does not have,
+  whose `image` is read (`image`);
+- an array of volumes: items with a string `name` and a `hostPath` object and no property a `Volume`
+  does not have (`hostPath`).
+
+A definition adds the nodes of the classes it states, since recognition states no class and a class the
+document leaves out is refused where the policy bounds it. It adds none below a pod spec, which the pod
+policy already reads whole, none whose path the document lists, and none whose path the CRD shows no node
+of the class for. A node with a property of its own is not recognized, as for pod specs, and is listed
+by hand.
 
 Not covered, and each stays a Go type: a secret or a URL under any key of a node the CRD leaves open (a
 `VMAlertmanagerConfig` is one: a marker names one path, never every key an open node can hold); a value an operator fills in or
