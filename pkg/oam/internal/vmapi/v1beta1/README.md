@@ -17,7 +17,8 @@ the copy true.
   the `UnmarshalJSON` and `MarshalJSON` methods that change how a value reads
   (`StringOrArray`, `TLSConfig`, `RelabelConfig`), `RelabelConfig`'s with one change: it refuses
   an unknown key, where the operator's drops it, because `encoding/json` applies the strict decoder
-  of the caller to no type that has its own method (`TLSConfig`'s already refuses one). Doc comments, validation and defaulting
+  of the caller to no type that has its own method (`TLSConfig`'s already refuses one);
+  `StringOrArray`'s returns on a null, which reads as absent, where the operator's panics. Doc comments, validation and defaulting
   methods, status, and fields tagged `json:"-"` are left out.
 - The types of Kubernetes (`corev1`, `metav1`, `networkingv1`) are the ones launcher already
   imports, not copies.

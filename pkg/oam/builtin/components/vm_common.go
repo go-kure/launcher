@@ -174,7 +174,19 @@ var (
 	vmVolumeType    = reflect.TypeFor[corev1.Volume]()
 	vmClaimType     = reflect.TypeFor[corev1.PersistentVolumeClaimSpec]()
 	vmSecurityType  = reflect.TypeFor[vmv1beta1.SecurityContext]()
+	vmAPIServerType = reflect.TypeFor[vmv1beta1.APIServerConfig]()
+	vmLicenseType   = reflect.TypeFor[vmv1beta1.License]()
 )
+
+// refuseVMLiteralCredential refuses a credential written in the object where the
+// environment policy forbids explicit secrets, without quoting it. field names the
+// literal and ref the field that refers to a Secret instead.
+func refuseVMLiteralCredential(field, ref string, p oam.Policy) error {
+	if oam.ExplicitSecretsAllowed(p) {
+		return nil
+	}
+	return oam.NewPolicyRefusal(oam.RefusalExplicitSecret, fmt.Sprintf("%s: holds a credential in the object, and the environment policy forbids explicit secrets; name the key of a Secret created out of band instead (%s)", field, ref))
+}
 
 // vmPlace is one place of a spec the walk holds to the policy.
 type vmPlace struct {
@@ -290,6 +302,26 @@ func vmWalk(p oam.Policy, t reflect.Type, v reflect.Value, path string, place fu
 			}
 			return enforceContainerCapabilities(&corev1.SecurityContext{Capabilities: sc.Capabilities}, p.AllowedContainerCapabilities(), p.ForbiddenContainerCapabilities())
 		})
+	case vmAPIServerType:
+		// The bearer token is a literal; the fields below it that name a Secret
+		// are held to nothing, and the walk goes on into them.
+		if err := place(vmPlace{path, oam.RefusalExplicitSecret}, func() error {
+			if val().(vmv1beta1.APIServerConfig).BearerToken == "" {
+				return nil
+			}
+			return refuseVMLiteralCredential("bearerToken", "authorization.credentials", p)
+		}); err != nil {
+			return err
+		}
+	case vmLicenseType:
+		if err := place(vmPlace{path, oam.RefusalExplicitSecret}, func() error {
+			if val().(vmv1beta1.License).Key == nil {
+				return nil
+			}
+			return refuseVMLiteralCredential("key", "keyRef", p)
+		}); err != nil {
+			return err
+		}
 	}
 	if t.PkgPath() != vmPkg {
 		return nil
@@ -399,15 +431,16 @@ func vmImageField(field string, im vmv1beta1.Image, chosen bool) vmImage {
 // operator: the image object, the config reloader's image (its `Tag` field is
 // used as the whole image when `configReloaderImage` is empty, operator
 // build/defaults.go addDefaultsToConfigReloader) and each listed init and
-// regular container. The operator may start the config reloader for any of
-// them, so an empty image there is the operator's choice.
+// regular container. An empty reloader image is the operator's choice only
+// where it starts a reloader (reloaderStarts: the kind's own predicate, as
+// VMSingle.HasConfigReloader); where it starts none, the image is never pulled.
 //
 // componentVersion is the spec's `componentVersion`: the operator uses it as the
 // tag of `image` when `image.tag` is empty (build/defaults.go
 // addDefaultsToCommonParams, v0.76.0), so the reference is read with it, and
 // with the enterprise suffix the operator then adds where the spec provides a
 // licence (license: vmv1beta1.EnterpriseTag).
-func vmCommonImages(c *vmv1beta1.CommonAppsParams, r *vmv1beta1.CommonConfigReloaderParams, componentVersion string, license *vmv1beta1.License) []vmImage {
+func vmCommonImages(c *vmv1beta1.CommonAppsParams, r *vmv1beta1.CommonConfigReloaderParams, componentVersion string, license *vmv1beta1.License, reloaderStarts bool) []vmImage {
 	main := c.Image
 	if main.Tag == "" && componentVersion != "" {
 		main.Tag = componentVersion
@@ -423,7 +456,7 @@ func vmCommonImages(c *vmv1beta1.CommonAppsParams, r *vmv1beta1.CommonConfigRelo
 		case r.ConfigReloaderImageTag != "":
 			images = append(images, vmImage{field: "configReloaderImageTag", ref: r.ConfigReloaderImageTag})
 		default:
-			images = append(images, vmImage{field: "configReloaderImage", chosen: true})
+			images = append(images, vmImage{field: "configReloaderImage", chosen: reloaderStarts})
 		}
 	}
 	for i, ctr := range c.InitContainers {

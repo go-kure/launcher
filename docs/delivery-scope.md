@@ -2365,8 +2365,13 @@ and by scope, whatever component or trait emits it.
     `configReloaderImage`, `vmBackup.image`, each container's), the cpu and memory
     blocks, the security context the operator copies onto every container,
     volumes and the storage claim. Under a registry allowlist an image left to the
-    operator is refused where a field names it. A `vpa` section is refused where the
-    policy bounds cpu or memory.
+    operator is refused where a field names it (the config reloader's only where the
+    operator starts one). A credential written in the clear (`apiServerConfig.bearerToken`,
+    `license.key`) is refused where the policy forbids explicit secrets. A `vpa` section is
+    refused where the policy bounds cpu or memory.
+  - A field the CRD requires in a node it describes and the type writes unauthored is refused
+    where its parent is authored (the generated required list, derived from the pinned CRD);
+    an authored null reads as absent everywhere.
   - Stated limits: the CRD leaves `affinity`, `containers`, `initContainers`, `volumes`,
     the probes and a few more nodes open, so the fields the Kubernetes API requires below
     them are not refused at build; an image the operator starts with no field to name it,

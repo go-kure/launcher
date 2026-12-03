@@ -41,12 +41,16 @@ var vmOpenNodes = map[string]string{
 // vmTestPolicy is the no-op policy with a registry allowlist and a cpu maximum.
 type vmTestPolicy struct {
 	oam.NoopPolicy
-	allowed []string
-	maxCPU  string
+	allowed       []string
+	maxCPU        string
+	forbidSecrets bool
 }
 
 func (p *vmTestPolicy) AllowedRegistries() []string { return p.allowed }
 func (p *vmTestPolicy) MaxCPU() string              { return p.maxCPU }
+
+// AllowExplicitSecrets implements oam.ExplicitSecretPolicy.
+func (p *vmTestPolicy) AllowExplicitSecrets() bool { return !p.forbidSecrets }
 
 // vmSingleConfig builds a vm-single component of the properties.
 func vmSingleConfig(t *testing.T, props map[string]any) (stack.ApplicationConfig, error) {
@@ -151,7 +155,7 @@ func TestVMSingle_ImagePolicy(t *testing.T) {
 		want  string
 	}{
 		"no image":              {map[string]any{"configReloaderImage": named["configReloaderImage"]}, "image.repository: unset"},
-		"no config reloader":    {map[string]any{"image": named["image"]}, "configReloaderImage: unset"},
+		"no config reloader":    {map[string]any{"image": named["image"], "ingestOnlyMode": false}, "configReloaderImage: unset"},
 		"a foreign image":       {map[string]any{"image": map[string]any{"repository": "elsewhere.example/app", "tag": "1"}, "configReloaderImage": named["configReloaderImage"]}, "elsewhere.example"},
 		"a foreign reloader":    {map[string]any{"image": named["image"], "configReloaderImage": "elsewhere.example/r:1"}, "configReloaderImage"},
 		"a reloader by the tag": {map[string]any{"image": named["image"], "configReloaderImageTag": "elsewhere.example/r:1"}, "configReloaderImageTag"},
@@ -164,6 +168,53 @@ func TestVMSingle_ImagePolicy(t *testing.T) {
 	}
 	if err := apply(map[string]any{}, &vmTestPolicy{}); err != nil {
 		t.Errorf("with no allowlist an image left to the operator stays unset: %v", err)
+	}
+}
+
+// TestVMSingle_ReloaderImageOnlyWhenStarted: under an allowlist an unset
+// configReloaderImage is refused only where the operator starts a config reloader
+// (HasConfigReloader, api v0.76.0: ingestOnlyMode false, or any relabel rule or
+// stream-aggregation rule). A default VMSingle starts none and needs no reloader
+// image.
+func TestVMSingle_ReloaderImageOnlyWhenStarted(t *testing.T) {
+	image := map[string]any{"repository": "registry.example/team/app", "tag": "1.2.3"}
+	listed := &vmTestPolicy{allowed: []string{"registry.example"}}
+	apply := func(extra map[string]any) error {
+		props := map[string]any{"image": image}
+		for k, v := range extra {
+			props[k] = v
+		}
+		cfg, err := vmSingleConfig(t, props)
+		if err != nil {
+			t.Fatalf("build: %v", err)
+		}
+		return cfg.(interface{ ApplyPolicy(oam.Policy) error }).ApplyPolicy(listed)
+	}
+	for name, extra := range map[string]map[string]any{
+		"the default":         {},
+		"ingestOnlyMode true": {"ingestOnlyMode": true},
+		"a stream-aggregation config with no rule": {"streamAggrConfig": map[string]any{}},
+	} {
+		if err := apply(extra); err != nil {
+			t.Errorf("%s starts no reloader: %v", name, err)
+		}
+	}
+	for name, extra := range map[string]map[string]any{
+		"ingestOnlyMode false":   {"ingestOnlyMode": false},
+		"an inline relabel rule": {"inlineRelabelConfig": []any{map[string]any{"targetLabel": "env", "replacement": "prod"}}},
+		"a relabel config map":   {"relabelConfig": map[string]any{"name": "relabel", "key": "relabel.yml"}},
+		"a stream-aggregation rule": {"streamAggrConfig": map[string]any{"rules": []any{
+			map[string]any{"interval": "1m", "outputs": []any{"total"}}}}},
+		"a stream-aggregation config map": {"streamAggrConfig": map[string]any{"configmap": map[string]any{"name": "rules", "key": "rules.yml"}}},
+	} {
+		err := apply(extra)
+		if err == nil || !strings.Contains(err.Error(), "configReloaderImage: unset") {
+			t.Errorf("%s starts a reloader: err = %v, want one naming configReloaderImage", name, err)
+		}
+	}
+	// A named reloader image is held to the allowlist whether or not it starts.
+	if err := apply(map[string]any{"configReloaderImage": "elsewhere.example/r:1"}); err == nil {
+		t.Error("a foreign reloader image passes")
 	}
 }
 
@@ -298,6 +349,95 @@ func TestVMSingle_RelabelRefusesUnknownKeys(t *testing.T) {
 	}
 }
 
+// TestVMSingle_NullIsAbsentInStringOrArray: the package's null contract reads an
+// authored null as absent at every depth. The operator's StringOrArray method
+// inspects the kind of a nil value on a null and panics, so the copy returns
+// before it: a null `regex` or `if` of a relabel rule and a null `match` of a
+// stream-aggregation rule build, and the value is left empty.
+func TestVMSingle_NullIsAbsentInStringOrArray(t *testing.T) {
+	for name, props := range map[string]map[string]any{
+		"regex": {"inlineRelabelConfig": []any{map[string]any{"targetLabel": "env", "regex": nil}}},
+		"if":    {"inlineRelabelConfig": []any{map[string]any{"targetLabel": "env", "if": nil}}},
+		"match": {"streamAggrConfig": map[string]any{"rules": []any{map[string]any{"match": nil, "interval": "1m", "outputs": []any{"total"}}}}},
+	} {
+		if _, err := vmSingleConfig(t, props); err != nil {
+			t.Errorf("a null %s: %v", name, err)
+		}
+	}
+	// An authored value of either shape still reads: a string, and a list.
+	for name, value := range map[string]any{"a string": "a.*", "a list": []any{"a.*", "b.*"}} {
+		props := map[string]any{"inlineRelabelConfig": []any{map[string]any{"targetLabel": "env", "regex": value}}}
+		if _, err := vmSingleConfig(t, props); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// TestVMSingle_LiteralCredentials: a credential written in the clear
+// (apiServerConfig.bearerToken, license.key) is refused where the environment
+// policy forbids explicit secrets, without quoting its value; the forms that
+// refer to a Secret, and a policy that allows the literal, pass.
+func TestVMSingle_LiteralCredentials(t *testing.T) {
+	const secret = "s3cr3t-token-value"
+	apply := func(props map[string]any, p oam.Policy) error {
+		cfg, err := vmSingleConfig(t, props)
+		if err != nil {
+			t.Fatalf("build: %v", err)
+		}
+		return cfg.(interface{ ApplyPolicy(oam.Policy) error }).ApplyPolicy(p)
+	}
+	forbidden := &vmTestPolicy{forbidSecrets: true}
+	for name, tc := range map[string]struct {
+		props map[string]any
+		path  string
+	}{
+		"a bearer token": {map[string]any{"apiServerConfig": map[string]any{"host": "https://kube.example", "bearerToken": secret}}, "apiServerConfig: bearerToken"},
+		"a licence key":  {map[string]any{"license": map[string]any{"key": secret}}, "license: key"},
+	} {
+		err := apply(tc.props, forbidden)
+		if err == nil || !strings.Contains(err.Error(), tc.path) {
+			t.Errorf("%s: err = %v, want a refusal naming %s", name, err, tc.path)
+		} else if strings.Contains(err.Error(), secret) {
+			t.Errorf("%s: the refusal quotes the credential: %v", name, err)
+		}
+		if err := apply(tc.props, &vmTestPolicy{}); err != nil {
+			t.Errorf("%s under a policy that allows explicit secrets: %v", name, err)
+		}
+	}
+	for name, props := range map[string]map[string]any{
+		"a bearer token file": {"apiServerConfig": map[string]any{"host": "https://kube.example", "bearerTokenFile": "/var/run/token"}},
+		"a credentials ref": {"apiServerConfig": map[string]any{"host": "https://kube.example",
+			"authorization": map[string]any{"credentials": map[string]any{"name": "token", "key": "t"}}}},
+		"a licence key ref": {"license": map[string]any{"keyRef": map[string]any{"name": "licence", "key": "k"}}},
+		"acceptEULA":        {"license": map[string]any{"acceptEULA": true}},
+	} {
+		if err := apply(props, forbidden); err != nil {
+			t.Errorf("%s names no credential in the clear: %v", name, err)
+		}
+	}
+}
+
+// TestVMSingle_RequiredFieldsOfClosedNodes: a field the CRD requires in a node it
+// describes, which the type writes whether or not it was authored (as null or as
+// the empty value), is refused where its parent is authored and it is not, as the
+// CRD would refuse the object at apply. The generated required list holds them
+// (kind_required.go, TestKindComponents_GeneratedRequiredBothWays shows each).
+func TestVMSingle_RequiredFieldsOfClosedNodes(t *testing.T) {
+	for name, tc := range map[string]struct {
+		props map[string]any
+		want  string
+	}{
+		"downsampling periods":     {map[string]any{"downsampling": map[string]any{"rules": []any{map[string]any{}}}}, "downsampling.rules[0].periods: required"},
+		"stream aggregation rules": {map[string]any{"streamAggrConfig": map[string]any{"rules": []any{map[string]any{"interval": "1m"}}}}, "streamAggrConfig.rules[0].outputs: required"},
+		"the API server host":      {map[string]any{"apiServerConfig": map[string]any{"bearerTokenFile": "/t"}}, "apiServerConfig.host: required"},
+		"a scrape class name":      {map[string]any{"scrapeClasses": []any{map[string]any{}}}, "scrapeClasses[0].name: required"},
+	} {
+		if _, err := vmSingleConfig(t, tc.props); err == nil || !strings.HasPrefix(err.Error(), tc.want) {
+			t.Errorf("%s: err = %v, want one starting %q", name, err, tc.want)
+		}
+	}
+}
+
 // TestVMSingle_VPA: the vpa section is refused where the policy bounds cpu or
 // memory, and passes as authored where it does not.
 func TestVMSingle_VPA(t *testing.T) {
@@ -322,11 +462,13 @@ func TestVMSingle_VPA(t *testing.T) {
 // field a version bump adds that the walk would reach fails here.
 func TestVMSingle_WalkPlaces(t *testing.T) {
 	want := []string{
+		"apiServerConfig: explicit-secret",
 		"configReloaderResources: resource-maximum",
 		"containers[]: container-capability,privileged,registry",
 		"containers[].resources: resource-maximum",
 		"initContainers[]: container-capability,privileged,registry",
 		"initContainers[].resources: resource-maximum",
+		"license: explicit-secret",
 		"resources: resource-maximum",
 		"securityContext: container-capability,privileged",
 		"storage: storage-maximum",

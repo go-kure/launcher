@@ -92,13 +92,17 @@ func crdAPISource(modulePath, file, version string) func(*testing.T) apiSource {
 	}, version)
 }
 
+// vmCRDFile is the path, from this package, of a CRD file pinned beside
+// launcher's copy of the VictoriaMetrics operator's types (pkg/oam/internal/vmapi).
+func vmCRDFile(file string) string {
+	return filepath.Join("..", "..", "internal", "vmapi", "v1beta1", "testdata", file)
+}
+
 // vmCRDAPISource is crdAPISource for a kind of the VictoriaMetrics operator,
-// whose types are launcher's own copy (pkg/oam/internal/vmapi): the CRD is the
-// pinned file beside them, not a file of a linked module.
+// whose types are launcher's own copy: the CRD is the pinned file beside them,
+// not a file of a linked module.
 func vmCRDAPISource(file string) func(*testing.T) apiSource {
-	return crdFileAPISource(func(*testing.T) string {
-		return filepath.Join("..", "..", "internal", "vmapi", "v1beta1", "testdata", file)
-	}, "v1beta1")
+	return crdFileAPISource(func(*testing.T) string { return vmCRDFile(file) }, "v1beta1")
 }
 
 // crdFileAPISource is crdAPISource for the CRD at the path the function gives.
