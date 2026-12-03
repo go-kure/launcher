@@ -693,7 +693,8 @@ jobs:
   security:
     name: Security
     runs-on: autops-kube-kure
-    timeout-minutes: 15
+    # 25 min: a slow Go modules cache restore (9 to 13 min on the runner pool) left too little of the old limit (go-kure/kure#1377)
+    timeout-minutes: 25
     needs: [changes]
     if: (github.event_name != 'pull_request' && github.event_name != 'merge_group') || needs.changes.outputs.go == 'true'
 
@@ -921,7 +922,8 @@ jobs:
   build-binaries:
     name: Build kurel
     runs-on: autops-kube-kure
-    timeout-minutes: 20
+    # 25 min: a slow Go modules cache restore (9 to 13 min on the runner pool) left too little of the old limit (go-kure/kure#1377)
+    timeout-minutes: 25
     needs: [changes, test]
     if: (github.event_name != 'pull_request' && github.event_name != 'merge_group') || needs.changes.outputs.go == 'true'
 
@@ -1521,7 +1523,8 @@ jobs:
   cross-platform:
     name: Cross-Platform Build
     runs-on: autops-kube-kure
-    timeout-minutes: 15
+    # 25 min: a slow Go modules cache restore (9 to 13 min on the runner pool) left too little of the old limit (go-kure/kure#1377)
+    timeout-minutes: 25
     needs: build-binaries
     if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/')
 
