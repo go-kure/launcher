@@ -476,7 +476,12 @@ each a **separate** additive resource (the authored `networkpolicy` /
   (aligned with the endpoint-ingress family): a peer that carries ports but a nil, empty, or
   expression-bearing pod selector is a producer bug and fails the transform with an error — it
   would otherwise emit a namespace-wide egress allow. A peer with **no ports** is the documented
-  escape hatch and is silently skipped (the destination stays authored).
+  escape hatch and is silently skipped (the destination stays authored). The peers are keyed by
+  the name of the component the platform knows. Where a lowering rule emitted that component
+  under other names (the parts of a component model), a key that names an emitted component is
+  read for it, and else the key of the authored component is: the policy then goes on the first
+  emitted component, by name, that runs pods, and selects the pods by the authored component's
+  label, which every part carries.
 - **Endpoint ingress** (`{comp}-allow-endpoint-ingress`) — the **target side** of a
   connection, from `TransformContext.IngressPeers` (a platform-supplied, non-authorable
   graph-derived input). Each `netpol.IngressPeer` names an `Endpoint` (pod selector + ports)
@@ -494,6 +499,10 @@ each a **separate** additive resource (the authored `networkpolicy` /
   the endpoint, so the names are distinct and stay stable across unrelated endpoint additions. The
   suffix names the emitted **NetworkPolicy resource** itself (not just the internal layout entry),
   so a multi-endpoint component's resource ids are unique and `kustomize build` accepts them.
+  The peers are keyed by the component the platform knows, as for egress: for a component model
+  (go-kure/launcher#1829), whose component forwards the endpoints of its parts, the key of the
+  authored component is read when no emitted part has peers under its own name, and the policies
+  go on the first emitted part by name.
   **Endpoint names and protocols.** An `Endpoint` carries an optional `Name`, empty or a valid IANA
   service name (the rule a container port name obeys: at most 15 characters, `[a-z0-9-]`, at least
   one letter, no leading, trailing or doubled hyphen), and a `Protocol` (empty meaning TCP, `TCP`,

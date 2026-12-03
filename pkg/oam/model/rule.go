@@ -2,11 +2,13 @@ package model
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"time"
 
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/netpol"
 )
 
 const (
@@ -126,6 +128,46 @@ func (r *Rule) Outputs(comp *oam.Component, lctx oam.LoweringContext) ([]oam.Out
 		return nil, errors.Wrapf(err, "model: %s", r.m.Key())
 	}
 	return decls, nil
+}
+
+// EndpointsNamed (oam.NamedEndpointProvider) forwards the endpoints of the parts as the endpoints
+// of the model's own component, so a connection can name a model component as its target
+// (go-kure/launcher#1829). The query renders the model once, on the allocator it is given, and
+// asks the transformer for the endpoints of each component the render emitted, as a consumer
+// would ask the part's own component: the part is named as the build names it and the Naming hook
+// reaches it. They are returned in part order, a part that declares none adds none, and a model
+// whose parts declare none declares none. Two parts that declare an endpoint of one name fail the
+// query, naming the component, both parts and the name, as one component's repeated name does.
+func (r *Rule) EndpointsNamed(comp *oam.Component, lctx oam.LoweringContext) ([]netpol.Endpoint, error) {
+	exp, budget, err := r.render(comp, lctx)
+	if err == nil {
+		err = budget.checkDeadline()
+	}
+	if err != nil {
+		return nil, errors.Wrapf(err, "model: %s", r.m.Key())
+	}
+	var eps []netpol.Endpoint
+	declaredBy := map[string]string{} // endpoint name -> the part that declares it, as "<id> (<component>)"
+	for i := range exp.comps {
+		part := exp.comps[i]
+		partEps, err := r.t.ComponentEndpointsWithin(lctx, &part, lctx.NamingHook())
+		if err != nil {
+			return nil, errors.Wrapf(err, "model: %s: part %q", r.m.Key(), exp.ids[i])
+		}
+		who := fmt.Sprintf("%q (component %q)", exp.ids[i], part.Name)
+		for _, e := range partEps {
+			if e.Name == "" {
+				continue
+			}
+			if first, dup := declaredBy[e.Name]; dup {
+				return nil, errors.Errorf("model: %s: component %q: the parts %s and %s both declare an endpoint named %q",
+					r.m.Key(), comp.Name, first, who, e.Name)
+			}
+			declaredBy[e.Name] = who
+		}
+		eps = append(eps, partEps...)
+	}
+	return eps, nil
 }
 
 // render expands one component of the model under the limits of the build lctx belongs to. It

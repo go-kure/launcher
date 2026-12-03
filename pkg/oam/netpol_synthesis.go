@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -875,6 +876,7 @@ func synthesizeEgressNetworkPolicies(cluster *stack.Cluster, componentMap map[st
 			}
 		}
 	}
+	fallback := authoredPeerFallbacks(componentMap, func(name string) bool { return len(egressPeers[name]) > 0 }, true)
 	walkLeafBundles(cluster.Node, func(bundle *stack.Bundle) {
 		var autoApps []*stack.Application
 		for _, app := range bundle.Applications {
@@ -886,7 +888,11 @@ func synthesizeEgressNetworkPolicies(cluster *stack.Cluster, componentMap map[st
 			if !ok || app != entry.app {
 				continue
 			}
-			peers := buildEgressPeers(egressPeers[app.Name])
+			key := app.Name
+			if authored, ok := fallback[app.Name]; ok {
+				key = authored
+			}
+			peers := buildEgressPeers(egressPeers[key])
 			if len(peers) == 0 {
 				continue
 			}
@@ -899,6 +905,59 @@ func synthesizeEgressNetworkPolicies(cluster *stack.Cluster, componentMap map[st
 		bundle.Applications = append(bundle.Applications, autoApps...)
 	})
 	return nil
+}
+
+// authoredPeerFallbacks finds the component a platform-supplied peer list is read for when it is
+// keyed by the authored component and the lowering emitted that component under other names (the
+// parts of a model, go-kure/launcher#1829). Peers are keyed by the component the platform knows,
+// so the list of "shop" belongs to the parts "shop-app" and "shop-worker" and reaches the same
+// pods the typed component's would: every part carries the label of the authored component.
+//
+// It returns, for each such authored component, the one emitted entry that gets the policy,
+// mapped to the authored name, so a model of three parts gets one policy and not three. The entry
+// is the first by name (the first that runs pods where podsOnly: an egress policy selects pods).
+// A component with an entry under its own name, or with any entry that has peers of its own
+// (hasPeers), is left out: its own lookup serves it, and the authored list would repeat it.
+func authoredPeerFallbacks(componentMap map[string]componentEntry, hasPeers func(name string) bool, podsOnly bool) map[string]string {
+	names := make([]string, 0, len(componentMap))
+	for name := range componentMap {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	byAuthored := map[string][]string{}
+	var authoredOrder []string
+	for _, name := range names {
+		authored := authoredComponent(componentMap[name].component)
+		if _, seen := byAuthored[authored]; !seen {
+			authoredOrder = append(authoredOrder, authored)
+		}
+		byAuthored[authored] = append(byAuthored[authored], name)
+	}
+	out := map[string]string{}
+	for _, authored := range authoredOrder {
+		emitted := byAuthored[authored]
+		if slices.Contains(emitted, authored) || slices.ContainsFunc(emitted, hasPeers) {
+			continue
+		}
+		for _, name := range emitted {
+			if podsOnly && !configRunsPods(componentMap[name].app.Config) {
+				continue
+			}
+			out[name] = authored
+			break
+		}
+	}
+	return out
+}
+
+// configRunsPods reports whether an application config runs pods (ServiceAccountNamer).
+func configRunsPods(cfg stack.ApplicationConfig) bool {
+	n, ok := cfg.(ServiceAccountNamer)
+	if !ok {
+		return false
+	}
+	_, runsPods := n.ServiceAccountName()
+	return runsPods
 }
 
 // buildEgressPeers normalizes downstream-supplied egress peers for deterministic output:
@@ -1177,6 +1236,7 @@ func synthesizeEndpointIngressNetworkPolicies(cluster *stack.Cluster, componentM
 	if cluster == nil || len(ingressPeers) == 0 {
 		return
 	}
+	fallback := authoredPeerFallbacks(componentMap, func(name string) bool { return len(ingressPeers[name]) > 0 }, false)
 	walkLeafBundles(cluster.Node, func(bundle *stack.Bundle) {
 		var autoApps []*stack.Application
 		for _, app := range bundle.Applications {
@@ -1187,7 +1247,11 @@ func synthesizeEndpointIngressNetworkPolicies(cluster *stack.Cluster, componentM
 			if !ok || app != entry.app {
 				continue
 			}
-			groups := groupIngressPeers(ingressPeers[app.Name])
+			key := app.Name
+			if authored, ok := fallback[app.Name]; ok {
+				key = authored
+			}
+			groups := groupIngressPeers(ingressPeers[key])
 			// One NP per distinct endpoint. A single-endpoint component keeps the bare name
 			// (back-compat); a multi-endpoint component (e.g. a postgresql cluster + its pooler)
 			// gets a per-endpoint suffix so the names don't collide. The suffix is a content
