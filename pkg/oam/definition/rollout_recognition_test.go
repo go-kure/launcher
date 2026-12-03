@@ -188,6 +188,35 @@ func TestRollout_RecognizedPodIsHeldToWhatADeploymentIsHeldTo(t *testing.T) {
 	})
 }
 
+// A pod the CRD defaults below a field the pod spec has (securityContext, which the author leaves
+// empty) is read too: the default is added after the authored object was checked, so the walk must
+// go on below the pod spec it lists (go-kure/launcher#1833).
+func TestRollout_ADefaultedPodBelowACoreFieldIsRead(t *testing.T) {
+	h := loadRolloutWith(t, func(podProps map[string]any) {
+		var nested map[string]any
+		raw, err := json.Marshal(map[string]any{"type": "object", "properties": podProps})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(raw, &nested); err != nil {
+			t.Fatal(err)
+		}
+		props := nested["properties"].(map[string]any)
+		props["hostNetwork"] = map[string]any{"type": "boolean", "default": true}
+		props["containers"].(map[string]any)["default"] = []any{map[string]any{"name": "app", "image": "registry.example/team/app:1.2.3"}}
+		podProps["securityContext"] = nested
+	})
+	spec := deploymentSpec(t, cleanPod)
+	spec["template"].(map[string]any)["spec"].(map[string]any)["securityContext"] = map[string]any{}
+	err := buildComponent(h, strictPolicy(), spec)
+	if got, ok := refusalClass(err); !ok || got != oam.RefusalHostNamespace {
+		t.Fatalf("class = %q (refusal %v), want %q: %v", got, ok, oam.RefusalHostNamespace, err)
+	}
+	if !strings.Contains(err.Error(), "spec.template.spec.securityContext") {
+		t.Errorf("error %q does not name the node spec.template.spec.securityContext", err)
+	}
+}
+
 // A CRD that gives a field core/v1 declares another kind (restartPolicy as an object) is no pod spec
 // recognition lists: the pod decode would refuse the authored object, which the CRD accepts
 // (go-kure/launcher#1833).

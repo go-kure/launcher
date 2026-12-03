@@ -155,6 +155,8 @@ recognition also finds changes nothing.
   template has no check of its own.
 - A node that meets the anchor but declares fewer than half of a `PodSpec`'s properties is trimmed,
   and is not listed; the nodes below it are still read, so a whole pod spec in a trimmed one is found.
+  The nodes below a listed pod spec are read too, since a CRD default can put a pod spec below one of
+  its fields after the authored object was checked.
   A node that holds a foreign property, such as the flat `spec` of a Prometheus operator kind that
   mixes pod fields with its own, is not a pod spec at all, and neither is a pod spec that holds one
   property of the CRD's own: the pod checks read a listed node as a native Pod, which refuses a key a

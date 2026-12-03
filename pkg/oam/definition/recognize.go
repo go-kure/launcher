@@ -276,17 +276,17 @@ func recognize(root *structural.Structural) recognition {
 	return r.out
 }
 
-// walk reads n, which sits at segs, and the nodes below it.
+// walk reads n, which sits at segs, and the nodes below it, a listed pod spec's included: a CRD
+// default can put a pod spec below a field of a pod spec, after the authored object was checked.
+// A node that is trimmed is listed in Trimmed and never as a pod spec.
 func (r *recognizer) walk(n *structural.Structural, segs []segment) {
 	if len(segs) >= 2 {
 		if spec := asPodSpec(n); spec.recognized() {
 			if spec.whole() {
 				r.list(&r.out.PodSpecs, segs, true)
-				// A pod spec holds no pod spec: what is below it is its own fields.
-				return
+			} else {
+				r.list(&r.out.Trimmed, segs, false)
 			}
-			// A trimmed node is not listed and is no pod spec, so what is below it is read.
-			r.list(&r.out.Trimmed, segs, false)
 		}
 		if asPodTemplate(n).recognized() {
 			r.list(&r.out.PodTemplates, segs, false)
