@@ -188,6 +188,20 @@ func TestRollout_RecognizedPodIsHeldToWhatADeploymentIsHeldTo(t *testing.T) {
 	})
 }
 
+// A CRD that gives a field core/v1 declares another kind (restartPolicy as an object) is no pod spec
+// recognition lists: the pod decode would refuse the authored object, which the CRD accepts
+// (go-kure/launcher#1833).
+func TestRollout_AFieldOfAnotherKindIsNotRecognizedAsAPod(t *testing.T) {
+	h := loadRolloutWith(t, func(podProps map[string]any) {
+		podProps["restartPolicy"] = map[string]any{"type": "object", "properties": map[string]any{"mode": map[string]any{"type": "string"}}}
+	})
+	spec := deploymentSpec(t, cleanPod)
+	spec["template"].(map[string]any)["spec"].(map[string]any)["restartPolicy"] = map[string]any{"mode": "Always"}
+	if err := buildComponent(h, strictPolicy(), spec); err != nil {
+		t.Errorf("the rollout whose CRD types restartPolicy as an object was refused: %v", err)
+	}
+}
+
 // A property of the CRD's own on a pod spec holds a second pod, and the CRD defaults hostNetwork on
 // it. The outer node is no longer a pod spec recognition lists, since the pod checks would refuse
 // the property as a key the pod spec does not declare; the pod inside it is still found, and held to

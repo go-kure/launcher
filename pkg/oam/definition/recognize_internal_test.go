@@ -131,6 +131,12 @@ func TestRecognize_PodSpec(t *testing.T) {
 
 	hostsPod := podSpec(t, everything, 0)
 	hostsPod.Properties["sidecar"] = podSpec(t, everything, 0)
+	// restartPolicy is a string in core/v1; here the CRD declares an object, which the pod decode refuses.
+	wrongKind := podSpec(t, everything, 0)
+	wrongKind.Properties["restartPolicy"] = open()
+	// A field the CRD leaves untyped declares no kind to contradict (the volumes of the Rollout).
+	untyped := podSpec(t, everything, 0)
+	untyped.Properties["volumes"] = structural.Structural{}
 	foreignContainer := podSpec(t, everything, 0)
 	foreignContainer.Properties["containers"] = arrayOf(shapeNode(t, "container", func(n string) bool { return n == "name" || n == "image" }, 1))
 
@@ -153,6 +159,8 @@ func TestRecognize_PodSpec(t *testing.T) {
 		// own is not listed, and a pod spec in that property is still found.
 		{"a pod spec in the foreign property of another", map[string]structural.Structural{"foo": hostsPod}, []string{"spec.foo.sidecar"}, nil, nil, 0},
 		{"a container with a foreign property", map[string]structural.Structural{"foo": foreignContainer}, nil, nil, nil, 0},
+		{"a field core/v1 declares, with another kind", map[string]structural.Structural{"foo": wrongKind}, nil, nil, nil, 0},
+		{"a field core/v1 declares, left untyped", map[string]structural.Structural{"foo": untyped}, []string{"spec.foo"}, nil, nil, 0},
 		{"anchored, with fewer than half the properties", map[string]structural.Structural{"foo": podSpec(t, first(8), 0)}, nil, nil, []string{"spec.foo"}, 0},
 		{"the key podSpec on a node that is none", map[string]structural.Structural{"podSpec": noContainersPod}, nil, nil, nil, 0},
 		{"containers that are not containers", map[string]structural.Structural{"foo": noImage}, nil, nil, nil, 0},

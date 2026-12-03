@@ -143,7 +143,8 @@ spec:
 A definition need not list a pod spec whose place in the CRD shows it (go-kure/launcher#1833). `Load`
 reads the CRD's schema, and a node under `spec` is a pod spec when it holds the anchor properties of
 a Kubernetes `PodSpec` with the same JSON kinds (`containers`, a list of objects that hold a string
-`name` and a string `image`), holds no property a `PodSpec` does not have, and declares at
+`name` and a string `image`), holds no property a `PodSpec` does not have, declares none of its properties with
+a kind the `PodSpec` property cannot hold (a field the CRD leaves untyped is no mismatch), and declares at
 least half of the properties a `PodSpec` has. The key it sits under is never read: the pod of an Argo
 Rollouts `Rollout` is found at `spec.template.spec`, and that of a JobSet at
 `spec.replicatedJobs[].template.spec.template.spec`. Each path found joins `podSpecs` and is held to
