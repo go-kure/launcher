@@ -365,6 +365,11 @@ func parseRestoreAccessModes(v any) ([]corev1.PersistentVolumeAccessMode, error)
 		}
 		modes = append(modes, mode)
 	}
+	// VolSync copies the modes into the volume it provisions, and the API
+	// server refuses ReadWriteOncePod beside another mode.
+	if len(modes) > 1 && slices.Contains(modes, corev1.ReadWriteOncePod) {
+		return nil, errors.New("restore.accessModes: ReadWriteOncePod must be the only mode")
+	}
 	return modes, nil
 }
 

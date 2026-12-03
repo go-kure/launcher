@@ -212,22 +212,23 @@ func TestVolSyncRestore_Refusals(t *testing.T) {
 		props map[string]any
 		want  string
 	}{
-		"restore not an object":     {map[string]any{"sourcePVC": "data", "schedule": "@daily", "restore": "yes"}, "restore: must be an object"},
-		"capacity missing":          {restoreProps(nil, nil), ""}, // replaced below
-		"capacity not a quantity":   {restoreProps(map[string]any{"capacity": "ten"}, nil), "restore.capacity"},
-		"capacity not a string":     {restoreProps(map[string]any{"capacity": 10}, nil), "restore.capacity"},
-		"capacity zero":             {restoreProps(map[string]any{"capacity": "0"}, nil), "restore.capacity must be positive"},
-		"copyMethod Clone":          {restoreProps(map[string]any{"copyMethod": "Clone"}, nil), `unsupported restore.copyMethod "Clone"; supported: Snapshot, Direct`},
-		"restoreAsOf not a date":    {restoreProps(map[string]any{"restoreAsOf": "yesterday"}, nil), "restore.restoreAsOf"},
-		"previous negative":         {restoreProps(map[string]any{"previous": -1}, nil), "restore.previous"},
-		"trigger empty":             {restoreProps(map[string]any{"trigger": ""}, nil), "restore.trigger"},
-		"accessModes empty":         {restoreProps(map[string]any{"accessModes": []any{}}, nil), "restore.accessModes"},
-		"accessModes unknown":       {restoreProps(map[string]any{"accessModes": []any{"ReadWriteSometimes"}}, nil), "restore.accessModes"},
-		"name empty":                {restoreProps(map[string]any{"name": ""}, nil), "restore.name is empty"},
-		"name not a subdomain":      {restoreProps(map[string]any{"name": "Data_Restore"}, nil), `restore.name "Data_Restore" cannot name the ReplicationDestination`},
-		"repository empty":          {restoreProps(nil, map[string]any{"repository": ""}), "repository is empty"},
-		"restore with no schedule":  {map[string]any{"sourcePVC": "data", "restore": map[string]any{"capacity": "1Gi"}}, "required property 'schedule'"},
-		"restore with no sourcePVC": {map[string]any{"schedule": "@daily", "restore": map[string]any{"capacity": "1Gi"}}, "required property 'sourcePVC'"},
+		"restore not an object":                       {map[string]any{"sourcePVC": "data", "schedule": "@daily", "restore": "yes"}, "restore: must be an object"},
+		"capacity missing":                            {restoreProps(nil, nil), ""}, // replaced below
+		"capacity not a quantity":                     {restoreProps(map[string]any{"capacity": "ten"}, nil), "restore.capacity"},
+		"capacity not a string":                       {restoreProps(map[string]any{"capacity": 10}, nil), "restore.capacity"},
+		"capacity zero":                               {restoreProps(map[string]any{"capacity": "0"}, nil), "restore.capacity must be positive"},
+		"copyMethod Clone":                            {restoreProps(map[string]any{"copyMethod": "Clone"}, nil), `unsupported restore.copyMethod "Clone"; supported: Snapshot, Direct`},
+		"restoreAsOf not a date":                      {restoreProps(map[string]any{"restoreAsOf": "yesterday"}, nil), "restore.restoreAsOf"},
+		"previous negative":                           {restoreProps(map[string]any{"previous": -1}, nil), "restore.previous"},
+		"trigger empty":                               {restoreProps(map[string]any{"trigger": ""}, nil), "restore.trigger"},
+		"accessModes empty":                           {restoreProps(map[string]any{"accessModes": []any{}}, nil), "restore.accessModes"},
+		"accessModes ReadWriteOncePod beside another": {restoreProps(map[string]any{"accessModes": []any{"ReadWriteOncePod", "ReadWriteOnce"}}, nil), "restore.accessModes: ReadWriteOncePod must be the only mode"},
+		"accessModes unknown":                         {restoreProps(map[string]any{"accessModes": []any{"ReadWriteSometimes"}}, nil), "restore.accessModes"},
+		"name empty":                                  {restoreProps(map[string]any{"name": ""}, nil), "restore.name is empty"},
+		"name not a subdomain":                        {restoreProps(map[string]any{"name": "Data_Restore"}, nil), `restore.name "Data_Restore" cannot name the ReplicationDestination`},
+		"repository empty":                            {restoreProps(nil, map[string]any{"repository": ""}), "repository is empty"},
+		"restore with no schedule":                    {map[string]any{"sourcePVC": "data", "restore": map[string]any{"capacity": "1Gi"}}, "required property 'schedule'"},
+		"restore with no sourcePVC":                   {map[string]any{"schedule": "@daily", "restore": map[string]any{"capacity": "1Gi"}}, "required property 'sourcePVC'"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			props := tc.props

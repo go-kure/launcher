@@ -1048,7 +1048,7 @@ already there fails at apply instead of restoring into it.
 |---|---|---|
 | `name` | `<sourcePVC>-restore` | The ReplicationDestination's name, used as written or refused |
 | `capacity` | required | Size of the volume the data is received into, a positive quantity; held to the policy's `maxStorageSize` |
-| `accessModes` | `[ReadWriteOnce]` | Access modes of that volume |
+| `accessModes` | `[ReadWriteOnce]` | Access modes of that volume; `ReadWriteOncePod` must be the only mode |
 | `copyMethod` | `Snapshot` | `Snapshot` or `Direct`; `Clone` and `None` are not offered |
 | `storageClassName` | the backup's | Class of the volume the data is received into, kept for `Direct` too |
 | `volumeSnapshotClassName` | the backup's | Only written for `Snapshot` |
