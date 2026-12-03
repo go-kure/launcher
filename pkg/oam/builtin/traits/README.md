@@ -1064,9 +1064,16 @@ data otherwise. The `apiGroup` is required: the `pvc` trait refuses a `dataSourc
 unless its kind is `PersistentVolumeClaim`. A claim's `dataSourceRef` cannot change once the claim
 exists, so adding it to a claim that is already there fails at apply instead of restoring into it.
 
+**For a recovery, keep the application stopped until the restored data is checked.** The example
+mounts the claim in the application's own workload, which starts as soon as the claim binds and so
+before anyone has read the mover log or the data (see the checks below). For a recovery, leave the
+workload out of the first apply, or at zero replicas, and let a temporary inspection pod that mounts
+the claim be its first consumer: with a `WaitForFirstConsumer` class that pod is what VolSync waits
+for. Start the application only after the snapshot and the data are checked.
+
 | key | default | meaning |
 |---|---|---|
-| `name` | `<sourcePVC>-restore` | The ReplicationDestination's name, used as written or refused; at most 225 characters |
+| `name` | `<sourcePVC>-restore` | The ReplicationDestination's name, used as written or refused; at most 225 characters, and never one whose staging or cache claim name is `sourcePVC` (`volsync-<name>-dest`, `volsync-dst-<name>-cache`), which VolSync would adopt and write into |
 | `capacity` | required | Size of the volume the data is received into, a positive quantity; held to the policy's `maxStorageSize` |
 | `accessModes` | `[ReadWriteOnce]` | Access modes of that volume; `ReadWriteOncePod` must be the only mode |
 | `storageClassName` | the trait's | Class of the volume the data is received into |
@@ -1077,7 +1084,11 @@ exists, so adding it to a claim that is already there fails at apply instead of 
 
 A key written as `null` takes its default, and `restore: null` is no restore. The two class
 defaults are the trait's own `storageClassName` and `volumeSnapshotClassName`, authored or
-rendered from the ClusterProfile `volsync` capability.
+rendered from the ClusterProfile `volsync` capability, and each one a restore takes from the trait
+is reported as a fill (`restore.storageClassName`, `restore.volumeSnapshotClassName`). A
+`VolsyncConfig` built in Go and passed to `Generate` is held to the same rules as a document: the
+same refusals of capacity, access modes, `restoreAsOf`, `previous` and name, a destination named
+`Restore.Name` else `<sourcePVC>-restore`, and `ReadWriteOnce` for no access modes.
 
 **A new restore needs a fresh destination.** VolSync keeps the staging claim
 `volsync-<name>-dest` between runs, and the restic mover restores the selected backup into it

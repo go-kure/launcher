@@ -123,6 +123,11 @@ func traitFillCases() []traitFillCase {
 	vsr := with(vs, "10Gi", "restore", "capacity")
 	add("volsync", "restore.accessModes", "restore.accessModes", vsr, nil, []any{"ReadWriteMany"}, "restore", "accessModes")
 	add("volsync", "restore.trigger", "restore.trigger", vsr, nil, "restore-2", "restore", "trigger")
+	// A class the restore leaves out is the trait's, authored or rendered: filled
+	// from the backup's, so reported; a class the restore writes is its own.
+	vsrc := with(with(vsr, "fast", "storageClassName"), "csi-snapclass", "volumeSnapshotClassName")
+	add("volsync", "", "restore.storageClassName", vsrc, nil, "own-fast", "restore", "storageClassName")
+	add("volsync", "", "restore.volumeSnapshotClassName", vsrc, nil, "own-snapclass", "restore", "volumeSnapshotClassName")
 
 	add("scaler", "cpuUtilization", "cpuUtilization", map[string]any{"minReplicas": 2, "maxReplicas": 5}, nil, 70, "cpuUtilization")
 

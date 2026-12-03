@@ -129,15 +129,17 @@ func (h *VolSyncHandler) Apply(trait *oam.Trait, app *stack.Application, bundle 
 			reportFill(&config.BuiltinDefaultLog, "volsync", "restore.name")
 		}
 		// An authored name and the hook's are not shortened, so one that VolSync
-		// could not derive its objects' names from is refused.
-		if len(r.objectName) > restoreNameMax {
-			return errors.Errorf("restore.name %q is %d characters, over the %d VolSync can derive the names of its staging claim, cache claim and snapshot from", r.objectName, len(r.objectName), restoreNameMax)
+		// could not derive its objects' names from is refused, and so is one that
+		// derives the name of the claim being backed up.
+		if err := checkRestoreName(r.objectName, config.SourcePVC); err != nil {
+			return err
 		}
 		// VolSync provisions these two claims for the destination, and adopts a
 		// claim of the name that has no controller owner: another producer of
 		// either name in the build is refused with both named. A claim already in
 		// the cluster is not visible here (see the README).
-		for _, claim := range []string{"volsync-" + r.objectName + "-dest", "volsync-dst-" + r.objectName + "-cache"} {
+		staging, cache := restoreClaimNames(r.objectName)
+		for _, claim := range []string{staging, cache} {
 			if err := claimOwnObjectName(trait, pvcKind, app.Namespace, claim, ""); err != nil {
 				return err
 			}
@@ -263,6 +265,15 @@ func (h *VolSyncHandler) parseProperties(props map[string]any, app *stack.Applic
 			return nil, err
 		}
 		config.Restore = restore
+		// A class the restore leaves out is the trait's, authored or rendered
+		// (generateDestination), so the destination holds a value the author did
+		// not write at the restore.
+		if restore.StorageClassName == "" && config.StorageClassName != "" {
+			reportFill(&config.BuiltinDefaultLog, "volsync", "restore.storageClassName")
+		}
+		if restore.VolumeSnapshotClassName == "" && config.VolumeSnapshotClassName != "" {
+			reportFill(&config.BuiltinDefaultLog, "volsync", "restore.volumeSnapshotClassName")
+		}
 	}
 
 	return config, nil
@@ -306,8 +317,8 @@ func parseRestore(raw any, log *oam.BuiltinDefaultLog) (*VolsyncRestore, error) 
 	if err != nil {
 		return nil, errors.Errorf("restore.capacity %q is not a quantity: %w", text, err)
 	}
-	if quantity.Sign() <= 0 {
-		return nil, errors.Errorf("restore.capacity must be positive, got %q", text)
+	if err := checkRestoreCapacity(quantity); err != nil {
+		return nil, err
 	}
 	r.Capacity = quantity
 
@@ -342,8 +353,8 @@ func parseRestore(raw any, log *oam.BuiltinDefaultLog) (*VolsyncRestore, error) 
 		if !ok {
 			return nil, errors.Errorf("restore.restoreAsOf must be a string, got %T", v)
 		}
-		if _, err := time.Parse(time.RFC3339, text); err != nil {
-			return nil, errors.Errorf("restore.restoreAsOf %q is not an RFC 3339 date-time: %w", text, err)
+		if err := checkRestoreAsOf(text); err != nil {
+			return nil, err
 		}
 		r.RestoreAsOf = text
 	}
@@ -377,6 +388,63 @@ func parseRestore(raw any, log *oam.BuiltinDefaultLog) (*VolsyncRestore, error) 
 func checkRestorePrevious(n int) error {
 	if n < 0 || n > math.MaxInt32 {
 		return errors.Errorf("'restore.previous' must be between 0 and %d, got %d", math.MaxInt32, n)
+	}
+	return nil
+}
+
+// restoreClaimNames are the claims VolSync v0.16.0 provisions for a destination
+// of this name: the staging claim and the restic cache claim.
+func restoreClaimNames(name string) (staging, cache string) {
+	return "volsync-" + name + "-dest", "volsync-dst-" + name + "-cache"
+}
+
+// checkRestoreName refuses a destination name VolSync could not derive its
+// objects' names from (the snapshot name is 28 characters longer), and one that
+// derives the claim sourcePVC names: VolSync adopts a claim of the name it
+// derives and writes into it, so the restore would write into the volume being
+// backed up. Apply holds the resolved name to it and Generate a config built
+// directly.
+func checkRestoreName(name, sourcePVC string) error {
+	if len(name) > restoreNameMax {
+		return errors.Errorf("restore.name %q is %d characters, over the %d VolSync can derive the names of its staging claim, cache claim and snapshot from", name, len(name), restoreNameMax)
+	}
+	staging, cache := restoreClaimNames(name)
+	for claim, what := range map[string]string{staging: "staging claim", cache: "cache claim"} {
+		if claim == sourcePVC {
+			return errors.Errorf("restore.name %q makes VolSync's %s %q, the claim sourcePVC names: VolSync adopts a claim of that name that has no controller owner and would write the restored data into the volume being backed up", name, what, claim)
+		}
+	}
+	return nil
+}
+
+// checkRestoreCapacity refuses a capacity that is no size.
+func checkRestoreCapacity(q resource.Quantity) error {
+	if q.Sign() <= 0 {
+		return errors.Errorf("restore.capacity must be positive, got %q", q.String())
+	}
+	return nil
+}
+
+// checkRestoreAsOf refuses a restoreAsOf that is no RFC 3339 date-time.
+func checkRestoreAsOf(text string) error {
+	if _, err := time.Parse(time.RFC3339, text); err != nil {
+		return errors.Errorf("restore.restoreAsOf %q is not an RFC 3339 date-time: %w", text, err)
+	}
+	return nil
+}
+
+// checkRestoreModes refuses access modes the volume the data is received into
+// cannot have: one that is none of the four, and ReadWriteOncePod beside another
+// mode, which the API server refuses once VolSync copies the modes into the
+// volume it provisions.
+func checkRestoreModes(modes []corev1.PersistentVolumeAccessMode) error {
+	for i, mode := range modes {
+		if !slices.Contains(restoreAccessModes, mode) {
+			return errors.Errorf("restore.accessModes[%d]: unsupported access mode %q; supported: %v", i, mode, restoreAccessModes)
+		}
+	}
+	if len(modes) > 1 && slices.Contains(modes, corev1.ReadWriteOncePod) {
+		return errors.New("restore.accessModes: ReadWriteOncePod must be the only mode")
 	}
 	return nil
 }
@@ -423,10 +491,8 @@ func parseRestoreAccessModes(v any) ([]corev1.PersistentVolumeAccessMode, error)
 		}
 		modes = append(modes, mode)
 	}
-	// VolSync copies the modes into the volume it provisions, and the API
-	// server refuses ReadWriteOncePod beside another mode.
-	if len(modes) > 1 && slices.Contains(modes, corev1.ReadWriteOncePod) {
-		return nil, errors.New("restore.accessModes: ReadWriteOncePod must be the only mode")
+	if err := checkRestoreModes(modes); err != nil {
+		return nil, err
 	}
 	return modes, nil
 }
@@ -560,14 +626,28 @@ func (c *VolsyncConfig) Generate(app *stack.Application) ([]*client.Object, erro
 // filled from it through its dataSourceRef. (VolSync's own staging claim,
 // volsync-<name>-dest, is a name Apply claims.)
 //
-// A config built directly is not parsed, so what parseRestore guarantees is
-// held here: an offset VolSync's int32 field cannot hold is refused, and no
-// access modes default to ReadWriteOnce, as VolSync refuses a staging claim
-// with none.
+// Generate is exported and a config built directly is not parsed, so what
+// parseRestore and Apply guarantee is held here: the name Apply resolves, else
+// the restore's own, else <sourcePVC>-restore (never the application's), an
+// offset VolSync's int32 field can hold, a positive capacity, access modes the
+// API server accepts (none default to ReadWriteOnce, as VolSync refuses a
+// staging claim with none) and an RFC 3339 restoreAsOf.
 func (c *VolsyncConfig) generateDestination(app *stack.Application) (*volsyncv1alpha1.ReplicationDestination, error) {
 	r := c.Restore
+	name, err := c.destinationName()
+	if err != nil {
+		return nil, err
+	}
 	if r.Previous != nil {
 		if err := checkRestorePrevious(*r.Previous); err != nil {
+			return nil, err
+		}
+	}
+	if err := checkRestoreCapacity(r.Capacity); err != nil {
+		return nil, err
+	}
+	if r.RestoreAsOf != "" {
+		if err := checkRestoreAsOf(r.RestoreAsOf); err != nil {
 			return nil, err
 		}
 	}
@@ -575,6 +655,9 @@ func (c *VolsyncConfig) generateDestination(app *stack.Application) (*volsyncv1a
 	modes := slices.Clone(r.AccessModes)
 	if len(modes) == 0 {
 		modes = defaultRestoreAccessModes()
+	}
+	if err := checkRestoreModes(modes); err != nil {
+		return nil, err
 	}
 	mover := &volsyncv1alpha1.ReplicationDestinationResticSpec{
 		Repository: c.Repository,
@@ -600,8 +683,28 @@ func (c *VolsyncConfig) generateDestination(app *stack.Application) (*volsyncv1a
 		mover.Previous = &previous
 	}
 
-	rd := kurevol.CreateReplicationDestination(routingObjectNameOr(r.objectName, app), app.Namespace)
+	rd := kurevol.CreateReplicationDestination(name, app.Namespace)
 	rd.Spec.Trigger = &volsyncv1alpha1.ReplicationDestinationTriggerSpec{Manual: cmp.Or(r.Trigger, restoreDefaultTrigger)}
 	rd.Spec.Restic = mover
 	return rd, nil
+}
+
+// destinationName is the ReplicationDestination's name: the one Apply resolved
+// and checked, else, for a config built directly, the restore's Name or
+// <sourcePVC>-restore shortened to fit, held to the same checks.
+func (c *VolsyncConfig) destinationName() (string, error) {
+	r := c.Restore
+	if r.objectName != "" {
+		return r.objectName, nil
+	}
+	if r.Name != "" {
+		if err := checkAuthoredObjectName("restore.name", "the ReplicationDestination", r.Name); err != nil {
+			return "", err
+		}
+	}
+	name := cmp.Or(r.Name, oam.ShortenNameWithSuffix(c.SourcePVC, "-restore", restoreNameMax))
+	if err := checkRestoreName(name, c.SourcePVC); err != nil {
+		return "", err
+	}
+	return name, nil
 }
