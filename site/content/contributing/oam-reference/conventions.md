@@ -110,7 +110,8 @@ Text in square brackets is added here to say what a moved sentence refers to.
     type the kind's API gives the field.
   - `TestCnpgPooler_OmittedClusterNameFailsSchema` shows the refusal at schema validation.
   - `TestCnpgPooler_NestedKeyIsReadByExactSpelling` pins that the schema reads a nested key by its
-    exact spelling, as it does at the top level.
+    exact spelling, as it does at the top level. It checks the refusal text of each case, so a case
+    cannot pass for an unrelated reason.
 
 ## Every spec field is this package's to write
 
