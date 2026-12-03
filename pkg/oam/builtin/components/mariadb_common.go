@@ -112,18 +112,6 @@ var mariadbReplicasZeros = defaultedZeroFields{
 	fields: map[string]string{"replicas": "1"},
 }
 
-// mariadbFoldedKey returns the spelling of name among the keys of m, which the strict
-// decode matches case-insensitively, and how many keys spell it.
-func mariadbFoldedKey(m map[string]any, name string) (key string, n int) {
-	for k := range m {
-		if strings.EqualFold(k, name) {
-			key = k
-			n++
-		}
-	}
-	return key, n
-}
-
 // withMariadbRefDefault returns component with `mariaDbRef.waitForIt` set to the
 // CRD's default, true, where the document leaves it out or writes null. The
 // operator's MariaDBRef encodes waitForIt whatever it holds (no omitempty), so a
@@ -141,12 +129,24 @@ func withMariadbRefDefault(component *oam.Component) *oam.Component {
 	if err != nil {
 		return component
 	}
-	refKey, n := mariadbFoldedKey(raw, "mariaDbRef")
-	if n != 1 {
-		return component
+	// The decode drops a null and finds no pair among nulls, so the reference is
+	// the one spelling that holds a value; two that do are the decode's to refuse.
+	var refKey string
+	var ref map[string]any
+	for key, value := range raw {
+		if !strings.EqualFold(key, "mariaDbRef") || value == nil {
+			continue
+		}
+		if ref != nil {
+			return component
+		}
+		var ok bool
+		if ref, ok = value.(map[string]any); !ok {
+			return component
+		}
+		refKey = key
 	}
-	ref, ok := raw[refKey].(map[string]any)
-	if !ok {
+	if ref == nil {
 		return component
 	}
 	filled := maps.Clone(ref)
@@ -543,7 +543,13 @@ func enforceMariadbGaleraConfigClaim(spec *mdbv1.MariaDBSpec, p oam.Policy) erro
 // enforceMariadb holds a MariaDB to the policy: its replica count, its images
 // and every place of the walk.
 func enforceMariadb(spec *mdbv1.MariaDBSpec, p oam.Policy) error {
-	if err := enforceMaxReplicas(spec.Replicas, p.MaxReplicas()); err != nil {
+	// A left-out count is the operator's default of 1 (an authored 0 is refused
+	// at the decode, mariadbReplicasZeros), which the maximum is held against.
+	replicas := spec.Replicas
+	if replicas == 0 {
+		replicas = 1
+	}
+	if err := enforceMaxReplicas(replicas, p.MaxReplicas()); err != nil {
 		return errors.Wrap(err, "replicas")
 	}
 	if err := enforceMariadbGaleraConfigClaim(spec, p); err != nil {

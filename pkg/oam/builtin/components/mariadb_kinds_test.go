@@ -162,6 +162,28 @@ func TestMariadbRestore_WaitForItInputShapes(t *testing.T) {
 	if _, err := build(map[string]any{"name": "db", "waitForIt": nil}); err != nil {
 		t.Errorf("one null spelling: %v", err)
 	}
+	// A null alias of the reference itself is absence, as the decode reads it.
+	objs, err := pvTransform("mariadb-restore", &components.MariadbRestoreHandler{}, map[string]any{
+		"mariaDbRef": map[string]any{"name": "db"}, "MariaDbRef": nil, "backupRef": map[string]any{"name": "backup"}}, ptStrictPolicy())
+	if err != nil || !restoreOf(t, objs).Spec.MariaDBRef.WaitForIt {
+		t.Errorf("a reference with a null alias: err %v, want the default true", err)
+	}
+}
+
+// TestMariadb_OmittedReplicasAreHeldAsTheDefault: a document that leaves
+// replicas out gets the operator's default of 1, which the replica maximum
+// must see, a maximum of 0 included.
+func TestMariadb_OmittedReplicasAreHeldAsTheDefault(t *testing.T) {
+	props := map[string]any{"storage": map[string]any{"size": "1Gi"}, "image": "registry.example/team/mariadb:11.8.5"}
+	zero := int32(0)
+	_, err := pvTransform("mariadb", &components.MariadbHandler{}, props,
+		&stubPolicy{allowedRegistries: []string{"registry.example"}, maxReplicas: &zero})
+	if err == nil || !strings.Contains(err.Error(), "replicas") {
+		t.Fatalf("omitted replicas under a maximum of 0 gave %v, want a refusal of the default 1", err)
+	}
+	if _, err := pvTransform("mariadb", &components.MariadbHandler{}, props, ptStrictPolicy()); err != nil {
+		t.Fatalf("omitted replicas under a maximum of 3: %v", err)
+	}
 }
 
 // TestMariadb_GaleraDefaultClaimIsHeldToTheStorageMaximum: the operator gives an
