@@ -284,6 +284,37 @@ func labelHolderRows() []labelHolderRow {
 			})
 		}
 	}
+	// The metadata of the mariadb-operator's kinds that reaches pods: read, and
+	// never written. The Jobs a MariaDB's bootstrap, Galera init and Galera
+	// recovery run take their metadata onto their pods
+	// (go-kure/launcher#1819).
+	mariadb := func() *unstructured.Unstructured { return unstructuredObject("k8s.mariadb.com/v1alpha1", "MariaDB") }
+	for name, path := range map[string][]string{
+		"inheritMetadata":      {"spec", "inheritMetadata"},
+		"podMetadata":          {"spec", "podMetadata"},
+		"exporter podMetadata": {"spec", "metrics", "exporter", "podMetadata"},
+		"bootstrap restoreJob": {"spec", "bootstrapFrom", "restoreJob", "metadata"},
+		"replica restoreJob":   {"spec", "replication", "replica", "bootstrapFrom", "restoreJob", "metadata"},
+		"galera initJob":       {"spec", "galera", "initJob", "metadata"},
+		"galera recovery job":  {"spec", "galera", "recovery", "job", "metadata"},
+	} {
+		rows = append(rows, labelHolderRow{
+			name: "MariaDB " + name, where: `MariaDB "w"`, path: path,
+			build: unstructuredAt(mariadb, path...),
+		})
+	}
+	for _, kind := range []string{"Backup", "PhysicalBackup", "Restore", "SqlJob"} {
+		for name, path := range map[string][]string{"podMetadata": {"spec", "podMetadata"}, "inheritMetadata": {"spec", "inheritMetadata"}} {
+			if kind != "Backup" && name == "inheritMetadata" {
+				continue
+			}
+			base := func() *unstructured.Unstructured { return unstructuredObject("k8s.mariadb.com/v1alpha1", kind) }
+			rows = append(rows, labelHolderRow{
+				name: kind + " " + name, where: kind + ` "w"`, path: path,
+				build: unstructuredAt(base, path...),
+			})
+		}
+	}
 	return rows
 }
 

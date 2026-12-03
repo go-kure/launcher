@@ -282,18 +282,6 @@ var labelReachReservedOnly = []struct {
 		says:  "Metadata is extra metadata to the added to the VolumeSnapshot objects.",
 	},
 	{
-		field: "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1.Job.Metadata",
-		says:  "Metadata defines additional metadata for the bootstrap Jobs.",
-	},
-	{
-		field: "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1.GaleraInitJob.Metadata",
-		says:  "Metadata defines additional metadata for the Galera init Job.",
-	},
-	{
-		field: "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1.GaleraRecoveryJob.Metadata",
-		says:  "Metadata defines additional metadata for the Galera recovery Jobs.",
-	},
-	{
 		// A StatefulSet's spec.volumeClaimTemplates: the controller copies each
 		// template's metadata onto the claims it creates from it.
 		field: "k8s.io/api/core/v1.PersistentVolumeClaim.ObjectMeta",

@@ -14,10 +14,11 @@ const mariadbGroup = "k8s.mariadb.com"
 //   - spec.podMetadata of a Backup, a PhysicalBackup, a Restore and a SqlJob is
 //     the metadata of the pods of its Job.
 //
-// The metadata the operator puts on objects that are no pods is held to the
-// consumer's reserved keys alone, as for the kinds above: the template of each
-// Service and of each connection's Secret, of each volume claim, and of the
-// Jobs a MariaDB's bootstrap, Galera init and Galera recovery run.
+// The metadata of the Jobs a MariaDB's bootstrap, Galera init and Galera
+// recovery run reaches their pods, and is held to both checks. The metadata the
+// operator puts on objects that are no pods is held to the consumer's reserved
+// keys alone, as for the kinds above: the template of each Service and of each
+// connection's Secret, and of each volume claim.
 func mariadbHolders() []operatorMetadataKind {
 	rows := []operatorMetadataKind{
 		{mariadbGroup, "MariaDB", metadataHolder{path: []string{"spec", "inheritMetadata"}, in: ReservedKeyInInheritedMetadata}},
@@ -42,10 +43,16 @@ func mariadbHolders() []operatorMetadataKind {
 	noPods(ReservedKeyInVolumeClaimTemplate, "spec", "storage", "volumeClaimTemplate", "metadata")
 	noPods(ReservedKeyInVolumeClaimTemplate, "spec", "galera", "config", "volumeClaimTemplate", "metadata")
 	noPods(ReservedKeyInVolumeClaimTemplate, "spec", "volumes", listStep, "ephemeral", "volumeClaimTemplate", "metadata")
-	noPods(reservedKeyInMariadbJob, "spec", "bootstrapFrom", "restoreJob", "metadata")
-	noPods(reservedKeyInMariadbJob, "spec", "replication", "replica", "bootstrapFrom", "restoreJob", "metadata")
-	noPods(reservedKeyInMariadbJob, "spec", "galera", "initJob", "metadata")
-	noPods(reservedKeyInMariadbJob, "spec", "galera", "recovery", "job", "metadata")
+	// The metadata of those Jobs goes onto their pods (the operator merges it
+	// into the pod template's metadata), so it is held to both checks.
+	for _, path := range [][]string{
+		{"spec", "bootstrapFrom", "restoreJob", "metadata"},
+		{"spec", "replication", "replica", "bootstrapFrom", "restoreJob", "metadata"},
+		{"spec", "galera", "initJob", "metadata"},
+		{"spec", "galera", "recovery", "job", "metadata"},
+	} {
+		rows = append(rows, operatorMetadataKind{mariadbGroup, "MariaDB", metadataHolder{path: path, in: reservedKeyInMariadbJob}})
+	}
 	return rows
 }
 
