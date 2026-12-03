@@ -119,6 +119,11 @@ func traitFillCases() []traitFillCase {
 	add("volsync", "retain.daily", "retain.daily", vs, nil, 1, "retain", "daily")
 	add("volsync", "retain.weekly", "retain.weekly", vs, nil, 1, "retain", "weekly")
 	add("volsync", "retain.monthly", "retain.monthly", vs, nil, 1, "retain", "monthly")
+	// The restore's own fills, on a trait that authors only its capacity.
+	vsr := with(vs, "10Gi", "restore", "capacity")
+	add("volsync", "restore.copyMethod", "restore.copyMethod", vsr, nil, "Direct", "restore", "copyMethod")
+	add("volsync", "restore.accessModes", "restore.accessModes", vsr, nil, []any{"ReadWriteMany"}, "restore", "accessModes")
+	add("volsync", "restore.trigger", "restore.trigger", vsr, nil, "restore-2", "restore", "trigger")
 
 	add("scaler", "cpuUtilization", "cpuUtilization", map[string]any{"minReplicas": 2, "maxReplicas": 5}, nil, 70, "cpuUtilization")
 
@@ -177,6 +182,12 @@ func traitFillCases() []traitFillCase {
 	addName("scaler", "pdbName", oam.NameRolePDB, map[string]any{"minReplicas": 2, "maxReplicas": 5, "enablePDB": true})
 	addName("disruption", "pdbName", oam.NameRolePDB, map[string]any{"maxUnavailable": 1})
 	addName("volsync", "name", oam.NameRoleVolSyncReplicationSource, vs)
+	// The ReplicationDestination of `restore` is named under its own role.
+	cases = append(cases, traitFillCase{
+		trait: "volsync", path: "restore.name", nameRole: oam.NameRoleVolSyncReplicationDestination,
+		omitted: traitDoc{props: vsr},
+		written: traitDoc{props: with(vsr, "own-restore", "restore", "name")},
+	})
 	addName("ingress", "name", oam.NameRoleIngress, ing)
 	addName("httproute", "name", oam.NameRoleHTTPRoute, pathMatch)
 	addName("external-secret", "targetSecretName", oam.NameRoleExternalSecret, es)

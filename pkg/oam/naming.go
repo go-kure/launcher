@@ -63,6 +63,10 @@ const (
 	// NameRoleVolSyncReplicationSource is the volsync trait's ReplicationSource.
 	// Default: "<sourcePVC>-backup". Launcher writes no reference to it by name.
 	NameRoleVolSyncReplicationSource NameRole = "volsync-replicationsource"
+	// NameRoleVolSyncReplicationDestination is the volsync trait's
+	// ReplicationDestination, written only when the trait authors `restore`.
+	// Default: "<sourcePVC>-restore", the name a claim's dataSourceRef writes.
+	NameRoleVolSyncReplicationDestination NameRole = "volsync-replicationdestination"
 	// NameRoleMonitoringScrape is the monitoring trait's scrape object: a
 	// VMServiceScrape for a component with a Service, a VMPodScrape for one
 	// without. Default: the component's name. Launcher writes no reference to it
@@ -274,6 +278,7 @@ var nameRoles = []struct {
 	{NameRoleIngress, nameClassObject, nameSyntaxSubdomain},
 	{NameRoleHTTPRoute, nameClassObject, nameSyntaxSubdomain},
 	{NameRoleVolSyncReplicationSource, nameClassObject, nameSyntaxSubdomain},
+	{NameRoleVolSyncReplicationDestination, nameClassObject, nameSyntaxSubdomain},
 	{NameRoleMonitoringScrape, nameClassObject, nameSyntaxSubdomain},
 	{NameRoleMonitoringRule, nameClassObject, nameSyntaxSubdomain},
 	{NameRolePooler, nameClassObject, nameSyntaxServiceName},

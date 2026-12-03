@@ -78,7 +78,7 @@ preflight reject every valid use of the trait.
 | `type` | Produces | Key properties |
 |--------|----------|----------------|
 | `pvc` | PersistentVolumeClaim | The `persistentvolumeclaim` kind's twin: every claim field below is parsed, defaulted and built by the kind's own code, so both build the same claim; the trait adds only the claim's `name`, the owner's `app` label, namespace and bundle (go-kure/launcher#741). `name` (a DNS-1123 subdomain), `size` (optional; policy default `storageSize`; the effective size must be a positive quantity — zero or negative fails the build, as `ValidatePersistentVolumeClaimSpec` would refuse the claim), `storageClassName` (a DNS-1123 subdomain; an authored `""` requests no class, i.e. no dynamic provisioning, and is emitted as `storageClassName: ""`; unset or `null` takes the ClusterProfile `pvc` capability's `storageClassName`, as the kind's does (go-kure/launcher#742), else the cluster default. **Pre-GA output change** (go-kure/launcher#702): `""` used to be treated as unset), `accessModes[]` (`ReadWriteOncePod` must be the only mode), `volumeMode` (optional `Filesystem`\|`Block`; omitted leaves the claim's mode unset, which the apiserver defaults to `Filesystem`; any other value or type fails the build), and the kind's `selector`, `dataSourceRef`, `volumeName` and `volumeAttributesClassName`, each with the kind's rules (go-kure/launcher#790; `site/content/api-reference/oam-components/kinds-core-workloads.md`, the `persistentvolumeclaim` entry). **`volumeName` has no policy check and no capability gate**: a claim that names a PersistentVolume binds to that volume only, with no dynamic provisioning (the volume must still match the claim's class, size, access modes and volume mode), so whoever may author the trait may ask for any PersistentVolume of the cluster by name. `dataSource` and a whole `resources` are refused with the kind's reason for each: the trait answers the document check's `UnsupportedFieldHint` with the kind's, so the refusal of either key ends with `; <reason>` in a document as it does for the kind (go-kure/launcher#790; `site/content/api-reference/oam/schemas-and-contract.md`, "A reason on a refused key") (policy: `maxStorageSize`). **Pre-GA tightening** (go-kure/launcher#741): a `name` or `storageClassName` that is not a DNS-1123 subdomain, and `ReadWriteOncePod` combined with another mode, used to build and are now refused, as the kind refuses them; a zero or negative `size` is refused when the trait is applied instead of at generation |
-| `volsync` | VolSync ReplicationSource | `name`, `sourcePVC`, `schedule`, `copyMethod`, `storageClassName`, `volumeSnapshotClassName`, `retain.{daily,weekly,monthly}` (class fields also supplied via capability rendering; injection is `copyMethod`-aware) |
+| `volsync` | VolSync ReplicationSource, and a ReplicationDestination with `restore` | `name`, `sourcePVC`, `schedule`, `copyMethod`, `storageClassName`, `volumeSnapshotClassName`, `retain.{daily,weekly,monthly}` (class fields also supplied via capability rendering; injection is `copyMethod`-aware); `restore.{name,capacity,accessModes,copyMethod,storageClassName,volumeSnapshotClassName,restoreAsOf,previous,trigger}` (see [The volsync trait's restore](#the-volsync-traits-restore)) |
 
 ### Configuration & scaling
 | `type` | Produces | Key properties |
@@ -134,7 +134,7 @@ generator. A consumer that applies launcher's objects without such a workflow re
 `Application.Delivery` itself, or the two traits have no effect.
 
 `force-replace` covers claims too — a component's `volumes` claims and the `pvc`
-sub-application's (`volsync` generates none; it backs up an existing claim): where the
+sub-application's (`volsync` generates none; it backs up an existing claim, and its `restore` fills a new one only through that claim's `dataSourceRef`): where the
 delivery workflow maps the intent, a claim whose immutable field changes is deleted and
 recreated, losing its data unless its volume is retained, so `Transformer.WarnForcedVolumes`
 (which `kurel build` runs) warns once per PersistentVolume and PersistentVolumeClaim under
@@ -1005,6 +1005,64 @@ traits:
   holds its scrape to this trait's. Instance kinds (`VMAgent` and the others), alerting
   configuration and dashboards are not written.
 
+## The volsync trait's restore
+
+`volsync` backs up an existing claim (`sourcePVC`) to a restic repository, on a `schedule`. Its
+optional `restore` object adds the way back: a second object, a VolSync `ReplicationDestination`,
+that reads the repository Secret the backup writes to (`repository`, or its default
+`<component>-volsync-secret`). Without `restore` the trait writes the ReplicationSource alone, as
+before. `sourcePVC` and `schedule` stay required with it.
+
+The destination restores into a volume of its own. It never names a `destinationPVC`, so the trait
+never writes into an existing claim, whatever that claim holds: a restore asked for a claim that
+already has data changes nothing in it. A claim is filled from the destination when it is created,
+through its `dataSourceRef`. The destination's name is a stable function of `sourcePVC`,
+`<sourcePVC>-restore`, shortened with `-restore` kept whole as `<sourcePVC>-backup` is, so the
+claim can write it without running the build; `restore.name` or the naming hook (role
+`volsync-replicationdestination`) rename it, and the claim then writes that name.
+
+```yaml
+traits:
+  - type: pvc
+    properties:
+      name: data
+      size: 10Gi
+      dataSourceRef:
+        apiGroup: volsync.backube
+        kind: ReplicationDestination
+        name: data-restore          # <sourcePVC>-restore
+  - type: volsync
+    properties:
+      sourcePVC: data
+      schedule: "@daily"
+      restore:
+        capacity: 10Gi
+```
+
+`pkg/cmd/kurel/testdata/volsync-restore` builds this document. The `apiGroup` is required: the
+`pvc` trait refuses a `dataSourceRef` with no group unless its kind is `PersistentVolumeClaim`.
+A claim's `dataSourceRef` cannot change once the claim exists, so adding it to a claim that is
+already there fails at apply instead of restoring into it.
+
+| key | default | meaning |
+|---|---|---|
+| `name` | `<sourcePVC>-restore` | The ReplicationDestination's name, used as written or refused |
+| `capacity` | required | Size of the volume the data is received into, a positive quantity; held to the policy's `maxStorageSize` |
+| `accessModes` | `[ReadWriteOnce]` | Access modes of that volume |
+| `copyMethod` | `Snapshot` | `Snapshot` or `Direct`; `Clone` and `None` are not offered |
+| `storageClassName` | the backup's | Class of the volume the data is received into, kept for `Direct` too |
+| `volumeSnapshotClassName` | the backup's | Only written for `Snapshot` |
+| `restoreAsOf` | unset | Restore the backup most recent as of this RFC 3339 date-time |
+| `previous` | unset | Backups to skip, newest first, before the one restored |
+| `trigger` | `restore-once` | Value of the manual trigger: the restore runs once for each new value, and a restore never runs on a schedule |
+
+The two class defaults are the ones the backup side takes, authored or rendered from the
+ClusterProfile `volsync` capability. Which copy method a cluster's volume populator accepts is
+VolSync's, and the trait does not check it, as the `replicationdestination` kind does not: launcher
+reads nothing of the cluster, so a cluster without VolSync's CRDs or its populator refuses the
+object or leaves the claim pending at apply. The rsync, rclone and Syncthing movers are out of
+scope; the `replicationdestination` kind writes any mover.
+
 ## Decorator forwarding for layout-augmenting components
 
 A component config that also implements kure's `layout.LayoutAugmenter` (e.g. any `helmtemplate`)
@@ -1190,6 +1248,8 @@ step with the fill:
 
 - the `retain` counts of `volsync`, in a loop over the same keys ahead of the block that
   reads them;
+- the `restore` fills of `volsync` (`copyMethod`, `accessModes` and `trigger`), each in the
+  `else` of the branch that reads the authored value, and the destination's name, in `Apply`;
 - the `accessModes` of `pvc`, by `components.ClaimAccessModesOmitted`, the predicate
   the claim parser fills by;
 - the `gatewayNamespace` of `httproute`, where the parent reference is built from a
@@ -1479,7 +1539,8 @@ characters (`oam.ShortenNameWithSuffix`, go-kure/launcher#793): the `scaler` HPA
 (`<component>-allow`), the `ingress` Ingress and the `httproute` HTTPRoute
 (`<component>-ingress`, `<component>-httproute`, each followed by `-<scope>` when the trait
 sets one), the managed TLS Secret default (`<component>-tls`), the `volsync`
-ReplicationSource (`<sourcePVC>-backup`) and the `volsync` default repository Secret name
+ReplicationSource (`<sourcePVC>-backup`), the `volsync` ReplicationDestination of `restore`
+(`<sourcePVC>-restore`) and the `volsync` default repository Secret name
 (`<component>-volsync-secret`). A name that fits is unchanged; a longer one keeps a prefix of
 the name before the suffix, a `-`, 10 hex characters of its sha256, and the suffix whole.
 
@@ -1500,7 +1561,7 @@ the written tree, and a colon has not been shown to be safe there. An author who
 a name cannot write it today.
 
 The names of the `scaler`, `rbac`, `networkpolicy`, `ingress` and `httproute` objects and
-the `volsync` ReplicationSource are resolved under a name role (`site/content/api-reference/oam/names-and-overrides.md`, "Name roles and the `Naming` hook"): the
+the `volsync` ReplicationSource and ReplicationDestination are resolved under a name role (`site/content/api-reference/oam/names-and-overrides.md`, "Name roles and the `Naming` hook"): the
 author's property, else the consumer's `TransformContext.Naming` hook, else the default. The
 `ingress` and `httproute` traits an `expose` trait lowers to are resolved the same way.
 `Transform` keeps those names apart and refuses two that name one object, naming both: an
@@ -1551,6 +1612,7 @@ the transform (`site/content/api-reference/oam/names-and-overrides.md`, "Name ro
 | `cilium-networkpolicy` | `name` | The CiliumNetworkPolicy. |
 | `pvc` | `name` | The PersistentVolumeClaim. |
 | `volsync` | `name` | The ReplicationSource. Without it the name is `<sourcePVC>-backup`, else the hook's (role `volsync-replicationsource`). Two `volsync` traits backing up one claim in one namespace need a `name` on one of them. |
+| `volsync` | `restore.name` | The ReplicationDestination of `restore`. Without it the name is `<sourcePVC>-restore`, else the hook's (role `volsync-replicationdestination`). A claim's `dataSourceRef` writes this name, so the default is stable: it depends on `sourcePVC` alone. |
 | `volsync` | `repository`, `sourcePVC` | The repository Secret, which launcher only references and never generates (no role, by design), and the claim to back up (which also starts the default ReplicationSource name). |
 | `scaler` | `hpaName`, `pdbName` | The HorizontalPodAutoscaler, and the PodDisruptionBudget (`pdbName` needs `enablePDB: true`). Neither names the Deployment or StatefulSet the HPA scales: `scaleTargetRef` names the component's object, its `objectName` where it has one. |
 | `rbac` | `name` | The Role, the RoleBinding and, with `clusterWide`, the ClusterRole and the ClusterRoleBinding: one name for all four, and the `roleRef.name` of both bindings. The ClusterRole and the ClusterRoleBinding are claimed with no namespace (`oam.NameSpec.ClusterScoped`), so a lowering rule's cluster-scoped object of the same kind and name is refused with both named. |
