@@ -301,6 +301,8 @@ func TestVolSyncRestore_Refusals(t *testing.T) {
 		"capacity not a string":                       {restoreProps(map[string]any{"capacity": 10}, nil), "restore.capacity"},
 		"capacity zero":                               {restoreProps(map[string]any{"capacity": "0"}, nil), "restore.capacity must be positive"},
 		"copyMethod Direct":                           {restoreProps(map[string]any{"copyMethod": "Direct"}, nil), "restore.copyMethod: not a property of restore, which is always a Snapshot"},
+		"copyMethod null":                             {restoreProps(map[string]any{"copyMethod": nil}, nil), "restore.copyMethod: not a property of restore"},
+		"copyMethod typed nil":                        {restoreProps(map[string]any{"copyMethod": (*string)(nil)}, nil), "restore.copyMethod: not a property of restore"},
 		"restoreAsOf not a date":                      {restoreProps(map[string]any{"restoreAsOf": "yesterday"}, nil), "restore.restoreAsOf"},
 		"previous negative":                           {restoreProps(map[string]any{"previous": -1}, nil), "restore.previous"},
 		"trigger empty":                               {restoreProps(map[string]any{"trigger": ""}, nil), "restore.trigger"},

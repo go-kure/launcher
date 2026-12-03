@@ -1018,7 +1018,8 @@ populator fills a claim only from a VolumeSnapshot
 (`internal/controller/volumepopulator_controller.go`, which refuses any other latest image), so a
 claim filled through a `Direct` destination would stay Pending. A restore that needs another copy
 method, a `destinationPVC` or another mover is a `replicationdestination` component, which writes
-any of them.
+any of them. A `restore.copyMethod` is refused whatever its value, `null` included, and the refusal
+of a document ends with this reason.
 
 The trait names no `destinationPVC`, so it fills no existing claim. A claim is filled from the
 destination when it is created, through its `dataSourceRef`. The destination's name is a stable

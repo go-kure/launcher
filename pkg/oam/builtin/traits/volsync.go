@@ -37,6 +37,18 @@ func (h *VolSyncHandler) ValidateAndApplyDefaults(rendering map[string]any) (map
 	return rendering, nil
 }
 
+// restoreCopyMethodReason is why `restore` has no copyMethod.
+const restoreCopyMethodReason = "always a Snapshot because VolSync's volume populator fills a claim only from a VolumeSnapshot; write a replicationdestination component for any other copy method"
+
+// NestedUnsupportedFieldHint gives the document check the reason restore has no
+// copyMethod, which it would otherwise refuse as an undeclared key with no reason.
+func (h *VolSyncHandler) NestedUnsupportedFieldHint(parents []string, key string) string {
+	if len(parents) == 1 && parents[0] == "restore" && key == "copyMethod" {
+		return "restore is " + restoreCopyMethodReason
+	}
+	return ""
+}
+
 // PropertySchema declares the volsync trait's user-facing properties.
 func (h *VolSyncHandler) PropertySchema() map[string]oam.PropertySchema {
 	schema := map[string]oam.PropertySchema{
@@ -312,8 +324,10 @@ func parseRestore(raw any, log *oam.BuiltinDefaultLog) (*VolsyncRestore, error) 
 	// VolSync v0.16.0's volume populator fills a claim only from a
 	// VolumeSnapshot (internal/controller/volumepopulator_controller.go), so the
 	// restore is always a Snapshot and there is no copy method to choose.
-	if _, ok := props["copyMethod"]; ok {
-		return nil, errors.New("restore.copyMethod: not a property of restore, which is always a Snapshot because VolSync's volume populator fills a claim only from a VolumeSnapshot; write a replicationdestination component for any other copy method")
+	// The key is refused whatever its value, null included, so it is read from
+	// what was given and not from props, which has no null keys.
+	if _, ok := given["copyMethod"]; ok {
+		return nil, errors.New("restore.copyMethod: not a property of restore, which is " + restoreCopyMethodReason)
 	}
 
 	if sc, ok := props["storageClassName"].(string); ok {
