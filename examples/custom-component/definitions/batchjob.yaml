@@ -16,7 +16,7 @@ spec:
   # under a policy that bounds a class (a registry list, a replica maximum, a ban on explicit
   # secrets, the image reference level) refuses a definition that does not state that class.
   # A class the CRD has no field of is listed too: it says that none applies.
-  markerClasses: [secret, image, url, replicas, storage, hostPath]
+  markerClasses: [secret, image, url, replicas, storage, hostPath, resources, claimSpec]
   # The nodes that hold a field of one of those classes, as paths from the object root.
   # spec.image is an image reference, so the registry list and the image level apply to it.
   markers:

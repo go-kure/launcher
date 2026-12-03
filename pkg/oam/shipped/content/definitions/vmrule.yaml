@@ -15,7 +15,7 @@ spec:
   # or volume. The HTTP header lists of a rule group (headers, notifier_headers) are free-form
   # strings that carry credentials by their documented use (Authorization: Bearer ...), so they are
   # marked secret. The URL parameter maps (params) are not checked and may carry a token.
-  markerClasses: [secret, image, url, replicas, storage, hostPath]
+  markerClasses: [secret, image, url, replicas, storage, hostPath, resources, claimSpec]
   markers:
     - path: spec.groups[].headers[]
       class: secret

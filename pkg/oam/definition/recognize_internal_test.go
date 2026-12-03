@@ -16,6 +16,9 @@ import (
 	apiextv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	structural "k8s.io/apiextensions-apiserver/pkg/apiserver/schema"
 	sigsyaml "sigs.k8s.io/yaml"
+
+	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/builtin/components"
 )
 
 // The tests of recognize (go-kure/launcher#1833): a pure function from the structural schema of a
@@ -175,7 +178,8 @@ func TestRecognize_PodSpec(t *testing.T) {
 		{"a map of pod specs", map[string]structural.Structural{"groups": mapOf(podSpec(t, everything, 0))}, []string{"spec.groups{}"}, nil, nil, 0},
 		{"a pod template", map[string]structural.Structural{"template": template(podSpec(t, everything, 0))}, []string{"spec.template.spec"}, []string{"spec.template"}, nil, 0},
 		{"a whole pod spec below a node with a property of its own", map[string]structural.Structural{"foo": wrapper}, []string{"spec.foo.template.spec"}, []string{"spec.foo.template"}, nil, 0},
-		{"a key the path grammar cannot write", map[string]structural.Structural{"a.b": podSpec(t, everything, 0)}, nil, nil, nil, 1},
+		// Two nodes drop: the pod spec, and the image of its container, a marker at a path below it.
+		{"a key the path grammar cannot write", map[string]structural.Structural{"a.b": podSpec(t, everything, 0)}, nil, nil, nil, 2},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -299,5 +303,151 @@ func TestRecognize_OverThePinnedCRDs(t *testing.T) {
 	}
 	if len(found) != 1 || !slices.Equal(found["Rollout/v1alpha1"], []string{"spec.template.spec"}) {
 		t.Errorf("recognized pod specs = %v over %d schemas, want only Rollout/v1alpha1: [spec.template.spec]", found, seen)
+	}
+}
+
+// quantities is a map of quantities, as the limits and the requests of resource requirements are.
+func quantities() structural.Structural { return mapOf(ofKind("int-or-string")) }
+
+// resourcesNode is a node of resource requirements; extra adds properties to it.
+func resourcesNode(extra map[string]structural.Structural) structural.Structural {
+	props := map[string]structural.Structural{"limits": quantities(), "requests": quantities()}
+	for k, v := range extra {
+		props[k] = v
+	}
+	return object(props)
+}
+
+// claimNode is a claim spec: its access modes, and the requests of its resources.
+func claimNode(extra map[string]structural.Structural) structural.Structural {
+	props := map[string]structural.Structural{
+		"accessModes": arrayOf(scalar("string")),
+		"resources":   object(map[string]structural.Structural{"requests": quantities()}),
+	}
+	for k, v := range extra {
+		props[k] = v
+	}
+	return object(props)
+}
+
+// The nodes outside a pod spec that a marker class reads: resource requirements, a claim spec, the
+// image of a container and an array of volumes, each read by its shape and never by its key.
+func TestRecognize_Markers(t *testing.T) {
+	volumes := func(item map[string]structural.Structural) structural.Structural { return arrayOf(object(item)) }
+	hostPathVolume := map[string]structural.Structural{"name": scalar("string"), "hostPath": open()}
+	foreignContainer := shapeNode(t, "container", func(n string) bool { return n == "name" || n == "image" }, 1)
+	cases := []struct {
+		name     string
+		children map[string]structural.Structural
+		want     []recognizedMarker
+	}{
+		{"resource requirements", map[string]structural.Structural{"foo": resourcesNode(nil)}, []recognizedMarker{{"spec.foo", components.MarkerResources}}},
+		{"resource requirements with claims", map[string]structural.Structural{"foo": resourcesNode(map[string]structural.Structural{"claims": arrayOf(open())})}, []recognizedMarker{{"spec.foo", components.MarkerResources}}},
+		{"limits only", map[string]structural.Structural{"foo": object(map[string]structural.Structural{"limits": quantities()})}, nil},
+		{"resource requirements with a property of their own", map[string]structural.Structural{"foo": resourcesNode(map[string]structural.Structural{"tier": scalar("string")})}, nil},
+		{"limits and requests that are no quantities", map[string]structural.Structural{"foo": object(map[string]structural.Structural{"limits": mapOf(scalar("boolean")), "requests": mapOf(scalar("boolean"))})}, nil},
+		{"a claim spec", map[string]structural.Structural{"foo": claimNode(map[string]structural.Structural{"storageClassName": scalar("string")})}, []recognizedMarker{{"spec.foo", components.MarkerClaimSpec}}},
+		{"a claim spec with a property of its own", map[string]structural.Structural{"foo": claimNode(map[string]structural.Structural{"size": scalar("string")})}, nil},
+		{"a claim with no access modes", map[string]structural.Structural{"foo": object(map[string]structural.Structural{"resources": object(map[string]structural.Structural{"requests": quantities()})})}, nil},
+		{"a claim whose resources request nothing", map[string]structural.Structural{"foo": object(map[string]structural.Structural{"accessModes": arrayOf(scalar("string")), "resources": object(map[string]structural.Structural{"tier": scalar("string")})})}, nil},
+		{"a container", map[string]structural.Structural{"foo": container(t)}, []recognizedMarker{{"spec.foo.image", components.MarkerImage}}},
+		{"containers in an array", map[string]structural.Structural{"foo": arrayOf(container(t))}, []recognizedMarker{{"spec.foo[].image", components.MarkerImage}}},
+		{"a container with a property of its own", map[string]structural.Structural{"foo": foreignContainer}, nil},
+		{"an array of volumes", map[string]structural.Structural{"foo": volumes(hostPathVolume)}, []recognizedMarker{{"spec.foo", components.MarkerHostPath}}},
+		{"volumes with no hostPath", map[string]structural.Structural{"foo": volumes(map[string]structural.Structural{"name": scalar("string"), "emptyDir": open()})}, nil},
+		{"volumes with a property of their own", map[string]structural.Structural{"foo": volumes(map[string]structural.Structural{"name": scalar("string"), "hostPath": open(), "size": scalar("string")})}, nil},
+		{"a name and an image that are no container", map[string]structural.Structural{"foo": object(map[string]structural.Structural{"name": scalar("string"), "image": scalar("string"), "replicas": scalar("integer")})}, nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := recognize(below(c.children)).Markers; !slices.Equal(got, c.want) {
+				t.Errorf("Markers = %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+// Over every CRD this repository pins, recognition finds markers in the Prometheus operator kinds,
+// whose specs hold resource requirements, claim specs, container images and volumes outside any pod
+// spec, and in the Rollout, whose containers sit below its pod spec (a definition leaves those out).
+// The empty rest is the control: Flux, External Secrets and the VictoriaMetrics kinds hold none.
+func TestRecognize_MarkersOverThePinnedCRDs(t *testing.T) {
+	roots := []string{
+		"testdata/upstream/argo-rollouts",
+		"../builtin/components/testdata/upstream",
+		"../shipped/content/definitions/crds",
+		"testdata/broadcastjob/crds",
+	}
+	found := map[string][]recognizedMarker{}
+	for _, root := range roots {
+		for _, file := range crdFiles(t, root) {
+			for key, s := range crdSchemas(t, file) {
+				if got := recognize(s).Markers; len(got) > 0 {
+					found[key] = got
+				}
+			}
+		}
+	}
+	kinds := slices.Sorted(func(yield func(string) bool) {
+		for k := range found {
+			if !yield(k) {
+				return
+			}
+		}
+	})
+	if want := []string{"Alertmanager/v1", "Prometheus/v1", "Rollout/v1alpha1", "ThanosRuler/v1"}; !slices.Equal(kinds, want) {
+		t.Fatalf("kinds with markers = %v, want %v", kinds, want)
+	}
+	for _, want := range []recognizedMarker{
+		{"spec.resources", components.MarkerResources},
+		{"spec.containers[].image", components.MarkerImage},
+		{"spec.storage.volumeClaimTemplate.spec", components.MarkerClaimSpec},
+		{"spec.volumes", components.MarkerHostPath},
+	} {
+		if !slices.Contains(found["Prometheus/v1"], want) {
+			t.Errorf("Prometheus/v1 markers %v lack %v", found["Prometheus/v1"], want)
+		}
+	}
+}
+
+// A definition adds the markers recognition found for the classes it states, and none below a pod
+// spec, none whose path an author wrote already, and none for the resources of a claim spec.
+func TestAddRecognizedMarkers(t *testing.T) {
+	root := below(map[string]structural.Structural{
+		"foo":   resourcesNode(nil),
+		"bar":   claimNode(nil),
+		"claim": claimNode(nil),
+		"pod":   podSpec(t, everything, 0),
+	})
+	found := []recognizedMarker{
+		{"spec.bar", components.MarkerClaimSpec},
+		{"spec.claim", components.MarkerClaimSpec},
+		{"spec.claim.resources", components.MarkerResources},
+		{"spec.foo", components.MarkerResources},
+		{"spec.foo.image", components.MarkerImage}, // a path the CRD does not show
+		{"spec.pod.containers[].resources", components.MarkerResources},
+		{"spec.pod.containers[].image", components.MarkerImage},
+	}
+	markers := &components.FieldMarkers{
+		Stated: []components.MarkerClass{components.MarkerResources, components.MarkerClaimSpec},
+		Fields: []components.FieldMarker{{Path: "spec.foo", Class: components.MarkerResources}},
+	}
+	bounds := map[string][]oam.RefusalClass{}
+	addRecognizedMarkers(root, markers, found, []string{"spec.pod"}, bounds)
+	want := []components.FieldMarker{
+		{Path: "spec.foo", Class: components.MarkerResources},
+		{Path: "spec.bar", Class: components.MarkerClaimSpec},
+		{Path: "spec.claim", Class: components.MarkerClaimSpec},
+	}
+	if !slices.Equal(markers.Fields, want) {
+		t.Errorf("Fields = %v, want %v", markers.Fields, want)
+	}
+	for _, holder := range []string{"bar", "claim"} {
+		if !slices.Equal(bounds[holder], components.MarkerBounds(components.MarkerClaimSpec)) {
+			t.Errorf("bounds[%s] = %v", holder, bounds[holder])
+		}
+	}
+	if _, ok := bounds["foo"]; ok {
+		t.Errorf("bounds[foo] = %v, want none: the marker was the author's", bounds["foo"])
 	}
 }

@@ -11,4 +11,4 @@ spec:
     sha256: 498b562cdc09735e674a23e85833534c5efd3a80d70db00f94e28bb28e910117
   # No podSpecs: the pod sits at spec.template.spec and is found by recognition. Every marker class
   # is stated, so these tests meet the pod policy and not the refusal of a class left out.
-  markerClasses: [secret, image, url, replicas, storage, hostPath]
+  markerClasses: [secret, image, url, replicas, storage, hostPath, resources, claimSpec]
