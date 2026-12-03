@@ -105,9 +105,11 @@ endpoint of one name fail the query.
 
 The platform keys `TransformContext.EgressPeers` and `IngressPeers` by the component it knows, which
 for a model is the authored component and not a part's emitted name. The NetworkPolicy synthesis
-reads an entry's peers under its emitted name first and under its authored component's name after:
-each emitted entry gets its own egress policy, and the endpoint-ingress policies of a component go on
-its first entry by name. A key that names an emitted entry of one component and the authored name of
+reads an entry's egress peers under its emitted name first and under its authored component's name
+after, and each emitted entry gets its own egress policy. Endpoint ingress is read for the component
+as a whole: where any entry has peers under its own emitted name, only those entries get policies and
+the authored component's list is ignored; where none has, the authored list is served by the
+component's first entry by name. A key that names an emitted entry of one component and the authored name of
 another refuses the build, because it would give one component's peers to the other's pods.
 
 Full text: [Pipeline](/site/content/api-reference/oam/pipeline.md).
