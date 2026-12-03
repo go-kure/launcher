@@ -129,6 +129,10 @@ func TestRecognize_PodSpec(t *testing.T) {
 	noImage := podSpec(t, everything, 0)
 	noImage.Properties["containers"] = arrayOf(object(map[string]structural.Structural{"name": scalar("string")}))
 
+	// A trimmed node is no pod spec, so a whole pod spec below it is still found.
+	wrapper := podSpec(t, first(1), 0)
+	wrapper.Properties["template"] = template(podSpec(t, everything, 0))
+
 	cases := []struct {
 		name         string
 		children     map[string]structural.Structural
@@ -148,6 +152,7 @@ func TestRecognize_PodSpec(t *testing.T) {
 		{"an array of pod specs", map[string]structural.Structural{"workers": arrayOf(podSpec(t, everything, 0))}, []string{"spec.workers[]"}, nil, nil, 0},
 		{"a map of pod specs", map[string]structural.Structural{"groups": mapOf(podSpec(t, everything, 0))}, []string{"spec.groups{}"}, nil, nil, 0},
 		{"a pod template", map[string]structural.Structural{"template": template(podSpec(t, everything, 0))}, []string{"spec.template.spec"}, []string{"spec.template"}, nil, 0},
+		{"a whole pod spec below a trimmed one", map[string]structural.Structural{"foo": wrapper}, []string{"spec.foo.template.spec"}, []string{"spec.foo.template"}, []string{"spec.foo"}, 0},
 		{"a key the path grammar cannot write", map[string]structural.Structural{"a.b": podSpec(t, everything, 0)}, nil, nil, nil, 1},
 	}
 	for _, c := range cases {

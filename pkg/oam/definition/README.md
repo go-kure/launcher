@@ -120,7 +120,9 @@ spec:
   of a default on or above a listed node that `Load` had (go-kure/launcher#1811): the error
   "the CRD declares a default at ..." no longer exists, and a node is refused at build, with its
   path, only when the value the cluster will store is one the policy refuses. The defaults are the
-  structural schema's; what an operator fills in at run time is not (see "Not covered" below).
+  structural schema's, pruned to their own schema first as the API server prunes them (a field a
+  default holds that its closed node does not declare is not stored, so it is not read); what an
+  operator fills in at run time is not (see "Not covered" below).
 - At build, each node found is read as the spec of a v1 Pod. It meets the refusals of an authored
   workload whatever the policy (a key a `PodSpec` does not declare, a container name used twice, the
   mount and lifecycle rules), then the environment policy: host namespaces, privileged containers,
@@ -151,7 +153,8 @@ recognition also finds changes nothing.
 - A pod template (`metadata` and a recognized pod spec) is recognized for its `spec` only; the
   template has no check of its own.
 - A node that meets the anchor but declares fewer than half of a `PodSpec`'s properties is trimmed,
-  and is not listed. A node that holds more than two foreign properties, such as the flat `spec` of a
+  and is not listed; the nodes below it are still read, so a whole pod spec in a trimmed one is found.
+  A node that holds more than two foreign properties, such as the flat `spec` of a
   Prometheus operator kind that mixes pod fields with its own, is not a pod spec at all.
 - A node the CRD leaves open holds nothing recognition can see, so a pod spec below one still needs
   its path in `podSpecs`. A path the grammar cannot write (a key that holds a dot, a bracket or a

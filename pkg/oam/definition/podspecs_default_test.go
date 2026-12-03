@@ -103,6 +103,19 @@ func TestPodSpecs_PolicyReadsTheDefaultsTheAPIServerApplies(t *testing.T) {
   properties:
     hostNetwork: {type: boolean, default: false}
 ` + indent(podFields, 4), "spec.pod", map[string]any{"pod": map[string]any{"containers": cleanContainers()}}, ""},
+		// The server prunes a default to its schema before it serves the CRD, and this default
+		// sits where it validates nothing: hostNetwork is no field of the closed pod, so the
+		// server stores none.
+		{"a default holding a field its closed node does not declare", `groups:
+  type: object
+  additionalProperties:
+    type: object
+    properties:
+      pod:
+        type: object
+        default: {hostNetwork: true, containers: [{name: app, image: "registry.example/team/app:1.2.3"}]}
+        properties:
+` + indent(podFields, 10), "spec.groups{}.pod", map[string]any{"groups": map[string]any{"gpu": map[string]any{}}}, ""},
 		{"defaults of fields the policy never reads", `parallelism: {type: integer, default: 1}
 pod:
   type: object

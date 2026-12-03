@@ -272,11 +272,11 @@ func (r *recognizer) walk(n *structural.Structural, segs []segment) {
 		if spec := asPodSpec(n); spec.recognized() {
 			if spec.whole() {
 				r.list(&r.out.PodSpecs, segs, true)
-			} else {
-				r.list(&r.out.Trimmed, segs, false)
+				// A pod spec holds no pod spec: what is below it is its own fields.
+				return
 			}
-			// A pod spec holds no pod spec: what is below it is its own fields.
-			return
+			// A trimmed node is not listed and is no pod spec, so what is below it is read.
+			r.list(&r.out.Trimmed, segs, false)
 		}
 		if asPodTemplate(n).recognized() {
 			r.list(&r.out.PodTemplates, segs, false)

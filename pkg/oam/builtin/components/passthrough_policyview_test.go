@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/builtin/components"
 )
 
 // PolicyView is how a definition shows the policy what the API server will store
@@ -71,25 +72,38 @@ func TestPassthroughPolicyView_EmittedAndAuthoredObjectAreNotTheView(t *testing.
 	}
 }
 
-// Two checks read the view, the pod spec nodes and the field markers, and both read it once per check
-// on their own copy: a change the view makes is not seen by the next policy run.
-func TestPassthroughPolicyView_TheViewRunsOnACopy(t *testing.T) {
-	c := podSpecConfig(t, templatePod(cleanPodSpec()), "spec.template.spec")
+// Two checks read the view, the pod spec nodes and the field markers, and each reads it once per
+// policy run on its own copy: a change the view makes is not seen by the next run, nor by the
+// other check, and the authored object is accepted once the view is gone.
+func TestPassthroughPolicyView_EachCheckRunsTheViewOnItsOwnCopy(t *testing.T) {
+	spec := map[string]any{"template": map[string]any{"spec": cleanPodSpec()}, "field": []any{}}
+	c := podSpecConfig(t, podSpecObject(spec), "spec.template.spec")
+	c.Markers = &components.FieldMarkers{
+		Stated: components.MarkerClasses(),
+		Fields: []components.FieldMarker{{Path: "spec.field", Class: components.MarkerHostPath}},
+	}
 	calls := 0
 	c.PolicyView = func(object map[string]any) {
 		calls++
-		setHostNetwork(object)
+		fields, _ := object["spec"].(map[string]any)
+		if len(fields["field"].([]any)) != 0 {
+			t.Errorf("the view met what an earlier view wrote: %v", fields["field"])
+		}
+		fields["field"] = []any{map[string]any{"name": "v", "hostPath": map[string]any{"path": "/etc"}}}
 	}
+	policy := func() *numberPolicy { return &numberPolicy{NoopPolicy: &oam.NoopPolicy{}} }
 	for range 2 {
-		if err := c.ApplyPolicy(ptStrictPolicy()); err == nil {
-			t.Fatal("accepted")
+		err := c.ApplyPolicy(policy())
+		var refusal *oam.PolicyRefusal
+		if !errors.As(err, &refusal) || refusal.Class != oam.RefusalHostPath {
+			t.Fatalf("err = %v, want a refusal of class %q from the marker the view filled", err, oam.RefusalHostPath)
 		}
 	}
-	if calls == 0 {
-		t.Fatal("the view never ran")
+	if calls != 4 {
+		t.Errorf("the view ran %d times over two policy runs of two checks, want 4", calls)
 	}
 	c.PolicyView = nil
-	if err := c.ApplyPolicy(ptStrictPolicy()); err != nil {
-		t.Errorf("with no view the authored pod was refused: %v", err)
+	if err := c.ApplyPolicy(policy()); err != nil {
+		t.Errorf("with no view the authored object was refused: %v", err)
 	}
 }
