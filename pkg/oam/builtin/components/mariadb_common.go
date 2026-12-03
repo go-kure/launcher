@@ -48,11 +48,13 @@ import (
 // Not held, since the policy has no dimension for it or the type has no field
 // that carries it: the PodSecurityContext (the operator's type has no
 // windowsOptions, so no hostProcess switch; the rest has no dimension);
-// emptyDir sizeLimit (node ephemeral storage, as for the pod kinds); the image
-// a job kind runs, which the operator takes from the MariaDB it refers to;
-// MariaDB's replica count under the operator's own defaulting; and the
+// emptyDir sizeLimit (node ephemeral storage, as for the pod kinds); the images
+// a job pod runs, which are the operator's own, chosen in the operator's
+// configuration, and the referenced MariaDB's, so launcher's registry policy
+// does not see them (as it does not see the VolSync movers'); and the
 // operator's admission webhooks and controller code, which were not read.
-// Whether a field reaches a pod is judged from the CRD.
+// Whether a field reaches a pod is judged from the CRD and the operator's
+// builder source.
 
 // mariadbGroupName and mariadbVersionName are the group and version of every
 // kind of this file.
@@ -94,15 +96,56 @@ var mariadbJobNotes = map[string]string{
 	"volume":          "A hostPath volume is refused unless the policy allows host paths.",
 }
 
+// mariadbBackoffZeros is the defaulted-zero list of the job kinds: the
+// operator's types omit a zero backoffLimit, and the operator then applies its
+// default of 5 attempts, which would run a SqlJob again that its author meant
+// to run once. An authored 0 cannot be carried, so it is refused.
+var mariadbBackoffZeros = defaultedZeroFields{
+	api: "mariadb-operator", defaulter: "operator",
+	fields: map[string]string{"backoffLimit": "5"},
+}
+
+// mariadbReplicasZeros is the defaulted-zero list of a MariaDB: a zero replica
+// count is omitted and the operator then runs 1 instance.
+var mariadbReplicasZeros = defaultedZeroFields{
+	api: "mariadb-operator", defaulter: "operator",
+	fields: map[string]string{"replicas": "1"},
+}
+
+// mariadbFoldedKey returns the spelling of name among the keys of m, which the strict
+// decode matches case-insensitively, and how many keys spell it.
+func mariadbFoldedKey(m map[string]any, name string) (key string, n int) {
+	for k := range m {
+		if strings.EqualFold(k, name) {
+			key = k
+			n++
+		}
+	}
+	return key, n
+}
+
 // withMariadbRefDefault returns component with `mariaDbRef.waitForIt` set to the
-// CRD's default, true, where the document leaves it out or writes null. The operator's
-// MariaDBRef encodes waitForIt whatever it holds (no omitempty), so a reference
-// that left it out would reach the API server as false, over the default the
-// API server would have applied. An authored value, false included, is carried
-// as written. The document is not changed: the component and the reference are
-// copied.
+// CRD's default, true, where the document leaves it out or writes null. The
+// operator's MariaDBRef encodes waitForIt whatever it holds (no omitempty), so a
+// reference that left it out would reach the API server as false, over the
+// default the API server would have applied. An authored value, false included,
+// is carried as written.
+//
+// The properties are read as the JSON the strict decode reads (jsonProperties),
+// so a typed map or collection is seen as it will be decoded, and a value that
+// does not serialize is left for the decode to refuse. Where a key is spelled
+// twice the component is returned as it is, for the decode to refuse the pair.
+// The document is not changed: the component and the reference are copied.
 func withMariadbRefDefault(component *oam.Component) *oam.Component {
-	ref, ok := component.Properties["mariaDbRef"].(map[string]any)
+	_, raw, err := jsonProperties(component.Properties)
+	if err != nil {
+		return component
+	}
+	refKey, n := mariadbFoldedKey(raw, "mariaDbRef")
+	if n != 1 {
+		return component
+	}
+	ref, ok := raw[refKey].(map[string]any)
 	if !ok {
 		return component
 	}
@@ -111,18 +154,27 @@ func withMariadbRefDefault(component *oam.Component) *oam.Component {
 		if !strings.EqualFold(key, "waitForIt") {
 			continue
 		}
-		if !oam.IsNullValue(value) {
+		if value != nil {
+			// An authored value, or two spellings one of which holds one: the
+			// strict decode carries the value or refuses the pair.
 			return component
 		}
-		// A null is absence at every depth (the package's null contract).
+		// A null is absence at every depth (the package's null contract), a
+		// pair of them included: the decode finds no ambiguity in nulls.
 		delete(filled, key)
 	}
 	filled["waitForIt"] = true
 	copied := *component
-	copied.Properties = maps.Clone(component.Properties)
-	copied.Properties["mariaDbRef"] = filled
+	copied.Properties = maps.Clone(raw)
+	copied.Properties[refKey] = filled
 	return &copied
 }
+
+// mariadbGaleraConfigClaim is the claim the operator gives the configuration of
+// an enabled Galera that reuses no storage volume, when the document names none
+// (GaleraConfig.SetDefaults in operator 26.10.2). The storage maximum is held
+// against it as against an authored claim.
+const mariadbGaleraConfigClaim = "100Mi"
 
 // mariadbTypeMeta is the type of an object of the operator's API.
 func mariadbTypeMeta(kind string) metav1.TypeMeta {
@@ -474,11 +526,28 @@ func refuseMariadbOperatorImage(path string, allowed []string) error {
 	return oam.NewPolicyRefusal(oam.RefusalRegistry, fmt.Sprintf("%s: unset, so the mariadb-operator chooses the image the pods run, which the allowed registries %v cannot hold; name an image from one of them", path, allowed))
 }
 
+// enforceMariadbGaleraConfigClaim holds the claim the operator gives the
+// configuration of an enabled Galera to the storage maximum where the document
+// names none (mariadbGaleraConfigClaim). The walk sees only a claim the
+// document writes, and the default is the operator's, applied after the build;
+// it is checked from a constant, so the emitted spec is not changed.
+func enforceMariadbGaleraConfigClaim(spec *mdbv1.MariaDBSpec, p oam.Policy) error {
+	g := spec.Galera
+	if g == nil || !g.Enabled || g.Config.VolumeClaimTemplate != nil || (g.Config.ReuseStorageVolume != nil && *g.Config.ReuseStorageVolume) {
+		return nil
+	}
+	err := enforceMaxStorageAt(mariadbGaleraConfigClaim, p.MaxStorageSize(), "resources.requests.storage (the operator's default claim)")
+	return errors.Wrap(err, "galera.config.volumeClaimTemplate")
+}
+
 // enforceMariadb holds a MariaDB to the policy: its replica count, its images
 // and every place of the walk.
 func enforceMariadb(spec *mdbv1.MariaDBSpec, p oam.Policy) error {
 	if err := enforceMaxReplicas(spec.Replicas, p.MaxReplicas()); err != nil {
 		return errors.Wrap(err, "replicas")
+	}
+	if err := enforceMariadbGaleraConfigClaim(spec, p); err != nil {
+		return err
 	}
 	allowed := p.AllowedRegistries()
 	for _, im := range mariadbImages(spec) {

@@ -2276,7 +2276,9 @@ and by scope, whatever component or trait emits it.
     container, the exporter, and the agent and init container of replication and galera)
     go to the registry allowlist, one of an enabled section left out being refused under
     one. The declared bounds are derived from the same types, and a test pins the places
-    each kind reaches. The job kinds name no image of their own. **Not held:** the
+    each kind reaches. The job kinds name no image: their pods also run the operator's own
+    image, chosen in the operator's configuration, and the image of the MariaDB they refer
+    to, and launcher's registry policy does not see either. **Not held:** the
     operator's pod security context (no `hostProcess` field), an `emptyDir` size limit,
     and the operator's admission webhooks and controller code, which were not read.
   - **The typed module adds one require and three indirect ones**
