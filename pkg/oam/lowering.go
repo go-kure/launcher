@@ -765,7 +765,9 @@ type AuthoredTraitEmitter interface {
 // over a kind (go-kure/launcher#1631) are the case. Such a component is not marked
 // synthesized, so what the engine does for the authored component of its type applies
 // to it as it does to the plain kind: the handler's capability defaults and capability
-// fill, and the authored property checks. Without it the output of a rule that declares
+// fill, and the authored property checks, the platform-reserved refusal included, which
+// also runs on the emitted components before emission validation strips a null.
+// Without it the output of a rule that declares
 // a schema is synthesized, and the engine skips all three, as it must for a rule that
 // renders values of its own.
 type AuthoredComponentEmitter interface {
@@ -1677,7 +1679,9 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 			// below carries this invocation's own.
 			compOrigin.Rule = loweringRuleIdentity(string(PositionComponent), comp.Type, rule)
 			authoredTraits := emitsAuthoredTraits(rule)
-			if !inputChecked {
+			// A rule that keeps its components authored (AuthoredComponentEmitter) is held to
+			// the check too, before emission validation strips a null the author wrote.
+			if !inputChecked || emitsAuthoredComponents(rule) {
 				if err := t.enforceEmittedComponentReservations(result.Components, compOrigin.Rule, nil); err != nil {
 					return false, steps, errors.Wrapf(err, "%s", compOrigin)
 				}
