@@ -36,6 +36,7 @@ Every directory under `pkg/` and `cmd/` that holds Go source has one row. A test
 | `pkg/oam/builtin/probe` | Probe documents and checks that compare a run's fill report with what a document triggers. | | [README](pkg/oam/builtin/probe/README.md) |
 | `pkg/oam/internal/fluxduration` | The check for Flux's duration form. | Be imported outside `pkg/oam`. | [README](pkg/oam/internal/fluxduration/README.md) |
 | `pkg/oam/internal/requiredfields` | The check that refuses a required field a document left out. | Be imported outside `pkg/oam`. | [README](pkg/oam/internal/requiredfields/README.md) |
+| `pkg/oam/internal/vmapi/v1beta1` | launcher's copy of the VictoriaMetrics operator's `operator.victoriametrics.com/v1beta1` spec types, held to the operator's CRD by a test. | Import the operator's module, or hold logic beyond the types and their JSON methods. | [README](pkg/oam/internal/vmapi/v1beta1/README.md) |
 | `pkg/patch` | Standalone JSONPath patching of Kubernetes resources (TOML and YAML). | Be part of `kurel build`; no other package here imports it. | [README](pkg/patch/README.md) |
 
 Outside the code: `docs/` (design and OAM notes), `examples/` (runnable applications and cluster profiles),

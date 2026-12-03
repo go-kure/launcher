@@ -778,6 +778,7 @@ func TestBuiltinComponentHandlers_RegisteredTypes(t *testing.T) {
 		"validatingadmissionpolicy",
 		"validatingadmissionpolicybinding",
 		"validatingwebhookconfiguration",
+		"vm-single",
 		"volumeattributesclass",
 	}
 	sort.Strings(wantHandlers)

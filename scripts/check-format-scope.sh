@@ -35,6 +35,7 @@
 #   pkg/oam/component_ownership.go         the component label and the content it is stamped into
 #   pkg/oam/component_label_check.go       foreign component label values and selectors
 #   pkg/oam/component_label_mariadb.go     the mariadb-operator kinds' rows of that check
+#   pkg/oam/component_label_vm.go          the VictoriaMetrics operator kinds' rows of that check
 #   pkg/oam/lowering_raw.go                the raw lowering path a downstream lowering consumer runs;
 #                                          kurel's app.yaml path does not
 #   pkg/oam/transform.go                   the transform: unknown types, missing capabilities, defaults
@@ -136,6 +137,7 @@ ACCEPT_PATHS=(
   pkg/oam/component_ownership.go
   pkg/oam/component_label_check.go
   pkg/oam/component_label_mariadb.go
+  pkg/oam/component_label_vm.go
   pkg/oam/lowering_raw.go
   pkg/oam/transform.go
   pkg/oam/resolver.go

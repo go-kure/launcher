@@ -296,6 +296,7 @@ var operatorMetadataKinds = slices.Concat(
 	solverHolders("Issuer"),
 	solverHolders("ClusterIssuer"),
 	mariadbHolders(),
+	vmHolders(),
 )
 
 // solverHolders returns the rows of a cert-manager issuer kind, of every solver

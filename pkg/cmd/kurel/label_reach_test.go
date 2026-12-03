@@ -282,6 +282,20 @@ var labelReachReservedOnly = []struct {
 		says:  "Metadata is extra metadata to the added to the VolumeSnapshot objects.",
 	},
 	{
+		// The operator puts it on the objects it creates, and on no pod: a VMSingle's
+		// pod template takes spec.podMetadata alone (PodLabels and PodAnnotations).
+		field: "github.com/go-kure/launcher/pkg/oam/internal/vmapi/v1beta1.VMSingleSpec.ManagedMetadata",
+		says:  "ManagedMetadata defines metadata that will be added to the all objects created by operator for the given CustomResource",
+	},
+	{
+		field: "github.com/go-kure/launcher/pkg/oam/internal/vmapi/v1beta1.VMSingleSpec.StorageMetadata",
+		says:  "StorageMeta defines annotations and labels attached to PVC for given vmsingle CR",
+	},
+	{
+		field: "github.com/go-kure/launcher/pkg/oam/internal/vmapi/v1beta1.AdditionalServiceSpec.EmbeddedObjectMetadata",
+		says:  "EmbeddedObjectMetadata defines objectMeta for additional service.",
+	},
+	{
 		// A StatefulSet's spec.volumeClaimTemplates: the controller copies each
 		// template's metadata onto the claims it creates from it.
 		field: "k8s.io/api/core/v1.PersistentVolumeClaim.ObjectMeta",
@@ -347,6 +361,14 @@ var labelReachNotRead = []labelReachUnread{
 	{
 		field:  "github.com/cilium/cilium/pkg/policy/api.AWSGroup.Labels",
 		reason: "no metadata of any object: the tags a rule selects cloud instances by",
+	},
+	{
+		field:  "github.com/go-kure/launcher/pkg/oam/internal/vmapi/v1beta1.CommonScrapeParams.ExternalLabels",
+		reason: "no metadata of any object: the labels added to every series the instance scrapes",
+	},
+	{
+		field:  "github.com/go-kure/launcher/pkg/oam/internal/vmapi/v1beta1.RelabelConfig.Labels",
+		reason: "no metadata of any object: the labels of the series a graphite relabel rule writes (action graphite, with match)",
 	},
 
 	// The metadata an ArtifactGenerator's managedNamespaces hands on to the

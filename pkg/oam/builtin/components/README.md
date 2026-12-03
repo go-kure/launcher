@@ -367,6 +367,7 @@ service-account token the raw workload kinds stopped writing (go-kure/launcher#1
 | `validatingadmissionpolicy` | ValidatingAdmissionPolicy | Kind-named ValidatingAdmissionPolicy: its `ValidatingAdmissionPolicySpec`, strictly decoded; `matchConstraints` with at least one rule and at least one of `validations` and `auditAnnotations` (published as an `atLeastOne` group) are required. It can deny the requests of any namespace its rules match, once bound. Served from Kubernetes 1.30. Cluster-scoped; only the environment policy's object kind rules apply — see below. |
 | `validatingadmissionpolicybinding` | ValidatingAdmissionPolicyBinding | Kind-named ValidatingAdmissionPolicyBinding: its `ValidatingAdmissionPolicyBindingSpec`, strictly decoded; `policyName` and at least one of `validationActions` are required, and a `paramRef` as on a `mutatingadmissionpolicybinding`. Neither the policy nor the parameter is resolved at build. Served from Kubernetes 1.30. Cluster-scoped; only the environment policy's object kind rules apply — see below. |
 | `validatingwebhookconfiguration` | ValidatingWebhookConfiguration | Kind-named ValidatingWebhookConfiguration: its `webhooks`, strictly decoded, required as on a `mutatingwebhookconfiguration`. The API server calls it to admit or deny the requests of any namespace its rules match. Cluster-scoped; only the environment policy's object kind rules apply — see below. |
+| `vm-single` | VMSingle | Kind-named VictoriaMetrics operator VMSingle (`operator.victoriametrics.com/v1beta1`, operator v0.76.0), the single-node database the operator runs: the whole `VMSingleSpec`, strictly decoded into launcher's copy of the operator's types (`pkg/oam/internal/vmapi`). Nothing is filled for the operator: a field it defaults is a pointer, so an authored `0` or `false` is written as authored. Namespaced; the environment policy holds `replicaCount`, `hostNetwork`, every image (`image`, `configReloaderImage`, `vmBackup.image`, each container's), every cpu and memory block, the security context, volumes and the storage claim; see below. |
 | `volumeattributesclass` | VolumeAttributesClass | Kind-named VolumeAttributesClass: `driverName` and `parameters` (both required, `parameters` with at least one entry), strictly decoded. Cluster-scoped; no environment policy applies — see below. |
 | `webservice` | Deployment, Service, ServiceAccount (+PVC) | HTTP service with replicas, probes, env, volumes. Lowered to a same-name `role-deployment`, `service` and (unless `serviceAccountName` is authored) `serviceaccount` group plus a `topology-spread` trait (`WebserviceRule`) — see below. |
 | `worker` | Deployment, ServiceAccount (+PVC) | Background workload (no Service/port). Lowered to a same-name `role-deployment` and (unless `serviceAccountName` is authored) `serviceaccount` group plus a `topology-spread` trait (`WorkerRule`) — see below. |
@@ -1141,6 +1142,34 @@ Opening lines of an entry:
   (go-kure/launcher#1176).
 
 Full entry: [Kinds: core workloads](/site/content/api-reference/oam-components/kinds-core-workloads.md).
+
+- **vm-single** (go-kure/launcher#1820, `vmsingle.go`, `vm_common.go`) is the kind-named
+  projection of a VictoriaMetrics operator VMSingle (operator v0.76.0). Its properties are the
+  top-level fields of `VMSingleSpec`, decoded strictly into launcher's copy of the operator's
+  types (`pkg/oam/internal/vmapi/v1beta1`), which a test holds to the release's CRD. A field the
+  operator fills when absent is a pointer there, as in the operator's own type, so an authored
+  `0` or `false` reaches the object as written and launcher fills nothing.
+  - The policy walks the decoded value: every `ResourceRequirements` (cpu and memory
+    maxima), each container of `containers` and `initContainers` (image registry, privileged,
+    capabilities), `securityContext` (the privileged and capability fields the operator
+    copies onto every container it builds, and the pod's `windowsOptions.hostProcess`),
+    `volumes` (hostPath, an ephemeral claim's storage, an image volume's reference) and the
+    `storage` claim. `TestVMSingle_WalkPlaces` pins every place, so a field a version bump
+    adds that the walk would reach fails there.
+  - An image is `{repository, tag, pullPolicy}`; the build composes the reference as the
+    operator does, a digest in `tag`, and holds it to the registry allowlist and the image
+    level. Under an allowlist a repository left out of `image`, an empty `configReloaderImage`
+    and a `vmBackup` with no image are refused, naming the field, since the operator then
+    chooses the image; with no allowlist they stay unset.
+  - A `vpa` section is refused where the policy bounds cpu or memory, and passes as authored
+    where it does not.
+  - Limits: the CRD leaves `affinity`, `containers`, `initContainers`, `volumes`,
+    `topologySpreadConstraints`, `extraEnvs`, `serviceSpec.spec`, the three probes,
+    `dnsConfig`, `securityContext` and `serviceScrapeSpec` open, so the build holds the
+    Kubernetes types there and not the schema, and the fields the Kubernetes API requires
+    below them (a container's `name`) are not refused at build. An image the operator starts
+    with no field to name it, and the operator's own configuration (a default image, a global
+    registry prefix on a short repository), are not seen.
 
 ## StatefulSet-level and claim-template properties
 

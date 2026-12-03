@@ -1,0 +1,242 @@
+package components
+
+import (
+	"encoding/json"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/go-kure/kure/pkg/stack"
+
+	"github.com/go-kure/launcher/pkg/oam"
+	vmv1beta1 "github.com/go-kure/launcher/pkg/oam/internal/vmapi/v1beta1"
+)
+
+// Tests of the kinds of the VictoriaMetrics operator (go-kure/launcher#1820)
+// that are not rows of a shared list.
+
+// vmOpenReason is why a kind types a node its CRD leaves open.
+const vmOpenReason = "the CRD preserves unknown fields there and lists none below, and the operator decodes the node into the Kubernetes type launcher uses"
+
+// vmOpenNodes are the nodes of a VMSingle's CRD the type goes below
+// (kind_api_sets_internal_test.go, apiSetKind.open).
+var vmOpenNodes = map[string]string{
+	"affinity":                          vmOpenReason,
+	"containers[]":                      vmOpenReason,
+	"dnsConfig":                         vmOpenReason,
+	"extraEnvs[]":                       vmOpenReason,
+	"initContainers[]":                  vmOpenReason,
+	"livenessProbe":                     vmOpenReason,
+	"readinessProbe":                    vmOpenReason,
+	"scrapeClasses[].oauth2.tls_config": vmOpenReason,
+	"securityContext":                   vmOpenReason,
+	"serviceScrapeSpec":                 vmOpenReason,
+	"serviceSpec.spec":                  vmOpenReason,
+	"startupProbe":                      vmOpenReason,
+	"topologySpreadConstraints[]":       vmOpenReason,
+	"volumes[]":                         vmOpenReason,
+}
+
+// vmTestPolicy is the no-op policy with a registry allowlist and a cpu maximum.
+type vmTestPolicy struct {
+	oam.NoopPolicy
+	allowed []string
+	maxCPU  string
+}
+
+func (p *vmTestPolicy) AllowedRegistries() []string { return p.allowed }
+func (p *vmTestPolicy) MaxCPU() string              { return p.maxCPU }
+
+// vmSingleConfig builds a vm-single component of the properties.
+func vmSingleConfig(t *testing.T, props map[string]any) (stack.ApplicationConfig, error) {
+	t.Helper()
+	return (&VMSingleHandler{}).ToApplicationConfig(&oam.Component{Name: "web", Type: "vm-single", Properties: props}, "default")
+}
+
+// vmSingleSpec returns the spec of the object the kind emits for props, as the
+// JSON it is written as.
+func vmSingleSpec(t *testing.T, props map[string]any) map[string]any {
+	t.Helper()
+	cfg, err := vmSingleConfig(t, props)
+	if err != nil {
+		t.Fatalf("build: %v", err)
+	}
+	objs, err := cfg.Generate(stack.NewApplication("web", "default", cfg))
+	if err != nil || len(objs) != 1 {
+		t.Fatalf("generate: %d objects, err %v", len(objs), err)
+	}
+	raw, err := json.Marshal(*objs[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var obj map[string]any
+	if err := json.Unmarshal(raw, &obj); err != nil {
+		t.Fatal(err)
+	}
+	if obj["kind"] != "VMSingle" || obj["apiVersion"] != "operator.victoriametrics.com/v1beta1" {
+		t.Fatalf("identity %v %v", obj["apiVersion"], obj["kind"])
+	}
+	spec, _ := obj["spec"].(map[string]any)
+	return spec
+}
+
+// TestVMSingle_AuthoredZerosAreCarried: every scalar the operator fills when it
+// is absent is a pointer in the operator's type, and so in the copy, so an
+// authored 0 or false reaches the object as written and the operator's default
+// does not replace it. The fields are those of the operator's defaulting code
+// that the sweep of the PR reads: build/defaults.go addVMSingleDefaults,
+// addDefaultsToCommonParams, addDefaultsToConfigReloader and
+// addDefaultsToVMBackup (v0.76.0), and the replica default of the workload
+// defaulters. A string the operator defaults when it is "" is unset to the
+// operator too, so an authored "" loses nothing.
+func TestVMSingle_AuthoredZerosAreCarried(t *testing.T) {
+	zeros := map[string]any{
+		"replicaCount":                  0,
+		"terminationGracePeriodSeconds": 0,
+		"preStopSleepSeconds":           0,
+		"useStrictSecurity":             false,
+		"useDefaultResources":           false,
+		"disableSelfServiceScrape":      false,
+		"enableServiceLinks":            false,
+		"ingestOnlyMode":                false,
+		"revisionHistoryLimitCount":     0,
+		"useVMConfigReloader":           false,
+	}
+	spec := vmSingleSpec(t, zeros)
+	for key, want := range zeros {
+		got, ok := spec[key]
+		if !ok {
+			t.Errorf("%s: authored %v, absent from the object, so the operator's default would apply", key, want)
+			continue
+		}
+		if !reflect.DeepEqual(got, want) && !(want == 0 && got == float64(0)) {
+			t.Errorf("%s: authored %v, written %v", key, want, got)
+		}
+	}
+	// A field left out stays out: nothing is filled for the operator.
+	for key := range vmSingleSpec(t, map[string]any{}) {
+		switch key {
+		case "image", "resources", "storageMetadata", "configReloaderResources", "arbitraryFSAccessThroughSMs":
+			// The type writes these empty objects whether or not they were
+			// authored (no omitempty effect on a struct): the operator reads
+			// an empty one as absent.
+		default:
+			t.Errorf("%s is in the object of a component that authors nothing: launcher fills no default", key)
+		}
+	}
+}
+
+// TestVMSingle_ImagePolicy: under a registry allowlist an image the document
+// leaves to the operator is refused where the document has a field to name
+// it, and with no allowlist it stays unset.
+func TestVMSingle_ImagePolicy(t *testing.T) {
+	named := map[string]any{
+		"image":               map[string]any{"repository": "registry.example/team/app", "tag": "1.2.3"},
+		"configReloaderImage": "registry.example/team/reloader:1.2.3",
+	}
+	apply := func(props map[string]any, p oam.Policy) error {
+		cfg, err := vmSingleConfig(t, props)
+		if err != nil {
+			t.Fatalf("build: %v", err)
+		}
+		return cfg.(interface{ ApplyPolicy(oam.Policy) error }).ApplyPolicy(p)
+	}
+	listed := &vmTestPolicy{allowed: []string{"registry.example"}}
+	if err := apply(named, listed); err != nil {
+		t.Fatalf("every image named from an allowed registry: %v", err)
+	}
+	for name, tc := range map[string]struct {
+		props map[string]any
+		want  string
+	}{
+		"no image":              {map[string]any{"configReloaderImage": named["configReloaderImage"]}, "image.repository: unset"},
+		"no config reloader":    {map[string]any{"image": named["image"]}, "configReloaderImage: unset"},
+		"a foreign image":       {map[string]any{"image": map[string]any{"repository": "elsewhere.example/app", "tag": "1"}, "configReloaderImage": named["configReloaderImage"]}, "elsewhere.example"},
+		"a foreign reloader":    {map[string]any{"image": named["image"], "configReloaderImage": "elsewhere.example/r:1"}, "configReloaderImage"},
+		"a reloader by the tag": {map[string]any{"image": named["image"], "configReloaderImageTag": "elsewhere.example/r:1"}, "configReloaderImageTag"},
+		"no backup image":       {map[string]any{"image": named["image"], "configReloaderImage": named["configReloaderImage"], "vmBackup": map[string]any{}}, "vmBackup.image.repository: unset"},
+	} {
+		err := apply(tc.props, listed)
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: err = %v, want one naming %q", name, err, tc.want)
+		}
+	}
+	if err := apply(map[string]any{}, &vmTestPolicy{}); err != nil {
+		t.Errorf("with no allowlist an image left to the operator stays unset: %v", err)
+	}
+}
+
+// TestVMSingle_DigestInTag: a digest is written in `tag`, and the string the
+// image policy reads is the one the operator starts (Image.Reference).
+func TestVMSingle_DigestInTag(t *testing.T) {
+	digest := "sha256:" + strings.Repeat("ab", 32)
+	for name, tc := range map[string]struct {
+		image vmv1beta1.Image
+		want  string
+	}{
+		"a tag":    {vmv1beta1.Image{Repository: "registry.example/app", Tag: "1.2.3"}, "registry.example/app:1.2.3"},
+		"a digest": {vmv1beta1.Image{Repository: "registry.example/app", Tag: digest}, "registry.example/app@" + digest},
+	} {
+		if got := tc.image.Reference(); got != tc.want {
+			t.Errorf("%s: Reference() = %q, want %q", name, got, tc.want)
+		}
+	}
+	props := map[string]any{"image": map[string]any{"repository": "registry.example/app", "tag": digest}, "configReloaderImage": "registry.example/r@" + digest}
+	atDigest := func(props map[string]any) *oam.Component {
+		c := (&oam.Component{Name: "web", Type: "vm-single", Properties: props}).WithImageLevel(oam.ImageLevelDigest)
+		return &c
+	}
+	cfg, err := (&VMSingleHandler{}).ToApplicationConfig(atDigest(props), "default")
+	if err != nil {
+		t.Fatalf("a digest image at the digest level: %v", err)
+	}
+	refs := cfg.(oam.ImageReferenced).ImageReferences()
+	if len(refs) != 2 || refs[0].Reference != "registry.example/app@"+digest {
+		t.Errorf("image references = %v", refs)
+	}
+	if _, err := (&VMSingleHandler{}).ToApplicationConfig(atDigest(map[string]any{"image": map[string]any{"repository": "registry.example/app", "tag": "1.2.3"}}), "default"); err == nil {
+		t.Error("a tagged image at the digest level is built")
+	}
+}
+
+// TestVMSingle_VPA: the vpa section is refused where the policy bounds cpu or
+// memory, and passes as authored where it does not.
+func TestVMSingle_VPA(t *testing.T) {
+	props := map[string]any{"vpa": map[string]any{"updatePolicy": map[string]any{"updateMode": "Auto"}}}
+	cfg, err := vmSingleConfig(t, props)
+	if err != nil {
+		t.Fatalf("build: %v", err)
+	}
+	apply := cfg.(interface{ ApplyPolicy(oam.Policy) error }).ApplyPolicy
+	if err := apply(&vmTestPolicy{}); err != nil {
+		t.Errorf("no cpu or memory bound: %v", err)
+	}
+	if err := apply(&vmTestPolicy{maxCPU: "2"}); err == nil || !strings.Contains(err.Error(), "vpa: ") {
+		t.Errorf("a cpu bound: err = %v, want a refusal of vpa", err)
+	}
+	if got := vmSingleSpec(t, props)["vpa"]; !reflect.DeepEqual(got, props["vpa"]) {
+		t.Errorf("vpa written %v, authored %v", got, props["vpa"])
+	}
+}
+
+// TestVMSingle_WalkPlaces pins every place the walk of a VMSingle reaches, so a
+// field a version bump adds that the walk would reach fails here.
+func TestVMSingle_WalkPlaces(t *testing.T) {
+	want := []string{
+		"configReloaderResources: resource-maximum",
+		"containers[]: container-capability,privileged,registry",
+		"containers[].resources: resource-maximum",
+		"initContainers[]: container-capability,privileged,registry",
+		"initContainers[].resources: resource-maximum",
+		"resources: resource-maximum",
+		"securityContext: container-capability,privileged",
+		"storage: storage-maximum",
+		"vmBackup.resources: resource-maximum",
+		"volumes[]: host-path,registry,storage-maximum",
+	}
+	got := vmWalkPlaces(reflect.TypeFor[vmv1beta1.VMSingleSpec]())
+	if !slices.Equal(got, want) {
+		t.Errorf("places of a VMSingle:\n%s", strings.Join(got, "\n"))
+	}
+}
