@@ -284,7 +284,7 @@ func parseRestore(raw any, log *oam.BuiltinDefaultLog) (*VolsyncRestore, error) 
 	// A key written as null takes its default, as one left out does.
 	props := maps.Clone(given)
 	maps.DeleteFunc(props, func(_ string, v any) bool { return oam.IsNullValue(v) })
-	r := &VolsyncRestore{AccessModes: []corev1.PersistentVolumeAccessMode{corev1.ReadWriteOnce}, Trigger: restoreDefaultTrigger}
+	r := &VolsyncRestore{AccessModes: defaultRestoreAccessModes(), Trigger: restoreDefaultTrigger}
 
 	// An authored name is used as written or refused, the empty string too.
 	if name, ok := props["name"].(string); ok {
@@ -353,8 +353,8 @@ func parseRestore(raw any, log *oam.BuiltinDefaultLog) (*VolsyncRestore, error) 
 		if err != nil {
 			return nil, errors.Errorf("'restore.previous': %w", err)
 		}
-		if n < 0 || n > math.MaxInt32 {
-			return nil, errors.Errorf("'restore.previous' must be between 0 and %d", math.MaxInt32)
+		if err := checkRestorePrevious(n); err != nil {
+			return nil, err
 		}
 		r.Previous = &n
 	}
@@ -369,6 +369,21 @@ func parseRestore(raw any, log *oam.BuiltinDefaultLog) (*VolsyncRestore, error) 
 		reportFill(log, "volsync", "restore.trigger")
 	}
 	return r, nil
+}
+
+// checkRestorePrevious refuses an offset VolSync's int32 field cannot hold,
+// which would wrap to another backup: parseRestore applies it to a document and
+// Generate to a config built directly.
+func checkRestorePrevious(n int) error {
+	if n < 0 || n > math.MaxInt32 {
+		return errors.Errorf("'restore.previous' must be between 0 and %d, got %d", math.MaxInt32, n)
+	}
+	return nil
+}
+
+// defaultRestoreAccessModes are the access modes of a restore that names none.
+func defaultRestoreAccessModes() []corev1.PersistentVolumeAccessMode {
+	return []corev1.PersistentVolumeAccessMode{corev1.ReadWriteOnce}
 }
 
 const (
@@ -527,7 +542,11 @@ func (c *VolsyncConfig) Generate(app *stack.Application) ([]*client.Object, erro
 	obj := client.Object(rs)
 	objs := []*client.Object{&obj}
 	if c.Restore != nil {
-		rd := client.Object(c.generateDestination(app))
+		dest, err := c.generateDestination(app)
+		if err != nil {
+			return nil, err
+		}
+		rd := client.Object(dest)
 		objs = append(objs, &rd)
 	}
 	return objs, nil
@@ -540,15 +559,29 @@ func (c *VolsyncConfig) Generate(app *stack.Application) ([]*client.Object, erro
 // destinationPVC, so it writes into no claim of the document: a new claim is
 // filled from it through its dataSourceRef. (VolSync's own staging claim,
 // volsync-<name>-dest, is a name Apply claims.)
-func (c *VolsyncConfig) generateDestination(app *stack.Application) *volsyncv1alpha1.ReplicationDestination {
+//
+// A config built directly is not parsed, so what parseRestore guarantees is
+// held here: an offset VolSync's int32 field cannot hold is refused, and no
+// access modes default to ReadWriteOnce, as VolSync refuses a staging claim
+// with none.
+func (c *VolsyncConfig) generateDestination(app *stack.Application) (*volsyncv1alpha1.ReplicationDestination, error) {
 	r := c.Restore
+	if r.Previous != nil {
+		if err := checkRestorePrevious(*r.Previous); err != nil {
+			return nil, err
+		}
+	}
 	capacity := r.Capacity.DeepCopy()
+	modes := slices.Clone(r.AccessModes)
+	if len(modes) == 0 {
+		modes = defaultRestoreAccessModes()
+	}
 	mover := &volsyncv1alpha1.ReplicationDestinationResticSpec{
 		Repository: c.Repository,
 		ReplicationDestinationVolumeOptions: volsyncv1alpha1.ReplicationDestinationVolumeOptions{
 			CopyMethod:  volsyncv1alpha1.CopyMethodSnapshot,
 			Capacity:    &capacity,
-			AccessModes: slices.Clone(r.AccessModes),
+			AccessModes: modes,
 		},
 	}
 	// Each class defaults to the trait's, authored or rendered.
@@ -563,12 +596,12 @@ func (c *VolsyncConfig) generateDestination(app *stack.Application) *volsyncv1al
 		mover.RestoreAsOf = &asOf
 	}
 	if r.Previous != nil {
-		previous := int32(*r.Previous) //nolint:gosec // bounded by parseRestore
+		previous := int32(*r.Previous) //nolint:gosec // bounded by checkRestorePrevious above
 		mover.Previous = &previous
 	}
 
 	rd := kurevol.CreateReplicationDestination(routingObjectNameOr(r.objectName, app), app.Namespace)
 	rd.Spec.Trigger = &volsyncv1alpha1.ReplicationDestinationTriggerSpec{Manual: cmp.Or(r.Trigger, restoreDefaultTrigger)}
 	rd.Spec.Restic = mover
-	return rd
+	return rd, nil
 }

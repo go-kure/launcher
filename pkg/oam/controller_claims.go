@@ -36,26 +36,75 @@ type controllerClaim struct {
 	id objectIdentity
 	// by is the object the controller generates it for.
 	by objectIdentity
+	// controller is the controller that generates it, and what says which of
+	// its objects it is: "helm-controller" and "chart.kind HelmChart".
+	controller, what string
 }
 
 func (c controllerClaim) String() string {
-	return fmt.Sprintf("helm-controller for %s (chart.kind %s)", c.by, c.id.kind)
+	return fmt.Sprintf("%s for %s (%s)", c.controller, c.by, c.what)
 }
 
 // controllerClaims returns the claims obj makes, read as keyedObjects keys it:
 // for a HelmRelease with a chart template, the source helm-controller generates
-// from it (GeneratedChartSource). Both callers refuse an object that states no
-// kind before they ask, so obj's stated kind names the claimant.
+// from it (GeneratedChartSource), and for a ReplicationDestination with a restic
+// mover, the claims VolSync provisions for it (volsyncDestinationClaims). Both
+// callers refuse an object that states no kind before they ask, so obj's stated
+// kind names the claimant.
 func controllerClaims(obj client.Object) ([]controllerClaim, error) {
+	gvk := obj.GetObjectKind().GroupVersionKind()
+	by := objectIdentity{group: gvk.Group, kind: gvk.Kind, namespace: obj.GetNamespace(), name: obj.GetName()}
 	src, ok, err := GeneratedChartSource(obj)
-	if err != nil || !ok {
+	if err != nil {
 		return nil, err
 	}
-	gvk := obj.GetObjectKind().GroupVersionKind()
-	return []controllerClaim{{
-		id: objectIdentity{group: fluxSourceGroup, kind: src.Kind, namespace: src.Namespace, name: src.Name},
-		by: objectIdentity{group: gvk.Group, kind: gvk.Kind, namespace: obj.GetNamespace(), name: obj.GetName()},
-	}}, nil
+	if ok {
+		return []controllerClaim{{
+			id:         objectIdentity{group: fluxSourceGroup, kind: src.Kind, namespace: src.Namespace, name: src.Name},
+			by:         by,
+			controller: "helm-controller", what: "chart.kind " + src.Kind,
+		}}, nil
+	}
+	return volsyncDestinationClaims(obj, by)
+}
+
+// replicationDestinationKind is the kind of the object VolSync provisions
+// claims for, in volsyncGroup.
+const replicationDestinationKind = "ReplicationDestination"
+
+// volsyncDestinationClaims returns the claims VolSync makes for a
+// ReplicationDestination with a restic mover (VolSync v0.16.0,
+// internal/controller/mover/restic/mover.go and
+// internal/controller/volumehandler/volumehandler.go): the cache claim
+// volsync-dst-<name>-cache, and, when the destination names no destinationPVC,
+// the staging claim volsync-<name>-dest. VolSync adopts a claim of either name
+// that has no controller owner and writes into it, so an object of that
+// identity that an application generates is a claim written to, and the
+// collision checks hold the two names as generated objects.
+func volsyncDestinationClaims(obj client.Object, by objectIdentity) ([]controllerClaim, error) {
+	if by.group != volsyncGroup || by.kind != replicationDestinationKind {
+		return nil, nil
+	}
+	content, err := objectContent(obj)
+	if err != nil {
+		return nil, err
+	}
+	restic, found, err := nestedObject(content, "spec", "restic")
+	if err != nil || !found {
+		return nil, err
+	}
+	claim := func(name, what string) controllerClaim {
+		return controllerClaim{
+			id:         objectIdentity{kind: "PersistentVolumeClaim", namespace: by.namespace, name: name},
+			by:         by,
+			controller: "VolSync", what: what,
+		}
+	}
+	var claims []controllerClaim
+	if pvc, _ := restic["destinationPVC"].(string); pvc == "" {
+		claims = append(claims, claim("volsync-"+by.name+"-dest", "staging claim"))
+	}
+	return append(claims, claim("volsync-dst-"+by.name+"-cache", "cache claim")), nil
 }
 
 // ChartSource is the source object, in source.toolkit.fluxcd.io, that

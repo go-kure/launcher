@@ -1033,8 +1033,11 @@ shortened to fit with `-restore` kept whole: VolSync derives its staging claim
 **Reserve the staging claim's name.** VolSync provisions the claims `volsync-<name>-dest` and
 `volsync-dst-<name>-cache`, and adopts a claim of that name that has no controller owner, so a
 restore would then run into it. A document that builds a claim of either name is refused, with both
-producers named. A claim already in the cluster is not visible to a build: check that neither name
-is in use in the namespace before applying.
+producers named, whichever producer it is: the `pvc` trait, a kind component, or a `passthrough`
+object, because the transform holds the two names for every `ReplicationDestination` with a restic
+mover that a document generates (the staging claim only where it names no `destinationPVC`). A claim
+already in the cluster is not visible to a build: check that neither name is in use in the
+namespace before applying.
 
 ```yaml
 traits:
@@ -1076,11 +1079,33 @@ A key written as `null` takes its default, and `restore: null` is no restore. Th
 defaults are the trait's own `storageClassName` and `volumeSnapshotClassName`, authored or
 rendered from the ClusterProfile `volsync` capability.
 
+**A new restore needs a fresh destination.** VolSync keeps the staging claim
+`volsync-<name>-dest` between runs, and the restic mover restores the selected backup into it
+without removing files the backup does not have: `enableFileDeletion` and `cleanupTempPVC`, the
+fields that would, are not set by the trait (the `replicationdestination` component writes them).
+Changing `trigger` on the same destination therefore restores into whatever the last restore left,
+and the new snapshot can hold files the selected backup does not. Give each new restore its own
+`restore.name`, which gives VolSync a new staging claim; VolSync deletes the claims it provisioned
+for a destination when the destination is removed, so remove the old one once nothing reads its
+snapshot.
+
 **Changing `trigger` and creating the claim in one apply can fill the claim from the previous
 snapshot.** The populator reads the destination's current `status.latestImage`, which the new
-trigger has not replaced yet. Use a fresh destination for a new restore (a new `restore.name`), or
-for a reused idle one wait until the new trigger has finished and check the snapshot before the
-claim is created.
+trigger has not replaced yet. A fresh destination has no earlier snapshot, so it does not have this
+problem either.
+
+**One restic repository for each source claim.** The restic mover picks the snapshot to restore
+from every snapshot of the repository whose path contains `/data`, not from those of one claim, so
+two `volsync` traits on one component that both use the default Secret (or two Secrets that point at
+one repository) can restore the other claim's data. Give each source claim its own repository, or
+its own path inside one, in its Secret.
+
+**A restore that finds no backup still finishes.** When no snapshot matches `restoreAsOf` and
+`previous`, the mover logs `No eligible snapshots found` and `No data will be restored` and does
+not fail, so on a fresh destination the snapshot it publishes can be empty and a claim filled from
+it binds with no data. A bound claim is therefore no proof of recovery: before the workload uses the
+restored claim, read the destination's mover log for `Selected restic snapshot with id`, and check
+the data.
 
 Launcher reads nothing of the cluster, so a cluster without VolSync's CRDs or its populator refuses
 the object or leaves the claim pending at apply. The rsync, rclone and Syncthing movers are out of

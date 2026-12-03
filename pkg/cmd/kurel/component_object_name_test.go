@@ -474,6 +474,43 @@ func TestObjectName_VolsyncRestoreAndKindShareOneNameSpace(t *testing.T) {
 	}
 }
 
+// TestObjectName_VolsyncRestoreReservesItsStagingClaims: VolSync provisions a
+// staging claim volsync-<name>-dest and a cache claim volsync-dst-<name>-cache
+// for the restore's ReplicationDestination and adopts a claim of that name that
+// has no controller owner, so a claim of either name made by another producer
+// in the build is refused, whichever producer it is: a kind component's, or the
+// passthrough component's, whose object the transform does not name.
+func TestObjectName_VolsyncRestoreReservesItsStagingClaims(t *testing.T) {
+	trait := traitLabelFixtures["volsync"]
+	props := maps.Clone(trait.props)
+	props["restore"] = map[string]any{"capacity": "10Gi"}
+	for _, claim := range []string{"volsync-data-restore-dest", "volsync-dst-data-restore-cache"} {
+		for name, component := range map[string]map[string]any{
+			"a passthrough claim": {"name": "carrier", "type": "passthrough", "properties": map[string]any{"object": map[string]any{
+				"apiVersion": "v1", "kind": "PersistentVolumeClaim",
+				"metadata": map[string]any{"name": claim},
+				"spec": map[string]any{
+					"accessModes": []any{"ReadWriteOnce"},
+					"resources":   map[string]any{"requests": map[string]any{"storage": "1Gi"}},
+				},
+			}}},
+			"a kind component's claim": {"name": "carrier", "type": "persistentvolumeclaim", "properties": map[string]any{
+				"objectName": claim, "size": "1Gi",
+			}},
+		} {
+			t.Run(claim+"/"+name, func(t *testing.T) {
+				app := labelInvariantApp("web", trait.host, trait.hostProps, "volsync", props)
+				spec := app["spec"].(map[string]any)
+				spec["components"] = append(spec["components"].([]any), component)
+				_, err := renderLabelInvariantErr(t, app)
+				if err == nil || !strings.Contains(err.Error(), claim) {
+					t.Fatalf("a claim named %q beside the restore built; err = %v, want it refused naming the claim", claim, err)
+				}
+			})
+		}
+	}
+}
+
 // TestObjectName_RefusedWhereNoObjectIsDeclared: a component type that declares
 // no object refuses `objectName`, naming the property.
 func TestObjectName_RefusedWhereNoObjectIsDeclared(t *testing.T) {
