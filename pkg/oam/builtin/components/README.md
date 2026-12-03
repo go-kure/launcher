@@ -984,7 +984,10 @@ Opening lines of an entry:
   is left out, as the operator applies no default there. The kinds are namespaced, which
   kure's scope table does not know: each declares its scope (`DeclaredKindScope`) and
   `registry.DeclareTypes` marks it trusted, so a policy that forbids cluster-scoped objects
-  still builds them. **Not held:** the operator's `PodSecurityContext` (the
+  still builds them. Under a policy that requires image digests, a MariaDB with an enabled
+  `galera` or `replication` and `updateStrategy.autoUpdateDataPlane: true` is refused, naming
+  both fields: the operator then sets the agent and init container images to the tag or
+  digest of its own configured image, so a pinned digest can come out as a tag. **Not held:** the operator's `PodSecurityContext` (the
   type has no `windowsOptions`, so no `hostProcess` switch), an `emptyDir` `sizeLimit`, the
   operator's admission webhooks and controller code (not read), and a `mariadb` lowering
   rule or model, which is a separate layer. The metadata the operator copies onto the pods it

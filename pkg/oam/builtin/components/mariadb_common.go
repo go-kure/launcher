@@ -514,10 +514,36 @@ func mariadbImageReferences(spec *mdbv1.MariaDBSpec) []oam.ImageReference {
 	return refs
 }
 
+// refuseAutoUpdatedDigests refuses, at the digest level, an enabled Galera or
+// replication whose images the operator rewrites: with updateStrategy
+// autoUpdateDataPlane true it sets the agent and init container images to the
+// tag or digest of its own configured image (docker.SetTagOrDigest, operator
+// 26.10.2), which the build never sees, so a pinned digest can come out as a tag.
+func refuseAutoUpdatedDigests(spec *mdbv1.MariaDBSpec, level oam.ImageReferenceLevel) error {
+	if level != oam.ImageLevelDigest || spec.UpdateStrategy.AutoUpdateDataPlane == nil || !*spec.UpdateStrategy.AutoUpdateDataPlane {
+		return nil
+	}
+	for _, section := range []struct {
+		name    string
+		enabled bool
+	}{
+		{"galera", spec.Galera != nil && spec.Galera.Enabled},
+		{"replication", spec.Replication != nil && spec.Replication.Enabled},
+	} {
+		if section.enabled {
+			return errors.Errorf("updateStrategy.autoUpdateDataPlane: true with %s.enabled: true, which the image policy requires digests for, but the mariadb-operator then sets the %s agent and init container images to the tag or digest of its own configured image, so a pinned digest can become a tag; leave autoUpdateDataPlane off", section.name, section.name)
+		}
+	}
+	return nil
+}
+
 // validateMariadbImages holds each named image to level, and refuses a listed
 // container that names none: an authored empty image passes the required-field
 // check, since the key is there, and would otherwise reach no later check.
 func validateMariadbImages(spec *mdbv1.MariaDBSpec, level oam.ImageReferenceLevel) error {
+	if err := refuseAutoUpdatedDigests(spec, level); err != nil {
+		return err
+	}
 	for _, im := range mariadbImages(spec) {
 		if im.ref == "" {
 			if im.required {
