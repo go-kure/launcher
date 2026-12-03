@@ -231,6 +231,26 @@ func TestMariadb_AutoUpdateDataPlaneUnderADigestPolicy(t *testing.T) {
 	}
 }
 
+// mdbDeepCopy copies the maps and lists of a properties tree at every depth, so
+// a case that writes into its props leaves the table's own maps as they were.
+func mdbDeepCopy(v any) any {
+	switch x := v.(type) {
+	case map[string]any:
+		out := make(map[string]any, len(x))
+		for k, e := range x {
+			out[k] = mdbDeepCopy(e)
+		}
+		return out
+	case []any:
+		out := make([]any, len(x))
+		for i, e := range x {
+			out[i] = mdbDeepCopy(e)
+		}
+		return out
+	}
+	return v
+}
+
 // mdbSetPath sets the dotted path in props, making each map on the way.
 func mdbSetPath(props map[string]any, path string, value any) {
 	parts := strings.Split(path, ".")
@@ -306,12 +326,7 @@ func TestMariadb_EmptyAndZeroDefaultsOfTheWholeClass(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			build := func(value any) error {
-				props := maps.Clone(c.props)
-				for k, v := range props {
-					if m, ok := v.(map[string]any); ok {
-						props[k] = maps.Clone(m)
-					}
-				}
+				props := mdbDeepCopy(c.props).(map[string]any)
 				if c.path == "galera.agent.basicAuth" || c.path == "replication.agent.basicAuth" {
 					section := strings.SplitN(c.path, ".", 2)[0]
 					mdbSetPath(props, section+".agent.basicAuth.enabled", true)
@@ -357,6 +372,21 @@ func TestMariadb_EmptyAndZeroDefaultsOfTheWholeClass(t *testing.T) {
 			_, err := pvTransform("mariadb", &components.MariadbHandler{}, props, &stubPolicy{})
 			if err == nil || !strings.Contains(err.Error(), "image") || !strings.Contains(err.Error(), "configured with") {
 				t.Errorf("an authored empty %s gave %v, want a refusal naming the field and the operator's image", path, err)
+			}
+		}
+	})
+	t.Run("a section spelled twice, one of them null, is still checked", func(t *testing.T) {
+		// The strict decode finds no pair among nulls, so the document builds; the
+		// check for an empty init container image reads the spelling that holds a
+		// value, whatever the order the map is walked in.
+		for i := range 100 {
+			props := instance(nil)
+			props["galera"] = nil
+			props["Galera"] = map[string]any{"enabled": true, "agent": map[string]any{"image": img},
+				"initContainer": map[string]any{"image": ""}}
+			_, err := pvTransform("mariadb", &components.MariadbHandler{}, props, &stubPolicy{})
+			if err == nil || !strings.Contains(err.Error(), "initContainer.image") {
+				t.Fatalf("run %d: galera null beside Galera with an empty init container image gave %v, want a refusal", i, err)
 			}
 		}
 	})
