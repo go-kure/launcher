@@ -3,6 +3,7 @@ package traits_test
 import (
 	"errors"
 	"maps"
+	"math"
 	"strings"
 	"testing"
 
@@ -238,6 +239,43 @@ func TestVolSyncRestore_EmptyTriggerStillRunsOnce(t *testing.T) {
 	_, rd := sourceAndDestination(t, []client.Object{*objs[0], *objs[1]})
 	if rd.Spec.Trigger == nil || rd.Spec.Trigger.Manual != "restore-once" {
 		t.Errorf("trigger = %+v, want manual restore-once", rd.Spec.Trigger)
+	}
+}
+
+// TestVolSyncRestore_DirectConfigIsHeldToTheParsersRules: a config built
+// directly is not parsed, so Generate holds it to what parseRestore guarantees:
+// an offset that would wrap to another backup in the int32 field is refused,
+// and no access modes default to ReadWriteOnce, as VolSync refuses a staging
+// claim with none.
+func TestVolSyncRestore_DirectConfigIsHeldToTheParsersRules(t *testing.T) {
+	cfg := func(restore *traits.VolsyncRestore) *traits.VolsyncConfig {
+		restore.Capacity = resource.MustParse("1Gi")
+		return &traits.VolsyncConfig{SourcePVC: "data", Schedule: "@daily", Repository: "db-volsync-secret", Restore: restore}
+	}
+	for name, previous := range map[string]int{"wraps to zero": 1 << 32, "negative": -1, "past int32": math.MaxInt32 + 1} {
+		t.Run("previous "+name, func(t *testing.T) {
+			_, err := cfg(&traits.VolsyncRestore{Previous: &previous}).Generate(newApp("db", "default"))
+			if err == nil || !strings.Contains(err.Error(), "restore.previous") {
+				t.Fatalf("Previous %d: err = %v, want restore.previous refused", previous, err)
+			}
+		})
+	}
+	previous := math.MaxInt32
+	objs, err := cfg(&traits.VolsyncRestore{Previous: &previous}).Generate(newApp("db", "default"))
+	if err != nil {
+		t.Fatalf("Previous %d, the most it can be: %v", previous, err)
+	}
+	if _, rd := sourceAndDestination(t, []client.Object{*objs[0], *objs[1]}); rd.Spec.Restic.Previous == nil || *rd.Spec.Restic.Previous != math.MaxInt32 {
+		t.Errorf("previous = %v, want %d", rd.Spec.Restic.Previous, math.MaxInt32)
+	}
+
+	objs, err = cfg(&traits.VolsyncRestore{}).Generate(newApp("db", "default"))
+	if err != nil {
+		t.Fatalf("Generate: %v", err)
+	}
+	_, rd := sourceAndDestination(t, []client.Object{*objs[0], *objs[1]})
+	if modes := rd.Spec.Restic.AccessModes; len(modes) != 1 || modes[0] != corev1.ReadWriteOnce {
+		t.Errorf("accessModes = %v, want [ReadWriteOnce] for a config with none", modes)
 	}
 }
 
