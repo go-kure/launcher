@@ -21,8 +21,9 @@ import (
 // their json names, decoded strictly. It emits the Backup and nothing else.
 // The Job's pod is held by the walk in mariadb_common.go: its cpu and memory,
 // its security context, the storage request of a claim it names and a host
-// path volume. It names no image of its own: the operator takes the image from
-// the MariaDB the Backup refers to.
+// path volume. It names no image: the job pods run the image of the MariaDB the
+// Backup refers to and also the operator's own image, chosen in the operator's
+// configuration; launcher's registry policy does not see either.
 type MariadbBackupHandler struct{}
 
 // CanHandle returns true for the mariadb-backup component type.
@@ -40,6 +41,7 @@ var mariadbBackupKind = &policyHeldKind[mdbv1.BackupSpec]{
 	policyFreeKind: policyFreeKind[mdbv1.BackupSpec]{
 		upstream:          "k8s.mariadb.com/v1alpha1 BackupSpec",
 		generatedRequired: generatedKindRequired("mariadb-backup"),
+		defaultedZeros:    mariadbBackoffZeros,
 		build: func(name, namespace string, spec *mdbv1.BackupSpec) client.Object {
 			obj := &mdbv1.Backup{TypeMeta: mariadbTypeMeta("Backup"), ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace}}
 			spec.DeepCopyInto(&obj.Spec)

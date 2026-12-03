@@ -1,6 +1,7 @@
 package components_test
 
 import (
+	"maps"
 	"strings"
 	"testing"
 
@@ -77,6 +78,133 @@ func TestMariadb_EmptyContainerImageRefused(t *testing.T) {
 				t.Errorf("%s under the %s policy: an empty image gave %v, want a refusal that names it", list, name, err)
 			}
 		}
+	}
+}
+
+// TestMariadb_ZeroTheOperatorDefaultsIsRefused: the operator's types omit a zero
+// replica count and a zero backoff limit, and the operator then applies its
+// default (1 replica, 5 attempts), so an authored zero cannot be carried and is
+// refused, naming the default.
+func TestMariadb_ZeroTheOperatorDefaultsIsRefused(t *testing.T) {
+	jobs := map[string]struct {
+		handler oam.ComponentHandler
+		props   map[string]any
+	}{
+		"mariadb-backup": {&components.MariadbBackupHandler{}, map[string]any{"mariaDbRef": map[string]any{"name": "db"},
+			"storage": map[string]any{"volume": map[string]any{"emptyDir": map[string]any{}}}}},
+		"mariadb-physicalbackup": {&components.MariadbPhysicalBackupHandler{}, map[string]any{"mariaDbRef": map[string]any{"name": "db"},
+			"storage": map[string]any{"volume": map[string]any{"emptyDir": map[string]any{}}}}},
+		"mariadb-restore": {&components.MariadbRestoreHandler{}, map[string]any{"mariaDbRef": map[string]any{"name": "db"},
+			"backupRef": map[string]any{"name": "backup"}}},
+		"mariadb-sqljob": {&components.MariadbSqlJobHandler{}, map[string]any{"mariaDbRef": map[string]any{"name": "db"}, "username": "app",
+			"passwordSecretKeyRef": map[string]any{"name": "creds", "key": "password"}, "sql": "SELECT 1"}},
+	}
+	for typ, job := range jobs {
+		t.Run(typ+" backoffLimit", func(t *testing.T) {
+			props := maps.Clone(job.props)
+			props["backoffLimit"] = 0
+			_, err := pvTransform(typ, job.handler, props, ptStrictPolicy())
+			if err == nil || !strings.Contains(err.Error(), "backoffLimit") || !strings.Contains(err.Error(), "default 5") {
+				t.Fatalf("an authored backoffLimit 0 gave %v, want a refusal that names the field and the default 5", err)
+			}
+			props["backoffLimit"] = 1
+			if _, err := pvTransform(typ, job.handler, props, ptStrictPolicy()); err != nil {
+				t.Fatalf("backoffLimit 1: %v", err)
+			}
+		})
+	}
+	t.Run("mariadb replicas", func(t *testing.T) {
+		props := map[string]any{"storage": map[string]any{"size": "1Gi"}, "image": "registry.example/team/mariadb:11.8.5", "replicas": 0}
+		_, err := pvTransform("mariadb", &components.MariadbHandler{}, props, ptStrictPolicy())
+		if err == nil || !strings.Contains(err.Error(), "replicas") || !strings.Contains(err.Error(), "default 1") {
+			t.Fatalf("an authored replicas 0 gave %v, want a refusal that names the field and the default 1", err)
+		}
+	})
+	t.Run("a PhysicalBackup of volume snapshots", func(t *testing.T) {
+		// The operator skips the rest of its defaults for snapshot storage, so a
+		// zero backoffLimit changes nothing there.
+		props := map[string]any{"mariaDbRef": map[string]any{"name": "db"}, "backoffLimit": 0,
+			"storage": map[string]any{"volumeSnapshot": map[string]any{"volumeSnapshotClassName": "csi"}}}
+		if _, err := pvTransform("mariadb-physicalbackup", &components.MariadbPhysicalBackupHandler{}, props, ptStrictPolicy()); err != nil {
+			t.Fatalf("a zero backoffLimit with snapshot storage: %v", err)
+		}
+	})
+}
+
+// TestMariadbRestore_WaitForItInputShapes: the default is applied to the JSON
+// the strict decode reads, so a typed string map takes it, a typed nil map is
+// the decode's to refuse and does not panic, and two spellings of the field
+// stay for the decode to refuse.
+func TestMariadbRestore_WaitForItInputShapes(t *testing.T) {
+	build := func(ref any) (*mdbv1.Restore, error) {
+		objs, err := pvTransform("mariadb-restore", &components.MariadbRestoreHandler{}, mariadbJob(map[string]any{"mariaDbRef": ref}), ptStrictPolicy())
+		if err != nil {
+			return nil, err
+		}
+		return restoreOf(t, objs), nil
+	}
+	restore, err := build(map[string]string{"name": "db"})
+	if err != nil || !restore.Spec.MariaDBRef.WaitForIt {
+		t.Errorf("a map[string]string reference: err %v, want the default true", err)
+	}
+	if _, err := build(map[string]any(nil)); err == nil || !strings.Contains(err.Error(), "mariaDbRef") {
+		t.Errorf("a typed nil reference gave %v, want the decode's refusal that names mariaDbRef", err)
+	}
+	// Two spellings that hold values are the decode's to refuse. Two that hold
+	// nulls are absence twice, which the decode does not refuse for any kind.
+	if _, err := build(map[string]any{"name": "db", "waitForIt": true, "WaitForIt": false}); err == nil {
+		t.Errorf("two spellings of waitForIt with values built, want the decode's refusal")
+	}
+	restore, err = build(map[string]any{"name": "db", "waitForIt": nil, "WaitForIt": nil})
+	if err != nil || !restore.Spec.MariaDBRef.WaitForIt {
+		t.Errorf("two null spellings: err %v, want the default true, as one null takes it", err)
+	}
+	if _, err := build(map[string]any{"name": "db", "waitForIt": nil}); err != nil {
+		t.Errorf("one null spelling: %v", err)
+	}
+}
+
+// TestMariadb_GaleraDefaultClaimIsHeldToTheStorageMaximum: the operator gives an
+// enabled Galera that reuses no storage volume a 100Mi claim for its
+// configuration when the document names none, which the storage maximum must
+// see.
+func TestMariadb_GaleraDefaultClaimIsHeldToTheStorageMaximum(t *testing.T) {
+	galera := func(config map[string]any) map[string]any {
+		g := map[string]any{"enabled": true, "agent": map[string]any{"image": "registry.example/team/agent:1.0.0"},
+			"initContainer": map[string]any{"image": "registry.example/team/agent:1.0.0"}}
+		if config != nil {
+			g["config"] = config
+		}
+		return map[string]any{"storage": map[string]any{"size": "10Mi"}, "image": "registry.example/team/mariadb:11.8.5", "galera": g}
+	}
+	small := &stubPolicy{allowedRegistries: []string{"registry.example"}, maxStorageSize: "50Mi"}
+	for name, tc := range map[string]struct {
+		props map[string]any
+		want  string // "" when it builds
+	}{
+		"no config claim":        {galera(nil), "galera.config.volumeClaimTemplate: resources.requests.storage"},
+		"an empty config":        {galera(map[string]any{}), "galera.config.volumeClaimTemplate: resources.requests.storage"},
+		"storage volume reused":  {galera(map[string]any{"reuseStorageVolume": true}), ""},
+		"a claim within the max": {galera(map[string]any{"volumeClaimTemplate": map[string]any{"resources": map[string]any{"requests": map[string]any{"storage": "40Mi"}}}}), ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := pvTransform("mariadb", &components.MariadbHandler{}, tc.props, small)
+			if tc.want == "" {
+				if err != nil {
+					t.Fatalf("transform: %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), "100Mi") {
+				t.Fatalf("got %v, want a refusal of the 100Mi default with %q", err, tc.want)
+			}
+		})
+	}
+	// Galera that is not enabled provisions no claim.
+	off := galera(nil)
+	off["galera"].(map[string]any)["enabled"] = false
+	if _, err := pvTransform("mariadb", &components.MariadbHandler{}, off, small); err != nil {
+		t.Errorf("a Galera that is not enabled: %v", err)
 	}
 }
 

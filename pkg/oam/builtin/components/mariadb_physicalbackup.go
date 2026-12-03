@@ -37,6 +37,15 @@ var mariadbPhysicalBackupKind = &policyHeldKind[mdbv1.PhysicalBackupSpec]{
 	policyFreeKind: policyFreeKind[mdbv1.PhysicalBackupSpec]{
 		upstream:          "k8s.mariadb.com/v1alpha1 PhysicalBackupSpec",
 		generatedRequired: generatedKindRequired("mariadb-physicalbackup"),
+		// The operator skips the rest of its defaults, backoffLimit included,
+		// for a backup of volume snapshots (PhysicalBackup.SetDefaults in
+		// operator 26.10.2), so a zero there changes nothing.
+		defaultedZerosFor: func(spec *mdbv1.PhysicalBackupSpec) defaultedZeroFields {
+			if spec.Storage.VolumeSnapshot != nil {
+				return defaultedZeroFields{}
+			}
+			return mariadbBackoffZeros
+		},
 		build: func(name, namespace string, spec *mdbv1.PhysicalBackupSpec) client.Object {
 			obj := &mdbv1.PhysicalBackup{TypeMeta: mariadbTypeMeta("PhysicalBackup"), ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace}}
 			spec.DeepCopyInto(&obj.Spec)

@@ -65,6 +65,7 @@ var mariadbKindValue = &policyHeldKind[mdbv1.MariaDBSpec]{
 	policyFreeKind: policyFreeKind[mdbv1.MariaDBSpec]{
 		upstream:          "k8s.mariadb.com/v1alpha1 MariaDBSpec",
 		generatedRequired: generatedKindRequired("mariadb"),
+		defaultedZeros:    mariadbReplicasZeros,
 		validate: func(spec *mdbv1.MariaDBSpec) error {
 			return validateMariadbImages(spec, oam.ImageLevelTagged)
 		},

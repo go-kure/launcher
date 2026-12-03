@@ -36,6 +36,7 @@ var mariadbSqlJobKind = &policyHeldKind[mdbv1.SqlJobSpec]{
 	policyFreeKind: policyFreeKind[mdbv1.SqlJobSpec]{
 		upstream:          "k8s.mariadb.com/v1alpha1 SqlJobSpec",
 		generatedRequired: generatedKindRequired("mariadb-sqljob"),
+		defaultedZeros:    mariadbBackoffZeros,
 		build: func(name, namespace string, spec *mdbv1.SqlJobSpec) client.Object {
 			obj := &mdbv1.SqlJob{TypeMeta: mariadbTypeMeta("SqlJob"), ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace}}
 			spec.DeepCopyInto(&obj.Spec)
