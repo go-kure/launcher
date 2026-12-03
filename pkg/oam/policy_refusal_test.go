@@ -55,7 +55,7 @@ func TestPolicyRefusal_ErrorIsItsMessage(t *testing.T) {
 	}
 }
 
-// TestRefusalClasses_ClosedSet: the documented set holds thirteen distinct
+// TestRefusalClasses_ClosedSet: the documented set holds fourteen distinct
 // classes, none of them the unclassified value, and that value is the zero
 // value of the type.
 func TestRefusalClasses_ClosedSet(t *testing.T) {
@@ -63,7 +63,7 @@ func TestRefusalClasses_ClosedSet(t *testing.T) {
 		RefusalHostNamespace, RefusalPrivileged, RefusalHostPath, RefusalContainerCapability,
 		RefusalRegistry, RefusalResourceMaximum, RefusalResourceDefaultLimit, RefusalStorageMaximum,
 		RefusalReplicaMaximum, RefusalExplicitSecret, RefusalTraitCapability, RefusalUnreadableObject,
-		RefusalObjectKind,
+		RefusalObjectKind, RefusalMarkerClassUnstated,
 	}
 	got := RefusalClasses()
 	if !slices.Equal(got, want) {

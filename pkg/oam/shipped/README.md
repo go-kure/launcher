@@ -32,6 +32,14 @@ The models load in file name order, so the file and the kind it names change whe
 A model names such a kind by its identity, `<kind>.<group>@<version>`
 (`vmrule.operator.victoriametrics.com@v1beta1`).
 
+Each definition states `markerClasses: [secret, image, url, replicas, storage, hostPath]` and lists no
+marker (go-kure/launcher#1818; [field markers](https://github.com/go-kure/launcher/blob/main/pkg/oam/definition/README.md#field-markers)): the three CRDs were
+read for a field of each class and none applies. Every credential in them is a reference to a Secret, never
+a value, and they hold no image, replica count, storage size or volume. The only URLs are the connection
+addresses `proxyURL`, `oauth2.proxy_url` and `oauth2.token_url` of a scrape, which the build does not
+fetch from and no policy reads, so none is marked `url`. Because the classes are stated, no policy refuses
+a shipped definition for leaving one out (`TestShippedDefinitionsStateEveryMarkerClass`).
+
 ### Models
 
 | Model | Writes | Detail |

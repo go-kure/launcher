@@ -196,6 +196,7 @@ A `RefusalClass` is a string, and the value is what a consumer may log or store.
 | `RefusalTraitCapability` | `trait-capability` | A trait type the policy forbids or does not list as allowed, and one it requires that the application does not use. |
 | `RefusalUnreadableObject` | `unreadable-object` | An object written elsewhere (rendered by a chart, carried by `passthrough` or by a `manifests` source) that the build cannot read, so that it cannot be held to the policy and is refused instead of passed. |
 | `RefusalObjectKind` | `object-kind` | An object of a kind the policy forbids or does not list as allowed, or a cluster-scoped one (or one of unknown scope, whatever namespace it states) under a policy that does not allow cluster-scoped objects (`ObjectKindPolicy`), whatever component or trait emits it; and an object whose kind cannot be told. Refused at generation. |
+| `RefusalMarkerClassUnstated` | `marker-class-unstated` | A component definition (`pkg/oam/definition`) that does not state, in `spec.markerClasses`, a marker class the policy bounds (go-kure/launcher#1818): the build cannot tell whether the kind holds a field of that class, so it refuses instead of passing. `NoopPolicy` bounds `image` and `hostPath`, so a definition with no `markerClasses` is refused in every build. |
 
 The class is the same on every path a refusal comes from: a component's `ApplyPolicy`, a
 post-policy step a lowering rule attached (the `1Gi` storage fallback of `postgresql` over
@@ -389,9 +390,11 @@ that take a pod do; its instance count is not policed. `cnpg-objectstore` declar
 `images` (an image and the image volume of an extension) and on `componentImages`. The other
 CloudNativePG kinds raise no policy refusal.
 
-`trait-capability` and `object-kind` are declared on no property: they are about a type as a
-whole, and the second is the transform's check on every application, whatever component
-emitted the object. `unreadable-object` is declared only on `manifests`, `passthrough`,
+`trait-capability`, `object-kind` and `marker-class-unstated` are declared on no property: they are
+about a type as a whole, the second is the transform's check on every application, whatever
+component emitted the object, and the third is about a component definition as a whole. A
+definition's own properties declare the classes of its `markers` and `podSpecs` on the top-level
+property that holds the path. `unreadable-object` is declared only on `manifests`, `passthrough`,
 `externalsecret` and `clusterexternalsecret`, and `explicit-secret` only on `manifests`,
 `passthrough`, `helmtemplate`, `fluxcd-provider`, `metallb-bgppeer`, `certificate`, `secretstore`,
 `clustersecretstore`, `externalsecret`, `clusterexternalsecret`, `prometheus` and `thanosruler`.

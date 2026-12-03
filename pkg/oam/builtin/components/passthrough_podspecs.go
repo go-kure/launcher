@@ -32,14 +32,16 @@ type PodSpecStep struct {
 	Values bool
 }
 
-// ParsePodSpecPath reads a path to a pod spec node, from the root of the emitted
-// object and dotted: `spec.template.spec`, `spec.workers[].template.spec`,
+// ParsePodSpecPath reads a path to a node of the emitted object, from its root
+// and dotted: `spec.template.spec`, `spec.workers[].template.spec`,
 // `spec.groups{}.template.spec`. It must start with `spec` and name a node below
-// it. A key holding a dot, a bracket or a brace cannot be written.
+// it. A key holding a dot, a bracket or a brace cannot be written. It is the one
+// grammar of the nodes a component definition names: the pod specs of podSpecs and
+// the fields of markers (go-kure/launcher#1818).
 func ParsePodSpecPath(path string) ([]PodSpecStep, error) {
 	segments := strings.Split(path, ".")
 	if len(segments) < 2 || segments[0] != "spec" {
-		return nil, errors.New("a pod spec path must start with spec. and name a node below it")
+		return nil, errors.New("a path must start with spec. and name a node below it")
 	}
 	steps := make([]PodSpecStep, 0, len(segments))
 	for _, segment := range segments {
@@ -51,12 +53,12 @@ func ParsePodSpecPath(path string) ([]PodSpecStep, error) {
 			step.Key, step.Values = strings.TrimSuffix(segment, "{}"), true
 		}
 		if step.Key == "" || strings.ContainsAny(step.Key, "[]{}") {
-			return nil, errors.Errorf("segment %q of a pod spec path is not a key with an optional [] or {}", segment)
+			return nil, errors.Errorf("segment %q of a path is not a key with an optional [] or {}", segment)
 		}
 		steps = append(steps, step)
 	}
 	if steps[0].Items || steps[0].Values {
-		return nil, errors.New("a pod spec path must start with the plain key spec")
+		return nil, errors.New("a path must start with the plain key spec")
 	}
 	return steps, nil
 }
@@ -100,32 +102,58 @@ func parsePodSpecPaths(paths []string) ([][]PodSpecStep, error) {
 // It reads u as the JSON the object is emitted as, so a Go value the caller built
 // (a []map[string]any, a map[string]string) is read as the document it becomes.
 func podSpecNodes(u *unstructured.Unstructured, parsed [][]PodSpecStep) ([]podSpecNode, error) {
+	var nodes []podSpecNode
+	err := walkPaths(u, parsed, "pod", func(path string, value any, unreadable unreadableFunc) error {
+		node, ok := value.(map[string]any)
+		if !ok {
+			return unreadable("%s is not an object", path)
+		}
+		nodes = append(nodes, podSpecNode{path: path, spec: node})
+		return nil
+	})
+	return nodes, err
+}
+
+// unreadableFunc builds the refusal of a value the build cannot read, from a format and its
+// arguments.
+type unreadableFunc = func(format string, args ...any) error
+
+// walkPaths follows every path of parsed through u, read as the JSON the object is emitted as,
+// and calls leaf with the path and the value of each non-null node a path ends on; the path
+// has the index or key of every array item and map value on the way. what names what the
+// node holds in the refusal of an object that cannot be read ("pod", "field"). A value of
+// the wrong kind on the way, or a leaf that returns an error, does not hide the other nodes:
+// every node is visited and the first error is returned.
+//
+// Both users of the paths go through here, the pod specs a definition lists (podSpecNodes)
+// and the field markers it lists (go-kure/launcher#1818), so one reading decides what a path
+// names.
+func walkPaths(u *unstructured.Unstructured, parsed [][]PodSpecStep, what string, leaf func(path string, value any, unreadable unreadableFunc) error) error {
 	if len(parsed) == 0 {
-		return nil, nil
+		return nil
 	}
 	unreadable := func(format string, args ...any) error {
-		return oam.NewPolicyRefusal(oam.RefusalUnreadableObject, fmt.Sprintf(format+", so the pod it holds cannot be checked against environment policy", args...))
+		return oam.NewPolicyRefusal(oam.RefusalUnreadableObject, fmt.Sprintf(format+", so the "+what+" it holds cannot be checked against environment policy", args...))
 	}
 	raw, err := json.Marshal(u.Object)
 	if err != nil {
-		return nil, unreadable("the object does not serialize (%v)", err)
+		return unreadable("the object does not serialize (%v)", err)
 	}
 	var object map[string]any
 	if err := utiljson.Unmarshal(raw, &object); err != nil {
-		return nil, unreadable("the object does not decode (%v)", err)
+		return unreadable("the object does not decode (%v)", err)
 	}
-	var nodes []podSpecNode
 	var first error
 	for _, steps := range parsed {
-		if err := collectPodSpecs(object, "", steps, &nodes, unreadable); err != nil && first == nil {
+		if err := collectNodes(object, "", steps, leaf, unreadable); err != nil && first == nil {
 			first = err
 		}
 	}
-	return nodes, first
+	return first
 }
 
-// collectPodSpecs follows steps below the object cur, which sits at path at.
-func collectPodSpecs(cur map[string]any, at string, steps []PodSpecStep, out *[]podSpecNode, unreadable func(string, ...any) error) error {
+// collectNodes follows steps below the object cur, which sits at path at.
+func collectNodes(cur map[string]any, at string, steps []PodSpecStep, leaf func(string, any, unreadableFunc) error, unreadable unreadableFunc) error {
 	step := steps[0]
 	at = strings.TrimPrefix(at+"."+step.Key, ".")
 	value, ok := cur[step.Key]
@@ -163,7 +191,7 @@ func collectPodSpecs(cur map[string]any, at string, steps []PodSpecStep, out *[]
 		children = []child{{at, value}}
 	}
 	// An item that cannot be read does not hide the others: every readable node is
-	// collected, and the first refusal is the one returned.
+	// visited, and the first refusal is the one returned.
 	var first error
 	keep := func(err error) {
 		if first == nil {
@@ -175,12 +203,12 @@ func collectPodSpecs(cur map[string]any, at string, steps []PodSpecStep, out *[]
 		switch {
 		case c.value == nil:
 			continue
+		case len(steps) == 1:
+			keep(leaf(c.path, c.value, unreadable))
 		case !ok:
 			keep(unreadable("%s is not an object", c.path))
-		case len(steps) == 1:
-			*out = append(*out, podSpecNode{path: c.path, spec: node})
 		default:
-			if err := collectPodSpecs(node, c.path, steps[1:], out, unreadable); err != nil {
+			if err := collectNodes(node, c.path, steps[1:], leaf, unreadable); err != nil {
 				keep(err)
 			}
 		}

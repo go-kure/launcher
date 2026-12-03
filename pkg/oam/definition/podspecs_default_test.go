@@ -307,7 +307,7 @@ func TestLoad_PodSpecsDefaultRefusalNamesThePathListed(t *testing.T) {
 	if err == nil {
 		t.Fatal("loaded")
 	}
-	for _, want := range []string{`spec.podSpecs[0] "spec.pod"`, "after the pod policy"} {
+	for _, want := range []string{`spec.podSpecs[0] "spec.pod"`, "after the environment policy"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error %q does not hold %q", err, want)
 		}

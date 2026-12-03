@@ -57,7 +57,26 @@ func edit(t *testing.T, path, old, replacement string) {
 	}
 }
 
-// writeCRD replaces the CRD with crd and pins its new digest in the definition.
+// cutFrom removes the first from in the file at path, and everything after it. A file that
+// does not hold from is left as it is.
+func cutFrom(t *testing.T, path, from string) {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := strings.Index(string(data), from)
+	if i < 0 {
+		return
+	}
+	if err := os.WriteFile(path, data[:i], 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// writeCRD replaces the CRD with crd and pins its new digest in the definition. The markers of
+// the example name nodes of the example's CRD, so they go with it: a case that replaces the CRD
+// writes the markers it wants (markerDef).
 func writeCRD(t *testing.T, def, crd string) {
 	t.Helper()
 	crdPath := filepath.Join(filepath.Dir(def), "crds", "batchjob.yaml")
@@ -72,6 +91,7 @@ func writeCRD(t *testing.T, def, crd string) {
 	if err := os.WriteFile(def, digestLine.ReplaceAll(data, []byte("sha256: "+hex.EncodeToString(sum[:]))), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	cutFrom(t, def, "  # The nodes that hold a field")
 }
 
 // crdWithSchema is a CRD for example.gokure.dev/v1alpha1 BatchJob whose version

@@ -9,3 +9,7 @@ spec:
   schema:
     crd: crds/broadcastjobs.yaml
     sha256: c74d121f38408fc028f2316af398587981502f6f43019baca5334c8976a773ce
+  # Every class is stated, so these tests meet the pod policy and not the refusal of a class
+  # left out. The pod specs sit below spec.template (podSpecs, where a test adds them); no
+  # field of the other classes sits outside them that a test holds.
+  markerClasses: [secret, image, url, replicas, storage, hostPath]

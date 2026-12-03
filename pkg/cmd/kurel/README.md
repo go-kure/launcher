@@ -317,6 +317,10 @@ spec:
   schema:
     crd: crds/batchjob.yaml    # a path inside the definitions directory
     sha256: cfb60f39a4e9a865e50e0e0a4d176aff45c02d69a7cb87318ef0041de243df36
+  markerClasses: [secret, image, url, replicas, storage, hostPath]   # the classes the CRD was read for
+  markers:
+    - path: spec.image         # a node that holds an image reference
+      class: image
 ```
 
 The CRD file is pinned by its SHA-256, and a build refuses a file whose digest differs. A
@@ -368,10 +372,19 @@ second is refused.
 pod spec in `spec.podSpecs` (`- spec.template.spec`; `[]` steps into array items and `{}` into map
 values). `build` refuses a path the CRD cannot hold, and holds each node it finds to the checks a
 Pod gets: a privileged container or host networking is refused under a policy that forbids it
-(`kurel` sets none, so `NoopPolicy` denies both), with the node in the error. A definition with no `podSpecs` is
-not checked: a type that embeds a pod template builds with whatever it holds. The
+(`kurel` sets none, so `NoopPolicy` denies both), with the node in the error. A definition with no `podSpecs` has
+no pods checked: a type that embeds a pod template builds with whatever it holds. The
 [definition README](https://github.com/go-kure/launcher/blob/main/pkg/oam/definition/README.md#pod-specs-inside-the-resource)
 has the rules.
+
+**Fields of the other classes** (go-kure/launcher#1818). `spec.markers` lists the nodes that hold a secret,
+an image, a fetch URL, a replica count, a storage size or a volume array, each with its class, and the
+build holds each to the check of that class. `spec.markerClasses` lists the classes the author read the
+CRD for. **A definition must state the classes the policy bounds, and `kurel`'s `NoopPolicy` bounds
+`image` and `hostPath`, so a definition with no `markerClasses` is refused by every build**; list every
+class the CRD has no field of too. The
+[definition README](https://github.com/go-kure/launcher/blob/main/pkg/oam/definition/README.md#field-markers)
+has the classes and the rules.
 
 ### Platform key domain
 

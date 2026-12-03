@@ -71,7 +71,22 @@ type document struct {
 		// from the object root (components.ParsePodSpecPath). Empty, the pods the
 		// resource's controller creates are not checked against the environment policy.
 		PodSpecs []string `yaml:"podSpecs"`
+		// Markers lists the nodes of the object that hold a secret, an image, a fetch URL,
+		// a replica count, a storage size or a volume array, each a path in the grammar of
+		// PodSpecs and the class of what it holds (go-kure/launcher#1818). Each node is
+		// held to the check launcher has for its class.
+		Markers []marker `yaml:"markers"`
+		// MarkerClasses lists the classes the author read the CRD for. An empty list, or
+		// none, says that no class was read; a class the environment policy bounds and
+		// the list does not hold is refused at build.
+		MarkerClasses []string `yaml:"markerClasses"`
 	} `yaml:"spec"`
+}
+
+// marker is one entry of spec.markers.
+type marker struct {
+	Path  string `yaml:"path"`
+	Class string `yaml:"class"`
 }
 
 // Handler is the component handler of one loaded definition. Nothing changes it after the
@@ -85,6 +100,9 @@ type Handler struct {
 	properties    map[string]oam.PropertySchema
 	// podSpecs are the paths of the pod spec nodes, as the document declares them.
 	podSpecs []string
+	// markers is what the document says about the fields of the kind: the classes it
+	// states and the nodes of those classes. It is never nil.
+	markers *components.FieldMarkers
 
 	structural *structural.Structural
 	validator  validation.SchemaValidator
@@ -259,19 +277,23 @@ func build(doc *document, readCRD crdReader) (*Handler, error) {
 	}
 
 	properties := topLevelProperties(spec)
+	// The classes sit on the top-level property that holds a path: a consumer
+	// sees the spec's top level only, whatever the node below it.
+	bounds := map[string][]oam.RefusalClass{}
 	if len(doc.Spec.PodSpecs) > 0 {
 		holders, err := checkPodSpecs(s, doc.Spec.PodSpecs)
 		if err != nil {
 			return nil, err
 		}
-		// The classes sit on the top-level property that holds a path: a consumer
-		// sees the spec's top level only, whatever the node below it.
-		bounds := make(map[string][]oam.RefusalClass, len(holders))
 		for _, name := range holders {
 			bounds[name] = components.PodSpecBounds()
 		}
-		properties = oam.DeclareBounds(properties, bounds)
 	}
+	markers, err := checkMarkers(s, doc.Spec.Markers, doc.Spec.MarkerClasses, bounds)
+	if err != nil {
+		return nil, err
+	}
+	properties = oam.DeclareBounds(properties, bounds)
 
 	return &Handler{
 		typeName:      doc.Metadata.Name,
@@ -281,6 +303,7 @@ func build(doc *document, readCRD crdReader) (*Handler, error) {
 		clusterScoped: crd.Spec.Scope == apiextv1.ClusterScoped,
 		properties:    properties,
 		podSpecs:      slices.Clone(doc.Spec.PodSpecs),
+		markers:       markers,
 		structural:    s,
 		validator:     validator,
 	}, nil
@@ -388,12 +411,43 @@ func schemaIsOpen(s *structural.Structural) bool {
 // rest of the path, so that no nesting of closed objects below it can be missed. A
 // definition whose open map declares such a default lists no path through that map.
 func podSpecInSchema(root *structural.Structural, steps []components.PodSpecStep) error {
-	cur, at := root, ""
+	cur, at, stopped, err := schemaNodeAt(root, steps)
+	if err != nil || stopped {
+		return err
+	}
+	declared := declaredType(cur)
+	if declared != "" && declared != "object" {
+		return errors.Errorf("the CRD declares %s as %s, and a pod spec is an object", at, declared)
+	}
+	if p, found := findInSchema(cur, at, declaresDefault); found {
+		return defaultAt(p)
+	}
+	return nil
+}
+
+// declaredType is the type the CRD declares for s. An int-or-string node has no declared
+// type, so the type alone does not tell it from a node that may hold anything.
+func declaredType(s *structural.Structural) string {
+	if s.XIntOrString {
+		return "int-or-string"
+	}
+	return s.Type
+}
+
+// schemaNodeAt follows steps from the schema root to the node a path names, and refuses the
+// path where the declared schema shows that it names none, or where a default would supply
+// part of the node (podSpecInSchema describes the rules). It is the one walk of a podSpecs
+// path and of a marker path, so a definition's paths are read alike
+// (go-kure/launcher#1818). It returns the node and its path; stopped is true where the walk
+// ended at a node the CRD leaves open, which accepts the rest of the path and has no
+// node of its own to judge, and the error is then the refusal of a default there, if any.
+func schemaNodeAt(root *structural.Structural, steps []components.PodSpecStep) (node *structural.Structural, at string, stopped bool, err error) {
+	cur := root
 	for _, step := range steps {
 		parent := at
 		at = strings.TrimPrefix(at+"."+step.Key, ".")
 		if err := typedAs(cur, parent, "object"); err != nil {
-			return err
+			return nil, "", false, err
 		}
 		child, ok := cur.Properties[step.Key]
 		if !ok {
@@ -403,61 +457,132 @@ func podSpecInSchema(root *structural.Structural, steps []components.PodSpecStep
 				// describes what the key holds.
 				child = *cur.AdditionalProperties.Structural
 			case schemaIsOpen(cur):
-				return holdsKey(cur, parent, step.Key)
+				return nil, "", true, holdsKey(cur, parent, step.Key)
 			default:
-				return errors.Errorf("the CRD declares no %s", at)
+				return nil, "", false, errors.Errorf("the CRD declares no %s", at)
 			}
 		}
 		if err := holdsKey(cur, parent, step.Key); err != nil {
-			return err
+			return nil, "", false, err
 		}
 		cur = &child
 		switch {
 		case step.Items:
 			if err := typedAs(cur, at, "array"); err != nil {
-				return err
+				return nil, "", false, err
 			}
 			if cur.Items == nil {
 				if schemaIsOpen(cur) {
 					// A node of no declared type that preserves unknown fields has no items
 					// schema, and its default may still hold the items.
-					return holdsItems(cur, at)
+					return nil, "", true, holdsItems(cur, at)
 				}
-				return errors.Errorf("the CRD declares %s as no array", at)
+				return nil, "", false, errors.Errorf("the CRD declares %s as no array", at)
 			}
 			if err := holdsItems(cur, at); err != nil {
-				return err
+				return nil, "", false, err
 			}
 			cur, at = cur.Items, at+"[]"
 		case step.Values:
 			if err := typedAs(cur, at, "object"); err != nil {
-				return err
+				return nil, "", false, err
 			}
 			if cur.AdditionalProperties == nil || cur.AdditionalProperties.Structural == nil {
 				if schemaIsOpen(cur) {
-					return openValues(cur, at)
+					return nil, "", true, openValues(cur, at)
 				}
-				return errors.Errorf("the CRD declares %s as no map", at)
+				return nil, "", false, errors.Errorf("the CRD declares %s as no map", at)
 			}
 			if err := holdsValues(cur, at); err != nil {
-				return err
+				return nil, "", false, err
 			}
 			cur, at = cur.AdditionalProperties.Structural, at+"{}"
 		}
 	}
-	// An int-or-string node has no declared type, so the type alone does not tell it from a
-	// node that may hold an object.
-	declared := cur.Type
-	if cur.XIntOrString {
-		declared = "int-or-string"
+	return cur, at, false, nil
+}
+
+// markerInSchema follows a marker's path through the CRD and refuses it where it names no
+// node, where the node's declared type cannot hold the class, and where the CRD gives the
+// node, or anything below it, a default: the API server applies it after the policy has run,
+// so the value the policy read would not be the one the cluster runs. A node the CRD leaves
+// open accepts the path, as for podSpecs, and the build judges the value found there.
+func markerInSchema(root *structural.Structural, steps []components.PodSpecStep, class components.MarkerClass) error {
+	cur, at, stopped, err := schemaNodeAt(root, steps)
+	if err != nil || stopped {
+		return err
 	}
-	if declared != "" && declared != "object" {
-		return errors.Errorf("the CRD declares %s as %s, and a pod spec is an object", at, declared)
+	if err := markerTypeFits(cur, at, class); err != nil {
+		return err
 	}
 	if p, found := findInSchema(cur, at, declaresDefault); found {
 		return defaultAt(p)
 	}
 	return nil
+}
+
+// markerTypeFits refuses a node whose declared type cannot hold what the class reads. A node
+// of no declared type accepts any value, and the build refuses a value of the wrong kind.
+func markerTypeFits(s *structural.Structural, at string, class components.MarkerClass) error {
+	declared := declaredType(s)
+	var need string
+	var fits bool
+	switch class {
+	case components.MarkerSecret, components.MarkerImage, components.MarkerURL:
+		need, fits = "a string", declared == "string"
+	case components.MarkerReplicas:
+		need, fits = "an integer", declared == "integer"
+	case components.MarkerStorage:
+		need, fits = "a string or an int-or-string", declared == "string" || declared == "int-or-string"
+	case components.MarkerHostPath:
+		need, fits = "an array of volume objects", declared == "array" && s.Items != nil && (s.Items.Type == "object" || s.Items.Type == "")
+	}
+	if declared == "" || fits {
+		return nil
+	}
+	return errors.Errorf("the CRD declares %s as %s, and a %s marker needs %s", at, declared, class, need)
+}
+
+// checkMarkers reads the markers and the classes of the document, and holds each marker to
+// the CRD. It refuses a class that is unknown or listed twice, a marker of a class the
+// document does not state, a path that does not read, one listed twice and one that names no
+// suitable node. It never returns nil, and it adds the classes of each marker to bounds under
+// the top-level property that holds its path.
+func checkMarkers(root *structural.Structural, markers []marker, classes []string, bounds map[string][]oam.RefusalClass) (*components.FieldMarkers, error) {
+	out := &components.FieldMarkers{}
+	for i, name := range classes {
+		class, err := components.ParseMarkerClass(name)
+		if err == nil && slices.Contains(out.Stated, class) {
+			err = errors.New("the class is listed twice")
+		}
+		if err != nil {
+			return nil, errors.Wrapf(err, "spec.markerClasses[%d] %q", i, name)
+		}
+		out.Stated = append(out.Stated, class)
+	}
+	for i, m := range markers {
+		class, err := components.ParseMarkerClass(m.Class)
+		var steps []components.PodSpecStep
+		if err == nil {
+			steps, err = components.ParsePodSpecPath(m.Path)
+		}
+		switch {
+		case err != nil:
+		case !slices.Contains(out.Stated, class):
+			err = errors.Errorf("the class %s is not listed in spec.markerClasses, which names the classes the definition was checked for", class)
+		case slices.ContainsFunc(out.Fields, func(f components.FieldMarker) bool { return f.Path == m.Path }):
+			err = errors.New("the path is listed twice")
+		default:
+			err = markerInSchema(root, steps, class)
+		}
+		if err != nil {
+			return nil, errors.Wrapf(err, "spec.markers[%d] %q", i, m.Path)
+		}
+		out.Fields = append(out.Fields, components.FieldMarker{Path: m.Path, Class: class})
+		holder := steps[1].Key
+		bounds[holder] = slices.Concat(bounds[holder], components.MarkerBounds(class))
+	}
+	return out, nil
 }
 
 // typedAs errors when the node's declared type cannot hold what the step names.
@@ -470,7 +595,7 @@ func typedAs(s *structural.Structural, at, want string) error {
 
 // defaultAt is the refusal of a default on the node, or below it, that a podSpecs path names.
 func defaultAt(at string) error {
-	return errors.Errorf("the CRD declares a default at %s, which the API server applies after the pod policy has run; a pod spec node and what is below it declare none", at)
+	return errors.Errorf("the CRD declares a default at %s, which the API server applies after the environment policy has run; a node a podSpecs or markers path names, and what is below it, declare none", at)
 }
 
 // defaultReaches is the refusal of a default on an ancestor that holds what the next step of
@@ -479,7 +604,7 @@ func defaultReaches(at, what string) error {
 	if at == "" {
 		at = "the schema root"
 	}
-	return errors.Errorf("the CRD declares a default at %s that holds %s, so the API server supplies the node after the pod policy has run", at, what)
+	return errors.Errorf("the CRD declares a default at %s that holds %s, so the API server supplies the node after the environment policy has run", at, what)
 }
 
 // holdsKey errors when a default of the node at at holds key, the next step of the path.
@@ -645,6 +770,11 @@ func (h *Handler) ToApplicationConfig(component *oam.Component, namespace string
 		return nil, errors.Errorf("component %q: the passthrough handler returned a %T, not a passthrough config", component.Name, cfg)
 	}
 	passthrough.PodSpecPaths = slices.Clone(h.podSpecs)
+	// Always set: a definition that states no class is refused where the policy bounds one.
+	passthrough.Markers = &components.FieldMarkers{
+		Stated: slices.Clone(h.markers.Stated),
+		Fields: slices.Clone(h.markers.Fields),
+	}
 	return passthrough, nil
 }
 

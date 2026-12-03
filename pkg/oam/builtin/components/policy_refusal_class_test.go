@@ -197,6 +197,8 @@ func TestPolicyRefusalClass_ObjectPaths(t *testing.T) {
 		oam.RefusalTraitCapability:      true,
 		oam.RefusalObjectKind:           true,
 		oam.RefusalResourceDefaultLimit: true,
+		// A component definition's own class: held in pkg/oam/definition.
+		oam.RefusalMarkerClassUnstated: true,
 	}
 	for _, class := range oam.RefusalClasses() {
 		if !covered[class] && !notAnObjectClass[class] {

@@ -220,7 +220,10 @@ type PropertySchema struct {
 	// shown to refuse a value at that property, and a property that declares none
 	// is not shown to be unbounded. A class that is about a type as a whole, not
 	// about one property (RefusalTraitCapability, RefusalObjectKind), is declared
-	// nowhere. The classes are listed in RefusalClasses order.
+	// nowhere (RefusalMarkerClassUnstated is about a component definition as a whole too).
+	// A component definition declares the classes of its podSpecs and markers on the
+	// top-level property that holds a path (go-kure/launcher#1705, go-kure/launcher#1818).
+	// The classes are listed in RefusalClasses order.
 	//
 	// Like PlatformReserved, it belongs to each schema declaration and never to a
 	// shared schema fragment (DeclareBounds), and it is only meaningful for
