@@ -535,7 +535,9 @@ func markerTypeFits(s *structural.Structural, at string, class components.Marker
 	case components.MarkerStorage:
 		need, fits = "a string or an int-or-string", declared == "string" || declared == "int-or-string"
 	case components.MarkerHostPath:
-		need, fits = "an array of volume objects", declared == "array" && s.Items != nil && (s.Items.Type == "object" || s.Items.Type == "")
+		// An items schema of no declared type holds anything; an int-or-string one is not that.
+		need, fits = "an array of volume objects", declared == "array" && s.Items != nil &&
+			(declaredType(s.Items) == "object" || declaredType(s.Items) == "")
 	}
 	if declared == "" || fits {
 		return nil
