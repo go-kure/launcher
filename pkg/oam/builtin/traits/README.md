@@ -78,7 +78,7 @@ preflight reject every valid use of the trait.
 | `type` | Produces | Key properties |
 |--------|----------|----------------|
 | `pvc` | PersistentVolumeClaim | The `persistentvolumeclaim` kind's twin: every claim field below is parsed, defaulted and built by the kind's own code, so both build the same claim; the trait adds only the claim's `name`, the owner's `app` label, namespace and bundle (go-kure/launcher#741). `name` (a DNS-1123 subdomain), `size` (optional; policy default `storageSize`; the effective size must be a positive quantity — zero or negative fails the build, as `ValidatePersistentVolumeClaimSpec` would refuse the claim), `storageClassName` (a DNS-1123 subdomain; an authored `""` requests no class, i.e. no dynamic provisioning, and is emitted as `storageClassName: ""`; unset or `null` takes the ClusterProfile `pvc` capability's `storageClassName`, as the kind's does (go-kure/launcher#742), else the cluster default. **Pre-GA output change** (go-kure/launcher#702): `""` used to be treated as unset), `accessModes[]` (`ReadWriteOncePod` must be the only mode), `volumeMode` (optional `Filesystem`\|`Block`; omitted leaves the claim's mode unset, which the apiserver defaults to `Filesystem`; any other value or type fails the build), and the kind's `selector`, `dataSourceRef`, `volumeName` and `volumeAttributesClassName`, each with the kind's rules (go-kure/launcher#790; `site/content/api-reference/oam-components/kinds-core-workloads.md`, the `persistentvolumeclaim` entry). **`volumeName` has no policy check and no capability gate**: a claim that names a PersistentVolume binds to that volume only, with no dynamic provisioning (the volume must still match the claim's class, size, access modes and volume mode), so whoever may author the trait may ask for any PersistentVolume of the cluster by name. `dataSource` and a whole `resources` are refused with the kind's reason for each: the trait answers the document check's `UnsupportedFieldHint` with the kind's, so the refusal of either key ends with `; <reason>` in a document as it does for the kind (go-kure/launcher#790; `site/content/api-reference/oam/schemas-and-contract.md`, "A reason on a refused key") (policy: `maxStorageSize`). **Pre-GA tightening** (go-kure/launcher#741): a `name` or `storageClassName` that is not a DNS-1123 subdomain, and `ReadWriteOncePod` combined with another mode, used to build and are now refused, as the kind refuses them; a zero or negative `size` is refused when the trait is applied instead of at generation |
-| `volsync` | VolSync ReplicationSource, and a ReplicationDestination with `restore` | `name`, `sourcePVC`, `schedule`, `copyMethod`, `storageClassName`, `volumeSnapshotClassName`, `retain.{daily,weekly,monthly}` (class fields also supplied via capability rendering; injection is `copyMethod`-aware); `restore.{name,capacity,accessModes,copyMethod,storageClassName,volumeSnapshotClassName,restoreAsOf,previous,trigger}` (see [The volsync trait's restore](#the-volsync-traits-restore)) |
+| `volsync` | VolSync ReplicationSource, and a ReplicationDestination with `restore` | `name`, `sourcePVC`, `schedule`, `copyMethod`, `storageClassName`, `volumeSnapshotClassName`, `retain.{daily,weekly,monthly}` (class fields also supplied via capability rendering; injection is `copyMethod`-aware); `restore.{name,capacity,accessModes,storageClassName,volumeSnapshotClassName,restoreAsOf,previous,trigger}` (see [The volsync trait's restore](#the-volsync-traits-restore)) |
 
 ### Configuration & scaling
 | `type` | Produces | Key properties |
@@ -1013,13 +1013,27 @@ that reads the repository Secret the backup writes to (`repository`, or its defa
 `<component>-volsync-secret`). Without `restore` the trait writes the ReplicationSource alone, as
 before. `sourcePVC` and `schedule` stay required with it.
 
-The destination restores into a volume of its own. It never names a `destinationPVC`, so the trait
-never writes into an existing claim, whatever that claim holds: a restore asked for a claim that
-already has data changes nothing in it. A claim is filled from the destination when it is created,
-through its `dataSourceRef`. The destination's name is a stable function of `sourcePVC`,
-`<sourcePVC>-restore`, shortened with `-restore` kept whole as `<sourcePVC>-backup` is, so the
-claim can write it without running the build; `restore.name` or the naming hook (role
-`volsync-replicationdestination`) rename it, and the claim then writes that name.
+The destination is always a `Snapshot` and has no copy method to choose: VolSync v0.16.0's volume
+populator fills a claim only from a VolumeSnapshot
+(`internal/controller/volumepopulator_controller.go`, which refuses any other latest image), so a
+claim filled through a `Direct` destination would stay Pending. A restore that needs another copy
+method, a `destinationPVC` or another mover is a `replicationdestination` component, which writes
+any of them.
+
+The trait names no `destinationPVC`, so it fills no existing claim. A claim is filled from the
+destination when it is created, through its `dataSourceRef`. The destination's name is a stable
+function of `sourcePVC`, `<sourcePVC>-restore`, so the claim can write it without running the
+build; `restore.name` or the naming hook (role `volsync-replicationdestination`) rename it, and
+the claim then writes that name. A name over 225 characters is refused, and the default is
+shortened to fit with `-restore` kept whole: VolSync derives its staging claim
+`volsync-<name>-dest`, its cache claim `volsync-dst-<name>-cache` and the snapshot
+`volsync-<name>-dest-<YYYYMMDDHHMMSS>` from it.
+
+**Reserve the staging claim's name.** VolSync provisions the claims `volsync-<name>-dest` and
+`volsync-dst-<name>-cache`, and adopts a claim of that name that has no controller owner, so a
+restore would then run into it. A document that builds a claim of either name is refused, with both
+producers named. A claim already in the cluster is not visible to a build: check that neither name
+is in use in the namespace before applying.
 
 ```yaml
 traits:
@@ -1039,28 +1053,36 @@ traits:
         capacity: 10Gi
 ```
 
-`pkg/cmd/kurel/testdata/volsync-restore` builds this document. The `apiGroup` is required: the
-`pvc` trait refuses a `dataSourceRef` with no group unless its kind is `PersistentVolumeClaim`.
-A claim's `dataSourceRef` cannot change once the claim exists, so adding it to a claim that is
-already there fails at apply instead of restoring into it.
+`pkg/cmd/kurel/testdata/volsync-restore` builds this document, with the workload that mounts the
+claim. The workload must mount it: with a `WaitForFirstConsumer` StorageClass VolSync waits for a
+pod that uses the claim before it fills it, and with immediate binding nothing reads the restored
+data otherwise. The `apiGroup` is required: the `pvc` trait refuses a `dataSourceRef` with no group
+unless its kind is `PersistentVolumeClaim`. A claim's `dataSourceRef` cannot change once the claim
+exists, so adding it to a claim that is already there fails at apply instead of restoring into it.
 
 | key | default | meaning |
 |---|---|---|
-| `name` | `<sourcePVC>-restore` | The ReplicationDestination's name, used as written or refused |
+| `name` | `<sourcePVC>-restore` | The ReplicationDestination's name, used as written or refused; at most 225 characters |
 | `capacity` | required | Size of the volume the data is received into, a positive quantity; held to the policy's `maxStorageSize` |
 | `accessModes` | `[ReadWriteOnce]` | Access modes of that volume; `ReadWriteOncePod` must be the only mode |
-| `copyMethod` | `Snapshot` | `Snapshot` or `Direct`; `Clone` and `None` are not offered |
-| `storageClassName` | the backup's | Class of the volume the data is received into, kept for `Direct` too |
-| `volumeSnapshotClassName` | the backup's | Only written for `Snapshot` |
+| `storageClassName` | the trait's | Class of the volume the data is received into |
+| `volumeSnapshotClassName` | the trait's | Class of the snapshot the restored data is kept in |
 | `restoreAsOf` | unset | Restore the backup most recent as of this RFC 3339 date-time |
 | `previous` | unset | Backups to skip, newest first, before the one restored |
 | `trigger` | `restore-once` | Value of the manual trigger: the restore runs once for each new value, and a restore never runs on a schedule |
 
-The two class defaults are the ones the backup side takes, authored or rendered from the
-ClusterProfile `volsync` capability. Which copy method a cluster's volume populator accepts is
-VolSync's, and the trait does not check it, as the `replicationdestination` kind does not: launcher
-reads nothing of the cluster, so a cluster without VolSync's CRDs or its populator refuses the
-object or leaves the claim pending at apply. The rsync, rclone and Syncthing movers are out of
+A key written as `null` takes its default, and `restore: null` is no restore. The two class
+defaults are the trait's own `storageClassName` and `volumeSnapshotClassName`, authored or
+rendered from the ClusterProfile `volsync` capability.
+
+**Changing `trigger` and creating the claim in one apply can fill the claim from the previous
+snapshot.** The populator reads the destination's current `status.latestImage`, which the new
+trigger has not replaced yet. Use a fresh destination for a new restore (a new `restore.name`), or
+for a reused idle one wait until the new trigger has finished and check the snapshot before the
+claim is created.
+
+Launcher reads nothing of the cluster, so a cluster without VolSync's CRDs or its populator refuses
+the object or leaves the claim pending at apply. The rsync, rclone and Syncthing movers are out of
 scope; the `replicationdestination` kind writes any mover.
 
 ## Decorator forwarding for layout-augmenting components
@@ -1248,7 +1270,7 @@ step with the fill:
 
 - the `retain` counts of `volsync`, in a loop over the same keys ahead of the block that
   reads them;
-- the `restore` fills of `volsync` (`copyMethod`, `accessModes` and `trigger`), each in the
+- the `restore` fills of `volsync` (`accessModes` and `trigger`), each in the
   `else` of the branch that reads the authored value, and the destination's name, in `Apply`;
 - the `accessModes` of `pvc`, by `components.ClaimAccessModesOmitted`, the predicate
   the claim parser fills by;

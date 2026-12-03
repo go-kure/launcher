@@ -20,6 +20,13 @@ spec:
       - image: ghcr.io/example/postgres:v15.0
         name: db
         resources: {}
+        volumeMounts:
+        - mountPath: /var/lib/postgresql/data
+          name: data
+      volumes:
+      - name: data
+        persistentVolumeClaim:
+          claimName: data
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim

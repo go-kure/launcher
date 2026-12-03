@@ -3,6 +3,7 @@ package traits
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"time"
@@ -59,15 +60,17 @@ func (h *VolSyncHandler) PropertySchema() map[string]oam.PropertySchema {
 		"restore": {
 			Type: oam.PropertyTypeObject,
 			Description: "Also write a ReplicationDestination that restores from the restic repository the backup writes to, " +
-				"reading the same repository Secret. It fills no existing claim: a new claim is filled from it through its dataSourceRef " +
-				"(apiGroup volsync.backube, kind ReplicationDestination, name <sourcePVC>-restore unless restore.name says otherwise).",
+				"reading the same repository Secret, as a Snapshot (VolSync's volume populator fills a claim only from a VolumeSnapshot; " +
+				"write a replicationdestination component for any other copy method). It names no destinationPVC: a new claim is filled from it " +
+				"through its dataSourceRef (apiGroup volsync.backube, kind ReplicationDestination, name <sourcePVC>-restore unless restore.name says otherwise). " +
+				"VolSync provisions a staging claim volsync-<name>-dest and adopts one of that name that has no controller owner, so " +
+				"reserve that name and check it is unused in the namespace before applying; a name over 225 characters is refused.",
 			Properties: map[string]oam.PropertySchema{
 				"name":                    {Type: oam.PropertyTypeString, Description: "Name of the ReplicationDestination, used as written or refused; defaults to <sourcePVC>-restore."},
 				"capacity":                {Type: oam.PropertyTypeString, Required: true, Description: "Size of the volume the data is received into, a positive quantity such as 10Gi."},
 				"accessModes":             {Type: oam.PropertyTypeArray, Default: []any{"ReadWriteOnce"}, Items: &oam.PropertySchema{Type: oam.PropertyTypeString, Enum: []any{"ReadWriteOnce", "ReadOnlyMany", "ReadWriteMany", "ReadWriteOncePod"}, Description: "One access mode."}, Description: "Access modes of the volume the data is received into."},
-				"copyMethod":              {Type: oam.PropertyTypeString, Default: "Snapshot", Enum: []any{"Snapshot", "Direct"}, Description: "How the restored image is kept: Snapshot (a VolumeSnapshot a claim can be filled from) or Direct."},
-				"storageClassName":        {Type: oam.PropertyTypeString, Description: "StorageClass of the volume the data is received into; defaults to the backup's."},
-				"volumeSnapshotClassName": {Type: oam.PropertyTypeString, Description: "VolumeSnapshotClass used when copyMethod is Snapshot; defaults to the backup's."},
+				"storageClassName":        {Type: oam.PropertyTypeString, Description: "StorageClass of the volume the data is received into; defaults to the trait's storageClassName."},
+				"volumeSnapshotClassName": {Type: oam.PropertyTypeString, Description: "VolumeSnapshotClass of the snapshot the restored data is kept in; defaults to the trait's volumeSnapshotClassName."},
 				"restoreAsOf":             {Type: oam.PropertyTypeString, Description: "Restore the backup most recent as of this RFC 3339 date-time."},
 				"previous":                {Type: oam.PropertyTypeInteger, Description: "Number of backups to skip, newest first, before the one restored."},
 				"trigger":                 {Type: oam.PropertyTypeString, Default: "restore-once", Description: "Value of the manual trigger: a restore runs once for each new value."},
@@ -106,12 +109,26 @@ func (h *VolSyncHandler) Apply(trait *oam.Trait, app *stack.Application, bundle 
 	// name a claim's dataSourceRef writes, so it is a function of sourcePVC
 	// alone, shortened as the backup's is.
 	if r := config.Restore; r != nil {
-		restoreDef := oam.ShortenNameWithSuffix(config.SourcePVC, "-restore", oam.ShortenLimitSubdomain)
+		restoreDef := oam.ShortenNameWithSuffix(config.SourcePVC, "-restore", restoreNameMax)
 		if r.objectName, defaulted, err = resolveObjectName(trait, oam.NameRoleVolSyncReplicationDestination, replicationDestinationKind, app.Namespace, "restore.name", r.Name, restoreDef); err != nil {
 			return err
 		}
 		if defaulted {
 			reportFill(&config.BuiltinDefaultLog, "volsync", "restore.name")
+		}
+		// An authored name and the hook's are not shortened, so one that VolSync
+		// could not derive its objects' names from is refused.
+		if len(r.objectName) > restoreNameMax {
+			return errors.Errorf("restore.name %q is %d characters, over the %d VolSync can derive the names of its staging claim, cache claim and snapshot from", r.objectName, len(r.objectName), restoreNameMax)
+		}
+		// VolSync provisions these two claims for the destination, and adopts a
+		// claim of the name that has no controller owner: another producer of
+		// either name in the build is refused with both named. A claim already in
+		// the cluster is not visible here (see the README).
+		for _, claim := range []string{"volsync-" + r.objectName + "-dest", "volsync-dst-" + r.objectName + "-cache"} {
+			if err := claimOwnObjectName(trait, pvcKind, app.Namespace, claim, ""); err != nil {
+				return err
+			}
 		}
 	}
 	// The hook's answer names the ReplicationSource alone: the sub-application
@@ -228,7 +245,7 @@ func (h *VolSyncHandler) parseProperties(props map[string]any, app *stack.Applic
 		}
 	}
 
-	if raw, ok := props["restore"]; ok && raw != nil {
+	if raw, ok := props["restore"]; ok && !oam.IsNullValue(raw) {
 		restore, err := parseRestore(raw, &config.BuiltinDefaultLog)
 		if err != nil {
 			return nil, err
@@ -248,11 +265,14 @@ var restoreAccessModes = []corev1.PersistentVolumeAccessMode{
 // parseRestore reads the volsync trait's `restore` object. Every refusal names
 // the property it is about, as restore.<key>.
 func parseRestore(raw any, log *oam.BuiltinDefaultLog) (*VolsyncRestore, error) {
-	props, ok := raw.(map[string]any)
+	given, ok := raw.(map[string]any)
 	if !ok {
 		return nil, errors.Errorf("restore: must be an object, got %T", raw)
 	}
-	r := &VolsyncRestore{CopyMethod: "Snapshot", AccessModes: []corev1.PersistentVolumeAccessMode{corev1.ReadWriteOnce}, Trigger: "restore-once"}
+	// A key written as null takes its default, as one left out does.
+	props := maps.Clone(given)
+	maps.DeleteFunc(props, func(_ string, v any) bool { return oam.IsNullValue(v) })
+	r := &VolsyncRestore{AccessModes: []corev1.PersistentVolumeAccessMode{corev1.ReadWriteOnce}, Trigger: restoreDefaultTrigger}
 
 	// An authored name is used as written or refused, the empty string too.
 	if name, ok := props["name"].(string); ok {
@@ -289,13 +309,11 @@ func parseRestore(raw any, log *oam.BuiltinDefaultLog) (*VolsyncRestore, error) 
 		reportFill(log, "volsync", "restore.accessModes")
 	}
 
-	if cm, ok := props["copyMethod"].(string); ok && cm != "" {
-		if cm != "Snapshot" && cm != "Direct" {
-			return nil, errors.Errorf("unsupported restore.copyMethod %q; supported: Snapshot, Direct", cm)
-		}
-		r.CopyMethod = cm
-	} else {
-		reportFill(log, "volsync", "restore.copyMethod")
+	// VolSync v0.16.0's volume populator fills a claim only from a
+	// VolumeSnapshot (internal/controller/volumepopulator_controller.go), so the
+	// restore is always a Snapshot and there is no copy method to choose.
+	if _, ok := props["copyMethod"]; ok {
+		return nil, errors.New("restore.copyMethod: not a property of restore, which is always a Snapshot because VolSync's volume populator fills a claim only from a VolumeSnapshot; write a replicationdestination component for any other copy method")
 	}
 
 	if sc, ok := props["storageClassName"].(string); ok {
@@ -338,6 +356,17 @@ func parseRestore(raw any, log *oam.BuiltinDefaultLog) (*VolsyncRestore, error) 
 	}
 	return r, nil
 }
+
+const (
+	// restoreDefaultTrigger is the manual trigger a restore runs once for.
+	restoreDefaultTrigger = "restore-once"
+	// restoreNameMax is the longest name a ReplicationDestination can have.
+	// VolSync v0.16.0 derives the names of the objects it makes from it: the
+	// staging claim volsync-<name>-dest, the cache claim volsync-dst-<name>-cache
+	// and the snapshot <staging claim>-<YYYYMMDDHHMMSS>, which is the longest, 28
+	// characters over the name, against a 253-character limit.
+	restoreNameMax = 225
+)
 
 // parseRestoreAccessModes reads restore.accessModes: a non-empty list of the
 // four access modes.
@@ -382,12 +411,13 @@ type VolsyncRestore struct {
 	objectName              string
 	Capacity                resource.Quantity
 	AccessModes             []corev1.PersistentVolumeAccessMode
-	CopyMethod              string
 	StorageClassName        string
 	VolumeSnapshotClassName string
 	RestoreAsOf             string
 	Previous                *int
-	Trigger                 string
+	// Trigger is the manual trigger; "" (a config built directly) is written as
+	// restoreDefaultTrigger, since an object with no trigger restores continuously.
+	Trigger string
 }
 
 // VolsyncConfig implements stack.ApplicationConfig for volsync traits.
@@ -491,27 +521,27 @@ func (c *VolsyncConfig) Generate(app *stack.Application) ([]*client.Object, erro
 
 // generateDestination builds the ReplicationDestination of `restore`: a restic
 // restore from the repository the ReplicationSource writes to, run once for
-// each value of the manual trigger. It never names a destinationPVC, so no
-// existing claim is written to: a new claim is filled from it through its
-// dataSourceRef.
+// each value of the manual trigger, always as a Snapshot: VolSync's volume
+// populator fills a claim only from a VolumeSnapshot. It names no
+// destinationPVC, so it writes into no claim of the document: a new claim is
+// filled from it through its dataSourceRef. (VolSync's own staging claim,
+// volsync-<name>-dest, is a name Apply claims.)
 func (c *VolsyncConfig) generateDestination(app *stack.Application) *volsyncv1alpha1.ReplicationDestination {
 	r := c.Restore
 	capacity := r.Capacity.DeepCopy()
 	mover := &volsyncv1alpha1.ReplicationDestinationResticSpec{
 		Repository: c.Repository,
 		ReplicationDestinationVolumeOptions: volsyncv1alpha1.ReplicationDestinationVolumeOptions{
-			CopyMethod:  volsyncv1alpha1.CopyMethodType(r.CopyMethod),
+			CopyMethod:  volsyncv1alpha1.CopyMethodSnapshot,
 			Capacity:    &capacity,
 			AccessModes: slices.Clone(r.AccessModes),
 		},
 	}
-	// The storage class is the class of the volume the data is received into,
-	// so it applies to Direct too; only the snapshot class needs a snapshot.
-	// Each defaults to the backup's, authored or rendered.
+	// Each class defaults to the trait's, authored or rendered.
 	if sc := cmp.Or(r.StorageClassName, c.StorageClassName); sc != "" {
 		mover.StorageClassName = &sc
 	}
-	if vsc := cmp.Or(r.VolumeSnapshotClassName, c.VolumeSnapshotClassName); r.CopyMethod == "Snapshot" && vsc != "" {
+	if vsc := cmp.Or(r.VolumeSnapshotClassName, c.VolumeSnapshotClassName); vsc != "" {
 		mover.VolumeSnapshotClassName = &vsc
 	}
 	if r.RestoreAsOf != "" {
@@ -524,7 +554,7 @@ func (c *VolsyncConfig) generateDestination(app *stack.Application) *volsyncv1al
 	}
 
 	rd := kurevol.CreateReplicationDestination(routingObjectNameOr(r.objectName, app), app.Namespace)
-	rd.Spec.Trigger = &volsyncv1alpha1.ReplicationDestinationTriggerSpec{Manual: r.Trigger}
+	rd.Spec.Trigger = &volsyncv1alpha1.ReplicationDestinationTriggerSpec{Manual: cmp.Or(r.Trigger, restoreDefaultTrigger)}
 	rd.Spec.Restic = mover
 	return rd
 }

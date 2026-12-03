@@ -16,6 +16,13 @@ spec:
             containers:
               - name: db
                 image: ghcr.io/example/postgres:v15.0
+                volumeMounts:
+                  - name: data
+                    mountPath: /var/lib/postgresql/data
+            volumes:
+              - name: data
+                persistentVolumeClaim:
+                  claimName: data
       traits:
         # The claim of the data is filled from the ReplicationDestination the
         # volsync trait's restore writes, named <sourcePVC>-restore.

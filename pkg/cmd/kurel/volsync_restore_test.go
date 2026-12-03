@@ -15,9 +15,9 @@ func TestVolsyncRestore_DocumentRefusals(t *testing.T) {
 		restore map[string]any
 		want    string
 	}{
-		"mistyped key":             {map[string]any{"capacity": "10Gi", "restoreAsof": "2026-12-01T03:00:00Z"}, `properties.restore: unsupported field "restoreAsof" (allowed: accessModes, capacity, copyMethod, name, previous, restoreAsOf, storageClassName, trigger, volumeSnapshotClassName)`},
+		"mistyped key":             {map[string]any{"capacity": "10Gi", "restoreAsof": "2026-12-01T03:00:00Z"}, `properties.restore: unsupported field "restoreAsof" (allowed: accessModes, capacity, name, previous, restoreAsOf, storageClassName, trigger, volumeSnapshotClassName)`},
 		"no capacity":              {map[string]any{}, `properties.restore: "capacity" is required`},
-		"clone is a source option": {map[string]any{"capacity": "10Gi", "copyMethod": "Clone"}, "copyMethod"},
+		"no copy method to choose": {map[string]any{"capacity": "10Gi", "copyMethod": "Direct"}, `properties.restore: unsupported field "copyMethod"`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			props := maps.Clone(trait.props)
