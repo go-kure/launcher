@@ -293,9 +293,9 @@ func TestMarkers_AnUnsetNodeHasNothingToCheck(t *testing.T) {
 
 // A definition states the classes it was checked for. One that leaves a class out is refused
 // under a policy that bounds it, with a class of its own, and never passed: a policy added
-// later shows as a refusal. NoopPolicy bounds two classes, image (the reference level every
-// policy has) and hostPath (denied unless the policy allows it), so a definition that states
-// none is refused in every build.
+// later shows as a refusal. NoopPolicy bounds two classes, image (its reference level is the
+// default, tagged) and hostPath (denied unless the policy allows it), so a definition that
+// states none is refused under it, and so by a build that passes no policy.
 func TestMarkers_ADefinitionThatLeavesAClassOutIsRefusedWhereTheClassIsBounded(t *testing.T) {
 	cases := []struct {
 		name    string

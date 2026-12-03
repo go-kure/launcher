@@ -381,7 +381,7 @@ has the rules.
 an image, a fetch URL, a replica count, a storage size or a volume array, each with its class, and the
 build holds each to the check of that class. `spec.markerClasses` lists the classes the author read the
 CRD for. **A definition must state the classes the policy bounds, and `kurel`'s `NoopPolicy` bounds
-`image` and `hostPath`, so a definition with no `markerClasses` is refused by every build**; list every
+`image` and `hostPath`, so a definition with no `markerClasses` is refused by `kurel build`**; list every
 class the CRD has no field of too. The
 [definition README](https://github.com/go-kure/launcher/blob/main/pkg/oam/definition/README.md#field-markers)
 has the classes and the rules.
