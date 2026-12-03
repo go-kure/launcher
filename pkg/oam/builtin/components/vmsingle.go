@@ -22,9 +22,10 @@ import (
 // json names, decoded strictly (decodeKindSpec) into the copy of the operator's
 // types (pkg/oam/internal/vmapi/v1beta1). It emits the VMSingle, named after the
 // component unless `objectName` names it, in the build namespace, and nothing
-// else. A field the operator fills when it is absent is a pointer in the
-// operator's type and in the copy, so an authored 0, false or "" reaches the
-// object as written. The environment policy holds the replica count, the images
+// else. A field on which an authored 0 or false differs from an absent one (the
+// operator fills it when absent) is a pointer in the operator's type and in the
+// copy, so it reaches the object as written; a string the operator defaults when
+// it is empty is unset to the operator too. The environment policy holds the replica count, the images
 // the object names, and every place of the walk in vm_common.go.
 type VMSingleHandler struct{}
 
@@ -65,7 +66,7 @@ func (h *VMSingleHandler) PropertySchema() map[string]oam.PropertySchema {
 // vmSingleImages are the images a VMSingle names, or leaves to the operator: the
 // common ones, and the image of the backup manager and the restore it runs.
 func vmSingleImages(spec *vmv1beta1.VMSingleSpec) []vmImage {
-	images := vmCommonImages(&spec.CommonAppsParams, &spec.CommonConfigReloaderParams)
+	images := vmCommonImages(&spec.CommonAppsParams, &spec.CommonConfigReloaderParams, spec.ComponentVersion)
 	if b := spec.VMBackup; b != nil {
 		images = append(images, vmImageField("vmBackup.image", b.Image, true))
 	}

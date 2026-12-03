@@ -2355,9 +2355,11 @@ and by scope, whatever component or trait emits it.
     monorepo, the AWS SDK, OpenTelemetry exporters) and carries no defaulting code. A
     test holds the copy to the release's CRD in both directions, so a field the
     operator adds, drops or retypes fails it at a version bump.
-  - Every field the operator fills when it is absent is a pointer in the operator's type
-    and in the copy, so an authored `0` or `false` is written as authored; launcher
-    fills no default.
+  - Every field on which an authored `0` or `false` differs from an absent one (the
+    operator fills it when absent) is a pointer in the operator's type and in the copy,
+    so it is written as authored; launcher fills no default. A string the operator
+    defaults when it is empty (`schedulerName`, `dnsPolicy`, `port`, the image fields)
+    is unset to the operator too, so an authored `""` loses nothing.
   - The environment policy holds `replicaCount`, `hostNetwork`, every image the object
     names (the image object, composed as the operator composes it, a digest in `tag`;
     `configReloaderImage`, `vmBackup.image`, each container's), the cpu and memory

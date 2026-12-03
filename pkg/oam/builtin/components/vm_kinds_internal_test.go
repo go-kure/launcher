@@ -200,6 +200,70 @@ func TestVMSingle_DigestInTag(t *testing.T) {
 	}
 }
 
+// TestVMSingle_ComponentVersionIsTheTag: the operator uses `componentVersion` as
+// the tag of `image` when `image.tag` is empty (build/defaults.go
+// addDefaultsToCommonParams), so the reference the policy reads carries it, and
+// the emitted spec is left as authored.
+func TestVMSingle_ComponentVersionIsTheTag(t *testing.T) {
+	props := map[string]any{
+		"image":               map[string]any{"repository": "registry.example/vm"},
+		"componentVersion":    "v1.2.3",
+		"configReloaderImage": "registry.example/r:1",
+	}
+	cfg, err := vmSingleConfig(t, props)
+	if err != nil {
+		t.Fatalf("a repository with the component version as its tag: %v", err)
+	}
+	refs := cfg.(oam.ImageReferenced).ImageReferences()
+	if len(refs) == 0 || refs[0].Reference != "registry.example/vm:v1.2.3" {
+		t.Errorf("image references = %v, want the first to be registry.example/vm:v1.2.3", refs)
+	}
+	if image, _ := vmSingleSpec(t, props)["image"].(map[string]any); image["tag"] != nil {
+		t.Errorf("the emitted image has a tag %v, authored none: launcher fills no default", image["tag"])
+	}
+	delete(props, "componentVersion")
+	if _, err := vmSingleConfig(t, props); err == nil {
+		t.Error("a repository with no tag and no component version is built, as an untagged image")
+	}
+}
+
+// TestVMSingle_ImageVolumeAtTheImageLevel: an image volume is pulled as a
+// container's image is, so its reference is held to the image level as well as
+// to the registry allowlist.
+func TestVMSingle_ImageVolumeAtTheImageLevel(t *testing.T) {
+	digest := "sha256:" + strings.Repeat("ab", 32)
+	build := func(reference string) error {
+		c := (&oam.Component{Name: "web", Type: "vm-single", Properties: map[string]any{
+			"image":               map[string]any{"repository": "registry.example/vm", "tag": digest},
+			"configReloaderImage": "registry.example/r@" + digest,
+			"volumes":             []any{map[string]any{"name": "data", "image": map[string]any{"reference": reference}}},
+		}}).WithImageLevel(oam.ImageLevelDigest)
+		_, err := (&VMSingleHandler{}).ToApplicationConfig(&c, "default")
+		return err
+	}
+	if err := build("registry.example/data@" + digest); err != nil {
+		t.Errorf("a digest volume image at the digest level: %v", err)
+	}
+	if err := build("registry.example/data:latest"); err == nil || !strings.Contains(err.Error(), "volumes[0].image.reference") {
+		t.Errorf("a tagged volume image at the digest level: err = %v, want a refusal naming volumes[0].image.reference", err)
+	}
+}
+
+// TestVMSingle_RelabelRefusesUnknownKeys: encoding/json applies the strict
+// decoder of the caller to no type that has its own UnmarshalJSON, so the copy of
+// the relabel rule's method refuses a misspelt key itself.
+func TestVMSingle_RelabelRefusesUnknownKeys(t *testing.T) {
+	rule := func(key string) map[string]any {
+		return map[string]any{"inlineRelabelConfig": []any{map[string]any{"targetLabel": "env", key: "production"}}}
+	}
+	if _, err := vmSingleConfig(t, rule("replacement")); err != nil {
+		t.Errorf("a relabel rule with a declared key: %v", err)
+	}
+	if _, err := vmSingleConfig(t, rule("replacment")); err == nil || !strings.Contains(err.Error(), "replacment") {
+		t.Errorf("a relabel rule with a misspelt key: err = %v, want a refusal naming replacment", err)
+	}
+}
+
 // TestVMSingle_VPA: the vpa section is refused where the policy bounds cpu or
 // memory, and passes as authored where it does not.
 func TestVMSingle_VPA(t *testing.T) {

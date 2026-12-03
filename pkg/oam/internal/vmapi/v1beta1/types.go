@@ -325,7 +325,14 @@ type RelabelConfig struct {
 
 func (rc *RelabelConfig) UnmarshalJSON(src []byte) error {
 	type rcfg RelabelConfig
-	if err := json.Unmarshal(src, (*rcfg)(rc)); err != nil {
+	// Stricter than the operator's copy of this method, which reads with
+	// json.Unmarshal and so drops a misspelt key: encoding/json applies the
+	// strict decoder of the caller (DisallowUnknownFields) to no type that has its
+	// own UnmarshalJSON, so the method refuses unknown keys itself, as TLSConfig's
+	// does. See doc.go.
+	decoder := json.NewDecoder(bytes.NewReader(src))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode((*rcfg)(rc)); err != nil {
 		return fmt.Errorf("cannot parse relabelConfig: %w", err)
 	}
 
