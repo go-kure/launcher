@@ -311,6 +311,21 @@ func TestVolSyncRestore_DirectConfigValuesAreRefused(t *testing.T) {
 	}
 }
 
+// TestVolSyncRestore_DirectConfigComputedNameIsChecked: the name a config built
+// directly gets from sourcePVC (<sourcePVC>-restore) is held to the same syntax
+// as an authored one, so a sourcePVC that cannot be part of a name is refused
+// and not written into an object the API server would refuse.
+func TestVolSyncRestore_DirectConfigComputedNameIsChecked(t *testing.T) {
+	cfg := &traits.VolsyncConfig{
+		SourcePVC: "Data_Invalid", Schedule: "@daily", Repository: "db-volsync-secret",
+		Restore: &traits.VolsyncRestore{Capacity: resource.MustParse("1Gi")},
+	}
+	_, err := cfg.Generate(newApp("db", "default"))
+	if err == nil || !strings.Contains(err.Error(), `restore.name "Data_Invalid-restore"`) {
+		t.Fatalf("err = %v, want the computed name refused", err)
+	}
+}
+
 // TestVolSyncRestore_DirectConfigName: the destination of a config built
 // directly is named as Apply would name it, not after the application: the
 // restore's own Name, else <sourcePVC>-restore, so a claim's dataSourceRef finds it.

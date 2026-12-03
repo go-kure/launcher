@@ -697,12 +697,12 @@ func (c *VolsyncConfig) destinationName() (string, error) {
 	if r.objectName != "" {
 		return r.objectName, nil
 	}
-	if r.Name != "" {
-		if err := checkAuthoredObjectName("restore.name", "the ReplicationDestination", r.Name); err != nil {
-			return "", err
-		}
-	}
+	// The computed name is checked as the restore's own is: a sourcePVC that
+	// cannot be part of a name makes one the API server refuses.
 	name := cmp.Or(r.Name, oam.ShortenNameWithSuffix(c.SourcePVC, "-restore", restoreNameMax))
+	if err := checkAuthoredObjectName("restore.name", "the ReplicationDestination", name); err != nil {
+		return "", err
+	}
 	if err := checkRestoreName(name, c.SourcePVC); err != nil {
 		return "", err
 	}

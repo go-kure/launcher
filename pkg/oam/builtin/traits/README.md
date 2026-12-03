@@ -1115,8 +1115,11 @@ its own path inside one, in its Secret.
 `previous`, the mover logs `No eligible snapshots found` and `No data will be restored` and does
 not fail, so on a fresh destination the snapshot it publishes can be empty and a claim filled from
 it binds with no data. A bound claim is therefore no proof of recovery: before the workload uses the
-restored claim, read the destination's mover log for `Selected restic snapshot with id`, and check
-the data.
+restored claim, read `status.latestMoverStatus.logs` of the destination (VolSync deletes the mover
+Job when the run ends, and keeps only a filtered log there). A restore that selected a snapshot has
+a line starting `restoring`; one that found none has `No eligible snapshots found` and
+`No data will be restored`. The line that names the selected snapshot id is not kept, so capture
+the live mover log too if the id matters. Then check the data.
 
 Launcher reads nothing of the cluster, so a cluster without VolSync's CRDs or its populator refuses
 the object or leaves the claim pending at apply. The rsync, rclone and Syncthing movers are out of
