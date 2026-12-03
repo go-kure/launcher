@@ -193,6 +193,9 @@ into map values; `components.ParsePodSpecPath` reads both), and a `class`:
   value found there: one of the wrong kind is refused as an `unreadable-object`.
 - A node the object does not reach (an optional field left out, an empty array, an empty string
   for a `secret`) has nothing to check. A class the policy leaves free is not read.
+- A `hostPath` marker reads each volume by the exact names of the fields of a Kubernetes `Volume`: a key
+  that is none of them, a case variant of `hostPath` included, is refused as `unreadable-object`, since the
+  decoder would file it under `hostPath` and let a null clear the `hostPath` the object still emits.
 - The property at the top of the spec that holds a path publishes the classes of its check
   (`PropertySchema().BoundedBy`): `explicit-secret`, `registry`, `replica-maximum`,
   `storage-maximum`, and `host-path` with `unreadable-object`. Where a property also holds a

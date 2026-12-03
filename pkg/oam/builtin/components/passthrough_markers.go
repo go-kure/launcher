@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -255,12 +257,13 @@ func enforceMarkedValue(class MarkerClass, path string, value any, kind string, 
 		}
 		return errors.Wrap(enforceMaxStorageAt(quantity, p.MaxStorageSize(), path), path)
 	case MarkerHostPath:
-		// encoding/json files hostPath and hostpath under one field and keeps the later, so a
-		// null hostpath would clear the hostPath the object still emits: a volume whose keys fold
-		// together is refused first. The decode then refuses a key a volume does not declare,
-		// which would be dropped unread.
-		if keys, folded := foldedItemKeys(value); folded {
-			return unreadable("%s holds the keys %s in one volume, which are one field when read by name without case", path, keys)
+		// encoding/json matches a key to a field without case, and by Unicode folding (hostPath,
+		// hostpath and hoſtPath are one field), and keeps the later of two: a null spelling after
+		// hostPath would clear the hostPath the object still emits. So the keys of a volume are held
+		// to the exact names a Volume declares, and a spelling that is none of them is refused
+		// whatever it folds to. The decode then refuses a key nested below.
+		if key, undeclared := undeclaredVolumeKey(value); undeclared {
+			return unreadable("%s holds the key %q in a volume, which is no field of a volume by that exact name", path, key)
 		}
 		raw, err := json.Marshal(value)
 		if err != nil {
@@ -277,19 +280,38 @@ func enforceMarkedValue(class MarkerClass, path string, value any, kind string, 
 	return nil
 }
 
-// foldedItemKeys reports two keys of one item of the array value that differ only in case,
-// and names them, in key order.
-func foldedItemKeys(value any) (string, bool) {
+// volumeFieldNames are the keys of a corev1.Volume as the API reads them, by exact name: its
+// name and the field of each volume source, which the type embeds without a name, so that
+// encoding/json reads its fields as its own.
+var volumeFieldNames = sync.OnceValue(func() map[string]bool {
+	names := map[string]bool{}
+	var add func(t reflect.Type)
+	add = func(t reflect.Type) {
+		for i := range t.NumField() {
+			field := t.Field(i)
+			name, options, _ := strings.Cut(field.Tag.Get("json"), ",")
+			switch {
+			case field.Anonymous && name == "" || options == "inline":
+				add(field.Type)
+			case name != "" && name != "-":
+				names[name] = true
+			}
+		}
+	}
+	add(reflect.TypeFor[corev1.Volume]())
+	return names
+})
+
+// undeclaredVolumeKey returns the first key, in key order, of an item of the array value that is
+// not the exact name of a field of a volume.
+func undeclaredVolumeKey(value any) (string, bool) {
 	items, _ := value.([]any)
 	for _, item := range items {
 		fields, _ := item.(map[string]any)
-		seen := make(map[string]string, len(fields))
 		for _, key := range slices.Sorted(maps.Keys(fields)) {
-			folded := strings.ToLower(key)
-			if other, again := seen[folded]; again {
-				return fmt.Sprintf("%q and %q", other, key), true
+			if !volumeFieldNames()[key] {
+				return key, true
 			}
-			seen[folded] = key
 		}
 	}
 	return "", false

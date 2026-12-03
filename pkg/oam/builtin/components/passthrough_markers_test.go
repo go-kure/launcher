@@ -57,6 +57,8 @@ func TestFieldMarkers_HostPathKeysThatFoldTogetherAreRefused(t *testing.T) {
 		"a null key beside hostPath":      {"name": "v", "hostPath": path, "hostpath": nil},
 		"a second hostPath by case":       {"name": "v", "hostPath": path, "hostpath": map[string]any{"path": "/x"}},
 		"a key a volume does not declare": {"name": "v", "hostPath": path, "extra": true},
+		// U+017F, the long s, folds to s in encoding/json and not under strings.ToLower.
+		"a null key that folds by Unicode": {"name": "v", "hostPath": path, "hoſtPath": nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			err := markedConfig(t, components.MarkerHostPath, []any{volume}).ApplyPolicy(&numberPolicy{NoopPolicy: &oam.NoopPolicy{}})
@@ -68,6 +70,21 @@ func TestFieldMarkers_HostPathKeysThatFoldTogetherAreRefused(t *testing.T) {
 				t.Errorf("err = %v, want a refusal of class unreadable-object", err)
 			}
 		})
+	}
+}
+
+// A volume of any source a Volume declares is read, and only hostPath is refused: the exact-name
+// check of the keys leaves every field of a Volume alone.
+func TestFieldMarkers_VolumesOfOtherSourcesAreAccepted(t *testing.T) {
+	volumes := []any{
+		map[string]any{"name": "scratch", "emptyDir": map[string]any{}},
+		map[string]any{"name": "creds", "secret": map[string]any{"secretName": "creds"}},
+		map[string]any{"name": "cfg", "configMap": map[string]any{"name": "cfg"}},
+		map[string]any{"name": "data", "persistentVolumeClaim": map[string]any{"claimName": "data"}},
+		map[string]any{"name": "gone", "hostPath": nil},
+	}
+	if err := markedConfig(t, components.MarkerHostPath, volumes).ApplyPolicy(&numberPolicy{NoopPolicy: &oam.NoopPolicy{}}); err != nil {
+		t.Errorf("refused: %v", err)
 	}
 }
 
