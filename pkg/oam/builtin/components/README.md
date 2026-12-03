@@ -213,7 +213,10 @@ addresses a map path in the grammar of `ParsePodSpecPath`, from the root of the 
 field markers of a component definition do. The one guard, `unless the pod names a service account`, reads
 the effective name: `serviceAccountName`, or the deprecated alias `serviceAccount`; a key written as `""` or
 null names none. A filled path is reported as `builtin` in the provenance report, with the reference
-`<type>.<path>`, and an authored one as `authored`. The table, generated from the rows
+`<type>.<path>`, and a value the author wrote as `copied` from `authored`, with the rule as its reference. The rule
+returns `true` from `EmitsAuthoredComponents` (`oam.AuthoredComponentEmitter`), so the engine treats the kind
+component it emits as the kind's own authored component: the kind's capability fill (a StatefulSet claim
+template takes the `pvc` capability's storage class) and its authored checks run as they do on the kind. The table, generated from the rows
 (`DerivedDefaultsTable`, held equal to this text by a test):
 
 <!-- BEGIN GENERATED: derived-defaults (source: derivedTypes in derived_defaults.go) -->

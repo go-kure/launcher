@@ -179,6 +179,13 @@ func (r DerivedDefaultsRule) PropertySchema() map[string]oam.PropertySchema {
 	return m
 }
 
+// EmitsAuthoredComponents implements oam.AuthoredComponentEmitter: the kind component
+// carries the author's values and the rows the rule filled, nothing rendered from the
+// platform, so the engine treats it as the plain kind's authored component. The kind's
+// capability fill (a StatefulSet claim's storage class) and its authored checks then
+// run, as they do on the kind.
+func (r DerivedDefaultsRule) EmitsAuthoredComponents() bool { return true }
+
 // LoweringTargets declares the kind the rule emits.
 func (r DerivedDefaultsRule) LoweringTargets() oam.LoweringTargets {
 	return oam.LoweringTargets{ComponentTypes: []string{r.t.kind}}
@@ -190,9 +197,11 @@ func (r DerivedDefaultsRule) ContractMetadata() oam.ContractMetadata {
 }
 
 // namesServiceAccount reports whether the pod spec map names a service account.
+// The kind's strict decode matches a key without regard to case, so `ServiceAccountName`
+// names one too (authoredSpelling).
 func namesServiceAccount(pod map[string]any) bool {
-	for _, key := range []string{"serviceAccountName", "serviceAccount"} {
-		v, set := pod[key]
+	for _, name := range []string{"serviceAccountName", "serviceAccount"} {
+		v, set := pod[authoredSpelling(pod, name)]
 		if !set || v == nil {
 			continue
 		}
@@ -204,32 +213,36 @@ func namesServiceAccount(pod map[string]any) bool {
 }
 
 // setLeftOut returns m with the row's value written at keys, copying every map
-// on the way, and whether it wrote one. It writes nothing where a parent map is
-// not authored, where the guard stops the row, or where the field is authored.
-func setLeftOut(m map[string]any, keys []string, row defaultRow, value any) (map[string]any, bool) {
-	key := keys[0]
+// on the way, the path it wrote as the document spells it, and whether it wrote
+// one. It writes nothing where a parent map is not authored, where the guard stops
+// the row, or where the field is authored. A key is matched without regard to
+// case, as the kind's strict decode matches it, and the value goes under the
+// spelling the document used, so the decode never sees one field twice
+// (authoredSpelling).
+func setLeftOut(m map[string]any, keys []string, row defaultRow, value any) (map[string]any, string, bool) {
+	key := authoredSpelling(m, keys[0])
 	if len(keys) > 1 {
 		child, ok := m[key].(map[string]any)
 		if !ok {
-			return m, false
+			return m, "", false
 		}
-		filled, ok := setLeftOut(child, keys[1:], row, value)
+		filled, path, ok := setLeftOut(child, keys[1:], row, value)
 		if !ok {
-			return m, false
+			return m, "", false
 		}
 		out := maps.Clone(m)
 		out[key] = filled
-		return out, true
+		return out, key + "." + path, true
 	}
 	if row.unless == guardServiceAccount && namesServiceAccount(m) {
-		return m, false
+		return m, "", false
 	}
 	if v, set := m[key]; set && v != nil {
-		return m, false
+		return m, "", false
 	}
 	out := maps.Clone(m)
 	out[key] = value
-	return out, true
+	return out, key, true
 }
 
 // fill returns the properties of the kind component: the authored ones without
@@ -247,9 +260,8 @@ func (r DerivedDefaultsRule) fill(comp *oam.Component) (map[string]any, map[stri
 		if row.from == fromName {
 			value = comp.Name + row.suffix
 		}
-		if out, wrote := setLeftOut(props, r.keys[i], row, value); wrote {
+		if out, path, wrote := setLeftOut(props, r.keys[i], row, value); wrote {
 			props = out
-			path := strings.Join(r.keys[i], ".")
 			filled[path] = r.t.role + "." + path
 		}
 	}

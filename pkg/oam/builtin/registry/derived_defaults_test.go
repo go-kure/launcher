@@ -83,12 +83,17 @@ func TestDerivedDefaults_TLSCertificate_FillsSecretName(t *testing.T) {
 }
 
 func TestDerivedDefaults_TLSCertificate_AuthoredAndNullSecretName(t *testing.T) {
-	_, out, err := ddRun(t, oam.Component{Name: "web", Type: "tls-certificate", Properties: ddProps(t, "secretName: mine\nissuerRef:\n  name: ca\n")})
+	prov, out, err := ddRun(t, oam.Component{Name: "web", Type: "tls-certificate", Properties: ddProps(t, "secretName: mine\nissuerRef:\n  name: ca\n")})
 	if err != nil {
 		t.Fatalf("authored secretName: %v", err)
 	}
 	if !strings.Contains(out, "secretName: mine") || strings.Contains(out, "web-tls") {
 		t.Errorf("an authored secretName must stand:\n%s", out)
+	}
+	// An authored value the rule hands on is reported as the rule's copy of it.
+	copied := oam.Source{Kind: oam.SourceCopied, Ref: "component/tls-certificate@v1alpha1", From: oam.SourceAuthored}
+	if got := entriesOf(prov, owner{component: "web"})["secretName"]; got != copied {
+		t.Errorf("the authored secretName reports %+v, want %+v", got, copied)
 	}
 	_, out, err = ddRun(t, oam.Component{Name: "web", Type: "tls-certificate", Properties: ddProps(t, "secretName: null\nissuerRef:\n  name: ca\n")})
 	if err != nil {
@@ -170,14 +175,20 @@ func TestDerivedDefaults_Hardened_TheGuardReadsTheEffectiveServiceAccount(t *tes
 					t.Errorf("filled = %v wanted, objects:\n%s", tc.filled, out)
 				}
 				got := entriesOf(prov, owner{component: "web"})[w.podPath+".automountServiceAccountToken"]
-				if tc.name == "authored false" {
-					if got.Kind == oam.SourceBuiltin {
-						t.Errorf("an authored value reports %+v", got)
+				switch {
+				case strings.HasPrefix(tc.name, "authored"):
+					// The value the author wrote is the rule's copy of it, never a built-in fill.
+					want := oam.Source{Kind: oam.SourceCopied, Ref: "component/" + w.typ + "@v1alpha1", From: oam.SourceAuthored}
+					if got != want {
+						t.Errorf("an authored value reports %+v, want %+v", got, want)
 					}
-					return
-				}
-				if (got.Kind == oam.SourceBuiltin) != (tc.filled && tc.name != "authored false") {
-					t.Errorf("source %+v disagrees with filled = %v", got, tc.filled)
+				case tc.filled:
+					want := oam.Source{Kind: oam.SourceBuiltin, Ref: w.typ + "." + w.podPath + ".automountServiceAccountToken"}
+					if got != want {
+						t.Errorf("the fill reports %+v, want %+v", got, want)
+					}
+				case got != (oam.Source{}):
+					t.Errorf("no value was written, yet the report has %+v", got)
 				}
 			})
 		}

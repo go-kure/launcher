@@ -203,6 +203,13 @@ A rule that implements `AuthoredTraitEmitter` and returns `true` from `EmitsAuth
 exception. The model rule does, because its traits are written in the model, as an author writes a
 trait in `app.yaml`, so its hand-written traits take every one of those steps like an authored trait
 (see [Component Models](/pkg/oam/model/README.md)).
+A component lowering rule whose output counts as checked marks the components it emits `synthesized`, and
+the engine then skips the capability defaults, the capability fill and the authored property checks of the
+emitted type. A rule that implements `AuthoredComponentEmitter` and returns `true` from
+`EmitsAuthoredComponents()` is the exception: its components carry the author's own values, with at most
+the defaults the rule fills itself (the derived-defaults types of
+[`pkg/oam/builtin/components`](/pkg/oam/builtin/components/README.md)), so they stay authored and the
+type's own handler does for them what it does for the plain kind.
 `Transformer.CheckComponentTypes` is a dry run of `DeclareComponentTypes`. It checks that
 the declaration is valid and declares nothing. It does not need the handler or rule to be
 registered yet, and `DeclareComponentTypes` does. A component model registers its rule

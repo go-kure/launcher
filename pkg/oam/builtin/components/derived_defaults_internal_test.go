@@ -87,7 +87,7 @@ func TestSetLeftOut(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			before := reflect.ValueOf(tc.props).Pointer()
-			got, wrote := setLeftOut(tc.props, keys, row, false)
+			got, _, wrote := setLeftOut(tc.props, keys, row, false)
 			if wrote != tc.write {
 				t.Fatalf("wrote = %v, want %v", wrote, tc.write)
 			}
@@ -103,6 +103,58 @@ func TestSetLeftOut(t *testing.T) {
 			// The authored map is never written to.
 			if v, ok := tc.props["template"].(map[string]any)["spec"].(map[string]any)["automountServiceAccountToken"]; ok && v != nil {
 				t.Errorf("the authored properties were changed: %v", v)
+			}
+		})
+	}
+}
+
+// The kind's strict decode matches a key without regard to case, so the row walk, the
+// field and the guard do too: a field is never written under a second spelling, and a
+// pod that names its account in another case is left alone.
+func TestSetLeftOut_MatchesKeysWithoutRegardToCase(t *testing.T) {
+	row := defaultRow{from: fromConstant, value: false, unless: guardServiceAccount}
+	keys := []string{"template", "spec", "automountServiceAccountToken"}
+	pod := func(parent, spec string, extra map[string]any) map[string]any {
+		s := map[string]any{"containers": []any{}}
+		for k, v := range extra {
+			s[k] = v
+		}
+		return map[string]any{parent: map[string]any{spec: s}}
+	}
+	cases := []struct {
+		name  string
+		props map[string]any
+		path  string // "" when nothing is written
+	}{
+		{"plain spelling", pod("template", "spec", nil), "template.spec.automountServiceAccountToken"},
+		{"parents in another case", pod("Template", "Spec", nil), "Template.Spec.automountServiceAccountToken"},
+		{"authored field in another case", pod("template", "spec", map[string]any{"AutomountServiceAccountToken": true}), ""},
+		{"null field in another case is filled in place", pod("template", "spec", map[string]any{"AutomountServiceAccountToken": nil}), "template.spec.AutomountServiceAccountToken"},
+		{"account in another case", pod("template", "spec", map[string]any{"ServiceAccountName": "runner"}), ""},
+		{"alias in another case", pod("template", "spec", map[string]any{"SERVICEACCOUNT": "runner"}), ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, path, wrote := setLeftOut(tc.props, keys, row, false)
+			if wrote != (tc.path != "") || path != tc.path {
+				t.Fatalf("wrote = %v at %q, want path %q", wrote, path, tc.path)
+			}
+			if !wrote {
+				return
+			}
+			// The field stands once, under one spelling.
+			spellings := 0
+			parent := got
+			for _, k := range strings.Split(tc.path, ".")[:2] {
+				parent = parent[k].(map[string]any)
+			}
+			for k := range parent {
+				if strings.EqualFold(k, "automountServiceAccountToken") {
+					spellings++
+				}
+			}
+			if spellings != 1 {
+				t.Errorf("the field stands under %d spellings in %v", spellings, parent)
 			}
 		})
 	}

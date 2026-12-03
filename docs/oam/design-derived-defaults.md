@@ -238,6 +238,13 @@ Each open point above is answered in `pkg/oam/builtin/components/derived_default
   condition, outputs, is go-kure/launcher#1810: a rule with no `OutputProvider` publishes none, and a
   model reads a part's object name from the outputs. Every compatibility claim on this page that names
   the object name and the endpoints holds only with the outputs too.
+- **Capability fill and authored checks.** The engine marks the output of a rule that declares a schema
+  `synthesized`, and skips the emitted type's capability defaults, its capability fill and its authored
+  property checks. A StatefulSet claim template would then lose the `pvc` capability's storage class. The
+  rule implements `oam.AuthoredComponentEmitter` (the counterpart of `AuthoredTraitEmitter`): its output
+  carries the author's own values and the rows, nothing rendered from the platform, so it stays authored
+  and the kind's handler treats it as it treats the plain kind. A test holds the StatefulSet parity: the
+  same objects, the same consumed capability and the same attribution.
 - **Path syntax.** A row path is written in the grammar of `ParsePodSpecPath`, from the root of the
   emitted object (`spec.secretName`), and read by that function, as the field markers of a component
   definition read theirs (go-kure/launcher#1818). The rule strips the leading `spec` to address the

@@ -88,7 +88,7 @@ Only a config that reports its fills has `policy` and `builtin` entries. These d
 - The `persistentvolumeclaim` component: the policy's default `size`.
 - The derived-defaults types (`tls-certificate` and the five `hardened-*` types): the path the rule
   filled because the author left it out is a `builtin` entry, with the reference `<type>.<path>`
-  (`hardened-deployment.template.spec.automountServiceAccountToken`). An authored one stays `authored`.
+  (`hardened-deployment.template.spec.automountServiceAccountToken`). A value the author wrote is `copied` from `authored`, with the rule as its reference, as for any rule.
   The rule reports it by marking the path on the component it emits (`Component.Filled`).
 - The traits in the table under "Property provenance", each with the paths it reports.
 
