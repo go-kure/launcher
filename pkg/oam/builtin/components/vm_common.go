@@ -380,6 +380,9 @@ type vmImage struct {
 	// section that runs it is on: a field the author can set that the document
 	// left empty.
 	chosen bool
+	// levelOnly says the registry allowlist is held elsewhere (by the walk), so
+	// only the image level and the image references read it.
+	levelOnly bool
 }
 
 // vmImageField is the image the operator composes from an image object, the
@@ -401,11 +404,16 @@ func vmImageField(field string, im vmv1beta1.Image, chosen bool) vmImage {
 //
 // componentVersion is the spec's `componentVersion`: the operator uses it as the
 // tag of `image` when `image.tag` is empty (build/defaults.go
-// addDefaultsToCommonParams, v0.76.0), so the reference is read with it.
-func vmCommonImages(c *vmv1beta1.CommonAppsParams, r *vmv1beta1.CommonConfigReloaderParams, componentVersion string) []vmImage {
+// addDefaultsToCommonParams, v0.76.0), so the reference is read with it, and
+// with the enterprise suffix the operator then adds where the spec provides a
+// licence (license: vmv1beta1.EnterpriseTag).
+func vmCommonImages(c *vmv1beta1.CommonAppsParams, r *vmv1beta1.CommonConfigReloaderParams, componentVersion string, license *vmv1beta1.License) []vmImage {
 	main := c.Image
-	if main.Tag == "" {
+	if main.Tag == "" && componentVersion != "" {
 		main.Tag = componentVersion
+		if license.IsProvided() {
+			main.Tag = vmv1beta1.EnterpriseTag(main.Tag)
+		}
 	}
 	images := []vmImage{vmImageField("image", main, true)}
 	if r != nil {
@@ -433,7 +441,7 @@ func vmCommonImages(c *vmv1beta1.CommonAppsParams, r *vmv1beta1.CommonConfigRelo
 	// walk, enforceVolumeSourcePolicy).
 	for i, v := range c.Volumes {
 		if v.Image != nil && v.Image.Reference != "" {
-			images = append(images, vmImage{field: fmt.Sprintf("volumes[%d].image.reference", i), ref: v.Image.Reference})
+			images = append(images, vmImage{field: fmt.Sprintf("volumes[%d].image.reference", i), ref: v.Image.Reference, levelOnly: true})
 		}
 	}
 	return images
@@ -472,6 +480,8 @@ func enforceVMImages(images []vmImage, p oam.Policy) error {
 	allowed := p.AllowedRegistries()
 	for _, im := range images {
 		switch {
+		case im.levelOnly:
+			// The walk holds the registry of this one.
 		case im.ref != "":
 			if err := enforceAllowedRegistries(im.ref, allowed); err != nil {
 				return errors.Wrap(err, im.field)

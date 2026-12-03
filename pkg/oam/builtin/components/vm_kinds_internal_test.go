@@ -221,6 +221,40 @@ func TestVMSingle_ComponentVersionIsTheTag(t *testing.T) {
 	if image, _ := vmSingleSpec(t, props)["image"].(map[string]any); image["tag"] != nil {
 		t.Errorf("the emitted image has a tag %v, authored none: launcher fills no default", image["tag"])
 	}
+	// With a licence the operator writes the enterprise tag it derives
+	// (addEntSuffixToTag): the reference the policy reads is that one.
+	for name, tc := range map[string]struct {
+		version string
+		license map[string]any
+		want    string
+	}{
+		"acceptEULA":      {"v1.2.3", map[string]any{"acceptEULA": true}, "registry.example/vm:v1.2.3-enterprise"},
+		"a key":           {"v1.2.3", map[string]any{"key": "k"}, "registry.example/vm:v1.2.3-enterprise"},
+		"a cluster tag":   {"v1.2.3-cluster", map[string]any{"acceptEULA": true}, "registry.example/vm:v1.2.3-enterprise-cluster"},
+		"an other suffix": {"v1.2.3-rc1", map[string]any{"acceptEULA": true}, "registry.example/vm:v1.2.3-rc1"},
+		"no licence":      {"v1.2.3", nil, "registry.example/vm:v1.2.3"},
+		"an explicit tag": {"", nil, "registry.example/vm:v9"},
+	} {
+		with := map[string]any{
+			"image":               map[string]any{"repository": "registry.example/vm"},
+			"componentVersion":    tc.version,
+			"configReloaderImage": "registry.example/r:1",
+		}
+		if tc.license != nil {
+			with["license"] = tc.license
+		}
+		if name == "an explicit tag" {
+			with["image"] = map[string]any{"repository": "registry.example/vm", "tag": "v9"}
+		}
+		cfg, err := vmSingleConfig(t, with)
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		if refs := cfg.(oam.ImageReferenced).ImageReferences(); len(refs) == 0 || refs[0].Reference != tc.want {
+			t.Errorf("%s: image references = %v, want the first to be %s", name, refs, tc.want)
+		}
+	}
 	delete(props, "componentVersion")
 	if _, err := vmSingleConfig(t, props); err == nil {
 		t.Error("a repository with no tag and no component version is built, as an untagged image")
