@@ -5,12 +5,12 @@
 # which is too large a single diff hunk for the AI review check. Layouts tried: stripped YAML 209867 bytes, stripped
 # tab-indented JSON 201518 bytes; both are over that hunk limit.
 # Licensed under the Apache License, Version 2.0; LICENSE is the project's copy of the licence, at the same tag.
-# The file is made from upstream's, whose git blob id is the `upstream` pin, with yq v4.54.3 (mikefarah/yq):
+# The file is made from upstream's, whose git blob id is on the `# upstream` line, with yq v4.54.3 (mikefarah/yq):
 #   yq -o=json -I 0 'del(.. | select(tag == "!!map") | .description | select(tag == "!!str"))' rollout-crd.yaml
 # (a property that is itself named description holds a map, and stays). The `file` pin is the git blob id of the committed file.
 # The tag is lightweight: its ref names the release commit, with no tag object, so tag-object is that commit.
 tag v1.10.2
 tag-object be8a6221c6c9751cd14497f31a2cb3c33690375a
 licence LICENSE 67e99b065bcd6ac93d93c8fe8e0a72c6296a5614
-upstream manifests/crds/rollout-crd.yaml 3ce9f521a8e626b9337fff5128dd3051c088e7c7
+# upstream manifests/crds/rollout-crd.yaml 3ce9f521a8e626b9337fff5128dd3051c088e7c7
 file manifests/crds/rollout-crd.yaml 8efd2dc55570235954e6d28d2eab3d9583801c8b
