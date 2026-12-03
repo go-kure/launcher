@@ -18,6 +18,7 @@ import (
 	notificationv1 "github.com/fluxcd/notification-controller/api/v1"
 	swv1beta1 "github.com/fluxcd/source-watcher/api/v2/v1beta1"
 	"github.com/go-kure/kure/pkg/stack"
+	mdbv1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
 	monitoringv1 "github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring/v1"
 	metallbv1beta1 "go.universe.tf/metallb/api/v1beta1"
 	metallbv1beta2 "go.universe.tf/metallb/api/v1beta2"
@@ -150,6 +151,11 @@ var coreKindSchemas = []struct {
 	{"limitrange", reflect.TypeFor[corev1.LimitRangeSpec](), &components.LimitRangeHandler{}, nil},
 	{"listenerset", reflect.TypeFor[gatewayv1.ListenerSetSpec](), &components.ListenerSetHandler{}, nil},
 	// And the kinds of MetalLB's API.
+	{"mariadb", reflect.TypeFor[mdbv1.MariaDBSpec](), &components.MariadbHandler{}, nil},
+	{"mariadb-backup", reflect.TypeFor[mdbv1.BackupSpec](), &components.MariadbBackupHandler{}, nil},
+	{"mariadb-physicalbackup", reflect.TypeFor[mdbv1.PhysicalBackupSpec](), &components.MariadbPhysicalBackupHandler{}, nil},
+	{"mariadb-restore", reflect.TypeFor[mdbv1.RestoreSpec](), &components.MariadbRestoreHandler{}, nil},
+	{"mariadb-sqljob", reflect.TypeFor[mdbv1.SqlJobSpec](), &components.MariadbSqlJobHandler{}, nil},
 	{"metallb-bfdprofile", reflect.TypeFor[metallbv1beta1.BFDProfileSpec](), &components.MetalLBBFDProfileHandler{}, nil},
 	{"metallb-bgpadvertisement", reflect.TypeFor[metallbv1beta1.BGPAdvertisementSpec](), &components.MetalLBBGPAdvertisementHandler{}, nil},
 	{"metallb-bgppeer", reflect.TypeFor[metallbv1beta2.BGPPeerSpec](), &components.MetalLBBGPPeerHandler{}, nil},

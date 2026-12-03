@@ -168,6 +168,11 @@ The component types parsing accepts without a widening (`validComponentTypes`), 
 | `limitrange` |
 | `listenerset` |
 | `manifests` |
+| `mariadb` |
+| `mariadb-backup` |
+| `mariadb-physicalbackup` |
+| `mariadb-restore` |
+| `mariadb-sqljob` |
 | `metallb-bfdprofile` |
 | `metallb-bgpadvertisement` |
 | `metallb-bgppeer` |

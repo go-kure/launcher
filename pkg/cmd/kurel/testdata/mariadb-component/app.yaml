@@ -1,0 +1,72 @@
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: Application
+metadata:
+  name: my-app
+  namespace: default
+spec:
+  components:
+    - name: orders-db
+      type: mariadb
+      properties:
+        image: docker.io/mariadb:11.8.5
+        replicas: 3
+        storage:
+          size: 10Gi
+        resources:
+          requests:
+            cpu: 500m
+            memory: 1Gi
+          limits:
+            memory: 2Gi
+        galera:
+          enabled: true
+          agent:
+            image: docker.io/mariadb/mariadb-operator:26.10.2
+          initContainer:
+            image: docker.io/mariadb/mariadb-operator:26.10.2
+    - name: orders-backup
+      type: mariadb-backup
+      properties:
+        mariaDbRef:
+          name: orders-db
+        schedule:
+          cron: 0 3 * * *
+        storage:
+          persistentVolumeClaim:
+            accessModes:
+              - ReadWriteOnce
+            resources:
+              requests:
+                storage: 20Gi
+        resources:
+          limits:
+            memory: 512Mi
+    - name: orders-snapshot
+      type: mariadb-physicalbackup
+      properties:
+        mariaDbRef:
+          name: orders-db
+        storage:
+          persistentVolumeClaim:
+            accessModes:
+              - ReadWriteOnce
+            resources:
+              requests:
+                storage: 20Gi
+    - name: orders-restore
+      type: mariadb-restore
+      properties:
+        mariaDbRef:
+          name: orders-db
+        backupRef:
+          name: orders-backup
+    - name: orders-schema
+      type: mariadb-sqljob
+      properties:
+        mariaDbRef:
+          name: orders-db
+        username: app
+        passwordSecretKeyRef:
+          name: sql-credentials
+          key: password
+        sql: SELECT 1

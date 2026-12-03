@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	cnpgv1 "github.com/cloudnative-pg/cloudnative-pg/api/v1"
+	mdbv1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
 	monitoringv1 "github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring/v1"
 	corev1 "k8s.io/api/core/v1"
 
@@ -22,6 +23,21 @@ type imageFieldPolicy struct {
 }
 
 func (p *imageFieldPolicy) AllowedRegistries() []string { return p.allowed }
+
+// mdbListedImage is a MariaDB image from the registry
+// TestImageFields_HeldOrListed allows.
+const mdbListedImage = "registry.example/team/mariadb:11.8.5"
+
+// mdbReplicated is a MariaDB with replication enabled, running the agent and
+// the init container, with the instance image from the allowed registry.
+func mdbReplicated(agent mdbv1.Agent, init mdbv1.InitContainer) *mdbv1.MariaDBSpec {
+	return &mdbv1.MariaDBSpec{Image: mdbListedImage, Replication: &mdbv1.Replication{Enabled: true, ReplicationSpec: mdbv1.ReplicationSpec{Agent: agent, InitContainer: init}}}
+}
+
+// mdbGalera is mdbReplicated for galera.
+func mdbGalera(agent mdbv1.Agent, init mdbv1.InitContainer) *mdbv1.MariaDBSpec {
+	return &mdbv1.MariaDBSpec{Image: mdbListedImage, Galera: &mdbv1.Galera{Enabled: true, GaleraSpec: mdbv1.GaleraSpec{Agent: agent, InitContainer: init}}}
+}
 
 // amListedImage is an Alertmanager image from the registry
 // TestImageFields_HeldOrListed allows.
@@ -341,6 +357,79 @@ var imageFieldTypes = []imageFieldType{
 			"template.spec.ephemeralContainers[].imagePullPolicy": "says when the image is pulled, not which image",
 			"template.spec.imagePullSecrets":                      "names the Secrets holding registry credentials, not an image",
 			"template.spec.volumes[].rbd.image":                   "the name of a Ceph RBD block image in a pool, not an OCI image reference",
+		},
+	},
+	{
+		// The mariadb kind: the instance image, the images of the containers it
+		// lists, and the images of the sections that run a container of their own
+		// (metrics, replication, galera). A section's image is left to the operator
+		// when the section is enabled and names none, so each check enables its
+		// section and names the image of its sibling from the allowed registry.
+		name: "mariadb spec",
+		typ:  reflect.TypeFor[mdbv1.MariaDBSpec](),
+		held: map[string]func(string, oam.Policy) error{
+			"image": func(reference string, p oam.Policy) error {
+				return enforceMariadb(&mdbv1.MariaDBSpec{Image: reference}, p)
+			},
+			"initContainers[].image": func(reference string, p oam.Policy) error {
+				return enforceMariadb(&mdbv1.MariaDBSpec{Image: mdbListedImage, InitContainers: []mdbv1.Container{{Name: "init", Image: reference}}}, p)
+			},
+			"sidecarContainers[].image": func(reference string, p oam.Policy) error {
+				return enforceMariadb(&mdbv1.MariaDBSpec{Image: mdbListedImage, SidecarContainers: []mdbv1.Container{{Name: "side", Image: reference}}}, p)
+			},
+			"metrics.exporter.image": func(reference string, p oam.Policy) error {
+				return enforceMariadb(&mdbv1.MariaDBSpec{Image: mdbListedImage, Metrics: &mdbv1.MariadbMetrics{Enabled: true, Exporter: mdbv1.Exporter{Image: reference}}}, p)
+			},
+			"replication.agent.image": func(reference string, p oam.Policy) error {
+				return enforceMariadb(mdbReplicated(mdbv1.Agent{Image: reference}, mdbv1.InitContainer{Image: mdbListedImage}), p)
+			},
+			"replication.initContainer.image": func(reference string, p oam.Policy) error {
+				return enforceMariadb(mdbReplicated(mdbv1.Agent{Image: mdbListedImage}, mdbv1.InitContainer{Image: reference}), p)
+			},
+			"galera.agent.image": func(reference string, p oam.Policy) error {
+				return enforceMariadb(mdbGalera(mdbv1.Agent{Image: reference}, mdbv1.InitContainer{Image: mdbListedImage}), p)
+			},
+			"galera.initContainer.image": func(reference string, p oam.Policy) error {
+				return enforceMariadb(mdbGalera(mdbv1.Agent{Image: mdbListedImage}, mdbv1.InitContainer{Image: reference}), p)
+			},
+		},
+		tagged: map[string]imageTagCheck{
+			"image": {check: func(reference string) error {
+				return validateMariadbImages(&mdbv1.MariaDBSpec{Image: reference}, oam.ImageLevelTagged)
+			}, emptyNotAllowed: "unset, the operator chooses the image the pods run"},
+			"initContainers[].image": {check: func(reference string) error {
+				return validateMariadbImages(&mdbv1.MariaDBSpec{InitContainers: []mdbv1.Container{{Name: "init", Image: reference}}}, oam.ImageLevelTagged)
+			}},
+			"sidecarContainers[].image": {check: func(reference string) error {
+				return validateMariadbImages(&mdbv1.MariaDBSpec{SidecarContainers: []mdbv1.Container{{Name: "side", Image: reference}}}, oam.ImageLevelTagged)
+			}},
+			"metrics.exporter.image": {check: func(reference string) error {
+				return validateMariadbImages(&mdbv1.MariaDBSpec{Metrics: &mdbv1.MariadbMetrics{Enabled: true, Exporter: mdbv1.Exporter{Image: reference}}}, oam.ImageLevelTagged)
+			}, emptyNotAllowed: "unset, the operator chooses the exporter image"},
+			"replication.agent.image": {check: func(reference string) error {
+				return validateMariadbImages(mdbReplicated(mdbv1.Agent{Image: reference}, mdbv1.InitContainer{}), oam.ImageLevelTagged)
+			}, emptyNotAllowed: "unset, the operator chooses the agent image"},
+			"replication.initContainer.image": {check: func(reference string) error {
+				return validateMariadbImages(mdbReplicated(mdbv1.Agent{}, mdbv1.InitContainer{Image: reference}), oam.ImageLevelTagged)
+			}, emptyNotAllowed: "unset, the operator chooses the init container image"},
+			"galera.agent.image": {check: func(reference string) error {
+				return validateMariadbImages(mdbGalera(mdbv1.Agent{Image: reference}, mdbv1.InitContainer{}), oam.ImageLevelTagged)
+			}, emptyNotAllowed: "unset, the operator chooses the agent image"},
+			"galera.initContainer.image": {check: func(reference string) error {
+				return validateMariadbImages(mdbGalera(mdbv1.Agent{}, mdbv1.InitContainer{Image: reference}), oam.ImageLevelTagged)
+			}, emptyNotAllowed: "unset, the operator chooses the init container image"},
+		},
+		notHeld: map[string]string{
+			"imagePullPolicy":                           "says when the image is pulled, not which image",
+			"imagePullSecrets":                          "names the Secrets holding registry credentials, not an image",
+			"initContainers[].imagePullPolicy":          "says when the image is pulled, not which image",
+			"sidecarContainers[].imagePullPolicy":       "says when the image is pulled, not which image",
+			"metrics.exporter.imagePullPolicy":          "says when the image is pulled, not which image",
+			"metrics.exporter.imagePullSecrets":         "names the Secrets holding registry credentials, not an image",
+			"replication.agent.imagePullPolicy":         "says when the image is pulled, not which image",
+			"replication.initContainer.imagePullPolicy": "says when the image is pulled, not which image",
+			"galera.agent.imagePullPolicy":              "says when the image is pulled, not which image",
+			"galera.initContainer.imagePullPolicy":      "says when the image is pulled, not which image",
 		},
 	},
 	{

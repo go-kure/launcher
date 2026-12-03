@@ -58,7 +58,9 @@ A consumer that keeps label and annotation keys to itself names them in
 `TransformContext.ReservedMetadataKeys` (go-kure/launcher#790). One rule holds every
 application the transform returns to the list, whatever wrote the key: a kind component, a
 `passthrough` or `manifests` object, a chart rendered at build time, a trait's `annotations`,
-a `postgresql` or `cnpg-cluster` component's `inheritedMetadata`.
+a `postgresql` or `cnpg-cluster` component's `inheritedMetadata`, and the metadata a
+`mariadb` or `mariadb-backup` component hands on (`inheritMetadata`, `podMetadata`, the
+templates of its Services, Secrets, claims and Jobs; go-kure/launcher#1819).
 
 Full text: [Component label and ownership](/site/content/api-reference/oam/labels-and-ownership.md#reserved-metadata-keys).
 

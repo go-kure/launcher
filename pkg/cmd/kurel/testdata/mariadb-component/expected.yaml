@@ -1,0 +1,106 @@
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: MariaDB
+metadata:
+  labels:
+    launcher.gokure.dev/component: orders-db
+  name: orders-db
+  namespace: default
+spec:
+  galera:
+    agent:
+      image: docker.io/mariadb/mariadb-operator:26.10.2
+    config: {}
+    enabled: true
+    initContainer:
+      image: docker.io/mariadb/mariadb-operator:26.10.2
+    primary: {}
+  image: docker.io/mariadb:11.8.5
+  replicas: 3
+  resources:
+    limits:
+      memory: 2Gi
+    requests:
+      cpu: 500m
+      memory: 1Gi
+  rootPasswordSecretKeyRef:
+    key: ""
+  storage:
+    size: 10Gi
+  updateStrategy: {}
+---
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: Backup
+metadata:
+  labels:
+    launcher.gokure.dev/component: orders-backup
+  name: orders-backup
+  namespace: default
+spec:
+  mariaDbRef:
+    name: orders-db
+    waitForIt: true
+  maxRetention: 0s
+  resources:
+    limits:
+      memory: 512Mi
+  schedule:
+    cron: 0 3 * * *
+    suspend: false
+  storage:
+    persistentVolumeClaim:
+      accessModes:
+      - ReadWriteOnce
+      resources:
+        requests:
+          storage: 20Gi
+---
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: PhysicalBackup
+metadata:
+  labels:
+    launcher.gokure.dev/component: orders-snapshot
+  name: orders-snapshot
+  namespace: default
+spec:
+  mariaDbRef:
+    name: orders-db
+    waitForIt: true
+  maxRetention: 0s
+  storage:
+    persistentVolumeClaim:
+      accessModes:
+      - ReadWriteOnce
+      resources:
+        requests:
+          storage: 20Gi
+---
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: Restore
+metadata:
+  labels:
+    launcher.gokure.dev/component: orders-restore
+  name: orders-restore
+  namespace: default
+spec:
+  backupRef:
+    name: orders-backup
+  mariaDbRef:
+    name: orders-db
+    waitForIt: true
+---
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: SqlJob
+metadata:
+  labels:
+    launcher.gokure.dev/component: orders-schema
+  name: orders-schema
+  namespace: default
+spec:
+  mariaDbRef:
+    name: orders-db
+    waitForIt: true
+  passwordSecretKeyRef:
+    key: password
+    name: sql-credentials
+  sql: SELECT 1
+  username: app

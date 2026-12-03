@@ -295,6 +295,7 @@ var operatorMetadataKinds = slices.Concat(
 	moverServiceAnnotations("ReplicationDestination", "rsync", "rsyncTLS"),
 	solverHolders("Issuer"),
 	solverHolders("ClusterIssuer"),
+	mariadbHolders(),
 )
 
 // solverHolders returns the rows of a cert-manager issuer kind, of every solver

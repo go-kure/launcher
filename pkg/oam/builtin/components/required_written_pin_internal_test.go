@@ -28,6 +28,7 @@ import (
 	sourcev1 "github.com/fluxcd/source-controller/api/v1"
 	swv1beta1 "github.com/fluxcd/source-watcher/api/v2/v1beta1"
 	"github.com/go-kure/kure/pkg/stack"
+	mdbv1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
 	monitoringv1 "github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring/v1"
 	metallbv1beta1 "go.universe.tf/metallb/api/v1beta1"
 	metallbv1beta2 "go.universe.tf/metallb/api/v1beta2"
@@ -504,6 +505,16 @@ var requiredWrittenKinds = []pinKind{
 		base:   map[string]any{"parentRef": map[string]any{"name": "public"}, "listeners": []any{map[string]any{"name": "http", "port": 80, "protocol": "HTTP"}}}},
 	// MetalLB's BFD profile and Community are not listed: their CRDs require
 	// no field, so there is nothing to measure.
+	{component: "mariadb", handler: &MariadbHandler{}, typ: reflect.TypeFor[mdbv1.MariaDBSpec](),
+		schema: pinCRDSchema(mariadbModulePath, mariadbCRDs+"mariadbs.yaml", "v1alpha1"), base: mariadbBase("mariadb")},
+	{component: "mariadb-backup", handler: &MariadbBackupHandler{}, typ: reflect.TypeFor[mdbv1.BackupSpec](),
+		schema: pinCRDSchema(mariadbModulePath, mariadbCRDs+"backups.yaml", "v1alpha1"), base: mariadbBase("mariadb-backup")},
+	{component: "mariadb-physicalbackup", handler: &MariadbPhysicalBackupHandler{}, typ: reflect.TypeFor[mdbv1.PhysicalBackupSpec](),
+		schema: pinCRDSchema(mariadbModulePath, mariadbCRDs+"physicalbackups.yaml", "v1alpha1"), base: mariadbBase("mariadb-physicalbackup")},
+	{component: "mariadb-restore", handler: &MariadbRestoreHandler{}, typ: reflect.TypeFor[mdbv1.RestoreSpec](),
+		schema: pinCRDSchema(mariadbModulePath, mariadbCRDs+"restores.yaml", "v1alpha1"), base: mariadbBase("mariadb-restore")},
+	{component: "mariadb-sqljob", handler: &MariadbSqlJobHandler{}, typ: reflect.TypeFor[mdbv1.SqlJobSpec](),
+		schema: pinCRDSchema(mariadbModulePath, mariadbCRDs+"sqljobs.yaml", "v1alpha1"), base: mariadbBase("mariadb-sqljob")},
 	{component: "metallb-bgpadvertisement", handler: &MetalLBBGPAdvertisementHandler{}, typ: reflect.TypeFor[metallbv1beta1.BGPAdvertisementSpec](),
 		schema: pinCRDSchema(metallbModulePath, metallbCRDDir+"/metallb.io_bgpadvertisements.yaml", metallbVersion),
 		base:   map[string]any{}},
@@ -628,6 +639,10 @@ func TestRequiredWrittenKinds_CoverEveryCRDKind(t *testing.T) {
 			continue
 		}
 		crdKinds[strings.Trim(row.typ, "`")] = row.line
+	}
+	// The kinds no base-library constructor builds have no inventory row.
+	for _, component := range requiredWrittenWithoutConstructor {
+		crdKinds[component] = 0
 	}
 	// Vacuity guard: a scheme that registered every group, or rows read
 	// without their Kind cell, would leave nothing to check.
@@ -1035,6 +1050,9 @@ func pinSample(path string, p apiextensionsv1.JSONSchemaProps) any {
 			return "2026-01-01T00:00:00Z"
 		case pinLeaf(path) == "schedule":
 			return "0 0 * * *"
+		case pinLeaf(path) == "image" && p.Pattern == "" && p.Format == "":
+			// The kinds that hold an image to the tag rule refuse the sample "x".
+			return "registry.example/team/probe:1.0.0"
 		}
 		n := int64(1)
 		if p.MinLength != nil && *p.MinLength > 1 {
