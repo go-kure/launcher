@@ -231,6 +231,253 @@ func TestMariadb_AutoUpdateDataPlaneUnderADigestPolicy(t *testing.T) {
 	}
 }
 
+// mdbSetPath sets the dotted path in props, making each map on the way.
+func mdbSetPath(props map[string]any, path string, value any) {
+	parts := strings.Split(path, ".")
+	for _, p := range parts[:len(parts)-1] {
+		next, ok := props[p].(map[string]any)
+		if !ok {
+			next = map[string]any{}
+			props[p] = next
+		}
+		props = next
+	}
+	props[parts[len(parts)-1]] = value
+}
+
+// TestMariadb_EmptyAndZeroDefaultsOfTheWholeClass: every other scalar the
+// operator or the CRD fills over an empty or zero value. The operator's types
+// omit an empty string, and a zero duration is read by its SetDefaults as unset,
+// so an authored "" or 0s cannot be carried and is refused, naming the default;
+// a value that is not empty builds, and a field of a section that is not enabled
+// (or of a PhysicalBackup of volume snapshots, where the operator skips its
+// defaults) is left alone.
+func TestMariadb_EmptyAndZeroDefaultsOfTheWholeClass(t *testing.T) {
+	const img = "registry.example/team/mariadb:11.8.5"
+	db := map[string]any{"name": "db"}
+	volume := map[string]any{"volume": map[string]any{"emptyDir": map[string]any{}}}
+	galera := map[string]any{"enabled": true, "agent": map[string]any{"image": img}, "initContainer": map[string]any{"image": img}}
+	replication := map[string]any{"enabled": true, "agent": map[string]any{"image": img}, "initContainer": map[string]any{"image": img}}
+	instance := func(extra map[string]any) map[string]any {
+		p := map[string]any{"storage": map[string]any{"size": "1Gi"}, "image": img}
+		for k, v := range extra {
+			p[k] = v
+		}
+		return p
+	}
+	job := func(extra map[string]any) map[string]any {
+		p := map[string]any{"mariaDbRef": db, "storage": volume}
+		for k, v := range extra {
+			p[k] = v
+		}
+		return p
+	}
+	cases := []struct {
+		name, typ    string
+		props        map[string]any
+		path, def    string
+		empty, valid any
+	}{
+		{"galera sst", "mariadb", instance(map[string]any{"galera": maps.Clone(galera)}), "galera.sst", "mariabackup", "", "rsync"},
+		{"galera galeraLibPath", "mariadb", instance(map[string]any{"galera": maps.Clone(galera)}), "galera.galeraLibPath", "library path", "", "/usr/lib/libgalera.so"},
+		{"galera basicAuth username", "mariadb", instance(map[string]any{"galera": maps.Clone(galera)}), "galera.agent.basicAuth", "mariadb-operator", "", "agent"},
+		{"replication basicAuth username", "mariadb", instance(map[string]any{"replication": maps.Clone(replication)}), "replication.agent.basicAuth", "mariadb-operator", "", "agent"},
+		{"metrics username", "mariadb", instance(map[string]any{"metrics": map[string]any{"enabled": true, "exporter": map[string]any{"image": img}}}), "metrics.username", "metrics user", "", "exporter"},
+		{"service type", "mariadb", instance(nil), "service.type", "ClusterIP", "", "ClusterIP"},
+		{"primaryService type", "mariadb", instance(nil), "primaryService.type", "ClusterIP", "", "ClusterIP"},
+		{"secondaryService type", "mariadb", instance(nil), "secondaryService.type", "ClusterIP", "", "ClusterIP"},
+		{"updateStrategy type", "mariadb", instance(nil), "updateStrategy.type", "ReplicasFirstPrimaryLast", "", "OnDelete"},
+		{"backup restartPolicy", "mariadb-backup", job(nil), "restartPolicy", "OnFailure", "", "Never"},
+		{"backup logLevel", "mariadb-backup", job(nil), "logLevel", "info", "", "debug"},
+		{"backup compression", "mariadb-backup", job(nil), "compression", "none", "", "gzip"},
+		{"backup maxRetention", "mariadb-backup", job(nil), "maxRetention", "30 days", "0s", "24h"},
+		{"physicalbackup compression", "mariadb-physicalbackup", job(nil), "compression", "none", "", "gzip"},
+		{"physicalbackup maxRetention", "mariadb-physicalbackup", job(nil), "maxRetention", "30 days", "0s", "24h"},
+		{"restore logLevel", "mariadb-restore", map[string]any{"mariaDbRef": db, "backupRef": map[string]any{"name": "b"}}, "logLevel", "info", "", "debug"},
+		{"restore restartPolicy", "mariadb-restore", map[string]any{"mariaDbRef": db, "backupRef": map[string]any{"name": "b"}}, "restartPolicy", "OnFailure", "", "Never"},
+		{"sqljob restartPolicy", "mariadb-sqljob", map[string]any{"mariaDbRef": db, "username": "app", "sql": "SELECT 1",
+			"passwordSecretKeyRef": map[string]any{"name": "creds", "key": "password"}}, "restartPolicy", "OnFailure", "", "Never"},
+	}
+	handlers := map[string]oam.ComponentHandler{
+		"mariadb": &components.MariadbHandler{}, "mariadb-backup": &components.MariadbBackupHandler{},
+		"mariadb-physicalbackup": &components.MariadbPhysicalBackupHandler{}, "mariadb-restore": &components.MariadbRestoreHandler{},
+		"mariadb-sqljob": &components.MariadbSqlJobHandler{},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			build := func(value any) error {
+				props := maps.Clone(c.props)
+				for k, v := range props {
+					if m, ok := v.(map[string]any); ok {
+						props[k] = maps.Clone(m)
+					}
+				}
+				if c.path == "galera.agent.basicAuth" || c.path == "replication.agent.basicAuth" {
+					section := strings.SplitN(c.path, ".", 2)[0]
+					mdbSetPath(props, section+".agent.basicAuth.enabled", true)
+					mdbSetPath(props, section+".agent.basicAuth.username", value)
+					mdbSetPath(props, section+".agent.basicAuth.passwordSecretKeyRef", map[string]any{"name": "s", "key": "k"})
+				} else {
+					mdbSetPath(props, c.path, value)
+				}
+				_, err := pvTransform(c.typ, handlers[c.typ], props, ptStrictPolicy())
+				return err
+			}
+			leaf := c.path[strings.LastIndex(c.path, ".")+1:]
+			if c.path == "galera.agent.basicAuth" || c.path == "replication.agent.basicAuth" {
+				leaf = "username"
+			}
+			if err := build(c.empty); err == nil || !strings.Contains(err.Error(), leaf) || !strings.Contains(err.Error(), c.def) {
+				t.Fatalf("an authored empty %s gave %v, want a refusal naming the field and %q", c.path, err, c.def)
+			}
+			if err := build(c.valid); err != nil {
+				t.Fatalf("%s %v: %v, want it to build", c.path, c.valid, err)
+			}
+		})
+	}
+	t.Run("a PhysicalBackup of volume snapshots keeps its compression and retention", func(t *testing.T) {
+		props := map[string]any{"mariaDbRef": db, "compression": "",
+			"storage": map[string]any{"volumeSnapshot": map[string]any{"volumeSnapshotClassName": "csi"}}}
+		if _, err := pvTransform("mariadb-physicalbackup", &components.MariadbPhysicalBackupHandler{}, props, ptStrictPolicy()); err != nil {
+			t.Fatalf("an empty compression with volume snapshots: %v, want it to build: the operator skips that default", err)
+		}
+	})
+	t.Run("empty images, with no registry allowlist to refuse them first", func(t *testing.T) {
+		const named = "registry.example/team/mariadb:11.8.5"
+		for path, extra := range map[string]map[string]any{
+			"image":                           nil,
+			"metrics.exporter.image":          {"metrics": map[string]any{"enabled": true}},
+			"galera.agent.image":              {"galera": map[string]any{"enabled": true, "initContainer": map[string]any{"image": named}}},
+			"galera.initContainer.image":      {"galera": map[string]any{"enabled": true, "agent": map[string]any{"image": named}}},
+			"replication.agent.image":         {"replication": map[string]any{"enabled": true, "initContainer": map[string]any{"image": named}}},
+			"replication.initContainer.image": {"replication": map[string]any{"enabled": true, "agent": map[string]any{"image": named}}},
+		} {
+			props := instance(extra)
+			mdbSetPath(props, path, "")
+			_, err := pvTransform("mariadb", &components.MariadbHandler{}, props, &stubPolicy{})
+			if err == nil || !strings.Contains(err.Error(), "image") || !strings.Contains(err.Error(), "configured with") {
+				t.Errorf("an authored empty %s gave %v, want a refusal naming the field and the operator's image", path, err)
+			}
+		}
+	})
+	t.Run("a bootstrap from a point in time recovery derives no content type", func(t *testing.T) {
+		bootstrap := func(contentType any) map[string]any {
+			return map[string]any{"pointInTimeRecoveryRef": map[string]any{"name": "recovery"}, "backupContentType": contentType}
+		}
+		props := instance(map[string]any{"bootstrapFrom": bootstrap("")})
+		if _, err := pvTransform("mariadb", &components.MariadbHandler{}, props, ptStrictPolicy()); err != nil {
+			t.Fatalf("an empty backupContentType beside pointInTimeRecoveryRef: %v, want it to build: the operator returns before deriving it", err)
+		}
+		props = instance(map[string]any{"bootstrapFrom": map[string]any{"backupRef": map[string]any{"name": "b"}, "backupContentType": ""}})
+		if _, err := pvTransform("mariadb", &components.MariadbHandler{}, props, ptStrictPolicy()); err == nil || !strings.Contains(err.Error(), "backupContentType") {
+			t.Fatalf("an empty backupContentType beside backupRef gave %v, want a refusal", err)
+		}
+	})
+	t.Run("sections that are not enabled", func(t *testing.T) {
+		props := instance(map[string]any{
+			"galera":  map[string]any{"enabled": false, "sst": "", "galeraLibPath": ""},
+			"metrics": map[string]any{"enabled": false, "username": ""}})
+		if _, err := pvTransform("mariadb", &components.MariadbHandler{}, props, ptStrictPolicy()); err != nil {
+			t.Fatalf("empty strings in sections that are not enabled: %v, want it to build", err)
+		}
+	})
+}
+
+// TestMariadbJobs_ReportTheWaitForItFill: the parse-time fill of
+// mariaDbRef.waitForIt is a value launcher supplied, so the config reports it
+// as a built-in default (oam.BuiltinDefaultReporter) and TransformWithProvenance
+// can name its source; a value the author wrote, false included, or a document
+// that leaves no fill to make, is reported by nobody.
+func TestMariadbJobs_ReportTheWaitForItFill(t *testing.T) {
+	jobs := map[string]oam.ComponentHandler{
+		"mariadb-backup":         &components.MariadbBackupHandler{},
+		"mariadb-physicalbackup": &components.MariadbPhysicalBackupHandler{},
+		"mariadb-restore":        &components.MariadbRestoreHandler{},
+		"mariadb-sqljob":         &components.MariadbSqlJobHandler{},
+	}
+	props := map[string]map[string]any{
+		"mariadb-backup":         {"storage": map[string]any{"volume": map[string]any{"emptyDir": map[string]any{}}}},
+		"mariadb-physicalbackup": {"storage": map[string]any{"volume": map[string]any{"emptyDir": map[string]any{}}}},
+		"mariadb-restore":        {"backupRef": map[string]any{"name": "backup"}},
+		"mariadb-sqljob": {"username": "app", "sql": "SELECT 1",
+			"passwordSecretKeyRef": map[string]any{"name": "creds", "key": "password"}},
+	}
+	for typ, h := range jobs {
+		t.Run(typ, func(t *testing.T) {
+			report := func(ref map[string]any) map[string]string {
+				p := maps.Clone(props[typ])
+				p["mariaDbRef"] = ref
+				cfg, err := h.ToApplicationConfig(&oam.Component{Name: "j", Type: typ, Properties: p}, "demo")
+				if err != nil {
+					t.Fatalf("ToApplicationConfig: %v", err)
+				}
+				return reportedBuiltin(cfg)
+			}
+			want := map[string]string{"mariaDbRef.waitForIt": typ + ".mariaDbRef.waitForIt"}
+			if got := report(map[string]any{"name": "db"}); !maps.Equal(got, want) {
+				t.Errorf("a reference without waitForIt reported %v, want %v", got, want)
+			}
+			if got := report(map[string]any{"name": "db", "waitForIt": nil}); !maps.Equal(got, want) {
+				t.Errorf("a null waitForIt reported %v, want %v", got, want)
+			}
+			for _, v := range []bool{true, false} {
+				if got := report(map[string]any{"name": "db", "waitForIt": v}); len(got) != 0 {
+					t.Errorf("an authored waitForIt %v reported %v, want nothing", v, got)
+				}
+			}
+		})
+	}
+}
+
+// TestMariadb_ZeroPortOfAnEnabledSectionIsRefused: the operator fills the port of
+// the metrics exporter (9104) and the port and probePort of the Galera and
+// replication agents (5555, 5566) when its section is enabled and the field is
+// zero, and the type omits a zero, so an authored 0 there cannot be carried. It
+// is refused only where the section is enabled; a section that is not enabled
+// gets no defaults, so a zero there changes nothing.
+func TestMariadb_ZeroPortOfAnEnabledSectionIsRefused(t *testing.T) {
+	const img = "registry.example/team/mariadb:11.8.5"
+	cases := []struct {
+		name, field, def string
+		set              func(props map[string]any, enabled bool)
+	}{
+		{"exporter", "metrics.exporter.port", "9104", func(p map[string]any, on bool) {
+			p["metrics"] = map[string]any{"enabled": on, "exporter": map[string]any{"image": img, "port": 0}}
+		}},
+		{"galera agent port", "galera.agent.port", "5555", func(p map[string]any, on bool) {
+			p["galera"] = map[string]any{"enabled": on, "agent": map[string]any{"image": img, "port": 0}, "initContainer": map[string]any{"image": img}}
+		}},
+		{"galera agent probePort", "galera.agent.probePort", "5566", func(p map[string]any, on bool) {
+			p["galera"] = map[string]any{"enabled": on, "agent": map[string]any{"image": img, "probePort": 0}, "initContainer": map[string]any{"image": img}}
+		}},
+		{"galera replicaThreads", "galera.replicaThreads", "1", func(p map[string]any, on bool) {
+			p["galera"] = map[string]any{"enabled": on, "replicaThreads": 0, "agent": map[string]any{"image": img}, "initContainer": map[string]any{"image": img}}
+		}},
+		{"replication agent port", "replication.agent.port", "5555", func(p map[string]any, on bool) {
+			p["replication"] = map[string]any{"enabled": on, "agent": map[string]any{"image": img, "port": 0}, "initContainer": map[string]any{"image": img}}
+		}},
+		{"replication agent probePort", "replication.agent.probePort", "5566", func(p map[string]any, on bool) {
+			p["replication"] = map[string]any{"enabled": on, "agent": map[string]any{"image": img, "probePort": 0}, "initContainer": map[string]any{"image": img}}
+		}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			build := func(enabled bool) error {
+				props := map[string]any{"storage": map[string]any{"size": "1Gi"}, "image": img}
+				c.set(props, enabled)
+				_, err := pvTransform("mariadb", &components.MariadbHandler{}, props, ptStrictPolicy())
+				return err
+			}
+			if err := build(true); err == nil || !strings.Contains(err.Error(), c.field) || !strings.Contains(err.Error(), "default "+c.def) {
+				t.Fatalf("an authored %s 0 in an enabled section gave %v, want a refusal that names the field and the default %s", c.field, err, c.def)
+			}
+			if err := build(false); err != nil {
+				t.Fatalf("an authored %s 0 in a section that is not enabled: %v, want it to build", c.field, err)
+			}
+		})
+	}
+}
+
 // TestMariadb_ZeroPortAndDrainGraceAreRefused: the operator's MariaDB spec omits
 // a zero port and a zero maintenance drain grace period, and the CRD then gives
 // 3306 and 30. Like a zero replica count, an authored zero cannot be carried, so

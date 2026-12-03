@@ -42,7 +42,7 @@ var mariadbBackupKind = &policyHeldKind[mdbv1.BackupSpec]{
 	policyFreeKind: policyFreeKind[mdbv1.BackupSpec]{
 		upstream:          "k8s.mariadb.com/v1alpha1 BackupSpec",
 		generatedRequired: generatedKindRequired("mariadb-backup"),
-		defaultedZeros:    mariadbBackoffZeros,
+		defaultedZeros:    mariadbJobZeros("backoffLimit", "restartPolicy", "logLevel", "compression"),
 		build: func(name, namespace string, spec *mdbv1.BackupSpec) client.Object {
 			obj := &mdbv1.Backup{TypeMeta: mariadbTypeMeta("Backup"), ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace}}
 			spec.DeepCopyInto(&obj.Spec)
@@ -54,7 +54,7 @@ var mariadbBackupKind = &policyHeldKind[mdbv1.BackupSpec]{
 
 // ToApplicationConfig decodes an OAM mariadb-backup component into its config.
 func (h *MariadbBackupHandler) ToApplicationConfig(component *oam.Component, _ string) (stack.ApplicationConfig, error) {
-	return mariadbBackupKind.config(withMariadbRefDefault(component))
+	return mariadbJobConfig("mariadb-backup", mariadbBackupKind.config, component)
 }
 
 // ContractMetadata declares the mariadb-backup kind's contract.

@@ -38,14 +38,15 @@ var mariadbPhysicalBackupKind = &policyHeldKind[mdbv1.PhysicalBackupSpec]{
 	policyFreeKind: policyFreeKind[mdbv1.PhysicalBackupSpec]{
 		upstream:          "k8s.mariadb.com/v1alpha1 PhysicalBackupSpec",
 		generatedRequired: generatedKindRequired("mariadb-physicalbackup"),
-		// The operator skips the rest of its defaults, backoffLimit included,
-		// for a backup of volume snapshots (PhysicalBackup.SetDefaults in
-		// operator 26.10.2), so a zero there changes nothing.
+		// The operator skips the rest of its defaults, backoffLimit and
+		// compression included, for a backup of volume snapshots
+		// (PhysicalBackup.SetDefaults in operator 26.10.2), so a zero there
+		// changes nothing; the CRD's defaults apply to both.
 		defaultedZerosFor: func(spec *mdbv1.PhysicalBackupSpec) defaultedZeroFields {
 			if spec.Storage.VolumeSnapshot != nil {
-				return defaultedZeroFields{}
+				return mariadbJobZeros("restartPolicy", "logLevel")
 			}
-			return mariadbBackoffZeros
+			return mariadbJobZeros("backoffLimit", "restartPolicy", "logLevel", "compression")
 		},
 		build: func(name, namespace string, spec *mdbv1.PhysicalBackupSpec) client.Object {
 			obj := &mdbv1.PhysicalBackup{TypeMeta: mariadbTypeMeta("PhysicalBackup"), ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace}}
@@ -58,7 +59,7 @@ var mariadbPhysicalBackupKind = &policyHeldKind[mdbv1.PhysicalBackupSpec]{
 
 // ToApplicationConfig decodes an OAM mariadb-physicalbackup component into its config.
 func (h *MariadbPhysicalBackupHandler) ToApplicationConfig(component *oam.Component, _ string) (stack.ApplicationConfig, error) {
-	return mariadbPhysicalBackupKind.config(withMariadbRefDefault(component))
+	return mariadbJobConfig("mariadb-physicalbackup", mariadbPhysicalBackupKind.config, component)
 }
 
 // ContractMetadata declares the mariadb-physicalbackup kind's contract.

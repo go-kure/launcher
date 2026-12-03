@@ -37,7 +37,7 @@ var mariadbRestoreKind = &policyHeldKind[mdbv1.RestoreSpec]{
 	policyFreeKind: policyFreeKind[mdbv1.RestoreSpec]{
 		upstream:          "k8s.mariadb.com/v1alpha1 RestoreSpec",
 		generatedRequired: generatedKindRequired("mariadb-restore"),
-		defaultedZeros:    mariadbBackoffZeros,
+		defaultedZeros:    mariadbJobZeros("backoffLimit", "restartPolicy", "logLevel"),
 		build: func(name, namespace string, spec *mdbv1.RestoreSpec) client.Object {
 			obj := &mdbv1.Restore{TypeMeta: mariadbTypeMeta("Restore"), ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace}}
 			spec.DeepCopyInto(&obj.Spec)
@@ -49,7 +49,7 @@ var mariadbRestoreKind = &policyHeldKind[mdbv1.RestoreSpec]{
 
 // ToApplicationConfig decodes an OAM mariadb-restore component into its config.
 func (h *MariadbRestoreHandler) ToApplicationConfig(component *oam.Component, _ string) (stack.ApplicationConfig, error) {
-	return mariadbRestoreKind.config(withMariadbRefDefault(component))
+	return mariadbJobConfig("mariadb-restore", mariadbRestoreKind.config, component)
 }
 
 // ContractMetadata declares the mariadb-restore kind's contract.

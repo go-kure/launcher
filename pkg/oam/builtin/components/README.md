@@ -976,12 +976,28 @@ Opening lines of an entry:
   `TestMariadbKinds_WalkPlaces` pins the places each kind reaches, so a place a dependency
   bump adds shows as a failing test. The four job kinds name no image: the job pods also run
   the operator's own image, chosen in the operator's configuration, and the image of the
-  MariaDB they refer to; launcher's registry policy does not see either. The operator's
-  types omit a zero `replicas`, `port` and `maintenance.drainGracePeriodSeconds` (a MariaDB)
-  and `backoffLimit` (the job kinds), and the CRD (the operator's own defaulting, for the
-  `backoffLimit` of a Backup and a PhysicalBackup) then fills 1, 3306, 30 and 5, so an
-  authored zero of one is refused and names the default; a PhysicalBackup of volume snapshots
-  is left out, as the operator applies no default there. The kinds are namespaced, which
+  MariaDB they refer to; launcher's registry policy does not see either. **Defaulted zeros.**
+  A scalar the author writes as 0 or "" that the operator's type omits, or that its
+  SetDefaults reads as unset, gets a default in its place, so an authored zero cannot be
+  carried and is refused, naming the default. The lists are the CRD's non-zero defaults,
+  read mechanically (`TestMariadbKinds_EveryCRDDefaultIsHeld`), and the fields the
+  operator's own SetDefaults fills, swept from operator 26.10.2
+  (`TestMariadbKinds_EveryOperatorFillIsHeld`): on a MariaDB `replicas`, `port`,
+  `maintenance.drainGracePeriodSeconds`, the three service `type` fields,
+  `updateStrategy.type`, `bootstrapFrom.logLevel`, `image` and, unless it recovers to a point in time,
+  `bootstrapFrom.backupContentType`, and, only where
+  their section is enabled, `metrics.exporter.port`, `metrics.exporter.image`, `metrics.username`, the agent `port`, `image`
+  and `probePort` and `basicAuth.username` (when basic auth is enabled) of Galera and
+  replication (and an authored empty init container `image`), and `galera.replicaThreads`, `galera.sst` and `galera.galeraLibPath`; on
+  the job kinds `backoffLimit`, `restartPolicy`, `logLevel`, `compression` and, on a Backup
+  and a PhysicalBackup, a zero `maxRetention`. The operator's own SetDefaults, not the CRD,
+  fills the ports, `replicaThreads`, the strings it derives, `compression`, `maxRetention` and
+  the `backoffLimit` of a Backup and a PhysicalBackup. A PhysicalBackup of volume snapshots
+  keeps its `compression` and `backoffLimit`, as the operator applies no default there. A
+  pointer field is no member of the class: a zero behind a pointer is carried. The job kinds'
+  `mariaDbRef.waitForIt` fill is reported as a built-in default (`TransformWithProvenance`);
+  an authored value is not.
+  The kinds are namespaced, which
   kure's scope table does not know: each declares its scope (`DeclaredKindScope`) and
   `registry.DeclareTypes` marks it trusted, so a policy that forbids cluster-scoped objects
   still builds them. Under a policy that requires image digests, a MariaDB with an enabled
