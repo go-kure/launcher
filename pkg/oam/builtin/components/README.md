@@ -976,7 +976,15 @@ Opening lines of an entry:
   `TestMariadbKinds_WalkPlaces` pins the places each kind reaches, so a place a dependency
   bump adds shows as a failing test. The four job kinds name no image: the job pods also run
   the operator's own image, chosen in the operator's configuration, and the image of the
-  MariaDB they refer to; launcher's registry policy does not see either. **Not held:** the operator's `PodSecurityContext` (the
+  MariaDB they refer to; launcher's registry policy does not see either. The operator's
+  types omit a zero `replicas`, `port` and `maintenance.drainGracePeriodSeconds` (a MariaDB)
+  and `backoffLimit` (the job kinds), and the CRD (the operator's own defaulting, for the
+  `backoffLimit` of a Backup and a PhysicalBackup) then fills 1, 3306, 30 and 5, so an
+  authored zero of one is refused and names the default; a PhysicalBackup of volume snapshots
+  is left out, as the operator applies no default there. The kinds are namespaced, which
+  kure's scope table does not know: each declares its scope (`DeclaredKindScope`) and
+  `registry.DeclareTypes` marks it trusted, so a policy that forbids cluster-scoped objects
+  still builds them. **Not held:** the operator's `PodSecurityContext` (the
   type has no `windowsOptions`, so no `hostProcess` switch), an `emptyDir` `sizeLimit`, the
   operator's admission webhooks and controller code (not read), and a `mariadb` lowering
   rule or model, which is a separate layer. The metadata the operator copies onto the pods it
