@@ -4,14 +4,16 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/go-kure/launcher/pkg/oam"
 	"github.com/go-kure/launcher/pkg/oam/definition"
 )
 
-// The build applies no CRD defaults, and the API server adds them after the pod policy has
-// run. A pod spec node whose schema declares a default is therefore held to the pod as
-// authored while the cluster runs another, so Load refuses a podSpecs path whose node, or any
-// field below it, declares one, and one whose ancestor declares a default that holds the next
-// step (go-kure/launcher#1811).
+// The API server applies a CRD's defaults to an object after the build has run, so the policy
+// must read the object with the defaults applied: a pod spec node whose schema declares a
+// default is then held to the pod the cluster will run (go-kure/launcher#1833). Until then Load
+// refused a podSpecs path whose node, or any field below it, declared a default, and one whose
+// ancestor declared a default that held the next step (go-kure/launcher#1811). Load now takes
+// every such CRD, and the build refuses what the defaults make of the object.
 
 // indent prefixes each non-empty line of block with n spaces.
 func indent(block string, n int) string {
@@ -33,85 +35,146 @@ func defaultsVersion(specKeys, props string) string {
 		indent(specKeys, 12) + "            properties:\n" + indent(props, 14)
 }
 
-// closedPodProps is a pod spec node with no default below it, and a default outside it.
-const closedPodProps = `parallelism: {type: integer, default: 1}
+// podFields are the two properties of a pod spec node of the synthetic kinds below, written
+// without indentation and without a default.
+const podFields = `containers: {type: array, items: {type: object, properties: {name: {type: string}, image: {type: string}}}}
+`
+
+// cleanContainers is the authored value of containers every policy accepts.
+func cleanContainers() []any {
+	return []any{map[string]any{"name": "app", "image": "registry.example/team/app:1.2.3"}}
+}
+
+// A default the CRD declares on a pod spec node is read by the policy as the API server will store
+// it, wherever the default sits: on a field of the node, on the node, in an array item or a map
+// value, on an open node the path stops at, or on an ancestor that holds the next step. The author
+// wrote no host network anywhere, and each case still draws the host-namespace refusal, naming the
+// node the default reached.
+func TestPodSpecs_PolicyReadsTheDefaultsTheAPIServerApplies(t *testing.T) {
+	cases := []struct {
+		name  string
+		props string
+		path  string
+		spec  map[string]any // the authored spec of the component
+		want  string         // "" is accepted; else the text the refusal holds
+	}{
+		{"a default on a field of the node", `pod:
+  type: object
+  properties:
+    hostNetwork: {type: boolean, default: true}
+` + indent(podFields, 4), "spec.pod", map[string]any{"pod": map[string]any{"containers": cleanContainers()}}, "spec.pod"},
+		{"a default on the node, which the author leaves out", `pod:
+  type: object
+  default: {hostNetwork: true, containers: [{name: app, image: "registry.example/team/app:1.2.3"}]}
+  properties:
+    hostNetwork: {type: boolean}
+` + indent(podFields, 4), "spec.pod", map[string]any{}, "spec.pod"},
+		{"a default in an array item", `workers:
+  type: array
+  items:
+    type: object
+    properties:
+      hostNetwork: {type: boolean, default: true}
+` + indent(podFields, 6), "spec.workers[]", map[string]any{"workers": []any{map[string]any{"containers": cleanContainers()}}}, "spec.workers[0]"},
+		{"a default in a map value", `groups:
+  type: object
+  additionalProperties:
+    type: object
+    properties:
+      hostNetwork: {type: boolean, default: true}
+` + indent(podFields, 6), "spec.groups{}", map[string]any{"groups": map[string]any{"gpu": map[string]any{"containers": cleanContainers()}}}, `spec.groups["gpu"]`},
+		{"a default on the open node a path stops at", `template:
+  type: object
+  x-kubernetes-preserve-unknown-fields: true
+  default: {spec: {hostNetwork: true, containers: [{name: app, image: "registry.example/team/app:1.2.3"}]}}
+`, "spec.template.spec", map[string]any{}, "spec.template.spec"},
+		{"a default on an ancestor that holds the next key", `template:
+  type: object
+  default: {spec: {hostNetwork: true, containers: [{name: app, image: "registry.example/team/app:1.2.3"}]}}
+  properties:
+    spec:
+      type: object
+      properties:
+        hostNetwork: {type: boolean}
+` + indent(podFields, 8), "spec.template.spec", map[string]any{}, "spec.template.spec"},
+
+		{"a default the policy accepts", `pod:
+  type: object
+  properties:
+    hostNetwork: {type: boolean, default: false}
+` + indent(podFields, 4), "spec.pod", map[string]any{"pod": map[string]any{"containers": cleanContainers()}}, ""},
+		{"defaults of fields the policy never reads", `parallelism: {type: integer, default: 1}
 pod:
   type: object
   properties:
-    hostNetwork: {type: boolean}
-    containers: {type: array, items: {type: object, properties: {name: {type: string}}}}
-`
+    containers:
+      type: array
+      items:
+        type: object
+        properties:
+          name: {type: string, default: app}
+          image: {type: string}
+`, "spec.pod", map[string]any{"pod": map[string]any{"containers": []any{map[string]any{"image": "registry.example/team/app:1.2.3"}}}}, ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			def := copyExample(t)
+			writeCRD(t, def, crdWithSchema(defaultsVersion("", c.props)))
+			appendPodSpecs(t, def, []string{c.path})
+			h, err := definition.Load(def)
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			err = buildComponent(h, strictPolicy(), c.spec)
+			switch {
+			case c.want == "" && err != nil:
+				t.Fatalf("refused: %v", err)
+			case c.want == "":
+				return
+			case err == nil:
+				t.Fatal("built")
+			case !strings.Contains(err.Error(), c.want):
+				t.Errorf("error %q does not hold %q", err, c.want)
+			}
+			if got, ok := classOf(err); !ok || got != oam.RefusalHostNamespace {
+				t.Errorf("class = %q (violation %v), want %q: %v", got, ok, oam.RefusalHostNamespace, err)
+			}
+		})
+	}
+}
 
-// A default on the node, below it through a property, an array item or a map value, or on an
-// open node a path stops at, is refused with the path of the default, and so is a default on
-// an ancestor that holds the next step. What a default holds only for a sibling, or holds
-// nothing of, loads.
-func TestLoad_PodSpecsRefusesADefaultTheAPIServerApplies(t *testing.T) {
+// Load takes a CRD whose defaults sit anywhere on or above a listed node, the ones it refused
+// before the policy read defaults: an ancestor default that holds items, values or the literal
+// key, and a default on the spec itself.
+func TestLoad_PodSpecsTakesADefaultAnywhere(t *testing.T) {
 	cases := []struct {
 		name     string
 		specKeys string
 		props    string
 		path     string
-		want     string // "" loads
 	}{
-		{"a defaulted scalar", "", `pod:
-  type: object
-  properties:
-    hostNetwork: {type: boolean, default: true}
-`, "spec.pod", "a default at spec.pod.hostNetwork,"},
-		{"a default in an array item", "", `pod:
-  type: object
-  properties:
-    tolerations:
-      type: array
-      items:
-        type: object
-        properties:
-          operator: {type: string, default: Exists}
-`, "spec.pod", "a default at spec.pod.tolerations[].operator,"},
-		{"a default in a map value", "", `pod:
-  type: object
-  properties:
-    nodeSelector:
-      type: object
-      additionalProperties: {type: string, default: x}
-`, "spec.pod", "a default at spec.pod.nodeSelector{},"},
-		{"a default on the node itself", "", `pod:
-  type: object
-  default: {}
-  properties:
-    hostNetwork: {type: boolean}
-`, "spec.pod", "a default at spec.pod,"},
-		{"a default on the open node the path stops at", "", `template:
+		{"a default on the spec that holds the next key", "default: {pod: {hostNetwork: true}}\n", "pod:\n  type: object\n  properties:\n    hostNetwork: {type: boolean}\n", "spec.pod"},
+		{"an ancestor array default with items", "", `workers:
+  type: array
+  default: [{template: {spec: {hostNetwork: true}}}]
+  items:
+    type: object
+    properties:
+      template: {type: object, x-kubernetes-preserve-unknown-fields: true}
+`, "spec.workers[].template.spec"},
+		{"an open map default with entries", "", `groups:
   type: object
   x-kubernetes-preserve-unknown-fields: true
-  default: {pod: {spec: {hostNetwork: true}}}
-`, "spec.template.pod.spec", `a default at spec.template that holds the key "pod"`},
-		{"a default below a property of the open map a {} step selects", "", `groups:
+  default: {gpu: {template: {spec: {hostNetwork: true}}}}
+`, "spec.groups{}.template.spec"},
+		{"an ancestor map default with the literal key", "", `groups:
   type: object
-  x-kubernetes-preserve-unknown-fields: true
-  properties:
-    gpu:
-      type: object
-      properties:
-        hostNetwork: {type: boolean, default: true}
-`, "spec.groups{}", "a default at spec.groups.gpu.hostNetwork,"},
-		{"an open node of no declared type whose default holds items", "", `workers:
-  x-kubernetes-preserve-unknown-fields: true
-  default: [{hostNetwork: true, containers: [{name: main, image: nginx}]}]
-`, "spec.workers[]", "a default at spec.workers that holds items"},
-		{"a default on the path through a property of an open map", "", `groups:
-  type: object
-  x-kubernetes-preserve-unknown-fields: true
-  properties:
-    gpu:
-      type: object
-      properties:
-        pod:
-          type: object
-          x-kubernetes-preserve-unknown-fields: true
-          default: {spec: {hostNetwork: true}}
-`, "spec.groups{}.pod.spec", "a default at spec.groups.gpu.pod,"},
+  default: {gpu: {}}
+  additionalProperties:
+    type: object
+    properties:
+      template: {type: object, x-kubernetes-preserve-unknown-fields: true}
+`, "spec.groups.gpu.template.spec"},
 		{"a default below a closed object a second {} step selects in an open map", "", `groups:
   type: object
   x-kubernetes-preserve-unknown-fields: true
@@ -129,187 +192,16 @@ func TestLoad_PodSpecsRefusesADefaultTheAPIServerApplies(t *testing.T) {
                 containers:
                   type: array
                   items: {type: object, x-kubernetes-preserve-unknown-fields: true}
-`, "spec.groups{}.pods{}", "a default at spec.groups.gpu.pods.main.hostNetwork,"},
-		{"a default of a property of an open map outside the listed node, the fail-closed limit", "", `groups:
-  type: object
-  x-kubernetes-preserve-unknown-fields: true
-  properties:
-    gpu:
-      type: object
-      properties:
-        replicas: {type: integer, default: 1}
-        pod: {type: object, x-kubernetes-preserve-unknown-fields: true}
-`, "spec.groups{}.pod", "a default at spec.groups.gpu.replicas,"},
-		{"a property of an open map that holds no such key, the fail-closed limit", "", `groups:
-  type: object
-  x-kubernetes-preserve-unknown-fields: true
-  properties:
-    gpu:
-      type: object
-      properties:
-        replicas: {type: integer, default: 1}
-`, "spec.groups{}.pod.spec", "a default at spec.groups.gpu.replicas,"},
-		{"a default below the node through a property of an open map", "", `groups:
-  type: object
-  x-kubernetes-preserve-unknown-fields: true
-  properties:
-    gpu:
-      type: object
-      properties:
-        pod:
-          type: object
-          properties:
-            hostNetwork: {type: boolean, default: true}
-`, "spec.groups{}.pod", "a default at spec.groups.gpu.pod.hostNetwork,"},
-		{"an open map default with entries", "", `groups:
-  type: object
-  x-kubernetes-preserve-unknown-fields: true
-  default: {gpu: {template: {spec: {hostNetwork: true}}}}
-`, "spec.groups{}.template.spec", "a default at spec.groups that holds values"},
-		{"an ancestor default that holds the next key", "", `template:
-  type: object
-  default: {spec: {hostNetwork: true}}
-  properties:
-    spec:
-      type: object
-      properties:
-        hostNetwork: {type: boolean}
-`, "spec.template.spec", `a default at spec.template that holds the key "spec"`},
-		{"a default on the spec that holds the next key", "default: {pod: {hostNetwork: true}}\n", closedPodProps, "spec.pod", `a default at spec that holds the key "pod"`},
-		{"an ancestor array default with items", "", `workers:
-  type: array
-  default: [{template: {spec: {hostNetwork: true}}}]
-  items:
-    type: object
-    properties:
-      template: {type: object, x-kubernetes-preserve-unknown-fields: true}
-`, "spec.workers[].template.spec", "a default at spec.workers that holds items"},
-		{"an ancestor map default with values", "", `groups:
-  type: object
-  default: {gpu: {template: {spec: {hostNetwork: true}}}}
-  additionalProperties:
-    type: object
-    properties:
-      template: {type: object, x-kubernetes-preserve-unknown-fields: true}
-`, "spec.groups{}.template.spec", "a default at spec.groups that holds values"},
-		{"an ancestor map default with the literal key", "", `groups:
-  type: object
-  default: {gpu: {}}
-  additionalProperties:
-    type: object
-    properties:
-      template: {type: object, x-kubernetes-preserve-unknown-fields: true}
-`, "spec.groups.gpu.template.spec", `a default at spec.groups that holds the key "gpu"`},
-		{"an array item default that holds the next key", "", `workers:
-  type: array
-  items:
-    type: object
-    default: {template: {spec: {hostNetwork: true}}}
-    properties:
-      template: {type: object, x-kubernetes-preserve-unknown-fields: true}
-`, "spec.workers[].template.spec", `a default at spec.workers[] that holds the key "template"`},
-
-		{"no default at all", "", `pod:
-  type: object
-  properties:
-    hostNetwork: {type: boolean}
-`, "spec.pod", ""},
-		{"a default outside the node", "", closedPodProps, "spec.pod", ""},
-		{"an empty default on the spec", "default: {}\n", closedPodProps, "spec.pod", ""},
-		{"a default on the spec that holds only sibling keys", "default: {parallelism: 2}\n", closedPodProps, "spec.pod", ""},
-		{"an empty array default above the node", "", `workers:
-  type: array
-  default: []
-  items:
-    type: object
-    properties:
-      template: {type: object, x-kubernetes-preserve-unknown-fields: true}
-`, "spec.workers[].template.spec", ""},
-		{"an empty map default above the node", "", `groups:
-  type: object
-  default: {}
-  additionalProperties:
-    type: object
-    properties:
-      template: {type: object, x-kubernetes-preserve-unknown-fields: true}
-`, "spec.groups{}.template.spec", ""},
-		{"a default on a sibling of the node", "", `template:
-  type: object
-  properties:
-    replicas: {type: integer, default: 1}
-    spec:
-      type: object
-      properties:
-        hostNetwork: {type: boolean}
-`, "spec.template.spec", ""},
-		{"an empty default on the open node a path stops at", "", `template:
-  type: object
-  x-kubernetes-preserve-unknown-fields: true
-  default: {}
-`, "spec.template.pod.spec", ""},
-		{"a default of only sibling keys on the open node a path stops at", "", `template:
-  type: object
-  x-kubernetes-preserve-unknown-fields: true
-  default: {replicas: 2}
-`, "spec.template.pod.spec", ""},
-		{"an empty default on an open map a {} step selects", "", `groups:
-  type: object
-  x-kubernetes-preserve-unknown-fields: true
-  default: {}
-`, "spec.groups{}", ""},
-		{"an empty default on an open node of no declared type", "", `workers:
-  x-kubernetes-preserve-unknown-fields: true
-  default: []
-`, "spec.workers[]", ""},
-		{"an open map whose declared properties declare no default", "", `groups:
-  type: object
-  x-kubernetes-preserve-unknown-fields: true
-  properties:
-    gpu:
-      type: object
-      properties:
-        hostNetwork: {type: boolean}
-`, "spec.groups{}", ""},
-		{"an open node with no default", "", `template:
-  type: object
-  x-kubernetes-preserve-unknown-fields: true
-`, "spec.template.pod.spec", ""},
+`, "spec.groups{}.pods{}"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			def := copyExample(t)
 			writeCRD(t, def, crdWithSchema(defaultsVersion(c.specKeys, c.props)))
 			appendPodSpecs(t, def, []string{c.path})
-			_, err := definition.Load(def)
-			switch {
-			case c.want == "" && err != nil:
+			if _, err := definition.Load(def); err != nil {
 				t.Errorf("Load: %v", err)
-			case c.want != "" && err == nil:
-				t.Error("loaded")
-			case c.want != "" && !strings.Contains(err.Error(), c.want):
-				t.Errorf("error %q does not hold %q", err, c.want)
 			}
 		})
-	}
-}
-
-// A default the refusal names is the API server's to apply, so the error names the pod
-// policy's gap as well as the path, and the path that listed the node.
-func TestLoad_PodSpecsDefaultRefusalNamesThePathListed(t *testing.T) {
-	def := copyExample(t)
-	writeCRD(t, def, crdWithSchema(defaultsVersion("", `pod:
-  type: object
-  properties:
-    hostNetwork: {type: boolean, default: true}
-`)))
-	appendPodSpecs(t, def, []string{"spec.pod"})
-	_, err := definition.Load(def)
-	if err == nil {
-		t.Fatal("loaded")
-	}
-	for _, want := range []string{`spec.podSpecs[0] "spec.pod"`, "after the environment policy"} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("error %q does not hold %q", err, want)
-		}
 	}
 }

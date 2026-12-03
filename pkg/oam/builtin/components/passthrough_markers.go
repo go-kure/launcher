@@ -146,7 +146,7 @@ func (m *FieldMarkers) parse() ([][]PodSpecStep, error) {
 // a bounded class meets the check of its class. A node the object does not reach (an
 // optional field left out, an empty array) has nothing to check, and a value of the wrong
 // kind is refused as an unreadable object. A class the policy leaves free is not read.
-func enforceFieldMarkers(u *unstructured.Unstructured, markers *FieldMarkers, p oam.Policy) error {
+func enforceFieldMarkers(u *unstructured.Unstructured, markers *FieldMarkers, p oam.Policy, view func(map[string]any)) error {
 	if markers == nil {
 		return nil
 	}
@@ -169,7 +169,7 @@ func enforceFieldMarkers(u *unstructured.Unstructured, markers *FieldMarkers, p 
 			continue
 		}
 		if object == nil {
-			if object, unreadable, err = readableObject(u, "field"); err != nil {
+			if object, unreadable, err = readableObject(u, "field", view); err != nil {
 				return err
 			}
 		}

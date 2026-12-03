@@ -8,7 +8,9 @@
 // same per-object rules a passthrough object meets.
 //
 // The check is structural. The CRD's CEL rules (x-kubernetes-validations) are not
-// evaluated and the API server's defaults are not applied. Only the version the
+// evaluated and the API server's defaults are not applied to the object that is checked or
+// emitted; the environment policy alone reads the object with the CRD's defaults applied
+// (go-kure/launcher#1833). Only the version the
 // document names is read, and only from a local file or the file system LoadFS is given.
 package definition
 
@@ -24,7 +26,6 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/go-kure/kure/pkg/stack"
@@ -32,6 +33,7 @@ import (
 	apiext "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions"
 	apiextv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	structural "k8s.io/apiextensions-apiserver/pkg/apiserver/schema"
+	"k8s.io/apiextensions-apiserver/pkg/apiserver/schema/defaulting"
 	"k8s.io/apiextensions-apiserver/pkg/apiserver/schema/listtype"
 	"k8s.io/apiextensions-apiserver/pkg/apiserver/schema/pruning"
 	"k8s.io/apiextensions-apiserver/pkg/apiserver/validation"
@@ -280,8 +282,15 @@ func build(doc *document, readCRD crdReader) (*Handler, error) {
 	// The classes sit on the top-level property that holds a path: a consumer
 	// sees the spec's top level only, whatever the node below it.
 	bounds := map[string][]oam.RefusalClass{}
-	if len(doc.Spec.PodSpecs) > 0 {
-		holders, err := checkPodSpecs(s, doc.Spec.PodSpecs)
+	// The pod specs the author lists, and those recognition finds in the schema.
+	podSpecs := slices.Clone(doc.Spec.PodSpecs)
+	for _, p := range recognize(s).PodSpecs {
+		if !slices.Contains(podSpecs, p) {
+			podSpecs = append(podSpecs, p)
+		}
+	}
+	if len(podSpecs) > 0 {
+		holders, err := checkPodSpecs(s, podSpecs)
 		if err != nil {
 			return nil, err
 		}
@@ -302,7 +311,7 @@ func build(doc *document, readCRD crdReader) (*Handler, error) {
 		kind:          doc.Spec.Emits.Kind,
 		clusterScoped: crd.Spec.Scope == apiextv1.ClusterScoped,
 		properties:    properties,
-		podSpecs:      slices.Clone(doc.Spec.PodSpecs),
+		podSpecs:      podSpecs,
 		markers:       markers,
 		structural:    s,
 		validator:     validator,
@@ -318,10 +327,6 @@ func embeddedResource(s *structural.Structural) (string, bool) {
 	}
 	return path, found
 }
-
-// declaresDefault reports whether the CRD gives s a default. A default of null is dropped
-// when the schema is read, so it reads as none.
-func declaresDefault(s *structural.Structural) bool { return s.Default.Object != nil }
 
 // findInSchema returns the path of the first node that match accepts, in s and below it:
 // s, the items of an array, the properties by name, then the values of a map. The path of
@@ -398,18 +403,8 @@ func schemaIsOpen(s *structural.Structural) bool {
 // values. A node with no declared type, and an open one with a type that admits the
 // step, accepts the rest of the path.
 //
-// The build applies no CRD defaults, and the API server adds them after the pod policy
-// has run, so a default is refused wherever it could supply part of the node: on the
-// node and below it (properties, array items and map values), and on an ancestor, the
-// open node the walk stops at included, when its value holds the next step (the key, an
-// item of the array, a value of the map). A default that holds only sibling keys, or
-// nothing, supplies none of the node and loads.
-//
-// A {} step that stops at an open map selects values the schema does not describe, and
-// each property the map declares is one of them. The rest of the path is not followed
-// through them: a default anywhere below a declared property is refused, whatever the
-// rest of the path, so that no nesting of closed objects below it can be missed. A
-// definition whose open map declares such a default lists no path through that map.
+// A default the CRD declares anywhere on or above the node is no concern of the walk: the policy
+// reads the object with the CRD's defaults applied (Handler.PolicyView).
 func podSpecInSchema(root *structural.Structural, steps []components.PodSpecStep) error {
 	cur, at, stopped, err := schemaNodeAt(root, steps)
 	if err != nil || stopped {
@@ -418,9 +413,6 @@ func podSpecInSchema(root *structural.Structural, steps []components.PodSpecStep
 	declared := declaredType(cur)
 	if declared != "" && declared != "object" {
 		return errors.Errorf("the CRD declares %s as %s, and a pod spec is an object", at, declared)
-	}
-	if p, found := findInSchema(cur, at, declaresDefault); found {
-		return defaultAt(p)
 	}
 	return nil
 }
@@ -435,12 +427,11 @@ func declaredType(s *structural.Structural) string {
 }
 
 // schemaNodeAt follows steps from the schema root to the node a path names, and refuses the
-// path where the declared schema shows that it names none, or where a default would supply
-// part of the node (podSpecInSchema describes the rules). It is the one walk of a podSpecs
-// path and of a marker path, so a definition's paths are read alike
-// (go-kure/launcher#1818). It returns the node and its path; stopped is true where the walk
-// ended at a node the CRD leaves open, which accepts the rest of the path and has no
-// node of its own to judge, and the error is then the refusal of a default there, if any.
+// path where the declared schema shows that it names none (podSpecInSchema describes the
+// rules). It is the one walk of a podSpecs path and of a marker path, so a definition's paths
+// are read alike (go-kure/launcher#1818). It returns the node and its path; stopped is true
+// where the walk ended at a node the CRD leaves open, which accepts the rest of the path and
+// has no node of its own to judge.
 func schemaNodeAt(root *structural.Structural, steps []components.PodSpecStep) (node *structural.Structural, at string, stopped bool, err error) {
 	cur := root
 	for _, step := range steps {
@@ -457,13 +448,10 @@ func schemaNodeAt(root *structural.Structural, steps []components.PodSpecStep) (
 				// describes what the key holds.
 				child = *cur.AdditionalProperties.Structural
 			case schemaIsOpen(cur):
-				return nil, "", true, holdsKey(cur, parent, step.Key)
+				return nil, "", true, nil
 			default:
 				return nil, "", false, errors.Errorf("the CRD declares no %s", at)
 			}
-		}
-		if err := holdsKey(cur, parent, step.Key); err != nil {
-			return nil, "", false, err
 		}
 		cur = &child
 		switch {
@@ -473,14 +461,10 @@ func schemaNodeAt(root *structural.Structural, steps []components.PodSpecStep) (
 			}
 			if cur.Items == nil {
 				if schemaIsOpen(cur) {
-					// A node of no declared type that preserves unknown fields has no items
-					// schema, and its default may still hold the items.
-					return nil, "", true, holdsItems(cur, at)
+					// A node of no declared type that preserves unknown fields has no items schema.
+					return nil, "", true, nil
 				}
 				return nil, "", false, errors.Errorf("the CRD declares %s as no array", at)
-			}
-			if err := holdsItems(cur, at); err != nil {
-				return nil, "", false, err
 			}
 			cur, at = cur.Items, at+"[]"
 		case step.Values:
@@ -489,12 +473,9 @@ func schemaNodeAt(root *structural.Structural, steps []components.PodSpecStep) (
 			}
 			if cur.AdditionalProperties == nil || cur.AdditionalProperties.Structural == nil {
 				if schemaIsOpen(cur) {
-					return nil, "", true, openValues(cur, at)
+					return nil, "", true, nil
 				}
 				return nil, "", false, errors.Errorf("the CRD declares %s as no map", at)
-			}
-			if err := holdsValues(cur, at); err != nil {
-				return nil, "", false, err
 			}
 			cur, at = cur.AdditionalProperties.Structural, at+"{}"
 		}
@@ -503,22 +484,14 @@ func schemaNodeAt(root *structural.Structural, steps []components.PodSpecStep) (
 }
 
 // markerInSchema follows a marker's path through the CRD and refuses it where it names no
-// node, where the node's declared type cannot hold the class, and where the CRD gives the
-// node, or anything below it, a default: the API server applies it after the policy has run,
-// so the value the policy read would not be the one the cluster runs. A node the CRD leaves
+// node, and where the node's declared type cannot hold the class. A node the CRD leaves
 // open accepts the path, as for podSpecs, and the build judges the value found there.
 func markerInSchema(root *structural.Structural, steps []components.PodSpecStep, class components.MarkerClass) error {
 	cur, at, stopped, err := schemaNodeAt(root, steps)
 	if err != nil || stopped {
 		return err
 	}
-	if err := markerTypeFits(cur, at, class); err != nil {
-		return err
-	}
-	if p, found := findInSchema(cur, at, declaresDefault); found {
-		return defaultAt(p)
-	}
-	return nil
+	return markerTypeFits(cur, at, class)
 }
 
 // markerTypeFits refuses a node whose declared type cannot hold what the class reads. A node
@@ -591,62 +564,6 @@ func checkMarkers(root *structural.Structural, markers []marker, classes []strin
 func typedAs(s *structural.Structural, at, want string) error {
 	if s.Type != "" && s.Type != want {
 		return errors.Errorf("the CRD declares %s as %s, which cannot be stepped into as %s", at, s.Type, want)
-	}
-	return nil
-}
-
-// defaultAt is the refusal of a default on the node, or below it, that a podSpecs path names.
-func defaultAt(at string) error {
-	return errors.Errorf("the CRD declares a default at %s, which the API server applies after the environment policy has run; a node a podSpecs or markers path names, and what is below it, declare none", at)
-}
-
-// defaultReaches is the refusal of a default on an ancestor that holds what the next step of
-// the path selects.
-func defaultReaches(at, what string) error {
-	if at == "" {
-		at = "the schema root"
-	}
-	return errors.Errorf("the CRD declares a default at %s that holds %s, so the API server supplies the node after the environment policy has run", at, what)
-}
-
-// holdsKey errors when a default of the node at at holds key, the next step of the path.
-func holdsKey(s *structural.Structural, at, key string) error {
-	if defaults, _ := s.Default.Object.(map[string]any); defaults != nil {
-		if _, holds := defaults[key]; holds {
-			return defaultReaches(at, "the key "+strconv.Quote(key)+" of this path")
-		}
-	}
-	return nil
-}
-
-// holdsItems errors when a default of the array at at holds an item.
-func holdsItems(s *structural.Structural, at string) error {
-	if items, _ := s.Default.Object.([]any); len(items) > 0 {
-		return defaultReaches(at, "items of the array this path steps into")
-	}
-	return nil
-}
-
-// holdsValues errors when a default of the map at at holds an entry.
-func holdsValues(s *structural.Structural, at string) error {
-	if values, _ := s.Default.Object.(map[string]any); len(values) > 0 {
-		return defaultReaches(at, "values of the map this path steps into")
-	}
-	return nil
-}
-
-// openValues judges a {} step that stops at an open map. The map may hold entries by default,
-// and each property it declares is a value the step visits, so a default anywhere below one
-// is refused, whatever the rest of the path.
-func openValues(s *structural.Structural, at string) error {
-	if err := holdsValues(s, at); err != nil {
-		return err
-	}
-	for _, key := range slices.Sorted(maps.Keys(s.Properties)) {
-		prop := s.Properties[key]
-		if p, found := findInSchema(&prop, at+"."+key, declaresDefault); found {
-			return defaultAt(p)
-		}
 	}
 	return nil
 }
@@ -772,12 +689,23 @@ func (h *Handler) ToApplicationConfig(component *oam.Component, namespace string
 		return nil, errors.Errorf("component %q: the passthrough handler returned a %T, not a passthrough config", component.Name, cfg)
 	}
 	passthrough.PodSpecPaths = slices.Clone(h.podSpecs)
+	// The API server adds the CRD's defaults after the build, so the policy reads the object with
+	// them applied (go-kure/launcher#1833).
+	passthrough.PolicyView = h.applyDefaults
 	// Always set: a definition that states no class is refused where the policy bounds one.
 	passthrough.Markers = &components.FieldMarkers{
 		Stated: slices.Clone(h.markers.Stated),
 		Fields: slices.Clone(h.markers.Fields),
 	}
 	return passthrough, nil
+}
+
+// applyDefaults adds to object, the JSON form of the whole custom resource, what the API server
+// stores for it beyond what was authored: the defaults of the CRD's structural schema, by the API
+// server's own algorithm. It is the PolicyView of the config this handler makes, so the pod spec
+// and marker checks read the object the cluster will run, and nothing else sees the defaults.
+func (h *Handler) applyDefaults(object map[string]any) {
+	defaulting.Default(object, h.structural)
 }
 
 // Register makes the definition's type authorable on t and declares its identity, so

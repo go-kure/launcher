@@ -372,8 +372,10 @@ second is refused.
 pod spec in `spec.podSpecs` (`- spec.template.spec`; `[]` steps into array items and `{}` into map
 values). `build` refuses a path the CRD cannot hold, and holds each node it finds to the checks a
 Pod gets: a privileged container or host networking is refused under a policy that forbids it
-(`kurel` sets none, so `NoopPolicy` denies both), with the node in the error. A definition with no `podSpecs` has
-no pods checked: a type that embeds a pod template builds with whatever it holds. The
+(`kurel` sets none, so `NoopPolicy` denies both), with the node in the error. A pod spec the CRD's
+schema shows (a node that holds the properties of a Kubernetes `PodSpec`, whatever its key is called) is
+listed by `build` itself (go-kure/launcher#1833). A definition that lists no `podSpecs` and whose CRD shows none has
+no pods checked: a type that embeds a pod template in a node the CRD leaves open builds with whatever it holds. The
 [definition README](https://github.com/go-kure/launcher/blob/main/pkg/oam/definition/README.md#pod-specs-inside-the-resource)
 has the rules.
 

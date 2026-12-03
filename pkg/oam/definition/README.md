@@ -58,7 +58,8 @@ patterns, formats, array items, `additionalProperties`, int-or-string values and
 `x-kubernetes-preserve-unknown-fields`. Not done:
 
 - CEL rules (`x-kubernetes-validations`) are not evaluated.
-- Defaults are not applied. A node listed in `spec.podSpecs` may therefore declare none (see
+- Defaults are not applied to the object that is checked against the schema or emitted. The
+  environment policy does read the object with them applied, as the API server will store it (see
   "Pod specs inside the resource").
 - Only the version the document names is read, from a local file or, for `LoadFS`, from the file
   system it is given. Nothing is fetched.
@@ -111,22 +112,15 @@ spec:
   declared type of the node admits the step (an object that preserves unknown fields is still no
   array), and the build judges what the object holds there. A property the open node does declare is
   followed through its own schema.
-- `Load` also refuses a node the CRD gives a default (go-kure/launcher#1811). The build applies no
-  defaults and the API server adds them after the pod policy has run, so a pod that leaves out a
-  defaulted field (`hostNetwork: true`, say) would be checked without it and run with it. The error
-  names the path of the default. It is refused on the node itself and on any field below it through
-  properties, array items and map values. A default on an ancestor of the node, an open node a
-  path stops at included, is refused only when its value reaches toward the node: it holds the next
-  key of the path, or, for a `[]` step, at least one item, or, for a `{}` step, at least one entry.
-  `spec` with `default: {}`, or a default that holds only sibling keys, still loads, and so does a
-  default on a field outside every listed node. One exception, and it fails closed: where a `{}`
-  step stops at an open map, each property the map declares is one of the values the step visits,
-  and the rest of the path is not followed through them, so a default anywhere below such a
-  property is refused whatever the rest of the path. A definition whose open map declares one lists
-  no path through that map; the error names the default, and dropping it from the CRD loads the
-  definition. A default of `null` is dropped when the schema is read, so
-  it reads as none. Remove the default from the CRD, or leave the node out of `podSpecs`, to load
-  the definition.
+- A CRD default is no obstacle: the API server adds it after the build, so the policy reads the
+  object with the CRD's defaults applied, by the API server's own algorithm, and never the object
+  as authored (go-kure/launcher#1833). A pod that leaves out a defaulted field (`hostNetwork: true`,
+  say) is checked with it, and the refusal names the node. A default that fills a whole node the
+  author left out is read the same way. What is emitted stays as authored. This replaces the refusal
+  of a default on or above a listed node that `Load` had (go-kure/launcher#1811): the error
+  "the CRD declares a default at ..." no longer exists, and a node is refused at build, with its
+  path, only when the value the cluster will store is one the policy refuses. The defaults are the
+  structural schema's; what an operator fills in at run time is not (see "Not covered" below).
 - At build, each node found is read as the spec of a v1 Pod. It meets the refusals of an authored
   workload whatever the policy (a key a `PodSpec` does not declare, a container name used twice, the
   mount and lifecycle rules), then the environment policy: host namespaces, privileged containers,
@@ -142,8 +136,32 @@ spec:
   `container-capability`, `registry`, `resource-maximum`, `storage-maximum` and
   `unreadable-object`.
 
-**A definition with no `podSpecs` does not have its pods checked.** Its object passes the pod part of
-the environment policy whatever pods it holds, as a custom resource emitted by `passthrough` does. A resource whose pod settings do
+### Pod specs the loader recognizes
+
+A definition need not list a pod spec whose place in the CRD shows it (go-kure/launcher#1833). `Load`
+reads the CRD's schema, and a node under `spec` is a pod spec when it holds the anchor properties of
+a Kubernetes `PodSpec` with the same JSON kinds (`containers`, a list of objects that hold a string
+`name` and a string `image`), holds at most two properties a `PodSpec` does not have, and declares at
+least half of the properties a `PodSpec` has. The key it sits under is never read: the pod of an Argo
+Rollouts `Rollout` is found at `spec.template.spec`, and that of a JobSet at
+`spec.replicatedJobs[].template.spec.template.spec`. Each path found joins `podSpecs` and is held to
+everything above, with the property that holds it publishing the pod classes. Listing a path that
+recognition also finds changes nothing.
+
+- A pod template (`metadata` and a recognized pod spec) is recognized for its `spec` only; the
+  template has no check of its own.
+- A node that meets the anchor but declares fewer than half of a `PodSpec`'s properties is trimmed,
+  and is not listed. A node that holds more than two foreign properties, such as the flat `spec` of a
+  Prometheus operator kind that mixes pod fields with its own, is not a pod spec at all.
+- A node the CRD leaves open holds nothing recognition can see, so a pod spec below one still needs
+  its path in `podSpecs`. A path the grammar cannot write (a key that holds a dot, a bracket or a
+  brace, an array of arrays) is not listed.
+- Recognition only adds checks. A definition whose CRD has a pod spec that it did not list is
+  now held to the pod policy for it; where that is wrong for a kind, the way out is to say so in an
+  issue, since the definition has no switch to turn recognition off.
+
+**A definition whose CRD shows no pod spec and lists none does not have its pods checked.** Its object
+passes the pod part of the environment policy whatever pods it holds, as a custom resource emitted by `passthrough` does. A resource whose pod settings do
 not sit in a `PodSpec`-shaped node (one that mixes pod and container fields in one `securityContext`,
 or names its image apart from a container list) cannot be read by a `podSpecs` path. A `podSpecs` path on
 such a node is refused at build, since it holds keys a `PodSpec` does not declare. What a
@@ -187,10 +205,12 @@ into map values; `components.ParsePodSpecPath` reads both), and a `class`:
   are read alike. It refuses a path the CRD cannot hold, a node whose declared type cannot hold the
   class (a string for `secret`, `image` and `url`; an integer for `replicas`; a string or an
   int-or-string for `storage`; an array of objects for `hostPath`), a path listed twice, an unknown
-  class, a marker whose class `markerClasses` does not state, and a CRD default on the node or below
-  it, or on an ancestor that holds the next step: the API server applies defaults after the policy
-  has run. A node the CRD leaves open accepts the path, as for `podSpecs`, and the build judges the
-  value found there: one of the wrong kind is refused as an `unreadable-object`.
+  class, and a marker whose class `markerClasses` does not state. A CRD default on the node, below it
+  or above it is read as the API server will store it, as for `podSpecs`: a secret a default fills in
+  is refused where the policy forbids secrets, and a replica count a default sets is held to the
+  maximum (go-kure/launcher#1833). A node the CRD leaves open accepts the path, as for `podSpecs`,
+  and the build judges the value found there: one of the wrong kind is refused as an
+  `unreadable-object`.
 - A node the object does not reach (an optional field left out, an empty array, an empty string
   for a `secret`) has nothing to check. A class the policy leaves free is not read.
 - A `hostPath` marker reads each volume by the exact names of the fields of a Kubernetes `Volume`: a key
