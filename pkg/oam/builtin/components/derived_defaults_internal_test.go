@@ -108,6 +108,42 @@ func TestSetLeftOut(t *testing.T) {
 	}
 }
 
+// A Go caller can hand over a typed nil where a document holds a null: a nil map, a nil
+// pointer. Each reads as the null it is (the kind's decode reads it so): a nil parent is
+// not authored and is left for the kind to refuse, never written into; a nil name names
+// no account; a nil field is left out.
+func TestSetLeftOut_TypedNilsAreNulls(t *testing.T) {
+	row := defaultRow{from: fromConstant, value: false, unless: guardServiceAccount}
+	keys := []string{"template", "spec", "automountServiceAccountToken"}
+	var nilString *string
+	var nilBool *bool
+	cases := []struct {
+		name  string
+		props map[string]any
+		write bool
+	}{
+		{"nil parent map", map[string]any{"template": map[string]any{"spec": map[string]any(nil)}}, false},
+		{"nil template map", map[string]any{"template": map[string]any(nil)}, false},
+		{"nil account name", map[string]any{"template": map[string]any{"spec": map[string]any{"serviceAccountName": nilString}}}, true},
+		{"nil alias", map[string]any{"template": map[string]any{"spec": map[string]any{"serviceAccount": nilString}}}, true},
+		{"nil field", map[string]any{"template": map[string]any{"spec": map[string]any{"automountServiceAccountToken": nilBool}}}, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, _, wrote := setLeftOut(tc.props, keys, row, false)
+			if wrote != tc.write {
+				t.Errorf("wrote = %v, want %v", wrote, tc.write)
+			}
+		})
+	}
+	// A required field left as a typed nil is filled, as an untyped null is.
+	rule := newDerivedDefaultsRule(derivedTypes[0])
+	props, filled := rule.fill(&oam.Component{Name: "web", Properties: map[string]any{"secretName": nilString}})
+	if props["secretName"] != "web-tls" || len(filled) != 1 {
+		t.Errorf("a typed-nil secretName: props %v, filled %v, want web-tls filled", props["secretName"], filled)
+	}
+}
+
 // The kind's strict decode matches a key without regard to case, so the row walk, the
 // field and the guard do too: a field is never written under a second spelling, and a
 // pod that names its account in another case is left alone.
@@ -184,8 +220,14 @@ func TestDerivedDefaults_SchemaIsTheKindsWithTheRowFieldsOptional(t *testing.T) 
 	if _, ok := got[oam.ObjectNameProperty]; !ok {
 		t.Error("objectName is not published")
 	}
-	if len(got) != len(kind)+1 {
-		t.Errorf("%d properties, want the kind's %d and objectName", len(got), len(kind))
+	// The three properties the engine reads off a kind component are published as for the kind.
+	for _, key := range []string{oam.ObjectNameProperty, oam.ObjectLabelsProperty, oam.ObjectAnnotationsProperty} {
+		if _, ok := got[key]; !ok {
+			t.Errorf("%s is not published", key)
+		}
+	}
+	if len(got) != len(kind)+3 {
+		t.Errorf("%d properties, want the kind's %d, objectName, labels and annotations", len(got), len(kind))
 	}
 }
 
