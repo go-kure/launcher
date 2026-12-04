@@ -61,7 +61,9 @@ The six CRDs were read for a field of each marker class, and the definitions sta
 marked `image` and held to the registry allowlist and the image level
 (`TestMariadbExternalHoldsItsImageToThePolicy`); a document that leaves it out has nothing to check, and
 the operator then chooses its own image from its configuration, which launcher cannot see. Every
-credential is a reference to a Secret (a key and a name), never a value. **Not checked:** the free-form
+credential is a reference to a Secret, never a value: a key and a name for a password or an access key, and
+a name only for the TLS material of `mariadb-connection` and `mariadb-externalmariadb`, which reads the whole
+Secret. **Not checked:** the free-form
 `params` map of `mariadb-connection` and of the connection of `mariadb-externalmariadb`, which may carry a
 token; their `secretTemplate.format`, a text template the operator runs with the account's username,
 password, host and port, into which a credential could be written as a literal (a `secret` marker would
