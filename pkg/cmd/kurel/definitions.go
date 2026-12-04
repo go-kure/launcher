@@ -2,6 +2,7 @@ package kurel
 
 import (
 	"bytes"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -20,7 +21,12 @@ import (
 // another kind is left to its own loader, and a dir that does not exist declares
 // nothing. Each refusal names the file it is about. A definition that names a type ships
 // (go-kure/launcher#1735) is refused, naming both files.
-func loadComponentDefinitions(t *oam.Transformer, dir string, ships *shipped.Set) error {
+//
+// The hints of each definition (definition.Handler.Hints, go-kure/launcher#1833) are written to hints, one
+// "hint: <type>: <hint>" line each, in the order the handler gives, right after the definition loads.
+// The transformer's warning handler cannot carry them: build sets it after this load. A hint changes no
+// check, and a definition that ships with launcher is not read here, so it prints none.
+func loadComponentDefinitions(t *oam.Transformer, dir string, ships *shipped.Set, hints io.Writer) error {
 	entries, err := os.ReadDir(dir)
 	if os.IsNotExist(err) {
 		return nil
@@ -53,6 +59,9 @@ func loadComponentDefinitions(t *oam.Transformer, dir string, ships *shipped.Set
 		}
 		if err := definition.Register(t, h); err != nil {
 			return errors.Wrapf(err, "%q", path)
+		}
+		for _, hint := range h.Hints() {
+			_, _ = fmt.Fprintf(hints, "hint: %s: %s\n", h.TypeName(), hint)
 		}
 	}
 	return nil
