@@ -367,6 +367,37 @@ func TestComponentEgressPolicyConfig_Generate_AllPortsResidualGuard(t *testing.T
 	}
 }
 
+// The residual guard reads the peers as given, before dedup: an invalid peer that shares a valid
+// peer's dedup key is refused whatever the order. The key holds neither ports beside AllPorts nor
+// matchExpressions, so without that both cases below passed in one order and failed in the other.
+func TestComponentEgressPolicyConfig_Generate_RefusesInvalidPeerBesideItsValidTwin(t *testing.T) {
+	bothForms := allPortsPeer()
+	bothForms.Ports = []intstr.IntOrString{intstr.FromInt32(8080)}
+	ported := allPortsPeer()
+	ported.AllPorts = false
+	ported.Ports = []intstr.IntOrString{intstr.FromInt32(8080)}
+	withExpression := ported
+	withExpression.PodSelector = &metav1.LabelSelector{
+		MatchLabels:      ported.PodSelector.MatchLabels,
+		MatchExpressions: []metav1.LabelSelectorRequirement{{Key: "x", Operator: metav1.LabelSelectorOpExists}},
+	}
+	cases := map[string][2]netpol.EgressPeer{
+		"all ports, then all ports with ports":   {allPortsPeer(), bothForms},
+		"ported, then ported with an expression": {ported, withExpression},
+	}
+	for name, pair := range cases {
+		for _, order := range [][]netpol.EgressPeer{{pair[0], pair[1]}, {pair[1], pair[0]}} {
+			t.Run(name, func(t *testing.T) {
+				cfg := &componentEgressPolicyConfig{ComponentName: "web", Peers: order}
+				app := stack.NewApplication("web-allow-egress-traffic", "default", cfg)
+				if _, err := cfg.Generate(app); err == nil {
+					t.Errorf("expected Generate to refuse %+v, got nil", order)
+				}
+			})
+		}
+	}
+}
+
 // --- Rule 7, lead ruling R2: a provider never returns the all-ports form ---
 
 func TestComponentEndpoints_RefusesAllPortsFromAProvider(t *testing.T) {

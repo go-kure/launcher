@@ -802,16 +802,23 @@ func (c *componentEgressPolicyConfig) Generate(app *stack.Application) ([]*clien
 	// protocol, and UDP/DNS egress is owned by the downstream runtime's namespace-level
 	// allow-dns-egress baseline, not component-scoped synthesis.
 	proto := corev1.ProtocolTCP
+	// Residual defense behind the synthesizeEgressNetworkPolicies boundary check: reject a ported
+	// or all-ports peer with an invalid selector, or with both forms, here too, so a directly-built
+	// config can never emit a namespace-wide egress allow if the loud layer is ever bypassed. It
+	// reads the peers as given, before buildEgressPeers deduplicates them: the dedup key holds
+	// neither matchExpressions nor ports beside AllPorts, so an invalid peer could share a valid
+	// one's key and be dropped unseen.
+	for i, peer := range c.Peers {
+		if len(peer.Ports) == 0 && !peer.AllPorts {
+			continue // skipped by buildEgressPeers
+		}
+		if err := validateEgressPeer(peer); err != nil {
+			return nil, errors.Wrapf(err, "component %q egress peer[%d]", c.ComponentName, i)
+		}
+	}
 	// Normalize here too (not just on the synthesis path) so a config built
 	// directly can never emit an all-ports rule from an empty-port peer.
 	for _, peer := range buildEgressPeers(c.Peers) {
-		// Residual defense behind the synthesizeEgressNetworkPolicies boundary check: reject a
-		// ported or all-ports peer with an invalid selector, or with both forms, here too, so a
-		// directly-built config can never emit a namespace-wide egress allow if the loud layer is
-		// ever bypassed.
-		if err := validateEgressPeer(peer); err != nil {
-			return nil, errors.Wrapf(err, "component %q egress peer", c.ComponentName)
-		}
 		// One egress rule per peer: a NetworkPolicyEgressRule is (any To) AND (any
 		// Ports), so grouping peers with differing ports would cross-product them
 		// (one peer reachable on another's ports).
