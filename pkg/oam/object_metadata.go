@@ -262,6 +262,17 @@ func withObjectMetadata(component Component, handler ComponentHandler, labelKey 
 	return component, nil
 }
 
+// ReadObjectMetadata is the check the engine makes of the labels and annotations of
+// a kind component before it asks the component's handler an endpoint or output
+// question (withObjectMetadata, with no component label key to hold the labels to):
+// component comes back with the two properties read, checked and removed, or the
+// refusal the engine gives. A lowering rule that answers such a question for the kind
+// it emits (DerivedDefaultsRule) calls it on the member it builds, so its answer
+// refuses what the kind's refuses. handler is the kind's.
+func ReadObjectMetadata(component Component, handler ComponentHandler) (Component, error) {
+	return withObjectMetadata(component, handler, "")
+}
+
 // authoredStringMap reads raw, the value of property, as a map of strings. An
 // absent or null value is none, and so is a null entry, as at every other
 // property. Keys are read in sorted order, so the one refused is the same on

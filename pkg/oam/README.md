@@ -103,7 +103,9 @@ such as a component model, asks about the ones it emitted with `Transformer.Comp
 (`ComponentOutputsWithin` for outputs): the query shares the run state and the build deadline of the
 rule's own lowering, so a chain of such rules spends from one budget. A model forwards the endpoints
 of its parts, so a connection can name a model component as its target; two parts that declare an
-endpoint of one name fail the query.
+endpoint of one name fail the query. A rule that answers the query for the kind it emits (the
+derived-defaults types) prepares its member as the engine prepares a plain kind: `ReadObjectMetadata`
+reads and checks the member's `labels` and `annotations` as the engine does for the kind.
 
 The platform keys `TransformContext.EgressPeers` and `IngressPeers` by the component it knows, which
 for a model is the authored component and not a part's emitted name. The NetworkPolicy synthesis

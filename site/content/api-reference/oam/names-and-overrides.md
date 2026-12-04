@@ -877,7 +877,10 @@ built-in handler's config holds the value and its `Generate` calls
 `ObjectMetadata.ApplyTo(obj)`, which adds the authored keys beside the ones the config set, in
 maps of the object's own, and refuses a key the config set to another value. A type that
 declares no object refuses the two properties if its schema does not declare them, and keeps
-them, unread by the engine, if it declares them or declares no schema.
+them, unread by the engine, if it declares them or declares no schema. A lowering rule that
+answers an endpoint or outputs query for the kind it emits is not asked by the engine to prepare
+the query, so it calls `ReadObjectMetadata` on the member it asks the kind about: the call makes
+the same check, with no component label key, and removes the two properties.
 
 The two properties never reach a pod template. The pod template's labels and annotations are
 a handler's own property, `podMetadata`, on `webservice` and `worker`,

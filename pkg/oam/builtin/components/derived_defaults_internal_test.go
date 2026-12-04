@@ -144,6 +144,51 @@ func TestSetLeftOut_TypedNilsAreNulls(t *testing.T) {
 	}
 }
 
+// A Go caller can build a parent with a named map type and a name with a named string
+// type. The kind reads both as the JSON they serialize to (decodeKindSpec), so the row
+// walk and the guard read them so too (go-kure/launcher#1827): a named map is walked, and
+// a named or pointed-to "" names no account, where a bare assertion skipped the first and
+// read the second as a name.
+func TestSetLeftOut_ReadsNamedTypesAsJSON(t *testing.T) {
+	type namedMap map[string]any
+	type namedString string
+	row := defaultRow{from: fromConstant, value: false, unless: guardServiceAccount}
+	keys := []string{"template", "spec", "automountServiceAccountToken"}
+	empty, runner := "", "runner"
+	cases := []struct {
+		name  string
+		props map[string]any
+		write bool
+	}{
+		{"named template", map[string]any{"template": namedMap{"spec": map[string]any{}}}, true},
+		{"named spec", map[string]any{"template": map[string]any{"spec": namedMap{}}}, true},
+		{"both named", map[string]any{"template": namedMap{"spec": namedMap{}}}, true},
+		{"nil named spec", map[string]any{"template": map[string]any{"spec": namedMap(nil)}}, false},
+		{"named empty name", map[string]any{"template": map[string]any{"spec": map[string]any{"serviceAccountName": namedString("")}}}, true},
+		{"named name", map[string]any{"template": map[string]any{"spec": map[string]any{"serviceAccountName": namedString("a")}}}, false},
+		{"named empty alias", map[string]any{"template": map[string]any{"spec": map[string]any{"serviceAccount": namedString("")}}}, true},
+		{"pointer to empty name", map[string]any{"template": map[string]any{"spec": map[string]any{"serviceAccountName": &empty}}}, true},
+		{"pointer to name", map[string]any{"template": map[string]any{"spec": map[string]any{"serviceAccountName": &runner}}}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, path, wrote := setLeftOut(tc.props, keys, row, false)
+			if wrote != tc.write {
+				t.Fatalf("wrote = %v, want %v", wrote, tc.write)
+			}
+			if wrote && path != "template.spec.automountServiceAccountToken" {
+				t.Errorf("path = %q", path)
+			}
+			if wrote {
+				spec := got["template"].(map[string]any)["spec"].(map[string]any)
+				if spec["automountServiceAccountToken"] != false {
+					t.Errorf("the walk did not write the field: %v", spec)
+				}
+			}
+		})
+	}
+}
+
 // The kind's strict decode matches a key without regard to case, so the row walk, the
 // field and the guard do too: a field is never written under a second spelling, and a
 // pod that names its account in another case is left alone.

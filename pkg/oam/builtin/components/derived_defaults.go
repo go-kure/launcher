@@ -206,6 +206,20 @@ func (r DerivedDefaultsRule) ContractMetadata() oam.ContractMetadata {
 	return oam.ContractMetadata{Family: r.t.role, Version: builtin.ContractVersion, Level: oam.LevelHigherLevelModel}
 }
 
+// asJSON returns v as the JSON the kind's decode reads it as (decodeKindSpec), so the
+// row walk and the guard read what the kind reads: a named map type is a map, a named
+// string type or a pointer to a string is that string. A value a document holds, a
+// map[string]any or a string, stands as it is; so does a null, which the callers have
+// already told from a value (authoredValue). Only the value read is rewritten, never the
+// whole property tree: the kind decodes the rest itself.
+func asJSON(v any) any {
+	switch v.(type) {
+	case nil, string, map[string]any:
+		return v
+	}
+	return jsonValue(deepCopyValue(v))
+}
+
 // namesServiceAccount reports whether the pod spec map names a service account.
 // The kind's strict decode matches a key without regard to case, so `ServiceAccountName`
 // names one too (authoredSpelling).
@@ -216,7 +230,7 @@ func namesServiceAccount(pod map[string]any) bool {
 		if !set {
 			continue
 		}
-		if s, isString := v.(string); !isString || s != "" {
+		if s, isString := asJSON(v).(string); !isString || s != "" {
 			return true
 		}
 	}
@@ -235,7 +249,7 @@ func setLeftOut(m map[string]any, keys []string, row defaultRow, value any) (map
 	if len(keys) > 1 {
 		// A parent that is null, a nil map of a Go caller included, is not authored.
 		raw, _ := authoredValue(m, key)
-		child, ok := raw.(map[string]any)
+		child, ok := asJSON(raw).(map[string]any)
 		if !ok {
 			return m, "", false
 		}
@@ -320,35 +334,48 @@ func (r DerivedDefaultsRule) LowerComponent(comp *oam.Component, lctx oam.Loweri
 	return oam.LoweringResult{Components: []oam.Component{member}}, nil
 }
 
-// Endpoints implements oam.EndpointProvider: the kind's own endpoints, asked of the
-// kind after the rows apply, so a hardened type answers what the plain kind does. The
-// query is prepared as the engine prepares it for the plain kind: `objectName` is read
-// as a name, and it, `labels` and `annotations` are taken off the properties, which the
-// kind's strict decode would otherwise refuse as unknown fields.
-func (r DerivedDefaultsRule) Endpoints(comp *oam.Component) ([]netpol.Endpoint, error) {
+// EndpointsNamed implements oam.NamedEndpointProvider: the kind's own endpoints, asked
+// of the kind after the rows apply, so a hardened type answers what the plain kind does.
+// The query is prepared as the engine prepares it for the plain kind (queryProvider),
+// by the same code the lowering uses: `objectName` is resolved as a name
+// (DerivedDefaultsRule.name), and `labels` and `annotations` are checked and taken off
+// the properties (oam.ReadObjectMetadata), which the kind's strict decode would
+// otherwise refuse as unknown fields. A kind that answers no endpoints refuses nothing
+// here, as it does not at its own query.
+func (r DerivedDefaultsRule) EndpointsNamed(comp *oam.Component, lctx oam.LoweringContext) ([]netpol.Endpoint, error) {
 	p, ok := r.t.handler.(oam.EndpointProvider)
 	if !ok {
 		return nil, nil
 	}
-	if _, _, err := parseRawStringField(comp.Properties, oam.ObjectNameProperty, oam.ObjectNameProperty); err != nil {
+	member, err := r.queryMember(comp, lctx)
+	if err != nil {
 		return nil, err
 	}
+	return p.Endpoints(&member)
+}
+
+// queryMember is the kind component the rule asks the kind a question about: comp
+// with the rows applied, named as the lowering names it, and its object metadata read.
+func (r DerivedDefaultsRule) queryMember(comp *oam.Component, lctx oam.LoweringContext) (oam.Component, error) {
 	member := *comp
 	member.Type = r.t.kind
 	member.Properties, _ = r.fill(comp)
-	delete(member.Properties, oam.ObjectLabelsProperty)
-	delete(member.Properties, oam.ObjectAnnotationsProperty)
-	return p.Endpoints(&member)
+	if err := r.name(comp, lctx, &member); err != nil {
+		return oam.Component{}, err
+	}
+	return oam.ReadObjectMetadata(member, r.t.handler)
 }
 
 // Outputs implements oam.OutputProvider: the kind's one object under
 // oam.ObjectOutputKey, named as LowerComponent names it
-// (go-kure/launcher#1810: a model reads a part's object name from it).
+// (go-kure/launcher#1810: a model reads a part's object name from it). The query is
+// prepared as the endpoint query is (queryMember), so it refuses what the kind's refuses.
 func (r DerivedDefaultsRule) Outputs(comp *oam.Component, lctx oam.LoweringContext) ([]oam.OutputDecl, error) {
-	member := &oam.Component{Name: comp.Name, Type: r.t.kind}
-	if err := r.name(comp, lctx, member); err != nil {
+	queried, err := r.queryMember(comp, lctx)
+	if err != nil {
 		return nil, err
 	}
+	member := &queried
 	kind, _ := r.t.handler.ComponentObject()
 	return []oam.OutputDecl{{Key: oam.ObjectOutputKey, Role: oam.NameRoleObject, Kind: kind, Default: comp.Name, Name: member.ObjectName()}}, nil
 }
