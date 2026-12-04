@@ -12,7 +12,8 @@ import (
 // A shipped definition states the marker classes it was checked for (go-kure/launcher#1818), so
 // that no policy refuses it: the three VictoriaMetrics kinds hold no image, URL the build fetches
 // from, replica count, storage size or volume, and the one field that carries credentials, the
-// HTTP header lists, is marked secret. Each is built here under a policy that bounds every class.
+// HTTP header lists, is marked secret; the six mariadb kinds hold one image (the external
+// database's) and no other node of a class. Each is built here under a policy that bounds every class.
 
 // everyClassPolicy bounds all eight classes (with a cpu and a memory maximum, go-kure/launcher#1833): no explicit secrets, an allowed registry, a replica
 // and a storage maximum, and (as NoopPolicy does) no hostPath volume.
@@ -95,6 +96,15 @@ func TestShippedDefinitionsStateEveryMarkerClass(t *testing.T) {
 		{"volume-snapshot", validSnapshot()},
 		{"volume-snapshot-class", validSnapshotClass()},
 		{"nfd-node-feature-rule", validRule()},
+		{"mariadb-database", map[string]any{"mariaDbRef": map[string]any{"name": "mdb"}}},
+		{"mariadb-user", map[string]any{"mariaDbRef": map[string]any{"name": "mdb"}}},
+		{"mariadb-grant", map[string]any{"mariaDbRef": map[string]any{"name": "mdb"}, "privileges": []any{"SELECT"}, "username": "app"}},
+		{"mariadb-connection", map[string]any{"username": "app"}},
+		{"mariadb-pointintimerecovery", map[string]any{
+			"physicalBackupRef": map[string]any{"name": "pb"},
+			"storage":           map[string]any{"s3": map[string]any{"bucket": "b", "endpoint": "s3.example"}},
+		}},
+		{"mariadb-externalmariadb", map[string]any{"host": "db.example", "username": "app", "image": "registry.example/mariadb:11.4.5"}},
 	} {
 		t.Run(c.typ, func(t *testing.T) {
 			tr := scopeTransformer(t)

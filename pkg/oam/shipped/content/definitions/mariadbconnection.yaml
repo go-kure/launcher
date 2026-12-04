@@ -1,0 +1,21 @@
+# Shipped by launcher. The CRD is one document of the mariadb-operator release 26.10.2 (see
+# ../../README.md for the asset, its digest and the command that split it out).
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: ComponentDefinition
+metadata:
+  name: mariadb-connection
+spec:
+  emits:
+    apiVersion: k8s.mariadb.com/v1alpha1
+    kind: Connection
+  schema:
+    crd: crds/connections.yaml
+    sha256: 47c8ad075c563b4f337f3bd7a5aef051f3a23299af415125c0960eef6947e81f
+  # The CRD was read for a field of each class. A Connection makes the operator write a Secret that holds
+  # a connection string for a MariaDB or MaxScale it references. The password and the client certificate
+  # are references to a Secret, never the value, and `secretTemplate` names keys and metadata only. `host`
+  # is a database address, which no policy reads. `params` is a free-form map of connection parameters
+  # that could carry a token; it is not checked. There is no image, URL the build fetches from, replica
+  # count, storage size or volume.
+  markerClasses: [secret, image, url, replicas, storage, hostPath]
+  markers: []

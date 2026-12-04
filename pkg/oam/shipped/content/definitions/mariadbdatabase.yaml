@@ -1,0 +1,18 @@
+# Shipped by launcher. The CRD is one document of the mariadb-operator release 26.10.2 (see
+# ../../README.md for the asset, its digest and the command that split it out).
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: ComponentDefinition
+metadata:
+  name: mariadb-database
+spec:
+  emits:
+    apiVersion: k8s.mariadb.com/v1alpha1
+    kind: Database
+  schema:
+    crd: crds/databases.yaml
+    sha256: 57ee314c2e792dbf564bd690c52cf686c1d7dcfb8d304a16ea640f27fff1dd77
+  # The CRD was read for a field of each class. A Database is a SQL database the operator creates in a
+  # MariaDB it references: it holds a name, a character set, a collation, the reference and the cleanup
+  # and requeue settings. There is no secret, image, URL, replica count, storage size or volume.
+  markerClasses: [secret, image, url, replicas, storage, hostPath]
+  markers: []

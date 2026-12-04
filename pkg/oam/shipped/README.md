@@ -31,10 +31,16 @@ The models load in file name order, so the file and the kind it names change whe
 | `volume-snapshot` | `VolumeSnapshot` (`snapshot.storage.k8s.io/v1`, namespaced) | external-snapshotter tag v8.7.1 |
 | `volume-snapshot-class` | `VolumeSnapshotClass` (`snapshot.storage.k8s.io/v1`, cluster-scoped) | the same tag |
 | `nfd-node-feature-rule` | `NodeFeatureRule` (`nfd.k8s-sigs.io/v1alpha1`), cluster-scoped | node-feature-discovery chart v0.20.1 |
+| `mariadb-database` | `Database` (`k8s.mariadb.com/v1alpha1`) | mariadb-operator release 26.10.2 |
+| `mariadb-user` | `User` | the same release |
+| `mariadb-grant` | `Grant` | the same release |
+| `mariadb-connection` | `Connection` | the same release |
+| `mariadb-pointintimerecovery` | `PointInTimeRecovery` | the same release |
+| `mariadb-externalmariadb` | `ExternalMariaDB` | the same release |
 
 A model names such a kind by its identity, `<kind>.<group>@<version>`
 (`vmrule.operator.victoriametrics.com@v1beta1`, `volumesnapshot.snapshot.storage.k8s.io@v1`,
-`nodefeaturerule.nfd.k8s-sigs.io@v1alpha1`).
+`nodefeaturerule.nfd.k8s-sigs.io@v1alpha1`, `database.k8s.mariadb.com@v1alpha1`).
 
 The snapshot kinds start no pods (go-kure/launcher#1821). A `VolumeSnapshot` takes its closed `spec`
 (`source`, `volumeSnapshotClassName`) as properties. A `VolumeSnapshotClass` has no `spec`: its
@@ -45,12 +51,28 @@ Neither lists `podSpecs` or `markers`.
 `NodeFeatureRule` is cluster-scoped, so it passes only an environment policy that allows cluster-scoped objects; the
 scope comes from the pinned CRD (`TestNodeFeatureRuleIsRefusedWhereClusterScopedObjectsAreNot`). It starts no pods.
 
+The six `mariadb-*` definitions are the kinds of the mariadb-operator's API that start no pod
+(go-kure/launcher#1819); the five that start pods are Go kinds (`mariadb`, `mariadb-backup`,
+`mariadb-physicalbackup`, `mariadb-restore`, `mariadb-sqljob`), because only Go can bound their pods.
+The six CRDs were read for a field of each marker class, and the definitions state
+`markerClasses: [secret, image, url, replicas, storage, hostPath]`
+(`TestShippedDefinitionsStateEveryMarkerClass`). The CRDs hold one such node: `spec.image` of
+`mariadb-externalmariadb`, the image the operator runs its operations on the external database with,
+marked `image` and held to the registry allowlist and the image level
+(`TestMariadbExternalHoldsItsImageToThePolicy`); a document that leaves it out has nothing to check, and
+the operator then chooses its own image from its configuration, which launcher cannot see. Every
+credential is a reference to a Secret (a key and a name), never a value. **Not checked:** the free-form
+`params` map of `mariadb-connection` and of the connection of `mariadb-externalmariadb`, which may carry a
+token, and the addresses (`host`, `storage.s3.endpoint`, `storage.azureBlob.serviceURL`), which are a
+database or a backup store and not a source the build fetches from; launcher has no host policy, so none
+is marked `url`.
+
 Each definition states `markerClasses: [secret, image, url, replicas, storage, hostPath, resources, claimSpec]`
 (go-kure/launcher#1818, go-kure/launcher#1833; [field markers](https://github.com/go-kure/launcher/blob/main/pkg/oam/definition/README.md#field-markers)),
-so no policy refuses it for leaving a class out (`TestShippedDefinitionsStateEveryMarkerClass`). The six CRDs were
-read for a field of each class, `resources` and `claimSpec` included, which recognition also reads from the CRD
-(`TestRecognize_MarkersOverThePinnedCRDs`). They hold no image, replica count, storage size, volume, resource
-requirements or claim spec. The snapshot
+so no policy refuses it for leaving a class out (`TestShippedDefinitionsStateEveryMarkerClass`). The six
+VictoriaMetrics, snapshot and NodeFeatureRule CRDs were read for a field of each class, `resources` and `claimSpec`
+included, which recognition also reads from the CRD (`TestRecognize_MarkersOverThePinnedCRDs`). They hold no image,
+replica count, storage size, volume, resource requirements or claim spec. The snapshot
 kinds hold no secret either: `VolumeSnapshotClass.parameters` is a free map of driver settings, which may
 name a Secret (its name, never its content) and which no marker reaches, since a marker path starts at
 `spec`; nothing reads that map, so a secret written there in the clear passes. The `NodeFeatureRule` spec
@@ -411,6 +433,16 @@ yq eval 'select(.metadata.name == "nodefeaturerules.nfd.k8s-sigs.io")' nfd-api-c
 
 To move to another release, download that release's chart asset, extract `crds/nfd-api-crds.yaml`, split the
 document again and put the new digest in the definition.
+
+The six `mariadb-*` CRDs are documents of the mariadb-operator release 26.10.2 asset `crds.yaml`
+(`https://github.com/mariadb-operator/mariadb-operator/releases/download/mariadb-operator-crds-26.10.2/crds.yaml`,
+sha256 `d794f294bed49cba8d5c0a60497b3d82451513564c96fd9bf28c41af6507bebd`), split with `yq` 4.54.3 by the
+CRD's name in the same way (`databases`, `users`, `grants`, `connections`, `pointintimerecoveries` and
+`externalmariadbs`, each `<plural>.k8s.mariadb.com`):
+
+```sh
+yq 'select(.metadata.name == "databases.k8s.mariadb.com")' crds.yaml > content/definitions/crds/databases.yaml
+```
 
 Only a CRD the loader accepts can ship. It refuses one whose `spec` is open (`VMAuth` and two other
 kinds), so the instance kinds are not shipped.

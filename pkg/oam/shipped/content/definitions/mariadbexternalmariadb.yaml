@@ -1,0 +1,24 @@
+# Shipped by launcher. The CRD is one document of the mariadb-operator release 26.10.2 (see
+# ../../README.md for the asset, its digest and the command that split it out).
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: ComponentDefinition
+metadata:
+  name: mariadb-externalmariadb
+spec:
+  emits:
+    apiVersion: k8s.mariadb.com/v1alpha1
+    kind: ExternalMariaDB
+  schema:
+    crd: crds/externalmariadbs.yaml
+    sha256: dfd74b042ee59c5fad1a49338749259444150726ae5731c49bd70a5e7f6a7797
+  # The CRD was read for a field of each class. An ExternalMariaDB describes a MariaDB the operator does
+  # not run, so the operator can refer to it. It holds one image, `spec.image`, which the operator uses
+  # to run its operations on the external database (a backup, for one); it is marked `image`. When it is
+  # left out the operator chooses its own image from its configuration, which launcher cannot see. The
+  # password and the TLS material are references to a Secret, never the value, and `host` is a database
+  # address, which no policy reads. `connection.params` is a free-form map that could carry a token; it
+  # is not checked. There is no URL the build fetches from, replica count, storage size or volume.
+  markerClasses: [secret, image, url, replicas, storage, hostPath]
+  markers:
+    - path: spec.image
+      class: image

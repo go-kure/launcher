@@ -104,7 +104,7 @@ func wantError(t *testing.T, err error, want ...string) {
 	}
 }
 
-// TestEmbeddedContentLoads registers the embedded definitions on an empty Transformer: the three
+// TestEmbeddedContentLoads registers the embedded definitions on an empty Transformer: the
 // kinds resolve by identity, and each is a shipped type by name and by identity.
 func TestEmbeddedContentLoads(t *testing.T) {
 	tr := builtinTransformer(t)
@@ -130,6 +130,12 @@ func TestEmbeddedContentLoads(t *testing.T) {
 		{"volume-snapshot", "volumesnapshot.snapshot.storage.k8s.io@v1"},
 		{"volume-snapshot-class", "volumesnapshotclass.snapshot.storage.k8s.io@v1"},
 		{"nfd-node-feature-rule", "nodefeaturerule.nfd.k8s-sigs.io@v1alpha1"},
+		{"mariadb-database", "database.k8s.mariadb.com@v1alpha1"},
+		{"mariadb-user", "user.k8s.mariadb.com@v1alpha1"},
+		{"mariadb-grant", "grant.k8s.mariadb.com@v1alpha1"},
+		{"mariadb-connection", "connection.k8s.mariadb.com@v1alpha1"},
+		{"mariadb-pointintimerecovery", "pointintimerecovery.k8s.mariadb.com@v1alpha1"},
+		{"mariadb-externalmariadb", "externalmariadb.k8s.mariadb.com@v1alpha1"},
 	} {
 		id, err := tr.ResolveComponentType(c.identity)
 		if err != nil {

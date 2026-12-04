@@ -1,0 +1,20 @@
+# Shipped by launcher. The CRD is one document of the mariadb-operator release 26.10.2 (see
+# ../../README.md for the asset, its digest and the command that split it out).
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: ComponentDefinition
+metadata:
+  name: mariadb-user
+spec:
+  emits:
+    apiVersion: k8s.mariadb.com/v1alpha1
+    kind: User
+  schema:
+    crd: crds/users.yaml
+    sha256: 3119734e9542026721bffe43af1dcf28f002de7f1a748df2f7bc929cbb3d59c7
+  # The CRD was read for a field of each class. A User is a SQL account the operator creates in a MariaDB
+  # it references. Its credentials are references to a Secret (passwordSecretKeyRef,
+  # passwordHashSecretKeyRef and the two plugin references), a key and a name each, never the value, so
+  # no node holds a secret. `host` is the host of the SQL account, not an address the build fetches from.
+  # There is no image, URL, replica count, storage size or volume.
+  markerClasses: [secret, image, url, replicas, storage, hostPath]
+  markers: []

@@ -2285,9 +2285,15 @@ and by scope, whatever component or trait emits it.
     (`github.com/mariadb-operator/mariadb-operator/v26`, MIT licence; `robfig/cron/v3`,
     `sethvargo/go-envconfig`, `distribution/reference`). The module's API package imports
     13 packages of the operator's own tree; none has an `init` function.
-  - The kinds that start no pod (`Database`, `User`, `Grant`, `Connection`,
-    `PointInTimeRecovery`, `ExternalMariaDB`) are to ship as definitions, and a `mariadb`
-    lowering rule or model is a separate layer; neither is built.
+  - **The kinds that start no pod ship as definitions,** `mariadb-database`, `mariadb-user`,
+    `mariadb-grant`, `mariadb-connection`, `mariadb-pointintimerecovery` and
+    `mariadb-externalmariadb` (`pkg/oam/shipped/content/definitions/`, each CRD one document of
+    the operator's release 26.10.2 asset, pinned by digest). Each states `markerClasses`. The
+    CRDs hold one node of a marker class: `spec.image` of an `ExternalMariaDB`, marked `image`.
+    Credentials are references to a Secret, never a value. **Not checked:** the `params` map of
+    a `Connection` and of an `ExternalMariaDB`'s connection, which is free-form and may carry a
+    token, and the addresses (`host`, the S3 `endpoint`, the Azure `serviceURL`), which no
+    policy reads. A `mariadb` lowering rule or model is a separate layer, not built.
 - **Shipped: the `secret` kind** (`secret.go`), the `secret` trait's twin (§4.3).
   - It projects a v1 Secret through the parser and the generator the trait runs
     (`ParseSecretProperties`, `GenerateSecret`): `stringData`, `data`, `type`,
