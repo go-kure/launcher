@@ -154,8 +154,12 @@ func (r *reservedMetadataKeys) entryFor(key string) (string, bool) {
 //     ArtifactGenerator and a FluxInstance, the Service annotations of a VolSync
 //     mover, a StatefulSet's volume claim templates.
 //
-// A key that is a string map's key is read whatever its value. Nothing else is
-// read: not what a chart that Flux installs renders in the cluster.
+// A key that is a string map's key is read whatever its value. On a HelmRelease
+// it also reads spec.values, the values Flux hands to the chart it renders
+// (inHelmValues, go-kure/launcher#1857): any map key in the tree but those of a
+// selector map. Nothing else is read: not values a HelmRelease reads through
+// valuesFrom from an object launcher does not generate, and not what a chart
+// that Flux installs renders in the cluster from its own templates.
 func (o *ownedConfig) checkReserved(g generatedObject) error {
 	platform := platformAnnotationsUnder(o.inner)
 	// What a refusal says of the object, whichever of its metadata holds the key.
@@ -182,7 +186,114 @@ func (o *ownedConfig) checkReserved(g generatedObject) error {
 			}
 		}
 	}
+	if g.group == helmGroup && g.kind == helmv2.HelmReleaseKind {
+		spec, _, err := objectField(g.content, "spec")
+		if err != nil {
+			return errors.Errorf("reserved metadata keys: %s: %w", g.where, err)
+		}
+		if path, key, entry, found := o.reserved.inHelmValues(spec["values"], "spec.values"); found {
+			refusal.Holder, refusal.Path, refusal.Key, refusal.Entry = ReservedKeyInHelmValues, path, key, entry
+			return &refusal
+		}
+	}
 	return nil
+}
+
+// helmValuesSelectors name the maps of a Helm values tree the reserved keys are
+// not read in. By the Kubernetes field each is named after, a map right under
+// one selects by labels (of nodes, of pods) and sets none, and a chart that
+// selects by a label the platform reserves is no chart that sets it.
+var helmValuesSelectors = []string{"nodeSelector", "matchLabels"}
+
+// inHelmValues returns the first reserved key in values, a Helm values tree as
+// JSON decodes it, read depth first in key order: at is where values is, and
+// path where the map that holds the key is (at, its map keys and its list
+// indexes: "spec.values.extraDeploy[0].metadata.labels"). A values tree has no
+// schema, so any map key in it is read, wherever it is, but in a map right under
+// a key helmValuesSelectors names. A value is not read: a reserved key that is a
+// string in the tree sets nothing.
+//
+// It serves both checks of a values tree: the ownership wrapper's of a
+// HelmRelease's spec.values (checkReserved), and the helm component's of its
+// authored values and secretValues before they move out of the HelmRelease
+// (LoweringContext.CheckHelmValues). Neither prints a value it reads.
+func (r *reservedMetadataKeys) inHelmValues(values any, at string) (path, key, entry string, found bool) {
+	if r == nil {
+		return "", "", "", false
+	}
+	switch v := values.(type) {
+	case map[string]any:
+		keys := slices.Sorted(maps.Keys(v))
+		for _, k := range keys {
+			if entry, reserved := r.entryFor(k); reserved {
+				return at, k, entry, true
+			}
+		}
+		for _, k := range keys {
+			if _, isMap := v[k].(map[string]any); isMap && slices.Contains(helmValuesSelectors, k) {
+				continue
+			}
+			if path, key, entry, found = r.inHelmValues(v[k], at+"."+k); found {
+				return path, key, entry, true
+			}
+		}
+	case []any:
+		for i, element := range v {
+			if path, key, entry, found = r.inHelmValues(element, fmt.Sprintf("%s[%d]", at, i)); found {
+				return path, key, entry, true
+			}
+		}
+	}
+	return "", "", "", false
+}
+
+// CheckHelmValues refuses a key the consumer reserved
+// (TransformContext.ReservedMetadataKeys) in values, a Helm values tree the
+// component being lowered authored under property (`values`, `secretValues`),
+// with a *ReservedMetadataKeyError (go-kure/launcher#1857). A lowering rule
+// that moves the tree out of the HelmRelease it emits, into a ConfigMap or a
+// Secret the HelmRelease reads through valuesFrom, calls it first: the
+// ownership wrapper reads only the HelmRelease's own spec.values.
+//
+// The refusal names the component and the HelmRelease's kind, and no object
+// name, which a rule resolves after its last refusal; Path is the authored one
+// ("values.podLabels"). It holds no value of the tree. A context the transform
+// did not build carries no list, and nothing is refused there.
+//
+// The tree is read in its JSON form, as the ConfigMap, the Secret and the
+// HelmRelease carry it, so a map of another type a Go caller hands over
+// (map[string]string) is read too. A tree that does not encode as JSON is
+// refused, without the encoder's error, which could quote a value.
+func (l LoweringContext) CheckHelmValues(property string, values any) error {
+	if l.reserved == nil {
+		return nil
+	}
+	raw, err := json.Marshal(values)
+	if err != nil {
+		return errors.Errorf("%s: the tree does not encode as JSON", property)
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	var tree any
+	if err := dec.Decode(&tree); err != nil {
+		return errors.Errorf("%s: the tree does not read back as JSON", property)
+	}
+	path, key, entry, found := l.reserved.inHelmValues(tree, property)
+	if !found {
+		return nil
+	}
+	refusal := &ReservedMetadataKeyError{
+		Kind:   schema.GroupKind{Group: helmGroup, Kind: helmv2.HelmReleaseKind},
+		Object: helmv2.HelmReleaseKind,
+		Holder: ReservedKeyInHelmValues,
+		Path:   path,
+		Key:    key,
+		Entry:  entry,
+	}
+	if l.Component != nil {
+		refusal.Component = l.Component.Name
+	}
+	return refusal
 }
 
 // platformAnnotationsUnder returns what cfg and every config under it vouch for
@@ -407,6 +518,13 @@ const (
 	// operator copies onto the volume claim template of its StatefulSet where
 	// neither spec.storage.emptyDir nor spec.storage.ephemeral is set.
 	ReservedKeyInVolumeClaimTemplate ReservedKeyHolder = "volume claim template"
+
+	// ReservedKeyInHelmValues is a Helm values tree: a HelmRelease's
+	// spec.values, or the values or secretValues of a helm component, which
+	// Flux hands to the chart it renders in the cluster (go-kure/launcher#1857).
+	// The tree has no schema, so the key is any map key in it, read as neither a
+	// label nor an annotation: Annotation is false, and the text calls it a key.
+	ReservedKeyInHelmValues ReservedKeyHolder = "Helm values"
 )
 
 // prefix is the holder as a text puts it before what it holds: "" for the
@@ -442,6 +560,11 @@ func (e *ReservedMetadataKeyError) Error() string {
 	at := ""
 	if strings.Contains(e.Path, "[") {
 		at = " (" + e.Path + ")"
+	}
+	// A values tree has no fixed shape, so the holder alone never says where
+	// the key is, and the key is neither a label nor an annotation.
+	if e.Holder == ReservedKeyInHelmValues {
+		what, at = "key", " ("+e.Path+")"
 	}
 	return fmt.Sprintf("%s: %s: %s%s %q%s may not be set: %s: %s",
 		owner, e.Object, e.Holder.prefix(), what, e.Key, at, reason, ErrReservedMetadataKey)

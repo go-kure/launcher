@@ -16,6 +16,7 @@ func TestLoweringContext_CarriesEveryFieldARuleReads(t *testing.T) {
 		"consumedCapabilities": true,
 		"imageLevel":           true,
 		"sourceLevel":          true,
+		"reservedKeys":         true,
 	}
 	notRead := map[string]string{
 		"ClusterID":                "generation input; LoweringContext has no accessor for it",
@@ -33,7 +34,7 @@ func TestLoweringContext_CarriesEveryFieldARuleReads(t *testing.T) {
 		"IngressPeers":             "generation input; LoweringContext has no accessor for it",
 		"ComponentLabelKey":        "generation input; LoweringContext has no accessor for it",
 		"Domain":                   "generation input; LoweringContext has no accessor for it",
-		"ReservedMetadataKeys":     "generation input; LoweringContext has no accessor for it",
+		"ReservedMetadataKeys":     "a rule reads the list as parsed (reservedKeys, through CheckHelmValues), not the entries",
 		"Naming":                   "travels on the run's NameAllocator (hook), which each site sets as Namer",
 		"EmitHook":                 "travels on the run's NameAllocator (emit), which each site sets as Namer",
 		"ModelBuildTimeout":        "travels on the run's NameAllocator (modelBuildTimeout), which each site sets as Namer",
@@ -71,11 +72,16 @@ func TestLoweringContext_CarriesEveryFieldARuleReads(t *testing.T) {
 	// Each carried field arrives with its own value. Reflection cannot set an
 	// unexported field, so the values are set directly.
 	consumed := map[string]struct{}{}
+	reserved, err := parseReservedMetadataKeys([]string{"platform.example/"})
+	if err != nil {
+		t.Fatalf("parsing the reserved keys: %v", err)
+	}
 	ctx := TransformContext{
 		Capabilities:         map[string]CapabilityBinding{"cap": {Rendering: map[string]any{"k": "v"}}},
 		consumedCapabilities: consumed,
 		imageLevel:           ImageLevelDigest,
 		sourceLevel:          ImageLevelVersion,
+		reservedKeys:         reserved,
 	}
 	lctx := ctx.loweringContext()
 
@@ -92,6 +98,12 @@ func TestLoweringContext_CarriesEveryFieldARuleReads(t *testing.T) {
 	}
 	if got := lctx.SourceLevel(); got != ImageLevelVersion {
 		t.Errorf("sourceLevel not carried: got %q, want %q", got, ImageLevelVersion)
+	}
+	if lctx.reserved != reserved {
+		t.Error("reservedKeys not carried as the same parsed list")
+	}
+	if err := lctx.CheckHelmValues("values", map[string]any{"platform.example/zone": "a"}); err == nil {
+		t.Error("reservedKeys not carried: CheckHelmValues refused nothing")
 	}
 
 	// Nothing of the element being lowered comes from the transform context.

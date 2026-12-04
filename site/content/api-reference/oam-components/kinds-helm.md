@@ -331,6 +331,22 @@ under the top-level `global`, which every dependency receives and Helm does not
 print. The tree is searched as JSON, through objects only: a key in a list
 element is not refused. The message names the path by its keys and no value.
 
+*A reserved metadata key in `values` or `secretValues` is refused* under
+`delivery: flux`, in every values mode, when the component is lowered and before
+either tree moves into the values ConfigMap or the values Secret
+(go-kure/launcher#1857): `component "web": HelmRelease: Helm values key
+"platform.example/zone" (values.podLabels) may not be set: …`. Flux hands the
+values to a chart it renders in the cluster, where launcher sees no pod, so every
+map key in either tree is held to the consumer's reserved keys
+(`TransformContext.ReservedMetadataKeys`, see the `pkg/oam` README), in objects
+and in list elements alike, but the keys of a map right under `nodeSelector` or
+`matchLabels`, which select by a label and set none. The message names the
+authored property and the path by its keys, and no value; it names no
+HelmRelease, which is named only after the rule's last refusal. Under
+`delivery: template` the rendered objects are checked instead. Values an
+authored `valuesFrom` entry reads from an object launcher does not generate are
+not read.
+
 *Policy.* A policy that forbids explicit secrets (`oam.ExplicitSecretPolicy`,
 see the `pkg/oam` README) refuses a component with `secretValues`, under either
 delivery, with a violation naming the component. A policy that does not
@@ -730,6 +746,15 @@ reaches the 253 limit. This is a new build refusal for a document of kind
 HelmChart, the default, whose component or object name is over 63 characters,
 and for a `helm` component with a HelmRepository, GitRepository or Bucket source
 whose HelmRelease name is: such a HelmRelease never reconciled.
+
+**Reserved metadata keys in `values`.** At generation the HelmRelease's
+`spec.values` is held to the consumer's reserved metadata keys like its
+`commonMetadata` (`pkg/oam` README, "Reserved metadata keys";
+go-kure/launcher#1857): every map key in the tree, in objects and list elements,
+but the keys of a map right under `nodeSelector` or `matchLabels`. The refusal
+reads `component "web": HelmRelease "web": Helm values key
+"platform.example/zone" (spec.values.podLabels) may not be set: …`. Values read
+through `valuesFrom` are not read.
 
 ### Example
 

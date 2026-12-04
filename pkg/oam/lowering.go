@@ -307,6 +307,9 @@ type LoweringContext struct {
 	// sourceLevel is the level the policy holds the reference of an OCI source
 	// to, copied as imageLevel is. Read it through SourceLevel.
 	sourceLevel ImageReferenceLevel
+	// reserved is TransformContext.ReservedMetadataKeys as parsed, copied as
+	// imageLevel is; nil reserves nothing. Read it through CheckHelmValues.
+	reserved *reservedMetadataKeys
 }
 
 // loweringContext is the LoweringContext every lowering call starts from: the fields
@@ -320,7 +323,7 @@ type LoweringContext struct {
 // are reachable without one, and they carry no capabilities. A field a query also
 // needs must be carried there too.
 func (ctx TransformContext) loweringContext() LoweringContext {
-	return LoweringContext{capabilities: ctx.Capabilities, consumed: ctx.consumedCapabilities, imageLevel: ctx.imageLevel, sourceLevel: ctx.sourceLevel}
+	return LoweringContext{capabilities: ctx.Capabilities, consumed: ctx.consumedCapabilities, imageLevel: ctx.imageLevel, sourceLevel: ctx.sourceLevel, reserved: ctx.reservedKeys}
 }
 
 // SourceLevel is the level the reference of an OCI source component is held to
