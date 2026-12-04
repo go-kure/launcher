@@ -20,6 +20,14 @@ var componentDefinitionDigest = regexp.MustCompile(`sha256: [0-9a-f]{64}`)
 // buildComponentDefinitionExample builds a copy of the example after edit has changed it.
 func buildComponentDefinitionExample(t *testing.T, edit func(dir string)) (string, error) {
 	t.Helper()
+	dir := copyComponentDefinitionExample(t, edit)
+	return runKurel(t, "build", dir, "--profile", filepath.Join(dir, "cluster.yaml"))
+}
+
+// copyComponentDefinitionExample copies the example into a new directory, changes it with edit, and
+// returns the directory.
+func copyComponentDefinitionExample(t *testing.T, edit func(dir string)) string {
+	t.Helper()
 	dir := t.TempDir()
 	src := os.DirFS(componentDefinitionExample)
 	if err := fs.WalkDir(src, ".", func(path string, d fs.DirEntry, err error) error {
@@ -40,7 +48,7 @@ func buildComponentDefinitionExample(t *testing.T, edit func(dir string)) (strin
 	if edit != nil {
 		edit(dir)
 	}
-	return runKurel(t, "build", dir, "--profile", filepath.Join(dir, "cluster.yaml"))
+	return dir
 }
 
 // editIn replaces the first occurrence of old in a file of the copy.

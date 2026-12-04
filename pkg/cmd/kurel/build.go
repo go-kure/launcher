@@ -160,7 +160,7 @@ func runBuild(cmd *cobra.Command, arg string, opts *buildOptions) error {
 		return errors.Wrap(err, "loading shipped definitions and models")
 	}
 	// Before LowerableTypes is read below, so parse accepts a type a definition declares.
-	if err := loadComponentDefinitions(transformer, filepath.Join(appDir, "definitions"), ships); err != nil {
+	if err := loadComponentDefinitions(transformer, filepath.Join(appDir, "definitions"), ships, cmd.ErrOrStderr()); err != nil {
 		return errors.Wrap(err, "loading component definitions")
 	}
 	// Likewise a model's type, after the definitions so that a model may name a defined type.

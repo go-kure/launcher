@@ -388,6 +388,15 @@ no pods checked: a type that embeds a pod template in a node the CRD leaves open
 [definition README](https://github.com/go-kure/launcher/blob/main/pkg/oam/definition/README.md#pod-specs-inside-the-resource)
 has the rules.
 
+**Hints** (go-kure/launcher#1833). When `kurel build` loads a definition from `definitions/` it writes to
+stderr one line per hint, `hint: <type>: <path>: <text>`, sorted by path, for a node of the CRD the definition
+does not cover where a `podSpecs` path or a marker may be wanted: a field named like a credential, an image,
+a replica count or a size that no marker covers, a pod spec recognition could not list, or a node of a marker
+class `markerClasses` does not state. **A hint changes no check and none of what `build` writes to stdout.** A
+definition that ships with launcher draws none. The
+[definition README](https://github.com/go-kure/launcher/blob/main/pkg/oam/definition/README.md#hints) has the
+rules.
+
 **Fields of the other classes** (go-kure/launcher#1818, go-kure/launcher#1833). `spec.markers` lists the
 nodes that hold a secret, an image, a fetch URL, a replica count, a storage size, a volume array, resource
 requirements or a claim spec, each with its class, and the build holds each to the check of that class; the

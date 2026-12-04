@@ -296,6 +296,39 @@ policy already reads whole, none whose path the document lists, and none whose p
 of the class for. A node with a property of its own is not recognized, as for pod specs, and is listed
 by hand.
 
+### Hints
+
+`Load` also gathers hints (go-kure/launcher#1833): warnings about a node of the CRD that the definition
+does not cover, where a `podSpecs` path or a marker may be wanted. `Handler.Hints()` returns them, each
+`"<path>: <text>"` with the path in the grammar of `markers`, sorted by path. `kurel build` writes each to
+stderr as `hint: <type>: <path>: <text>` when it loads the definition. **A hint changes no check**: a node it
+names stays unchecked until the author writes it down, and no policy outcome depends on one.
+
+Structural hints name a node recognition found and could not use:
+
+- a pod spec or marker whose path cannot be listed (a key that holds a dot, a bracket or a brace, an array of
+  arrays), with the reason;
+- a trimmed pod spec (the anchor, fewer than half the properties): list its path in `podSpecs`;
+- a node that is a pod spec but for a property of its own, or a field of another kind: list its path in
+  `podSpecs` by hand, where the pod checks refuse the property;
+- a node of a marker class `markerClasses` does not state: state the class once the CRD is read for it, and
+  the node is held to the class's check.
+
+Field hints are rule v2 of go-kure/launcher#1828 without its URL rule: a property under `spec` that no marker
+covers and that is not below a pod spec, whose name and type suggest a class.
+
+| Class | A property named | Of the type |
+|---|---|---|
+| `secret` | ending in password, passwd, secret, token, credential(s), apiKey or accessKey | string |
+| `image` | `image`, not `rbd.image` | string |
+| `replicas` | `replicas` | integer |
+| `storage` | `size`, `storage`, `storageSize` or `sizeLimit` | string or int-or-string |
+
+There is no `hostPath` hint (0 right of 8 in the measurement) and no `url` hint. The measurement found
+59% of the hints of rule v2 right, on the CRDs the rule was tuned on: the figure is its own, not a promise,
+and a hint is a place to look. Not covered: URL hints, CEL rules, and a node the CRD leaves open, which holds
+nothing a hint can see. A definition launcher ships draws none (`TestShippedDefinitionsDrawNoHints`).
+
 Not covered, and each stays a Go type: a secret or a URL under any key of a node the CRD leaves open (a
 `VMAlertmanagerConfig` is one: a marker names one path, never every key an open node can hold); a value an operator fills in or
 multiplies; a relation between fields (the CRD's CEL rules are not run).

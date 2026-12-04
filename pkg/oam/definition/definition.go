@@ -112,6 +112,8 @@ type Handler struct {
 	// markers is what the document says about the fields of the kind: the classes it
 	// states and the nodes of those classes. It is never nil.
 	markers *components.FieldMarkers
+	// hints are the warnings of the load, sorted by path (hints.go). They change no check.
+	hints []hint
 
 	structural *structural.Structural
 	// defaulted is a copy of structural whose defaults are pruned as the API server prunes
@@ -310,7 +312,8 @@ func build(doc *document, readCRD crdReader) (*Handler, error) {
 	bounds := map[string][]oam.RefusalClass{}
 	// The pod specs the author lists, and those recognition finds in the schema.
 	podSpecs := slices.Clone(doc.Spec.PodSpecs)
-	for _, p := range recognize(s).PodSpecs {
+	rec := recognize(s)
+	for _, p := range rec.PodSpecs {
 		if !slices.Contains(podSpecs, p) {
 			podSpecs = append(podSpecs, p)
 		}
@@ -328,7 +331,8 @@ func build(doc *document, readCRD crdReader) (*Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	addRecognizedMarkers(s, markers, recognize(s).Markers, podSpecs, bounds)
+	addRecognizedMarkers(s, markers, rec.Markers, podSpecs, bounds)
+	hints := hintsOf(s, rec, podSpecs, markers)
 	properties = oam.DeclareBounds(properties, bounds)
 
 	defaulted := s.DeepCopy()
@@ -346,6 +350,7 @@ func build(doc *document, readCRD crdReader) (*Handler, error) {
 		properties:    properties,
 		podSpecs:      podSpecs,
 		markers:       markers,
+		hints:         hints,
 		structural:    s,
 		defaulted:     defaulted,
 		validator:     validator,
@@ -604,9 +609,24 @@ func checkMarkers(root *structural.Structural, markers []marker, classes []strin
 // is already a marker, where the CRD does not show a node that can hold the class, or where the
 // path does not read.
 func addRecognizedMarkers(root *structural.Structural, markers *components.FieldMarkers, found []recognizedMarker, podSpecs []string, bounds map[string][]oam.RefusalClass) {
-	// The resources of a claim spec are what it requests of storage, not the cpu and memory of a
-	// container, so they are no marker of the resources class.
-	// A claim spec the author marked counts as one, though its schema may not show it so.
+	for _, m := range usableMarkers(root, markers, found, podSpecs) {
+		if !slices.Contains(markers.Stated, m.Class) ||
+			slices.ContainsFunc(markers.Fields, func(f components.FieldMarker) bool { return f.Path == m.Path }) {
+			continue
+		}
+		steps, _ := components.ParsePodSpecPath(m.Path)
+		markers.Fields = append(markers.Fields, components.FieldMarker{Path: m.Path, Class: m.Class})
+		holder := steps[1].Key
+		bounds[holder] = slices.Concat(bounds[holder], components.MarkerBounds(m.Class))
+	}
+}
+
+// usableMarkers returns the recognized markers a definition could hold whatever classes it states:
+// none below a pod spec, none for the resources of a claim spec, none whose path is already a marker,
+// none the CRD shows no node of the class for, and none whose path does not read. The resources of a
+// claim spec are what it requests of storage, not the cpu and memory of a container; a claim spec the
+// author marked counts as one, though its schema may not show it so.
+func usableMarkers(root *structural.Structural, markers *components.FieldMarkers, found []recognizedMarker, podSpecs []string) []recognizedMarker {
 	claimResources := map[string]bool{}
 	for _, m := range found {
 		if m.Class == components.MarkerClaimSpec {
@@ -618,9 +638,9 @@ func addRecognizedMarkers(root *structural.Structural, markers *components.Field
 			claimResources[f.Path+".resources"] = true
 		}
 	}
+	var out []recognizedMarker
 	for _, m := range found {
-		if !slices.Contains(markers.Stated, m.Class) || underAPodSpec(m.Path, podSpecs) ||
-			m.Class == components.MarkerResources && claimResources[m.Path] ||
+		if underAPodSpec(m.Path, podSpecs) || m.Class == components.MarkerResources && claimResources[m.Path] ||
 			slices.ContainsFunc(markers.Fields, func(f components.FieldMarker) bool { return f.Path == m.Path }) {
 			continue
 		}
@@ -628,10 +648,9 @@ func addRecognizedMarkers(root *structural.Structural, markers *components.Field
 		if err != nil || markerInSchema(root, steps, m.Class) != nil {
 			continue
 		}
-		markers.Fields = append(markers.Fields, components.FieldMarker{Path: m.Path, Class: m.Class})
-		holder := steps[1].Key
-		bounds[holder] = slices.Concat(bounds[holder], components.MarkerBounds(m.Class))
+		out = append(out, m)
 	}
+	return out
 }
 
 // underAPodSpec reports whether path is a node of one of the pod spec paths, or sits below one.
@@ -693,6 +712,18 @@ func topLevelProperties(spec apiext.JSONSchemaProps) map[string]oam.PropertySche
 
 // TypeName is the component type the document declares.
 func (h *Handler) TypeName() string { return h.typeName }
+
+// Hints returns the warnings of the load (go-kure/launcher#1833), each "<path>: <text>" with the path of a
+// node of the CRD's spec in the grammar of the markers, sorted by path. They name a node the definition does
+// not cover, where a podSpecs path or a marker may be wanted, and they change no check. The slice is the
+// caller's.
+func (h *Handler) Hints() []string {
+	out := make([]string, len(h.hints))
+	for i, hint := range h.hints {
+		out[i] = hint.Path + ": " + hint.Text
+	}
+	return out
+}
 
 // Identity is the type identity a model names the type by: <kind>.<group>@<version>.
 func (h *Handler) Identity() oam.TypeID { return h.identity }

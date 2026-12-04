@@ -45,6 +45,10 @@ type recognition struct {
 	// Trimmed are the paths of nodes that meet the anchor of a pod spec but declare fewer than half of
 	// its properties: not read as a pod spec, and never listed.
 	Trimmed []string
+	// NearMisses are the paths of nodes that meet the anchor of a pod spec and hold a property core/v1
+	// does not have, or declare one of its properties with a kind it cannot hold: not read as a pod
+	// spec, and never listed. A definition lists such a node by hand.
+	NearMisses []string
 	// Markers are the nodes outside a pod spec that hold what a marker class reads: resource
 	// requirements, a claim spec, the image of a container and an array of volumes, each with its
 	// class, sorted by path. A definition adds those of the classes it states, and none below a pod spec.
@@ -345,6 +349,7 @@ func recognize(root *structural.Structural) recognition {
 	slices.Sort(r.out.PodSpecs)
 	slices.Sort(r.out.PodTemplates)
 	slices.Sort(r.out.Trimmed)
+	slices.Sort(r.out.NearMisses)
 	slices.SortFunc(r.out.Markers, func(a, b recognizedMarker) int { return strings.Compare(a.Path, b.Path) })
 	return r.out
 }
@@ -360,6 +365,9 @@ func (r *recognizer) walk(n *structural.Structural, segs []segment) {
 			} else {
 				r.list(&r.out.Trimmed, segs, false)
 			}
+		} else if spec.anchored {
+			// A pod spec but for a property of its own, or a field of another kind: not listed.
+			r.list(&r.out.NearMisses, segs, false)
 		}
 		if asPodTemplate(n).recognized() {
 			r.list(&r.out.PodTemplates, segs, false)
