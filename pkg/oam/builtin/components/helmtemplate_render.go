@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"net/url"
+	"reflect"
 	"strings"
 
 	"github.com/go-kure/kure/pkg/kubernetes"
@@ -540,15 +541,17 @@ func (r *chartRender) objects() []*client.Object {
 // would be dropped with no error (go-kure/launcher#1852). An object counts as
 // rendered when it is one of the objects in emitted itself, the very ones
 // Generate returned, which kure's layout walker puts in the layout unchanged;
-// a copy of one is not. A nil entry holds no object and is skipped. With at
-// most one hook group nothing is partitioned and nothing is checked; ml is
-// never touched.
+// a copy of one is not, and neither is a value whose dynamic type cannot be
+// compared (it cannot be one of them). A nil entry holds no object and is
+// skipped. With at most one hook group nothing is partitioned and nothing is
+// checked; ml is never touched.
 //
 // The refusal names the object's kind, namespace and name, as
 // `<componentType> "<name>": the layout holds <Kind> "<namespace>/<name>", …`.
 // With secretValues set (withhold), the object can be a copy of one rendered
-// with them, so its namespace and name are withheld and the refusal names its
-// kind and its entry in ml.Resources instead.
+// with them, and a chart can write any of the three from a value (an
+// unstructured object's kind included), so all three are withheld and the
+// refusal names the object's Go type and its entry in ml.Resources instead.
 func (r *chartRender) onlyEmitted(componentType, name string, withhold bool, ml *layout.ManifestLayout) error {
 	if len(r.hookGroups) <= 1 {
 		return nil
@@ -559,20 +562,22 @@ func (r *chartRender) onlyEmitted(componentType, name string, withhold bool, ml 
 	rendered := map[client.Object]bool{}
 	for _, g := range r.emitted {
 		for _, o := range g.Resources {
-			rendered[o] = true
+			if comparableObject(o) {
+				rendered[o] = true
+			}
 		}
 	}
 	for i, o := range ml.Resources {
-		if o == nil || rendered[o] {
+		if o == nil || (comparableObject(o) && rendered[o]) {
 			continue
+		}
+		const drop = "partitioning the chart into hook groups would drop it; take it out of the layout before AugmentLayout and place it after"
+		if withhold {
+			return errors.Errorf("%s %q: the layout holds an object of Go type %T, entry %d of the layout's resources, that the chart did not render; %s (its kind, namespace and name are withheld because it may copy an object rendered with %s)", componentType, name, o, i, drop, helmSecretValuesKey)
 		}
 		kind := o.GetObjectKind().GroupVersionKind().Kind
 		if kind == "" {
 			kind = fmt.Sprintf("%T", o)
-		}
-		const drop = "partitioning the chart into hook groups would drop it; take it out of the layout before AugmentLayout and place it after"
-		if withhold {
-			return errors.Errorf("%s %q: the layout holds an object of kind %s, entry %d of the layout's resources, that the chart did not render; %s (its namespace and name are withheld because it may copy an object rendered with %s)", componentType, name, kind, i, drop, helmSecretValuesKey)
 		}
 		id := o.GetName()
 		if ns := o.GetNamespace(); ns != "" {
@@ -581,6 +586,13 @@ func (r *chartRender) onlyEmitted(componentType, name string, withhold bool, ml 
 		return errors.Errorf("%s %q: the layout holds %s %q, which the chart did not render; %s", componentType, name, kind, id, drop)
 	}
 	return nil
+}
+
+// comparableObject reports whether o, a non-nil interface value, can be a map
+// key: a client.Object of a type that cannot be compared (a struct holding a
+// slice, say) panics as one.
+func comparableObject(o client.Object) bool {
+	return o != nil && reflect.TypeOf(o).Comparable()
 }
 
 // partition is AugmentLayout's work once the chart is rendered. With at most

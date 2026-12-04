@@ -1194,9 +1194,9 @@ other object, naming its kind, namespace and name, and leaves the layout as it
 was (go-kure/launcher#1852); the partition used to drop such an object without an
 error. A consumer that wraps the config and adds an object of its own takes it
 out of `Resources` before it forwards `AugmentLayout` and places it after. With
-`secretValues` set, the refusal names the object's kind and its entry in
-`Resources` and withholds its namespace and name, since the object can copy one
-rendered with them. A chart with one hook group is not partitioned and nothing
+`secretValues` set, the refusal names the object's Go type and its entry in
+`Resources` and withholds its kind, namespace and name, since the object can copy
+one rendered with them and a chart can write any of the three from a value. A chart with one hook group is not partitioned and nothing
 is checked.
 When it partitions, `AugmentLayout` also sets the component layout's
 `ApplicationFileMode` to `AppFilePerResource` unless the caller already set one,

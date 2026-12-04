@@ -1250,6 +1250,32 @@ func TestAugmentLayout_MultiGroup_ForeignObjectWithSecretValues(t *testing.T) {
 	if !slices.Equal(ml.Resources, resources) || len(ml.Children) != 0 {
 		t.Errorf("layout changed by a refusal: resources %v, %d children", resourceNames(ml.Resources), len(ml.Children))
 	}
+
+	// A chart can write an unstructured object's kind from a value, so with
+	// secretValues set the kind is withheld too and the Go type is named.
+	secretKind := &unstructured.Unstructured{}
+	secretKind.SetAPIVersion("example.com/v1")
+	secretKind.SetKind(sensitiveValue)
+	secretKind.SetName("extra")
+	ml = &layout.ManifestLayout{Name: "myapp", Namespace: "team", Resources: append(generatedLayoutResources(t, cfg), secretKind)}
+	assertWithholdsSensitive(t, cfg.AugmentLayout(ml), "*unstructured.Unstructured", "entry 3 of the layout", "withheld")
+}
+
+// uncomparableObject is a client.Object whose dynamic type cannot be compared:
+// a map keyed by client.Object panics on it.
+type uncomparableObject struct {
+	*corev1.ConfigMap
+	notes []string
+}
+
+// TestAugmentLayout_MultiGroup_RefusesUncomparableObject: an object of a type
+// that cannot be compared cannot be one the chart rendered, and is refused
+// rather than panicking the lookup.
+func TestAugmentLayout_MultiGroup_RefusesUncomparableObject(t *testing.T) {
+	cfg := helmTemplateFixture(t, stubRender(helmTemplateThreeGroupChart))
+	extra := uncomparableObject{ConfigMap: extraConfigMap("extra").(*corev1.ConfigMap), notes: []string{"x"}}
+	ml := &layout.ManifestLayout{Name: "myapp", Namespace: "team", Resources: append(generatedLayoutResources(t, cfg), extra)}
+	assertErrorMentions(t, cfg.AugmentLayout(ml), `ConfigMap "default/extra"`, "did not render")
 }
 
 // kustomizationResources returns the resources entries of dir/kustomization.yaml.
