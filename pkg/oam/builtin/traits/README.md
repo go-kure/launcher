@@ -1011,7 +1011,9 @@ traits:
 optional `restore` object adds the way back: a second object, a VolSync `ReplicationDestination`,
 that reads the repository Secret the backup writes to (`repository`, or its default
 `<component>-volsync-secret`). Without `restore` the trait writes the ReplicationSource alone, as
-before. `sourcePVC` and `schedule` stay required with it.
+before. `sourcePVC` and `schedule` stay required with it. The schema's description of `restore` is
+a summary held to 400 characters, as every built-in trait's property descriptions are; this section
+is its full reference.
 
 The destination is always a `Snapshot` and has no copy method to choose: VolSync v0.16.0's volume
 populator fills a claim only from a VolumeSnapshot
