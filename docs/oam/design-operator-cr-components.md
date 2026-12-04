@@ -274,7 +274,7 @@ What a definition tells the policy today:
 What the data route does not carry, each a reason for a Go type:
 
 - What an operator does that its CRD does not state: containers it adds or merges, values it fills in, what an unset field becomes.
-- A secret or a URL in a node the CRD leaves open (`VMAlertmanagerConfig`): no marker can see a field the schema does not declare.
+- A secret or a URL under any key of a node the CRD leaves open (`VMAlertmanagerConfig`): a marker names one path, never every key an open node can hold.
 - A host. Launcher's only host policy is the allowed registries, so a kind that holds an outside host is no reason for a Go type.
 
 **The test for every future policy: ask what the policy reads.**
