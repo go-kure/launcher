@@ -307,3 +307,36 @@ func TestHints_FieldsBelowAStructuredMarkerAreCovered(t *testing.T) {
 		t.Errorf("hints = %v, want %v: spec.data is a claimSpec marker, which checks its storage request", paths, want)
 	}
 }
+
+// A marker covers what its check reads and no more: a hostPath marker reads whether a volume has a
+// hostPath and never a size, so the size limit of an emptyDir below it still draws its hint, and so do the
+// other fields of a claim spec that its check does not read.
+func TestHints_AMarkerCoversOnlyWhatItsCheckReads(t *testing.T) {
+	str := scalar("string")
+	volumes := arrayOf(object(map[string]structural.Structural{
+		"name":     str,
+		"hostPath": open(),
+		"emptyDir": object(map[string]structural.Structural{"sizeLimit": str}),
+	}))
+	claim := object(map[string]structural.Structural{
+		"storageClassName": str,
+		"resources":        object(map[string]structural.Structural{"requests": object(map[string]structural.Structural{"storage": str})}),
+		"extra":            object(map[string]structural.Structural{"size": str}),
+	})
+	root := below(map[string]structural.Structural{"volumes": volumes, "data": claim})
+	markers := &components.FieldMarkers{
+		Stated: components.MarkerClasses(),
+		Fields: []components.FieldMarker{
+			{Path: "spec.volumes", Class: components.MarkerHostPath},
+			{Path: "spec.data", Class: components.MarkerClaimSpec},
+		},
+	}
+	var paths []string
+	for _, h := range hintsOf(root, recognize(root), nil, markers) {
+		paths = append(paths, h.Path)
+	}
+	want := []string{"spec.data.extra.size", "spec.volumes[].emptyDir.sizeLimit"}
+	if !slices.Equal(paths, want) {
+		t.Errorf("hints = %v, want %v (spec.data.resources.requests.storage is the claimSpec check's own field)", paths, want)
+	}
+}

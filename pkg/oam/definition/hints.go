@@ -55,9 +55,15 @@ func hintsOf(root *structural.Structural, rec recognition, podSpecs []string, ma
 			add(m.Path, fmt.Sprintf("holds what a %s marker reads, and markerClasses does not state %s: state it once the CRD is read for fields of that class, and the node is held to its check", m.Class, m.Class))
 		}
 	}
-	covered := make([]string, len(markers.Fields))
-	for i, f := range markers.Fields {
-		covered[i] = f.Path
+	// A marker covers its node and what its check reads below: a claimSpec marker holds the storage
+	// request of its claim to the maximum, and no other marker's check reads a field below it (a
+	// hostPath marker reads whether a volume has a hostPath, never a size).
+	covered := map[string]bool{}
+	for _, f := range markers.Fields {
+		covered[f.Path] = true
+		if f.Class == components.MarkerClaimSpec {
+			covered[f.Path+".resources.requests.storage"] = true
+		}
 	}
 	w := &fieldHints{covered: covered, named: named, podSpecs: podSpecs}
 	if spec, ok := root.Properties["spec"]; ok {
@@ -75,7 +81,7 @@ func hintsOf(root *structural.Structural, rec recognition, podSpecs []string, ma
 
 // fieldHints is one walk of the spec for field hints.
 type fieldHints struct {
-	covered  []string        // the paths of the markers, and with them the nodes below, which a structured class reads
+	covered  map[string]bool // the paths of the markers and of the fields below them that their check reads
 	named    map[string]bool // the paths a structural hint names already
 	podSpecs []string
 	out      []hint
@@ -105,7 +111,7 @@ func (w *fieldHints) check(n *structural.Structural, segs []segment) {
 		return
 	}
 	path, ok := writablePath(segs)
-	if !ok || w.named[path] || underAPodSpec(path, w.covered) || underAPodSpec(path, w.podSpecs) {
+	if !ok || w.covered[path] || w.named[path] || underAPodSpec(path, w.podSpecs) {
 		return
 	}
 	class, ok := hintClass(last.key, path, kindOf(n))
