@@ -13,6 +13,7 @@ spec:
     sha256: 57ee314c2e792dbf564bd690c52cf686c1d7dcfb8d304a16ea640f27fff1dd77
   # The CRD was read for a field of each class. A Database is a SQL database the operator creates in a
   # MariaDB it references: it holds a name, a character set, a collation, the reference and the cleanup
-  # and requeue settings. There is no secret, image, URL, replica count, storage size or volume.
-  markerClasses: [secret, image, url, replicas, storage, hostPath]
+  # and requeue settings. There is no secret, image, URL, replica count, storage size, volume, resource
+  # requirements or claim spec.
+  markerClasses: [secret, image, url, replicas, storage, hostPath, resources, claimSpec]
   markers: []

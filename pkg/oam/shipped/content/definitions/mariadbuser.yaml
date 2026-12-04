@@ -15,6 +15,6 @@ spec:
   # it references. Its credentials are references to a Secret (passwordSecretKeyRef,
   # passwordHashSecretKeyRef and the two plugin references), a key and a name each, never the value, so
   # no node holds a secret. `host` is the host of the SQL account, not an address the build fetches from.
-  # There is no image, URL, replica count, storage size or volume.
-  markerClasses: [secret, image, url, replicas, storage, hostPath]
+  # There is no image, URL, replica count, storage size, volume, resource requirements or claim spec.
+  markerClasses: [secret, image, url, replicas, storage, hostPath, resources, claimSpec]
   markers: []

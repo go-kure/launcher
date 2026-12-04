@@ -19,8 +19,9 @@ spec:
   # address, which no policy reads. `connection.params` is a free-form map that could carry a token, and
   # `connection.secretTemplate.format` is a text template the operator runs with the account's username,
   # password, host and port, into which a credential could be written as a literal; neither is checked. There
-  # is no URL the build fetches from, replica count, storage size or volume.
-  markerClasses: [secret, image, url, replicas, storage, hostPath]
+  # is no URL the build fetches from, replica count, storage size, volume, resource requirements or claim
+  # spec.
+  markerClasses: [secret, image, url, replicas, storage, hostPath, resources, claimSpec]
   markers:
     - path: spec.image
       class: image

@@ -18,7 +18,7 @@ spec:
   # and port: a credential written into it as a literal would reach the Secret, and it is not checked (a
   # `secret` marker would refuse every template that is not empty). `host` is a database address,
   # which no policy reads. `params` is a free-form map of connection parameters that could carry a token;
-  # it is not checked. There is no image, URL the build fetches from, replica count, storage size or
-  # volume.
-  markerClasses: [secret, image, url, replicas, storage, hostPath]
+  # it is not checked. There is no image, URL the build fetches from, replica count, storage size,
+  # volume, resource requirements or claim spec.
+  markerClasses: [secret, image, url, replicas, storage, hostPath, resources, claimSpec]
   markers: []

@@ -16,6 +16,7 @@ spec:
   # server-side encryption key, the Azure account key, the TLS CA) is a reference to a Secret, never the
   # value. `storage.s3.endpoint` (given without a scheme) and `storage.azureBlob.serviceURL` are the
   # address of a backup store, not a source the build fetches from, and launcher has no host policy, so
-  # none is marked `url`. There is no image, replica count, storage size or volume.
-  markerClasses: [secret, image, url, replicas, storage, hostPath]
+  # none is marked `url`. There is no image, replica count, storage size, volume, resource requirements
+  # or claim spec.
+  markerClasses: [secret, image, url, replicas, storage, hostPath, resources, claimSpec]
   markers: []
