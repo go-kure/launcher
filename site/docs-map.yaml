@@ -101,10 +101,6 @@ packages:
     readme: pkg/oam/internal/requiredfields/README.md
     mounted: false
     reason: "Internal required-field check shared by the kind components and the cilium-networkpolicy trait."
-  - path: pkg/oam/internal/vmapi/v1beta1
-    readme: pkg/oam/internal/vmapi/v1beta1/README.md
-    mounted: false
-    reason: "Internal copy of the VictoriaMetrics operator's v1beta1 spec types, read by the vm-* kind components."
   - path: pkg/cmd/shared
     readme: pkg/cmd/shared/README.md
     mounted: false

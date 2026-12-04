@@ -316,6 +316,15 @@ chart's rendered objects are held to: the registry, privileged, host namespace, 
 capability and resource rules of a pod, the storage a claim asks for and a PersistentVolume's
 capacity and hostPath source, and the replica maximum. The image reference level (an untagged
 image, `:latest`) and the refusal of ephemeral containers are plain errors and no class.
+
+An object of a kind kure registers is decoded into that kind's Go type, the VictoriaMetrics and
+MariaDB operators' kinds among them. So a value the type cannot hold, or an unknown key in a
+VictoriaMetrics relabel rule, fails the parse under any policy, one that allows explicit secrets
+included, and the parse error can quote a number. Their scope is kure's too (namespaced), so an
+object kind policy that allows no cluster-scoped object does not take them as of unknown scope,
+whichever handler is registered. A raw VMAgent or VMSingle for which the operator creates a
+ClusterRole is not refused there: only the `vm-agent` and `vm-single` components refuse it.
+
 `helmtemplate` declares `registry` on `source.url` and `explicit-secret` on `secretValues`, the
 two refusals that sit on one property; `helm` under template delivery raises the first through
 it, and its `source.url` row holds for that delivery. The classes of the objects a chart

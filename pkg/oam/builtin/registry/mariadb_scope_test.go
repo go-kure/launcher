@@ -1,14 +1,11 @@
 package registry_test
 
 import (
-	"strings"
 	"testing"
 
-	apiextv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	"github.com/go-kure/launcher/pkg/oam"
-	"github.com/go-kure/launcher/pkg/oam/builtin/components"
 	"github.com/go-kure/launcher/pkg/oam/builtin/registry"
 )
 
@@ -69,47 +66,9 @@ func TestDeclareTypes_ARuleInPlaceOfAScopeDeclaringHandler(t *testing.T) {
 	}
 }
 
-// foreignMariadb is a consumer's handler registered under the built-in name that
-// declares a scope of its own, for the MariaDB kind.
-type foreignMariadb struct{ *components.MariadbHandler }
-
-func (foreignMariadb) DeclaredKindScope() (schema.GroupKind, apiextv1.ResourceScope) {
-	return schema.GroupKind{Group: "k8s.mariadb.com", Kind: "MariaDB"}, apiextv1.NamespaceScoped
-}
-
-// TestDeclareTypes_ADeclarationOfAReplacementIsNotTrusted: the scope trust the
-// registry gives is for the built-in handler, so a consumer's handler under the
-// same name keeps the rule of any other handler, a declaration counted only for a
-// kind the policy trusts (go-kure/launcher#1758).
-func TestDeclareTypes_ADeclarationOfAReplacementIsNotTrusted(t *testing.T) {
-	handlers := registry.ComponentHandlers()
-	handlers["mariadb"] = foreignMariadb{&components.MariadbHandler{}}
-	tr := transformerWith(handlers)
-	if err := registry.DeclareTypes(tr); err != nil {
-		t.Fatalf("DeclareTypes: %v", err)
-	}
-	app := &oam.Application{
-		APIVersion: oam.SupportedAPIVersion,
-		Kind:       "Application",
-		Metadata:   oam.Metadata{Name: "shop", Namespace: "demo"},
-		Spec: oam.ApplicationSpec{Components: []oam.Component{{
-			Name: "db", Type: "mariadb", Properties: mariadbPassing("mariadb"),
-		}}},
-	}
-	cluster, err := tr.Transform(app, oam.TransformContext{Namespace: "demo", Policy: &namespacedOnly{}})
-	if err != nil {
-		t.Fatalf("Transform: %v", err)
-	}
-	if _, err := oam.GenerateApplications(cluster); err == nil || !strings.Contains(err.Error(), "does not know the kind's scope") {
-		t.Fatalf("GenerateApplications = %v, want the refusal of a kind of unknown scope: a replacement's declaration is not trusted", err)
-	}
-}
-
-// TestMariadbKinds_BuildUnderANamespacedOnlyPolicy: kure's scope table does not
-// know the mariadb-operator kinds, so the object kind check takes a kind's scope
-// from a trusted declaration of the handler. Without one the five kinds, all
-// namespaced and allowlisted, were refused as of unknown scope wherever the policy
-// forbids cluster-scoped objects (Copilot's review of go-kure/launcher#1826).
+// TestMariadbKinds_BuildUnderANamespacedOnlyPolicy: the five kinds, all
+// namespaced and allowlisted, build where the policy forbids cluster-scoped
+// objects: kure's scope table gives their scope.
 func TestMariadbKinds_BuildUnderANamespacedOnlyPolicy(t *testing.T) {
 	for _, typ := range []string{"mariadb", "mariadb-backup", "mariadb-physicalbackup", "mariadb-restore", "mariadb-sqljob"} {
 		t.Run(typ, func(t *testing.T) {

@@ -3,15 +3,15 @@ package components
 import (
 	"reflect"
 
+	"github.com/go-kure/kure/pkg/kubernetes/victoriametrics"
+	vmv1beta1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1"
 	"github.com/go-kure/kure/pkg/stack"
 	corev1 "k8s.io/api/core/v1"
-	apiextv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
-	vmv1beta1 "github.com/go-kure/launcher/pkg/oam/internal/vmapi/v1beta1"
 )
 
 // VMSingleHandler handles OAM vm-single components: the kind-named projection
@@ -19,12 +19,12 @@ import (
 // VictoriaMetrics database the operator runs (go-kure/launcher#1820).
 //
 // Its properties are exactly the top-level fields of VMSingleSpec, under their
-// json names, decoded strictly (decodeKindSpec) into the copy of the operator's
-// types (pkg/oam/internal/vmapi/v1beta1). It emits the VMSingle, named after the
-// component unless `objectName` names it, in the build namespace, and nothing
-// else. A field on which an authored 0 or false differs from an absent one (the
-// operator fills it when absent) is a pointer in the operator's type and in the
-// copy, so it reaches the object as written; a string the operator defaults when
+// json names, decoded strictly (decodeKindSpec) into the base library's types of
+// the operator's API (kure's pkg/kubernetes/victoriametrics). It emits the
+// VMSingle, named after the component unless `objectName` names it, in the build
+// namespace, and nothing else. A field on which an authored 0 or false differs
+// from an absent one (the operator fills it when absent) is a pointer in the
+// operator's type and in kure's, so it reaches the object as written; a string the operator defaults when
 // it is empty is unset to the operator too. The environment policy holds the replica count, the images
 // the object names, and every place of the walk in vm_common.go.
 type VMSingleHandler struct{}
@@ -165,7 +165,9 @@ var vmSingleKindValue = &policyHeldKind[vmv1beta1.VMSingleSpec]{
 			return vmImageReferences(vmSingleImages(spec))
 		},
 		build: func(name, namespace string, spec *vmv1beta1.VMSingleSpec) client.Object {
-			return &vmv1beta1.VMSingle{TypeMeta: vmTypeMeta("VMSingle"), ObjectMeta: vmObjectMeta(name, namespace), Spec: *spec.DeepCopySpec()}
+			obj := victoriametrics.CreateVMSingle(name, namespace)
+			obj.Spec = *spec.DeepCopySpec()
+			return obj
 		},
 	},
 	enforce: enforceVMSingle,
@@ -183,9 +185,4 @@ func (h *VMSingleHandler) ContractMetadata() oam.ContractMetadata { return contr
 // ComponentObject declares the vm-single kind's VMSingle.
 func (h *VMSingleHandler) ComponentObject() (schema.GroupKind, oam.ObjectScope) {
 	return vmKind("VMSingle"), oam.ObjectScopeNamespaced
-}
-
-// DeclaredKindScope declares the VMSingle's scope for the object kind check.
-func (h *VMSingleHandler) DeclaredKindScope() (schema.GroupKind, apiextv1.ResourceScope) {
-	return vmNamespaced("VMSingle")
 }

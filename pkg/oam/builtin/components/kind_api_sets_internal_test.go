@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	vmv1beta1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1"
+
 	volsyncv1alpha1 "github.com/backube/volsync/api/v1alpha1"
 	certv1 "github.com/cert-manager/cert-manager/pkg/apis/certmanager/v1"
 	ciliumv2 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2"
@@ -46,7 +48,6 @@ import (
 	"sigs.k8s.io/yaml"
 
 	"github.com/go-kure/launcher/pkg/oam"
-	vmv1beta1 "github.com/go-kure/launcher/pkg/oam/internal/vmapi/v1beta1"
 )
 
 // A kind component that decodes its properties into an upstream Go type emits
@@ -92,17 +93,14 @@ func crdAPISource(modulePath, file, version string) func(*testing.T) apiSource {
 	}, version)
 }
 
-// vmCRDFile is the path, from this package, of a CRD file pinned beside
-// launcher's copy of the VictoriaMetrics operator's types (pkg/oam/internal/vmapi).
-func vmCRDFile(file string) string {
-	return filepath.Join("..", "..", "internal", "vmapi", "v1beta1", "testdata", file)
-}
+// vmCRDs is the directory, under the base library's module, of the CRDs it holds
+// its VictoriaMetrics operator types to.
+const vmCRDs = "pkg/kubernetes/victoriametrics/api/v1beta1/crds/"
 
-// vmCRDAPISource is crdAPISource for a kind of the VictoriaMetrics operator,
-// whose types are launcher's own copy: the CRD is the pinned file beside them,
-// not a file of a linked module.
+// vmCRDAPISource is crdAPISource for a kind of the VictoriaMetrics operator: the
+// CRD is the one the base library pins beside its types.
 func vmCRDAPISource(file string) func(*testing.T) apiSource {
-	return crdFileAPISource(func(*testing.T) string { return vmCRDFile(file) }, "v1beta1")
+	return crdAPISource(kureModulePath, vmCRDs+file, "v1beta1")
 }
 
 // crdFileAPISource is crdAPISource for the CRD at the path the function gives.

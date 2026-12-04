@@ -2356,14 +2356,13 @@ and by scope, whatever component or trait emits it.
   `operator.victoriametrics.com/v1beta1` API** (`vmsingle.go`, `vm_common.go`; operator
   v0.76.0), the first of the kinds of that operator that start pods
   (go-kure/launcher#1820).
-  - It decodes the whole `VMSingleSpec` strictly into launcher's copy of the operator's
-    types (`pkg/oam/internal/vmapi/v1beta1`), not the operator's module: that module
-    adds 25 modules and 316 compiled packages to the build (the VictoriaMetrics
-    monorepo, the AWS SDK, OpenTelemetry exporters) and carries no defaulting code. A
-    test holds the copy to the release's CRD in both directions, so a field the
-    operator adds, drops or retypes fails it at a version bump.
+  - It decodes the whole `VMSingleSpec` strictly into the base library's types of the
+    operator's API (kure's `pkg/kubernetes/victoriametrics`) and builds the object with its
+    constructor. kure holds its own copy of the types rather than the operator's module,
+    and a test there holds the copy to the release's CRD in both directions, so a field
+    the operator adds, drops or retypes fails it at a version bump.
   - Every field on which an authored `0` or `false` differs from an absent one (the
-    operator fills it when absent) is a pointer in the operator's type and in the copy,
+    operator fills it when absent) is a pointer in the operator's type and in kure's,
     so it is written as authored; launcher fills no default. A string the operator
     defaults when it is empty (`schedulerName`, `dnsPolicy`, `port`, the image fields)
     is unset to the operator too, so an authored `""` loses nothing.
@@ -2385,8 +2384,8 @@ and by scope, whatever component or trait emits it.
     and the operator's own configuration (a default image, a global registry prefix), are
     not seen.
 - **Shipped: `vm-agent` and `vm-alert`, the VMAgent and VMAlert of the same API**
-  (`vmagent.go`, `vmalert.go`; go-kure/launcher#1820), on the same copy of the operator's
-  types and the same walk as `vm-single`.
+  (`vmagent.go`, `vmalert.go`; go-kure/launcher#1820), on the same base-library types and
+  the same walk as `vm-single`.
   - `remoteWrite` (VMAgent) and `datasource` (VMAlert) are required, each with a `url`.
   - Added for the three kinds: under a policy that forbids explicit secrets, an
     `Authorization` or `Proxy-Authorization` header, and any string field whose value is a URL
