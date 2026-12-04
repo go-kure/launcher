@@ -261,19 +261,59 @@ func TestRawObjects_TypedExplicitSecretCheck_OtherVersion(t *testing.T) {
 
 // TestRawObjects_TypedExplicitSecretCheck_Unreadable: an object of a typed kind
 // whose spec does not decode into the typed component's form (a field the typed
-// component does not know) is refused as unreadable under a policy that forbids
-// explicit secrets, and built under one that allows them, which reads nothing.
+// component does not know, a value of another type) is refused as unreadable
+// under a policy that forbids explicit secrets, quoting none of what it holds,
+// and built under one that allows them, which reads nothing. The value the
+// decode cannot take is a number too large for a VMSingle's replicaCount, a kind
+// kure's parser leaves unstructured: the decoder's error quotes such a number,
+// as it would a credential written there.
 func TestRawObjects_TypedExplicitSecretCheck_Unreadable(t *testing.T) {
-	spec := func() map[string]any { return withProperty(secretStoreMinimal(), "futureField", true) }
-	for _, route := range rawRoutes {
-		t.Run(route.name, func(t *testing.T) {
-			_, err := route.build(t, rawObject("external-secrets.io/v1", "ClusterSecretStore", spec()), esForbidding())
-			rcWantClass(t, err, oam.RefusalUnreadableObject)
-			htWantViolation(t, err, route.prefix+": object "+rawRef("ClusterSecretStore"), "futureField")
-			objs, err := route.build(t, rawObject("external-secrets.io/v1", "ClusterSecretStore", spec()), esPolicy{stubPolicy: &stubPolicy{}, allow: true})
-			rawWantBuilt(t, objs, err)
-		})
+	const tooLarge = 98765432109876
+	cases := []struct {
+		name, apiVersion, kind string
+		spec                   func() map[string]any
+		value                  string
+	}{
+		{"an unknown field", "external-secrets.io/v1", "ClusterSecretStore", func() map[string]any {
+			return withProperty(secretStoreMinimal(), "futureField", true)
+		}, esSentinel},
+		{"a value the decode cannot take", "operator.victoriametrics.com/v1beta1", "VMSingle", func() map[string]any {
+			return map[string]any{"replicaCount": tooLarge}
+		}, "98765432109876"},
 	}
+	for _, tc := range cases {
+		for _, route := range rawRoutes {
+			t.Run(tc.name+"/"+route.name, func(t *testing.T) {
+				_, err := route.build(t, rawObject(tc.apiVersion, tc.kind, tc.spec()), esForbidding())
+				rcWantClass(t, err, oam.RefusalUnreadableObject)
+				htWantViolation(t, err, route.prefix+": object "+rawRef(tc.kind), "spec: does not decode as the ")
+				if strings.Contains(err.Error(), tc.value) {
+					t.Errorf("the refusal carries the value: %v", err)
+				}
+				objs, err := route.build(t, rawObject(tc.apiVersion, tc.kind, tc.spec()), esPolicy{stubPolicy: &stubPolicy{}, allow: true})
+				rawWantBuilt(t, objs, err)
+			})
+		}
+	}
+}
+
+// TestRawObjects_TypedExplicitSecretCheck_GoMapSpec: a passthrough object built
+// in Go may hold its spec in another map type than a decoded document does. It
+// is read in its JSON form, as it is emitted: one with no credential is built
+// under a policy that forbids explicit secrets, and one with a credential is
+// refused as the decoded form is.
+func TestRawObjects_TypedExplicitSecretCheck_GoMapSpec(t *testing.T) {
+	object := func(spec map[string]string) map[string]any {
+		return map[string]any{
+			"apiVersion": "notification.toolkit.fluxcd.io/v1", "kind": "Provider",
+			"metadata": map[string]any{"name": "thing", "namespace": "demo"}, "spec": spec,
+		}
+	}
+	objs, err := ptTransform(object(map[string]string{"type": "generic"}), esForbidding())
+	rawWantBuilt(t, objs, err)
+
+	_, err = ptTransform(object(map[string]string{"type": "generic", "address": "https://hooks.example/" + esSentinel}), esForbidding())
+	rcWantClass(t, err, oam.RefusalExplicitSecret)
 }
 
 // TestRawObjects_TypedExplicitSecretCheck_Passes: what the check does not
