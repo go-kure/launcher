@@ -201,6 +201,16 @@ func TestVMKinds_CredentialHeadersAndURLsReachEveryBlock(t *testing.T) {
 			"url": "http://vm.example:8428", "oauth2": map[string]any{"client_id": map[string]any{"secret": map[string]any{"name": "o", "key": "id"}},
 				"token_url": "https://idp.example/token", "endpoint_params": map[string]any{"resource": "https://u:" + secret + "@api.example"}}}},
 			"datasource.oauth2.endpoint_params[resource]"},
+		"a pointer to a string list": {&VMAgentHandler{}, "vm-agent", with(vmAgentMinimal(), map[string]any{
+			"streamAggrConfig": map[string]any{"rules": []any{map[string]any{"interval": "1m", "outputs": []any{"total"},
+				"drop_input_labels": []any{"https://u:" + secret + "@example.com"}}}}}),
+			"streamAggrConfig.rules[0].drop_input_labels[0]"},
+		"a URL as a header": {&VMAlertHandler{}, "vm-alert", map[string]any{"datasource": map[string]any{
+			"url": "http://vm.example:8428", "headers": []any{"https://u:" + secret + "@example.com"}}}, "datasource.headers: [0]: password in the user info"},
+		"a credential URL as a map key": {&VMAlertHandler{}, "vm-alert", map[string]any{"datasource": map[string]any{
+			"url": "http://vm.example:8428", "oauth2": map[string]any{"client_id": map[string]any{"secret": map[string]any{"name": "o", "key": "id"}},
+				"token_url": "https://idp.example/token", "endpoint_params": map[string]any{"https://u:" + secret + "@example.com": "x"}}}},
+			"datasource.oauth2.endpoint_params[a key with a password]"},
 		"a datasource header": {&VMAlertHandler{}, "vm-alert", map[string]any{"datasource": map[string]any{
 			"url": "http://vm.example:8428", "headers": auth}}, "datasource.headers: [0]"},
 		"a notifier URL": {&VMAlertHandler{}, "vm-alert", with(vmAlertMinimal(), map[string]any{"notifiers": []any{

@@ -393,6 +393,11 @@ func vmTextCredential(p oam.Policy, name string, t reflect.Type, v reflect.Value
 					}
 				}
 			}
+			// A header list is a list of strings too: a URL with a password in it
+			// is a credential whatever header it sits in.
+			if at, ok := vmURLPasswordIn(v); ok {
+				return refuseVMLiteralCredential(at+": password in the user info", "the Secret fields of the same block", p)
+			}
 			return nil
 		})
 	case t == reflect.TypeFor[string]() || t == reflect.TypeFor[*string]():
@@ -439,10 +444,13 @@ func vmURLPasswordIn(v reflect.Value) (string, bool) {
 		// A named string type (BytesString, an enum).
 		return "", vmURLPassword(v)
 	case reflect.Pointer:
-		if v.Type().Elem().Kind() != reflect.String {
+		// A pointer to a string or to a list of strings (a stream-aggregation
+		// rule's drop_input_labels); a pointer to a struct holds no leaf of its
+		// own, since the walk reaches the struct's fields itself.
+		if v.IsNil() || v.Type().Elem().Kind() == reflect.Struct {
 			return "", false
 		}
-		return "", vmURLPassword(v)
+		return vmURLPasswordIn(v.Elem())
 	case reflect.Slice:
 		if v.Type().Elem().Kind() != reflect.String {
 			return "", false
@@ -459,6 +467,11 @@ func vmURLPasswordIn(v reflect.Value) (string, bool) {
 		keys := v.MapKeys()
 		slices.SortFunc(keys, func(a, b reflect.Value) int { return strings.Compare(a.String(), b.String()) })
 		for _, k := range keys {
+			// A key that is itself a URL with a password is refused, and never
+			// written into the refusal.
+			if vmURLPassword(k) {
+				return "[a key with a password]", true
+			}
 			value := v.MapIndex(k)
 			if value.Kind() == reflect.String && vmURLPassword(value) {
 				return "[" + k.String() + "]", true
