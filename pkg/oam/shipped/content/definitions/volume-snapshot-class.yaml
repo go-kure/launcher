@@ -16,4 +16,4 @@ spec:
   # The CRD was read for a field of each class. A VolumeSnapshotClass holds no image, URL, replica count,
   # storage size or volume. Its parameters are a free map of driver settings that may name a Secret (the
   # name, not its content); a marker path starts at spec, which this kind has not, so none is marked.
-  markerClasses: [secret, image, url, replicas, storage, hostPath]
+  markerClasses: [secret, image, url, replicas, storage, hostPath, resources, claimSpec]
