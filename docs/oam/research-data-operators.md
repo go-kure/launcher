@@ -4,9 +4,23 @@ Research for go-kure/launcher#1637. It asks which operators for MariaDB, MySQL, 
 
 All repository facts were read on 2026-12-02 from each project's own repository (CRD files, README, docs, `LICENSE`) and the GitHub API. Launcher was read at `4aea7808`. A fact marked *unknown* was not found.
 
+## Maintainer decision (2026-12-03)
+
+The maintainer answered the MariaDB part on 2026-12-02 and 2026-12-03, and the base-kinds rule on 2026-12-03 ("things that deploy pods should get go types"); both are recorded on go-kure/launcher#1637. Where this page's proposals differ from the decision below, the decision governs. The page itself is the reading of 2026-12-02 and is not rewritten: go-kure/launcher#1705, open when it was written, has merged since.
+
+| Decision on the page | Answer |
+|---|---|
+| 1. MariaDB scope | Build the kinds, on the latest stable operator release (26.10.2): 11 kinds, five Go types (`MariaDB`, `Backup`, `PhysicalBackup`, `Restore`, `SqlJob`, the kinds that start pods) and six definitions, `ExternalMariaDB` included. The `mariadb` lowering rule is not decided: a higher-level model is a separate layer, decided later. Tracked in go-kure/launcher#1819. |
+| 2. `MaxScale` | Out. |
+| 3. MySQL | Not decided, nothing built. |
+| 4. Valkey and Redis | Not decided, nothing built. |
+| 5. Other stores | Not decided, nothing built. |
+
+The other kinds chosen the same day, and the Go-versus-definition rule, are in the [offering plan](https://github.com/go-kure/launcher/blob/main/docs/oam/plan-builtin-offering.md#base-kinds-built-in-types).
+
 ## Result
 
-- **MariaDB: build it, as a set of Go kind types and one lowering rule, like CNPG.** The operator covers most of what the CNPG support covers, with its own backup, restore and point-in-time recovery (no plugin). The gaps are an image catalog and publication and subscription kinds (none), a proxy (MaxScale, under a source-available licence) and point-in-time recovery on the asynchronous topology only. Its API is `v1alpha1` throughout, and its pod settings are flat fields in the resource, so only a Go type can bound them.
+- **MariaDB: build it, as a set of Go kind types and one lowering rule, like CNPG (see "Maintainer decision": Go types only for the kinds that start pods, and the lowering rule is not decided).** The operator covers most of what the CNPG support covers, with its own backup, restore and point-in-time recovery (no plugin). The gaps are an image catalog and publication and subscription kinds (none), a proxy (MaxScale, under a source-available licence) and point-in-time recovery on the asynchronous topology only. Its API is `v1alpha1` throughout, and its pod settings are flat fields in the resource, so only a Go type can bound them.
 - **MySQL: nothing now.** The cheapest fit is moco, whose resource carries a full pod spec at one path, so it may take the generic route if go-kure/launcher#1705 is built and the pod settings outside that path (container overrides, and the flat settings of its backup Jobs) are also refused or checked. The fullest is the Percona operator for MySQL, which needs a Go type.
 - **Valkey and Redis: nothing now.** The Valkey project's own operator says it is not ready for production and has no backup. Redis 8 and later is offered under a choice of RSALv2, SSPLv1 or AGPLv3, which matters for the choice of server.
 - **Other stores (Kafka, RabbitMQ, MongoDB, ClickHouse): nothing now.**
@@ -66,7 +80,7 @@ Source: `mariadb-operator/mariadb-operator`, files read 2026-12-02 18:45: the 12
 | Not in CNPG | `Connection` (a Secret with a connection string for an application), `SqlJob` (run SQL), `ExternalMariaDB` (manage users and databases on an instance outside the cluster) | extra |
 
 **Fit to launcher's model.**
-- *Route:* a Go type. Pod settings are flat fields at the root of the resource: `resources`, `affinity`, `securityContext`, `podSecurityContext`, `tolerations`, `volumes`, `env`, plus `initContainers` and `sidecarContainers`, which are full containers. There is no pod-spec-shaped template. go-kure/launcher#1705 does not reach it; the CNPG kinds' flat-field bounds are the pattern.
+- *Route:* a Go type for `MariaDB` and the four Job kinds (the other kinds start no pods and ship as definitions, see "Maintainer decision"). Pod settings are flat fields at the root of the resource: `resources`, `affinity`, `securityContext`, `podSecurityContext`, `tolerations`, `volumes`, `env`, plus `initContainers` and `sidecarContainers`, which are full containers. There is no pod-spec-shaped template. go-kure/launcher#1705 does not reach it; the CNPG kinds' flat-field bounds are the pattern.
 - *Registry bound:* the CRD has 8 places that hold an image: `image`, `initContainers[]`, `sidecarContainers[]`, `metrics.exporter`, and the agent and init container of both `replication` and `galera`. `MaxScale` has three of its own. The operator's own data-plane image (`docs/data_plane.md`) runs beside the database in the same pod, so a registry allowlist must name the operator image too.
 - *Other bounds:* `replicas` (`replica-maximum`; also `MaxScale.replicas`); `resources` (`resource-maximum`), repeated on `Backup`, `PhysicalBackup`, `Restore` and `SqlJob`, which run as Jobs; `storage.size` and `storage.volumeClaimTemplate` (`storage-maximum`); `securityContext` and `podSecurityContext` (`privileged`, `container-capability`); `volumes` (`host-path`).
 - *Credentials:* the root password is a Secret reference (`rootPasswordSecretKeyRef`); unset, the operator generates one (`docs/security.md`). The same Secret-name shape as `cnpg-databaserole`.
