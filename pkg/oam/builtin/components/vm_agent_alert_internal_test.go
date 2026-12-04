@@ -192,6 +192,15 @@ func TestVMKinds_CredentialHeadersAndURLsReachEveryBlock(t *testing.T) {
 			"url": "http://vm.example:8428/api/v1/write", "oauth2": map[string]any{"client_id": map[string]any{"secret": map[string]any{"name": "o", "key": "id"}},
 				"token_url": "https://idp.example/token", "client_secret_file": "https://reader:" + secret + "@creds.example/s"}}}},
 			"remoteWrite[0].oauth2.client_secret_file"},
+		"a rule path read over HTTP": {&VMAlertHandler{}, "vm-alert", with(vmAlertMinimal(), map[string]any{
+			"rulePath": []any{"/etc/rules/a.yaml", "https://reader:" + secret + "@rules.example/alerts.yaml"}}), "rulePath[1]"},
+		"a flag in extraArgs": {&VMAgentHandler{}, "vm-agent", with(vmAgentMinimal(), map[string]any{
+			"extraArgs": map[string]any{"loggerFormat": "json", "remoteWrite.url": "https://u:" + secret + "@vm.example/api/v1/write"}}),
+			"extraArgs[remoteWrite.url]"},
+		"an OAuth2 endpoint parameter": {&VMAlertHandler{}, "vm-alert", map[string]any{"datasource": map[string]any{
+			"url": "http://vm.example:8428", "oauth2": map[string]any{"client_id": map[string]any{"secret": map[string]any{"name": "o", "key": "id"}},
+				"token_url": "https://idp.example/token", "endpoint_params": map[string]any{"resource": "https://u:" + secret + "@api.example"}}}},
+			"datasource.oauth2.endpoint_params[resource]"},
 		"a datasource header": {&VMAlertHandler{}, "vm-alert", map[string]any{"datasource": map[string]any{
 			"url": "http://vm.example:8428", "headers": auth}}, "datasource.headers: [0]"},
 		"a notifier URL": {&VMAlertHandler{}, "vm-alert", with(vmAlertMinimal(), map[string]any{"notifiers": []any{
@@ -210,6 +219,19 @@ func TestVMKinds_CredentialHeadersAndURLsReachEveryBlock(t *testing.T) {
 	path := map[string]any{"datasource": map[string]any{"url": "http://vm.example:8428", "bearerTokenFile": "/var/run/secrets/token"}}
 	if err := vmApply(t, &VMAlertHandler{}, "vm-alert", path, forbidden); err != nil {
 		t.Errorf("a bearer token file path: %v", err)
+	}
+	// Map values and list elements that are paths, numbers, plain flags or
+	// URLs with no password pass.
+	plain := with(vmAgentMinimal(), map[string]any{
+		"extraArgs":      map[string]any{"tmpDataPath": "/data", "remoteWrite.queues": "16", "loggerFormat": "json", "remoteWrite.url": "https://vm.example/api/v1/write"},
+		"externalLabels": map[string]any{"cluster": "prod-1"},
+	})
+	if err := vmApply(t, &VMAgentHandler{}, "vm-agent", plain, forbidden); err != nil {
+		t.Errorf("plain map values: %v", err)
+	}
+	rules := with(vmAlertMinimal(), map[string]any{"rulePath": []any{"/etc/rules/*.yaml", "https://rules.example/alerts.yaml"}})
+	if err := vmApply(t, &VMAlertHandler{}, "vm-alert", rules, forbidden); err != nil {
+		t.Errorf("rule paths with no password: %v", err)
 	}
 }
 
