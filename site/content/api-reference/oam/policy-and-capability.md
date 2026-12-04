@@ -192,7 +192,7 @@ A `RefusalClass` is a string, and the value is what a consumer may log or store.
 | `RefusalResourceDefaultLimit` | `resource-default-limit` | A cpu or memory request the document authors above the limit the policy defaults for that resource (`DefaultCPULimit`, `DefaultMemoryLimit`), on a container that authors no such limit: the main container, an init container or a sidecar of a workload kind. The author writes a limit or lowers the request. |
 | `RefusalStorageMaximum` | `storage-maximum` | A storage request, or the capacity of a PersistentVolume, over `MaxStorageSize`. |
 | `RefusalReplicaMaximum` | `replica-maximum` | A replica count, an autoscaler's `maxReplicas` or a database cluster's instance count over `MaxReplicas`. |
-| `RefusalExplicitSecret` | `explicit-secret` | Secret material the document carries itself, under a policy that forbids explicit secrets (`ExplicitSecretPolicy`): a `secret` component or trait, a Secret that `passthrough` or a `manifests` source carries, `secretValues`, a `certificate`'s keystore password, a `fluxcd-provider` `address` that is the credential, and a credential or the `fake` provider's data written into a `secretstore` or `clustersecretstore`. |
+| `RefusalExplicitSecret` | `explicit-secret` | Secret material the document carries itself, under a policy that forbids explicit secrets (`ExplicitSecretPolicy`): a `secret` component or trait, a Secret that `passthrough` or a `manifests` source carries, `secretValues`, a `certificate`'s keystore password, a `fluxcd-provider` `address` that is the credential, and a credential or the `fake` provider's data written into a `secretstore` or `clustersecretstore`; and the same credential in an object of such a kind that `passthrough` or a `manifests` source carries (go-kure/launcher#1830). |
 | `RefusalTraitCapability` | `trait-capability` | A trait type the policy forbids or does not list as allowed, and one it requires that the application does not use. |
 | `RefusalUnreadableObject` | `unreadable-object` | An object written elsewhere (rendered by a chart, carried by `passthrough` or by a `manifests` source) that the build cannot read, so that it cannot be held to the policy and is refused instead of passed. |
 | `RefusalObjectKind` | `object-kind` | An object of a kind the policy forbids or does not list as allowed, or a cluster-scoped one (or one of unknown scope, whatever namespace it states) under a policy that does not allow cluster-scoped objects (`ObjectKindPolicy`), whatever component or trait emits it; and an object whose kind cannot be told. Refused at generation. |
@@ -304,9 +304,14 @@ credential it posts with, and for an `azureeventhub` address that holds a shared
 handler reads object by object declares the classes of the refusals of those objects: the
 document is the value of `inline` and is what `url` names, and the `object` of a `passthrough`
 is one object, an open node. Each of the three lists ten classes: a core Secret is refused
-under a policy that forbids explicit secrets (`explicit-secret`), an object the check cannot
+under a policy that forbids explicit secrets (`explicit-secret`), and so is a credential in an
+object of a kind whose typed component refuses one (SecretStore, ClusterSecretStore,
+ExternalSecret, ClusterExternalSecret, Certificate, BGPPeer, Provider, Prometheus, ThanosRuler,
+VMSingle), by that component's own check (go-kure/launcher#1830); an object the check cannot
 read is refused (`unreadable-object`: a workload in an API version the build does not know, an
-autoscaler whose `maxReplicas` is not an integer), and every other object is held to what a
+autoscaler whose `maxReplicas` is not an integer, and, under a policy that forbids explicit
+secrets, an object of one of those kinds in another version than its typed component reads or
+whose spec that component's decode refuses), and every other object is held to what a
 chart's rendered objects are held to: the registry, privileged, host namespace, host path,
 capability and resource rules of a pod, the storage a claim asks for and a PersistentVolume's
 capacity and hostPath source, and the replica maximum. The image reference level (an untagged

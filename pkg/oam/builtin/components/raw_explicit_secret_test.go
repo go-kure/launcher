@@ -1,0 +1,310 @@
+package components_test
+
+import (
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/yaml"
+
+	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/builtin/components"
+	"github.com/go-kure/launcher/pkg/oam/builtin/registry"
+)
+
+// A kind launcher has a typed component for, whose check refuses a credential
+// written into the object under a policy that forbids explicit secrets, is held
+// to that same check when a manifests source or a passthrough component carries
+// it as a raw object (go-kure/launcher#1830).
+
+// rawSecretCase is one typed kind with an explicit-secret check: the typed
+// component that projects it, the group, version and kind of its object, and a
+// spec that writes a credential where the typed check reads one.
+type rawSecretCase struct {
+	component  string
+	handler    oam.ComponentHandler
+	apiVersion string
+	kind       string
+	spec       func() map[string]any
+}
+
+// rawSecretCases are the ten typed kinds whose bounds declare explicit-secret,
+// each with the issue's reproduction for it.
+func rawSecretCases() []rawSecretCase {
+	fakeStore := func() map[string]any {
+		return storeProvider("fake", map[string]any{"data": []any{map[string]any{"key": "prod/app", "value": esSentinel}}})
+	}
+	secretTarget := func() map[string]any {
+		return map[string]any{"target": map[string]any{"manifest": map[string]any{"apiVersion": "v1", "kind": "Secret"}}}
+	}
+	remoteWrite := func() map[string]any {
+		return map[string]any{"remoteWrite": []any{map[string]any{"url": "https://metrics.example.com/api/v1/write", "bearerToken": esSentinel}}}
+	}
+	return []rawSecretCase{
+		{"secretstore", &components.SecretStoreHandler{}, "external-secrets.io/v1", "SecretStore", fakeStore},
+		{"clustersecretstore", &components.ClusterSecretStoreHandler{}, "external-secrets.io/v1", "ClusterSecretStore", fakeStore},
+		{"externalsecret", &components.ExternalSecretHandler{}, "external-secrets.io/v1", "ExternalSecret", secretTarget},
+		{"clusterexternalsecret", &components.ClusterExternalSecretHandler{}, "external-secrets.io/v1", "ClusterExternalSecret", func() map[string]any {
+			return externalSecretIn("externalSecretSpec.", secretTarget())
+		}},
+		{"certificate", &components.CertificateHandler{}, "cert-manager.io/v1", "Certificate", func() map[string]any {
+			return certificateWith("keystores", map[string]any{"pkcs12": map[string]any{"create": true, "password": esSentinel}})
+		}},
+		{"metallb-bgppeer", &components.MetalLBBGPPeerHandler{}, "metallb.io/v1beta2", "BGPPeer", func() map[string]any {
+			return withProperty(withProperty(metallbPeerOf("password", esSentinel), "peerASN", 64513), "peerAddress", "192.0.2.1")
+		}},
+		{"fluxcd-provider", &components.FluxcdProviderHandler{}, "notification.toolkit.fluxcd.io/v1", "Provider", func() map[string]any {
+			return map[string]any{"type": "msteams", "address": "https://hooks.example/" + esSentinel}
+		}},
+		{"prometheus", &components.PrometheusHandler{}, "monitoring.coreos.com/v1", "Prometheus", remoteWrite},
+		{"thanosruler", &components.ThanosRulerHandler{}, "monitoring.coreos.com/v1", "ThanosRuler", remoteWrite},
+		{"vm-single", &components.VMSingleHandler{}, "operator.victoriametrics.com/v1beta1", "VMSingle", func() map[string]any {
+			return map[string]any{"license": map[string]any{"key": esSentinel}}
+		}},
+	}
+}
+
+// rawRoute builds an object through one of the two components that carry raw
+// objects: passthrough, or a manifests source written inline.
+type rawRoute struct {
+	name   string
+	prefix string
+	build  func(t *testing.T, object map[string]any, policy oam.Policy) ([]client.Object, error)
+}
+
+var rawRoutes = []rawRoute{
+	{"passthrough", "passthrough", func(_ *testing.T, object map[string]any, policy oam.Policy) ([]client.Object, error) {
+		return ptTransform(object, policy)
+	}},
+	{"manifests", "manifest source", func(t *testing.T, object map[string]any, policy oam.Policy) ([]client.Object, error) {
+		t.Helper()
+		doc, err := yaml.Marshal(object)
+		if err != nil {
+			t.Fatalf("encoding the test object: %v", err)
+		}
+		return mfTransform("manifests", mfInline(string(doc)), policy)
+	}},
+}
+
+// rawClusterScoped says whether the test kind is cluster-scoped: of the kinds
+// here, exactly those whose name starts with Cluster.
+func rawClusterScoped(kind string) bool { return strings.HasPrefix(kind, "Cluster") }
+
+// rawObject is the object of the given group, version and kind named thing,
+// in namespace demo unless the kind is cluster-scoped, with spec.
+func rawObject(apiVersion, kind string, spec map[string]any) map[string]any {
+	metadata := map[string]any{"name": "thing"}
+	if !rawClusterScoped(kind) {
+		metadata["namespace"] = "demo"
+	}
+	return map[string]any{"apiVersion": apiVersion, "kind": kind, "metadata": metadata, "spec": spec}
+}
+
+// rawRef is how a refusal names the object rawObject builds of kind.
+func rawRef(kind string) string {
+	if rawClusterScoped(kind) {
+		return kind + ` "thing"`
+	}
+	return kind + ` "demo/thing"`
+}
+
+// rawWantBuilt fails unless the build succeeded with one object.
+func rawWantBuilt(t *testing.T, objs []client.Object, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatalf("the build failed: %v", err)
+	}
+	if len(objs) != 1 {
+		t.Fatalf("built %d objects, want 1", len(objs))
+	}
+}
+
+// policyRefusalText is the text of the refusal by the policy err carries.
+func policyRefusalText(t *testing.T, err error) string {
+	t.Helper()
+	var r *oam.PolicyRefusal
+	if !errors.As(err, &r) {
+		t.Fatalf("error carries no refusal by the policy: %v", err)
+	}
+	return r.Message
+}
+
+// rawSecretNoKind are the registered components whose schema declares
+// explicit-secret and that project no single kind a raw object can be, so they
+// have no row, each with the reason.
+var rawSecretNoKind = map[string]string{
+	"manifests":    "carries raw objects: the route this check runs on",
+	"passthrough":  "carries a raw object: the route this check runs on",
+	"helmtemplate": "secretValues is a property of the component, written into no object of a kind of its own",
+}
+
+// TestRawExplicitSecretChecks_CoverEveryTypedKind: every component handler the
+// registry lists whose published bounds declare explicit-secret has a row (a
+// lowering rule, helm among them, projects no kind of its own), or is in
+// rawSecretNoKind; every row names such a component, once; and every row is a
+// case of TestRawObjects_TypedExplicitSecretCheck. A typed kind that gains an
+// explicit-secret check fails here until its row is added.
+func TestRawExplicitSecretChecks_CoverEveryTypedKind(t *testing.T) {
+	declares := map[string]bool{}
+	var walk func(typ string, s oam.PropertySchema)
+	walk = func(typ string, s oam.PropertySchema) {
+		if slices.Contains(s.BoundedBy, oam.RefusalExplicitSecret) {
+			declares[typ] = true
+		}
+		for _, child := range s.Properties {
+			walk(typ, child)
+		}
+		if s.Items != nil {
+			walk(typ, *s.Items)
+		}
+	}
+	for typ, props := range oam.NewTransformer(registry.ComponentHandlers(), nil).HandlerSchemas().Components {
+		for _, s := range props {
+			walk(typ, s)
+		}
+	}
+
+	rows := map[string]bool{}
+	for _, c := range components.RawExplicitSecretComponents() {
+		if rows[c] {
+			t.Errorf("component %q has two rows", c)
+		}
+		rows[c] = true
+		if !declares[c] {
+			t.Errorf("row %q names a component whose schema declares no explicit-secret bound", c)
+		}
+	}
+	for typ := range declares {
+		_, excluded := rawSecretNoKind[typ]
+		if !rows[typ] && !excluded {
+			t.Errorf("component %q declares explicit-secret and has no row in rawExplicitSecretChecks: add one, or a reason in rawSecretNoKind", typ)
+		}
+		if rows[typ] && excluded {
+			t.Errorf("component %q has a row and is in rawSecretNoKind", typ)
+		}
+	}
+	for typ := range rawSecretNoKind {
+		if !declares[typ] {
+			t.Errorf("rawSecretNoKind lists %q, whose schema declares no explicit-secret bound", typ)
+		}
+	}
+	cased := map[string]bool{}
+	for _, c := range rawSecretCases() {
+		cased[c.component] = true
+	}
+	for c := range rows {
+		if !cased[c] {
+			t.Errorf("row %q has no case in rawSecretCases", c)
+		}
+	}
+}
+
+// TestRawObjects_TypedExplicitSecretCheck: a raw object of a kind launcher has a
+// typed component for, carried by passthrough or a manifests source, is refused
+// under a policy that forbids explicit secrets where the typed component would
+// refuse its spec, with the same class and the typed check's own words, naming
+// the object and quoting none of the value. Under a policy that allows explicit
+// secrets, or does not answer the question, or under none, it is built.
+func TestRawObjects_TypedExplicitSecretCheck(t *testing.T) {
+	for _, c := range rawSecretCases() {
+		for _, route := range rawRoutes {
+			t.Run(c.component+"/"+route.name, func(t *testing.T) {
+				_, typedErr := pvTransform(c.component, c.handler, c.spec(), esForbidding())
+				rcWantClass(t, typedErr, oam.RefusalExplicitSecret)
+				typed := policyRefusalText(t, typedErr)
+
+				_, err := route.build(t, rawObject(c.apiVersion, c.kind, c.spec()), esForbidding())
+				rcWantClass(t, err, oam.RefusalExplicitSecret)
+				htWantViolation(t, err, route.prefix+": object "+rawRef(c.kind), typed)
+				if strings.Contains(err.Error(), esSentinel) {
+					t.Errorf("the refusal carries the value: %v", err)
+				}
+
+				for name, policy := range map[string]oam.Policy{
+					"allowing":         esPolicy{stubPolicy: &stubPolicy{}, allow: true},
+					"no answer":        &stubPolicy{},
+					"no policy passed": nil,
+				} {
+					objs, err := route.build(t, rawObject(c.apiVersion, c.kind, c.spec()), policy)
+					if err != nil || len(objs) != 1 {
+						t.Errorf("under the %s policy: %d objects, err %v; want the object", name, len(objs), err)
+					}
+				}
+			})
+		}
+	}
+}
+
+// TestRawObjects_TypedExplicitSecretCheck_OtherVersion: an object of a typed
+// kind in a version the typed decode does not read cannot be checked, so under a
+// policy that forbids explicit secrets it is refused as unreadable, not passed;
+// under one that allows them it is built as before.
+func TestRawObjects_TypedExplicitSecretCheck_OtherVersion(t *testing.T) {
+	spec := func() map[string]any {
+		return withProperty(withProperty(metallbPeerOf("password", esSentinel), "peerASN", 64513), "peerAddress", "192.0.2.1")
+	}
+	for _, route := range rawRoutes {
+		t.Run(route.name, func(t *testing.T) {
+			_, err := route.build(t, rawObject("metallb.io/v1beta1", "BGPPeer", spec()), esForbidding())
+			rcWantClass(t, err, oam.RefusalUnreadableObject)
+			htWantViolation(t, err, route.prefix+": object "+rawRef("BGPPeer"))
+			if strings.Contains(err.Error(), esSentinel) {
+				t.Errorf("the refusal carries the value: %v", err)
+			}
+			objs, err := route.build(t, rawObject("metallb.io/v1beta1", "BGPPeer", spec()), esPolicy{stubPolicy: &stubPolicy{}, allow: true})
+			rawWantBuilt(t, objs, err)
+		})
+	}
+}
+
+// TestRawObjects_TypedExplicitSecretCheck_Unreadable: an object of a typed kind
+// whose spec does not decode into the typed component's form (a field the typed
+// component does not know) is refused as unreadable under a policy that forbids
+// explicit secrets, and built under one that allows them, which reads nothing.
+func TestRawObjects_TypedExplicitSecretCheck_Unreadable(t *testing.T) {
+	spec := func() map[string]any { return withProperty(secretStoreMinimal(), "futureField", true) }
+	for _, route := range rawRoutes {
+		t.Run(route.name, func(t *testing.T) {
+			_, err := route.build(t, rawObject("external-secrets.io/v1", "ClusterSecretStore", spec()), esForbidding())
+			rcWantClass(t, err, oam.RefusalUnreadableObject)
+			htWantViolation(t, err, route.prefix+": object "+rawRef("ClusterSecretStore"), "futureField")
+			objs, err := route.build(t, rawObject("external-secrets.io/v1", "ClusterSecretStore", spec()), esPolicy{stubPolicy: &stubPolicy{}, allow: true})
+			rawWantBuilt(t, objs, err)
+		})
+	}
+}
+
+// TestRawObjects_TypedExplicitSecretCheck_Passes: what the check does not
+// refuse is built. A typed kind holding no credential passes under a policy that
+// forbids explicit secrets and restricts the rest too: the typed check runs only
+// for explicit secrets, so the other classes it holds a typed component to (here
+// the image a Prometheus leaves to its operator under a registry allowlist) are
+// not asked of the raw object. A refusal of another class the typed check makes
+// (the workload an ExternalSecret would write) is not this check's either. A
+// kind with no typed check (an Alertmanager, a custom resource) passes as before.
+func TestRawObjects_TypedExplicitSecretCheck_Passes(t *testing.T) {
+	strict := esPolicy{stubPolicy: ptStrictPolicy()}
+	cases := []struct {
+		name   string
+		object map[string]any
+		policy oam.Policy
+	}{
+		{"a store with no credential", rawObject("external-secrets.io/v1", "SecretStore", secretStoreMinimal()), esForbidding()},
+		{"a Prometheus with no credential under a strict policy", rawObject("monitoring.coreos.com/v1", "Prometheus", map[string]any{"replicas": 1}), strict},
+		{"an ExternalSecret writing a Deployment", rawObject("external-secrets.io/v1", "ExternalSecret", map[string]any{
+			"target": map[string]any{"manifest": map[string]any{"apiVersion": "apps/v1", "kind": "Deployment"}},
+		}), esForbidding()},
+		{"an Alertmanager", rawObject("monitoring.coreos.com/v1", "Alertmanager", map[string]any{"replicas": 1}), esForbidding()},
+		{"a custom resource holding a password", rawObject("example.com/v1", "Widget", map[string]any{"password": esSentinel}), esForbidding()},
+	}
+	for _, tc := range cases {
+		for _, route := range rawRoutes {
+			t.Run(tc.name+"/"+route.name, func(t *testing.T) {
+				objs, err := route.build(t, tc.object, tc.policy)
+				rawWantBuilt(t, objs, err)
+			})
+		}
+	}
+}

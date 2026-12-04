@@ -307,8 +307,10 @@ func (c *PassthroughConfig) ComponentName() string { return c.componentName }
 // an authored workload is held to (enforceRenderedObjectPolicy, the check
 // template delivery runs on the objects a chart renders): the image, pod
 // security, resource, storage and replica rules, on every kind that check
-// reads. A core Secret is refused under a policy that forbids explicit secrets
-// (enforceExplicitSecretObject). An object of any other kind passes, a custom
+// reads. Under a policy that forbids explicit secrets a core Secret is refused
+// (enforceExplicitSecretObject), and an object of a kind with a typed component
+// that refuses a credential is held to that component's check
+// (enforceTypedExplicitSecret). An object of any other kind passes, a custom
 // resource included, whatever it holds: the pods its controller creates are
 // not covered, except the pod spec nodes PodSpecPaths names, each held to the
 // policy as a Pod's spec is (enforcePodSpecPolicy), and the fields Markers
@@ -342,6 +344,9 @@ func (c *PassthroughConfig) ApplyPolicy(p oam.Policy) error {
 // names the object in what it refuses; each caller adds the component.
 func enforcePassthroughPolicy(u *unstructured.Unstructured, p oam.Policy, podSpecPaths []string, markers *FieldMarkers, view func(map[string]any)) error {
 	err := enforceExplicitSecretObject(u, p)
+	if err == nil {
+		err = enforceTypedExplicitSecret(u, p)
+	}
 	if err == nil {
 		var obj client.Object
 		if obj, err = policyObject(u); err == nil {

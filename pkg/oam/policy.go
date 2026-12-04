@@ -75,9 +75,11 @@ type Policy interface {
 // of such material include the secret trait, the secretValues of a helm or
 // helmtemplate component (go-kure/launcher#786), a core Secret the passthrough
 // or manifests component carries (go-kure/launcher#794), an `address` of a
-// fluxcd-provider that is the Provider's credential (go-kure/launcher#973), and an
+// fluxcd-provider that is the Provider's credential (go-kure/launcher#973), an
 // Authorization or Proxy-Authorization header of a probe or lifecycle hook
-// (go-kure/launcher#1860). Each is refused as RefusalExplicitSecret.
+// (go-kure/launcher#1860), and the same credential a typed kind's component
+// refuses when the passthrough or manifests component carries an object of that
+// kind (go-kure/launcher#1830). Each is refused as RefusalExplicitSecret.
 //
 // A Policy that does not implement it allows explicit secrets, and so does
 // NoopPolicy: the interface exists so that adding the constraint changes
