@@ -287,8 +287,8 @@ A handler or lowering rule stays registered under its plain name; its identity i
 keyed by that name. `registry.DeclareTypes(t)` (`pkg/oam/builtin/registry`) declares every built-in's:
 a Kubernetes kind component (`deployment`, `tlsroute`) is that kind's identity, every other built-in
 (`webservice`, `cnpg-cluster`, each trait and policy) is `<name>.launcher.gokure.dev@v1`. It also
-marks trusted the kind scope a built-in component declares (the five `mariadb` kinds, which kure's
-scope table does not hold), so a policy that forbids cluster-scoped objects still builds them. A consumer
+marks trusted the kind scope a built-in component declares (the five `mariadb` kinds; kure's scope
+table holds them too, so the mark changes nothing for them). A consumer
 declares its own types with `DeclareComponentTypes`, `DeclareTraitTypes` and `DeclarePolicyTypes`.
 A declaration is refused whole, leaving the transformer as it was, when a name has no handler or
 rule, an identity is invalid, or two conflict (rules 1 to 4).

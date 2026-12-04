@@ -30,6 +30,7 @@ import (
 	notificationv1 "github.com/fluxcd/notification-controller/api/v1"
 	sourcev1 "github.com/fluxcd/source-controller/api/v1"
 	swv1beta1 "github.com/fluxcd/source-watcher/api/v2/v1beta1"
+	vmv1beta1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1"
 	"github.com/go-kure/kure/pkg/stack"
 	mdbv1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
 	monitoringv1 "github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring/v1"
@@ -56,7 +57,6 @@ import (
 	"sigs.k8s.io/yaml"
 
 	"github.com/go-kure/launcher/pkg/oam"
-	vmv1beta1 "github.com/go-kure/launcher/pkg/oam/internal/vmapi/v1beta1"
 )
 
 // TestValidateLabelSelector_MatchesAPIMachinery holds validateLabelSelector to

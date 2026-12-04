@@ -290,14 +290,11 @@ func TestRawObjects_TypedExplicitSecretCheck_OtherVersion(t *testing.T) {
 
 // TestRawObjects_TypedExplicitSecretCheck_Unreadable: an object of a typed kind
 // whose spec does not decode into the typed component's form (a field the typed
-// component does not know, a value of another type) is refused as unreadable
-// under a policy that forbids explicit secrets, quoting none of what it holds,
-// and built under one that allows them, which reads nothing. The value the
-// decode cannot take is a number too large for a VMSingle's replicaCount, a kind
-// kure's parser leaves unstructured: the decoder's error quotes such a number,
-// as it would a credential written there.
+// component does not know) is refused as unreadable under a policy that forbids
+// explicit secrets, quoting none of what it holds, and built under one that
+// allows them, which reads nothing. A value the kind's Go type cannot hold fails
+// earlier, at the parse (TestRawObjects_TypedKindValueFailsAtTheParse).
 func TestRawObjects_TypedExplicitSecretCheck_Unreadable(t *testing.T) {
-	const tooLarge = 98765432109876
 	cases := []struct {
 		name, apiVersion, kind string
 		spec                   func() map[string]any
@@ -306,9 +303,6 @@ func TestRawObjects_TypedExplicitSecretCheck_Unreadable(t *testing.T) {
 		{"an unknown field", "external-secrets.io/v1", "ClusterSecretStore", func() map[string]any {
 			return withProperty(secretStoreMinimal(), "futureField", true)
 		}, esSentinel},
-		{"a value the decode cannot take", "operator.victoriametrics.com/v1beta1", "VMSingle", func() map[string]any {
-			return map[string]any{"replicaCount": tooLarge}
-		}, "98765432109876"},
 	}
 	for _, tc := range cases {
 		for _, route := range rawRoutes {
@@ -321,6 +315,35 @@ func TestRawObjects_TypedExplicitSecretCheck_Unreadable(t *testing.T) {
 				}
 				objs, err := route.build(t, rawObject(tc.apiVersion, tc.kind, tc.spec()), esPolicy{stubPolicy: &stubPolicy{}, allow: true})
 				rawWantBuilt(t, objs, err)
+			})
+		}
+	}
+}
+
+// TestRawObjects_TypedKindValueFailsAtTheParse: a VictoriaMetrics operator
+// object is decoded into its Go type, which kure's scheme registers, so a value
+// the type cannot hold is refused under any policy, one that allows explicit
+// secrets included. The refusal is the parse's, but for passthrough under a
+// policy that forbids explicit secrets, whose own check of the object runs first
+// and quotes no value.
+func TestRawObjects_TypedKindValueFailsAtTheParse(t *testing.T) {
+	object := func() map[string]any {
+		return rawObject("operator.victoriametrics.com/v1beta1", "VMSingle", map[string]any{"replicaCount": 98765432109876})
+	}
+	for _, route := range rawRoutes {
+		for name, policy := range map[string]oam.Policy{"forbidding": esForbidding(), "allowing": esPolicy{stubPolicy: &stubPolicy{}, allow: true}} {
+			t.Run(route.name+"/"+name, func(t *testing.T) {
+				_, err := route.build(t, object(), policy)
+				if route.name == "passthrough" && name == "forbidding" {
+					rcWantClass(t, err, oam.RefusalUnreadableObject)
+					if strings.Contains(err.Error(), "98765432109876") {
+						t.Errorf("the refusal carries the value: %v", err)
+					}
+					return
+				}
+				if err == nil || !strings.Contains(err.Error(), "cannot unmarshal number") {
+					t.Errorf("err = %v, want the parse refusing the number", err)
+				}
 			})
 		}
 	}

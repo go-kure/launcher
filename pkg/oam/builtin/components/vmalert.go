@@ -3,15 +3,15 @@ package components
 import (
 	"reflect"
 
+	"github.com/go-kure/kure/pkg/kubernetes/victoriametrics"
+	vmv1beta1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1"
 	"github.com/go-kure/kure/pkg/stack"
 	corev1 "k8s.io/api/core/v1"
-	apiextv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
-	vmv1beta1 "github.com/go-kure/launcher/pkg/oam/internal/vmapi/v1beta1"
 )
 
 // VMAlertHandler handles OAM vm-alert components: the kind-named projection of
@@ -127,7 +127,9 @@ var vmAlertKindValue = &policyHeldKind[vmv1beta1.VMAlertSpec]{
 			return vmImageReferences(vmAlertImages(spec))
 		},
 		build: func(name, namespace string, spec *vmv1beta1.VMAlertSpec) client.Object {
-			return &vmv1beta1.VMAlert{TypeMeta: vmTypeMeta("VMAlert"), ObjectMeta: vmObjectMeta(name, namespace), Spec: *spec.DeepCopySpec()}
+			obj := victoriametrics.CreateVMAlert(name, namespace)
+			obj.Spec = *spec.DeepCopySpec()
+			return obj
 		},
 	},
 	enforce: enforceVMAlert,
@@ -144,9 +146,4 @@ func (h *VMAlertHandler) ContractMetadata() oam.ContractMetadata { return contra
 // ComponentObject declares the vm-alert kind's VMAlert.
 func (h *VMAlertHandler) ComponentObject() (schema.GroupKind, oam.ObjectScope) {
 	return vmKind("VMAlert"), oam.ObjectScopeNamespaced
-}
-
-// DeclaredKindScope declares the VMAlert's scope for the object kind check.
-func (h *VMAlertHandler) DeclaredKindScope() (schema.GroupKind, apiextv1.ResourceScope) {
-	return vmNamespaced("VMAlert")
 }

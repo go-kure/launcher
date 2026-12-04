@@ -71,9 +71,9 @@ func PolicyTypeIDs() map[string]oam.TypeID {
 // its deletions made.
 //
 // It also marks trusted the kind scope of each built-in component that declares
-// one (oam.KindScopeDeclarer): kure's scope table does not hold the kinds of
-// the mariadb operator or of the VictoriaMetrics operator, so a policy that
-// forbids cluster-scoped objects would otherwise refuse them as of unknown scope.
+// one (oam.KindScopeDeclarer). Those are the mariadb operator's kinds, which
+// kure's scope table holds too: the object kind check reads kure's scope for
+// them, so the mark changes nothing there (go-kure/launcher#1868).
 func DeclareTypes(t *oam.Transformer) error {
 	if err := t.DeclareComponentTypes(ComponentTypeIDs()); err != nil {
 		return err

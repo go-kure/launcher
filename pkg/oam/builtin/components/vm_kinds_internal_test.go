@@ -7,11 +7,11 @@ import (
 	"strings"
 	"testing"
 
+	vmv1beta1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1"
 	"github.com/go-kure/kure/pkg/stack"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	"github.com/go-kure/launcher/pkg/oam"
-	vmv1beta1 "github.com/go-kure/launcher/pkg/oam/internal/vmapi/v1beta1"
 )
 
 // Tests of the kinds of the VictoriaMetrics operator (go-kure/launcher#1820)

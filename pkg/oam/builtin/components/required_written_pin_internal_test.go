@@ -27,6 +27,7 @@ import (
 	notificationv1 "github.com/fluxcd/notification-controller/api/v1"
 	sourcev1 "github.com/fluxcd/source-controller/api/v1"
 	swv1beta1 "github.com/fluxcd/source-watcher/api/v2/v1beta1"
+	vmv1beta1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1"
 	"github.com/go-kure/kure/pkg/stack"
 	mdbv1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
 	monitoringv1 "github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring/v1"
@@ -44,7 +45,6 @@ import (
 
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
-	vmv1beta1 "github.com/go-kure/launcher/pkg/oam/internal/vmapi/v1beta1"
 )
 
 // The third set of kind_api_sets_internal_test.go: the fields the API requires
@@ -606,28 +606,17 @@ var requiredWrittenKinds = []pinKind{
 			"parentRefs": []any{map[string]any{"name": "public"}},
 			"rules":      []any{map[string]any{"backendRefs": []any{map[string]any{"name": "dns", "port": 53}}}},
 		}},
-	// The VictoriaMetrics operator's kinds are measured on launcher's copy of the
-	// types against the CRD pinned beside it (pkg/oam/internal/vmapi): no module
-	// ships it.
+	// The VictoriaMetrics operator's types are the base library's, as is the CRD
+	// they are measured against.
 	{component: "vm-agent", handler: &VMAgentHandler{}, typ: reflect.TypeFor[vmv1beta1.VMAgentSpec](),
-		schema: pinCRDSchema("", vmCRDFile("vmagents.crd.yaml"), "v1beta1"),
+		schema: pinCRDSchema(kureModulePath, vmCRDs+"vmagents.crd.yaml", "v1beta1"),
 		base:   map[string]any{"remoteWrite": []any{map[string]any{"url": "http://vm.example:8428/api/v1/write"}}}},
 	{component: "vm-alert", handler: &VMAlertHandler{}, typ: reflect.TypeFor[vmv1beta1.VMAlertSpec](),
-		schema: pinCRDSchema("", vmCRDFile("vmalerts.crd.yaml"), "v1beta1"),
+		schema: pinCRDSchema(kureModulePath, vmCRDs+"vmalerts.crd.yaml", "v1beta1"),
 		base:   map[string]any{"datasource": map[string]any{"url": "http://vm.example:8428"}}},
 	{component: "vm-single", handler: &VMSingleHandler{}, typ: reflect.TypeFor[vmv1beta1.VMSingleSpec](),
-		schema: pinCRDSchema("", vmCRDFile("vmsingles.crd.yaml"), "v1beta1"),
+		schema: pinCRDSchema(kureModulePath, vmCRDs+"vmsingles.crd.yaml", "v1beta1"),
 		base:   map[string]any{}},
-}
-
-// requiredWrittenOutsideInventory are the measured kinds that are no row of the
-// kind inventory, which lists the base library's constructors (kure's), each with
-// the reason: the kinds of an operator launcher decodes into its own copy of the
-// types have no constructor there.
-var requiredWrittenOutsideInventory = map[string]string{
-	"vm-agent":  "a VictoriaMetrics operator kind: the base library has no constructor for it, and the types are launcher's own copy (pkg/oam/internal/vmapi), measured against the CRD pinned beside them",
-	"vm-alert":  "a VictoriaMetrics operator kind: the base library has no constructor for it, and the types are launcher's own copy (pkg/oam/internal/vmapi), measured against the CRD pinned beside them",
-	"vm-single": "a VictoriaMetrics operator kind: the base library has no constructor for it, and the types are launcher's own copy (pkg/oam/internal/vmapi), measured against the CRD pinned beside them",
 }
 
 // requiredWrittenUnmeasured are the kind components whose API the API server
@@ -667,33 +656,17 @@ func TestRequiredWrittenKinds_CoverEveryCRDKind(t *testing.T) {
 		}
 		crdKinds[strings.Trim(row.typ, "`")] = row.line
 	}
-	// The kinds no base-library constructor builds have no inventory row.
-	for _, component := range requiredWrittenWithoutConstructor {
-		crdKinds[component] = 0
-	}
 	// Vacuity guard: a scheme that registered every group, or rows read
 	// without their Kind cell, would leave nothing to check.
-	if len(crdKinds) < len(requiredWrittenKinds)-len(requiredWrittenOutsideInventory) {
-		t.Fatalf("found %d kind components of a CRD-backed API, fewer than the %d requiredWrittenKinds measures; the walk is broken", len(crdKinds), len(requiredWrittenKinds)-len(requiredWrittenOutsideInventory))
+	if len(crdKinds) < len(requiredWrittenKinds) {
+		t.Fatalf("found %d kind components of a CRD-backed API, fewer than the %d requiredWrittenKinds measures; the walk is broken", len(crdKinds), len(requiredWrittenKinds))
 	}
 
 	measured := map[string]bool{}
 	for _, k := range requiredWrittenKinds {
 		measured[k.component] = true
-		_, inInventory := crdKinds[k.component]
-		reason, outside := requiredWrittenOutsideInventory[k.component]
-		switch {
-		case inInventory && outside:
-			t.Errorf("%s is a row of the kind inventory and also listed in requiredWrittenOutsideInventory: drop it from the list", k.component)
-		case !inInventory && !outside:
+		if _, inInventory := crdKinds[k.component]; !inInventory {
 			t.Errorf("requiredWrittenKinds measures %s, which is no kind row of a CRD-backed API in README.md's kind inventory", k.component)
-		case outside && strings.TrimSpace(reason) == "":
-			t.Errorf("%s is listed in requiredWrittenOutsideInventory without a reason", k.component)
-		}
-	}
-	for _, component := range slices.Sorted(maps.Keys(requiredWrittenOutsideInventory)) {
-		if !measured[component] {
-			t.Errorf("requiredWrittenOutsideInventory lists %s, which requiredWrittenKinds does not measure: drop it", component)
 		}
 	}
 	for _, component := range slices.Sorted(maps.Keys(crdKinds)) {

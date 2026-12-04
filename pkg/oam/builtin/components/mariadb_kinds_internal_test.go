@@ -22,15 +22,6 @@ const (
 	mariadbCRDs       = "config/crd/bases/k8s.mariadb.com_"
 )
 
-// requiredWrittenWithoutConstructor are the kind components of a CRD-backed API
-// whose objects no base-library constructor builds, so that README.md's kind
-// inventory, which is the base library's constructors, has no row for them:
-// launcher builds the mariadb-operator's objects from the operator's own types.
-// TestRequiredWrittenKinds_CoverEveryCRDKind counts them with the inventory's.
-var requiredWrittenWithoutConstructor = []string{
-	"mariadb", "mariadb-backup", "mariadb-physicalbackup", "mariadb-restore", "mariadb-sqljob",
-}
-
 // The defaulted-and-written fields of the job kinds (kind_api_sets_internal_test.go).
 var (
 	mariadbWaitForItDefault = map[string]string{"mariaDbRef.waitForIt": "true"}

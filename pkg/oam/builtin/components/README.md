@@ -372,7 +372,7 @@ service-account token the raw workload kinds stopped writing (go-kure/launcher#1
 | `validatingwebhookconfiguration` | ValidatingWebhookConfiguration | Kind-named ValidatingWebhookConfiguration: its `webhooks`, strictly decoded, required as on a `mutatingwebhookconfiguration`. The API server calls it to admit or deny the requests of any namespace its rules match. Cluster-scoped; only the environment policy's object kind rules apply — see below. |
 | `vm-agent` | VMAgent | Kind-named VictoriaMetrics operator VMAgent (`operator.victoriametrics.com/v1beta1`, operator v0.76.0), the agent that scrapes targets and writes to remote storage: the whole `VMAgentSpec`, strictly decoded as `vm-single`'s spec is. `remoteWrite` is required. Namespaced; the environment policy holds what it holds of a `vm-single`, the claim templates, the `hpa` bounds, and refuses the operator's ClusterRole where cluster-scoped objects are forbidden; see below. |
 | `vm-alert` | VMAlert | Kind-named VictoriaMetrics operator VMAlert (`operator.victoriametrics.com/v1beta1`, operator v0.76.0), the rule evaluator: the whole `VMAlertSpec`, strictly decoded as `vm-single`'s spec is. `datasource` is required. Namespaced; the environment policy holds what it holds of a `vm-single`; see below. |
-| `vm-single` | VMSingle | Kind-named VictoriaMetrics operator VMSingle (`operator.victoriametrics.com/v1beta1`, operator v0.76.0), the single-node database the operator runs: the whole `VMSingleSpec`, strictly decoded into launcher's copy of the operator's types (`pkg/oam/internal/vmapi`). Nothing is filled for the operator: a field on which an authored `0` or `false` differs from an absent one is a pointer, so it is written as authored. Namespaced; the environment policy holds `replicaCount`, `hostNetwork`, every image (`image`, `configReloaderImage`, `vmBackup.image`, each container's), every cpu and memory block, the security context, volumes and the storage claim; see below. |
+| `vm-single` | VMSingle | Kind-named VictoriaMetrics operator VMSingle (`operator.victoriametrics.com/v1beta1`, operator v0.76.0), the single-node database the operator runs: the whole `VMSingleSpec`, strictly decoded into the base library's types of the operator's API (kure's `pkg/kubernetes/victoriametrics`). Nothing is filled for the operator: a field on which an authored `0` or `false` differs from an absent one is a pointer, so it is written as authored. Namespaced; the environment policy holds `replicaCount`, `hostNetwork`, every image (`image`, `configReloaderImage`, `vmBackup.image`, each container's), every cpu and memory block, the security context, volumes and the storage claim; see below. |
 | `volumeattributesclass` | VolumeAttributesClass | Kind-named VolumeAttributesClass: `driverName` and `parameters` (both required, `parameters` with at least one entry), strictly decoded. Cluster-scoped; no environment policy applies — see below. |
 | `webservice` | Deployment, Service, ServiceAccount (+PVC) | HTTP service with replicas, probes, env, volumes. Lowered to a same-name `role-deployment`, `service` and (unless `serviceAccountName` is authored) `serviceaccount` group plus a `topology-spread` trait (`WebserviceRule`) — see below. |
 | `worker` | Deployment, ServiceAccount (+PVC) | Background workload (no Service/port). Lowered to a same-name `role-deployment` and (unless `serviceAccountName` is authored) `serviceaccount` group plus a `topology-spread` trait (`WorkerRule`) — see below. |
@@ -418,7 +418,8 @@ Status is one of:
 - `component`: a component that is not a kind component emits it; Notes says why there is no
   kind component.
 - `trait`: a trait emits it and no component does; Type is the trait `type`.
-- `missing`: authorable, with no component yet. go-kure/launcher#790 adds these group by group.
+- `missing`: authorable, with no component of this package yet. go-kure/launcher#790 adds these
+  group by group. Notes names the definition (`pkg/oam/shipped`) where one ships the kind.
 - `held`: authorable, with no component until something named is in place; Notes gives the
   reason. A component for it would not do what the kind is authored for, or would act
   where no check of the build reaches.
@@ -588,6 +589,17 @@ the row says the type is checked separately, as the CiliumNetworkPolicy row does
 | `fluxcd.CreateReceiver` | notification.toolkit.fluxcd.io/v1 Receiver | kind | `fluxcd-receiver` | strict decode of `ReceiverSpec` | `type` and `resources` must be written, of each resource its `kind` and `name`, of an authored `secretRef` its `name`, and of an OIDC provider its `issuerURL` and `validations` with the fields of each validation and variable: the fields the linked Go source marks required, not held to a CRD. A resource's `apiVersion` must be written unless the controller defaults it for the kind. `interval` is held to the pattern of a Flux duration. It lands in the Flux namespace when one is set. No environment policy applies. |
 | `fluxcd.CreateResourceSet` | fluxcd.controlplane.io/v1 ResourceSet | held | - | - | Its `resourcesTemplate` is, in the API's words, "a Go template that generates the list of Kubernetes resources to reconcile". The operator renders it on the cluster, so no build sees the objects and none can be held to a rule: the kind would be a way round every rule a policy holds a workload or a Secret to (go-kure/launcher#790). |
 | `fluxcd.CreateResourceSetInputProvider` | fluxcd.controlplane.io/v1 ResourceSetInputProvider | kind | `resourcesetinputprovider` | strict decode of `ResourceSetInputProviderSpec` | `type` must be written, of an authored `secretRef` or `certSecretRef` its `name` and of a schedule its `cron`: the fields the linked Go source marks required. A schedule's `window` is held to the pattern of a Flux duration by its authored text; `filter.limit` cannot be authored as 0, nor a schedule's `timeZone` as empty. It lands in the Flux namespace when one is set. A user or a password in `url` is refused, and the host of `url` is held to the allowed registries of the environment policy. |
+| `mariadb.CreateBackup` | k8s.mariadb.com/v1alpha1 Backup | kind | `mariadb-backup` | strict decode of `BackupSpec` | See `mariadb-backup` above. |
+| `mariadb.CreateConnection` | k8s.mariadb.com/v1alpha1 Connection | missing | - | - | Ships as the `mariadb-connection` definition (`pkg/oam/shipped`), not as a component of this package. |
+| `mariadb.CreateDatabase` | k8s.mariadb.com/v1alpha1 Database | missing | - | - | Ships as the `mariadb-database` definition. |
+| `mariadb.CreateExternalMariaDB` | k8s.mariadb.com/v1alpha1 ExternalMariaDB | missing | - | - | Ships as the `mariadb-externalmariadb` definition. |
+| `mariadb.CreateGrant` | k8s.mariadb.com/v1alpha1 Grant | missing | - | - | Ships as the `mariadb-grant` definition. |
+| `mariadb.CreateMariaDB` | k8s.mariadb.com/v1alpha1 MariaDB | kind | `mariadb` | strict decode of `MariaDBSpec` | See `mariadb` above. |
+| `mariadb.CreatePhysicalBackup` | k8s.mariadb.com/v1alpha1 PhysicalBackup | kind | `mariadb-physicalbackup` | strict decode of `PhysicalBackupSpec` | See `mariadb-physicalbackup` above. |
+| `mariadb.CreatePointInTimeRecovery` | k8s.mariadb.com/v1alpha1 PointInTimeRecovery | missing | - | - | Ships as the `mariadb-pointintimerecovery` definition. |
+| `mariadb.CreateRestore` | k8s.mariadb.com/v1alpha1 Restore | kind | `mariadb-restore` | strict decode of `RestoreSpec` | See `mariadb-restore` above. |
+| `mariadb.CreateSqlJob` | k8s.mariadb.com/v1alpha1 SqlJob | kind | `mariadb-sqljob` | strict decode of `SqlJobSpec` | See `mariadb-sqljob` above. |
+| `mariadb.CreateUser` | k8s.mariadb.com/v1alpha1 User | missing | - | - | Ships as the `mariadb-user` definition. |
 | `metallb.CreateBFDProfile` | metallb.io/v1beta1 BFDProfile | kind | `metallb-bfdprofile` | strict decode of `BFDProfileSpec` | The object is named after the component unless `objectName` names it, and a MetalLB BGPPeer refers to it by that name. No field is required. Every field is a pointer, so an authored 0 or false is written; the bounds of the numbers are not checked. It is written in the build namespace; MetalLB reads its objects in the one namespace it is configured to watch, by default the one it runs in. No capability is required. No environment policy applies. |
 | `metallb.CreateBGPAdvertisement` | metallb.io/v1beta1 BGPAdvertisement | kind | `metallb-bgpadvertisement` | strict decode of `BGPAdvertisementSpec` | The object is named after the component unless `objectName` names it. No field is required: one that authors nothing is the widest advertisement, of every pool, to every peer, for every Service, with no node excluded. A service selector beside an aggregation length other than the API's default is refused, as the CRD's expression rule refuses it. It is written in the build namespace; MetalLB reads its objects in the one namespace it is configured to watch, by default the one it runs in. The communities and the pool and peer names are not read. No capability is required. No environment policy applies. |
 | `metallb.CreateBGPPeer` | metallb.io/v1beta2 BGPPeer | kind | `metallb-bgppeer` | strict decode of `BGPPeerSpec` | The object is named after the component unless `objectName` names it, and a MetalLB BGPAdvertisement refers to it by that name. `myASN` must be written. A `peerPort: 0` is refused: the type would leave it out and the API server would fill 179. A `connectTime` is held to the CRD's two expression rules; the CRD's rule against a change of `enableGracefulRestart` is the API server's. A `password` is refused under a policy that forbids explicit secrets; `passwordSecret` names a Secret and holds no secret, and is written as `{}` where it is not authored. It is written in the build namespace; MetalLB reads its objects in the one namespace it is configured to watch, by default the one it runs in. The addresses and the profile's name are not read. No capability is required. |
@@ -604,6 +616,9 @@ the row says the type is checked separately, as the CiliumNetworkPolicy row does
 | `prometheus.CreatePrometheusRule` | monitoring.coreos.com/v1 PrometheusRule | kind | `prometheusrule` | strict decode of `PrometheusRuleSpec` | A group's `name` and a rule's `expr` must be written. No environment policy applies, and no capability is required. |
 | `prometheus.CreateServiceMonitor` | monitoring.coreos.com/v1 ServiceMonitor | kind | `servicemonitor` | strict decode of `ServiceMonitorSpec` | `endpoints` and `selector` must be written, and the three required fields of an endpoint's `oauth2`. No environment policy applies, and no capability is required. |
 | `prometheus.CreateThanosRuler` | monitoring.coreos.com/v1 ThanosRuler | kind | `thanosruler` | strict decode of `ThanosRulerSpec`; its `labels` is the `externalLabels` property | Held to the environment policy as a workload is, for what the spec says of the pods the operator runs: `image`, `replicas`, `resources`, the storage of the claim the operator makes, and `containers`, `initContainers`, `volumes` and `securityContext` as a pod's; the replica count and memory request the operator fills where they are unset are held, not written; and the deprecated `remoteWrite[].bearerToken` under a policy that forbids explicit secrets. A credential in a header or a URL is not read. An image the operator chooses, for `thanos-ruler` or its config-reloader, is refused under a policy with allowed registries. `podMetadata` is read for reserved keys and takes no label: the operator's pods carry the component label only where the author writes it there. No capability is required. |
+| `victoriametrics.CreateVMAgent` | operator.victoriametrics.com/v1beta1 VMAgent | kind | `vm-agent` | strict decode of `VMAgentSpec` | See `vm-agent` above. |
+| `victoriametrics.CreateVMAlert` | operator.victoriametrics.com/v1beta1 VMAlert | kind | `vm-alert` | strict decode of `VMAlertSpec` | See `vm-alert` above. |
+| `victoriametrics.CreateVMSingle` | operator.victoriametrics.com/v1beta1 VMSingle | kind | `vm-single` | strict decode of `VMSingleSpec` | See `vm-single` above. |
 | `volsync.CreateReplicationDestination` | volsync.backube/v1alpha1 ReplicationDestination | kind | `replicationdestination` | strict decode of `ReplicationDestinationSpec` | As `replicationsource`, without a Syncthing mover. Its labels and annotations are the `labels` and `annotations` properties. |
 | `volsync.CreateReplicationSource` | volsync.backube/v1alpha1 ReplicationSource | kind | `replicationsource` | strict decode of `ReplicationSourceSpec` | No top-level field must be written; of a volume mounted into a mover that is authored, its `mountPath` and `volumeSource`, of a Syncthing peer its `address`, `ID` and `introducer`, and of a match expression in a label selector of a mover's `moverAffinity` its `key` and `operator`. An authored capacity is held to the policy's storage maximum, a mover's cpu and memory to its maxima, and a mover's `hostProcess` switch is refused unless privileged workloads are allowed. An `rsync` mover is held to the policy's container capabilities for the seven the linked operator version adds to its container. No capability is required. The `volsync` trait builds a ReplicationSource for a workload's claim through the same constructor, from a hand-written parser. Its labels and annotations are the `labels` and `annotations` properties. |
 
@@ -1026,9 +1041,8 @@ Opening lines of an entry:
   `mariaDbRef.waitForIt` fill is reported as a built-in default (`TransformWithProvenance`);
   an authored value is not.
   The kinds are namespaced, which
-  kure's scope table does not know: each declares its scope (`DeclaredKindScope`) and
-  `registry.DeclareTypes` marks it trusted, so a policy that forbids cluster-scoped objects
-  still builds them. Under a policy that requires image digests, a MariaDB with an enabled
+  kure's scope table knows, so a policy that forbids cluster-scoped objects builds them. Under
+  a policy that requires image digests, a MariaDB with an enabled
   `galera` or `replication` and `updateStrategy.autoUpdateDataPlane: true` is refused, naming
   both fields: the operator then sets the agent and init container images to the tag or
   digest of its own configured image, so a pinned digest can come out as a tag. **Not held:** the operator's `PodSecurityContext` (the
@@ -1037,9 +1051,8 @@ Opening lines of an entry:
   rule or model, which is a separate layer. The metadata the operator copies onto the pods it
   runs and onto the objects it creates is held to the reserved keys (`mariadbHolders`).
   Required fields follow the rule of the other CRD-backed kinds (go-kure/launcher#883): the
-  list is generated from the CRDs the linked module ships, and the five kinds have no
-  base-library constructor, so they stand in `requiredWrittenWithoutConstructor` and have
-  no row of the kind inventory. The kinds of the API that start no pod (`Database`, `User`,
+  list is generated from the CRDs the linked module ships. The five kinds build their objects
+  with the base library's constructors. The kinds of the API that start no pod (`Database`, `User`,
   `Grant`, `Connection`, `PointInTimeRecovery`, `ExternalMariaDB`) are no Go kinds: they
   ship as definitions (`mariadb-database` and the five others, see
   [`pkg/oam/shipped`](https://github.com/go-kure/launcher/blob/main/pkg/oam/shipped/README.md)),
@@ -1180,9 +1193,9 @@ Full entry: [Kinds: core workloads](/site/content/api-reference/oam-components/k
 
 - **vm-single** (go-kure/launcher#1820, `vmsingle.go`, `vm_common.go`) is the kind-named
   projection of a VictoriaMetrics operator VMSingle (operator v0.76.0). Its properties are the
-  top-level fields of `VMSingleSpec`, decoded strictly into launcher's copy of the operator's
-  types (`pkg/oam/internal/vmapi/v1beta1`), which a test holds to the release's CRD. A field on
-  which an authored `0` or `false` differs from an absent one (the operator fills it when absent)
+  top-level fields of `VMSingleSpec`, decoded strictly into the base library's types of the
+  operator's API (kure's `pkg/kubernetes/victoriametrics`), which kure holds to the release's
+  CRD. A field on which an authored `0` or `false` differs from an absent one (the operator fills it when absent)
   is a pointer there, as in the operator's own type, so it reaches the object as written and
   launcher fills nothing. A string the operator defaults when it is empty is unset to the operator
   too, so an authored `""` loses nothing.
@@ -1245,8 +1258,8 @@ Full entry: [Kinds: core workloads](/site/content/api-reference/oam-components/k
     creates no Role or ClusterRole for a VMAlert.
   - The storage request of each `claimTemplates` entry and of `statefulStorage` is held to the
     storage maximum. `hpa.maxReplicas` and `hpa.minReplicas` are held to the replica maximum, and
-    an empty `hpa.behaviour.scaleUp.policies` or `scaleDown.policies` is refused, since the API
-    server then applies its default policies.
+    an empty `hpa.metrics`, `hpa.behaviour.scaleUp.policies` or `scaleDown.policies` is refused,
+    since the API server then applies its default metric or policies.
   - Limits: each of `shardCount` shards is a workload held to the replica maximum on its own,
     and `daemonSetMode` runs one pod per node, which no replica maximum bounds.
 

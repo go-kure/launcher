@@ -9,54 +9,29 @@ import (
 	"slices"
 	"strings"
 
+	vmv1beta1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1"
 	corev1 "k8s.io/api/core/v1"
-	apiextv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/util/intstr"
 
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
-	vmv1beta1 "github.com/go-kure/launcher/pkg/oam/internal/vmapi/v1beta1"
 )
 
 // This file holds what the kind components of the VictoriaMetrics operator
 // share (go-kure/launcher#1820): the group, the schema read from the spec type,
 // the one walk that holds every place of a decoded spec to the environment
-// policy, and the images the operator starts. The spec types are the copy in
-// pkg/oam/internal/vmapi/v1beta1, held to the operator's CRD by its own test.
+// policy, and the images the operator starts. The spec types and the
+// constructors are the base library's (kure's pkg/kubernetes/victoriametrics),
+// which holds the types to the operator's CRD.
 
-// vmGroupName and vmVersionBeta are the group and the version of the kinds of
-// operator/v1beta1.
-const (
-	vmGroupName   = "operator.victoriametrics.com"
-	vmVersionBeta = "v1beta1"
-)
+// vmGroupName is the group of the kinds of operator/v1beta1.
+const vmGroupName = "operator.victoriametrics.com"
 
 // vmKind is the GroupKind of one of the operator's kinds.
 func vmKind(kind string) schema.GroupKind {
 	return schema.GroupKind{Group: vmGroupName, Kind: kind}
-}
-
-// vmNamespaced is the declaration (oam.KindScopeDeclarer) of the kind a handler
-// emits: every kind of the operator is namespaced in its CRDs. kure's scope
-// table does not hold them, so without the declaration the object kind check
-// takes them as of unknown scope and refuses them under a policy that forbids
-// cluster-scoped objects. The registry marks the declaration trusted
-// (registry.DeclareTypes).
-func vmNamespaced(kind string) (schema.GroupKind, apiextv1.ResourceScope) {
-	return vmKind(kind), apiextv1.NamespaceScoped
-}
-
-// vmTypeMeta is the type of an object of the operator's v1beta1 API.
-func vmTypeMeta(kind string) metav1.TypeMeta {
-	return metav1.TypeMeta{APIVersion: vmv1beta1.GroupVersion, Kind: kind}
-}
-
-// vmObjectMeta is the metadata of an object the kind emits.
-func vmObjectMeta(name, namespace string) metav1.ObjectMeta {
-	return metav1.ObjectMeta{Name: name, Namespace: namespace}
 }
 
 // vmJSONName is the json name of a struct field and whether the field is

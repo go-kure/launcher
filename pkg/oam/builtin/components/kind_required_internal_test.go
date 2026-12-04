@@ -712,12 +712,11 @@ var generatedKindCRDFiles = map[string]struct{ modulePath, file string }{
 	"metallb-bgppeer":          {metallbModulePath, metallbCRDDir + "/metallb.io_bgppeers.yaml"},
 	"metallb-ipaddresspool":    {metallbModulePath, metallbCRDDir + "/metallb.io_ipaddresspools.yaml"},
 	"metallb-l2advertisement":  {metallbModulePath, metallbCRDDir + "/metallb.io_l2advertisements.yaml"},
-	// The VictoriaMetrics operator's kinds are launcher's own copy of the types
-	// (pkg/oam/internal/vmapi), so the CRD is the file pinned beside them, read by
-	// its path: no module ships it.
-	"vm-agent":  {"", vmCRDFile("vmagents.crd.yaml")},
-	"vm-alert":  {"", vmCRDFile("vmalerts.crd.yaml")},
-	"vm-single": {"", vmCRDFile("vmsingles.crd.yaml")},
+	// The VictoriaMetrics operator's types are the base library's, which ships the
+	// CRDs it holds them to.
+	"vm-agent":  {kureModulePath, vmCRDs + "vmagents.crd.yaml"},
+	"vm-alert":  {kureModulePath, vmCRDs + "vmalerts.crd.yaml"},
+	"vm-single": {kureModulePath, vmCRDs + "vmsingles.crd.yaml"},
 	// So does Cilium's.
 	"cilium-bgpadvertisement":      {ciliumBGPModulePath, ciliumCRDs + "ciliumbgpadvertisements.yaml"},
 	"cilium-bgpclusterconfig":      {ciliumBGPModulePath, ciliumCRDs + "ciliumbgpclusterconfigs.yaml"},

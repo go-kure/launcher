@@ -3,10 +3,10 @@ package components
 import (
 	"reflect"
 
+	"github.com/go-kure/kure/pkg/kubernetes/mariadb"
 	"github.com/go-kure/kure/pkg/stack"
 	mdbv1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
 	apiextv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -45,7 +45,7 @@ var mariadbBackupKind = &policyHeldKind[mdbv1.BackupSpec]{
 		generatedRequired: generatedKindRequired("mariadb-backup"),
 		defaultedZeros:    mariadbJobZeros("backoffLimit", "restartPolicy", "logLevel", "compression"),
 		build: func(name, namespace string, spec *mdbv1.BackupSpec) client.Object {
-			obj := &mdbv1.Backup{TypeMeta: mariadbTypeMeta("Backup"), ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace}}
+			obj := mariadb.CreateBackup(name, namespace)
 			spec.DeepCopyInto(&obj.Spec)
 			return obj
 		},

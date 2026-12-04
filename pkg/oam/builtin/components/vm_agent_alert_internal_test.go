@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
+	vmv1beta1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1"
 	"github.com/go-kure/kure/pkg/stack"
 
 	"github.com/go-kure/launcher/pkg/oam"
-	vmv1beta1 "github.com/go-kure/launcher/pkg/oam/internal/vmapi/v1beta1"
 )
 
 // Tests of the vm-agent and vm-alert kinds (go-kure/launcher#1820) that are not

@@ -3,15 +3,15 @@ package components
 import (
 	"reflect"
 
+	"github.com/go-kure/kure/pkg/kubernetes/victoriametrics"
+	vmv1beta1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1"
 	"github.com/go-kure/kure/pkg/stack"
 	corev1 "k8s.io/api/core/v1"
-	apiextv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
-	vmv1beta1 "github.com/go-kure/launcher/pkg/oam/internal/vmapi/v1beta1"
 )
 
 // VMAgentHandler handles OAM vm-agent components: the kind-named projection of
@@ -182,7 +182,9 @@ var vmAgentKindValue = &policyHeldKind[vmv1beta1.VMAgentSpec]{
 			return vmImageReferences(vmAgentImages(spec))
 		},
 		build: func(name, namespace string, spec *vmv1beta1.VMAgentSpec) client.Object {
-			return &vmv1beta1.VMAgent{TypeMeta: vmTypeMeta("VMAgent"), ObjectMeta: vmObjectMeta(name, namespace), Spec: *spec.DeepCopySpec()}
+			obj := victoriametrics.CreateVMAgent(name, namespace)
+			obj.Spec = *spec.DeepCopySpec()
+			return obj
 		},
 	},
 	enforce: enforceVMAgent,
@@ -199,9 +201,4 @@ func (h *VMAgentHandler) ContractMetadata() oam.ContractMetadata { return contra
 // ComponentObject declares the vm-agent kind's VMAgent.
 func (h *VMAgentHandler) ComponentObject() (schema.GroupKind, oam.ObjectScope) {
 	return vmKind("VMAgent"), oam.ObjectScopeNamespaced
-}
-
-// DeclaredKindScope declares the VMAgent's scope for the object kind check.
-func (h *VMAgentHandler) DeclaredKindScope() (schema.GroupKind, apiextv1.ResourceScope) {
-	return vmNamespaced("VMAgent")
 }
