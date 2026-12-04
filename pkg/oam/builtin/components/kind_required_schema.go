@@ -89,6 +89,7 @@ var nestedRequiredTypes = map[string]oam.PropertyType{
 	"imageupdateautomation sourceRef.kind":                             oam.PropertyTypeString,
 	"imageupdateautomation sourceRef.name":                             oam.PropertyTypeString,
 	"listenerset parentRef.name":                                       oam.PropertyTypeString,
+	"mariadb-sqljob passwordSecretKeyRef.key":                          oam.PropertyTypeString,
 	"referencegrant from[].group":                                      oam.PropertyTypeString,
 	"referencegrant from[].kind":                                       oam.PropertyTypeString,
 	"referencegrant from[].namespace":                                  oam.PropertyTypeString,

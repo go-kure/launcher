@@ -32,10 +32,11 @@ func (h *MariadbBackupHandler) CanHandle(componentType string) bool {
 	return componentType == "mariadb-backup"
 }
 
-// PropertySchema declares every top-level BackupSpec field by its json name.
+// PropertySchema declares every top-level BackupSpec field by its json name, and
+// publishes the nested fields the build refuses unauthored (publishNestedRequired).
 func (h *MariadbBackupHandler) PropertySchema() map[string]oam.PropertySchema {
-	return oam.DeclareBounds(mariadbSchema("Backup", mariadbBackupProps, mariadbJobNotes),
-		mariadbBounds(reflect.TypeFor[mdbv1.BackupSpec](), nil))
+	return publishNestedRequired("mariadb-backup", oam.DeclareBounds(mariadbSchema("Backup", mariadbBackupProps, mariadbJobNotes),
+		mariadbBounds(reflect.TypeFor[mdbv1.BackupSpec](), nil)))
 }
 
 var mariadbBackupKind = &policyHeldKind[mdbv1.BackupSpec]{

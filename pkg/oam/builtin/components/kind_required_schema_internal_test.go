@@ -84,6 +84,7 @@ func TestKindSchemas_PublishNestedRequired(t *testing.T) {
 		{"cnpg-databaserole", "cluster.name"},
 		{"tcproute", "rules[].backendRefs"},
 		{"prometheus-probe", "prober.url"},
+		{"mariadb-sqljob", "passwordSecretKeyRef.key"},
 	} {
 		if _, ok := nestedRequiredPaths(guard.component)[guard.path]; !ok {
 			t.Errorf("the walk does not hold %s of %s", guard.path, guard.component)

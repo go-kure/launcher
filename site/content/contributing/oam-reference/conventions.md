@@ -96,8 +96,10 @@ Text in square brackets is added here to say what a moved sentence refers to.
   - `publishNestedRequired`, `unconditionalPaths`, `handRefusedRequired` and `nestedRequiredTypes` in
     `pkg/oam/builtin/components/kind_required_schema.go`; each of the 31 kinds' `PropertySchema()`
     returns its schema through `publishNestedRequired` (28 wrap their `declaredSchema()`; `cnpg-backup`
-    and the two image catalog kinds wrap their shared schema helper)
-    [the 31 are the generated kinds with an unconditional path the schema did not carry and the eight kinds of `handRefusedRequired`.]
+    and the two image catalog kinds wrap their shared schema helper); so do the five mariadb kinds,
+    of which only `mariadb-sqljob` has an unconditional path today (`passwordSecretKeyRef.key`), the
+    other four being wrapped so a regenerated list publishes theirs
+    [the 31 are the generated kinds with an unconditional path the schema did not carry and the eight kinds of `handRefusedRequired`; the mariadb kinds were added after that measurement.]
 - **History:**
   - go-kure/launcher#1831
     [the issue that named the gap; its first table was one refusal per type from a test run, and the set it names is the one measured against the generated lists.]
