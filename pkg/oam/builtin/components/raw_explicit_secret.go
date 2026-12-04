@@ -1,0 +1,152 @@
+package components
+
+import (
+	"fmt"
+	"strings"
+
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	"github.com/go-kure/launcher/pkg/errors"
+	"github.com/go-kure/launcher/pkg/oam"
+)
+
+// This file holds the explicit-secret check of the typed kinds, run on a raw
+// object of the kind (go-kure/launcher#1830). A kind launcher has a typed
+// component for, whose check refuses a credential written into the object under
+// a policy that forbids explicit secrets, is held to that same check when the
+// manifests or passthrough component carries it as a raw object. The check is
+// the typed kind's own: its decode and its enforce, never a copy of either.
+
+// rawExplicitSecretCheck is the explicit-secret check of one typed kind.
+type rawExplicitSecretCheck struct {
+	// component is the typed component's type.
+	component string
+	// version is the API version the typed decode reads, as an apiVersion.
+	version schema.GroupVersion
+	// kind is the object's kind.
+	kind string
+	// check holds the spec of a raw object of the kind to the typed kind's
+	// explicit-secret check under p: see rawCheck.
+	check func(spec map[string]any, p oam.Policy) error
+}
+
+// rawCheck is the row of the kind of a typed component: the strict decode the
+// component reads its properties with (decodeKindSpec, under its own upstream
+// name) and its own enforce, run under a view of the policy that limits nothing
+// but explicit secrets (explicitSecretsOnly). So of what the typed check holds a
+// spec to, only a credential in the object is refused here; the other classes
+// are the typed component's alone (go-kure/launcher#1830, "Not in scope"), and a
+// refusal of one of them is dropped. A spec that does not decode is refused as
+// unreadable: what it holds cannot be told.
+func rawCheck[T any](component, kind string, free *policyFreeKind[T], enforce func(*T, oam.Policy) error) rawExplicitSecretCheck {
+	version, err := schema.ParseGroupVersion(strings.Fields(free.upstream)[0])
+	if err != nil {
+		panic(fmt.Sprintf("internal: the %s kind's upstream %q names no API version: %v", component, free.upstream, err))
+	}
+	return rawExplicitSecretCheck{component: component, version: version, kind: kind, check: func(spec map[string]any, p oam.Policy) error {
+		decoded, _, err := decodeKindSpec[T](spec, free.upstream)
+		if err != nil {
+			return oam.NewPolicyRefusal(oam.RefusalUnreadableObject, fmt.Sprintf("spec: does not decode as the %s component reads it, so the credentials it may hold cannot be checked, and the environment policy forbids explicit secrets: %v", component, err))
+		}
+		err = enforce(decoded, &explicitSecretsOnly{policy: p})
+		var refusal *oam.PolicyRefusal
+		if errors.As(err, &refusal) && refusal.Class == oam.RefusalExplicitSecret {
+			return errors.Wrap(err, "spec")
+		}
+		return nil
+	}}
+}
+
+// rawExplicitSecretChecks are the typed kinds whose check refuses an explicit
+// secret, by group and kind: every component whose published bounds declare
+// explicit-secret, other than those that carry no object of one kind
+// (TestRawExplicitSecretChecks_CoverEveryTypedKind).
+var rawExplicitSecretChecks = rawChecksByKind(
+	rawCheck("secretstore", "SecretStore", &secretStoreKind.policyFreeKind, secretStoreKind.enforce),
+	rawCheck("clustersecretstore", "ClusterSecretStore", &clusterSecretStoreKind.policyFreeKind, clusterSecretStoreKind.enforce),
+	rawCheck("externalsecret", "ExternalSecret", &externalSecretKind.policyFreeKind, externalSecretKind.enforce),
+	rawCheck("clusterexternalsecret", "ClusterExternalSecret", &clusterExternalSecretKind.policyFreeKind, clusterExternalSecretKind.enforce),
+	rawCheck("certificate", "Certificate", &certificateKind.policyFreeKind, certificateKind.enforce),
+	rawCheck("metallb-bgppeer", "BGPPeer", &metallbBGPPeerKind.policyFreeKind, metallbBGPPeerKind.enforce),
+	rawCheck("fluxcd-provider", "Provider", &fluxcdProviderKind.policyFreeKind, fluxcdProviderKind.enforce),
+	rawCheck("prometheus", "Prometheus", &prometheusKind.policyFreeKind, prometheusKind.enforce),
+	rawCheck("thanosruler", "ThanosRuler", &thanosRulerKind.policyFreeKind, thanosRulerKind.enforce),
+	rawCheck("vm-single", "VMSingle", &vmSingleKindValue.policyFreeKind, vmSingleKindValue.enforce),
+)
+
+// rawChecksByKind keys rows by the group and kind of their object.
+func rawChecksByKind(rows ...rawExplicitSecretCheck) map[schema.GroupKind]rawExplicitSecretCheck {
+	out := make(map[schema.GroupKind]rawExplicitSecretCheck, len(rows))
+	for _, row := range rows {
+		out[schema.GroupKind{Group: row.version.Group, Kind: row.kind}] = row
+	}
+	return out
+}
+
+// enforceTypedExplicitSecret holds a raw object a document carries (the
+// passthrough component's object, each object a manifests source yields) to the
+// explicit-secret check of the typed kind of its group and kind, under a policy
+// that forbids explicit secrets (oam.ExplicitSecretPolicy). The refusal keeps
+// the typed check's class and words, below `spec`; the caller names the object.
+//
+// An object in another version than the one the typed decode reads cannot be
+// checked, and neither can one whose spec does not decode into the typed form
+// (a field the typed component does not know): each is refused as unreadable,
+// not passed. An object of a kind with no row, and every object under a policy
+// that allows explicit secrets, pass unread.
+func enforceTypedExplicitSecret(obj client.Object, p oam.Policy) error {
+	if oam.ExplicitSecretsAllowed(p) {
+		return nil
+	}
+	gvk := obj.GetObjectKind().GroupVersionKind()
+	row, ok := rawExplicitSecretChecks[gvk.GroupKind()]
+	if !ok {
+		return nil
+	}
+	if gvk.GroupVersion() != row.version {
+		return oam.NewPolicyRefusal(oam.RefusalUnreadableObject, fmt.Sprintf("apiVersion %s: the %s component reads a %s as %s only, so the credentials this one may hold cannot be checked, and the environment policy forbids explicit secrets", gvk.GroupVersion(), row.component, row.kind, row.version))
+	}
+	var content map[string]any
+	if u, isUnstructured := obj.(*unstructured.Unstructured); isUnstructured {
+		content = u.Object
+	} else {
+		var err error
+		if content, err = runtime.DefaultUnstructuredConverter.ToUnstructured(obj); err != nil {
+			return oam.NewPolicyRefusal(oam.RefusalUnreadableObject, fmt.Sprintf("the object cannot be read as JSON, so the credentials it may hold cannot be checked, and the environment policy forbids explicit secrets: %v", err))
+		}
+	}
+	spec := map[string]any{}
+	if raw, present := content["spec"]; present && raw != nil {
+		m, isMap := raw.(map[string]any)
+		if !isMap {
+			return oam.NewPolicyRefusal(oam.RefusalUnreadableObject, fmt.Sprintf("spec: is no object, so the credentials it may hold cannot be checked, and the environment policy forbids explicit secrets (the %s component reads a map)", row.component))
+		}
+		spec = m
+	}
+	return row.check(spec, p)
+}
+
+// explicitSecretsOnly is a view of an environment policy that limits nothing
+// but explicit secrets: no maximum, no allowlist, every security flag allowed,
+// and whether the document may carry secret material itself as the policy
+// answers it. A typed kind's check run under it refuses only an explicit
+// secret, whatever else the policy bounds.
+type explicitSecretsOnly struct {
+	oam.NoopPolicy
+	policy oam.Policy
+}
+
+func (*explicitSecretsOnly) AllowHostNetwork() bool     { return true }
+func (*explicitSecretsOnly) AllowPrivileged() bool      { return true }
+func (*explicitSecretsOnly) AllowHostPID() bool         { return true }
+func (*explicitSecretsOnly) AllowHostIPC() bool         { return true }
+func (*explicitSecretsOnly) AllowHostPathVolumes() bool { return true }
+
+// AllowExplicitSecrets implements oam.ExplicitSecretPolicy with the viewed
+// policy's answer.
+func (v *explicitSecretsOnly) AllowExplicitSecrets() bool {
+	return oam.ExplicitSecretsAllowed(v.policy)
+}

@@ -527,10 +527,12 @@ type manifestConfig struct {
 // The objects are held to the policy an authored workload is held to
 // (enforceRenderedObjectPolicy, the check template delivery runs on the
 // objects a chart renders): the image, pod security, resource, storage and
-// replica rules, on every kind that check reads. A core Secret is refused
-// under a policy that forbids explicit secrets (enforceExplicitSecretObject).
-// An object of any other kind passes, a custom resource included, whatever it
-// holds: the pods its controller creates are not covered. An inline source is
+// replica rules, on every kind that check reads. Under a policy that forbids
+// explicit secrets a core Secret is refused (enforceExplicitSecretObject), and
+// an object of a kind with a typed component that refuses a credential is held
+// to that component's check (enforceTypedExplicitSecret). An object of any
+// other kind passes, a custom resource included, whatever it holds: the pods
+// its controller creates are not covered. An inline source is
 // checked here, since
 // its objects are already known. A url source is fetched at generation, as it
 // was, so its objects are checked there: the policy is kept, and Generate
@@ -558,6 +560,9 @@ func (c *manifestConfig) ApplyPolicy(p oam.Policy) error {
 func enforceManifestPolicy(objs []client.Object, p oam.Policy) error {
 	for _, obj := range objs {
 		err := enforceExplicitSecretObject(obj, p)
+		if err == nil {
+			err = enforceTypedExplicitSecret(obj, p)
+		}
 		if err == nil {
 			err = enforceRenderedObjectPolicy(obj, p)
 		}
