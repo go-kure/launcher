@@ -517,6 +517,28 @@ each a **separate** additive resource (the authored `networkpolicy` /
   `template.spec.containers[0]`); `helm`, `helmrelease` and
   `helmtemplate` report what an `endpoints` property declares, since a chart's pods are not
   visible to launcher; the other providers are unchanged.
+- **The all-ports form** (`EgressPeer.AllPorts`, `Endpoint.AllPorts`) — for a consumer that can
+  name a component's pods (its component label) but not their ports. An egress peer or an
+  `IngressPeer` endpoint with `AllPorts` set opens every TCP port of the selected pods: its rule
+  carries one port entry, `{protocol: TCP}` with no `port`, which the NetworkPolicy API reads as
+  every TCP port. Everything else is as for a ported peer or endpoint: the same policy, name,
+  sources and selectors. The rules:
+  1. `AllPorts` and a non-empty `Ports` are exclusive.
+  2. It needs the same selector as a ported one: non-nil, non-empty `matchLabels`, no
+     `matchExpressions`, so it never selects every pod of a namespace. An egress peer that breaks
+     this **fails the transform**, naming the component. An `IngressPeer` endpoint that breaks it,
+     like any malformed endpoint, is dropped and **emits nothing**.
+  3. On an endpoint, `Protocol` is empty or `TCP`; UDP and SCTP have no all-ports form. An egress
+     peer carries no protocol and is TCP, as before.
+  4. An empty `Ports` without `AllPorts` keeps its meaning: an egress peer is skipped (the
+     destination stays authored) and an endpoint is invalid. It never means every port.
+  5. Sources are unchanged: an all-ports endpoint whose sources are all namespace-wide emits
+     nothing.
+  6. A ported and an all-ports endpoint on one selector are two endpoints, so two policies with
+     distinct multi-endpoint names; two such egress peers are two rules.
+  7. It is platform-supplied only: it reaches synthesis through `TransformContext.IngressPeers` and
+     `EgressPeers`. `ComponentEndpoints` refuses an endpoint provider that returns it, and the chart
+     `endpoints` property refuses an `allPorts` key as unknown.
 
 The inbound/egress families select the component's own pods (the ingress recipients / the egress
 source pods) via a **derived `<domain>/component`** label by default — the domain comes

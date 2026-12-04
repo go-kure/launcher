@@ -74,7 +74,9 @@ type TransformContext struct {
 	// emitted under other names (the parts of a model) takes the peers of its emitted
 	// name, else those of its authored component, and each part gets its own policy
 	// (go-kure/launcher#1829). A key that is the emitted name of one component and the
-	// authored name of another fails the transform.
+	// authored name of another fails the transform. A peer may carry the explicit
+	// all-ports form (EgressPeer.AllPorts, go-kure/launcher#1851), which only this
+	// input supplies.
 	EgressPeers map[string][]netpol.EgressPeer
 	// ComponentLabelKey overrides the pod-label key that synthesized NetworkPolicies
 	// target (the component's own pods: ingress recipients / egress sources). Empty
@@ -126,7 +128,8 @@ type TransformContext struct {
 	// ports) and the sources allowed to reach it. Non-authorable, like EgressPeers. nil on the
 	// kurel path, where endpoint-ingress synthesis is a no-op. A component emitted under other
 	// names takes the peers of an emitted name, else those of its authored component, on its
-	// first part by name, as EgressPeers does.
+	// first part by name, as EgressPeers does. An endpoint may carry the explicit all-ports
+	// form (Endpoint.AllPorts, go-kure/launcher#1851), which only this input supplies.
 	IngressPeers map[string][]netpol.IngressPeer
 	// Naming is the consumer's say in the names launcher generates
 	// (go-kure/launcher#787). It is asked at least once for each name of a role in
@@ -897,6 +900,11 @@ func (t *Transformer) componentEndpoints(comp *Component, application string, na
 		return nil, err
 	}
 	for i, e := range eps {
+		// The all-ports form is platform-supplied only (go-kure/launcher#1851): it reaches
+		// synthesis through IngressPeers and EgressPeers, never from a provider.
+		if e.AllPorts {
+			return nil, errors.Errorf("component %q endpoint[%d]: AllPorts is platform-supplied; a provider declares ports", comp.Name, i)
+		}
 		if err := validateEndpoint(e); err != nil {
 			return nil, errors.Wrapf(err, "component %q endpoint[%d]", comp.Name, i)
 		}

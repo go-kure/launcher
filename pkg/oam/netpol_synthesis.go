@@ -806,9 +806,10 @@ func (c *componentEgressPolicyConfig) Generate(app *stack.Application) ([]*clien
 	// directly can never emit an all-ports rule from an empty-port peer.
 	for _, peer := range buildEgressPeers(c.Peers) {
 		// Residual defense behind the synthesizeEgressNetworkPolicies boundary check: reject a
-		// ported peer with an invalid selector here too, so a directly-built config can never
-		// emit a namespace-wide egress allow if the loud layer is ever bypassed.
-		if err := validateMatchLabelsSelector(peer.PodSelector); err != nil {
+		// ported or all-ports peer with an invalid selector, or with both forms, here too, so a
+		// directly-built config can never emit a namespace-wide egress allow if the loud layer is
+		// ever bypassed.
+		if err := validateEgressPeer(peer); err != nil {
 			return nil, errors.Wrapf(err, "component %q egress peer", c.ComponentName)
 		}
 		// One egress rule per peer: a NetworkPolicyEgressRule is (any To) AND (any
@@ -826,6 +827,9 @@ func (c *componentEgressPolicyConfig) Generate(app *stack.Application) ([]*clien
 			to.PodSelector = peer.PodSelector.DeepCopy() // one per emitted peer (go-kure/launcher#396)
 		}
 		kubernetes.AddNetworkPolicyEgressPeer(&rule, to)
+		if peer.AllPorts {
+			kubernetes.AddNetworkPolicyEgressPort(&rule, allTCPPorts())
+		}
 		for _, p := range peer.Ports {
 			port := p
 			kubernetes.AddNetworkPolicyEgressPort(&rule, networkingv1.NetworkPolicyPort{
@@ -849,12 +853,13 @@ func (c *componentEgressPolicyConfig) Generate(app *stack.Application) ([]*clien
 // Runs as a cluster post-build stage (Phase 4), after trait application — so the
 // synthesized policies are not subject to Enforceable.ApplyPolicy (intentional).
 //
-// Loud layer (fail-fast): it returns an error for any peer that carries ports but a nil, empty,
-// or expression-bearing pod selector — which would otherwise emit a namespace-wide egress allow
-// (to.PodSelector nil/empty = all pods in the namespace). EgressPeers is non-authorable
-// (platform-supplied), so a malformed peer is a producer bug; erroring surfaces it at build time
-// rather than silently widening egress — or, under default-deny, silently emitting a too-narrow
-// rule. The len(Ports)==0 skip stays a documented escape hatch, not an invariant violation.
+// Loud layer (fail-fast): it returns an error for any peer that carries ports, or AllPorts, but
+// a nil, empty, or expression-bearing pod selector — which would otherwise emit a namespace-wide
+// egress allow (to.PodSelector nil/empty = all pods in the namespace) — and for a peer that sets
+// AllPorts beside ports. EgressPeers is non-authorable (platform-supplied), so a malformed peer is
+// a producer bug; erroring surfaces it at build time rather than silently widening egress — or,
+// under default-deny, silently emitting a too-narrow rule. The skip of a peer with no ports and no
+// AllPorts stays a documented escape hatch, not an invariant violation.
 func synthesizeEgressNetworkPolicies(cluster *stack.Cluster, componentMap map[string]componentEntry, egressPeers map[string][]netpol.EgressPeer, labelKey string) error {
 	if cluster == nil || len(egressPeers) == 0 {
 		return nil
@@ -868,10 +873,10 @@ func synthesizeEgressNetworkPolicies(cluster *stack.Cluster, componentMap map[st
 	sort.Strings(comps)
 	for _, name := range comps {
 		for i, p := range egressPeers[name] {
-			if len(p.Ports) == 0 {
+			if len(p.Ports) == 0 && !p.AllPorts {
 				continue // documented escape hatch: underivable ports → peer stays authored
 			}
-			if err := validateMatchLabelsSelector(p.PodSelector); err != nil {
+			if err := validateEgressPeer(p); err != nil {
 				return errors.Wrapf(err, "component %q egress peer[%d]", name, i)
 			}
 		}
@@ -980,21 +985,22 @@ func authoredPeerFallbacks(componentMap map[string]componentEntry, hasPeers func
 }
 
 // buildEgressPeers normalizes downstream-supplied egress peers for deterministic output:
-// it drops peers with no ports (an all-ports egress rule would over-permit; an
+// it drops peers with no ports and no AllPorts (an empty list never means every port; an
 // underivable-port peer stays authored via the escape hatch), copies and sorts each
 // surviving peer's ports, then deduplicates and sorts peers by a canonical key so
 // the emitted NetworkPolicy is byte-stable regardless of the graph's iteration order.
+// It validates nothing: the boundary check and Generate refuse a malformed peer.
 func buildEgressPeers(peers []netpol.EgressPeer) []netpol.EgressPeer {
 	seen := map[string]struct{}{}
 	out := make([]netpol.EgressPeer, 0, len(peers))
 	for _, p := range peers {
-		if len(p.Ports) == 0 {
+		if len(p.Ports) == 0 && !p.AllPorts {
 			continue // no derivable destination ports; peer stays authored
 		}
 		ports := make([]intstr.IntOrString, len(p.Ports))
 		copy(ports, p.Ports)
 		sortIntOrStringPorts(ports)
-		peer := netpol.EgressPeer{Namespace: p.Namespace, PodSelector: p.PodSelector, Ports: ports}
+		peer := netpol.EgressPeer{Namespace: p.Namespace, PodSelector: p.PodSelector, Ports: ports, AllPorts: p.AllPorts}
 		key := egressPeerKey(peer)
 		if _, dup := seen[key]; dup {
 			continue
@@ -1007,7 +1013,8 @@ func buildEgressPeers(peers []netpol.EgressPeer) []netpol.EgressPeer {
 }
 
 // egressPeerKey returns a canonical dedup/ordering key for an egress peer. Ports
-// include their Type so Int(80) and String("80") do not collide.
+// include their Type so Int(80) and String("80") do not collide; an all-ports peer
+// carries "*" (portsKey).
 func egressPeerKey(p netpol.EgressPeer) string {
 	k := p.Namespace
 	if p.PodSelector != nil && len(p.PodSelector.MatchLabels) > 0 {
@@ -1018,11 +1025,7 @@ func egressPeerKey(p netpol.EgressPeer) string {
 		sort.Strings(labelParts)
 		k += "/" + strings.Join(labelParts, ",")
 	}
-	portKeys := make([]string, 0, len(p.Ports))
-	for _, pt := range p.Ports {
-		portKeys = append(portKeys, fmt.Sprintf("%d:%s", pt.Type, pt.String()))
-	}
-	return fmt.Sprintf("ns:%s;ports:%s", k, strings.Join(portKeys, "|"))
+	return fmt.Sprintf("ns:%s;ports:%s", k, portsKey(p.Ports, p.AllPorts))
 }
 
 // sortIntOrStringPorts orders ports numeric-ascending then named-lexical, matching
@@ -1056,15 +1059,33 @@ func validateMatchLabelsSelector(sel *metav1.LabelSelector) error {
 	return nil
 }
 
+// validateEgressPeer is the rule for an egress peer that synthesis emits (one with ports or
+// AllPorts): AllPorts excludes ports, and the pod selector is matchLabels-only and non-empty.
+// The boundary check and Generate both route through it.
+func validateEgressPeer(p netpol.EgressPeer) error {
+	if p.AllPorts && len(p.Ports) > 0 {
+		return errors.New("egress peer AllPorts and Ports are exclusive")
+	}
+	return validateMatchLabelsSelector(p.PodSelector)
+}
+
 // validateEndpoint fails closed on a malformed endpoint: the pod selector is required and
-// matchLabels-only, at least one port is required, a name is empty or a valid IANA service
-// name, and a protocol is empty (TCP), TCP, UDP or SCTP. Used to reject bad EndpointProvider
-// output (a launcher-internal bug) and to guard directly-built endpoint-ingress configs.
+// matchLabels-only, at least one port is required unless AllPorts is set, AllPorts excludes
+// ports and any protocol but TCP, a name is empty or a valid IANA service name, and a protocol
+// is empty (TCP), TCP, UDP or SCTP. Used to reject bad EndpointProvider output (a
+// launcher-internal bug) and to guard directly-built endpoint-ingress configs.
 func validateEndpoint(e netpol.Endpoint) error {
 	if err := validateMatchLabelsSelector(e.PodSelector); err != nil {
 		return errors.Wrap(err, "endpoint")
 	}
-	if len(e.Ports) == 0 {
+	if e.AllPorts {
+		if len(e.Ports) > 0 {
+			return errors.New("endpoint AllPorts and Ports are exclusive")
+		}
+		if e.Protocol != "" && e.Protocol != corev1.ProtocolTCP {
+			return errors.Errorf("endpoint AllPorts is TCP only, got protocol %q", e.Protocol)
+		}
+	} else if len(e.Ports) == 0 {
 		return errors.New("endpoint must declare at least one port")
 	}
 	if e.Name != "" {
@@ -1229,6 +1250,9 @@ func (c *componentEndpointIngressPolicyConfig) Generate(app *stack.Application) 
 			}
 			kubernetes.AddNetworkPolicyIngressPeer(&rule, peer)
 		}
+		if c.Endpoint.AllPorts {
+			kubernetes.AddNetworkPolicyIngressPort(&rule, allTCPPorts())
+		}
 		for _, p := range c.Endpoint.Ports {
 			port := p
 			kubernetes.AddNetworkPolicyIngressPort(&rule, networkingv1.NetworkPolicyPort{
@@ -1322,7 +1346,7 @@ func groupIngressPeers(peers []netpol.IngressPeer) []endpointIngressGroup {
 		ports := make([]intstr.IntOrString, len(p.Endpoint.Ports))
 		copy(ports, p.Endpoint.Ports)
 		sortIntOrStringPorts(ports)
-		ep := netpol.Endpoint{PodSelector: p.Endpoint.PodSelector, Ports: ports}
+		ep := netpol.Endpoint{PodSelector: p.Endpoint.PodSelector, Ports: ports, AllPorts: p.Endpoint.AllPorts}
 		ek := endpointKey(ep)
 		g, ok := byEndpoint[ek]
 		if !ok {
@@ -1353,18 +1377,35 @@ func groupIngressPeers(peers []netpol.IngressPeer) []endpointIngressGroup {
 }
 
 // endpointKey returns a canonical dedup/ordering key for an endpoint (matchLabels + Type-tagged
-// ports, mirroring egressPeerKey).
+// ports, mirroring egressPeerKey). An all-ports endpoint carries the port key "*", so it groups,
+// and its multi-endpoint name hashes, apart from a ported endpoint on the same selector.
 func endpointKey(e netpol.Endpoint) string {
 	labelParts := make([]string, 0, len(e.PodSelector.MatchLabels))
 	for lk, lv := range e.PodSelector.MatchLabels {
 		labelParts = append(labelParts, lk+"="+lv)
 	}
 	sort.Strings(labelParts)
-	portKeys := make([]string, 0, len(e.Ports))
-	for _, pt := range e.Ports {
+	return fmt.Sprintf("sel:%s;ports:%s", strings.Join(labelParts, ","), portsKey(e.Ports, e.AllPorts))
+}
+
+// portsKey is the port part of endpointKey and egressPeerKey: the Type-tagged ports, so Int(80)
+// and String("80") do not collide, or "*" for the all-ports form, which no port key can equal.
+func portsKey(ports []intstr.IntOrString, allPorts bool) string {
+	if allPorts {
+		return "*"
+	}
+	portKeys := make([]string, 0, len(ports))
+	for _, pt := range ports {
 		portKeys = append(portKeys, fmt.Sprintf("%d:%s", pt.Type, pt.String()))
 	}
-	return fmt.Sprintf("sel:%s;ports:%s", strings.Join(labelParts, ","), strings.Join(portKeys, "|"))
+	return strings.Join(portKeys, "|")
+}
+
+// allTCPPorts is the port list of a rule for the all-ports form: one entry with protocol TCP and
+// no port, which the NetworkPolicy API reads as every TCP port.
+func allTCPPorts() networkingv1.NetworkPolicyPort {
+	proto := corev1.ProtocolTCP
+	return networkingv1.NetworkPolicyPort{Protocol: &proto}
 }
 
 // endpointIngressPolicyName returns the NetworkPolicy name for a component's endpoint-ingress

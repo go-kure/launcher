@@ -1104,9 +1104,11 @@ const coreGroupPattern = "^$"
 // the kind in its own API group and no other; a chart that renders none of a
 // kind is left alone by that patch.
 //
-// It reaches what Helm hands a post-renderer. Whether that includes a chart's
-// hook and test Pods depends on the Helm the helm-controller runs, and is not
-// verified here.
+// It reaches what Helm hands a post-renderer, and that depends on the Helm the
+// helm-controller runs. Read on a cluster with helm-controller v1.7.1 (Flux
+// 2.10, go-kure/launcher#1851): a chart's pre-install hook Job and its test Pod
+// reach it, and their Pods carry the label like the chart's other Pods. Another
+// helm-controller is not verified.
 //
 // A strategic merge sets the value: unlike the label on an object launcher
 // generates itself, this one replaces a value the chart gave the key.

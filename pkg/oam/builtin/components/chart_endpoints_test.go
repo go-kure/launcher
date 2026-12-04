@@ -149,6 +149,8 @@ func TestChartEndpoints_Refusals(t *testing.T) {
 		{"not a list", map[string]any{"port": 80}, "endpoints: must be a list"},
 		{"entry not an object", []any{"http"}, "endpoints[0]: must be an object"},
 		{"unknown key", []any{with("targetPort", 80)}, `endpoints[0]: unknown property "targetPort"`},
+		// The all-ports form is platform-supplied only (go-kure/launcher#1851): an author cannot write it.
+		{"allPorts key", []any{with("allPorts", true)}, `endpoints[0]: unknown property "allPorts"`},
 		{"no selector", []any{without("selector")}, "endpoints[0].selector: is required"},
 		{"selector with expressions", []any{with("selector", map[string]any{"matchLabels": map[string]any{"a": "b"}, "matchExpressions": []any{}})}, `endpoints[0].selector: unknown property "matchExpressions"`},
 		{"selector without matchLabels", []any{with("selector", map[string]any{})}, "endpoints[0].selector.matchLabels: is required and not empty"},
