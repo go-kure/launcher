@@ -1017,8 +1017,9 @@ Opening lines of an entry:
   base-library constructor, so they stand in `requiredWrittenWithoutConstructor` and have
   no row of the kind inventory. The kinds of the API that start no pod (`Database`, `User`,
   `Grant`, `Connection`, `PointInTimeRecovery`, `ExternalMariaDB`) are no Go kinds: they
-  are to ship as definitions, not yet built (go-kure/launcher#1819), and `MaxScale` is out of scope. No
-  capability is required.
+  ship as definitions (`mariadb-database` and the five others, see
+  [`pkg/oam/shipped`](https://github.com/go-kure/launcher/blob/main/pkg/oam/shipped/README.md)),
+  and `MaxScale` is out of scope. No capability is required.
 - **webservice / worker** — `image`, `replicas` (default 1), `port` (webservice),
   plus the `DeploymentSpec`-level surface the two share —
   `strategy`, `minReadySeconds`, `revisionHistoryLimit`, `paused` and

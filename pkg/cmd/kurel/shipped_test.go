@@ -32,6 +32,12 @@ func TestShippedDefinitionsKnownWithEmptyAppDir(t *testing.T) {
 		{"volume-snapshot", "{source: {persistentVolumeClaimName: data}}", "kind: VolumeSnapshot", "snapshot.storage.k8s.io/v1"},
 		{"volume-snapshot-class", "{driver: csi.example, deletionPolicy: Retain}", "kind: VolumeSnapshotClass", "snapshot.storage.k8s.io/v1"},
 		{"nfd-node-feature-rule", "{rules: [{name: avx2, labels: {example.com/avx2: \"true\"}}]}", "kind: NodeFeatureRule", "nfd.k8s-sigs.io/v1alpha1"},
+		{"mariadb-database", "{mariaDbRef: {name: mdb}}", "kind: Database", "k8s.mariadb.com/v1alpha1"},
+		{"mariadb-user", "{mariaDbRef: {name: mdb}}", "kind: User", "k8s.mariadb.com/v1alpha1"},
+		{"mariadb-grant", "{mariaDbRef: {name: mdb}, privileges: [SELECT], username: app}", "kind: Grant", "k8s.mariadb.com/v1alpha1"},
+		{"mariadb-connection", "{username: app}", "kind: Connection", "k8s.mariadb.com/v1alpha1"},
+		{"mariadb-pointintimerecovery", "{physicalBackupRef: {name: pb}, storage: {s3: {bucket: b, endpoint: s3.example}}}", "kind: PointInTimeRecovery", "k8s.mariadb.com/v1alpha1"},
+		{"mariadb-externalmariadb", "{host: db.example, username: app}", "kind: ExternalMariaDB", "k8s.mariadb.com/v1alpha1"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.typ, func(t *testing.T) {
@@ -52,6 +58,28 @@ func TestShippedVolumeSnapshotClassWritesItsFieldsAtTheTopLevel(t *testing.T) {
 	if strings.Contains(out, "spec:") {
 		t.Errorf("a VolumeSnapshotClass has no spec, and the output holds one:\n%s", out)
 	}
+}
+
+// TestShippedMariadbTypeNamedByAModel: a model part names a shipped mariadb definition by its
+// identity, as it names a built-in kind such as backup.k8s.mariadb.com@v1alpha1.
+func TestShippedMariadbTypeNamedByAModel(t *testing.T) {
+	model := `apiVersion: launcher.gokure.dev/v1alpha1
+kind: Model
+metadata:
+  name: db.acme.example
+  version: v1
+spec:
+  celEnv: "1"
+  outputs: {}
+  parts:
+    - id: db
+      type: database.k8s.mariadb.com@v1alpha1
+      properties:
+        mariaDbRef: {name: mdb}
+`
+	dir := modelPackage(t, modelApp("db.acme.example@v1", "{}"), map[string]string{"models/db.yaml": model})
+	out, err := buildModelPackage(t, dir)
+	requireBuilt(t, out, err, "kind: Database", "apiVersion: k8s.mariadb.com/v1alpha1")
 }
 
 // TestShippedTypeNamedByAModel builds a model whose part names a shipped kind by its
@@ -107,6 +135,17 @@ func TestApplicationDefinitionNamingAShippedTypeIsRefused(t *testing.T) {
 	})
 	_, err := buildModelPackage(t, dir)
 	requireRefused(t, err, filepath.Join("definitions", "vm-rule.yaml"), `"vm-rule"`, "shipped", "vmrule.yaml")
+}
+
+// TestApplicationDefinitionNamingAShippedMariadbTypeIsRefused: the same refusal for one of the shipped
+// mariadb definitions, naming the shipped file.
+func TestApplicationDefinitionNamingAShippedMariadbTypeIsRefused(t *testing.T) {
+	dir := modelPackage(t, modelApp("mariadb-database", "{}"), map[string]string{
+		"definitions/mariadb-database.yaml": exampleDefinition(t, "mariadb-database"),
+		"definitions/crds/batchjob.yaml":    exampleCRD(t),
+	})
+	_, err := buildModelPackage(t, dir)
+	requireRefused(t, err, filepath.Join("definitions", "mariadb-database.yaml"), `"mariadb-database"`, "shipped", "mariadbdatabase.yaml")
 }
 
 // TestApplicationDefinitionOfAShippedIdentityIsRefused: another type name over the same

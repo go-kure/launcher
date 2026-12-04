@@ -1,0 +1,18 @@
+# Shipped by launcher. The CRD is one document of the mariadb-operator release 26.10.2 (see
+# ../../README.md for the asset, its digest and the command that split it out).
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: ComponentDefinition
+metadata:
+  name: mariadb-grant
+spec:
+  emits:
+    apiVersion: k8s.mariadb.com/v1alpha1
+    kind: Grant
+  schema:
+    crd: crds/grants.yaml
+    sha256: 9531c6aee2e2ae0420afd7e21e7ac8a46f186ad82e12fed882f004b39e5f66dd
+  # The CRD was read for a field of each class. A Grant gives a SQL account privileges on a database and
+  # table of a MariaDB it references. `host` is the host of the SQL account, not an address the build
+  # fetches from. There is no secret, image, URL, replica count, storage size or volume.
+  markerClasses: [secret, image, url, replicas, storage, hostPath]
+  markers: []
