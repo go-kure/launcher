@@ -127,9 +127,9 @@ func TestVMSingle_CredentialHeadersAndURLs(t *testing.T) {
 			"vmBackup.customS3Endpoint: password in the user info"},
 		// Values url.Parse rejects: a / in the password, a bad escape.
 		"a password with a slash": {map[string]any{"apiServerConfig": map[string]any{"host": "https://u:" + secret + "/x@kube.example"}},
-			"apiServerConfig.host: password in the user info"},
+			"apiServerConfig.host: a URL that does not parse and has user info that may hold a password"},
 		"a password with a bad escape": {map[string]any{"apiServerConfig": map[string]any{"host": "https://u:" + secret + "%zz@kube.example"}},
-			"apiServerConfig.host: password in the user info"},
+			"apiServerConfig.host: a URL that does not parse and has user info that may hold a password"},
 	} {
 		err := vmApply(t, h, "vm-single", tc.props, forbidden)
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
@@ -519,6 +519,26 @@ func TestVMSingle_LiteralCredentials(t *testing.T) {
 	} {
 		if err := apply(props, forbidden); err != nil {
 			t.Errorf("%s names no credential in the clear: %v", name, err)
+		}
+	}
+}
+
+// TestVMSingle_URLRefusalSaysWhatWasSeen: a parsed URL with a password is
+// refused as one, while a URL that does not parse is refused as one whose user
+// info may hold a password, since the check cannot tell.
+func TestVMSingle_URLRefusalSaysWhatWasSeen(t *testing.T) {
+	const policySentence = ": holds a credential in the object, and the environment policy forbids explicit secrets; name the key of a Secret created out of band instead (the Secret fields of the same block)"
+	forbidden := &vmTestPolicy{forbidSecrets: true}
+	for name, tc := range map[string]struct {
+		host, want string
+	}{
+		"a parsed URL with a password": {"https://u:p@host", "apiServerConfig.host: password in the user info" + policySentence},
+		"a URL that does not parse": {"https://kube.example:6443/users/@me%zz",
+			"apiServerConfig.host: a URL that does not parse and has user info that may hold a password: the environment policy forbids explicit secrets; name the key of a Secret created out of band instead (the Secret fields of the same block)"},
+	} {
+		err := vmApply(t, &VMSingleHandler{}, "vm-single", map[string]any{"apiServerConfig": map[string]any{"host": tc.host}}, forbidden)
+		if err == nil || err.Error() != tc.want {
+			t.Errorf("%s: err = %v\nwant %s", name, err, tc.want)
 		}
 	}
 }

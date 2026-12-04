@@ -396,17 +396,18 @@ func vmTextCredential(p oam.Policy, name string, t reflect.Type, v reflect.Value
 			}
 			// A header list is a list of strings too: a URL with a password in it
 			// is a credential whatever header it sits in.
-			if at, ok := vmURLPasswordIn(v); ok {
-				return refuseVMLiteralCredential(at+": password in the user info", "the Secret fields of the same block", p)
+			if at, seen := vmURLPasswordIn(v); seen != vmSeenNothing {
+				return errors.Wrap(vmURLRefusal(seen, p), at)
 			}
 			return nil
 		})
 	case t == reflect.TypeFor[string]() || t == reflect.TypeFor[*string]():
 		hold := func() error {
-			if !vmURLPassword(v) {
+			seen := vmURLSee(v)
+			if seen == vmSeenNothing {
 				return nil
 			}
-			return refuseVMLiteralCredential("password in the user info", "the Secret fields of the same block", p)
+			return vmURLRefusal(seen, p)
 		}
 		if vmURLField(name) {
 			return place(vmPlace{path, oam.RefusalExplicitSecret}, hold)
@@ -425,79 +426,103 @@ func vmTextCredential(p oam.Policy, name string, t reflect.Type, v reflect.Value
 		// -remoteWrite.url can be passed). StringOrArray, the type of a relabel
 		// regex and if and of a stream-aggregation match, holds patterns and
 		// series selectors, which no flag reads as a URL, and is left out.
-		if at, ok := vmURLPasswordIn(v); ok {
-			return errors.Wrap(refuseVMLiteralCredential("password in the user info", "the Secret fields of the same block", p), path+at)
+		if at, seen := vmURLPasswordIn(v); seen != vmSeenNothing {
+			return errors.Wrap(vmURLRefusal(seen, p), path+at)
 		}
 	}
 	return nil
 }
 
+// vmURLSeen is what the check saw in a string.
+type vmURLSeen int
+
+const (
+	// vmSeenNothing: no URL with user info.
+	vmSeenNothing vmURLSeen = iota
+	// vmSeenPassword: a URL that parses, with a password in its user info.
+	vmSeenPassword
+	// vmSeenUnparsed: a URL that does not parse, whose raw text has user info
+	// that may hold a password.
+	vmSeenUnparsed
+)
+
+// vmURLRefusal refuses what the check saw where the policy forbids explicit
+// secrets, in words that say what it saw: a password, or user info it could
+// not read that may hold one. It never quotes the value.
+func vmURLRefusal(seen vmURLSeen, p oam.Policy) error {
+	if seen != vmSeenUnparsed {
+		return refuseVMLiteralCredential("password in the user info", "the Secret fields of the same block", p)
+	}
+	if oam.ExplicitSecretsAllowed(p) {
+		return nil
+	}
+	return oam.NewPolicyRefusal(oam.RefusalExplicitSecret, "a URL that does not parse and has user info that may hold a password: the environment policy forbids explicit secrets; name the key of a Secret created out of band instead (the Secret fields of the same block)")
+}
+
 // vmURLPasswordIn finds a URL with a password in the string leaves of v: a
 // string of a named type, a pointer to one, the elements of a list of strings,
-// the values of a map of strings or of lists of strings (vmURLPassword). It
-// returns where, as an index or a key, empty for v itself.
-func vmURLPasswordIn(v reflect.Value) (string, bool) {
+// the values of a map of strings or of lists of strings (vmURLSee). It returns
+// where, as an index or a key, empty for v itself, and what it saw.
+func vmURLPasswordIn(v reflect.Value) (string, vmURLSeen) {
 	if v.Type() == reflect.TypeFor[vmv1beta1.StringOrArray]() {
-		return "", false
+		return "", vmSeenNothing
 	}
 	switch v.Kind() {
 	case reflect.String:
 		// A named string type (BytesString, an enum).
-		return "", vmURLPassword(v)
+		return "", vmURLSee(v)
 	case reflect.Pointer:
 		// A pointer to a string or to a list of strings (a stream-aggregation
 		// rule's drop_input_labels); a pointer to a struct holds no leaf of its
 		// own, since the walk reaches the struct's fields itself.
 		if v.IsNil() || v.Type().Elem().Kind() == reflect.Struct {
-			return "", false
+			return "", vmSeenNothing
 		}
 		return vmURLPasswordIn(v.Elem())
 	case reflect.Slice:
 		if v.Type().Elem().Kind() != reflect.String {
-			return "", false
+			return "", vmSeenNothing
 		}
 		for i := range v.Len() {
-			if vmURLPassword(v.Index(i)) {
-				return fmt.Sprintf("[%d]", i), true
+			if seen := vmURLSee(v.Index(i)); seen != vmSeenNothing {
+				return fmt.Sprintf("[%d]", i), seen
 			}
 		}
 	case reflect.Map:
 		if v.Type().Key().Kind() != reflect.String {
-			return "", false
+			return "", vmSeenNothing
 		}
 		keys := v.MapKeys()
 		slices.SortFunc(keys, func(a, b reflect.Value) int { return strings.Compare(a.String(), b.String()) })
 		for _, k := range keys {
 			// A key that is itself a URL with a password is refused, and never
 			// written into the refusal.
-			if vmURLPassword(k) {
-				return "[a key with a password]", true
+			if seen := vmURLSee(k); seen != vmSeenNothing {
+				return "[a key with a password]", seen
 			}
 			value := v.MapIndex(k)
-			if value.Kind() == reflect.String && vmURLPassword(value) {
-				return "[" + k.String() + "]", true
-			}
-			if at, ok := vmURLPasswordIn(value); ok {
-				return "[" + k.String() + "]" + at, true
+			if at, seen := vmURLPasswordIn(value); seen != vmSeenNothing {
+				return "[" + k.String() + "]" + at, seen
 			}
 		}
 	default:
 		// A number, a boolean or a struct holds no string leaf of its own; the
 		// walk reaches a struct's fields itself.
 	}
-	return "", false
+	return "", vmSeenNothing
 }
 
-// vmURLPassword says the string (or *string) value v is a URL with a scheme
-// and a password in its user info. A value that does not parse as such a URL
-// (a path, a host:port, a relabel pattern) holds none.
-func vmURLPassword(v reflect.Value) bool {
+// vmURLSee says what the string (or *string) value v holds: a URL with a scheme
+// and a password in its user info (vmSeenPassword), or, where url.Parse
+// rejects it, a raw text whose user info may hold one (vmSeenUnparsed). A value
+// that is neither (a path, a host:port, a relabel pattern) holds nothing.
+func vmURLSee(v reflect.Value) vmURLSeen {
 	if !v.IsValid() {
-		return false
+		return vmSeenNothing
 	}
 	if v.Kind() == reflect.Pointer {
 		if v.IsNil() {
-			return false
+			return vmSeenNothing
 		}
 		v = v.Elem()
 	}
@@ -509,17 +534,21 @@ func vmURLPassword(v reflect.Value) bool {
 		// scheme, "://", and a ':' in the part before the last '@'.
 		m := vmURLPrefix.FindStringIndex(s)
 		if m == nil {
-			return false
+			return vmSeenNothing
 		}
 		rest := s[m[1]:]
-		at := strings.LastIndex(rest, "@")
-		return at > 0 && strings.Contains(rest[:at], ":")
+		if at := strings.LastIndex(rest, "@"); at > 0 && strings.Contains(rest[:at], ":") {
+			return vmSeenUnparsed
+		}
+		return vmSeenNothing
 	}
 	if u.Scheme == "" || u.User == nil {
-		return false
+		return vmSeenNothing
 	}
-	_, ok := u.User.Password()
-	return ok
+	if _, ok := u.User.Password(); ok {
+		return vmSeenPassword
+	}
+	return vmSeenNothing
 }
 
 // vmURLPrefix is a URL's scheme and "://" at the start of a value.
