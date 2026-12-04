@@ -27,10 +27,11 @@ func (h *MariadbRestoreHandler) CanHandle(componentType string) bool {
 	return componentType == "mariadb-restore"
 }
 
-// PropertySchema declares every top-level RestoreSpec field by its json name.
+// PropertySchema declares every top-level RestoreSpec field by its json name, and
+// publishes the nested fields the build refuses unauthored (publishNestedRequired).
 func (h *MariadbRestoreHandler) PropertySchema() map[string]oam.PropertySchema {
-	return oam.DeclareBounds(mariadbSchema("Restore", mariadbRestoreProps, mariadbJobNotes),
-		mariadbBounds(reflect.TypeFor[mdbv1.RestoreSpec](), nil))
+	return publishNestedRequired("mariadb-restore", oam.DeclareBounds(mariadbSchema("Restore", mariadbRestoreProps, mariadbJobNotes),
+		mariadbBounds(reflect.TypeFor[mdbv1.RestoreSpec](), nil)))
 }
 
 var mariadbRestoreKind = &policyHeldKind[mdbv1.RestoreSpec]{

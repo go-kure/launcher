@@ -45,7 +45,8 @@ var mariadbBoundsExtra = map[string][]oam.RefusalClass{
 	"sidecarContainers": {oam.RefusalRegistry},
 }
 
-// PropertySchema declares every top-level MariaDBSpec field by its json name.
+// PropertySchema declares every top-level MariaDBSpec field by its json name, and
+// publishes the nested fields the build refuses unauthored (publishNestedRequired).
 func (h *MariadbHandler) PropertySchema() map[string]oam.PropertySchema {
 	notes := map[string]string{
 		"replicas": "Held to the policy's replica maximum.",
@@ -53,9 +54,9 @@ func (h *MariadbHandler) PropertySchema() map[string]oam.PropertySchema {
 		"storage":  "Its size and the storage request of its volumeClaimTemplate are held to the policy's storage maximum.",
 		"volumes":  "A hostPath volume is refused unless the policy allows host paths; the storage request of an ephemeral volume's claim is held to the storage maximum.",
 	}
-	return oam.DeclareBounds(
+	return publishNestedRequired("mariadb", oam.DeclareBounds(
 		mariadbSchema("MariaDB", mariadbMariaDBProps, notes),
-		mariadbBounds(reflect.TypeFor[mdbv1.MariaDBSpec](), mariadbBoundsExtra))
+		mariadbBounds(reflect.TypeFor[mdbv1.MariaDBSpec](), mariadbBoundsExtra)))
 }
 
 // mariadbKindValue is the mariadb kind: see policyHeldKind. The CRD requires no
