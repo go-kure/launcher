@@ -54,9 +54,11 @@ requirements or claim spec. The snapshot
 kinds hold no secret either: `VolumeSnapshotClass.parameters` is a free map of driver settings, which may
 name a Secret (its name, never its content) and which no marker reaches, since a marker path starts at
 `spec`; nothing reads that map, so a secret written there in the clear passes. The `NodeFeatureRule` spec
-is closed at every depth and holds names, labels, annotations, taints, matcher terms and two template strings, no
-credential and no URL; its `extendedResources` maps a resource name to a quantity of a node resource, which is not a
-storage size or a `ResourceRequirements`, so it carries no marker. In the VictoriaMetrics
+closes its rule and matcher objects, and holds names, labels, annotations, taints, matcher terms and two template
+strings, with no URL. Its `labels`, `annotations`, `vars`, `extendedResources` and `matchExpressions` are maps that take
+any key, and their string values are free text that the build does not read, so none is marked and a value in them is
+not checked. `extendedResources` maps a resource name to a quantity of a node resource, which is not a storage size
+or a `ResourceRequirements`, so it carries no `storage` or `resources` marker. In the VictoriaMetrics
 CRDs the credential
 fields are references to a Secret, except the free-form HTTP header lists, which carry credentials by their
 documented use (`Authorization: Bearer ...`): the four header-list paths are marked `secret` and refused under a
