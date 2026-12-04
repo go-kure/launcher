@@ -2396,7 +2396,7 @@ and by scope, whatever component or trait emits it.
     accepted before.
   - A VMAgent's claim templates and stateful storage are held to the storage maximum, and its
     `hpa` bounds to the replica maximum.
-  - Stated limits: `oauth2.endpoint_params` and `inlineScrapeConfig` are not read; each
+  - Stated limits: `inlineScrapeConfig` is read as one string, not as the YAML it holds; each
     `shardCount` shard is held to the replica maximum on its own; `daemonSetMode` runs one pod
     per node; an operator that watches some namespaces creates Roles where the build refuses
     a ClusterRole.

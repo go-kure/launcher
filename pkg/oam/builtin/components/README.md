@@ -1203,12 +1203,14 @@ Full entry: [Kinds: core workloads](/site/content/api-reference/oam-components/k
     stream-aggregation rule: `VMSingle.HasConfigReloader`) and a `vmBackup` with no image are
     refused, naming the field, since the operator then chooses the image; with no allowlist
     they stay unset, and a default VMSingle, which starts no reloader, needs no reloader image.
-  - A credential written in the clear (`apiServerConfig.bearerToken`, `license.key`, an
-    `Authorization` or `Proxy-Authorization` entry of any `headers` list, any string field of the
-    operator's types whose value is a URL with a password in its user info, whatever the field is
-    named: a `...File` field can name a URL that VictoriaMetrics fetches) is refused, without quoting it, where the policy forbids explicit
-    secrets; the forms that name a Secret pass. `oauth2.endpoint_params` and
-    `inlineScrapeConfig` are free text and are not read.
+  - A credential written in the clear is refused, without quoting it, where the policy forbids
+    explicit secrets: `apiServerConfig.bearerToken`, `license.key`, an `Authorization` or
+    `Proxy-Authorization` entry of any `headers` list, and a URL with a password in its user info
+    in any string of the operator's types, whatever the field is named: a field, a list element
+    (`rulePath`) or a map value (`extraArgs`, `oauth2.endpoint_params`). A `...File` field can name
+    a URL that VictoriaMetrics fetches. The forms that name a Secret pass. A relabel `regex` or `if`
+    and a stream-aggregation `match` hold patterns, not URLs, and are not read. `inlineScrapeConfig`
+    is read as one string, not as the YAML it holds.
   - With `serviceAccountName` unset and `ingestOnlyMode: false`, the operator creates a
     ClusterRole and a ClusterRoleBinding for the VMSingle. A policy that allows no
     cluster-scoped object refuses that VMSingle; a named service account, or the default

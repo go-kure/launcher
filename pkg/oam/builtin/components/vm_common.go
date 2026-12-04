@@ -412,8 +412,66 @@ func vmTextCredential(p oam.Policy, name string, t reflect.Type, v reflect.Value
 		if err := hold(); err != nil {
 			return errors.Wrap(err, path)
 		}
+	case v.IsValid():
+		// Every other string leaf: each element of a list of strings (a VMAlert's
+		// rulePath, which vmalert reads over HTTP) and each value of a map of
+		// strings or of lists of strings (extraArgs, where a flag such as
+		// -remoteWrite.url can be passed). StringOrArray, the type of a relabel
+		// regex and if and of a stream-aggregation match, holds patterns and
+		// series selectors, which no flag reads as a URL, and is left out.
+		if at, ok := vmURLPasswordIn(v); ok {
+			return errors.Wrap(refuseVMLiteralCredential("password in the user info", "the Secret fields of the same block", p), path+at)
+		}
 	}
 	return nil
+}
+
+// vmURLPasswordIn finds a URL with a password in the string leaves of v: a
+// string of a named type, a pointer to one, the elements of a list of strings,
+// the values of a map of strings or of lists of strings (vmURLPassword). It
+// returns where, as an index or a key, empty for v itself.
+func vmURLPasswordIn(v reflect.Value) (string, bool) {
+	if v.Type() == reflect.TypeFor[vmv1beta1.StringOrArray]() {
+		return "", false
+	}
+	switch v.Kind() {
+	case reflect.String:
+		// A named string type (BytesString, an enum).
+		return "", vmURLPassword(v)
+	case reflect.Pointer:
+		if v.Type().Elem().Kind() != reflect.String {
+			return "", false
+		}
+		return "", vmURLPassword(v)
+	case reflect.Slice:
+		if v.Type().Elem().Kind() != reflect.String {
+			return "", false
+		}
+		for i := range v.Len() {
+			if vmURLPassword(v.Index(i)) {
+				return fmt.Sprintf("[%d]", i), true
+			}
+		}
+	case reflect.Map:
+		if v.Type().Key().Kind() != reflect.String {
+			return "", false
+		}
+		keys := v.MapKeys()
+		slices.SortFunc(keys, func(a, b reflect.Value) int { return strings.Compare(a.String(), b.String()) })
+		for _, k := range keys {
+			value := v.MapIndex(k)
+			if value.Kind() == reflect.String && vmURLPassword(value) {
+				return "[" + k.String() + "]", true
+			}
+			if at, ok := vmURLPasswordIn(value); ok {
+				return "[" + k.String() + "]" + at, true
+			}
+		}
+	default:
+		// A number, a boolean or a struct holds no string leaf of its own; the
+		// walk reaches a struct's fields itself.
+	}
+	return "", false
 }
 
 // vmURLPassword says the string (or *string) value v is a URL with a scheme
