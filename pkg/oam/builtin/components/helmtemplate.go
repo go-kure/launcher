@@ -482,7 +482,7 @@ func (c *HelmTemplateConfig) SetLayoutKustomizationName(name string) {
 // would drop that object. A consumer that adds an object of its own takes it
 // out of ml.Resources before AugmentLayout and places it after. The refusal is
 // returned as it is, never as a hook-group-name refusal; with SecretValues set
-// it withholds the object's namespace and name.
+// it withholds the object's kind, namespace and name.
 //
 // Whatever the number of hook groups, c.LayoutKustomizationName, when set,
 // becomes ml's KustomizationName, unless ml already carries one.
