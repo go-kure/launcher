@@ -242,12 +242,14 @@ under `NoopPolicy`, so by every build that passes no policy.** A policy of a lib
 none of the classes refuses no definition. List a class the CRD has no field of too: it says that none
 applies.
 
-Not covered, and each stays a Go type: a secret or a URL in a node the CRD leaves open (a
-`VMAlertmanagerConfig` is one: no marker can see a field the schema does not declare); a value an operator fills in or
-multiplies; a relation between fields (the CRD's CEL rules are not run); and the address of a backup
-or a database, since launcher's only host policy is the allowed registries, so there is no `host`
-class. A `url` marker is for a source the build's output fetches, not for a connection address: the
-shipped scrape definitions mark none of their proxy and token URLs.
+Not covered, and each stays a Go type: a secret or a URL under any key of a node the CRD leaves open (a
+`VMAlertmanagerConfig` is one: a marker names one path, never every key an open node can hold); a value an operator fills in or
+multiplies; a relation between fields (the CRD's CEL rules are not run).
+
+The address of a backup or a database is not checked either, since launcher's only host policy is the
+allowed registries, so there is no `host` class. That is no reason for a Go type. A `url` marker is for a
+source the build's output fetches, not for a connection address: the shipped scrape definitions mark none
+of their proxy and token URLs.
 
 `PassthroughConfig.Markers` carries the classes and the nodes to the `passthrough` config, always set
 by a definition; an authored `passthrough` component has no property for it.
