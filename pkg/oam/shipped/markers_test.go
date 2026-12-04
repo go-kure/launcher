@@ -14,7 +14,7 @@ import (
 // from, replica count, storage size or volume, and the one field that carries credentials, the
 // HTTP header lists, is marked secret. Each is built here under a policy that bounds every class.
 
-// everyClassPolicy bounds all six classes: no explicit secrets, an allowed registry, a replica
+// everyClassPolicy bounds all eight classes (with a cpu and a memory maximum, go-kure/launcher#1833): no explicit secrets, an allowed registry, a replica
 // and a storage maximum, and (as NoopPolicy does) no hostPath volume.
 type everyClassPolicy struct{ oam.NoopPolicy }
 
@@ -22,6 +22,8 @@ func (*everyClassPolicy) AllowExplicitSecrets() bool  { return false }
 func (*everyClassPolicy) AllowedRegistries() []string { return []string{"registry.example"} }
 func (*everyClassPolicy) MaxReplicas() *int32         { n := int32(3); return &n }
 func (*everyClassPolicy) MaxStorageSize() string      { return "10Gi" }
+func (*everyClassPolicy) MaxCPU() string              { return "2" }
+func (*everyClassPolicy) MaxMemory() string           { return "4Gi" }
 
 // The free-form HTTP header lists of the shipped kinds carry credentials by their documented use
 // (Authorization: Bearer ...), so each is marked secret: a header is refused under a policy that
