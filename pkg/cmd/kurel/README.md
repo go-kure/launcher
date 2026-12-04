@@ -350,8 +350,9 @@ and `vm-pod-scrape`, which emit `VMRule`, `VMServiceScrape` and `VMPodScrape`
 release v0.76.0 that the binary carries. Two more emit the snapshot kinds of external-snapshotter v8.7.1,
 `volume-snapshot` (`VolumeSnapshot`) and `volume-snapshot-class` (`VolumeSnapshotClass`,
 cluster-scoped, whose properties are the fields of the object, as the kind has no `spec`;
-go-kure/launcher#1821). A model names such a kind by its identity, for example
-`vmrule.operator.victoriametrics.com@v1beta1`. One model ships too, `workload@v1`: a service, a
+go-kure/launcher#1821). `nfd-node-feature-rule` emits the cluster-scoped `NodeFeatureRule`
+(`nfd.k8s-sigs.io/v1alpha1`) of node-feature-discovery v0.20.1. A model names such a kind by its
+identity, for example `vmrule.operator.victoriametrics.com@v1beta1`. One model ships too, `workload@v1`: a service, a
 worker or a job with an optional volume, exposure, database, monitoring, scaling and backup
 (go-kure/launcher#1737; its inputs are in
 [`pkg/oam/shipped`](https://github.com/go-kure/launcher/blob/main/pkg/oam/shipped/README.md), and

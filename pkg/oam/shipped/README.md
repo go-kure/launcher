@@ -30,9 +30,11 @@ The models load in file name order, so the file and the kind it names change whe
 | `vm-pod-scrape` | `VMPodScrape` | the same release |
 | `volume-snapshot` | `VolumeSnapshot` (`snapshot.storage.k8s.io/v1`, namespaced) | external-snapshotter tag v8.7.1 |
 | `volume-snapshot-class` | `VolumeSnapshotClass` (`snapshot.storage.k8s.io/v1`, cluster-scoped) | the same tag |
+| `nfd-node-feature-rule` | `NodeFeatureRule` (`nfd.k8s-sigs.io/v1alpha1`), cluster-scoped | node-feature-discovery chart v0.20.1 |
 
 A model names such a kind by its identity, `<kind>.<group>@<version>`
-(`vmrule.operator.victoriametrics.com@v1beta1`, `volumesnapshot.snapshot.storage.k8s.io@v1`).
+(`vmrule.operator.victoriametrics.com@v1beta1`, `volumesnapshot.snapshot.storage.k8s.io@v1`,
+`nodefeaturerule.nfd.k8s-sigs.io@v1alpha1`).
 
 The snapshot kinds start no pods (go-kure/launcher#1821). A `VolumeSnapshot` takes its closed `spec`
 (`source`, `volumeSnapshotClassName`) as properties. A `VolumeSnapshotClass` has no `spec`: its
@@ -40,15 +42,21 @@ properties are the fields of the object, `driver`, `deletionPolicy` and `paramet
 policy that allows no cluster-scoped object refuses it (`TestShippedSnapshotKindsFollowTheirScope`).
 Neither lists `podSpecs` or `markers`.
 
+`NodeFeatureRule` is cluster-scoped, so it passes only an environment policy that allows cluster-scoped objects; the
+scope comes from the pinned CRD (`TestNodeFeatureRuleIsRefusedWhereClusterScopedObjectsAreNot`). It starts no pods.
+
 Each definition states `markerClasses: [secret, image, url, replicas, storage, hostPath, resources, claimSpec]`
 (go-kure/launcher#1818, go-kure/launcher#1833; [field markers](https://github.com/go-kure/launcher/blob/main/pkg/oam/definition/README.md#field-markers)),
-so no policy refuses it for leaving a class out (`TestShippedDefinitionsStateEveryMarkerClass`). The five CRDs were
+so no policy refuses it for leaving a class out (`TestShippedDefinitionsStateEveryMarkerClass`). The six CRDs were
 read for a field of each class, `resources` and `claimSpec` included, which recognition also reads from the CRD
 (`TestRecognize_MarkersOverThePinnedCRDs`). They hold no image, replica count, storage size, volume, resource
 requirements or claim spec. The snapshot
 kinds hold no secret either: `VolumeSnapshotClass.parameters` is a free map of driver settings, which may
 name a Secret (its name, never its content) and which no marker reaches, since a marker path starts at
-`spec`; nothing reads that map, so a secret written there in the clear passes. In the VictoriaMetrics
+`spec`; nothing reads that map, so a secret written there in the clear passes. The `NodeFeatureRule` spec
+is closed at every depth and holds names, labels, annotations, taints, matcher terms and two template strings, no
+credential and no URL; its `extendedResources` maps a resource name to a quantity of a node resource, which is not a
+storage size or a `ResourceRequirements`, so it carries no marker. In the VictoriaMetrics
 CRDs the credential
 fields are references to a Secret, except the free-form HTTP header lists, which carry credentials by their
 documented use (`Authorization: Bearer ...`): the four header-list paths are marked `secret` and refused under a
@@ -383,6 +391,22 @@ gh api -H 'Accept: application/vnd.github.raw' \
 The same command, with `volumesnapshotclasses`, makes the other file. To move to another release, fetch the
 two files at its tag, compare them with the digests the release publishes where it has any, and put the new
 digests in the definitions.
+
+**The NodeFeatureRule file** (go-kure/launcher#1822). node-feature-discovery v0.20.1 publishes only its Helm chart
+as a release asset: `https://github.com/kubernetes-sigs/node-feature-discovery/releases/download/v0.20.1/node-feature-discovery-chart-0.20.1.tgz`
+(77359 bytes, sha256 `c7e2a38ca3bf0faca5ec7ce0981eeb24bf249407748b35a4b6f087f5a8c7acdd`, the digest the release
+lists). Its CRDs are the three documents (`NodeFeature`, `NodeFeatureGroup`, `NodeFeatureRule`) of
+`node-feature-discovery/crds/nfd-api-crds.yaml` inside the chart (40128 bytes, sha256
+`95e5334016af6d8b8e90958cc52917398cb2192acb556e2fc2652e4ce6065a0f`, the same bytes as that file at the tag `v0.20.1`).
+Only `NodeFeatureRule` ships, split with `yq` 4.54.3 (18959 bytes, sha256
+`0001ce0fcf69834a43c517db2d7f48a2b3a1892eb9e9596055282d46ac172e14`):
+
+```sh
+yq eval 'select(.metadata.name == "nodefeaturerules.nfd.k8s-sigs.io")' nfd-api-crds.yaml > content/definitions/crds/nodefeaturerules.yaml
+```
+
+To move to another release, download that release's chart asset, extract `crds/nfd-api-crds.yaml`, split the
+document again and put the new digest in the definition.
 
 Only a CRD the loader accepts can ship. It refuses one whose `spec` is open (`VMAuth` and two other
 kinds), so the instance kinds are not shipped.

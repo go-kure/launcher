@@ -1,0 +1,19 @@
+# Shipped by launcher. The CRD is one document of the node-feature-discovery chart v0.20.1
+# (see ../../README.md for the asset, its digest and the command that split it out).
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: ComponentDefinition
+metadata:
+  name: nfd-node-feature-rule
+spec:
+  emits:
+    apiVersion: nfd.k8s-sigs.io/v1alpha1
+    kind: NodeFeatureRule
+  schema:
+    crd: crds/nodefeaturerules.yaml
+    sha256: 0001ce0fcf69834a43c517db2d7f48a2b3a1892eb9e9596055282d46ac172e14
+  # The CRD was read for a field of each class. A NodeFeatureRule holds no image, URL, credential,
+  # replica count, storage size, volume, resource requirements or claim spec: its spec is a list of
+  # rules whose fields are names, labels, annotations, taints, matcher terms and templates.
+  # extendedResources maps a resource name to a quantity of a node resource the rule creates, not a
+  # storage size and not a ResourceRequirements (it has no requests or limits).
+  markerClasses: [secret, image, url, replicas, storage, hostPath, resources, claimSpec]

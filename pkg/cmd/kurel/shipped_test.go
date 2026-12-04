@@ -31,6 +31,7 @@ func TestShippedDefinitionsKnownWithEmptyAppDir(t *testing.T) {
 		{"vm-pod-scrape", "{selector: {matchLabels: {app: shop}}, podMetricsEndpoints: [{port: metrics}]}", "kind: VMPodScrape", "operator.victoriametrics.com/v1beta1"},
 		{"volume-snapshot", "{source: {persistentVolumeClaimName: data}}", "kind: VolumeSnapshot", "snapshot.storage.k8s.io/v1"},
 		{"volume-snapshot-class", "{driver: csi.example, deletionPolicy: Retain}", "kind: VolumeSnapshotClass", "snapshot.storage.k8s.io/v1"},
+		{"nfd-node-feature-rule", "{rules: [{name: avx2, labels: {example.com/avx2: \"true\"}}]}", "kind: NodeFeatureRule", "nfd.k8s-sigs.io/v1alpha1"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.typ, func(t *testing.T) {
