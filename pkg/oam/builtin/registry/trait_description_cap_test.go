@@ -16,8 +16,14 @@ const traitDescriptionCap = 400
 // TestTraitPropertyDescriptions_FitCap holds every property description of every
 // built-in trait and trait lowering rule, at every depth, to the cap.
 func TestTraitPropertyDescriptions_FitCap(t *testing.T) {
+	// described counts the descriptions read, so the test cannot pass on schemas
+	// that hold none.
+	described := 0
 	var walk func(path string, s oam.PropertySchema)
 	walk = func(path string, s oam.PropertySchema) {
+		if s.Description != "" {
+			described++
+		}
 		if n := utf8.RuneCountInString(s.Description); n > traitDescriptionCap {
 			t.Errorf("%s: description has %d characters, over the %d a consumer publishes", path, n, traitDescriptionCap)
 		}
@@ -44,12 +50,12 @@ func TestTraitPropertyDescriptions_FitCap(t *testing.T) {
 	for name, r := range registry.TraitLoweringRules() {
 		add("trait rule "+name, r)
 	}
-	if len(schemas) == 0 {
-		t.Fatal("no built-in trait schema to check")
-	}
 	for owner, props := range schemas {
 		for name, s := range props {
 			walk(owner+": "+name, s)
 		}
+	}
+	if described == 0 {
+		t.Fatal("no built-in trait property description to check")
 	}
 }
