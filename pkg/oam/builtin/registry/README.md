@@ -77,8 +77,8 @@ it to the registered type; the grammar and the resolution rule are in
 [`pkg/oam`](https://pkg.go.dev/github.com/go-kure/launcher/pkg/oam).
 
 `DeclareTypes` also marks trusted (`Transformer.MarkScopeTrusted`) the kind scope of each built-in
-component handler that declares one (`oam.KindScopeDeclarer`), such as `vm-single`: kure's scope table
-does not hold the VictoriaMetrics operator's kinds, so a policy that forbids cluster-scoped objects would
+component handler that declares one (`oam.KindScopeDeclarer`), such as `vm-single`, `vm-agent` and
+`vm-alert`: kure's scope table does not hold the VictoriaMetrics operator's kinds, so a policy that forbids cluster-scoped objects would
 otherwise refuse them as of unknown scope. Only the built-in handler is vouched for; a consumer's handler
 of the same name keeps the rule of any other handler (`TestDeclareTypes_VMReplacementIsNotTrusted`).
 
