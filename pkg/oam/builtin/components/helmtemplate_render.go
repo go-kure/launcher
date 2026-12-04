@@ -542,8 +542,8 @@ func (r *chartRender) objects() []*client.Object {
 // rendered when it is one of the objects in emitted itself, the very ones
 // Generate returned, which kure's layout walker puts in the layout unchanged;
 // a copy of one is not, and neither is an object that is not a pointer (it
-// cannot be one of them). A nil entry holds no object and is
-// skipped. With at most one hook group nothing is partitioned and nothing is
+// cannot be one of them). A nil entry, or a typed nil pointer, holds no object
+// and is skipped. With at most one hook group nothing is partitioned and nothing is
 // checked; ml is never touched.
 //
 // The refusal names the object's kind, namespace and name, as
@@ -568,7 +568,7 @@ func (r *chartRender) onlyEmitted(componentType, name string, withhold bool, ml 
 		}
 	}
 	for i, o := range ml.Resources {
-		if o == nil || (pointerObject(o) && rendered[o]) {
+		if v := reflect.ValueOf(o); o == nil || (v.Kind() == reflect.Pointer && v.IsNil()) || (pointerObject(o) && rendered[o]) {
 			continue
 		}
 		const drop = "partitioning the chart into hook groups would drop it; take it out of the layout before AugmentLayout and place it after"
