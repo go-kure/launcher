@@ -119,6 +119,23 @@ func wrSites(t *testing.T) []wrSite {
 			reserved: true,
 		},
 		{
+			// A key in a Helm values tree (go-kure/launcher#1857): the holder
+			// whose text names the path is withheld like every other. A chart
+			// renders an unstructured object, of no type the decode knows, so
+			// the withheld text names no kind.
+			name: "reserved key in Helm values", kind: "object", check: "reserved metadata keys",
+			build: func(v string) client.Object {
+				return &unstructured.Unstructured{Object: map[string]any{
+					"apiVersion": "helm.toolkit.fluxcd.io/v2", "kind": "HelmRelease",
+					"metadata": map[string]any{"name": "web-" + v},
+					"spec": map[string]any{"values": map[string]any{
+						"podLabels": map[string]any{wrReserved + v: "x"},
+					}},
+				}}
+			},
+			reserved: true,
+		},
+		{
 			name: "component label value", kind: "ConfigMap", check: "component label",
 			build: func(v string) client.Object { return wrConfigMap(v, map[string]string{ownershipKey: v}) },
 		},

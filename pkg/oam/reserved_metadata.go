@@ -157,9 +157,11 @@ func (r *reservedMetadataKeys) entryFor(key string) (string, bool) {
 // A key that is a string map's key is read whatever its value. On a HelmRelease
 // it also reads spec.values, the values Flux hands to the chart it renders
 // (inHelmValues, go-kure/launcher#1857): any map key in the tree but those of a
-// selector map. Nothing else is read: not values a HelmRelease reads through
-// valuesFrom from an object launcher does not generate, and not what a chart
-// that Flux installs renders in the cluster from its own templates.
+// selector map. Nothing else is read: not values an authored valuesFrom entry
+// reads, whatever object it names, a ConfigMap or a Secret a trait of the
+// document generates included (the helm component's own values ConfigMap and
+// Secret are read before they move, LoweringContext.CheckHelmValues), and not
+// what a chart that Flux installs renders in the cluster from its own templates.
 func (o *ownedConfig) checkReserved(g generatedObject) error {
 	platform := platformAnnotationsUnder(o.inner)
 	// What a refusal says of the object, whichever of its metadata holds the key.
@@ -209,9 +211,12 @@ var helmValuesSelectors = []string{"nodeSelector", "matchLabels"}
 // JSON decodes it, read depth first in key order: at is where values is, and
 // path where the map that holds the key is (at, its map keys and its list
 // indexes: "spec.values.extraDeploy[0].metadata.labels"). A values tree has no
-// schema, so any map key in it is read, wherever it is, but in a map right under
-// a key helmValuesSelectors names. A value is not read: a reserved key that is a
-// string in the tree sets nothing.
+// schema, so any map key in it is read, wherever it is, but the keys of a map
+// right under a key helmValuesSelectors names; what that map holds below its
+// keys is read like the rest. A value is not read: a reserved key that is a
+// string in the tree sets nothing. Every key of a map is read before any map
+// below it, the keys of one map and the elements of a list in order, so the
+// key a refusal names is the same on every run.
 //
 // It serves both checks of a values tree: the ownership wrapper's of a
 // HelmRelease's spec.values (checkReserved), and the helm component's of its
@@ -221,25 +226,32 @@ func (r *reservedMetadataKeys) inHelmValues(values any, at string) (path, key, e
 	if r == nil {
 		return "", "", "", false
 	}
+	return r.inHelmValuesBelow(values, at, false)
+}
+
+// inHelmValuesBelow is inHelmValues of values at at, where selector says values
+// is the map right under a selector key, whose own keys are not read.
+func (r *reservedMetadataKeys) inHelmValuesBelow(values any, at string, selector bool) (path, key, entry string, found bool) {
 	switch v := values.(type) {
 	case map[string]any:
 		keys := slices.Sorted(maps.Keys(v))
-		for _, k := range keys {
-			if entry, reserved := r.entryFor(k); reserved {
-				return at, k, entry, true
+		if !selector {
+			for _, k := range keys {
+				if entry, reserved := r.entryFor(k); reserved {
+					return at, k, entry, true
+				}
 			}
 		}
 		for _, k := range keys {
-			if _, isMap := v[k].(map[string]any); isMap && slices.Contains(helmValuesSelectors, k) {
-				continue
-			}
-			if path, key, entry, found = r.inHelmValues(v[k], at+"."+k); found {
+			_, isMap := v[k].(map[string]any)
+			below := isMap && slices.Contains(helmValuesSelectors, k)
+			if path, key, entry, found = r.inHelmValuesBelow(v[k], at+"."+k, below); found {
 				return path, key, entry, true
 			}
 		}
 	case []any:
 		for i, element := range v {
-			if path, key, entry, found = r.inHelmValues(element, fmt.Sprintf("%s[%d]", at, i)); found {
+			if path, key, entry, found = r.inHelmValuesBelow(element, fmt.Sprintf("%s[%d]", at, i), false); found {
 				return path, key, entry, true
 			}
 		}

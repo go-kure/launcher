@@ -63,9 +63,12 @@ a `postgresql` or `cnpg-cluster` component's `inheritedMetadata`, and the metada
 templates of its Services, Secrets, claims and Jobs; go-kure/launcher#1819). It also holds
 the Helm values of a chart Flux renders: any map key in a HelmRelease's `spec.values`, and in
 the `helm` component's `values` and `secretValues` before they move into a ConfigMap or a
-Secret (`LoweringContext.CheckHelmValues`, go-kure/launcher#1857), but in a map under
-`nodeSelector` or `matchLabels`. Values read through `valuesFrom` from an object launcher does
-not generate, and labels a Flux-rendered chart's own templates set, stay unread.
+Secret (`LoweringContext.CheckHelmValues`, go-kure/launcher#1857), but the keys of a map right
+under `nodeSelector` or `matchLabels`. A values tree has no schema, so a chart value that only
+shares its name with a reserved key is refused too. Values an authored `valuesFrom` entry
+reads, whatever object it names (a ConfigMap an authored `configmap` trait generates
+included), labels a Flux-rendered chart's own templates set, and a HelmRelease's
+`spec.postRenderers` stay unread.
 
 Full text: [Component label and ownership](/site/content/api-reference/oam/labels-and-ownership.md#reserved-metadata-keys).
 

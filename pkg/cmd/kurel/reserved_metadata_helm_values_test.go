@@ -118,6 +118,16 @@ func TestReservedMetadataKeys_HelmValues(t *testing.T) {
 			want:   `component "web": HelmRelease "web": Helm values key "platform.example/zone" (spec.values.extraDeploy[0].metadata.labels)` + helmValuesReason,
 			object: `HelmRelease "web"`, path: "spec.values.extraDeploy[0].metadata.labels", named: true,
 		},
+		"a manifests HelmRelease's values": {
+			component: func(key string) oam.Component {
+				return reservedValuesComponent("manifests", map[string]any{"inline": "apiVersion: helm.toolkit.fluxcd.io/v2\n" +
+					"kind: HelmRelease\nmetadata:\n  name: web\n  namespace: default\nspec:\n  interval: 10m\n" +
+					"  chart:\n    spec:\n      chart: podinfo\n      sourceRef:\n        kind: HelmRepository\n        name: podinfo\n" +
+					"  values:\n    podLabels:\n      " + key + ": a\n"})
+			},
+			want:   `component "web": HelmRelease "web": Helm values key "platform.example/zone" (spec.values.podLabels)` + helmValuesReason,
+			object: `HelmRelease "web"`, path: "spec.values.podLabels", named: true,
+		},
 		"a helm component's inline values": {
 			component: func(key string) oam.Component { return helmComponentWith(map[string]any{"values": podLabels(key)}) },
 			want:      `component "web": HelmRelease: Helm values key "platform.example/zone" (values.podLabels)` + helmValuesReason,
