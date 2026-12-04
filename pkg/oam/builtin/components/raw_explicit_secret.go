@@ -42,8 +42,9 @@ type rawExplicitSecretCheck struct {
 // but explicit secrets (explicitSecretsOnly). So of what the typed check holds a
 // spec to, only a credential in the object is refused here; the other classes
 // are the typed component's alone (go-kure/launcher#1830, "Not in scope"), and a
-// refusal of one of them is dropped. A spec that does not decode is refused as
-// unreadable: what it holds cannot be told.
+// refusal of one of them is dropped. A spec that does not decode, or whose check
+// ends in an error that is no refusal, is refused as unreadable: what it holds
+// cannot be told.
 func rawCheck[T any](component, kind string, free *policyFreeKind[T], enforce func(*T, oam.Policy) error) rawExplicitSecretCheck {
 	version, err := schema.ParseGroupVersion(strings.Fields(free.upstream)[0])
 	if err != nil {
@@ -56,8 +57,16 @@ func rawCheck[T any](component, kind string, free *policyFreeKind[T], enforce fu
 			return oam.NewPolicyRefusal(oam.RefusalUnreadableObject, fmt.Sprintf("spec: does not decode as the %s component reads it (a field it does not know, or a value of another type), so the credentials it may hold cannot be checked, and the environment policy forbids explicit secrets; author it as a %s component to see which field", component, component))
 		}
 		err = enforce(decoded, &explicitSecretsOnly{policy: p})
+		if err == nil {
+			return nil
+		}
 		var refusal *oam.PolicyRefusal
-		if errors.As(err, &refusal) && refusal.Class == oam.RefusalExplicitSecret {
+		if !errors.As(err, &refusal) {
+			// The check did not finish, so it fails closed; the error is not
+			// carried: it can quote the value it failed on.
+			return oam.NewPolicyRefusal(oam.RefusalUnreadableObject, fmt.Sprintf("spec: the %s component's check of it did not finish, so the credentials it may hold cannot be checked, and the environment policy forbids explicit secrets; author it as a %s component to see why", component, component))
+		}
+		if refusal.Class == oam.RefusalExplicitSecret {
 			return errors.Wrap(err, "spec")
 		}
 		return nil

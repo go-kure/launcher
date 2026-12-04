@@ -62,6 +62,41 @@ func TestEnforceTypedExplicitSecret_UnregisteredTypedObjectWithoutTypeMeta(t *te
 	}
 }
 
+// TestRawCheck_EnforceErrorThatIsNoRefusal: a row's check fails closed. An error
+// from the kind's enforce that is no policy refusal is refused as unreadable,
+// with no word of the error, which can quote a value; a refusal of a class the
+// raw check leaves to the typed component is dropped; nil passes.
+func TestRawCheck_EnforceErrorThatIsNoRefusal(t *testing.T) {
+	const value = "s3cr3t"
+	spec := map[string]any{}
+	for name, tc := range map[string]struct {
+		err       error
+		wantClass oam.RefusalClass
+	}{
+		"an error that is no refusal":        {err: errors.Errorf("internal: cannot read %s", value), wantClass: oam.RefusalUnreadableObject},
+		"a wrapped error that is no refusal": {err: errors.Wrap(errors.Errorf("cannot read %s", value), "provider"), wantClass: oam.RefusalUnreadableObject},
+		"a refusal of another class":         {err: oam.NewPolicyRefusal(oam.RefusalPrivileged, "privileged")},
+		"no error":                           {},
+	} {
+		row := rawCheck("secretstore", "SecretStore", &secretStoreKind.policyFreeKind, func(*esv1.SecretStoreSpec, oam.Policy) error { return tc.err })
+		err := row.check(spec, &rawForbidding{})
+		if tc.wantClass == "" {
+			if err != nil {
+				t.Errorf("%s: %v, want nil", name, err)
+			}
+			continue
+		}
+		var refusal *oam.PolicyRefusal
+		if !errors.As(err, &refusal) || refusal.Class != tc.wantClass {
+			t.Errorf("%s: err %v, want a %s refusal", name, err, tc.wantClass)
+			continue
+		}
+		if strings.Contains(err.Error(), value) || strings.Contains(err.Error(), "internal") {
+			t.Errorf("%s: the refusal carries the error's text: %v", name, err)
+		}
+	}
+}
+
 // TestEnforceTypedExplicitSecret_SpecJSONForm: the spec is read in its JSON form
 // without loss: an integer at the top of int64's range stays that integer, so a
 // valid Prometheus is not refused for want of precision, and a spec that is a
