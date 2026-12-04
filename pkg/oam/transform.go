@@ -221,6 +221,12 @@ type TransformContext struct {
 	// sourceLevel is SourceReferenceLevelOf(Policy), set beside imageLevel and
 	// carried by loweringContext as it is.
 	sourceLevel ImageReferenceLevel
+	// reservedKeys is ReservedMetadataKeys as parsed, set by TransformWithPolicy
+	// before it lowers and carried by loweringContext as imageLevel is, so a
+	// lowering rule can hold a values tree it moves out of a HelmRelease to the
+	// list (LoweringContext.CheckHelmValues, go-kure/launcher#1857). Internal
+	// only: nil on a caller-constructed ctx, which reserves nothing.
+	reservedKeys *reservedMetadataKeys
 	// provenance records which source supplied each property leaf for
 	// TransformWithProvenance. Internal only: nil on every other path, where each
 	// recording step is a no-op; a pointer, so every by-value ctx copy records into
@@ -1101,6 +1107,7 @@ func (t *Transformer) transform(app *Application, ctx TransformContext, hook *tr
 	if err != nil {
 		return nil, nil, err
 	}
+	ctx.reservedKeys = reservedKeys
 	objectKinds, err := objectKindRulesOf(ctx.Policy)
 	if err != nil {
 		return nil, nil, err

@@ -455,6 +455,20 @@ template):
 - The component label is neither read nor written there, as before, and the claim template of
   ephemeral storage (`spec.storage.ephemeral.volumeClaimTemplate`) stays unread.
 
+**Breaking library changes** (Helm values, go-kure/launcher#1857):
+
+- A document that built before is refused when a Helm values tree holds a reserved metadata key
+  as a map key, outside a map right under `nodeSelector` or `matchLabels`: a
+  `helm.toolkit.fluxcd.io` `HelmRelease`'s `spec.values`, at generation, from the `helmrelease`
+  component, a `passthrough` or `manifests` document or a consumer's own config; and the `helm`
+  component's `values` or `secretValues` under `delivery: flux`, when it is lowered, in every
+  `valuesMode`. Before, none was read, so a reserved label passed through values reached the
+  pods of a chart Flux renders.
+- New exported API: `ReservedKeyInHelmValues`, the `ReservedKeyHolder` of a values tree
+  (`Helm values key "…" (<path>)`), and `LoweringContext.CheckHelmValues`, which a lowering rule
+  calls on a values tree it moves out of the HelmRelease it emits. A context the transform did
+  not build carries no reserved keys, so the method refuses nothing there.
+
 ## Reserved metadata keys
 
 A consumer that keeps label and annotation keys to itself names them in
@@ -522,7 +536,9 @@ metadata that reaches no pods, `ReservedKeyInSolverIngressTemplate`, `ReservedKe
 `ReservedKeyInSecretTemplate`, `ReservedKeyInServiceTemplate`,
 `ReservedKeyInServiceAccountTemplate`, `ReservedKeyInVolumeSnapshot`,
 `ReservedKeyInExternalSecretMetadata`, `ReservedKeyInChartTemplate`,
-`ReservedKeyInMoverService` or `ReservedKeyInVolumeClaimTemplate`. `Path` is where the labels
+`ReservedKeyInMoverService` or `ReservedKeyInVolumeClaimTemplate`; or, of a Helm values tree,
+`ReservedKeyInHelmValues`, where `Annotation` is false and the key is neither a label nor an
+annotation. `Path` is where the labels
 or the annotations that hold the key are on the object (`metadata.labels`,
 `spec.template.metadata.annotations`), the map itself where the field is a map of labels or
 of annotations (`spec.rsync.serviceAnnotations`), with the index of the element where they
@@ -561,6 +577,21 @@ Flux applies it (a `List`, or an envelope with `items`):
   on every object it applies or renders, and of a `fluxcd.controlplane.io` `ResourceSet`,
   which the Flux Operator puts on every object it generates: `spec.commonMetadata label
   "…"`;
+- the Helm values of a `helm.toolkit.fluxcd.io` `HelmRelease` (`spec.values`), which Flux hands
+  to the chart it renders in the cluster, where launcher reads nothing: `Helm values key "…"`,
+  always followed by where the key is (`(spec.values.podLabels)`). A values tree has no schema,
+  so the check cannot tell a label from any other key: every map key in the tree is read, in
+  nested maps and in list elements, but the keys of a map right under `nodeSelector` or
+  `matchLabels`, which select by a label and set none. A reserved key that is a value in the
+  tree, not a map key, is not read. So a chart value that only shares its name with a reserved
+  key (an entry of its own, such as `team`) is refused too; rename the value, or render the
+  chart at build time (`delivery: template`), where the rendered objects are read instead. The
+  `app` and component label exemption below is of labels, and does not reach a values tree.
+  The `helm` component's `values` and `secretValues` are read the same way when the component
+  is lowered, before `valuesMode: configMap` or `secretValues` moves them into the ConfigMap or
+  the Secret its HelmRelease reads through `valuesFrom`; that refusal names the authored
+  property (`(values.podLabels)`, `(secretValues.podLabels)`) and the kind `HelmRelease` with no
+  name, since the release is named after its last refusal, and it never quotes a value;
 - metadata an operator copies onto objects it creates that are no pods:
   - of each HTTP01 solver of an `Issuer` or `ClusterIssuer`, in every solver of the list,
     the Ingress template's labels and annotations
@@ -639,7 +670,12 @@ object named, and is not read as holding no key.
 **What the check does not cover.**
 
 - A chart Flux installs (`helmrelease`, `helm` under `flux` delivery) is rendered in the
-  cluster, where launcher reads nothing. The `HelmRelease` object itself is checked.
+  cluster, where launcher reads nothing. The `HelmRelease` object itself is checked, its
+  inline values included, and so are the `helm` component's values wherever they go. Two
+  routes stay open: values a `valuesFrom` entry reads from an object launcher does not
+  generate (read at install time), and labels the chart's own templates set. A consumer that
+  needs those closed renders the chart at build time (`delivery: template`), or adds an
+  admission check in the cluster. A HelmRelease's `spec.postRenderers` are not read either.
 - Metadata an object hands on to others in a field of its own: the claim template of an
   ephemeral volume, in a pod spec or a CloudNativePG `Cluster`'s
   `spec.ephemeralVolumeSource`.

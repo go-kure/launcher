@@ -584,6 +584,18 @@ func lowerHelmFlux(comp *oam.Component, lctx oam.LoweringContext, props *helmPro
 	// built the context without it.
 	lctx.Component = comp
 	release := maps.Clone(passthrough)
+	// A key the consumer reserved is refused in both values trees here, before
+	// either moves into the ConfigMap or the Secret valuesMode: configMap and
+	// secretValues generate, where the ownership wrapper does not read it as
+	// values (go-kure/launcher#1857). Inline values are refused here too, under
+	// the authored property's name; the wrapper holds the HelmRelease of every
+	// other route.
+	if err := lctx.CheckHelmValues("values", release["values"]); err != nil {
+		return oam.LoweringResult{}, err
+	}
+	if err := lctx.CheckHelmValues(helmSecretValuesKey, secretValues); err != nil {
+		return oam.LoweringResult{}, err
+	}
 
 	kind := src.Kind
 	switch {

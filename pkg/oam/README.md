@@ -60,7 +60,12 @@ application the transform returns to the list, whatever wrote the key: a kind co
 `passthrough` or `manifests` object, a chart rendered at build time, a trait's `annotations`,
 a `postgresql` or `cnpg-cluster` component's `inheritedMetadata`, and the metadata a
 `mariadb` or `mariadb-backup` component hands on (`inheritMetadata`, `podMetadata`, the
-templates of its Services, Secrets, claims and Jobs; go-kure/launcher#1819).
+templates of its Services, Secrets, claims and Jobs; go-kure/launcher#1819). It also holds
+the Helm values of a chart Flux renders: any map key in a HelmRelease's `spec.values`, and in
+the `helm` component's `values` and `secretValues` before they move into a ConfigMap or a
+Secret (`LoweringContext.CheckHelmValues`, go-kure/launcher#1857), but in a map under
+`nodeSelector` or `matchLabels`. Values read through `valuesFrom` from an object launcher does
+not generate, and labels a Flux-rendered chart's own templates set, stay unread.
 
 Full text: [Component label and ownership](/site/content/api-reference/oam/labels-and-ownership.md#reserved-metadata-keys).
 
