@@ -52,8 +52,9 @@ func TestNodeFeatureRuleBuilds(t *testing.T) {
 	}
 }
 
-// The CRD's spec is closed and its nested nodes are closed too, so an unknown field is refused at
-// any depth and a value of the wrong type is refused with its path.
+// The CRD closes the spec, a rule and a matcher term, so an unknown field there is refused with its
+// path. Its typed maps (labels, annotations, vars, extendedResources, matchExpressions) take any key,
+// and a value of the wrong type is refused with its path.
 func TestNodeFeatureRuleRefusesWhatTheCRDRefuses(t *testing.T) {
 	rule := func(key string, value any) map[string]any {
 		return map[string]any{"rules": []any{map[string]any{"name": "r", key: value}}}
@@ -63,16 +64,21 @@ func TestNodeFeatureRuleRefusesWhatTheCRDRefuses(t *testing.T) {
 		props map[string]any
 		want  string
 	}{
-		{"unknown field on the spec", map[string]any{"rules": []any{}, "bogus": true}, "bogus"},
-		{"unknown field on a rule", rule("bogus", "x"), "bogus"},
-		{"unknown field on a matcher", rule("matchFeatures", []any{map[string]any{"feature": "f", "bogus": 1}}), "bogus"},
-		{"name of the wrong type", map[string]any{"rules": []any{map[string]any{"name": 5}}}, "name"},
-		{"labels of the wrong type", rule("labels", "x"), "labels"},
+		{"unknown field on the spec", map[string]any{"rules": []any{}, "bogus": true}, "fields the CRD does not declare: spec.bogus"},
+		{"unknown field on a rule", rule("bogus", "x"), "fields the CRD does not declare: spec.rules[0].bogus"},
+		{"unknown field on a matcher", rule("matchFeatures", []any{map[string]any{"feature": "f", "bogus": 1}}),
+			"fields the CRD does not declare: spec.rules[0].matchFeatures[0].bogus"},
+		{"name of the wrong type", map[string]any{"rules": []any{map[string]any{"name": 5}}},
+			"spec.rules[0].name in body must be of type string"},
+		{"labels of the wrong type", rule("labels", "x"), "spec.rules[0].labels in body must be of type object"},
+		{"a label value of the wrong type", rule("labels", map[string]any{"a": 5}),
+			"spec.rules[0].labels.a in body must be of type string"},
 		{"operator outside the enum", rule("matchFeatures", []any{map[string]any{
 			"feature": "f", "matchExpressions": map[string]any{"k": map[string]any{"op": "Maybe"}},
-		}}), "op"},
-		{"rule without a name", map[string]any{"rules": []any{map[string]any{"labels": map[string]any{"a": "b"}}}}, "name"},
-		{"spec without rules", map[string]any{}, "rules"},
+		}}), "spec.rules[0].matchFeatures[0].matchExpressions.k.op: Unsupported value: \"Maybe\""},
+		{"rule without a name", map[string]any{"rules": []any{map[string]any{"labels": map[string]any{"a": "b"}}}},
+			"spec.rules[0].name: Required value"},
+		{"spec without rules", map[string]any{}, "spec.rules: Required value"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			err := buildNodeFeatureRule(t, c.props, &oam.NoopPolicy{})
