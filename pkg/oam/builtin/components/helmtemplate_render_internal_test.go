@@ -1302,6 +1302,21 @@ func TestAugmentLayout_MultiGroup_RefusesUncomparableObject(t *testing.T) {
 	}
 }
 
+// TestAugmentLayout_MultiGroup_SkipsTypedNilEntry: a typed nil pointer in the
+// layout holds no object, like a nil entry, so it is skipped rather than
+// refused, and naming it never calls a method on it; the partition drops it as
+// before.
+func TestAugmentLayout_MultiGroup_SkipsTypedNilEntry(t *testing.T) {
+	cfg := helmTemplateFixture(t, stubRender(helmTemplateThreeGroupChart))
+	ml := &layout.ManifestLayout{Name: "myapp", Namespace: "team", Resources: append(generatedLayoutResources(t, cfg), (*corev1.ConfigMap)(nil))}
+	if err := cfg.AugmentLayout(ml); err != nil {
+		t.Fatalf("AugmentLayout with a typed nil entry: %v", err)
+	}
+	if len(ml.Resources) != 0 || len(ml.Children) == 0 {
+		t.Fatalf("want the layout partitioned into hook-group children, got %d resources and %d children", len(ml.Resources), len(ml.Children))
+	}
+}
+
 // kustomizationResources returns the resources entries of dir/kustomization.yaml.
 func kustomizationResources(t *testing.T, dir string) []string {
 	t.Helper()
