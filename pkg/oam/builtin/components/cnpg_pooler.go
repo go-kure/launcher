@@ -153,7 +153,7 @@ func (h *CnpgPoolerHandler) ToApplicationConfig(component *oam.Component, namesp
 	if err := validateCnpgPoolerName(name); err != nil {
 		return nil, err
 	}
-	spec, props, err := decodeKindSpec[cnpgv1.PoolerSpec](component.Properties, "postgresql.cnpg.io/v1 PoolerSpec")
+	spec, props, err := decodeKindSpec[cnpgv1.PoolerSpec](component.Properties, cnpgPoolerUpstream)
 	if err != nil {
 		return nil, err
 	}
@@ -168,6 +168,21 @@ func (h *CnpgPoolerHandler) ToApplicationConfig(component *oam.Component, namesp
 		return nil, err
 	}
 	return cfg, nil
+}
+
+// cnpgPoolerUpstream names the type the cnpg-pooler kind decodes its properties
+// into, as decodeKindSpec takes it; the raw explicit-secret check reads it too.
+const cnpgPoolerUpstream = "postgresql.cnpg.io/v1 PoolerSpec"
+
+// cnpgPoolerRawKind is the cnpg-pooler kind's strict decode as the raw
+// explicit-secret check reads it (rawCheck). The kind is no policy-held kind:
+// its check is CnpgPoolerConfig.ApplyPolicy, which enforceCnpgPoolerSpec runs.
+var cnpgPoolerRawKind = &policyFreeKind[cnpgv1.PoolerSpec]{upstream: cnpgPoolerUpstream}
+
+// enforceCnpgPoolerSpec holds a decoded Pooler spec to p as the cnpg-pooler
+// component does (CnpgPoolerConfig.ApplyPolicy).
+func enforceCnpgPoolerSpec(spec *cnpgv1.PoolerSpec, p oam.Policy) error {
+	return (&CnpgPoolerConfig{Spec: *spec}).ApplyPolicy(p)
 }
 
 // cnpgPoolerRequired is the required list of the cnpg-pooler kind, generated

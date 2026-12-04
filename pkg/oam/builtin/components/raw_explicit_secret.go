@@ -88,6 +88,8 @@ var rawExplicitSecretChecks = rawChecksByKind(
 	rawCheck("prometheus", "Prometheus", &prometheusKind.policyFreeKind, prometheusKind.enforce),
 	rawCheck("thanosruler", "ThanosRuler", &thanosRulerKind.policyFreeKind, thanosRulerKind.enforce),
 	rawCheck("vm-single", "VMSingle", &vmSingleKindValue.policyFreeKind, vmSingleKindValue.enforce),
+	rawCheck("alertmanager", "Alertmanager", &alertmanagerKind.policyFreeKind, alertmanagerKind.enforce),
+	rawCheck("cnpg-pooler", "Pooler", cnpgPoolerRawKind, enforceCnpgPoolerSpec),
 )
 
 // rawChecksByKind keys rows by the group and kind of their object.

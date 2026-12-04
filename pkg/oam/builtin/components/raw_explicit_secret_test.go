@@ -30,8 +30,8 @@ type rawSecretCase struct {
 	spec       func() map[string]any
 }
 
-// rawSecretCases are the ten typed kinds whose bounds declare explicit-secret,
-// each with the issue's reproduction for it.
+// rawSecretCases are the twelve typed kinds whose bounds declare explicit-secret
+// and that a raw object can be, each with the issue's reproduction for it.
 func rawSecretCases() []rawSecretCase {
 	fakeStore := func() map[string]any {
 		return storeProvider("fake", map[string]any{"data": []any{map[string]any{"key": "prod/app", "value": esSentinel}}})
@@ -62,6 +62,14 @@ func rawSecretCases() []rawSecretCase {
 		{"thanosruler", &components.ThanosRulerHandler{}, "monitoring.coreos.com/v1", "ThanosRuler", remoteWrite},
 		{"vm-single", &components.VMSingleHandler{}, "operator.victoriametrics.com/v1beta1", "VMSingle", func() map[string]any {
 			return map[string]any{"license": map[string]any{"key": esSentinel}}
+		}},
+		{"alertmanager", &components.AlertmanagerHandler{}, "monitoring.coreos.com/v1", "Alertmanager", func() map[string]any {
+			return map[string]any{"containers": []any{map[string]any{"name": "alertmanager", "readinessProbe": phHeader("Authorization")}}}
+		}},
+		{"cnpg-pooler", &components.CnpgPoolerHandler{}, "postgresql.cnpg.io/v1", "Pooler", func() map[string]any {
+			spec := minimalPooler()
+			spec["template"] = poolerTemplate("containers", map[string]any{"name": "pgbouncer", "readinessProbe": phHeader("Authorization")})
+			return spec
 		}},
 	}
 }
@@ -138,7 +146,22 @@ var rawSecretNoKind = map[string]string{
 	"manifests":    "carries raw objects: the route this check runs on",
 	"passthrough":  "carries a raw object: the route this check runs on",
 	"helmtemplate": "secretValues is a property of the component, written into no object of a kind of its own",
+	// The workload and pod kinds: a raw object of one has its pod spec's
+	// credential headers held already, by the check both routes run first.
+	"cronjob":               rawHeldByExplicitSecretObject,
+	"daemonset":             rawHeldByExplicitSecretObject,
+	"deployment":            rawHeldByExplicitSecretObject,
+	"job":                   rawHeldByExplicitSecretObject,
+	"pod":                   rawHeldByExplicitSecretObject,
+	"podtemplate":           rawHeldByExplicitSecretObject,
+	"replicaset":            rawHeldByExplicitSecretObject,
+	"replicationcontroller": rawHeldByExplicitSecretObject,
+	"role-deployment":       rawHeldByExplicitSecretObject,
+	"statefulset":           rawHeldByExplicitSecretObject,
 }
+
+// rawHeldByExplicitSecretObject is the reason a workload or pod kind has no row.
+const rawHeldByExplicitSecretObject = "held by enforceExplicitSecretObject (go-kure/launcher#1860)"
 
 // TestRawExplicitSecretChecks_CoverEveryTypedKind: every component handler the
 // registry lists whose published bounds declare explicit-secret has a row (a
