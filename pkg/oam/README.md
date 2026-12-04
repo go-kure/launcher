@@ -349,6 +349,11 @@ is an `*oam.TargetManifestRefusal` around the `PolicyRefusal`: the class is stil
 tell it from the same refusal elsewhere. The other refusal of a `target.manifest`, of a kind the
 policy reads, is a bare `PolicyRefusal` of class `RefusalUnreadableObject`.
 
+`RefusalExplicitSecret` also covers an `Authorization` or `Proxy-Authorization` header (in any
+case) of a probe's or a lifecycle hook's `httpGet`, which the kubelet sends from the pod spec
+(go-kure/launcher#1860); which containers are held is in
+[`pkg/oam/builtin/components`](/pkg/oam/builtin/components/README.md#policy-refusal-classes).
+
 ## Capability system
 
 See [Policy defaults and capability system](/site/content/api-reference/oam/policy-and-capability.md#capability-system).

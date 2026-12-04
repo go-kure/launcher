@@ -280,7 +280,9 @@ func refusePodSpecNodes(u *unstructured.Unstructured, paths []string) error {
 // namespaces, privileged containers, hostPath volumes, capabilities, the registry
 // allowlist and image level, the cpu, memory and storage maxima, and the
 // refusal of ephemeral containers. A node that cannot be read is refused as an
-// unreadable object.
+// unreadable object. Under a policy that forbids explicit secrets a credential
+// header in a probe or lifecycle hook is refused too, as on a Pod the document
+// carries (enforceExplicitSecretObject).
 func enforcePodSpecPolicy(u *unstructured.Unstructured, paths []string, p oam.Policy, view func(map[string]any)) error {
 	parsed, err := parsePodSpecPaths(paths)
 	if err != nil {
@@ -292,6 +294,9 @@ func enforcePodSpecPolicy(u *unstructured.Unstructured, paths []string, p oam.Po
 	}
 	for _, node := range nodes {
 		obj, err := policyObject(podOf(u, node))
+		if err == nil {
+			err = enforceExplicitSecretObject(obj, p)
+		}
 		if err == nil {
 			err = enforceRenderedObjectPolicy(obj, p)
 		}

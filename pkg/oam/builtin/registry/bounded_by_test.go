@@ -324,12 +324,40 @@ var manifestsFromURL = []set{{at: "inline", drop: true}, {at: "url", value: pass
 // once the policy allows privileged containers.
 const onlyHostProcess = "a pod with one must have only HostProcess containers"
 
+// credentialProbe is a probe or lifecycle hook whose httpGet sends a credential
+// header, refused under a policy that forbids explicit secrets
+// (go-kure/launcher#1860). A row writes into the maps it holds, so each row
+// takes its own.
+func credentialProbe() map[string]any {
+	return map[string]any{"httpGet": map[string]any{
+		"port":        8080,
+		"httpHeaders": []any{map[string]any{"name": "Authorization", "value": "Bearer hunter2"}},
+	}}
+}
+
+// credentialProbeRow is the explicit-secret row of a probe or lifecycle hook:
+// the change writes credentialProbe at the path, with the keys in rest.
+func credentialProbeRow(typ, path, at string, rest ...set) boundRow {
+	return boundRow{typ: typ, path: path, class: oam.RefusalExplicitSecret, strict: forbidSecrets, relax: allowSecrets,
+		change: append([]set{{at: at, value: credentialProbe()}}, rest...)}
+}
+
 // containerRows are the bounds of one container: the main one with prefix "",
 // an init container or a sidecar with its list's path.
 func containerRows(typ, prefix string) []boundRow {
 	at := func(p string) string { return prefix + p }
 	row := func(path string, class oam.RefusalClass, value any, relax knob) boundRow {
 		return boundRow{typ: typ, path: at(path), class: class, change: []set{{at: at(path), value: value}}, relax: relax}
+	}
+	// An init container carries probes and hooks only when it restarts (a
+	// sidecar run as an init container).
+	var restartable []set
+	if prefix == "initContainers[]." {
+		restartable = []set{{at: at("restartPolicy"), value: "Always"}}
+	}
+	var handlers []boundRow
+	for _, h := range []string{"probes.readiness", "probes.liveness", "probes.startup", "lifecycle.postStart", "lifecycle.preStop"} {
+		handlers = append(handlers, credentialProbeRow(typ, at(h), at(h), restartable...))
 	}
 	defaulted := func(path string, value any, strict, relax knob) boundRow {
 		r := row(path, oam.RefusalResourceDefaultLimit, value, relax)
@@ -338,7 +366,7 @@ func containerRows(typ, prefix string) []boundRow {
 	}
 	hostProcess := row("securityContext.windowsOptions.hostProcess", oam.RefusalPrivileged, true, allowPrivileged)
 	hostProcess.invalidOnceAllowed = onlyHostProcess
-	return []boundRow{
+	return append(handlers,
 		row("image", oam.RefusalRegistry, foreignImage, anyRegistry),
 		row("resources.requests.cpu", oam.RefusalResourceMaximum, "8", anyCPU),
 		row("resources.requests.memory", oam.RefusalResourceMaximum, "8Gi", anyMemory),
@@ -349,7 +377,7 @@ func containerRows(typ, prefix string) []boundRow {
 		row("securityContext.privileged", oam.RefusalPrivileged, true, allowPrivileged),
 		hostProcess,
 		row("securityContext.capabilities.add", oam.RefusalContainerCapability, []any{"NET_ADMIN"}, anyCapability),
-	}
+	)
 }
 
 // overSizedClaim is an ephemeral volume source that asks for more storage than
@@ -455,6 +483,16 @@ func podRows(typ, node, prefix string) []boundRow {
 			row(list, oam.RefusalPrivileged, allowPrivileged, set{at: list + "[].securityContext.privileged", value: true}),
 			row(list, oam.RefusalContainerCapability, anyCapability, set{at: list + "[].securityContext.capabilities.add", value: []any{"NET_ADMIN"}}),
 		)
+		declared := list
+		if node != "" {
+			declared = node
+		}
+		// An init container carries a probe only when it restarts.
+		var restartable []set
+		if list == "initContainers" {
+			restartable = []set{{at: prefix + list + "[].restartPolicy", value: "Always"}}
+		}
+		rows = append(rows, credentialProbeRow(typ, declared, prefix+list+"[].livenessProbe", restartable...))
 	}
 	volume := func(class oam.RefusalClass, relax knob, source string, value any) boundRow {
 		return row("volumes", class, relax, set{at: "volumes[]." + source, value: value}, set{at: "volumes[].name", value: "extra"})
@@ -829,9 +867,18 @@ func monitoringKindRows() []boundRow {
 					add(oam.RefusalPrivileged, allowPrivileged, boundImage, set{at: list + "[].securityContext.privileged", value: true}),
 					add(oam.RefusalContainerCapability, anyCapability, boundImage,
 						set{at: list + "[].securityContext.capabilities.add", value: []any{"NET_ADMIN"}}),
+					credentialProbeRow(typ, list, list+"[].livenessProbe",
+						set{at: list + "[].name", value: "extra"}, set{at: list + "[].image", value: boundImage},
+						set{at: list + "[].restartPolicy", value: "Always"}),
 				)
 				continue
 			}
+			// An init container carries a probe only when it restarts.
+			var restartable []set
+			if list == "initContainers" {
+				restartable = []set{{at: list + "[].restartPolicy", value: "Always"}}
+			}
+			rows = append(rows, credentialProbeRow(typ, list, list+"[].livenessProbe", restartable...))
 			rows = append(rows,
 				row(list, oam.RefusalRegistry, anyRegistry, set{at: list + "[].image", value: foreignImage}),
 				// Unpatched, the operator's own reloader image runs, which no allowlist can hold.

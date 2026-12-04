@@ -171,6 +171,7 @@ var (
 	vmPkg           = reflect.TypeFor[vmv1beta1.Image]().PkgPath()
 	vmResourcesType = reflect.TypeFor[corev1.ResourceRequirements]()
 	vmContainerType = reflect.TypeFor[corev1.Container]()
+	vmProbeType     = reflect.TypeFor[corev1.Probe]()
 	vmVolumeType    = reflect.TypeFor[corev1.Volume]()
 	vmClaimType     = reflect.TypeFor[corev1.PersistentVolumeClaimSpec]()
 	vmSecurityType  = reflect.TypeFor[vmv1beta1.SecurityContext]()
@@ -260,7 +261,23 @@ func vmWalk(p oam.Policy, t reflect.Type, v reflect.Value, path string, place fu
 		}); err != nil {
 			return err
 		}
+		// A credential header in a probe or lifecycle hook of the container
+		// (go-kure/launcher#1860).
+		if err := place(vmPlace{path, oam.RefusalExplicitSecret}, func() error {
+			c := val().(corev1.Container)
+			return enforceHeaderCredentials(p, containerHandlers("", &c)...)
+		}); err != nil {
+			return err
+		}
 		return vmWalk(p, vmResourcesType, vmField(v, "Resources"), path+".resources", place)
+	case vmProbeType:
+		// A probe the operator sets on the container it builds (livenessProbe,
+		// readinessProbe, startupProbe of the spec): a credential header in its
+		// httpGet (go-kure/launcher#1860).
+		return place(vmPlace{path, oam.RefusalExplicitSecret}, func() error {
+			probe := val().(corev1.Probe)
+			return enforceHeaderCredentials(p, probeHandler("", &probe))
+		})
 	case vmVolumeType:
 		for _, class := range []oam.RefusalClass{oam.RefusalHostPath, oam.RefusalStorageMaximum, oam.RefusalRegistry} {
 			if err := place(vmPlace{path, class}, func() error {

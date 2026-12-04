@@ -19,12 +19,20 @@ import (
 
 // containerBounds are the bounds of one container's fields: the main
 // container's with prefix "", an init container's or a sidecar's with the path
-// of its list's items.
+// of its list's items. Each probe and lifecycle hook is an open node, and a
+// credential header in its httpGet is refused under a policy that forbids
+// explicit secrets (go-kure/launcher#1860).
 func containerBounds(prefix string) map[string][]oam.RefusalClass {
 	maximum := []oam.RefusalClass{oam.RefusalResourceMaximum}
 	// A request alone is also held to the limit the policy defaults.
 	request := []oam.RefusalClass{oam.RefusalResourceMaximum, oam.RefusalResourceDefaultLimit}
+	secret := []oam.RefusalClass{oam.RefusalExplicitSecret}
 	return map[string][]oam.RefusalClass{
+		prefix + "probes.readiness":                           secret,
+		prefix + "probes.liveness":                            secret,
+		prefix + "probes.startup":                             secret,
+		prefix + "lifecycle.postStart":                        secret,
+		prefix + "lifecycle.preStop":                          secret,
 		prefix + "image":                                      {oam.RefusalRegistry},
 		prefix + "resources.requests.cpu":                     request,
 		prefix + "resources.requests.memory":                  request,
@@ -81,9 +89,10 @@ func roleBounds() map[string][]oam.RefusalClass {
 
 // podBounds are the bounds of a pod written as the API type (the pod kind).
 // Its containers, volumes, security context and resources are open nodes, so
-// each lists the classes of every value below it.
+// each lists the classes of every value below it: a container's credential
+// header in a probe or lifecycle hook is explicit-secret (go-kure/launcher#1860).
 func podBounds() map[string][]oam.RefusalClass {
-	containers := []oam.RefusalClass{oam.RefusalPrivileged, oam.RefusalContainerCapability, oam.RefusalRegistry, oam.RefusalResourceMaximum}
+	containers := []oam.RefusalClass{oam.RefusalPrivileged, oam.RefusalContainerCapability, oam.RefusalRegistry, oam.RefusalResourceMaximum, oam.RefusalExplicitSecret}
 	hostNamespace := []oam.RefusalClass{oam.RefusalHostNamespace}
 	return map[string][]oam.RefusalClass{
 		"containers":      containers,

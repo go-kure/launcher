@@ -461,6 +461,26 @@ func (c *RoleDeploymentConfig) ApplyPolicy(p oam.Policy) error {
 			return err
 		}
 	}
+	return c.enforceHeaderCredentials(p)
+}
+
+// enforceHeaderCredentials holds the probes and lifecycle hooks of the main
+// container, each init container and each sidecar to enforceHeaderCredentials
+// (go-kure/launcher#1860), at the paths the author wrote them.
+func (c *RoleDeploymentConfig) enforceHeaderCredentials(p oam.Policy) error {
+	if err := enforceHeaderCredentials(p, roleHandlers("", c.Probes, c.Lifecycle)...); err != nil {
+		return err
+	}
+	for i, ic := range c.InitContainers {
+		if err := enforceHeaderCredentials(p, roleHandlers("", ic.Probes, ic.Lifecycle)...); err != nil {
+			return errors.Wrapf(err, "initContainers[%d] %q", i, ic.Name)
+		}
+	}
+	for i, sc := range c.Sidecars {
+		if err := enforceHeaderCredentials(p, roleHandlers("", sc.Probes, sc.Lifecycle)...); err != nil {
+			return errors.Wrapf(err, "sidecars[%d] %q", i, sc.Name)
+		}
+	}
 	return nil
 }
 

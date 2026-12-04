@@ -93,9 +93,11 @@ func loadBroadcast(t *testing.T, podSpecs ...string) *definition.Handler {
 
 // podPolicy lists registry.example and allows nothing else the policy can forbid.
 // NoopPolicy, the policy kurel build runs under, already forbids privileged
-// containers, host namespaces and hostPath volumes.
+// containers, host namespaces and hostPath volumes; podPolicy forbids explicit
+// secrets too.
 type podPolicy struct{ *oam.NoopPolicy }
 
+func (podPolicy) AllowExplicitSecrets() bool               { return false }
 func (podPolicy) AllowedRegistries() []string              { return []string{"registry.example"} }
 func (podPolicy) ForbiddenContainerCapabilities() []string { return []string{"NET_ADMIN"} }
 func (podPolicy) MaxCPU() string                           { return "2" }
@@ -197,6 +199,9 @@ func TestPodSpecs_EveryPublishedClassHasARefusal(t *testing.T) {
 		oam.RefusalResourceMaximum:     podProps(t, "containers:\n  - name: app\n    image: registry.example/team/app:1.2.3\n    resources:\n      limits:\n        cpu: \"4\"\n"),
 		oam.RefusalStorageMaximum:      podOf("volumes:\n  - name: scratch\n    ephemeral:\n      volumeClaimTemplate:\n        spec:\n          accessModes: [ReadWriteOnce]\n          resources:\n            requests:\n              storage: 100Gi\n"),
 		oam.RefusalUnreadableObject:    {"template": map[string]any{"spec": "not a pod"}},
+		// A credential header in a probe (go-kure/launcher#1860).
+		oam.RefusalExplicitSecret: podProps(t, "containers:\n  - name: app\n    image: registry.example/team/app:1.2.3\n    livenessProbe:\n      httpGet:\n        port: 8080\n"+
+			"        httpHeaders:\n        - name: Authorization\n          value: Bearer hunter2\n"),
 	}
 	for class, props := range rows {
 		t.Run(string(class), func(t *testing.T) {

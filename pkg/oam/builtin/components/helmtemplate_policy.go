@@ -83,7 +83,7 @@ func renderedObjectRef(obj client.Object) string {
 //
 // A workload — a Pod, a PodTemplate, a ReplicationController, a Deployment,
 // StatefulSet, DaemonSet or ReplicaSet, a Job or CronJob — has its pod spec
-// checked by enforcePodTemplatePolicy (host namespaces, hostPath volumes, the
+// checked by enforcePodGates (host namespaces, hostPath volumes, the
 // storage and resource maxima, the registry allowlist on an image volume's
 // reference, and per init and regular container the registry
 // allowlist, the cpu and memory maxima, and the privileged, hostProcess and
@@ -136,7 +136,10 @@ func enforceRenderedObjectPolicy(obj client.Object, p oam.Policy) error {
 	if len(ps.EphemeralContainers) > 0 {
 		return errors.New(path + "." + podSpecRejectedKeys["ephemeralContainers"])
 	}
-	if err := enforcePodTemplatePolicy(path, ps, p); err != nil {
+	// The gates alone: a credential header in a probe or lifecycle hook is the
+	// document check's (enforceExplicitSecretObject), which a chart's render is
+	// not held to, as a Secret it renders is not.
+	if err := enforcePodGates(path, ps, p); err != nil {
 		return err
 	}
 	// The rendered images are held to the policy's own level
