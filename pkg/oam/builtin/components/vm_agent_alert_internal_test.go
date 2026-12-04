@@ -177,6 +177,12 @@ func TestVMKinds_CredentialHeadersAndURLsReachEveryBlock(t *testing.T) {
 			map[string]any{"url": "http://vm.example:8428/api/v1/write", "headers": auth}}}, "remoteWrite[0].headers: [0]"},
 		"a remote write URL": {&VMAgentHandler{}, "vm-agent", map[string]any{"remoteWrite": []any{
 			map[string]any{"url": "http://u:" + secret + "@vm.example:8428/api/v1/write"}}}, "remoteWrite[0].url"},
+		"an AWS STS endpoint": {&VMAgentHandler{}, "vm-agent", map[string]any{"remoteWrite": []any{
+			map[string]any{"url": "http://vm.example:8428/api/v1/write", "aws": map[string]any{"stsEndpoint": "https://u:" + secret + "@sts.example"}}}},
+			"remoteWrite[0].aws.stsEndpoint"},
+		"an AWS EC2 endpoint": {&VMAgentHandler{}, "vm-agent", map[string]any{"remoteWrite": []any{
+			map[string]any{"url": "http://vm.example:8428/api/v1/write", "aws": map[string]any{"ec2Endpoint": "https://u:" + secret + "@ec2.example"}}}},
+			"remoteWrite[0].aws.ec2Endpoint"},
 		"a datasource header": {&VMAlertHandler{}, "vm-alert", map[string]any{"datasource": map[string]any{
 			"url": "http://vm.example:8428", "headers": auth}}, "datasource.headers: [0]"},
 		"a notifier URL": {&VMAlertHandler{}, "vm-alert", with(vmAlertMinimal(), map[string]any{"notifiers": []any{
@@ -284,6 +290,7 @@ func TestVMKinds_AuthoredZerosAreCarried(t *testing.T) {
 func TestVMAgent_WalkPlaces(t *testing.T) {
 	want := []string{
 		"apiServerConfig: explicit-secret",
+		"apiServerConfig.host: explicit-secret",
 		"claimTemplates[].spec: storage-maximum",
 		"configReloaderResources: resource-maximum",
 		"containers[]: container-capability,privileged,registry",
@@ -291,6 +298,8 @@ func TestVMAgent_WalkPlaces(t *testing.T) {
 		"initContainers[]: container-capability,privileged,registry",
 		"initContainers[].resources: resource-maximum",
 		"license: explicit-secret",
+		"remoteWrite[].aws.ec2Endpoint: explicit-secret",
+		"remoteWrite[].aws.stsEndpoint: explicit-secret",
 		"remoteWrite[].headers: explicit-secret",
 		"remoteWrite[].oauth2.proxy_url: explicit-secret",
 		"remoteWrite[].oauth2.token_url: explicit-secret",

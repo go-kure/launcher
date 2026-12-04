@@ -1205,7 +1205,7 @@ Full entry: [Kinds: core workloads](/site/content/api-reference/oam-components/k
     they stay unset, and a default VMSingle, which starts no reloader, needs no reloader image.
   - A credential written in the clear (`apiServerConfig.bearerToken`, `license.key`, an
     `Authorization` or `Proxy-Authorization` entry of any `headers` list, a password in the user
-    info of any URL field) is refused, without quoting it, where the policy forbids explicit
+    info of a URL in any string field whose name ends in `url`, `endpoint` or `host`) is refused, without quoting it, where the policy forbids explicit
     secrets; the forms that name a Secret pass. `oauth2.endpoint_params` and
     `inlineScrapeConfig` are free text and are not read.
   - With `serviceAccountName` unset and `ingestOnlyMode: false`, the operator creates a

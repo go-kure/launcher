@@ -121,6 +121,10 @@ func TestVMSingle_CredentialHeadersAndURLs(t *testing.T) {
 		"a lower-case header":         {endpoint(map[string]any{"headers": []any{"X-Tenant: 1", "proxy-authorization:Basic " + secret}}), "vm_scrape_params.headers: [1]"},
 		"a header joined in one":      {endpoint(map[string]any{"headers": []any{"X-Tenant: 1^^Authorization: Bearer " + secret}}), "vm_scrape_params.headers: [0]"},
 		"a password in the user info": {proxy("http://user:" + secret + "@proxy.example:3128"), "proxyURL: password in the user info"},
+		"a password in the API server host": {map[string]any{"apiServerConfig": map[string]any{"host": "https://user:" + secret + "@kube.example"}},
+			"apiServerConfig.host: password in the user info"},
+		"a password in the backup's S3 endpoint": {map[string]any{"vmBackup": map[string]any{"customS3Endpoint": "https://key:" + secret + "@s3.example"}},
+			"vmBackup.customS3Endpoint: password in the user info"},
 	} {
 		err := vmApply(t, h, "vm-single", tc.props, forbidden)
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
@@ -136,6 +140,8 @@ func TestVMSingle_CredentialHeadersAndURLs(t *testing.T) {
 		"a tenant header":        endpoint(map[string]any{"headers": []any{"X-Scope-OrgID: team"}}),
 		"a user and no password": proxy("http://user@proxy.example:3128"),
 		"no user info":           proxy("http://proxy.example:3128"),
+		"a plain host name":      {"apiServerConfig": map[string]any{"host": "kube.example:6443"}},
+		"a host URL with a user": {"apiServerConfig": map[string]any{"host": "https://user@kube.example"}},
 	} {
 		if err := vmApply(t, h, "vm-single", props, forbidden); err != nil {
 			t.Errorf("%s names no credential in the clear: %v", name, err)
@@ -554,6 +560,7 @@ func TestVMSingle_VPA(t *testing.T) {
 func TestVMSingle_WalkPlaces(t *testing.T) {
 	want := []string{
 		"apiServerConfig: explicit-secret",
+		"apiServerConfig.host: explicit-secret",
 		"configReloaderResources: resource-maximum",
 		"containers[]: container-capability,explicit-secret,privileged,registry",
 		"containers[].resources: resource-maximum",
@@ -574,6 +581,7 @@ func TestVMSingle_WalkPlaces(t *testing.T) {
 		"serviceScrapeSpec.endpoints[].vm_scrape_params.proxy_client_config.oauth2.token_url: explicit-secret",
 		"startupProbe: explicit-secret",
 		"storage: storage-maximum",
+		"vmBackup.customS3Endpoint: explicit-secret",
 		"vmBackup.resources: resource-maximum",
 		"vmBackup.snapshotCreateURL: explicit-secret",
 		"vmBackup.snapshotDeleteURL: explicit-secret",

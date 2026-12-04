@@ -357,6 +357,14 @@ func vmWalk(p oam.Policy, t reflect.Type, v reflect.Value, path string, place fu
 	})
 }
 
+// vmURLField says a string field of the operator's types holds a URL the
+// operator passes on, by its json name: one ending in url, endpoint or host
+// (apiServerConfig.host, aws.stsEndpoint, vmBackup.customS3Endpoint).
+func vmURLField(name string) bool {
+	name = strings.ToLower(name)
+	return strings.HasSuffix(name, "url") || strings.HasSuffix(name, "endpoint") || strings.HasSuffix(name, "host")
+}
+
 // vmCredentialHeaders are the request headers whose value is a credential.
 var vmCredentialHeaders = []string{"Authorization", "Proxy-Authorization"}
 
@@ -383,7 +391,7 @@ func vmTextCredential(p oam.Policy, name string, t reflect.Type, v reflect.Value
 			}
 			return nil
 		})
-	case strings.HasSuffix(strings.ToLower(name), "url") && (t == reflect.TypeFor[string]() || t == reflect.TypeFor[*string]()):
+	case vmURLField(name) && (t == reflect.TypeFor[string]() || t == reflect.TypeFor[*string]()):
 		return place(vmPlace{path, oam.RefusalExplicitSecret}, func() error {
 			s := v
 			if !s.IsValid() {
