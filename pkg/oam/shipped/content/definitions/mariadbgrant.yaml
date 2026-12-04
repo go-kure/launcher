@@ -13,6 +13,7 @@ spec:
     sha256: 9531c6aee2e2ae0420afd7e21e7ac8a46f186ad82e12fed882f004b39e5f66dd
   # The CRD was read for a field of each class. A Grant gives a SQL account privileges on a database and
   # table of a MariaDB it references. `host` is the host of the SQL account, not an address the build
-  # fetches from. There is no secret, image, URL, replica count, storage size or volume.
-  markerClasses: [secret, image, url, replicas, storage, hostPath]
+  # fetches from. There is no secret, image, URL, replica count, storage size, volume, resource
+  # requirements or claim spec.
+  markerClasses: [secret, image, url, replicas, storage, hostPath, resources, claimSpec]
   markers: []

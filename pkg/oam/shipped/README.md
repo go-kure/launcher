@@ -54,8 +54,8 @@ scope comes from the pinned CRD (`TestNodeFeatureRuleIsRefusedWhereClusterScoped
 The six `mariadb-*` definitions are the kinds of the mariadb-operator's API that start no pod
 (go-kure/launcher#1819); the five that start pods are Go kinds (`mariadb`, `mariadb-backup`,
 `mariadb-physicalbackup`, `mariadb-restore`, `mariadb-sqljob`), because only Go can bound their pods.
-The six CRDs were read for a field of each marker class, and the definitions state
-`markerClasses: [secret, image, url, replicas, storage, hostPath]`
+The six CRDs were read for a field of each marker class, `resources` and `claimSpec` included, and the
+definitions state `markerClasses: [secret, image, url, replicas, storage, hostPath, resources, claimSpec]`
 (`TestShippedDefinitionsStateEveryMarkerClass`). The CRDs hold one such node: `spec.image` of
 `mariadb-externalmariadb`, the image the operator runs its operations on the external database with,
 marked `image` and held to the registry allowlist and the image level
