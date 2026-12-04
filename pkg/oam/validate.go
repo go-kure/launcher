@@ -352,7 +352,7 @@ func mergeTypeSets(base map[string]bool, extra []string) map[string]bool {
 	if len(extra) == 0 {
 		return base
 	}
-	merged := make(map[string]bool, len(base)+len(extra))
+	merged := make(map[string]bool, len(base))
 	for k := range base {
 		merged[k] = true
 	}

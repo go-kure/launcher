@@ -944,7 +944,7 @@ func setLabel(holder map[string]any, key, value string) {
 		holder["metadata"] = metadata
 	}
 	raw, _ := metadata["labels"].(map[string]any)
-	labelled := make(map[string]any, len(raw)+1)
+	labelled := make(map[string]any, len(raw))
 	maps.Copy(labelled, raw)
 	labelled[key] = value
 	metadata["labels"] = labelled
