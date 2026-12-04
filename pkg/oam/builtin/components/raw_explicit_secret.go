@@ -1,6 +1,7 @@
 package components
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -102,9 +103,12 @@ func rawChecksByKind(rows ...rawExplicitSecretCheck) map[schema.GroupKind]rawExp
 // that allows explicit secrets, pass unread.
 //
 // A typed object that states no group, version and kind is read as the kind
-// kure's scheme registers its Go type as. The spec is read in its JSON form,
-// whatever Go value holds it, as the object is emitted. No refusal quotes a
-// value of the object: a decode error can, so its text is not carried.
+// kure's scheme registers its Go type as; one whose kind cannot be told that way
+// is refused as unreadable, since whether it has a row cannot be told either.
+// Neither caller yields such an object: kure's parser sets the kind, and the
+// passthrough object states it. The spec is read in its JSON form, whatever Go
+// value holds it, as the object is emitted. No refusal quotes a value of the
+// spec: a decode error can, so its text is not carried.
 func enforceTypedExplicitSecret(obj client.Object, p oam.Policy) error {
 	if oam.ExplicitSecretsAllowed(p) {
 		return nil
@@ -114,9 +118,11 @@ func enforceTypedExplicitSecret(obj client.Object, p oam.Policy) error {
 		if err := kubernetes.RegisterSchemes(); err != nil {
 			return oam.NewPolicyRefusal(oam.RefusalUnreadableObject, fmt.Sprintf("the object states no apiVersion and kind, and kure's scheme cannot be read to find them, so the credentials it may hold cannot be checked, and the environment policy forbids explicit secrets: %v", err))
 		}
-		if kinds, _, err := kubernetes.Scheme.ObjectKinds(obj); err == nil && len(kinds) > 0 {
-			gvk = kinds[0]
+		kinds, _, err := kubernetes.Scheme.ObjectKinds(obj)
+		if err != nil || len(kinds) == 0 {
+			return oam.NewPolicyRefusal(oam.RefusalUnreadableObject, fmt.Sprintf("the object states no apiVersion and kind, and its Go type %T is not registered with one, so the credentials it may hold cannot be checked, and the environment policy forbids explicit secrets", obj))
 		}
+		gvk = kinds[0]
 	}
 	row, ok := rawExplicitSecretChecks[gvk.GroupKind()]
 	if !ok {
@@ -132,8 +138,9 @@ func enforceTypedExplicitSecret(obj client.Object, p oam.Policy) error {
 	return row.check(spec, p)
 }
 
-// rawObjectSpec returns the spec of obj in its JSON form, an empty map where it
-// has none, and false where it is no JSON object or obj cannot be read.
+// rawObjectSpec returns the spec of obj in its JSON form, numbers kept as
+// written (json.Number), an empty map where it has none or it is null, and
+// false where it is no JSON object or obj cannot be read.
 func rawObjectSpec(obj client.Object) (map[string]any, bool) {
 	var content map[string]any
 	if u, isUnstructured := obj.(*unstructured.Unstructured); isUnstructured {
@@ -152,9 +159,14 @@ func rawObjectSpec(obj client.Object) (map[string]any, bool) {
 	if err != nil {
 		return nil, false
 	}
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber()
 	var spec any
-	if err := json.Unmarshal(data, &spec); err != nil {
+	if err := decoder.Decode(&spec); err != nil {
 		return nil, false
+	}
+	if spec == nil {
+		return map[string]any{}, true
 	}
 	m, isMap := spec.(map[string]any)
 	return m, isMap
