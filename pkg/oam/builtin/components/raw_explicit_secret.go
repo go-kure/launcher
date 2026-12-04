@@ -1,9 +1,11 @@
 package components
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 
+	"github.com/go-kure/kure/pkg/kubernetes"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -49,7 +51,8 @@ func rawCheck[T any](component, kind string, free *policyFreeKind[T], enforce fu
 	return rawExplicitSecretCheck{component: component, version: version, kind: kind, check: func(spec map[string]any, p oam.Policy) error {
 		decoded, _, err := decodeKindSpec[T](spec, free.upstream)
 		if err != nil {
-			return oam.NewPolicyRefusal(oam.RefusalUnreadableObject, fmt.Sprintf("spec: does not decode as the %s component reads it, so the credentials it may hold cannot be checked, and the environment policy forbids explicit secrets: %v", component, err))
+			// The decode error is not carried: it can quote the value it failed on.
+			return oam.NewPolicyRefusal(oam.RefusalUnreadableObject, fmt.Sprintf("spec: does not decode as the %s component reads it (a field it does not know, or a value of another type), so the credentials it may hold cannot be checked, and the environment policy forbids explicit secrets; author it as a %s component to see which field", component, component))
 		}
 		err = enforce(decoded, &explicitSecretsOnly{policy: p})
 		var refusal *oam.PolicyRefusal
@@ -97,11 +100,24 @@ func rawChecksByKind(rows ...rawExplicitSecretCheck) map[schema.GroupKind]rawExp
 // (a field the typed component does not know): each is refused as unreadable,
 // not passed. An object of a kind with no row, and every object under a policy
 // that allows explicit secrets, pass unread.
+//
+// A typed object that states no group, version and kind is read as the kind
+// kure's scheme registers its Go type as. The spec is read in its JSON form,
+// whatever Go value holds it, as the object is emitted. No refusal quotes a
+// value of the object: a decode error can, so its text is not carried.
 func enforceTypedExplicitSecret(obj client.Object, p oam.Policy) error {
 	if oam.ExplicitSecretsAllowed(p) {
 		return nil
 	}
 	gvk := obj.GetObjectKind().GroupVersionKind()
+	if gvk.Empty() {
+		if err := kubernetes.RegisterSchemes(); err != nil {
+			return oam.NewPolicyRefusal(oam.RefusalUnreadableObject, fmt.Sprintf("the object states no apiVersion and kind, and kure's scheme cannot be read to find them, so the credentials it may hold cannot be checked, and the environment policy forbids explicit secrets: %v", err))
+		}
+		if kinds, _, err := kubernetes.Scheme.ObjectKinds(obj); err == nil && len(kinds) > 0 {
+			gvk = kinds[0]
+		}
+	}
 	row, ok := rawExplicitSecretChecks[gvk.GroupKind()]
 	if !ok {
 		return nil
@@ -109,24 +125,39 @@ func enforceTypedExplicitSecret(obj client.Object, p oam.Policy) error {
 	if gvk.GroupVersion() != row.version {
 		return oam.NewPolicyRefusal(oam.RefusalUnreadableObject, fmt.Sprintf("apiVersion %s: the %s component reads a %s as %s only, so the credentials this one may hold cannot be checked, and the environment policy forbids explicit secrets", gvk.GroupVersion(), row.component, row.kind, row.version))
 	}
+	spec, ok := rawObjectSpec(obj)
+	if !ok {
+		return oam.NewPolicyRefusal(oam.RefusalUnreadableObject, fmt.Sprintf("spec: cannot be read as a JSON object, so the credentials it may hold cannot be checked, and the environment policy forbids explicit secrets (the %s component reads one)", row.component))
+	}
+	return row.check(spec, p)
+}
+
+// rawObjectSpec returns the spec of obj in its JSON form, an empty map where it
+// has none, and false where it is no JSON object or obj cannot be read.
+func rawObjectSpec(obj client.Object) (map[string]any, bool) {
 	var content map[string]any
 	if u, isUnstructured := obj.(*unstructured.Unstructured); isUnstructured {
 		content = u.Object
 	} else {
 		var err error
 		if content, err = runtime.DefaultUnstructuredConverter.ToUnstructured(obj); err != nil {
-			return oam.NewPolicyRefusal(oam.RefusalUnreadableObject, fmt.Sprintf("the object cannot be read as JSON, so the credentials it may hold cannot be checked, and the environment policy forbids explicit secrets: %v", err))
+			return nil, false
 		}
 	}
-	spec := map[string]any{}
-	if raw, present := content["spec"]; present && raw != nil {
-		m, isMap := raw.(map[string]any)
-		if !isMap {
-			return oam.NewPolicyRefusal(oam.RefusalUnreadableObject, fmt.Sprintf("spec: is no object, so the credentials it may hold cannot be checked, and the environment policy forbids explicit secrets (the %s component reads a map)", row.component))
-		}
-		spec = m
+	raw, present := content["spec"]
+	if !present || raw == nil {
+		return map[string]any{}, true
 	}
-	return row.check(spec, p)
+	data, err := json.Marshal(raw)
+	if err != nil {
+		return nil, false
+	}
+	var spec any
+	if err := json.Unmarshal(data, &spec); err != nil {
+		return nil, false
+	}
+	m, isMap := spec.(map[string]any)
+	return m, isMap
 }
 
 // explicitSecretsOnly is a view of an environment policy that limits nothing
