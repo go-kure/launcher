@@ -258,6 +258,38 @@ for, including the rules another component's lowering adds (`Component.WaitsAs`)
 Where the document does not order its components, nothing is ordered, and the
 store is applied with the Cluster, as the backup store is.
 
+## Go type or definition
+
+A kind reaches the environment policy by one of two routes. A Go type, such as `cnpg-cluster`, reads its own fields, so any check can be written for it. A `ComponentDefinition` over a pinned CRD ([Component definitions](https://github.com/go-kure/launcher/blob/main/pkg/oam/definition/README.md)) is data: the loader checks the object against the CRD, and the policy reads only the nodes the definition names or the loader recognizes. Decided 2026-12-03: a kind that starts pods is a Go type, a kind that starts none ships as a definition (the kinds are in the [offering plan](https://github.com/go-kure/launcher/blob/main/docs/oam/plan-builtin-offering.md)). Markers go on definitions only: a Go type needs none, and a model inherits the checks of its parts.
+
+What a definition tells the policy today:
+
+| Class | How the policy reads it | State |
+|---|---|---|
+| Pod spec: host namespaces, privileged, hostPath, capabilities, registry, cpu and memory, storage | `spec.podSpecs` paths (go-kure/launcher#1705), and pod specs the loader recognizes by shape (go-kure/launcher#1839) | merged |
+| `secret`, `image`, `url`, `replicas`, `storage`, `hostPath` | `spec.markers` and `spec.markerClasses` (go-kure/launcher#1818, merged in go-kure/launcher#1824) | merged |
+| `resources`, `claimSpec`, and recognition of marker nodes | go-kure/launcher#1847 | open |
+| Hints for a field recognition cannot classify (warnings, never a check) | go-kure/launcher#1833 | planned |
+
+What the data route does not carry, each a reason for a Go type:
+
+- What an operator does that its CRD does not state: containers it adds or merges, values it fills in, what an unset field becomes.
+- A secret or a URL in a node the CRD leaves open (`VMAlertmanagerConfig`): no marker can see a field the schema does not declare.
+- A host. Launcher's only host policy is the allowed registries, so a kind that holds an outside host is no reason for a Go type.
+
+**The test for every future policy: ask what the policy reads.**
+
+| The policy reads | On the data route |
+|---|---|
+| A value at a field | Passes. A check on a class a definition states runs on it with no edit. A class that does not exist yet needs the class added, and each definition then states it. |
+| A relation between fields of one object | Passes once the CRD's CEL rules run. They do not run today. |
+| What the operator will do, another object, or what the policy decided | Fails: the kind needs a Go type. |
+
+Two rules keep a data kind from becoming a trap:
+
+- A definition and a Go kind project the same authored fields, so a kind can move to Go without breaking a document. The move itself is not built: the loader refuses a definition whose type name is already declared (`pkg/oam/definition/definition.go`).
+- A definition states which marker classes it was checked for (`markerClasses`). A policy that needs a class the definition does not state refuses the kind (`marker-class-unstated`) and never passes it unread.
+
 ## Consequences
 
 - An author who needs a CR field the semantic component does not publish uses
