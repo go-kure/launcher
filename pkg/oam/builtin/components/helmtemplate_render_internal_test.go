@@ -1228,9 +1228,10 @@ func TestAugmentLayout_SingleGroup_KeepsAppendedObject(t *testing.T) {
 }
 
 // TestAugmentLayout_MultiGroup_ForeignObjectWithSecretValues: with
-// secretValues set, the refused object's namespace and name are withheld
-// (it may copy an object rendered with them) and its kind and place in the
-// layout are given. The refusal is not reported as a hook-group-name refusal,
+// secretValues set, the refused object's kind, namespace and name are
+// withheld (it may copy an object rendered with them) and its Go type and
+// place in the layout are given. The refusal is not reported as a
+// hook-group-name refusal,
 // which is how AugmentLayout reports a refusal of the partition under
 // secretValues.
 func TestAugmentLayout_MultiGroup_ForeignObjectWithSecretValues(t *testing.T) {
@@ -1268,14 +1269,28 @@ type uncomparableObject struct {
 	notes []string
 }
 
-// TestAugmentLayout_MultiGroup_RefusesUncomparableObject: an object of a type
-// that cannot be compared cannot be one the chart rendered, and is refused
-// rather than panicking the lookup.
+// unhashableObject is a client.Object whose type can be compared but whose
+// value cannot: its interface field holds a slice, so hashing it panics.
+type unhashableObject struct {
+	*corev1.ConfigMap
+	notes any
+}
+
+// TestAugmentLayout_MultiGroup_RefusesUncomparableObject: an object that
+// cannot be compared, by its type or by the value it holds, cannot be one the
+// chart rendered, and is refused rather than panicking the lookup.
 func TestAugmentLayout_MultiGroup_RefusesUncomparableObject(t *testing.T) {
-	cfg := helmTemplateFixture(t, stubRender(helmTemplateThreeGroupChart))
-	extra := uncomparableObject{ConfigMap: extraConfigMap("extra").(*corev1.ConfigMap), notes: []string{"x"}}
-	ml := &layout.ManifestLayout{Name: "myapp", Namespace: "team", Resources: append(generatedLayoutResources(t, cfg), extra)}
-	assertErrorMentions(t, cfg.AugmentLayout(ml), `ConfigMap "default/extra"`, "did not render")
+	cm := func() *corev1.ConfigMap { return extraConfigMap("extra").(*corev1.ConfigMap) }
+	for name, extra := range map[string]client.Object{
+		"uncomparable type": uncomparableObject{ConfigMap: cm(), notes: []string{"x"}},
+		"unhashable value":  unhashableObject{ConfigMap: cm(), notes: []string{"x"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg := helmTemplateFixture(t, stubRender(helmTemplateThreeGroupChart))
+			ml := &layout.ManifestLayout{Name: "myapp", Namespace: "team", Resources: append(generatedLayoutResources(t, cfg), extra)}
+			assertErrorMentions(t, cfg.AugmentLayout(ml), `ConfigMap "default/extra"`, "did not render")
+		})
+	}
 }
 
 // kustomizationResources returns the resources entries of dir/kustomization.yaml.
