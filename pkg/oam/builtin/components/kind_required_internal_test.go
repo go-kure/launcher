@@ -118,6 +118,22 @@ var kindRequiredForced = map[string]kindForcedParent{
 	"prometheus web.tlsConfig.keySecret.key":                                   webKeyFileInstead("web.tlsConfig"),
 	"thanosruler web.tlsConfig.keySecret.key":                                  webKeyFileInstead("web.tlsConfig"),
 	"prometheus-probe prober.url":                                              {"prober", "refused: the API server refuses a prober without a url (minLength 1), and the type writes the prober whether or not it was authored; the kind's validate refuses a probe without one", nil, true},
+	"vm-agent apiServerConfig.basicAuth.password.key":                          vmBasicAuthPassword("apiServerConfig.basicAuth"),
+	"vm-agent apiServerConfig.basicAuth.username.key":                          vmBasicAuthUsername("apiServerConfig.basicAuth"),
+	"vm-agent remoteWrite[].basicAuth.password.key":                            vmBasicAuthPassword("remoteWrite[].basicAuth"),
+	"vm-agent remoteWrite[].basicAuth.username.key":                            vmBasicAuthUsername("remoteWrite[].basicAuth"),
+	"vm-agent scrapeClasses[].basicAuth.password.key":                          vmBasicAuthPassword("scrapeClasses[].basicAuth"),
+	"vm-agent scrapeClasses[].basicAuth.username.key":                          vmBasicAuthUsername("scrapeClasses[].basicAuth"),
+	"vm-alert datasource.basicAuth.password.key":                               vmBasicAuthPassword("datasource.basicAuth"),
+	"vm-alert datasource.basicAuth.username.key":                               vmBasicAuthUsername("datasource.basicAuth"),
+	"vm-alert notifier.basicAuth.password.key":                                 vmBasicAuthPassword("notifier.basicAuth"),
+	"vm-alert notifier.basicAuth.username.key":                                 vmBasicAuthUsername("notifier.basicAuth"),
+	"vm-alert notifiers[].basicAuth.password.key":                              vmBasicAuthPassword("notifiers[].basicAuth"),
+	"vm-alert notifiers[].basicAuth.username.key":                              vmBasicAuthUsername("notifiers[].basicAuth"),
+	"vm-alert remoteRead.basicAuth.password.key":                               vmBasicAuthPassword("remoteRead.basicAuth"),
+	"vm-alert remoteRead.basicAuth.username.key":                               vmBasicAuthUsername("remoteRead.basicAuth"),
+	"vm-alert remoteWrite.basicAuth.password.key":                              vmBasicAuthPassword("remoteWrite.basicAuth"),
+	"vm-alert remoteWrite.basicAuth.username.key":                              vmBasicAuthUsername("remoteWrite.basicAuth"),
 	"vm-single apiServerConfig.basicAuth.password.key":                         vmBasicAuthPassword("apiServerConfig.basicAuth"),
 	"vm-single apiServerConfig.basicAuth.username.key":                         vmBasicAuthUsername("apiServerConfig.basicAuth"),
 	"vm-single scrapeClasses[].basicAuth.password.key":                         vmBasicAuthPassword("scrapeClasses[].basicAuth"),
@@ -231,6 +247,8 @@ var generatedKindRequiredLists = map[string]map[string]string{
 	"cilium-loadbalancerippool":    ciliumLoadBalancerIPPoolKind.required,
 	"cilium-localredirectpolicy":   ciliumLocalRedirectPolicyKind.required,
 	"cilium-nodeconfig":            ciliumNodeConfigKind.required,
+	"vm-agent":                     vmAgentKindValue.generatedRequired,
+	"vm-alert":                     vmAlertKindValue.generatedRequired,
 	"vm-single":                    vmSingleKindValue.generatedRequired,
 }
 
@@ -697,6 +715,8 @@ var generatedKindCRDFiles = map[string]struct{ modulePath, file string }{
 	// The VictoriaMetrics operator's kinds are launcher's own copy of the types
 	// (pkg/oam/internal/vmapi), so the CRD is the file pinned beside them, read by
 	// its path: no module ships it.
+	"vm-agent":  {"", vmCRDFile("vmagents.crd.yaml")},
+	"vm-alert":  {"", vmCRDFile("vmalerts.crd.yaml")},
 	"vm-single": {"", vmCRDFile("vmsingles.crd.yaml")},
 	// So does Cilium's.
 	"cilium-bgpadvertisement":      {ciliumBGPModulePath, ciliumCRDs + "ciliumbgpadvertisements.yaml"},
@@ -713,6 +733,8 @@ var generatedKindCRDFiles = map[string]struct{ modulePath, file string }{
 // generatedKindCRDVersions are the versions the kinds emit of the CRDs
 // generatedKindCRDFiles names, where that version is not v1.
 var generatedKindCRDVersions = map[string]string{
+	"vm-agent":                     "v1beta1",
+	"vm-alert":                     "v1beta1",
 	"vm-single":                    "v1beta1",
 	"replicationdestination":       "v1alpha1",
 	"replicationsource":            "v1alpha1",

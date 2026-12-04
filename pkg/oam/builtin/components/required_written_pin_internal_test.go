@@ -609,6 +609,12 @@ var requiredWrittenKinds = []pinKind{
 	// The VictoriaMetrics operator's kinds are measured on launcher's copy of the
 	// types against the CRD pinned beside it (pkg/oam/internal/vmapi): no module
 	// ships it.
+	{component: "vm-agent", handler: &VMAgentHandler{}, typ: reflect.TypeFor[vmv1beta1.VMAgentSpec](),
+		schema: pinCRDSchema("", vmCRDFile("vmagents.crd.yaml"), "v1beta1"),
+		base:   map[string]any{"remoteWrite": []any{map[string]any{"url": "http://vm.example:8428/api/v1/write"}}}},
+	{component: "vm-alert", handler: &VMAlertHandler{}, typ: reflect.TypeFor[vmv1beta1.VMAlertSpec](),
+		schema: pinCRDSchema("", vmCRDFile("vmalerts.crd.yaml"), "v1beta1"),
+		base:   map[string]any{"datasource": map[string]any{"url": "http://vm.example:8428"}}},
 	{component: "vm-single", handler: &VMSingleHandler{}, typ: reflect.TypeFor[vmv1beta1.VMSingleSpec](),
 		schema: pinCRDSchema("", vmCRDFile("vmsingles.crd.yaml"), "v1beta1"),
 		base:   map[string]any{}},
@@ -619,6 +625,8 @@ var requiredWrittenKinds = []pinKind{
 // the reason: the kinds of an operator launcher decodes into its own copy of the
 // types have no constructor there.
 var requiredWrittenOutsideInventory = map[string]string{
+	"vm-agent":  "a VictoriaMetrics operator kind: the base library has no constructor for it, and the types are launcher's own copy (pkg/oam/internal/vmapi), measured against the CRD pinned beside them",
+	"vm-alert":  "a VictoriaMetrics operator kind: the base library has no constructor for it, and the types are launcher's own copy (pkg/oam/internal/vmapi), measured against the CRD pinned beside them",
 	"vm-single": "a VictoriaMetrics operator kind: the base library has no constructor for it, and the types are launcher's own copy (pkg/oam/internal/vmapi), measured against the CRD pinned beside them",
 }
 

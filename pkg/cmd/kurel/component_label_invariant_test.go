@@ -807,6 +807,12 @@ spec:
 	// The kinds of the VictoriaMetrics operator's API emit identity and the
 	// authored spec too, namespaced, with no `app` label and no pods of their
 	// own: the pods are the operator's. None checks a name rule of its own.
+	"vm-agent": {
+		props: map[string]any{"remoteWrite": []any{map[string]any{"url": "http://vm.example:8428/api/v1/write"}}},
+	},
+	"vm-alert": {
+		props: map[string]any{"datasource": map[string]any{"url": "http://vm.example:8428"}},
+	},
 	"vm-single": {
 		props: map[string]any{},
 	},

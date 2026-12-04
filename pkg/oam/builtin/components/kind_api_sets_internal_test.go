@@ -774,6 +774,14 @@ var apiSetKinds = []apiSetKind{
 	// The VictoriaMetrics operator's API, from the CRDs pinned beside launcher's
 	// copy of its types.
 	{
+		component: "vm-agent", typ: reflect.TypeFor[vmv1beta1.VMAgentSpec](), source: vmCRDAPISource("vmagents.crd.yaml"),
+		open: vmAgentOpenNodes,
+	},
+	{
+		component: "vm-alert", typ: reflect.TypeFor[vmv1beta1.VMAlertSpec](), source: vmCRDAPISource("vmalerts.crd.yaml"),
+		open: vmAlertOpenNodes,
+	},
+	{
 		component: "vm-single", typ: reflect.TypeFor[vmv1beta1.VMSingleSpec](), source: vmCRDAPISource("vmsingles.crd.yaml"),
 		open: vmOpenNodes,
 	},

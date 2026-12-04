@@ -54,6 +54,30 @@ var crdKinds = []struct {
 		},
 		held: map[string]string{"vpa": "EmbeddedVPA is held as opaque JSON (vpa.go)"},
 	},
+	{
+		kind: "VMAgent", file: "vmagents.crd.yaml", version: "v1beta1",
+		sha256: "1e12552f50b640b83f7927ccd3e9c12541349f3ddc2c6ab5f8611b086251d525",
+		spec:   reflect.TypeFor[VMAgentSpec](),
+		openInCRD: []string{
+			"affinity", "claimTemplates[].metadata", "containers[]", "dnsConfig", "extraEnvs[]", "initContainers[]",
+			"livenessProbe", "readinessProbe", "remoteWrite[].oauth2.tls_config", "scrapeClasses[].oauth2.tls_config",
+			"securityContext", "serviceScrapeSpec", "serviceSpec.spec", "startupProbe", "topologySpreadConstraints[]", "volumes[]",
+		},
+		held: map[string]string{"vpa": "EmbeddedVPA is held as opaque JSON (vpa.go)"},
+	},
+	{
+		kind: "VMAlert", file: "vmalerts.crd.yaml", version: "v1beta1",
+		sha256: "181f545536e33c2f850005f90439e5cc851a09c1fc6097bf1287e9f5c92dc4c2",
+		spec:   reflect.TypeFor[VMAlertSpec](),
+		openInCRD: []string{
+			"affinity", "containers[]", "datasource.oauth2", "datasource.tlsConfig", "dnsConfig", "extraEnvs[]",
+			"initContainers[]", "livenessProbe", "notifier.oauth2", "notifier.tlsConfig", "notifiers[].oauth2",
+			"notifiers[].tlsConfig", "readinessProbe", "remoteRead.oauth2", "remoteRead.tlsConfig", "remoteWrite.oauth2",
+			"remoteWrite.tlsConfig", "securityContext", "serviceScrapeSpec", "serviceSpec.spec", "startupProbe",
+			"topologySpreadConstraints[]", "volumes[]",
+		},
+		held: map[string]string{"vpa": "EmbeddedVPA is held as opaque JSON (vpa.go)"},
+	},
 }
 
 // node is what the CRD or the types say of one path: its JSON kind, and whether

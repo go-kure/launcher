@@ -370,6 +370,8 @@ service-account token the raw workload kinds stopped writing (go-kure/launcher#1
 | `validatingadmissionpolicy` | ValidatingAdmissionPolicy | Kind-named ValidatingAdmissionPolicy: its `ValidatingAdmissionPolicySpec`, strictly decoded; `matchConstraints` with at least one rule and at least one of `validations` and `auditAnnotations` (published as an `atLeastOne` group) are required. It can deny the requests of any namespace its rules match, once bound. Served from Kubernetes 1.30. Cluster-scoped; only the environment policy's object kind rules apply — see below. |
 | `validatingadmissionpolicybinding` | ValidatingAdmissionPolicyBinding | Kind-named ValidatingAdmissionPolicyBinding: its `ValidatingAdmissionPolicyBindingSpec`, strictly decoded; `policyName` and at least one of `validationActions` are required, and a `paramRef` as on a `mutatingadmissionpolicybinding`. Neither the policy nor the parameter is resolved at build. Served from Kubernetes 1.30. Cluster-scoped; only the environment policy's object kind rules apply — see below. |
 | `validatingwebhookconfiguration` | ValidatingWebhookConfiguration | Kind-named ValidatingWebhookConfiguration: its `webhooks`, strictly decoded, required as on a `mutatingwebhookconfiguration`. The API server calls it to admit or deny the requests of any namespace its rules match. Cluster-scoped; only the environment policy's object kind rules apply — see below. |
+| `vm-agent` | VMAgent | Kind-named VictoriaMetrics operator VMAgent (`operator.victoriametrics.com/v1beta1`, operator v0.76.0), the agent that scrapes targets and writes to remote storage: the whole `VMAgentSpec`, strictly decoded as `vm-single`'s spec is. `remoteWrite` is required. Namespaced; the environment policy holds what it holds of a `vm-single`, the claim templates, the `hpa` bounds, and refuses the operator's ClusterRole where cluster-scoped objects are forbidden; see below. |
+| `vm-alert` | VMAlert | Kind-named VictoriaMetrics operator VMAlert (`operator.victoriametrics.com/v1beta1`, operator v0.76.0), the rule evaluator: the whole `VMAlertSpec`, strictly decoded as `vm-single`'s spec is. `datasource` is required. Namespaced; the environment policy holds what it holds of a `vm-single`; see below. |
 | `vm-single` | VMSingle | Kind-named VictoriaMetrics operator VMSingle (`operator.victoriametrics.com/v1beta1`, operator v0.76.0), the single-node database the operator runs: the whole `VMSingleSpec`, strictly decoded into launcher's copy of the operator's types (`pkg/oam/internal/vmapi`). Nothing is filled for the operator: a field on which an authored `0` or `false` differs from an absent one is a pointer, so it is written as authored. Namespaced; the environment policy holds `replicaCount`, `hostNetwork`, every image (`image`, `configReloaderImage`, `vmBackup.image`, each container's), every cpu and memory block, the security context, volumes and the storage claim; see below. |
 | `volumeattributesclass` | VolumeAttributesClass | Kind-named VolumeAttributesClass: `driverName` and `parameters` (both required, `parameters` with at least one entry), strictly decoded. Cluster-scoped; no environment policy applies — see below. |
 | `webservice` | Deployment, Service, ServiceAccount (+PVC) | HTTP service with replicas, probes, env, volumes. Lowered to a same-name `role-deployment`, `service` and (unless `serviceAccountName` is authored) `serviceaccount` group plus a `topology-spread` trait (`WebserviceRule`) — see below. |
@@ -1201,9 +1203,16 @@ Full entry: [Kinds: core workloads](/site/content/api-reference/oam-components/k
     stream-aggregation rule: `VMSingle.HasConfigReloader`) and a `vmBackup` with no image are
     refused, naming the field, since the operator then chooses the image; with no allowlist
     they stay unset, and a default VMSingle, which starts no reloader, needs no reloader image.
-  - A credential written in the clear (`apiServerConfig.bearerToken`, `license.key`) is refused,
-    without quoting it, where the policy forbids explicit secrets; the forms that name a Secret
-    pass.
+  - A credential written in the clear (`apiServerConfig.bearerToken`, `license.key`, an
+    `Authorization` or `Proxy-Authorization` entry of any `headers` list, a password in the user
+    info of any URL field) is refused, without quoting it, where the policy forbids explicit
+    secrets; the forms that name a Secret pass. `oauth2.endpoint_params` and
+    `inlineScrapeConfig` are free text and are not read.
+  - With `serviceAccountName` unset and `ingestOnlyMode: false`, the operator creates a
+    ClusterRole and a ClusterRoleBinding for the VMSingle. A policy that allows no
+    cluster-scoped object refuses that VMSingle; a named service account, or the default
+    `ingestOnlyMode`, passes. An operator configured to watch some namespaces creates Roles
+    instead; the build cannot see that setting and refuses in both cases.
   - A `vpa` section is refused where the policy bounds cpu or memory, and passes as authored
     where it does not.
   - A field the CRD requires in a node it describes, which the type writes whether or not it
@@ -1218,6 +1227,25 @@ Full entry: [Kinds: core workloads](/site/content/api-reference/oam-components/k
     below them (a container's `name`) are not refused at build. An image the operator starts
     with no field to name it, and the operator's own configuration (a default image, a global
     registry prefix on a short repository), are not seen.
+
+- **vm-agent** and **vm-alert** (go-kure/launcher#1820, `vmagent.go`, `vmalert.go`) are the
+  kind-named projections of a VMAgent and a VMAlert, built as `vm-single` is, with the same walk,
+  image, credential and `vpa` rules. What differs:
+  - The CRDs require `remoteWrite` (each with a `url`) of a VMAgent and `datasource` (with a
+    `url`) of a VMAlert; the schema publishes both required.
+  - A default VMAgent starts a config reloader (`ingestOnlyMode` absent reads as false), so under
+    an allowlist its `configReloaderImage` must be named. A VMAlert starts one only where it
+    selects rules (`selectAllByDefault`, `ruleSelector` or `ruleNamespaceSelector`).
+  - With `serviceAccountName` unset, the operator creates a ClusterRole and a
+    ClusterRoleBinding for a VMAgent, unless `ingestOnlyMode` is true and no remote write names
+    a Secret. A policy that allows no cluster-scoped object refuses that VMAgent. The operator
+    creates no Role or ClusterRole for a VMAlert.
+  - The storage request of each `claimTemplates` entry and of `statefulStorage` is held to the
+    storage maximum. `hpa.maxReplicas` and `hpa.minReplicas` are held to the replica maximum, and
+    an empty `hpa.behaviour.scaleUp.policies` or `scaleDown.policies` is refused, since the API
+    server then applies its default policies.
+  - Limits: each of `shardCount` shards is a workload held to the replica maximum on its own,
+    and `daemonSetMode` runs one pod per node, which no replica maximum bounds.
 
 ## StatefulSet-level and claim-template properties
 

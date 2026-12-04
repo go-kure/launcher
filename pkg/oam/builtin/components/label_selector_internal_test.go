@@ -257,6 +257,8 @@ var strictlyDecodedTypes = typesByName([]namedType{
 	{"storagev1.VolumeAttributesClass", reflect.TypeFor[storagev1.VolumeAttributesClass]()},
 	{"swv1beta1.ArtifactGeneratorSpec", reflect.TypeFor[swv1beta1.ArtifactGeneratorSpec]()},
 	{"thanosRulerExternalLabels", reflect.TypeFor[thanosRulerExternalLabels]()},
+	{"vmv1beta1.VMAgentSpec", reflect.TypeFor[vmv1beta1.VMAgentSpec]()},
+	{"vmv1beta1.VMAlertSpec", reflect.TypeFor[vmv1beta1.VMAlertSpec]()},
 	{"vmv1beta1.VMSingleSpec", reflect.TypeFor[vmv1beta1.VMSingleSpec]()},
 	{"volsyncv1alpha1.ReplicationDestinationSpec", reflect.TypeFor[volsyncv1alpha1.ReplicationDestinationSpec]()},
 	{"volsyncv1alpha1.ReplicationSourceSpec", reflect.TypeFor[volsyncv1alpha1.ReplicationSourceSpec]()},
@@ -653,6 +655,22 @@ func labelSelectorTestPolicy(fields map[string]any) map[string]any {
 // labelSelectorTestParamRef is the base of an admission policy binding's
 // parameter selector: a paramRef needs its parameterNotFoundAction beside it,
 // and with no selector one of a name.
+// vmAgentHPAMetricBases are the metrics a VMAgent's hpa section needs beside a
+// metric selector: the fields the CRD requires of each metric source.
+var vmAgentHPAMetricBases = func() map[string]map[string]any {
+	target := map[string]any{"type": "Value", "value": "1"}
+	metric := func(source string, body map[string]any) map[string]any {
+		body["metric"] = map[string]any{"name": "m"}
+		body["target"] = target
+		return map[string]any{"hpa": map[string]any{"maxReplicas": 2, "metrics": []any{map[string]any{"type": source, strings.ToLower(source[:1]) + source[1:]: body}}}}
+	}
+	return map[string]map[string]any{
+		"hpa.metrics[].external.metric.selector": metric("External", map[string]any{}),
+		"hpa.metrics[].object.metric.selector":   metric("Object", map[string]any{"describedObject": map[string]any{"kind": "Service", "name": "s", "apiVersion": "v1"}}),
+		"hpa.metrics[].pods.metric.selector":     metric("Pods", map[string]any{}),
+	}
+}()
+
 var labelSelectorTestParamRef = map[string]map[string]any{
 	"paramRef.selector": {"paramRef": map[string]any{"parameterNotFoundAction": "Deny"}},
 }
@@ -956,6 +974,21 @@ var labelSelectorKinds = []labelSelectorKind{
 		component: "mariadb-restore", typ: "mdbv1.RestoreSpec", config: kindConfig(&MariadbRestoreHandler{}),
 		base: mariadbBase("mariadb-restore"),
 		crds: crdFileVersion(mariadbModulePath, mariadbCRDs+"restores.yaml", "v1alpha1"),
+	},
+	{
+		component: "vm-agent", typ: "vmv1beta1.VMAgentSpec", config: kindConfig(&VMAgentHandler{}),
+		base:     map[string]any{"remoteWrite": []any{map[string]any{"url": "http://vm.example:8428/api/v1/write"}}},
+		pathBase: vmAgentHPAMetricBases,
+		ground: "the CRD of the VictoriaMetrics operator requires key and operator where it describes a selector; under the nodes it leaves open " +
+			"(affinity, topologySpreadConstraints, volumes, serviceScrapeSpec) it describes none, and the kind refuses there what the API server " +
+			"refuses of the pods the operator builds from them",
+	},
+	{
+		component: "vm-alert", typ: "vmv1beta1.VMAlertSpec", config: kindConfig(&VMAlertHandler{}),
+		base: map[string]any{"datasource": map[string]any{"url": "http://vm.example:8428"}},
+		ground: "the CRD of the VictoriaMetrics operator requires key and operator where it describes a selector; under the nodes it leaves open " +
+			"(affinity, topologySpreadConstraints, volumes, serviceScrapeSpec) it describes none, and the kind refuses there what the API server " +
+			"refuses of the pods the operator builds from them",
 	},
 	{
 		component: "vm-single", typ: "vmv1beta1.VMSingleSpec", config: kindConfig(&VMSingleHandler{}),

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/go-kure/kure/pkg/stack"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	"github.com/go-kure/launcher/pkg/oam"
 	vmv1beta1 "github.com/go-kure/launcher/pkg/oam/internal/vmapi/v1beta1"
@@ -38,12 +39,14 @@ var vmOpenNodes = map[string]string{
 	"volumes[]":                         vmOpenReason,
 }
 
-// vmTestPolicy is the no-op policy with a registry allowlist and a cpu maximum.
+// vmTestPolicy is the no-op policy with a registry allowlist, a cpu maximum,
+// and the explicit-secret and cluster-scope switches.
 type vmTestPolicy struct {
 	oam.NoopPolicy
 	allowed       []string
 	maxCPU        string
 	forbidSecrets bool
+	noCluster     bool
 }
 
 func (p *vmTestPolicy) AllowedRegistries() []string { return p.allowed }
@@ -51,6 +54,94 @@ func (p *vmTestPolicy) MaxCPU() string              { return p.maxCPU }
 
 // AllowExplicitSecrets implements oam.ExplicitSecretPolicy.
 func (p *vmTestPolicy) AllowExplicitSecrets() bool { return !p.forbidSecrets }
+
+// The object kind rules (oam.ObjectKindPolicy): every kind, and cluster-scoped
+// objects unless noCluster.
+func (p *vmTestPolicy) AllowedObjectKinds() []schema.GroupKind   { return nil }
+func (p *vmTestPolicy) ForbiddenObjectKinds() []schema.GroupKind { return nil }
+func (p *vmTestPolicy) AllowClusterScopedObjects() bool          { return !p.noCluster }
+
+// vmApply builds a component of the handler and holds it to p.
+func vmApply(t *testing.T, h oam.ComponentHandler, typ string, props map[string]any, p oam.Policy) error {
+	t.Helper()
+	cfg, err := h.ToApplicationConfig(&oam.Component{Name: "web", Type: typ, Properties: props}, "default")
+	if err != nil {
+		t.Fatalf("build %s: %v", typ, err)
+	}
+	return cfg.(interface{ ApplyPolicy(oam.Policy) error }).ApplyPolicy(p)
+}
+
+// TestVMSingle_ClusterRBAC: the operator creates a ClusterRole and a
+// ClusterRoleBinding for a VMSingle that scrapes (ingestOnlyMode false) with the
+// service account it owns (serviceAccountName unset), so a policy that allows no
+// cluster-scoped object refuses it; a named service account or the default
+// ingest-only mode passes, and so does every form where cluster-scoped objects
+// are allowed.
+func TestVMSingle_ClusterRBAC(t *testing.T) {
+	h := &VMSingleHandler{}
+	namespaced := &vmTestPolicy{noCluster: true}
+	scraping := map[string]any{"ingestOnlyMode": false}
+	if err := vmApply(t, h, "vm-single", scraping, namespaced); err == nil || !strings.Contains(err.Error(), "ClusterRole") {
+		t.Errorf("a scraping VMSingle with its own service account: err = %v, want a refusal naming the ClusterRole", err)
+	}
+	if err := vmApply(t, h, "vm-single", scraping, &vmTestPolicy{}); err != nil {
+		t.Errorf("cluster-scoped objects allowed: %v", err)
+	}
+	for name, props := range map[string]map[string]any{
+		"the default (ingest only)": {},
+		"ingestOnlyMode true":       {"ingestOnlyMode": true},
+		"a named service account":   {"ingestOnlyMode": false, "serviceAccountName": "vm"},
+	} {
+		if err := vmApply(t, h, "vm-single", props, namespaced); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// TestVMSingle_CredentialHeadersAndURLs: under a policy that forbids explicit
+// secrets, a credential header (Authorization, Proxy-Authorization, in any case
+// and inside an element the operator joins with "^^") and a URL with a password
+// in its user info are refused, without the value; other headers and a URL with
+// a user and no password pass.
+func TestVMSingle_CredentialHeadersAndURLs(t *testing.T) {
+	const secret = "s3cr3t-token-value"
+	h := &VMSingleHandler{}
+	endpoint := func(params map[string]any) map[string]any {
+		return map[string]any{"serviceScrapeSpec": map[string]any{"endpoints": []any{map[string]any{"port": "http", "vm_scrape_params": params}}}}
+	}
+	proxy := func(u string) map[string]any {
+		return map[string]any{"serviceScrapeSpec": map[string]any{"endpoints": []any{map[string]any{"port": "http", "proxyURL": u}}}}
+	}
+	forbidden := &vmTestPolicy{forbidSecrets: true}
+	for name, tc := range map[string]struct {
+		props map[string]any
+		want  string
+	}{
+		"an Authorization header":     {endpoint(map[string]any{"headers": []any{"Authorization: Bearer " + secret}}), "vm_scrape_params.headers: [0]"},
+		"a lower-case header":         {endpoint(map[string]any{"headers": []any{"X-Tenant: 1", "proxy-authorization:Basic " + secret}}), "vm_scrape_params.headers: [1]"},
+		"a header joined in one":      {endpoint(map[string]any{"headers": []any{"X-Tenant: 1^^Authorization: Bearer " + secret}}), "vm_scrape_params.headers: [0]"},
+		"a password in the user info": {proxy("http://user:" + secret + "@proxy.example:3128"), "proxyURL: password in the user info"},
+	} {
+		err := vmApply(t, h, "vm-single", tc.props, forbidden)
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: err = %v, want a refusal naming %q", name, err, tc.want)
+		} else if strings.Contains(err.Error(), secret) {
+			t.Errorf("%s: the refusal quotes the credential: %v", name, err)
+		}
+		if err := vmApply(t, h, "vm-single", tc.props, &vmTestPolicy{}); err != nil {
+			t.Errorf("%s under a policy that allows explicit secrets: %v", name, err)
+		}
+	}
+	for name, props := range map[string]map[string]any{
+		"a tenant header":        endpoint(map[string]any{"headers": []any{"X-Scope-OrgID: team"}}),
+		"a user and no password": proxy("http://user@proxy.example:3128"),
+		"no user info":           proxy("http://proxy.example:3128"),
+	} {
+		if err := vmApply(t, h, "vm-single", props, forbidden); err != nil {
+			t.Errorf("%s names no credential in the clear: %v", name, err)
+		}
+	}
+}
 
 // vmSingleConfig builds a vm-single component of the properties.
 func vmSingleConfig(t *testing.T, props map[string]any) (stack.ApplicationConfig, error) {
@@ -472,10 +563,20 @@ func TestVMSingle_WalkPlaces(t *testing.T) {
 		"livenessProbe: explicit-secret",
 		"readinessProbe: explicit-secret",
 		"resources: resource-maximum",
+		"scrapeClasses[].oauth2.proxy_url: explicit-secret",
+		"scrapeClasses[].oauth2.token_url: explicit-secret",
 		"securityContext: container-capability,privileged",
+		"serviceScrapeSpec.endpoints[].oauth2.proxy_url: explicit-secret",
+		"serviceScrapeSpec.endpoints[].oauth2.token_url: explicit-secret",
+		"serviceScrapeSpec.endpoints[].proxyURL: explicit-secret",
+		"serviceScrapeSpec.endpoints[].vm_scrape_params.headers: explicit-secret",
+		"serviceScrapeSpec.endpoints[].vm_scrape_params.proxy_client_config.oauth2.proxy_url: explicit-secret",
+		"serviceScrapeSpec.endpoints[].vm_scrape_params.proxy_client_config.oauth2.token_url: explicit-secret",
 		"startupProbe: explicit-secret",
 		"storage: storage-maximum",
 		"vmBackup.resources: resource-maximum",
+		"vmBackup.snapshotCreateURL: explicit-secret",
+		"vmBackup.snapshotDeleteURL: explicit-secret",
 		"volumes[]: host-path,registry,storage-maximum",
 	}
 	got := vmWalkPlaces(reflect.TypeFor[vmv1beta1.VMSingleSpec]())

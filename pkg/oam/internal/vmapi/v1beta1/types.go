@@ -6,7 +6,11 @@ import (
 	"bytes"
 	"encoding/json"
 	"reflect"
+	"regexp"
+	"strconv"
 
+	appsv1 "k8s.io/api/apps/v1"
+	autoscalingv2 "k8s.io/api/autoscaling/v2"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -23,6 +27,16 @@ type APIServerConfig struct {
 	BearerTokenFile string         `json:"bearerTokenFile,omitempty"`
 	TLSConfig       *TLSConfig     `json:"tlsConfig,omitempty"`
 	Authorization   *Authorization `json:"authorization,omitempty"`
+}
+
+// AWS mirrors the operator's type of the same name.
+type AWS struct {
+	EC2Endpoint string `json:"ec2Endpoint,omitempty"`
+	Region      string `json:"region,omitempty"`
+	RoleARN     string `json:"roleARN,omitempty"`
+	Service     string `json:"service,omitempty"`
+	STSEndpoint string `json:"stsEndpoint,omitempty"`
+	UseSigv4    bool   `json:"useSigv4,omitempty"`
 }
 
 // AdditionalServiceSpec mirrors the operator's type of the same name.
@@ -55,6 +69,56 @@ type BasicAuth struct {
 	Username     corev1.SecretKeySelector `json:"username,omitempty"`
 	Password     corev1.SecretKeySelector `json:"password,omitempty"`
 	PasswordFile string                   `json:"password_file,omitempty" yaml:"password_file,omitempty"`
+}
+
+// BearerAuth mirrors the operator's type of the same name.
+type BearerAuth struct {
+	TokenFilePath string                    `json:"bearerTokenFile,omitempty"`
+	TokenSecret   *corev1.SecretKeySelector `json:"bearerTokenSecret,omitempty"`
+}
+
+// BytesString mirrors the operator's type of the same name.
+type BytesString string
+
+var bytesStringRe = regexp.MustCompile(`^[0-9]+(kb|mb|gb|tb|KB|MB|GB|TB|KiB|MiB|GiB|TiB)?$`)
+
+func (bs *BytesString) UnmarshalJSON(data []byte) error {
+	// A null reads as absent. The operator's method parses it as the integer 0:
+	// see doc.go.
+	if len(data) == 0 || bytes.Equal(data, []byte("null")) {
+		return nil
+	}
+	if data[0] == '"' {
+		var strV string
+		if err := json.Unmarshal(data, &strV); err != nil {
+			return errors.Wrap(err, "cannot parse string value")
+		}
+		if !bytesStringRe.MatchString(strV) {
+			return errors.Errorf("bytes value=%q must match pattern=%q", strV, bytesStringRe)
+		}
+		*bs = BytesString(strV)
+		return nil
+	}
+
+	var iv int64
+	if err := json.Unmarshal(data, &iv); err != nil {
+		return errors.Wrap(err, "cannot parse BytesString as integer or string")
+	}
+	sv := strconv.FormatInt(iv, 10)
+	*bs = BytesString(sv)
+	return nil
+}
+
+func (bs *BytesString) MarshalJSON() ([]byte, error) {
+	if bs == nil || len(*bs) == 0 {
+		return nil, nil
+	}
+	bsStr := string(*bs)
+	iv, err := strconv.ParseInt(bsStr, 10, 64)
+	if err == nil {
+		return json.Marshal(iv)
+	}
+	return json.Marshal(bsStr)
 }
 
 // CommonAppsParams mirrors the operator's type of the same name.
@@ -175,6 +239,12 @@ type ContainerSecurityContext struct {
 	ProcMount                *corev1.ProcMountType `json:"procMount,omitempty"`
 }
 
+// DiscoverySelector mirrors the operator's type of the same name.
+type DiscoverySelector struct {
+	Namespace *NamespaceSelector    `json:"namespaceSelector,omitempty"`
+	Labels    *metav1.LabelSelector `json:"labelSelector,omitempty"`
+}
+
 // DownsamplingConfig mirrors the operator's type of the same name.
 type DownsamplingConfig struct {
 	Rules         []DownsamplingRule `json:"rules,omitempty"`
@@ -193,6 +263,14 @@ type DownsamplingRule struct {
 	Periods []DownsamplingPeriod `json:"periods"`
 }
 
+// EmbeddedHPA mirrors the operator's type of the same name.
+type EmbeddedHPA struct {
+	MinReplicas *int32                                         `json:"minReplicas,omitempty"`
+	MaxReplicas int32                                          `json:"maxReplicas,omitempty"`
+	Metrics     []autoscalingv2.MetricSpec                     `json:"metrics,omitempty"`
+	Behaviour   *autoscalingv2.HorizontalPodAutoscalerBehavior `json:"behaviour,omitempty"`
+}
+
 // EmbeddedNetworkPolicy mirrors the operator's type of the same name.
 type EmbeddedNetworkPolicy struct {
 	Ingress []networkingv1.NetworkPolicyIngressRule `json:"ingress,omitempty"`
@@ -204,6 +282,22 @@ type EmbeddedObjectMetadata struct {
 	Name        string            `json:"name,omitempty" protobuf:"bytes,1,opt,name=name"`
 	Labels      map[string]string `json:"labels,omitempty" protobuf:"bytes,11,rep,name=labels"`
 	Annotations map[string]string `json:"annotations,omitempty" protobuf:"bytes,12,rep,name=annotations"`
+}
+
+// EmbeddedPersistentVolumeClaim mirrors the operator's type of the same name.
+type EmbeddedPersistentVolumeClaim struct {
+	metav1.TypeMeta        `json:",inline"`
+	EmbeddedObjectMetadata `json:"metadata,omitempty" protobuf:"bytes,1,opt,name=metadata"`
+	Spec                   corev1.PersistentVolumeClaimSpec   `json:"spec,omitempty" protobuf:"bytes,2,opt,name=spec"`
+	Status                 corev1.PersistentVolumeClaimStatus `json:"status,omitempty" protobuf:"bytes,3,opt,name=status"`
+}
+
+// EmbeddedPodDisruptionBudgetSpec mirrors the operator's type of the same name.
+type EmbeddedPodDisruptionBudgetSpec struct {
+	MinAvailable               *intstr.IntOrString `json:"minAvailable,omitempty"`
+	MaxUnavailable             *intstr.IntOrString `json:"maxUnavailable,omitempty"`
+	SelectorLabels             map[string]string   `json:"selectorLabels,omitempty"`
+	UnhealthyPodEvictionPolicy string              `json:"unhealthyPodEvictionPolicy,omitempty"`
 }
 
 // Endpoint mirrors the operator's type of the same name.
@@ -248,6 +342,15 @@ type EndpointScrapeParams struct {
 	MaxScrapeSize   string              `json:"max_scrape_size,omitempty"`
 	VMScrapeParams  *VMScrapeParams     `json:"vm_scrape_params,omitempty"`
 	EndpointAuth    `json:",inline"`
+}
+
+// HTTPAuth mirrors the operator's type of the same name.
+type HTTPAuth struct {
+	BasicAuth   *BasicAuth `json:"basicAuth,omitempty"`
+	OAuth2      *OAuth2    `json:"oauth2,omitempty"`
+	TLSConfig   *TLSConfig `json:"tlsConfig,omitempty"`
+	*BearerAuth `json:",inline,omitempty"`
+	Headers     []string `json:"headers,omitempty"`
 }
 
 // Image mirrors the operator's type of the same name.
@@ -382,6 +485,17 @@ type SecurityContext struct {
 	*ContainerSecurityContext  `json:",inline"`
 }
 
+// StatefulSetUpdateStrategyBehavior mirrors the operator's type of the same name.
+type StatefulSetUpdateStrategyBehavior struct {
+	MaxUnavailable *intstr.IntOrString `json:"maxUnavailable,omitempty"`
+}
+
+// StorageSpec mirrors the operator's type of the same name.
+type StorageSpec struct {
+	EmptyDir            *corev1.EmptyDirVolumeSource  `json:"emptyDir,omitempty"`
+	VolumeClaimTemplate EmbeddedPersistentVolumeClaim `json:"volumeClaimTemplate,omitempty"`
+}
+
 // StreamAggrConfig mirrors the operator's type of the same name.
 type StreamAggrConfig struct {
 	Rules                     []StreamAggrRule             `json:"rules"`
@@ -488,6 +602,140 @@ func (c *TLSConfig) UnmarshalJSON(data []byte) error {
 	}
 
 	return nil
+}
+
+// VMAgentRemoteWriteSettings mirrors the operator's type of the same name.
+type VMAgentRemoteWriteSettings struct {
+	MaxBlockSize       *int32            `json:"maxBlockSize,omitempty"`
+	MaxDiskUsagePerURL *BytesString      `json:"maxDiskUsagePerURL,omitempty"`
+	Queues             *int32            `json:"queues,omitempty"`
+	ShowURL            *bool             `json:"showURL,omitempty"`
+	TmpDataPath        *string           `json:"tmpDataPath,omitempty"`
+	FlushInterval      *string           `json:"flushInterval,omitempty"`
+	Labels             map[string]string `json:"label,omitempty"`
+	UseMultiTenantMode bool              `json:"useMultiTenantMode,omitempty"`
+}
+
+// VMAgentRemoteWriteSpec mirrors the operator's type of the same name.
+type VMAgentRemoteWriteSpec struct {
+	URL                    string                       `json:"url"`
+	BasicAuth              *BasicAuth                   `json:"basicAuth,omitempty"`
+	BearerTokenSecret      *corev1.SecretKeySelector    `json:"bearerTokenSecret,omitempty"`
+	UrlRelabelConfig       *corev1.ConfigMapKeySelector `json:"urlRelabelConfig,omitempty"`
+	InlineUrlRelabelConfig []*RelabelConfig             `json:"inlineUrlRelabelConfig,omitempty"`
+	OAuth2                 *OAuth2                      `json:"oauth2,omitempty"`
+	TLSConfig              *TLSConfig                   `json:"tlsConfig,omitempty"`
+	SendTimeout            *string                      `json:"sendTimeout,omitempty"`
+	Headers                []string                     `json:"headers,omitempty"`
+	StreamAggrConfig       *StreamAggrConfig            `json:"streamAggrConfig,omitempty"`
+	MaxDiskUsage           *BytesString                 `json:"maxDiskUsage,omitempty"`
+	ForceVMProto           bool                         `json:"forceVMProto,omitempty"`
+	ProxyURL               *string                      `json:"proxyURL,omitempty"`
+	AWS                    *AWS                         `json:"aws,omitempty"`
+	Queues                 *int32                       `json:"queues,omitempty"`
+}
+
+// VMAgentSpec mirrors the operator's type of the same name.
+type VMAgentSpec struct {
+	PodMetadata                            *EmbeddedObjectMetadata                                 `json:"podMetadata,omitempty"`
+	ManagedMetadata                        *ManagedObjectsMetadata                                 `json:"managedMetadata,omitempty"`
+	LogLevel                               string                                                  `json:"logLevel,omitempty"`
+	LogFormat                              string                                                  `json:"logFormat,omitempty"`
+	APIServerConfig                        *APIServerConfig                                        `json:"apiServerConfig,omitempty"`
+	RemoteWrite                            []VMAgentRemoteWriteSpec                                `json:"remoteWrite"`
+	RemoteWriteSettings                    *VMAgentRemoteWriteSettings                             `json:"remoteWriteSettings,omitempty"`
+	StreamAggrConfig                       *StreamAggrConfig                                       `json:"streamAggrConfig,omitempty"`
+	InsertPorts                            *InsertPorts                                            `json:"insertPorts,omitempty"`
+	ServiceSpec                            *AdditionalServiceSpec                                  `json:"serviceSpec,omitempty"`
+	ServiceScrapeSpec                      *VMServiceScrapeSpec                                    `json:"serviceScrapeSpec,omitempty"`
+	ShardCount                             *int32                                                  `json:"shardCount,omitempty"`
+	UpdateStrategy                         *appsv1.DeploymentStrategyType                          `json:"updateStrategy,omitempty"`
+	RollingUpdate                          *appsv1.RollingUpdateDeployment                         `json:"rollingUpdate,omitempty"`
+	PodDisruptionBudget                    *EmbeddedPodDisruptionBudgetSpec                        `json:"podDisruptionBudget,omitempty"`
+	NetworkPolicy                          *EmbeddedNetworkPolicy                                  `json:"networkPolicy,omitempty"`
+	DaemonSetMode                          bool                                                    `json:"daemonSetMode,omitempty"`
+	DaemonSetUpdateStrategy                *appsv1.DaemonSetUpdateStrategyType                     `json:"daemonSetUpdateStrategy,omitempty"`
+	DaemonSetRollingUpdateStrategyBehavior *appsv1.RollingUpdateDaemonSet                          `json:"daemonSetRollingUpdateStrategyBehavior,omitempty"`
+	StatefulMode                           bool                                                    `json:"statefulMode,omitempty"`
+	StatefulStorage                        *StorageSpec                                            `json:"statefulStorage,omitempty"`
+	StatefulRollingUpdateStrategy          appsv1.StatefulSetUpdateStrategyType                    `json:"statefulRollingUpdateStrategy,omitempty"`
+	StatefulRollingUpdateStrategyBehavior  *StatefulSetUpdateStrategyBehavior                      `json:"statefulRollingUpdateStrategyBehavior,omitempty"`
+	PersistentVolumeClaimRetentionPolicy   *appsv1.StatefulSetPersistentVolumeClaimRetentionPolicy `json:"persistentVolumeClaimRetentionPolicy,omitempty"`
+	ClaimTemplates                         []corev1.PersistentVolumeClaim                          `json:"claimTemplates,omitempty"`
+	License                                *License                                                `json:"license,omitempty"`
+	ServiceAccountName                     string                                                  `json:"serviceAccountName,omitempty"`
+	UseLegacyNaming                        bool                                                    `json:"useLegacyNaming,omitempty"`
+	ComponentVersion                       string                                                  `json:"componentVersion,omitempty"`
+	HPA                                    *EmbeddedHPA                                            `json:"hpa,omitempty"`
+	VPA                                    *EmbeddedVPA                                            `json:"vpa,omitempty"`
+	CommonRelabelParams                    `json:",inline,omitempty"`
+	CommonScrapeParams                     `json:",inline,omitempty"`
+	CommonConfigReloaderParams             `json:",inline,omitempty"`
+	CommonAppsParams                       `json:",inline,omitempty"`
+}
+
+// VMAlertDatasourceSpec mirrors the operator's type of the same name.
+type VMAlertDatasourceSpec struct {
+	URL      string `json:"url"`
+	HTTPAuth `json:",inline,omitempty"`
+}
+
+// VMAlertNotifierSpec mirrors the operator's type of the same name.
+type VMAlertNotifierSpec struct {
+	URL      string             `json:"url,omitempty"`
+	Selector *DiscoverySelector `json:"selector,omitempty"`
+	HTTPAuth `json:",inline,omitempty"`
+}
+
+// VMAlertRemoteReadSpec mirrors the operator's type of the same name.
+type VMAlertRemoteReadSpec struct {
+	URL      string  `json:"url"`
+	Lookback *string `json:"lookback,omitempty"`
+	HTTPAuth `json:",inline,omitempty"`
+}
+
+// VMAlertRemoteWriteSpec mirrors the operator's type of the same name.
+type VMAlertRemoteWriteSpec struct {
+	URL           string  `json:"url"`
+	Concurrency   *int32  `json:"concurrency,omitempty"`
+	FlushInterval *string `json:"flushInterval,omitempty"`
+	MaxBatchSize  *int32  `json:"maxBatchSize,omitempty"`
+	MaxQueueSize  *int32  `json:"maxQueueSize,omitempty"`
+	HTTPAuth      `json:",inline,omitempty"`
+}
+
+// VMAlertSpec mirrors the operator's type of the same name.
+type VMAlertSpec struct {
+	PodMetadata                *EmbeddedObjectMetadata          `json:"podMetadata,omitempty"`
+	ManagedMetadata            *ManagedObjectsMetadata          `json:"managedMetadata,omitempty"`
+	LogFormat                  string                           `json:"logFormat,omitempty"`
+	LogLevel                   string                           `json:"logLevel,omitempty"`
+	EvaluationInterval         string                           `json:"evaluationInterval,omitempty"`
+	EnforcedNamespaceLabel     string                           `json:"enforcedNamespaceLabel,omitempty"`
+	SelectAllByDefault         bool                             `json:"selectAllByDefault,omitempty"`
+	RuleSelector               *metav1.LabelSelector            `json:"ruleSelector,omitempty"`
+	RuleNamespaceSelector      *metav1.LabelSelector            `json:"ruleNamespaceSelector,omitempty"`
+	Notifier                   *VMAlertNotifierSpec             `json:"notifier,omitempty"`
+	Notifiers                  []VMAlertNotifierSpec            `json:"notifiers,omitempty"`
+	NotifierConfigRef          *corev1.SecretKeySelector        `json:"notifierConfigRef,omitempty"`
+	RemoteWrite                *VMAlertRemoteWriteSpec          `json:"remoteWrite,omitempty"`
+	RemoteRead                 *VMAlertRemoteReadSpec           `json:"remoteRead,omitempty"`
+	RulePath                   []string                         `json:"rulePath,omitempty"`
+	Datasource                 VMAlertDatasourceSpec            `json:"datasource"`
+	ExternalLabels             map[string]string                `json:"externalLabels,omitempty"`
+	ServiceSpec                *AdditionalServiceSpec           `json:"serviceSpec,omitempty"`
+	ServiceScrapeSpec          *VMServiceScrapeSpec             `json:"serviceScrapeSpec,omitempty"`
+	UpdateStrategy             *appsv1.DeploymentStrategyType   `json:"updateStrategy,omitempty"`
+	RollingUpdate              *appsv1.RollingUpdateDeployment  `json:"rollingUpdate,omitempty"`
+	PodDisruptionBudget        *EmbeddedPodDisruptionBudgetSpec `json:"podDisruptionBudget,omitempty"`
+	VPA                        *EmbeddedVPA                     `json:"vpa,omitempty"`
+	NetworkPolicy              *EmbeddedNetworkPolicy           `json:"networkPolicy,omitempty"`
+	License                    *License                         `json:"license,omitempty"`
+	ServiceAccountName         string                           `json:"serviceAccountName,omitempty"`
+	UseLegacyNaming            bool                             `json:"useLegacyNaming,omitempty"`
+	ComponentVersion           string                           `json:"componentVersion,omitempty"`
+	CommonConfigReloaderParams `json:",inline,omitempty"`
+	CommonAppsParams           `json:",inline,omitempty"`
 }
 
 // VMBackup mirrors the operator's type of the same name.

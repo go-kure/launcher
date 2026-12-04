@@ -292,6 +292,20 @@ var labelReachReservedOnly = []struct {
 		says:  "StorageMeta defines annotations and labels attached to PVC for given vmsingle CR",
 	},
 	{
+		field: "github.com/go-kure/launcher/pkg/oam/internal/vmapi/v1beta1.VMAgentSpec.ManagedMetadata",
+		says:  "ManagedMetadata defines metadata that will be added to the all objects created by operator for the given CustomResource",
+	},
+	{
+		field: "github.com/go-kure/launcher/pkg/oam/internal/vmapi/v1beta1.VMAlertSpec.ManagedMetadata",
+		says:  "ManagedMetadata defines metadata that will be added to the all objects created by operator for the given CustomResource",
+	},
+	{
+		// A VMAgent's spec.statefulStorage.volumeClaimTemplate: the claims of the
+		// StatefulSet it runs in stateful mode.
+		field: "github.com/go-kure/launcher/pkg/oam/internal/vmapi/v1beta1.EmbeddedPersistentVolumeClaim.EmbeddedObjectMetadata",
+		says:  "EmbeddedMetadata contains metadata relevant to an EmbeddedResource.",
+	},
+	{
 		field: "github.com/go-kure/launcher/pkg/oam/internal/vmapi/v1beta1.AdditionalServiceSpec.EmbeddedObjectMetadata",
 		says:  "EmbeddedObjectMetadata defines objectMeta for additional service.",
 	},
@@ -365,6 +379,14 @@ var labelReachNotRead = []labelReachUnread{
 	{
 		field:  "github.com/go-kure/launcher/pkg/oam/internal/vmapi/v1beta1.CommonScrapeParams.ExternalLabels",
 		reason: "no metadata of any object: the labels added to every series the instance scrapes",
+	},
+	{
+		field:  "github.com/go-kure/launcher/pkg/oam/internal/vmapi/v1beta1.VMAlertSpec.ExternalLabels",
+		reason: "no metadata of any object: the labels VMAlert adds to the alerts and recording rules it sends",
+	},
+	{
+		field:  "github.com/go-kure/launcher/pkg/oam/internal/vmapi/v1beta1.EmbeddedPodDisruptionBudgetSpec.SelectorLabels",
+		reason: "no metadata of any object: the label selector of the PodDisruptionBudget, in place of the one the operator builds",
 	},
 	{
 		field:  "github.com/go-kure/launcher/pkg/oam/internal/vmapi/v1beta1.RelabelConfig.Labels",

@@ -87,6 +87,9 @@ func enforceVMSingle(spec *vmv1beta1.VMSingleSpec, p oam.Policy) error {
 	if err := refuseVMVPA(spec.VPA, p); err != nil {
 		return err
 	}
+	if err := refuseVMClusterRBAC(spec.CreatesClusterRBAC(), p); err != nil {
+		return err
+	}
 	if err := enforceVMImages(vmSingleImages(spec), p); err != nil {
 		return err
 	}
