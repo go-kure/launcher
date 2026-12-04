@@ -17,14 +17,15 @@
 // the same set, with the same JSON kind at every path. A field the operator
 // adds, drops or retypes fails that test at a version bump.
 //
-// Two methods are not copied as they stand. RelabelConfig.UnmarshalJSON reads with
+// Three methods are not copied as they stand. RelabelConfig.UnmarshalJSON reads with
 // a decoder that refuses unknown keys, where the operator's reads with
 // json.Unmarshal and drops a misspelt one: encoding/json applies the strict
 // decoder of the caller to no type that has its own UnmarshalJSON, so without this
 // a typo in a relabel rule would build and lose the rule. The accepted keys are the
 // same. StringOrArray.UnmarshalJSON returns on a null, which reads as absent as
 // everywhere in launcher's decode, where the operator's takes the kind of the nil
-// value it decoded and panics.
+// value it decoded and panics. BytesString.UnmarshalJSON returns on a null too,
+// where the operator's reads it as the integer 0.
 //
 // One type is not copied: EmbeddedVPA is held as opaque JSON (vpa.go), because
 // its fields are the VerticalPodAutoscaler API, which launcher does not link,

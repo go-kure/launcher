@@ -146,6 +146,8 @@ var validComponentTypes = map[string]bool{
 	"validatingadmissionpolicy":        true,
 	"validatingadmissionpolicybinding": true,
 	"validatingwebhookconfiguration":   true,
+	"vm-agent":                         true,
+	"vm-alert":                         true,
 	"vm-single":                        true,
 	"volumeattributesclass":            true,
 	"webservice":                       true,

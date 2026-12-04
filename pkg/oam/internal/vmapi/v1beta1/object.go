@@ -36,6 +36,52 @@ func (in *VMSingleSpec) DeepCopySpec() *VMSingleSpec {
 	return deepCopyJSON(in, new(VMSingleSpec))
 }
 
+// VMAgent is the object of the operator's VMAgent kind, as VMSingle is.
+type VMAgent struct {
+	metav1.TypeMeta   `json:",inline"`
+	metav1.ObjectMeta `json:"metadata,omitempty"`
+	Spec              VMAgentSpec `json:"spec,omitempty"`
+}
+
+// DeepCopyObject implements runtime.Object, as VMSingle's does.
+func (in *VMAgent) DeepCopyObject() runtime.Object {
+	if in == nil {
+		return nil
+	}
+	return deepCopyJSON(in, new(VMAgent))
+}
+
+// DeepCopySpec returns a copy of the spec that shares nothing with it.
+func (in *VMAgentSpec) DeepCopySpec() *VMAgentSpec {
+	if in == nil {
+		return nil
+	}
+	return deepCopyJSON(in, new(VMAgentSpec))
+}
+
+// VMAlert is the object of the operator's VMAlert kind, as VMSingle is.
+type VMAlert struct {
+	metav1.TypeMeta   `json:",inline"`
+	metav1.ObjectMeta `json:"metadata,omitempty"`
+	Spec              VMAlertSpec `json:"spec,omitempty"`
+}
+
+// DeepCopyObject implements runtime.Object, as VMSingle's does.
+func (in *VMAlert) DeepCopyObject() runtime.Object {
+	if in == nil {
+		return nil
+	}
+	return deepCopyJSON(in, new(VMAlert))
+}
+
+// DeepCopySpec returns a copy of the spec that shares nothing with it.
+func (in *VMAlertSpec) DeepCopySpec() *VMAlertSpec {
+	if in == nil {
+		return nil
+	}
+	return deepCopyJSON(in, new(VMAlertSpec))
+}
+
 // deepCopyJSON copies from into to through its JSON form and returns to. A
 // value decoded from JSON encodes again, so an error here is a defect in a type.
 func deepCopyJSON[T any](from, to *T) *T {

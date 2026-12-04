@@ -19,12 +19,24 @@ func vmImageObject(ref string) map[string]any {
 
 // vmPassing is the properties a kind starts from: every image a field names,
 // since the strict policy refuses one the operator would choose.
+// A VMAgent also needs the remote write and a VMAlert the datasource its CRD
+// requires.
 func vmPassing(typ string) map[string]any {
+	props := map[string]any{"image": vmImageObject(boundImage), "configReloaderImage": boundImage}
 	switch typ {
-	default:
-		return map[string]any{"image": vmImageObject(boundImage), "configReloaderImage": boundImage}
+	case "vm-agent":
+		props["remoteWrite"] = []any{map[string]any{"url": "http://vm.example:8428/api/v1/write"}}
+	case "vm-alert":
+		props["datasource"] = map[string]any{"url": "http://vm.example:8428"}
 	}
+	return props
 }
+
+// vmCredentialURL is a URL with a password in its user info.
+const vmCredentialURL = "http://user:password@vm.example:8428"
+
+// vmCredentialHeader is a header list naming a credential header.
+var vmCredentialHeader = []any{"Authorization: Bearer token"}
 
 // anyResources lifts both the cpu and the memory maximum.
 var anyResources knob = func(p *boundsPolicy) { p.maxCPU, p.maxMemory = "", "" }
@@ -32,12 +44,15 @@ var anyResources knob = func(p *boundsPolicy) { p.maxCPU, p.maxMemory = "", "" }
 // vmRows are the tested bounds of the kinds.
 func vmRows() []boundRow {
 	var rows []boundRow
-	for _, typ := range []string{"vm-single"} {
+	for _, typ := range []string{"vm-agent", "vm-alert", "vm-single"} {
 		add := func(path string, class oam.RefusalClass, relax knob, change ...set) {
 			rows = append(rows, boundRow{typ: typ, path: path, class: class, change: change, relax: relax})
 		}
 		addWith := func(path string, class oam.RefusalClass, relax knob, with []set, change ...set) {
 			rows = append(rows, boundRow{typ: typ, path: path, class: class, with: with, change: change, relax: relax})
+		}
+		secret := func(path string, change ...set) {
+			rows = append(rows, boundRow{typ: typ, path: path, class: oam.RefusalExplicitSecret, strict: forbidSecrets, relax: allowSecrets, change: change})
 		}
 		add("replicaCount", oam.RefusalReplicaMaximum, anyReplicas, set{at: "replicaCount", value: 9})
 		add("hostNetwork", oam.RefusalHostNamespace, allowNetwork, set{at: "hostNetwork", value: true})
@@ -52,18 +67,39 @@ func vmRows() []boundRow {
 		add("securityContext", oam.RefusalPrivileged, allowPrivileged, set{at: "securityContext.privileged", value: true})
 		add("securityContext", oam.RefusalContainerCapability, anyCapability,
 			set{at: "securityContext.capabilities.add", value: []any{"NET_ADMIN"}})
-		add("storage", oam.RefusalStorageMaximum, anyStorage, set{at: "storage.resources.requests.storage", value: "1Ti"})
 		add("vpa", oam.RefusalResourceMaximum, anyResources, set{at: "vpa", value: map[string]any{}})
 		// A credential written in the clear: refused where the policy forbids
 		// explicit secrets.
-		rows = append(rows,
-			boundRow{typ: typ, path: "apiServerConfig", class: oam.RefusalExplicitSecret, strict: forbidSecrets, relax: allowSecrets,
-				change: []set{{at: "apiServerConfig.host", value: "https://kube.example"}, {at: "apiServerConfig.bearerToken", value: "token"}}},
-			boundRow{typ: typ, path: "license", class: oam.RefusalExplicitSecret, strict: forbidSecrets, relax: allowSecrets,
-				change: []set{{at: "license.key", value: "key"}}})
-		backup := []set{{at: "vmBackup.image", value: vmImageObject(boundImage)}}
-		addWith("vmBackup", oam.RefusalResourceMaximum, anyCPU, backup, set{at: "vmBackup.resources.limits.cpu", value: "8"})
-		addWith("vmBackup", oam.RefusalRegistry, anyRegistry, backup, set{at: "vmBackup.image", value: vmImageObject(foreignImage)})
+		secret("license", set{at: "license.key", value: "key"})
+		secret("serviceScrapeSpec", set{at: "serviceScrapeSpec.endpoints[].port", value: "http"},
+			set{at: "serviceScrapeSpec.endpoints[].proxyURL", value: vmCredentialURL})
+		if typ != "vm-alert" {
+			secret("apiServerConfig", set{at: "apiServerConfig.host", value: "https://kube.example"}, set{at: "apiServerConfig.bearerToken", value: "token"})
+			secret("scrapeClasses", set{at: "scrapeClasses[].name", value: "default"},
+				set{at: "scrapeClasses[].oauth2.client_id.secret", value: map[string]any{"name": "o", "key": "id"}},
+				set{at: "scrapeClasses[].oauth2.token_url", value: vmCredentialURL})
+		}
+		switch typ {
+		case "vm-single":
+			add("storage", oam.RefusalStorageMaximum, anyStorage, set{at: "storage.resources.requests.storage", value: "1Ti"})
+			backup := []set{{at: "vmBackup.image", value: vmImageObject(boundImage)}}
+			addWith("vmBackup", oam.RefusalResourceMaximum, anyCPU, backup, set{at: "vmBackup.resources.limits.cpu", value: "8"})
+			addWith("vmBackup", oam.RefusalRegistry, anyRegistry, backup, set{at: "vmBackup.image", value: vmImageObject(foreignImage)})
+			secret("vmBackup", set{at: "vmBackup.image", value: vmImageObject(boundImage)}, set{at: "vmBackup.snapshotCreateURL", value: vmCredentialURL})
+		case "vm-agent":
+			add("hpa", oam.RefusalReplicaMaximum, anyReplicas, set{at: "hpa.maxReplicas", value: 9})
+			add("claimTemplates", oam.RefusalStorageMaximum, anyStorage,
+				set{at: "claimTemplates[].metadata.name", value: "data"}, set{at: "claimTemplates[].spec.resources.requests.storage", value: "1Ti"})
+			add("statefulStorage", oam.RefusalStorageMaximum, anyStorage,
+				set{at: "statefulStorage.volumeClaimTemplate.spec.resources.requests.storage", value: "1Ti"})
+			secret("remoteWrite", set{at: "remoteWrite[].headers", value: vmCredentialHeader})
+		case "vm-alert":
+			secret("datasource", set{at: "datasource.headers", value: vmCredentialHeader})
+			secret("notifier", set{at: "notifier.url", value: vmCredentialURL})
+			secret("notifiers", set{at: "notifiers[].url", value: vmCredentialURL})
+			secret("remoteRead", set{at: "remoteRead.url", value: vmCredentialURL})
+			secret("remoteWrite", set{at: "remoteWrite.url", value: "http://vm.example:8428"}, set{at: "remoteWrite.headers", value: vmCredentialHeader})
+		}
 		add("volumes", oam.RefusalHostPath, allowHostPath,
 			set{at: "volumes[].name", value: "host"}, set{at: "volumes[].hostPath.path", value: "/data"})
 		add("volumes", oam.RefusalStorageMaximum, anyStorage,

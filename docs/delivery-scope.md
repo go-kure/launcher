@@ -2384,6 +2384,22 @@ and by scope, whatever component or trait emits it.
     them are not refused at build; an image the operator starts with no field to name it,
     and the operator's own configuration (a default image, a global registry prefix), are
     not seen.
+- **Shipped: `vm-agent` and `vm-alert`, the VMAgent and VMAlert of the same API**
+  (`vmagent.go`, `vmalert.go`; go-kure/launcher#1820), on the same copy of the operator's
+  types and the same walk as `vm-single`.
+  - `remoteWrite` (VMAgent) and `datasource` (VMAlert) are required, each with a `url`.
+  - Added for the three kinds: under a policy that forbids explicit secrets, an
+    `Authorization` or `Proxy-Authorization` header and a password in a URL's user info are
+    refused. Under a policy that allows no cluster-scoped object, a VMAgent or VMSingle for
+    which the operator creates a ClusterRole (its own service account, scraping or
+    remote-write Secrets) is refused; a VMSingle that scraped with its own service account was
+    accepted before.
+  - A VMAgent's claim templates and stateful storage are held to the storage maximum, and its
+    `hpa` bounds to the replica maximum.
+  - Stated limits: `oauth2.endpoint_params` and `inlineScrapeConfig` are not read; each
+    `shardCount` shard is held to the replica maximum on its own; `daemonSetMode` runs one pod
+    per node; an operator that watches some namespaces creates Roles where the build refuses
+    a ClusterRole.
 - **Held: `ResourceSet` and `FluxInstance`** (fluxcd.controlplane.io/v1), each with its
   reason in its inventory row. A ResourceSet's `resourcesTemplate` is a Go template the
   operator renders on the cluster into the objects it reconciles: no build sees them,

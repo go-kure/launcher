@@ -3,6 +3,7 @@ package components
 import (
 	"fmt"
 	"maps"
+	"net/url"
 	"reflect"
 	"slices"
 	"strings"
@@ -174,6 +175,7 @@ var (
 	vmProbeType     = reflect.TypeFor[corev1.Probe]()
 	vmVolumeType    = reflect.TypeFor[corev1.Volume]()
 	vmClaimType     = reflect.TypeFor[corev1.PersistentVolumeClaimSpec]()
+	vmPVCType       = reflect.TypeFor[corev1.PersistentVolumeClaim]()
 	vmSecurityType  = reflect.TypeFor[vmv1beta1.SecurityContext]()
 	vmAPIServerType = reflect.TypeFor[vmv1beta1.APIServerConfig]()
 	vmLicenseType   = reflect.TypeFor[vmv1beta1.License]()
@@ -287,6 +289,10 @@ func vmWalk(p oam.Policy, t reflect.Type, v reflect.Value, path string, place fu
 			}
 		}
 		return nil
+	case vmPVCType:
+		// A claim template (VMAgent claimTemplates) is the Kubernetes type: its
+		// spec carries the storage request.
+		return vmWalk(p, vmClaimType, vmField(v, "Spec"), path+".spec", place)
 	case vmClaimType:
 		return place(vmPlace{path, oam.RefusalStorageMaximum}, func() error {
 			q, ok := val().(corev1.PersistentVolumeClaimSpec).Resources.Requests[corev1.ResourceStorage]
@@ -344,8 +350,74 @@ func vmWalk(p oam.Policy, t reflect.Type, v reflect.Value, path string, place fu
 		return nil
 	}
 	return vmFields(t, v, func(name string, f reflect.StructField, fv reflect.Value) error {
+		if err := vmTextCredential(p, name, f.Type, fv, vmJoin(path, name), place); err != nil {
+			return err
+		}
 		return vmWalk(p, f.Type, fv, vmJoin(path, name), place)
 	})
+}
+
+// vmCredentialHeaders are the request headers whose value is a credential.
+var vmCredentialHeaders = []string{"Authorization", "Proxy-Authorization"}
+
+// vmTextCredential holds a free-text field that can carry a credential in the
+// clear: a `headers` list (each element is "name: value", and the operator joins
+// several in one element with "^^") naming a credential header, and a URL with a
+// password in its user info. name is the field's json name, t its type.
+func vmTextCredential(p oam.Policy, name string, t reflect.Type, v reflect.Value, path string, place func(vmPlace, func() error) error) error {
+	switch {
+	case name == "headers" && t == reflect.TypeFor[[]string]():
+		return place(vmPlace{path, oam.RefusalExplicitSecret}, func() error {
+			if !v.IsValid() {
+				return nil
+			}
+			for i, element := range v.Interface().([]string) {
+				for header := range strings.SplitSeq(element, "^^") {
+					key, _, _ := strings.Cut(header, ":")
+					for _, c := range vmCredentialHeaders {
+						if strings.EqualFold(strings.TrimSpace(key), c) {
+							return refuseVMLiteralCredential(fmt.Sprintf("[%d]", i), "the Secret fields of the same block", p)
+						}
+					}
+				}
+			}
+			return nil
+		})
+	case strings.HasSuffix(strings.ToLower(name), "url") && (t == reflect.TypeFor[string]() || t == reflect.TypeFor[*string]()):
+		return place(vmPlace{path, oam.RefusalExplicitSecret}, func() error {
+			s := v
+			if !s.IsValid() {
+				return nil
+			}
+			if s.Kind() == reflect.Pointer {
+				if s.IsNil() {
+					return nil
+				}
+				s = s.Elem()
+			}
+			// A value that does not parse as a URL holds no user info; its form is
+			// the operator's to judge.
+			if u, err := url.Parse(s.String()); err == nil && u.User != nil {
+				if _, ok := u.User.Password(); ok {
+					return refuseVMLiteralCredential("password in the user info", "the Secret fields of the same block", p)
+				}
+			}
+			return nil
+		})
+	}
+	return nil
+}
+
+// refuseVMClusterRBAC refuses a spec for which the operator creates a
+// ClusterRole and a ClusterRoleBinding (creates: the kind's own predicate)
+// under a policy that forbids cluster-scoped objects: the build never sees
+// those objects, so no object kind check holds them.
+func refuseVMClusterRBAC(creates bool, p oam.Policy) error {
+	kp, ok := p.(oam.ObjectKindPolicy)
+	if !creates || !ok || kp.AllowClusterScopedObjects() {
+		return nil
+	}
+	return oam.NewPolicyRefusal(oam.RefusalObjectKind, "serviceAccountName: unset, so the VictoriaMetrics operator creates the service account and, for the scraping or the remote-write Secrets it reads, a ClusterRole and a ClusterRoleBinding, which the environment policy forbids (it allows no cluster-scoped object); name a service account whose permissions are granted outside the build, or set ingestOnlyMode to true with no remote-write Secret")
 }
 
 // vmField returns the named field of the struct value v, or the zero Value
