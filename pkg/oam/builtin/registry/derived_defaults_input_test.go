@@ -139,32 +139,42 @@ func TestDerivedDefaults_GuardReadsANamedStringAsTheKindDoes(t *testing.T) {
 	}
 }
 
-// A named map at any parent of the row path is walked, as the kind's decode reads it.
+// A named map at any parent of the row path is walked, as the kind's decode reads it:
+// the plain kind builds the same objects from the named map as from the plain one, and
+// so does the type, with the default filled in both.
 func TestDerivedDefaults_RowWalkReadsANamedMapAsTheKindDoes(t *testing.T) {
 	for _, w := range ddWorkloads() {
 		segments := strings.Split(w.podPath, ".")
 		for depth := 1; depth <= len(segments); depth++ {
 			prefix := strings.Join(segments[:depth], ".")
-			t.Run(w.typ+"/"+prefix, func(t *testing.T) {
-				_, want, err := ddRun(t, oam.Component{Name: "web", Type: w.typ, Properties: ddPodProps(t, w, "")})
-				if err != nil {
-					t.Fatalf("the plain-map document: %v", err)
-				}
-				if !strings.Contains(want, "automountServiceAccountToken: false") {
-					t.Fatalf("the plain-map document is not filled, the control is void:\n%s", want)
-				}
+			named := func(t *testing.T) map[string]any {
+				t.Helper()
 				props := ddPodProps(t, w, "")
 				parent, leaf := "", prefix
 				if i := strings.LastIndex(prefix, "."); i >= 0 {
 					parent, leaf = prefix[:i], prefix[i+1:]
 				}
-				holder := ddAt(t, props, parent)
-				holder[leaf] = ddPodMap(ddAt(t, props, prefix))
-				_, got, err := ddRun(t, oam.Component{Name: "web", Type: w.typ, Properties: props})
+				ddAt(t, props, parent)[leaf] = ddPodMap(ddAt(t, props, prefix))
+				return props
+			}
+			build := func(t *testing.T, typ string, props map[string]any) string {
+				t.Helper()
+				_, out, err := ddRun(t, oam.Component{Name: "web", Type: typ, Properties: props})
 				if err != nil {
-					t.Fatalf("a named map at %s: %v", prefix, err)
+					t.Fatalf("%s: %v", typ, err)
 				}
-				if got != want {
+				return out
+			}
+			t.Run(w.typ+"/"+prefix, func(t *testing.T) {
+				// The kind reads the named map as the plain one.
+				if plain, namedOut := build(t, w.kind, ddPodProps(t, w, "")), build(t, w.kind, named(t)); plain != namedOut {
+					t.Fatalf("the plain %s builds a named map at %s differently from a plain one\nplain:\n%s\nnamed:\n%s", w.kind, prefix, plain, namedOut)
+				}
+				want := build(t, w.typ, ddPodProps(t, w, ""))
+				if !strings.Contains(want, "automountServiceAccountToken: false") {
+					t.Fatalf("the plain-map document is not filled, the control is void:\n%s", want)
+				}
+				if got := build(t, w.typ, named(t)); got != want {
 					t.Errorf("a named map at %s builds differently from the same document in plain maps\nplain:\n%s\nnamed:\n%s", prefix, want, got)
 				}
 			})
