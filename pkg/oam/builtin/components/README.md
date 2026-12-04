@@ -205,14 +205,17 @@ applies the rows of its type: it fills each row's field when the author left it 
 null both count), and emits the kind component under the component's own name. The kind then parses what
 the rule wrote, so its checks, its environment policy and its bounds apply unchanged, and the published
 schema is the kind's with the row's field optional and described. The object name (`objectName`, and the
-Naming hook), the endpoints and the outputs are the kind's.
+Naming hook), the endpoints and the outputs are the kind's, and the two queries are prepared as the engine
+prepares them for the kind: `objectName` is read as a name, and `labels` and `annotations` are checked
+(`oam.ReadObjectMetadata`), so a value the kind's query refuses is refused by the type's.
 
 A type takes a role name of its own, so the plain kind keeps its short name and its meaning: `certificate`
 still requires `secretName`. A row fills only where every parent map on its path is authored, and it
 addresses a map path in the grammar of `ParsePodSpecPath`, from the root of the emitted object, as the
 field markers of a component definition do. The one guard, `unless the pod names a service account`, reads
 the effective name: `serviceAccountName`, or the deprecated alias `serviceAccount`; a key written as `""` or
-null names none. A filled path is reported as `builtin` in the provenance report, with the reference
+null names none. The walk and the guard read a value as the kind's decode reads it, as the JSON it serializes
+to: a Go caller's named map type is walked as a map, and a named string type holding `""` names none. A filled path is reported as `builtin` in the provenance report, with the reference
 `<type>.<path>`, and a value the author wrote as `copied` from `authored`, with the rule as its reference. The rule
 returns `true` from `EmitsAuthoredComponents` (`oam.AuthoredComponentEmitter`), so the engine treats the kind
 component it emits as the kind's own authored component: the kind's capability fill (a StatefulSet claim
