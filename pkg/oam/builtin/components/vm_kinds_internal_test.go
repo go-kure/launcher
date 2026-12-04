@@ -125,6 +125,11 @@ func TestVMSingle_CredentialHeadersAndURLs(t *testing.T) {
 			"apiServerConfig.host: password in the user info"},
 		"a password in the backup's S3 endpoint": {map[string]any{"vmBackup": map[string]any{"customS3Endpoint": "https://key:" + secret + "@s3.example"}},
 			"vmBackup.customS3Endpoint: password in the user info"},
+		// Values url.Parse rejects: a / in the password, a bad escape.
+		"a password with a slash": {map[string]any{"apiServerConfig": map[string]any{"host": "https://u:" + secret + "/x@kube.example"}},
+			"apiServerConfig.host: password in the user info"},
+		"a password with a bad escape": {map[string]any{"apiServerConfig": map[string]any{"host": "https://u:" + secret + "%zz@kube.example"}},
+			"apiServerConfig.host: password in the user info"},
 	} {
 		err := vmApply(t, h, "vm-single", tc.props, forbidden)
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
@@ -142,6 +147,8 @@ func TestVMSingle_CredentialHeadersAndURLs(t *testing.T) {
 		"no user info":           proxy("http://proxy.example:3128"),
 		"a plain host name":      {"apiServerConfig": map[string]any{"host": "kube.example:6443"}},
 		"a host URL with a user": {"apiServerConfig": map[string]any{"host": "https://user@kube.example"}},
+		"an @ in the path":       {"apiServerConfig": map[string]any{"host": "https://kube.example:6443/users/@me"}},
+		"a :// with no @":        {"apiServerConfig": map[string]any{"host": "http://[not a url"}},
 		"a relabel rule with @ and :": {"inlineRelabelConfig": []any{map[string]any{
 			"sourceLabels": []any{"__address__"}, "regex": `(.+)@(.+):(\d+)`, "targetLabel": "instance", "replacement": "$1:$2@$3"}}},
 	} {

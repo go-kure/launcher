@@ -5,6 +5,7 @@ import (
 	"maps"
 	"net/url"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -500,13 +501,29 @@ func vmURLPassword(v reflect.Value) bool {
 		}
 		v = v.Elem()
 	}
-	u, err := url.Parse(v.String())
-	if err != nil || u.Scheme == "" || u.User == nil {
+	s := v.String()
+	u, err := url.Parse(s)
+	if err != nil {
+		// url.Parse rejects a password holding a / or a bad escape, which the
+		// program reading the value may still send: read the raw text then, a
+		// scheme, "://", and a ':' in the part before the last '@'.
+		m := vmURLPrefix.FindStringIndex(s)
+		if m == nil {
+			return false
+		}
+		rest := s[m[1]:]
+		at := strings.LastIndex(rest, "@")
+		return at > 0 && strings.Contains(rest[:at], ":")
+	}
+	if u.Scheme == "" || u.User == nil {
 		return false
 	}
 	_, ok := u.User.Password()
 	return ok
 }
+
+// vmURLPrefix is a URL's scheme and "://" at the start of a value.
+var vmURLPrefix = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*://`)
 
 // refuseVMClusterRBAC refuses a spec for which the operator creates a
 // ClusterRole and a ClusterRoleBinding (creates: the kind's own predicate)
