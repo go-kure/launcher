@@ -251,3 +251,59 @@ func TestHints_OverThePinnedCRDs(t *testing.T) {
 	// None of the VictoriaMetrics, Flux or External Secrets definitions' fields that carry a marker
 	// is a hint: the shipped definitions draw none (TestShippedDefinitionsDrawNoHints).
 }
+
+// A pod spec the author listed in podSpecs draws no hint to list it, trimmed or not: the advice would never
+// clear.
+func TestHints_AListedPodSpecDrawsNoHintToListIt(t *testing.T) {
+	names := slices.Sorted(func(yield func(string) bool) {
+		for name := range reference("podSpec") {
+			if !yield(name) {
+				return
+			}
+		}
+	})
+	kept := slices.Clone(names[:8])
+	trimmed := podSpec(t, func(name string) bool { return slices.Contains(kept, name) }, 0)
+	nearMiss := podSpec(t, everything, 1)
+	root := below(map[string]structural.Structural{"trimmed": trimmed, "near": nearMiss})
+	rec := recognize(root)
+	markers := &components.FieldMarkers{Stated: components.MarkerClasses()}
+	paths := func(podSpecs []string) []string {
+		var out []string
+		for _, h := range hintsOf(root, rec, podSpecs, markers) {
+			if !strings.HasSuffix(h.Path, ".image") && !strings.Contains(h.Path, "containers[]") {
+				out = append(out, h.Path)
+			}
+		}
+		return out
+	}
+	if got, want := paths(nil), []string{"spec.near", "spec.trimmed"}; !slices.Equal(got, want) {
+		t.Fatalf("hints with nothing listed = %v, want %v", got, want)
+	}
+	if got := paths([]string{"spec.trimmed", "spec.near"}); len(got) != 0 {
+		t.Errorf("hints with both listed = %v, want none", got)
+	}
+}
+
+// A field below a marker of a class that reads a structure (resource requirements, a claim spec, an array of
+// volumes) is read by that marker's check, so no hint says that nothing covers it.
+func TestHints_FieldsBelowAStructuredMarkerAreCovered(t *testing.T) {
+	str := scalar("string")
+	claim := object(map[string]structural.Structural{
+		"resources": object(map[string]structural.Structural{
+			"requests": object(map[string]structural.Structural{"storage": str}),
+		}),
+	})
+	root := below(map[string]structural.Structural{"data": claim, "other": claim})
+	markers := &components.FieldMarkers{
+		Stated: components.MarkerClasses(),
+		Fields: []components.FieldMarker{{Path: "spec.data", Class: components.MarkerClaimSpec}},
+	}
+	var paths []string
+	for _, h := range hintsOf(root, recognize(root), nil, markers) {
+		paths = append(paths, h.Path)
+	}
+	if want := []string{"spec.other.resources.requests.storage"}; !slices.Equal(paths, want) {
+		t.Errorf("hints = %v, want %v: spec.data is a claimSpec marker, which checks its storage request", paths, want)
+	}
+}
