@@ -80,6 +80,15 @@ var defaultedListAnswers = map[string]listDefault{
 	"v1.NetworkPolicySpec.egress":                     {reason: "the comment's default is the isolation of the selected pods; the API server reads an empty list and none alike and sets none"},
 }
 
+// listCopiedOwners maps a list field of a type that copies a Kubernetes one, by
+// the same key as defaultedListAnswers, to the field it is copied into: it has
+// that field's default, which neither its source nor a comment states.
+var listCopiedOwners = map[string]string{
+	// The VictoriaMetrics operator copies it into the
+	// HorizontalPodAutoscaler it creates.
+	"v1beta1.EmbeddedHPA.metrics": "v2.HorizontalPodAutoscalerSpec.metrics",
+}
+
 // listDefaultedTables holds the defaulted-zero lists of the kinds that refuse
 // an authored empty list, by component.
 var listDefaultedTables = map[string]defaultedZeroFields{
@@ -113,7 +122,9 @@ func TestKindComponents_DefaultedEmptyLists(t *testing.T) {
 			name, _, _ := strings.Cut(f.field.Tag.Get("json"), ",")
 			key := f.owner.String() + "." + name
 			def, sourced := src.def(f)
-			if !sourced && !listDocDefault.MatchString(fieldSwaggerDoc(f.owner, name)) {
+			if copied, ok := listCopiedOwners[key]; ok {
+				key = copied
+			} else if !sourced && !listDocDefault.MatchString(fieldSwaggerDoc(f.owner, name)) {
 				return
 			}
 			if finds[key] == nil {

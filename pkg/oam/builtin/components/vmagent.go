@@ -155,9 +155,11 @@ var vmAgentCRDSelectors = []string{
 var vmAgentRequiredText = labelSelectorRequired(vmAgentCRDSelectors...)
 
 // vmAgentDefaultedZeros: the operator copies the `hpa` section into a
-// HorizontalPodAutoscaler, whose scaling policies the API server defaults when
-// the list is empty (hpaDefaultedZeros), so an authored [] there is refused.
+// HorizontalPodAutoscaler, whose metrics and scaling policies the API server
+// defaults when the list is empty (hpaDefaultedZeros), so an authored [] there is
+// refused.
 var vmAgentDefaultedZeros = defaultedZeroFields{api: "Kubernetes", defaulter: "API server", fields: map[string]string{
+	"hpa.metrics":                      hpaDefaultedZeros.fields["metrics"],
 	"hpa.behaviour.scaleUp.policies":   hpaDefaultedZeros.fields["behavior.scaleUp.policies"],
 	"hpa.behaviour.scaleDown.policies": hpaDefaultedZeros.fields["behavior.scaleDown.policies"],
 }}
