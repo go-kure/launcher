@@ -160,6 +160,71 @@ func TestVMAgent_HPA(t *testing.T) {
 	}
 }
 
+// TestVMKinds_EmbeddedHPADefaultedZeros: wherever a spec of one of the three
+// kinds embeds an autoscaler, its kind refuses an authored [] for every list the
+// API server defaults in the HorizontalPodAutoscaler the operator creates
+// (hpaDefaultedZeros): the type drops an empty list, so the default would take
+// its place.
+func TestVMKinds_EmbeddedHPADefaultedZeros(t *testing.T) {
+	hpaType := reflect.TypeFor[vmv1beta1.EmbeddedHPA]()
+	var hpaPaths func(typ reflect.Type, path string) []string
+	hpaPaths = func(typ reflect.Type, path string) []string {
+		for typ.Kind() == reflect.Pointer || typ.Kind() == reflect.Slice {
+			typ = typ.Elem()
+		}
+		if typ == hpaType {
+			return []string{path}
+		}
+		if typ.Kind() != reflect.Struct || typ.PkgPath() != vmPkg {
+			return nil
+		}
+		var out []string
+		_ = vmFields(typ, reflect.Value{}, func(name string, f reflect.StructField, _ reflect.Value) error {
+			out = append(out, hpaPaths(f.Type, vmJoin(path, name))...)
+			return nil
+		})
+		return out
+	}
+	// The HorizontalPodAutoscalerSpec path of each defaulted list, by the name
+	// the embedded type gives it (`behaviour`, the operator's spelling).
+	lists := map[string]string{
+		"metrics":                      "metrics",
+		"behaviour.scaleUp.policies":   "behavior.scaleUp.policies",
+		"behaviour.scaleDown.policies": "behavior.scaleDown.policies",
+	}
+	if len(lists) != len(hpaDefaultedZeros.fields) {
+		t.Fatalf("hpaDefaultedZeros lists %d fields, this test %d", len(hpaDefaultedZeros.fields), len(lists))
+	}
+	found := 0
+	for name, kind := range map[string]struct {
+		spec  reflect.Type
+		zeros defaultedZeroFields
+	}{
+		"vm-agent":  {reflect.TypeFor[vmv1beta1.VMAgentSpec](), vmAgentKindValue.defaultedZeros},
+		"vm-alert":  {reflect.TypeFor[vmv1beta1.VMAlertSpec](), vmAlertKindValue.defaultedZeros},
+		"vm-single": {reflect.TypeFor[vmv1beta1.VMSingleSpec](), vmSingleKindValue.defaultedZeros},
+	} {
+		for _, path := range hpaPaths(kind.spec, "") {
+			found++
+			for embedded, upstream := range lists {
+				field := path + "." + embedded
+				if got, want := kind.zeros.fields[field], hpaDefaultedZeros.fields[upstream]; got != want {
+					t.Errorf("%s %s: defaulted zero %q, want %q", name, field, got, want)
+				}
+			}
+		}
+	}
+	if found == 0 {
+		t.Fatal("no spec embeds an autoscaler: the walk reads nothing")
+	}
+
+	props := with(vmAgentMinimal(), map[string]any{"hpa": map[string]any{"maxReplicas": 3, "metrics": []any{}}})
+	_, err := (&VMAgentHandler{}).ToApplicationConfig(&oam.Component{Name: "web", Type: "vm-agent", Properties: props}, "default")
+	if err == nil || !strings.Contains(err.Error(), "hpa.metrics") {
+		t.Errorf("an authored empty hpa.metrics: err = %v, want a refusal naming hpa.metrics", err)
+	}
+}
+
 // TestVMKinds_CredentialHeadersAndURLsReachEveryBlock: the header and URL checks
 // are read by field, so they reach a VMAgent's remote write and each HTTP block
 // of a VMAlert, whose HTTPAuth is inline.
@@ -339,11 +404,13 @@ func TestVMAgent_WalkPlaces(t *testing.T) {
 		"apiServerConfig.host: explicit-secret",
 		"claimTemplates[].spec: storage-maximum",
 		"configReloaderResources: resource-maximum",
-		"containers[]: container-capability,privileged,registry",
+		"containers[]: container-capability,explicit-secret,privileged,registry",
 		"containers[].resources: resource-maximum",
-		"initContainers[]: container-capability,privileged,registry",
+		"initContainers[]: container-capability,explicit-secret,privileged,registry",
 		"initContainers[].resources: resource-maximum",
 		"license: explicit-secret",
+		"livenessProbe: explicit-secret",
+		"readinessProbe: explicit-secret",
 		"remoteWrite[].aws.ec2Endpoint: explicit-secret",
 		"remoteWrite[].aws.stsEndpoint: explicit-secret",
 		"remoteWrite[].headers: explicit-secret",
@@ -361,6 +428,7 @@ func TestVMAgent_WalkPlaces(t *testing.T) {
 		"serviceScrapeSpec.endpoints[].vm_scrape_params.headers: explicit-secret",
 		"serviceScrapeSpec.endpoints[].vm_scrape_params.proxy_client_config.oauth2.proxy_url: explicit-secret",
 		"serviceScrapeSpec.endpoints[].vm_scrape_params.proxy_client_config.oauth2.token_url: explicit-secret",
+		"startupProbe: explicit-secret",
 		"statefulStorage.volumeClaimTemplate.spec: storage-maximum",
 		"volumes[]: host-path,registry,storage-maximum",
 	}
@@ -372,15 +440,16 @@ func TestVMAgent_WalkPlaces(t *testing.T) {
 func TestVMAlert_WalkPlaces(t *testing.T) {
 	want := []string{
 		"configReloaderResources: resource-maximum",
-		"containers[]: container-capability,privileged,registry",
+		"containers[]: container-capability,explicit-secret,privileged,registry",
 		"containers[].resources: resource-maximum",
 		"datasource.headers: explicit-secret",
 		"datasource.oauth2.proxy_url: explicit-secret",
 		"datasource.oauth2.token_url: explicit-secret",
 		"datasource.url: explicit-secret",
-		"initContainers[]: container-capability,privileged,registry",
+		"initContainers[]: container-capability,explicit-secret,privileged,registry",
 		"initContainers[].resources: resource-maximum",
 		"license: explicit-secret",
+		"livenessProbe: explicit-secret",
 		"notifier.headers: explicit-secret",
 		"notifier.oauth2.proxy_url: explicit-secret",
 		"notifier.oauth2.token_url: explicit-secret",
@@ -389,6 +458,7 @@ func TestVMAlert_WalkPlaces(t *testing.T) {
 		"notifiers[].oauth2.proxy_url: explicit-secret",
 		"notifiers[].oauth2.token_url: explicit-secret",
 		"notifiers[].url: explicit-secret",
+		"readinessProbe: explicit-secret",
 		"remoteRead.headers: explicit-secret",
 		"remoteRead.oauth2.proxy_url: explicit-secret",
 		"remoteRead.oauth2.token_url: explicit-secret",
@@ -405,6 +475,7 @@ func TestVMAlert_WalkPlaces(t *testing.T) {
 		"serviceScrapeSpec.endpoints[].vm_scrape_params.headers: explicit-secret",
 		"serviceScrapeSpec.endpoints[].vm_scrape_params.proxy_client_config.oauth2.proxy_url: explicit-secret",
 		"serviceScrapeSpec.endpoints[].vm_scrape_params.proxy_client_config.oauth2.token_url: explicit-secret",
+		"startupProbe: explicit-secret",
 		"volumes[]: host-path,registry,storage-maximum",
 	}
 	if got := vmWalkPlaces(reflect.TypeFor[vmv1beta1.VMAlertSpec]()); !slices.Equal(got, want) {

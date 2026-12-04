@@ -87,6 +87,8 @@ var rawExplicitSecretChecks = rawChecksByKind(
 	rawCheck("fluxcd-provider", "Provider", &fluxcdProviderKind.policyFreeKind, fluxcdProviderKind.enforce),
 	rawCheck("prometheus", "Prometheus", &prometheusKind.policyFreeKind, prometheusKind.enforce),
 	rawCheck("thanosruler", "ThanosRuler", &thanosRulerKind.policyFreeKind, thanosRulerKind.enforce),
+	rawCheck("vm-agent", "VMAgent", &vmAgentKindValue.policyFreeKind, vmAgentKindValue.enforce),
+	rawCheck("vm-alert", "VMAlert", &vmAlertKindValue.policyFreeKind, vmAlertKindValue.enforce),
 	rawCheck("vm-single", "VMSingle", &vmSingleKindValue.policyFreeKind, vmSingleKindValue.enforce),
 	rawCheck("alertmanager", "Alertmanager", &alertmanagerKind.policyFreeKind, alertmanagerKind.enforce),
 	rawCheck("cnpg-pooler", "Pooler", cnpgPoolerRawKind, enforceCnpgPoolerSpec),
