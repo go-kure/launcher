@@ -2,6 +2,7 @@ package oam
 
 import (
 	"cmp"
+	"maps"
 	"regexp"
 	"sort"
 	"strings"
@@ -153,6 +154,19 @@ type TypeRegistry struct {
 // NewTypeRegistry returns an empty registry.
 func NewTypeRegistry() *TypeRegistry {
 	return &TypeRegistry{versions: map[string]map[string]TypeID{}, shorts: map[string]map[string]bool{}}
+}
+
+// clone returns a copy of r that shares no map with it, so a registration on the
+// copy leaves r as it was.
+func (r *TypeRegistry) clone() *TypeRegistry {
+	out := NewTypeRegistry()
+	for name, byVersion := range r.versions {
+		out.versions[name] = maps.Clone(byVersion)
+	}
+	for short, names := range r.shorts {
+		out.shorts[short] = maps.Clone(names)
+	}
+	return out
 }
 
 // Register adds id. It refuses an invalid identity, a version already

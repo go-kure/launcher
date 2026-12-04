@@ -124,6 +124,26 @@ func TestCheckComponentTypes_AgreesWithDeclareAgainstDeclared(t *testing.T) {
 	}
 }
 
+// A dry run the index takes leaves the declared index as it was, for a new version of a declared
+// name and for a new name with a declared short name: the copy the dry run registers on shares
+// no map with what is declared.
+func TestCheckComponentTypes_LeavesTheDeclaredIndexAsItWas(t *testing.T) {
+	tr, _ := declared(t)
+	ids := map[string]TypeID{
+		"later": mustID(t, "widget.acme.example@v2"),
+		"other": mustID(t, "widget.other.example@v1"),
+	}
+	if err := tr.CheckComponentTypes(ids); err != nil {
+		t.Fatalf("CheckComponentTypes = %v, want nil", err)
+	}
+	if id, err := tr.ResolveComponentType("widget.acme.example@v2"); err == nil {
+		t.Fatalf("the dry run declared %s", id)
+	}
+	if id, err := tr.ResolveComponentType("widget"); err != nil || id.String() != "widget.acme.example@v1" {
+		t.Errorf("after the dry run widget resolves to %v, %v; want widget.acme.example@v1", id, err)
+	}
+}
+
 // The dry run takes a name that has no handler or rule yet, and the declaration refuses it. A
 // registry checks the declaration first and registers the rule after, so it needs this.
 func TestCheckComponentTypes_TakesANameWithNoHandlerYet(t *testing.T) {

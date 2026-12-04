@@ -248,6 +248,8 @@ type's own handler does for them what it does for the plain kind.
 the declaration is valid and declares nothing. It does not need the handler or rule to be
 registered yet, and `DeclareComponentTypes` does. A component model registers its rule
 only after this check passes (see [Component Models](/pkg/oam/model/README.md)).
+Both validate only the identities they are given: what is already declared was validated when it
+was declared, and is copied as it is.
 
 Full text: [Transform, extension and lowering](/site/content/api-reference/oam/transform-and-lowering.md#lowering).
 
