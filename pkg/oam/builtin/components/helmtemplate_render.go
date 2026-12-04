@@ -534,20 +534,69 @@ func (r *chartRender) objects() []*client.Object {
 	return objects
 }
 
+// onlyEmitted refuses, before partition runs, a layout of a chart with more
+// than one hook group whose Resources hold an object the chart did not
+// render: partition rebuilds the layout from emitted alone, so that object
+// would be dropped with no error (go-kure/launcher#1852). An object counts as
+// rendered when it is one of the objects in emitted itself, the very ones
+// Generate returned, which kure's layout walker puts in the layout unchanged;
+// a copy of one is not. A nil entry holds no object and is skipped. With at
+// most one hook group nothing is partitioned and nothing is checked; ml is
+// never touched.
+//
+// The refusal names the object's kind, namespace and name, as
+// `<componentType> "<name>": the layout holds <Kind> "<namespace>/<name>", …`.
+// With secretValues set (withhold), the object can be a copy of one rendered
+// with them, so its namespace and name are withheld and the refusal names its
+// kind and its entry in ml.Resources instead.
+func (r *chartRender) onlyEmitted(componentType, name string, withhold bool, ml *layout.ManifestLayout) error {
+	if len(r.hookGroups) <= 1 {
+		return nil
+	}
+	if r.emitted == nil {
+		r.objects()
+	}
+	rendered := map[client.Object]bool{}
+	for _, g := range r.emitted {
+		for _, o := range g.Resources {
+			rendered[o] = true
+		}
+	}
+	for i, o := range ml.Resources {
+		if o == nil || rendered[o] {
+			continue
+		}
+		kind := o.GetObjectKind().GroupVersionKind().Kind
+		if kind == "" {
+			kind = fmt.Sprintf("%T", o)
+		}
+		const drop = "partitioning the chart into hook groups would drop it; take it out of the layout before AugmentLayout and place it after"
+		if withhold {
+			return errors.Errorf("%s %q: the layout holds an object of kind %s, entry %d of the layout's resources, that the chart did not render; %s (its namespace and name are withheld because it may copy an object rendered with %s)", componentType, name, kind, i, drop, helmSecretValuesKey)
+		}
+		id := o.GetName()
+		if ns := o.GetNamespace(); ns != "" {
+			id = ns + "/" + id
+		}
+		return errors.Errorf("%s %q: the layout holds %s %q, which the chart did not render; %s", componentType, name, kind, id, drop)
+	}
+	return nil
+}
+
 // partition is AugmentLayout's work once the chart is rendered. With at most
 // one hook group, ml.Resources already carries the flat union Generate
 // returned and no children are needed. With multiple groups, that union is
 // partitioned: ml.Resources is cleared and rebuilt solely from r.emitted (the
 // copy of the render the last Generate flattened and returned; a fresh copy
 // when Generate never ran), so this relies on ml.Resources containing exactly
-// those objects when AugmentLayout runs — true today
-// because every trait decorator in this repo (traits/decorator.go's
-// decoratorBase-embedding types) only mutates the objects its inner Generate
-// returns in place and never appends a new one; a trait's own additional
-// resources (e.g. a ConfigMap or Secret) are emitted as a separate
-// stack.Application and never merged into this Application's ml.Resources. A
-// future decorator that broke this convention
-// would have its addition silently dropped here. Each group becomes a child
+// those objects when AugmentLayout runs. Every trait decorator in this repo
+// (traits/decorator.go's decoratorBase-embedding types) only mutates the
+// objects its inner Generate returns in place and never appends a new one; a
+// trait's own additional resources (e.g. a ConfigMap or Secret) are emitted as
+// a separate stack.Application and never merged into this Application's
+// ml.Resources. AugmentLayout refuses a layout that holds any other object
+// before partition runs (onlyEmitted), so a consumer that adds one takes it
+// out before AugmentLayout and places it after. Each group becomes a child
 // ManifestLayout written to a numbered sub-directory in execution order,
 // chained via DependsOn so kure's FluxCD integrator (in FluxIntegratedPerLayout
 // placement) waits for each hook group to reconcile healthy before the next.

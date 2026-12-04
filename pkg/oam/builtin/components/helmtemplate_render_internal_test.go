@@ -14,12 +14,14 @@ import (
 	"testing"
 
 	kureio "github.com/go-kure/kure/pkg/io"
+	"github.com/go-kure/kure/pkg/stack"
 	"github.com/go-kure/kure/pkg/stack/helm"
 	"github.com/go-kure/kure/pkg/stack/layout"
 	"gopkg.in/yaml.v3"
 	appsv1 "k8s.io/api/apps/v1"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/util/validation"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -999,7 +1001,7 @@ metadata:
 	ml := &layout.ManifestLayout{
 		Name:                "myapp",
 		Namespace:           "team", // the enclosing layout's path, as kure's walker sets it
-		Resources:           []client.Object{&unstructured.Unstructured{}},
+		Resources:           generatedLayoutResources(t, cfg),
 		Mode:                layout.KustomizationExplicit,
 		FluxPlacement:       layout.FluxIntegratedPerLayout,
 		FileNaming:          layout.FileNamingKindName,
@@ -1072,6 +1074,182 @@ func findLayoutByName(ml *layout.ManifestLayout, name string) *layout.ManifestLa
 		}
 	}
 	return nil
+}
+
+// generatedLayoutResources runs Generate on cfg and returns its objects the
+// way kure's layout walker puts them in an application's layout: each entry
+// dereferenced, so the layout holds the very objects Generate returned.
+func generatedLayoutResources(t *testing.T, cfg stack.ApplicationConfig) []client.Object {
+	t.Helper()
+	objects, err := cfg.Generate(nil)
+	if err != nil {
+		t.Fatalf("Generate: %v", err)
+	}
+	resources := make([]client.Object, 0, len(objects))
+	for _, o := range objects {
+		resources = append(resources, *o)
+	}
+	return resources
+}
+
+// extraConfigMap is an object a wrapping consumer adds to what the chart
+// renders, as a policy written for one of its objects would be.
+func extraConfigMap(name string) client.Object {
+	return &corev1.ConfigMap{
+		TypeMeta:   metav1.TypeMeta{APIVersion: "v1", Kind: "ConfigMap"},
+		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: "default"},
+	}
+}
+
+// appendingConsumer wraps a helmtemplate config the way a consumer that adds
+// an object of its own does: Generate returns the chart's objects and extra.
+// With takeOut set, AugmentLayout takes extra out of the layout before it
+// forwards and places it back after, as go-kure/launcher#1852 asks of such a
+// consumer; without it, AugmentLayout forwards the layout as it came.
+type appendingConsumer struct {
+	*HelmTemplateConfig
+	extra   client.Object
+	takeOut bool
+}
+
+func (a *appendingConsumer) Generate(app *stack.Application) ([]*client.Object, error) {
+	objects, err := a.HelmTemplateConfig.Generate(app)
+	if err != nil {
+		return nil, err
+	}
+	extra := a.extra
+	return append(objects, &extra), nil
+}
+
+func (a *appendingConsumer) AugmentLayout(ml *layout.ManifestLayout) error {
+	if !a.takeOut {
+		return a.HelmTemplateConfig.AugmentLayout(ml)
+	}
+	var kept []client.Object
+	for _, o := range ml.Resources {
+		if o != a.extra {
+			kept = append(kept, o)
+		}
+	}
+	ml.Resources = kept
+	if err := a.HelmTemplateConfig.AugmentLayout(ml); err != nil {
+		return err
+	}
+	ml.Resources = append(ml.Resources, a.extra)
+	return nil
+}
+
+// walkConsumer walks cfg as kure's layout walker does for one application
+// named myapp, and returns the walk's error and the application's layout.
+func walkConsumer(t *testing.T, cfg stack.ApplicationConfig) (*layout.ManifestLayout, error) {
+	t.Helper()
+	cluster := &stack.Cluster{
+		Name: "c",
+		Node: &stack.Node{
+			Name:   "apps",
+			Bundle: &stack.Bundle{Name: "apps", Applications: []*stack.Application{stack.NewApplication("myapp", "default", cfg)}},
+		},
+	}
+	root, err := layout.WalkCluster(cluster, layout.LayoutRules{FluxPlacement: layout.FluxIntegratedPerLayout})
+	if err != nil {
+		return nil, err
+	}
+	return findLayoutByName(root, "myapp"), nil
+}
+
+// TestAugmentLayout_MultiGroup_RefusesObjectTheChartDidNotEmit is
+// go-kure/launcher#1852: a layout of a chart with more than one hook group
+// that holds an object the chart did not render is refused, naming that
+// object, and left as it was, where the partition used to drop the object
+// with no error.
+func TestAugmentLayout_MultiGroup_RefusesObjectTheChartDidNotEmit(t *testing.T) {
+	cfg := helmTemplateFixture(t, stubRender(helmTemplateThreeGroupChart))
+	extra := extraConfigMap("extra")
+	resources := append(generatedLayoutResources(t, cfg), extra)
+	ml := &layout.ManifestLayout{Name: "myapp", Namespace: "team", Resources: slices.Clone(resources)}
+
+	err := cfg.AugmentLayout(ml)
+	assertErrorMentions(t, err, `helmtemplate "myapp"`, `ConfigMap "default/extra"`, "did not render", "would drop it")
+	if !slices.Equal(ml.Resources, resources) {
+		t.Errorf("ml.Resources = %v, want the layout left as it came (%v)", resourceNames(ml.Resources), resourceNames(resources))
+	}
+	if len(ml.Children) != 0 {
+		t.Errorf("ml.Children has %d entries, want none after a refusal", len(ml.Children))
+	}
+	if ml.ApplicationFileMode != layout.AppFileUnset {
+		t.Errorf("ml.ApplicationFileMode = %v, want AppFileUnset left as it came", ml.ApplicationFileMode)
+	}
+
+	// The same consumer walked by kure: the walk fails with the refusal.
+	_, err = walkConsumer(t, &appendingConsumer{HelmTemplateConfig: helmTemplateFixture(t, stubRender(helmTemplateThreeGroupChart)), extra: extraConfigMap("extra")})
+	assertErrorMentions(t, err, `ConfigMap "default/extra"`, "did not render")
+}
+
+// TestAugmentLayout_MultiGroup_ObjectTakenOutAndPutBackIsKept: a consumer that
+// takes its own object out of the layout before AugmentLayout and places it
+// after is not refused, and its object stays in the layout once, beside the
+// hook-group children.
+func TestAugmentLayout_MultiGroup_ObjectTakenOutAndPutBackIsKept(t *testing.T) {
+	consumer := &appendingConsumer{
+		HelmTemplateConfig: helmTemplateFixture(t, stubRender(helmTemplateThreeGroupChart)),
+		extra:              extraConfigMap("extra"),
+		takeOut:            true,
+	}
+	ml, err := walkConsumer(t, consumer)
+	if err != nil {
+		t.Fatalf("WalkCluster: %v", err)
+	}
+	if ml == nil {
+		t.Fatal("walked tree has no layout for the application")
+	}
+	if names := resourceNames(ml.Resources); !slices.Equal(names, []string{"extra"}) {
+		t.Errorf("application layout holds %v, want the consumer's own object once", names)
+	}
+	if len(ml.Children) != 3 {
+		t.Errorf("application layout has %d children, want 3 hook groups", len(ml.Children))
+	}
+}
+
+// TestAugmentLayout_SingleGroup_KeepsAppendedObject: with one hook group
+// nothing is partitioned and nothing is checked, so an appended object stays
+// in the layout as before go-kure/launcher#1852.
+func TestAugmentLayout_SingleGroup_KeepsAppendedObject(t *testing.T) {
+	consumer := &appendingConsumer{
+		HelmTemplateConfig: helmTemplateFixture(t, stubRender("apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: cm\n")),
+		extra:              extraConfigMap("extra"),
+	}
+	ml, err := walkConsumer(t, consumer)
+	if err != nil {
+		t.Fatalf("WalkCluster: %v", err)
+	}
+	if names := resourceNames(ml.Resources); !slices.Equal(names, []string{"cm", "extra"}) {
+		t.Errorf("application layout holds %v, want [cm extra]", names)
+	}
+}
+
+// TestAugmentLayout_MultiGroup_ForeignObjectWithSecretValues: with
+// secretValues set, the refused object's namespace and name are withheld
+// (it may copy an object rendered with them) and its kind and place in the
+// layout are given. The refusal is not reported as a hook-group-name refusal,
+// which is how AugmentLayout reports a refusal of the partition under
+// secretValues.
+func TestAugmentLayout_MultiGroup_ForeignObjectWithSecretValues(t *testing.T) {
+	cfg := helmTemplateFixture(t, stubRender(helmTemplateThreeGroupChart))
+	cfg.SecretValues = map[string]any{"token": sensitiveValue}
+	resources := append(generatedLayoutResources(t, cfg), extraConfigMap(sensitiveValue))
+	ml := &layout.ManifestLayout{Name: "myapp", Namespace: "team", Resources: slices.Clone(resources)}
+
+	err := cfg.AugmentLayout(ml)
+	assertWithholdsSensitive(t, err, `helmtemplate "myapp"`, "ConfigMap", "entry 3 of the layout", "did not render", "withheld")
+	if strings.Contains(err.Error(), "hook-group name") {
+		t.Errorf("error = %v, want the foreign-object refusal, not a hook-group-name refusal", err)
+	}
+	if strings.Contains(err.Error(), `"default/`) {
+		t.Errorf("error = %v, want the namespace withheld", err)
+	}
+	if !slices.Equal(ml.Resources, resources) || len(ml.Children) != 0 {
+		t.Errorf("layout changed by a refusal: resources %v, %d children", resourceNames(ml.Resources), len(ml.Children))
+	}
 }
 
 // kustomizationResources returns the resources entries of dir/kustomization.yaml.

@@ -476,10 +476,21 @@ func (c *HelmTemplateConfig) SetLayoutKustomizationName(name string) {
 // before any layout is built (CheckHookGroupNames), so this one is met by a
 // config built directly, or one whose prefix was set after its transform.
 //
+// With more than one hook group, a layout whose Resources hold an object the
+// chart did not render is refused before it is partitioned, and ml is left as
+// it was (chartRender.onlyEmitted, go-kure/launcher#1852): the partition
+// would drop that object. A consumer that adds an object of its own takes it
+// out of ml.Resources before AugmentLayout and places it after. The refusal is
+// returned as it is, never as a hook-group-name refusal; with SecretValues set
+// it withholds the object's namespace and name.
+//
 // Whatever the number of hook groups, c.LayoutKustomizationName, when set,
 // becomes ml's KustomizationName, unless ml already carries one.
 func (c *HelmTemplateConfig) AugmentLayout(ml *layout.ManifestLayout) error {
 	if err := c.ensureRendered(); err != nil {
+		return err
+	}
+	if err := c.onlyEmitted(helmTemplateType, c.Name, len(c.SecretValues) > 0, ml); err != nil {
 		return err
 	}
 	// partition refuses a child name and nothing else.
