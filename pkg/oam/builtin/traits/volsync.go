@@ -71,14 +71,14 @@ func (h *VolSyncHandler) PropertySchema() map[string]oam.PropertySchema {
 		},
 		"restore": {
 			Type: oam.PropertyTypeObject,
-			Description: "Also write a ReplicationDestination that restores from the restic repository the backup writes to, " +
-				"reading the same repository Secret, as a Snapshot (VolSync's volume populator fills a claim only from a VolumeSnapshot; " +
-				"write a replicationdestination component for any other copy method). It names no destinationPVC: a new claim is filled from it " +
-				"through its dataSourceRef (apiGroup volsync.backube, kind ReplicationDestination, name <sourcePVC>-restore unless restore.name says otherwise). " +
-				"VolSync provisions a staging claim volsync-<name>-dest and adopts one of that name that has no controller owner, so " +
-				"reserve that name and check it is unused in the namespace before applying; a name over 225 characters is refused.",
+			// At most 400 characters (TestTraitPropertyDescriptions_FitCap); the
+			// traits README section on the restore carries the detail.
+			Description: "Also write a ReplicationDestination that restores, as a Snapshot, from the backup's restic repository and Secret. " +
+				"Only a new claim is filled from it, through a dataSourceRef (apiGroup volsync.backube, kind ReplicationDestination, " +
+				"name <sourcePVC>-restore unless restore.name is set). " +
+				"VolSync adopts an unowned claim volsync-<name>-dest: check it is unused in the namespace before applying.",
 			Properties: map[string]oam.PropertySchema{
-				"name":                    {Type: oam.PropertyTypeString, Description: "Name of the ReplicationDestination, used as written or refused; defaults to <sourcePVC>-restore."},
+				"name":                    {Type: oam.PropertyTypeString, Description: "Name of the ReplicationDestination, used as written or refused, at most 225 characters; defaults to <sourcePVC>-restore."},
 				"capacity":                {Type: oam.PropertyTypeString, Required: true, Description: "Size of the volume the data is received into, a positive quantity such as 10Gi."},
 				"accessModes":             {Type: oam.PropertyTypeArray, Default: []any{"ReadWriteOnce"}, Items: &oam.PropertySchema{Type: oam.PropertyTypeString, Enum: []any{"ReadWriteOnce", "ReadOnlyMany", "ReadWriteMany", "ReadWriteOncePod"}, Description: "One access mode."}, Description: "Access modes of the volume the data is received into."},
 				"storageClassName":        {Type: oam.PropertyTypeString, Description: "StorageClass of the volume the data is received into; defaults to the trait's storageClassName."},
