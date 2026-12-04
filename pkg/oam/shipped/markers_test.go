@@ -94,6 +94,7 @@ func TestShippedDefinitionsStateEveryMarkerClass(t *testing.T) {
 		// The snapshot kinds (go-kure/launcher#1821) hold none of the classes either.
 		{"volume-snapshot", validSnapshot()},
 		{"volume-snapshot-class", validSnapshotClass()},
+		{"nfd-node-feature-rule", validRule()},
 	} {
 		t.Run(c.typ, func(t *testing.T) {
 			tr := scopeTransformer(t)

@@ -129,6 +129,7 @@ func TestEmbeddedContentLoads(t *testing.T) {
 		{"vm-service-scrape", "vmservicescrape.operator.victoriametrics.com@v1beta1"},
 		{"volume-snapshot", "volumesnapshot.snapshot.storage.k8s.io@v1"},
 		{"volume-snapshot-class", "volumesnapshotclass.snapshot.storage.k8s.io@v1"},
+		{"nfd-node-feature-rule", "nodefeaturerule.nfd.k8s-sigs.io@v1alpha1"},
 	} {
 		id, err := tr.ResolveComponentType(c.identity)
 		if err != nil {
