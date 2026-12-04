@@ -1,6 +1,7 @@
 package oam
 
 import (
+	"maps"
 	"slices"
 	"strings"
 
@@ -29,11 +30,10 @@ func newTypeIndex() *typeIndex {
 func (ix *typeIndex) with(position string, ids map[string]TypeID, registered func(string) bool) (*typeIndex, error) {
 	out := newTypeIndex()
 	if ix != nil {
-		for _, key := range sortedTypeKeys(ix.byKey) {
-			if err := out.add(key, ix.byKey[key]); err != nil {
-				return nil, err
-			}
-		}
+		// What ix declares was validated when it was declared, and ix never changes, so the
+		// copy takes it as it is: only ids are validated. Every build declares each shipped
+		// definition and model, so validating the whole index again on each was quadratic.
+		out = &typeIndex{reg: ix.reg.clone(), keys: maps.Clone(ix.keys), byKey: maps.Clone(ix.byKey)}
 	}
 	for _, key := range sortedTypeKeys(ids) {
 		if !registered(key) {
