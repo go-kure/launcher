@@ -2389,8 +2389,8 @@ and by scope, whatever component or trait emits it.
   types and the same walk as `vm-single`.
   - `remoteWrite` (VMAgent) and `datasource` (VMAlert) are required, each with a `url`.
   - Added for the three kinds: under a policy that forbids explicit secrets, an
-    `Authorization` or `Proxy-Authorization` header and a password in a URL's user info are
-    refused. Under a policy that allows no cluster-scoped object, a VMAgent or VMSingle for
+    `Authorization` or `Proxy-Authorization` header, and any string field whose value is a URL
+    with a password in its user info, are refused. Under a policy that allows no cluster-scoped object, a VMAgent or VMSingle for
     which the operator creates a ClusterRole (its own service account, scraping or
     remote-write Secrets) is refused; a VMSingle that scraped with its own service account was
     accepted before.

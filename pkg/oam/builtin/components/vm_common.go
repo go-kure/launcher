@@ -357,9 +357,11 @@ func vmWalk(p oam.Policy, t reflect.Type, v reflect.Value, path string, place fu
 	})
 }
 
-// vmURLField says a string field of the operator's types holds a URL the
-// operator passes on, by its json name: one ending in url, endpoint or host
-// (apiServerConfig.host, aws.stsEndpoint, vmBackup.customS3Endpoint).
+// vmURLField says a string field of the operator's types is named for a URL
+// the operator passes on (one ending in url, endpoint or host). Every string
+// field is checked by its value (vmTextCredential); these are the places the
+// kind's bounds declare and its walk inventory pins, since a property's
+// declared classes each need a tested row.
 func vmURLField(name string) bool {
 	name = strings.ToLower(name)
 	return strings.HasSuffix(name, "url") || strings.HasSuffix(name, "endpoint") || strings.HasSuffix(name, "host")
@@ -370,8 +372,10 @@ var vmCredentialHeaders = []string{"Authorization", "Proxy-Authorization"}
 
 // vmTextCredential holds a free-text field that can carry a credential in the
 // clear: a `headers` list (each element is "name: value", and the operator joins
-// several in one element with "^^") naming a credential header, and a URL with a
-// password in its user info. name is the field's json name, t its type.
+// several in one element with "^^") naming a credential header, and any string
+// field whose value is a URL with a password in its user info, whatever the
+// field is named (a ...File field can name a URL VictoriaMetrics fetches). name
+// is the field's json name, t its type.
 func vmTextCredential(p oam.Policy, name string, t reflect.Type, v reflect.Value, path string, place func(vmPlace, func() error) error) error {
 	switch {
 	case name == "headers" && t == reflect.TypeFor[[]string]():
@@ -391,29 +395,46 @@ func vmTextCredential(p oam.Policy, name string, t reflect.Type, v reflect.Value
 			}
 			return nil
 		})
-	case vmURLField(name) && (t == reflect.TypeFor[string]() || t == reflect.TypeFor[*string]()):
-		return place(vmPlace{path, oam.RefusalExplicitSecret}, func() error {
-			s := v
-			if !s.IsValid() {
+	case t == reflect.TypeFor[string]() || t == reflect.TypeFor[*string]():
+		hold := func() error {
+			if !vmURLPassword(v) {
 				return nil
 			}
-			if s.Kind() == reflect.Pointer {
-				if s.IsNil() {
-					return nil
-				}
-				s = s.Elem()
-			}
-			// A value that does not parse as a URL holds no user info; its form is
-			// the operator's to judge.
-			if u, err := url.Parse(s.String()); err == nil && u.User != nil {
-				if _, ok := u.User.Password(); ok {
-					return refuseVMLiteralCredential("password in the user info", "the Secret fields of the same block", p)
-				}
-			}
+			return refuseVMLiteralCredential("password in the user info", "the Secret fields of the same block", p)
+		}
+		if vmURLField(name) {
+			return place(vmPlace{path, oam.RefusalExplicitSecret}, hold)
+		}
+		if !v.IsValid() {
+			// The inventory of the type (a nil value): not a declared place.
 			return nil
-		})
+		}
+		if err := hold(); err != nil {
+			return errors.Wrap(err, path)
+		}
 	}
 	return nil
+}
+
+// vmURLPassword says the string (or *string) value v is a URL with a scheme
+// and a password in its user info. A value that does not parse as such a URL
+// (a path, a host:port, a relabel pattern) holds none.
+func vmURLPassword(v reflect.Value) bool {
+	if !v.IsValid() {
+		return false
+	}
+	if v.Kind() == reflect.Pointer {
+		if v.IsNil() {
+			return false
+		}
+		v = v.Elem()
+	}
+	u, err := url.Parse(v.String())
+	if err != nil || u.Scheme == "" || u.User == nil {
+		return false
+	}
+	_, ok := u.User.Password()
+	return ok
 }
 
 // refuseVMClusterRBAC refuses a spec for which the operator creates a
