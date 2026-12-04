@@ -250,9 +250,12 @@ chart rendered, so here the component's value
 **replaces** one the chart set. The entry is added once, however often the document is
 transformed or generated.
 
-The post-renderer reaches what Helm hands it. Whether that includes a chart's hook and test
-Pods depends on the Helm version the helm-controller runs, and launcher has not verified
-it: such a Pod may carry no component label.
+The post-renderer reaches what Helm hands it, and that depends on the Helm version the
+helm-controller runs. With helm-controller v1.7.1 (Flux 2.10), read on a cluster, a chart's
+pre-install hook Job and its test Pod reach it, and their Pods carry the component label like
+the chart's other Pods. So a policy that selects the component label, the all-ports form
+included, selects them too. Another helm-controller version is not verified: there such a Pod
+may carry no component label.
 
 The patch sets the pod template's label and touches no selector, and launcher does not look
 into a chart. With a `ComponentLabelKey` that a Flux-installed chart's own selectors use

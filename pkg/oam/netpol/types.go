@@ -30,10 +30,16 @@ type TrafficSource struct {
 // all pods). A peer with no Ports is the documented escape hatch: it is silently skipped by
 // synthesis (the destination stays authored), so a ported-but-selector-less peer never slips
 // through as "all pods".
+//
+// AllPorts is the explicit, platform-supplied all-ports form: the peer is every TCP port of the
+// pods PodSelector matches, emitted as one port entry with protocol TCP and no port. It is never
+// the meaning of an empty Ports, which stays the skip above. It excludes a non-empty Ports, and it
+// needs the same matchLabels selector as a ported peer; a peer that breaks either is a build error.
 type EgressPeer struct {
 	Namespace   string
-	PodSelector *metav1.LabelSelector // required matchLabels when Ports set (else the peer is skipped)
+	PodSelector *metav1.LabelSelector // required matchLabels when Ports or AllPorts set (else the peer is skipped)
 	Ports       []intstr.IntOrString
+	AllPorts    bool // every TCP port of the selected pods; exclusive with Ports
 }
 
 // BackendTarget is one expose/routing backendRef that routes to a **separate** in-cluster
@@ -55,7 +61,14 @@ type BackendTarget struct {
 // Endpoint is a component's declared in-cluster data-plane endpoint (e.g. an operator-managed
 // database's instance pods). Namespace is deliberately absent — the platform caller knows the
 // target's namespace, and the synthesized NetworkPolicy is emitted in the component's namespace.
-// PodSelector is required (matchLabels only); Ports is required and non-empty.
+// PodSelector is required (matchLabels only); Ports is required and non-empty, unless AllPorts is
+// set.
+//
+// AllPorts is the explicit, platform-supplied all-ports form: the endpoint is every TCP port of
+// the pods PodSelector matches, emitted as one port entry with protocol TCP and no port. It
+// excludes a non-empty Ports and a Protocol other than empty or TCP. It reaches synthesis only
+// through an IngressPeer: an EndpointProvider never returns it, and the chart `endpoints`
+// property cannot author it. An all-ports endpoint with a malformed selector emits nothing.
 //
 // Name tells two endpoints of one component apart. It is empty or a valid IANA service
 // name (at most 15 characters, [a-z0-9-], at least one letter), the rule a container port
@@ -70,8 +83,9 @@ type BackendTarget struct {
 type Endpoint struct {
 	Name        string                // optional; empty or a valid IANA service name
 	PodSelector *metav1.LabelSelector // required; matchLabels only
-	Ports       []intstr.IntOrString  // required, non-empty
+	Ports       []intstr.IntOrString  // required, non-empty, unless AllPorts
 	Protocol    corev1.Protocol       // empty means TCP; TCP, UDP or SCTP
+	AllPorts    bool                  // every TCP port of the selected pods; platform-supplied only
 }
 
 // IngressPeer is a target-side allow: who may reach one of a component's endpoints. It is a
