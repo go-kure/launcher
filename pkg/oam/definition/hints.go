@@ -39,20 +39,25 @@ func hintsOf(root *structural.Structural, rec recognition, podSpecs []string, ma
 	for _, d := range rec.Dropped {
 		add(d.Path, "recognition found a node here that it cannot list: "+d.Reason)
 	}
+	// A pod spec the author listed is checked, so the advice to list it is none.
 	for _, p := range rec.Trimmed {
-		add(p, "meets the anchor of a pod spec with fewer than half of its properties, so it is not read as one; if its fields are core/v1's, list the path in podSpecs to hold it to the pod policy")
+		if !slices.Contains(podSpecs, p) {
+			add(p, "meets the anchor of a pod spec with fewer than half of its properties, so it is not read as one; if its fields are core/v1's, list the path in podSpecs to hold it to the pod policy")
+		}
 	}
 	for _, p := range rec.NearMisses {
-		add(p, "meets the anchor of a pod spec and holds a property of its own, or a field of another kind, so it is not read as a pod spec; list the path in podSpecs by hand (the pod checks refuse a property a pod spec does not declare)")
+		if !slices.Contains(podSpecs, p) {
+			add(p, "meets the anchor of a pod spec and holds a property of its own, or a field of another kind, so it is not read as a pod spec; list the path in podSpecs by hand (the pod checks refuse a property a pod spec does not declare)")
+		}
 	}
 	for _, m := range usableMarkers(root, markers, rec.Markers, podSpecs) {
 		if !slices.Contains(markers.Stated, m.Class) {
 			add(m.Path, fmt.Sprintf("holds what a %s marker reads, and markerClasses does not state %s: state it once the CRD is read for fields of that class, and the node is held to its check", m.Class, m.Class))
 		}
 	}
-	covered := map[string]bool{}
-	for _, f := range markers.Fields {
-		covered[f.Path] = true
+	covered := make([]string, len(markers.Fields))
+	for i, f := range markers.Fields {
+		covered[i] = f.Path
 	}
 	w := &fieldHints{covered: covered, named: named, podSpecs: podSpecs}
 	if spec, ok := root.Properties["spec"]; ok {
@@ -70,7 +75,7 @@ func hintsOf(root *structural.Structural, rec recognition, podSpecs []string, ma
 
 // fieldHints is one walk of the spec for field hints.
 type fieldHints struct {
-	covered  map[string]bool // the paths of the markers
+	covered  []string        // the paths of the markers, and with them the nodes below, which a structured class reads
 	named    map[string]bool // the paths a structural hint names already
 	podSpecs []string
 	out      []hint
@@ -100,7 +105,7 @@ func (w *fieldHints) check(n *structural.Structural, segs []segment) {
 		return
 	}
 	path, ok := writablePath(segs)
-	if !ok || w.covered[path] || w.named[path] || underAPodSpec(path, w.podSpecs) {
+	if !ok || w.named[path] || underAPodSpec(path, w.covered) || underAPodSpec(path, w.podSpecs) {
 		return
 	}
 	class, ok := hintClass(last.key, path, kindOf(n))
