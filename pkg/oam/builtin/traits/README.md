@@ -1071,6 +1071,14 @@ workload out of the first apply, or at zero replicas, and let a temporary inspec
 the claim be its first consumer: with a `WaitForFirstConsumer` class that pod is what VolSync waits
 for. Start the application only after the snapshot and the data are checked.
 
+The `volsync` trait always writes the `ReplicationSource` with the restore, and VolSync starts a
+source's first backup as soon as the source exists, so that backup can add a snapshot of restored
+data nobody has checked to the repository. For a recovery, leave the source out of the first apply:
+write the destination with the `replicationdestination` component instead of the trait's `restore`,
+and add the `volsync` trait after the data is checked. To hold a source that already exists, set
+`paused: true` in its spec (the `replicationsource` component takes it; the trait has no key for
+it): VolSync then starts no mover pod.
+
 | key | default | meaning |
 |---|---|---|
 | `name` | `<sourcePVC>-restore` | The ReplicationDestination's name, used as written or refused; at most 225 characters, and never one whose staging or cache claim name is `sourcePVC` (`volsync-<name>-dest`, `volsync-dst-<name>-cache`), which VolSync would adopt and write into |
@@ -1117,9 +1125,9 @@ not fail, so on a fresh destination the snapshot it publishes can be empty and a
 it binds with no data. A bound claim is therefore no proof of recovery: before the workload uses the
 restored claim, read `status.latestMoverStatus.logs` of the destination (VolSync deletes the mover
 Job when the run ends, and keeps only a filtered log there). A restore that selected a snapshot has
-a line starting `restoring`; one that found none has `No eligible snapshots found` and
-`No data will be restored`. The line that names the selected snapshot id is not kept, so capture
-the live mover log too if the id matters. Then check the data.
+a line starting `restoring`, which names the snapshot by its short id (`restoring <Snapshot
+0ff74383 of [...] at ... by ...> to .`); one that found none has `No eligible snapshots found` and
+`No data will be restored`. Then check the data.
 
 Launcher reads nothing of the cluster, so a cluster without VolSync's CRDs or its populator refuses
 the object or leaves the claim pending at apply. The rsync, rclone and Syncthing movers are out of

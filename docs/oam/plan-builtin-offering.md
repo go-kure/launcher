@@ -1,6 +1,6 @@
 # Built-in offering plan (draft)
 
-**Status: draft.** Nothing on this page is scheduled, and nothing is built. Where Serge has answered, the page says "decided" with the date and, where it matters, his words. Every other "include", "combine" and "not" is a **proposal** for Serge, with its reason. The questions of the first draft are listed at the end with the answer to each; none is open.
+**Status: draft, partly built.** The sections say which parts are built and which are not. Where Serge has answered, the page says "decided" with the date and, where it matters, his words. Every other "include", "combine" and "not" is a **proposal** for Serge, with its reason. The questions of the first draft are listed at the end with the answer to each; none is open.
 
 This page builds on the [Conclusion of the Helm chart pattern survey](https://github.com/go-kure/launcher/blob/main/docs/oam/research-helm-chart-patterns.md#conclusion) (go-kure/launcher#1637). It does not repeat the survey's counts; follow the links there for the evidence.
 
