@@ -810,6 +810,23 @@ The refusal of a Secret that an `externalsecret` or `clusterexternalsecret` woul
 `oam.RefusalExplicitSecret`, and `errors.As` finds the type. The refusal of a kind the policy reads
 there is a bare `PolicyRefusal` of class `oam.RefusalUnreadableObject`.
 
+Under a policy that forbids explicit secrets, an `httpGet` header named `Authorization` or
+`Proxy-Authorization` (in any case) in a probe or a lifecycle hook is refused as `oam.RefusalExplicitSecret`:
+the kubelet sends its value from the pod spec, where it is held in the clear, and an `httpHeaders` entry has no
+form that reads a Secret (go-kure/launcher#1860). One check (`enforceHeaderCredentials`, with the predicate
+`credentialHeader`) holds every container a type builds: the main container, init containers and sidecars of
+the types built from the shared container fragment (`probes.<readiness|liveness|startup>`,
+`lifecycle.<postStart|preStop>`), every container of the kinds that take a pod as the API type (through
+`enforcePodTemplatePolicy`: the workload kinds, `pod`, `podtemplate`, `replicaset`, `replicationcontroller`,
+`cnpg-pooler`'s template, and the `containers` and `initContainers` of `prometheus`, `alertmanager` and
+`thanosruler`), the listed containers and the spec's own probes of `vm-single`, and a workload object a
+`passthrough` or `manifests` document carries, or a custom resource's `podSpecs` node
+(`enforceExplicitSecretObject`). The refusal names the header's path and name, never its value. A chart's
+rendered pod is not held (`enforcePodGates` is the rendered-object check's), as a Secret a chart renders is
+not. Not read: a header of another name, a credential in the probe's `path` or `host` or an exec command, a
+probe an operator generates itself, a cnpg-cluster's probes and a MariaDB kind's (neither type has a header
+field), and an operator custom resource a `passthrough` carries outside a declared `podSpecs` node.
+
 The workload types that keep the reshaped form, the kinds that take a pod as the API type, the
 source types `helm`, `gitrepository`, `helmrepository`, `ocirepository`, `oci`, `bucket`, `helmrelease`,
 `imagerepository`, `resourcesetinputprovider` and `manifests`, the `fluxcd-provider` type, `passthrough`,
@@ -850,8 +867,11 @@ kinds raise no policy refusal and declare nothing.
 Prometheus, on `shards`, since the pods are replicas times shards), `registry` on `image` (an unset image is
 refused under an allowlist, since the operator then chooses it), `storage-maximum` on `storage`,
 `resource-maximum` on `resources`, and, on the open `volumes`, `containers` and `initContainers` nodes, the classes of
-a pod's volumes and containers (a patch of the reloader the operator generates included: unpatched, its image is the
-operator's own, which an allowlist cannot hold). A Prometheus declares `registry` and `resource-maximum` on `thanos`
+a pod's volumes and containers, `explicit-secret` for a credential header in a probe or hook included (a patch of the
+reloader the operator generates included: unpatched, its image is the operator's own, which an allowlist cannot hold).
+The types built from the shared container fragment declare `explicit-secret` on each container's open
+`probes.readiness`, `probes.liveness`, `probes.startup`, `lifecycle.postStart` and `lifecycle.preStop` nodes, and a
+pod written as the API type on `containers` and `initContainers` (`containerBounds`, `podBounds`). A Prometheus declares `registry` and `resource-maximum` on `thanos`
 (the sidecar's image and resources) and `explicit-secret` on `remoteWrite`, `remoteRead` and `apiserverConfig`
 (a `bearerToken`); a thanosruler declares `explicit-secret` on `remoteWrite`. A prometheus and an alertmanager
 declare `host-namespace` on `hostNetwork` and `privileged` on `securityContext` (`windowsOptions.hostProcess`).
@@ -1164,7 +1184,9 @@ Full entry: [Kinds: core workloads](/site/content/api-reference/oam-components/k
   too, so an authored `""` loses nothing.
   - The policy walks the decoded value: every `ResourceRequirements` (cpu and memory
     maxima), each container of `containers` and `initContainers` (image registry, privileged,
-    capabilities), `securityContext` (the privileged and capability fields the operator
+    capabilities, and a credential header in a probe or lifecycle hook where the policy forbids
+    explicit secrets), the spec's own `livenessProbe`, `readinessProbe` and `startupProbe` (the
+    same header, go-kure/launcher#1860), `securityContext` (the privileged and capability fields the operator
     copies onto every container it builds, and the pod's `windowsOptions.hostProcess`),
     `volumes` (hostPath, an ephemeral claim's storage, an image volume's reference) and the
     `storage` claim. `TestVMSingle_WalkPlaces` pins every place, so a field a version bump

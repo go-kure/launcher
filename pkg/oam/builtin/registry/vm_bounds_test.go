@@ -77,6 +77,15 @@ func vmRows() []boundRow {
 			addWith(list, oam.RefusalPrivileged, allowPrivileged, with, set{at: list + "[].securityContext.privileged", value: true})
 			addWith(list, oam.RefusalContainerCapability, anyCapability, with,
 				set{at: list + "[].securityContext.capabilities.add", value: []any{"NET_ADMIN"}})
+			// A credential header in a probe of a listed container
+			// (go-kure/launcher#1860).
+			probe := credentialProbeRow(typ, list, list+"[].livenessProbe")
+			probe.with = with
+			rows = append(rows, probe)
+		}
+		// The probes the operator sets on the container it builds.
+		for _, probe := range []string{"livenessProbe", "readinessProbe", "startupProbe"} {
+			rows = append(rows, credentialProbeRow(typ, probe, probe))
 		}
 	}
 	return rows

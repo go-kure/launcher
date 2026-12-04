@@ -119,7 +119,22 @@ func enforceVolumeSourcePolicy(label string, volumes []corev1.Volume, p oam.Poli
 // caller refuses them outright. label prefixes each error with the template's
 // path; an empty label is a pod spec that is itself what the errors name (the
 // pod kind's properties), so nothing is prefixed.
+//
+// Last, under a policy that forbids explicit secrets, a probe or lifecycle hook
+// of a container that sends a credential header is refused
+// (enforcePodSpecHeaderCredentials, go-kure/launcher#1860). The gates before it
+// are enforcePodGates, which a chart's rendered objects are held to alone.
 func enforcePodTemplatePolicy(label string, ps *corev1.PodSpec, p oam.Policy) error {
+	if err := enforcePodGates(label, ps, p); err != nil {
+		return err
+	}
+	return enforcePodSpecHeaderCredentials(label, ps, p)
+}
+
+// enforcePodGates is enforcePodTemplatePolicy without the credential header
+// check: what a chart's rendered pod is held to (enforceRenderedObjectPolicy),
+// whose content comes from the chart rather than from the document.
+func enforcePodGates(label string, ps *corev1.PodSpec, p oam.Policy) error {
 	if ps == nil {
 		return nil
 	}

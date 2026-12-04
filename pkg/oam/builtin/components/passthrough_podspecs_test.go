@@ -164,7 +164,9 @@ func TestPassthroughPodSpecPaths_AnUnreadablePathLeavesTheOtherNodesChecked(t *t
 func TestPodSpecBounds(t *testing.T) {
 	want := []oam.RefusalClass{
 		oam.RefusalHostNamespace, oam.RefusalPrivileged, oam.RefusalHostPath, oam.RefusalContainerCapability,
-		oam.RefusalRegistry, oam.RefusalResourceMaximum, oam.RefusalStorageMaximum, oam.RefusalUnreadableObject,
+		oam.RefusalRegistry, oam.RefusalResourceMaximum, oam.RefusalStorageMaximum,
+		// A credential header in a probe or lifecycle hook (go-kure/launcher#1860).
+		oam.RefusalExplicitSecret, oam.RefusalUnreadableObject,
 	}
 	got := oam.DeclareBounds(map[string]oam.PropertySchema{"x": {}}, map[string][]oam.RefusalClass{"x": components.PodSpecBounds()})["x"].BoundedBy
 	if !reflect.DeepEqual(got, want) {

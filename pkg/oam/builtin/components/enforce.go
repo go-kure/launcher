@@ -6,6 +6,7 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/go-kure/launcher/pkg/errors"
@@ -239,18 +240,166 @@ func enforcePersistentVolumePolicy(prefix string, spec *corev1.PersistentVolumeS
 // because it sets a field the vendored type does not declare is refused as
 // well, and a custom resource of that kind in another group is not.
 //
+// An object that holds a pod spec (documentPodSpec) has its containers' probes
+// and lifecycle hooks held to the same policy (enforcePodSpecHeaderCredentials):
+// a credential header there is secret material the object carries too.
+//
 // Not covered: a Secret a chart renders under template delivery. Its content
 // comes from the chart and its values, not from the document, and the
 // document's own sensitive values are refused where they are set (secretValues).
+// The same holds for a credential header in a pod a chart renders.
 func enforceExplicitSecretObject(obj client.Object, p oam.Policy) error {
 	if oam.ExplicitSecretsAllowed(p) {
 		return nil
 	}
 	_, typed := obj.(*corev1.Secret)
 	if gvk := obj.GetObjectKind().GroupVersionKind(); !typed && (gvk.Group != "" || gvk.Kind != "Secret") {
+		if path, ps := documentPodSpec(obj); ps != nil {
+			return enforcePodSpecHeaderCredentials(path, ps, p)
+		}
 		return nil
 	}
 	return oam.NewPolicyRefusal(oam.RefusalExplicitSecret, "the object is a Secret, and the environment policy forbids explicit secrets; reference a Secret created out of band instead")
+}
+
+// documentPodSpec is renderedPodSpec of an object a document carries, which
+// passthrough hands over as it was authored: a workload kind still unstructured
+// is decoded first (policyObject). One that does not decode has no spec read
+// here; the rendered-object check refuses it as unreadable.
+func documentPodSpec(obj client.Object) (string, *corev1.PodSpec) {
+	if u, ok := obj.(*unstructured.Unstructured); ok && isWorkloadGVK(u.GroupVersionKind()) {
+		typed, err := policyObject(u)
+		if err != nil {
+			return "", nil
+		}
+		obj = typed
+	}
+	return renderedPodSpec(obj)
+}
+
+// credentialHeaders are the request headers whose value is a credential.
+var credentialHeaders = []string{"Authorization", "Proxy-Authorization"}
+
+// credentialHeader reports whether name is a request header whose value is a
+// credential, compared as HTTP compares header names: in any case.
+func credentialHeader(name string) bool {
+	for _, c := range credentialHeaders {
+		if strings.EqualFold(strings.TrimSpace(name), c) {
+			return true
+		}
+	}
+	return false
+}
+
+// httpHandler is one httpGet handler a container's kubelet calls: a probe's or a
+// lifecycle hook's, with at the path it is written at; empty where the caller's
+// own path already names the handler.
+type httpHandler struct {
+	at  string
+	get *corev1.HTTPGetAction
+}
+
+// enforceHeaderCredentials refuses, under a policy that forbids explicit secrets
+// (go-kure/launcher#1860), the first header of the handlers that names a
+// credential (credentialHeader): the kubelet sends its value from the pod spec,
+// which holds it in the clear. The refusal names the header's path and its name,
+// never its value. A handler with no httpGet passes.
+func enforceHeaderCredentials(p oam.Policy, handlers ...httpHandler) error {
+	if oam.ExplicitSecretsAllowed(p) {
+		return nil
+	}
+	for _, h := range handlers {
+		if h.get == nil {
+			continue
+		}
+		at := "httpGet.httpHeaders"
+		if h.at != "" {
+			at = h.at + "." + at
+		}
+		for i, header := range h.get.HTTPHeaders {
+			if credentialHeader(header.Name) {
+				return oam.NewPolicyRefusal(oam.RefusalExplicitSecret, fmt.Sprintf(
+					"%s[%d]: names the %q header, whose value the kubelet sends from the pod spec, where it is held in the clear, and the environment policy forbids explicit secrets; probe an endpoint that needs no credential, or use an exec handler that reads the credential from a mounted Secret",
+					at, i, header.Name))
+			}
+		}
+	}
+	return nil
+}
+
+// probeHandler is the httpHandler of a probe written at at; a nil probe has none.
+func probeHandler(at string, probe *corev1.Probe) httpHandler {
+	if probe == nil {
+		return httpHandler{at: at}
+	}
+	return httpHandler{at: at, get: probe.HTTPGet}
+}
+
+// lifecycleHandlers are the httpHandlers of the two hooks of l, written below at.
+func lifecycleHandlers(at string, l *corev1.Lifecycle) []httpHandler {
+	if l == nil {
+		return nil
+	}
+	var out []httpHandler
+	for _, hook := range []struct {
+		name    string
+		handler *corev1.LifecycleHandler
+	}{{"postStart", l.PostStart}, {"preStop", l.PreStop}} {
+		if hook.handler != nil {
+			out = append(out, httpHandler{at: at + "." + hook.name, get: hook.handler.HTTPGet})
+		}
+	}
+	return out
+}
+
+// containerHandlers are the httpHandlers of a container as the API type writes
+// them: its three probes and its two lifecycle hooks, each at its field's path
+// below prefix.
+func containerHandlers(prefix string, c *corev1.Container) []httpHandler {
+	return append([]httpHandler{
+		probeHandler(prefix+"livenessProbe", c.LivenessProbe),
+		probeHandler(prefix+"readinessProbe", c.ReadinessProbe),
+		probeHandler(prefix+"startupProbe", c.StartupProbe),
+	}, lifecycleHandlers(prefix+"lifecycle", c.Lifecycle)...)
+}
+
+// roleHandlers are the httpHandlers of a container written in the shared
+// container fragment: `probes.<readiness|liveness|startup>` and
+// `lifecycle.<postStart|preStop>`, below prefix.
+func roleHandlers(prefix string, probes ProbeConfig, l *corev1.Lifecycle) []httpHandler {
+	return append([]httpHandler{
+		probeHandler(prefix+"probes.readiness", probes.Readiness),
+		probeHandler(prefix+"probes.liveness", probes.Liveness),
+		probeHandler(prefix+"probes.startup", probes.Startup),
+	}, lifecycleHandlers(prefix+"lifecycle", l)...)
+}
+
+// enforcePodSpecHeaderCredentials holds the probes and lifecycle hooks of every
+// init and regular container of ps to enforceHeaderCredentials. label prefixes
+// the path as enforcePodTemplatePolicy's errors are prefixed; each container is
+// named by its list, position and name, as there.
+func enforcePodSpecHeaderCredentials(label string, ps *corev1.PodSpec, p oam.Policy) error {
+	if ps == nil || oam.ExplicitSecretsAllowed(p) {
+		return nil
+	}
+	under := func(field string) string {
+		if label == "" {
+			return field
+		}
+		return label + "." + field
+	}
+	for _, list := range []struct {
+		name       string
+		containers []corev1.Container
+	}{{"initContainers", ps.InitContainers}, {"containers", ps.Containers}} {
+		for i := range list.containers {
+			c := &list.containers[i]
+			if err := enforceHeaderCredentials(p, containerHandlers("", c)...); err != nil {
+				return errors.Wrap(err, fmt.Sprintf("%s[%d] %q", under(list.name), i, c.Name))
+			}
+		}
+	}
+	return nil
 }
 
 // enforceExtraContainer checks one non-main container (an init container or

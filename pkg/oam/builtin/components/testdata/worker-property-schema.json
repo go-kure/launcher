@@ -600,12 +600,18 @@
             "postStart": {
               "type": "object",
               "description": "Executed immediately after the container is created.",
-              "additionalProperties": true
+              "additionalProperties": true,
+              "boundedBy": [
+                "explicit-secret"
+              ]
             },
             "preStop": {
               "type": "object",
               "description": "Executed immediately before the container is terminated.",
-              "additionalProperties": true
+              "additionalProperties": true,
+              "boundedBy": [
+                "explicit-secret"
+              ]
             }
           }
         },
@@ -650,17 +656,26 @@
             "liveness": {
               "type": "object",
               "description": "Liveness probe determining when the container should be restarted.",
-              "additionalProperties": true
+              "additionalProperties": true,
+              "boundedBy": [
+                "explicit-secret"
+              ]
             },
             "readiness": {
               "type": "object",
               "description": "Readiness probe determining when the container can receive traffic.",
-              "additionalProperties": true
+              "additionalProperties": true,
+              "boundedBy": [
+                "explicit-secret"
+              ]
             },
             "startup": {
               "type": "object",
               "description": "Startup probe determining when the container has finished starting.",
-              "additionalProperties": true
+              "additionalProperties": true,
+              "boundedBy": [
+                "explicit-secret"
+              ]
             }
           }
         },
@@ -1073,12 +1088,18 @@
       "postStart": {
         "type": "object",
         "description": "Executed immediately after the container is created.",
-        "additionalProperties": true
+        "additionalProperties": true,
+        "boundedBy": [
+          "explicit-secret"
+        ]
       },
       "preStop": {
         "type": "object",
         "description": "Executed immediately before the container is terminated.",
-        "additionalProperties": true
+        "additionalProperties": true,
+        "boundedBy": [
+          "explicit-secret"
+        ]
       }
     }
   },
@@ -1373,17 +1394,26 @@
       "liveness": {
         "type": "object",
         "description": "Liveness probe determining when the container should be restarted.",
-        "additionalProperties": true
+        "additionalProperties": true,
+        "boundedBy": [
+          "explicit-secret"
+        ]
       },
       "readiness": {
         "type": "object",
         "description": "Readiness probe determining when the container can receive traffic.",
-        "additionalProperties": true
+        "additionalProperties": true,
+        "boundedBy": [
+          "explicit-secret"
+        ]
       },
       "startup": {
         "type": "object",
         "description": "Startup probe determining when the container has finished starting.",
-        "additionalProperties": true
+        "additionalProperties": true,
+        "boundedBy": [
+          "explicit-secret"
+        ]
       }
     }
   },
@@ -1970,12 +2000,18 @@
             "postStart": {
               "type": "object",
               "description": "Executed immediately after the container is created.",
-              "additionalProperties": true
+              "additionalProperties": true,
+              "boundedBy": [
+                "explicit-secret"
+              ]
             },
             "preStop": {
               "type": "object",
               "description": "Executed immediately before the container is terminated.",
-              "additionalProperties": true
+              "additionalProperties": true,
+              "boundedBy": [
+                "explicit-secret"
+              ]
             }
           }
         },
@@ -2020,17 +2056,26 @@
             "liveness": {
               "type": "object",
               "description": "Liveness probe determining when the container should be restarted.",
-              "additionalProperties": true
+              "additionalProperties": true,
+              "boundedBy": [
+                "explicit-secret"
+              ]
             },
             "readiness": {
               "type": "object",
               "description": "Readiness probe determining when the container can receive traffic.",
-              "additionalProperties": true
+              "additionalProperties": true,
+              "boundedBy": [
+                "explicit-secret"
+              ]
             },
             "startup": {
               "type": "object",
               "description": "Startup probe determining when the container has finished starting.",
-              "additionalProperties": true
+              "additionalProperties": true,
+              "boundedBy": [
+                "explicit-secret"
+              ]
             }
           }
         },
