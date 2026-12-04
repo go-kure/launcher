@@ -16,8 +16,10 @@ spec:
   # to run its operations on the external database (a backup, for one); it is marked `image`. When it is
   # left out the operator chooses its own image from its configuration, which launcher cannot see. The
   # password and the TLS material are references to a Secret, never the value, and `host` is a database
-  # address, which no policy reads. `connection.params` is a free-form map that could carry a token; it
-  # is not checked. There is no URL the build fetches from, replica count, storage size or volume.
+  # address, which no policy reads. `connection.params` is a free-form map that could carry a token, and
+  # `connection.secretTemplate.format` is a text template the operator runs with the account's username,
+  # password, host and port, into which a credential could be written as a literal; neither is checked. There
+  # is no URL the build fetches from, replica count, storage size or volume.
   markerClasses: [secret, image, url, replicas, storage, hostPath]
   markers:
     - path: spec.image
