@@ -1204,8 +1204,9 @@ Full entry: [Kinds: core workloads](/site/content/api-reference/oam-components/k
     refused, naming the field, since the operator then chooses the image; with no allowlist
     they stay unset, and a default VMSingle, which starts no reloader, needs no reloader image.
   - A credential written in the clear (`apiServerConfig.bearerToken`, `license.key`, an
-    `Authorization` or `Proxy-Authorization` entry of any `headers` list, a password in the user
-    info of a URL in any string field whose name ends in `url`, `endpoint` or `host`) is refused, without quoting it, where the policy forbids explicit
+    `Authorization` or `Proxy-Authorization` entry of any `headers` list, any string field of the
+    operator's types whose value is a URL with a password in its user info, whatever the field is
+    named: a `...File` field can name a URL that VictoriaMetrics fetches) is refused, without quoting it, where the policy forbids explicit
     secrets; the forms that name a Secret pass. `oauth2.endpoint_params` and
     `inlineScrapeConfig` are free text and are not read.
   - With `serviceAccountName` unset and `ingestOnlyMode: false`, the operator creates a

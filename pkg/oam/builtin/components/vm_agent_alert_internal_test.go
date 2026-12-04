@@ -183,6 +183,15 @@ func TestVMKinds_CredentialHeadersAndURLsReachEveryBlock(t *testing.T) {
 		"an AWS EC2 endpoint": {&VMAgentHandler{}, "vm-agent", map[string]any{"remoteWrite": []any{
 			map[string]any{"url": "http://vm.example:8428/api/v1/write", "aws": map[string]any{"ec2Endpoint": "https://u:" + secret + "@ec2.example"}}}},
 			"remoteWrite[0].aws.ec2Endpoint"},
+		"a bearer token file read over HTTP": {&VMAlertHandler{}, "vm-alert", map[string]any{"datasource": map[string]any{
+			"url": "http://vm.example:8428", "bearerTokenFile": "https://reader:" + secret + "@creds.example/token"}}, "datasource.bearerTokenFile"},
+		"a basic auth password file read over HTTP": {&VMAlertHandler{}, "vm-alert", map[string]any{"datasource": map[string]any{
+			"url": "http://vm.example:8428", "basicAuth": map[string]any{"password_file": "https://reader:" + secret + "@creds.example/p"}}},
+			"datasource.basicAuth.password_file"},
+		"an OAuth2 client secret file read over HTTP": {&VMAgentHandler{}, "vm-agent", map[string]any{"remoteWrite": []any{map[string]any{
+			"url": "http://vm.example:8428/api/v1/write", "oauth2": map[string]any{"client_id": map[string]any{"secret": map[string]any{"name": "o", "key": "id"}},
+				"token_url": "https://idp.example/token", "client_secret_file": "https://reader:" + secret + "@creds.example/s"}}}},
+			"remoteWrite[0].oauth2.client_secret_file"},
 		"a datasource header": {&VMAlertHandler{}, "vm-alert", map[string]any{"datasource": map[string]any{
 			"url": "http://vm.example:8428", "headers": auth}}, "datasource.headers: [0]"},
 		"a notifier URL": {&VMAlertHandler{}, "vm-alert", with(vmAlertMinimal(), map[string]any{"notifiers": []any{
@@ -196,6 +205,11 @@ func TestVMKinds_CredentialHeadersAndURLsReachEveryBlock(t *testing.T) {
 		} else if strings.Contains(err.Error(), secret) {
 			t.Errorf("%s: the refusal quotes the credential: %v", name, err)
 		}
+	}
+	// A file field that names a path holds no user info, and passes.
+	path := map[string]any{"datasource": map[string]any{"url": "http://vm.example:8428", "bearerTokenFile": "/var/run/secrets/token"}}
+	if err := vmApply(t, &VMAlertHandler{}, "vm-alert", path, forbidden); err != nil {
+		t.Errorf("a bearer token file path: %v", err)
 	}
 }
 

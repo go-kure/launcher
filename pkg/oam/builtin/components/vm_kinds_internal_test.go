@@ -142,6 +142,8 @@ func TestVMSingle_CredentialHeadersAndURLs(t *testing.T) {
 		"no user info":           proxy("http://proxy.example:3128"),
 		"a plain host name":      {"apiServerConfig": map[string]any{"host": "kube.example:6443"}},
 		"a host URL with a user": {"apiServerConfig": map[string]any{"host": "https://user@kube.example"}},
+		"a relabel rule with @ and :": {"inlineRelabelConfig": []any{map[string]any{
+			"sourceLabels": []any{"__address__"}, "regex": `(.+)@(.+):(\d+)`, "targetLabel": "instance", "replacement": "$1:$2@$3"}}},
 	} {
 		if err := vmApply(t, h, "vm-single", props, forbidden); err != nil {
 			t.Errorf("%s names no credential in the clear: %v", name, err)
