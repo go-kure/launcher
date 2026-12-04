@@ -2292,7 +2292,8 @@ and by scope, whatever component or trait emits it.
     CRDs hold one node of a marker class: `spec.image` of an `ExternalMariaDB`, marked `image`.
     Credentials are references to a Secret, never a value. **Not checked:** the `params` map of
     a `Connection` and of an `ExternalMariaDB`'s connection, which is free-form and may carry a
-    token, and the addresses (`host`, the S3 `endpoint`, the Azure `serviceURL`), which no
+    token; their `secretTemplate.format`, a text template the operator runs with the account's
+    username, password, host and port, which could hold a literal credential; and the addresses (`host`, the S3 `endpoint`, the Azure `serviceURL`), which no
     policy reads. A `mariadb` lowering rule or model is a separate layer, not built.
 - **Shipped: the `secret` kind** (`secret.go`), the `secret` trait's twin (§4.3).
   - It projects a v1 Secret through the parser and the generator the trait runs

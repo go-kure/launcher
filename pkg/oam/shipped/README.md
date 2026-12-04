@@ -63,7 +63,9 @@ marked `image` and held to the registry allowlist and the image level
 the operator then chooses its own image from its configuration, which launcher cannot see. Every
 credential is a reference to a Secret (a key and a name), never a value. **Not checked:** the free-form
 `params` map of `mariadb-connection` and of the connection of `mariadb-externalmariadb`, which may carry a
-token, and the addresses (`host`, `storage.s3.endpoint`, `storage.azureBlob.serviceURL`), which are a
+token; their `secretTemplate.format`, a text template the operator runs with the account's username,
+password, host and port, into which a credential could be written as a literal (a `secret` marker would
+refuse every template that is not empty); and the addresses (`host`, `storage.s3.endpoint`, `storage.azureBlob.serviceURL`), which are a
 database or a backup store and not a source the build fetches from; launcher has no host policy, so none
 is marked `url`.
 
