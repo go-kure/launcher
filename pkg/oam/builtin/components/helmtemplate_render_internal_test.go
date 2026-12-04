@@ -1276,14 +1276,23 @@ type unhashableObject struct {
 	notes any
 }
 
-// TestAugmentLayout_MultiGroup_RefusesUncomparableObject: an object that
-// cannot be compared, by its type or by the value it holds, cannot be one the
-// chart rendered, and is refused rather than panicking the lookup.
+// emptyArrayObject is a client.Object whose type cannot be compared, through a
+// zero-length array of an uncomparable element, while reflect.Value.Comparable
+// reports true for its value: the array has no element to check.
+type emptyArrayObject struct {
+	*corev1.ConfigMap
+	notes [0]struct{ values []string }
+}
+
+// TestAugmentLayout_MultiGroup_RefusesUncomparableObject: an object that is not
+// a pointer cannot be one the chart rendered, and is refused rather than
+// panicking the lookup, whatever its type or value holds.
 func TestAugmentLayout_MultiGroup_RefusesUncomparableObject(t *testing.T) {
 	cm := func() *corev1.ConfigMap { return extraConfigMap("extra").(*corev1.ConfigMap) }
 	for name, extra := range map[string]client.Object{
-		"uncomparable type": uncomparableObject{ConfigMap: cm(), notes: []string{"x"}},
-		"unhashable value":  unhashableObject{ConfigMap: cm(), notes: []string{"x"}},
+		"uncomparable type":        uncomparableObject{ConfigMap: cm(), notes: []string{"x"}},
+		"unhashable value":         unhashableObject{ConfigMap: cm(), notes: []string{"x"}},
+		"empty uncomparable array": emptyArrayObject{ConfigMap: cm(), notes: [0]struct{ values []string }{}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			cfg := helmTemplateFixture(t, stubRender(helmTemplateThreeGroupChart))

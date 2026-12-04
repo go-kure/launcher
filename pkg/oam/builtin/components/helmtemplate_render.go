@@ -541,7 +541,7 @@ func (r *chartRender) objects() []*client.Object {
 // would be dropped with no error (go-kure/launcher#1852). An object counts as
 // rendered when it is one of the objects in emitted itself, the very ones
 // Generate returned, which kure's layout walker puts in the layout unchanged;
-// a copy of one is not, and neither is a value that cannot be compared (it
+// a copy of one is not, and neither is an object that is not a pointer (it
 // cannot be one of them). A nil entry holds no object and is
 // skipped. With at most one hook group nothing is partitioned and nothing is
 // checked; ml is never touched.
@@ -562,13 +562,13 @@ func (r *chartRender) onlyEmitted(componentType, name string, withhold bool, ml 
 	rendered := map[client.Object]bool{}
 	for _, g := range r.emitted {
 		for _, o := range g.Resources {
-			if comparableObject(o) {
+			if pointerObject(o) {
 				rendered[o] = true
 			}
 		}
 	}
 	for i, o := range ml.Resources {
-		if o == nil || (comparableObject(o) && rendered[o]) {
+		if o == nil || (pointerObject(o) && rendered[o]) {
 			continue
 		}
 		const drop = "partitioning the chart into hook groups would drop it; take it out of the layout before AugmentLayout and place it after"
@@ -588,12 +588,13 @@ func (r *chartRender) onlyEmitted(componentType, name string, withhold bool, ml 
 	return nil
 }
 
-// comparableObject reports whether o can be a map key without panicking. It
-// reads the value, not only its type: a struct holding a slice cannot be
-// compared at all, and one whose interface field holds a slice has a
-// comparable type and still panics when hashed.
-func comparableObject(o client.Object) bool {
-	return o != nil && reflect.ValueOf(o).Comparable()
+// pointerObject reports whether o is a pointer, which a map hashes by address
+// without panicking. Every object the chart renders is one (each is a
+// DeepCopyObject result), so a value that is not cannot be rendered; testing
+// comparability instead misses a value that still panics when hashed, such as
+// a zero-length array of an uncomparable element.
+func pointerObject(o client.Object) bool {
+	return o != nil && reflect.ValueOf(o).Kind() == reflect.Pointer
 }
 
 // partition is AugmentLayout's work once the chart is rendered. With at most
