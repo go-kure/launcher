@@ -585,8 +585,10 @@ Flux applies it (a `List`, or an envelope with `items`):
   always followed by where the key is (`(spec.values.podLabels)`). A values tree has no schema,
   so the check cannot tell a label from any other key: every map key in the tree is read, in
   nested maps and in list elements, but the keys of a map right under `nodeSelector` or
-  `matchLabels`, which select by a label and set none. A reserved key that is a value in the
-  tree, not a map key, is not read. So a chart value that only shares its name with a reserved
+  `matchLabels`, which select by a label and set none; what such a map holds below its own
+  keys is read like the rest. A reserved key that is a value in the tree, not a map key, is
+  not read. Where the tree holds several, the refusal names the first: every key of a map
+  before any map below it, keys in sorted order, list elements in order. So a chart value that only shares its name with a reserved
   key (an entry of its own, such as `team`) is refused too; rename the value, or render the
   chart at build time (`delivery: template`), where the rendered objects are read instead. The
   `app` and component label exemption below is of labels, and does not reach a values tree.
@@ -674,11 +676,14 @@ object named, and is not read as holding no key.
 
 - A chart Flux installs (`helmrelease`, `helm` under `flux` delivery) is rendered in the
   cluster, where launcher reads nothing. The `HelmRelease` object itself is checked, its
-  inline values included, and so are the `helm` component's values wherever they go. Two
-  routes stay open: values a `valuesFrom` entry reads from an object launcher does not
-  generate (read at install time), and labels the chart's own templates set. A consumer that
-  needs those closed renders the chart at build time (`delivery: template`), or adds an
-  admission check in the cluster. A HelmRelease's `spec.postRenderers` are not read either.
+  inline values included, and so are the `helm` component's own `values` and `secretValues`
+  wherever they go: inline, or into the ConfigMap or Secret that `valuesMode: configMap` and
+  `secretValues` generate. Two routes stay open: values an authored `valuesFrom` entry reads,
+  whatever object it names (an object in the cluster, or a ConfigMap or Secret a `configmap`
+  or `secret` trait of the document generates, whose data is not read as values), and labels
+  the chart's own templates set. A consumer that needs those closed renders the chart at
+  build time (`delivery: template`), or adds an admission check in the cluster. A
+  HelmRelease's `spec.postRenderers` are not read either.
 - Metadata an object hands on to others in a field of its own: the claim template of an
   ephemeral volume, in a pod spec or a CloudNativePG `Cluster`'s
   `spec.ephemeralVolumeSource`.

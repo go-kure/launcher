@@ -342,10 +342,13 @@ map key in either tree is held to the consumer's reserved keys
 and in list elements alike, but the keys of a map right under `nodeSelector` or
 `matchLabels`, which select by a label and set none. The message names the
 authored property and the path by its keys, and no value; it names no
-HelmRelease, which is named only after the rule's last refusal. Under
-`delivery: template` the rendered objects are checked instead. Values an
-authored `valuesFrom` entry reads from an object launcher does not generate are
-not read.
+HelmRelease, which is named only after the rule's last refusal. A values tree
+has no schema, so a chart value that only shares its name with a reserved key is
+refused too: rename it, or set `delivery: template`, under which the rendered
+objects are checked instead. Not read: values an authored `valuesFrom` entry
+reads, whatever object it names (a ConfigMap an authored `configmap` trait
+generates included), labels the chart's own templates set, and the HelmRelease's
+`postRenderers`.
 
 *Policy.* A policy that forbids explicit secrets (`oam.ExplicitSecretPolicy`,
 see the `pkg/oam` README) refuses a component with `secretValues`, under either
@@ -753,8 +756,10 @@ whose HelmRelease name is: such a HelmRelease never reconciled.
 go-kure/launcher#1857): every map key in the tree, in objects and list elements,
 but the keys of a map right under `nodeSelector` or `matchLabels`. The refusal
 reads `component "web": HelmRelease "web": Helm values key
-"platform.example/zone" (spec.values.podLabels) may not be set: …`. Values read
-through `valuesFrom` are not read.
+"platform.example/zone" (spec.values.podLabels) may not be set: …`. A chart
+value that only shares its name with a reserved key is refused too. Not read:
+values a `valuesFrom` entry reads, whatever object it names, labels the chart's
+own templates set, and `postRenderers`.
 
 ### Example
 
