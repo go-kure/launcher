@@ -596,7 +596,7 @@ func TestHelmTemplateConfig_AugmentLayout_PartitionsUnderParentPath(t *testing.T
 	ml := &layout.ManifestLayout{
 		Name:                "myapp",
 		Namespace:           "team", // the enclosing layout's path, as kure's walker sets it
-		Resources:           []client.Object{&unstructured.Unstructured{}},
+		Resources:           generatedLayoutResources(t, cfg),
 		Mode:                layout.KustomizationExplicit,
 		FluxPlacement:       layout.FluxIntegratedPerLayout,
 		FileNaming:          layout.FileNamingKindName,

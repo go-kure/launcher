@@ -1188,6 +1188,16 @@ of its own, and kure's Flux integration refuses the child's `DependsOn` and
 `KustomizationName`, naming the child; before, it dropped them without an error,
 and the order between hook groups was lost. A chart with more than one hook
 group therefore needs `FluxIntegratedPerLayout` under kure's Flux integration.
+The children are built from the objects `Generate` returned and nothing else, so
+before it partitions, `AugmentLayout` refuses a layout whose `Resources` hold any
+other object, naming its kind, namespace and name, and leaves the layout as it
+was (go-kure/launcher#1852); the partition used to drop such an object without an
+error. A consumer that wraps the config and adds an object of its own takes it
+out of `Resources` before it forwards `AugmentLayout` and places it after. With
+`secretValues` set, the refusal names the object's kind and its entry in
+`Resources` and withholds its namespace and name, since the object can copy one
+rendered with them. A chart with one hook group is not partitioned and nothing
+is checked.
 When it partitions, `AugmentLayout` also sets the component layout's
 `ApplicationFileMode` to `AppFilePerResource` unless the caller already set one,
 so the component stays a directory whose `kustomization.yaml` lists the
