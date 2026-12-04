@@ -1090,12 +1090,13 @@ Opening lines of an entry:
   `delivery: template` only, see below),
   and the HelmRelease keys `interval`, `releaseName`,
   `targetNamespace`, `driftDetection`, `install`, `upgrade`, `valuesFrom`.
-  **Reserved metadata keys (go-kure/launcher#1857):** when lowered, `helm` holds every
-  map key of its own `values` and `secretValues` to `TransformContext.ReservedMetadataKeys`
-  (`LoweringContext.CheckHelmValues`), in every `valuesMode`, except the keys of a map right
-  under `nodeSelector` or `matchLabels`. The refusal names the component and the key's path,
-  never a value. A `helmrelease`'s `spec.values` is checked the same way by the ownership
-  wrapper. Values an authored `valuesFrom` entry reads stay unchecked.
+  **Reserved metadata keys (go-kure/launcher#1857):** under `delivery: flux`, `helm` holds
+  every map key of its own `values` and `secretValues` to `TransformContext.ReservedMetadataKeys`
+  when lowered (`LoweringContext.CheckHelmValues`), in every `valuesMode`, except the keys of a
+  map right under `nodeSelector` or `matchLabels`. The refusal names the component and the key's
+  path, never a value. A `helmrelease`'s `spec.values` is checked the same way by the ownership
+  wrapper. Values an authored `valuesFrom` entry reads stay unchecked. Under `delivery: template`
+  the values are not read; the rendered objects are checked instead.
 
 Full entry: [Kinds: Helm](/site/content/api-reference/oam-components/kinds-helm.md).
 
