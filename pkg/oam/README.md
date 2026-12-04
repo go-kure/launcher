@@ -114,6 +114,13 @@ the authored component's list is ignored; where none has, the authored list is s
 component's first entry by name. A key that names an emitted entry of one component and the authored name of
 another refuses the build, because it would give one component's peers to the other's pods.
 
+A platform that can name a component's pods (its component label) but not their ports supplies the
+all-ports form: `AllPorts` on an `IngressPeers` endpoint or an `EgressPeers` peer opens every TCP port
+of the selected pods, as one port entry `{protocol: TCP}` with no port. It excludes `Ports`, needs a
+non-empty matchLabels-only selector (an egress peer without one fails the build; such an endpoint
+emits nothing) and is TCP only; an empty `Ports` without it never means every port.
+`ComponentEndpoints` refuses an endpoint provider that returns it.
+
 Full text: [Pipeline](/site/content/api-reference/oam/pipeline.md).
 
 ### `objectName`: the object of a kind component
