@@ -817,6 +817,30 @@ func editAt(props map[string]any, path string, edit func() (value any, keep bool
 	return false
 }
 
+// pathUnder reports whether path lies below root, as a field or as an element
+// of it, never as a sibling that only shares the root's first characters.
+func pathUnder(path, root string) bool {
+	return strings.HasPrefix(path, root+".") || strings.HasPrefix(path, root+"[]")
+}
+
+func TestPathUnder(t *testing.T) {
+	for _, c := range []struct {
+		path, root string
+		want       bool
+	}{
+		{"storage.data", "storage", true},
+		{"storage[].name", "storage", true},
+		{"storageMetadata.name", "storage", false},
+		{"storage", "storage", false},
+		{"containers[].name", "containers[]", true},
+		{"containers[]", "containers[]", false},
+	} {
+		if got := pathUnder(c.path, c.root); got != c.want {
+			t.Errorf("pathUnder(%q, %q) = %v, want %v", c.path, c.root, got, c.want)
+		}
+	}
+}
+
 // TestKindComponents_OmittedRequiredAndWrittenDefaults derives the two sets of
 // every kind in apiSetKinds from its API source and holds the kind's answers
 // to them: every member is answered once, nothing else is, and each refusal is
@@ -847,7 +871,7 @@ func TestKindComponents_OmittedRequiredAndWrittenDefaults(t *testing.T) {
 			// but a field the kind lists as absent and refuses.
 			below := func(path string) bool {
 				for root := range kind.open {
-					if path == root || strings.HasPrefix(path, root+".") || strings.HasPrefix(path, root+"[]") {
+					if path == root || pathUnder(path, root) {
 						return true
 					}
 				}
@@ -862,7 +886,7 @@ func TestKindComponents_OmittedRequiredAndWrittenDefaults(t *testing.T) {
 				if strings.TrimSpace(reason) == "" {
 					t.Errorf("%s is open without a reason", root)
 				}
-				if !slices.ContainsFunc(sets.undescribed, func(path string) bool { return path != root && strings.HasPrefix(path, root) }) {
+				if !slices.ContainsFunc(sets.undescribed, func(path string) bool { return pathUnder(path, root) }) {
 					t.Errorf("%s is listed as open, and the source describes everything below it, or the type reaches nothing there", root)
 				}
 			}
