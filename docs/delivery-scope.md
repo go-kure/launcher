@@ -2433,6 +2433,12 @@ and by scope, whatever component or trait emits it.
 - **Shipped: `vl-cluster` and `vt-cluster`, the VLCluster and VTCluster of the same API**
   (`vlcluster.go`, `vtcluster.go`; go-kure/launcher#1820), held section by section as a
   VMCluster is. A raw one in `manifests` or `passthrough` now gets the explicit-secret check.
+- **Shipped as definitions: `vm-node-scrape`, `vm-probe`, `vm-static-scrape`,
+  `vm-scrape-config` and `vm-user`** (`pkg/oam/shipped`; go-kure/launcher#1820), the VMNodeScrape,
+  VMProbe, VMStaticScrape, VMScrapeConfig and VMUser of the operator's `v1beta1` API, which start
+  no pods. Their markers refuse a credential in a header list, and a VMUser's own password and
+  bearer token, where explicit secrets are forbidden. A raw one in `manifests` or `passthrough` is
+  not held by those markers.
 - **Held: `ResourceSet` and `FluxInstance`** (fluxcd.controlplane.io/v1), each with its
   reason in its inventory row. A ResourceSet's `resourcesTemplate` is a Go template the
   operator renders on the cluster into the objects it reconciles: no build sees them,

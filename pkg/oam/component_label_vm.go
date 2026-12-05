@@ -79,6 +79,9 @@ func vmHolders() []operatorMetadataKind {
 			claim(kind, "spec", "storage", "volumeClaimTemplate", "metadata"),
 			claim(kind, "spec", "claimTemplates", listStep, "metadata"))
 	}
+	// A VMUser, a shipped definition: the metadata of the Secret the operator
+	// creates for the user.
+	rows = append(rows, operatorMetadataKind{vmGroup, "VMUser", metadataHolder{path: []string{"spec", "managedMetadata"}, in: reservedKeyInVMManagedMetadata, noPods: true}})
 	return append(rows,
 		claim("VMSingle", "spec", "storageMetadata"),
 		claim("VMAgent", "spec", "statefulStorage", "volumeClaimTemplate", "metadata"),

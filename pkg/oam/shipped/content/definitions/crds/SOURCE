@@ -1,0 +1,11 @@
+# CustomResourceDefinitions of VictoriaMetrics/operator release v0.76.0, each one document of the
+# release's crd.yaml (see ../../../README.md for the asset, its digest and the command that split it
+# out). Licensed under the Apache License, Version 2.0. Not edited. Each definition pins the sha256 of
+# its file; the git blob id on each line below names the same bytes.
+# The tag is a lightweight tag, so its id is the commit's.
+tag v0.76.0 459199b62bd78c30a8bda6d826ca98a07b4cc25a
+file vmnodescrapes.yaml 86181d22ccd2d31d47b63a89193375d5b0192bcd
+file vmprobes.yaml 175b91f844e6c1417cd2ec7dd607276c75da7a75
+file vmscrapeconfigs.yaml 61cd4b91b665f5468eecb74654b4ae96ac5b4c1d
+file vmstaticscrapes.yaml 513b723491f83f981000bc403ac94a6058a69ee8
+file vmusers.yaml e39d33bb32897a116e86d450d20f63ae282d5395

@@ -1,0 +1,35 @@
+# Shipped by launcher. The CRD is one document of the VictoriaMetrics operator release v0.76.0
+# (see ../../README.md for the asset, its digest and the command that split it out).
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: ComponentDefinition
+metadata:
+  name: vm-user
+spec:
+  emits:
+    apiVersion: operator.victoriametrics.com/v1beta1
+    kind: VMUser
+  schema:
+    crd: crds/vmusers.yaml
+    sha256: 0709982c618047e3da930c991142cc43d136b486ee443eb3868536bdc9aa7f0f
+  # The CRD was read for a field of each class. Marked secret: the user's own password and bearer
+  # token (passwordRef and tokenRef name a Secret instead), and the free-form header lists, which
+  # carry credentials by their documented use. A marker holds the field, not what it says, so a
+  # header that only removes one is refused too. There is no image, replica count, storage size or
+  # volume. The backend URLs are addresses vmauth proxies to, not a source the build fetches from,
+  # and no policy reads them, so a password written into one passes.
+  markerClasses: [secret, image, url, replicas, storage, hostPath, resources, claimSpec]
+  markers:
+    - path: spec.password
+      class: secret
+    - path: spec.bearerToken
+      class: secret
+    - path: spec.headers[]
+      class: secret
+    - path: spec.response_headers[]
+      class: secret
+    - path: spec.targetRefs[].headers[]
+      class: secret
+    - path: spec.targetRefs[].response_headers[]
+      class: secret
+    - path: spec.targetRefs[].src_headers[]
+      class: secret
