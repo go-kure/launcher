@@ -1306,7 +1306,10 @@ Full entry: [Kinds: core workloads](/site/content/api-reference/oam-components/k
     `httpRoute.extraRules`, as is a value given there to an `Authorization` or
     `Proxy-Authorization` header. The header rule reads `headers`, `response_headers` and
     `src_headers`; a VMAuth header written with no value (`Authorization:`) removes the header
-    and passes. `access_log.headers` names headers to log and is not read as one.
+    and passes. `access_log.headers` names headers to log and is not read as one. Limits: a
+    removal written in an element with `^^` is refused; and every `name` of `Authorization` or
+    `Proxy-Authorization` with a `value` in `httpRoute.extraRules` is refused, also a query
+    parameter or a regular-expression header match that holds no credential.
   - A VMCluster is held section by section: `vmstorage`, `vmselect`, `vminsert`, and
     `requestsLoadBalancer.spec` where `enabled` is true (a disabled one is held only to the
     explicit-secret rules). Each has its own replica count, `hpa`

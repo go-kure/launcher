@@ -619,6 +619,9 @@ func vmTextCredential(p oam.Policy, name string, t reflect.Type, v reflect.Value
 				return nil
 			}
 			for i, element := range v.Interface().([]string) {
+				// vmauth takes all after the first colon as the value, "^^" and
+				// all, so only an element without one can be read as a removal.
+				removal := removal && !strings.Contains(element, "^^")
 				for header := range strings.SplitSeq(element, "^^") {
 					key, value, _ := strings.Cut(header, ":")
 					if vmCredentialHeader(key) && (!removal || strings.TrimSpace(value) != "") {
