@@ -6,6 +6,11 @@
 # largest CRDs produces hunks over that review's per-hunk ceiling, which would
 # otherwise mark the PR's review incomplete. The review reads this file from the
 # PR's base commit, never from the PR's head.
+#
+# A shipped definition's CRD (pkg/oam/shipped) is pinned by the definition's
+# sha256, which the loader checks, and by crds/SOURCE; the one over the ceiling
+# is listed here too.
+pkg/oam/shipped/content/definitions/crds/vmscrapeconfigs.yaml linguist-generated
 pkg/oam/builtin/components/testdata/upstream/prometheus-operator/example/prometheus-operator-crd/*.yaml linguist-generated
 pkg/oam/builtin/components/testdata/upstream/*/config/crd/bases/*.yaml linguist-generated
 pkg/oam/builtin/components/testdata/upstream/*/config/crds/bases/*.yaml linguist-generated
