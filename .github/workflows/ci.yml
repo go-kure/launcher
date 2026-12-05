@@ -145,6 +145,10 @@ jobs:
             - 'scripts/verify-merge.sh'
             - 'scripts/check-pin-impact.sh'
             - 'scripts/test/**'
+            # `coverage-check` runs these two; a PR touching only one must not be
+            # able to skip `test` and that job.
+            - 'scripts/check-coverage.sh'
+            - 'scripts/check-coverage-test.sh'
           docs:
             - 'site/**'
             - 'docs/**'
@@ -866,26 +870,21 @@ jobs:
         name: coverage
         path: coverage/
 
+    # The gate is scripts/check-coverage.sh, which `mise run verify` runs too, so
+    # the two cannot drift; the threshold is set there.
+    - name: Self-test the coverage check
+      run: bash scripts/check-coverage-test.sh
+
     - name: Check coverage threshold
       id: coverage
       run: |
         if [ ! -f coverage/coverage.out ]; then
           echo "::warning::Coverage artifact not available (artifact upload may have failed on runner)"
           echo "coverage=0" >> $GITHUB_OUTPUT
+          echo "threshold=not checked" >> $GITHUB_OUTPUT
           exit 0
         fi
-        COVERAGE=$(go tool cover -func=coverage/coverage.out | tail -1 | awk '{print $3}' | sed 's/%//')
-        THRESHOLD=80
-        echo "coverage=$COVERAGE" >> $GITHUB_OUTPUT
-        echo "Current coverage: ${COVERAGE}%"
-        echo "Required threshold: ${THRESHOLD}%"
-
-        if [ "${COVERAGE%.*}" -lt "$THRESHOLD" ]; then
-          echo "::error::Test coverage ${COVERAGE}% is below required threshold of ${THRESHOLD}%"
-          exit 1
-        else
-          echo "::notice::Test coverage ${COVERAGE}% meets required threshold"
-        fi
+        bash scripts/check-coverage.sh coverage/coverage.out
 
     - name: Upload coverage to Codecov
       # A stalled upload ends this step, never the job: the coverage threshold above
@@ -913,7 +912,7 @@ jobs:
 
           **Total Coverage:** ${{ steps.coverage.outputs.coverage }}%
 
-          Coverage threshold: 80%
+          Coverage threshold: ${{ steps.coverage.outputs.threshold }}
 
   # =============================================================================
   # Stage 4: Build (parallel with coverage-check)

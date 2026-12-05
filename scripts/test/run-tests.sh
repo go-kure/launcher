@@ -1,13 +1,15 @@
 #!/bin/bash
 # scripts/test/run-tests.sh - runs every scripts/test/cases/*.sh in isolation
-# and reports pass/fail. Today every case is a scripts/check-pin-impact.sh
-# case (pin-impact-lib.sh): hermetic and network-independent, each builds a
-# throwaway git repository and serves go-kure/.github content from a `curl`
-# stub, so no case reaches GitHub.
+# and reports pass/fail. All but one are scripts/check-pin-impact.sh cases
+# (*-pin-impact-*, pin-impact-lib.sh): hermetic and network-independent, each
+# builds a throwaway git repository and serves go-kure/.github content from a
+# `curl` stub, so no case reaches GitHub. The other,
+# 133-check-coverage-reads-every-package.sh, runs this repository's Makefile on
+# a throwaway Go module.
 #
-# The cases, pin-impact-lib.sh and check-pin-impact.sh itself are kept in
-# step with go-kure/kure's copies (same case file names), so a gap closed in
-# one repository's checker can be ported to the other's case by case.
+# The pin-impact cases, pin-impact-lib.sh and check-pin-impact.sh itself are
+# kept in step with go-kure/kure's copies (same case file names), so a gap
+# closed in one repository's checker can be ported to the other's case by case.
 set -uo pipefail
 
 TEST_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

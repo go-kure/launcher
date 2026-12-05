@@ -92,7 +92,7 @@ Outside the code: `docs/` (design and OAM notes), `examples/` (runnable applicat
 | `pkg/oam/internal` is imported only from below `pkg/oam`, and `pkg/oam` never imports the built-in handlers (they import it). | The Go compiler (the `internal` rule and the import cycle rule). |
 | Code and its documentation change in one pull request; every public package is in `site/docs-map.yaml`. | CI job `doc-gate`, and `check-doc-sync` in job `docs-build`. |
 | Issue references name their repository; no downstream project is named. | CI job `issue-refs`, and the forbidden-terms check in job `docs-build`. |
-| Test coverage stays at or above 80 percent. | CI job `coverage-check`, which enforces it only when the coverage artifact is available: a missing artifact is recorded as a warning and the job passes. |
+| Test coverage stays at or above 80 percent. | `scripts/check-coverage.sh`, run by `mise run verify` and by CI job `coverage-check`, which enforces it only when the coverage artifact is available: a missing artifact is recorded as a warning and the job passes. |
 | Every directory under `pkg/` and `cmd/` that holds Go source has a row in the Map above, and every row names a real directory. | `TestArchitectureMapListsEveryPackage` in `architecture_map_test.go`. |
 | Errors come from `pkg/errors`, not `fmt.Errorf`. | Review only. `pkg/oam/parser.go` and `pkg/oam/builtin/traits/networkpolicy_auto.go` still call `fmt.Errorf`. |
 | `pkg/oam` writes nothing to stdout or stderr and does not exit. Warnings go through `Transformer.SetWarningHandler`. | Review only. (The CLI packages print and `pkg/cmd/kurel/cmd.go` exits; `pkg/patch` prints.) |
