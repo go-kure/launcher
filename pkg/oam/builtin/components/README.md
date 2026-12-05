@@ -1002,9 +1002,10 @@ Opening lines of an entry:
   SqlJob (operator release 26.10.2, `github.com/mariadb-operator/mariadb-operator/v26`,
   MIT licence). Each takes the whole spec type, strictly decoded, under its json names,
   and emits its one object in the build namespace, named after the component unless
-  `objectName` names it. These are the five kinds of that API that start pods. The object
-  kind check takes their scope (namespaced) from the base library's table; no handler
-  declares it. The operator's API type is the only source of the schema's key set
+  `objectName` names it. These are the five kinds of that API that start pods. Their
+  handlers declare no kind scope: the object kind check takes the base library's table
+  (namespaced) unless another counted handler declares the kind. The operator's API type
+  is the only source of the schema's key set
   (`TestMariadbKinds_SchemaCoversSpec` holds it both ways), so a field the operator adds,
   removes or retypes fails a test at the next version bump. The kinds are built on
   `policyHeldKind` and applied by **one walk of the decoded type**

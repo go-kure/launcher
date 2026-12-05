@@ -59,8 +59,9 @@ type objectKindRules struct {
 // for a kind the policy names in TrustedScopePolicy: a definition a package
 // author supplies does not relax a policy the author does not own
 // (go-kure/launcher#1758). A kind no counted handler declares stays unknown, and
-// so does one only a CRD installed apart from the build describes. The scope of a
-// built-in kind is kure's and no declaration changes it.
+// so does one only a CRD installed apart from the build describes. A counted
+// scope that is not apiextv1.NamespaceScoped is taken as cluster-scoped. The
+// scope of a built-in kind is kure's and no declaration changes it.
 type KindScopeDeclarer interface {
 	DeclaredKindScope() (schema.GroupKind, apiextv1.ResourceScope)
 }
@@ -69,7 +70,8 @@ type KindScopeDeclarer interface {
 // implements KindScopeDeclarer declares for its kind, counting a handler that is
 // marked trusted (MarkScopeTrusted) and any other only for a kind trusted names.
 // A declaration that is not counted is ignored whole, a cluster scope included:
-// the kind is then of unknown scope, which the check refuses. Two counted
+// the kind is then of unknown scope, which the check refuses. A counted scope
+// that is not apiextv1.NamespaceScoped is taken as cluster-scoped. Two counted
 // handlers that declare one kind with different scopes leave it cluster-scoped,
 // so the check refuses it where the policy does not allow cluster-scoped
 // objects, never passes it on the strength of one of them.
@@ -86,6 +88,10 @@ func (t *Transformer) declaredKindScopes(trusted objectKindSet) map[schema.Group
 		}
 		if scopes == nil {
 			scopes = map[schema.GroupKind]apiextv1.ResourceScope{}
+		}
+		// kure reads any value but ClusterScoped as namespaced.
+		if scope != apiextv1.NamespaceScoped {
+			scope = apiextv1.ClusterScoped
 		}
 		if held, declared := scopes[gk]; declared && held != scope {
 			scope = apiextv1.ClusterScoped
