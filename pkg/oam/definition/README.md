@@ -58,10 +58,10 @@ definitions launcher ships) or for a kind the policy names in the optional `oam.
 with `Register` alone, is neither: its declaration is ignored, so it cannot relax a policy the author does
 not own (go-kure/launcher#1758). Under a policy that does not allow cluster-scoped objects, an object of a
 kind that counts passes when the CRD is namespaced and is refused when it is cluster-scoped, whatever
-component or trait emits it, an opted-in kind included (go-kure/launcher#1744). A kind no counted
-definition describes stays of unknown scope and is refused. This holds for a caller that passes an object
-kind policy and loads the definition, a library caller: `kurel build` passes no object kind policy and runs no
-object kind check.
+component or trait emits it, an opted-in kind included (go-kure/launcher#1744). A kind that kure does not
+know and no counted definition describes stays of unknown scope and is refused. This holds for a caller that
+passes an object kind policy and loads the definition, a library caller: `kurel build` passes no object kind
+policy and runs no object kind check.
 
 ## What the check is
 
