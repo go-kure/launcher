@@ -2405,9 +2405,12 @@ and by scope, whatever component or trait emits it.
   - Under a policy that forbids explicit secrets, new refusals: any `configRawYaml`;
     `webConfig.basic_auth_users`; an `Authorization` or `Proxy-Authorization` value in
     `tracingConfig.headers` or in an HTTP client config's `http_headers`; a literal Discord or
-    Microsoft Teams `webhook_url`; a URL with a password in a child route.
+    Microsoft Teams `webhook_url`; a URL with a password in a child route or in a Jira
+    receiver's `custom_fields`.
   - Stated limits: a webhook URL of another receiver whose path holds a token is not
-    recognised; OAuth2 `endpoint_params` is not read for a literal secret.
+    recognised; OAuth2 `endpoint_params` is not read for a literal secret. For every
+    VictoriaMetrics kind, a literal credential in a flag map that is no URL with a password
+    passes, and no environment value is read.
 - **Held: `ResourceSet` and `FluxInstance`** (fluxcd.controlplane.io/v1), each with its
   reason in its inventory row. A ResourceSet's `resourcesTemplate` is a Go template the
   operator renders on the cluster into the objects it reconciles: no build sees them,

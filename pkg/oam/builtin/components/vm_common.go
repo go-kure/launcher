@@ -163,6 +163,7 @@ var (
 	vmTeamsType     = reflect.TypeFor[vmv1beta1.MSTeamsConfig]()
 	vmTeamsV2Type   = reflect.TypeFor[vmv1beta1.MSTeamsV2Config]()
 	vmRouteType     = reflect.TypeFor[vmv1beta1.Route]()
+	vmJiraType      = reflect.TypeFor[vmv1beta1.JiraConfig]()
 )
 
 // refuseVMLiteralCredential refuses a credential written in the object where the
@@ -369,17 +370,37 @@ func vmWalk(p oam.Policy, t reflect.Type, v reflect.Value, path string, place fu
 		}); err != nil {
 			return err
 		}
+	case vmJiraType:
+		// The custom fields are free JSON too, one value per field name; the
+		// names are map keys, which the walk below reads.
+		if err := place(vmPlace{path, oam.RefusalExplicitSecret}, func() error {
+			fields := val().(vmv1beta1.JiraConfig).Fields
+			for _, name := range slices.Sorted(maps.Keys(fields)) {
+				seen, err := vmURLInRaw(fields[name].Raw)
+				if err != nil {
+					return errors.Wrapf(err, "custom_fields.%s", name)
+				}
+				// A name that is itself such a URL is refused by the walk below,
+				// which never writes it into the refusal.
+				if seen != vmSeenNothing && vmURLSee(reflect.ValueOf(name)) == vmSeenNothing {
+					return errors.Wrapf(vmURLRefusal(seen, p), "custom_fields.%s", name)
+				}
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
 	case vmRouteType:
 		// The child routes are nodes the operator leaves open: no type says what
 		// their keys are, so every string of one is read for a URL with a
 		// password.
 		if err := place(vmPlace{path, oam.RefusalExplicitSecret}, func() error {
 			for i, route := range val().(vmv1beta1.Route).RawRoutes {
-				var node any
-				if err := json.Unmarshal(route.Raw, &node); err != nil {
-					return errors.Errorf("routes[%d]: does not decode as JSON", i)
+				seen, err := vmURLInRaw(route.Raw)
+				if err != nil {
+					return errors.Wrapf(err, "routes[%d]", i)
 				}
-				if seen := vmURLInNode(node); seen != vmSeenNothing {
+				if seen != vmSeenNothing {
 					return errors.Wrapf(vmURLRefusal(seen, p), "routes[%d]", i)
 				}
 			}
@@ -438,6 +459,16 @@ func enforceVMHeaderMap(headers map[string]vmv1beta1.HTTPHeaderConfig, p oam.Pol
 		}
 	}
 	return nil
+}
+
+// vmURLInRaw is vmURLInNode on a free JSON value. The error of one that does not
+// decode never quotes it.
+func vmURLInRaw(raw []byte) (vmURLSeen, error) {
+	var node any
+	if err := json.Unmarshal(raw, &node); err != nil {
+		return vmSeenNothing, errors.New("does not decode as JSON")
+	}
+	return vmURLInNode(node), nil
 }
 
 // vmURLInNode finds a URL with a password in any string or key of a decoded
