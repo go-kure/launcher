@@ -11,7 +11,6 @@ import (
 	"github.com/go-kure/kure/pkg/stack"
 	mdbv1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
 	corev1 "k8s.io/api/core/v1"
-	apiextv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	"github.com/go-kure/launcher/pkg/errors"
@@ -68,15 +67,6 @@ const (
 // mariadbKind is the GroupKind of one of the operator's kinds.
 func mariadbKind(kind string) schema.GroupKind {
 	return schema.GroupKind{Group: mariadbGroupName, Kind: kind}
-}
-
-// mariadbNamespaced is the declaration (oam.KindScopeDeclarer) of the kind a
-// handler emits: all five are namespaced in the operator's CRDs. kure's scope
-// table holds them too, and the object kind check reads kure's scope for a kind
-// it registers, so the declaration changes nothing there (go-kure/launcher#1868).
-// The registry marks it trusted (registry.DeclareTypes).
-func mariadbNamespaced(kind string) (schema.GroupKind, apiextv1.ResourceScope) {
-	return mariadbKind(kind), apiextv1.NamespaceScoped
 }
 
 // The label selectors of the operator's types, which the generated required

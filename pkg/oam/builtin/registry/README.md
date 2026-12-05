@@ -74,13 +74,11 @@ identity. A document may then author a type as `name@version`, and the transform
 it to the registered type; the grammar and the resolution rule are in
 [`pkg/oam`](https://pkg.go.dev/github.com/go-kure/launcher/pkg/oam).
 
-`DeclareTypes` also marks trusted (`Transformer.MarkScopeTrusted`) the kind scope of each built-in
-component handler that declares one (`oam.KindScopeDeclarer`), as the five mariadb-operator
-kinds do. kure's scope table holds those kinds too, and the object kind check reads kure's scope
-for a kind kure registers, so the mark changes nothing for them (go-kure/launcher#1868).
-
 ## Tests
 
+- `TestComponentHandlers_DeclareNoKindScope`: no built-in component handler declares a kind
+  scope (`oam.KindScopeDeclarer`), which `DeclareTypes` would not mark trusted. The object kind
+  check takes the scope of a built-in's kind from the base library.
 - `TestRegistries_FreshMapEachCall`: a caller's change to one call's map does not show in
   the next call's.
 - `TestRegistries_LoweringRulesClaimTheirKey`: each lowering rule is keyed under the type it

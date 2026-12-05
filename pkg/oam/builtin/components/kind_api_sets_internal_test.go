@@ -769,8 +769,8 @@ var apiSetKinds = []apiSetKind{
 		refused: []string{"policyName", "validationActions"},
 	},
 	{component: "validatingwebhookconfiguration", typ: reflect.TypeFor[admissionregistrationv1.ValidatingWebhookConfiguration](), source: markerAPISource, skip: objectIdentity},
-	// The VictoriaMetrics operator's API, from the CRDs pinned beside launcher's
-	// copy of its types.
+	// The VictoriaMetrics operator's API, from the CRDs the base library pins
+	// beside its types.
 	{
 		component: "vm-agent", typ: reflect.TypeFor[vmv1beta1.VMAgentSpec](), source: vmCRDAPISource("vmagents.crd.yaml"),
 		open: vmAgentOpenNodes,
