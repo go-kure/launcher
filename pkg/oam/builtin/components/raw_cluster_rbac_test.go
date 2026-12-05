@@ -75,6 +75,39 @@ func TestRawObjects_CollectorHostPaths(t *testing.T) {
 	}
 }
 
+// The API server matches field names exactly and drops the others, so the check
+// reads a raw spec the same way: a name in another case sets nothing.
+func TestRawObjects_FieldNamesAreExact(t *testing.T) {
+	remoteWrite := []any{map[string]any{"url": "http://vl.example:9428/insert"}}
+	for _, tc := range []struct {
+		name   string
+		spec   map[string]any
+		policy *rawScopePolicy
+		want   string
+	}{
+		{"a service account in another case",
+			map[string]any{"remoteWrite": remoteWrite, "SERVICEACCOUNTNAME": "collector", "k8sCollector": map[string]any{"enabled": true}},
+			&rawScopePolicy{}, "ClusterRole"},
+		{"a logs path in another case",
+			map[string]any{"remoteWrite": remoteWrite, "serviceAccountName": "collector", "tmpDataPath": "/buffer", "k8sCollector": map[string]any{"enabled": true, "LOGSPATH": "/logs"}},
+			&rawScopePolicy{cluster: true, noHostPaths: true}, "/var/log and /var/lib"},
+		{"a collector switched on in another case only",
+			map[string]any{"remoteWrite": remoteWrite, "serviceAccountName": "collector", "k8sCollector": map[string]any{"ENABLED": true}},
+			&rawScopePolicy{noHostPaths: true}, ""},
+	} {
+		for _, route := range rawRoutes {
+			t.Run(tc.name+"/"+route.name, func(t *testing.T) {
+				objs, err := route.build(t, rawObject("operator.victoriametrics.com/v1", "VLAgent", tc.spec), tc.policy)
+				if tc.want == "" {
+					rawWantBuilt(t, objs, err)
+				} else if err == nil || !strings.Contains(policyRefusalText(t, err), tc.want) {
+					t.Errorf("err = %v, want a refusal naming %q", err, tc.want)
+				}
+			})
+		}
+	}
+}
+
 func TestRawObjects_OperatorClusterRole(t *testing.T) {
 	remoteWrite := []any{map[string]any{"url": "http://metrics.example.com/api/v1/write"}}
 	for _, tc := range []struct {
