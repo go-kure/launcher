@@ -6,7 +6,6 @@ import (
 	"github.com/go-kure/kure/pkg/kubernetes/mariadb"
 	"github.com/go-kure/kure/pkg/stack"
 	mdbv1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
-	apiextv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -61,9 +60,4 @@ func (h *MariadbRestoreHandler) ContractMetadata() oam.ContractMetadata {
 // ComponentObject declares the mariadb-restore kind's Restore.
 func (h *MariadbRestoreHandler) ComponentObject() (schema.GroupKind, oam.ObjectScope) {
 	return mariadbKind("Restore"), oam.ObjectScopeNamespaced
-}
-
-// DeclaredKindScope declares the Restore's scope for the object kind check.
-func (h *MariadbRestoreHandler) DeclaredKindScope() (schema.GroupKind, apiextv1.ResourceScope) {
-	return mariadbNamespaced("Restore")
 }

@@ -6,7 +6,6 @@ import (
 	"github.com/go-kure/kure/pkg/kubernetes/mariadb"
 	"github.com/go-kure/kure/pkg/stack"
 	mdbv1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
-	apiextv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -97,9 +96,4 @@ func (h *MariadbHandler) ContractMetadata() oam.ContractMetadata { return contra
 // ComponentObject declares the mariadb kind's MariaDB.
 func (h *MariadbHandler) ComponentObject() (schema.GroupKind, oam.ObjectScope) {
 	return mariadbKind("MariaDB"), oam.ObjectScopeNamespaced
-}
-
-// DeclaredKindScope declares the MariaDB's scope for the object kind check.
-func (h *MariadbHandler) DeclaredKindScope() (schema.GroupKind, apiextv1.ResourceScope) {
-	return mariadbNamespaced("MariaDB")
 }

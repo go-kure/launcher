@@ -2,7 +2,6 @@ package registry
 
 import (
 	"fmt"
-	"reflect"
 	"strings"
 
 	"github.com/go-kure/launcher/pkg/oam"
@@ -69,25 +68,9 @@ func PolicyTypeIDs() map[string]oam.TypeID {
 // built-in type t does not hold, as when a consumer deleted one from the maps it
 // registered. A consumer that did declares what it kept, from the same maps with
 // its deletions made.
-//
-// It also marks trusted the kind scope of each built-in component that declares
-// one (oam.KindScopeDeclarer). Those are the mariadb operator's kinds, which
-// kure's scope table holds too: the object kind check reads kure's scope for
-// them, so the mark changes nothing there (go-kure/launcher#1868).
 func DeclareTypes(t *oam.Transformer) error {
 	if err := t.DeclareComponentTypes(ComponentTypeIDs()); err != nil {
 		return err
-	}
-	for name, builtin := range ComponentHandlers() {
-		if _, ok := builtin.(oam.KindScopeDeclarer); !ok {
-			continue
-		}
-		// Only the built-in handler is vouched for: a consumer that registered a
-		// handler of its own under the name, or a lowering rule in its place,
-		// gets no trust for what that declares.
-		if held, ok := t.ComponentHandlerFor(name); ok && reflect.TypeOf(held) == reflect.TypeOf(builtin) {
-			t.MarkScopeTrusted(name)
-		}
 	}
 	if err := t.DeclareTraitTypes(TraitTypeIDs()); err != nil {
 		return err

@@ -21,48 +21,15 @@ func (*namespacedOnly) AllowClusterScopedObjects() bool          { return false 
 
 var _ oam.ObjectKindPolicy = (*namespacedOnly)(nil)
 
-// transformerWith registers the built-ins the way newTransformer does, from a
-// component handler map the caller has changed.
-func transformerWith(handlers map[string]oam.ComponentHandler) *oam.Transformer {
-	t := oam.NewTransformer(handlers, nil)
-	for _, r := range registry.ComponentLoweringRules() {
-		t.RegisterBuiltinComponentLowering(r)
-	}
-	for name, h := range registry.TraitHandlers() {
-		t.RegisterBuiltinTrait(name, h)
-	}
-	for name, h := range registry.PolicyHandlers() {
-		t.RegisterPolicy(name, h)
-	}
-	for _, r := range registry.TraitLoweringRules() {
-		t.RegisterBuiltinTraitLowering(r)
-	}
-	return t
-}
-
-// mariadbRule is a lowering rule a consumer registers in place of the handler.
-type mariadbRule struct{}
-
-func (mariadbRule) ComponentType() string { return "mariadb" }
-func (mariadbRule) LowerComponent(*oam.Component, oam.LoweringContext) (oam.LoweringResult, error) {
-	return oam.LoweringResult{}, nil
-}
-
-// TestDeclareTypes_ARuleInPlaceOfAScopeDeclaringHandler: a consumer that swaps a
-// built-in handler for a lowering rule of the same name holds no handler there,
-// and DeclareTypes must declare what it kept and not panic marking a scope.
-func TestDeclareTypes_ARuleInPlaceOfAScopeDeclaringHandler(t *testing.T) {
-	handlers := registry.ComponentHandlers()
-	delete(handlers, "mariadb")
-	tr := transformerWith(handlers)
-	tr.RegisterBuiltinComponentLowering(mariadbRule{})
-	defer func() {
-		if r := recover(); r != nil {
-			t.Fatalf("DeclareTypes panicked: %v", r)
+// TestComponentHandlers_DeclareNoKindScope: DeclareTypes marks no handler's
+// declared kind scope trusted, so a built-in that declared one
+// (oam.KindScopeDeclarer) would have it ignored by the object kind check.
+func TestComponentHandlers_DeclareNoKindScope(t *testing.T) {
+	for name, h := range registry.ComponentHandlers() {
+		if _, ok := h.(oam.KindScopeDeclarer); ok {
+			t.Errorf("built-in %q declares a kind scope (oam.KindScopeDeclarer), which is not trusted: "+
+				"DeclareTypes must mark it with Transformer.MarkScopeTrusted again (go-kure/launcher#1868)", name)
 		}
-	}()
-	if err := registry.DeclareTypes(tr); err != nil {
-		t.Fatalf("DeclareTypes: %v", err)
 	}
 }
 
