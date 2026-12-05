@@ -14,7 +14,9 @@ spec:
   # The CRD was read for a field of each class. Marked secret: the user's own password and bearer
   # token (passwordRef and tokenRef name a Secret instead), and the free-form header lists, which
   # carry credentials by their documented use. A marker holds the field, not what it says, so a
-  # header that only removes one is refused too. There is no image, replica count, storage size or
+  # header that only removes one is refused too. Not marked: the query argument lists of a target
+  # (targetRefs[].src_query_args[] and targetRefs[].query_args[].values[]), which route and rewrite
+  # ordinary requests and may carry a token. There is no image, replica count, storage size or
   # volume. The backend URLs are addresses vmauth proxies to, not a source the build fetches from,
   # and no policy reads them, so a password written into one passes.
   markerClasses: [secret, image, url, replicas, storage, hostPath, resources, claimSpec]
