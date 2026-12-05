@@ -35,6 +35,9 @@ func TestVMAuth_ExplicitSecrets(t *testing.T) {
 		{"a default URL", map[string]any{"default_url": []any{credentialURL}}, "default_url"},
 		{"a static target", map[string]any{"defaultTargetRefs": []any{map[string]any{"static": map[string]any{"url": credentialURL}, "paths": paths}}}, "static.url"},
 		{"a request header", map[string]any{"headers": []any{"Authorization: Bearer " + vmSecretProbe}}, "headers"},
+		// vmauth takes all that follows the first colon as the value, "^^" and
+		// all, so this is no removal.
+		{"a header value that starts with the list separator", map[string]any{"headers": []any{"Authorization: ^^" + vmSecretProbe}}, "headers"},
 		{"a response header", map[string]any{"response_headers": []any{"Authorization: Bearer " + vmSecretProbe}}, "response_headers"},
 		{"a source header match",
 			map[string]any{"unauthorizedAccessConfig": []any{map[string]any{"src_paths": paths, "url_prefix": "http://vm.example",
@@ -73,7 +76,7 @@ func TestVMAuth_AccessLogHeaderNames(t *testing.T) {
 func TestVMAuth_HeaderRemovalPasses(t *testing.T) {
 	for _, props := range []map[string]any{
 		{"headers": []any{"Authorization:"}},
-		{"response_headers": []any{"Authorization: ^^Proxy-Authorization:"}},
+		{"response_headers": []any{"Proxy-Authorization:"}},
 		{"unauthorizedUserAccessSpec": map[string]any{"url_prefix": "http://vm.example", "headers": []any{"Authorization: "}}},
 	} {
 		if err := vmApply(t, &VMAuthHandler{}, "vm-auth", props, &vmTestPolicy{forbidSecrets: true}); err != nil {
