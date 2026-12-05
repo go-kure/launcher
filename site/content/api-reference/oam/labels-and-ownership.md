@@ -112,7 +112,8 @@ keys are read there.
 
 The label and the reserved metadata keys are held wherever an object holds labels that reach
 pods. Metadata an operator copies onto other objects it creates (the Ingress of a solver, the
-Secret of a Certificate, the Services of a Cluster) is held to the reserved keys alone
+Secret of a Certificate, the Services of a Cluster, the Secret the VictoriaMetrics operator
+creates from a VMUser's `spec.managedMetadata`) is held to the reserved keys alone
 ([Reserved metadata keys](#reserved-metadata-keys)): nothing selects those objects by the
 component label, so another component's value there builds, and launcher writes nothing
 there.
