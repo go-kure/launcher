@@ -25,12 +25,13 @@ const reservedKeyInVMRouting ReservedKeyHolder = "spec.ingress or spec.httpRoute
 //     (spec.serviceSpec.metadata) and that of the claims (a VMSingle's
 //     spec.storageMetadata, a VMAgent's spec.statefulStorage.volumeClaimTemplate
 //     and spec.claimTemplates, a VMAlertmanager's
-//     spec.storage.volumeClaimTemplate and spec.claimTemplates) reach no pod, and
-//     are held to the consumer's reserved keys alone, as the Prometheus
-//     operator's claim templates are.
+//     spec.storage.volumeClaimTemplate and spec.claimTemplates, and the same of
+//     the VictoriaLogs and VictoriaTraces kinds) reach no pod, and are held to
+//     the consumer's reserved keys alone, as the Prometheus operator's claim
+//     templates are.
 func vmHolders() []operatorMetadataKind {
 	var rows []operatorMetadataKind
-	for _, kind := range []string{"VMAgent", "VMAlert", "VMAlertmanager", "VMAuth", "VMSingle"} {
+	for _, kind := range []string{"VLAgent", "VLSingle", "VMAgent", "VMAlert", "VMAlertmanager", "VMAuth", "VMSingle", "VTAgent", "VTSingle"} {
 		rows = append(rows,
 			operatorMetadataKind{vmGroup, kind, metadataHolder{path: []string{"spec", "podMetadata"}, in: ReservedKeyInPodMetadata}},
 			operatorMetadataKind{vmGroup, kind, metadataHolder{path: []string{"spec", "managedMetadata"}, in: reservedKeyInVMManagedMetadata, noPods: true}},
@@ -56,6 +57,15 @@ func vmHolders() []operatorMetadataKind {
 		claim("VMCluster", "spec", "vmstorage", "storage", "volumeClaimTemplate", "metadata"),
 		claim("VMCluster", "spec", "vmstorage", "claimTemplates", listStep, "metadata"),
 		claim("VMCluster", "spec", "vmselect", "storage", "volumeClaimTemplate", "metadata"))
+	// The kinds of operator/v1: a single instance's claim, an agent's claims.
+	for _, kind := range []string{"VLSingle", "VTSingle"} {
+		rows = append(rows, claim(kind, "spec", "storageMetadata"))
+	}
+	for _, kind := range []string{"VLAgent", "VTAgent"} {
+		rows = append(rows,
+			claim(kind, "spec", "storage", "volumeClaimTemplate", "metadata"),
+			claim(kind, "spec", "claimTemplates", listStep, "metadata"))
+	}
 	return append(rows,
 		claim("VMSingle", "spec", "storageMetadata"),
 		claim("VMAgent", "spec", "statefulStorage", "volumeClaimTemplate", "metadata"),

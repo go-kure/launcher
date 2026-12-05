@@ -177,6 +177,8 @@ func ComponentHandlers() map[string]oam.ComponentHandler {
 		"validatingadmissionpolicy":        &components.ValidatingAdmissionPolicyHandler{},
 		"validatingadmissionpolicybinding": &components.ValidatingAdmissionPolicyBindingHandler{},
 		"validatingwebhookconfiguration":   &components.ValidatingWebhookConfigurationHandler{},
+		"vl-agent":                         &components.VLAgentHandler{},
+		"vl-single":                        &components.VLSingleHandler{},
 		"vm-agent":                         &components.VMAgentHandler{},
 		"vm-alert":                         &components.VMAlertHandler{},
 		"vm-alertmanager":                  &components.VMAlertmanagerHandler{},
@@ -185,6 +187,8 @@ func ComponentHandlers() map[string]oam.ComponentHandler {
 		"vm-cluster":                       &components.VMClusterHandler{},
 		"vm-single":                        &components.VMSingleHandler{},
 		"volumeattributesclass":            &components.VolumeAttributesClassHandler{},
+		"vt-agent":                         &components.VTAgentHandler{},
+		"vt-single":                        &components.VTSingleHandler{},
 	}
 }
 

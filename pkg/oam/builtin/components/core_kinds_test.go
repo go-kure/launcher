@@ -17,6 +17,7 @@ import (
 	imagev1 "github.com/fluxcd/image-reflector-controller/api/v1"
 	notificationv1 "github.com/fluxcd/notification-controller/api/v1"
 	swv1beta1 "github.com/fluxcd/source-watcher/api/v2/v1beta1"
+	vmv1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1"
 	vmv1beta1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1"
 	"github.com/go-kure/kure/pkg/stack"
 	mdbv1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
@@ -213,6 +214,8 @@ var coreKindSchemas = []struct {
 	{"validatingadmissionpolicy", reflect.TypeFor[admissionregistrationv1.ValidatingAdmissionPolicySpec](), &components.ValidatingAdmissionPolicyHandler{}, nil},
 	{"validatingadmissionpolicybinding", reflect.TypeFor[admissionregistrationv1.ValidatingAdmissionPolicyBindingSpec](), &components.ValidatingAdmissionPolicyBindingHandler{}, nil},
 	{"validatingwebhookconfiguration", reflect.TypeFor[admissionregistrationv1.ValidatingWebhookConfiguration](), &components.ValidatingWebhookConfigurationHandler{}, objectIdentityExcluded("an admissionregistration.k8s.io/v1 ValidatingWebhookConfiguration")},
+	{"vl-agent", reflect.TypeFor[vmv1.VLAgentSpec](), &components.VLAgentHandler{}, nil},
+	{"vl-single", reflect.TypeFor[vmv1.VLSingleSpec](), &components.VLSingleHandler{}, nil},
 	{"vm-agent", reflect.TypeFor[vmv1beta1.VMAgentSpec](), &components.VMAgentHandler{}, nil},
 	{"vm-alert", reflect.TypeFor[vmv1beta1.VMAlertSpec](), &components.VMAlertHandler{}, nil},
 	{"vm-alertmanager", reflect.TypeFor[vmv1beta1.VMAlertmanagerSpec](), &components.VMAlertmanagerHandler{}, nil},
@@ -221,6 +224,8 @@ var coreKindSchemas = []struct {
 	{"vm-cluster", reflect.TypeFor[vmv1beta1.VMClusterSpec](), &components.VMClusterHandler{}, nil},
 	{"vm-single", reflect.TypeFor[vmv1beta1.VMSingleSpec](), &components.VMSingleHandler{}, nil},
 	{"volumeattributesclass", reflect.TypeFor[storagev1.VolumeAttributesClass](), &components.VolumeAttributesClassHandler{}, objectIdentityExcluded("a storage.k8s.io/v1 VolumeAttributesClass")},
+	{"vt-agent", reflect.TypeFor[vmv1.VTAgentSpec](), &components.VTAgentHandler{}, nil},
+	{"vt-single", reflect.TypeFor[vmv1.VTSingleSpec](), &components.VTSingleHandler{}, nil},
 }
 
 // coreKindHiddenFields names, per component, the Go fields of its type that no

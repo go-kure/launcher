@@ -807,6 +807,12 @@ spec:
 	// The kinds of the VictoriaMetrics operator's API emit identity and the
 	// authored spec too, namespaced, with no `app` label and no pods of their
 	// own: the pods are the operator's. None checks a name rule of its own.
+	"vl-agent": {
+		props: map[string]any{"remoteWrite": []any{map[string]any{"url": "http://vl.example:9428/insert"}}},
+	},
+	"vl-single": {
+		props: map[string]any{},
+	},
 	"vm-agent": {
 		props: map[string]any{"remoteWrite": []any{map[string]any{"url": "http://vm.example:8428/api/v1/write"}}},
 	},
@@ -833,6 +839,12 @@ spec:
 	},
 	"volumeattributesclass": {
 		props: map[string]any{"driverName": "csi.example.com", "parameters": map[string]any{"iops": "3000"}},
+	},
+	"vt-agent": {
+		props: map[string]any{"remoteWrite": []any{map[string]any{"url": "http://vt.example:10428/insert"}}},
+	},
+	"vt-single": {
+		props: map[string]any{},
 	},
 	// replicas 3 with topologySpread and pod anti-affinity puts every scheduling
 	// selector the workload kinds build into the output.

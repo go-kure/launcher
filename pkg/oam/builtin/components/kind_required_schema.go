@@ -103,8 +103,10 @@ var nestedRequiredTypes = map[string]oam.PropertyType{
 	"tcproute rules[].backendRefs":                                     oam.PropertyTypeArray,
 	"tlsroute rules[].backendRefs":                                     oam.PropertyTypeArray,
 	"udproute rules[].backendRefs":                                     oam.PropertyTypeArray,
+	"vl-agent remoteWrite[].url":                                       oam.PropertyTypeString,
 	"vm-agent remoteWrite[].url":                                       oam.PropertyTypeString,
 	"vm-alert datasource.url":                                          oam.PropertyTypeString,
+	"vt-agent remoteWrite[].url":                                       oam.PropertyTypeString,
 }
 
 // unconditionalPaths returns, sorted, the paths of a required list that are

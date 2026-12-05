@@ -778,6 +778,8 @@ func TestBuiltinComponentHandlers_RegisteredTypes(t *testing.T) {
 		"validatingadmissionpolicy",
 		"validatingadmissionpolicybinding",
 		"validatingwebhookconfiguration",
+		"vl-agent",
+		"vl-single",
 		"vm-agent",
 		"vm-alert",
 		"vm-alertmanager",
@@ -786,6 +788,8 @@ func TestBuiltinComponentHandlers_RegisteredTypes(t *testing.T) {
 		"vm-cluster",
 		"vm-single",
 		"volumeattributesclass",
+		"vt-agent",
+		"vt-single",
 	}
 	sort.Strings(wantHandlers)
 	wantRules := []string{
