@@ -111,7 +111,9 @@ discovery or vmauth connects to, which the build does not fetch from and no poli
 instead. A marker holds a field, not what it says: under a policy that forbids explicit secrets a `vm-user` with
 any header is refused, one that only removes a header (`Authorization:`) among them, which the `vm-auth`
 component accepts. **Not marked:** `ovhcloudSDConfigs[].applicationKey` of `vm-scrape-config`, a literal the CRD
-requires and gives no reference form.
+requires and gives no reference form; and `targetRefs[].src_query_args[]` and
+`targetRefs[].query_args[].values[]` of `vm-user`, the query arguments vmauth matches and adds, where **a literal
+token passes**.
 
 ### Models
 
