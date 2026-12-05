@@ -52,6 +52,9 @@ func TestVMAlertmanager_ExplicitSecrets(t *testing.T) {
 		{"a Discord webhook", config, "vm-alertmanager-config", receiver("discord_configs", webhook), "webhook_url"},
 		{"a Teams webhook", config, "vm-alertmanager-config", receiver("msteams_configs", webhook), "webhook_url"},
 		{"a Teams v2 webhook", config, "vm-alertmanager-config", receiver("msteamsv2_configs", webhook), "webhook_url"},
+		{"a Jira custom field", config, "vm-alertmanager-config",
+			receiver("jira_configs", map[string]any{"project": "OPS", "issue_type": "Bug",
+				"custom_fields": map[string]any{"link": map[string]any{"href": credentialURL}}}), "custom_fields.link"},
 		{"a child route", config, "vm-alertmanager-config",
 			map[string]any{"route": map[string]any{"receiver": "team", "routes": []any{map[string]any{"routes": []any{map[string]any{"receiver": credentialURL}}}}}}, "routes[0]"},
 	} {
@@ -194,6 +197,7 @@ var vmAlertmanagerConfigPlaces = []string{
 	"receivers[].incidentio_configs[].http_config.oauth2.token_url: explicit-secret",
 	"receivers[].incidentio_configs[].http_config.proxyURL: explicit-secret",
 	"receivers[].incidentio_configs[].url: explicit-secret",
+	"receivers[].jira_configs[]: explicit-secret",
 	"receivers[].jira_configs[].api_url: explicit-secret",
 	"receivers[].jira_configs[].http_config: explicit-secret",
 	"receivers[].jira_configs[].http_config.oauth2.proxy_url: explicit-secret",

@@ -1285,12 +1285,14 @@ Full entry: [Kinds: core workloads](/site/content/api-reference/oam-components/k
   - Under the same policy, either kind is refused for such a header in an HTTP client config's
     `http_headers`, and a VMAlertmanagerConfig for a literal `webhook_url` of a Discord or
     Microsoft Teams receiver (the URL is the credential; use `webhook_url_secret`) and for a URL
-    with a password anywhere in a child route.
+    with a password anywhere in a child route or in a Jira receiver's `custom_fields`.
   - A VMAlertmanagerConfig starts no pod: no replica, resource, image or storage rule applies.
     The CRD requires a Webex receiver's `room_id` and a time interval's `name`; both are
     refused when left out.
   - Limits: a webhook URL of another receiver whose path holds a token is not recognised, and
-    OAuth2 `endpoint_params` is not read for a literal secret.
+    OAuth2 `endpoint_params` is not read for a literal secret. For every VictoriaMetrics kind, a
+    literal credential in a flag map (`extraArgs`, `configReloaderExtraArgs`) that is no URL with
+    a password passes, and no environment value (`extraEnvs`, a container's `env`) is read.
 
 ## StatefulSet-level and claim-template properties
 
