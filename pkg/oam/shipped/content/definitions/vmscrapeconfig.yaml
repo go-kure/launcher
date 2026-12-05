@@ -1,0 +1,25 @@
+# Shipped by launcher. The CRD is one document of the VictoriaMetrics operator release v0.76.0
+# (see ../../README.md for the asset, its digest and the command that split it out).
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: ComponentDefinition
+metadata:
+  name: vm-scrape-config
+spec:
+  emits:
+    apiVersion: operator.victoriametrics.com/v1beta1
+    kind: VMScrapeConfig
+  schema:
+    crd: crds/vmscrapeconfigs.yaml
+    sha256: a36547d60fa1f56967e579969e9b65d841abd406d7792a51818756fe9e536bf3
+  # The CRD was read for a field of each class. The credential fields are references to a Secret (a
+  # key and a name) or a file path, except the free-form HTTP header list, which carries credentials
+  # by its documented use (Authorization: Bearer ...) and is marked secret. Not marked:
+  # ovhcloudSDConfigs[].applicationKey, a literal the CRD requires and gives no reference form, so a
+  # marker would refuse every OVHcloud discovery. There is no image, replica count, storage size or
+  # volume. The URLs are addresses discovery and scrapes connect to, not a source the build fetches
+  # from, and no policy reads them, so a password written into one passes. The URL parameter maps
+  # (params, oauth2.endpoint_params) are not checked and may carry a token.
+  markerClasses: [secret, image, url, replicas, storage, hostPath, resources, claimSpec]
+  markers:
+    - path: spec.vm_scrape_params.headers[]
+      class: secret

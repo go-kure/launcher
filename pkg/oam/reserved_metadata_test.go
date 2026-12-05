@@ -719,6 +719,23 @@ func TestOwnedConfig_StorageClaimTemplateBesideNullArms(t *testing.T) {
 	}
 }
 
+// TestOwnedConfig_VMUserManagedMetadata: the VictoriaMetrics operator puts a
+// VMUser's spec.managedMetadata on the Secret it creates for the user, so a
+// reserved key there is refused (go-kure/launcher#1820).
+func TestOwnedConfig_VMUserManagedMetadata(t *testing.T) {
+	obj := holding(t, unstructuredObject("operator.victoriametrics.com/v1beta1", "VMUser"),
+		map[string]string{"platform.example/zone": "a"}, "spec", "managedMetadata")
+	inner := &ownershipObjectsConfig{objects: []client.Object{obj}}
+	_, err := stack.NewApplication("web", "ns", wrapOwnedConfigReserving(inner, "web", ownershipKey, mustReserve(t, reservedForTest...))).Generate()
+	var got *ReservedMetadataKeyError
+	if !errors.As(err, &got) {
+		t.Fatalf("Generate = %v, want a *ReservedMetadataKeyError", err)
+	}
+	if got.Holder != reservedKeyInVMManagedMetadata || got.Path != "spec.managedMetadata.labels" {
+		t.Errorf("refusal = %+v, want holder %q at spec.managedMetadata.labels", *got, reservedKeyInVMManagedMetadata)
+	}
+}
+
 // TestOwnedConfig_ReservedExemptionsAreLabels: "app" and the component label
 // key are exempt as label keys, the two labels a config writes itself. The same
 // keys as annotations are checked as any other.

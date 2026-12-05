@@ -356,10 +356,10 @@ build and for any library caller. The example is
 the loader is [`pkg/oam/definition`](https://pkg.go.dev/github.com/go-kure/launcher/pkg/oam/definition).
 
 **Definitions that ship in the binary** (go-kure/launcher#1735). `build` registers them before it reads
-`definitions/`, so an application authors them with no file of its own: `vm-rule`, `vm-service-scrape`
-and `vm-pod-scrape`, which emit `VMRule`, `VMServiceScrape` and `VMPodScrape`
-(`operator.victoriametrics.com/v1beta1`), each checked against the CRD of the VictoriaMetrics operator
-release v0.76.0 that the binary carries. Two more emit the snapshot kinds of external-snapshotter v8.7.1,
+`definitions/`, so an application authors them with no file of its own: `vm-rule`, `vm-service-scrape`,
+`vm-pod-scrape`, `vm-node-scrape`, `vm-probe`, `vm-static-scrape`, `vm-scrape-config` and `vm-user`, which
+emit the kinds of the same names of `operator.victoriametrics.com/v1beta1`, each checked against the CRD of
+the VictoriaMetrics operator release v0.76.0 that the binary carries. Two more emit the snapshot kinds of external-snapshotter v8.7.1,
 `volume-snapshot` (`VolumeSnapshot`) and `volume-snapshot-class` (`VolumeSnapshotClass`,
 cluster-scoped, whose properties are the fields of the object, as the kind has no `spec`;
 go-kure/launcher#1821). `nfd-node-feature-rule` emits the cluster-scoped `NodeFeatureRule`

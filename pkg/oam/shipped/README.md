@@ -28,6 +28,11 @@ The models load in file name order, so the file and the kind it names change whe
 | `vm-rule` | `VMRule` (`operator.victoriametrics.com/v1beta1`) | VictoriaMetrics operator release v0.76.0 |
 | `vm-service-scrape` | `VMServiceScrape` | the same release |
 | `vm-pod-scrape` | `VMPodScrape` | the same release |
+| `vm-node-scrape` | `VMNodeScrape` | the same release |
+| `vm-probe` | `VMProbe` | the same release |
+| `vm-static-scrape` | `VMStaticScrape` | the same release |
+| `vm-scrape-config` | `VMScrapeConfig` | the same release |
+| `vm-user` | `VMUser` | the same release |
 | `volume-snapshot` | `VolumeSnapshot` (`snapshot.storage.k8s.io/v1`, namespaced) | external-snapshotter tag v8.7.1 |
 | `volume-snapshot-class` | `VolumeSnapshotClass` (`snapshot.storage.k8s.io/v1`, cluster-scoped) | the same tag |
 | `nfd-node-feature-rule` | `NodeFeatureRule` (`nfd.k8s-sigs.io/v1alpha1`), cluster-scoped | node-feature-discovery chart v0.20.1 |
@@ -73,7 +78,7 @@ is marked `url`.
 
 Each definition states `markerClasses: [secret, image, url, replicas, storage, hostPath, resources, claimSpec]`
 (go-kure/launcher#1818, go-kure/launcher#1833; [field markers](https://github.com/go-kure/launcher/blob/main/pkg/oam/definition/README.md#field-markers)),
-so no policy refuses it for leaving a class out (`TestShippedDefinitionsStateEveryMarkerClass`). The six
+so no policy refuses it for leaving a class out (`TestShippedDefinitionsStateEveryMarkerClass`). The
 VictoriaMetrics, snapshot and NodeFeatureRule CRDs were read for a field of each class, `resources` and `claimSpec`
 included, which recognition also reads from the CRD (`TestRecognize_MarkersOverThePinnedCRDs`). They hold no image,
 replica count, storage size, volume, resource requirements or claim spec. The snapshot
@@ -89,15 +94,24 @@ value as an object (a required `op` from a fixed list, an optional `type`, a lis
 `ResourceRequirements` (it has no requests or limits), so it carries no `storage` or `resources` marker. In the
 VictoriaMetrics CRDs the credential
 fields are references to a Secret, except the free-form HTTP header lists, which carry credentials by their
-documented use (`Authorization: Bearer ...`): the four header-list paths are marked `secret` and refused under a
+documented use (`Authorization: Bearer ...`): the header-list paths are marked `secret` and refused under a
 policy that forbids explicit secrets (`spec.groups[].headers[]` and `spec.groups[].notifier_headers[]` of
 `vm-rule`, `spec.endpoints[].vm_scrape_params.headers[]` of `vm-service-scrape`,
-`spec.podMetricsEndpoints[].vm_scrape_params.headers[]` of `vm-pod-scrape`;
+`spec.podMetricsEndpoints[].vm_scrape_params.headers[]` of `vm-pod-scrape`,
+`spec.targetEndpoints[].vm_scrape_params.headers[]` of `vm-static-scrape`,
+`spec.vm_scrape_params.headers[]` of `vm-node-scrape`, `vm-probe` and `vm-scrape-config`, and `headers`,
+`response_headers` and each target's `headers`, `response_headers` and `src_headers` of `vm-user`;
 `TestShippedDefinitionsRefuseACredentialInAHeaderList`). **Not checked: the URL parameter maps (`params`,
 `oauth2.endpoint_params`), which are free-form too and may carry a token.** A `secret` marker would refuse every
-scrape that sets a federation matcher under a ban on explicit secrets. The only URLs are the connection
-addresses `proxyURL`, `oauth2.proxy_url` and `oauth2.token_url` of a scrape, which the build does not fetch from
-and no policy reads, so none is marked `url`.
+scrape that sets a federation matcher under a ban on explicit secrets. The URLs are addresses a scrape, a
+discovery or vmauth connects to, which the build does not fetch from and no policy reads, so none is marked
+`url`, and **a password written into a URL passes**.
+
+`vm-user` also marks the user's own `password` and `bearerToken`; `passwordRef` and `tokenRef` name a Secret
+instead. A marker holds a field, not what it says: under a policy that forbids explicit secrets a `vm-user` with
+any header is refused, one that only removes a header (`Authorization:`) among them, which the `vm-auth`
+component accepts. **Not marked:** `ovhcloudSDConfigs[].applicationKey` of `vm-scrape-config`, a literal the CRD
+requires and gives no reference form.
 
 ### Models
 
@@ -398,9 +412,11 @@ lists), split with `yq` 4.54.3:
 yq eval 'select(.metadata.name == "vmrules.operator.victoriametrics.com")' crd.yaml > content/definitions/crds/vmrules.yaml
 ```
 
-The same command, with `vmpodscrapes` and `vmservicescrapes`, makes the other two. Each definition
-pins its split file's digest. To move to another release, download that release's `crd.yaml`, split
-the three files again and put the new digests in the definitions.
+The same command, with `vmpodscrapes`, `vmservicescrapes`, `vmnodescrapes`, `vmprobes`,
+`vmstaticscrapes`, `vmscrapeconfigs` and `vmusers`, makes the others. Each definition pins its split
+file's digest, and `content/definitions/crds/SOURCE` declares the git blob id of the five added with
+`vm-user`. To move to another release, download that release's `crd.yaml`, split the files again and put
+the new digests and blob ids in the definitions and in `SOURCE`.
 
 The snapshot CRDs come from the tag instead, because external-snapshotter v8.7.1 (released 2026-11-23) has
 no release assets (`gh release view v8.7.1 --repo kubernetes-csi/external-snapshotter` lists none). They are

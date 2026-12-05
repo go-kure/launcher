@@ -2,6 +2,7 @@ package shipped_test
 
 import (
 	"errors"
+	"maps"
 	"strings"
 	"testing"
 
@@ -49,6 +50,25 @@ func TestShippedDefinitionsRefuseACredentialInAHeaderList(t *testing.T) {
 		{"vm-pod-scrape", map[string]any{"selector": selector, "podMetricsEndpoints": []any{map[string]any{
 			"port": "http", "vm_scrape_params": map[string]any{"headers": header},
 		}}}, "spec.podMetricsEndpoints[0].vm_scrape_params.headers[0]"},
+		{"vm-node-scrape", map[string]any{"vm_scrape_params": map[string]any{"headers": header}}, "spec.vm_scrape_params.headers[0]"},
+		{"vm-probe", map[string]any{"vmProberSpec": map[string]any{"url": "prober:9115"},
+			"vm_scrape_params": map[string]any{"headers": header}}, "spec.vm_scrape_params.headers[0]"},
+		{"vm-static-scrape", map[string]any{"targetEndpoints": []any{map[string]any{
+			"targets": []any{"host:9100"}, "vm_scrape_params": map[string]any{"headers": header},
+		}}}, "spec.targetEndpoints[0].vm_scrape_params.headers[0]"},
+		{"vm-scrape-config", map[string]any{"vm_scrape_params": map[string]any{"headers": header}}, "spec.vm_scrape_params.headers[0]"},
+		// A VMUser also takes its own credential in two fields, and headers on
+		// itself and on each target.
+		{"vm-user", vmUser(map[string]any{"password": "abc"}, nil), "spec.password"},
+		{"vm-user", vmUser(map[string]any{"bearerToken": "abc"}, nil), "spec.bearerToken"},
+		{"vm-user", vmUser(map[string]any{"headers": header}, nil), "spec.headers[0]"},
+		{"vm-user", vmUser(map[string]any{"response_headers": header}, nil), "spec.response_headers[0]"},
+		{"vm-user", vmUser(nil, map[string]any{"headers": header}), "spec.targetRefs[0].headers[0]"},
+		{"vm-user", vmUser(nil, map[string]any{"response_headers": header}), "spec.targetRefs[0].response_headers[0]"},
+		{"vm-user", vmUser(nil, map[string]any{"src_headers": header}), "spec.targetRefs[0].src_headers[0]"},
+		// A header written with no value only removes one, and is refused too:
+		// a marker holds the field, not what it says.
+		{"vm-user", vmUser(map[string]any{"headers": []any{"Authorization:"}}, nil), "spec.headers[0]"},
 	} {
 		t.Run(c.path, func(t *testing.T) {
 			build := func(policy oam.Policy) error {
@@ -81,6 +101,16 @@ func TestShippedDefinitionsRefuseACredentialInAHeaderList(t *testing.T) {
 	}
 }
 
+// vmUser is a vm-user's properties with one target, spec's and the target's
+// extra fields set.
+func vmUser(spec, target map[string]any) map[string]any {
+	ref := map[string]any{"static": map[string]any{"url": "http://backend:8428"}}
+	maps.Copy(ref, target)
+	out := map[string]any{"targetRefs": []any{ref}}
+	maps.Copy(out, spec)
+	return out
+}
+
 func TestShippedDefinitionsStateEveryMarkerClass(t *testing.T) {
 	selector := map[string]any{"matchLabels": map[string]any{"app": "web"}}
 	for _, c := range []struct {
@@ -92,6 +122,13 @@ func TestShippedDefinitionsStateEveryMarkerClass(t *testing.T) {
 		}}}},
 		{"vm-service-scrape", map[string]any{"selector": selector, "endpoints": []any{map[string]any{"port": "http"}}}},
 		{"vm-pod-scrape", map[string]any{"selector": selector, "podMetricsEndpoints": []any{map[string]any{"port": "http"}}}},
+		{"vm-node-scrape", map[string]any{"port": "9100"}},
+		{"vm-probe", map[string]any{"vmProberSpec": map[string]any{"url": "prober:9115"},
+			"targets": map[string]any{"static": map[string]any{"targets": []any{"example.org"}}}}},
+		{"vm-static-scrape", map[string]any{"targetEndpoints": []any{map[string]any{"targets": []any{"host:9100"}}}}},
+		{"vm-scrape-config", map[string]any{"staticConfigs": []any{map[string]any{"targets": []any{"host:9100"}}}}},
+		// A VMUser that names its secrets by reference builds under any policy.
+		{"vm-user", vmUser(map[string]any{"username": "reader", "passwordRef": map[string]any{"name": "u", "key": "password"}}, nil)},
 		// The snapshot kinds (go-kure/launcher#1821) hold none of the classes either.
 		{"volume-snapshot", validSnapshot()},
 		{"volume-snapshot-class", validSnapshotClass()},

@@ -1,0 +1,23 @@
+# Shipped by launcher. The CRD is one document of the VictoriaMetrics operator release v0.76.0
+# (see ../../README.md for the asset, its digest and the command that split it out).
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: ComponentDefinition
+metadata:
+  name: vm-probe
+spec:
+  emits:
+    apiVersion: operator.victoriametrics.com/v1beta1
+    kind: VMProbe
+  schema:
+    crd: crds/vmprobes.yaml
+    sha256: 1e031f40577c53f8ecc6311d0e042bbf835eea5e12ffd2a87e9a86a26a024153
+  # The CRD was read for a field of each class. The credential fields are references to a Secret (a
+  # key and a name) or a file path, except the free-form HTTP header list, which carries credentials
+  # by its documented use (Authorization: Bearer ...) and is marked secret. There is no image,
+  # replica count, storage size or volume. The URLs are addresses a scrape connects to, not a source
+  # the build fetches from, and no policy reads them, so a password written into one passes. The
+  # URL parameter maps (params, oauth2.endpoint_params) are not checked and may carry a token.
+  markerClasses: [secret, image, url, replicas, storage, hostPath, resources, claimSpec]
+  markers:
+    - path: spec.vm_scrape_params.headers[]
+      class: secret
