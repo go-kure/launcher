@@ -331,8 +331,9 @@ VMAgent, VMSingle or VLAgent for which the operator creates a ClusterRole is ref
 that allows no host path volume, a raw VLAgent whose log collector gets directories of the
 node is refused as the `vl-agent` component refuses it (`host-path`). Under either policy, such
 an object in another version or whose spec does not decode as that component reads it is
-refused as `unreadable-object`. The `hostPath` volumes a raw VictoriaMetrics custom resource
-itself names are not read.
+refused as `unreadable-object`. These two checks read field names exactly, as the API server
+does: a name written in another case sets nothing. The `hostPath` volumes a raw
+VictoriaMetrics custom resource itself names are not read.
 
 `helmtemplate` declares `registry` on `source.url` and `explicit-secret` on `secretValues`, the
 two refusals that sit on one property; `helm` under template delivery raises the first through

@@ -12,6 +12,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	exactjson "sigs.k8s.io/json"
 
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
@@ -177,7 +178,17 @@ type rawOperatorCheck struct {
 func rawOperatorRow[T any](component, kind string, free *policyFreeKind[T], mounts bool, refuse ...func(*T, oam.Policy) error) (schema.GroupKind, rawOperatorCheck) {
 	version := schema.FromAPIVersionAndKind(strings.Fields(free.upstream)[0], kind).GroupVersion()
 	return schema.GroupKind{Group: version.Group, Kind: kind}, rawOperatorCheck{component: component, version: version, mounts: mounts, check: func(spec map[string]any, p oam.Policy) error {
-		decoded, _, err := decodeKindSpec[T](spec, free.upstream)
+		// The component's strict decode says whether the spec can be read at all.
+		// The refusals then read it as the API server does: it matches field names
+		// exactly and drops a name in another case, which that decode accepts.
+		_, _, err := decodeKindSpec[T](spec, free.upstream)
+		decoded := new(T)
+		if err == nil {
+			var data []byte
+			if data, err = json.Marshal(spec); err == nil {
+				err = exactjson.UnmarshalCaseSensitivePreserveInts(data, decoded)
+			}
+		}
 		if err != nil {
 			// The decode error is not carried: it can quote the value it failed on.
 			return oam.NewPolicyRefusal(oam.RefusalUnreadableObject, fmt.Sprintf("spec: does not decode as the %s component reads it, so what the operator adds for it cannot be told, and the environment policy bounds that", component))
