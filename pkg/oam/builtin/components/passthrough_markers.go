@@ -13,6 +13,7 @@ import (
 	"sync"
 
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
 	"github.com/go-kure/launcher/pkg/errors"
@@ -268,6 +269,13 @@ func enforceMarkedValue(class MarkerClass, path string, value any, kind string, 
 			quantity = strconv.FormatFloat(f, 'f', -1, 64)
 		default:
 			return unreadable("%s is not a quantity", path)
+		}
+		// A string that is no quantity is refused here where a maximum is set:
+		// the comparison's own refusal quotes it (go-kure/launcher#1862).
+		if p.MaxStorageSize() != "" && quantity != "" {
+			if _, err := resource.ParseQuantity(quantity); err != nil {
+				return errors.Errorf("%s: the value is no quantity", path)
+			}
 		}
 		return errors.Wrap(enforceMaxStorageAt(quantity, p.MaxStorageSize(), path), path)
 	case MarkerHostPath:

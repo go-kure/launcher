@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"reflect"
 	"regexp"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -61,14 +60,23 @@ func decodeFailureText(err error) string {
 	case *kureerrors.ParseError:
 		// With a cause the message is the parser's account of where it was
 		// (a failed decode, an item's position); without one it is the whole
-		// reason, kept only when it is one of those known to name no value.
+		// reason. Either is kept only when it is one of those known to name
+		// no value.
 		if e.Cause != nil {
-			return e.Message + ": " + decodeFailureText(e.Cause)
+			position := withheldDecodeText
+			if parserPosition.MatchString(e.Message) {
+				position = e.Message
+			}
+			return position + ": " + decodeFailureText(e.Cause)
 		}
-		if slices.ContainsFunc(parserReasons, func(r *regexp.Regexp) bool { return r.MatchString(e.Message) }) {
+		if parserReason(e.Message) {
 			return e.Message
 		}
 		return withheldDecodeText
+	}
+	if read := readKey.FindStringSubmatch(err.Error()); read != nil && stderrors.Unwrap(err) != nil {
+		// kure pkg/io/runtime.go, stringField: the key it could not read.
+		return "read " + read[1] + ": " + decodeFailureText(stderrors.Unwrap(err))
 	}
 	switch {
 	case strings.HasPrefix(err.Error(), decoderPanicPrefix):
@@ -91,6 +99,8 @@ func decodeFailureText(err error) string {
 	switch {
 	case stderrors.As(err, &syntax):
 		const text = "error converting YAML to JSON: not valid YAML"
+		// Only the location the message starts with: what follows can quote the
+		// input, a "yaml: line 7:" written there included.
 		if line := yamlLine.FindStringSubmatch(syntax.Error()); line != nil {
 			return text + " (line " + line[1] + ")"
 		}
@@ -115,34 +125,69 @@ func plainDecodeText(message string) string {
 		return "apiVersion is no group/version"
 	case unreadableKind.MatchString(message):
 		return "the apiVersion and kind cannot be read: the document is no mapping, or one of them is no string"
-	case foldedKeyReason.MatchString(message):
+	case isFoldedKeyReason(message):
+		return message
+	case unknownJSONField.MatchString(message):
 		return message
 	}
-	if holds := otherItemKind.FindStringSubmatch(message); holds != nil {
+	if holds := otherItemKind.FindStringSubmatch(message); holds != nil && schemeKind(holds[1]) {
 		return "the item states another apiVersion or kind than the list holds (" + holds[1] + ")"
 	}
 	return withheldDecodeText
 }
 
-const (
-	parseObjectPrefix = `parse error in Kubernetes object: `
-	// foldedKeyText is kure pkg/io/runtime.go, foldedKeys: the key is
-	// apiVersion, kind or items in another case, and no value is printed.
-	foldedKeyText = `the key "(?i:apiVersion|kind|items)" equals "(?:apiVersion|kind|items)" only after case folding; write it "(?:apiVersion|kind|items)" or remove it`
-)
+// schemeKind reports whether text names a kind of kure's scheme, as a
+// GroupVersionKind prints itself.
+func schemeKind(text string) bool {
+	for gvk := range kubernetes.Scheme.AllKnownTypes() {
+		if gvk.String() == text {
+			return true
+		}
+	}
+	return false
+}
+
+// isFoldedKeyReason reports whether message is kure's refusal of a key that
+// equals one it reads only after case folding (kure pkg/io/runtime.go,
+// foldedKeys): the key, and twice the spelling it folds to. No value is
+// printed.
+func isFoldedKeyReason(message string) bool {
+	m := foldedKeyMessage.FindStringSubmatch(message)
+	return m != nil && m[2] == m[3] && strings.EqualFold(m[1], m[2])
+}
+
+// parserReason reports whether message is a reason kure's parser gives without
+// a cause that names keys, kinds and Go types only (kure pkg/io/runtime.go:
+// parseErrorsOfKeys, flattenList twice, requireObject).
+func parserReason(message string) bool {
+	reason, found := strings.CutPrefix(message, parseObjectPrefix)
+	return found && (isFoldedKeyReason(reason) ||
+		slices.ContainsFunc(parserReasons, func(r *regexp.Regexp) bool { return r.MatchString(reason) }))
+}
+
+const parseObjectPrefix = `parse error in Kubernetes object: `
+
+// listKeys is the keys of one metadata field as kure lists them: the characters
+// a label or annotation key is made of.
+const listKeys = `[\w./-]+(?:, [\w./-]+)*`
 
 var (
-	foldedKeyReason = regexp.MustCompile(`^` + foldedKeyText + `$`)
+	foldedKeyMessage = regexp.MustCompile(`^the key "((?i:apiVersion|kind|items))" equals "(apiVersion|kind|items)" only after case folding; write it "(apiVersion|kind|items)" or remove it$`)
 
-	// parserReasons are the reasons kure's parser gives without a cause that
-	// name keys, kinds and Go types only (kure pkg/io/runtime.go:
-	// parseErrorsOfKeys, flattenList twice, requireObject).
 	parserReasons = []*regexp.Regexp{
-		regexp.MustCompile(`^` + parseObjectPrefix + foldedKeyText + `$`),
-		regexp.MustCompile(`^` + parseObjectPrefix + `\S+ is nested more than \d+ lists deep$`),
-		regexp.MustCompile(`^` + parseObjectPrefix + `\S+ has metadata of its own that its items cannot keep: (?s:.*)$`),
-		regexp.MustCompile(`^` + parseObjectPrefix + `object of type \*?[\w.]+ does not implement client\.Object$`),
+		regexp.MustCompile(`^\w+ is nested more than \d+ lists deep$`),
+		regexp.MustCompile(`^\w+ has metadata of its own that its items cannot keep: (?:annotations|labels) ` + listKeys + `(?:; labels ` + listKeys + `)?$`),
+		regexp.MustCompile(`^object of type \*?[\w.]+ does not implement client\.Object$`),
 	}
+
+	// parserPosition are the messages kure's parser wraps a cause in
+	// (kure pkg/io/runtime.go: parseStream, decodeDocument,
+	// decodeUnregistered, flattenList).
+	parserPosition = regexp.MustCompile(`^parse error in (?:YAML document: failed to decode document|Kubernetes object: (?:failed to decode (?:unstructured )?object|item \d+ of \w+|failed to read the (?:items|metadata) of \w+))$`)
+	// kure pkg/io/runtime.go, stringField.
+	readKey = regexp.MustCompile(`^read (apiVersion|kind): `)
+	// encoding/json, a decoder with DisallowUnknownFields: a field's name.
+	unknownJSONField = regexp.MustCompile(`^json: unknown field "[\w.-]+"$`)
 
 	// time/format.go, ParseDuration.
 	durationFailure = regexp.MustCompile(`^time: (?:invalid duration|unknown unit|missing unit in duration) `)
@@ -151,10 +196,10 @@ var (
 	// k8s.io/apimachinery pkg/runtime/serializer/json/meta.go, Interpret.
 	unreadableKind = regexp.MustCompile(`^couldn't get version/kind; json parse error: `)
 	// kure pkg/io/runtime.go, decodeTypedItem: only what the list holds, which
-	// is a kind of the scheme, is kept.
-	otherItemKind = regexp.MustCompile(`^the item states (?s:.*), the list holds ([\w./-]+(?:, Kind=\w+)?)$`)
-	// go.yaml.in/yaml: "yaml: line N: ...".
-	yamlLine = regexp.MustCompile(`yaml: line (\d+):`)
+	// is a kind of the scheme (schemeKind), is kept.
+	otherItemKind = regexp.MustCompile(`^the item states (?s:.*), the list holds ([\w./-]+, Kind=\w+)$`)
+	// go.yaml.in/yaml, "yaml: line N: ..." as sigs.k8s.io/yaml wraps it.
+	yamlLine = regexp.MustCompile(`^(?:error converting YAML to JSON: )?yaml: line (\d+): `)
 	// kure pkg/io/runtime.go, flattenList.
 	itemPosition = regexp.MustCompile(`^` + parseObjectPrefix + `item (\d+) of `)
 )
@@ -181,35 +226,62 @@ func jsonTypeFailure(err error) (string, bool) {
 	if found == nil {
 		return "", false
 	}
+	// The type is exported by encoding/json and a decoding type of its own can
+	// build one, so each part is held to what a decoder writes there.
 	v := reflect.ValueOf(found).Elem()
 	value, _, _ := strings.Cut(v.FieldByName("Value").String(), " ")
 	goType, _ := v.FieldByName("Type").Interface().(reflect.Type)
+	structName, field := v.FieldByName("Struct").String(), v.FieldByName("Field").String()
+	if !jsonValueKinds[value] || goType == nil || !goFieldPath.MatchString(structName) || !goFieldPath.MatchString(field) {
+		return withheldDecodeText, true
+	}
 	into := "Go value"
-	if structName, field := v.FieldByName("Struct").String(), v.FieldByName("Field").String(); structName != "" || field != "" {
+	if structName != "" || field != "" {
 		into = "Go struct field " + structName + "." + field
 	}
 	return fmt.Sprintf("json: cannot unmarshal %s into %s of type %v", value, into, goType), true
 }
+
+// jsonValueKinds are the words a JSON decoder names the value it found by.
+var jsonValueKinds = map[string]bool{"array": true, "bool": true, "null": true, "number": true, "object": true, "string": true}
+
+// goFieldPath is a struct's name or a path of field names, empty included.
+var goFieldPath = regexp.MustCompile(`^[\w./\[\]-]*$`)
 
 // decoderPanicPrefix starts kure's report of a decoder that panicked
 // (kure pkg/io/runtime.go, decoderPanic), which names the object by its kind
 // and name and wraps the panic's value.
 const decoderPanicPrefix = "the decoder panicked on "
 
-// decoderPanicText keeps the object kure names and, of the panic's value, only
-// a Go runtime error: any other value is the decoding code's own and may hold
-// what it was reading.
+// decoderPanicObject is that report's start as kure's describeObject writes it:
+// the kind, or "the object", and the quoted name where the object states one.
+var decoderPanicObject = regexp.MustCompile(`^` + decoderPanicPrefix + `(?:the object|\w+)(?: "(?:[^"\\]|\\.)*")?$`)
+
+// decoderPanicText keeps the object kure names and the one panic value known to
+// hold nothing of what was being read (panicText).
 func decoderPanicText(err error) string {
 	cause := stderrors.Unwrap(err)
 	if cause == nil {
 		return withheldDecodeText
 	}
 	object := strings.TrimSuffix(err.Error(), ": "+cause.Error())
-	var goError runtime.Error
-	if stderrors.As(cause, &goError) {
-		return object + ": " + goError.Error()
+	if !decoderPanicObject.MatchString(object) {
+		return withheldDecodeText
 	}
-	return object + ": " + withheldDecodeText
+	return object + ": " + panicText(cause.Error())
+}
+
+// nilDereference is the message of the Go runtime error a nil pointer raises.
+// It is fixed text. Other runtime errors print an index or a bound, which can
+// come from the document, and any type can pass itself off as one.
+const nilDereference = "runtime error: invalid memory address or nil pointer dereference"
+
+// panicText is what is printed of a decoder's panic value.
+func panicText(value string) string {
+	if value == nilDereference {
+		return nilDereference
+	}
+	return withheldDecodeText
 }
 
 // joinParseFailures joins texts as kure's ParseErrors does.
