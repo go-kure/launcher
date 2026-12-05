@@ -2415,8 +2415,9 @@ and by scope, whatever component or trait emits it.
   (`vmauth.go`, `vmcluster.go`; go-kure/launcher#1820), with the same walk.
   - A VMCluster is held section by section, the load balancer where it is enabled;
     `vmselect.claimTemplates` is refused, since the API server drops it.
-  - A URL with a password is refused in a VMAuth `url_prefix` and in `httpRoute.extraRules`
-    where explicit secrets are forbidden.
+  - Where explicit secrets are forbidden, a URL with a password is refused in a VMAuth
+    `url_prefix` and in `httpRoute.extraRules`, and a credential header value in `headers`,
+    `response_headers`, `src_headers` and an extra rule. An empty VMAuth header value passes.
   - Stated limit: the Ingress and HTTPRoute the operator creates are not seen by object kind
     rules.
 - **Held: `ResourceSet` and `FluxInstance`** (fluxcd.controlplane.io/v1), each with its

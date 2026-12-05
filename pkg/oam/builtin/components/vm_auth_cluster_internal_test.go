@@ -35,6 +35,14 @@ func TestVMAuth_ExplicitSecrets(t *testing.T) {
 		{"a default URL", map[string]any{"default_url": []any{credentialURL}}, "default_url"},
 		{"a static target", map[string]any{"defaultTargetRefs": []any{map[string]any{"static": map[string]any{"url": credentialURL}, "paths": paths}}}, "static.url"},
 		{"a request header", map[string]any{"headers": []any{"Authorization: Bearer " + vmSecretProbe}}, "headers"},
+		{"a response header", map[string]any{"response_headers": []any{"Authorization: Bearer " + vmSecretProbe}}, "response_headers"},
+		{"a source header match",
+			map[string]any{"unauthorizedAccessConfig": []any{map[string]any{"src_paths": paths, "url_prefix": "http://vm.example",
+				"src_headers": []any{"Authorization: Bearer " + vmSecretProbe}}}}, "src_headers"},
+		{"a header modifier of an extra rule",
+			map[string]any{"httpRoute": map[string]any{"extraRules": []any{map[string]any{"filters": []any{map[string]any{
+				"type": "RequestHeaderModifier", "requestHeaderModifier": map[string]any{
+					"set": []any{map[string]any{"name": "Authorization", "value": "Bearer " + vmSecretProbe}}}}}}}}}, "extraRules[0]"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			err := vmApply(t, h, "vm-auth", tc.props, &vmTestPolicy{forbidSecrets: true})
@@ -57,6 +65,42 @@ func TestVMAuth_AccessLogHeaderNames(t *testing.T) {
 	props := map[string]any{"access_log": map[string]any{"headers": []any{"Authorization"}}}
 	if err := vmApply(t, &VMAuthHandler{}, "vm-auth", props, &vmTestPolicy{forbidSecrets: true}); err != nil {
 		t.Errorf("a header name to log: %v", err)
+	}
+}
+
+// TestVMAuth_HeaderRemovalPasses: a header written with no value removes it
+// from what vmauth forwards, and holds no credential.
+func TestVMAuth_HeaderRemovalPasses(t *testing.T) {
+	for _, props := range []map[string]any{
+		{"headers": []any{"Authorization:"}},
+		{"response_headers": []any{"Authorization: ^^Proxy-Authorization:"}},
+		{"unauthorizedUserAccessSpec": map[string]any{"url_prefix": "http://vm.example", "headers": []any{"Authorization: "}}},
+	} {
+		if err := vmApply(t, &VMAuthHandler{}, "vm-auth", props, &vmTestPolicy{forbidSecrets: true}); err != nil {
+			t.Errorf("%v: %v", props, err)
+		}
+	}
+}
+
+// TestVMCluster_DisabledBalancer: a load balancer that is not enabled starts no
+// pod, so no pod rule holds its spec; a credential written there is still one.
+func TestVMCluster_DisabledBalancer(t *testing.T) {
+	balancer := func(spec map[string]any) map[string]any {
+		return map[string]any{"requestsLoadBalancer": map[string]any{"enabled": false, "spec": spec}}
+	}
+	over := balancer(map[string]any{
+		"resources":       map[string]any{"limits": map[string]any{"cpu": "8"}},
+		"securityContext": map[string]any{"privileged": true},
+		"containers":      []any{map[string]any{"name": "c", "image": "other.example/c:v1"}},
+		"volumes":         []any{map[string]any{"name": "h", "hostPath": map[string]any{"path": "/data"}}},
+	})
+	if err := vmApply(t, &VMClusterHandler{}, "vm-cluster", over, &vmTestPolicy{maxCPU: "1", allowed: []string{"registry.example"}}); err != nil {
+		t.Errorf("a disabled load balancer: %v", err)
+	}
+	secret := balancer(map[string]any{"license": map[string]any{"key": vmSecretProbe}})
+	err := vmApply(t, &VMClusterHandler{}, "vm-cluster", secret, &vmTestPolicy{forbidSecrets: true})
+	if err == nil || strings.Contains(err.Error(), vmSecretProbe) {
+		t.Errorf("a credential in a disabled load balancer: err = %v, want a refusal that does not quote it", err)
 	}
 }
 
@@ -156,6 +200,8 @@ var vmAuthPlaces = []string{
 	"containers[]: container-capability,explicit-secret,privileged,registry",
 	"containers[].resources: resource-maximum",
 	"defaultTargetRefs[].headers: explicit-secret",
+	"defaultTargetRefs[].response_headers: explicit-secret",
+	"defaultTargetRefs[].src_headers: explicit-secret",
 	"defaultTargetRefs[].static.url: explicit-secret",
 	"headers: explicit-secret",
 	"httpRoute: explicit-secret",
@@ -166,6 +212,7 @@ var vmAuthPlaces = []string{
 	"livenessProbe: explicit-secret",
 	"readinessProbe: explicit-secret",
 	"resources: resource-maximum",
+	"response_headers: explicit-secret",
 	"securityContext: container-capability,privileged",
 	"serviceScrapeSpec.endpoints[].oauth2.proxy_url: explicit-secret",
 	"serviceScrapeSpec.endpoints[].oauth2.token_url: explicit-secret",
@@ -175,11 +222,18 @@ var vmAuthPlaces = []string{
 	"serviceScrapeSpec.endpoints[].vm_scrape_params.proxy_client_config.oauth2.token_url: explicit-secret",
 	"startupProbe: explicit-secret",
 	"unauthorizedAccessConfig[].headers: explicit-secret",
+	"unauthorizedAccessConfig[].response_headers: explicit-secret",
+	"unauthorizedAccessConfig[].src_headers: explicit-secret",
 	"unauthorizedAccessConfig[].url_prefix: explicit-secret",
 	"unauthorizedUserAccessSpec.headers: explicit-secret",
+	"unauthorizedUserAccessSpec.response_headers: explicit-secret",
 	"unauthorizedUserAccessSpec.targetRefs[].headers: explicit-secret",
+	"unauthorizedUserAccessSpec.targetRefs[].response_headers: explicit-secret",
+	"unauthorizedUserAccessSpec.targetRefs[].src_headers: explicit-secret",
 	"unauthorizedUserAccessSpec.targetRefs[].static.url: explicit-secret",
 	"unauthorizedUserAccessSpec.url_map[].headers: explicit-secret",
+	"unauthorizedUserAccessSpec.url_map[].response_headers: explicit-secret",
+	"unauthorizedUserAccessSpec.url_map[].src_headers: explicit-secret",
 	"unauthorizedUserAccessSpec.url_map[].url_prefix: explicit-secret",
 	"unauthorizedUserAccessSpec.url_prefix: explicit-secret",
 	"volumes[]: host-path,registry,storage-maximum",
