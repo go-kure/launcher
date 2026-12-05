@@ -1127,15 +1127,28 @@ server does:
   `CiliumNetworkPolicy` or a `CiliumClusterwideNetworkPolicy` left out. Since
   go-kure/kure#1009 kure's parser reports the panic itself, as that document's
   parse error. The error names the object by its kind and its name and holds the
-  panic (`decoding rendered manifests: parse error in Kubernetes object: failed
-  to decode object: the decoder panicked on CiliumNetworkPolicy "demo/p":
-  runtime error: invalid memory address or nil pointer dereference`); it names
-  neither the field nor the document's position, and an item of a list by its
-  position in the list (`item 0 of List`). Such a document is one bad document
-  among the others: the error holds every document's own, and the YAML error of
-  input that stops being YAML further down. Before that change launcher caught
+  panic (`decoding rendered manifests: document 1 (CiliumNetworkPolicy
+  "demo/p"): parse error in Kubernetes object: failed to decode object: the
+  decoder panicked on CiliumNetworkPolicy "demo/p": runtime error: invalid
+  memory address or nil pointer dereference`); it names no field, and an item of
+  a list by its position in the list (`item 0 of List`). Such a document is one
+  bad document among the others: the error holds every document's own, and the
+  YAML error of input that stops being YAML further down. Before that change launcher caught
   the panic itself, named the document by its position (`document 2
   (CiliumNetworkPolicy "demo/p")`) and reported that document alone;
+- what does not decode is refused without any of its values
+  (go-kure/launcher#1862): a decoder quotes the value it could not read, and for
+  a document without a `kind` or an `apiVersion` the whole document, a Secret's
+  data included. Every refusal gives each failing document's position among the
+  non-empty ones and the object it states (`document 2 (Provider "demo/p")`),
+  the field and its Go type where the JSON decoder names them (`json: cannot
+  unmarshal string into Go struct field DeploymentSpec.spec.replicas of type
+  int32`), and otherwise the kind of failure alone (`a value is no duration`,
+  `error converting YAML to JSON: not valid YAML (line 3)`, `the object states no
+  kind`). A message of a shape launcher does not know is left out whole. The
+  object's kind, namespace and name are printed, as are the label and annotation
+  keys a list's own metadata carries. Where the input stops being YAML, the
+  decode errors of documents behind that point are not listed;
 - malformed JSON the decoder cannot read past is a build error: `{]`, alone or
   after JSON documents. What follows it in the input is not read. Before
   go-kure/kure#1012 kure's parser did not return on such input, and neither did

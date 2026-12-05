@@ -155,7 +155,7 @@ func readableObject(u *unstructured.Unstructured, what string, view func(map[str
 	}
 	var object map[string]any
 	if err := utiljson.Unmarshal(raw, &object); err != nil {
-		return nil, nil, unreadable("the object does not decode (%v)", err)
+		return nil, nil, unreadable("the object does not decode (%v)", scrubDecodeError(err))
 	}
 	if view != nil {
 		view(object)

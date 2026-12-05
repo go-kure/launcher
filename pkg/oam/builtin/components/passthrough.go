@@ -388,7 +388,8 @@ func enforcePassthroughPolicy(u *unstructured.Unstructured, p oam.Policy, podSpe
 func policyObject(u *unstructured.Unstructured) (client.Object, error) {
 	// unreadable is the refusal, with what kept the object from being read after
 	// it when there is one: the text errors.Wrap gave, and the cause still in the
-	// chain.
+	// chain. What a decode said is rebuilt first, so that it quotes no value of
+	// the object (scrubDecodeError).
 	unreadable := func(cause error) error {
 		refusal := oam.NewPolicyRefusal(oam.RefusalUnreadableObject, "the object cannot be read, so it cannot be checked against environment policy")
 		if cause == nil {
@@ -406,13 +407,13 @@ func policyObject(u *unstructured.Unstructured) (client.Object, error) {
 	if !kubernetes.Scheme.Recognizes(u.GroupVersionKind()) {
 		var object map[string]any
 		if err := utiljson.Unmarshal(raw, &object); err != nil {
-			return nil, unreadable(err)
+			return nil, unreadable(scrubDecodeError(err))
 		}
 		return &unstructured.Unstructured{Object: object}, nil
 	}
 	objs, err := kureio.ParseYAMLWithOptions(raw, kureio.ParseOptions{})
 	if err != nil {
-		return nil, unreadable(err)
+		return nil, unreadable(scrubDecodeError(err))
 	}
 	if len(objs) != 1 {
 		return nil, unreadable(nil)

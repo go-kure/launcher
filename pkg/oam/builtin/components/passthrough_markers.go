@@ -287,7 +287,7 @@ func enforceMarkedValue(class MarkerClass, path string, value any, kind string, 
 		dec.DisallowUnknownFields()
 		var volumes []corev1.Volume
 		if err := dec.Decode(&volumes); err != nil {
-			return unreadable("%s is not a list of volumes this build can read (%v)", path, err)
+			return unreadable("%s is not a list of volumes this build can read (%v)", path, scrubDecodeError(err))
 		}
 		return errors.Wrap(enforceHostPathVolumes(volumes, p.AllowHostPathVolumes()), path)
 	case MarkerResources:
@@ -325,7 +325,7 @@ func decodeMarked(value any, out any, path string, unreadable unreadableFunc) er
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(out); err != nil {
-		return unreadable("%s is not a structure this build can read (%v)", path, err)
+		return unreadable("%s is not a structure this build can read (%v)", path, scrubDecodeError(err))
 	}
 	return nil
 }

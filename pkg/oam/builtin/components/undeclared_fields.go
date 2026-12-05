@@ -6,6 +6,7 @@ import (
 	stderrors "errors"
 	"io"
 	"reflect"
+	goruntime "runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -127,7 +128,7 @@ func undeclaredFieldsAs(doc []byte, itemKind *schema.GroupVersionKind) (readAs s
 }
 
 // errDecoderPanicked is the error a panic of the strict decode is turned into
-// (strictDecode); the panic's value follows it.
+// (strictDecode); the panic's value follows it when it is a Go runtime error.
 //
 // A document of a registered kind is decoded into the API type of that kind,
 // and such a type may decode itself with code that does not handle what the
@@ -149,7 +150,13 @@ var errDecoderPanicked = errors.New("the decoder panicked on the document instea
 func strictDecode(decoder runtime.Decoder, doc []byte, itemKind *schema.GroupVersionKind) (read *schema.GroupVersionKind, err error) {
 	defer func() {
 		if r := recover(); r != nil {
-			read, err = nil, errors.Errorf("%w: %v", errDecoderPanicked, r)
+			// Only a Go runtime error is printed: any other value is the
+			// decoding code's own and may hold what it was reading.
+			value := withheldDecodeText
+			if goError, ok := r.(goruntime.Error); ok {
+				value = goError.Error()
+			}
+			read, err = nil, errors.Errorf("%w: %s", errDecoderPanicked, value)
 		}
 	}()
 	_, read, err = decoder.Decode(doc, itemKind, nil)
@@ -199,35 +206,31 @@ func undeclaredFieldsError(gvk schema.GroupVersionKind, paths []string) error {
 // array it is refused here (refuseItemsOnNoList): written out, it is a list to
 // what applies the output.
 //
-// Every document that does not decode is an error, and the parser reports them
-// together, as it always did: that error is kure's own, unchanged, and it is
-// returned before any undeclared field is looked at.
+// Every document that does not decode is an error, and they are reported
+// together, before any undeclared field is looked at: each by its position and
+// the object it states, with the parser's error rebuilt so that it quotes no
+// value of the document (manifestDecodeError).
 //
 // A document the decoder of its kind panics on is one of them: the parser
 // reports the panic as that document's error, naming the object by kind,
 // namespace and name (go-kure/kure#1009), beside the other documents' errors.
 //
 // Input that stops being YAML or JSON part-way is an error as well, reported
-// with the errors of the documents ahead of that point. The parser ends at
-// malformed JSON it cannot read past (go-kure/kure#1012); what follows is not
-// read.
+// with the errors of the documents ahead of that point; the decode errors of
+// documents behind it are not. The parser ends at malformed JSON it cannot read
+// past (go-kure/kure#1012); what follows is not read.
 func decodeManifestDocuments(raw []byte) ([]client.Object, error) {
 	docs, splitErr := splitManifestDocuments(raw)
 	decoded := make([][]client.Object, len(docs))
 	var err error
 	for i := 0; err == nil && i < len(docs); i++ {
-		decoded[i], err = kureio.ParseYAMLWithOptions(docs[i], manifestParseOptions)
+		decoded[i], err = parseManifest(docs[i])
 	}
 	if err == nil {
 		err = splitErr
 	}
 	if err != nil {
-		// The parser reports every bad document of the input in one error; a
-		// document alone would give only its own.
-		if _, whole := kureio.ParseYAMLWithOptions(raw, manifestParseOptions); whole != nil {
-			return nil, whole
-		}
-		return nil, err
+		return nil, manifestDecodeError(raw, docs, splitErr, err)
 	}
 
 	var out []client.Object
@@ -244,6 +247,11 @@ func decodeManifestDocuments(raw []byte) ([]client.Object, error) {
 // manifestParseOptions is how decodeManifestDocuments runs kure's parser: an
 // object of a kind the scheme does not register is unstructured, not an error.
 var manifestParseOptions = kureio.ParseOptions{AllowUnstructured: true}
+
+// parseManifest is kure's parser as decodeManifestDocuments runs it.
+func parseManifest(raw []byte) ([]client.Object, error) {
+	return kureio.ParseYAMLWithOptions(raw, manifestParseOptions)
+}
 
 // keepDocumentFields returns objs, what kure's parser made of doc, with the
 // undeclared fields of doc settled: by keepListItemFields for a list, by
@@ -483,7 +491,7 @@ func keepListItemFields(list listDocument, objs []client.Object) ([]client.Objec
 	for i, item := range list.items {
 		itemObjs, err := list.parseItem(item)
 		if err != nil {
-			return nil, errors.Wrapf(err, "item %d of %s", i, list.kind)
+			return nil, errors.Wrapf(scrubDecodeError(err), "item %d of %s", i, list.kind)
 		}
 		read += len(itemObjs)
 		kept, err := keepFieldsAs(item, itemObjs, list.itemIdentity())
@@ -549,7 +557,7 @@ func keepUndeclaredFields(doc []byte, objs []client.Object, itemKind *schema.Gro
 	}
 	readAs, paths, err := undeclaredFieldsAs(doc, itemKind)
 	if err != nil {
-		return nil, errors.Wrap(err, renderedObjectRef(obj))
+		return nil, errors.Wrap(scrubDecodeError(err), renderedObjectRef(obj))
 	}
 	if err := refuseAnotherReading(obj, readAs); err != nil {
 		return nil, err
@@ -563,7 +571,7 @@ func keepUndeclaredFields(doc []byte, objs []client.Object, itemKind *schema.Gro
 	}
 	var object map[string]any
 	if err := utiljson.Unmarshal(doc, &object); err != nil {
-		return nil, errors.Wrapf(err, "%s: reading the document as written", renderedObjectRef(obj))
+		return nil, errors.Wrapf(scrubDecodeError(err), "%s: reading the document as written", renderedObjectRef(obj))
 	}
 	u := &unstructured.Unstructured{Object: object}
 	if itemKind != nil {

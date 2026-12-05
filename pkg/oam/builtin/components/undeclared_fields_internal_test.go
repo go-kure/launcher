@@ -317,34 +317,54 @@ func TestDecodeManifestDocuments_UndeclaredItemsArrayIsRefused(t *testing.T) {
 	}
 }
 
-// TestDecodeManifestDocuments_ParseErrorsAreTheParsersOwn: input the parser
-// refuses gives the parser's own error, every bad document in it, whether or
-// not a workload with an undeclared field stands before them.
-func TestDecodeManifestDocuments_ParseErrorsAreTheParsersOwn(t *testing.T) {
+// TestDecodeManifestDocuments_ReportsEveryBadDocument: input the parser
+// refuses is refused for every bad document in it, each by its position,
+// whether or not a workload with an undeclared field stands before them.
+func TestDecodeManifestDocuments_ReportsEveryBadDocument(t *testing.T) {
 	const (
 		undeclared = "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\nspec:\n  fieldOfALaterVersion: 1\n"
 		wrongType  = "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: a\ndata: not-a-mapping\n"
 		noKind     = "metadata:\n  name: b\n"
 		good       = "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: c\n"
 	)
-	for name, raw := range map[string]string{
-		"two bad documents":                        wrongType + "---\n" + good + "---\n" + noKind,
-		"an undeclared field before bad documents": undeclared + "---\n" + wrongType + "---\n" + noKind,
-		"invalid YAML":                             "key: [unclosed",
-		"a scalar document":                        good + "---\njust a string\n",
-		"a list item that does not decode":         "apiVersion: v1\nkind: List\nitems:\n- apiVersion: v1\n  kind: ConfigMap\n  metadata:\n    name: inner\n- null\n",
-		"an undeclared field in a list beside one": "apiVersion: v1\nkind: List\nitems:\n" +
-			"- apiVersion: apps/v1\n  kind: Deployment\n  metadata:\n    name: web\n  spec:\n    fieldOfALaterVersion: 1\n" +
-			"- apiVersion: v1\n  kind: ConfigMap\n  metadata:\n    name: a\n  data: not-a-mapping\n",
+	const wrongData = `ConfigMap.data of type map[string]string`
+	for name, tc := range map[string]struct {
+		raw   string
+		wants []string
+	}{
+		"two bad documents": {
+			wrongType + "---\n" + good + "---\n" + noKind,
+			[]string{`document 1 (ConfigMap "a"): `, wrongData, `document 3 (object "b"): `, "the object states no kind"},
+		},
+		"an undeclared field before bad documents": {
+			undeclared + "---\n" + wrongType + "---\n" + noKind,
+			[]string{`document 2 (ConfigMap "a"): `, wrongData, `document 3 (object "b"): `, "the object states no kind"},
+		},
+		"invalid YAML":      {"key: [unclosed", []string{"failed to decode document", "not valid YAML (line 1)"}},
+		"a scalar document": {good + "---\njust a string\n", []string{"document 2: ", "the apiVersion and kind cannot be read"}},
+		"a list item that does not decode": {
+			"apiVersion: v1\nkind: List\nitems:\n- apiVersion: v1\n  kind: ConfigMap\n  metadata:\n    name: inner\n- null\n",
+			[]string{"document 1: ", "item 1 of List: the item is null, not an object"},
+		},
+		"an undeclared field in a list beside one": {
+			"apiVersion: v1\nkind: List\nitems:\n" +
+				"- apiVersion: apps/v1\n  kind: Deployment\n  metadata:\n    name: web\n  spec:\n    fieldOfALaterVersion: 1\n" +
+				"- apiVersion: v1\n  kind: ConfigMap\n  metadata:\n    name: a\n  data: not-a-mapping\n",
+			[]string{`document 1 (ConfigMap "a"): `, "item 1 of List", wrongData},
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, want := kureio.ParseYAMLWithOptions([]byte(raw), kureio.ParseOptions{AllowUnstructured: true})
-			if want == nil {
+			if _, err := kureio.ParseYAMLWithOptions([]byte(tc.raw), kureio.ParseOptions{AllowUnstructured: true}); err == nil {
 				t.Fatal("control: the parser accepts the input")
 			}
-			_, got := decodeManifestDocuments([]byte(raw))
-			if got == nil || got.Error() != want.Error() {
-				t.Errorf("error = %v\nwant the parser's own: %v", got, want)
+			_, err := decodeManifestDocuments([]byte(tc.raw))
+			if err == nil {
+				t.Fatal("got no error")
+			}
+			for _, want := range tc.wants {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("error does not hold %q: %v", want, err)
+				}
 			}
 		})
 	}

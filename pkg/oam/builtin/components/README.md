@@ -847,6 +847,12 @@ The refusal of a Secret that an `externalsecret` or `clusterexternalsecret` woul
 `oam.RefusalExplicitSecret`, and `errors.As` finds the type. The refusal of a kind the policy reads
 there is a bare `PolicyRefusal` of class `oam.RefusalUnreadableObject`.
 
+A refusal of an object written elsewhere that does not decode (a `manifests` or `crd` source, a
+rendered chart, a `passthrough` object) quotes none of its values: the decoder's text is rebuilt
+from the shapes `decode_error.go` lists, and any other shape is left out whole. The decoder's error
+types are not in the chain, so `errors.As` does not find them; the refusal class is
+(go-kure/launcher#1862).
+
 Under a policy that forbids explicit secrets, an `httpGet` header named `Authorization` or
 `Proxy-Authorization` (in any case) in a probe or a lifecycle hook is refused as `oam.RefusalExplicitSecret`:
 the kubelet sends its value from the pod spec, where it is held in the clear, and an `httpHeaders` entry has no

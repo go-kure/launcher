@@ -2247,7 +2247,11 @@ So is an object the decoder of its kind panics on, which crashed the build befor
 `CiliumNetworkPolicy` or `CiliumClusterwideNetworkPolicy` whose `icmps` field leaves its
 `type` out, for one (`passthrough: object CiliumNetworkPolicy "demo/p": the object cannot
 be read, …: the decoder panicked on CiliumNetworkPolicy "demo/p": …`, the parse error kure
-gives such an object). A MetalLB `BGPPeer` at `metallb.io/v1beta2`
+gives such an object). The refusal quotes no value of the object
+(go-kure/launcher#1862): it gives the field and its Go type where the JSON decoder names
+them, and otherwise the kind of failure alone (`a value is no duration`), so a duration, a
+timestamp, a quantity or base64 data that does not parse is not located by field. The same
+holds for what a custom resource's pod spec paths and field markers read. A MetalLB `BGPPeer` at `metallb.io/v1beta2`
 is a registered kind, so one that does not decode as that kind
 (`holdTime: [1]`) is refused here too; it was emitted unread. An object of a registered kind that states `Kind` or `apiversion` beside the exact key is
 refused here as well, with the parser's text for the cause (`the key "Kind" equals "kind"
@@ -2341,9 +2345,12 @@ claim no longer builds, and the output of other kinds gains the fields that had 
 dropped. The same known limit applies (a key inside a type that unmarshals itself, a
 CRD's `items` schema for one, is still dropped). A document the decoder of its kind
 panics on is a build error naming the object, as it is there (`manifest source: parse
-manifests: parse error in Kubernetes object: failed to decode object: the decoder
-panicked on CiliumNetworkPolicy "demo/p": …`), and so is malformed JSON the decoder
-cannot read past. A MetalLB
+manifests: document 1 (CiliumNetworkPolicy "demo/p"): parse error in Kubernetes
+object: failed to decode object: the decoder panicked on CiliumNetworkPolicy
+"demo/p": …`), and so is malformed JSON the decoder
+cannot read past. A refusal of what does not decode names each document and quotes
+none of its values, as under `helmtemplate`'s *Rendered objects*
+(go-kure/launcher#1862). A MetalLB
 `BGPPeer` at `metallb.io/v1beta2` is a registered kind and is read as one, with what that changes (`helmtemplate`'s *Rendered objects*).
 An integer the object holds as one is written with its own digits, here as everywhere
 (`9007199254740993` as `9007199254740993`; `helmtemplate`'s *Rendered objects*). In an
