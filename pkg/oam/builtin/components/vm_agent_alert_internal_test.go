@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	vmv1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1"
 	vmv1beta1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1"
 	"github.com/go-kure/kure/pkg/stack"
 
@@ -160,8 +161,8 @@ func TestVMAgent_HPA(t *testing.T) {
 	}
 }
 
-// TestVMKinds_EmbeddedHPADefaultedZeros: wherever a spec of one of the three
-// kinds embeds an autoscaler, its kind refuses an authored [] for every list the
+// TestVMKinds_EmbeddedHPADefaultedZeros: wherever a spec of one of the
+// kinds below embeds an autoscaler, its kind refuses an authored [] for every list the
 // API server defaults in the HorizontalPodAutoscaler the operator creates
 // (hpaDefaultedZeros): the type drops an empty list, so the default would take
 // its place.
@@ -175,7 +176,7 @@ func TestVMKinds_EmbeddedHPADefaultedZeros(t *testing.T) {
 		if typ == hpaType {
 			return []string{path}
 		}
-		if typ.Kind() != reflect.Struct || typ.PkgPath() != vmPkg {
+		if typ.Kind() != reflect.Struct || (typ.PkgPath() != vmPkg && typ.PkgPath() != vmPkgV1) {
 			return nil
 		}
 		var out []string
@@ -203,8 +204,15 @@ func TestVMKinds_EmbeddedHPADefaultedZeros(t *testing.T) {
 		"vm-agent":  {reflect.TypeFor[vmv1beta1.VMAgentSpec](), vmAgentKindValue.defaultedZeros},
 		"vm-alert":  {reflect.TypeFor[vmv1beta1.VMAlertSpec](), vmAlertKindValue.defaultedZeros},
 		"vm-single": {reflect.TypeFor[vmv1beta1.VMSingleSpec](), vmSingleKindValue.defaultedZeros},
+		// The cluster kinds of operator/v1 embed one in each section.
+		"vl-cluster": {reflect.TypeFor[vmv1.VLClusterSpec](), vlClusterKindValue.defaultedZeros},
+		"vt-cluster": {reflect.TypeFor[vmv1.VTClusterSpec](), vtClusterKindValue.defaultedZeros},
 	} {
-		for _, path := range hpaPaths(kind.spec, "") {
+		paths := hpaPaths(kind.spec, "")
+		if strings.HasSuffix(name, "-cluster") && len(paths) != 4 {
+			t.Errorf("%s: the walk finds %d autoscalers, want one in each of the 4 pod sections", name, len(paths))
+		}
+		for _, path := range paths {
 			found++
 			for embedded, upstream := range lists {
 				field := path + "." + embedded

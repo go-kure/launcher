@@ -24,15 +24,18 @@ func vmClusterUnder(sections []string, paths ...string) []string {
 
 // vmClusterDefaultedZeros: as vmAgentDefaultedZeros, for the `hpa` section of
 // each pod section.
-var vmClusterDefaultedZeros = func() defaultedZeroFields {
+var vmClusterDefaultedZeros = vmSectionDefaultedZeros(vmClusterPodSections)
+
+// vmSectionDefaultedZeros are vmagent's defaulted zeros under each section.
+func vmSectionDefaultedZeros(sections []string) defaultedZeroFields {
 	fields := map[string]string{}
-	for _, s := range vmClusterPodSections {
+	for _, s := range sections {
 		for path, reason := range maps.All(vmAgentDefaultedZeros.fields) {
 			fields[s+"."+path] = reason
 		}
 	}
 	return defaultedZeroFields{api: vmAgentDefaultedZeros.api, defaulter: vmAgentDefaultedZeros.defaulter, fields: fields}
-}()
+}
 
 // vmHPASelectors and vmNetworkPolicySelectors are the label selectors of an
 // `hpa` and a `networkPolicy` section.

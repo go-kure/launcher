@@ -272,8 +272,10 @@ var generatedKindRequiredLists = map[string]map[string]string{
 	"cilium-localredirectpolicy":   ciliumLocalRedirectPolicyKind.required,
 	"cilium-nodeconfig":            ciliumNodeConfigKind.required,
 	"vl-agent":                     vlAgentKindValue.generatedRequired,
+	"vl-cluster":                   vlClusterKindValue.generatedRequired,
 	"vl-single":                    vlSingleKindValue.generatedRequired,
 	"vt-agent":                     vtAgentKindValue.generatedRequired,
+	"vt-cluster":                   vtClusterKindValue.generatedRequired,
 	"vt-single":                    vtSingleKindValue.generatedRequired,
 	"vm-agent":                     vmAgentKindValue.generatedRequired,
 	"vm-alert":                     vmAlertKindValue.generatedRequired,
@@ -747,8 +749,10 @@ var generatedKindCRDFiles = map[string]struct{ modulePath, file string }{
 	// The VictoriaMetrics operator's types are the base library's, which ships the
 	// CRDs it holds them to.
 	"vl-agent":               {kureModulePath, vlCRDs + "vlagents.crd.yaml"},
+	"vl-cluster":             {kureModulePath, vlCRDs + "vlclusters.crd.yaml"},
 	"vl-single":              {kureModulePath, vlCRDs + "vlsingles.crd.yaml"},
 	"vt-agent":               {kureModulePath, vlCRDs + "vtagents.crd.yaml"},
+	"vt-cluster":             {kureModulePath, vlCRDs + "vtclusters.crd.yaml"},
 	"vt-single":              {kureModulePath, vlCRDs + "vtsingles.crd.yaml"},
 	"vm-agent":               {kureModulePath, vmCRDs + "vmagents.crd.yaml"},
 	"vm-alert":               {kureModulePath, vmCRDs + "vmalerts.crd.yaml"},
@@ -773,8 +777,10 @@ var generatedKindCRDFiles = map[string]struct{ modulePath, file string }{
 // generatedKindCRDFiles names, where that version is not v1.
 var generatedKindCRDVersions = map[string]string{
 	"vl-agent":                     "v1",
+	"vl-cluster":                   "v1",
 	"vl-single":                    "v1",
 	"vt-agent":                     "v1",
+	"vt-cluster":                   "v1",
 	"vt-single":                    "v1",
 	"vm-agent":                     "v1beta1",
 	"vm-alert":                     "v1beta1",

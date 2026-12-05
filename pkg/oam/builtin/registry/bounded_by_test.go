@@ -1147,7 +1147,7 @@ func boundDocument(t *testing.T, trait bool, typ string) (oam.Component, map[str
 		props = map[string]any{}
 	case "mariadb", "mariadb-backup", "mariadb-physicalbackup", "mariadb-restore", "mariadb-sqljob":
 		props = mariadbPassing(typ)
-	case "vm-cluster":
+	case "vl-cluster", "vm-cluster", "vt-cluster":
 		props = map[string]any{}
 	case "vl-agent", "vl-single", "vm-agent", "vm-alert", "vm-alertmanager", "vm-auth", "vm-single", "vt-agent", "vt-single":
 		props = vmPassing(typ)

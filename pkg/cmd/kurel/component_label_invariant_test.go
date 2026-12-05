@@ -810,6 +810,9 @@ spec:
 	"vl-agent": {
 		props: map[string]any{"remoteWrite": []any{map[string]any{"url": "http://vl.example:9428/insert"}}},
 	},
+	"vl-cluster": {
+		props: map[string]any{},
+	},
 	"vl-single": {
 		props: map[string]any{},
 	},
@@ -842,6 +845,9 @@ spec:
 	},
 	"vt-agent": {
 		props: map[string]any{"remoteWrite": []any{map[string]any{"url": "http://vt.example:10428/insert"}}},
+	},
+	"vt-cluster": {
+		props: map[string]any{},
 	},
 	"vt-single": {
 		props: map[string]any{},

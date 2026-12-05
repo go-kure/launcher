@@ -215,6 +215,7 @@ var coreKindSchemas = []struct {
 	{"validatingadmissionpolicybinding", reflect.TypeFor[admissionregistrationv1.ValidatingAdmissionPolicyBindingSpec](), &components.ValidatingAdmissionPolicyBindingHandler{}, nil},
 	{"validatingwebhookconfiguration", reflect.TypeFor[admissionregistrationv1.ValidatingWebhookConfiguration](), &components.ValidatingWebhookConfigurationHandler{}, objectIdentityExcluded("an admissionregistration.k8s.io/v1 ValidatingWebhookConfiguration")},
 	{"vl-agent", reflect.TypeFor[vmv1.VLAgentSpec](), &components.VLAgentHandler{}, nil},
+	{"vl-cluster", reflect.TypeFor[vmv1.VLClusterSpec](), &components.VLClusterHandler{}, nil},
 	{"vl-single", reflect.TypeFor[vmv1.VLSingleSpec](), &components.VLSingleHandler{}, nil},
 	{"vm-agent", reflect.TypeFor[vmv1beta1.VMAgentSpec](), &components.VMAgentHandler{}, nil},
 	{"vm-alert", reflect.TypeFor[vmv1beta1.VMAlertSpec](), &components.VMAlertHandler{}, nil},
@@ -225,6 +226,7 @@ var coreKindSchemas = []struct {
 	{"vm-single", reflect.TypeFor[vmv1beta1.VMSingleSpec](), &components.VMSingleHandler{}, nil},
 	{"volumeattributesclass", reflect.TypeFor[storagev1.VolumeAttributesClass](), &components.VolumeAttributesClassHandler{}, objectIdentityExcluded("a storage.k8s.io/v1 VolumeAttributesClass")},
 	{"vt-agent", reflect.TypeFor[vmv1.VTAgentSpec](), &components.VTAgentHandler{}, nil},
+	{"vt-cluster", reflect.TypeFor[vmv1.VTClusterSpec](), &components.VTClusterHandler{}, nil},
 	{"vt-single", reflect.TypeFor[vmv1.VTSingleSpec](), &components.VTSingleHandler{}, nil},
 }
 

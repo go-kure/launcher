@@ -1,6 +1,7 @@
 package components
 
 import (
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -20,10 +21,26 @@ var vlPodOpen = []string{
 	"startupProbe", "topologySpreadConstraints[]", "volumes[]",
 }
 
+// vlClusterOpen is a cluster kind's open nodes: those of each component
+// section, its storage claims, and the load balancer's spec whole.
+func vlClusterOpen(insert, sel, storage string) map[string]string {
+	pod := append(slices.Clone(vlPodOpen), "serviceScrapeSpec")
+	paths := []string{"requestsLoadBalancer.spec", insert + ".hpa", sel + ".hpa",
+		storage + ".claimTemplates[]", storage + ".storage.volumeClaimTemplate"}
+	for _, section := range []string{insert, sel, storage} {
+		for _, path := range pod {
+			paths = append(paths, section+"."+path)
+		}
+	}
+	return vmOpen(paths...)
+}
+
 var (
-	vlAgentOpenNodes  = vmOpen(append([]string{"serviceScrapeSpec"}, vlPodOpen...)...)
-	vlSingleOpenNodes = vmOpen(append([]string{"serviceScrapeSpec"}, vlPodOpen...)...)
-	vtSingleOpenNodes = vmOpen(append([]string{"serviceScrapeSpec"}, vlPodOpen...)...)
+	vlClusterOpenNodes = vlClusterOpen("vlinsert", "vlselect", "vlstorage")
+	vtClusterOpenNodes = vlClusterOpen("insert", "select", "storage")
+	vlAgentOpenNodes   = vmOpen(append([]string{"serviceScrapeSpec"}, vlPodOpen...)...)
+	vlSingleOpenNodes  = vmOpen(append([]string{"serviceScrapeSpec"}, vlPodOpen...)...)
+	vtSingleOpenNodes  = vmOpen(append([]string{"serviceScrapeSpec"}, vlPodOpen...)...)
 	// The VTAgent CRD describes serviceScrapeSpec but for three TLS blocks.
 	vtAgentOpenNodes = vmOpen(append([]string{
 		"serviceScrapeSpec.endpoints[].oauth2.tls_config",
@@ -129,6 +146,46 @@ func TestVMV1Kinds_NoExplicitSecrets(t *testing.T) {
 	}
 }
 
+// TestVMV1Clusters_ImageTags: a section's image with no tag takes the section's
+// componentVersion, else clusterVersion; the load balancer only its own
+// (operator v0.76.0 build/defaults.go addVLClusterDefaults,
+// addVTClusterDefaults).
+func TestVMV1Clusters_ImageTags(t *testing.T) {
+	image := map[string]any{"image": map[string]any{"repository": "reg.example/app"}}
+	pinned := with(maps.Clone(image), map[string]any{"componentVersion": "v2.0.0"})
+	for typ, tc := range map[string]struct {
+		h             oam.ComponentHandler
+		first, second string
+	}{
+		"vl-cluster": {&VLClusterHandler{}, "vlinsert", "vlstorage"},
+		"vt-cluster": {&VTClusterHandler{}, "insert", "storage"},
+	} {
+		cfg, err := tc.h.ToApplicationConfig(&oam.Component{Name: "web", Type: typ, Properties: map[string]any{
+			"clusterVersion":       "v1.0.0",
+			tc.first:               maps.Clone(image),
+			tc.second:              maps.Clone(pinned),
+			"requestsLoadBalancer": map[string]any{"enabled": true, "spec": map[string]any{"image": map[string]any{"repository": "reg.example/lb", "tag": "v3.0.0"}}},
+		}}, "default")
+		if err != nil {
+			t.Fatalf("%s: %v", typ, err)
+		}
+		var got []string
+		for _, ref := range cfg.(oam.ImageReferenced).ImageReferences() {
+			got = append(got, ref.Field+"="+ref.Reference)
+		}
+		slices.Sort(got)
+		want := []string{
+			"requestsLoadBalancer.spec.image=reg.example/lb:v3.0.0",
+			tc.first + ".image=reg.example/app:v1.0.0",
+			tc.second + ".image=reg.example/app:v2.0.0",
+		}
+		slices.Sort(want)
+		if !slices.Equal(got, want) {
+			t.Errorf("%s images = %v, want %v", typ, got, want)
+		}
+	}
+}
+
 // TestVMV1Kinds_WalkPlaces pins every place the walk of each kind reaches, so a
 // field a version bump adds that the walk would reach fails here.
 func TestVMV1Kinds_WalkPlaces(t *testing.T) {
@@ -160,6 +217,145 @@ func TestVMV1Kinds_WalkPlaces(t *testing.T) {
 			"startupProbe: explicit-secret",
 			"storage.volumeClaimTemplate.spec: storage-maximum",
 			"volumes[]: host-path,registry,storage-maximum",
+		}},
+		"VLCluster": {reflect.TypeFor[vmv1.VLClusterSpec](), []string{
+			"license: explicit-secret",
+			"requestsLoadBalancer.spec.containers[]: container-capability,explicit-secret,privileged,registry",
+			"requestsLoadBalancer.spec.containers[].resources: resource-maximum",
+			"requestsLoadBalancer.spec.initContainers[]: container-capability,explicit-secret,privileged,registry",
+			"requestsLoadBalancer.spec.initContainers[].resources: resource-maximum",
+			"requestsLoadBalancer.spec.license: explicit-secret",
+			"requestsLoadBalancer.spec.livenessProbe: explicit-secret",
+			"requestsLoadBalancer.spec.readinessProbe: explicit-secret",
+			"requestsLoadBalancer.spec.resources: resource-maximum",
+			"requestsLoadBalancer.spec.securityContext: container-capability,privileged",
+			"requestsLoadBalancer.spec.serviceScrapeSpec.endpoints[].oauth2.proxy_url: explicit-secret",
+			"requestsLoadBalancer.spec.serviceScrapeSpec.endpoints[].oauth2.token_url: explicit-secret",
+			"requestsLoadBalancer.spec.serviceScrapeSpec.endpoints[].proxyURL: explicit-secret",
+			"requestsLoadBalancer.spec.serviceScrapeSpec.endpoints[].vm_scrape_params.headers: explicit-secret",
+			"requestsLoadBalancer.spec.serviceScrapeSpec.endpoints[].vm_scrape_params.proxy_client_config.oauth2.proxy_url: explicit-secret",
+			"requestsLoadBalancer.spec.serviceScrapeSpec.endpoints[].vm_scrape_params.proxy_client_config.oauth2.token_url: explicit-secret",
+			"requestsLoadBalancer.spec.startupProbe: explicit-secret",
+			"requestsLoadBalancer.spec.volumes[]: host-path,registry,storage-maximum",
+			"vlinsert.containers[]: container-capability,explicit-secret,privileged,registry",
+			"vlinsert.containers[].resources: resource-maximum",
+			"vlinsert.initContainers[]: container-capability,explicit-secret,privileged,registry",
+			"vlinsert.initContainers[].resources: resource-maximum",
+			"vlinsert.livenessProbe: explicit-secret",
+			"vlinsert.readinessProbe: explicit-secret",
+			"vlinsert.resources: resource-maximum",
+			"vlinsert.securityContext: container-capability,privileged",
+			"vlinsert.serviceScrapeSpec.endpoints[].oauth2.proxy_url: explicit-secret",
+			"vlinsert.serviceScrapeSpec.endpoints[].oauth2.token_url: explicit-secret",
+			"vlinsert.serviceScrapeSpec.endpoints[].proxyURL: explicit-secret",
+			"vlinsert.serviceScrapeSpec.endpoints[].vm_scrape_params.headers: explicit-secret",
+			"vlinsert.serviceScrapeSpec.endpoints[].vm_scrape_params.proxy_client_config.oauth2.proxy_url: explicit-secret",
+			"vlinsert.serviceScrapeSpec.endpoints[].vm_scrape_params.proxy_client_config.oauth2.token_url: explicit-secret",
+			"vlinsert.startupProbe: explicit-secret",
+			"vlinsert.volumes[]: host-path,registry,storage-maximum",
+			"vlselect.containers[]: container-capability,explicit-secret,privileged,registry",
+			"vlselect.containers[].resources: resource-maximum",
+			"vlselect.initContainers[]: container-capability,explicit-secret,privileged,registry",
+			"vlselect.initContainers[].resources: resource-maximum",
+			"vlselect.livenessProbe: explicit-secret",
+			"vlselect.readinessProbe: explicit-secret",
+			"vlselect.resources: resource-maximum",
+			"vlselect.securityContext: container-capability,privileged",
+			"vlselect.serviceScrapeSpec.endpoints[].oauth2.proxy_url: explicit-secret",
+			"vlselect.serviceScrapeSpec.endpoints[].oauth2.token_url: explicit-secret",
+			"vlselect.serviceScrapeSpec.endpoints[].proxyURL: explicit-secret",
+			"vlselect.serviceScrapeSpec.endpoints[].vm_scrape_params.headers: explicit-secret",
+			"vlselect.serviceScrapeSpec.endpoints[].vm_scrape_params.proxy_client_config.oauth2.proxy_url: explicit-secret",
+			"vlselect.serviceScrapeSpec.endpoints[].vm_scrape_params.proxy_client_config.oauth2.token_url: explicit-secret",
+			"vlselect.startupProbe: explicit-secret",
+			"vlselect.volumes[]: host-path,registry,storage-maximum",
+			"vlstorage.claimTemplates[].spec: storage-maximum",
+			"vlstorage.containers[]: container-capability,explicit-secret,privileged,registry",
+			"vlstorage.containers[].resources: resource-maximum",
+			"vlstorage.initContainers[]: container-capability,explicit-secret,privileged,registry",
+			"vlstorage.initContainers[].resources: resource-maximum",
+			"vlstorage.livenessProbe: explicit-secret",
+			"vlstorage.readinessProbe: explicit-secret",
+			"vlstorage.resources: resource-maximum",
+			"vlstorage.securityContext: container-capability,privileged",
+			"vlstorage.serviceScrapeSpec.endpoints[].oauth2.proxy_url: explicit-secret",
+			"vlstorage.serviceScrapeSpec.endpoints[].oauth2.token_url: explicit-secret",
+			"vlstorage.serviceScrapeSpec.endpoints[].proxyURL: explicit-secret",
+			"vlstorage.serviceScrapeSpec.endpoints[].vm_scrape_params.headers: explicit-secret",
+			"vlstorage.serviceScrapeSpec.endpoints[].vm_scrape_params.proxy_client_config.oauth2.proxy_url: explicit-secret",
+			"vlstorage.serviceScrapeSpec.endpoints[].vm_scrape_params.proxy_client_config.oauth2.token_url: explicit-secret",
+			"vlstorage.startupProbe: explicit-secret",
+			"vlstorage.storage.volumeClaimTemplate.spec: storage-maximum",
+			"vlstorage.volumes[]: host-path,registry,storage-maximum",
+		}},
+		"VTCluster": {reflect.TypeFor[vmv1.VTClusterSpec](), []string{
+			"insert.containers[]: container-capability,explicit-secret,privileged,registry",
+			"insert.containers[].resources: resource-maximum",
+			"insert.initContainers[]: container-capability,explicit-secret,privileged,registry",
+			"insert.initContainers[].resources: resource-maximum",
+			"insert.livenessProbe: explicit-secret",
+			"insert.readinessProbe: explicit-secret",
+			"insert.resources: resource-maximum",
+			"insert.securityContext: container-capability,privileged",
+			"insert.serviceScrapeSpec.endpoints[].oauth2.proxy_url: explicit-secret",
+			"insert.serviceScrapeSpec.endpoints[].oauth2.token_url: explicit-secret",
+			"insert.serviceScrapeSpec.endpoints[].proxyURL: explicit-secret",
+			"insert.serviceScrapeSpec.endpoints[].vm_scrape_params.headers: explicit-secret",
+			"insert.serviceScrapeSpec.endpoints[].vm_scrape_params.proxy_client_config.oauth2.proxy_url: explicit-secret",
+			"insert.serviceScrapeSpec.endpoints[].vm_scrape_params.proxy_client_config.oauth2.token_url: explicit-secret",
+			"insert.startupProbe: explicit-secret",
+			"insert.volumes[]: host-path,registry,storage-maximum",
+			"requestsLoadBalancer.spec.containers[]: container-capability,explicit-secret,privileged,registry",
+			"requestsLoadBalancer.spec.containers[].resources: resource-maximum",
+			"requestsLoadBalancer.spec.initContainers[]: container-capability,explicit-secret,privileged,registry",
+			"requestsLoadBalancer.spec.initContainers[].resources: resource-maximum",
+			"requestsLoadBalancer.spec.license: explicit-secret",
+			"requestsLoadBalancer.spec.livenessProbe: explicit-secret",
+			"requestsLoadBalancer.spec.readinessProbe: explicit-secret",
+			"requestsLoadBalancer.spec.resources: resource-maximum",
+			"requestsLoadBalancer.spec.securityContext: container-capability,privileged",
+			"requestsLoadBalancer.spec.serviceScrapeSpec.endpoints[].oauth2.proxy_url: explicit-secret",
+			"requestsLoadBalancer.spec.serviceScrapeSpec.endpoints[].oauth2.token_url: explicit-secret",
+			"requestsLoadBalancer.spec.serviceScrapeSpec.endpoints[].proxyURL: explicit-secret",
+			"requestsLoadBalancer.spec.serviceScrapeSpec.endpoints[].vm_scrape_params.headers: explicit-secret",
+			"requestsLoadBalancer.spec.serviceScrapeSpec.endpoints[].vm_scrape_params.proxy_client_config.oauth2.proxy_url: explicit-secret",
+			"requestsLoadBalancer.spec.serviceScrapeSpec.endpoints[].vm_scrape_params.proxy_client_config.oauth2.token_url: explicit-secret",
+			"requestsLoadBalancer.spec.startupProbe: explicit-secret",
+			"requestsLoadBalancer.spec.volumes[]: host-path,registry,storage-maximum",
+			"select.containers[]: container-capability,explicit-secret,privileged,registry",
+			"select.containers[].resources: resource-maximum",
+			"select.initContainers[]: container-capability,explicit-secret,privileged,registry",
+			"select.initContainers[].resources: resource-maximum",
+			"select.livenessProbe: explicit-secret",
+			"select.readinessProbe: explicit-secret",
+			"select.resources: resource-maximum",
+			"select.securityContext: container-capability,privileged",
+			"select.serviceScrapeSpec.endpoints[].oauth2.proxy_url: explicit-secret",
+			"select.serviceScrapeSpec.endpoints[].oauth2.token_url: explicit-secret",
+			"select.serviceScrapeSpec.endpoints[].proxyURL: explicit-secret",
+			"select.serviceScrapeSpec.endpoints[].vm_scrape_params.headers: explicit-secret",
+			"select.serviceScrapeSpec.endpoints[].vm_scrape_params.proxy_client_config.oauth2.proxy_url: explicit-secret",
+			"select.serviceScrapeSpec.endpoints[].vm_scrape_params.proxy_client_config.oauth2.token_url: explicit-secret",
+			"select.startupProbe: explicit-secret",
+			"select.volumes[]: host-path,registry,storage-maximum",
+			"storage.claimTemplates[].spec: storage-maximum",
+			"storage.containers[]: container-capability,explicit-secret,privileged,registry",
+			"storage.containers[].resources: resource-maximum",
+			"storage.initContainers[]: container-capability,explicit-secret,privileged,registry",
+			"storage.initContainers[].resources: resource-maximum",
+			"storage.livenessProbe: explicit-secret",
+			"storage.readinessProbe: explicit-secret",
+			"storage.resources: resource-maximum",
+			"storage.securityContext: container-capability,privileged",
+			"storage.serviceScrapeSpec.endpoints[].oauth2.proxy_url: explicit-secret",
+			"storage.serviceScrapeSpec.endpoints[].oauth2.token_url: explicit-secret",
+			"storage.serviceScrapeSpec.endpoints[].proxyURL: explicit-secret",
+			"storage.serviceScrapeSpec.endpoints[].vm_scrape_params.headers: explicit-secret",
+			"storage.serviceScrapeSpec.endpoints[].vm_scrape_params.proxy_client_config.oauth2.proxy_url: explicit-secret",
+			"storage.serviceScrapeSpec.endpoints[].vm_scrape_params.proxy_client_config.oauth2.token_url: explicit-secret",
+			"storage.startupProbe: explicit-secret",
+			"storage.storage.volumeClaimTemplate.spec: storage-maximum",
+			"storage.volumes[]: host-path,registry,storage-maximum",
 		}},
 		"VLSingle": {reflect.TypeFor[vmv1.VLSingleSpec](), []string{
 			"containers[]: container-capability,explicit-secret,privileged,registry",
