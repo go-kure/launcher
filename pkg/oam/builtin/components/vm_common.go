@@ -167,6 +167,7 @@ var (
 	vmJiraType      = reflect.TypeFor[vmv1beta1.JiraConfig]()
 	vmHTTPRouteType = reflect.TypeFor[vmv1beta1.EmbeddedHTTPRoute]()
 	vmAccessLogType = reflect.TypeFor[vmv1beta1.VMUserAccessLog]()
+	vmBalancerType  = reflect.TypeFor[vmv1beta1.VMAuthLoadBalancer]()
 )
 
 // refuseVMLiteralCredential refuses a credential written in the object where the
@@ -223,6 +224,11 @@ func vmWalk(p oam.Policy, t reflect.Type, v reflect.Value, path string, place fu
 			return v.Interface()
 		}
 		return nil
+	}
+	// A load balancer that is not enabled starts no pod: only the credentials
+	// written in its spec are held.
+	if t == vmBalancerType && v.IsValid() && !val().(vmv1beta1.VMAuthLoadBalancer).Enabled {
+		p = &explicitSecretsOnly{policy: p}
 	}
 	switch t {
 	case vmResourcesType:
@@ -395,15 +401,22 @@ func vmWalk(p oam.Policy, t reflect.Type, v reflect.Value, path string, place fu
 			return err
 		}
 	case vmHTTPRouteType:
-		// The extra rules of the HTTPRoute the operator creates are free JSON.
+		// The extra rules of the HTTPRoute the operator creates are free JSON:
+		// a URL with a password anywhere in one, and a credential header a
+		// filter sets or a match names.
 		if err := place(vmPlace{path, oam.RefusalExplicitSecret}, func() error {
 			for i, rule := range val().(vmv1beta1.EmbeddedHTTPRoute).ExtraRules {
-				seen, err := vmURLInRaw(rule.Raw)
+				node, err := vmDecodeRaw(rule.Raw)
 				if err != nil {
 					return errors.Wrapf(err, "extraRules[%d]", i)
 				}
-				if seen != vmSeenNothing {
+				if seen := vmURLInNode(node); seen != vmSeenNothing {
 					return errors.Wrapf(vmURLRefusal(seen, p), "extraRules[%d]", i)
+				}
+				if header := vmHeaderInNode(node); header != "" {
+					if err := refuseVMLiteralCredential("header "+header, "a header the gateway adds from a Secret", p); err != nil {
+						return errors.Wrapf(err, "extraRules[%d]", i)
+					}
 				}
 			}
 			return nil
@@ -437,7 +450,7 @@ func vmWalk(p oam.Policy, t reflect.Type, v reflect.Value, path string, place fu
 		if t == vmAccessLogType && name == "headers" {
 			return nil
 		}
-		if err := vmTextCredential(p, name, f.Type, fv, vmJoin(path, name), place); err != nil {
+		if err := vmTextCredential(p, name, f.Type, fv, vmJoin(path, name), vmRemovesEmptyHeaders[t], place); err != nil {
 			return err
 		}
 		return vmWalk(p, f.Type, fv, vmJoin(path, name), place)
@@ -488,14 +501,47 @@ func enforceVMHeaderMap(headers map[string]vmv1beta1.HTTPHeaderConfig, p oam.Pol
 // vmURLInRaw is vmURLInNode on a free JSON value. The error of one that does not
 // decode never quotes it.
 func vmURLInRaw(raw []byte) (vmURLSeen, error) {
+	node, err := vmDecodeRaw(raw)
+	if err != nil {
+		return vmSeenNothing, err
+	}
+	return vmURLInNode(node), nil
+}
+
+// vmDecodeRaw decodes a free JSON value. The error never quotes it.
+func vmDecodeRaw(raw []byte) (any, error) {
 	var node any
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	// A number no float64 holds is still a value of the document.
 	decoder.UseNumber()
 	if err := decoder.Decode(&node); err != nil {
-		return vmSeenNothing, errors.New("does not decode as JSON")
+		return nil, errors.New("does not decode as JSON")
 	}
-	return vmURLInNode(node), nil
+	return node, nil
+}
+
+// vmHeaderInNode returns the credential header an object of a decoded JSON node
+// gives a value, as {name, value}, or "" for none.
+func vmHeaderInNode(node any) string {
+	switch n := node.(type) {
+	case []any:
+		for _, element := range n {
+			if header := vmHeaderInNode(element); header != "" {
+				return header
+			}
+		}
+	case map[string]any:
+		name, _ := n["name"].(string)
+		if value, _ := n["value"].(string); vmCredentialHeader(name) && value != "" {
+			return strings.TrimSpace(name)
+		}
+		for _, key := range slices.Sorted(maps.Keys(n)) {
+			if header := vmHeaderInNode(n[key]); header != "" {
+				return header
+			}
+		}
+	}
+	return ""
 }
 
 // vmURLInNode finds a URL with a password in any string or key of a decoded
@@ -532,13 +578,26 @@ func vmKeyLabel(seen vmURLSeen) string {
 	return "[a key with a password]"
 }
 
+// vmHeaderLists are the fields that list headers as "name: value": `headers`,
+// and the response headers and source-header matches of vmauth.
+var vmHeaderLists = []string{"headers", "response_headers", "src_headers"}
+
+// vmRemovesEmptyHeaders are the types whose header lists are vmauth's, where a
+// header written with no value removes it: it holds no credential.
+var vmRemovesEmptyHeaders = map[reflect.Type]bool{
+	reflect.TypeFor[vmv1beta1.VMAuthSpec]():                       true,
+	reflect.TypeFor[vmv1beta1.VMAuthUnauthorizedUserAccessSpec](): true,
+	reflect.TypeFor[vmv1beta1.TargetRef]():                        true,
+	reflect.TypeFor[vmv1beta1.UnauthorizedAccessConfigURLMap]():   true,
+}
+
 // vmTextCredential holds a free-text field that can carry a credential in the
-// clear: a `headers` list (each element is "name: value", and the operator joins
-// several in one element with "^^") naming a credential header, and any string
-// field whose value is a URL with a password in its user info, whatever the
-// field is named (a ...File field can name a URL VictoriaMetrics fetches). name
-// is the field's json name, t its type.
-func vmTextCredential(p oam.Policy, name string, t reflect.Type, v reflect.Value, path string, place func(vmPlace, func() error) error) error {
+// clear: a header list (vmHeaderLists; the operator joins several in one element
+// with "^^") naming a credential header, and any string field whose value is a
+// URL with a password in its user info, whatever the field is named (a ...File
+// field can name a URL VictoriaMetrics fetches). name is the field's json name, t
+// its type; removal says a header with no value is not read as a credential.
+func vmTextCredential(p oam.Policy, name string, t reflect.Type, v reflect.Value, path string, removal bool, place func(vmPlace, func() error) error) error {
 	switch {
 	case name == "url_prefix" && t == reflect.TypeFor[vmv1beta1.StringOrArray]():
 		// A vmauth backend URL. The type is that of a relabel pattern too, so
@@ -554,18 +613,16 @@ func vmTextCredential(p oam.Policy, name string, t reflect.Type, v reflect.Value
 			}
 			return nil
 		})
-	case name == "headers" && t == reflect.TypeFor[[]string]():
+	case slices.Contains(vmHeaderLists, name) && t == reflect.TypeFor[[]string]():
 		return place(vmPlace{path, oam.RefusalExplicitSecret}, func() error {
 			if !v.IsValid() {
 				return nil
 			}
 			for i, element := range v.Interface().([]string) {
 				for header := range strings.SplitSeq(element, "^^") {
-					key, _, _ := strings.Cut(header, ":")
-					for _, c := range vmCredentialHeaders {
-						if strings.EqualFold(strings.TrimSpace(key), c) {
-							return refuseVMLiteralCredential(fmt.Sprintf("[%d]", i), "the Secret fields of the same block", p)
-						}
+					key, value, _ := strings.Cut(header, ":")
+					if vmCredentialHeader(key) && (!removal || strings.TrimSpace(value) != "") {
+						return refuseVMLiteralCredential(fmt.Sprintf("[%d]", i), "the Secret fields of the same block", p)
 					}
 				}
 			}

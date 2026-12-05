@@ -1303,9 +1303,13 @@ Full entry: [Kinds: core workloads](/site/content/api-reference/oam-components/k
     of `configSecret`, `externalConfig.secretRef` and `externalConfig.localPath` set).
     `hpa` bounds are held to the replica maximum. Under a policy that forbids explicit secrets,
     a URL with a password is also refused in a `url_prefix` (a backend URL) and anywhere in
-    `httpRoute.extraRules`. `access_log.headers` names headers to log and is not read as one.
+    `httpRoute.extraRules`, as is a value given there to an `Authorization` or
+    `Proxy-Authorization` header. The header rule reads `headers`, `response_headers` and
+    `src_headers`; a VMAuth header written with no value (`Authorization:`) removes the header
+    and passes. `access_log.headers` names headers to log and is not read as one.
   - A VMCluster is held section by section: `vmstorage`, `vmselect`, `vminsert`, and
-    `requestsLoadBalancer.spec` where `enabled` is true. Each has its own replica count, `hpa`
+    `requestsLoadBalancer.spec` where `enabled` is true (a disabled one is held only to the
+    explicit-secret rules). Each has its own replica count, `hpa`
     bounds, host network, `vpa` and images; under a registry allowlist every present section
     must name an image repository. An image with no tag takes the section's
     `componentVersion`, else `clusterVersion`; the load balancer only its own.

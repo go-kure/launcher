@@ -41,8 +41,9 @@ var vmAuthBoundsExtra = map[string][]oam.RefusalClass{
 	"configReloaderImageTag": {oam.RefusalRegistry},
 	"vpa":                    {oam.RefusalResourceMaximum},
 	// Top-level fields of the inline user options that can carry a credential.
-	"default_url": {oam.RefusalExplicitSecret},
-	"headers":     {oam.RefusalExplicitSecret},
+	"default_url":      {oam.RefusalExplicitSecret},
+	"headers":          {oam.RefusalExplicitSecret},
+	"response_headers": {oam.RefusalExplicitSecret},
 }
 
 // PropertySchema declares every top-level VMAuthSpec field by its json name.

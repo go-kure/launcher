@@ -97,6 +97,7 @@ func vmRows() []boundRow {
 			secret("defaultTargetRefs", set{at: "defaultTargetRefs[].static.url", value: vmCredentialURL})
 			secret("unauthorizedAccessConfig", set{at: "unauthorizedAccessConfig[].url_prefix", value: vmCredentialURL})
 			secret("unauthorizedUserAccessSpec", set{at: "unauthorizedUserAccessSpec.url_prefix", value: vmCredentialURL})
+			secret("response_headers", set{at: "response_headers", value: vmCredentialHeader})
 			secret("ingress", set{at: "ingress.host", value: vmCredentialURL})
 			secret("httpRoute", set{at: "httpRoute.extraRules", value: []any{map[string]any{"name": vmCredentialURL}}})
 		case "vm-alertmanager":
