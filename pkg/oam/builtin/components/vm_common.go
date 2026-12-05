@@ -165,6 +165,8 @@ var (
 	vmTeamsV2Type   = reflect.TypeFor[vmv1beta1.MSTeamsV2Config]()
 	vmRouteType     = reflect.TypeFor[vmv1beta1.Route]()
 	vmJiraType      = reflect.TypeFor[vmv1beta1.JiraConfig]()
+	vmHTTPRouteType = reflect.TypeFor[vmv1beta1.EmbeddedHTTPRoute]()
+	vmAccessLogType = reflect.TypeFor[vmv1beta1.VMUserAccessLog]()
 )
 
 // refuseVMLiteralCredential refuses a credential written in the object where the
@@ -392,6 +394,22 @@ func vmWalk(p oam.Policy, t reflect.Type, v reflect.Value, path string, place fu
 		}); err != nil {
 			return err
 		}
+	case vmHTTPRouteType:
+		// The extra rules of the HTTPRoute the operator creates are free JSON.
+		if err := place(vmPlace{path, oam.RefusalExplicitSecret}, func() error {
+			for i, rule := range val().(vmv1beta1.EmbeddedHTTPRoute).ExtraRules {
+				seen, err := vmURLInRaw(rule.Raw)
+				if err != nil {
+					return errors.Wrapf(err, "extraRules[%d]", i)
+				}
+				if seen != vmSeenNothing {
+					return errors.Wrapf(vmURLRefusal(seen, p), "extraRules[%d]", i)
+				}
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
 	case vmRouteType:
 		// The child routes are nodes the operator leaves open: no type says what
 		// their keys are, so every string of one is read for a URL with a
@@ -415,6 +433,10 @@ func vmWalk(p oam.Policy, t reflect.Type, v reflect.Value, path string, place fu
 		return nil
 	}
 	return vmFields(t, v, func(name string, f reflect.StructField, fv reflect.Value) error {
+		// access_log.headers lists header names to log: no value sits there.
+		if t == vmAccessLogType && name == "headers" {
+			return nil
+		}
 		if err := vmTextCredential(p, name, f.Type, fv, vmJoin(path, name), place); err != nil {
 			return err
 		}
@@ -518,6 +540,20 @@ func vmKeyLabel(seen vmURLSeen) string {
 // is the field's json name, t its type.
 func vmTextCredential(p oam.Policy, name string, t reflect.Type, v reflect.Value, path string, place func(vmPlace, func() error) error) error {
 	switch {
+	case name == "url_prefix" && t == reflect.TypeFor[vmv1beta1.StringOrArray]():
+		// A vmauth backend URL. The type is that of a relabel pattern too, so
+		// it is the field name that says this one holds URLs.
+		return place(vmPlace{path, oam.RefusalExplicitSecret}, func() error {
+			if !v.IsValid() {
+				return nil
+			}
+			for _, prefix := range v.Interface().(vmv1beta1.StringOrArray) {
+				if seen := vmURLSee(reflect.ValueOf(prefix)); seen != vmSeenNothing {
+					return vmURLRefusal(seen, p)
+				}
+			}
+			return nil
+		})
 	case name == "headers" && t == reflect.TypeFor[[]string]():
 		return place(vmPlace{path, oam.RefusalExplicitSecret}, func() error {
 			if !v.IsValid() {

@@ -150,6 +150,8 @@ var validComponentTypes = map[string]bool{
 	"vm-alert":                         true,
 	"vm-alertmanager":                  true,
 	"vm-alertmanager-config":           true,
+	"vm-auth":                          true,
+	"vm-cluster":                       true,
 	"vm-single":                        true,
 	"volumeattributesclass":            true,
 	"webservice":                       true,

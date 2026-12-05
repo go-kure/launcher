@@ -51,7 +51,8 @@ func vmRows() []boundRow {
 		}
 		rows = append(rows, boundRow{typ: "vm-alertmanager-config", path: path, class: oam.RefusalExplicitSecret, strict: forbidSecrets, relax: allowSecrets, change: change})
 	}
-	for _, typ := range []string{"vm-agent", "vm-alert", "vm-alertmanager", "vm-single"} {
+	rows = append(rows, vmClusterRows()...)
+	for _, typ := range []string{"vm-agent", "vm-alert", "vm-alertmanager", "vm-auth", "vm-single"} {
 		add := func(path string, class oam.RefusalClass, relax knob, change ...set) {
 			rows = append(rows, boundRow{typ: typ, path: path, class: class, change: change, relax: relax})
 		}
@@ -82,13 +83,22 @@ func vmRows() []boundRow {
 		}
 		secret("serviceScrapeSpec", set{at: "serviceScrapeSpec.endpoints[].port", value: "http"},
 			set{at: "serviceScrapeSpec.endpoints[].proxyURL", value: vmCredentialURL})
-		if typ != "vm-alert" && typ != "vm-alertmanager" {
+		if typ == "vm-agent" || typ == "vm-single" {
 			secret("apiServerConfig", set{at: "apiServerConfig.host", value: "https://kube.example"}, set{at: "apiServerConfig.bearerToken", value: "token"})
 			secret("scrapeClasses", set{at: "scrapeClasses[].name", value: "default"},
 				set{at: "scrapeClasses[].oauth2.client_id.secret", value: map[string]any{"name": "o", "key": "id"}},
 				set{at: "scrapeClasses[].oauth2.token_url", value: vmCredentialURL})
 		}
 		switch typ {
+		case "vm-auth":
+			add("hpa", oam.RefusalReplicaMaximum, anyReplicas, set{at: "hpa.maxReplicas", value: 9})
+			secret("default_url", set{at: "default_url", value: []any{vmCredentialURL}})
+			secret("headers", set{at: "headers", value: vmCredentialHeader})
+			secret("defaultTargetRefs", set{at: "defaultTargetRefs[].static.url", value: vmCredentialURL})
+			secret("unauthorizedAccessConfig", set{at: "unauthorizedAccessConfig[].url_prefix", value: vmCredentialURL})
+			secret("unauthorizedUserAccessSpec", set{at: "unauthorizedUserAccessSpec.url_prefix", value: vmCredentialURL})
+			secret("ingress", set{at: "ingress.host", value: vmCredentialURL})
+			secret("httpRoute", set{at: "httpRoute.extraRules", value: []any{map[string]any{"name": vmCredentialURL}}})
 		case "vm-alertmanager":
 			add("claimTemplates", oam.RefusalStorageMaximum, anyStorage,
 				set{at: "claimTemplates[].metadata.name", value: "data"}, set{at: "claimTemplates[].spec.resources.requests.storage", value: "1Ti"})

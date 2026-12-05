@@ -101,6 +101,8 @@ var kindRequiredAPI = map[string]string{
 	"vm-alert":                 "VictoriaMetrics operator",
 	"vm-alertmanager":          "VictoriaMetrics operator",
 	"vm-alertmanager-config":   "VictoriaMetrics operator",
+	"vm-auth":                  "VictoriaMetrics operator",
+	"vm-cluster":               "VictoriaMetrics operator",
 	"vm-single":                "VictoriaMetrics operator",
 	// The Cilium kinds but the two network policies, whose list is shared
 	// with the cilium network policy trait and read under the spec and specs
@@ -186,6 +188,8 @@ var requiredText = map[string]map[string]string{
 	"vm-alert":                     vmAlertRequiredText,
 	"vm-alertmanager":              vmAlertmanagerRequiredText,
 	"vm-alertmanager-config":       nil,
+	"vm-auth":                      vmAuthRequiredText,
+	"vm-cluster":                   vmClusterRequiredText,
 	"vm-single":                    vmSingleRequiredText,
 	// The kinds that kept no list by hand: each of their paths says its
 	// class's sentence.

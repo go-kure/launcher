@@ -56,7 +56,8 @@ kind has the identity `kind.group@<API version>`: `deployment` is `deployment.ap
 a core kind has no group (`configmap@v1`); `mariadb` is `mariadb.k8s.mariadb.com@v1alpha1`
 (go-kure/launcher#1819), the other four kinds of that API being named for the product, as are the
 kinds of the VictoriaMetrics operator (`vm-alertmanager-config` is
-`vm-alertmanager-config.launcher.gokure.dev@v1`). Every other type is
+`vm-alertmanager-config.launcher.gokure.dev@v1`, `vm-cluster` is
+`vm-cluster.launcher.gokure.dev@v1`). Every other type is
 `<name>.launcher.gokure.dev@v1`, with the domain held in `LauncherDomain`. That includes
 `role-deployment`, the member type `webservice` and `worker` lower into since
 go-kure/launcher#1629: it is registered because lowering needs a handler for every member

@@ -265,6 +265,8 @@ var generatedKindRequiredLists = map[string]map[string]string{
 	"vm-alert":                     vmAlertKindValue.generatedRequired,
 	"vm-alertmanager":              vmAlertmanagerKindValue.generatedRequired,
 	"vm-alertmanager-config":       vmAlertmanagerConfigKindValue.generatedRequired,
+	"vm-auth":                      vmAuthKindValue.generatedRequired,
+	"vm-cluster":                   vmClusterKindValue.generatedRequired,
 	"vm-single":                    vmSingleKindValue.generatedRequired,
 }
 
@@ -734,6 +736,8 @@ var generatedKindCRDFiles = map[string]struct{ modulePath, file string }{
 	"vm-alert":               {kureModulePath, vmCRDs + "vmalerts.crd.yaml"},
 	"vm-alertmanager":        {kureModulePath, vmCRDs + "vmalertmanagers.crd.yaml"},
 	"vm-alertmanager-config": {kureModulePath, vmCRDs + "vmalertmanagerconfigs.crd.yaml"},
+	"vm-auth":                {kureModulePath, vmCRDs + "vmauths.crd.yaml"},
+	"vm-cluster":             {kureModulePath, vmCRDs + "vmclusters.crd.yaml"},
 	"vm-single":              {kureModulePath, vmCRDs + "vmsingles.crd.yaml"},
 	// So does Cilium's.
 	"cilium-bgpadvertisement":      {ciliumBGPModulePath, ciliumCRDs + "ciliumbgpadvertisements.yaml"},
@@ -754,6 +758,8 @@ var generatedKindCRDVersions = map[string]string{
 	"vm-alert":                     "v1beta1",
 	"vm-alertmanager":              "v1beta1",
 	"vm-alertmanager-config":       "v1beta1",
+	"vm-auth":                      "v1beta1",
+	"vm-cluster":                   "v1beta1",
 	"vm-single":                    "v1beta1",
 	"replicationdestination":       "v1alpha1",
 	"replicationsource":            "v1alpha1",

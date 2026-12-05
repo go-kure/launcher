@@ -227,6 +227,8 @@ The component types parsing accepts without a widening (`validComponentTypes`), 
 | `vm-alert` |
 | `vm-alertmanager` |
 | `vm-alertmanager-config` |
+| `vm-auth` |
+| `vm-cluster` |
 | `vm-single` |
 | `volumeattributesclass` |
 | `webservice` |

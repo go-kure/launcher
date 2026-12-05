@@ -261,6 +261,8 @@ var strictlyDecodedTypes = typesByName([]namedType{
 	{"vmv1beta1.VMAlertSpec", reflect.TypeFor[vmv1beta1.VMAlertSpec]()},
 	{"vmv1beta1.VMAlertmanagerConfigSpec", reflect.TypeFor[vmv1beta1.VMAlertmanagerConfigSpec]()},
 	{"vmv1beta1.VMAlertmanagerSpec", reflect.TypeFor[vmv1beta1.VMAlertmanagerSpec]()},
+	{"vmv1beta1.VMAuthSpec", reflect.TypeFor[vmv1beta1.VMAuthSpec]()},
+	{"vmv1beta1.VMClusterSpec", reflect.TypeFor[vmv1beta1.VMClusterSpec]()},
 	{"vmv1beta1.VMSingleSpec", reflect.TypeFor[vmv1beta1.VMSingleSpec]()},
 	{"volsyncv1alpha1.ReplicationDestinationSpec", reflect.TypeFor[volsyncv1alpha1.ReplicationDestinationSpec]()},
 	{"volsyncv1alpha1.ReplicationSourceSpec", reflect.TypeFor[volsyncv1alpha1.ReplicationSourceSpec]()},
@@ -1005,6 +1007,23 @@ var labelSelectorKinds = []labelSelectorKind{
 		ground: "the CRD of the VictoriaMetrics operator requires key and operator where it describes a selector; under the nodes it leaves open " +
 			"(affinity, topologySpreadConstraints, volumes, serviceScrapeSpec) it describes none, and the kind refuses there what the API server " +
 			"refuses of the pods the operator builds from them",
+	},
+	{
+		component: "vm-auth", typ: "vmv1beta1.VMAuthSpec", config: kindConfig(&VMAuthHandler{}),
+		base:     map[string]any{},
+		pathBase: vmAgentHPAMetricBases,
+		ground: "the CRD of the VictoriaMetrics operator requires key and operator where it describes a selector; under the nodes it leaves open " +
+			"it describes none, and the kind refuses there what the API server refuses of the pods the operator builds from them",
+	},
+	{
+		component: "vm-cluster", typ: "vmv1beta1.VMClusterSpec", config: kindConfig(&VMClusterHandler{}),
+		base:     map[string]any{},
+		pathBase: vmClusterHPAMetricBases(),
+		excluded: map[string]string{
+			"vmselect.claimTemplates[].spec.selector": "the kind refuses vmselect.claimTemplates whole: the API server drops what is set there",
+		},
+		ground: "the CRD of the VictoriaMetrics operator requires key and operator where it describes a selector; under the nodes it leaves open " +
+			"it describes none, and the kind refuses there what the API server refuses of the pods the operator builds from them",
 	},
 	{
 		component: "metallb-ipaddresspool", typ: "metallbv1beta1.IPAddressPoolSpec", config: kindConfig(&MetalLBIPAddressPoolHandler{}),

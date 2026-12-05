@@ -217,6 +217,8 @@ var coreKindSchemas = []struct {
 	{"vm-alert", reflect.TypeFor[vmv1beta1.VMAlertSpec](), &components.VMAlertHandler{}, nil},
 	{"vm-alertmanager", reflect.TypeFor[vmv1beta1.VMAlertmanagerSpec](), &components.VMAlertmanagerHandler{}, nil},
 	{"vm-alertmanager-config", reflect.TypeFor[vmv1beta1.VMAlertmanagerConfigSpec](), &components.VMAlertmanagerConfigHandler{}, nil},
+	{"vm-auth", reflect.TypeFor[vmv1beta1.VMAuthSpec](), &components.VMAuthHandler{}, nil},
+	{"vm-cluster", reflect.TypeFor[vmv1beta1.VMClusterSpec](), &components.VMClusterHandler{}, nil},
 	{"vm-single", reflect.TypeFor[vmv1beta1.VMSingleSpec](), &components.VMSingleHandler{}, nil},
 	{"volumeattributesclass", reflect.TypeFor[storagev1.VolumeAttributesClass](), &components.VolumeAttributesClassHandler{}, objectIdentityExcluded("a storage.k8s.io/v1 VolumeAttributesClass")},
 }

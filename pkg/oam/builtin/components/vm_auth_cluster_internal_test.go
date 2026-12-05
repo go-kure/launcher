@@ -1,0 +1,306 @@
+package components
+
+import (
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	vmv1beta1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1"
+
+	"github.com/go-kure/launcher/pkg/oam"
+)
+
+// TestVMAuth_ExplicitSecrets: each credential written into a VMAuth is refused
+// under a policy that forbids explicit secrets, without quoting it, and passes
+// where the policy allows them. url_prefix is a backend URL, and extraRules of
+// the HTTPRoute is free JSON.
+func TestVMAuth_ExplicitSecrets(t *testing.T) {
+	h := &VMAuthHandler{}
+	credentialURL := "http://user:" + vmSecretProbe + "@vm.example:8428"
+	paths := []any{"/select/.*"}
+	for _, tc := range []struct {
+		name  string
+		props map[string]any
+		want  string
+	}{
+		{"a url_prefix of an unauthorized rule",
+			map[string]any{"unauthorizedAccessConfig": []any{map[string]any{"src_paths": paths, "url_prefix": credentialURL}}}, "url_prefix"},
+		{"a url_prefix list of the unauthorized user",
+			map[string]any{"unauthorizedUserAccessSpec": map[string]any{"url_prefix": []any{"http://vm.example", credentialURL}}}, "url_prefix"},
+		{"a url_prefix of a url_map entry",
+			map[string]any{"unauthorizedUserAccessSpec": map[string]any{"url_map": []any{map[string]any{"src_paths": paths, "url_prefix": credentialURL}}}}, "url_prefix"},
+		{"an HTTPRoute extra rule",
+			map[string]any{"httpRoute": map[string]any{"extraRules": []any{map[string]any{"backendRefs": []any{map[string]any{"name": credentialURL}}}}}}, "extraRules[0]"},
+		{"a default URL", map[string]any{"default_url": []any{credentialURL}}, "default_url"},
+		{"a static target", map[string]any{"defaultTargetRefs": []any{map[string]any{"static": map[string]any{"url": credentialURL}, "paths": paths}}}, "static.url"},
+		{"a request header", map[string]any{"headers": []any{"Authorization: Bearer " + vmSecretProbe}}, "headers"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := vmApply(t, h, "vm-auth", tc.props, &vmTestPolicy{forbidSecrets: true})
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("err = %v, want a refusal naming %q", err, tc.want)
+			}
+			if strings.Contains(err.Error(), vmSecretProbe) {
+				t.Errorf("the refusal quotes the credential: %v", err)
+			}
+			if err := vmApply(t, h, "vm-auth", tc.props, &vmTestPolicy{}); err != nil {
+				t.Errorf("where explicit secrets are allowed: %v", err)
+			}
+		})
+	}
+}
+
+// TestVMAuth_AccessLogHeaderNames: access_log.headers names the request headers
+// to log and holds no value, so a credential header named there passes.
+func TestVMAuth_AccessLogHeaderNames(t *testing.T) {
+	props := map[string]any{"access_log": map[string]any{"headers": []any{"Authorization"}}}
+	if err := vmApply(t, &VMAuthHandler{}, "vm-auth", props, &vmTestPolicy{forbidSecrets: true}); err != nil {
+		t.Errorf("a header name to log: %v", err)
+	}
+}
+
+// vmOneReplicaPolicy bounds the replicas.
+type vmOneReplicaPolicy struct{ oam.NoopPolicy }
+
+func (*vmOneReplicaPolicy) MaxReplicas() *int32    { n := int32(3); return &n }
+func (*vmOneReplicaPolicy) MaxStorageSize() string { return "10Gi" }
+
+// TestVMCluster_SectionBounds: each pod section is held on its own, and the load
+// balancer only where it is enabled.
+func TestVMCluster_SectionBounds(t *testing.T) {
+	h := &VMClusterHandler{}
+	allowlist := &vmTestPolicy{allowed: []string{"registry.example"}}
+	image := map[string]any{"repository": "registry.example/vm", "tag": "v1"}
+	for _, section := range []string{"vmstorage", "vmselect", "vminsert"} {
+		for _, tc := range []struct {
+			name   string
+			body   map[string]any
+			policy oam.Policy
+			want   string
+		}{
+			{"replicas", map[string]any{"replicaCount": 5}, &vmOneReplicaPolicy{}, section + ".replicaCount"},
+			{"hpa", map[string]any{"hpa": map[string]any{"maxReplicas": 9}}, &vmOneReplicaPolicy{}, "hpa.maxReplicas"},
+			{"host network", map[string]any{"hostNetwork": true}, &vmOneReplicaPolicy{}, section},
+			{"vpa", map[string]any{"vpa": map[string]any{}}, &vmTestPolicy{maxCPU: "1"}, "vpa"},
+			{"the image left to the operator", map[string]any{}, allowlist, section + ".image.repository"},
+		} {
+			err := vmApply(t, h, "vm-cluster", map[string]any{section: tc.body}, tc.policy)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("%s %s: err = %v, want a refusal naming %q", section, tc.name, err, tc.want)
+			}
+		}
+		if err := vmApply(t, h, "vm-cluster", map[string]any{section: map[string]any{"image": image}}, allowlist); err != nil {
+			t.Errorf("%s with an allowed image: %v", section, err)
+		}
+	}
+	balancer := func(enabled bool) map[string]any {
+		return map[string]any{"requestsLoadBalancer": map[string]any{"enabled": enabled, "spec": map[string]any{"replicaCount": 5}}}
+	}
+	err := vmApply(t, h, "vm-cluster", balancer(true), &vmOneReplicaPolicy{})
+	if err == nil || !strings.Contains(err.Error(), "requestsLoadBalancer.spec.replicaCount") {
+		t.Errorf("an enabled load balancer: err = %v, want a replica refusal", err)
+	}
+	if err := vmApply(t, h, "vm-cluster", balancer(false), &vmOneReplicaPolicy{}); err != nil {
+		t.Errorf("a load balancer that is not enabled: %v", err)
+	}
+}
+
+// TestVMCluster_ImageTags: an image that names no tag takes the section's
+// componentVersion, else clusterVersion, and the load balancer only its own.
+func TestVMCluster_ImageTags(t *testing.T) {
+	image := vmv1beta1.CommonAppsParams{Image: vmv1beta1.Image{Repository: "registry.example/vm"}}
+	spec := &vmv1beta1.VMClusterSpec{
+		ClusterVersion: "v1",
+		VMStorage:      &vmv1beta1.VMStorage{CommonAppsParams: image},
+		VMSelect:       &vmv1beta1.VMSelect{CommonAppsParams: image, ComponentVersion: "v2"},
+		RequestsLoadBalancer: vmv1beta1.VMAuthLoadBalancer{Enabled: true,
+			Spec: vmv1beta1.VMAuthLoadBalancerSpec{CommonAppsParams: image}},
+	}
+	var got []string
+	for _, im := range vmClusterImages(spec) {
+		got = append(got, im.field+"="+im.ref)
+	}
+	want := []string{
+		"vmstorage.image=registry.example/vm:v1",
+		"vmselect.image=registry.example/vm:v2",
+		"requestsLoadBalancer.spec.image=" + vmv1beta1.Image{Repository: "registry.example/vm"}.Reference(),
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("images = %v, want %v", got, want)
+	}
+}
+
+// TestVMCluster_SelectClaimTemplates: what the API server drops is refused.
+func TestVMCluster_SelectClaimTemplates(t *testing.T) {
+	props := map[string]any{"vmselect": map[string]any{"claimTemplates": []any{map[string]any{"metadata": map[string]any{"name": "c"}}}}}
+	_, err := (&VMClusterHandler{}).ToApplicationConfig(&oam.Component{Name: "web", Type: "vm-cluster", Properties: props}, "default")
+	if err == nil || !strings.Contains(err.Error(), "vmselect.claimTemplates") {
+		t.Errorf("err = %v, want a refusal of vmselect.claimTemplates", err)
+	}
+}
+
+func TestVMAuthCluster_WalkPlaces(t *testing.T) {
+	got := vmWalkPlaces(reflect.TypeFor[vmv1beta1.VMAuthSpec]())
+	if !slices.Equal(got, vmAuthPlaces) {
+		t.Errorf("places of a VMAuth:\n%s", strings.Join(got, "\n"))
+	}
+	got = vmWalkPlaces(reflect.TypeFor[vmv1beta1.VMClusterSpec]())
+	if !slices.Equal(got, vmClusterPlaces) {
+		t.Errorf("places of a VMCluster:\n%s", strings.Join(got, "\n"))
+	}
+}
+
+var vmAuthPlaces = []string{
+	"configReloaderResources: resource-maximum",
+	"containers[]: container-capability,explicit-secret,privileged,registry",
+	"containers[].resources: resource-maximum",
+	"defaultTargetRefs[].headers: explicit-secret",
+	"defaultTargetRefs[].static.url: explicit-secret",
+	"headers: explicit-secret",
+	"httpRoute: explicit-secret",
+	"ingress.host: explicit-secret",
+	"initContainers[]: container-capability,explicit-secret,privileged,registry",
+	"initContainers[].resources: resource-maximum",
+	"license: explicit-secret",
+	"livenessProbe: explicit-secret",
+	"readinessProbe: explicit-secret",
+	"resources: resource-maximum",
+	"securityContext: container-capability,privileged",
+	"serviceScrapeSpec.endpoints[].oauth2.proxy_url: explicit-secret",
+	"serviceScrapeSpec.endpoints[].oauth2.token_url: explicit-secret",
+	"serviceScrapeSpec.endpoints[].proxyURL: explicit-secret",
+	"serviceScrapeSpec.endpoints[].vm_scrape_params.headers: explicit-secret",
+	"serviceScrapeSpec.endpoints[].vm_scrape_params.proxy_client_config.oauth2.proxy_url: explicit-secret",
+	"serviceScrapeSpec.endpoints[].vm_scrape_params.proxy_client_config.oauth2.token_url: explicit-secret",
+	"startupProbe: explicit-secret",
+	"unauthorizedAccessConfig[].headers: explicit-secret",
+	"unauthorizedAccessConfig[].url_prefix: explicit-secret",
+	"unauthorizedUserAccessSpec.headers: explicit-secret",
+	"unauthorizedUserAccessSpec.targetRefs[].headers: explicit-secret",
+	"unauthorizedUserAccessSpec.targetRefs[].static.url: explicit-secret",
+	"unauthorizedUserAccessSpec.url_map[].headers: explicit-secret",
+	"unauthorizedUserAccessSpec.url_map[].url_prefix: explicit-secret",
+	"unauthorizedUserAccessSpec.url_prefix: explicit-secret",
+	"volumes[]: host-path,registry,storage-maximum",
+}
+
+var vmClusterPlaces = []string{
+	"license: explicit-secret",
+	"requestsLoadBalancer.spec.containers[]: container-capability,explicit-secret,privileged,registry",
+	"requestsLoadBalancer.spec.containers[].resources: resource-maximum",
+	"requestsLoadBalancer.spec.initContainers[]: container-capability,explicit-secret,privileged,registry",
+	"requestsLoadBalancer.spec.initContainers[].resources: resource-maximum",
+	"requestsLoadBalancer.spec.license: explicit-secret",
+	"requestsLoadBalancer.spec.livenessProbe: explicit-secret",
+	"requestsLoadBalancer.spec.readinessProbe: explicit-secret",
+	"requestsLoadBalancer.spec.resources: resource-maximum",
+	"requestsLoadBalancer.spec.securityContext: container-capability,privileged",
+	"requestsLoadBalancer.spec.serviceScrapeSpec.endpoints[].oauth2.proxy_url: explicit-secret",
+	"requestsLoadBalancer.spec.serviceScrapeSpec.endpoints[].oauth2.token_url: explicit-secret",
+	"requestsLoadBalancer.spec.serviceScrapeSpec.endpoints[].proxyURL: explicit-secret",
+	"requestsLoadBalancer.spec.serviceScrapeSpec.endpoints[].vm_scrape_params.headers: explicit-secret",
+	"requestsLoadBalancer.spec.serviceScrapeSpec.endpoints[].vm_scrape_params.proxy_client_config.oauth2.proxy_url: explicit-secret",
+	"requestsLoadBalancer.spec.serviceScrapeSpec.endpoints[].vm_scrape_params.proxy_client_config.oauth2.token_url: explicit-secret",
+	"requestsLoadBalancer.spec.startupProbe: explicit-secret",
+	"requestsLoadBalancer.spec.volumes[]: host-path,registry,storage-maximum",
+	"vminsert.containers[]: container-capability,explicit-secret,privileged,registry",
+	"vminsert.containers[].resources: resource-maximum",
+	"vminsert.initContainers[]: container-capability,explicit-secret,privileged,registry",
+	"vminsert.initContainers[].resources: resource-maximum",
+	"vminsert.livenessProbe: explicit-secret",
+	"vminsert.readinessProbe: explicit-secret",
+	"vminsert.resources: resource-maximum",
+	"vminsert.securityContext: container-capability,privileged",
+	"vminsert.serviceScrapeSpec.endpoints[].oauth2.proxy_url: explicit-secret",
+	"vminsert.serviceScrapeSpec.endpoints[].oauth2.token_url: explicit-secret",
+	"vminsert.serviceScrapeSpec.endpoints[].proxyURL: explicit-secret",
+	"vminsert.serviceScrapeSpec.endpoints[].vm_scrape_params.headers: explicit-secret",
+	"vminsert.serviceScrapeSpec.endpoints[].vm_scrape_params.proxy_client_config.oauth2.proxy_url: explicit-secret",
+	"vminsert.serviceScrapeSpec.endpoints[].vm_scrape_params.proxy_client_config.oauth2.token_url: explicit-secret",
+	"vminsert.startupProbe: explicit-secret",
+	"vminsert.volumes[]: host-path,registry,storage-maximum",
+	"vmselect.claimTemplates[].spec: storage-maximum",
+	"vmselect.containers[]: container-capability,explicit-secret,privileged,registry",
+	"vmselect.containers[].resources: resource-maximum",
+	"vmselect.initContainers[]: container-capability,explicit-secret,privileged,registry",
+	"vmselect.initContainers[].resources: resource-maximum",
+	"vmselect.livenessProbe: explicit-secret",
+	"vmselect.readinessProbe: explicit-secret",
+	"vmselect.resources: resource-maximum",
+	"vmselect.securityContext: container-capability,privileged",
+	"vmselect.serviceScrapeSpec.endpoints[].oauth2.proxy_url: explicit-secret",
+	"vmselect.serviceScrapeSpec.endpoints[].oauth2.token_url: explicit-secret",
+	"vmselect.serviceScrapeSpec.endpoints[].proxyURL: explicit-secret",
+	"vmselect.serviceScrapeSpec.endpoints[].vm_scrape_params.headers: explicit-secret",
+	"vmselect.serviceScrapeSpec.endpoints[].vm_scrape_params.proxy_client_config.oauth2.proxy_url: explicit-secret",
+	"vmselect.serviceScrapeSpec.endpoints[].vm_scrape_params.proxy_client_config.oauth2.token_url: explicit-secret",
+	"vmselect.startupProbe: explicit-secret",
+	"vmselect.storage.volumeClaimTemplate.spec: storage-maximum",
+	"vmselect.volumes[]: host-path,registry,storage-maximum",
+	"vmstorage.claimTemplates[].spec: storage-maximum",
+	"vmstorage.containers[]: container-capability,explicit-secret,privileged,registry",
+	"vmstorage.containers[].resources: resource-maximum",
+	"vmstorage.initContainers[]: container-capability,explicit-secret,privileged,registry",
+	"vmstorage.initContainers[].resources: resource-maximum",
+	"vmstorage.livenessProbe: explicit-secret",
+	"vmstorage.readinessProbe: explicit-secret",
+	"vmstorage.resources: resource-maximum",
+	"vmstorage.securityContext: container-capability,privileged",
+	"vmstorage.serviceScrapeSpec.endpoints[].oauth2.proxy_url: explicit-secret",
+	"vmstorage.serviceScrapeSpec.endpoints[].oauth2.token_url: explicit-secret",
+	"vmstorage.serviceScrapeSpec.endpoints[].proxyURL: explicit-secret",
+	"vmstorage.serviceScrapeSpec.endpoints[].vm_scrape_params.headers: explicit-secret",
+	"vmstorage.serviceScrapeSpec.endpoints[].vm_scrape_params.proxy_client_config.oauth2.proxy_url: explicit-secret",
+	"vmstorage.serviceScrapeSpec.endpoints[].vm_scrape_params.proxy_client_config.oauth2.token_url: explicit-secret",
+	"vmstorage.startupProbe: explicit-secret",
+	"vmstorage.storage.volumeClaimTemplate.spec: storage-maximum",
+	"vmstorage.vmBackup.customS3Endpoint: explicit-secret",
+	"vmstorage.vmBackup.resources: resource-maximum",
+	"vmstorage.vmBackup.snapshotCreateURL: explicit-secret",
+	"vmstorage.vmBackup.snapshotDeleteURL: explicit-secret",
+	"vmstorage.volumes[]: host-path,registry,storage-maximum",
+}
+
+// vmClusterHPAMetricBases are vmAgentHPAMetricBases under each pod section of a
+// VMCluster.
+func vmClusterHPAMetricBases() map[string]map[string]any {
+	out := map[string]map[string]any{}
+	for _, section := range vmClusterPodSections {
+		for path, base := range vmAgentHPAMetricBases {
+			keys := strings.Split(section, ".")
+			var nested any = base
+			for i := len(keys) - 1; i >= 0; i-- {
+				nested = map[string]any{keys[i]: nested}
+			}
+			out[section+"."+path] = nested.(map[string]any)
+		}
+	}
+	return out
+}
+
+// vmAuthOpenNodes and vmClusterOpenNodes are the nodes of each kind's CRD the
+// type goes below (kind_api_sets_internal_test.go, apiSetKind.open).
+var vmAuthOpenNodes = vmOpen(
+	"access_log", "affinity", "containers[]", "dnsConfig", "extraEnvs[]", "initContainers[]", "ip_filters",
+	"livenessProbe", "readinessProbe", "securityContext", "serviceScrapeSpec", "serviceSpec.spec", "startupProbe",
+	"tlsConfig", "topologySpreadConstraints[]", "unauthorizedAccessConfig[]", "volumes[]",
+)
+
+// vmAuthUnlistedFields are the top-level fields of the operator's VMAuthSpec its
+// CRD does not list: the CRD leaves the whole spec open, so the API server keeps
+// them as written.
+var vmAuthUnlistedFields = []string{
+	"access_log", "default_url", "discover_backend_ips", "drop_src_path_prefix_parts", "dump_request_on_errors",
+	"headers", "ip_filters", "load_balancing_policy", "max_concurrent_requests", "response_headers",
+	"retry_status_codes", "tlsConfig",
+}
+
+var vmClusterOpenNodes = vmOpen(append(
+	vmClusterUnder([]string{"vminsert", "vmselect", "vmstorage"},
+		"affinity", "containers[]", "dnsConfig", "extraEnvs[]", "initContainers[]", "livenessProbe", "readinessProbe",
+		"securityContext", "serviceScrapeSpec", "serviceSpec.spec", "startupProbe", "topologySpreadConstraints[]",
+		"volumes[]"),
+	"requestsLoadBalancer.spec", "vminsert.hpa", "vmselect.claimTemplates[]", "vmselect.hpa",
+	"vmstorage.claimTemplates[]", "vmstorage.storage.volumeClaimTemplate",
+)...)

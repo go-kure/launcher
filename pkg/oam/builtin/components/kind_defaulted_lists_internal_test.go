@@ -95,6 +95,8 @@ var listDefaultedTables = map[string]defaultedZeroFields{
 	"horizontalpodautoscaler": hpaDefaultedZeros,
 	"networkpolicy":           networkPolicyDefaultedZeros,
 	"vm-agent":                vmAgentDefaultedZeros,
+	"vm-auth":                 vmAgentDefaultedZeros,
+	"vm-cluster":              vmClusterDefaultedZeros,
 }
 
 // TestKindComponents_DefaultedEmptyLists finds, for every kind in apiSetKinds,

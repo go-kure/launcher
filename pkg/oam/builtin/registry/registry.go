@@ -181,6 +181,8 @@ func ComponentHandlers() map[string]oam.ComponentHandler {
 		"vm-alert":                         &components.VMAlertHandler{},
 		"vm-alertmanager":                  &components.VMAlertmanagerHandler{},
 		"vm-alertmanager-config":           &components.VMAlertmanagerConfigHandler{},
+		"vm-auth":                          &components.VMAuthHandler{},
+		"vm-cluster":                       &components.VMClusterHandler{},
 		"vm-single":                        &components.VMSingleHandler{},
 		"volumeattributesclass":            &components.VolumeAttributesClassHandler{},
 	}

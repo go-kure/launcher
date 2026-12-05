@@ -1,5 +1,7 @@
 package oam
 
+import "slices"
+
 // vmGroup is the API group of the VictoriaMetrics operator's kinds
 // (go-kure/launcher#1820).
 const vmGroup = "operator.victoriametrics.com"
@@ -10,6 +12,10 @@ const vmGroup = "operator.victoriametrics.com"
 // spec.podMetadata alone, VMSingle PodLabels and PodAnnotations in operator
 // v0.76.0).
 const reservedKeyInVMManagedMetadata ReservedKeyHolder = "spec.managedMetadata"
+
+// reservedKeyInVMRouting is the metadata of the Ingress or HTTPRoute the
+// operator creates for a VMAuth.
+const reservedKeyInVMRouting ReservedKeyHolder = "spec.ingress or spec.httpRoute"
 
 // vmHolders returns the rows of the VictoriaMetrics operator kinds whose
 // metadata is authored:
@@ -24,7 +30,7 @@ const reservedKeyInVMManagedMetadata ReservedKeyHolder = "spec.managedMetadata"
 //     operator's claim templates are.
 func vmHolders() []operatorMetadataKind {
 	var rows []operatorMetadataKind
-	for _, kind := range []string{"VMAgent", "VMAlert", "VMAlertmanager", "VMSingle"} {
+	for _, kind := range []string{"VMAgent", "VMAlert", "VMAlertmanager", "VMAuth", "VMSingle"} {
 		rows = append(rows,
 			operatorMetadataKind{vmGroup, kind, metadataHolder{path: []string{"spec", "podMetadata"}, in: ReservedKeyInPodMetadata}},
 			operatorMetadataKind{vmGroup, kind, metadataHolder{path: []string{"spec", "managedMetadata"}, in: reservedKeyInVMManagedMetadata, noPods: true}},
@@ -33,6 +39,23 @@ func vmHolders() []operatorMetadataKind {
 	claim := func(kind string, path ...string) operatorMetadataKind {
 		return operatorMetadataKind{vmGroup, kind, metadataHolder{path: path, in: ReservedKeyInVolumeClaimTemplate, noPods: true}}
 	}
+	// The Ingress and the HTTPRoute the operator creates for a VMAuth carry the
+	// metadata written beside their rules.
+	for _, section := range []string{"ingress", "httpRoute"} {
+		rows = append(rows, operatorMetadataKind{vmGroup, "VMAuth", metadataHolder{path: []string{"spec", section}, in: reservedKeyInVMRouting, noPods: true}})
+	}
+	// A VMCluster repeats the same places in each of its pod sections.
+	rows = append(rows, operatorMetadataKind{vmGroup, "VMCluster", metadataHolder{path: []string{"spec", "managedMetadata"}, in: reservedKeyInVMManagedMetadata, noPods: true}})
+	for _, section := range [][]string{{"vmstorage"}, {"vmselect"}, {"vminsert"}, {"requestsLoadBalancer", "spec"}} {
+		at := append([]string{"spec"}, section...)
+		rows = append(rows,
+			operatorMetadataKind{vmGroup, "VMCluster", metadataHolder{path: append(slices.Clone(at), "podMetadata"), in: ReservedKeyInPodMetadata}},
+			operatorMetadataKind{vmGroup, "VMCluster", metadataHolder{path: append(slices.Clone(at), "serviceSpec", "metadata"), in: ReservedKeyInServiceTemplate, noPods: true}})
+	}
+	rows = append(rows,
+		claim("VMCluster", "spec", "vmstorage", "storage", "volumeClaimTemplate", "metadata"),
+		claim("VMCluster", "spec", "vmstorage", "claimTemplates", listStep, "metadata"),
+		claim("VMCluster", "spec", "vmselect", "storage", "volumeClaimTemplate", "metadata"))
 	return append(rows,
 		claim("VMSingle", "spec", "storageMetadata"),
 		claim("VMAgent", "spec", "statefulStorage", "volumeClaimTemplate", "metadata"),

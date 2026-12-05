@@ -2411,6 +2411,14 @@ and by scope, whatever component or trait emits it.
     recognised; OAuth2 `endpoint_params` is not read for a literal secret. For every
     VictoriaMetrics kind, a literal credential in a flag map that is no URL with a password
     passes, and no environment value is read.
+- **Shipped: `vm-auth` and `vm-cluster`, the VMAuth and VMCluster of the same API**
+  (`vmauth.go`, `vmcluster.go`; go-kure/launcher#1820), with the same walk.
+  - A VMCluster is held section by section, the load balancer where it is enabled;
+    `vmselect.claimTemplates` is refused, since the API server drops it.
+  - A URL with a password is refused in a VMAuth `url_prefix` and in `httpRoute.extraRules`
+    where explicit secrets are forbidden.
+  - Stated limit: the Ingress and HTTPRoute the operator creates are not seen by object kind
+    rules.
 - **Held: `ResourceSet` and `FluxInstance`** (fluxcd.controlplane.io/v1), each with its
   reason in its inventory row. A ResourceSet's `resourcesTemplate` is a Go template the
   operator renders on the cluster into the objects it reconciles: no build sees them,

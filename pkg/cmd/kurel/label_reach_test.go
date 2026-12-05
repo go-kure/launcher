@@ -300,6 +300,30 @@ var labelReachReservedOnly = []struct {
 		says:  "ManagedMetadata defines metadata that will be added to the all objects created by operator for the given CustomResource",
 	},
 	{
+		field: "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1.VMAuthSpec.ManagedMetadata",
+		says:  "ManagedMetadata defines metadata that will be added to the all objects created by operator for the given CustomResource",
+	},
+	{
+		field: "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1.VMClusterSpec.ManagedMetadata",
+		says:  "ManagedMetadata defines metadata that will be added to the all objects created by operator for the given CustomResource",
+	},
+	{
+		field: "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1.VMAuthSpec.Ingress",
+		says:  "Ingress enables ingress configuration for VMAuth.",
+	},
+	{
+		field: "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1.EmbeddedIngress.EmbeddedObjectMetadata",
+		says:  "EmbeddedObjectMetadata adds labels and annotations for object.",
+	},
+	{
+		field: "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1.VMAuthSpec.HTTPRoute",
+		says:  "HTTPRoute enables httproute configuration for VMAuth.",
+	},
+	{
+		field: "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1.EmbeddedHTTPRoute.EmbeddedObjectMetadata",
+		says:  "EmbeddedObjectMetadata adds labels and annotations for object.",
+	},
+	{
 		field: "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1.VMAlertmanagerSpec.ManagedMetadata",
 		says:  "ManagedMetadata defines metadata that will be added to the all objects created by operator for the given CustomResource",
 	},
@@ -383,6 +407,10 @@ var labelReachNotRead = []labelReachUnread{
 	{
 		field:  "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1.CommonScrapeParams.ExternalLabels",
 		reason: "no metadata of any object: the labels added to every series the instance scrapes",
+	},
+	{
+		field:  "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1.VMAuthUnauthorizedUserAccessSpec.MetricLabels",
+		reason: "no metadata of any object: labels of the metrics vmauth exports",
 	},
 	{
 		field:  "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1.VMAlertSpec.ExternalLabels",
@@ -666,6 +694,11 @@ func TestLabelReach_EveryFieldIsHeldOrListed(t *testing.T) {
 			if reason := labelReachReservedOnlyAt[typ+" "+reach.path]; reason != "" {
 				reservedHere = true
 				walkedAt[typ+" "+reach.path] = true
+			}
+			if typ == "vm-cluster" && strings.HasPrefix(reach.path, "spec.vmselect.claimTemplates") {
+				// The kind refuses vmselect.claimTemplates whole: the API server
+				// drops what is set there, so nothing under it is built.
+				continue
 			}
 			switch {
 			case unread && !hold.is(false, false):
