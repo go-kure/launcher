@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/go-kure/kure/pkg/kubernetes"
+	vmv1beta1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -155,6 +156,70 @@ func enforceTypedExplicitSecret(obj client.Object, p oam.Policy) error {
 	spec, ok := rawObjectSpec(obj)
 	if !ok {
 		return oam.NewPolicyRefusal(oam.RefusalUnreadableObject, fmt.Sprintf("spec: cannot be read as a JSON object, so the credentials it may hold cannot be checked, and the environment policy forbids explicit secrets (the %s component reads one)", row.component))
+	}
+	return row.check(spec, p)
+}
+
+// rawClusterRBACCheck is the ClusterRole refusal of one typed kind, run on a
+// raw object of it.
+type rawClusterRBACCheck struct {
+	component string
+	version   schema.GroupVersion
+	check     func(spec map[string]any, p oam.Policy) error
+}
+
+// rawClusterRBACRow is the row of a kind whose operator creates a ClusterRole
+// for some of its specs: the typed component's strict decode and its own
+// refusal (go-kure/launcher#1820).
+func rawClusterRBACRow[T any](component, kind string, free *policyFreeKind[T], refuse func(*T, oam.Policy) error) (schema.GroupKind, rawClusterRBACCheck) {
+	version := schema.FromAPIVersionAndKind(strings.Fields(free.upstream)[0], kind).GroupVersion()
+	return schema.GroupKind{Group: version.Group, Kind: kind}, rawClusterRBACCheck{component: component, version: version, check: func(spec map[string]any, p oam.Policy) error {
+		decoded, _, err := decodeKindSpec[T](spec, free.upstream)
+		if err != nil {
+			// The decode error is not carried: it can quote the value it failed on.
+			return oam.NewPolicyRefusal(oam.RefusalUnreadableObject, fmt.Sprintf("spec: does not decode as the %s component reads it, so whether the operator creates a ClusterRole for it cannot be told, and the environment policy allows no cluster-scoped object", component))
+		}
+		if err := refuse(decoded, p); err != nil {
+			return errors.Wrap(err, "spec")
+		}
+		return nil
+	}}
+}
+
+// rawClusterRBACChecks are the kinds for which an operator creates a
+// ClusterRole the build never sees, by group and kind.
+var rawClusterRBACChecks = func() map[schema.GroupKind]rawClusterRBACCheck {
+	out := map[schema.GroupKind]rawClusterRBACCheck{}
+	add := func(gk schema.GroupKind, row rawClusterRBACCheck) { out[gk] = row }
+	add(rawClusterRBACRow("vl-agent", "VLAgent", &vlAgentKindValue.policyFreeKind, refuseVLAgentClusterRBAC))
+	add(rawClusterRBACRow("vm-agent", "VMAgent", &vmAgentKindValue.policyFreeKind,
+		func(spec *vmv1beta1.VMAgentSpec, p oam.Policy) error {
+			return refuseVMClusterRBAC(spec.CreatesClusterRBAC(), p)
+		}))
+	add(rawClusterRBACRow("vm-single", "VMSingle", &vmSingleKindValue.policyFreeKind,
+		func(spec *vmv1beta1.VMSingleSpec, p oam.Policy) error {
+			return refuseVMClusterRBAC(spec.CreatesClusterRBAC(), p)
+		}))
+	return out
+}()
+
+// enforceTypedClusterRBAC holds a raw object a document carries to the
+// ClusterRole refusal of the typed kind of its group and kind, under a policy
+// that allows no cluster-scoped object (oam.ObjectKindPolicy). As in
+// enforceTypedExplicitSecret, an object the typed decode cannot read is refused,
+// not passed. Both callers yield objects that state their apiVersion and kind.
+func enforceTypedClusterRBAC(obj client.Object, p oam.Policy) error {
+	if kp, ok := p.(oam.ObjectKindPolicy); !ok || kp.AllowClusterScopedObjects() {
+		return nil
+	}
+	gvk := obj.GetObjectKind().GroupVersionKind()
+	row, ok := rawClusterRBACChecks[gvk.GroupKind()]
+	if !ok {
+		return nil
+	}
+	spec, ok := rawObjectSpec(obj)
+	if !ok || gvk.GroupVersion() != row.version {
+		return oam.NewPolicyRefusal(oam.RefusalUnreadableObject, fmt.Sprintf("apiVersion %s: the %s component reads a %s as %s with a spec object only, so whether the operator creates a ClusterRole for this one cannot be told, and the environment policy allows no cluster-scoped object", gvk.GroupVersion(), row.component, gvk.Kind, row.version))
 	}
 	return row.check(spec, p)
 }

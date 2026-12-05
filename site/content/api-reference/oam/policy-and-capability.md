@@ -325,8 +325,11 @@ MariaDB operators' kinds among them. So a value the type cannot hold, or an unkn
 VictoriaMetrics relabel rule, fails the parse under any policy, one that allows explicit secrets
 included, and the parse error can quote a number. Their scope is kure's too (namespaced), so an
 object kind policy that allows no cluster-scoped object does not take them as of unknown scope,
-whichever handler is registered. A raw VMAgent or VMSingle for which the operator creates a
-ClusterRole is not refused there: only the `vm-agent` and `vm-single` components refuse it.
+whichever handler is registered. Under a policy that allows no cluster-scoped object, a raw
+VMAgent, VMSingle or VLAgent for which the operator creates a ClusterRole is refused as the
+`vm-agent`, `vm-single` and `vl-agent` components refuse it (`object-kind`), and one in another
+version or whose spec does not decode as that component reads it is refused as
+`unreadable-object`.
 
 `helmtemplate` declares `registry` on `source.url` and `explicit-secret` on `secretValues`, the
 two refusals that sit on one property; `helm` under template delivery raises the first through
