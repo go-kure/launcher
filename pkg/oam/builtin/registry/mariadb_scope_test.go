@@ -22,13 +22,13 @@ func (*namespacedOnly) AllowClusterScopedObjects() bool          { return false 
 var _ oam.ObjectKindPolicy = (*namespacedOnly)(nil)
 
 // TestComponentHandlers_DeclareNoKindScope: DeclareTypes marks no handler's
-// declared kind scope trusted, so a built-in that declared one
-// (oam.KindScopeDeclarer) would have it ignored by the object kind check.
+// declared kind scope trusted, so the object kind check would ignore the scope a
+// built-in declared (oam.KindScopeDeclarer) unless the policy names the kind.
 func TestComponentHandlers_DeclareNoKindScope(t *testing.T) {
 	for name, h := range registry.ComponentHandlers() {
 		if _, ok := h.(oam.KindScopeDeclarer); ok {
-			t.Errorf("built-in %q declares a kind scope (oam.KindScopeDeclarer), which is not trusted: "+
-				"DeclareTypes must mark it with Transformer.MarkScopeTrusted again (go-kure/launcher#1868)", name)
+			t.Errorf("built-in %q declares a kind scope (oam.KindScopeDeclarer), which DeclareTypes does not mark trusted: "+
+				"it must mark it with Transformer.MarkScopeTrusted again (go-kure/launcher#1868)", name)
 		}
 	}
 }

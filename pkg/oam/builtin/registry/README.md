@@ -77,8 +77,9 @@ it to the registered type; the grammar and the resolution rule are in
 ## Tests
 
 - `TestComponentHandlers_DeclareNoKindScope`: no built-in component handler declares a kind
-  scope (`oam.KindScopeDeclarer`), which `DeclareTypes` would not mark trusted. The object kind
-  check takes the scope of a built-in's kind from the base library.
+  scope (`oam.KindScopeDeclarer`), which `DeclareTypes` would not mark trusted. With no counted
+  declaration from another handler, the object kind check takes the scope of a built-in's kind
+  from the base library.
 - `TestRegistries_FreshMapEachCall`: a caller's change to one call's map does not show in
   the next call's.
 - `TestRegistries_LoweringRulesClaimTheirKey`: each lowering rule is keyed under the type it

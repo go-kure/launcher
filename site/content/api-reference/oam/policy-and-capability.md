@@ -126,7 +126,8 @@ definition launcher ships (`shipped.Load` marks what it registers, through
 transform). A definition a package author supplies is not trusted by default: it cannot relax a
 policy the author does not own, and its declaration is ignored whole. An opted-in kind whose
 CRD says cluster-scoped is still refused where the policy does not allow cluster-scoped objects:
-the entry trusts the declaration and allows no object.
+the entry trusts the declaration and allows no object. A counted declaration of any scope but
+`apiextv1.NamespaceScoped`, an empty one included, is taken as cluster-scoped.
 A policy that implements `TrustedScopePolicy` without `ObjectKindPolicy` changes nothing. A
 library caller that held author definitions to an object kind policy and relied on their scope
 since go-kure/launcher#1750 adds the kinds to `TrustedScopeKinds()`. A kind of unknown scope

@@ -158,7 +158,7 @@ unknown scope where the definition is loaded (go-kure/launcher#1744). `definitio
 The check counts a declaration only from a handler marked with `Transformer.MarkScopeTrusted`
 (`shipped.Load` marks what launcher ships) or for a kind the policy names in the optional
 `TrustedScopePolicy.TrustedScopeKinds()`, so an author's definition cannot relax a policy it does not own
-(go-kure/launcher#1758).
+(go-kure/launcher#1758). A counted scope that is not `apiextv1.NamespaceScoped` is taken as cluster-scoped.
 The rule is under [Policy and capability](/site/content/api-reference/oam/policy-and-capability.md).
 
 A path that a document names, such as an environment binding's profile or a component
