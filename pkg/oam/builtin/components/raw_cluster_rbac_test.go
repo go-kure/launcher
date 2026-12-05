@@ -1,6 +1,7 @@
 package components_test
 
 import (
+	"maps"
 	"strings"
 	"testing"
 
@@ -13,15 +14,66 @@ import (
 // ClusterRole is refused where no cluster-scoped object is allowed, as its typed
 // component refuses it (go-kure/launcher#1820).
 
-// rawScopePolicy limits nothing but cluster-scoped objects.
+// rawScopePolicy limits nothing but cluster-scoped objects and, where
+// noHostPaths, host path volumes.
 type rawScopePolicy struct {
 	oam.NoopPolicy
-	cluster bool
+	cluster     bool
+	noHostPaths bool
 }
 
+func (p *rawScopePolicy) AllowHostPathVolumes() bool               { return !p.noHostPaths }
 func (p *rawScopePolicy) AllowedObjectKinds() []schema.GroupKind   { return nil }
 func (p *rawScopePolicy) ForbiddenObjectKinds() []schema.GroupKind { return nil }
 func (p *rawScopePolicy) AllowClusterScopedObjects() bool          { return p.cluster }
+
+// A raw VLAgent whose log collector gets directories of the node is refused where
+// no host path volume is allowed, whether or not cluster-scoped objects are.
+func TestRawObjects_CollectorHostPaths(t *testing.T) {
+	spec := func(extra map[string]any, collector map[string]any) map[string]any {
+		out := map[string]any{
+			"remoteWrite":        []any{map[string]any{"url": "http://vl.example:9428/insert"}},
+			"serviceAccountName": "collector",
+			"k8sCollector":       collector,
+		}
+		maps.Copy(out, extra)
+		return out
+	}
+	own := map[string]any{"tmpDataPath": "/buffer"}
+	for _, tc := range []struct {
+		name string
+		spec map[string]any
+		want string
+	}{
+		{"the default logs path", spec(own, map[string]any{"enabled": true}), "/var/log and /var/lib"},
+		{"no tmpDataPath", spec(nil, map[string]any{"enabled": true, "logsPath": "/logs"}), "set tmpDataPath"},
+		{"its own paths", spec(own, map[string]any{"enabled": true, "logsPath": "/logs"}), ""},
+		{"no collector", spec(nil, map[string]any{}), ""},
+	} {
+		for _, route := range rawRoutes {
+			t.Run(tc.name+"/"+route.name, func(t *testing.T) {
+				object := rawObject("operator.victoriametrics.com/v1", "VLAgent", tc.spec)
+				for _, cluster := range []bool{true, false} {
+					objs, err := route.build(t, object, &rawScopePolicy{cluster: cluster, noHostPaths: true})
+					if tc.want == "" {
+						rawWantBuilt(t, objs, err)
+					} else if err == nil || !strings.Contains(policyRefusalText(t, err), tc.want) {
+						t.Errorf("cluster %v: err = %v, want a refusal naming %q", cluster, err, tc.want)
+					}
+				}
+				objs, err := route.build(t, object, &rawScopePolicy{cluster: true})
+				rawWantBuilt(t, objs, err)
+			})
+		}
+	}
+	// A VMSingle gets no mount from its operator: another version of one is not
+	// the host path rule's to refuse.
+	object := rawObject("operator.victoriametrics.com/v2", "VMSingle", map[string]any{})
+	for _, route := range rawRoutes {
+		objs, err := route.build(t, object, &rawScopePolicy{cluster: true, noHostPaths: true})
+		rawWantBuilt(t, objs, err)
+	}
+}
 
 func TestRawObjects_OperatorClusterRole(t *testing.T) {
 	remoteWrite := []any{map[string]any{"url": "http://metrics.example.com/api/v1/write"}}

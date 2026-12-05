@@ -2427,7 +2427,9 @@ and by scope, whatever component or trait emits it.
     operator mounts a node directory for it, and where it forbids cluster-scoped objects and
     the operator creates a ClusterRole (`serviceAccountName` unset).
   - A raw VMAgent, VMSingle or VLAgent in `manifests` or `passthrough` is held to the same
-    ClusterRole refusal; it built before.
+    ClusterRole refusal, and a raw VLAgent to the collector's host path refusal.
+  - The `v1` kinds are now known as namespaced, so a policy that allows no cluster-scoped
+    object no longer refuses a raw one as of unknown scope.
   - Not yet shipped: the cluster kinds `VLCluster` and `VTCluster`.
 - **Held: `ResourceSet` and `FluxInstance`** (fluxcd.controlplane.io/v1), each with its
   reason in its inventory row. A ResourceSet's `resourcesTemplate` is a Go template the

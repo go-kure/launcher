@@ -564,7 +564,7 @@ func enforceManifestPolicy(objs []client.Object, p oam.Policy) error {
 			err = enforceTypedExplicitSecret(obj, p)
 		}
 		if err == nil {
-			err = enforceTypedClusterRBAC(obj, p)
+			err = enforceTypedOperatorAdditions(obj, p)
 		}
 		if err == nil {
 			err = enforceRenderedObjectPolicy(obj, p)
