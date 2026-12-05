@@ -58,10 +58,11 @@ type objectKindRules struct {
 // (Transformer.MarkScopeTrusted, which shipped.Load does for what it ships) or
 // for a kind the policy names in TrustedScopePolicy: a definition a package
 // author supplies does not relax a policy the author does not own
-// (go-kure/launcher#1758). A kind no counted handler declares stays unknown, and
-// so does one only a CRD installed apart from the build describes. A counted
-// scope that is not apiextv1.NamespaceScoped is taken as cluster-scoped. The
-// scope of a built-in kind is kure's and no declaration changes it.
+// (go-kure/launcher#1758). A kind that kure does not know and no counted handler
+// declares stays unknown, one a CRD installed apart from the build describes
+// included. A counted scope that is not apiextv1.NamespaceScoped is taken as
+// cluster-scoped. The scope of a built-in kind is kure's and no declaration
+// changes it.
 type KindScopeDeclarer interface {
 	DeclaredKindScope() (schema.GroupKind, apiextv1.ResourceScope)
 }
@@ -70,11 +71,12 @@ type KindScopeDeclarer interface {
 // implements KindScopeDeclarer declares for its kind, counting a handler that is
 // marked trusted (MarkScopeTrusted) and any other only for a kind trusted names.
 // A declaration that is not counted is ignored whole, a cluster scope included:
-// the kind is then of unknown scope, which the check refuses. A counted scope
-// that is not apiextv1.NamespaceScoped is taken as cluster-scoped. Two counted
-// handlers that declare one kind with different scopes leave it cluster-scoped,
-// so the check refuses it where the policy does not allow cluster-scoped
-// objects, never passes it on the strength of one of them.
+// a kind with no counted declaration that kure does not know is then of unknown
+// scope, which the check refuses. A counted scope that is not
+// apiextv1.NamespaceScoped is taken as cluster-scoped. Two counted handlers that
+// declare one kind with different scopes leave it cluster-scoped, so the check
+// refuses it where the policy does not allow cluster-scoped objects, never
+// passes it on the strength of one of them.
 func (t *Transformer) declaredKindScopes(trusted objectKindSet) map[schema.GroupKind]apiextv1.ResourceScope {
 	var scopes map[schema.GroupKind]apiextv1.ResourceScope
 	for typeName, h := range t.componentHandlers {
@@ -405,9 +407,9 @@ func (o *ownedConfig) recheckEmitted(l *layout.ManifestLayout, before layoutReso
 // The scope a CustomResourceDefinition in the build gives its kind is not read:
 // it could not change the outcome. A CRD is itself cluster-scoped, so a policy
 // that does not allow cluster-scoped objects refuses the build that emits it,
-// and a policy that does allow them reads no scope. A kind whose CRD is
-// installed apart from the build, and that no counted definition describes, is of
-// unknown scope here, and refused.
+// and a policy that does allow them reads no scope. A kind that kure does not
+// know, whose CRD is installed apart from the build and that no counted
+// definition describes, is of unknown scope here, and refused.
 func (o *ownedConfig) checkObjectKind(obj client.Object) error {
 	gvk, ok := objectGroupVersionKind(obj)
 	if !ok {
