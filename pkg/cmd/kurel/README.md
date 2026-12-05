@@ -222,6 +222,8 @@ at its position.
 | `validatingwebhookconfiguration` | Two ValidatingWebhookConfigurations with no namespace: one whose webhook a Service serves, with a rule, a selector and a match condition, and one named by `objectName` whose webhook a URL serves. Only the environment policy's object kind rules apply to it. |
 | `vm-agent` | Each component emits one VMAgent of the VictoriaMetrics operator, named after the component unless `objectName` names it, in the build namespace, with the authored spec as written and no `app` label. |
 | `vm-alert` | Each component emits one VMAlert of the VictoriaMetrics operator, named after the component unless `objectName` names it, in the build namespace, with the authored spec as written and no `app` label. |
+| `vm-alertmanager` | Each component emits one VMAlertmanager of the VictoriaMetrics operator, named after the component unless `objectName` names it, in the build namespace, with the authored spec as written and no `app` label. |
+| `vm-alertmanager-config` | Each component emits one VMAlertmanagerConfig of the VictoriaMetrics operator, named after the component unless `objectName` names it, in the build namespace, with the authored spec as written and no `app` label. |
 | `vm-single` | Each component emits one VMSingle of the VictoriaMetrics operator, named after the component unless `objectName` names it, in the build namespace, with the authored spec as written and no `app` label. |
 | `volumeattributesclass` | Each component emits one object, named after the component unless `objectName` names it, with no namespace. |
 

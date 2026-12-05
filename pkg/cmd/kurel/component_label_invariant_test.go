@@ -813,6 +813,15 @@ spec:
 	"vm-alert": {
 		props: map[string]any{"datasource": map[string]any{"url": "http://vm.example:8428"}},
 	},
+	"vm-alertmanager": {
+		props: map[string]any{},
+	},
+	"vm-alertmanager-config": {
+		props: map[string]any{
+			"route":     map[string]any{"receiver": "team"},
+			"receivers": []any{map[string]any{"name": "team"}},
+		},
+	},
 	"vm-single": {
 		props: map[string]any{},
 	},

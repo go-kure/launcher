@@ -119,6 +119,8 @@ component validatingadmissionpolicybinding *components.ValidatingAdmissionPolicy
 component validatingwebhookconfiguration *components.ValidatingWebhookConfigurationHandler
 component vm-agent *components.VMAgentHandler
 component vm-alert *components.VMAlertHandler
+component vm-alertmanager *components.VMAlertmanagerHandler
+component vm-alertmanager-config *components.VMAlertmanagerConfigHandler
 component vm-single *components.VMSingleHandler
 component volumeattributesclass *components.VolumeAttributesClassHandler
 component-lowering hardened-cronjob components.DerivedDefaultsRule

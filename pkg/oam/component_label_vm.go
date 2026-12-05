@@ -18,11 +18,13 @@ const reservedKeyInVMManagedMetadata ReservedKeyHolder = "spec.managedMetadata"
 //   - spec.managedMetadata, the metadata of the extra Service
 //     (spec.serviceSpec.metadata) and that of the claims (a VMSingle's
 //     spec.storageMetadata, a VMAgent's spec.statefulStorage.volumeClaimTemplate
-//     and spec.claimTemplates) reach no pod, and are held to the consumer's
-//     reserved keys alone, as the Prometheus operator's claim templates are.
+//     and spec.claimTemplates, a VMAlertmanager's
+//     spec.storage.volumeClaimTemplate and spec.claimTemplates) reach no pod, and
+//     are held to the consumer's reserved keys alone, as the Prometheus
+//     operator's claim templates are.
 func vmHolders() []operatorMetadataKind {
 	var rows []operatorMetadataKind
-	for _, kind := range []string{"VMAgent", "VMAlert", "VMSingle"} {
+	for _, kind := range []string{"VMAgent", "VMAlert", "VMAlertmanager", "VMSingle"} {
 		rows = append(rows,
 			operatorMetadataKind{vmGroup, kind, metadataHolder{path: []string{"spec", "podMetadata"}, in: ReservedKeyInPodMetadata}},
 			operatorMetadataKind{vmGroup, kind, metadataHolder{path: []string{"spec", "managedMetadata"}, in: reservedKeyInVMManagedMetadata, noPods: true}},
@@ -34,5 +36,7 @@ func vmHolders() []operatorMetadataKind {
 	return append(rows,
 		claim("VMSingle", "spec", "storageMetadata"),
 		claim("VMAgent", "spec", "statefulStorage", "volumeClaimTemplate", "metadata"),
-		claim("VMAgent", "spec", "claimTemplates", listStep, "metadata"))
+		claim("VMAgent", "spec", "claimTemplates", listStep, "metadata"),
+		claim("VMAlertmanager", "spec", "storage", "volumeClaimTemplate", "metadata"),
+		claim("VMAlertmanager", "spec", "claimTemplates", listStep, "metadata"))
 }

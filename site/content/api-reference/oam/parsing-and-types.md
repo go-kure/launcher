@@ -225,6 +225,8 @@ The component types parsing accepts without a widening (`validComponentTypes`), 
 | `validatingwebhookconfiguration` |
 | `vm-agent` |
 | `vm-alert` |
+| `vm-alertmanager` |
+| `vm-alertmanager-config` |
 | `vm-single` |
 | `volumeattributesclass` |
 | `webservice` |

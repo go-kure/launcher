@@ -44,7 +44,14 @@ var anyResources knob = func(p *boundsPolicy) { p.maxCPU, p.maxMemory = "", "" }
 // vmRows are the tested bounds of the kinds.
 func vmRows() []boundRow {
 	var rows []boundRow
-	for _, typ := range []string{"vm-agent", "vm-alert", "vm-single"} {
+	for _, path := range []string{"receivers", "route"} {
+		change := []set{{at: "receivers[].name", value: "team"}, {at: "receivers[].discord_configs[].webhook_url", value: "https://hooks.example/token"}}
+		if path == "route" {
+			change = []set{{at: "route.receiver", value: "team"}, {at: "route.routes[].receiver", value: vmCredentialURL}}
+		}
+		rows = append(rows, boundRow{typ: "vm-alertmanager-config", path: path, class: oam.RefusalExplicitSecret, strict: forbidSecrets, relax: allowSecrets, change: change})
+	}
+	for _, typ := range []string{"vm-agent", "vm-alert", "vm-alertmanager", "vm-single"} {
 		add := func(path string, class oam.RefusalClass, relax knob, change ...set) {
 			rows = append(rows, boundRow{typ: typ, path: path, class: class, change: change, relax: relax})
 		}
@@ -70,16 +77,28 @@ func vmRows() []boundRow {
 		add("vpa", oam.RefusalResourceMaximum, anyResources, set{at: "vpa", value: map[string]any{}})
 		// A credential written in the clear: refused where the policy forbids
 		// explicit secrets.
-		secret("license", set{at: "license.key", value: "key"})
+		if typ != "vm-alertmanager" {
+			secret("license", set{at: "license.key", value: "key"})
+		}
 		secret("serviceScrapeSpec", set{at: "serviceScrapeSpec.endpoints[].port", value: "http"},
 			set{at: "serviceScrapeSpec.endpoints[].proxyURL", value: vmCredentialURL})
-		if typ != "vm-alert" {
+		if typ != "vm-alert" && typ != "vm-alertmanager" {
 			secret("apiServerConfig", set{at: "apiServerConfig.host", value: "https://kube.example"}, set{at: "apiServerConfig.bearerToken", value: "token"})
 			secret("scrapeClasses", set{at: "scrapeClasses[].name", value: "default"},
 				set{at: "scrapeClasses[].oauth2.client_id.secret", value: map[string]any{"name": "o", "key": "id"}},
 				set{at: "scrapeClasses[].oauth2.token_url", value: vmCredentialURL})
 		}
 		switch typ {
+		case "vm-alertmanager":
+			add("claimTemplates", oam.RefusalStorageMaximum, anyStorage,
+				set{at: "claimTemplates[].metadata.name", value: "data"}, set{at: "claimTemplates[].spec.resources.requests.storage", value: "1Ti"})
+			add("storage", oam.RefusalStorageMaximum, anyStorage,
+				set{at: "storage.volumeClaimTemplate.spec.resources.requests.storage", value: "1Ti"})
+			secret("configRawYaml", set{at: "configRawYaml", value: "route: {}"})
+			secret("webConfig", set{at: "webConfig.basic_auth_users", value: map[string]any{"admin": "password"}})
+			secret("tracingConfig", set{at: "tracingConfig.endpoint", value: "otel:4317"},
+				set{at: "tracingConfig.headers", value: map[string]any{"Authorization": "token"}})
+			secret("eventRecorder", set{at: "eventRecorder.webhookOutputs[].url", value: vmCredentialURL})
 		case "vm-single":
 			add("storage", oam.RefusalStorageMaximum, anyStorage, set{at: "storage.resources.requests.storage", value: "1Ti"})
 			backup := []set{{at: "vmBackup.image", value: vmImageObject(boundImage)}}
