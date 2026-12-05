@@ -1,6 +1,7 @@
 package components
 
 import (
+	"encoding/json"
 	"reflect"
 	"slices"
 	"strings"
@@ -90,7 +91,24 @@ func TestVMAlertmanager_SecretReferencesPass(t *testing.T) {
 	}
 }
 
-// TestVM_MapKeyLabel: a map key that is itself a URL with user info is located
+// TestVMAlertmanagerConfig_JiraFieldNameNotQuoted: a Go caller can give a
+// custom field a number no float64 holds. The field is still read, and a name
+// that is a URL with a password is never written into the refusal.
+func TestVMAlertmanagerConfig_JiraFieldNameNotQuoted(t *testing.T) {
+	props := map[string]any{
+		"route": map[string]any{"receiver": "team"},
+		"receivers": []any{map[string]any{"name": "team", "jira_configs": []any{map[string]any{
+			"project": "OPS", "issue_type": "Bug",
+			"custom_fields": map[string]any{"http://user:" + vmSecretProbe + "@vm.example": json.Number("1e400")},
+		}}}},
+	}
+	err := vmApply(t, &VMAlertmanagerConfigHandler{}, "vm-alertmanager-config", props, &vmTestPolicy{forbidSecrets: true})
+	if err == nil || !strings.Contains(err.Error(), "[a key with a password]") || strings.Contains(err.Error(), vmSecretProbe) {
+		t.Errorf("err = %v, want a refusal locating the key and not quoting it", err)
+	}
+}
+
+// TestVM_MapKeyLabel:a map key that is itself a URL with user info is located
 // by what the check saw in it, and never written into the refusal.
 func TestVM_MapKeyLabel(t *testing.T) {
 	for _, tc := range []struct{ key, want string }{
