@@ -320,6 +320,9 @@ each other, not with upstream.
 - `test-race` - Run tests with race detection
 - `test-short` - Run short tests only
 - `test-coverage` - Run tests with coverage report
+- `check-coverage` - Run the tests of every package with coverage (`TEST_PACKAGES` does not narrow
+  it) and check the total against CI's threshold (`scripts/check-coverage.sh`, 80%; also part of
+  `mise run verify`, not of `make precommit`)
 - `test-benchmark` - Run benchmark tests
 - `test-integration` - Run integration tests
 
@@ -337,7 +340,7 @@ each other, not with upstream.
 - `verify-merge PR=<n>` - Build and test the PR's merge ref (`refs/pull/<n>/merge`), the tree its CI builds
 - `check-go-version` - Check that `go.mod`, `site/go.mod`, `site/scripts/kuredepsync/go.mod` and `AGENTS.md` carry the Go version of `mise.toml` (also part of `mise run verify`)
 - `test-verify-merge` - Self-test `scripts/verify-merge.sh`
-- `test-pin-impact` - Run `scripts/check-pin-impact.sh`'s hermetic cases (`bash scripts/test/run-tests.sh`)
+- `test-pin-impact` - Run `scripts/check-pin-impact.sh`'s hermetic cases and the `check-coverage` one (`bash scripts/test/run-tests.sh`)
 - `test-forbidden-terms` - Self-test the guard matcher the CRD vendor scripts read (`scripts/forbidden-terms-lib.sh`) and `cliff.toml`'s changelog scrub against the forbidden-terms guard, plus its `**Breaking:**` mark on a breaking commit (`bash scripts/test/forbidden-terms-test.sh`; needs `git-cliff` on `PATH`, which mise installs)
 - `test-api-anchors` - Self-test `site/scripts/check-api-anchors.sh` against throwaway built sites (`bash site/scripts/check-api-anchors-test.sh`)
 - `check-issue-refs` - Reject bare `#N` and ownerless `name#N` references (self-test, the tree, then commit messages since `ISSUE_REFS_BASE`, default `origin/main`; `AGENTS.md` § "Issue references")

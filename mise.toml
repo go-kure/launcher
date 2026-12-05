@@ -39,6 +39,10 @@ run = "make tidy"
 description = "Quick pre-commit check"
 run = "make check"
 
+[tasks.check-coverage]
+description = "Run the tests with coverage and check it against CI's threshold (total)"
+run = "make check-coverage"
+
 [tasks.check-kure-dep-sync]
 description = "Guard: launcher must not newly lead imported kure on shared direct deps"
 run = "make check-kure-dep-sync"
@@ -112,8 +116,8 @@ description = "Re-fetch the Alertmanager featurecontrol.go copies the components
 run = "bash scripts/vendor-alertmanager-features.sh"
 
 [tasks.verify]
-description = "Run all checks (tidy, lint, test, kure dep sync, tool pins, Go version, doc fences, verify-merge self-test, pin-impact cases, forbidden-terms self-test, API-reference anchor check self-test, issue refs)"
-depends = ["tidy", "lint", "test", "check-kure-dep-sync", "check-tool-versions", "check-go-version", "check-govulncheck-docs", "check-doc-fences", "test-verify-merge", "test-pin-impact", "test-forbidden-terms", "test-api-anchors", "check-issue-refs", "check-format-scope"]
+description = "Run all checks (tidy, lint, test, coverage, kure dep sync, tool pins, Go version, doc fences, verify-merge self-test, pin-impact cases, forbidden-terms self-test, API-reference anchor check self-test, issue refs)"
+depends = ["tidy", "lint", "check-coverage", "check-kure-dep-sync", "check-tool-versions", "check-go-version", "check-govulncheck-docs", "check-doc-fences", "test-verify-merge", "test-pin-impact", "test-forbidden-terms", "test-api-anchors", "check-issue-refs", "check-format-scope"]
 
 [tasks.verify-merge]
 description = "Build and test a PR's merge ref, the tree its CI builds (mise run verify-merge <pr-number>)"

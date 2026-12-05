@@ -29,7 +29,6 @@ KUREL_BIN := $(BUILD_DIR)/kurel
 # pkg/cmd/kurel alone takes about 500 s of it under -race there, and the job's timeout-minutes bounds the run.
 TEST_TIMEOUT := 20m
 TEST_PACKAGES := ./...
-COVERAGE_THRESHOLD := 80
 
 # Linting configuration
 GOLANGCI_LINT_VERSION := v2.15.0
@@ -183,6 +182,14 @@ test-coverage: $(COVERAGE_DIR) ## Run tests with coverage report
 	$(GO) tool cover -html=$(COVERAGE_DIR)/coverage.out -o $(COVERAGE_DIR)/coverage.html
 	$(GO) tool cover -func=$(COVERAGE_DIR)/coverage.out | tail -1
 	@echo "$(COLOR_GREEN)Coverage report generated: $(COVERAGE_DIR)/coverage.html$(COLOR_RESET)"
+
+# Runs the suite itself, over a literal ./... and not TEST_PACKAGES, so the profile
+# it checks is never a stale or partial one an earlier run left behind.
+.PHONY: check-coverage
+check-coverage: $(COVERAGE_DIR) ## Run all tests with coverage and check it against CI's threshold
+	$(GO) test -coverprofile=$(COVERAGE_DIR)/coverage.out -covermode=atomic -timeout $(TEST_TIMEOUT) ./...
+	bash scripts/check-coverage-test.sh
+	bash scripts/check-coverage.sh $(COVERAGE_DIR)/coverage.out
 
 .PHONY: test-benchmark
 test-benchmark: ## Run benchmark tests
