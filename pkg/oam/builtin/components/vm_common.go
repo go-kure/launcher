@@ -1,6 +1,7 @@
 package components
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -378,7 +379,8 @@ func vmWalk(p oam.Policy, t reflect.Type, v reflect.Value, path string, place fu
 			for _, name := range slices.Sorted(maps.Keys(fields)) {
 				seen, err := vmURLInRaw(fields[name].Raw)
 				if err != nil {
-					return errors.Wrapf(err, "custom_fields.%s", name)
+					// The name is not written: it is not checked yet.
+					return errors.Wrap(err, "custom_fields")
 				}
 				// A name that is itself such a URL is refused by the walk below,
 				// which never writes it into the refusal.
@@ -465,7 +467,10 @@ func enforceVMHeaderMap(headers map[string]vmv1beta1.HTTPHeaderConfig, p oam.Pol
 // decode never quotes it.
 func vmURLInRaw(raw []byte) (vmURLSeen, error) {
 	var node any
-	if err := json.Unmarshal(raw, &node); err != nil {
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	// A number no float64 holds is still a value of the document.
+	decoder.UseNumber()
+	if err := decoder.Decode(&node); err != nil {
 		return vmSeenNothing, errors.New("does not decode as JSON")
 	}
 	return vmURLInNode(node), nil
