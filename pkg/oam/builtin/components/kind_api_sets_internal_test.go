@@ -798,6 +798,15 @@ var apiSetKinds = []apiSetKind{
 		}},
 	},
 	{
+		component: "vm-auth", typ: reflect.TypeFor[vmv1beta1.VMAuthSpec](), source: vmCRDAPISource("vmauths.crd.yaml"),
+		open:   vmAuthOpenNodes,
+		absent: vmAuthUnlistedFields,
+	},
+	{
+		component: "vm-cluster", typ: reflect.TypeFor[vmv1beta1.VMClusterSpec](), source: vmCRDAPISource("vmclusters.crd.yaml"),
+		open: vmClusterOpenNodes,
+	},
+	{
 		component: "vm-single", typ: reflect.TypeFor[vmv1beta1.VMSingleSpec](), source: vmCRDAPISource("vmsingles.crd.yaml"),
 		open: vmOpenNodes,
 	},

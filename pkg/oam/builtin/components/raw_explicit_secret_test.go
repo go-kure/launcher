@@ -75,6 +75,12 @@ func rawSecretCases() []rawSecretCase {
 				"receivers": []any{map[string]any{"name": "team", "discord_configs": []any{map[string]any{"webhook_url": "https://hooks.example/" + esSentinel}}}},
 			}
 		}},
+		{"vm-auth", &components.VMAuthHandler{}, "operator.victoriametrics.com/v1beta1", "VMAuth", func() map[string]any {
+			return map[string]any{"headers": []any{"Authorization: Bearer " + esSentinel}}
+		}},
+		{"vm-cluster", &components.VMClusterHandler{}, "operator.victoriametrics.com/v1beta1", "VMCluster", func() map[string]any {
+			return map[string]any{"license": map[string]any{"key": esSentinel}}
+		}},
 		{"vm-single", &components.VMSingleHandler{}, "operator.victoriametrics.com/v1beta1", "VMSingle", func() map[string]any {
 			return map[string]any{"license": map[string]any{"key": esSentinel}}
 		}},

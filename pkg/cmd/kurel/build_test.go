@@ -782,6 +782,8 @@ func TestBuiltinComponentHandlers_RegisteredTypes(t *testing.T) {
 		"vm-alert",
 		"vm-alertmanager",
 		"vm-alertmanager-config",
+		"vm-auth",
+		"vm-cluster",
 		"vm-single",
 		"volumeattributesclass",
 	}

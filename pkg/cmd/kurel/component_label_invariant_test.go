@@ -822,6 +822,12 @@ spec:
 			"receivers": []any{map[string]any{"name": "team"}},
 		},
 	},
+	"vm-auth": {
+		props: map[string]any{},
+	},
+	"vm-cluster": {
+		props: map[string]any{},
+	},
 	"vm-single": {
 		props: map[string]any{},
 	},

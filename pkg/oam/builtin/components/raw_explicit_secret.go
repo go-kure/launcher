@@ -91,6 +91,8 @@ var rawExplicitSecretChecks = rawChecksByKind(
 	rawCheck("vm-alert", "VMAlert", &vmAlertKindValue.policyFreeKind, vmAlertKindValue.enforce),
 	rawCheck("vm-alertmanager", "VMAlertmanager", &vmAlertmanagerKindValue.policyFreeKind, vmAlertmanagerKindValue.enforce),
 	rawCheck("vm-alertmanager-config", "VMAlertmanagerConfig", &vmAlertmanagerConfigKindValue.policyFreeKind, vmAlertmanagerConfigKindValue.enforce),
+	rawCheck("vm-auth", "VMAuth", &vmAuthKindValue.policyFreeKind, vmAuthKindValue.enforce),
+	rawCheck("vm-cluster", "VMCluster", &vmClusterKindValue.policyFreeKind, vmClusterKindValue.enforce),
 	rawCheck("vm-single", "VMSingle", &vmSingleKindValue.policyFreeKind, vmSingleKindValue.enforce),
 	rawCheck("alertmanager", "Alertmanager", &alertmanagerKind.policyFreeKind, alertmanagerKind.enforce),
 	rawCheck("cnpg-pooler", "Pooler", cnpgPoolerRawKind, enforceCnpgPoolerSpec),
