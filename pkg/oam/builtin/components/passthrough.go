@@ -348,6 +348,9 @@ func enforcePassthroughPolicy(u *unstructured.Unstructured, p oam.Policy, podSpe
 		err = enforceTypedExplicitSecret(u, p)
 	}
 	if err == nil {
+		err = enforceTypedClusterRBAC(u, p)
+	}
+	if err == nil {
 		var obj client.Object
 		if obj, err = policyObject(u); err == nil {
 			err = enforceRenderedObjectPolicy(obj, p)

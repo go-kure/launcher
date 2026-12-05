@@ -2426,6 +2426,8 @@ and by scope, whatever component or trait emits it.
   - A `vl-agent` log collector is refused where the policy forbids host path volumes and the
     operator mounts a node directory for it, and where it forbids cluster-scoped objects and
     the operator creates a ClusterRole (`serviceAccountName` unset).
+  - A raw VMAgent, VMSingle or VLAgent in `manifests` or `passthrough` is held to the same
+    ClusterRole refusal; it built before.
   - Not yet shipped: the cluster kinds `VLCluster` and `VTCluster`.
 - **Held: `ResourceSet` and `FluxInstance`** (fluxcd.controlplane.io/v1), each with its
   reason in its inventory row. A ResourceSet's `resourcesTemplate` is a Go template the
