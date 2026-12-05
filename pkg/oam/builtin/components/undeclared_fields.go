@@ -4,9 +4,9 @@ import (
 	"bytes"
 	"encoding/json"
 	stderrors "errors"
+	"fmt"
 	"io"
 	"reflect"
-	goruntime "runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -128,7 +128,7 @@ func undeclaredFieldsAs(doc []byte, itemKind *schema.GroupVersionKind) (readAs s
 }
 
 // errDecoderPanicked is the error a panic of the strict decode is turned into
-// (strictDecode); the panic's value follows it when it is a Go runtime error.
+// (strictDecode); what may be printed of the panic's value follows it (panicText).
 //
 // A document of a registered kind is decoded into the API type of that kind,
 // and such a type may decode itself with code that does not handle what the
@@ -150,13 +150,9 @@ var errDecoderPanicked = errors.New("the decoder panicked on the document instea
 func strictDecode(decoder runtime.Decoder, doc []byte, itemKind *schema.GroupVersionKind) (read *schema.GroupVersionKind, err error) {
 	defer func() {
 		if r := recover(); r != nil {
-			// Only a Go runtime error is printed: any other value is the
-			// decoding code's own and may hold what it was reading.
-			value := withheldDecodeText
-			if goError, ok := r.(goruntime.Error); ok {
-				value = goError.Error()
-			}
-			read, err = nil, errors.Errorf("%w: %s", errDecoderPanicked, value)
+			// The value is the decoding code's own and may hold what it was
+			// reading, so only the one fixed message is printed (panicText).
+			read, err = nil, errors.Errorf("%w: %s", errDecoderPanicked, panicText(fmt.Sprint(r)))
 		}
 	}()
 	_, read, err = decoder.Decode(doc, itemKind, nil)

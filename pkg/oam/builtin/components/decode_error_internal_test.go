@@ -3,6 +3,7 @@ package components
 import (
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -13,6 +14,7 @@ import (
 	"sigs.k8s.io/yaml"
 
 	"github.com/go-kure/launcher/pkg/errors"
+	"github.com/go-kure/launcher/pkg/oam"
 )
 
 // decodeSentinel stands where a document holds a value a refusal must not
@@ -266,6 +268,54 @@ func TestDecodeError_QuotesNoValue_PodSpecAndMarkers(t *testing.T) {
 			wantNoValue(t, err, "99999999999999", tc.want)
 		})
 	}
+}
+
+// storageLimit is a policy that states a storage maximum and nothing else a
+// storage marker reads.
+type storageLimit struct{ oam.NoopPolicy }
+
+func (storageLimit) MaxStorageSize() string { return "10Gi" }
+
+// TestDecodeError_StorageMarkerQuotesNoValue: a storage-marked value that is no
+// quantity is refused without it where a maximum is set.
+func TestDecodeError_StorageMarkerQuotesNoValue(t *testing.T) {
+	err := enforceMarkedValue(MarkerStorage, "spec.size", decodeSentinel, "Widget", &storageLimit{}, nil)
+	wantNoValue(t, err, decodeSentinel, "spec.size: the value is no quantity")
+}
+
+// TestDecodeError_ForeignShapes: text that only resembles a known shape, or a
+// type of a decoder's own that a decoding type built, prints nothing of it.
+func TestDecodeError_ForeignShapes(t *testing.T) {
+	cause := errors.New("x")
+	for name, err := range map[string]error{
+		"a message around a cause": kureerrors.NewParseError("Kubernetes object", "bad S3NTINEL", 0, 0, cause),
+		"metadata that is no list of keys": kureerrors.NewParseError("Kubernetes object",
+			"List has metadata of its own that its items cannot keep: password=S3NTINEL", 0, 0, nil),
+		"a JSON type error's value":  &json.UnmarshalTypeError{Value: "S3NTINEL", Type: reflect.TypeFor[int]()},
+		"a JSON type error's field":  &json.UnmarshalTypeError{Value: "string", Field: "a=S3NTINEL", Type: reflect.TypeFor[int]()},
+		"a longer panic report":      fmt.Errorf(`the decoder panicked on ConfigMap "c" while reading S3NTINEL: %w`, cause),
+		"a panic with a bounds text": fmt.Errorf(`the decoder panicked on ConfigMap "c": %w`, errors.New("runtime error: index out of range [S3NTINEL]")),
+		"a list that holds no kind":  errors.New("the item states x, the list holds S3NTINEL, Kind=S3NTINEL"),
+		"a folded key of two words":  errors.New(`the key "Kind" equals "items" only after case folding; write it "apiVersion" or remove it`),
+		"a field name that is text":  errors.New(`json: unknown field "a S3NTINEL"`),
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := scrubDecodeError(err)
+			wantNoValue(t, got, decodeSentinel, withheldDecodeText)
+		})
+	}
+	t.Run("a line number written in the input", func(t *testing.T) {
+		_, err := decodeManifestDocuments([]byte(decodeConfigMap + "data:\n  k: !!int 'yaml: line 739182:'\n"))
+		wantNoValue(t, err, "739182", "error converting YAML to JSON: not valid YAML")
+	})
+	t.Run("the key kure could not read", func(t *testing.T) {
+		_, err := decodeManifestDocuments([]byte("apiVersion: apps/v1\nkind: DeploymentList\nitems:\n- kind: [S3NTINEL]\n"))
+		wantNoValue(t, err, decodeSentinel, "item 0 of DeploymentList", "read kind: json: cannot unmarshal array into Go value of type string")
+	})
+	t.Run("a field a marked value does not have", func(t *testing.T) {
+		got := scrubDecodeError(errors.New(`json: unknown field "defaultmode"`))
+		wantNoValue(t, got, decodeSentinel, `json: unknown field "defaultmode"`)
+	})
 }
 
 // panickingDecoder panics with value on every document.
