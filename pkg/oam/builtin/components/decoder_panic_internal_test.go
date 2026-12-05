@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	kureio "github.com/go-kure/kure/pkg/io"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"sigs.k8s.io/yaml"
 
@@ -114,7 +113,8 @@ func TestDecodeManifestDocuments_DecoderPanicBesideOtherErrors(t *testing.T) {
 // TestDecodeManifestDocuments_FailureAheadOfMalformedYAML: input that stops being
 // YAML after its first documents is an error that holds the errors of the
 // documents ahead of that point beside the YAML error; input whose only fault is
-// the YAML keeps the parser's error for it.
+// the YAML is reported where the parser says it is, without the YAML library's
+// text, which can quote the input.
 func TestDecodeManifestDocuments_FailureAheadOfMalformedYAML(t *testing.T) {
 	const malformed = "---\nkey: [unclosed\n"
 	const yamlError = "error converting YAML to JSON"
@@ -136,14 +136,10 @@ func TestDecodeManifestDocuments_FailureAheadOfMalformedYAML(t *testing.T) {
 		wantDecoderPanicReported(t, err, "replicas", `CiliumNetworkPolicy "demo/p"`, yamlError)
 	})
 	t.Run("malformed YAML alone", func(t *testing.T) {
-		raw := []byte(configMap + malformed)
-		_, err := decodeManifestDocuments(raw)
-		_, want := kureio.ParseYAMLWithOptions(raw, manifestParseOptions)
-		if err == nil || want == nil {
-			t.Fatalf("decodeManifestDocuments: %v, the parser: %v; want an error from both", err, want)
-		}
-		if err.Error() != want.Error() {
-			t.Errorf("error = %v, want the parser's own for the input: %v", err, want)
+		_, err := decodeManifestDocuments([]byte(configMap + malformed))
+		const want = "parse error in YAML document: failed to decode document: " + yamlError + ": not valid YAML (line 1)"
+		if err == nil || err.Error() != want {
+			t.Errorf("error = %v, want %s", err, want)
 		}
 	})
 }
