@@ -1130,7 +1130,8 @@ server does:
   panic (`decoding rendered manifests: document 1 (CiliumNetworkPolicy
   "demo/p"): parse error in Kubernetes object: failed to decode object: the
   decoder panicked on CiliumNetworkPolicy "demo/p": runtime error: invalid
-  memory address or nil pointer dereference`); it names no field, and an item of
+  memory address or nil pointer dereference`); that message is the one panic
+  value printed, any other is left out. It names no field, and an item of
   a list by its position in the list (`item 0 of List`). Such a document is one
   bad document among the others: the error holds every document's own, and the
   YAML error of input that stops being YAML further down. Before that change launcher caught
@@ -1147,7 +1148,8 @@ server does:
   `error converting YAML to JSON: not valid YAML (line 3)`, `the object states no
   kind`). A message of a shape launcher does not know is left out whole. The
   object's kind, namespace and name are printed, as are the label and annotation
-  keys a list's own metadata carries. Where the input stops being YAML, the
+  keys a list's own metadata carries (keys of other characters are left out) and
+  the name of a field a marked value does not have. Where the input stops being YAML, the
   decode errors of documents behind that point are not listed;
 - malformed JSON the decoder cannot read past is a build error: `{]`, alone or
   after JSON documents. What follows it in the input is not read. Before

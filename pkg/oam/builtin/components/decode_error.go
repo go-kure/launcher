@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	kureerrors "github.com/go-kure/kure/pkg/errors"
@@ -71,6 +72,12 @@ func decodeFailureText(err error) string {
 		}
 		if parserReason(e.Message) {
 			return e.Message
+		}
+		// The keys of a list's metadata are any text the document writes. Where
+		// they are not label or annotation keys they are left out, and the
+		// reason stays.
+		if m := listMetadataReason.FindStringSubmatch(e.Message); m != nil {
+			return m[1] + ": its keys are left out, since they are no label or annotation keys"
 		}
 		return withheldDecodeText
 	}
@@ -167,27 +174,34 @@ func parserReason(message string) bool {
 
 const parseObjectPrefix = `parse error in Kubernetes object: `
 
-// listKeys is the keys of one metadata field as kure lists them: the characters
-// a label or annotation key is made of.
-const listKeys = `[\w./-]+(?:, [\w./-]+)*`
+const (
+	// listKeys is the keys of one metadata field as kure lists them: the
+	// characters a label or annotation key is made of.
+	listKeys = `[\w./-]+(?:, [\w./-]+)*`
+	// listKind is a list's kind: it ends in List, and holds no space.
+	listKind = `\S*List`
+)
 
 var (
 	foldedKeyMessage = regexp.MustCompile(`^the key "((?i:apiVersion|kind|items))" equals "(apiVersion|kind|items)" only after case folding; write it "(apiVersion|kind|items)" or remove it$`)
 
 	parserReasons = []*regexp.Regexp{
-		regexp.MustCompile(`^\w+ is nested more than \d+ lists deep$`),
-		regexp.MustCompile(`^\w+ has metadata of its own that its items cannot keep: (?:annotations|labels) ` + listKeys + `(?:; labels ` + listKeys + `)?$`),
+		regexp.MustCompile(`^` + listKind + ` is nested more than \d+ lists deep$`),
+		regexp.MustCompile(`^` + listKind + ` has metadata of its own that its items cannot keep: (?:annotations|labels) ` + listKeys + `(?:; labels ` + listKeys + `)?$`),
 		regexp.MustCompile(`^object of type \*?[\w.]+ does not implement client\.Object$`),
 	}
+	// kure pkg/io/runtime.go, flattenList: the same reason, whatever the keys.
+	listMetadataReason = regexp.MustCompile(`^(` + parseObjectPrefix + listKind + ` has metadata of its own that its items cannot keep): (?:annotations|labels) (?s:.*)$`)
 
 	// parserPosition are the messages kure's parser wraps a cause in
 	// (kure pkg/io/runtime.go: parseStream, decodeDocument,
 	// decodeUnregistered, flattenList).
-	parserPosition = regexp.MustCompile(`^parse error in (?:YAML document: failed to decode document|Kubernetes object: (?:failed to decode (?:unstructured )?object|item \d+ of \w+|failed to read the (?:items|metadata) of \w+))$`)
+	parserPosition = regexp.MustCompile(`^parse error in (?:YAML document: failed to decode document|Kubernetes object: (?:failed to decode (?:unstructured )?object|item \d+ of ` + listKind + `|failed to read the (?:items|metadata) of ` + listKind + `))$`)
 	// kure pkg/io/runtime.go, stringField.
 	readKey = regexp.MustCompile(`^read (apiVersion|kind): `)
-	// encoding/json, a decoder with DisallowUnknownFields: a field's name.
-	unknownJSONField = regexp.MustCompile(`^json: unknown field "[\w.-]+"$`)
+	// encoding/json, a decoder with DisallowUnknownFields: the field's name,
+	// any text the object writes as a key, as the decoder quotes it.
+	unknownJSONField = regexp.MustCompile(`^json: unknown field "(?:[^"\\]|\\.)*"$`)
 
 	// time/format.go, ParseDuration.
 	durationFailure = regexp.MustCompile(`^time: (?:invalid duration|unknown unit|missing unit in duration) `)
@@ -227,12 +241,14 @@ func jsonTypeFailure(err error) (string, bool) {
 		return "", false
 	}
 	// The type is exported by encoding/json and a decoding type of its own can
-	// build one, so each part is held to what a decoder writes there.
+	// build one, so each part is held to what a decoder writes there: a JSON
+	// kind, and names the API types declare (declaredName).
 	v := reflect.ValueOf(found).Elem()
 	value, _, _ := strings.Cut(v.FieldByName("Value").String(), " ")
 	goType, _ := v.FieldByName("Type").Interface().(reflect.Type)
 	structName, field := v.FieldByName("Struct").String(), v.FieldByName("Field").String()
-	if !jsonValueKinds[value] || goType == nil || !goFieldPath.MatchString(structName) || !goFieldPath.MatchString(field) {
+	undeclared := func(name string) bool { return name != "" && !declaredName(name) }
+	if !jsonValueKinds[value] || goType == nil || undeclared(structName) || (field != "" && slices.ContainsFunc(strings.Split(field, "."), undeclared)) {
 		return withheldDecodeText, true
 	}
 	into := "Go value"
@@ -245,8 +261,39 @@ func jsonTypeFailure(err error) (string, bool) {
 // jsonValueKinds are the words a JSON decoder names the value it found by.
 var jsonValueKinds = map[string]bool{"array": true, "bool": true, "null": true, "number": true, "object": true, "string": true}
 
-// goFieldPath is a struct's name or a path of field names, empty included.
-var goFieldPath = regexp.MustCompile(`^[\w./\[\]-]*$`)
+// declaredNames are the names a decode error's struct and field path are made
+// of: of every type reached from a kind of kure's scheme, the type's own name,
+// its fields' JSON names and the Go names of the types it embeds.
+var declaredNames = sync.OnceValue(func() map[string]bool {
+	names := map[string]bool{}
+	seen := map[reflect.Type]bool{}
+	var read func(t reflect.Type)
+	read = func(t reflect.Type) {
+		for t.Kind() == reflect.Pointer || t.Kind() == reflect.Slice || t.Kind() == reflect.Array || t.Kind() == reflect.Map {
+			t = t.Elem()
+		}
+		if t.Kind() != reflect.Struct || seen[t] {
+			return
+		}
+		seen[t] = true
+		names[t.Name()] = true
+		for i := range t.NumField() {
+			f := t.Field(i)
+			name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+			if name == "" || f.Anonymous {
+				names[f.Name] = true
+			}
+			names[name] = true
+			read(f.Type)
+		}
+	}
+	for _, t := range kubernetes.Scheme.AllKnownTypes() {
+		read(t)
+	}
+	return names
+})
+
+func declaredName(name string) bool { return declaredNames()[name] }
 
 // decoderPanicPrefix starts kure's report of a decoder that panicked
 // (kure pkg/io/runtime.go, decoderPanic), which names the object by its kind
