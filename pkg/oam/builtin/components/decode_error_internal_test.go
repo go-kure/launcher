@@ -291,13 +291,15 @@ func TestDecodeError_ForeignShapes(t *testing.T) {
 		"a message around a cause": kureerrors.NewParseError("Kubernetes object", "bad S3NTINEL", 0, 0, cause),
 		"metadata that is no list of keys": kureerrors.NewParseError("Kubernetes object",
 			"List has metadata of its own that its items cannot keep: password=S3NTINEL", 0, 0, nil),
-		"a JSON type error's value":  &json.UnmarshalTypeError{Value: "S3NTINEL", Type: reflect.TypeFor[int]()},
-		"a JSON type error's field":  &json.UnmarshalTypeError{Value: "string", Field: "a=S3NTINEL", Type: reflect.TypeFor[int]()},
-		"a longer panic report":      fmt.Errorf(`the decoder panicked on ConfigMap "c" while reading S3NTINEL: %w`, cause),
-		"a panic with a bounds text": fmt.Errorf(`the decoder panicked on ConfigMap "c": %w`, errors.New("runtime error: index out of range [S3NTINEL]")),
-		"a list that holds no kind":  errors.New("the item states x, the list holds S3NTINEL, Kind=S3NTINEL"),
-		"a folded key of two words":  errors.New(`the key "Kind" equals "items" only after case folding; write it "apiVersion" or remove it`),
-		"a field name that is text":  errors.New(`json: unknown field "a S3NTINEL"`),
+		"a JSON type error's value":                         &json.UnmarshalTypeError{Value: "S3NTINEL", Type: reflect.TypeFor[int]()},
+		"a JSON type error's field":                         &json.UnmarshalTypeError{Value: "string", Field: "a=S3NTINEL", Type: reflect.TypeFor[int]()},
+		"a longer panic report":                             fmt.Errorf(`the decoder panicked on ConfigMap "c" while reading S3NTINEL: %w`, cause),
+		"a panic with a bounds text":                        fmt.Errorf(`the decoder panicked on ConfigMap "c": %w`, errors.New("runtime error: index out of range [S3NTINEL]")),
+		"a list that holds no kind":                         errors.New("the item states x, the list holds S3NTINEL, Kind=S3NTINEL"),
+		"a folded key of two words":                         errors.New(`the key "Kind" equals "items" only after case folding; write it "apiVersion" or remove it`),
+		"a JSON type error's field that looks like a name":  &json.UnmarshalTypeError{Value: "string", Field: "S3NTINEL", Type: reflect.TypeFor[int]()},
+		"a JSON type error's struct that looks like a name": &json.UnmarshalTypeError{Value: "string", Struct: "S3NTINEL", Field: "spec", Type: reflect.TypeFor[int]()},
+		"an unknown field with text behind it":              errors.New(`json: unknown field "a" S3NTINEL`),
 	} {
 		t.Run(name, func(t *testing.T) {
 			got := scrubDecodeError(err)
@@ -313,8 +315,21 @@ func TestDecodeError_ForeignShapes(t *testing.T) {
 		wantNoValue(t, err, decodeSentinel, "item 0 of DeploymentList", "read kind: json: cannot unmarshal array into Go value of type string")
 	})
 	t.Run("a field a marked value does not have", func(t *testing.T) {
-		got := scrubDecodeError(errors.New(`json: unknown field "defaultmode"`))
-		wantNoValue(t, got, decodeSentinel, `json: unknown field "defaultmode"`)
+		for _, message := range []string{`json: unknown field "defaultmode"`, `json: unknown field "example.com/typo"`, `json: unknown field "a b\"c"`, `json: unknown field ""`} {
+			wantNoValue(t, scrubDecodeError(errors.New(message)), decodeSentinel, message)
+		}
+	})
+	t.Run("list metadata keys that are no keys", func(t *testing.T) {
+		_, err := decodeManifestDocuments([]byte("apiVersion: v1\nkind: List\nmetadata:\n  annotations:\n    \"password=S3NTINEL\": x\nitems: []\n"))
+		wantNoValue(t, err, decodeSentinel, "List has metadata of its own that its items cannot keep: its keys are left out")
+	})
+	t.Run("a JSON type error of the standard decoder keeps its field", func(t *testing.T) {
+		_, unreadable, err := readableObject(&unstructured.Unstructured{Object: map[string]any{}}, "field", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = enforceMarkedValue(MarkerClaimSpec, "spec.v", map[string]any{"volumeName": int64(99999999999999)}, "Widget", nil, unreadable)
+		wantNoValue(t, err, "99999999999999", "cannot unmarshal number into Go struct field PersistentVolumeClaimSpec.volumeName of type string")
 	})
 }
 
