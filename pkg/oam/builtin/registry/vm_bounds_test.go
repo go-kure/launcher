@@ -20,10 +20,15 @@ func vmImageObject(ref string) map[string]any {
 // vmPassing is the properties a kind starts from: every image a field names,
 // since the strict policy refuses one the operator would choose.
 // A VMAgent also needs the remote write and a VMAlert the datasource its CRD
-// requires.
+// requires. The kinds of operator/v1 start no config reloader.
 func vmPassing(typ string) map[string]any {
-	props := map[string]any{"image": vmImageObject(boundImage), "configReloaderImage": boundImage}
+	props := map[string]any{"image": vmImageObject(boundImage)}
+	if strings.HasPrefix(typ, "vm-") {
+		props["configReloaderImage"] = boundImage
+	}
 	switch typ {
+	case "vl-agent", "vt-agent":
+		props["remoteWrite"] = []any{map[string]any{"url": "http://vl.example:9428/insert"}}
 	case "vm-agent":
 		props["remoteWrite"] = []any{map[string]any{"url": "http://vm.example:8428/api/v1/write"}}
 	case "vm-alert":
@@ -52,7 +57,7 @@ func vmRows() []boundRow {
 		rows = append(rows, boundRow{typ: "vm-alertmanager-config", path: path, class: oam.RefusalExplicitSecret, strict: forbidSecrets, relax: allowSecrets, change: change})
 	}
 	rows = append(rows, vmClusterRows()...)
-	for _, typ := range []string{"vm-agent", "vm-alert", "vm-alertmanager", "vm-auth", "vm-single"} {
+	for _, typ := range []string{"vl-agent", "vl-single", "vm-agent", "vm-alert", "vm-alertmanager", "vm-auth", "vm-single", "vt-agent", "vt-single"} {
 		add := func(path string, class oam.RefusalClass, relax knob, change ...set) {
 			rows = append(rows, boundRow{typ: typ, path: path, class: class, change: change, relax: relax})
 		}
@@ -65,12 +70,14 @@ func vmRows() []boundRow {
 		add("replicaCount", oam.RefusalReplicaMaximum, anyReplicas, set{at: "replicaCount", value: 9})
 		add("hostNetwork", oam.RefusalHostNamespace, allowNetwork, set{at: "hostNetwork", value: true})
 		add("image", oam.RefusalRegistry, anyRegistry, set{at: "image", value: vmImageObject(foreignImage)})
-		add("configReloaderImage", oam.RefusalRegistry, anyRegistry, set{at: "configReloaderImage", value: foreignImage})
-		// The tag field is the whole image when the image field is empty.
-		addWith("configReloaderImageTag", oam.RefusalRegistry, anyRegistry,
-			[]set{{at: "configReloaderImage", drop: true}, {at: "configReloaderImageTag", value: boundImage}},
-			set{at: "configReloaderImageTag", value: foreignImage})
-		add("configReloaderResources", oam.RefusalResourceMaximum, anyCPU, set{at: "configReloaderResources.limits.cpu", value: "8"})
+		if strings.HasPrefix(typ, "vm-") {
+			add("configReloaderImage", oam.RefusalRegistry, anyRegistry, set{at: "configReloaderImage", value: foreignImage})
+			// The tag field is the whole image when the image field is empty.
+			addWith("configReloaderImageTag", oam.RefusalRegistry, anyRegistry,
+				[]set{{at: "configReloaderImage", drop: true}, {at: "configReloaderImageTag", value: boundImage}},
+				set{at: "configReloaderImageTag", value: foreignImage})
+			add("configReloaderResources", oam.RefusalResourceMaximum, anyCPU, set{at: "configReloaderResources.limits.cpu", value: "8"})
+		}
 		add("resources", oam.RefusalResourceMaximum, anyCPU, set{at: "resources.limits.cpu", value: "8"})
 		add("securityContext", oam.RefusalPrivileged, allowPrivileged, set{at: "securityContext.privileged", value: true})
 		add("securityContext", oam.RefusalContainerCapability, anyCapability,
@@ -78,7 +85,7 @@ func vmRows() []boundRow {
 		add("vpa", oam.RefusalResourceMaximum, anyResources, set{at: "vpa", value: map[string]any{}})
 		// A credential written in the clear: refused where the policy forbids
 		// explicit secrets.
-		if typ != "vm-alertmanager" {
+		if typ != "vm-alertmanager" && !strings.HasPrefix(typ, "vt-") {
 			secret("license", set{at: "license.key", value: "key"})
 		}
 		secret("serviceScrapeSpec", set{at: "serviceScrapeSpec.endpoints[].port", value: "http"},
@@ -90,6 +97,18 @@ func vmRows() []boundRow {
 				set{at: "scrapeClasses[].oauth2.token_url", value: vmCredentialURL})
 		}
 		switch typ {
+		case "vl-single", "vt-single":
+			add("storage", oam.RefusalStorageMaximum, anyStorage, set{at: "storage.resources.requests.storage", value: "1Ti"})
+		case "vl-agent", "vt-agent":
+			add("claimTemplates", oam.RefusalStorageMaximum, anyStorage,
+				set{at: "claimTemplates[].metadata.name", value: "data"}, set{at: "claimTemplates[].spec.resources.requests.storage", value: "1Ti"})
+			add("storage", oam.RefusalStorageMaximum, anyStorage,
+				set{at: "storage.volumeClaimTemplate.spec.resources.requests.storage", value: "1Ti"})
+			secret("remoteWrite", set{at: "remoteWrite[].headers", value: vmCredentialHeader})
+			if typ == "vl-agent" {
+				addWith("k8sCollector", oam.RefusalHostPath, allowHostPath,
+					[]set{{at: "serviceAccountName", value: "collector"}}, set{at: "k8sCollector.enabled", value: true})
+			}
 		case "vm-auth":
 			add("hpa", oam.RefusalReplicaMaximum, anyReplicas, set{at: "hpa.maxReplicas", value: 9})
 			secret("default_url", set{at: "default_url", value: []any{vmCredentialURL}})

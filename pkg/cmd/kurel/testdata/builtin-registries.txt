@@ -117,6 +117,8 @@ component udproute *components.UDPRouteHandler
 component validatingadmissionpolicy *components.ValidatingAdmissionPolicyHandler
 component validatingadmissionpolicybinding *components.ValidatingAdmissionPolicyBindingHandler
 component validatingwebhookconfiguration *components.ValidatingWebhookConfigurationHandler
+component vl-agent *components.VLAgentHandler
+component vl-single *components.VLSingleHandler
 component vm-agent *components.VMAgentHandler
 component vm-alert *components.VMAlertHandler
 component vm-alertmanager *components.VMAlertmanagerHandler
@@ -125,6 +127,8 @@ component vm-auth *components.VMAuthHandler
 component vm-cluster *components.VMClusterHandler
 component vm-single *components.VMSingleHandler
 component volumeattributesclass *components.VolumeAttributesClassHandler
+component vt-agent *components.VTAgentHandler
+component vt-single *components.VTSingleHandler
 component-lowering hardened-cronjob components.DerivedDefaultsRule
 component-lowering hardened-daemonset components.DerivedDefaultsRule
 component-lowering hardened-deployment components.DerivedDefaultsRule

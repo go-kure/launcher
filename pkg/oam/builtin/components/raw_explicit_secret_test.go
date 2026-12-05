@@ -60,6 +60,18 @@ func rawSecretCases() []rawSecretCase {
 		}},
 		{"prometheus", &components.PrometheusHandler{}, "monitoring.coreos.com/v1", "Prometheus", remoteWrite},
 		{"thanosruler", &components.ThanosRulerHandler{}, "monitoring.coreos.com/v1", "ThanosRuler", remoteWrite},
+		{"vl-agent", &components.VLAgentHandler{}, "operator.victoriametrics.com/v1", "VLAgent", func() map[string]any {
+			return map[string]any{"remoteWrite": []any{map[string]any{"url": "https://logs.example.com/insert", "headers": []any{"Authorization: Bearer " + esSentinel}}}}
+		}},
+		{"vl-single", &components.VLSingleHandler{}, "operator.victoriametrics.com/v1", "VLSingle", func() map[string]any {
+			return map[string]any{"license": map[string]any{"key": esSentinel}}
+		}},
+		{"vt-agent", &components.VTAgentHandler{}, "operator.victoriametrics.com/v1", "VTAgent", func() map[string]any {
+			return map[string]any{"remoteWrite": []any{map[string]any{"url": "https://traces.example.com/insert", "headers": []any{"Authorization: Bearer " + esSentinel}}}}
+		}},
+		{"vt-single", &components.VTSingleHandler{}, "operator.victoriametrics.com/v1", "VTSingle", func() map[string]any {
+			return map[string]any{"extraArgs": map[string]any{"remoteWrite.url": "https://u:" + esSentinel + "@traces.example.com"}}
+		}},
 		{"vm-agent", &components.VMAgentHandler{}, "operator.victoriametrics.com/v1beta1", "VMAgent", func() map[string]any {
 			return map[string]any{"remoteWrite": []any{map[string]any{"url": "https://metrics.example.com/api/v1/write", "headers": []any{"Authorization: Bearer " + esSentinel}}}}
 		}},

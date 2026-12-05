@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	vmv1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1"
 	vmv1beta1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1"
 
 	volsyncv1alpha1 "github.com/backube/volsync/api/v1alpha1"
@@ -101,6 +102,14 @@ const vmCRDs = "pkg/kubernetes/victoriametrics/api/v1beta1/crds/"
 // CRD is the one the base library pins beside its types.
 func vmCRDAPISource(file string) func(*testing.T) apiSource {
 	return crdAPISource(kureModulePath, vmCRDs+file, "v1beta1")
+}
+
+// vlCRDs are the CRDs of the kinds of operator/v1 the base library pins.
+const vlCRDs = "pkg/kubernetes/victoriametrics/api/v1/crds/"
+
+// vlCRDAPISource is vmCRDAPISource for a kind of operator/v1.
+func vlCRDAPISource(file string) func(*testing.T) apiSource {
+	return crdAPISource(kureModulePath, vlCRDs+file, "v1")
 }
 
 // crdFileAPISource is crdAPISource for the CRD at the path the function gives.
@@ -772,6 +781,14 @@ var apiSetKinds = []apiSetKind{
 	// The VictoriaMetrics operator's API, from the CRDs the base library pins
 	// beside its types.
 	{
+		component: "vl-agent", typ: reflect.TypeFor[vmv1.VLAgentSpec](), source: vlCRDAPISource("vlagents.crd.yaml"),
+		open: vlAgentOpenNodes,
+	},
+	{
+		component: "vl-single", typ: reflect.TypeFor[vmv1.VLSingleSpec](), source: vlCRDAPISource("vlsingles.crd.yaml"),
+		open: vlSingleOpenNodes,
+	},
+	{
 		component: "vm-agent", typ: reflect.TypeFor[vmv1beta1.VMAgentSpec](), source: vmCRDAPISource("vmagents.crd.yaml"),
 		open: vmAgentOpenNodes,
 	},
@@ -811,6 +828,14 @@ var apiSetKinds = []apiSetKind{
 		open: vmOpenNodes,
 	},
 	{component: "volumeattributesclass", typ: reflect.TypeFor[storagev1.VolumeAttributesClass](), source: markerAPISource, skip: objectIdentity},
+	{
+		component: "vt-agent", typ: reflect.TypeFor[vmv1.VTAgentSpec](), source: vlCRDAPISource("vtagents.crd.yaml"),
+		open: vtAgentOpenNodes,
+	},
+	{
+		component: "vt-single", typ: reflect.TypeFor[vmv1.VTSingleSpec](), source: vlCRDAPISource("vtsingles.crd.yaml"),
+		open: vtSingleOpenNodes,
+	},
 }
 
 // editAt replaces the field of props at path, in the first element of each

@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	vmv1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1"
 	vmv1beta1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -148,6 +149,7 @@ func vmPropertySchema(t reflect.Type) oam.PropertySchema {
 // The types the walk holds to the environment policy, by the place each is.
 var (
 	vmPkg           = reflect.TypeFor[vmv1beta1.Image]().PkgPath()
+	vmPkgV1         = reflect.TypeFor[vmv1.VLSingleSpec]().PkgPath()
 	vmResourcesType = reflect.TypeFor[corev1.ResourceRequirements]()
 	vmContainerType = reflect.TypeFor[corev1.Container]()
 	vmProbeType     = reflect.TypeFor[corev1.Probe]()
@@ -442,7 +444,7 @@ func vmWalk(p oam.Policy, t reflect.Type, v reflect.Value, path string, place fu
 			return err
 		}
 	}
-	if t.PkgPath() != vmPkg {
+	if t.PkgPath() != vmPkg && t.PkgPath() != vmPkgV1 {
 		return nil
 	}
 	return vmFields(t, v, func(name string, f reflect.StructField, fv reflect.Value) error {

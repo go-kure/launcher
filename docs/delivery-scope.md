@@ -2420,6 +2420,13 @@ and by scope, whatever component or trait emits it.
     `response_headers`, `src_headers` and an extra rule. An empty VMAuth header value passes.
   - Stated limit: the Ingress and HTTPRoute the operator creates are not seen by object kind
     rules.
+- **Shipped: `vl-single`, `vl-agent`, `vt-single` and `vt-agent`, the VictoriaLogs and
+  VictoriaTraces instance kinds of the operator's `v1` API** (`vlsingle.go`, `vlagent.go`,
+  `vtsingle.go`, `vtagent.go`; go-kure/launcher#1820), with the same walk.
+  - A `vl-agent` log collector is refused where the policy forbids host path volumes and the
+    operator mounts a node directory for it, and where it forbids cluster-scoped objects and
+    the operator creates a ClusterRole (`serviceAccountName` unset).
+  - Not yet shipped: the cluster kinds `VLCluster` and `VTCluster`.
 - **Held: `ResourceSet` and `FluxInstance`** (fluxcd.controlplane.io/v1), each with its
   reason in its inventory row. A ResourceSet's `resourcesTemplate` is a Go template the
   operator renders on the cluster into the objects it reconciles: no build sees them,

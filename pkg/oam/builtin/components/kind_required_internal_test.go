@@ -152,6 +152,16 @@ var kindRequiredForced = map[string]kindForcedParent{
 	"vm-single apiServerConfig.basicAuth.username.key":                                           vmBasicAuthUsername("apiServerConfig.basicAuth"),
 	"vm-single scrapeClasses[].basicAuth.password.key":                                           vmBasicAuthPassword("scrapeClasses[].basicAuth"),
 	"vm-single scrapeClasses[].basicAuth.username.key":                                           vmBasicAuthUsername("scrapeClasses[].basicAuth"),
+
+	// The agents of operator/v1.
+	"vl-agent remoteWrite[].basicAuth.password.key":                                                       vmBasicAuthPassword("remoteWrite[].basicAuth"),
+	"vl-agent remoteWrite[].basicAuth.username.key":                                                       vmBasicAuthUsername("remoteWrite[].basicAuth"),
+	"vt-agent remoteWrite[].basicAuth.password.key":                                                       vmBasicAuthPassword("remoteWrite[].basicAuth"),
+	"vt-agent remoteWrite[].basicAuth.username.key":                                                       vmBasicAuthUsername("remoteWrite[].basicAuth"),
+	"vt-agent serviceScrapeSpec.endpoints[].basicAuth.password.key":                                       vmBasicAuthPassword("serviceScrapeSpec.endpoints[].basicAuth"),
+	"vt-agent serviceScrapeSpec.endpoints[].basicAuth.username.key":                                       vmBasicAuthUsername("serviceScrapeSpec.endpoints[].basicAuth"),
+	"vt-agent serviceScrapeSpec.endpoints[].vm_scrape_params.proxy_client_config.basic_auth.password.key": vmBasicAuthPassword("serviceScrapeSpec.endpoints[].vm_scrape_params.proxy_client_config.basic_auth"),
+	"vt-agent serviceScrapeSpec.endpoints[].vm_scrape_params.proxy_client_config.basic_auth.username.key": vmBasicAuthUsername("serviceScrapeSpec.endpoints[].vm_scrape_params.proxy_client_config.basic_auth"),
 }
 
 // vmBasicAuthPassword is the answer for the password of a VictoriaMetrics operator
@@ -261,6 +271,10 @@ var generatedKindRequiredLists = map[string]map[string]string{
 	"cilium-loadbalancerippool":    ciliumLoadBalancerIPPoolKind.required,
 	"cilium-localredirectpolicy":   ciliumLocalRedirectPolicyKind.required,
 	"cilium-nodeconfig":            ciliumNodeConfigKind.required,
+	"vl-agent":                     vlAgentKindValue.generatedRequired,
+	"vl-single":                    vlSingleKindValue.generatedRequired,
+	"vt-agent":                     vtAgentKindValue.generatedRequired,
+	"vt-single":                    vtSingleKindValue.generatedRequired,
 	"vm-agent":                     vmAgentKindValue.generatedRequired,
 	"vm-alert":                     vmAlertKindValue.generatedRequired,
 	"vm-alertmanager":              vmAlertmanagerKindValue.generatedRequired,
@@ -732,6 +746,10 @@ var generatedKindCRDFiles = map[string]struct{ modulePath, file string }{
 	"metallb-l2advertisement":  {metallbModulePath, metallbCRDDir + "/metallb.io_l2advertisements.yaml"},
 	// The VictoriaMetrics operator's types are the base library's, which ships the
 	// CRDs it holds them to.
+	"vl-agent":               {kureModulePath, vlCRDs + "vlagents.crd.yaml"},
+	"vl-single":              {kureModulePath, vlCRDs + "vlsingles.crd.yaml"},
+	"vt-agent":               {kureModulePath, vlCRDs + "vtagents.crd.yaml"},
+	"vt-single":              {kureModulePath, vlCRDs + "vtsingles.crd.yaml"},
 	"vm-agent":               {kureModulePath, vmCRDs + "vmagents.crd.yaml"},
 	"vm-alert":               {kureModulePath, vmCRDs + "vmalerts.crd.yaml"},
 	"vm-alertmanager":        {kureModulePath, vmCRDs + "vmalertmanagers.crd.yaml"},
@@ -754,6 +772,10 @@ var generatedKindCRDFiles = map[string]struct{ modulePath, file string }{
 // generatedKindCRDVersions are the versions the kinds emit of the CRDs
 // generatedKindCRDFiles names, where that version is not v1.
 var generatedKindCRDVersions = map[string]string{
+	"vl-agent":                     "v1",
+	"vl-single":                    "v1",
+	"vt-agent":                     "v1",
+	"vt-single":                    "v1",
 	"vm-agent":                     "v1beta1",
 	"vm-alert":                     "v1beta1",
 	"vm-alertmanager":              "v1beta1",

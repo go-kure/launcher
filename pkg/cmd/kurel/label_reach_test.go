@@ -281,6 +281,32 @@ var labelReachReservedOnly = []struct {
 		field: "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1.PhysicalBackupVolumeSnapshot.Metadata",
 		says:  "Metadata is extra metadata to the added to the VolumeSnapshot objects.",
 	},
+	// The kinds of operator/v1: managedMetadata and a single instance's
+	// storageMetadata reach no pod, as the v1beta1 ones below.
+	{
+		field: "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1.VLSingleSpec.ManagedMetadata",
+		says:  "ManagedMetadata defines metadata that will be added to the all objects created by operator for the given CustomResource",
+	},
+	{
+		field: "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1.VLSingleSpec.StorageMetadata",
+		says:  "StorageMeta defines annotations and labels attached to PVC for given vlsingle CR",
+	},
+	{
+		field: "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1.VLAgentSpec.ManagedMetadata",
+		says:  "ManagedMetadata defines metadata that will be added to the all objects created by operator for the given CustomResource",
+	},
+	{
+		field: "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1.VTSingleSpec.ManagedMetadata",
+		says:  "ManagedMetadata defines metadata that will be added to the all objects created by operator for the given CustomResource",
+	},
+	{
+		field: "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1.VTSingleSpec.StorageMetadata",
+		says:  "StorageMeta defines annotations and labels attached to PVC for given vtsingle CR",
+	},
+	{
+		field: "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1.VTAgentSpec.ManagedMetadata",
+		says:  "ManagedMetadata defines metadata that will be added to the all objects created by operator for the given CustomResource",
+	},
 	{
 		// The operator puts it on the objects it creates, and on no pod: a VMSingle's
 		// pod template takes spec.podMetadata alone (PodLabels and PodAnnotations).

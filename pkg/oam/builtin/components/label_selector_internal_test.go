@@ -30,6 +30,7 @@ import (
 	notificationv1 "github.com/fluxcd/notification-controller/api/v1"
 	sourcev1 "github.com/fluxcd/source-controller/api/v1"
 	swv1beta1 "github.com/fluxcd/source-watcher/api/v2/v1beta1"
+	vmv1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1"
 	vmv1beta1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1"
 	"github.com/go-kure/kure/pkg/stack"
 	mdbv1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
@@ -257,6 +258,10 @@ var strictlyDecodedTypes = typesByName([]namedType{
 	{"storagev1.VolumeAttributesClass", reflect.TypeFor[storagev1.VolumeAttributesClass]()},
 	{"swv1beta1.ArtifactGeneratorSpec", reflect.TypeFor[swv1beta1.ArtifactGeneratorSpec]()},
 	{"thanosRulerExternalLabels", reflect.TypeFor[thanosRulerExternalLabels]()},
+	{"vmv1.VLAgentSpec", reflect.TypeFor[vmv1.VLAgentSpec]()},
+	{"vmv1.VLSingleSpec", reflect.TypeFor[vmv1.VLSingleSpec]()},
+	{"vmv1.VTAgentSpec", reflect.TypeFor[vmv1.VTAgentSpec]()},
+	{"vmv1.VTSingleSpec", reflect.TypeFor[vmv1.VTSingleSpec]()},
 	{"vmv1beta1.VMAgentSpec", reflect.TypeFor[vmv1beta1.VMAgentSpec]()},
 	{"vmv1beta1.VMAlertSpec", reflect.TypeFor[vmv1beta1.VMAlertSpec]()},
 	{"vmv1beta1.VMAlertmanagerConfigSpec", reflect.TypeFor[vmv1beta1.VMAlertmanagerConfigSpec]()},
@@ -978,6 +983,32 @@ var labelSelectorKinds = []labelSelectorKind{
 		component: "mariadb-restore", typ: "mdbv1.RestoreSpec", config: kindConfig(&MariadbRestoreHandler{}),
 		base: mariadbBase("mariadb-restore"),
 		crds: crdFileVersion(mariadbModulePath, mariadbCRDs+"restores.yaml", "v1alpha1"),
+	},
+	{
+		component: "vl-agent", typ: "vmv1.VLAgentSpec", config: kindConfig(&VLAgentHandler{}),
+		base: map[string]any{"remoteWrite": []any{map[string]any{"url": "http://vl.example:9428/insert"}}},
+		ground: "the CRD of the VictoriaMetrics operator requires key and operator where it describes a selector; under the nodes it leaves open " +
+			"it describes none, and the kind refuses there what the API server refuses of the pods the operator builds from them",
+	},
+	{
+		component: "vl-single", typ: "vmv1.VLSingleSpec", config: kindConfig(&VLSingleHandler{}),
+		base: map[string]any{},
+		ground: "the CRD of the VictoriaMetrics operator requires key and operator where it describes a selector; under the nodes it leaves open " +
+			"it describes none, and the kind refuses there what the API server refuses of the pods the operator builds from them",
+	},
+	{
+		component: "vt-agent", typ: "vmv1.VTAgentSpec", config: kindConfig(&VTAgentHandler{}),
+		base: map[string]any{"remoteWrite": []any{map[string]any{"url": "http://vl.example:9428/insert"}}},
+		// This CRD describes serviceScrapeSpec and requires its endpoints.
+		pathBase: map[string]map[string]any{"serviceScrapeSpec.selector": {"serviceScrapeSpec": map[string]any{"endpoints": []any{}}}},
+		ground: "the CRD of the VictoriaMetrics operator requires key and operator where it describes a selector; under the nodes it leaves open " +
+			"it describes none, and the kind refuses there what the API server refuses of the pods the operator builds from them",
+	},
+	{
+		component: "vt-single", typ: "vmv1.VTSingleSpec", config: kindConfig(&VTSingleHandler{}),
+		base: map[string]any{},
+		ground: "the CRD of the VictoriaMetrics operator requires key and operator where it describes a selector; under the nodes it leaves open " +
+			"it describes none, and the kind refuses there what the API server refuses of the pods the operator builds from them",
 	},
 	{
 		component: "vm-agent", typ: "vmv1beta1.VMAgentSpec", config: kindConfig(&VMAgentHandler{}),

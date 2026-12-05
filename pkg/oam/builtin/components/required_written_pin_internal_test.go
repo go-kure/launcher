@@ -27,6 +27,7 @@ import (
 	notificationv1 "github.com/fluxcd/notification-controller/api/v1"
 	sourcev1 "github.com/fluxcd/source-controller/api/v1"
 	swv1beta1 "github.com/fluxcd/source-watcher/api/v2/v1beta1"
+	vmv1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1"
 	vmv1beta1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1"
 	"github.com/go-kure/kure/pkg/stack"
 	mdbv1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
@@ -608,6 +609,12 @@ var requiredWrittenKinds = []pinKind{
 		}},
 	// The VictoriaMetrics operator's types are the base library's, as is the CRD
 	// they are measured against.
+	{component: "vl-agent", handler: &VLAgentHandler{}, typ: reflect.TypeFor[vmv1.VLAgentSpec](),
+		schema: pinCRDSchema(kureModulePath, vlCRDs+"vlagents.crd.yaml", "v1"),
+		base:   map[string]any{"remoteWrite": []any{map[string]any{"url": "http://vl.example:9428/insert"}}}},
+	{component: "vl-single", handler: &VLSingleHandler{}, typ: reflect.TypeFor[vmv1.VLSingleSpec](),
+		schema: pinCRDSchema(kureModulePath, vlCRDs+"vlsingles.crd.yaml", "v1"),
+		base:   map[string]any{}},
 	{component: "vm-agent", handler: &VMAgentHandler{}, typ: reflect.TypeFor[vmv1beta1.VMAgentSpec](),
 		schema: pinCRDSchema(kureModulePath, vmCRDs+"vmagents.crd.yaml", "v1beta1"),
 		base:   map[string]any{"remoteWrite": []any{map[string]any{"url": "http://vm.example:8428/api/v1/write"}}}},
@@ -628,6 +635,12 @@ var requiredWrittenKinds = []pinKind{
 		base:   map[string]any{}},
 	{component: "vm-single", handler: &VMSingleHandler{}, typ: reflect.TypeFor[vmv1beta1.VMSingleSpec](),
 		schema: pinCRDSchema(kureModulePath, vmCRDs+"vmsingles.crd.yaml", "v1beta1"),
+		base:   map[string]any{}},
+	{component: "vt-agent", handler: &VTAgentHandler{}, typ: reflect.TypeFor[vmv1.VTAgentSpec](),
+		schema: pinCRDSchema(kureModulePath, vlCRDs+"vtagents.crd.yaml", "v1"),
+		base:   map[string]any{"remoteWrite": []any{map[string]any{"url": "http://vl.example:9428/insert"}}}},
+	{component: "vt-single", handler: &VTSingleHandler{}, typ: reflect.TypeFor[vmv1.VTSingleSpec](),
+		schema: pinCRDSchema(kureModulePath, vlCRDs+"vtsingles.crd.yaml", "v1"),
 		base:   map[string]any{}},
 }
 
