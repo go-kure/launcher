@@ -94,9 +94,11 @@ var listCopiedOwners = map[string]string{
 var listDefaultedTables = map[string]defaultedZeroFields{
 	"horizontalpodautoscaler": hpaDefaultedZeros,
 	"networkpolicy":           networkPolicyDefaultedZeros,
+	"vl-cluster":              vlClusterDefaultedZeros,
 	"vm-agent":                vmAgentDefaultedZeros,
 	"vm-auth":                 vmAgentDefaultedZeros,
 	"vm-cluster":              vmClusterDefaultedZeros,
+	"vt-cluster":              vtClusterDefaultedZeros,
 }
 
 // TestKindComponents_DefaultedEmptyLists finds, for every kind in apiSetKinds,

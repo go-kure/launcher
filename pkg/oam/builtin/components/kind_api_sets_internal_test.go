@@ -785,6 +785,10 @@ var apiSetKinds = []apiSetKind{
 		open: vlAgentOpenNodes,
 	},
 	{
+		component: "vl-cluster", typ: reflect.TypeFor[vmv1.VLClusterSpec](), source: vlCRDAPISource("vlclusters.crd.yaml"),
+		open: vlClusterOpenNodes,
+	},
+	{
 		component: "vl-single", typ: reflect.TypeFor[vmv1.VLSingleSpec](), source: vlCRDAPISource("vlsingles.crd.yaml"),
 		open: vlSingleOpenNodes,
 	},
@@ -831,6 +835,10 @@ var apiSetKinds = []apiSetKind{
 	{
 		component: "vt-agent", typ: reflect.TypeFor[vmv1.VTAgentSpec](), source: vlCRDAPISource("vtagents.crd.yaml"),
 		open: vtAgentOpenNodes,
+	},
+	{
+		component: "vt-cluster", typ: reflect.TypeFor[vmv1.VTClusterSpec](), source: vlCRDAPISource("vtclusters.crd.yaml"),
+		open: vtClusterOpenNodes,
 	},
 	{
 		component: "vt-single", typ: reflect.TypeFor[vmv1.VTSingleSpec](), source: vlCRDAPISource("vtsingles.crd.yaml"),

@@ -322,8 +322,13 @@ var vmClusterPlaces = []string{
 // vmClusterHPAMetricBases are vmAgentHPAMetricBases under each pod section of a
 // VMCluster.
 func vmClusterHPAMetricBases() map[string]map[string]any {
+	return vmSectionHPAMetricBases(vmClusterPodSections)
+}
+
+// vmSectionHPAMetricBases are vmAgentHPAMetricBases under each section.
+func vmSectionHPAMetricBases(sections []string) map[string]map[string]any {
 	out := map[string]map[string]any{}
-	for _, section := range vmClusterPodSections {
+	for _, section := range sections {
 		for path, base := range vmAgentHPAMetricBases {
 			keys := strings.Split(section, ".")
 			var nested any = base

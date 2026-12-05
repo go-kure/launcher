@@ -90,6 +90,12 @@ func rawSecretCases() []rawSecretCase {
 		{"vm-auth", &components.VMAuthHandler{}, "operator.victoriametrics.com/v1beta1", "VMAuth", func() map[string]any {
 			return map[string]any{"headers": []any{"Authorization: Bearer " + esSentinel}}
 		}},
+		{"vl-cluster", &components.VLClusterHandler{}, "operator.victoriametrics.com/v1", "VLCluster", func() map[string]any {
+			return map[string]any{"license": map[string]any{"key": esSentinel}}
+		}},
+		{"vt-cluster", &components.VTClusterHandler{}, "operator.victoriametrics.com/v1", "VTCluster", func() map[string]any {
+			return map[string]any{"select": map[string]any{"extraStorageNodes": []any{map[string]any{"addr": "https://u:" + esSentinel + "@traces.example.com"}}}}
+		}},
 		{"vm-cluster", &components.VMClusterHandler{}, "operator.victoriametrics.com/v1beta1", "VMCluster", func() map[string]any {
 			return map[string]any{"license": map[string]any{"key": esSentinel}}
 		}},

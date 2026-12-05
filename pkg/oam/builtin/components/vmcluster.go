@@ -48,44 +48,95 @@ type vmClusterSection struct {
 // the load balancer where it is enabled. A component takes its own
 // componentVersion, else clusterVersion; the load balancer only its own.
 func vmClusterSections(spec *vmv1beta1.VMClusterSpec) []vmClusterSection {
-	version := func(own string) string {
-		if own != "" {
-			return own
-		}
-		return spec.ClusterVersion
-	}
 	var sections []vmClusterSection
 	if s := spec.VMStorage; s != nil {
-		sections = append(sections, vmClusterSection{"vmstorage", &s.CommonAppsParams, s.HPA, s.VPA, version(s.ComponentVersion)})
+		sections = append(sections, vmClusterSection{"vmstorage", &s.CommonAppsParams, s.HPA, s.VPA, vmSectionVersion(s.ComponentVersion, spec.ClusterVersion)})
 	}
 	if s := spec.VMSelect; s != nil {
-		sections = append(sections, vmClusterSection{"vmselect", &s.CommonAppsParams, s.HPA, s.VPA, version(s.ComponentVersion)})
+		sections = append(sections, vmClusterSection{"vmselect", &s.CommonAppsParams, s.HPA, s.VPA, vmSectionVersion(s.ComponentVersion, spec.ClusterVersion)})
 	}
 	if s := spec.VMInsert; s != nil {
-		sections = append(sections, vmClusterSection{"vminsert", &s.CommonAppsParams, s.HPA, s.VPA, version(s.ComponentVersion)})
+		sections = append(sections, vmClusterSection{"vminsert", &s.CommonAppsParams, s.HPA, s.VPA, vmSectionVersion(s.ComponentVersion, spec.ClusterVersion)})
 	}
-	if lb := &spec.RequestsLoadBalancer; lb.Enabled {
-		sections = append(sections, vmClusterSection{"requestsLoadBalancer.spec", &lb.Spec.CommonAppsParams, lb.Spec.HPA, nil, lb.Spec.ComponentVersion})
-	}
-	return sections
+	return vmWithBalancer(sections, &spec.RequestsLoadBalancer)
 }
+
+// vmSectionVersion is a component's tag: its own, else the cluster's.
+func vmSectionVersion(own, cluster string) string {
+	if own != "" {
+		return own
+	}
+	return cluster
+}
+
+// vmWithBalancer adds a cluster's load balancer to its sections where it is
+// enabled.
+func vmWithBalancer(sections []vmClusterSection, lb *vmv1beta1.VMAuthLoadBalancer) []vmClusterSection {
+	if !lb.Enabled {
+		return sections
+	}
+	return append(sections, vmClusterSection{"requestsLoadBalancer.spec", &lb.Spec.CommonAppsParams, lb.Spec.HPA, nil, lb.Spec.ComponentVersion})
+}
+
+// vmSectionImages are the images the sections of a cluster name, or leave to
+// the operator, each by its path in the spec.
+func vmSectionImages(sections []vmClusterSection, license *vmv1beta1.License) []vmImage {
+	var images []vmImage
+	for _, s := range sections {
+		for _, im := range vmCommonImages(s.apps, nil, s.version, license, false) {
+			im.field = s.name + "." + im.field
+			images = append(images, im)
+		}
+	}
+	return images
+}
+
+// enforceVMSections holds each section of a cluster to the replica maximum,
+// the host network rule and the vpa rule.
+func enforceVMSections(sections []vmClusterSection, p oam.Policy) error {
+	for _, s := range sections {
+		if s.apps.ReplicaCount != nil {
+			if err := enforceMaxReplicas(*s.apps.ReplicaCount, p.MaxReplicas()); err != nil {
+				return errors.Wrap(err, s.name+".replicaCount")
+			}
+		}
+		if err := enforceVMHPA(s.hpa, p); err != nil {
+			return errors.Wrap(err, s.name)
+		}
+		if err := enforceHostNamespaces(PodSpecConfig{PodSpec: corev1.PodSpec{HostNetwork: s.apps.HostNetwork}}, p); err != nil {
+			return errors.Wrap(err, s.name)
+		}
+		if err := refuseVMVPA(s.vpa, p); err != nil {
+			return errors.Wrap(err, s.name)
+		}
+	}
+	return nil
+}
+
+// The classes the walk does not reach in a cluster's component section and
+// load balancer, and the sentence that says what a component section is held to.
+var (
+	vmSectionClasses  = []oam.RefusalClass{oam.RefusalReplicaMaximum, oam.RefusalHostNamespace, oam.RefusalRegistry, oam.RefusalResourceMaximum}
+	vmBalancerClasses = []oam.RefusalClass{oam.RefusalReplicaMaximum, oam.RefusalHostNamespace, oam.RefusalRegistry}
+)
+
+const vmSectionNote = "Its replicaCount and hpa bounds are held to the replica maximum, its images to the registry allowlist (a repository left out is refused under one), its resources to the cpu and memory maxima and its claims to the storage maximum."
 
 // vmClusterBoundsExtra are the classes of the properties the walk does not
 // reach, which sit in each section.
 var vmClusterBoundsExtra = map[string][]oam.RefusalClass{
-	"vmstorage":            {oam.RefusalReplicaMaximum, oam.RefusalHostNamespace, oam.RefusalRegistry, oam.RefusalResourceMaximum},
-	"vmselect":             {oam.RefusalReplicaMaximum, oam.RefusalHostNamespace, oam.RefusalRegistry, oam.RefusalResourceMaximum},
-	"vminsert":             {oam.RefusalReplicaMaximum, oam.RefusalHostNamespace, oam.RefusalRegistry, oam.RefusalResourceMaximum},
-	"requestsLoadBalancer": {oam.RefusalReplicaMaximum, oam.RefusalHostNamespace, oam.RefusalRegistry},
+	"vmstorage":            vmSectionClasses,
+	"vmselect":             vmSectionClasses,
+	"vminsert":             vmSectionClasses,
+	"requestsLoadBalancer": vmBalancerClasses,
 }
 
 // PropertySchema declares every top-level VMClusterSpec field by its json name.
 func (h *VMClusterHandler) PropertySchema() map[string]oam.PropertySchema {
-	section := "Its replicaCount and hpa bounds are held to the replica maximum, its images to the registry allowlist (a repository left out is refused under one), its resources to the cpu and memory maxima and its claims to the storage maximum."
 	notes := map[string]string{
-		"vmstorage":            section,
-		"vmselect":             section + " claimTemplates is refused: the API server drops it.",
-		"vminsert":             section,
+		"vmstorage":            vmSectionNote,
+		"vmselect":             vmSectionNote + " claimTemplates is refused: the API server drops it.",
+		"vminsert":             vmSectionNote,
 		"requestsLoadBalancer": "Held as a component section where enabled is true.",
 	}
 	return publishNestedRequired("vm-cluster", oam.DeclareBounds(
@@ -96,13 +147,7 @@ func (h *VMClusterHandler) PropertySchema() map[string]oam.PropertySchema {
 // vmClusterImages are the images a VMCluster names, or leaves to the operator,
 // each by its path in the spec.
 func vmClusterImages(spec *vmv1beta1.VMClusterSpec) []vmImage {
-	var images []vmImage
-	for _, s := range vmClusterSections(spec) {
-		for _, im := range vmCommonImages(s.apps, nil, s.version, spec.License, false) {
-			im.field = s.name + "." + im.field
-			images = append(images, im)
-		}
-	}
+	images := vmSectionImages(vmClusterSections(spec), spec.License)
 	if s := spec.VMStorage; s != nil && s.VMBackup != nil {
 		images = append(images, vmImageField("vmstorage.vmBackup.image", s.VMBackup.Image, true))
 	}
@@ -122,21 +167,8 @@ func validateVMCluster(spec *vmv1beta1.VMClusterSpec, level oam.ImageReferenceLe
 
 // enforceVMCluster holds a VMCluster to the policy.
 func enforceVMCluster(spec *vmv1beta1.VMClusterSpec, p oam.Policy) error {
-	for _, s := range vmClusterSections(spec) {
-		if s.apps.ReplicaCount != nil {
-			if err := enforceMaxReplicas(*s.apps.ReplicaCount, p.MaxReplicas()); err != nil {
-				return errors.Wrap(err, s.name+".replicaCount")
-			}
-		}
-		if err := enforceVMHPA(s.hpa, p); err != nil {
-			return errors.Wrap(err, s.name)
-		}
-		if err := enforceHostNamespaces(PodSpecConfig{PodSpec: corev1.PodSpec{HostNetwork: s.apps.HostNetwork}}, p); err != nil {
-			return errors.Wrap(err, s.name)
-		}
-		if err := refuseVMVPA(s.vpa, p); err != nil {
-			return errors.Wrap(err, s.name)
-		}
+	if err := enforceVMSections(vmClusterSections(spec), p); err != nil {
+		return err
 	}
 	if err := enforceVMImages(vmClusterImages(spec), p); err != nil {
 		return err

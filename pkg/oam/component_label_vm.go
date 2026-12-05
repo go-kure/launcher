@@ -57,6 +57,19 @@ func vmHolders() []operatorMetadataKind {
 		claim("VMCluster", "spec", "vmstorage", "storage", "volumeClaimTemplate", "metadata"),
 		claim("VMCluster", "spec", "vmstorage", "claimTemplates", listStep, "metadata"),
 		claim("VMCluster", "spec", "vmselect", "storage", "volumeClaimTemplate", "metadata"))
+	// A VLCluster and a VTCluster: the same, with claims on their storage alone.
+	for kind, sections := range map[string][]string{"VLCluster": {"vlinsert", "vlselect", "vlstorage"}, "VTCluster": {"insert", "select", "storage"}} {
+		rows = append(rows, operatorMetadataKind{vmGroup, kind, metadataHolder{path: []string{"spec", "managedMetadata"}, in: reservedKeyInVMManagedMetadata, noPods: true}})
+		for _, section := range [][]string{{sections[0]}, {sections[1]}, {sections[2]}, {"requestsLoadBalancer", "spec"}} {
+			at := append([]string{"spec"}, section...)
+			rows = append(rows,
+				operatorMetadataKind{vmGroup, kind, metadataHolder{path: append(slices.Clone(at), "podMetadata"), in: ReservedKeyInPodMetadata}},
+				operatorMetadataKind{vmGroup, kind, metadataHolder{path: append(slices.Clone(at), "serviceSpec", "metadata"), in: ReservedKeyInServiceTemplate, noPods: true}})
+		}
+		rows = append(rows,
+			claim(kind, "spec", sections[2], "storage", "volumeClaimTemplate", "metadata"),
+			claim(kind, "spec", sections[2], "claimTemplates", listStep, "metadata"))
+	}
 	// The kinds of operator/v1: a single instance's claim, an agent's claims.
 	for _, kind := range []string{"VLSingle", "VTSingle"} {
 		rows = append(rows, claim(kind, "spec", "storageMetadata"))

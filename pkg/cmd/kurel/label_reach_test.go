@@ -296,6 +296,14 @@ var labelReachReservedOnly = []struct {
 		says:  "ManagedMetadata defines metadata that will be added to the all objects created by operator for the given CustomResource",
 	},
 	{
+		field: "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1.VLClusterSpec.ManagedMetadata",
+		says:  "ManagedMetadata defines metadata that will be added to the all objects created by operator for the given CustomResource",
+	},
+	{
+		field: "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1.VTClusterSpec.ManagedMetadata",
+		says:  "ManagedMetadata defines metadata that will be added to the all objects created by operator for the given CustomResource",
+	},
+	{
 		field: "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1.VTSingleSpec.ManagedMetadata",
 		says:  "ManagedMetadata defines metadata that will be added to the all objects created by operator for the given CustomResource",
 	},

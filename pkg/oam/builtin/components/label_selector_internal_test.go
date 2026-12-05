@@ -259,8 +259,10 @@ var strictlyDecodedTypes = typesByName([]namedType{
 	{"swv1beta1.ArtifactGeneratorSpec", reflect.TypeFor[swv1beta1.ArtifactGeneratorSpec]()},
 	{"thanosRulerExternalLabels", reflect.TypeFor[thanosRulerExternalLabels]()},
 	{"vmv1.VLAgentSpec", reflect.TypeFor[vmv1.VLAgentSpec]()},
+	{"vmv1.VLClusterSpec", reflect.TypeFor[vmv1.VLClusterSpec]()},
 	{"vmv1.VLSingleSpec", reflect.TypeFor[vmv1.VLSingleSpec]()},
 	{"vmv1.VTAgentSpec", reflect.TypeFor[vmv1.VTAgentSpec]()},
+	{"vmv1.VTClusterSpec", reflect.TypeFor[vmv1.VTClusterSpec]()},
 	{"vmv1.VTSingleSpec", reflect.TypeFor[vmv1.VTSingleSpec]()},
 	{"vmv1beta1.VMAgentSpec", reflect.TypeFor[vmv1beta1.VMAgentSpec]()},
 	{"vmv1beta1.VMAlertSpec", reflect.TypeFor[vmv1beta1.VMAlertSpec]()},
@@ -991,6 +993,13 @@ var labelSelectorKinds = []labelSelectorKind{
 			"it describes none, and the kind refuses there what the API server refuses of the pods the operator builds from them",
 	},
 	{
+		component: "vl-cluster", typ: "vmv1.VLClusterSpec", config: kindConfig(&VLClusterHandler{}),
+		base:     map[string]any{},
+		pathBase: vmSectionHPAMetricBases(vlClusterPodSections),
+		ground: "the CRD of the VictoriaMetrics operator requires key and operator where it describes a selector; under the nodes it leaves open " +
+			"it describes none, and the kind refuses there what the API server refuses of the pods the operator builds from them",
+	},
+	{
 		component: "vl-single", typ: "vmv1.VLSingleSpec", config: kindConfig(&VLSingleHandler{}),
 		base: map[string]any{},
 		ground: "the CRD of the VictoriaMetrics operator requires key and operator where it describes a selector; under the nodes it leaves open " +
@@ -1001,6 +1010,13 @@ var labelSelectorKinds = []labelSelectorKind{
 		base: map[string]any{"remoteWrite": []any{map[string]any{"url": "http://vl.example:9428/insert"}}},
 		// This CRD describes serviceScrapeSpec and requires its endpoints.
 		pathBase: map[string]map[string]any{"serviceScrapeSpec.selector": {"serviceScrapeSpec": map[string]any{"endpoints": []any{}}}},
+		ground: "the CRD of the VictoriaMetrics operator requires key and operator where it describes a selector; under the nodes it leaves open " +
+			"it describes none, and the kind refuses there what the API server refuses of the pods the operator builds from them",
+	},
+	{
+		component: "vt-cluster", typ: "vmv1.VTClusterSpec", config: kindConfig(&VTClusterHandler{}),
+		base:     map[string]any{},
+		pathBase: vmSectionHPAMetricBases(vtClusterPodSections),
 		ground: "the CRD of the VictoriaMetrics operator requires key and operator where it describes a selector; under the nodes it leaves open " +
 			"it describes none, and the kind refuses there what the API server refuses of the pods the operator builds from them",
 	},
