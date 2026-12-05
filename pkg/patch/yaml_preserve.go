@@ -977,6 +977,11 @@ func keepScalarAnchor(authored, next *yaml.Node) {
 	}
 }
 
+// scalarCandidateRead is nil outside tests. The scalar pairing of keepAuthoredStyleAt calls it
+// for each authored item it reads, so that a test can hold the pairing linear by count and not
+// by wall time.
+var scalarCandidateRead func()
+
 // keepAuthoredTimestampStyle gives each scalar under next the tag and style of the authored
 // scalar it replaces, when the authored scalar is a timestamp and next holds the same text as
 // a string. The loader hands a timestamp to the resource as its text, so the marshaled resource
@@ -1148,6 +1153,9 @@ func keepAuthoredStyleAt(authored, next *yaml.Node, path []string, touched [][]s
 					byText = make(map[string][]*yaml.Node)
 					resume = make(map[string]int)
 					for _, candidate := range authored.Content {
+						if scalarCandidateRead != nil {
+							scalarCandidateRead()
+						}
 						if target := resolveAlias(candidate); target.Kind == yaml.ScalarNode {
 							byText[target.Value] = append(byText[target.Value], candidate)
 						}
@@ -1156,6 +1164,9 @@ func keepAuthoredStyleAt(authored, next *yaml.Node, path []string, touched [][]s
 				candidates := byText[item.Value]
 				j := resume[item.Value]
 				for j < len(candidates) && paired[candidates[j]] {
+					if scalarCandidateRead != nil {
+						scalarCandidateRead()
+					}
 					j++
 				}
 				resume[item.Value] = j
