@@ -300,6 +300,10 @@ var labelReachReservedOnly = []struct {
 		says:  "ManagedMetadata defines metadata that will be added to the all objects created by operator for the given CustomResource",
 	},
 	{
+		field: "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1.VMAlertmanagerSpec.ManagedMetadata",
+		says:  "ManagedMetadata defines metadata that will be added to the all objects created by operator for the given CustomResource",
+	},
+	{
 		// A VMAgent's spec.statefulStorage.volumeClaimTemplate: the claims of the
 		// StatefulSet it runs in stateful mode.
 		field: "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1.EmbeddedPersistentVolumeClaim.EmbeddedObjectMetadata",

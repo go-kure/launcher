@@ -780,6 +780,24 @@ var apiSetKinds = []apiSetKind{
 		open: vmAlertOpenNodes,
 	},
 	{
+		component: "vm-alertmanager", typ: reflect.TypeFor[vmv1beta1.VMAlertmanagerSpec](), source: vmCRDAPISource("vmalertmanagers.crd.yaml"),
+		open: vmAlertmanagerOpenNodes,
+	},
+	{
+		component: "vm-alertmanager-config", typ: reflect.TypeFor[vmv1beta1.VMAlertmanagerConfigSpec](), source: vmCRDAPISource("vmalertmanagerconfigs.crd.yaml"),
+		open:    vmAlertmanagerConfigOpenNodes,
+		refused: []string{"receivers[].webex_configs[].room_id", "time_intervals[].name"},
+		build:   handlerBuild(&VMAlertmanagerConfigHandler{}, "vm-alertmanager-config"),
+		documents: []func() map[string]any{func() map[string]any {
+			return map[string]any{
+				"receivers": []any{map[string]any{"name": "team", "webex_configs": []any{map[string]any{"room_id": "Y2lzY29zcGFyazovL3Vz"}}}},
+				"route":     map[string]any{"receiver": "team"},
+				"time_intervals": []any{map[string]any{"name": "nights", "time_intervals": []any{
+					map[string]any{"times": []any{map[string]any{"start_time": "22:00", "end_time": "23:59"}}}}}},
+			}
+		}},
+	},
+	{
 		component: "vm-single", typ: reflect.TypeFor[vmv1beta1.VMSingleSpec](), source: vmCRDAPISource("vmsingles.crd.yaml"),
 		open: vmOpenNodes,
 	},

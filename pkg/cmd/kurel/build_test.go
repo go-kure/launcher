@@ -780,6 +780,8 @@ func TestBuiltinComponentHandlers_RegisteredTypes(t *testing.T) {
 		"validatingwebhookconfiguration",
 		"vm-agent",
 		"vm-alert",
+		"vm-alertmanager",
+		"vm-alertmanager-config",
 		"vm-single",
 		"volumeattributesclass",
 	}

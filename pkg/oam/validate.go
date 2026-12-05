@@ -148,6 +148,8 @@ var validComponentTypes = map[string]bool{
 	"validatingwebhookconfiguration":   true,
 	"vm-agent":                         true,
 	"vm-alert":                         true,
+	"vm-alertmanager":                  true,
+	"vm-alertmanager-config":           true,
 	"vm-single":                        true,
 	"volumeattributesclass":            true,
 	"webservice":                       true,

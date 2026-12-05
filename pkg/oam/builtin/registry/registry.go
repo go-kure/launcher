@@ -179,6 +179,8 @@ func ComponentHandlers() map[string]oam.ComponentHandler {
 		"validatingwebhookconfiguration":   &components.ValidatingWebhookConfigurationHandler{},
 		"vm-agent":                         &components.VMAgentHandler{},
 		"vm-alert":                         &components.VMAlertHandler{},
+		"vm-alertmanager":                  &components.VMAlertmanagerHandler{},
+		"vm-alertmanager-config":           &components.VMAlertmanagerConfigHandler{},
 		"vm-single":                        &components.VMSingleHandler{},
 		"volumeattributesclass":            &components.VolumeAttributesClassHandler{},
 	}

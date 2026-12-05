@@ -259,6 +259,8 @@ var strictlyDecodedTypes = typesByName([]namedType{
 	{"thanosRulerExternalLabels", reflect.TypeFor[thanosRulerExternalLabels]()},
 	{"vmv1beta1.VMAgentSpec", reflect.TypeFor[vmv1beta1.VMAgentSpec]()},
 	{"vmv1beta1.VMAlertSpec", reflect.TypeFor[vmv1beta1.VMAlertSpec]()},
+	{"vmv1beta1.VMAlertmanagerConfigSpec", reflect.TypeFor[vmv1beta1.VMAlertmanagerConfigSpec]()},
+	{"vmv1beta1.VMAlertmanagerSpec", reflect.TypeFor[vmv1beta1.VMAlertmanagerSpec]()},
 	{"vmv1beta1.VMSingleSpec", reflect.TypeFor[vmv1beta1.VMSingleSpec]()},
 	{"volsyncv1alpha1.ReplicationDestinationSpec", reflect.TypeFor[volsyncv1alpha1.ReplicationDestinationSpec]()},
 	{"volsyncv1alpha1.ReplicationSourceSpec", reflect.TypeFor[volsyncv1alpha1.ReplicationSourceSpec]()},
@@ -986,6 +988,13 @@ var labelSelectorKinds = []labelSelectorKind{
 	{
 		component: "vm-alert", typ: "vmv1beta1.VMAlertSpec", config: kindConfig(&VMAlertHandler{}),
 		base: map[string]any{"datasource": map[string]any{"url": "http://vm.example:8428"}},
+		ground: "the CRD of the VictoriaMetrics operator requires key and operator where it describes a selector; under the nodes it leaves open " +
+			"(affinity, topologySpreadConstraints, volumes, serviceScrapeSpec) it describes none, and the kind refuses there what the API server " +
+			"refuses of the pods the operator builds from them",
+	},
+	{
+		component: "vm-alertmanager", typ: "vmv1beta1.VMAlertmanagerSpec", config: kindConfig(&VMAlertmanagerHandler{}),
+		base: map[string]any{},
 		ground: "the CRD of the VictoriaMetrics operator requires key and operator where it describes a selector; under the nodes it leaves open " +
 			"(affinity, topologySpreadConstraints, volumes, serviceScrapeSpec) it describes none, and the kind refuses there what the API server " +
 			"refuses of the pods the operator builds from them",

@@ -30,7 +30,7 @@ type rawSecretCase struct {
 	spec       func() map[string]any
 }
 
-// rawSecretCases are the fourteen typed kinds whose bounds declare explicit-secret
+// rawSecretCases are the typed kinds whose bounds declare explicit-secret
 // and that a raw object can be, each with the issue's reproduction for it.
 func rawSecretCases() []rawSecretCase {
 	fakeStore := func() map[string]any {
@@ -65,6 +65,15 @@ func rawSecretCases() []rawSecretCase {
 		}},
 		{"vm-alert", &components.VMAlertHandler{}, "operator.victoriametrics.com/v1beta1", "VMAlert", func() map[string]any {
 			return map[string]any{"datasource": map[string]any{"url": "https://metrics.example.com", "headers": []any{"Authorization: Bearer " + esSentinel}}}
+		}},
+		{"vm-alertmanager", &components.VMAlertmanagerHandler{}, "operator.victoriametrics.com/v1beta1", "VMAlertmanager", func() map[string]any {
+			return map[string]any{"configRawYaml": "global:\n  smtp_auth_password: " + esSentinel}
+		}},
+		{"vm-alertmanager-config", &components.VMAlertmanagerConfigHandler{}, "operator.victoriametrics.com/v1beta1", "VMAlertmanagerConfig", func() map[string]any {
+			return map[string]any{
+				"route":     map[string]any{"receiver": "team"},
+				"receivers": []any{map[string]any{"name": "team", "discord_configs": []any{map[string]any{"webhook_url": "https://hooks.example/" + esSentinel}}}},
+			}
 		}},
 		{"vm-single", &components.VMSingleHandler{}, "operator.victoriametrics.com/v1beta1", "VMSingle", func() map[string]any {
 			return map[string]any{"license": map[string]any{"key": esSentinel}}

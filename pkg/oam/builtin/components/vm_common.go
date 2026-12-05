@@ -1,6 +1,7 @@
 package components
 
 import (
+	"encoding/json"
 	"fmt"
 	"maps"
 	"net/url"
@@ -155,6 +156,13 @@ var (
 	vmSecurityType  = reflect.TypeFor[vmv1beta1.SecurityContext]()
 	vmAPIServerType = reflect.TypeFor[vmv1beta1.APIServerConfig]()
 	vmLicenseType   = reflect.TypeFor[vmv1beta1.License]()
+	vmHTTPType      = reflect.TypeFor[vmv1beta1.HTTPConfig]()
+	vmTracingType   = reflect.TypeFor[vmv1beta1.VMAlertmanagerTracingConfig]()
+	vmWebType       = reflect.TypeFor[vmv1beta1.VMAlertmanagerWebConfig]()
+	vmDiscordType   = reflect.TypeFor[vmv1beta1.DiscordConfig]()
+	vmTeamsType     = reflect.TypeFor[vmv1beta1.MSTeamsConfig]()
+	vmTeamsV2Type   = reflect.TypeFor[vmv1beta1.MSTeamsV2Config]()
+	vmRouteType     = reflect.TypeFor[vmv1beta1.Route]()
 )
 
 // refuseVMLiteralCredential refuses a credential written in the object where the
@@ -321,6 +329,64 @@ func vmWalk(p oam.Policy, t reflect.Type, v reflect.Value, path string, place fu
 		}); err != nil {
 			return err
 		}
+	case vmHTTPType:
+		// The header map is not reached by the walk below, which reads no map
+		// of structs.
+		if err := place(vmPlace{path, oam.RefusalExplicitSecret}, func() error {
+			return enforceVMHeaderMap(val().(vmv1beta1.HTTPConfig).HTTPHeaders, p)
+		}); err != nil {
+			return err
+		}
+	case vmTracingType:
+		if err := place(vmPlace{path, oam.RefusalExplicitSecret}, func() error {
+			headers := val().(vmv1beta1.VMAlertmanagerTracingConfig).Headers
+			for _, name := range slices.Sorted(maps.Keys(headers)) {
+				if vmCredentialHeader(name) && headers[name] != "" {
+					return refuseVMLiteralCredential("headers: "+strings.TrimSpace(name), "the Secret fields of the same block", p)
+				}
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
+	case vmWebType:
+		if err := place(vmPlace{path, oam.RefusalExplicitSecret}, func() error {
+			if len(val().(vmv1beta1.VMAlertmanagerWebConfig).BasicAuthUsers) == 0 {
+				return nil
+			}
+			return refuseVMLiteralCredential("basic_auth_users", "a web config kept out of band", p)
+		}); err != nil {
+			return err
+		}
+	case vmDiscordType, vmTeamsType, vmTeamsV2Type:
+		// The incoming webhook URL of these services is itself the credential:
+		// whoever holds it can post.
+		if err := place(vmPlace{path, oam.RefusalExplicitSecret}, func() error {
+			if url := vmField(v, "URL"); url.IsNil() || url.Elem().String() == "" {
+				return nil
+			}
+			return refuseVMLiteralCredential("webhook_url", "webhook_url_secret", p)
+		}); err != nil {
+			return err
+		}
+	case vmRouteType:
+		// The child routes are nodes the operator leaves open: no type says what
+		// their keys are, so every string of one is read for a URL with a
+		// password.
+		if err := place(vmPlace{path, oam.RefusalExplicitSecret}, func() error {
+			for i, route := range val().(vmv1beta1.Route).RawRoutes {
+				var node any
+				if err := json.Unmarshal(route.Raw, &node); err != nil {
+					return errors.Errorf("routes[%d]: does not decode as JSON", i)
+				}
+				if seen := vmURLInNode(node); seen != vmSeenNothing {
+					return errors.Wrapf(vmURLRefusal(seen, p), "routes[%d]", i)
+				}
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
 	}
 	if t.PkgPath() != vmPkg {
 		return nil
@@ -345,6 +411,68 @@ func vmURLField(name string) bool {
 
 // vmCredentialHeaders are the request headers whose value is a credential.
 var vmCredentialHeaders = []string{"Authorization", "Proxy-Authorization"}
+
+// vmCredentialHeader reports whether name is one of vmCredentialHeaders.
+func vmCredentialHeader(name string) bool {
+	return slices.ContainsFunc(vmCredentialHeaders, func(c string) bool {
+		return strings.EqualFold(strings.TrimSpace(name), c)
+	})
+}
+
+// enforceVMHeaderMap holds the `http_headers` map of an HTTP client config: a
+// literal value of a credential header, and a URL with a password in any value or
+// header name.
+func enforceVMHeaderMap(headers map[string]vmv1beta1.HTTPHeaderConfig, p oam.Policy) error {
+	for _, name := range slices.Sorted(maps.Keys(headers)) {
+		if seen := vmURLSee(reflect.ValueOf(name)); seen != vmSeenNothing {
+			return errors.Wrap(vmURLRefusal(seen, p), "http_headers"+vmKeyLabel(seen))
+		}
+		values := headers[name].Values
+		if vmCredentialHeader(name) && len(values) > 0 {
+			return refuseVMLiteralCredential("http_headers."+strings.TrimSpace(name)+".values", "secrets", p)
+		}
+		for i, value := range values {
+			if seen := vmURLSee(reflect.ValueOf(value)); seen != vmSeenNothing {
+				return errors.Wrap(vmURLRefusal(seen, p), fmt.Sprintf("http_headers.%s.values[%d]", name, i))
+			}
+		}
+	}
+	return nil
+}
+
+// vmURLInNode finds a URL with a password in any string or key of a decoded
+// JSON node.
+func vmURLInNode(node any) vmURLSeen {
+	switch n := node.(type) {
+	case string:
+		return vmURLSee(reflect.ValueOf(n))
+	case []any:
+		for _, element := range n {
+			if seen := vmURLInNode(element); seen != vmSeenNothing {
+				return seen
+			}
+		}
+	case map[string]any:
+		for _, key := range slices.Sorted(maps.Keys(n)) {
+			if seen := vmURLSee(reflect.ValueOf(key)); seen != vmSeenNothing {
+				return seen
+			}
+			if seen := vmURLInNode(n[key]); seen != vmSeenNothing {
+				return seen
+			}
+		}
+	}
+	return vmSeenNothing
+}
+
+// vmKeyLabel locates a map key that is itself a URL with user info, which is
+// never written into the refusal, in words that say what the check saw.
+func vmKeyLabel(seen vmURLSeen) string {
+	if seen == vmSeenUnparsed {
+		return "[a key with user info]"
+	}
+	return "[a key with a password]"
+}
 
 // vmTextCredential holds a free-text field that can carry a credential in the
 // clear: a `headers` list (each element is "name: value", and the operator joins
@@ -473,7 +601,7 @@ func vmURLPasswordIn(v reflect.Value) (string, vmURLSeen) {
 			// A key that is itself a URL with a password is refused, and never
 			// written into the refusal.
 			if seen := vmURLSee(k); seen != vmSeenNothing {
-				return "[a key with a password]", seen
+				return vmKeyLabel(seen), seen
 			}
 			value := v.MapIndex(k)
 			if at, seen := vmURLPasswordIn(value); seen != vmSeenNothing {
