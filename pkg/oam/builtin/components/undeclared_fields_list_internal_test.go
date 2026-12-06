@@ -191,6 +191,12 @@ func TestDecodeManifestDocuments_ListsOwnFieldsAreNotTheItems(t *testing.T) {
 				"labels app":                   `, "labels": {"app": "x"}`,
 			} {
 				_, err := decodeManifestDocuments([]byte(strings.Replace(raw, "NOTE", note, 1)))
+				if name == "list of an unregistered kind" {
+					// Its kind is the document's text: neither it nor the keys are printed
+					// (go-kure/launcher#1889).
+					assertErrorMentions(t, err, "a list (its kind is left out) has metadata of its own that its items cannot keep: its keys are left out")
+					continue
+				}
 				assertErrorMentions(t, err, "has metadata of its own that its items cannot keep: "+field)
 			}
 		})

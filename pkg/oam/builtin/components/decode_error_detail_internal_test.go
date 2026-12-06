@@ -154,28 +154,82 @@ func TestDecodeError_ListKindWithSpace(t *testing.T) {
 			})
 		}
 	})
-	t.Run("control: a kind with no space is printed as it was", func(t *testing.T) {
-		_, err := decodeManifestDocuments([]byte("apiVersion: example.com/v1\nkind: WidgetList\nmetadata:\n  annotations:\n    example.com/note: x\nitems: []\n"))
-		wantNoValue(t, err, decodeSentinel, "WidgetList has metadata of its own that its items cannot keep: annotations example.com/note")
+	t.Run("control: a kind of the scheme is printed as it was", func(t *testing.T) {
+		_, err := decodeManifestDocuments([]byte("apiVersion: apps/v1\nkind: DeploymentList\nmetadata:\n  annotations:\n    example.com/note: x\nitems: []\n"))
+		wantNoValue(t, err, decodeSentinel, "DeploymentList has metadata of its own that its items cannot keep: annotations example.com/note")
+	})
+	t.Run("a kind with no space that is no kind of the scheme is left out", func(t *testing.T) {
+		// The text of the document, whatever it holds, is not printed as a kind
+		// (the strict tier took any text without a space that ends in List).
+		for name, tc := range unregisteredLists() {
+			for _, kind := range []string{"WidgetList", decodeSentinel + "List"} {
+				doc := strings.ReplaceAll(tc.doc, "Widget List", kind)
+				_, err := decodeManifestDocuments([]byte(doc))
+				wantNoValue(t, err, decodeSentinel, tc.wants...)
+				if err != nil && strings.Contains(err.Error(), "Widget") {
+					t.Errorf("%s, kind %s: the kind is printed: %v", name, kind, err)
+				}
+			}
+		}
+	})
+	t.Run("a kind that holds the words of the metadata refusal, nested too deep", func(t *testing.T) {
+		// The strict tier read this message as the metadata refusal of a kind
+		// that is the text before the first space, and printed that text.
+		const kind = decodeSentinel + "List has metadata of its own that its items cannot keep: annotations x List"
+		nested := "{apiVersion: example.com/v1, kind: \"" + kind + "\", items: [{apiVersion: example.com/v1, kind: Widget}]}"
+		for range 9 {
+			nested = "{apiVersion: example.com/v1, kind: \"" + kind + "\", items: [" + nested + "]}"
+		}
+		_, err := decodeManifestDocuments([]byte(nested + "\n"))
+		wantNoValue(t, err, decodeSentinel)
+	})
+	t.Run("a registered kind is printed in the other refusals too", func(t *testing.T) {
+		_, err := decodeManifestDocuments([]byte("apiVersion: apps/v1\nkind: DeploymentList\nitems:\n- null\n"))
+		wantNoValue(t, err, decodeSentinel, "item 0 of DeploymentList: the item is null, not an object")
 	})
 	t.Run("control: shapes that only resemble a list reason stay left out", func(t *testing.T) {
 		const marker = " has metadata of its own that its items cannot keep: "
-		for name, tc := range map[string]struct{ source, reason string }{
-			"another source":       {"YAML document", "Widget List" + marker + "annotations a"},
-			"no List ending":       {"Kubernetes object", "Widget S3NTINEL" + marker + "annotations a"},
-			"no annotations":       {"Kubernetes object", "Widget List" + marker + "password=S3NTINEL"},
-			"text after the nest":  {"Kubernetes object", "Widget List is nested more than 8 lists deep S3NTINEL"},
-			"a nest with no depth": {"Kubernetes object", "Widget List is nested more than many lists deep"},
-			"an item with a text":  {"Kubernetes object", "item S3NTINEL of Widget List"},
-			"an item of no list":   {"Kubernetes object", "item 0 of Widget S3NTINEL"},
-			"a read of a text":     {"Kubernetes object", "failed to read the items of Widget List S3NTINEL"},
-			"a read of no kind":    {"Kubernetes object", "failed to read the items of "},
-			"the metadata of text": {"Kubernetes object", "failed to read the metadata of S3NTINEL"},
+		// A reason is a refusal with no cause and a position one with a cause
+		// (kure's flattenList), so each is built the way kure builds it.
+		for name, tc := range map[string]struct {
+			source, reason string
+			cause          bool
+		}{
+			"another source":       {"YAML document", "Widget List" + marker + "annotations a", false},
+			"no List ending":       {"Kubernetes object", "Widget S3NTINEL" + marker + "annotations a", false},
+			"no annotations":       {"Kubernetes object", "Widget List" + marker + "password=S3NTINEL", false},
+			"text after the nest":  {"Kubernetes object", "Widget List is nested more than 8 lists deep S3NTINEL", false},
+			"a nest with no depth": {"Kubernetes object", "Widget List is nested more than many lists deep", false},
+			"an item with a text":  {"Kubernetes object", "item S3NTINEL of Widget List", true},
+			"an item of no list":   {"Kubernetes object", "item 0 of Widget S3NTINEL", true},
+			"an item of no digits": {"Kubernetes object", "item 0x1 of Widget List", true},
+			"a read of a text":     {"Kubernetes object", "failed to read the items of Widget List S3NTINEL", true},
+			"a read of no kind":    {"Kubernetes object", "failed to read the items of ", true},
+			"a read of text":       {"Kubernetes object", "failed to read the S3NTINEL of Widget List", true},
+			"the metadata of text": {"Kubernetes object", "failed to read the metadata of S3NTINEL", true},
 		} {
 			t.Run(name, func(t *testing.T) {
-				err := scrubDecodeError(kureerrors.NewParseError(tc.source, tc.reason, 0, 0, nil))
+				var cause error
+				if tc.cause {
+					cause = errors.New("x")
+				}
+				err := scrubDecodeError(kureerrors.NewParseError(tc.source, tc.reason, 0, 0, cause))
 				wantNoValue(t, err, decodeSentinel, withheldDecodeText)
+				if strings.Contains(err.Error(), unnamedList) {
+					t.Errorf("read as a list refusal: %v", err)
+				}
 			})
+		}
+	})
+	t.Run("positions with a cause keep their words and the index", func(t *testing.T) {
+		cause := errors.New("x")
+		for reason, want := range map[string]string{
+			"item 7 of Widget List":                   "item 7 of " + unnamedList,
+			"failed to read the items of Widget List": "failed to read the items of " + unnamedList,
+			"failed to read the metadata of A B List": "failed to read the metadata of " + unnamedList,
+		} {
+			err := scrubDecodeError(kureerrors.NewParseError("Kubernetes object", reason, 0, 0, cause))
+			wantNoValue(t, err, decodeSentinel, parseObjectPrefix+want+": "+withheldDecodeText)
 		}
 	})
 }
