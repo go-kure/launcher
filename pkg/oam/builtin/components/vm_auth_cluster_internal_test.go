@@ -141,7 +141,17 @@ func TestVMAuth_AuthorizationMatchesHoldNoCredential(t *testing.T) {
 		{"a regex header match that is an anchored literal", vmMatch("headers", named("Authorization", "RegularExpression", "^"+probe+"$")), true},
 		{"a regex header match that is an escaped literal", vmMatch("headers", named("Authorization", "RegularExpression", `^s3cr3t\.probe\+$`)), true},
 		{"a regex query match that is a literal", vmMatch("queryParams", named("Authorization", "RegularExpression", "^"+probe+"$")), true},
-		{"a regex header match the Go regex parser cannot read", vmMatch("headers", named("Authorization", "RegularExpression", probe+"(")), false},
+		// The choices of a repeated optional part are not distinct texts: these
+		// match ten texts and one text.
+		{"a regex header match of repeated optional parts", vmMatch("headers", named("Authorization", "RegularExpression", "^Bearer "+vmSecretProbe+"(a?){9}$")), true},
+		{"a regex header match of repeated empty optional parts", vmMatch("headers", named("Authorization", "RegularExpression", "^Bearer "+vmSecretProbe+"(()?){9}$")), true},
+		// A pattern the Go parser cannot read may be one text on another dialect.
+		{"a regex header match with an atomic group", vmMatch("headers", named("Authorization", "RegularExpression", "^(?>"+probe+")$")), true},
+		{"a regex header match with a lookahead and an open part", vmMatch("headers", named("Authorization", "RegularExpression", "^Bearer (?=a).+")), true},
+		{"a regex header match that is not a regex", vmMatch("headers", named("Authorization", "RegularExpression", probe+"(")), true},
+		// Only the match's own value is exempt: what its entry holds below stays read.
+		{"a credential nested in a regex match", vmMatch("headers", map[string]any{"type": "RegularExpression", "name": "X-Id", "value": ".*",
+			"extra": named("Authorization", "", probe)}), true},
 		{"a header modifier that sets it", map[string]any{"filters": []any{map[string]any{"type": "RequestHeaderModifier",
 			"requestHeaderModifier": map[string]any{"set": []any{named("Authorization", "", probe)}}}}}, true},
 		{"a header modifier that adds it", map[string]any{"filters": []any{map[string]any{"type": "RequestHeaderModifier",
