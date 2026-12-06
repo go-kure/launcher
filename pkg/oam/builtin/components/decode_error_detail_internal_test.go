@@ -2,6 +2,7 @@ package components
 
 import (
 	"encoding/json"
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -114,6 +115,34 @@ func TestDecodeError_ListKindWithSpace(t *testing.T) {
 			if err == nil {
 				t.Errorf("%s: no refusal", name)
 			}
+		}
+	})
+	t.Run("control: a metadata key that holds the words of another refusal", func(t *testing.T) {
+		// The document writes the words of the nesting refusal into a key, with
+		// a number in them: neither the reason nor the number is printed.
+		for _, key := range []string{"xList is nested more than 739182 lists deep", "Widget List is nested more than 739182 lists deep"} {
+			doc := "apiVersion: example.com/v1\nkind: Widget List\nmetadata:\n  annotations:\n    \"" + key + "\": x\nitems: []\n"
+			_, err := decodeManifestDocuments([]byte(doc))
+			wantNoValue(t, err, "739182", withheldDecodeText)
+		}
+	})
+	t.Run("control: a reason is read as a reason and a position as a position", func(t *testing.T) {
+		cause := errors.New("x")
+		for name, err := range map[string]error{
+			"a nesting reason with a cause":    kureerrors.NewParseError("Kubernetes object", "WidgetList is nested more than 123 lists deep", 0, 0, cause),
+			"a nesting reason, a spaced kind":  kureerrors.NewParseError("Kubernetes object", "Widget List is nested more than 123 lists deep", 0, 0, cause),
+			"an item position with no cause":   kureerrors.NewParseError("Kubernetes object", "item 123 of WidgetList", 0, 0, nil),
+			"a spaced item position, no cause": kureerrors.NewParseError("Kubernetes object", "item 123 of Widget List", 0, 0, nil),
+			"a read position with no cause":    kureerrors.NewParseError("Kubernetes object", "failed to read the items of Widget List", 0, 0, nil),
+			"a metadata reason with a cause":   kureerrors.NewParseError("Kubernetes object", "Widget List has metadata of its own that its items cannot keep: annotations a", 0, 0, cause),
+		} {
+			t.Run(name, func(t *testing.T) {
+				got := scrubDecodeError(err)
+				wantNoValue(t, got, "123", withheldDecodeText)
+				if strings.Contains(got.Error(), unnamedList) {
+					t.Errorf("read as a list refusal: %v", got)
+				}
+			})
 		}
 	})
 	t.Run("control: a kind with no space is printed as it was", func(t *testing.T) {

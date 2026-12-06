@@ -860,10 +860,13 @@ not be read]` otherwise (go-kure/launcher#1878). The decoder's error
 types are not in the chain, so `errors.As` does not find them; the refusal class is
 (go-kure/launcher#1862). A type error that names a type a pinned decoder declares inside its own
 method (`rcfg` and `pc` of the VictoriaMetrics types) keeps its message: those names are a fixed list
-(`decoderLocalTypes`), and a test reads the source of the packages the scheme reaches, so a pin bump
-that adds one fails it. The refusal of a list whose kind has a space (`Widget List`, a kind of the
-document's own) keeps its reason and says `a list (its kind is left out)`; its metadata keys are left
-out with it (go-kure/launcher#1889).
+(`decoderLocalTypes`), and a test reads the `UnmarshalJSON` and `UnmarshalYAML` bodies of every package
+that declares a type the scheme reaches, so a pin bump that adds a local type there fails it; a local
+type in a helper those methods call is not read. The refusal of a list of a kind the scheme does not
+register whose kind has a space (`Widget List`) keeps its reason and says `a list (its kind is left
+out)`: the nesting limit, the metadata it carries (its keys are left out), the items or metadata that
+cannot be read, and the position of a failing item. A message that could be two of these reasons, since
+a metadata key holds the words of the other, is left out whole (go-kure/launcher#1889).
 
 The refusals of a kind component's own properties, which run before any environment policy, quote
 none of the author's values or keys either (go-kure/launcher#1878). The required-field check names a
