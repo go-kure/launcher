@@ -43,7 +43,7 @@ func TestVMAnomaly_DefaultsHeldToMaxima(t *testing.T) {
 func TestVMEstimator_DefaultsHeldToMaxima(t *testing.T) {
 	h := &VMEstimatorHandler{}
 	cpu := &vmMaximaPolicy{maxCPU: "100m"}
-	zero := int32(0)
+	zero, one := int32(0), int32(1)
 	named := map[string]any{"resources": map[string]any{"limits": map[string]any{"cpu": "50m"}}}
 	vmWantRefusal(t, "storage left out", vmApply(t, h, "vm-estimator", map[string]any{}, cpu), oam.RefusalResourceMaximum, "storage.resources: cpu unset")
 	vmWantRefusal(t, "storage reloader with no block of its own", vmApply(t, h, "vm-estimator", map[string]any{"storage": named}, cpu),
@@ -51,9 +51,14 @@ func TestVMEstimator_DefaultsHeldToMaxima(t *testing.T) {
 	vmWantRefusal(t, "select with no resources",
 		vmApply(t, h, "vm-estimator", map[string]any{"storage": map[string]any{"useDefaultResources": false}, "select": map[string]any{}}, cpu),
 		oam.RefusalResourceMaximum, "select.resources: cpu unset")
+	// Storage left out wholly: the one pod the operator runs of it is held, and a
+	// maximum of 1 admits it.
 	vmWantRefusal(t, "storage left out, under a replica maximum of 0",
-		vmApply(t, h, "vm-estimator", map[string]any{"storage": map[string]any{"useDefaultResources": false}}, &vmMaximaPolicy{maxReplicas: &zero}),
+		vmApply(t, h, "vm-estimator", map[string]any{}, &vmMaximaPolicy{maxReplicas: &zero}),
 		oam.RefusalReplicaMaximum, "storage.replicaCount: replicas 1 exceeds enforced maximum 0")
+	if err := vmApply(t, h, "vm-estimator", map[string]any{}, &vmMaximaPolicy{maxReplicas: &one}); err != nil {
+		t.Errorf("storage left out, under a replica maximum of 1: %v", err)
+	}
 	vmWantRefusal(t, "select unset replicaCount",
 		vmApply(t, h, "vm-estimator", map[string]any{"storage": map[string]any{"useDefaultResources": false, "replicaCount": 0}, "select": map[string]any{"useDefaultResources": false}}, &vmMaximaPolicy{maxReplicas: &zero}),
 		oam.RefusalReplicaMaximum, "select.replicaCount: replicas 1 exceeds enforced maximum 0")

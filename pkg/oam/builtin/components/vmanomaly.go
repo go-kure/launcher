@@ -23,9 +23,11 @@ import (
 // the replica count of each shard, the host network, the vpa section, the
 // images the object names, a configuration written in the object, and every
 // place of the walk in vm_common.go. The operator starts no config reloader for
-// a VMAnomaly, and creates no Role or ClusterRole for it. The licence and the
-// configuration the operator needs (operator v0.76.0 VMAnomaly.Validate) are
-// left to the operator, which refuses the object without them.
+// a VMAnomaly, and creates no Role or ClusterRole for it. Launcher checks
+// neither the licence nor a configuration. The operator refuses the object
+// without a licence (operator v0.76.0 VMAnomaly.Validate), and fails its
+// reconciliation without a configuration (config.ParsedObjects.Load), which
+// admission does not catch.
 type VMAnomalyHandler struct{}
 
 // CanHandle returns true for the vm-anomaly component type.
