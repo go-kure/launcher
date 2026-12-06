@@ -186,6 +186,11 @@ func TestDetectSMPConflicts_FreeForm(t *testing.T) {
 			map[string]any{"receiver": receiver, "match": map[string]any{"x": "1"}},
 		}}}}
 	}
+	routeMatching := func(match map[string]any) map[string]any {
+		return map[string]any{"spec": map[string]any{"route": map[string]any{"routes": []any{
+			map[string]any{"receiver": "alerts", "match": match},
+		}}}}
+	}
 	list := func(items ...any) map[string]any {
 		return map[string]any{"spec": map[string]any{"values": map[string]any{"tolerations": items}}}
 	}
@@ -202,8 +207,14 @@ func TestDetectSMPConflicts_FreeForm(t *testing.T) {
 		{"different keys below values", hr, []map[string]any{
 			values(map[string]any{"tag": "1"}), values(map[string]any{"repository": "app"}),
 		}, 0, ""},
-		{"equal free-form list elements", amc, []map[string]any{route("a"), route("a")}, 0, ""},
-		{"different free-form list elements", amc, []map[string]any{route("a"), route("b")}, 1, ""},
+		// Each patch replaces the whole list of free-form values, so the order of
+		// application decides which survives. Upstream compares such elements by the
+		// keys they share, and would see no conflict between these disjoint ones.
+		{"disjoint free-form list elements", amc, []map[string]any{
+			routeMatching(map[string]any{"team": "platform"}), routeMatching(map[string]any{"severity": "critical"}),
+		}, 0, "spec.route.routes"},
+		{"equal free-form list elements", amc, []map[string]any{route("a"), route("a")}, 0, "spec.route.routes"},
+		{"different free-form list elements", amc, []map[string]any{route("a"), route("b")}, 0, "spec.route.routes"},
 		// Each of these lists replaces the other when applied, and upstream compares
 		// them as sorted scalars, by shared keys, or not at all (a null element panics).
 		{"list below values, one side only", hr, []map[string]any{
@@ -213,12 +224,12 @@ func TestDetectSMPConflicts_FreeForm(t *testing.T) {
 			list(map[string]any{"key": "a"}), list(map[string]any{"other": "b"}),
 		}, 0, "spec.values.tolerations"},
 		{"null element in a list below values", hr, []map[string]any{list(nil), list(nil)}, 0, "spec.values.tolerations"},
-		// Upstream panics on a null first element of a list it compares; a panic is
-		// an error, not a crash.
+		// Upstream panics on a null first element of a list it compares; the list is
+		// refused before it gets there.
 		{"null element in a list of free-form values", amc, []map[string]any{
 			{"spec": map[string]any{"route": map[string]any{"routes": []any{nil}}}},
 			{"spec": map[string]any{"route": map[string]any{"routes": []any{nil}}}},
-		}, 0, "strategic merge failed on this patch"},
+		}, 0, "spec.route.routes"},
 		{"empty lists below values", hr, []map[string]any{list(), list()}, 0, "spec.values.tolerations"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -410,6 +421,39 @@ func TestApplyStrategicMergePatch_FreeFormArrayInField(t *testing.T) {
 type taggedFreeForm struct {
 	Items []any          `json:"items,omitempty" patchStrategy:"merge" patchMergeKey:"name"`
 	Data  map[string]any `json:"data,omitempty" patchStrategy:"replace"`
+}
+
+// TestNewConflictSchema_MergeTaggedFreeFormList checks that conflict detection
+// still compares a list of free-form items by its merge key, where the list
+// without one is refused: items with one name conflict when they differ, items
+// with different names do not.
+func TestNewConflictSchema_MergeTaggedFreeFormList(t *testing.T) {
+	s, err := newConflictSchema(taggedFreeForm{})
+	if err != nil {
+		t.Fatalf("newConflictSchema: %v", err)
+	}
+	items := func(name string, x int64) map[string]any {
+		return map[string]any{"items": []any{map[string]any{"name": name, "x": x}}}
+	}
+	for _, tc := range []struct {
+		name string
+		a, b map[string]any
+		want bool
+	}{
+		{"same name, different value", items("a", 1), items("a", 2), true},
+		{"same name, same value", items("a", 1), items("a", 1), false},
+		{"different names", items("a", 1), items("b", 2), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := strategicpatch.MergingMapsHaveConflicts(tc.a, tc.b, s)
+			if err != nil {
+				t.Fatalf("MergingMapsHaveConflicts: %v", err)
+			}
+			if got != tc.want {
+				t.Errorf("conflict = %v, want %v", got, tc.want)
+			}
+		})
+	}
 }
 
 // TestNewSchema_FreeFormKeepsFieldTags checks that a free-form list field with a

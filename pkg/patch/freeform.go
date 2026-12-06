@@ -36,7 +36,8 @@ func newSchema(typedObj any) (strategicpatch.LookupPatchMeta, error) {
 // by its element types and, for a list without a merge key, by its sorted
 // scalars and the keys the elements share, which says nothing true about lists
 // that replace one another and panics on a null element. So a list at or below a
-// free-form field is an error there, as it was before such a field was read.
+// free-form field, and a list of free-form items with no merge key, is an error
+// there, as it was before such a field was read.
 func newConflictSchema(typedObj any) (strategicpatch.LookupPatchMeta, error) {
 	return schemaFor(typedObj, true)
 }
@@ -88,7 +89,15 @@ func (s structSchema) LookupPatchMetadataForSlice(key string) (strategicpatch.Lo
 	if err != nil {
 		return nil, strategicpatch.PatchMeta{}, s.noSchema(key, err)
 	}
-	return s.classify(key, elems, elemMeta)
+	sub, meta, err := s.classify(key, elems, elemMeta)
+	// A list of free-form values with no merge key is replaced whole, and upstream
+	// compares its items by the keys they share, so it would pass two patches that
+	// replace it with disjoint items. As before free-form fields were read, that is
+	// an error; a list with a merge key is compared by it.
+	if _, free := sub.(freeFormSchema); err == nil && free && s.conflicts && meta.GetPatchMergeKey() == "" {
+		return nil, strategicpatch.PatchMeta{}, errors.Errorf("conflict detection cannot compare the list at %s, whose items are free-form JSON", joinPath(s.path, key))
+	}
+	return sub, meta, err
 }
 
 func (s structSchema) Name() string { return s.inner.Name() }
