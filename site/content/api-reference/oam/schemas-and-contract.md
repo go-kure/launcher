@@ -633,13 +633,14 @@ implement: `Family`, `Version`, `RequiredCapabilityKeys` (the `ClusterProfile`
 capability keys an entity of this contract needs), `Prerequisites`, `PlatformNeeds` and
 `Readiness` (see below), `Level`, `Deprecated`, and `DeprecationMessage`. It is primarily a discovery/documentation surface — the engine
 does not enforce any of these fields (`CapabilityAware.CapabilityRequired` is what the
-engine actually enforces). It is read in four places. `Level` is `base-kind` for a type
-that passes authored objects through with no launcher opinion: one kind, or a set of objects
-the author wrote, as `manifests` and `helmtemplate` do (every handler, a component definition's
-included). It is `higher-level-model` for a type that adds an opinion on a kind or composes
-several types or objects of its own from one component (a lowering rule such as `webservice`,
-`postgresql` or `tls-certificate`, and every configuration model), and empty for a trait and a
-policy; `Transformer.TypeCatalog()` reads it (below). A configuration model reports its identity
+engine actually enforces). It is read in four places. `Level` is `base-kind` for a type a
+handler builds (every handler, a component definition's included): it projects the objects the
+author wrote, of one kind or as the set `manifests` and `helmtemplate` take, and composes no other
+type; where the kind needs a field the author left out, the handler may fill it from the
+component, as `service` fills its selector. It is `higher-level-model` for a type a lowering rule
+builds, which composes several types or objects of its own from one component or adds an opinion
+on a kind (a rule such as `webservice`, `postgresql` or `tls-certificate`, and every configuration
+model), and empty for a trait and a policy; `Transformer.TypeCatalog()` reads it (below). A configuration model reports its identity
 as `Family` and `Version`, the version in the canonical form of its key (`v1.0.0`), and a
 component definition reports its identity's (go-kure/launcher#1871). A lowering rule's `Version`
 composes the `"@<version>"` suffix on `Origin.Rule` (see below), once: a model, whose key already

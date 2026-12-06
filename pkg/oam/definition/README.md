@@ -31,8 +31,9 @@ refused here: it resolves to that type, or is reported ambiguous where a documen
 type of the same qualified name is another version, which is accepted. It then declares the type's identity, `<kind>.<group>@<version>`, so a model can name it. It uses `Transformer.RegisterAuthoredComponent`, so a document may author the type.
 
 The handler states its contract (`oam.ContractDescriber`, go-kure/launcher#1871): level `base-kind`,
-because it projects one object of the emitted kind as the author wrote it, with no launcher opinion
-(the only defaults it adds are the CRD's own), and its identity as family and version
+because it emits one object of the emitted kind as the author wrote it and adds nothing to it (the
+CRD's defaults reach only the view the policy checks read, never the emitted object), and its
+identity as family and version
 (`volumesnapshot.snapshot.storage.k8s.io`, `v1`). `Transformer.TypeCatalog` lists the type at that
 level and `Transformer.HandlerContracts` returns the contract.
 
