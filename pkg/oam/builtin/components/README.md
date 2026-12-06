@@ -1513,9 +1513,10 @@ Full entry: [Kinds: core workloads](/site/content/api-reference/oam-components/k
   - An unset `backendType` builds clusters (operator v0.76.0 `vmdistributed/zone.go`), so the
     single-node settings are held under `backendType: VMSingle` only. A zone with no settings
     still builds a database and an agent with the operator's defaults, and is held for them.
-  - The VMAuth (`vmauth.spec`) is held as a `vm-auth` is, with the licence the operator gives it,
-    and only to the explicit-secret rule where `vmauth.enabled` is `false` or the document has no
-    `zones`: the operator builds it for the zones, so it builds none then.
+  - The VMAuth (`vmauth.spec`) is held as a `vm-auth` is, with the licence the operator gives it.
+    Where `vmauth.enabled` is `false` or the document has no `zones` the operator builds none, and
+    its pods, resources and replicas are held to nothing, only its credentials to the explicit-secret
+    rule; its images are still held to the image level (see the refusals below).
   - A `vm-distributed` for which the operator creates a ClusterRole is refused where cluster-scoped
     objects are forbidden: a zone's agent with no service account where a remote write names a
     Secret, or a zone's single-node database that scrapes with none. `vl-distributed` creates none.
@@ -1525,6 +1526,13 @@ Full entry: [Kinds: core workloads](/site/content/api-reference/oam-components/k
     the reloader's image or resources, so the operator chooses both. Under a registry allowlist,
     or under a cpu or memory maximum while the agent's `useDefaultResources` is not `false`,
     such a document is refused, and the refusal says so. A `vl-distributed` has no reloader.
+  - **Three documents the operator would build are refused** (go-kure/launcher#1904; each refuses
+    more, none lets anything through): a disabled VMAuth's images, or those of a document with no
+    zones, are held to the image level (a tag, never `latest`) though no VMAuth is built; a
+    `matchExpressions` entry in a database node must name a `key` and an `operator` in
+    `zoneCommon` too, though every zone may replace it, because that requirement is read before
+    the merge; and a `%ZONE%` in a label value, such as `podMetadata.labels.app`, fails the
+    component-label check, which reads the written value.
   - Not held: `paused`, `retain` and the ready and update timeouts, which size no resource, and
     `trafficMode` except for the insert replicas above; the operator's own validation of the
     object; the `VM_CONTAINERREGISTRY` prefix of an image; and the cluster-wide permission
