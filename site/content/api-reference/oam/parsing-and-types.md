@@ -300,7 +300,11 @@ The message names the identity to write, every version of it where the type has 
 refuse it. A lowering rule may still emit the plain registered name, as it may for any type. The other
 trait types and every component type resolve as before, and no built-in trait is declared this way.
 Every version of a type is identity-only or none is: a declaration that mixes the two is refused as
-`ErrTypeRegistration`.
+`ErrTypeRegistration`. A caller that must register a rule before it declares the type, and cannot take
+the rule back, asks first with `Transformer.CheckIdentityOnlyTraitTypes(ids)`: it returns the refusal
+the declaration would give for names whose handler or rule is not registered yet, and declares
+nothing. `Transformer.TraitTypeRegistered(name)` says whether a trait handler or a trait lowering rule
+is registered under a plain key, declared or not.
 
 | Call | Does |
 |---|---|
