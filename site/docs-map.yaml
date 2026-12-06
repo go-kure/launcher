@@ -225,7 +225,7 @@ extra_mounts:
   - {source: docs/oam/research-helm-chart-patterns.md, target: concepts/research-helm-chart-patterns.md, title: Helm Chart Pattern Survey, weight: 90}
   - {source: docs/oam/plan-builtin-offering.md, target: concepts/plan-builtin-offering.md, title: Built-in Offering Plan (draft), weight: 95}
   - {source: docs/oam/research-data-operators.md, target: concepts/research-data-operators.md, title: Data Store Operators Survey, weight: 96}
-  - {source: docs/oam/plan-config-trait.md, target: concepts/plan-config-trait.md, title: Configuration Trait Plan (draft), weight: 97}
+  - {source: docs/oam/plan-config-trait.md, target: concepts/plan-config-trait.md, title: Configuration Trait Plan, weight: 97}
   - {source: DEVELOPMENT.md, target: contributing/guide.md, title: Development Guide, weight: 10}
   # Vendored byte-identical from go-kure/.github's standards/release-process.md
   # by scripts/vendor-guard.sh; edit it there, not here.
