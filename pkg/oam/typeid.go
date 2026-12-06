@@ -25,6 +25,10 @@ var (
 	ErrTypeReferenceUnknown = errors.New("unknown type reference")
 	// ErrTypeReferenceAmbiguous: the reference names more than one type or version.
 	ErrTypeReferenceAmbiguous = errors.New("ambiguous type reference")
+	// ErrTypeIdentityRequired: the reference names a type declared identity-only
+	// (Transformer.DeclareIdentityOnlyTraitTypes), and is not its full identity,
+	// `<name>.<domain>@<version>`: a short name, or a name with no version.
+	ErrTypeIdentityRequired = errors.New("type identity required")
 )
 
 const maxTypeNameLen = 253

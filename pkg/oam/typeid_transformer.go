@@ -17,23 +17,27 @@ type typeIndex struct {
 	reg   *TypeRegistry
 	keys  map[TypeID]string
 	byKey map[string]TypeID
+	// only holds the declared identities that must be written in full: resolve refuses a
+	// short name, or a name with no version, for one of them.
+	only map[TypeID]bool
 }
 
 func newTypeIndex() *typeIndex {
-	return &typeIndex{reg: NewTypeRegistry(), keys: map[TypeID]string{}, byKey: map[string]TypeID{}}
+	return &typeIndex{reg: NewTypeRegistry(), keys: map[TypeID]string{}, byKey: map[string]TypeID{}, only: map[TypeID]bool{}}
 }
 
 // with returns a copy of ix (a nil ix is empty) that also declares ids, keyed by
 // plain type name, or the first refusal. ix itself is never changed, so a refused
 // declaration leaves the Transformer as it was. registered says whether a
-// handler or a rule is registered under a name.
-func (ix *typeIndex) with(position string, ids map[string]TypeID, registered func(string) bool) (*typeIndex, error) {
+// handler or a rule is registered under a name. identityOnly marks each of ids as a
+// type that must be written by its full identity.
+func (ix *typeIndex) with(position string, ids map[string]TypeID, identityOnly bool, registered func(string) bool) (*typeIndex, error) {
 	out := newTypeIndex()
 	if ix != nil {
 		// What ix declares was validated when it was declared, and ix never changes, so the
 		// copy takes it as it is: only ids are validated. Every build declares each shipped
 		// definition and model, so validating the whole index again on each was quadratic.
-		out = &typeIndex{reg: ix.reg.clone(), keys: maps.Clone(ix.keys), byKey: maps.Clone(ix.byKey)}
+		out = &typeIndex{reg: ix.reg.clone(), keys: maps.Clone(ix.keys), byKey: maps.Clone(ix.byKey), only: maps.Clone(ix.only)}
 	}
 	for _, key := range sortedTypeKeys(ids) {
 		if !registered(key) {
@@ -42,19 +46,22 @@ func (ix *typeIndex) with(position string, ids map[string]TypeID, registered fun
 		if prev, dup := out.byKey[key]; dup {
 			return nil, errors.Errorf("%w: %s type %q is already declared as %s", ErrTypeRegistration, position, key, prev)
 		}
-		if err := out.add(key, ids[key]); err != nil {
+		if err := out.add(key, ids[key], identityOnly); err != nil {
 			return nil, errors.Errorf("%s type %q: %w", position, key, err)
 		}
 	}
 	return out, nil
 }
 
-func (ix *typeIndex) add(key string, id TypeID) error {
+func (ix *typeIndex) add(key string, id TypeID, identityOnly bool) error {
 	if err := ix.reg.Register(id); err != nil {
 		return err
 	}
 	ix.keys[id] = key
 	ix.byKey[key] = id
+	if identityOnly {
+		ix.only[id] = true
+	}
 	return nil
 }
 
@@ -79,12 +86,30 @@ func (ix *typeIndex) declares() bool {
 	return ix != nil && len(ix.byKey) > 0
 }
 
-// resolve resolves ref to a declared identity. A nil index declares nothing.
+// resolve resolves ref to a declared identity. A nil index declares nothing. A type
+// declared identity-only resolves only from its full identity: its short name, a name
+// with no version, and the registered key where that is none of these are refused with
+// ErrTypeIdentityRequired. Every resolution goes through here, authored or by
+// ResolveTraitType, so none can name such a type any other way.
 func (ix *typeIndex) resolve(ref string) (TypeID, error) {
 	if ix == nil {
 		return TypeID{}, errors.Errorf("%w %q: no types are declared", ErrTypeReferenceUnknown, ref)
 	}
-	return ix.reg.Resolve(ref)
+	id, err := ix.reg.Resolve(ref)
+	if err != nil {
+		if only, ok := ix.byKey[ref]; ok && ix.only[only] {
+			return TypeID{}, identityRequired(ref, only)
+		}
+		return TypeID{}, err
+	}
+	if name, _, hasVersion := strings.Cut(ref, "@"); ix.only[id] && (name != id.Name || !hasVersion) {
+		return TypeID{}, identityRequired(ref, id)
+	}
+	return id, nil
+}
+
+func identityRequired(ref string, id TypeID) error {
+	return errors.Errorf("%w %q: the type is identity-only, write its full identity %s", ErrTypeIdentityRequired, ref, id)
 }
 
 func (t *Transformer) isComponentKey(name string) bool {
@@ -113,7 +138,7 @@ func (t *Transformer) isPolicyKey(name string) bool {
 // conflicts with another (a version declared twice, a short name that equals
 // another type's qualified name).
 func (t *Transformer) DeclareComponentTypes(ids map[string]TypeID) error {
-	ix, err := t.componentTypes.with("component", ids, t.isComponentKey)
+	ix, err := t.componentTypes.with("component", ids, false, t.isComponentKey)
 	if err != nil {
 		return err
 	}
@@ -124,13 +149,28 @@ func (t *Transformer) DeclareComponentTypes(ids map[string]TypeID) error {
 // CheckComponentTypes returns the refusal DeclareComponentTypes would give ids, and nil when it
 // would take them, for names whose handler or rule is not registered yet. It declares nothing.
 func (t *Transformer) CheckComponentTypes(ids map[string]TypeID) error {
-	_, err := t.componentTypes.with("component", ids, func(string) bool { return true })
+	_, err := t.componentTypes.with("component", ids, false, func(string) bool { return true })
 	return err
 }
 
 // DeclareTraitTypes is DeclareComponentTypes for trait types.
 func (t *Transformer) DeclareTraitTypes(ids map[string]TypeID) error {
-	ix, err := t.traitTypes.with("trait", ids, t.isTraitKey)
+	return t.declareTraitTypes(ids, false)
+}
+
+// DeclareIdentityOnlyTraitTypes is DeclareTraitTypes for trait types that must be written
+// by their full identity, `<name>.<domain>@<version>` (`@v1` still equals `@v1.0.0`). A
+// document, ResolveTraitType and ResolveTypes refuse the short name, a name with no
+// version, and the registered key where it is neither, with ErrTypeIdentityRequired
+// naming the identity. Only the types of ids are flagged: a type declared by
+// DeclareTraitTypes, before or after, keeps its short name. A plain registered name
+// that a lowering rule emits stays as it is (resolveEmitted), as it does for any type.
+func (t *Transformer) DeclareIdentityOnlyTraitTypes(ids map[string]TypeID) error {
+	return t.declareTraitTypes(ids, true)
+}
+
+func (t *Transformer) declareTraitTypes(ids map[string]TypeID, identityOnly bool) error {
+	ix, err := t.traitTypes.with("trait", ids, identityOnly, t.isTraitKey)
 	if err != nil {
 		return err
 	}
@@ -140,7 +180,7 @@ func (t *Transformer) DeclareTraitTypes(ids map[string]TypeID) error {
 
 // DeclarePolicyTypes is DeclareComponentTypes for policy types.
 func (t *Transformer) DeclarePolicyTypes(ids map[string]TypeID) error {
-	ix, err := t.policyTypes.with("policy", ids, t.isPolicyKey)
+	ix, err := t.policyTypes.with("policy", ids, false, t.isPolicyKey)
 	if err != nil {
 		return err
 	}
