@@ -132,21 +132,48 @@ func (ix *typeIndex) identityOnlyNamed(ref string, err error) string {
 // identityRequired is the refusal of ref for the identity-only type name: it names each full
 // identity of that type, in version order.
 func (ix *typeIndex) identityRequired(ref, name string) error {
-	ids := slices.Collect(maps.Values(ix.reg.versions[name]))
-	slices.SortFunc(ids, func(a, b TypeID) int {
-		switch {
-		case versionLess(a.Version, b.Version):
-			return -1
-		case versionLess(b.Version, a.Version):
-			return 1
+	return ix.identityRequiredFor(ref, []string{name})
+}
+
+// identityRequiredFor is identityRequired for several identity-only types, which a short name
+// that they share names at once: each full identity, by name and then in version order.
+func (ix *typeIndex) identityRequiredFor(ref string, names []string) error {
+	var written []string
+	for _, name := range names {
+		ids := slices.Collect(maps.Values(ix.reg.versions[name]))
+		slices.SortFunc(ids, func(a, b TypeID) int {
+			switch {
+			case versionLess(a.Version, b.Version):
+				return -1
+			case versionLess(b.Version, a.Version):
+				return 1
+			}
+			return 0
+		})
+		for _, id := range ids {
+			written = append(written, id.String())
 		}
-		return 0
-	})
-	written := make([]string, len(ids))
-	for i, id := range ids {
-		written[i] = id.String()
 	}
 	return errors.Errorf("%w %q: the type is identity-only, write its full identity %s", ErrTypeIdentityRequired, ref, strings.Join(written, " or "))
+}
+
+// identityOnlyClaimants returns, sorted, the qualified names of the identity-only types that
+// claim the short name in ref (the part before any @). The policy list check asks it of a
+// name resolve found ambiguous: an author's ambiguous reference stays ambiguous, but a list
+// entry that an identity-only type could be the target of must not match nothing.
+func (ix *typeIndex) identityOnlyClaimants(ref string) []string {
+	if ix == nil {
+		return nil
+	}
+	name, _, _ := strings.Cut(ref, "@")
+	var out []string
+	for qualified := range ix.reg.shorts[name] {
+		if ix.only[qualified] {
+			out = append(out, qualified)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 func (t *Transformer) isComponentKey(name string) bool {

@@ -358,3 +358,172 @@ func TestCanonicalCapabilityEntry(t *testing.T) {
 		}
 	}
 }
+
+// listPolicies returns one policy for each of the three lists, holding entry.
+func listPolicies(entry string) map[string]*constrainedPolicy {
+	return map[string]*constrainedPolicy{
+		"forbid":  {forbidden: []string{entry}},
+		"allow":   {allowed: []string{entry}},
+		"require": {required: []string{entry}},
+	}
+}
+
+// listTransformer registers a trait handler for each key of declared, declares it
+// under its identity (identity-only for the keys of only), and registers the extra handlers.
+func listTransformer(t *testing.T, only, normal map[string]string, extra ...string) *Transformer {
+	t.Helper()
+	handlers := append([]string(nil), extra...)
+	ids := func(m map[string]string) map[string]TypeID {
+		out := map[string]TypeID{}
+		for key, id := range m {
+			handlers = append(handlers, key)
+			out[key] = mustID(t, id)
+		}
+		return out
+	}
+	onlyIDs, normalIDs := ids(only), ids(normal)
+	tr := traitRuleTransformer(false, nil, handlers...)
+	if len(onlyIDs) > 0 {
+		if err := tr.DeclareIdentityOnlyTraitTypes(onlyIDs); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(normalIDs) > 0 {
+		if err := tr.DeclareTraitTypes(normalIDs); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return tr
+}
+
+// wantIdentityOnlyRefusal wants a trait-capability refusal for entry that names each of the
+// identities, in order, and none of the others.
+func wantIdentityOnlyRefusal(t *testing.T, err error, entry string, names []string, absent ...string) {
+	t.Helper()
+	wantTraitCapabilityRefusal(t, err)
+	var ce *CapabilityError
+	if !errors.As(err, &ce) || ce.Capability != entry {
+		t.Fatalf("want a CapabilityError for %q, got %v", entry, err)
+	}
+	msg, at := err.Error(), 0
+	if !strings.Contains(msg, "identity-only") {
+		t.Fatalf("the refusal should say the type is identity-only: %v", err)
+	}
+	for _, name := range names {
+		i := strings.Index(msg[at:], name)
+		if i < 0 {
+			t.Fatalf("the refusal should name %s, in order: %v", name, err)
+		}
+		at += i + len(name)
+	}
+	for _, name := range absent {
+		if strings.Contains(msg, name) {
+			t.Fatalf("the refusal should not name %s: %v", name, err)
+		}
+	}
+}
+
+const identityOnlyKey = "x.example@v1.0.0"
+
+// A list entry that is the short name of an identity-only trait type matches nothing, so a forbid
+// entry would forbid nothing: it is refused, naming the identity to write.
+func TestCapability_ShortNameEntryOfIdentityOnlyTypeIsRefused(t *testing.T) {
+	only := map[string]string{identityOnlyKey: identityOnlyKey}
+	for _, entry := range []string{"x", "x@v1", "x.example"} {
+		for list, policy := range listPolicies(entry) {
+			t.Run(list+" "+entry, func(t *testing.T) {
+				err := transformTraits(listTransformer(t, only, nil), nil, policy)
+				wantIdentityOnlyRefusal(t, err, entry, []string{identityOnlyKey})
+			})
+		}
+	}
+}
+
+// The full identity, in any spelling of the version, is not refused.
+func TestCapability_FullIdentityEntryOfIdentityOnlyTypeIsNotRefused(t *testing.T) {
+	only := map[string]string{identityOnlyKey: identityOnlyKey}
+	for _, entry := range []string{"x.example@v1", "x.example@v1.0.0"} {
+		for list, policy := range listPolicies(entry) {
+			if list == "require" {
+				continue // required with nothing carrying it is the ordinary refusal, not this one
+			}
+			t.Run(list+" "+entry, func(t *testing.T) {
+				if err := transformTraits(listTransformer(t, only, nil), nil, policy); err != nil {
+					t.Fatalf("a full identity must not be refused: %v", err)
+				}
+			})
+		}
+	}
+	tr := listTransformer(t, only, nil)
+	if err := transformTraits(tr, []string{"x.example@v1"}, &constrainedPolicy{required: []string{"x.example@v1"}}); err != nil {
+		t.Fatalf("a required full identity carried by the application must pass: %v", err)
+	}
+}
+
+// The refusal names every declared version, in version order.
+func TestCapability_ShortNameEntryNamesEveryVersion(t *testing.T) {
+	only := map[string]string{"x.example@v2.0.0": "x.example@v2.0.0", "x.example@v1.0.0": "x.example@v1.0.0"}
+	err := transformTraits(listTransformer(t, only, nil), nil, &constrainedPolicy{forbidden: []string{"x"}})
+	wantIdentityOnlyRefusal(t, err, "x", []string{"x.example@v1.0.0", "x.example@v2.0.0"})
+}
+
+// An identity-only type registered under a plain key is refused by that key, in every list: the
+// key is not a spelling the author may write, so the entry would match nothing the engine keeps.
+func TestCapability_RegisteredPlainKeyOfIdentityOnlyTypeIsRefused(t *testing.T) {
+	only := map[string]string{"plain": identityOnlyKey}
+	for list, policy := range listPolicies("plain") {
+		t.Run(list, func(t *testing.T) {
+			err := transformTraits(listTransformer(t, only, nil), nil, policy)
+			wantIdentityOnlyRefusal(t, err, "plain", []string{identityOnlyKey})
+		})
+	}
+}
+
+// A type that is not identity-only is never refused, whatever else is declared.
+func TestCapability_EntryOfOtherTypesIsNotRefused(t *testing.T) {
+	only := map[string]string{identityOnlyKey: identityOnlyKey}
+	normal := map[string]string{"y.example@v1.0.0": "y.example@v1.0.0"}
+	for _, entry := range []string{"expose", "y", "y@v1", "y.example", "nope"} {
+		t.Run(entry, func(t *testing.T) {
+			tr := listTransformer(t, only, normal, "expose")
+			if err := transformTraits(tr, nil, &constrainedPolicy{forbidden: []string{entry}, allowed: []string{entry}}); err != nil {
+				t.Fatalf("entry %q names no identity-only type and must not be refused: %v", entry, err)
+			}
+		})
+	}
+}
+
+// A short name that an identity-only type shares with another type is ambiguous. It is refused,
+// naming only the identity-only candidates, with or without a version.
+func TestCapability_AmbiguousShortNameWithIdentityOnlyCandidateIsRefused(t *testing.T) {
+	only := map[string]string{identityOnlyKey: identityOnlyKey}
+	normal := map[string]string{"x.other@v1.0.0": "x.other@v1.0.0"}
+	for _, entry := range []string{"x", "x@v1"} {
+		for list, policy := range listPolicies(entry) {
+			t.Run(list+" "+entry, func(t *testing.T) {
+				err := transformTraits(listTransformer(t, only, normal), nil, policy)
+				wantIdentityOnlyRefusal(t, err, entry, []string{identityOnlyKey}, "x.other")
+			})
+		}
+	}
+}
+
+// An ambiguous short name with no identity-only candidate stays as it is: unmatched, not refused.
+func TestCapability_AmbiguousShortNameWithoutIdentityOnlyCandidateIsNotRefused(t *testing.T) {
+	normal := map[string]string{"x.one@v1.0.0": "x.one@v1.0.0", "x.other@v1.0.0": "x.other@v1.0.0"}
+	tr := listTransformer(t, nil, normal)
+	if err := transformTraits(tr, nil, &constrainedPolicy{forbidden: []string{"x"}}); err != nil {
+		t.Fatalf("an ambiguous short name of types that are not identity-only is not refused here: %v", err)
+	}
+}
+
+// With no type declared, or no list, the check runs nothing.
+func TestCapability_NoDeclaredTypesOrNoListsRefusesNothing(t *testing.T) {
+	if err := transformTraits(traitRuleTransformer(false, nil, "expose"), nil, &constrainedPolicy{forbidden: []string{"x.example"}}); err != nil {
+		t.Fatalf("with no declared type nothing is refused: %v", err)
+	}
+	only := map[string]string{identityOnlyKey: identityOnlyKey}
+	if err := transformTraits(listTransformer(t, only, nil), nil, &constrainedPolicy{}); err != nil {
+		t.Fatalf("with no list nothing is refused: %v", err)
+	}
+}

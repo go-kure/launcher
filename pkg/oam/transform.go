@@ -1222,6 +1222,10 @@ func (t *Transformer) transform(app *Application, ctx TransformContext, hook *tr
 	// collectTraitTypes(app) call here — see the comment at that capture site.
 	// The traits a component-position rule wrote onto its emitted parts count as
 	// well, for forbidden, allowed and required alike: the policy judges the output.
+	// A list entry that names an identity-only trait type short would match nothing: refused first.
+	if err := t.checkCapabilityEntries(ctx.Policy); err != nil {
+		return nil, nil, NewViolationError(app.Metadata.Name, err)
+	}
 	if err := enforceCapabilityConstraints(withEmittedTraitTypes(authoredTraitTypes, ctx.nameClaims.emittedTraitTypes), ctx.Policy); err != nil {
 		return nil, nil, NewViolationError(app.Metadata.Name, err)
 	}
@@ -2704,6 +2708,41 @@ func withEmittedTraitTypes(authored []string, emitted map[string]struct{}) []str
 // model's trait type is registered under (TypeID.Canonical, as Model.Key), so x@v1 and
 // x@v1.0.0 are one entry. A plain name, and a string that is not a valid identity, is
 // returned as written.
+// checkCapabilityEntries refuses a forbid, allow or require entry that names an identity-only
+// trait type any way but by its full identity: its short name (with or without a version), a
+// qualified name with no version, its registered key, or a short name that it shares with
+// another type. Such an entry matches no trait type the engine keeps, so a forbid entry would
+// forbid nothing, with no message. The same function that refuses an author's reference decides
+// (typeIndex.resolve), so the two spellings cannot drift. An entry that is not that, an unknown
+// name or an ambiguous short name with no identity-only claimant included, is left to
+// enforceCapabilityConstraints as it was.
+func (t *Transformer) checkCapabilityEntries(policy Policy) error {
+	if !t.traitTypes.declares() {
+		return nil
+	}
+	for _, list := range []struct {
+		name    string
+		entries []string
+	}{
+		{"forbidden", policy.ForbiddenCapabilities()},
+		{"allowed", policy.AllowedCapabilities()},
+		{"required", policy.RequiredCapabilities()},
+	} {
+		for _, entry := range list.entries {
+			_, err := t.traitTypes.resolve(entry)
+			if errors.Is(err, ErrTypeReferenceAmbiguous) {
+				if names := t.traitTypes.identityOnlyClaimants(entry); len(names) > 0 {
+					err = t.traitTypes.identityRequiredFor(entry, names)
+				}
+			}
+			if errors.Is(err, ErrTypeIdentityRequired) {
+				return withCapability(entry, NewPolicyRefusal(RefusalTraitCapability, fmt.Sprintf("%s capability entry names an identity-only trait type: %v", list.name, err)))
+			}
+		}
+	}
+	return nil
+}
+
 func canonicalCapabilityEntry(s string) string {
 	if !strings.Contains(s, "@") {
 		return s
