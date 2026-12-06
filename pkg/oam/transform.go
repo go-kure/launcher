@@ -2748,8 +2748,9 @@ func capabilityEntryVersionIsValid(entry string) bool {
 // trait types (a short name two types share, a qualified name with several versions), refused in
 // the resolver's own words, as an author's ambiguous reference is. The same function that refuses
 // an author's reference decides (typeIndex.resolve), so the two spellings cannot drift. An entry
-// that is a registered key is matched as that key and is never refused here for being ambiguous,
-// and neither is one whose version is no version. An unknown name is left to
+// that is a registered key, or equals one in the canonical form of the version, is matched as that
+// key and is never refused here for being ambiguous, and neither is one whose version is no
+// version. An unknown name is left to
 // enforceCapabilityConstraints as it was.
 func (t *Transformer) checkCapabilityEntries(policy Policy) error {
 	if !t.traitTypes.declares() {
@@ -2768,7 +2769,7 @@ func (t *Transformer) checkCapabilityEntries(policy Policy) error {
 			if errors.Is(err, ErrTypeReferenceAmbiguous) {
 				if names := t.traitTypes.identityOnlyClaimants(entry); len(names) > 0 {
 					err = t.traitTypes.identityRequiredFor(entry, names)
-				} else if !t.isTraitKey(entry) && capabilityEntryVersionIsValid(entry) {
+				} else if !t.isTraitKey(t.capabilityKey(entry)) && capabilityEntryVersionIsValid(entry) {
 					return withCapability(entry, NewPolicyRefusal(RefusalTraitCapability, fmt.Sprintf("%s capability entry is ambiguous: %v", list.name, err)))
 				}
 			}
