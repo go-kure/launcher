@@ -327,8 +327,9 @@ keep file name order. So two versions of one kind, declared as `batchjob` (the k
 `batchjob-v1alpha1`, build whatever their files are called; with both, a plain `batchjob` names two
 versions, so an application authors `batchjob@<version>` or `batchjob-v1alpha1`. Two definitions
 that each need the other first that way are refused, naming both files. A type name that is the
-short name of another definition's kind is refused for that other definition in every file order,
-naming both files, since the name would no longer reach its own type. A definition adds a type for a custom resource with no Go code:
+short name of an unrelated kind, one the type itself does not emit, is refused for the definitions
+of that kind in every file order, naming both files, since the name would no longer reach its own
+type. A type name that is the short name of its own kind, as `batchjob` above, is not. A definition adds a type for a custom resource with no Go code:
 
 ```yaml
 apiVersion: launcher.gokure.dev/v1alpha1
@@ -391,8 +392,9 @@ whose keys a `format` names. An application authors it by its identity with no `
 
 **The check is structural.** It is the API server's own schema check, run without a cluster. CEL
 rules in the CRD (`x-kubernetes-validations`) are not evaluated, and the API server's defaults
-are not applied, so an object that passes can still be refused by a cluster that runs those
-rules. Only the version `emits` names is read, from a local file. An explicit `null` on a
+are not applied to the object that is checked or emitted, so an object that passes can still be
+refused by a cluster that runs those rules. The environment policy alone reads the object with
+the CRD's defaults applied (go-kure/launcher#1833), so a defaulted field can refuse the build. Only the version `emits` names is read, from a local file. An explicit `null` on a
 property is refused, so a CRD's `nullable` is not reachable. The type's properties are the
 CRD's declared `spec` fields: a CRD whose `spec` is open (`additionalProperties` or
 `x-kubernetes-preserve-unknown-fields` on `spec` itself) is refused at load, and so is one with
