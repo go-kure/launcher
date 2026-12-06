@@ -80,8 +80,8 @@ func loadComponentDefinitions(t *oam.Transformer, dir string, ships *shipped.Set
 			return errors.Wrapf(err, "%q", path)
 		}
 		if err := definition.Register(t, h); err != nil {
-			// Name the definitions whose type name this identity answers to: they registered
-			// first, and the refusal is about the two together.
+			// Name the definitions whose type name this identity answers to, as a fact and not
+			// as the cause: the refusal may have another one, a type name a built-in holds.
 			id := h.Identity()
 			var others []string
 			for j, other := range handlers {
@@ -90,7 +90,7 @@ func loadComponentDefinitions(t *oam.Transformer, dir string, ships *shipped.Set
 				}
 			}
 			if len(others) > 0 {
-				return errors.Wrapf(err, "%q, whose identity answers to the type name of %s", path, strings.Join(others, ", "))
+				return errors.Wrapf(err, "%q (its identity also answers to the type name of %s)", path, strings.Join(others, ", "))
 			}
 			return errors.Wrapf(err, "%q", path)
 		}
