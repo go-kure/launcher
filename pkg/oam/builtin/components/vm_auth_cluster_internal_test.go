@@ -97,15 +97,13 @@ func vmMatch(list string, entry map[string]any) map[string]any {
 	return map[string]any{"matches": []any{map[string]any{list: []any{entry}}}}
 }
 
-// TestVMAuth_AuthorizationMatchesHoldNoCredential (go-kure/launcher#1881): in an
-// extra rule of the HTTPRoute, a header or query match of type RegularExpression
-// whose value is a pattern with an open-ended part holds no credential, so it
-// passes. A match that names the value itself does hold one, and stays refused:
-// an Exact match, one with no type (Exact is the default), one of an unknown
-// type, and a pattern that matches a few written texts (a literal, anchored or
-// not, escaped or not; an alternation; an optional part; a bounded repeat). The
-// same match anywhere but at rules[].matches[] is read as before.
-func TestVMAuth_AuthorizationMatchesHoldNoCredential(t *testing.T) {
+// TestVMAuth_AuthorizationMatchesAreRefused (go-kure/launcher#1881): in an extra
+// rule of the HTTPRoute, a header or query match that gives a value to
+// Authorization or Proxy-Authorization is refused whatever its type: launcher
+// cannot tell a pattern from a written token, so a RegularExpression match
+// (^Bearer .+) is refused as an Exact one is. Every shape in which the value can
+// be written is refused too: a key in any case, a modifier, a nested entry.
+func TestVMAuth_AuthorizationMatchesAreRefused(t *testing.T) {
 	probe := "Bearer " + vmSecretProbe
 	named := func(name, typ, value string) map[string]any {
 		entry := map[string]any{"name": name, "value": value}
@@ -119,17 +117,16 @@ func TestVMAuth_AuthorizationMatchesHoldNoCredential(t *testing.T) {
 		rule    map[string]any
 		refused bool
 	}{
-		{"a regex header match", vmMatch("headers", named("Authorization", "RegularExpression", "^Bearer .+")), false},
-		{"a regex header match of Proxy-Authorization", vmMatch("headers", named("proxy-authorization", "RegularExpression", "Basic [A-Za-z0-9+/=]+")), false},
-		// A class under (?i) holds both case forms of its letters (the README says so).
-		{"a case-insensitive regex header match with a class", vmMatch("headers", named("Authorization", "RegularExpression", "(?i)^Bearer s3cr3t[a-p]{2}$")), false},
-		{"a regex header match with an open-ended part next to a literal", vmMatch("headers", named("Authorization", "RegularExpression", "^Bearer abc.*")), false},
-		// A pattern that matches a finite set of written texts holds them.
+		// A pattern is no more read than a token: it may hold the credential.
+		{"a regex header match", vmMatch("headers", named("Authorization", "RegularExpression", "^Bearer .+")), true},
+		{"a regex header match of Proxy-Authorization", vmMatch("headers", named("proxy-authorization", "RegularExpression", "Basic [A-Za-z0-9+/=]+")), true},
+		{"a case-insensitive regex header match with a class", vmMatch("headers", named("Authorization", "RegularExpression", "(?i)^Bearer s3cr3t[a-p]{2}$")), true},
+		{"a regex header match with an open-ended part next to a literal", vmMatch("headers", named("Authorization", "RegularExpression", "^"+probe+".*")), true},
 		{"a regex header match of two texts", vmMatch("headers", named("Authorization", "RegularExpression", "^"+probe+"(a|b)$")), true},
 		{"a regex header match of two written alternatives", vmMatch("headers", named("Authorization", "RegularExpression", "^Bearer (abc|abd)$")), true},
 		{"a regex header match with an optional part", vmMatch("headers", named("Authorization", "RegularExpression", "^"+probe+"x?$")), true},
 		{"a regex header match with a bounded repeat of a literal", vmMatch("headers", named("Authorization", "RegularExpression", "^Bearer (abc){2}$")), true},
-		{"a regex query match", vmMatch("queryParams", named("Authorization", "RegularExpression", "^[a-z]{8}$")), false},
+		{"a regex query match", vmMatch("queryParams", named("Authorization", "RegularExpression", "^[a-z]{8}$")), true},
 		{"an Exact header match", vmMatch("headers", named("Authorization", "Exact", probe)), true},
 		{"a header match with no type", vmMatch("headers", named("Authorization", "", probe)), true},
 		{"a header match of an unknown type", vmMatch("headers", named("Authorization", "exact", probe)), true},
@@ -153,7 +150,6 @@ func TestVMAuth_AuthorizationMatchesHoldNoCredential(t *testing.T) {
 		{"a regex header match with an atomic group", vmMatch("headers", named("Authorization", "RegularExpression", "^(?>"+probe+")$")), true},
 		{"a regex header match with a lookahead and an open part", vmMatch("headers", named("Authorization", "RegularExpression", "^Bearer (?=a).+")), true},
 		{"a regex header match that is not a regex", vmMatch("headers", named("Authorization", "RegularExpression", probe+"(")), true},
-		// Only the match's own value is exempt: what its entry holds below stays read.
 		// The operator may decode extraRules with encoding/json, which matches the keys
 		// of an entry in any case: a key that differs in case only is read as the same.
 		{"a value written under another case beside a deleted value", vmMatch("headers", map[string]any{"type": "RegularExpression", "name": "Authorization", "value": ".*", "Value": probe}), true},
@@ -195,38 +191,19 @@ func TestVMAuth_AuthorizationMatchesHoldNoCredential(t *testing.T) {
 	}
 }
 
-// TestVMRegexOpenEnded_IsBounded (go-kure/launcher#1881): a short pattern can
-// stand for very long texts (a repeat of 1000), and 256 of them are rebuilt at
-// each step of a concatenation. The enumeration gives up past a byte budget and
-// the pattern is not read as open-ended, so it is refused, in bounded time. A
-// pattern that is open-ended by its first part passes without being enumerated.
-func TestVMRegexOpenEnded_IsBounded(t *testing.T) {
-	long := `[\x00-\xff]` + strings.Repeat("(?:aaaaaaaaaa){1000}", 3)
-	for _, tc := range []struct {
-		name, pattern string
-		want          bool
-	}{
-		{"a class of 256 texts and long repeats", long, false},
-		{"a longest header value of such repeats", `[\x00-\xff]` + strings.Repeat("(?:aaaaaaaaaa){1000}", 200), false},
-		// One text of 600 KB: it parses (a repeat of a repeat does not) and reaches the byte budget.
-		{"a long single text", "(?:" + strings.Repeat("a", 600) + "){1000}", false},
-		// A part that costs a lot to enumerate and ends with a class that matches nothing,
-		// under ? and a repeat: each copy is enumerated again, so the work is bounded for
-		// the whole call, not for a step.
-		{"a costly part repeated under an optional group", "(?:(?:[\\x00-\\x7f]" + strings.Repeat("a", 500) + strings.Repeat("^", 2800) + `[^\x00-\x{10FFFF}])?){800}`, false},
-		{"an open part first", ".*" + strings.Repeat("(?:aaaaaaaaaa){1000}", 3), true},
-		// The README names it: a long part before an open part is refused.
-		{"an open part after a long part", `[\x00-\xff](?:aaaaaaaaaa){1000}.*`, false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			start := time.Now()
-			if got := vmRegexOpenEnded(tc.pattern); got != tc.want {
-				t.Errorf("vmRegexOpenEnded = %v, want %v", got, tc.want)
-			}
-			if took := time.Since(start); took > 2*time.Second {
-				t.Errorf("took %v, want a bounded time", took)
-			}
-		})
+// TestVMAuth_AuthorizationMatchOfAnyPatternIsBounded (go-kure/launcher#1881): a
+// pattern is never read, so a pattern the Go parser accepts that would expand to
+// a very large tree (a repeat of repeats) costs the check nothing.
+func TestVMAuth_AuthorizationMatchOfAnyPatternIsBounded(t *testing.T) {
+	start := time.Now()
+	pattern := strings.Repeat("a{0,1000}b{0,1000}", 227)
+	rule := vmMatch("headers", map[string]any{"type": "RegularExpression", "name": "Authorization", "value": pattern})
+	err := vmApply(t, &VMAuthHandler{}, "vm-auth", vmRouteRules(rule), &vmTestPolicy{forbidSecrets: true})
+	if err == nil || !strings.Contains(err.Error(), "extraRules[0]") {
+		t.Errorf("err = %v, want a refusal naming extraRules[0]", err)
+	}
+	if took := time.Since(start); took > 2*time.Second {
+		t.Errorf("took %v, want a bounded time", took)
 	}
 }
 

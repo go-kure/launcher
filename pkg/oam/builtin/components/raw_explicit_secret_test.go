@@ -383,10 +383,10 @@ func TestRawObjects_TypedKindValueFailsAtTheParse(t *testing.T) {
 }
 
 // TestRawObjects_VMAuthAuthorizationMatches (go-kure/launcher#1881): a raw VMAuth
-// is held to the same reading as the typed component. A regex match on the
-// Authorization header or a query parameter of that name, and a header element
-// that names it only after "^^", hold no credential and are built; an Exact
-// match and a regex that matches one text do, and are refused without quoting it.
+// is held to the same reading as the typed component. A header element that
+// names Authorization only after "^^" holds no credential and is built; a match
+// on the Authorization header or a query parameter of that name is refused
+// whatever its type (a pattern may hold the credential), without quoting it.
 func TestRawObjects_VMAuthAuthorizationMatches(t *testing.T) {
 	rule := func(list, typ, value string) map[string]any {
 		entry := map[string]any{"name": "Authorization", "value": value}
@@ -402,15 +402,13 @@ func TestRawObjects_VMAuthAuthorizationMatches(t *testing.T) {
 		spec    map[string]any
 		refused bool
 	}{
-		{"a regex header match", rule("headers", "RegularExpression", "^Bearer .+"), false},
-		{"a regex query match", rule("queryParams", "RegularExpression", "^[a-z]{8}$"), false},
+		{"a regex header match", rule("headers", "RegularExpression", "^Bearer .+"), true},
+		{"a regex query match", rule("queryParams", "RegularExpression", "^[a-z]{8}$"), true},
 		{"a header element that names it after the list separator", map[string]any{"headers": []any{"X-Note: ^^Authorization:"}}, false},
 		{"an Exact header match", rule("headers", "Exact", literal), true},
 		{"an Exact query match", rule("queryParams", "", literal), true},
 		{"a regex header match that is a plain literal", rule("headers", "RegularExpression", literal), true},
 		{"a regex header match that is an anchored literal", rule("headers", "RegularExpression", "^"+literal+"$"), true},
-		{"a regex header match of repeated optional parts", rule("headers", "RegularExpression", "^"+literal+"(a?){9}$"), true},
-		{"a regex header match the Go parser cannot read", rule("headers", "RegularExpression", "^(?>"+literal+")$"), true},
 	} {
 		for _, route := range rawRoutes {
 			t.Run(tc.name+"/"+route.name, func(t *testing.T) {

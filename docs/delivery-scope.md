@@ -2421,11 +2421,10 @@ and by scope, whatever component or trait emits it.
   - Where explicit secrets are forbidden, a URL with a password is refused in a VMAuth
     `url_prefix` and in `httpRoute.extraRules`, and a credential header value in `headers`,
     `response_headers`, `src_headers` and an extra rule. An empty VMAuth header value passes,
-    and a VMAuth header element is read as one header, up to its first colon. A header or
-    query match of an extra rule whose type is `RegularExpression` and whose value is a pattern
-    with an open-ended part holds no credential and passes; an Exact match, one with no type,
-    a pattern that matches a few written texts, one the Go parser cannot read and one too long
-    to enumerate are refused. The `name` and `value` keys of an entry are read in any case.
+    and a VMAuth header element is read as one header, up to its first colon. The `name` and
+    `value` keys of an entry of an extra rule are read in any case, and a match on
+    `Authorization` or `Proxy-Authorization` with a value is refused whatever its type, a
+    `RegularExpression` match included: launcher cannot tell a pattern from a written token.
     A query argument in `src_query_args` or `query_args` named for a credential, with a value,
     is refused by the same name rule (go-kure/launcher#1877).
   - Stated limit: the Ingress and HTTPRoute the operator creates are not seen by object kind
