@@ -119,7 +119,8 @@ derived-defaults types) prepares its member as the engine prepares a plain kind:
 reads and checks the member's `labels` and `annotations` as the engine does for the kind.
 `ParseObjectMetadata` is the narrower reader under it: it takes the two raw property values and
 returns the `ObjectMetadata` after the shape, label, annotation-key and size checks, and nothing about
-the component (no `app` or component label check, which `ReadObjectMetadata` adds). The `metadata`
+the component (no `app` label check, which `ReadObjectMetadata` adds; neither holds the labels to the
+configurable component label key, which the transform's own kind check does). The `metadata`
 trait of `pkg/oam/builtin/traits` reads its `labels` and `annotations` through it, so the trait and
 the kinds refuse the same input with the same text. `AppliedSelfAndMembers` returns an object and the
 objects Flux applies in its place (the members of an unstructured list envelope, recursively), which
