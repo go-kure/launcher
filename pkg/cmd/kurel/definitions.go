@@ -6,6 +6,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 
@@ -78,6 +80,18 @@ func loadComponentDefinitions(t *oam.Transformer, dir string, ships *shipped.Set
 			return errors.Wrapf(err, "%q", path)
 		}
 		if err := definition.Register(t, h); err != nil {
+			// Name the definitions whose type name this identity answers to: they registered
+			// first, and the refusal is about the two together.
+			id := h.Identity()
+			var others []string
+			for j, other := range handlers {
+				if j != i && (other.TypeName() == id.ShortName() || other.TypeName() == id.Name) {
+					others = append(others, strconv.Quote(paths[j]))
+				}
+			}
+			if len(others) > 0 {
+				return errors.Wrapf(err, "%q, whose identity answers to the type name of %s", path, strings.Join(others, ", "))
+			}
 			return errors.Wrapf(err, "%q", path)
 		}
 		for _, hint := range h.Hints() {

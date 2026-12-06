@@ -328,7 +328,7 @@ keep file name order. So two versions of one kind, declared as `batchjob` (the k
 versions, so an application authors `batchjob@<version>` or `batchjob-v1alpha1`. Two definitions
 that each need the other first that way are refused, naming both files. A type name that is the
 short name of another definition's kind is refused for that other definition in every file order,
-since the name would no longer reach its own type. A definition adds a type for a custom resource with no Go code:
+naming both files, since the name would no longer reach its own type. A definition adds a type for a custom resource with no Go code:
 
 ```yaml
 apiVersion: launcher.gokure.dev/v1alpha1
