@@ -161,8 +161,13 @@ func (c *metadataConfig) Generate(app *stack.Application) ([]*client.Object, err
 			continue
 		}
 		obj := *objPtr
-		if err := c.object.ApplyTo(obj); err != nil {
-			return nil, errors.Wrapf(err, "metadata: %s", describeObject(obj))
+		// An unstructured list envelope stands for its members when Flux applies it,
+		// so each member is stamped beside the envelope (the ownership wrapper labels
+		// them the same way).
+		for _, applied := range oam.AppliedSelfAndMembers(obj) {
+			if err := c.object.ApplyTo(applied); err != nil {
+				return nil, errors.Wrapf(err, "metadata: %s", describeObject(applied))
+			}
 		}
 		if !c.hasPod() {
 			continue

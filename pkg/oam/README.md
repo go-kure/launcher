@@ -117,6 +117,13 @@ of its parts, so a connection can name a model component as its target; two part
 endpoint of one name fail the query. A rule that answers the query for the kind it emits (the
 derived-defaults types) prepares its member as the engine prepares a plain kind: `ReadObjectMetadata`
 reads and checks the member's `labels` and `annotations` as the engine does for the kind.
+`ParseObjectMetadata` is the narrower reader under it: it takes the two raw property values and
+returns the `ObjectMetadata` after the shape, label, annotation-key and size checks, and nothing about
+the component (no `app` or component label check, which `ReadObjectMetadata` adds). The `metadata`
+trait of `pkg/oam/builtin/traits` reads its `labels` and `annotations` through it, so the trait and
+the kinds refuse the same input with the same text. `AppliedSelfAndMembers` returns an object and the
+objects Flux applies in its place (the members of an unstructured list envelope, recursively), which
+the `metadata` trait stamps as the ownership wrapper labels them.
 
 The platform keys `TransformContext.EgressPeers` and `IngressPeers` by the component it knows, which
 for a model is the authored component and not a part's emitted name. The NetworkPolicy synthesis

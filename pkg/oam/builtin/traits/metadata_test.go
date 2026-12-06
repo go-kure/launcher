@@ -518,6 +518,39 @@ func TestMetadata_RoleComponentsStampEveryMember(t *testing.T) {
 	}
 }
 
+// TestMetadata_StampsTheMembersOfAListEnvelope: Flux applies the members of an
+// unstructured list, not the envelope, so the labels and annotations reach every
+// member, nested lists included, and the envelope beside them.
+func TestMetadata_StampsTheMembersOfAListEnvelope(t *testing.T) {
+	h, ok := registry.TraitHandlers()["metadata"]
+	if !ok {
+		t.Fatal("no `metadata` trait handler registered")
+	}
+	member := func(name string) map[string]any {
+		return map[string]any{"apiVersion": "v1", "kind": "ConfigMap", "metadata": map[string]any{"name": name}}
+	}
+	inner := map[string]any{"apiVersion": "v1", "kind": "List", "items": []any{member("deep")}}
+	envelope := &unstructured.Unstructured{Object: map[string]any{
+		"apiVersion": "v1", "kind": "List", "items": []any{member("shallow"), inner},
+	}}
+	app := &stack.Application{Name: "web", Config: &stubObjectsConfig{objects: []client.Object{envelope}}}
+	trait := metadataTrait(map[string]any{"labels": strMap(map[string]string{"team": "a"}), "annotations": strMap(map[string]string{"example.com/owner": "x"})})
+	if err := h.Apply(&trait, app, &stack.Bundle{}); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if _, err := app.Config.Generate(app); err != nil {
+		t.Fatalf("Generate: %v", err)
+	}
+	for _, m := range oam.AppliedSelfAndMembers(envelope) {
+		if m.GetLabels()["team"] != "a" || m.GetAnnotations()["example.com/owner"] != "x" {
+			t.Errorf("%q: labels %v annotations %v, want team=a and example.com/owner=x", m.GetName(), m.GetLabels(), m.GetAnnotations())
+		}
+	}
+	if got := len(oam.AppliedSelfAndMembers(envelope)); got != 3 {
+		t.Errorf("the envelope stands for %d objects with itself, want 3 (itself and two members)", got)
+	}
+}
+
 // TestMetadata_JobWithItsOwnSelector: a Job whose selector is its own
 // (manualSelector) is held to it like any workload; a Job with the generated
 // selector has none to hold.

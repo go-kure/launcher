@@ -1156,7 +1156,9 @@ traits:
 ```
 
 - **What it stamps.** `labels` and `annotations` go on the metadata of every object the component's
-  own application generates, an object passed through as raw, unstructured output included. A
+  own application generates, an object passed through as raw, unstructured output included; the
+  members of an unstructured list envelope, which Flux applies in its place, are stamped as well
+  (`oam.AppliedSelfAndMembers`). A
   `webservice`, a `worker` and an `oci` component pass the trait to every member they emit (the
   Deployment, the Service and the ServiceAccount of a `webservice`), so each of those objects carries
   them. `podMetadata` goes on the pod template of every typed workload (Deployment, StatefulSet,
