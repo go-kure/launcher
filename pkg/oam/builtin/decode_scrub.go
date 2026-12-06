@@ -261,8 +261,14 @@ func failingJSONFieldPath(t reflect.Type, raw json.RawMessage) (path string, typ
 			path, typ, found = "", nil, false
 		}
 	}()
+	pointer := t.Kind() == reflect.Pointer
 	for t.Kind() == reflect.Pointer {
 		t = t.Elem()
+	}
+	// encoding/json sets a pointer to nil for a JSON null and never calls the
+	// decoder of the type it points to, so a null under a pointer is no failure.
+	if pointer && bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
+		return "", nil, false
 	}
 	if decodesItself(t) {
 		if json.Unmarshal(raw, reflect.New(t).Interface()) == nil {

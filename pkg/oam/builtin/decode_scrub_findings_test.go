@@ -119,6 +119,30 @@ func TestDecodeStrictJSON_SecondReviewFindings(t *testing.T) {
 	}
 }
 
+type pointerSpec struct {
+	RetryInterval *parsedDuration `json:"retryInterval,omitempty"`
+	Timeout       *parsedDuration `json:"timeout,omitempty"`
+}
+
+// The hosted review: a JSON null under a pointer type is no failure, since
+// encoding/json sets the pointer to nil and never calls the type's decoder. The
+// walk skips it, so the field it names is the one the decoder refused.
+func TestDecodeStrictJSON_NullPointerIsNoFailure(t *testing.T) {
+	url := "https://user:" + scrubSentinel + "@backend.example"
+	_, _, err := builtin.DecodeStrictJSON[pointerSpec](map[string]any{"retryInterval": nil, "timeout": url})
+	if err == nil || strings.Contains(err.Error(), scrubSentinel) {
+		t.Fatalf("err = %v, want a refusal that quotes nothing", err)
+	}
+	if !strings.Contains(err.Error(), "pointerSpec.timeout of type builtin_test.parsedDuration") {
+		t.Errorf("err = %q, want the field timeout, which the decoder refused, and not retryInterval, which is null", err)
+	}
+	// The control: a null that is no pointer is read by the decoder, which refuses it.
+	_, _, err = builtin.DecodeStrictJSON[findingsSpec](map[string]any{"interval": nil, "wrapped": "bad"})
+	if err == nil || strings.Contains(err.Error(), scrubSentinel) {
+		t.Fatalf("control: err = %v, want a refusal", err)
+	}
+}
+
 // 4: a type that holds itself through a container ends the name walk.
 func TestDecodeStrictJSON_RecursiveContainerType(t *testing.T) {
 	done := make(chan error, 1)
