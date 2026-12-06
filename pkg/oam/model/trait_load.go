@@ -1,0 +1,88 @@
+package model
+
+import (
+	"reflect"
+	"strconv"
+	"strings"
+
+	"github.com/go-kure/launcher/pkg/oam"
+)
+
+// LoadTrait decodes one trait document and checks its shape. It never compiles or evaluates
+// an expression, and it registers nothing. It decodes and refuses as Load does: strictly, with
+// an unknown field refused with its name and line (so `outputs`, which a trait does not have, is
+// refused), and with the same refusals of a second document, anchors, aliases, merge keys, null
+// entries and duplicate keys. LoadTrait returns the first failure, and a nil trait with it. The
+// failure of a decoded document wraps ErrInvalid and names the field. The checks run in the
+// order Load documents, with spec.supports after spec.celEnv: the YAML, apiVersion and kind
+// checks, the null and duplicate-key checks, the metadata, spec.celEnv, spec.supports, the inputs
+// in alphabetical order of their names, the exclusive groups, then the values and the parts in
+// document order.
+func LoadTrait(data []byte) (*Trait, error) {
+	var t Trait
+	root, err := decodeDocument(data, &t)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkEnvelope(root, t.APIVersion, t.Kind, TraitKind, reflect.TypeOf(t)); err != nil {
+		return nil, err
+	}
+	if err := validateTrait(&t); err != nil {
+		return nil, err
+	}
+	return &t, nil
+}
+
+func validateTrait(t *Trait) error {
+	if err := validateMetadata(&t.Metadata); err != nil {
+		return err
+	}
+	if err := validateCELEnv(t.Spec.CELEnv); err != nil {
+		return err
+	}
+	if err := validateSupports(t.Spec.Supports); err != nil {
+		return err
+	}
+	if err := validateInputs(t.Spec.Inputs); err != nil {
+		return err
+	}
+	if err := validateExclusive(t.Spec.Exclusive, t.Spec.Inputs); err != nil {
+		return err
+	}
+	if err := validateValues(t.Spec.Values); err != nil {
+		return err
+	}
+	return validateParts(t.Spec.Parts)
+}
+
+// validateSupports checks spec.supports. The list is required, so a trait that fits every
+// component says so with the one entry SupportsAny. Any other entry is a bare component type
+// name, written as a type name is in app.yaml, with no version, and no name twice. The loader
+// does not look a name up: the rule that matches the list to a carrier does (work item 5 of
+// docs/oam/plan-config-trait.md).
+func validateSupports(supports []string) error {
+	if len(supports) == 0 {
+		return invalid("spec.supports", "is required: list the component types the trait supports, or write [%q] for every type", SupportsAny)
+	}
+	seen := make(map[string]bool, len(supports))
+	for i, s := range supports {
+		path := "spec.supports[" + strconv.Itoa(i) + "]"
+		if s == SupportsAny {
+			if len(supports) > 1 {
+				return invalid(path, "%q names every component type, so it must be the only entry", SupportsAny)
+			}
+			continue
+		}
+		if strings.Contains(s, "@") {
+			return invalid(path, "%q is a component type name with a version, want the name alone", s)
+		}
+		if _, err := oam.ValidateTypeIdentity(s + "@v1"); err != nil {
+			return invalid(path, "%q is not a component type name: %w", s, err)
+		}
+		if seen[s] {
+			return invalid(path, "%q is listed twice", s)
+		}
+		seen[s] = true
+	}
+	return nil
+}

@@ -14,6 +14,7 @@ the memory it allocates in total (see "What the budgets bound").
 
 This release step covers the format, the CEL environment and the evaluation of one expression.
 `model.Load` decodes a document and checks its shape. It does not compile or run any expression.
+`model.LoadTrait` does the same for a `kind: Trait` document, which nothing else uses yet.
 `model.Compile` compiles every expression of a loaded model against the environment below, and
 `Compiled.Eval` runs one of them. `Compiled.Expand` builds the components of the parts and binds the
 outputs that a later part reads. `model.Registry` registers a model as a component type, and its rule
@@ -120,6 +121,47 @@ of decoded values do not look at the value under a null key. The refusal of anch
 and merge keys reads the whole document before the decoding, so it applies under a null key
 too.
 The path in an error names a key as it decodes: `!!binary aW1hZ2U=` appears as `image`.
+
+## Trait document
+
+A trait is its own document kind, `kind: Trait` under `launcher.gokure.dev/v1alpha1`
+(go-kure/launcher#1917, the first step of go-kure/launcher#102). It is written like a model and
+loaded like one, and it describes what a component that carries the trait expands to. **This release
+step loads the document and nothing more**: no trait is registered, compiled or run, `Load` refuses a
+`kind: Trait` document, and `kurel build` does not read one yet.
+
+```yaml
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: Trait
+metadata:
+  name: scrape.acme.example   # <name>.<domain>, as for a model
+  version: v1
+spec:
+  celEnv: "1"
+  supports: [webservice, role-deployment]   # required; ["*"] names every component type
+  inputs:
+    path: {type: string, default: /metrics}
+  parts:
+    - id: scrape
+      type: servicemonitor.monitoring.coreos.com@v1
+      properties:
+        path: "${inputs.path}"
+```
+
+`metadata`, `spec.celEnv`, `spec.inputs`, `spec.exclusive`, `spec.values` and `spec.parts` take the
+rules of the table above, including the refusal of `boundedBy` on an input. A trait differs from a
+model in two fields:
+
+| Field | Rule |
+|---|---|
+| `spec.supports` | Required: a document without it, with `null` or with an empty list is refused, naming `spec.supports`. Each entry is a component type name with no version, as a type is written in `app.yaml` (`webservice`) or as a member type (`role-deployment`): lowercase letters, digits, hyphens and dots, and no entry twice. A trait that fits every component writes the one entry `"*"`, alone: `*` with any other entry is refused, naming the entry. No component type can be written `*`, so it never names a real one. The loader checks the form of each name and looks none up. |
+| `spec.outputs` | There is none. A trait publishes no record for another component to read, so a document that writes `outputs` is refused as an unknown field, naming it and its line. |
+
+`model.LoadTrait` decodes strictly and checks as `model.Load` does: one document, no anchors,
+aliases or merge keys, an unknown field refused with its name and line, a null entry in a typed
+list refused with its path. Its checks run in document order: the metadata, `spec.celEnv`,
+`spec.supports`, the inputs in alphabetical order of their names, the exclusive groups, then the
+values and the parts.
 
 ## CEL environment (`celEnv: "1"`)
 
@@ -553,6 +595,7 @@ identity names one definition: a changed model under the same identity must use 
 | `(*Rule).Outputs(comp, lctx)` | Answers the records of `spec.outputs` as forwarded outputs (`oam.OutputProvider`). |
 | `(*Rule).EndpointsNamed(comp, lctx)` | Answers the endpoints of the parts, in part order, as the endpoints of the model component (`oam.NamedEndpointProvider`). |
 | `model.Load(data)` | Decodes one document and checks it. A failure of a decoded document wraps `model.ErrInvalid` and names the field, for example `spec.parts[1].id`. A YAML, `apiVersion` or `kind` failure does not wrap it. A YAML type error, such as a list where a string belongs, names the line of the field and not its path. An explicit tag that does not fit its value, such as `!!bool notabool`, names its line too, when one tagged value is at fault; with two or more, the error has no line. |
+| `model.LoadTrait(data)` | The same for a `kind: Trait` document (see "Trait document"): returns a `*model.Trait`, and wraps `model.ErrInvalid` for a failure of a decoded document as `Load` does. It registers nothing. |
 | `(*Model).Identity()` | The model identity as written in `metadata`. |
 | `(*Model).Key()` | The identity with the version in the canonical form (`name@v2.0.0`). The registry returns a version as it was registered, so compare and store this form (`oam.TypeID.Canonical`). |
 
