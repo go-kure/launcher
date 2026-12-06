@@ -141,7 +141,9 @@ member's group is applied in. The rules of this package forward by what a trait 
   Kustomization and the own source of `oci` (`roleObjectTraits`), so the Deployment, the Service
   and the ServiceAccount of a `webservice` each carry them. Its `podMetadata` applies to the
   members that run pods: a member that runs none (the Service, the ServiceAccount, an `oci`
-  source) receives the trait without it (`roleMemberTrait`), and is not refused. `postgresql`
+  source) receives the trait without it (`roleMemberTrait`), and is not refused; the
+  Kustomization of `oci` carries the trait as authored, so a `podMetadata` on an `oci` component
+  is refused there. `postgresql`
   gives it to the Cluster only, as it gives every trait that is not a delivery intent.
 - **A trait that configures how a bundle is delivered** (`fluxcd-patches`,
   `fluxcd-postbuild`: not built in; a consumer that delivers through Flux registers

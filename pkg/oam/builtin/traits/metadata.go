@@ -8,6 +8,7 @@ import (
 
 	"github.com/go-kure/kure/pkg/stack"
 	appsv1 "k8s.io/api/apps/v1"
+	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -215,6 +216,10 @@ func checkSelectorMatchesTemplate(obj client.Object, tmpl *corev1.PodTemplateSpe
 	case *appsv1.DaemonSet:
 		selector = o.Spec.Selector
 	case *appsv1.ReplicaSet:
+		selector = o.Spec.Selector
+	case *batchv1.Job:
+		// Nil unless the Job sets manualSelector: the cluster generates the selector
+		// otherwise, and a generated one matches the template whatever it carries.
 		selector = o.Spec.Selector
 	case *corev1.ReplicationController:
 		if len(o.Spec.Selector) > 0 {

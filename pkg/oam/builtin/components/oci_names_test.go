@@ -72,6 +72,39 @@ func TestOCIRule_AuthoredObjectNames(t *testing.T) {
 	}
 }
 
+// The `metadata` trait stamps every object of an oci component
+// (go-kure/launcher#1912): its own source gets the trait, without `podMetadata`
+// (the source runs no pods), and the Kustomization carries it as authored, so a
+// `podMetadata` on a component that runs no pods is refused there and not ignored.
+func TestOCIRule_MetadataTraitGoesToTheOwnSourceAndTheKustomization(t *testing.T) {
+	const url = "oci://registry.example.com/org/platform"
+	trait := func(props map[string]any) oam.Trait { return oam.Trait{Type: "metadata", Properties: props} }
+	labels := map[string]any{"team": "a"}
+	pod := map[string]any{"labels": map[string]any{"tier": "web"}}
+	lowered := func(props map[string]any) []oam.Component {
+		comp := oam.Component{Name: "base", Type: "oci", Properties: ociProps(url, "1.4.0", ""), Traits: []oam.Trait{trait(props)}}
+		return lowerOCI(t, ociLowering("shop"), ociDocument(comp), "base")
+	}
+
+	members := lowered(map[string]any{"labels": labels})
+	if len(members) != 2 || members[0].Type != "ocirepository" {
+		t.Fatalf("lowered to %+v, want an own source and a Kustomization", members)
+	}
+	for _, m := range members {
+		if len(m.Traits) != 1 || m.Traits[0].Type != "metadata" || !reflect.DeepEqual(m.Traits[0].Properties["labels"], labels) {
+			t.Errorf("member %s carries traits %+v, want the metadata trait as authored", m.Type, m.Traits)
+		}
+	}
+
+	members = lowered(map[string]any{"labels": labels, "podMetadata": pod})
+	if _, has := members[0].Traits[0].Properties["podMetadata"]; has {
+		t.Errorf("the source carries podMetadata %v, want the trait without it", members[0].Traits[0].Properties)
+	}
+	if !reflect.DeepEqual(members[1].Traits[0].Properties["podMetadata"], pod) {
+		t.Errorf("the Kustomization carries %v, want the podMetadata as authored", members[1].Traits[0].Properties)
+	}
+}
+
 // A component that writes source.objectName keeps its source whatever other
 // component has the same artifact, and is no consumer of a shared one: of three
 // components on one artifact the two that name nothing share a source, and the

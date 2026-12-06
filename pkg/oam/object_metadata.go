@@ -203,11 +203,13 @@ func withObjectMetadata(component Component, handler ComponentHandler, labelKey 
 	delete(component.Properties, ObjectLabelsProperty)
 	delete(component.Properties, ObjectAnnotationsProperty)
 
-	parsed, err := ParseObjectMetadata(rawLabels, rawAnnotations)
+	labels, annotations, err := readObjectMaps(rawLabels, rawAnnotations)
 	if err != nil {
 		return component, err
 	}
-	labels := parsed.Labels
+	if err := checkObjectLabels(labels); err != nil {
+		return component, err
+	}
 	if got, authored := labels[appLabelKey]; authored && got != ComponentLabelValue(component.Name) {
 		if labelKey == appLabelKey {
 			// The `app` label is then the component label, and its refusal
@@ -237,7 +239,10 @@ func withObjectMetadata(component Component, handler ComponentHandler, labelKey 
 			}
 		}
 	}
-	component.objectMetadata = parsed
+	if err := checkObjectAnnotations(annotations); err != nil {
+		return component, err
+	}
+	component.objectMetadata = ObjectMetadata{Labels: labels, Annotations: annotations}
 	return component, nil
 }
 
@@ -251,35 +256,63 @@ func withObjectMetadata(component Component, handler ComponentHandler, labelKey 
 // its two properties through it, so a kind and the trait refuse the same input
 // (go-kure/launcher#1912). The refusals name the properties `labels` and
 // `annotations`. Keys are read in sorted order, so the one refused is the same on
-// every build.
+// every build. A kind runs the same three steps in a different order, with the
+// component's own label checks between them, which is why they are separate
+// functions.
 func ParseObjectMetadata(rawLabels, rawAnnotations any) (ObjectMetadata, error) {
-	labels, err := authoredStringMap(rawLabels, ObjectLabelsProperty)
+	labels, annotations, err := readObjectMaps(rawLabels, rawAnnotations)
 	if err != nil {
 		return ObjectMetadata{}, err
 	}
-	annotations, err := authoredStringMap(rawAnnotations, ObjectAnnotationsProperty)
-	if err != nil {
+	if err := checkObjectLabels(labels); err != nil {
 		return ObjectMetadata{}, err
 	}
+	if err := checkObjectAnnotations(annotations); err != nil {
+		return ObjectMetadata{}, err
+	}
+	return ObjectMetadata{Labels: labels, Annotations: annotations}, nil
+}
+
+// readObjectMaps reads the two raw properties as maps of strings (authoredStringMap).
+func readObjectMaps(rawLabels, rawAnnotations any) (labels, annotations map[string]string, err error) {
+	labels, err = authoredStringMap(rawLabels, ObjectLabelsProperty)
+	if err != nil {
+		return nil, nil, err
+	}
+	annotations, err = authoredStringMap(rawAnnotations, ObjectAnnotationsProperty)
+	if err != nil {
+		return nil, nil, err
+	}
+	return labels, annotations, nil
+}
+
+// checkObjectLabels refuses a label key or value the API server refuses.
+func checkObjectLabels(labels map[string]string) error {
 	for _, key := range slices.Sorted(maps.Keys(labels)) {
 		if errs := validation.IsQualifiedName(key); len(errs) > 0 {
-			return ObjectMetadata{}, errors.Errorf("%s[%q]: not a valid label key: %s", ObjectLabelsProperty, key, strings.Join(errs, "; "))
+			return errors.Errorf("%s[%q]: not a valid label key: %s", ObjectLabelsProperty, key, strings.Join(errs, "; "))
 		}
 		if errs := validation.IsValidLabelValue(labels[key]); len(errs) > 0 {
-			return ObjectMetadata{}, errors.Errorf("%s[%q]: %q is not a valid label value: %s", ObjectLabelsProperty, key, labels[key], strings.Join(errs, "; "))
+			return errors.Errorf("%s[%q]: %q is not a valid label value: %s", ObjectLabelsProperty, key, labels[key], strings.Join(errs, "; "))
 		}
 	}
+	return nil
+}
+
+// checkObjectAnnotations refuses an annotation key the API server refuses, and
+// annotations over its size limit.
+func checkObjectAnnotations(annotations map[string]string) error {
 	for _, key := range slices.Sorted(maps.Keys(annotations)) {
 		// The API server validates an annotation key in lower case
 		// (ValidateAnnotations, k8s.io/apimachinery/pkg/api/validation).
 		if errs := validation.IsQualifiedName(strings.ToLower(key)); len(errs) > 0 {
-			return ObjectMetadata{}, errors.Errorf("%s[%q]: not a valid annotation key: %s", ObjectAnnotationsProperty, key, strings.Join(errs, "; "))
+			return errors.Errorf("%s[%q]: not a valid annotation key: %s", ObjectAnnotationsProperty, key, strings.Join(errs, "; "))
 		}
 	}
 	if size := annotationsSize(annotations); size > apivalidation.TotalAnnotationSizeLimitB {
-		return ObjectMetadata{}, errors.Errorf("%s: the keys and values hold %d bytes, over the %d-byte limit of an object's annotations", ObjectAnnotationsProperty, size, apivalidation.TotalAnnotationSizeLimitB)
+		return errors.Errorf("%s: the keys and values hold %d bytes, over the %d-byte limit of an object's annotations", ObjectAnnotationsProperty, size, apivalidation.TotalAnnotationSizeLimitB)
 	}
-	return ObjectMetadata{Labels: labels, Annotations: annotations}, nil
+	return nil
 }
 
 // ReadObjectMetadata is the check the engine makes of the labels and annotations of
