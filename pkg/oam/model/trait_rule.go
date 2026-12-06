@@ -1,6 +1,10 @@
 package model
 
 import (
+	"fmt"
+	"slices"
+	"strings"
+
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
 )
@@ -56,6 +60,27 @@ func (r *TraitRule) ContractMetadata() oam.ContractMetadata {
 	return oam.ContractMetadata{Family: id.Name, Version: id.Version}
 }
 
+// supportsType reports whether the list names the carrier by one of its types: the entry
+// SupportsAny names every carrier, and any other entry is a bare type name. An empty type names
+// nothing. A versioned type (`name@version`, the key of a model) is named by its qualified name
+// and by its short name, and never by its version.
+func supportsType(supports []string, types ...string) bool {
+	if slices.Contains(supports, SupportsAny) {
+		return true
+	}
+	for _, typ := range types {
+		name, _, _ := strings.Cut(typ, "@")
+		if name == "" {
+			continue
+		}
+		short := oam.TypeID{Name: name}.ShortName()
+		if slices.Contains(supports, name) || slices.Contains(supports, short) {
+			return true
+		}
+	}
+	return false
+}
+
 // LowerTrait expands one trait into the components of its parts and the traits of its carrier
 // traits. The carrier is lctx.Component: the component the trait is written on, as the engine
 // holds it when it lowers the trait. An input the trait does not set takes its default. A part is
@@ -67,6 +92,20 @@ func (r *TraitRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.
 	carrier := lctx.Component
 	if carrier == nil {
 		return oam.LoweringResult{}, errors.Errorf("model: %s: no carrier in the lowering context", r.t.Key())
+	}
+	// The type the author wrote and the member type the trait lands on are both named in the
+	// refusal, so that an author reads the list in the names he knows.
+	authored := lctx.Origin.ComponentType
+	if !supportsType(r.t.Spec.Supports, authored, carrier.Type) {
+		shown, member := carrier.Type, ""
+		if authored != "" {
+			shown = authored
+			if authored != carrier.Type {
+				member = fmt.Sprintf(" (member %q)", carrier.Type)
+			}
+		}
+		return oam.LoweringResult{}, errors.Errorf("model: %s: component %q of type %q%s does not support this trait; supported types: %s",
+			r.t.Key(), carrier.Name, shown, member, strings.Join(r.t.Spec.Supports, ", "))
 	}
 	self := Self{Name: carrier.Name, Application: lctx.Application(), AppLabel: oam.ComponentLabelValue(carrier.Name)}
 	exp, budget, err := r.r.renderFor(carrier.Name, trait.Properties, self, lctx)
