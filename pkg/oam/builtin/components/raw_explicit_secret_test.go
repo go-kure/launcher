@@ -483,4 +483,36 @@ func TestRawObjects_FreeTextCredentials(t *testing.T) {
 			})
 		}
 	}
+	// Ordinary values of the same channels are built under the forbidding policy:
+	// the forms that name a file or a Secret, an empty value, a name the list does
+	// not hold, a URL with no password and a bare token in an environment value.
+	plainEnv := []any{map[string]any{"name": "HTTPS_PROXY", "value": "https://proxy.example:3128"},
+		map[string]any{"name": "API_TOKEN", "value": "plain-text"},
+		map[string]any{"name": "PASSWORD", "valueFrom": map[string]any{"secretKeyRef": map[string]any{"name": "s", "key": "p"}}}}
+	plainSide := []any{map[string]any{"name": "side", "image": "registry.example/side:v1", "env": plainEnv}}
+	for _, tc := range []struct {
+		name, apiVersion, kind string
+		spec                   map[string]any
+	}{
+		{"flags", v1beta1, "VMSingle", map[string]any{
+			"extraArgs":               map[string]any{"loggerFormat": "json", "httpAuth.passwordFile": "/etc/vm/secrets/p/password", "httpAuth.password": ""},
+			"configReloaderExtraArgs": map[string]any{"log.level": "info", "reload-url-auth-keyFile": "/etc/vm/secrets/r/key"}}},
+		{"environments", v1beta1, "VMSingle", map[string]any{"extraEnvs": plainEnv, "containers": plainSide, "initContainers": plainSide}},
+		{"OAuth2 parameters", v1beta1, "VMAgent", map[string]any{"remoteWrite": []any{map[string]any{
+			"url": "https://metrics.example.com/api/v1/write", "oauth2": map[string]any{
+				"client_id": map[string]any{"secret": map[string]any{"name": "o", "key": "id"}},
+				"token_url": "https://idp.example/token", "endpoint_params": map[string]any{"audience": "vm", "scope": "read"}}}}}},
+		{"OAuth2 parameters of an operator/v1 agent", v1, "VLAgent", map[string]any{"remoteWrite": []any{map[string]any{
+			"url": "https://logs.example.com/insert", "oauth2": map[string]any{"tokenURL": "https://idp.example/token", "clientIDFile": "/id",
+				"endpointParams": map[string]any{"audience": "vl", "password": ""}}}}}},
+		{"query arguments", v1beta1, "VMAuth", target(map[string]any{"src_query_args": []any{"db=prod", "authKey="},
+			"query_args": []any{map[string]any{"name": "extra_label", "values": []any{"team=a"}}}})},
+	} {
+		for _, route := range rawRoutes {
+			t.Run("plain "+tc.name+"/"+route.name, func(t *testing.T) {
+				objs, err := route.build(t, rawObject(tc.apiVersion, tc.kind, tc.spec), esForbidding())
+				rawWantBuilt(t, objs, err)
+			})
+		}
+	}
 }

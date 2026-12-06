@@ -703,6 +703,17 @@ func TestVMKinds_FreeTextCredentials(t *testing.T) {
 		"query arguments": {&VMAuthHandler{}, "vm-auth", map[string]any{"defaultTargetRefs": []any{map[string]any{
 			"static": static, "paths": paths, "src_query_args": []any{"db=prod", "authKey="},
 			"query_args": []any{map[string]any{"name": "extra_label", "values": []any{"team=a"}}}}}}},
+		"reloader flags": {&VMAgentHandler{}, "vm-agent", with(vmAgentMinimal(), map[string]any{"configReloaderExtraArgs": map[string]any{
+			"log.level": "info", "reload-url-auth-keyFile": "/etc/vm/secrets/r/key", "reload-url-auth-key": ""}})},
+		"OAuth2 parameters of an operator/v1 agent": {&VLAgentHandler{}, "vl-agent", map[string]any{"remoteWrite": []any{map[string]any{
+			"url": "http://vl.example", "oauth2": map[string]any{"tokenURL": "https://idp.example/token", "clientIDFile": "/id",
+				"endpointParams": map[string]any{"audience": "vl", "password": ""}}}}}},
+		"container environments": {&VMSingleHandler{}, "vm-single", map[string]any{
+			"containers": []any{map[string]any{"name": "side", "image": "registry.example/side:v1", "env": []any{
+				map[string]any{"name": "HTTPS_PROXY", "value": "https://proxy.example:3128"},
+				map[string]any{"name": "TOKEN", "valueFrom": map[string]any{"secretKeyRef": map[string]any{"name": "s", "key": "t"}}}}}},
+			"initContainers": []any{map[string]any{"name": "init", "image": "registry.example/init:v1", "env": []any{
+				map[string]any{"name": "API_TOKEN", "value": "plain-text"}}}}}},
 	} {
 		if err := vmApply(t, tc.h, tc.typ, tc.props, forbid); err != nil {
 			t.Errorf("%s: %v", name, err)
