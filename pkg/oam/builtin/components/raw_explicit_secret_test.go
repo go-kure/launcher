@@ -476,13 +476,17 @@ func TestRawObjects_FreeTextCredentials(t *testing.T) {
 				"client_id": map[string]any{"secret": map[string]any{"name": "o", "key": "id"}},
 				"token_url": "https://idp.example/token", "endpoint_params": map[string]any{"client%5Fsecret": esSentinel}}}}}},
 		{"a query argument whose name cannot be read", v1beta1, "VMAuth", target(map[string]any{"src_query_args": []any{"api%5Fkey=" + esSentinel}})},
+		{"a query argument vmauth adds whose name cannot be read", v1beta1, "VMAuth", target(map[string]any{
+			"query_args": []any{map[string]any{"name": "%74oken", "values": []any{esSentinel}}}})},
+		{"a URL flag whose name cannot be read", v1beta1, "VMSingle", map[string]any{"extraArgs": map[string]any{
+			"api%5Fkey": "https://user:" + esSentinel + "@proxy.example:3128"}}},
 	} {
 		for _, route := range rawRoutes {
 			t.Run(tc.name+"/"+route.name, func(t *testing.T) {
 				_, err := route.build(t, rawObject(tc.apiVersion, tc.kind, tc.spec), esForbidding())
 				rcWantClass(t, err, oam.RefusalExplicitSecret)
-				if strings.Contains(err.Error(), esSentinel) {
-					t.Errorf("the refusal carries the value: %v", err)
+				if strings.Contains(err.Error(), esSentinel) || strings.Contains(err.Error(), "%") {
+					t.Errorf("the refusal carries the value or a name that could not be read: %v", err)
 				}
 				objs, err := route.build(t, rawObject(tc.apiVersion, tc.kind, tc.spec), esPolicy{stubPolicy: &stubPolicy{}, allow: true})
 				rawWantBuilt(t, objs, err)

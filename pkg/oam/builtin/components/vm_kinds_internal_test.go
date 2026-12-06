@@ -682,6 +682,21 @@ func TestVMKinds_FreeTextCredentials(t *testing.T) {
 		{"a query argument vmauth adds whose name cannot be read", &VMAuthHandler{}, "vm-auth", map[string]any{"defaultTargetRefs": []any{map[string]any{
 			"static": static, "paths": paths, "query_args": []any{map[string]any{"name": "%74oken", "values": []any{vmSecretProbe}}}}}},
 			"defaultTargetRefs[0].query_args[0] (a name that could not be read)"},
+		// A URL with a password under a name that cannot be read is refused as a
+		// URL, and the refusal does not write that name either.
+		{"a URL flag whose name cannot be read", &VMSingleHandler{}, "vm-single",
+			map[string]any{"extraArgs": map[string]any{"api%5Fkey": proxy}}, "extraArgs[a key that could not be read]: password in the user info"},
+		{"a URL reloader flag whose name cannot be read", &VMAgentHandler{}, "vm-agent",
+			with(vmAgentMinimal(), map[string]any{"configReloaderExtraArgs": map[string]any{"api%5Fkey": proxy}}),
+			"configReloaderExtraArgs[a key that could not be read]: password in the user info"},
+		{"a URL OAuth2 parameter whose name cannot be read", &VMAlertHandler{}, "vm-alert", map[string]any{"datasource": map[string]any{
+			"url": "http://vm.example:8428", "oauth2": map[string]any{"client_id": map[string]any{"secret": map[string]any{"name": "o", "key": "id"}},
+				"token_url": "https://idp.example/token", "endpoint_params": map[string]any{"api%5Fkey": proxy}}}},
+			"datasource.oauth2.endpoint_params[a key that could not be read]: password in the user info"},
+		{"a URL OAuth2 parameter of an operator/v1 agent whose name cannot be read", &VLAgentHandler{}, "vl-agent", map[string]any{"remoteWrite": []any{map[string]any{
+			"url": "http://vl.example", "oauth2": map[string]any{"tokenURL": "https://idp.example/token", "clientIDFile": "/id",
+				"endpointParams": map[string]any{"api%5Fkey": proxy}}}}},
+			"remoteWrite[0].oauth2.endpointParams[a key that could not be read]: password in the user info"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			err := vmApply(t, tc.h, tc.typ, tc.props, &vmTestPolicy{forbidSecrets: true})
