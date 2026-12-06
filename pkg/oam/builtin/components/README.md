@@ -1476,15 +1476,15 @@ Full entry: [Kinds: core workloads](/site/content/api-reference/oam-components/k
 - **vm-distributed** and **vl-distributed** (go-kure/launcher#1820, `vmdistributed.go`,
   `vldistributed.go`, `vm_distributed_build.go`, `vm_distributed_merge.go`) are the kind-named projections of the
   `v1alpha1` VMDistributed and VLDistributed. For each zone the operator builds one database
-  and one agent from `zoneCommon` with the zone's own settings merged over it: an object key
-  by key, a list element by element (element `i` of a zone's list keeps each key it leaves out
+  and one agent from `zoneCommon` with the zone's own settings merged over it. The merge is of
+  JSON: the zone's settings are written as JSON first, a key absent from it keeps the `zoneCommon`
+  value, and a key it holds replaces the value, an object being merged key by key. A field is
+  absent when it is unset or empty and its type has `omitempty` (as `matchExpressions` does). A
+  list is then read element by element: element `i` of a zone's list keeps each key it leaves out
   from element `i` of the `zoneCommon` list, and the `zoneCommon` elements past the end of a
-  non-empty zone list are dropped), any other value replaced, and `%ZONE%` in `zoneCommon` replaced
+  non-empty zone list are dropped. `%ZONE%` in `zoneCommon` is replaced
   by the zone's name in its JSON text, unescaped (operator v0.76.0 `internal/podutil` `MergeSpecs`,
-  `build.MergeDeep`). The zone's settings are written as JSON before the merge, so a field the
-  zone leaves unset or empty keeps the `zoneCommon` value only where its type leaves it out when
-  empty (`omitempty`, as `matchExpressions` does); a field without it is written as `null`, empty
-  or zero and replaces the `zoneCommon` value. Every zone's agent also gets the merged `remoteWrite` of every zone. The
+  `build.MergeDeep`). Every zone's agent also gets the merged `remoteWrite` of every zone. The
   environment policy holds both what is written and what the operator builds. It reads the built
   objects from one function (`buildVMDistributed`, `buildVLDistributed`), which follows the
   operator's order: the top-level `license` copied into the VMAuth, the agent and the database of

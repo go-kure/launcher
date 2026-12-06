@@ -2456,11 +2456,12 @@ and by scope, whatever component or trait emits it.
   every other check, what the operator builds from the document, as the standalone kinds are held,
   what the document leaves unset included. One function builds it, in the operator's order: the
   top-level licence copied into the parts that name none, `%ZONE%` rendered into `zoneCommon`'s JSON
-  text and each zone merged over it (an object key by key, any other value replaced whole, a list
-  element by element: each element decoded into the one already there, so it keeps the keys it
-  leaves out, and the elements of `zoneCommon` past the end of a non-empty zone list are dropped;
-  the zone's settings are written as JSON first, so a field the zone leaves unset or empty keeps
-  the `zoneCommon` value only where its type has `omitempty`, and replaces it otherwise), then
+  text and each zone merged over it (the merge is of JSON: the zone's settings are written as
+  JSON first, a key absent from it keeps the `zoneCommon` value, a key it holds replaces the
+  value and an object is merged key by key, and a field is absent when it is unset or empty and
+  its type has `omitempty`; a list is then read element by element, each element decoded into
+  the one already there, so it keeps the keys it leaves out, and the elements of `zoneCommon`
+  past the end of a non-empty zone list are dropped), then
   zero insert replicas for a read-only or
   maintenance zone. A zone name must be a DNS-1123 subdomain and `%ZONE%` is refused in the name
   of a key, so rendering makes no key and the key checks (reserved metadata keys, component label)

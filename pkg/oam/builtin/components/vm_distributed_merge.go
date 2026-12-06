@@ -16,15 +16,14 @@ import (
 // text of the common settings, as the operator makes it, so a zone name that
 // holds JSON is read as the operator reads it (the build refuses such a name
 // before it gets here, refuseUnreadableRendering); the zone's own settings are
-// never rendered. The merge keeps an object key by key and replaces every other value
-// whole. The merged JSON is then decoded into the struct the common settings were
-// rendered into, so a list merges element by element: element i of a zone's list
-// keeps each field it leaves out from element i of the common list, and the common
-// elements past the end of a non-empty zone list are dropped. The zone's settings
-// are marshalled before the merge, so a field the zone leaves unset or empty (a
-// list included) is absent, and keeps the common value, only where its type has
-// omitempty; a field without it is written as null, empty or zero and replaces the
-// common value. A nil common or zone is an empty one.
+// never rendered. The merge is of JSON: the zone's settings are marshalled first,
+// a key absent from them keeps the common value, and a key they hold replaces it,
+// an object being merged key by key. A field is absent when it is unset or empty
+// and its type has omitempty. The merged JSON is then decoded into the struct the
+// common settings were rendered into, so a list is read element by element:
+// element i of a zone's list keeps each key it leaves out from element i of the
+// common list, and the common elements past the end of a non-empty zone list are
+// dropped. A nil common or zone is an empty one.
 //
 // The result is the spec the operator builds the zone's object from, so it is
 // the one the policy holds for what the document leaves unset.

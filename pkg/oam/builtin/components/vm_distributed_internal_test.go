@@ -834,8 +834,8 @@ func vmDistFirstDifference(got, want []string) string {
 // MergeSpecs, build MergeDeep): objects key by key, a value the zone sets
 // replaces, a list element by element (a non-empty zone list sets the length,
 // and an element keeps what it leaves out from the common element at its
-// position; the zone's settings are marshalled first, so a field left unset or
-// empty is left out of the merge only where its type has omitempty), %ZONE%
+// position; the zone's settings are marshalled first, and a field is left out
+// of that JSON when it is unset or empty and its type has omitempty), %ZONE%
 // becomes the zone name in zoneCommon's text only.
 func TestVMDistributed_MergeFollowsTheOperator(t *testing.T) {
 	type env struct {
