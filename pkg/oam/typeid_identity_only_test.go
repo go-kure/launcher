@@ -111,6 +111,29 @@ func TestResolveTypes_IdentityOnlyTrait(t *testing.T) {
 		}
 	})
 
+	t.Run("several identity-only versions: a name with no version is refused with every identity", func(t *testing.T) {
+		many := NewTransformer(nil, map[string]TraitHandler{"mon1": &stubTraitHandler{typ: "mon1"}, "mon2": &stubTraitHandler{typ: "mon2"}})
+		if err := many.DeclareIdentityOnlyTraitTypes(map[string]TypeID{
+			"mon1": mustID(t, "monitoring.acme.example@v1"),
+			"mon2": mustID(t, "monitoring.acme.example@v2"),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		for _, ref := range []string{"monitoring", "monitoring.acme.example"} {
+			_, err := many.ResolveTraitType(ref)
+			if !errors.Is(err, ErrTypeIdentityRequired) {
+				t.Errorf("ResolveTraitType(%q) error = %v, want ErrTypeIdentityRequired", ref, err)
+				continue
+			}
+			if !strings.Contains(err.Error(), "monitoring.acme.example@v1") || !strings.Contains(err.Error(), "monitoring.acme.example@v2") {
+				t.Errorf("the refusal of %q does not name both identities: %v", ref, err)
+			}
+		}
+		if id, err := many.ResolveTraitType("monitoring.acme.example@v2"); err != nil || id.Version != "v2" {
+			t.Errorf("ResolveTraitType(full identity) = %v, %v", id, err)
+		}
+	})
+
 	t.Run("ResolveTraitType refuses what the document refuses", func(t *testing.T) {
 		if _, err := tr.ResolveTraitType("monitoring"); !errors.Is(err, ErrTypeIdentityRequired) {
 			t.Errorf("ResolveTraitType(monitoring) error = %v", err)
