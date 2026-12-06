@@ -682,6 +682,13 @@ func TestVMKinds_FreeTextCredentials(t *testing.T) {
 		{"a query argument vmauth adds whose name cannot be read", &VMAuthHandler{}, "vm-auth", map[string]any{"defaultTargetRefs": []any{map[string]any{
 			"static": static, "paths": paths, "query_args": []any{map[string]any{"name": "%74oken", "values": []any{vmSecretProbe}}}}}},
 			"defaultTargetRefs[0].query_args[0] (a name that could not be read)"},
+		// A URL with a password after the name of a source query argument.
+		{"a credential URL in a source query argument", &VMAuthHandler{}, "vm-auth", map[string]any{"defaultTargetRefs": []any{map[string]any{
+			"static": static, "paths": paths, "src_query_args": []any{"db=prod", "db=" + proxy, "a%5Fb=" + proxy}}}},
+			"defaultTargetRefs[0].src_query_args[1] (db): password in the user info"},
+		{"a credential URL in a source query argument whose name cannot be read", &VMAuthHandler{}, "vm-auth", map[string]any{"defaultTargetRefs": []any{map[string]any{
+			"static": static, "paths": paths, "src_query_args": []any{"a%5Fb=" + proxy}}}},
+			"defaultTargetRefs[0].src_query_args[0] (a name that could not be read)"},
 		// A URL with a password under a name that cannot be read is refused as a
 		// URL, and the refusal does not write that name either.
 		{"a URL flag whose name cannot be read", &VMSingleHandler{}, "vm-single",
