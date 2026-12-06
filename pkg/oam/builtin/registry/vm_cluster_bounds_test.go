@@ -18,9 +18,11 @@ func vmClusterRows() []boundRow {
 
 // vmEstimatorPassing is the properties a vm-estimator starts from: the storage
 // section the operator always runs, with its image and its config reloader's
-// image named, since the strict policy refuses one the operator would choose.
+// image named, since the strict policy refuses one the operator would choose,
+// and the operator's default resources switched off, since its cpu and memory
+// maxima refuse those (go-kure/launcher#1883).
 func vmEstimatorPassing() map[string]any {
-	return map[string]any{"storage": map[string]any{"image": vmImageObject(boundImage), "configReloaderImage": boundImage}}
+	return map[string]any{"storage": map[string]any{"image": vmImageObject(boundImage), "configReloaderImage": boundImage, "useDefaultResources": false}}
 }
 
 // vmEstimatorRows are the rows of a vm-estimator: its two pod sections, the
@@ -36,7 +38,7 @@ func vmEstimatorRows() []boundRow {
 		[]set{{at: "storage.configReloaderImage", drop: true}, {at: "storage.configReloaderImageTag", value: boundImage}},
 		set{at: "storage.configReloaderImageTag", value: foreignImage})
 	add("storage", oam.RefusalResourceMaximum, anyCPU, nil, set{at: "storage.configReloaderResources.limits.cpu", value: "8"})
-	add("select", oam.RefusalReplicaMaximum, anyReplicas, []set{{at: "select.image", value: vmImageObject(boundImage)}},
+	add("select", oam.RefusalReplicaMaximum, anyReplicas, []set{{at: "select.image", value: vmImageObject(boundImage)}, {at: "select.useDefaultResources", value: false}},
 		set{at: "select.hpa.maxReplicas", value: 9})
 	return rows
 }

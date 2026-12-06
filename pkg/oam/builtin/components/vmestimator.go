@@ -88,6 +88,14 @@ func enforceVMEstimator(spec *vmv1.VMEstimatorSpec, p oam.Policy) error {
 	if err := enforceVMSections(vmEstimatorSections(spec), p); err != nil {
 		return err
 	}
+	// The storage pods' config reloader takes the storage section's
+	// useDefaultResources, as its main container does (operator v0.76.0
+	// build/defaults.go addVMEstimatorDefaults).
+	storage := vmEstimatorStorage(spec)
+	reloader := []vmResources{{"storage.configReloaderResources", storage.ConfigReloaderResources, storage.UseDefaultResources}}
+	if err := refuseVMDefaultResources(reloader, p); err != nil {
+		return err
+	}
 	if err := enforceVMImages(vmEstimatorImages(spec), p); err != nil {
 		return err
 	}

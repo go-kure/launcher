@@ -490,6 +490,7 @@ func TestVMV1Kinds_WalkPlaces(t *testing.T) {
 			"claimTemplates[].spec: storage-maximum",
 			"containers[]: container-capability,explicit-secret,privileged,registry",
 			"containers[].resources: resource-maximum",
+			"extraEnvs[]: explicit-secret",
 			"initContainers[]: container-capability,explicit-secret,privileged,registry",
 			"initContainers[].resources: resource-maximum",
 			"license: explicit-secret",
@@ -513,6 +514,7 @@ func TestVMV1Kinds_WalkPlaces(t *testing.T) {
 		"VMEstimator": {reflect.TypeFor[vmv1.VMEstimatorSpec](), []string{
 			"select.containers[]: container-capability,explicit-secret,privileged,registry",
 			"select.containers[].resources: resource-maximum",
+			"select.extraEnvs[]: explicit-secret",
 			"select.initContainers[]: container-capability,explicit-secret,privileged,registry",
 			"select.initContainers[].resources: resource-maximum",
 			"select.livenessProbe: explicit-secret",
@@ -530,6 +532,7 @@ func TestVMV1Kinds_WalkPlaces(t *testing.T) {
 			"storage.configReloaderResources: resource-maximum",
 			"storage.containers[]: container-capability,explicit-secret,privileged,registry",
 			"storage.containers[].resources: resource-maximum",
+			"storage.extraEnvs[]: explicit-secret",
 			"storage.initContainers[]: container-capability,explicit-secret,privileged,registry",
 			"storage.initContainers[].resources: resource-maximum",
 			"storage.livenessProbe: explicit-secret",
