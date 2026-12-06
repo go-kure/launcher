@@ -2445,15 +2445,19 @@ and by scope, whatever component or trait emits it.
   left out, since the operator creates it. A raw one in `manifests` or `passthrough` gets the
   explicit-secret check.
 - **Shipped: `vm-distributed` and `vl-distributed`, the VMDistributed and VLDistributed of the
-  operator's `v1alpha1` API** (`vmdistributed.go`, `vldistributed.go`, `vm_distributed_merge.go`;
-  go-kure/launcher#1820). The operator builds each zone's database and agent from `zoneCommon`
-  with the zone's own settings merged over it, so the policy holds each part as written (the walk
-  reaches `zoneCommon`, every zone, the remote write and the VMAuth) and the merged result of each
-  zone as the standalone kinds are held, what the document leaves unset included. The merge is the
-  operator's (an object key by key, any other value replaced whole, `%ZONE%` replaced in
-  `zoneCommon`'s JSON text), so a zone name that adds a key to that text adds it to the zone and is
-  held there. A disabled VMAuth is held to the explicit-secret rule only. A `vm-distributed` for
-  which the operator creates a ClusterRole is refused where cluster-scoped objects are forbidden.
+  operator's `v1alpha1` API** (`vmdistributed.go`, `vldistributed.go`, `vm_distributed_build.go`,
+  `vm_distributed_merge.go`; go-kure/launcher#1820). The operator builds each zone's database and
+  agent from `zoneCommon` with the zone's own settings merged over it, so the policy holds each part
+  as written (the walk reaches `zoneCommon`, every zone, the remote write and the VMAuth) and, for
+  every other check, what the operator builds from the document, as the standalone kinds are held,
+  what the document leaves unset included. One function builds it, in the operator's order: the
+  top-level licence copied into the parts that name none, `%ZONE%` rendered into `zoneCommon`'s JSON
+  text and each zone merged over it (an object key by key, any other value replaced whole, a list
+  element decoded into the one already there), then zero insert replicas for a read-only or
+  maintenance zone. So a zone name that adds a key to that text adds it to the zone and is held
+  there. A disabled VMAuth, or one of a document with no zones, is held to the explicit-secret rule
+  only. A `vm-distributed` for which the operator creates a ClusterRole is refused where
+  cluster-scoped objects are forbidden.
   **A limit:** the operator runs a config reloader beside a zone's agent where a remote write names
   a Secret, and chooses its image and default resources, which a zone's agent spec has no field to
   name; such a document is refused under a registry allowlist, or a cpu or memory maximum while

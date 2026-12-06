@@ -43,15 +43,18 @@ func vmDistributedMerge[T any](common, zone *T, name string) (*T, error) {
 		return nil, err
 	}
 	vmMergeMaps(base, override)
-	out := new(T)
 	raw, err := json.Marshal(base)
 	if err != nil {
 		return nil, errors.Wrap(err, "the merged settings")
 	}
-	if err := json.Unmarshal(raw, out); err != nil {
+	// Into the struct the common settings were rendered into, as the operator
+	// does (build/build.go:383): encoding/json decodes a list element into the
+	// element already there, so a key the zone's element leaves out keeps the value
+	// the common element had.
+	if err := json.Unmarshal(raw, merged); err != nil {
 		return nil, errors.Wrap(err, "the merged settings")
 	}
-	return out, nil
+	return merged, nil
 }
 
 // vmDistributedMap decodes the JSON a value marshals to into a map.

@@ -161,47 +161,49 @@ func enforceVMZoneAgent(spec *vmv1alpha1.VMDistributedZoneAgentSpec, p oam.Polic
 	return enforceVMWalk(spec, p)
 }
 
-// enforceDistributedAuth holds the VMAuth of a distributed object. A disabled one
-// is never built, so the walk of the whole object holds its credentials and
-// nothing more is asked of it.
-func enforceDistributedAuth(auth *vmv1alpha1.DistributedAuth, p oam.Policy) error {
-	if auth.Enabled != nil && !*auth.Enabled {
+// enforceDistributedAuth holds the VMAuth of a distributed object, as the
+// operator builds it (the built spec, which carries the licence it is given). A
+// disabled one is never built, and none is built for a document with no zones, so
+// the walk of the written spec holds its credentials and nothing more is asked of
+// it.
+func enforceDistributedAuth(enabled *bool, auth *vmv1beta1.VMAuthSpec, zones int, p oam.Policy) error {
+	if (enabled != nil && !*enabled) || zones == 0 {
 		return nil
 	}
-	return errors.Wrap(enforceVMAuth(&auth.Spec, p), "vmauth.spec")
+	return errors.Wrap(enforceVMAuth(auth, p), "vmauth.spec")
 }
 
 // enforceVMDistributed holds a VMDistributed to the policy: every part as it is
-// written, at the place it is written, then, for each zone, what the operator
-// builds from the merge of the zone over zoneCommon.
+// written, at the place it is written (the walk), and everything else as the
+// operator builds it (buildVMDistributed): the cluster-wide permission rule, the
+// VMAuth, and for each zone its database, its agent and its remote write.
 func enforceVMDistributed(spec *vmv1alpha1.VMDistributedSpec, p oam.Policy) error {
-	if err := refuseVMClusterRBAC(spec.CreatesClusterRBAC(), p); err != nil {
+	built, err := buildVMDistributed(spec)
+	if err != nil {
+		return err
+	}
+	if err := refuseVMClusterRBAC(built.clusterRBAC.CreatesClusterRBAC(), p); err != nil {
 		return err
 	}
 	if err := enforceVMWalk(spec, p); err != nil {
 		return err
 	}
-	if err := enforceDistributedAuth(&spec.VMAuth, p); err != nil {
+	if err := enforceDistributedAuth(spec.VMAuth.Enabled, built.auth, len(built.zones), p); err != nil {
 		return err
 	}
 	// The remote write of each zone, merged, is given to the agent of every zone.
 	var agent vmv1beta1.VMAgentSpec
-	for j := range spec.Zones {
-		z := &spec.Zones[j]
-		remote, err := vmDistributedMerge(&spec.ZoneCommon.RemoteWrite, &z.RemoteWrite, z.Name)
-		if err != nil {
-			return errors.Wrapf(err, "zones[%d].remoteWrite", j)
-		}
-		if err := enforceVMWalk(remote, p); err != nil {
+	for j, z := range built.zones {
+		if err := enforceVMWalk(z.remote, p); err != nil {
 			return errors.Wrapf(err, "zones[%d].remoteWrite", j)
 		}
 		agent.RemoteWrite = append(agent.RemoteWrite, vmv1beta1.VMAgentRemoteWriteSpec{
-			BasicAuth: remote.BasicAuth, BearerTokenSecret: remote.BearerTokenSecret, OAuth2: remote.OAuth2, TLSConfig: remote.TLSConfig,
+			BasicAuth: z.remote.BasicAuth, BearerTokenSecret: z.remote.BearerTokenSecret, OAuth2: z.remote.OAuth2, TLSConfig: z.remote.TLSConfig,
 		})
 	}
 	reloaderStarts := agent.HasRemoteWriteSecrets()
-	for i := range spec.Zones {
-		if err := enforceVMZone(spec, i, reloaderStarts, p); err != nil {
+	for i, z := range built.zones {
+		if err := enforceVMZone(z, fmt.Sprintf("zones[%d]", i), reloaderStarts, p); err != nil {
 			return err
 		}
 	}
@@ -231,45 +233,21 @@ func refuseVMZoneReloader(useDefaultResources *bool, p oam.Policy) error {
 	return nil
 }
 
-// enforceVMZone holds what the operator builds for zone i: its database (a
-// VMSingle under backendType VMSingle, else a VMCluster: operator v0.76.0
-// vmdistributed/zone.go), its agent, and the remote write it gives every agent.
-func enforceVMZone(spec *vmv1alpha1.VMDistributedSpec, i int, reloaderStarts bool, p oam.Policy) error {
-	zc, z := &spec.ZoneCommon, &spec.Zones[i]
-	at := fmt.Sprintf("zones[%d]", i)
-	if spec.BackendType == vmv1alpha1.VMDistributedBackendTypeVMSingle {
-		var common, own *vmv1beta1.VMSingleSpec
-		if zc.VMSingle != nil {
-			common = zc.VMSingle.Spec
-		}
-		if z.VMSingle != nil {
-			own = z.VMSingle.Spec
-		}
-		merged, err := vmDistributedMerge(common, own, z.Name)
-		if err != nil {
+// enforceVMZone holds what the operator builds for one zone, named at: its
+// database (a VMSingle under backendType VMSingle, else a VMCluster) and its agent.
+func enforceVMZone(z vmZoneBuilt, at string, reloaderStarts bool, p oam.Policy) error {
+	if z.single != nil {
+		if err := enforceVMSingle(z.single, p); err != nil {
 			return errors.Wrap(err, at+".vmsingle.spec")
 		}
-		if err := enforceVMSingle(merged, p); err != nil {
-			return errors.Wrap(err, at+".vmsingle.spec")
-		}
-	} else {
-		merged, err := vmDistributedMerge(&zc.VMCluster.Spec, &z.VMCluster.Spec, z.Name)
-		if err != nil {
-			return errors.Wrap(err, at+".vmcluster.spec")
-		}
-		if err := enforceVMCluster(merged, p); err != nil {
-			return errors.Wrap(err, at+".vmcluster.spec")
-		}
+	} else if err := enforceVMCluster(z.cluster, p); err != nil {
+		return errors.Wrap(err, at+".vmcluster.spec")
 	}
-	agent, err := vmDistributedMerge(&zc.VMAgent.Spec, &z.VMAgent.Spec, z.Name)
-	if err != nil {
-		return errors.Wrap(err, at+".vmagent.spec")
-	}
-	if err := enforceVMZoneAgent(agent, p); err != nil {
+	if err := enforceVMZoneAgent(z.agent, p); err != nil {
 		return errors.Wrap(err, at+".vmagent.spec")
 	}
 	if reloaderStarts {
-		return errors.Wrap(refuseVMZoneReloader(agent.UseDefaultResources, p), at+".vmagent.spec")
+		return errors.Wrap(refuseVMZoneReloader(z.agent.UseDefaultResources, p), at+".vmagent.spec")
 	}
 	return nil
 }
