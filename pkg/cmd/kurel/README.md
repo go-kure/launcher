@@ -322,11 +322,13 @@ set, nothing is checked (go-kure/launcher#1230).
 `ComponentDefinition` (go-kure/launcher#1704) and registers the component type each declares. A
 file of another kind there is left to its own loader, such as the `CapabilityDefinition` one. The
 file names set no order (go-kure/launcher#1873): a definition whose type name is the short or the
-qualified name of another definition's identity registers before that one, and the others register
-in file name order. So two versions of one kind, declared as `batchjob` (the kind's short name) and
+qualified name of another definition's identity registers before that one, and otherwise the files
+keep file name order. So two versions of one kind, declared as `batchjob` (the kind's short name) and
 `batchjob-v1alpha1`, build whatever their files are called; with both, a plain `batchjob` names two
 versions, so an application authors `batchjob@<version>` or `batchjob-v1alpha1`. Two definitions
-that each need the other first that way are refused, naming both files. A definition adds a type for a custom resource with no Go code:
+that each need the other first that way are refused, naming both files. A type name that is the
+short name of another definition's kind is refused for that other definition in every file order,
+since the name would no longer reach its own type. A definition adds a type for a custom resource with no Go code:
 
 ```yaml
 apiVersion: launcher.gokure.dev/v1alpha1
@@ -461,7 +463,7 @@ component, and a late component making the source a Flux object names, are admit
 | `--values` | Path to a values YAML file (requires a `kurel.yaml` package). The only flag that can supply an `array` or `object` parameter. |
 | `--set key=value` | Set a parameter value (repeatable; requires `kurel.yaml`). Scalars only: an `array` or `object` parameter set this way is refused; use `--values` or the parameter's default. |
 | `--capability-def` | Additional `CapabilityDefinition` file (repeatable). |
-| `--model` | [Component model](#component-models) file (repeatable). Loaded after the package's `models/` directory, in the order given. |
+| `--model` | [Component model](#component-models) file (repeatable). Loaded with the package's `models/` directory, each model after the models it names. |
 | `--strict-capabilities` | Error (instead of warn) on unvalidated custom capabilities. |
 
 With `--output`, the written file is named `<app.Metadata.Name>.yaml` inside that
@@ -500,8 +502,9 @@ spec:
 
 `build` reads every model file of both places first, then registers each model after the
 models its parts name (go-kure/launcher#1873), so the file names and the order of the flags
-set no order, and a model of `models/` and a `--model` file may each name the other. Models
-that name none of the others register in file name order, then in the order of the flags.
+set no order, and a model of `models/` and a `--model` file may each name the other. Otherwise
+the files keep their order, `models/` in file name order and then the flags in the order given:
+a model moves only as far as the models it names require.
 Two models that name each other, directly or through others, are refused, naming the files of
 the cycle. The models that ship in the binary
 (go-kure/launcher#1735) load before all of these, after the shipped definitions, so any model may
@@ -516,7 +519,7 @@ no model file declares and nothing registered holds, a type that is already decl
 even as the same file through both places, is refused as already registered. A missing
 `--model` file is an error, and so is a `models` that is not a directory. A `Model`
 placed in `definitions/` is not loaded: that directory is read for
-`CapabilityDefinition` files only.
+`ComponentDefinition` and `CapabilityDefinition` files only.
 
 `build` evaluates the CEL expressions a model holds, under the library's cost, time and
 size limits (see [Component Models](https://pkg.go.dev/github.com/go-kure/launcher/pkg/oam/model)).

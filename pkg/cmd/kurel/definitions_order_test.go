@@ -97,6 +97,31 @@ func TestBuildCommand_ComponentDefinitionsLoadInAnyFileOrder(t *testing.T) {
 	}
 }
 
+// A type name that is the short name of another kind's two versions is held by a type the name
+// would never reach. Before go-kure/launcher#1873 that package built only when the definition
+// of that type name sorted after both versions; now it registers first in every order, and the
+// version whose short name it holds is refused, naming that file.
+func TestBuildCommand_ComponentDefinitionsShadowedShortNameRefusedInEveryOrder(t *testing.T) {
+	crd, gadget := twoVersionCRD(t), gadgetCRD(t)
+	files := map[string]string{
+		"definitions/crds/batchjob.yaml": crd,
+		"definitions/crds/gadget.yaml":   gadget,
+		"definitions/m.yaml":             definitionDoc(t, "batchjob-v1alpha1", "example.gokure.dev/v1alpha1", "BatchJob", "crds/batchjob.yaml", crd),
+		"definitions/n.yaml":             definitionDoc(t, "batchjob-v1beta1", "example.gokure.dev/v1beta1", "BatchJob", "crds/batchjob.yaml", crd),
+	}
+	shadow := definitionDoc(t, "batchjob", "example.gokure.dev/v1alpha1", "Gadget", "crds/gadget.yaml", gadget)
+	for _, name := range []string{"definitions/a.yaml", "definitions/z.yaml"} {
+		t.Run(name, func(t *testing.T) {
+			withShadow := map[string]string{name: shadow}
+			for k, v := range files {
+				withShadow[k] = v
+			}
+			_, err := buildDefinitionsPackage(t, "batchjob-v1alpha1", withShadow)
+			requireRefused(t, err, "m.yaml", `the short name "batchjob"`, "is a type that is already registered")
+		})
+	}
+}
+
 // Two definitions each of whose type name is the short name of the other's kind have no
 // order: the build is refused, naming both files, whichever file name sorts first.
 func TestBuildCommand_ComponentDefinitionsCycleRefusedNamingBothFiles(t *testing.T) {

@@ -13,10 +13,12 @@ func TestRegisterOrder(t *testing.T) {
 		want            []int
 	}{
 		{"no link keeps the order given", [][]string{{"A"}, {"B"}, {"C"}, {"D"}}, [][]string{nil, nil, nil, nil}, []int{0, 1, 2, 3}},
-		{"a file moves after what it needs", [][]string{{"A"}, {"B"}, {"C"}, {"D"}}, [][]string{{"C"}, nil, nil, nil}, []int{2, 0, 1, 3}},
-		{"a chain", [][]string{{"A"}, {"B"}, {"C"}, {"D"}}, [][]string{{"B"}, {"D"}, nil, nil}, []int{3, 1, 0, 2}},
+		// a waits for c; b and c need nothing, so they keep their order and a goes right after c.
+		{"a file moves only as far as it must", [][]string{{"A"}, {"B"}, {"C"}, {"D"}}, [][]string{{"C"}, nil, nil, nil}, []int{1, 2, 0, 3}},
+		{"a chain", [][]string{{"A"}, {"B"}, {"C"}, {"D"}}, [][]string{{"B"}, {"D"}, nil, nil}, []int{2, 3, 1, 0}},
 		{"its own name and an unknown name add no link", [][]string{{"A"}, {"B"}, {"C"}, {"D"}}, [][]string{{"A", "X"}, nil, nil, nil}, []int{0, 1, 2, 3}},
 		{"every provider of a name", [][]string{{"A"}, {"N"}, {"N"}, {"D"}}, [][]string{{"N"}, nil, nil, nil}, []int{1, 2, 0, 3}},
+		{"a file that needs one already before it stays", [][]string{{"A"}, {"B"}, {"C"}, {"D"}}, [][]string{nil, nil, {"A"}, nil}, []int{0, 1, 2, 3}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

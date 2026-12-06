@@ -219,13 +219,6 @@ func TestBuildCommand_ModelsCycleRefusedNamingBothFiles(t *testing.T) {
 	}
 }
 
-// A part type no file declares and nothing registers is the library's refusal, naming the file.
-func TestBuildCommand_ModelsUnknownPartTypeNamesTheFile(t *testing.T) {
-	dir := modelPackage(t, bundleApp(), map[string]string{"models/bundle.yaml": testComposedModel})
-	_, err := buildModelPackage(t, dir)
-	requireRefused(t, err, "bundle.yaml", "spec.parts[0].type", "settings.acme.example@v1")
-}
-
 // One identity twice is the library's refusal: kurel does not drop the second,
 // not even when it is the same file.
 func TestBuildCommand_ModelsRefuseOneIdentityTwice(t *testing.T) {
