@@ -119,6 +119,7 @@ component validatingadmissionpolicybinding *components.ValidatingAdmissionPolicy
 component validatingwebhookconfiguration *components.ValidatingWebhookConfigurationHandler
 component vl-agent *components.VLAgentHandler
 component vl-cluster *components.VLClusterHandler
+component vl-distributed *components.VLDistributedHandler
 component vl-single *components.VLSingleHandler
 component vm-agent *components.VMAgentHandler
 component vm-alert *components.VMAlertHandler
@@ -127,6 +128,7 @@ component vm-alertmanager-config *components.VMAlertmanagerConfigHandler
 component vm-anomaly *components.VMAnomalyHandler
 component vm-auth *components.VMAuthHandler
 component vm-cluster *components.VMClusterHandler
+component vm-distributed *components.VMDistributedHandler
 component vm-estimator *components.VMEstimatorHandler
 component vm-single *components.VMSingleHandler
 component volumeattributesclass *components.VolumeAttributesClassHandler

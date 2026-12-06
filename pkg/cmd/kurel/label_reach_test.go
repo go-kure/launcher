@@ -338,6 +338,14 @@ var labelReachReservedOnly = []struct {
 		says:  "ManagedMetadata defines metadata that will be added to the all objects created by operator for the given CustomResource",
 	},
 	{
+		field: "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1alpha1.VMDistributedZoneAgentSpec.ManagedMetadata",
+		says:  "ManagedMetadata defines metadata that will be added to the all objects created by operator for the given CustomResource",
+	},
+	{
+		field: "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1alpha1.VLDistributedZoneAgentSpec.ManagedMetadata",
+		says:  "ManagedMetadata defines metadata that will be added to the all objects created by operator for the given CustomResource",
+	},
+	{
 		field: "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1.VMAlertSpec.ManagedMetadata",
 		says:  "ManagedMetadata defines metadata that will be added to the all objects created by operator for the given CustomResource",
 	},
@@ -749,7 +757,9 @@ func TestLabelReach_EveryFieldIsHeldOrListed(t *testing.T) {
 				reservedHere = true
 				walkedAt[typ+" "+reach.path] = true
 			}
-			if typ == "vm-cluster" && strings.HasPrefix(reach.path, "spec.vmselect.claimTemplates") {
+			if (typ == "vm-cluster" && strings.HasPrefix(reach.path, "spec.vmselect.claimTemplates")) ||
+				(typ == "vm-distributed" && (strings.HasPrefix(reach.path, "spec.zoneCommon.vmcluster.spec.vmselect.claimTemplates") ||
+					strings.HasPrefix(reach.path, "spec.zones[].vmcluster.spec.vmselect.claimTemplates"))) {
 				// The kind refuses vmselect.claimTemplates whole: the API server
 				// drops what is set there, so nothing under it is built.
 				continue

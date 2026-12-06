@@ -28,6 +28,7 @@ import (
 	sourcev1 "github.com/fluxcd/source-controller/api/v1"
 	swv1beta1 "github.com/fluxcd/source-watcher/api/v2/v1beta1"
 	vmv1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1"
+	vmv1alpha1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1alpha1"
 	vmv1beta1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1"
 	"github.com/go-kure/kure/pkg/stack"
 	mdbv1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
@@ -615,6 +616,9 @@ var requiredWrittenKinds = []pinKind{
 	{component: "vl-cluster", handler: &VLClusterHandler{}, typ: reflect.TypeFor[vmv1.VLClusterSpec](),
 		schema: pinCRDSchema(kureModulePath, vlCRDs+"vlclusters.crd.yaml", "v1"),
 		base:   map[string]any{}},
+	{component: "vl-distributed", handler: &VLDistributedHandler{}, typ: reflect.TypeFor[vmv1alpha1.VLDistributedSpec](),
+		schema: pinCRDSchema(kureModulePath, vmAlphaCRDs+"vldistributed.crd.yaml", "v1alpha1"),
+		base:   map[string]any{}},
 	{component: "vl-single", handler: &VLSingleHandler{}, typ: reflect.TypeFor[vmv1.VLSingleSpec](),
 		schema: pinCRDSchema(kureModulePath, vlCRDs+"vlsingles.crd.yaml", "v1"),
 		base:   map[string]any{}},
@@ -638,6 +642,9 @@ var requiredWrittenKinds = []pinKind{
 		base:   map[string]any{}},
 	{component: "vm-cluster", handler: &VMClusterHandler{}, typ: reflect.TypeFor[vmv1beta1.VMClusterSpec](),
 		schema: pinCRDSchema(kureModulePath, vmCRDs+"vmclusters.crd.yaml", "v1beta1"),
+		base:   map[string]any{}},
+	{component: "vm-distributed", handler: &VMDistributedHandler{}, typ: reflect.TypeFor[vmv1alpha1.VMDistributedSpec](),
+		schema: pinCRDSchema(kureModulePath, vmAlphaCRDs+"vmdistributed.crd.yaml", "v1alpha1"),
 		base:   map[string]any{}},
 	{component: "vm-estimator", handler: &VMEstimatorHandler{}, typ: reflect.TypeFor[vmv1.VMEstimatorSpec](),
 		schema: pinCRDSchema(kureModulePath, vlCRDs+"vmestimators.crd.yaml", "v1"),

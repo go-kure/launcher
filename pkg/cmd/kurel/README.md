@@ -222,6 +222,7 @@ at its position.
 | `validatingwebhookconfiguration` | Two ValidatingWebhookConfigurations with no namespace: one whose webhook a Service serves, with a rule, a selector and a match condition, and one named by `objectName` whose webhook a URL serves. Only the environment policy's object kind rules apply to it. |
 | `vl-agent` | Each component emits one VLAgent of the VictoriaMetrics operator, named after the component unless `objectName` names it, in the build namespace, with the authored spec as written and no `app` label. |
 | `vl-cluster` | Each component emits one VLCluster of the VictoriaMetrics operator, named after the component unless `objectName` names it, in the build namespace, with the authored spec as written and no `app` label. |
+| `vl-distributed` | Each component emits one VLDistributed of the VictoriaMetrics operator, named after the component unless `objectName` names it, in the build namespace, with the authored spec as written and no `app` label. |
 | `vl-single` | Each component emits one VLSingle of the VictoriaMetrics operator, named after the component unless `objectName` names it, in the build namespace, with the authored spec as written and no `app` label. |
 | `vm-agent` | Each component emits one VMAgent of the VictoriaMetrics operator, named after the component unless `objectName` names it, in the build namespace, with the authored spec as written and no `app` label. |
 | `vm-alert` | Each component emits one VMAlert of the VictoriaMetrics operator, named after the component unless `objectName` names it, in the build namespace, with the authored spec as written and no `app` label. |
@@ -230,6 +231,7 @@ at its position.
 | `vm-anomaly` | Each component emits one VMAnomaly of the VictoriaMetrics operator, named after the component unless `objectName` names it, in the build namespace, with the authored spec as written and no `app` label. |
 | `vm-auth` | Each component emits one VMAuth of the VictoriaMetrics operator, named after the component unless `objectName` names it, in the build namespace, with the authored spec as written and no `app` label. |
 | `vm-cluster` | Each component emits one VMCluster of the VictoriaMetrics operator, named after the component unless `objectName` names it, in the build namespace, with the authored spec as written and no `app` label. |
+| `vm-distributed` | Each component emits one VMDistributed of the VictoriaMetrics operator, named after the component unless `objectName` names it, in the build namespace, with the authored spec as written and no `app` label. |
 | `vm-estimator` | Each component emits one VMEstimator of the VictoriaMetrics operator, named after the component unless `objectName` names it, in the build namespace, with the authored spec as written and no `app` label. |
 | `vm-single` | Each component emits one VMSingle of the VictoriaMetrics operator, named after the component unless `objectName` names it, in the build namespace, with the authored spec as written and no `app` label. |
 | `volumeattributesclass` | Each component emits one object, named after the component unless `objectName` names it, with no namespace. |

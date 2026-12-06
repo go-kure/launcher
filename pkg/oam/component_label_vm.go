@@ -93,10 +93,59 @@ func vmHolders() []operatorMetadataKind {
 	// A VMUser, a shipped definition: the metadata of the Secret the operator
 	// creates for the user.
 	rows = append(rows, operatorMetadataKind{vmGroup, "VMUser", metadataHolder{path: []string{"spec", "managedMetadata"}, in: reservedKeyInVMManagedMetadata, noPods: true}})
-	return append(rows,
+	rows = append(rows,
 		claim("VMSingle", "spec", "storageMetadata"),
 		claim("VMAgent", "spec", "statefulStorage", "volumeClaimTemplate", "metadata"),
 		claim("VMAgent", "spec", "claimTemplates", listStep, "metadata"),
 		claim("VMAlertmanager", "spec", "storage", "volumeClaimTemplate", "metadata"),
 		claim("VMAlertmanager", "spec", "claimTemplates", listStep, "metadata"))
+	return append(rows, vmDistributedHolders(rows)...)
+}
+
+// vmDistributedParts are the standalone kinds a VMDistributed and a
+// VLDistributed hold a whole spec of, by the kind and the key of the part in
+// zoneCommon and in each zone, with whether the spec carries the extra Service of
+// the standalone kind (a zone's agent spec carries none).
+var vmDistributedParts = []struct {
+	distributed, kind, part string
+	service                 bool
+}{
+	{"VMDistributed", "VMCluster", "vmcluster", true},
+	{"VMDistributed", "VMSingle", "vmsingle", true},
+	{"VMDistributed", "VMAgent", "vmagent", false},
+	{"VLDistributed", "VLCluster", "vlcluster", true},
+	{"VLDistributed", "VLSingle", "vlsingle", true},
+	{"VLDistributed", "VLAgent", "vlagent", false},
+}
+
+// vmDistributedHolders returns the rows of VMDistributed and VLDistributed: the
+// rows of the standalone kind of each part, below the place the part is written
+// (spec.zoneCommon.<part>.spec and spec.zones[].<part>.spec), and those of a
+// VMAuth below spec.vmauth.spec, which both hold. A zone's agent spec has no
+// extra Service, so its rows leave that out.
+func vmDistributedHolders(standalone []operatorMetadataKind) []operatorMetadataKind {
+	var rows []operatorMetadataKind
+	for _, row := range standalone {
+		if row.kind == "VMAuth" {
+			for _, distributed := range []string{"VMDistributed", "VLDistributed"} {
+				rows = append(rows, operatorMetadataKind{vmGroup, distributed, row.holder.below("spec", "vmauth")})
+			}
+		}
+		for _, p := range vmDistributedParts {
+			if row.kind != p.kind || (!p.service && slices.Contains(row.holder.path, "serviceSpec")) {
+				continue
+			}
+			rows = append(rows,
+				operatorMetadataKind{vmGroup, p.distributed, row.holder.below("spec", "zoneCommon", p.part)},
+				operatorMetadataKind{vmGroup, p.distributed, row.holder.below("spec", "zones", listStep, p.part)})
+		}
+	}
+	return rows
+}
+
+// below returns the holder with its path, which starts at the spec of a kind,
+// moved below the given path, whose last element is the key of the part.
+func (h metadataHolder) below(prefix ...string) metadataHolder {
+	h.path = append(slices.Clone(prefix), h.path...)
+	return h
 }

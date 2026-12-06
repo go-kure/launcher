@@ -95,9 +95,11 @@ var listDefaultedTables = map[string]defaultedZeroFields{
 	"horizontalpodautoscaler": hpaDefaultedZeros,
 	"networkpolicy":           networkPolicyDefaultedZeros,
 	"vl-cluster":              vlClusterDefaultedZeros,
+	"vl-distributed":          vlDistributedDefaultedZeros,
 	"vm-agent":                vmAgentDefaultedZeros,
 	"vm-auth":                 vmAgentDefaultedZeros,
 	"vm-cluster":              vmClusterDefaultedZeros,
+	"vm-distributed":          vmDistributedDefaultedZeros,
 	"vm-estimator":            vmEstimatorDefaultedZeros,
 	"vt-cluster":              vtClusterDefaultedZeros,
 }
