@@ -61,15 +61,16 @@ func vtSingleImages(spec *vmv1.VTSingleSpec) []vmImage {
 
 // enforceVTSingle holds a VTSingle to the policy.
 func enforceVTSingle(spec *vmv1.VTSingleSpec, p oam.Policy) error {
-	if spec.ReplicaCount != nil {
-		if err := enforceMaxReplicas(*spec.ReplicaCount, p.MaxReplicas()); err != nil {
-			return errors.Wrap(err, "replicaCount")
-		}
+	if err := enforceMaxReplicas(vmReplicaCount(spec.ReplicaCount), p.MaxReplicas()); err != nil {
+		return errors.Wrap(err, "replicaCount")
 	}
 	if err := enforceHostNamespaces(PodSpecConfig{PodSpec: corev1.PodSpec{HostNetwork: spec.HostNetwork}}, p); err != nil {
 		return err
 	}
 	if err := refuseVMVPA(spec.VPA, p); err != nil {
+		return err
+	}
+	if err := refuseVMDefaultResources(vmCommonResources(&spec.CommonAppsParams, nil, false), p); err != nil {
 		return err
 	}
 	if err := enforceVMImages(vtSingleImages(spec), p); err != nil {

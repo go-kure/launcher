@@ -1181,3 +1181,74 @@ func refuseVMVPA(vpa *vmv1beta1.EmbeddedVPA, p oam.Policy) error {
 	}
 	return oam.NewPolicyRefusal(oam.RefusalResourceMaximum, "vpa: the operator creates a VerticalPodAutoscaler from it, which sets the pods' resources after admission and so past the policy's cpu and memory maximum; remove the section or lift the maximum")
 }
+
+// vmResources is the resources block of one container the operator builds, by
+// its path in the spec, and the useDefaultResources that governs it.
+type vmResources struct {
+	field      string
+	r          corev1.ResourceRequirements
+	useDefault *bool
+}
+
+// vmCommonResources are the blocks of a section's main container and, where
+// the operator starts one (reloaderStarts, as for vmCommonImages), its config
+// reloader. useDefaultResources governs both (operator v0.76.0,
+// build/defaults.go addDefaultsToConfigReloader).
+func vmCommonResources(c *vmv1beta1.CommonAppsParams, r *vmv1beta1.CommonConfigReloaderParams, reloaderStarts bool) []vmResources {
+	out := []vmResources{{"resources", c.Resources, c.UseDefaultResources}}
+	if r != nil && reloaderStarts {
+		out = append(out, vmResources{"configReloaderResources", r.ConfigReloaderResources, c.UseDefaultResources})
+	}
+	return out
+}
+
+// vmBackupResources adds the backup manager's block where the spec runs one;
+// the spec's useDefaultResources governs it too (build/defaults.go
+// addVMSingleDefaults).
+func vmBackupResources(out []vmResources, field string, b *vmv1beta1.VMBackup, useDefault *bool) []vmResources {
+	if b == nil {
+		return out
+	}
+	return append(out, vmResources{field, b.Resources, useDefault})
+}
+
+// refuseVMDefaultResources refuses, under a cpu (memory) maximum, a block that
+// writes neither the request nor the limit of cpu (memory) while
+// useDefaultResources is not false: the operator then sets its own default
+// request and limit of that resource (build/container.go Resources, per
+// resource name), whose values its own configuration chooses, so no maximum can
+// hold them (go-kure/launcher#1883).
+func refuseVMDefaultResources(blocks []vmResources, p oam.Policy) error {
+	for _, b := range blocks {
+		if b.useDefault != nil && !*b.useDefault {
+			continue
+		}
+		for _, dim := range []struct {
+			name corev1.ResourceName
+			max  string
+		}{{corev1.ResourceCPU, p.MaxCPU()}, {corev1.ResourceMemory, p.MaxMemory()}} {
+			if dim.max == "" {
+				continue
+			}
+			if _, ok := b.r.Requests[dim.name]; ok {
+				continue
+			}
+			if _, ok := b.r.Limits[dim.name]; ok {
+				continue
+			}
+			return oam.NewPolicyRefusal(oam.RefusalResourceMaximum, fmt.Sprintf("%s: %s unset, so the VictoriaMetrics operator sets its own default %s request and limit, which its configuration chooses and the %s maximum %q cannot hold; name a %s request or limit, or set useDefaultResources to false", b.field, dim.name, dim.name, dim.name, dim.max, dim.name))
+		}
+	}
+	return nil
+}
+
+// vmReplicaCount is the number of pods an unset replicaCount runs: one, the
+// API server's default for the Deployment or StatefulSet the operator builds
+// with it (build/deployment.go, build/statefulset.go), and the operator's own
+// default for a VMAlertmanager.
+func vmReplicaCount(n *int32) int32 {
+	if n == nil {
+		return 1
+	}
+	return *n
+}

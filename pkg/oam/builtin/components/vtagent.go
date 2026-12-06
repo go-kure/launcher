@@ -61,15 +61,16 @@ func vtAgentImages(spec *vmv1.VTAgentSpec) []vmImage {
 
 // enforceVTAgent holds a VTAgent to the policy.
 func enforceVTAgent(spec *vmv1.VTAgentSpec, p oam.Policy) error {
-	if spec.ReplicaCount != nil {
-		if err := enforceMaxReplicas(*spec.ReplicaCount, p.MaxReplicas()); err != nil {
-			return errors.Wrap(err, "replicaCount")
-		}
+	if err := enforceMaxReplicas(vmReplicaCount(spec.ReplicaCount), p.MaxReplicas()); err != nil {
+		return errors.Wrap(err, "replicaCount")
 	}
 	if err := enforceHostNamespaces(PodSpecConfig{PodSpec: corev1.PodSpec{HostNetwork: spec.HostNetwork}}, p); err != nil {
 		return err
 	}
 	if err := refuseVMVPA(spec.VPA, p); err != nil {
+		return err
+	}
+	if err := refuseVMDefaultResources(vmCommonResources(&spec.CommonAppsParams, nil, false), p); err != nil {
 		return err
 	}
 	if err := enforceVMImages(vtAgentImages(spec), p); err != nil {

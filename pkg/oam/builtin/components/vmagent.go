@@ -88,10 +88,8 @@ func enforceVMHPA(hpa *vmv1beta1.EmbeddedHPA, p oam.Policy) error {
 
 // enforceVMAgent holds a VMAgent to the policy.
 func enforceVMAgent(spec *vmv1beta1.VMAgentSpec, p oam.Policy) error {
-	if spec.ReplicaCount != nil {
-		if err := enforceMaxReplicas(*spec.ReplicaCount, p.MaxReplicas()); err != nil {
-			return errors.Wrap(err, "replicaCount")
-		}
+	if err := enforceMaxReplicas(vmReplicaCount(spec.ReplicaCount), p.MaxReplicas()); err != nil {
+		return errors.Wrap(err, "replicaCount")
 	}
 	if err := enforceVMHPA(spec.HPA, p); err != nil {
 		return err
@@ -100,6 +98,9 @@ func enforceVMAgent(spec *vmv1beta1.VMAgentSpec, p oam.Policy) error {
 		return err
 	}
 	if err := refuseVMVPA(spec.VPA, p); err != nil {
+		return err
+	}
+	if err := refuseVMDefaultResources(vmCommonResources(&spec.CommonAppsParams, &spec.CommonConfigReloaderParams, spec.HasConfigReloader()), p); err != nil {
 		return err
 	}
 	if err := refuseVMClusterRBAC(spec.CreatesClusterRBAC(), p); err != nil {
