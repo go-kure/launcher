@@ -209,10 +209,10 @@ type ContractMetadata struct {
 	// which does not mean its resources are ready at once or need no waiting. An
 	// empty non-nil slice reads the same as nil.
 	Readiness []ContractReadiness
-	// Level says whether the type is a base kind, one that passes authored
-	// objects through and holds no launcher opinion, or a higher-level model, one
-	// that adds an opinion on top of a kind or composes several (LevelBaseKind,
-	// LevelHigherLevelModel). Transformer.TypeCatalog
+	// Level says whether the type is a base kind, one a handler builds from the
+	// objects the author wrote, or a higher-level model, one a lowering rule
+	// builds, that adds an opinion on top of a kind or composes several
+	// (LevelBaseKind, LevelHigherLevelModel). Transformer.TypeCatalog
 	// publishes it beside the type's qualified name, so a client can show both.
 	// Empty for a trait and a policy, and for a type that does not say.
 	Level TypeLevel
@@ -227,15 +227,17 @@ type ContractMetadata struct {
 type TypeLevel string
 
 const (
-	// LevelBaseKind is a type that passes authored objects through with no
-	// launcher opinion: one kind (the kind-named types, the types named for one
-	// product kind, and the component definitions), or a set of objects the author
-	// wrote (manifests, helmtemplate). It fills no default and composes nothing of
-	// its own (go-kure/launcher#1871).
+	// LevelBaseKind is a type a component handler builds: it projects the objects
+	// the author wrote, of one kind (the kind-named types, the types named for one
+	// product kind, and the component definitions) or as a set the author wrote
+	// (manifests, helmtemplate), and composes no other type. Where the kind needs
+	// a field the author left out, the handler may fill it from the component, as
+	// service fills its selector from the component name (go-kure/launcher#1871).
 	LevelBaseKind TypeLevel = "base-kind"
-	// LevelHigherLevelModel is a type that adds an opinion on a kind (a default it
-	// fills) or composes several types or objects of its own from one component:
-	// the built-in lowering rules and the configuration models.
+	// LevelHigherLevelModel is a type a lowering rule builds: it composes several
+	// types or objects of its own from one component, or adds an opinion on a kind
+	// (a default the kind does not need, as tls-certificate and the hardened-*
+	// types do). The built-in lowering rules and the configuration models.
 	LevelHigherLevelModel TypeLevel = "higher-level-model"
 )
 
