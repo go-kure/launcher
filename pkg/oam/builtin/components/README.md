@@ -1361,18 +1361,25 @@ Full entry: [Kinds: core workloads](/site/content/api-reference/oam-components/k
     a URL with a password is also refused in a `url_prefix` (a backend URL) and anywhere in
     `httpRoute.extraRules`, as is a value given there to an `Authorization` or
     `Proxy-Authorization` header. The header rule reads `headers`, `response_headers` and
-    `src_headers`; a VMAuth header written with no value (`Authorization:`) removes the header
-    and passes. `access_log.headers` names headers to log and is not read as one. A query
+    `src_headers`; a VMAuth header element is one header, read up to its first colon as vmauth
+    reads it (`^^` is part of the value there, so `X-Note: ^^Authorization:` names only
+    `X-Note`), and one written with no value (`Authorization:`) removes the header and passes.
+    `access_log.headers` names headers to log and is not read as one. In `httpRoute.extraRules`
+    a header or query match of type `RegularExpression` whose value is a pattern with an
+    open-ended part (it matches more than 256 texts: `.*`, `+`, a class like `[a-z]{8}`) holds no
+    credential and passes. An Exact match, one with no type (Exact is the default) or of an
+    unknown type, and a pattern that matches a few written texts (`^Bearer abc$`, `abc\.def`,
+    `^Bearer (abc|abd)$`) are refused as the value they name, as is any other `name` of
+    `Authorization` or `Proxy-Authorization` with a `value` anywhere in the rule. A query
     argument a request must match (`src_query_args`, `name=value`) and one vmauth adds
     (`query_args`, a `name` with `values`) is refused where its name is one the flag rule of
     `vm-single` names, or one that rule cannot read (`api%5Fkey`), and it has a value
     (go-kure/launcher#1877): `authKey=<value>` and `api_key=<value>` are refused, `db=prod`
     passes, and the refusal names the argument, or says its name could not be read, never its
     value. Limits: a credential under another readable argument name passes, unless the value is a
-    URL with a password, which the URL check refuses; and a
-    removal written in an element with `^^` is refused; and every `name` of `Authorization` or
-    `Proxy-Authorization` with a `value` in `httpRoute.extraRules` is refused, also a query
-    parameter or a regular-expression header match that holds no credential.
+    URL with a password, which the URL check refuses; a pattern that holds the credential next to
+    an open-ended part (`^Bearer abc.*`) passes; and so does a credential in a query parameter of
+    another name in `httpRoute.extraRules`.
   - A VMCluster is held section by section: `vmstorage`, `vmselect`, `vminsert`, and
     `requestsLoadBalancer.spec` where `enabled` is true (a disabled one is held only to the
     explicit-secret rules). Each has its own replica count (one pod where unset), `hpa`
