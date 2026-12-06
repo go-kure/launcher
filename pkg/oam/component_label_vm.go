@@ -74,10 +74,21 @@ func vmHolders() []operatorMetadataKind {
 	for _, kind := range []string{"VLSingle", "VTSingle"} {
 		rows = append(rows, claim(kind, "spec", "storageMetadata"))
 	}
-	for _, kind := range []string{"VLAgent", "VTAgent"} {
+	for _, kind := range []string{"VLAgent", "VMAnomaly", "VTAgent"} {
 		rows = append(rows,
 			claim(kind, "spec", "storage", "volumeClaimTemplate", "metadata"),
 			claim(kind, "spec", "claimTemplates", listStep, "metadata"))
+	}
+	// A VMAnomaly: the pods' and the managed metadata; it has no extra Service.
+	rows = append(rows,
+		operatorMetadataKind{vmGroup, "VMAnomaly", metadataHolder{path: []string{"spec", "podMetadata"}, in: ReservedKeyInPodMetadata}},
+		operatorMetadataKind{vmGroup, "VMAnomaly", metadataHolder{path: []string{"spec", "managedMetadata"}, in: reservedKeyInVMManagedMetadata, noPods: true}})
+	// A VMEstimator: its two pod sections, with no claim of their own.
+	rows = append(rows, operatorMetadataKind{vmGroup, "VMEstimator", metadataHolder{path: []string{"spec", "managedMetadata"}, in: reservedKeyInVMManagedMetadata, noPods: true}})
+	for _, section := range []string{"storage", "select"} {
+		rows = append(rows,
+			operatorMetadataKind{vmGroup, "VMEstimator", metadataHolder{path: []string{"spec", section, "podMetadata"}, in: ReservedKeyInPodMetadata}},
+			operatorMetadataKind{vmGroup, "VMEstimator", metadataHolder{path: []string{"spec", section, "serviceSpec", "metadata"}, in: ReservedKeyInServiceTemplate, noPods: true}})
 	}
 	// A VMUser, a shipped definition: the metadata of the Secret the operator
 	// creates for the user.

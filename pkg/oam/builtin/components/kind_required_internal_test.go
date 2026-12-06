@@ -162,7 +162,22 @@ var kindRequiredForced = map[string]kindForcedParent{
 	"vt-agent serviceScrapeSpec.endpoints[].basicAuth.username.key":                                       vmBasicAuthUsername("serviceScrapeSpec.endpoints[].basicAuth"),
 	"vt-agent serviceScrapeSpec.endpoints[].vm_scrape_params.proxy_client_config.basic_auth.password.key": vmBasicAuthPassword("serviceScrapeSpec.endpoints[].vm_scrape_params.proxy_client_config.basic_auth"),
 	"vt-agent serviceScrapeSpec.endpoints[].vm_scrape_params.proxy_client_config.basic_auth.username.key": vmBasicAuthUsername("serviceScrapeSpec.endpoints[].vm_scrape_params.proxy_client_config.basic_auth"),
+
+	// The anomaly detector of operator/v1.
+	"vm-anomaly monitoring.push.basicAuth.password.key": vmBasicAuthPassword("monitoring.push.basicAuth"),
+	"vm-anomaly monitoring.push.basicAuth.username.key": vmBasicAuthUsername("monitoring.push.basicAuth"),
+	"vm-anomaly reader.basicAuth.password.key":          vmBasicAuthPassword("reader.basicAuth"),
+	"vm-anomaly reader.basicAuth.username.key":          vmBasicAuthUsername("reader.basicAuth"),
+	"vm-anomaly writer.basicAuth.password.key":          vmBasicAuthPassword("writer.basicAuth"),
+	"vm-anomaly writer.basicAuth.username.key":          vmBasicAuthUsername("writer.basicAuth"),
+	"vm-anomaly writer.metricFormat.__name__":           vmAnomalyMetricFormat,
+	"vm-anomaly writer.metricFormat.for":                vmAnomalyMetricFormat,
 }
+
+// vmAnomalyMetricFormat is the answer for a VMAnomaly writer's metricFormat left
+// out: the type writes it with an empty __name__ and for, which the CRD takes
+// (it requires the keys, not a value) and the operator reads as unset.
+var vmAnomalyMetricFormat = kindForcedParent{"writer.metricFormat", "accepted: the type writes metricFormat with an empty __name__ and for, which the CRD takes and the operator reads as unset", nil, false}
 
 // vmBasicAuthPassword is the answer for the password of a VictoriaMetrics operator
 // basic auth at at, left out: the API server takes the Secret key reference empty,
@@ -281,8 +296,10 @@ var generatedKindRequiredLists = map[string]map[string]string{
 	"vm-alert":                     vmAlertKindValue.generatedRequired,
 	"vm-alertmanager":              vmAlertmanagerKindValue.generatedRequired,
 	"vm-alertmanager-config":       vmAlertmanagerConfigKindValue.generatedRequired,
+	"vm-anomaly":                   vmAnomalyKindValue.generatedRequired,
 	"vm-auth":                      vmAuthKindValue.generatedRequired,
 	"vm-cluster":                   vmClusterKindValue.generatedRequired,
+	"vm-estimator":                 vmEstimatorKindValue.generatedRequired,
 	"vm-single":                    vmSingleKindValue.generatedRequired,
 }
 
@@ -758,8 +775,10 @@ var generatedKindCRDFiles = map[string]struct{ modulePath, file string }{
 	"vm-alert":               {kureModulePath, vmCRDs + "vmalerts.crd.yaml"},
 	"vm-alertmanager":        {kureModulePath, vmCRDs + "vmalertmanagers.crd.yaml"},
 	"vm-alertmanager-config": {kureModulePath, vmCRDs + "vmalertmanagerconfigs.crd.yaml"},
+	"vm-anomaly":             {kureModulePath, vlCRDs + "vmanomalies.crd.yaml"},
 	"vm-auth":                {kureModulePath, vmCRDs + "vmauths.crd.yaml"},
 	"vm-cluster":             {kureModulePath, vmCRDs + "vmclusters.crd.yaml"},
+	"vm-estimator":           {kureModulePath, vlCRDs + "vmestimators.crd.yaml"},
 	"vm-single":              {kureModulePath, vmCRDs + "vmsingles.crd.yaml"},
 	// So does Cilium's.
 	"cilium-bgpadvertisement":      {ciliumBGPModulePath, ciliumCRDs + "ciliumbgpadvertisements.yaml"},
@@ -786,8 +805,10 @@ var generatedKindCRDVersions = map[string]string{
 	"vm-alert":                     "v1beta1",
 	"vm-alertmanager":              "v1beta1",
 	"vm-alertmanager-config":       "v1beta1",
+	"vm-anomaly":                   "v1",
 	"vm-auth":                      "v1beta1",
 	"vm-cluster":                   "v1beta1",
+	"vm-estimator":                 "v1",
 	"vm-single":                    "v1beta1",
 	"replicationdestination":       "v1alpha1",
 	"replicationsource":            "v1alpha1",

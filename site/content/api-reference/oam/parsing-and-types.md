@@ -230,8 +230,10 @@ The component types parsing accepts without a widening (`validComponentTypes`), 
 | `vm-alert` |
 | `vm-alertmanager` |
 | `vm-alertmanager-config` |
+| `vm-anomaly` |
 | `vm-auth` |
 | `vm-cluster` |
+| `vm-estimator` |
 | `vm-single` |
 | `volumeattributesclass` |
 | `vt-agent` |

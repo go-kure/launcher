@@ -1095,14 +1095,7 @@ func vmCommonImages(c *vmv1beta1.CommonAppsParams, r *vmv1beta1.CommonConfigRelo
 	}
 	images := []vmImage{vmImageField("image", main, true)}
 	if r != nil {
-		switch {
-		case r.ConfigReloaderImage != "":
-			images = append(images, vmImage{field: "configReloaderImage", ref: r.ConfigReloaderImage})
-		case r.ConfigReloaderImageTag != "":
-			images = append(images, vmImage{field: "configReloaderImageTag", ref: r.ConfigReloaderImageTag})
-		default:
-			images = append(images, vmImage{field: "configReloaderImage", chosen: reloaderStarts})
-		}
+		images = append(images, vmReloaderImage(r, reloaderStarts))
 	}
 	for i, ctr := range c.InitContainers {
 		if ctr.Image != "" {
@@ -1123,6 +1116,20 @@ func vmCommonImages(c *vmv1beta1.CommonAppsParams, r *vmv1beta1.CommonConfigRelo
 		}
 	}
 	return images
+}
+
+// vmReloaderImage is the config reloader's image: configReloaderImage, else
+// configReloaderImageTag as the whole image, else the operator's choice where it
+// starts a reloader (reloaderStarts).
+func vmReloaderImage(r *vmv1beta1.CommonConfigReloaderParams, reloaderStarts bool) vmImage {
+	switch {
+	case r.ConfigReloaderImage != "":
+		return vmImage{field: "configReloaderImage", ref: r.ConfigReloaderImage}
+	case r.ConfigReloaderImageTag != "":
+		return vmImage{field: "configReloaderImageTag", ref: r.ConfigReloaderImageTag}
+	default:
+		return vmImage{field: "configReloaderImage", chosen: reloaderStarts}
+	}
 }
 
 // vmImageReferences lists the images a kind names, for the Transformer's

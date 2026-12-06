@@ -308,8 +308,8 @@ is one object, an open node. Each of the three lists ten classes: a core Secret 
 under a policy that forbids explicit secrets (`explicit-secret`), and so is a credential in an
 object of a kind whose typed component refuses one (SecretStore, ClusterSecretStore,
 ExternalSecret, ClusterExternalSecret, Certificate, BGPPeer, Provider, Prometheus, ThanosRuler,
-VLAgent, VLCluster, VLSingle, VMAgent, VMAlert, VMAlertmanager, VMAlertmanagerConfig, VMAuth, VMCluster, VMSingle,
-VTAgent, VTCluster, VTSingle), by that component's own check
+VLAgent, VLCluster, VLSingle, VMAgent, VMAlert, VMAlertmanager, VMAlertmanagerConfig, VMAnomaly, VMAuth, VMCluster,
+VMEstimator, VMSingle, VTAgent, VTCluster, VTSingle), by that component's own check
 (go-kure/launcher#1830); an object the check cannot
 read is refused (`unreadable-object`: a workload in an API version the build does not know, an
 autoscaler whose `maxReplicas` is not an integer, and, under a policy that forbids explicit

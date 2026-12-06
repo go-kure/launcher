@@ -106,6 +106,9 @@ var nestedRequiredTypes = map[string]oam.PropertyType{
 	"vl-agent remoteWrite[].url":                                       oam.PropertyTypeString,
 	"vm-agent remoteWrite[].url":                                       oam.PropertyTypeString,
 	"vm-alert datasource.url":                                          oam.PropertyTypeString,
+	"vm-anomaly reader.datasourceURL":                                  oam.PropertyTypeString,
+	"vm-anomaly reader.samplingPeriod":                                 oam.PropertyTypeString,
+	"vm-anomaly writer.datasourceURL":                                  oam.PropertyTypeString,
 	"vt-agent remoteWrite[].url":                                       oam.PropertyTypeString,
 }
 

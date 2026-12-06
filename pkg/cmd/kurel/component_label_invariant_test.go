@@ -831,11 +831,20 @@ spec:
 			"receivers": []any{map[string]any{"name": "team"}},
 		},
 	},
+	"vm-anomaly": {
+		props: map[string]any{
+			"reader": map[string]any{"datasourceURL": "http://vm.example:8428", "samplingPeriod": "1m"},
+			"writer": map[string]any{"datasourceURL": "http://vm.example:8428"},
+		},
+	},
 	"vm-auth": {
 		props: map[string]any{},
 	},
 	"vm-cluster": {
 		props: map[string]any{},
+	},
+	"vm-estimator": {
+		props: map[string]any{"streams": []any{map[string]any{"interval": "5m", "group_by": []any{"job"}}}},
 	},
 	"vm-single": {
 		props: map[string]any{},

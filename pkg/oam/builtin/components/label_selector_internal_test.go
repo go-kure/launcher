@@ -261,6 +261,8 @@ var strictlyDecodedTypes = typesByName([]namedType{
 	{"vmv1.VLAgentSpec", reflect.TypeFor[vmv1.VLAgentSpec]()},
 	{"vmv1.VLClusterSpec", reflect.TypeFor[vmv1.VLClusterSpec]()},
 	{"vmv1.VLSingleSpec", reflect.TypeFor[vmv1.VLSingleSpec]()},
+	{"vmv1.VMAnomalySpec", reflect.TypeFor[vmv1.VMAnomalySpec]()},
+	{"vmv1.VMEstimatorSpec", reflect.TypeFor[vmv1.VMEstimatorSpec]()},
 	{"vmv1.VTAgentSpec", reflect.TypeFor[vmv1.VTAgentSpec]()},
 	{"vmv1.VTClusterSpec", reflect.TypeFor[vmv1.VTClusterSpec]()},
 	{"vmv1.VTSingleSpec", reflect.TypeFor[vmv1.VTSingleSpec]()},
@@ -1054,6 +1056,19 @@ var labelSelectorKinds = []labelSelectorKind{
 		ground: "the CRD of the VictoriaMetrics operator requires key and operator where it describes a selector; under the nodes it leaves open " +
 			"(affinity, topologySpreadConstraints, volumes, serviceScrapeSpec) it describes none, and the kind refuses there what the API server " +
 			"refuses of the pods the operator builds from them",
+	},
+	{
+		component: "vm-anomaly", typ: "vmv1.VMAnomalySpec", config: kindConfig(&VMAnomalyHandler{}),
+		base: vmAnomalyRequired(),
+		ground: "the CRD of the VictoriaMetrics operator requires key and operator where it describes a selector; under the nodes it leaves open " +
+			"it describes none, and the kind refuses there what the API server refuses of the pods the operator builds from them",
+	},
+	{
+		component: "vm-estimator", typ: "vmv1.VMEstimatorSpec", config: kindConfig(&VMEstimatorHandler{}),
+		base:     map[string]any{},
+		pathBase: vmSectionHPAMetricBases([]string{"select"}),
+		ground: "the CRD of the VictoriaMetrics operator requires key and operator where it describes a selector; under the nodes it leaves open " +
+			"it describes none, and the kind refuses there what the API server refuses of the pods the operator builds from them",
 	},
 	{
 		component: "vm-auth", typ: "vmv1beta1.VMAuthSpec", config: kindConfig(&VMAuthHandler{}),

@@ -304,6 +304,14 @@ var labelReachReservedOnly = []struct {
 		says:  "ManagedMetadata defines metadata that will be added to the all objects created by operator for the given CustomResource",
 	},
 	{
+		field: "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1.VMAnomalySpec.ManagedMetadata",
+		says:  "ManagedMetadata defines metadata that will be added to the all objects created by operator for the given CustomResource",
+	},
+	{
+		field: "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1.VMEstimatorSpec.ManagedMetadata",
+		says:  "ManagedMetadata defines metadata that will be added to the all objects created by operator for the given CustomResource",
+	},
+	{
 		field: "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1.VTSingleSpec.ManagedMetadata",
 		says:  "ManagedMetadata defines metadata that will be added to the all objects created by operator for the given CustomResource",
 	},
@@ -457,6 +465,18 @@ var labelReachNotRead = []labelReachUnread{
 	{
 		field:  "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1.RelabelConfig.Labels",
 		reason: "no metadata of any object: the labels of the series a graphite relabel rule writes (action graphite, with match)",
+	},
+	{
+		field:  "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1.VMAnomalyVMWriterMetricFormatSpec.ExtraLabels",
+		reason: "no metadata of any object: the labels vmanomaly adds to the anomaly score series it writes",
+	},
+	{
+		field:  "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1.VMAnomalyMonitoringPushSpec.ExtraLabels",
+		reason: "no metadata of any object: the labels vmanomaly adds to its own metrics it pushes",
+	},
+	{
+		field:  "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1.VMEstimatorStream.Labels",
+		reason: "no metadata of any object: the labels the estimator adds to the series of one stream",
 	},
 
 	// The metadata an ArtifactGenerator's managedNamespaces hands on to the
