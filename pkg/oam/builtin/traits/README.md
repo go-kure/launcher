@@ -1169,7 +1169,9 @@ traits:
   Kustomization keeps the trait as authored, so `podMetadata` on an `oci` component is refused there,
   and only its own source receives the trait without it); `labels` and `annotations` alone
   are accepted on any component. A change of `podMetadata` is a pod template change: the
-  controller's update strategy decides whether it reaches the pods that exist.
+  controller's update strategy decides whether it reaches the pods that exist (a CronJob only
+  changes the Jobs it creates later; the API server refuses the change on a Job that is not
+  suspended).
 - **What it does not stamp.** The objects another trait of the component generates (a `configmap`,
   an `ingress`, a `scaler`: each is its own application); the pod template of an object passed
   through as raw, unstructured output; what a chart renders; and the metadata an operator hands on
