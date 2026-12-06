@@ -1500,7 +1500,8 @@ Full entry: [Kinds: core workloads](/site/content/api-reference/oam-components/k
     it. A value that every zone replaces is never built and is not held. The insert replicas of a
     read-only or maintenance zone are zero, so what is written there is not held to the replica
     maximum. The images are read the same way: a tag a zone overrides alone makes an image no
-    written part shows, and the image level (a tag, never `latest`) holds it.
+    written part shows, and the policy's image level holds it (a tag, never `latest`, at the
+    default level `tagged`; `any` accepts both).
   - **A limit of both kinds: zone names and `%ZONE%`.** The operator writes a zone's name unescaped
     into the JSON text of `zoneCommon`, so a name holding a quote, a brace or a comma could close a
     string and add a key to any part of that zone's settings, and a `%ZONE%` in the name of a key
@@ -1515,8 +1516,8 @@ Full entry: [Kinds: core workloads](/site/content/api-reference/oam-components/k
     still builds a database and an agent with the operator's defaults, and is held for them.
   - The VMAuth (`vmauth.spec`) is held as a `vm-auth` is, with the licence the operator gives it.
     Where `vmauth.enabled` is `false` or the document has no `zones` the operator builds none, and
-    its pods, resources and replicas are held to nothing, only its credentials to the explicit-secret
-    rule; its images are still held to the image level (see the refusals below).
+    its pods, resources, replicas and images are held to nothing, only its credentials to the
+    explicit-secret rule (an unset `enabled` is enabled).
   - A `vm-distributed` for which the operator creates a ClusterRole is refused where cluster-scoped
     objects are forbidden: a zone's agent with no service account where a remote write names a
     Secret, or a zone's single-node database that scrapes with none. `vl-distributed` creates none.
@@ -1526,13 +1527,20 @@ Full entry: [Kinds: core workloads](/site/content/api-reference/oam-components/k
     the reloader's image or resources, so the operator chooses both. Under a registry allowlist,
     or under a cpu or memory maximum while the agent's `useDefaultResources` is not `false`,
     such a document is refused, and the refusal says so. A `vl-distributed` has no reloader.
-  - **Three documents the operator would build are refused** (go-kure/launcher#1904; each refuses
-    more, none lets anything through): a disabled VMAuth's images, or those of a document with no
-    zones, are held to the image level (a tag, never `latest`) though no VMAuth is built; a
-    `matchExpressions` entry in a database node must name a `key` and an `operator` in
-    `zoneCommon` too, though every zone may replace it, because that requirement is read before
-    the merge; and a `%ZONE%` in a label value, such as `podMetadata.labels.app`, fails the
-    component-label check, which reads the written value.
+  - **Selectors are read on what each zone builds** (go-kure/launcher#1904). The CRD leaves the
+    settings of a zone's database and agent open, and a `matchExpressions` entry in them must name
+    a `key` and an `operator`. That is asked of the zone's merged settings, so an entry `zoneCommon`
+    leaves without an `operator` is fine where every zone writes its own list over it (a list is
+    replaced whole), and a refusal names the zone that builds it (`zones[1].vmcluster.spec: …`).
+    A selector in the part of the backend not in use, or in `zoneCommon` of a document with no
+    zones, builds nothing and is not asked for. The VMAuth's own selectors are still read as written.
+  - **A limit of both kinds: a `%ZONE%` in the value of the component-label key.** The
+    component-label check reads the object as the kind emits it, with the `%ZONE%` still in it, and
+    refuses a value that is not the component's. So `podMetadata.labels.app: "%ZONE%"` in `zoneCommon`
+    is refused where `app` is the component-label key, though it renders to the component's name
+    for a zone named like the component. A `%ZONE%` in any other label passes. A fix would need the
+    metadata check to read a rendered view of the object, which is a change of `pkg/oam` and not of
+    these kinds, so this stays a limit.
   - Not held: `paused`, `retain` and the ready and update timeouts, which size no resource, and
     `trafficMode` except for the insert replicas above; the operator's own validation of the
     object; the `VM_CONTAINERREGISTRY` prefix of an image; and the cluster-wide permission
