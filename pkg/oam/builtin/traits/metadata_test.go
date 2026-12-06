@@ -518,6 +518,52 @@ func TestMetadata_RoleComponentsStampEveryMember(t *testing.T) {
 	}
 }
 
+// TestMetadata_JobWithItsOwnSelector: a Job whose selector is its own
+// (manualSelector) is held to it like any workload; a Job with the generated
+// selector has none to hold.
+func TestMetadata_JobWithItsOwnSelector(t *testing.T) {
+	pod := metadataTrait(map[string]any{"podMetadata": map[string]any{"labels": strMap(map[string]string{"tier": "frontend"})}})
+	job := func(props map[string]any, trs ...oam.Trait) oam.Component {
+		return oam.Component{Name: "web", Type: "job", Properties: props, Traits: trs}
+	}
+	manual := rawJobProps(mdImage, map[string]any{
+		"manualSelector": true,
+		"selector": map[string]any{"matchExpressions": []any{
+			map[string]any{"key": "tier", "operator": "NotIn", "values": []any{"frontend"}},
+		}},
+	})
+	_, err := mdGenerate(t, oam.TransformContext{}, job(manual, pod))
+	wantRefused(t, err, "metadata", `Job "web"`, "selector")
+	if _, err := mdGenerate(t, oam.TransformContext{}, job(rawJobProps(mdImage), pod)); err != nil {
+		t.Errorf("a Job with the generated selector: %v", err)
+	}
+}
+
+// TestMetadata_OCIComponent: the own source and the Kustomization of an oci
+// component both carry the labels; podMetadata, which an oci component has no
+// workload for, is refused and not ignored.
+func TestMetadata_OCIComponent(t *testing.T) {
+	oci := func(props map[string]any) oam.Component {
+		return oam.Component{Name: "base", Type: "oci", Traits: []oam.Trait{metadataTrait(props)},
+			Properties: map[string]any{"source": map[string]any{"url": "oci://registry.example.com/org/platform"}, "version": "1.4.0"}}
+	}
+	objs, err := mdGenerate(t, oam.TransformContext{}, oci(map[string]any{"labels": strMap(map[string]string{"team": "a"})}))
+	if err != nil {
+		t.Fatalf("transform: %v", err)
+	}
+	stamped := 0
+	for _, o := range objs {
+		if o.GetLabels()["team"] == "a" {
+			stamped++
+		}
+	}
+	if stamped < 2 {
+		t.Errorf("%d objects carry the label, want the source and the Kustomization at least", stamped)
+	}
+	_, err = mdGenerate(t, oam.TransformContext{}, oci(map[string]any{"podMetadata": map[string]any{"labels": strMap(map[string]string{"a": "b"})}}))
+	wantRefused(t, err, "metadata", `component "base"`, "podMetadata")
+}
+
 // freshConfigMapConfig builds a new ConfigMap on every Generate, as a launcher
 // kind does, so an edit of one result cannot reach the next through the config.
 type freshConfigMapConfig struct{}

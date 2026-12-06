@@ -525,4 +525,19 @@ func TestComponentLabel_UnderTheAppKey(t *testing.T) {
 			t.Errorf("refusal = %+v, want component web, the labels property, app, db and web", *got)
 		}
 	})
+
+	// The order the kinds check `labels` and `annotations` in (go-kure/launcher#1912
+	// shares the readers with the metadata trait, and keeps this order): the labels
+	// are held to the component's before an annotation key or size is read, so a
+	// component with both defects gets the component label's refusal.
+	t.Run("a labels refusal comes before an annotations one", func(t *testing.T) {
+		tr := oam.NewTransformer(map[string]oam.ComponentHandler{"pod": &components.PodHandler{}}, nil)
+		props := ptObject(t, htPlainPod)
+		props["labels"] = map[string]any{"app": "db"}
+		props["annotations"] = map[string]any{"bad key!": "x"}
+		_, err := clGenerate(tr, mfApp("pod", props), ctx)
+		if got := clRefused(t, err, oam.ComponentLabelInLabelsProperty); got.Key != "app" {
+			t.Errorf("refusal = %+v, want the component label's, not the annotation key's", *got)
+		}
+	})
 }

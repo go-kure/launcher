@@ -1163,7 +1163,9 @@ traits:
   DaemonSet, ReplicaSet, ReplicationController, Job, and the job template of a CronJob) and on nothing
   else; it applies to the members that run pods, and a member that runs none (the Service, the
   ServiceAccount) receives the trait without it and is not refused. A component that generates no
-  typed workload at all is refused when it carries `podMetadata`; `labels` and `annotations` alone
+  typed workload at all is refused when it carries `podMetadata` (an `oci` component's
+  Kustomization keeps the trait as authored, so `podMetadata` on an `oci` component is refused there,
+  and only its own source receives the trait without it); `labels` and `annotations` alone
   are accepted on any component. A change of `podMetadata` is a pod template change: the
   controller's update strategy decides whether it reaches the pods that exist.
 - **What it does not stamp.** The objects another trait of the component generates (a `configmap`,
