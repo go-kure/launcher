@@ -24,14 +24,19 @@ policy sees the same outcome for them as before. A rule registered with
 registered with `RegisterComponentLowering` or `RegisterTraitLowering` (an embedder's or a
 model's) is judged. The output of a built-in trait rule is not judged, only the authored type: a
 rule that renames `expose` to `ingress` leaves the policy reading `expose`. An entry of the form
-`name@version` is read in the canonical form of the version, the form a model's key has, so
-`x.example@v1`, `x.example@v1.0` and `x.example@v1.0.0` are one entry and act on the trait keyed
-`x.example@v1.0.0`. A plain entry such as `expose`, and an entry that is not a valid type
-identity, is compared as written. A trait type that is declared identity-only is named by its full
-identity, as in a document: an entry that is its short name (with or without a version), its name
-with no version, its registered key, or a short name it shares with another type, would match
+`name@version` that resolves to a declared trait type is read as the key the engine keeps that type
+under. A built-in trait is kept under its plain name, so `metadata.launcher.gokure.dev@v1`,
+`metadata.launcher.gokure.dev@v1.0.0` and `metadata` are one entry in all three lists. A model's
+key has the canonical form of the version, so `x.example@v1`, `x.example@v1.0` and
+`x.example@v1.0.0` are one entry and act on the trait keyed `x.example@v1.0.0`. An entry that
+resolves to nothing, such as `expose` with no such type declared, or an entry that is not a valid
+type identity, is compared as written. A trait type that is declared identity-only is named by its
+full identity, as in a document: an entry that is its short name (with or without a version), its
+name with no version, its registered key, or a short name it shares with another type, would match
 nothing, so a forbid entry would forbid nothing. Such an entry is refused as a policy error that
-names the identity to write. `AllowedContainerCapabilities`/
+names the identity to write. So is an entry that is ambiguous between declared trait types that are
+not identity-only (a short name two types share, a qualified name with several versions): the error
+names each candidate. `AllowedContainerCapabilities`/
 `ForbiddenContainerCapabilities` gate Linux capabilities on a container's
 `securityContext.capabilities.add` (e.g. "NET_ADMIN"). Both families share the same nil/empty
 constraint-list convention under `NoopPolicy` — no `Allowed`/`Forbidden`/`Required` entries means

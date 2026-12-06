@@ -1222,11 +1222,12 @@ func (t *Transformer) transform(app *Application, ctx TransformContext, hook *tr
 	// collectTraitTypes(app) call here — see the comment at that capture site.
 	// The traits a component-position rule wrote onto its emitted parts count as
 	// well, for forbidden, allowed and required alike: the policy judges the output.
-	// A list entry that names an identity-only trait type short would match nothing: refused first.
+	// A list entry that names an identity-only trait type short, or is ambiguous between declared
+	// trait types, would match nothing: refused first.
 	if err := t.checkCapabilityEntries(ctx.Policy); err != nil {
 		return nil, nil, NewViolationError(app.Metadata.Name, err)
 	}
-	if err := enforceCapabilityConstraints(withEmittedTraitTypes(authoredTraitTypes, ctx.nameClaims.emittedTraitTypes), ctx.Policy); err != nil {
+	if err := t.enforceCapabilityConstraints(withEmittedTraitTypes(authoredTraitTypes, ctx.nameClaims.emittedTraitTypes), ctx.Policy); err != nil {
 		return nil, nil, NewViolationError(app.Metadata.Name, err)
 	}
 
@@ -2719,13 +2720,36 @@ func canonicalCapabilityEntry(s string) string {
 	return id.Canonical().String()
 }
 
-// checkCapabilityEntries refuses a forbid, allow or require entry that names an identity-only
-// trait type any way but by its full identity: its short name (with or without a version), a
-// qualified name with no version, its registered key, or a short name that it shares with
-// another type. Such an entry matches no trait type the engine keeps, so a forbid entry would
-// forbid nothing, with no message. The same function that refuses an author's reference decides
-// (typeIndex.resolve), so the two spellings cannot drift. An entry that is not that, an unknown
-// name or an ambiguous short name with no identity-only claimant included, is left to
+// capabilityKey returns s as the engine keeps the trait type it names: a registered key as it
+// is, a declared identity as its key (emittedKey, as for an emitted trait), then the canonical
+// form of the version, so x@v1 and x@v1.0.0 are one string. A string that resolves to nothing
+// stays as written. A list entry and a trait type are compared through it.
+func (t *Transformer) capabilityKey(s string) string {
+	return canonicalCapabilityEntry(emittedKey(t.traitTypes, t.isTraitKey, s))
+}
+
+// capabilityEntryVersionIsValid reports whether entry has no version, or one that is a version.
+// The resolver reports an ambiguous name before it reads the version, so an entry whose version
+// is none is no identity and stays an unmatched string.
+func capabilityEntryVersionIsValid(entry string) bool {
+	_, version, hasVersion := strings.Cut(entry, "@")
+	if !hasVersion {
+		return true
+	}
+	_, err := normalizeTypeVersion(version)
+	return err == nil
+}
+
+// checkCapabilityEntries refuses a forbid, allow or require entry that would match no trait type
+// the engine keeps, so that a forbid entry would forbid nothing, with no message. Two kinds:
+// an entry that names an identity-only trait type any way but by its full identity (its short
+// name, with or without a version, a qualified name with no version, its registered key, or a
+// short name that it shares with another type), and an entry that is ambiguous between declared
+// trait types (a short name two types share, a qualified name with several versions), refused in
+// the resolver's own words, as an author's ambiguous reference is. The same function that refuses
+// an author's reference decides (typeIndex.resolve), so the two spellings cannot drift. An entry
+// that is a registered key is matched as that key and is never refused here for being ambiguous,
+// and neither is one whose version is no version. An unknown name is left to
 // enforceCapabilityConstraints as it was.
 func (t *Transformer) checkCapabilityEntries(policy Policy) error {
 	if !t.traitTypes.declares() {
@@ -2744,6 +2768,8 @@ func (t *Transformer) checkCapabilityEntries(policy Policy) error {
 			if errors.Is(err, ErrTypeReferenceAmbiguous) {
 				if names := t.traitTypes.identityOnlyClaimants(entry); len(names) > 0 {
 					err = t.traitTypes.identityRequiredFor(entry, names)
+				} else if !t.isTraitKey(entry) && capabilityEntryVersionIsValid(entry) {
+					return withCapability(entry, NewPolicyRefusal(RefusalTraitCapability, fmt.Sprintf("%s capability entry is ambiguous: %v", list.name, err)))
 				}
 			}
 			if errors.Is(err, ErrTypeIdentityRequired) {
@@ -2758,11 +2784,13 @@ func (t *Transformer) checkCapabilityEntries(policy Policy) error {
 // capability constraints from the active Policy. The types are the authored ones plus
 // those a trait or component-position rule that is not built in wrote
 // (withEmittedTraitTypes), so an emitted trait is forbidden, outside the allowed list, or counts toward
-// required exactly as an authored one does. A list entry and a trait type are compared in
-// canonical form (canonicalCapabilityEntry), so a forbid entry x@v1 acts on a trait keyed
-// x@v1.0.0; a message names the string as it was written. Returns nil when all constraint
-// slices are empty (which is always true for NoopPolicy).
-func enforceCapabilityConstraints(traitTypes []string, policy Policy) error {
+// required exactly as an authored one does. A list entry and a trait type are compared as the
+// engine keeps the type (capabilityKey): an entry that resolves to a declared trait type acts
+// as that type's registered key, so the full identity of a built-in trait acts as its plain
+// name, and a forbid entry x@v1 acts on a trait keyed x@v1.0.0. An entry that resolves to
+// nothing stays as written. A message names the string as it was written. Returns nil when all
+// constraint slices are empty (which is always true for NoopPolicy).
+func (t *Transformer) enforceCapabilityConstraints(traitTypes []string, policy Policy) error {
 	forbidden := policy.ForbiddenCapabilities()
 	allowed := policy.AllowedCapabilities()
 	required := policy.RequiredCapabilities()
@@ -2772,18 +2800,18 @@ func enforceCapabilityConstraints(traitTypes []string, policy Policy) error {
 	}
 
 	used := make(map[string]bool, len(traitTypes))
-	for _, t := range traitTypes {
-		used[canonicalCapabilityEntry(t)] = true
+	for _, typ := range traitTypes {
+		used[t.capabilityKey(typ)] = true
 	}
 
 	if len(forbidden) > 0 {
 		forbiddenSet := make(map[string]bool, len(forbidden))
 		for _, f := range forbidden {
-			forbiddenSet[canonicalCapabilityEntry(f)] = true
+			forbiddenSet[t.capabilityKey(f)] = true
 		}
-		for _, t := range traitTypes {
-			if forbiddenSet[canonicalCapabilityEntry(t)] {
-				return withCapability(t, NewPolicyRefusal(RefusalTraitCapability, fmt.Sprintf("capability %q is forbidden by environment policy", t)))
+		for _, typ := range traitTypes {
+			if forbiddenSet[t.capabilityKey(typ)] {
+				return withCapability(typ, NewPolicyRefusal(RefusalTraitCapability, fmt.Sprintf("capability %q is forbidden by environment policy", typ)))
 			}
 		}
 	}
@@ -2791,17 +2819,17 @@ func enforceCapabilityConstraints(traitTypes []string, policy Policy) error {
 	if len(allowed) > 0 {
 		allowedSet := make(map[string]bool, len(allowed))
 		for _, a := range allowed {
-			allowedSet[canonicalCapabilityEntry(a)] = true
+			allowedSet[t.capabilityKey(a)] = true
 		}
-		for _, t := range traitTypes {
-			if !allowedSet[canonicalCapabilityEntry(t)] {
-				return withCapability(t, NewPolicyRefusal(RefusalTraitCapability, fmt.Sprintf("capability %q is not in the allowed list", t)))
+		for _, typ := range traitTypes {
+			if !allowedSet[t.capabilityKey(typ)] {
+				return withCapability(typ, NewPolicyRefusal(RefusalTraitCapability, fmt.Sprintf("capability %q is not in the allowed list", typ)))
 			}
 		}
 	}
 
 	for _, r := range required {
-		if !used[canonicalCapabilityEntry(r)] {
+		if !used[t.capabilityKey(r)] {
 			return withCapability(r, NewPolicyRefusal(RefusalTraitCapability, fmt.Sprintf("required capability %q is missing", r)))
 		}
 	}
