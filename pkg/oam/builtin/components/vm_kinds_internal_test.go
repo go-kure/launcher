@@ -593,6 +593,7 @@ func TestVMSingle_WalkPlaces(t *testing.T) {
 		"configReloaderResources: resource-maximum",
 		"containers[]: container-capability,explicit-secret,privileged,registry",
 		"containers[].resources: resource-maximum",
+		"extraEnvs[]: explicit-secret",
 		"initContainers[]: container-capability,explicit-secret,privileged,registry",
 		"initContainers[].resources: resource-maximum",
 		"license: explicit-secret",
@@ -611,6 +612,7 @@ func TestVMSingle_WalkPlaces(t *testing.T) {
 		"startupProbe: explicit-secret",
 		"storage: storage-maximum",
 		"vmBackup.customS3Endpoint: explicit-secret",
+		"vmBackup.extraEnvs[]: explicit-secret",
 		"vmBackup.resources: resource-maximum",
 		"vmBackup.snapshotCreateURL: explicit-secret",
 		"vmBackup.snapshotDeleteURL: explicit-secret",
@@ -619,5 +621,91 @@ func TestVMSingle_WalkPlaces(t *testing.T) {
 	got := vmWalkPlaces(reflect.TypeFor[vmv1beta1.VMSingleSpec]())
 	if !slices.Equal(got, want) {
 		t.Errorf("places of a VMSingle:\n%s", strings.Join(got, "\n"))
+	}
+}
+
+// TestVMKinds_FreeTextCredentials (go-kure/launcher#1877): under a policy that
+// forbids explicit secrets, a credential in a free-text channel is refused
+// without quoting it or the query argument that holds it: a flag or an OAuth2
+// parameter by its name (vmCredentialName), a vmauth query argument by its
+// name, and a URL with a password in an environment value. Each passes where
+// the policy allows explicit secrets.
+func TestVMKinds_FreeTextCredentials(t *testing.T) {
+	const proxy = "https://user:" + vmSecretProbe + "@proxy.example:3128"
+	env := []any{map[string]any{"name": "GOMAXPROCS", "value": "4"}, map[string]any{"name": "HTTPS_PROXY", "value": proxy}}
+	sidecar := []any{map[string]any{"name": "side", "image": "registry.example/side:v1", "env": env}}
+	static := map[string]any{"url": "http://vm.example:8428"}
+	paths := []any{"/select/.*"}
+	for _, tc := range []struct {
+		name  string
+		h     oam.ComponentHandler
+		typ   string
+		props map[string]any
+		want  string
+	}{
+		{"a password flag", &VMSingleHandler{}, "vm-single",
+			map[string]any{"extraArgs": map[string]any{"loggerFormat": "json", "httpAuth.password": vmSecretProbe}}, "extraArgs[httpAuth.password]"},
+		{"an auth key flag written with dashes", &VMSingleHandler{}, "vm-single",
+			map[string]any{"extraArgs": map[string]any{"-metricsAuthKey": vmSecretProbe}}, "extraArgs[-metricsAuthKey]"},
+		{"a reloader flag", &VMAgentHandler{}, "vm-agent",
+			with(vmAgentMinimal(), map[string]any{"configReloaderExtraArgs": map[string]any{"reload-url-auth-key": vmSecretProbe}}),
+			"configReloaderExtraArgs[reload-url-auth-key]"},
+		{"an environment value", &VMSingleHandler{}, "vm-single", map[string]any{"extraEnvs": env}, "extraEnvs[1]: value"},
+		{"a container's environment value", &VMSingleHandler{}, "vm-single", map[string]any{"containers": sidecar}, "containers[0]: env[1].value"},
+		{"an init container's environment value", &VMSingleHandler{}, "vm-single", map[string]any{"initContainers": sidecar}, "initContainers[0]: env[1].value"},
+		{"an OAuth2 parameter", &VMAlertHandler{}, "vm-alert", map[string]any{"datasource": map[string]any{
+			"url": "http://vm.example:8428", "oauth2": map[string]any{"client_id": map[string]any{"secret": map[string]any{"name": "o", "key": "id"}},
+				"token_url": "https://idp.example/token", "endpoint_params": map[string]any{"audience": "vm", "client_secret": vmSecretProbe}}}},
+			"datasource.oauth2.endpoint_params[client_secret]"},
+		{"an OAuth2 parameter of an operator/v1 agent", &VLAgentHandler{}, "vl-agent", map[string]any{"remoteWrite": []any{map[string]any{
+			"url": "http://vl.example", "oauth2": map[string]any{"tokenURL": "https://idp.example/token", "clientIDFile": "/id",
+				"endpointParams": map[string]any{"password": vmSecretProbe}}}}},
+			"remoteWrite[0].oauth2.endpointParams[password]"},
+		{"a source query argument", &VMAuthHandler{}, "vm-auth", map[string]any{"defaultTargetRefs": []any{map[string]any{
+			"static": static, "paths": paths, "src_query_args": []any{"db=prod", "authKey=" + vmSecretProbe}}}},
+			"defaultTargetRefs[0].src_query_args[1] (authKey)"},
+		{"a query argument vmauth adds", &VMAuthHandler{}, "vm-auth", map[string]any{"defaultTargetRefs": []any{map[string]any{
+			"static": static, "paths": paths, "query_args": []any{map[string]any{"name": "api_key", "values": []any{vmSecretProbe}}}}}},
+			"defaultTargetRefs[0].query_args[0] (api_key)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := vmApply(t, tc.h, tc.typ, tc.props, &vmTestPolicy{forbidSecrets: true})
+			if err == nil || !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), "explicit secrets") {
+				t.Fatalf("err = %v, want an explicit-secret refusal naming %q", err, tc.want)
+			}
+			if strings.Contains(err.Error(), vmSecretProbe) {
+				t.Errorf("the refusal quotes the credential: %v", err)
+			}
+			if err := vmApply(t, tc.h, tc.typ, tc.props, &vmTestPolicy{}); err != nil {
+				t.Errorf("where explicit secrets are allowed: %v", err)
+			}
+		})
+	}
+	// Ordinary flags, parameters, query arguments and environment values pass,
+	// and so do the forms that name a file or a Secret, an empty value, and a
+	// bare token in an environment value, which is read for a URL only.
+	forbid := &vmTestPolicy{forbidSecrets: true}
+	for name, tc := range map[string]struct {
+		h     oam.ComponentHandler
+		typ   string
+		props map[string]any
+	}{
+		"flags": {&VMSingleHandler{}, "vm-single", map[string]any{"extraArgs": map[string]any{
+			"loggerFormat": "json", "search.maxQueryDuration": "30s", "httpAuth.passwordFile": "/etc/vm/secrets/p/password",
+			"httpAuth.username": "admin", "httpAuth.password": ""}}},
+		"environment": {&VMSingleHandler{}, "vm-single", map[string]any{"extraEnvs": []any{
+			map[string]any{"name": "HTTPS_PROXY", "value": "https://proxy.example:3128"},
+			map[string]any{"name": "API_TOKEN", "value": "plain-text"},
+			map[string]any{"name": "PASSWORD", "valueFrom": map[string]any{"secretKeyRef": map[string]any{"name": "s", "key": "p"}}}}}},
+		"OAuth2 parameters": {&VMAlertHandler{}, "vm-alert", map[string]any{"datasource": map[string]any{
+			"url": "http://vm.example:8428", "oauth2": map[string]any{"client_id": map[string]any{"secret": map[string]any{"name": "o", "key": "id"}},
+				"token_url": "https://idp.example/token", "endpoint_params": map[string]any{"audience": "vm", "resource": "https://api.example", "scope": "read"}}}}},
+		"query arguments": {&VMAuthHandler{}, "vm-auth", map[string]any{"defaultTargetRefs": []any{map[string]any{
+			"static": static, "paths": paths, "src_query_args": []any{"db=prod", "authKey="},
+			"query_args": []any{map[string]any{"name": "extra_label", "values": []any{"team=a"}}}}}}},
+	} {
+		if err := vmApply(t, tc.h, tc.typ, tc.props, forbid); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }

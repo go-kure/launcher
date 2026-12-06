@@ -1254,6 +1254,19 @@ Full entry: [Kinds: core workloads](/site/content/api-reference/oam-components/k
     a URL that VictoriaMetrics fetches. The forms that name a Secret pass. A relabel `regex` or `if`
     and a stream-aggregation `match` hold patterns, not URLs, and are not read. `inlineScrapeConfig`
     is read as one string, not as the YAML it holds.
+  - Under the same policy a flag in `extraArgs` or `configReloaderExtraArgs`, and an OAuth2
+    parameter in `endpoint_params` (`endpointParams` of the `operator/v1` kinds), is refused by its
+    name where it has a value (go-kure/launcher#1877). A name is read by its last segment (after the
+    last `.`), in any case and with `-` and `_` dropped, so `-httpAuth.password`,
+    `reload-url-auth-key` and `client_secret` match. The segments that name a credential are
+    `password`, `bearertoken`, `token`, `accesstoken`, `refreshtoken`, `apikey`, `license`,
+    `clientsecret`, `clientassertion`, `assertion`, `subjecttoken` and `actortoken`, and any segment
+    ending in `authkey`; the list is a choice, not a standard. A form that names a file or a Secret
+    (`passwordFile`, `bearerTokenFile`) is not in it and passes, as does a flag with no value. A
+    literal environment value (`extraEnvs[].value`, and a container's or init container's `env`) is
+    refused where it is a URL with a password in its user info; a variable's name is not read, and
+    `valueFrom` passes. The refusal names the flag, the parameter or the variable's place, never the
+    value.
   - With `serviceAccountName` unset and `ingestOnlyMode: false`, the operator creates a
     ClusterRole and a ClusterRoleBinding for the VMSingle. A policy that allows no
     cluster-scoped object refuses that VMSingle; a named service account, or the default
@@ -1310,10 +1323,11 @@ Full entry: [Kinds: core workloads](/site/content/api-reference/oam-components/k
   - A VMAlertmanagerConfig starts no pod: no replica, resource, image or storage rule applies.
     The CRD requires a Webex receiver's `room_id` and a time interval's `name`; both are
     refused when left out.
-  - Limits: a webhook URL of another receiver whose path holds a token is not recognised, and
-    OAuth2 `endpoint_params` is not read for a literal secret. For every VictoriaMetrics kind, a
-    literal credential in a flag map (`extraArgs`, `configReloaderExtraArgs`) that is no URL with
-    a password passes, and no environment value (`extraEnvs`, a container's `env`) is read.
+  - Limits: a webhook URL of another receiver whose path holds a token is not recognised. For
+    every VictoriaMetrics kind, a credential in a flag map or in OAuth2 `endpoint_params` under a
+    name the list above does not hold passes, as does an environment value that holds a credential
+    and is no URL with a password (a bare token), and a variable's name is not read, including the
+    flag names `-envflag.enable` reads from the environment.
 
 - **vm-auth** and **vm-cluster** (go-kure/launcher#1820, `vmauth.go`, `vmcluster.go`) are the
   kind-named projections of a VMAuth and a VMCluster. What differs from `vm-single`:
@@ -1324,7 +1338,12 @@ Full entry: [Kinds: core workloads](/site/content/api-reference/oam-components/k
     `httpRoute.extraRules`, as is a value given there to an `Authorization` or
     `Proxy-Authorization` header. The header rule reads `headers`, `response_headers` and
     `src_headers`; a VMAuth header written with no value (`Authorization:`) removes the header
-    and passes. `access_log.headers` names headers to log and is not read as one. Limits: a
+    and passes. `access_log.headers` names headers to log and is not read as one. A query
+    argument a request must match (`src_query_args`, `name=value`) and one vmauth adds
+    (`query_args`, a `name` with `values`) is refused where its name is one the flag rule of
+    `vm-single` names and it has a value (go-kure/launcher#1877): `authKey=<value>` and
+    `api_key=<value>` are refused, `db=prod` passes, and the refusal names the argument, never
+    its value. Limits: a credential under another argument name passes; and a
     removal written in an element with `^^` is refused; and every `name` of `Authorization` or
     `Proxy-Authorization` with a `value` in `httpRoute.extraRules` is refused, also a query
     parameter or a regular-expression header match that holds no credential.

@@ -433,3 +433,54 @@ func TestRawObjects_TypedExplicitSecretCheck_Passes(t *testing.T) {
 		}
 	}
 }
+
+// TestRawObjects_FreeTextCredentials (go-kure/launcher#1877): a raw object of a
+// VictoriaMetrics kind with a credential in a free-text channel (a flag or an
+// OAuth2 parameter named for one, a URL with a password in an environment
+// value, a vmauth query argument named for one) is refused as the typed
+// component refuses it, under a policy that forbids explicit secrets, quoting
+// none of the value; it is built under one that allows them.
+func TestRawObjects_FreeTextCredentials(t *testing.T) {
+	const v1beta1, v1 = "operator.victoriametrics.com/v1beta1", "operator.victoriametrics.com/v1"
+	proxy := []any{map[string]any{"name": "HTTPS_PROXY", "value": "https://user:" + esSentinel + "@proxy.example:3128"}}
+	sidecar := []any{map[string]any{"name": "side", "image": "registry.example/side:v1", "env": proxy}}
+	target := func(extra map[string]any) map[string]any {
+		ref := map[string]any{"static": map[string]any{"url": "http://vm.example:8428"}, "paths": []any{"/select/.*"}}
+		for k, v := range extra {
+			ref[k] = v
+		}
+		return map[string]any{"defaultTargetRefs": []any{ref}}
+	}
+	for _, tc := range []struct {
+		name, apiVersion, kind string
+		spec                   map[string]any
+	}{
+		{"a flag", v1beta1, "VMSingle", map[string]any{"extraArgs": map[string]any{"httpAuth.password": esSentinel}}},
+		{"a reloader flag", v1beta1, "VMSingle", map[string]any{"configReloaderExtraArgs": map[string]any{"reload-url-auth-key": esSentinel}}},
+		{"an environment value", v1beta1, "VMSingle", map[string]any{"extraEnvs": proxy}},
+		{"a container's environment value", v1beta1, "VMSingle", map[string]any{"containers": sidecar}},
+		{"an init container's environment value", v1beta1, "VMSingle", map[string]any{"initContainers": sidecar}},
+		{"an OAuth2 parameter", v1beta1, "VMAgent", map[string]any{"remoteWrite": []any{map[string]any{
+			"url": "https://metrics.example.com/api/v1/write", "oauth2": map[string]any{
+				"client_id": map[string]any{"secret": map[string]any{"name": "o", "key": "id"}},
+				"token_url": "https://idp.example/token", "endpoint_params": map[string]any{"client_secret": esSentinel}}}}}},
+		{"an OAuth2 parameter of an operator/v1 agent", v1, "VLAgent", map[string]any{"remoteWrite": []any{map[string]any{
+			"url": "https://logs.example.com/insert", "oauth2": map[string]any{"tokenURL": "https://idp.example/token", "clientIDFile": "/id",
+				"endpointParams": map[string]any{"password": esSentinel}}}}}},
+		{"a source query argument", v1beta1, "VMAuth", target(map[string]any{"src_query_args": []any{"authKey=" + esSentinel}})},
+		{"a query argument vmauth adds", v1beta1, "VMAuth", target(map[string]any{
+			"query_args": []any{map[string]any{"name": "api_key", "values": []any{esSentinel}}}})},
+	} {
+		for _, route := range rawRoutes {
+			t.Run(tc.name+"/"+route.name, func(t *testing.T) {
+				_, err := route.build(t, rawObject(tc.apiVersion, tc.kind, tc.spec), esForbidding())
+				rcWantClass(t, err, oam.RefusalExplicitSecret)
+				if strings.Contains(err.Error(), esSentinel) {
+					t.Errorf("the refusal carries the value: %v", err)
+				}
+				objs, err := route.build(t, rawObject(tc.apiVersion, tc.kind, tc.spec), esPolicy{stubPolicy: &stubPolicy{}, allow: true})
+				rawWantBuilt(t, objs, err)
+			})
+		}
+	}
+}

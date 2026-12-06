@@ -181,6 +181,7 @@ var vmAlertmanagerPlaces = []string{
 	"eventRecorder.webhookOutputs[].httpConfig.proxyURL: explicit-secret",
 	"eventRecorder.webhookOutputs[].url: explicit-secret",
 	"externalURL: explicit-secret",
+	"extraEnvs[]: explicit-secret",
 	"initContainers[]: container-capability,explicit-secret,privileged,registry",
 	"initContainers[].resources: resource-maximum",
 	"livenessProbe: explicit-secret",

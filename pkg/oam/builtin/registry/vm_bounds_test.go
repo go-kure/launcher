@@ -90,6 +90,8 @@ func vmRows() []boundRow {
 		}
 		secret("serviceScrapeSpec", set{at: "serviceScrapeSpec.endpoints[].port", value: "http"},
 			set{at: "serviceScrapeSpec.endpoints[].proxyURL", value: vmCredentialURL})
+		// A URL with a password in a literal environment value (go-kure/launcher#1877).
+		secret("extraEnvs", set{at: "extraEnvs[].name", value: "HTTPS_PROXY"}, set{at: "extraEnvs[].value", value: vmCredentialURL})
 		if typ == "vm-agent" || typ == "vm-single" {
 			secret("apiServerConfig", set{at: "apiServerConfig.host", value: "https://kube.example"}, set{at: "apiServerConfig.bearerToken", value: "token"})
 			secret("scrapeClasses", set{at: "scrapeClasses[].name", value: "default"},
