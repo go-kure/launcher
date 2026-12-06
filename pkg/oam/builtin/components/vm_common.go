@@ -8,7 +8,6 @@ import (
 	"net/url"
 	"reflect"
 	"regexp"
-	"regexp/syntax"
 	"slices"
 	"strings"
 
@@ -422,8 +421,7 @@ func vmWalk(p oam.Policy, t reflect.Type, v reflect.Value, path string, place fu
 	case vmHTTPRouteType:
 		// The extra rules of the HTTPRoute the operator creates are free JSON:
 		// a URL with a password anywhere in one, and a credential header a
-		// filter sets or a match names (go-kure/launcher#1881: a match of type
-		// RegularExpression whose value is a pattern names none).
+		// filter sets or a match names.
 		if err := place(vmPlace{path, oam.RefusalExplicitSecret}, func() error {
 			for i, rule := range val().(vmv1beta1.EmbeddedHTTPRoute).ExtraRules {
 				node, err := vmDecodeRaw(rule.Raw)
@@ -433,7 +431,6 @@ func vmWalk(p oam.Policy, t reflect.Type, v reflect.Value, path string, place fu
 				if seen := vmURLInNode(node); seen != vmSeenNothing {
 					return errors.Wrapf(vmURLRefusal(seen, p), "extraRules[%d]", i)
 				}
-				vmDropPatternMatches(node)
 				if header := vmHeaderInNode(node); header != "" {
 					if err := refuseVMLiteralCredential("header "+header, "a header the gateway adds from a Secret", p); err != nil {
 						return errors.Wrapf(err, "extraRules[%d]", i)
@@ -634,7 +631,8 @@ func vmHeaderInNode(node any) string {
 		}
 	case map[string]any:
 		// The operator may decode the rule with encoding/json, which matches the
-		// keys of an object in any case, so name and value are read in any case.
+		// keys of an object in any case, so name and value are read in any case
+		// (go-kure/launcher#1881).
 		header, valued := "", false
 		for _, key := range slices.Sorted(maps.Keys(n)) {
 			text, _ := n[key].(string)
@@ -655,192 +653,6 @@ func vmHeaderInNode(node any) string {
 		}
 	}
 	return ""
-}
-
-// vmDropPatternMatches removes from a decoded rule of an HTTPRoute the value of
-// each header and query match (rule.matches[].headers and .queryParams) of type
-// RegularExpression whose value is a pattern with an open-ended part
-// (vmRegexOpenEnded). Such a value is what the gateway matches a request
-// against, so it holds no credential. A match of type Exact, one with no type
-// (Exact is the default), one of any other type, and a pattern that matches a
-// finite set of written texts are left, so vmHeaderInNode reads them. The same
-// match anywhere else in the rule is not a match of the route and is left too.
-// Only the match's own value goes: what its entry holds below stays read.
-func vmDropPatternMatches(rule any) {
-	r, _ := rule.(map[string]any)
-	matches, _ := r["matches"].([]any)
-	for _, m := range matches {
-		match, _ := m.(map[string]any)
-		for _, list := range []string{"headers", "queryParams"} {
-			entries, _ := match[list].([]any)
-			for _, entry := range entries {
-				e, _ := entry.(map[string]any)
-				if value, isString := e["value"].(string); isString && e["type"] == "RegularExpression" && vmRegexOpenEnded(value) {
-					delete(e, "value")
-				}
-			}
-		}
-	}
-}
-
-// vmPatternTexts is the most texts a pattern may match for a person to have
-// written them out: a pattern that matches more has an open-ended part, and its
-// value is no credential.
-const vmPatternTexts = 256
-
-// vmRegexOpenEnded says a regular expression matches more than vmPatternTexts
-// distinct texts (the upper- and lower-case forms of a letter count as one, so a
-// case-insensitive literal is one text): it holds a part that matches any
-// character, a star or a plus
-// (a repeat with no maximum is simplified to one), or a choice wide enough (a
-// class like [a-z] repeated). A literal (anchored or not, escaped characters
-// included), a finite alternation, an optional part or a bounded repeat matches
-// only the few texts written in it, so its value is as much those texts as an
-// Exact match's is. The parser merges an alternation of single characters into
-// a class, which is why the texts are enumerated. A value the Go regexp syntax
-// cannot read is not open-ended: another dialect may read it as one text, so it
-// is refused (a PCRE-only pattern with a real open part is refused too).
-func vmRegexOpenEnded(pattern string) bool {
-	re, err := syntax.Parse(pattern, syntax.Perl)
-	if err != nil {
-		return false
-	}
-	work := vmPatternWork
-	_, state := vmRegexTexts(re.Simplify(), &work)
-	return state == vmTextsOpen
-}
-
-// vmPatternBytes is the most bytes the texts of one step of the enumeration may
-// hold together. A short pattern can stand for very long texts (a repeat of
-// 1000), and a step rebuilds them all: past the budget the enumeration stops
-// and the pattern is refused, as a pattern that cannot be read is.
-const vmPatternBytes = 64 << 10
-
-// vmPatternWork is the work the whole enumeration of one pattern may do, in
-// bytes built plus a fixed charge per node visited and per text pair joined. A
-// part under a repeat is enumerated again for every copy, so a bound on a step
-// is no bound on the pattern: the budget is shared by every call.
-const vmPatternWork = 4 << 20
-
-// vmCharge takes n from the work left, and says whether any is left.
-func vmCharge(work *int, n int) bool {
-	*work -= n
-	return *work >= 0
-}
-
-// What vmRegexTexts found: a few texts written out, a part that matches more
-// than vmPatternTexts of them or has no maximum, or texts too long to enumerate.
-const (
-	vmTextsFew = iota
-	vmTextsOpen
-	vmTextsTooLong
-)
-
-// vmRegexTexts returns the distinct texts a parsed expression matches, where it
-// matches few enough (vmTextsFew); else no texts and why. Every node it visits
-// is charged to work (vmPatternWork).
-func vmRegexTexts(re *syntax.Regexp, work *int) ([]string, int) {
-	if !vmCharge(work, 64) {
-		return nil, vmTextsTooLong
-	}
-	switch re.Op {
-	case syntax.OpAnyChar, syntax.OpAnyCharNotNL, syntax.OpStar, syntax.OpPlus:
-		return nil, vmTextsOpen
-	case syntax.OpLiteral:
-		return []string{string(re.Rune)}, vmTextsFew
-	case syntax.OpCharClass:
-		var texts []string
-		for i := 0; i+1 < len(re.Rune); i += 2 {
-			for r := re.Rune[i]; r <= re.Rune[i+1]; r++ {
-				if len(texts) == vmPatternTexts {
-					return nil, vmTextsOpen
-				}
-				texts = append(texts, string(r))
-			}
-		}
-		return texts, vmTextsFew
-	case syntax.OpQuest:
-		texts, state := vmRegexTexts(re.Sub[0], work)
-		if state != vmTextsFew {
-			return nil, state
-		}
-		return vmDistinctTexts(append(texts, ""), work)
-	case syntax.OpAlternate:
-		var all []string
-		size := 0
-		for _, sub := range re.Sub {
-			texts, state := vmRegexTexts(sub, work)
-			if state != vmTextsFew {
-				return nil, state
-			}
-			if size += vmTextsSize(texts); size > vmPatternBytes {
-				return nil, vmTextsTooLong
-			}
-			all = append(all, texts...)
-		}
-		return vmDistinctTexts(all, work)
-	case syntax.OpConcat:
-		product := []string{""}
-		for _, sub := range re.Sub {
-			texts, state := vmRegexTexts(sub, work)
-			if state != vmTextsFew {
-				return nil, state
-			}
-			if len(texts) == 0 || len(product) == 0 {
-				return nil, vmTextsFew
-			}
-			// A concatenation of two sets of texts holds at least as many
-			// distinct texts as the two hold together, less one.
-			if len(product)+len(texts)-1 > vmPatternTexts {
-				return nil, vmTextsOpen
-			}
-			joined := len(texts)*vmTextsSize(product) + len(product)*vmTextsSize(texts)
-			if joined > vmPatternBytes || !vmCharge(work, joined+64*len(product)*len(texts)) {
-				return nil, vmTextsTooLong
-			}
-			var next []string
-			for _, head := range product {
-				for _, tail := range texts {
-					next = append(next, head+tail)
-				}
-			}
-			if product, state = vmDistinctTexts(next, work); state != vmTextsFew {
-				return nil, state
-			}
-		}
-		return product, vmTextsFew
-	case syntax.OpCapture:
-		return vmRegexTexts(re.Sub[0], work)
-	case syntax.OpNoMatch, syntax.OpEmptyMatch, syntax.OpBeginLine, syntax.OpEndLine,
-		syntax.OpBeginText, syntax.OpEndText, syntax.OpWordBoundary, syntax.OpNoWordBoundary,
-		syntax.OpRepeat: // a repeat is simplified away before this
-	}
-	return []string{""}, vmTextsFew
-}
-
-// vmDistinctTexts is texts with the repeats taken out, or why there are too many.
-// Sorting them is charged to work.
-func vmDistinctTexts(texts []string, work *int) ([]string, int) {
-	if !vmCharge(work, vmTextsSize(texts)+64*len(texts)) {
-		return nil, vmTextsTooLong
-	}
-	distinct := slices.Compact(slices.Sorted(slices.Values(texts)))
-	switch {
-	case len(distinct) > vmPatternTexts:
-		return nil, vmTextsOpen
-	case vmTextsSize(distinct) > vmPatternBytes:
-		return nil, vmTextsTooLong
-	}
-	return distinct, vmTextsFew
-}
-
-// vmTextsSize is the bytes of texts together.
-func vmTextsSize(texts []string) int {
-	size := 0
-	for _, text := range texts {
-		size += len(text)
-	}
-	return size
 }
 
 // vmURLInNode finds a URL with a password in any string or key of a decoded
@@ -920,9 +732,10 @@ func vmTextCredential(p oam.Policy, name string, t reflect.Type, v reflect.Value
 			}
 			for i, element := range v.Interface().([]string) {
 				// vmauth takes all after the first colon as the value, "^^" and
-				// all: its element is one header, and one with no value removes it.
-				// The other kinds' lists are joined with "^^" by the operator, so
-				// there an element holds as many headers as it has parts.
+				// all: its element is one header, and one with no value removes it
+				// (go-kure/launcher#1881). The other kinds' lists are joined with
+				// "^^" by the operator, so there an element holds as many headers
+				// as it has parts.
 				headers := []string{element}
 				if !removal {
 					headers = strings.Split(element, "^^")

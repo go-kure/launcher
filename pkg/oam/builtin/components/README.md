@@ -1381,28 +1381,20 @@ Full entry: [Kinds: core workloads](/site/content/api-reference/oam-components/k
     reads it (`^^` is part of the value there, so `X-Note: ^^Authorization:` names only
     `X-Note`), and one written with no value (`Authorization:`) removes the header and passes.
     `access_log.headers` names headers to log and is not read as one. In `httpRoute.extraRules`
-    a header or query match of type `RegularExpression` whose value is a pattern with an
-    open-ended part (it matches more than 256 distinct texts as the Go parser reads it: `.*`, `+`,
-    a class like `[a-z]{8}`; a case-insensitive literal is one text, and a class under `(?i)` holds
-    both case forms of its letters) holds no credential and passes. An Exact match, one with no type (Exact is the default) or of an
-    unknown type, and a pattern that matches a few written texts (`^Bearer abc$`, `abc\.def`,
-    `^Bearer (abc|abd)$`) are refused as the value they name, as is any other `name` of
-    `Authorization` or `Proxy-Authorization` with a `value` anywhere in the rule. A query
+    every `name` of `Authorization` or `Proxy-Authorization` with a `value` is refused, wherever
+    it sits and whatever the type of the match that holds it, a `RegularExpression` match
+    included, and the keys `name` and `value` are read in any case, as the operator may decode the
+    rule without regard to it. A query
     argument a request must match (`src_query_args`, `name=value`) and one vmauth adds
     (`query_args`, a `name` with `values`) is refused where its name is one the flag rule of
     `vm-single` names, or one that rule cannot read (`api%5Fkey`), and it has a value
     (go-kure/launcher#1877): `authKey=<value>` and `api_key=<value>` are refused, `db=prod`
     passes, and the refusal names the argument, or says its name could not be read, never its
     value. Limits: a credential under another readable argument name passes, unless the value is a
-    URL with a password, which the URL check refuses; a pattern that holds the credential next to
-    an open-ended part (`^Bearer abc.*`) passes; and so does a credential in a query parameter of
-    another name in `httpRoute.extraRules`. A pattern the Go regular-expression parser cannot read
-    (PCRE-only syntax such as `(?>…)` or a lookahead) is refused even where it has an open part,
-    as the gateway's dialect is not known; so is a pattern too long to enumerate (the work is
-    bounded, about 4 MiB for one pattern), even where an open part follows a long one
-    (`[\x00-\xff](?:aaaaaaaaaa){1000}.*`). Only the match's own `value` is exempt, so a credential
-    written anywhere else in the same entry is still refused, and a `name` or `value` key is read
-    in any case, as the operator may decode the rule without regard to it.
+    URL with a password, which the URL check refuses, and so does a credential in a query parameter
+    of another name in `httpRoute.extraRules`. A regular-expression match on `Authorization` or
+    `Proxy-Authorization` is refused even when it holds no credential (for example
+    `^Bearer .+`), because launcher cannot tell a pattern from a written token.
   - A VMCluster is held section by section: `vmstorage`, `vmselect`, `vminsert`, and
     `requestsLoadBalancer.spec` where `enabled` is true (a disabled one is held only to the
     explicit-secret rules). Each has its own replica count (one pod where unset), `hpa`
