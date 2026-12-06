@@ -1366,7 +1366,8 @@ Full entry: [Kinds: core workloads](/site/content/api-reference/oam-components/k
     `X-Note`), and one written with no value (`Authorization:`) removes the header and passes.
     `access_log.headers` names headers to log and is not read as one. In `httpRoute.extraRules`
     a header or query match of type `RegularExpression` whose value is a pattern with an
-    open-ended part (it matches more than 256 distinct texts: `.*`, `+`, a class like `[a-z]{8}`) holds no
+    open-ended part (it matches more than 256 distinct texts, the upper- and lower-case forms of a
+    letter counting as one: `.*`, `+`, a class like `[a-z]{8}`) holds no
     credential and passes. An Exact match, one with no type (Exact is the default) or of an
     unknown type, and a pattern that matches a few written texts (`^Bearer abc$`, `abc\.def`,
     `^Bearer (abc|abd)$`) are refused as the value they name, as is any other `name` of
