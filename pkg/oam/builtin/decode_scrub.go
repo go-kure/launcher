@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam/internal/requiredfields"
@@ -58,10 +59,10 @@ func scrubJSONDecodeError[T any](err error, data []byte) error {
 		return err
 	}
 	owner := reflect.TypeFor[T]()
-	tree := jsonTree(data)
-	// The strings are read from the text the decoder read, not from a tree of it:
-	// a key given twice in a value that serializes itself is one key in a tree, and
-	// the first of the two is the one the decoder may have refused.
+	tree := json.RawMessage(data)
+	// The strings and the field are read from the text the decoder read, not from a
+	// tree of it: a key given twice in a value that serializes itself is one key in
+	// a tree, and the first of the two is the one the decoder may have refused.
 	inputs := unreadableStrings(data)
 	var typed *json.UnmarshalTypeError
 	if errors.As(err, &typed) {
@@ -136,6 +137,12 @@ func isListIndex(segment string) bool {
 	return true
 }
 
+// minHiddenRunes is the length below which a string of the properties is not told
+// from the punctuation of a decoder's own text (":" , " " and "/" are in nearly
+// every message), so a text that holds one is not taken to quote the input. A URL
+// with user info and a password has more than this.
+const minHiddenRunes = 4
+
 // unreadableStrings are the strings of data, a JSON text, that are not Readable:
 // every key and every value, at any depth, in the order they are written and with
 // a repeated key read each time. A read that stops at a syntax error keeps what it
@@ -149,7 +156,7 @@ func unreadableStrings(data []byte) []string {
 		if err != nil {
 			return found
 		}
-		if s, ok := token.(string); ok && s != "" && !requiredfields.Readable(s) {
+		if s, ok := token.(string); ok && utf8.RuneCountInString(s) >= minHiddenRunes && !requiredfields.Readable(s) {
 			found = append(found, s)
 		}
 	}
@@ -228,19 +235,6 @@ func jsonKindOf(text string) string {
 	return "null"
 }
 
-// jsonTree is data, the JSON text the decoder read, decoded into generic values
-// with the numbers exact, as the decoder reads them: a number no float64 holds
-// is no reason to read nothing.
-func jsonTree(data []byte) any {
-	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.UseNumber()
-	var tree any
-	if err := dec.Decode(&tree); err != nil {
-		return nil
-	}
-	return tree
-}
-
 // pathKey is a key as a path writes it: as it is where it is Readable, else
 // requiredfields.UnreadableKey. The path of a key that is no field name of a type
 // can be printed by a caller, so no path holds a key as the author wrote it.
@@ -251,16 +245,17 @@ func pathKey(key string) string {
 	return requiredfields.UnreadableKey
 }
 
-// failingJSONFieldPath returns where the first value of tree, read as t, sits
-// that a type of t decoding itself refuses when it is given that value alone:
-// the names of the fields from the root joined by ".", as encoding/json writes
-// the field of an error it finds itself, so with no list index and no map key.
-// found is false where there is none. Keys are visited in sorted order at each
-// level, the order the decoder's marshalled input has. The walk stops at the
-// first type that decodes itself, whatever it holds is its own. A value whose
-// type does not decode itself is the decoder's to locate, and it does. typ is the
-// type that refused.
-func failingJSONFieldPath(t reflect.Type, tree any) (path string, typ reflect.Type, found bool) {
+// failingJSONFieldPath returns where the first value of raw, a JSON text read as
+// t, sits that a type of t decoding itself refuses when it is given that value
+// alone: the names of the fields from the root joined by ".", as encoding/json
+// writes the field of an error it finds itself, so with no list index and no map
+// key. found is false where there is none. Keys are visited in sorted order at
+// each level, the order the decoder's marshalled input has. The walk reads the
+// text and not a tree of it, so a value that serializes itself keeps a member it
+// holds twice, and it stops at the first type that decodes itself, whatever it
+// holds is its own. A value whose type does not decode itself is the decoder's to
+// locate, and it does. typ is the type that refused.
+func failingJSONFieldPath(t reflect.Type, raw json.RawMessage) (path string, typ reflect.Type, found bool) {
 	defer func() {
 		if recover() != nil {
 			path, typ, found = "", nil, false
@@ -270,8 +265,7 @@ func failingJSONFieldPath(t reflect.Type, tree any) (path string, typ reflect.Ty
 		t = t.Elem()
 	}
 	if decodesItself(t) {
-		data, err := json.Marshal(tree)
-		if err != nil || json.Unmarshal(data, reflect.New(t).Interface()) == nil {
+		if json.Unmarshal(raw, reflect.New(t).Interface()) == nil {
 			return "", nil, false
 		}
 		return "", t, true
@@ -282,8 +276,16 @@ func failingJSONFieldPath(t reflect.Type, tree any) (path string, typ reflect.Ty
 		}
 		return head + "." + rest
 	}
-	switch v := tree.(type) {
-	case map[string]any:
+	text := bytes.TrimSpace(raw)
+	if len(text) == 0 {
+		return "", nil, false
+	}
+	switch text[0] {
+	case '{':
+		var v map[string]json.RawMessage
+		if json.Unmarshal(text, &v) != nil {
+			return "", nil, false
+		}
 		keys := make([]string, 0, len(v))
 		for k := range v {
 			keys = append(keys, k)
@@ -309,8 +311,9 @@ func failingJSONFieldPath(t reflect.Type, tree any) (path string, typ reflect.Ty
 				}
 			}
 		}
-	case []any:
-		if t.Kind() != reflect.Slice && t.Kind() != reflect.Array {
+	case '[':
+		var v []json.RawMessage
+		if json.Unmarshal(text, &v) != nil || (t.Kind() != reflect.Slice && t.Kind() != reflect.Array) {
 			return "", nil, false
 		}
 		if t.Kind() == reflect.Array && len(v) > t.Len() {
