@@ -387,11 +387,17 @@ the parts it emits, and the traits that a trait rule writes, directly or on a pa
 Launcher's own rules are exempt, because their traits are launcher's opinions. A library consumer
 registers those rules with `RegisterBuiltinComponentLowering` or `RegisterBuiltinTraitLowering`. Any
 other rule goes through `RegisterComponentLowering` or `RegisterTraitLowering`, and its emitted traits
-count. An entry `name@version` is compared in the canonical form of the version (`x@v1` is
-`x@v1.0.0`); a plain entry, and an entry that is not a valid type identity, is compared as written.
-An entry that names a trait type declared identity-only any way but by its full identity (its short
-name, its name with no version, its registered key, or a short name it shares with another type) is
-refused as a policy error naming the identity to write.
+count. An entry that is a registered key is read as that key. An entry that resolves to a declared
+trait type, by its full identity or its short name, is read as the key the engine keeps that type
+under, so `metadata.launcher.gokure.dev@v1` (in any spelling of the version) acts as `metadata` in
+all three lists (go-kure/launcher#1931). An entry `name@version` that resolves to nothing is
+compared in the canonical form of the version (`x@v1` is `x@v1.0.0`); a plain entry that resolves
+to nothing, and an entry that is not a valid type identity, is compared as written. An entry that
+names a trait type declared identity-only any way but by its full identity (its short name, its name
+with no version, its registered key, or a short name it shares with another type) is refused as a
+policy error naming the identity to write. An entry that is ambiguous between declared trait types
+(a short name two types share, a qualified name with several versions) is refused as a policy
+error naming each candidate, because it would match nothing.
 
 A refusal that names a capability in its text is an `*oam.CapabilityError`, which `errors.As`
 finds: its `Capability` field is the key the text names (a `ClusterProfile` key, or for the three

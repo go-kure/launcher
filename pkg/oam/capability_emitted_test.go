@@ -531,12 +531,21 @@ func TestCapability_InvalidVersionOnAmbiguousShortNameIsNotRefused(t *testing.T)
 	}
 }
 
-// An ambiguous short name with no identity-only candidate stays as it is: unmatched, not refused.
-func TestCapability_AmbiguousShortNameWithoutIdentityOnlyCandidateIsNotRefused(t *testing.T) {
+// An ambiguous short name with no identity-only candidate is refused too, in every list, naming
+// each type that claims it: it would match nothing, so a forbid entry would forbid nothing
+// (go-kure/launcher#1931). It was left unmatched before.
+func TestCapability_AmbiguousShortNameWithoutIdentityOnlyCandidateIsRefused(t *testing.T) {
 	normal := map[string]string{"x.one@v1.0.0": "x.one@v1.0.0", "x.other@v1.0.0": "x.other@v1.0.0"}
-	tr := listTransformer(t, nil, normal)
-	if err := transformTraits(tr, nil, &constrainedPolicy{forbidden: []string{"x"}}); err != nil {
-		t.Fatalf("an ambiguous short name of types that are not identity-only is not refused here: %v", err)
+	for list, policy := range listPolicies("x") {
+		t.Run(list, func(t *testing.T) {
+			err := transformTraits(listTransformer(t, nil, normal), nil, policy)
+			wantTraitCapabilityRefusal(t, err)
+			for _, name := range []string{"ambiguous", "x.one", "x.other"} {
+				if !strings.Contains(err.Error(), name) {
+					t.Fatalf("the refusal should contain %q: %v", name, err)
+				}
+			}
+		})
 	}
 }
 
