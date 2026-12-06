@@ -1330,7 +1330,8 @@ Full entry: [Kinds: core workloads](/site/content/api-reference/oam-components/k
     refused when left out.
   - Limits: a webhook URL of another receiver whose path holds a token is not recognised. For
     every VictoriaMetrics kind, a credential in a flag map or in OAuth2 `endpoint_params` under a
-    readable name the list above does not hold passes, as does an environment value that holds a credential
+    readable name the list above does not hold passes, unless the value is a URL with a password,
+    which the URL check refuses; so does an environment value that holds a credential
     and is no URL with a password (a bare token), and a variable's name is not read, including the
     flag names `-envflag.enable` reads from the environment.
 
@@ -1349,7 +1350,8 @@ Full entry: [Kinds: core workloads](/site/content/api-reference/oam-components/k
     `vm-single` names, or one that rule cannot read (`api%5Fkey`), and it has a value
     (go-kure/launcher#1877): `authKey=<value>` and `api_key=<value>` are refused, `db=prod`
     passes, and the refusal names the argument, or says its name could not be read, never its
-    value. Limits: a credential under another readable argument name passes; and a
+    value. Limits: a credential under another readable argument name passes, unless the value is a
+    URL with a password, which the URL check refuses; and a
     removal written in an element with `^^` is refused; and every `name` of `Authorization` or
     `Proxy-Authorization` with a `value` in `httpRoute.extraRules` is refused, also a query
     parameter or a regular-expression header match that holds no credential.
