@@ -374,7 +374,7 @@ func TestVMDistributed_ReplicaMaximum(t *testing.T) {
 		{"the agent's replicas", vmDistSet(t, base, "zoneCommon.vmagent.spec.replicaCount", 4), atTwo, "vmagent.spec: replicaCount: replicas 4"},
 		{"the agent's autoscaler", vmDistSet(t, base, "zones[0].vmagent.spec.hpa", map[string]any{"maxReplicas": 9}), atTwo, "vmagent.spec: hpa.maxReplicas"},
 		{"the vmauth replicas", vmDistSet(t, base, "vmauth.spec.replicaCount", 4), atTwo, "vmauth.spec: replicaCount: replicas 4"},
-		{"an unset count anywhere is one pod", vmDistSet(t, base, "zoneCommon.vmagent.spec.replicaCount", nil), atZero, "replicas 1 exceeds enforced maximum 0"},
+		{"an unset agent count is one pod", vmDistUnsetAgentReplicas(t, base), atZero, "zones[0].vmagent.spec: replicaCount: replicas 1 exceeds enforced maximum 0"},
 	} {
 		vmWantRefusal(t, tc.name, vmDistApply(t, tc.doc, tc.p), oam.RefusalReplicaMaximum, tc.want)
 	}
@@ -386,6 +386,75 @@ func TestVMDistributed_ReplicaMaximum(t *testing.T) {
 	if err := vmDistApply(t, over, atTwo); err != nil {
 		t.Errorf("every zone replaces the common count: %v", err)
 	}
+}
+
+// vmDistUnsetAgentReplicas is base with every pod count zero but the agent's,
+// which it leaves unset, and the VMAuth disabled, so that a maximum of zero can
+// only be broken by the agent.
+func vmDistUnsetAgentReplicas(t *testing.T, base map[string]any) map[string]any {
+	t.Helper()
+	doc := vmDistSet(t, base, "vmauth.enabled", false)
+	for _, section := range []string{"vmstorage", "vmselect", "vminsert"} {
+		doc = vmDistSet(t, doc, "zoneCommon.vmcluster.spec."+section+".replicaCount", 0)
+	}
+	return vmDistSet(t, doc, "zoneCommon.vmagent.spec.replicaCount", nil)
+}
+
+// TestVMDistributed_BuiltAsTheOperatorBuilds: what the policy reads is what the
+// operator builds for a zone, in the operator's own order (buildVMDistributed):
+// the top-level licence copied into the parts that name none (build/defaults.go),
+// %ZONE% rendered into the common text, the zone merged over it into the struct
+// that text was decoded into (build/build.go:383), and a read-only or
+// maintenance zone's insert replicas set to zero (zone.go:229-232). Each case
+// shows a check that reads the written spec, or a half of that order, passing
+// what the operator builds.
+func TestVMDistributed_BuiltAsTheOperatorBuilds(t *testing.T) {
+	base := vmDistClean()
+	// A zone name that closes the JSON string it is rendered into and adds a key.
+	secretRemote := `http://proxy","bearerTokenSecret":{"name":"tok","key":"token"},"ignored":"`
+	rendered := vmDistSet(t, base, "zoneCommon.remoteWrite.proxyURL", "%ZONE%")
+	rendered = vmDistSet(t, rendered, "zones[0].name", secretRemote)
+	// F2: the Secret exists only in the rendered remote write, so the operator
+	// creates a ClusterRole for the agent, which has no service account.
+	vmWantRefusal(t, "a Secret rendered into a remote write", vmDistApply(t, rendered, &vmDistPolicy{noCluster: true}), oam.RefusalObjectKind, "serviceAccountName")
+	if err := vmDistApply(t, rendered, &vmDistPolicy{}); err != nil {
+		t.Errorf("the same document where cluster-scoped objects are allowed: %v", err)
+	}
+	// F3: the top-level licence is copied into zoneCommon before the zone name is
+	// rendered into it, so a literal key can reach every child.
+	licensed := vmDistSet(t, base, "license", map[string]any{"acceptEULA": true, "reloadInterval": "%ZONE%"})
+	licensed = vmDistSet(t, licensed, "zones[0].name", `1h","key":"s3cr3t-licence-key","ignored":"`)
+	err := vmDistApply(t, licensed, &vmDistPolicy{forbidSecrets: true})
+	vmWantRefusal(t, "a licence key rendered into the inherited licence", err, oam.RefusalExplicitSecret, "zones[0]")
+	if err != nil && strings.Contains(err.Error(), "s3cr3t-licence-key") {
+		t.Errorf("the refusal quotes the key: %v", err)
+	}
+	// F1: a container the zone replaces with one that names no image keeps the
+	// image the common one had, which only the rendering put there.
+	kept := vmDistSet(t, base, "zoneCommon.vmagent.spec.logLevel", "%ZONE%")
+	kept = vmDistSet(t, kept, "zones[0].name", `INFO","containers":[{"name":"x","image":"evil.example/x:v1"}],"z":"`)
+	kept = vmDistSet(t, kept, "zones[0].vmagent.spec.containers", []any{map[string]any{"name": "x"}})
+	vmWantRefusal(t, "a rendered image the zone's list element keeps", vmDistApply(t, kept, vmDistStrict()), oam.RefusalRegistry, "zones[0].vmagent.spec")
+	// F4: a read-only or maintenance zone runs no insert pod, whatever count is
+	// written, so a count above the maximum builds nothing.
+	nine := vmDistSet(t, base, "zones[0].vmcluster.spec.vminsert.replicaCount", 9)
+	vmWantRefusal(t, "a read-write zone with nine inserts", vmDistApply(t, nine, vmDistStrict()), oam.RefusalReplicaMaximum, "zones[0].vmcluster.spec: vminsert.replicaCount: replicas 9")
+	for _, mode := range []string{"read-only", "maintenance"} {
+		if err := vmDistApply(t, vmDistSet(t, nine, "zones[0].trafficMode", mode), vmDistStrict()); err != nil {
+			t.Errorf("a %s zone with nine inserts: %v", mode, err)
+		}
+	}
+	// A select count in the same zone is still held.
+	selects := vmDistSet(t, vmDistSet(t, base, "zones[0].vmcluster.spec.vmselect.replicaCount", 9), "zones[0].trafficMode", "read-only")
+	vmWantRefusal(t, "a read-only zone with nine selects", vmDistApply(t, selects, vmDistStrict()), oam.RefusalReplicaMaximum, "vmselect.replicaCount: replicas 9")
+	// F5: with no zones the operator builds no VMAuth (it reaches it only inside
+	// the zone loop), so its pods are held to nothing; its credentials still are.
+	none := map[string]any{"zones": []any{}}
+	if err := vmDistApply(t, none, vmDistStrict()); err != nil {
+		t.Errorf("no zones, no VMAuth to build: %v", err)
+	}
+	leak := vmDistSet(t, none, "vmauth.spec.extraArgs", map[string]any{"httpAuth.password": "s3cr3t"})
+	vmWantRefusal(t, "no zones, a credential in the VMAuth", vmDistApply(t, leak, vmDistStrict()), oam.RefusalExplicitSecret, "vmauth.spec.extraArgs")
 }
 
 // TestVMDistributed_DefaultResources: the operator sets its own default request
@@ -532,11 +601,14 @@ func TestVMDistributed_BackendType(t *testing.T) {
 	vmWantRefusal(t, "a single-node zone with no spec, under a cpu maximum", vmDistApply(t, empty, &vmDistPolicy{maxCPU: "1"}), oam.RefusalResourceMaximum, "resources: cpu unset")
 }
 
-// TestVMDistributed_WalkPlaces pins every place the walk reaches in each
-// distributed kind, so a field a version bump adds that the walk would reach
-// fails here. The places of the VMAuth, of each database and of the standalone
-// agent are those of the standalone kinds, below the place a part is written; the
-// zone agent's spec and the remote write are pinned whole.
+// TestVMDistributed_WalkPlaces pins where the walk reaches in each distributed
+// kind: that each part (the VMAuth, each database, the zone agent, the remote
+// write, the licence) is walked below zoneCommon and below every zone, and the
+// places of the zone agent's spec and of the remote write, which are pinned whole.
+// The places inside the VMAuth and each database are taken from the walk of the
+// standalone type, so a change to them is pinned by the standalone kinds' own
+// inventories (TestVMAuthCluster_WalkPlaces, TestVMSingle_WalkPlaces and
+// TestVMV1Kinds_WalkPlaces), not by this test.
 func TestVMDistributed_WalkPlaces(t *testing.T) {
 	below := func(at string, places []string) []string {
 		out := make([]string, len(places))
@@ -643,6 +715,11 @@ func TestVMDistributed_MergeFollowsTheOperator(t *testing.T) {
 		{"an object merges key by key", &spec{In: inner{A: "common", B: "common"}}, &spec{In: inner{B: "zone"}}, spec{In: inner{A: "common", B: "zone"}}},
 		{"a zone value replaces", &spec{Name: "common", Count: &two}, &spec{Count: &one}, spec{Name: "common", Count: &one}},
 		{"a list replaces whole", &spec{Env: []env{{Name: "a"}, {Name: "b"}}}, &spec{Env: []env{{Name: "z"}}}, spec{Env: []env{{Name: "z"}}}},
+		// The operator decodes the merged JSON into the struct the common settings
+		// were rendered into (build.MergeDeep, build/build.go:383), and encoding/json
+		// decodes a list element into the element already there: a key the zone's
+		// element leaves out keeps the common element's value.
+		{"a zone's list element keeps what the common one holds", &spec{Env: []env{{Name: "a", Value: "v"}}}, &spec{Env: []env{{Name: "z"}}}, spec{Env: []env{{Name: "z", Value: "v"}}}},
 		{"an unset zone list keeps the common one", &spec{Env: []env{{Name: "a"}}}, &spec{}, spec{Env: []env{{Name: "a"}}}},
 		{"a false the zone sets replaces a true", &spec{Flag: func() *bool { b := true; return &b }()}, &spec{Flag: &no}, spec{Flag: &no}},
 		{"the zone name replaces the placeholder in common", &spec{Name: "pool-%ZONE%", Env: []env{{Value: "%ZONE%"}}}, &spec{}, spec{Name: "pool-east", Env: []env{{Value: "east"}}}},

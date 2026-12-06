@@ -6,7 +6,6 @@ import (
 	"slices"
 
 	"github.com/go-kure/kure/pkg/kubernetes/victoriametrics"
-	vmv1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1"
 	vmv1alpha1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1alpha1"
 	"github.com/go-kure/kure/pkg/stack"
 	corev1 "k8s.io/api/core/v1"
@@ -93,62 +92,39 @@ func enforceVLZoneAgent(spec *vmv1alpha1.VLDistributedZoneAgentSpec, p oam.Polic
 // enforceVLDistributed holds a VLDistributed to the policy: see
 // enforceVMDistributed.
 func enforceVLDistributed(spec *vmv1alpha1.VLDistributedSpec, p oam.Policy) error {
+	built, err := buildVLDistributed(spec)
+	if err != nil {
+		return err
+	}
 	if err := enforceVMWalk(spec, p); err != nil {
 		return err
 	}
-	if err := enforceDistributedAuth(&spec.VMAuth, p); err != nil {
+	if err := enforceDistributedAuth(spec.VMAuth.Enabled, built.auth, len(built.zones), p); err != nil {
 		return err
 	}
-	for i := range spec.Zones {
-		if err := enforceVLZone(spec, i, p); err != nil {
+	for i, z := range built.zones {
+		if err := enforceVLZone(z, fmt.Sprintf("zones[%d]", i), p); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// enforceVLZone holds what the operator builds for zone i: its database (a
-// VLSingle under backendType VLSingle, else a VLCluster), its agent and the
-// remote write it gives every agent.
-func enforceVLZone(spec *vmv1alpha1.VLDistributedSpec, i int, p oam.Policy) error {
-	zc, z := &spec.ZoneCommon, &spec.Zones[i]
-	at := fmt.Sprintf("zones[%d]", i)
-	if spec.BackendType == vmv1alpha1.VLDistributedBackendTypeVLSingle {
-		var common, own *vmv1.VLSingleSpec
-		if zc.VLSingle != nil {
-			common = zc.VLSingle.Spec
-		}
-		if z.VLSingle != nil {
-			own = z.VLSingle.Spec
-		}
-		merged, err := vmDistributedMerge(common, own, z.Name)
-		if err != nil {
+// enforceVLZone holds what the operator builds for one zone, named at: its
+// database (a VLSingle under backendType VLSingle, else a VLCluster), its agent
+// and the remote write it gives every agent.
+func enforceVLZone(z vlZoneBuilt, at string, p oam.Policy) error {
+	if z.single != nil {
+		if err := enforceVLSingle(z.single, p); err != nil {
 			return errors.Wrap(err, at+".vlsingle.spec")
 		}
-		if err := enforceVLSingle(merged, p); err != nil {
-			return errors.Wrap(err, at+".vlsingle.spec")
-		}
-	} else {
-		merged, err := vmDistributedMerge(&zc.VLCluster.Spec, &z.VLCluster.Spec, z.Name)
-		if err != nil {
-			return errors.Wrap(err, at+".vlcluster.spec")
-		}
-		if err := enforceVLCluster(merged, p); err != nil {
-			return errors.Wrap(err, at+".vlcluster.spec")
-		}
+	} else if err := enforceVLCluster(z.cluster, p); err != nil {
+		return errors.Wrap(err, at+".vlcluster.spec")
 	}
-	agent, err := vmDistributedMerge(&zc.VLAgent.Spec, &z.VLAgent.Spec, z.Name)
-	if err != nil {
+	if err := enforceVLZoneAgent(z.agent, p); err != nil {
 		return errors.Wrap(err, at+".vlagent.spec")
 	}
-	if err := enforceVLZoneAgent(agent, p); err != nil {
-		return errors.Wrap(err, at+".vlagent.spec")
-	}
-	remote, err := vmDistributedMerge(&zc.RemoteWrite, &z.RemoteWrite, z.Name)
-	if err != nil {
-		return errors.Wrap(err, at+".remoteWrite")
-	}
-	return errors.Wrap(enforceVMWalk(remote, p), at+".remoteWrite")
+	return errors.Wrap(enforceVMWalk(z.remote, p), at+".remoteWrite")
 }
 
 // The label selectors a VLDistributed spec reaches, by path: see

@@ -373,7 +373,7 @@ type; `higher-level-model` for a type like these, `webservice` or `postgresql`).
 | `validatingwebhookconfiguration` | ValidatingWebhookConfiguration | Kind-named ValidatingWebhookConfiguration: its `webhooks`, strictly decoded, required as on a `mutatingwebhookconfiguration`. The API server calls it to admit or deny the requests of any namespace its rules match. Cluster-scoped; only the environment policy's object kind rules apply — see below. |
 | `vl-agent` | VLAgent | Kind-named VictoriaMetrics operator VLAgent (`operator.victoriametrics.com/v1`, operator v0.76.0), the VictoriaLogs agent: the whole `VLAgentSpec`, strictly decoded as `vm-single`'s spec is. `remoteWrite` is required. Namespaced; the environment policy holds what it holds of a `vm-single`, the claim templates, and refuses what the operator adds for its log collector; see below. |
 | `vl-cluster` | VLCluster | Kind-named VictoriaMetrics operator VLCluster (`operator.victoriametrics.com/v1`, operator v0.76.0), the clustered VictoriaLogs database: the whole `VLClusterSpec`, strictly decoded. Namespaced; the environment policy holds each pod section on its own; see below. |
-| `vl-distributed` | VLDistributed | Kind-named VictoriaMetrics operator VLDistributed (`operator.victoriametrics.com/v1alpha1`, operator v0.76.0), the VictoriaLogs counterpart of `vm-distributed`: one VLCluster or VLSingle (`backendType`) and one VLAgent for each zone behind one VMAuth. The whole `VLDistributedSpec`, strictly decoded as `vm-single`'s spec is. Held as `vm-distributed` is, section by section for each zone's merged settings; the operator creates no ClusterRole and starts no config reloader for it. Namespaced; see below. |
+| `vl-distributed` | VLDistributed | Kind-named VictoriaMetrics operator VLDistributed (`operator.victoriametrics.com/v1alpha1`, operator v0.76.0), the VictoriaLogs counterpart of `vm-distributed`: one VLCluster or VLSingle (`backendType`) and one VLAgent for each zone behind one VMAuth. The whole `VLDistributedSpec`, strictly decoded as `vm-single`'s spec is. Held as `vm-distributed` is, section by section for each zone's merged settings; the operator creates no ClusterRole and starts no config reloader beside a zone's agent. Namespaced; see below. |
 | `vl-single` | VLSingle | Kind-named VictoriaMetrics operator VLSingle (`operator.victoriametrics.com/v1`, operator v0.76.0), the single-node VictoriaLogs database: the whole `VLSingleSpec`, strictly decoded as `vm-single`'s spec is. Namespaced; the environment policy holds what it holds of a `vm-single`; see below. |
 | `vm-agent` | VMAgent | Kind-named VictoriaMetrics operator VMAgent (`operator.victoriametrics.com/v1beta1`, operator v0.76.0), the agent that scrapes targets and writes to remote storage: the whole `VMAgentSpec`, strictly decoded as `vm-single`'s spec is. `remoteWrite` is required. Namespaced; the environment policy holds what it holds of a `vm-single`, the claim templates, the `hpa` bounds, and refuses the operator's ClusterRole where cluster-scoped objects are forbidden; see below. |
 | `vm-alert` | VMAlert | Kind-named VictoriaMetrics operator VMAlert (`operator.victoriametrics.com/v1beta1`, operator v0.76.0), the rule evaluator: the whole `VMAlertSpec`, strictly decoded as `vm-single`'s spec is. `datasource` is required. Namespaced; the environment policy holds what it holds of a `vm-single`; see below. |
@@ -382,7 +382,7 @@ type; `higher-level-model` for a type like these, `webservice` or `postgresql`).
 | `vm-anomaly` | VMAnomaly | Kind-named VictoriaMetrics operator VMAnomaly (`operator.victoriametrics.com/v1`, operator v0.76.0), the anomaly detector: the whole `VMAnomalySpec`, strictly decoded as `vm-single`'s spec is. `reader` and `writer` are required; the operator refuses the object without a licence and fails its reconciliation without a configuration (`configRawYaml` or `configSecret`), and launcher checks neither. Namespaced; the environment policy holds what it holds of a `vm-single` (the replica count for each shard, one pod where unset, and the default resources the operator fills), the claims, and a configuration written into the object; see below. |
 | `vm-auth` | VMAuth | Kind-named VictoriaMetrics operator VMAuth (`operator.victoriametrics.com/v1beta1`, operator v0.76.0), the authenticating proxy: the whole `VMAuthSpec`, strictly decoded as `vm-single`'s spec is. Namespaced; the environment policy holds what it holds of a `vm-single`, the `hpa` bounds, and the credentials written into its routing; see below. |
 | `vm-cluster` | VMCluster | Kind-named VictoriaMetrics operator VMCluster (`operator.victoriametrics.com/v1beta1`, operator v0.76.0), the clustered database: the whole `VMClusterSpec`, strictly decoded. Namespaced; the environment policy holds each pod section on its own; see below. |
-| `vm-distributed` | VMDistributed | Kind-named VictoriaMetrics operator VMDistributed (`operator.victoriametrics.com/v1alpha1`, operator v0.76.0): for each of its `zones` the operator runs one database (a VMCluster, or a VMSingle under `backendType: VMSingle`) and one VMAgent, built from `zoneCommon` with the zone's own settings merged over it, behind one VMAuth. The whole `VMDistributedSpec`, strictly decoded as `vm-single`'s spec is. Namespaced; the environment policy holds each part as written and the merged result of each zone as the standalone kinds are held, the VMAuth where it is not disabled, and a Secret in a remote write under a registry allowlist or a cpu or memory maximum is refused (the operator then runs a config reloader it chooses the image of); see below. |
+| `vm-distributed` | VMDistributed | Kind-named VictoriaMetrics operator VMDistributed (`operator.victoriametrics.com/v1alpha1`, operator v0.76.0): for each of its `zones` the operator runs one database (a VMCluster, or a VMSingle under `backendType: VMSingle`) and one VMAgent, built from `zoneCommon` with the zone's own settings merged over it, behind one VMAuth. The whole `VMDistributedSpec`, strictly decoded as `vm-single`'s spec is. Namespaced; the environment policy holds each part as written and the merged result of each zone as the standalone kinds are held, the VMAuth where it is not disabled, and a Secret in a remote write is refused under a registry allowlist, and under a cpu or memory maximum unless the agent sets `useDefaultResources: false` (the operator then runs a config reloader it chooses the image and resources of); see below. |
 | `vm-estimator` | VMEstimator | Kind-named VictoriaMetrics operator VMEstimator (`operator.victoriametrics.com/v1`, operator v0.76.0), the cardinality estimator: the whole `VMEstimatorSpec`, strictly decoded. The operator also needs `streams` or `streamsConfigMap`, not both, which launcher leaves to it. Namespaced; the environment policy holds `storage` and `select` each on its own, as a `vm-cluster`'s sections, and the storage pods' config reloader (its image and its resources); `storage` is held even where it is left out, since the operator creates it (one pod, and its default resources, refused under a cpu or memory maximum unless named or `useDefaultResources: false`); see below. |
 | `vm-single` | VMSingle | Kind-named VictoriaMetrics operator VMSingle (`operator.victoriametrics.com/v1beta1`, operator v0.76.0), the single-node database the operator runs: the whole `VMSingleSpec`, strictly decoded into the base library's types of the operator's API (kure's `pkg/kubernetes/victoriametrics`). Nothing is filled for the operator: a field on which an authored `0` or `false` differs from an absent one is a pointer, so it is written as authored. Namespaced; the environment policy holds `replicaCount` (one pod where unset), `hostNetwork`, every image (`image`, `configReloaderImage`, `vmBackup.image`, each container's), every cpu and memory block, the default resources the operator fills (refused under a maximum unless named or `useDefaultResources: false`), the security context, volumes and the storage claim; see below. |
 | `volumeattributesclass` | VolumeAttributesClass | Kind-named VolumeAttributesClass: `driverName` and `parameters` (both required, `parameters` with at least one entry), strictly decoded. Cluster-scoped; no environment policy applies — see below. |
@@ -1474,13 +1474,20 @@ Full entry: [Kinds: core workloads](/site/content/api-reference/oam-components/k
     operator.
 
 - **vm-distributed** and **vl-distributed** (go-kure/launcher#1820, `vmdistributed.go`,
-  `vldistributed.go`, `vm_distributed_merge.go`) are the kind-named projections of the
+  `vldistributed.go`, `vm_distributed_build.go`, `vm_distributed_merge.go`) are the kind-named projections of the
   `v1alpha1` VMDistributed and VLDistributed. For each zone the operator builds one database
   and one agent from `zoneCommon` with the zone's own settings merged over it: an object key
   by key, any other value replaced, a list replaced whole, and `%ZONE%` in `zoneCommon` replaced
   by the zone's name in its JSON text, unescaped (operator v0.76.0 `internal/podutil` `MergeSpecs`,
   `build.MergeDeep`). Every zone's agent also gets the merged `remoteWrite` of every zone. The
-  environment policy holds both what is written and what the merge builds:
+  environment policy holds both what is written and what the operator builds. It reads the built
+  objects from one function (`buildVMDistributed`, `buildVLDistributed`), which follows the
+  operator's order: the top-level `license` copied into the VMAuth, the agent and the database of
+  `zoneCommon` that name none (`build/defaults.go`), then `%ZONE%` rendered into `zoneCommon`'s text
+  and each zone merged over it (the merged JSON is decoded into the struct the text was rendered
+  into, so a list element a zone replaces keeps the keys it leaves out), then, for a read-only or
+  maintenance zone of a cluster backend, the insert replicas set to zero (`zone.go`). Every check
+  but the walk of the written spec reads that output:
   - Each part as written is held by the walk of `vm_common.go`, at the path it is written:
     a credential in `zoneCommon`, in a zone, in `remoteWrite` (`headers`, `proxyURL`, `oauth2`,
     `aws`), in a licence key, in a container's environment or in the VMAuth, under a policy
@@ -1489,16 +1496,18 @@ Full entry: [Kinds: core workloads](/site/content/api-reference/oam-components/k
     sections as `vm-cluster` is, a single-node database as `vm-single` is, the agent's replica
     count (one where unset), autoscaler, host network, images and default resources. What the
     document leaves unset is refused under a maximum or an allowlist as for those kinds, so a
-    value that `zoneCommon` leaves out and the zone does not set is the operator's. A value
-    that every zone replaces is never built and is not held; the merge the policy reads is the
-    operator's, and a zone name that closes the JSON string it is written into and adds a key
-    adds it to that zone's settings, which the policy then holds. A zone name that breaks the
-    text is refused: the operator cannot build the zone.
+    value that neither `zoneCommon` nor the zone sets is refused where the operator would choose
+    it. A value that every zone replaces is never built and is not held. A zone name that closes
+    the JSON string it is rendered into and adds a key adds it to that zone's settings, which the
+    policy then holds. A zone name that breaks the text is refused: the operator cannot build
+    the zone. The insert replicas of a read-only or maintenance zone are zero, so what is written
+    there is not held to the replica maximum.
   - An unset `backendType` builds clusters (operator v0.76.0 `vmdistributed/zone.go`), so the
     single-node settings are held under `backendType: VMSingle` only. A zone with no settings
     still builds a database and an agent with the operator's defaults, and is held for them.
-  - The VMAuth (`vmauth.spec`) is held as a `vm-auth` is, and only to the explicit-secret rule
-    where `vmauth.enabled` is `false`: the operator builds none.
+  - The VMAuth (`vmauth.spec`) is held as a `vm-auth` is, with the licence the operator gives it,
+    and only to the explicit-secret rule where `vmauth.enabled` is `false` or the document has no
+    `zones`: the operator builds it for the zones, so it builds none then.
   - A `vm-distributed` for which the operator creates a ClusterRole is refused where cluster-scoped
     objects are forbidden: a zone's agent with no service account where a remote write names a
     Secret, or a zone's single-node database that scrapes with none. `vl-distributed` creates none.
@@ -1508,10 +1517,10 @@ Full entry: [Kinds: core workloads](/site/content/api-reference/oam-components/k
     the reloader's image or resources, so the operator chooses both. Under a registry allowlist,
     or under a cpu or memory maximum while the agent's `useDefaultResources` is not `false`,
     such a document is refused, and the refusal says so. A `vl-distributed` has no reloader.
-  - Not held: `trafficMode`, `paused` and `retain`, which size no resource; the operator's own
-    validation (a cluster backend needs its sections, zone names are unique), which kure does
-    not copy; the `VM_CONTAINERREGISTRY` prefix; the cluster-wide permission answer, which
-    over-approximates.
+  - Not held: `paused`, `retain` and the ready and update timeouts, which size no resource, and
+    `trafficMode` except for the insert replicas above; the operator's own validation of the
+    object; the `VM_CONTAINERREGISTRY` prefix of an image; and the cluster-wide permission
+    answer, which over-approximates.
 
 ## StatefulSet-level and claim-template properties
 
