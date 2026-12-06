@@ -2708,6 +2708,17 @@ func withEmittedTraitTypes(authored []string, emitted map[string]struct{}) []str
 // model's trait type is registered under (TypeID.Canonical, as Model.Key), so x@v1 and
 // x@v1.0.0 are one entry. A plain name, and a string that is not a valid identity, is
 // returned as written.
+func canonicalCapabilityEntry(s string) string {
+	if !strings.Contains(s, "@") {
+		return s
+	}
+	id, err := ValidateTypeIdentity(s)
+	if err != nil {
+		return s
+	}
+	return id.Canonical().String()
+}
+
 // checkCapabilityEntries refuses a forbid, allow or require entry that names an identity-only
 // trait type any way but by its full identity: its short name (with or without a version), a
 // qualified name with no version, its registered key, or a short name that it shares with
@@ -2741,17 +2752,6 @@ func (t *Transformer) checkCapabilityEntries(policy Policy) error {
 		}
 	}
 	return nil
-}
-
-func canonicalCapabilityEntry(s string) string {
-	if !strings.Contains(s, "@") {
-		return s
-	}
-	id, err := ValidateTypeIdentity(s)
-	if err != nil {
-		return s
-	}
-	return id.Canonical().String()
 }
 
 // enforceCapabilityConstraints checks that the application's trait types satisfy the
