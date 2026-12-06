@@ -667,14 +667,29 @@ func TestVMKinds_FreeTextCredentials(t *testing.T) {
 		{"a query argument vmauth adds", &VMAuthHandler{}, "vm-auth", map[string]any{"defaultTargetRefs": []any{map[string]any{
 			"static": static, "paths": paths, "query_args": []any{map[string]any{"name": "api_key", "values": []any{vmSecretProbe}}}}}},
 			"defaultTargetRefs[0].query_args[0] (api_key)"},
+		// A name that cannot be read (a character outside ASCII letters, digits,
+		// ".", "-" and "_", as a percent-encoded one) is refused where it has a
+		// value, naming neither the name nor the value.
+		{"a flag whose name cannot be read", &VMSingleHandler{}, "vm-single",
+			map[string]any{"extraArgs": map[string]any{"httpAuth.pass%77ord": vmSecretProbe}}, "extraArgs[a key that could not be read]"},
+		{"an OAuth2 parameter whose name cannot be read", &VMAlertHandler{}, "vm-alert", map[string]any{"datasource": map[string]any{
+			"url": "http://vm.example:8428", "oauth2": map[string]any{"client_id": map[string]any{"secret": map[string]any{"name": "o", "key": "id"}},
+				"token_url": "https://idp.example/token", "endpoint_params": map[string]any{"client%5Fsecret": vmSecretProbe}}}},
+			"datasource.oauth2.endpoint_params[a key that could not be read]"},
+		{"a source query argument whose name cannot be read", &VMAuthHandler{}, "vm-auth", map[string]any{"defaultTargetRefs": []any{map[string]any{
+			"static": static, "paths": paths, "src_query_args": []any{"api%5Fkey=" + vmSecretProbe}}}},
+			"defaultTargetRefs[0].src_query_args[0] (a name that could not be read)"},
+		{"a query argument vmauth adds whose name cannot be read", &VMAuthHandler{}, "vm-auth", map[string]any{"defaultTargetRefs": []any{map[string]any{
+			"static": static, "paths": paths, "query_args": []any{map[string]any{"name": "%74oken", "values": []any{vmSecretProbe}}}}}},
+			"defaultTargetRefs[0].query_args[0] (a name that could not be read)"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			err := vmApply(t, tc.h, tc.typ, tc.props, &vmTestPolicy{forbidSecrets: true})
 			if err == nil || !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), "explicit secrets") {
 				t.Fatalf("err = %v, want an explicit-secret refusal naming %q", err, tc.want)
 			}
-			if strings.Contains(err.Error(), vmSecretProbe) {
-				t.Errorf("the refusal quotes the credential: %v", err)
+			if strings.Contains(err.Error(), vmSecretProbe) || strings.Contains(err.Error(), "%") {
+				t.Errorf("the refusal quotes the credential or a name that could not be read: %v", err)
 			}
 			if err := vmApply(t, tc.h, tc.typ, tc.props, &vmTestPolicy{}); err != nil {
 				t.Errorf("where explicit secrets are allowed: %v", err)
@@ -701,8 +716,9 @@ func TestVMKinds_FreeTextCredentials(t *testing.T) {
 			"url": "http://vm.example:8428", "oauth2": map[string]any{"client_id": map[string]any{"secret": map[string]any{"name": "o", "key": "id"}},
 				"token_url": "https://idp.example/token", "endpoint_params": map[string]any{"audience": "vm", "resource": "https://api.example", "scope": "read"}}}}},
 		"query arguments": {&VMAuthHandler{}, "vm-auth", map[string]any{"defaultTargetRefs": []any{map[string]any{
-			"static": static, "paths": paths, "src_query_args": []any{"db=prod", "authKey="},
-			"query_args": []any{map[string]any{"name": "extra_label", "values": []any{"team=a"}}}}}}},
+			"static": static, "paths": paths, "src_query_args": []any{"db=prod", "authKey=", "api%5Fkey"},
+			"query_args": []any{map[string]any{"name": "extra_label", "values": []any{"team=a"}}, map[string]any{"name": "%74oken", "values": []any{""}}}}}}},
+		"names that cannot be read, with no value": {&VMSingleHandler{}, "vm-single", map[string]any{"extraArgs": map[string]any{"odd/name": ""}}},
 		"reloader flags": {&VMAgentHandler{}, "vm-agent", with(vmAgentMinimal(), map[string]any{"configReloaderExtraArgs": map[string]any{
 			"log.level": "info", "reload-url-auth-keyFile": "/etc/vm/secrets/r/key", "reload-url-auth-key": ""}})},
 		"OAuth2 parameters of an operator/v1 agent": {&VLAgentHandler{}, "vl-agent", map[string]any{"remoteWrite": []any{map[string]any{
