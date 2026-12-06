@@ -1479,11 +1479,12 @@ Full entry: [Kinds: core workloads](/site/content/api-reference/oam-components/k
   and one agent from `zoneCommon` with the zone's own settings merged over it: an object key
   by key, a list element by element (element `i` of a zone's list keeps each key it leaves out
   from element `i` of the `zoneCommon` list, and the `zoneCommon` elements past the end of a
-  non-empty zone list are dropped; a list the zone leaves unset, or writes empty where its field
-  is omitted when empty, stays as `zoneCommon` has it), any other
-  value replaced, and `%ZONE%` in `zoneCommon` replaced
+  non-empty zone list are dropped), any other value replaced, and `%ZONE%` in `zoneCommon` replaced
   by the zone's name in its JSON text, unescaped (operator v0.76.0 `internal/podutil` `MergeSpecs`,
-  `build.MergeDeep`). Every zone's agent also gets the merged `remoteWrite` of every zone. The
+  `build.MergeDeep`). The zone's settings are written as JSON before the merge, so a field the
+  zone leaves unset or empty keeps the `zoneCommon` value only where its type leaves it out when
+  empty (`omitempty`, as `matchExpressions` does); a field without it is written as `null`, empty
+  or zero and replaces the `zoneCommon` value. Every zone's agent also gets the merged `remoteWrite` of every zone. The
   environment policy holds both what is written and what the operator builds. It reads the built
   objects from one function (`buildVMDistributed`, `buildVLDistributed`), which follows the
   operator's order: the top-level `license` copied into the VMAuth, the agent and the database of
