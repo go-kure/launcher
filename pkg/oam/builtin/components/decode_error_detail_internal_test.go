@@ -183,6 +183,26 @@ func TestDecodeError_ListKindWithSpace(t *testing.T) {
 		_, err := decodeManifestDocuments([]byte(nested + "\n"))
 		wantNoValue(t, err, decodeSentinel)
 	})
+	t.Run("a kind that starts with a registered kind and holds the metadata words is left out whole", func(t *testing.T) {
+		// Read as the metadata refusal of DeploymentList, which is a kind of the
+		// scheme, this nesting refusal would be printed with a false reason:
+		// two reasons read it alike, so none is claimed.
+		const kind = "DeploymentList has metadata of its own that its items cannot keep: annotations x List"
+		reason := kind + " is nested more than 8 lists deep"
+		got := scrubDecodeError(kureerrors.NewParseError("Kubernetes object", reason, 0, 0, nil))
+		if got.Error() != withheldDecodeText {
+			t.Errorf("got %q, want exactly %q", got, withheldDecodeText)
+		}
+		nested := "{apiVersion: example.com/v1, kind: \"" + kind + "\", items: [{apiVersion: example.com/v1, kind: Widget}]}"
+		for range 9 {
+			nested = "{apiVersion: example.com/v1, kind: \"" + kind + "\", items: [" + nested + "]}"
+		}
+		_, err := decodeManifestDocuments([]byte(nested + "\n"))
+		wantNoValue(t, err, "DeploymentList", "item 0 of a list (its kind is left out)", withheldDecodeText)
+		if err != nil && strings.Contains(err.Error(), "has metadata") {
+			t.Errorf("the refusal is read as a metadata one: %v", err)
+		}
+	})
 	t.Run("a registered kind is printed in the other refusals too", func(t *testing.T) {
 		_, err := decodeManifestDocuments([]byte("apiVersion: apps/v1\nkind: DeploymentList\nitems:\n- null\n"))
 		wantNoValue(t, err, decodeSentinel, "item 0 of DeploymentList: the item is null, not an object")

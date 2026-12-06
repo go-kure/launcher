@@ -73,6 +73,12 @@ func decodeFailureText(err error) string {
 			}
 			return position + ": " + decodeFailureText(e.Cause)
 		}
+		// Text of the document can hold the words of one reason inside another
+		// (a kind that holds the metadata words, nested too deep): a message that
+		// two of them read is none of them, before any one is read.
+		if unnamedListAmbiguous(e.Message, unnamedListReasons) {
+			return withheldDecodeText
+		}
 		if parserReason(e.Message) {
 			return e.Message
 		}
@@ -230,20 +236,27 @@ var (
 // of the two it is cannot be told, and a reason claimed for the wrong one would
 // be a false statement about the refusal.
 func unnamedListText(message string, messages []unnamedListMessage) (string, bool) {
-	var found *unnamedListMessage
-	for i := range messages {
-		if !messages[i].pattern.MatchString(message) {
-			continue
-		}
-		if found != nil {
-			return "", false
-		}
-		found = &messages[i]
-	}
-	if found == nil {
+	read := matchingUnnamedLists(message, messages)
+	if len(read) != 1 {
 		return "", false
 	}
-	return found.pattern.ReplaceAllString(message, found.text), true
+	return read[0].pattern.ReplaceAllString(message, read[0].text), true
+}
+
+// unnamedListAmbiguous reports whether two of messages read message alike.
+func unnamedListAmbiguous(message string, messages []unnamedListMessage) bool {
+	return len(matchingUnnamedLists(message, messages)) > 1
+}
+
+// matchingUnnamedLists are the messages that read message.
+func matchingUnnamedLists(message string, messages []unnamedListMessage) []unnamedListMessage {
+	var read []unnamedListMessage
+	for _, m := range messages {
+		if m.pattern.MatchString(message) {
+			read = append(read, m)
+		}
+	}
+	return read
 }
 
 // parserReason reports whether message is a reason kure's parser gives without
