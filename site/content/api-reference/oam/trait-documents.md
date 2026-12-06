@@ -77,8 +77,9 @@ parameters are not substituted in it.
   in `app.yaml` (`webservice`) or as a member type (`role-deployment`). The one entry `"*"`
   fits every type. A carrier that is not on the list is refused when the trait is lowered, with
   an error that names the carrier and the list.
-- `spec.parts` are components the trait adds. `spec.carrierTraits` are built-in traits the trait
-  asks for on its carrier, such as `metadata`, which stamps labels and annotations. A document
+- `spec.parts` are components the trait adds. `spec.carrierTraits` are traits the trait asks for
+  on its carrier: a built-in one such as `metadata`, which stamps labels and annotations, or
+  another trait document's. Each type must be declared by the time the document registers. A document
   needs at least one part or one carrier trait. A trait has no `outputs`.
 - `self.name` is the name of the carrier, `self.application` the name of its document, and
   `self.appLabel` the value of the `app` label its pods carry.
