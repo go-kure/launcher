@@ -208,6 +208,21 @@ func (t *Transformer) DeclareIdentityOnlyTraitTypes(ids map[string]TypeID) error
 	return t.declareTraitTypes(ids, true)
 }
 
+// CheckIdentityOnlyTraitTypes returns the refusal DeclareIdentityOnlyTraitTypes would give ids,
+// and nil when it would take them, for names whose handler or rule is not registered yet. It
+// declares nothing. A caller that must register a rule before it declares the type, and cannot
+// take the rule back (RegisterTraitLowering panics and has no inverse), asks here first.
+func (t *Transformer) CheckIdentityOnlyTraitTypes(ids map[string]TypeID) error {
+	_, err := t.traitTypes.with("trait", ids, true, func(string) bool { return true })
+	return err
+}
+
+// TraitTypeRegistered reports whether a trait handler or a trait lowering rule is registered
+// under the plain key name, whether or not a type is declared for it.
+func (t *Transformer) TraitTypeRegistered(name string) bool {
+	return t.isTraitKey(name)
+}
+
 func (t *Transformer) declareTraitTypes(ids map[string]TypeID, identityOnly bool) error {
 	ix, err := t.traitTypes.with("trait", ids, identityOnly, t.isTraitKey)
 	if err != nil {
