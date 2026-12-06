@@ -236,7 +236,10 @@ with `DeclareBounds`, which takes a schema and a map from a path (`volumes[].typ
 `[]` after an array key) to its classes, and leaves the schema it was given unchanged: a
 fragment that several schemas share carries no bound, so a bound never reaches a type that
 did not state it. Like `Gate`, the key is rejected at the two flat call sites, and a
-component model (`pkg/oam/model`) may not write it on an input.
+component model or a trait document (`pkg/oam/model`) may not write it on an input. The schema a
+trait document publishes still carries classes: an input that is the whole value of one property of
+one part takes that property's classes, and any other use of an input publishes none. A test holds
+each derived class as it holds a built-in's.
 
 One bound is read through a lowering place and not through the property. `helm` declares no class
 on `values`: under `delivery: flux` the cluster renders the chart and no object is read, so a class

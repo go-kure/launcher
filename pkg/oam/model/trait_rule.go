@@ -21,6 +21,9 @@ import (
 type TraitRule struct {
 	t *Trait
 	r *Rule // the model the trait is built as: its parts, and its carrier traits (traitModel)
+	// inputs is the published copy of the trait's inputs: the document's own, with the bounds
+	// derived for an input that is the whole value of one property of one part (derivedInputs).
+	inputs map[string]oam.PropertySchema
 }
 
 // traitModel is the model a trait is built as. It has the inputs, values and parts of the trait,
@@ -46,8 +49,10 @@ func traitModel(t *Trait) *Model {
 // TraitType is the registry key of the trait.
 func (r *TraitRule) TraitType() string { return r.t.Key() }
 
-// PropertySchema publishes the inputs of the trait as the schema of its properties.
-func (r *TraitRule) PropertySchema() map[string]oam.PropertySchema { return r.t.Spec.Inputs }
+// PropertySchema publishes the inputs of the trait as the schema of its properties. An input
+// that is the whole value of one property of one part carries that property's boundedBy classes,
+// and no other input carries any (go-kure/launcher#1922).
+func (r *TraitRule) PropertySchema() map[string]oam.PropertySchema { return r.inputs }
 
 // ExclusiveProperties (oam.ExclusivePropertiesProvider) publishes the groups of spec.exclusive.
 func (r *TraitRule) ExclusiveProperties() []oam.ExclusiveGroup { return r.t.Spec.Exclusive }

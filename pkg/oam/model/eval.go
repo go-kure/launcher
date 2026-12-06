@@ -87,6 +87,11 @@ type site struct {
 	loop   string    // the loop variable the site reads, or empty
 	out    *cel.Type // the type of the result
 	reads  []partRead
+	// inputReads names the input of every read of `inputs.<name>` in the site's expressions,
+	// once per read, and wholeInput the input the site is exactly one read of, or empty
+	// (inputReadsOf, wholeInputOf). RegisterTrait derives the bounds of an input from them.
+	inputReads []string
+	wholeInput string
 }
 
 // Compiled is a model whose expression sites are compiled and typed. It is safe for
@@ -450,8 +455,10 @@ func (w *walker) build(path, text string, spec siteSpec) (*site, error) {
 		}
 		if s.single {
 			s.out = out
+			s.wholeInput = wholeInputOf(ast)
 		}
 		s.reads = appendPartReads(s.reads, ast, w.conds)
+		s.inputReads = append(s.inputReads, inputReadsOf(ast)...)
 		prog, err := env.Program(ast, cel.CostLimit(maxExpressionCost), cel.CustomDecorator(compareDecorator), cel.CustomDecorator(chargeDecorator), cel.InterruptCheckFrequency(interruptCheckFrequency))
 		if err != nil {
 			return nil, invalid(path, "%s", err)
