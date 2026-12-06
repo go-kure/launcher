@@ -163,6 +163,16 @@ func (s objectKindSet) matches(gk schema.GroupKind) bool {
 	return ok
 }
 
+// AppliedSelfAndMembers returns obj, and every object it stands for when Flux
+// applies it that is not obj itself: the members of an unstructured list
+// envelope, recursively. A trait that writes on the objects a component generates
+// writes on these, since Flux applies the members and not the envelope
+// (go-kure/launcher#1912). A member shares its map with the envelope's items, so
+// a change to it is a change to the envelope's content.
+func AppliedSelfAndMembers(obj client.Object) []client.Object {
+	return appliedSelfAndMembers(obj)
+}
+
 // appliedSelfAndMembers returns obj, and every object it stands for when Flux
 // applies it (appliedObjects) that is not obj itself.
 func appliedSelfAndMembers(obj client.Object) []client.Object {
