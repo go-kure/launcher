@@ -88,6 +88,37 @@ func TestDecodeStrictJSON_FirstReviewFindings(t *testing.T) {
 	}
 }
 
+// The second review: a key given twice in a raw document must not move the
+// location the refusal names, and a string of the input that is only punctuation
+// must not take a plain value's text away.
+func TestDecodeStrictJSON_SecondReviewFindings(t *testing.T) {
+	url := "https://user:" + scrubSentinel + "@backend.example"
+	repeated := json.RawMessage(`{"timeout":"` + url + `","timeout":"1s"}`)
+	t.Run("a repeated member is located, beside another refused field", func(t *testing.T) {
+		_, _, err := builtin.DecodeStrictJSON[findingsSpec](map[string]any{"raw": repeated, "wrapped": "bad"})
+		if err == nil || strings.Contains(err.Error(), scrubSentinel) {
+			t.Fatalf("err = %v, want a refusal that quotes nothing", err)
+		}
+		if !strings.Contains(err.Error(), "findingsSpec.raw of type builtin_test.rawHolder") {
+			t.Errorf("err = %q, want the field raw, which the decoder refused first, and not wrapped", err)
+		}
+	})
+	t.Run("a repeated member is located, alone", func(t *testing.T) {
+		_, _, err := builtin.DecodeStrictJSON[findingsSpec](map[string]any{"raw": repeated})
+		if err == nil || strings.Contains(err.Error(), scrubSentinel) || !strings.Contains(err.Error(), "findingsSpec.raw of type builtin_test.rawHolder") {
+			t.Fatalf("err = %v, want the field raw and nothing quoted", err)
+		}
+	})
+	for _, stray := range []string{":", " ", "/", "a b", "@"} {
+		t.Run("a plain value keeps its text beside the string "+stray, func(t *testing.T) {
+			_, _, err := builtin.DecodeStrictJSON[findingsSpec](map[string]any{"anything": stray, "wrapped": "bad"})
+			if err == nil || !strings.Contains(err.Error(), `input "bad": json: cannot unmarshal string into Go value of type int`) {
+				t.Fatalf("err = %v, want the wrapper's own text, which holds none of the input but what is plain", err)
+			}
+		})
+	}
+}
+
 // 4: a type that holds itself through a container ends the name walk.
 func TestDecodeStrictJSON_RecursiveContainerType(t *testing.T) {
 	done := make(chan error, 1)

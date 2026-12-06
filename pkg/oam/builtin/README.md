@@ -49,7 +49,10 @@ a token with a space and a percent-encoded name are not.
   JSON-encoded (a duration or a Kubernetes quantity written as a URL), is replaced by the field and
   the Go type of the first value a type that decodes itself refuses: `json: cannot unmarshal value
   into Go struct field KustomizationSpec.interval of type v1.Duration`. A text with no such string
-  stays as the decoder wrote it, so a plain wrong duration still says `unknown unit "x"`.
+  stays as the decoder wrote it, so a plain wrong duration still says `unknown unit "x"`. The
+  strings and the field are read from the JSON text the decoder read, so a member a value holds
+  twice is seen, and a string of fewer than four characters is not taken to be quoted, since a
+  decoder's own text holds `:` and `/` anyway.
 - An unknown key is quoted only where it is Readable, and is `[a key that could not be read]`
   otherwise. `UnknownJSONFieldPath` writes keys the same way, so a caller that prints its path prints
   no key either, and so do the refusals of a key given twice and of two spellings of one field where
