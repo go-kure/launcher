@@ -68,6 +68,8 @@ func decodeFailureText(err error) string {
 			position := withheldDecodeText
 			if parserPosition.MatchString(e.Message) {
 				position = e.Message
+			} else if text, ok := unnamedListText(e.Message); ok {
+				position = text
 			}
 			return position + ": " + decodeFailureText(e.Cause)
 		}
@@ -79,6 +81,9 @@ func decodeFailureText(err error) string {
 		// reason stays.
 		if m := listMetadataReason.FindStringSubmatch(e.Message); m != nil {
 			return m[1] + ": its keys are left out, since they are no label or annotation keys"
+		}
+		if text, ok := unnamedListText(e.Message); ok {
+			return text
 		}
 		return withheldDecodeText
 	}
@@ -169,6 +174,52 @@ func isFoldedKeyReason(message string) bool {
 	return m != nil && m[2] == m[3] && strings.EqualFold(m[1], m[2])
 }
 
+// unnamedList stands for the kind of a list whose refusal is kept without it.
+const unnamedList = "a list (its kind is left out)"
+
+// unnamedListMessages are the five refusals kure's flattenList gives of a
+// list (pkg/io/runtime.go), for a kind that listKind does not take: the kind
+// of a list of a kind the scheme does not register is any text that ends in
+// List, a space included (decodeUnregistered). The kind is the document's text,
+// so it is not printed. Each is written again with fixed text and, where there
+// is one, the digits kure writes (a count of lists, the position of an item).
+// Where the kind holds the words that follow it, the split is the regexp's
+// and the text is the same whichever it is.
+var unnamedListMessages = []struct {
+	pattern *regexp.Regexp
+	text    string
+}{
+	{
+		regexp.MustCompile(`^` + parseObjectPrefix + `(?s:.*List) is nested more than (\d+) lists deep$`),
+		parseObjectPrefix + unnamedList + ` is nested more than ${1} lists deep`,
+	},
+	{
+		// The keys are any text of the document, and with a kind that is free
+		// text no split of the two is safe: both are left out.
+		regexp.MustCompile(`^` + parseObjectPrefix + `(?s:.*List) has metadata of its own that its items cannot keep: (?:annotations|labels) (?s:.*)$`),
+		parseObjectPrefix + unnamedList + ` has metadata of its own that its items cannot keep: its keys are left out`,
+	},
+	{
+		regexp.MustCompile(`^` + parseObjectPrefix + `failed to read the (items|metadata) of (?s:.*List)$`),
+		parseObjectPrefix + `failed to read the ${1} of ` + unnamedList,
+	},
+	{
+		regexp.MustCompile(`^` + parseObjectPrefix + `item (\d+) of (?s:.*List)$`),
+		parseObjectPrefix + `item ${1} of ` + unnamedList,
+	},
+}
+
+// unnamedListText is the text of a refusal of a list whose kind listKind does
+// not take, as unnamedListMessages writes it, and whether message is one.
+func unnamedListText(message string) (string, bool) {
+	for _, m := range unnamedListMessages {
+		if m.pattern.MatchString(message) {
+			return m.pattern.ReplaceAllString(message, m.text), true
+		}
+	}
+	return "", false
+}
+
 // parserReason reports whether message is a reason kure's parser gives without
 // a cause that names keys, kinds and Go types only (kure pkg/io/runtime.go:
 // parseErrorsOfKeys, flattenList twice, requireObject).
@@ -256,7 +307,11 @@ func jsonTypeFailure(err error) (string, bool) {
 	goType, _ := v.FieldByName("Type").Interface().(reflect.Type)
 	structName, field := v.FieldByName("Struct").String(), v.FieldByName("Field").String()
 	undeclared := func(name string) bool { return name != "" && !declaredName(name) }
-	if !jsonValueKinds[value] || goType == nil || undeclared(structName) || (field != "" && slices.ContainsFunc(strings.Split(field, "."), undeclared)) {
+	// A decoder that reads into a type it declares inside its own method names
+	// that type, which no scheme type reaches (decoderLocalTypes). Only the
+	// struct can be one: a field path is JSON names.
+	unknownStruct := undeclared(structName) && !decoderLocalTypes[structName]
+	if !jsonValueKinds[value] || goType == nil || unknownStruct || (field != "" && slices.ContainsFunc(strings.Split(field, "."), undeclared)) {
 		return withheldDecodeText, true
 	}
 	into := "Go value"
@@ -269,11 +324,13 @@ func jsonTypeFailure(err error) (string, bool) {
 // jsonValueKinds are the words a JSON decoder names the value it found by.
 var jsonValueKinds = map[string]bool{"array": true, "bool": true, "null": true, "number": true, "object": true, "string": true}
 
-// declaredNames are the names a decode error's struct and field path are made
-// of: of every type reached from a kind of kure's scheme, the type's own name,
-// its fields' JSON names and the Go names of the types it embeds.
-var declaredNames = sync.OnceValue(func() map[string]bool {
-	names := map[string]bool{}
+// schemeStructs are the struct types reached from a kind of kure's scheme,
+// through fields, pointers, slices, arrays and maps.
+var schemeStructs = sync.OnceValue(func() []reflect.Type {
+	// The scheme is empty until it is registered, and a walk that ran before
+	// would stay empty: every type error would then be left out.
+	_ = kubernetes.RegisterSchemes()
+	var structs []reflect.Type
 	seen := map[reflect.Type]bool{}
 	var read func(t reflect.Type)
 	read = func(t reflect.Type) {
@@ -284,6 +341,23 @@ var declaredNames = sync.OnceValue(func() map[string]bool {
 			return
 		}
 		seen[t] = true
+		structs = append(structs, t)
+		for i := range t.NumField() {
+			read(t.Field(i).Type)
+		}
+	}
+	for _, t := range kubernetes.Scheme.AllKnownTypes() {
+		read(t)
+	}
+	return structs
+})
+
+// declaredNames are the names a decode error's struct and field path are made
+// of: of every type reached from a kind of kure's scheme, the type's own name,
+// its fields' JSON names and the Go names of the types it embeds.
+var declaredNames = sync.OnceValue(func() map[string]bool {
+	names := map[string]bool{}
+	for _, t := range schemeStructs() {
 		names[t.Name()] = true
 		for i := range t.NumField() {
 			f := t.Field(i)
@@ -292,16 +366,22 @@ var declaredNames = sync.OnceValue(func() map[string]bool {
 				names[f.Name] = true
 			}
 			names[name] = true
-			read(f.Type)
 		}
-	}
-	for _, t := range kubernetes.Scheme.AllKnownTypes() {
-		read(t)
 	}
 	return names
 })
 
 func declaredName(name string) bool { return declaredNames()[name] }
+
+// decoderLocalTypes are the types the decoders of kure's scheme declare inside
+// their own method and read into: kure pkg/kubernetes/victoriametrics/api/v1beta1
+// types.go, RelabelConfig.UnmarshalJSON (rcfg) and HTTPConfig and TLSConfig's (pc).
+// Reflection cannot reach a type declared in a function, so a decode error that
+// names one would be left out; the error carries only the name and the field
+// path, which are no value of the document. The list is held to the pinned
+// source by TestDecoderLocalTypes_MatchPinnedSource, so a bump that adds one
+// fails there (go-kure/launcher#1889).
+var decoderLocalTypes = map[string]bool{"pc": true, "rcfg": true}
 
 // decoderPanicPrefix starts kure's report of a decoder that panicked
 // (kure pkg/io/runtime.go, decoderPanic), which names the object by its kind
