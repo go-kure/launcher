@@ -29,10 +29,13 @@ var ErrCostLimit = errors.New("model: expression cost limit exceeded")
 var ErrNonFinite = errors.New("model: result is not a finite number")
 
 // Self is the `self` variable of an expression: the names of the component being
-// built and of its application.
+// built (for a trait, the component that carries it) and of its application. AppLabel is
+// the value of the `app` label that the pods of that component carry, read as `self.appLabel`
+// in a trait and declared for no model.
 type Self struct {
 	Name        string
 	Application string
+	AppLabel    string
 }
 
 // Scope is what one evaluation reads: the inputs, `self`, the values computed so far,
@@ -93,6 +96,8 @@ type Compiled struct {
 	sites  map[string]*site
 	values []Value // the values of the model, in document order, for Expand
 	parts  []Part  // the parts of the model, in document order, for Expand
+	// carriers are the carrier traits of a trait document, in document order, for Expand.
+	carriers []CarrierTrait
 	// outputs are the records the model publishes, in the order of their keys.
 	outputs []outputSite
 }
@@ -184,6 +189,13 @@ func (c *Cache) Compile(m *Model) (*Compiled, error) {
 			}
 		}
 	}
+	// A carrier trait of a trait document is walked after the parts: it reads the outputs of the
+	// parts that can be read at its site, as a part reads those of an earlier part.
+	for i, c := range m.Spec.carrierTraits {
+		if err := w.carrierTrait("spec.carrierTraits["+strconv.Itoa(i)+"]", c); err != nil {
+			return nil, err
+		}
+	}
 	outputs, err := w.outputs(m.Spec.Outputs)
 	if err != nil {
 		return nil, err
@@ -193,7 +205,31 @@ func (c *Cache) Compile(m *Model) (*Compiled, error) {
 		inputs = append(inputs, name)
 	}
 	sort.Strings(inputs)
-	return &Compiled{inputs: inputs, sites: w.sites, values: m.Spec.Values, parts: m.Spec.Parts, outputs: outputs}, nil
+	return &Compiled{inputs: inputs, sites: w.sites, values: m.Spec.Values, parts: m.Spec.Parts, carriers: m.Spec.carrierTraits, outputs: outputs}, nil
+}
+
+// carrierTrait compiles the sites of one carrier trait: its when, and its properties.
+func (w *walker) carrierTrait(base string, c CarrierTrait) error {
+	// The sites below a when run only where it is true, as the sites of a part do.
+	w.allowed = nil
+	defer func() { w.allowed = nil }()
+	if c.When != "" {
+		_, err := w.site(base+".when", c.When, siteSpec{strict: true, check: func(out *cel.Type) error {
+			if out.Kind() != types.BoolKind {
+				return invalid(base+".when", "must give a bool, got %s", out)
+			}
+			return nil
+		}})
+		if err != nil {
+			return err
+		}
+		terms, err := w.whenTerms(base+".when", c.When)
+		if err != nil {
+			return err
+		}
+		w.allowed = w.forms().allowedBy(terms)
+	}
+	return w.walkMap(base+".properties", c.Properties, siteSpec{})
 }
 
 // outputSite is one output of a model: the key it is published under, and the one record of
@@ -651,6 +687,7 @@ func (c *Compiled) Eval(path string, sc Scope) (any, int64, error) {
 	}
 	act["self.name"] = sc.Self.Name
 	act["self.application"] = sc.Self.Application
+	act["self.appLabel"] = sc.Self.AppLabel
 	for n, v := range sc.Values {
 		act["values."+n] = v
 	}

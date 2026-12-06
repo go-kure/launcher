@@ -52,7 +52,39 @@ func validateTrait(t *Trait) error {
 	if err := validateValues(t.Spec.Values); err != nil {
 		return err
 	}
-	return validateParts(t.Spec.Parts)
+	if len(t.Spec.Parts) == 0 && len(t.Spec.CarrierTraits) == 0 {
+		return invalid("spec.parts", "at least one part or one carrier trait is required: a document that expands to nothing is an error")
+	}
+	if len(t.Spec.Parts) > 0 {
+		if err := validateParts(t.Spec.Parts); err != nil {
+			return err
+		}
+	}
+	return validateCarrierTraits(t.Spec.CarrierTraits, t.Spec.Parts)
+}
+
+// validateCarrierTraits checks spec.carrierTraits: each id is an identifier that no part and no
+// other carrier trait has, and each type is a full identity. Whether the type is a declared
+// trait type is for the registration, as for a part.
+func validateCarrierTraits(carriers []CarrierTrait, parts []Part) error {
+	seen := make(map[string]bool, len(parts)+len(carriers))
+	for _, p := range parts {
+		seen[p.ID] = true
+	}
+	for i, c := range carriers {
+		base := "spec.carrierTraits[" + strconv.Itoa(i) + "]"
+		if err := checkIdent(base+".id", c.ID); err != nil {
+			return err
+		}
+		if seen[c.ID] {
+			return invalid(base+".id", "%q is used twice: the ids of the parts and the carrier traits share one namespace", c.ID)
+		}
+		seen[c.ID] = true
+		if err := checkFullIdentity(base+".type", c.Type); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // validateSupports checks spec.supports. The list is required, so a trait that fits every

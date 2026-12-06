@@ -93,8 +93,17 @@ func (r *Rule) LowerComponent(comp *oam.Component, lctx oam.LoweringContext) (oa
 	if err != nil {
 		return oam.LoweringResult{}, err
 	}
-	comps, parts := exp.comps, exp.ids
-	size, err := propertyBytes(comps)
+	if err := r.emit(exp, budget, lctx); err != nil {
+		return oam.LoweringResult{}, err
+	}
+	return oam.LoweringResult{Components: exp.comps}, nil
+}
+
+// emit holds the components of a render to the size and the time of the build, and gives each to
+// the consumer hook. The hook sees the components only of a render that succeeded, in part
+// order.
+func (r *Rule) emit(exp *expansion, budget *buildBudget, lctx oam.LoweringContext) error {
+	size, err := propertyBytes(exp.comps)
 	if err == nil {
 		err = budget.chargeBytes(size)
 	}
@@ -102,15 +111,14 @@ func (r *Rule) LowerComponent(comp *oam.Component, lctx oam.LoweringContext) (oa
 		err = budget.checkDeadline()
 	}
 	if err != nil {
-		return oam.LoweringResult{}, errors.Wrapf(err, "model: %s", r.m.Key())
+		return errors.Wrapf(err, "model: %s", r.m.Key())
 	}
-	// The consumer hook sees the components only of a render that succeeded, in part order.
-	for i, c := range comps {
-		if err := lctx.EmitModelComponent(r.m.Key(), parts[i], c); err != nil {
-			return oam.LoweringResult{}, err
+	for i, c := range exp.comps {
+		if err := lctx.EmitModelComponent(r.m.Key(), exp.ids[i], c); err != nil {
+			return err
 		}
 	}
-	return oam.LoweringResult{Components: comps}, nil
+	return nil
 }
 
 // Outputs (oam.OutputProvider) publishes the records the model names in spec.outputs: each is

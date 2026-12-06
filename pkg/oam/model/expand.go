@@ -261,7 +261,9 @@ func (c *Compiled) Expand(tr *oam.Transformer, sc Scope, naming func(oam.NameReq
 // for each part that is read, the name of its component with the outputs the Transformer
 // answered for it (published), and what a document reads of them (parts).
 type expansion struct {
-	comps     []oam.Component
+	comps []oam.Component
+	// traits are the carrier traits a trait document asked for, in document order.
+	traits    []oam.Trait
 	ids       []string
 	parts     map[string]map[string]any
 	published map[string]publishedPart
@@ -298,10 +300,52 @@ func (c *Compiled) expand(tr *oam.Transformer, sc Scope, naming func(oam.NameReq
 			exp.ids = append(exp.ids, p.ID)
 		}
 	}
-	if len(exp.comps) == 0 {
+	// The carrier traits of a trait document come after the parts, so they read the outputs of
+	// the parts that have them.
+	for i, ct := range c.carriers {
+		base := "spec.carrierTraits[" + strconv.Itoa(i) + "]"
+		t, err := c.buildCarrierTrait(base, ct, sc, len(exp.comps)+len(exp.traits))
+		if err != nil {
+			return nil, err
+		}
+		if t != nil {
+			exp.traits = append(exp.traits, *t)
+		}
+	}
+	if len(exp.comps) == 0 && len(exp.traits) == 0 {
+		if len(c.carriers) > 0 {
+			return nil, errors.Errorf("%w: spec.parts: no part emitted a component and no carrier trait was asked for", ErrInvalid)
+		}
 		return nil, errors.Errorf("%w: spec.parts: no part emitted a component", ErrInvalid)
 	}
 	return exp, nil
+}
+
+// buildCarrierTrait evaluates one carrier trait in sc: nil when its when is false, else the
+// trait to put on the carrier. have is the number of components and traits already given: a
+// carrier trait counts as one part against MaxParts and the budget of the build.
+func (c *Compiled) buildCarrierTrait(base string, ct CarrierTrait, sc Scope, have int) (*oam.Trait, error) {
+	if ct.When != "" && !sc.ignoreWhen {
+		on, _, err := c.Eval(base+".when", sc)
+		if err != nil {
+			return nil, err
+		}
+		// A null reads as false, as the when of a part does.
+		if b, _ := on.(bool); !b {
+			return nil, nil
+		}
+	}
+	if have+1 > MaxParts {
+		return nil, errors.Errorf("%w: %s gives more than %d parts in one render", ErrLimit, base, MaxParts)
+	}
+	if err := sc.budget.chargeParts(1); err != nil {
+		return nil, errors.Wrapf(err, "model: %s", base)
+	}
+	props, err := c.evalMap(base+".properties", ct.Properties, sc)
+	if err != nil {
+		return nil, err
+	}
+	return &oam.Trait{Type: ct.Type, Properties: props}, nil
 }
 
 // publish answers the outputs of the model after an expansion: each is the record of a part,

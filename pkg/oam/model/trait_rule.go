@@ -1,0 +1,80 @@
+package model
+
+import (
+	"github.com/go-kure/launcher/pkg/errors"
+	"github.com/go-kure/launcher/pkg/oam"
+)
+
+// TraitRule is the trait lowering rule of one `kind: Trait` document: a trait of its type, on a
+// component, lowers to the components of its parts and the traits of its carrier traits. A
+// Registry makes it. It is safe for concurrent use, and the trait it was made from must not
+// change.
+//
+// It builds the document with the machinery of a model rule (Rule.renderFor), so the limits of
+// the build, the names of the parts and the queries about them are those of a model. What differs
+// is the element: the properties are those of the trait, and `self` is the component that
+// carries the trait.
+type TraitRule struct {
+	t *Trait
+	r *Rule // the model the trait is built as: its parts, and its carrier traits (traitModel)
+}
+
+// traitModel is the model a trait is built as. It has the inputs, values and parts of the trait,
+// publishes nothing, and carries the carrier traits where the compile and the expansion read
+// them. Its Kind is TraitKind, which is what gives its scope `self.appLabel`.
+func traitModel(t *Trait) *Model {
+	return &Model{
+		APIVersion: t.APIVersion,
+		Kind:       TraitKind,
+		Metadata:   t.Metadata,
+		Spec: Spec{
+			CELEnv:        t.Spec.CELEnv,
+			Inputs:        t.Spec.Inputs,
+			Values:        t.Spec.Values,
+			Outputs:       map[string]string{},
+			Exclusive:     t.Spec.Exclusive,
+			Parts:         t.Spec.Parts,
+			carrierTraits: t.Spec.CarrierTraits,
+		},
+	}
+}
+
+// TraitType is the registry key of the trait.
+func (r *TraitRule) TraitType() string { return r.t.Key() }
+
+// PropertySchema publishes the inputs of the trait as the schema of its properties.
+func (r *TraitRule) PropertySchema() map[string]oam.PropertySchema { return r.t.Spec.Inputs }
+
+// ExclusiveProperties (oam.ExclusivePropertiesProvider) publishes the groups of spec.exclusive.
+func (r *TraitRule) ExclusiveProperties() []oam.ExclusiveGroup { return r.t.Spec.Exclusive }
+
+// ContractMetadata (oam.ContractDescriber) gives the family and the version the trait's metadata
+// declares, with the version in the canonical form of its registry key, so the rule's identity in
+// Origin.Rule names the version once. A trait states no Level.
+func (r *TraitRule) ContractMetadata() oam.ContractMetadata {
+	id := r.t.Identity().Canonical()
+	return oam.ContractMetadata{Family: id.Name, Version: id.Version}
+}
+
+// LowerTrait expands one trait into the components of its parts and the traits of its carrier
+// traits. The carrier is lctx.Component: the component the trait is written on, as the engine
+// holds it when it lowers the trait. An input the trait does not set takes its default. A part is
+// named "<carrier>-<part>" by the allocator of the run, as the part of a model is. Part types and
+// trait types stay as the document wrote them: the engine lowers them in the next round, and the
+// policy judges each trait the document writes (oam.Transformer.recordRuleTraits), because the
+// rule is registered as no built-in of launcher's.
+func (r *TraitRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.LoweringResult, error) {
+	carrier := lctx.Component
+	if carrier == nil {
+		return oam.LoweringResult{}, errors.Errorf("model: %s: no carrier in the lowering context", r.t.Key())
+	}
+	self := Self{Name: carrier.Name, Application: lctx.Application(), AppLabel: oam.ComponentLabelValue(carrier.Name)}
+	exp, budget, err := r.r.renderFor(carrier.Name, trait.Properties, self, lctx)
+	if err != nil {
+		return oam.LoweringResult{}, err
+	}
+	if err := r.r.emit(exp, budget, lctx); err != nil {
+		return oam.LoweringResult{}, err
+	}
+	return oam.LoweringResult{Components: exp.comps, Traits: exp.traits}, nil
+}

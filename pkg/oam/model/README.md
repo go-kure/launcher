@@ -126,9 +126,10 @@ The path in an error names a key as it decodes: `!!binary aW1hZ2U=` appears as `
 
 A trait is its own document kind, `kind: Trait` under `launcher.gokure.dev/v1alpha1`
 (go-kure/launcher#1917, the first step of go-kure/launcher#102). It is written like a model and
-loaded like one, and it describes what a component that carries the trait expands to. **This release
-step loads the document and nothing more**: no trait is registered, compiled or run, `Load` refuses a
-`kind: Trait` document, and `kurel build` does not read one yet.
+loaded like one, and it describes what a component that carries the trait expands to. **A trait can
+be registered and run through the Go API** (`Registry.RegisterTrait`, see "Trait lowering" below);
+`Load` refuses a `kind: Trait` document, and `kurel build` does not read one yet. The `supports` list
+is loaded and not yet checked against the component that carries the trait.
 
 ```yaml
 apiVersion: launcher.gokure.dev/v1alpha1
@@ -146,14 +147,20 @@ spec:
       type: servicemonitor.monitoring.coreos.com@v1
       properties:
         path: "${inputs.path}"
+  carrierTraits:
+    - id: team
+      type: metadata.launcher.gokure.dev@v1
+      properties:
+        labels: {team: acme}
 ```
 
 `metadata`, `spec.celEnv`, `spec.inputs`, `spec.exclusive`, `spec.values` and `spec.parts` take the
 rules of the table above, including the refusal of `boundedBy` on an input. A trait differs from a
-model in two fields:
+model in three fields:
 
 | Field | Rule |
 |---|---|
+| `spec.carrierTraits` | Optional when `spec.parts` names a part, and a document needs at least one part or one carrier trait. Each entry asks for one trait on the component that carries the trait (the carrier), as a part asks for one component. It has `id`, `type` and optionally `when` and `properties`, and nothing else: `forEach`, `name`, `traits` and `annotations` are refused as unknown fields, so a carrier trait is not repeated. `type` is a full identity, and it is resolved as a trait type only, so `configmap@v1` is the component in `spec.parts` and the trait in `spec.carrierTraits`. The `id` is an identifier that no part and no other carrier trait has. Its `when` and `properties` take the expressions of a part's, and read the same scope, including the outputs of the parts a site may read. |
 | `spec.supports` | Required: a document without it, with `null` or with an empty list is refused, naming `spec.supports`. Each entry is a component type name with no version, as a type is written in `app.yaml` (`webservice`) or as a member type (`role-deployment`): lowercase letters, digits, hyphens and dots, and no entry twice. A trait that fits every component writes the one entry `"*"`, alone: `*` with any other entry is refused, naming the entry. No component type can be written `*`, so it never names a real one. The loader checks the form of each name and looks none up. |
 | `spec.outputs` | There is none. A trait publishes no record for another component to read, so a document that writes `outputs` is refused as an unknown field, naming it and its line. |
 
@@ -161,7 +168,58 @@ model in two fields:
 aliases or merge keys, an unknown field refused with its name and line, a null entry in a typed
 list refused with its path. Its checks run in document order: the metadata, `spec.celEnv`,
 `spec.supports`, the inputs in alphabetical order of their names, the exclusive groups, then the
-values and the parts.
+values, the parts and the carrier traits.
+
+### Trait lowering
+
+`Registry.RegisterTrait(t)` compiles the trait and registers it on the Transformer as a trait
+lowering rule (`oam.TraitLoweringRule`, through `RegisterTraitLowering`, so a policy's forbid,
+allow and require lists judge each trait the document writes, as they judge the trait of a model's
+part). It then declares its type **identity-only**: a document writes the trait by its full identity,
+`scrape.acme.example@v1`, and `@v1` equals `@v1.0.0`; the short name `scrape`, the name with no
+version and the registry key `scrape.acme.example@v1.0.0` are refused with
+`oam.ErrTypeIdentityRequired` naming the identity. A registration is refused, with nothing left
+registered, when the type is registered or declared already, when its name is the plain name of a
+registered trait type that no declared type claims, when a part type is not a declared component type,
+when a trait type on a part or a carrier trait is not a declared trait type (the error names
+`spec.parts[i].traits[j].type` or `spec.carrierTraits[i].type`), or when the models its parts name
+nest deeper than `model.MaxNestingDepth`.
+
+Where a component carries the trait, the rule builds the document as a model rule builds one, with
+the same limits of the build, the same part names (`<carrier>-<part>`, from the allocator of the
+run) and the same reads of `parts.<id>.name`:
+
+- The properties of the trait are its inputs: an input the carrier does not set takes its default,
+  and an explicit null reads as not set. A `ClusterProfile` binding for the trait's type is merged
+  into the properties first, as for any trait rule, so an input that the profile must supply is declared
+  `required` and `platformReserved` together: an authored value for it is refused, and a value that
+  neither the author nor the profile gives is refused as missing. A trait that no binding matches runs
+  on its authored inputs, and a top-level required key is checked after the merge. The profile names
+  the trait by the key it is registered under, its identity with the canonical version
+  (`scrape.acme.example@v1.0.0`), as it names any other trait by its registered type. The trait does
+  not implement `CapabilityRequired`: a profile that lacks the binding is not an error by itself.
+- `self.name` is the name of the carrier, `self.application` the name of its document, and
+  `self.appLabel` the value of the `app` label that the carrier's pods carry,
+  `oam.ComponentLabelValue(self.name)`: the name itself up to 63 characters and a shortened form
+  after, so a selector built from it matches the pods. `self.appLabel` is declared for a trait only;
+  a model that reads it is refused when it compiles.
+- Each part is a component the engine builds in the next round, and each carrier trait is a trait the
+  engine applies to the carrier. The `metadata` trait as a carrier trait stamps the labels and
+  annotations its author chose on the objects the carrier generates. A carrier trait counts as one part
+  against `model.MaxParts`. When no part and no carrier trait is emitted, the render fails with
+  `model.ErrInvalid`.
+- A trait on a part is sealed at trait position, as the engine seals the output of any trait rule:
+  it takes no capability step, so a `ClusterProfile` binding is not merged into it and a missing
+  binding is not refused. A trait that needs the platform's rendering (`expose`) fails for what it
+  lacks, so a trait document cannot use one on a part.
+- The carrier is the component as the engine holds it in the round that lowers the trait. Where a
+  component rule forwarded the trait to one of its members (a `webservice` sends a trait of a
+  custom type to its `role-deployment` member), the carrier is that member, which keeps the
+  component's name.
+- A trait on a component of a model type stays refused (`model.ErrTraitsUnsupported`).
+
+Not yet done: the check of `spec.supports` against the carrier, the `boundedBy` a trait would publish
+for its inputs, and loading a trait document from a package or shipping one in the binary.
 
 ## CEL environment (`celEnv: "1"`)
 
@@ -182,7 +240,7 @@ so `x in list` and `k in map` compile. The golden file marks each disabled funct
 
 A variable has a type from the input schema. `inputs.<name>` has the type of its schema. An
 `object` input is `map(string, dyn)` and a `types` union is `dyn`. A list inside an object
-input is therefore `dyn`. `self.name` and `self.application` are strings. `values.<name>` has
+input is therefore `dyn`. `self.name` and `self.application` are strings, and so is `self.appLabel`, which a trait has and a model has not. `values.<name>` has
 the type of its expression. A value reads inputs and earlier values only.
 
 A comment in a hole runs from `//` to the end of the line, as in CEL. A `}` or a quote inside a
@@ -596,6 +654,11 @@ identity names one definition: a changed model under the same identity must use 
 | `(*Rule).EndpointsNamed(comp, lctx)` | Answers the endpoints of the parts, in part order, as the endpoints of the model component (`oam.NamedEndpointProvider`). |
 | `model.Load(data)` | Decodes one document and checks it. A failure of a decoded document wraps `model.ErrInvalid` and names the field, for example `spec.parts[1].id`. A YAML, `apiVersion` or `kind` failure does not wrap it. A YAML type error, such as a list where a string belongs, names the line of the field and not its path. An explicit tag that does not fit its value, such as `!!bool notabool`, names its line too, when one tagged value is at fault; with two or more, the error has no line. |
 | `model.LoadTrait(data)` | The same for a `kind: Trait` document (see "Trait document"): returns a `*model.Trait`, and wraps `model.ErrInvalid` for a failure of a decoded document as `Load` does. It registers nothing. |
+| `(*Registry).RegisterTrait(t)` | Compiles a trait, refuses it as "Trait lowering" says, then registers its rule as a trait lowering rule and declares its type identity-only. |
+| `(*Registry).TraitRule(key)` | Returns the trait rule registered under a `(*Trait).Key()`, or nil. |
+| `(*TraitRule).LowerTrait(trait, lctx)` | Lowers a trait on a component into the components of its parts and the traits of its carrier traits. |
+| `(*TraitRule).ContractMetadata()` | The trait's contract (`oam.ContractDescriber`): its identity as family and canonical version, and no level. |
+| `(*Trait).Identity()`, `(*Trait).Key()` | As for a model: the identity as written, and with the version in the canonical form. |
 | `(*Model).Identity()` | The model identity as written in `metadata`. |
 | `(*Model).Key()` | The identity with the version in the canonical form (`name@v2.0.0`). The registry returns a version as it was registered, so compare and store this form (`oam.TypeID.Canonical`). |
 

@@ -56,6 +56,11 @@ type Spec struct {
 	Exclusive []oam.ExclusiveGroup `yaml:"exclusive,omitempty"`
 	// Parts are the components and traits the model expands to.
 	Parts []Part `yaml:"parts"`
+
+	// carrierTraits are the carrier traits of a trait document, which the rule of a trait
+	// builds its model from (traitModel). It is no field of the format: a model document never
+	// decodes it, so a model that writes `carrierTraits` is refused as an unknown field.
+	carrierTraits []CarrierTrait
 }
 
 // Value is one named, computed value.
