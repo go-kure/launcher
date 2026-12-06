@@ -36,7 +36,9 @@ var platformNeedsByKind = map[string]string{
 }
 
 // contract is the metadata of the built-in component type typ, a handler: a
-// base kind, one object and no launcher opinion (oam.LevelBaseKind).
+// base kind, which passes authored objects through with no launcher opinion
+// (oam.LevelBaseKind): one kind, or the set of objects the author wrote, as
+// manifests and helmtemplate do.
 func contract(typ string) oam.ContractMetadata {
 	meta := oam.ContractMetadata{Family: typ, Version: builtin.ContractVersion, Level: oam.LevelBaseKind}
 	if group, ok := platformNeedsByKind[typ]; ok {

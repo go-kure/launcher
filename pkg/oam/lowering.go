@@ -78,7 +78,8 @@ type Origin struct {
 	// Rule identifies the lowering rule that MOST RECENTLY produced the element
 	// carrying this Origin: "<label>/<type>" (e.g. "trait/expose"), suffixed with
 	// "@<version>" when the rule also implements ContractDescriber (handler.go) and
-	// declares a non-empty ContractMetadata().Version (e.g. "trait/expose@v1"). label
+	// declares a non-empty ContractMetadata().Version (e.g. "trait/expose@v1"), unless
+	// the type already ends in it, as a model's `name@version` key does. label
 	// is "document"/"component"/"trait"/"policy" (the Position the rule occupies).
 	// A RawDocumentLoweringRule never stamps an Origin: LowerRaws serializes its
 	// output as authored input, and only the LoweringStep.Rule of its step in a
@@ -157,11 +158,14 @@ func (o Origin) String() string {
 // TraitLoweringRule, PolicyLoweringRule) because they share no common type; the only
 // thing this function actually needs is the optional ContractDescriber assertion.
 //
+// A type name that already ends in "@<version>", as a configuration model's registry key
+// (`name@version`) does, takes no second suffix (go-kure/launcher#1871).
+//
 // isDocumentRuleIdentity reads the label back.
 func loweringRuleIdentity(label string, typeName string, rule any) string {
 	id := label + "/" + typeName
 	if cd, ok := rule.(ContractDescriber); ok {
-		if v := cd.ContractMetadata().Version; v != "" {
+		if v := cd.ContractMetadata().Version; v != "" && !strings.HasSuffix(typeName, "@"+v) {
 			id += "@" + v
 		}
 	}

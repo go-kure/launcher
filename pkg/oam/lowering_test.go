@@ -2010,6 +2010,23 @@ func TestLower_PolicyRule_SeesPreRoundComponentSnapshot(t *testing.T) {
 	}
 }
 
+// TestLoweringRuleIdentity_TypeNameCarriesTheVersion (go-kure/launcher#1871): a rule registered
+// under a key that already ends in its contract version, as a model's `name@version` key does,
+// is named once, with no second suffix. A plain key still takes the suffix.
+func TestLoweringRuleIdentity_TypeNameCarriesTheVersion(t *testing.T) {
+	cases := []struct{ typeName, version, want string }{
+		{"orders.acme.example@v1.0.0", "v1.0.0", "component/orders.acme.example@v1.0.0"},
+		{"loopy", "v1", "component/loopy@v1"},
+		{"loopy", "", "component/loopy"},
+	}
+	for _, tc := range cases {
+		rule := ridVersionedStageRule{ridStageRule{typ: tc.typeName}, tc.version}
+		if got := loweringRuleIdentity(string(PositionComponent), tc.typeName, rule); got != tc.want {
+			t.Errorf("loweringRuleIdentity(%q, version %q) = %q, want %q", tc.typeName, tc.version, got, tc.want)
+		}
+	}
+}
+
 // TestLower_LoweringStep_MatchesVersionedOrigin is the regression guard for the C4
 // codex finding on go-kure/launcher#277 PR go-kure/launcher#283 (surfaced by the bot's re-review of this PR's
 // own push, at commit cd20257 — a third review trigger beyond "open"/"mark ready"):
