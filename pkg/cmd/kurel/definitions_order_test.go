@@ -117,10 +117,25 @@ func TestBuildCommand_ComponentDefinitionsShadowedShortNameRefusedInEveryOrder(t
 				withShadow[k] = v
 			}
 			_, err := buildDefinitionsPackage(t, "batchjob-v1alpha1", withShadow)
-			requireRefused(t, err, "m.yaml", filepath.Base(name), "whose identity answers to the type name of",
+			requireRefused(t, err, "m.yaml", filepath.Base(name), "its identity also answers to the type name of",
 				`the short name "batchjob"`, "is a type that is already registered")
 		})
 	}
+}
+
+// A refusal with another cause, here a type name a built-in holds, keeps the library's reason
+// and names the related definition as a fact only, which holds for this cause too.
+func TestBuildCommand_ComponentDefinitionsRelatedFileNamedAsAFactOnly(t *testing.T) {
+	batchjob, gadget := exampleFile(t, "definitions/crds/batchjob.yaml"), gadgetCRD(t)
+	_, err := buildDefinitionsPackage(t, "batchjob", map[string]string{
+		"definitions/crds/batchjob.yaml": batchjob,
+		"definitions/crds/gadget.yaml":   gadget,
+		// The built-in type bucket refuses this one; its identity's short name is batchjob.
+		"definitions/m.yaml": definitionDoc(t, "bucket", "example.gokure.dev/v1alpha1", "BatchJob", "crds/batchjob.yaml", batchjob),
+		"definitions/z.yaml": definitionDoc(t, "batchjob", "example.gokure.dev/v1alpha1", "Gadget", "crds/gadget.yaml", gadget),
+	})
+	requireRefused(t, err, "m.yaml", `the type "bucket" is already declared`,
+		`its identity also answers to the type name of "`, "z.yaml")
 }
 
 // Two definitions each of whose type name is the short name of the other's kind have no
