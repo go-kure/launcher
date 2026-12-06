@@ -20,7 +20,7 @@ import (
 // *.yaml file of dir whose kind is ComponentDefinition. A file of another kind is left to its
 // own loader, and a dir that does not exist declares nothing. It loads them all first, then
 // registers a definition whose type name another definition's identity answers to (its short
-// or its qualified name) before that one, and the others in file name order, so the result
+// or its qualified name) before that one, and otherwise keeps file name order, so the result
 // does not depend on the file names (go-kure/launcher#1873); definitions that need each other
 // that way in a cycle are refused, naming the files. Each refusal names the file it is about.
 // A definition that names a type ships (go-kure/launcher#1735) is refused, naming both files.

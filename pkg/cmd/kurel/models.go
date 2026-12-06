@@ -19,7 +19,8 @@ const modelsDirName = "models"
 // build (go-kure/launcher#1570): every *.yaml file of dir and the files of paths. It reads
 // them all first, then registers each model after the models its parts name, so a model of
 // dir may name one of paths and the reverse, whatever the file names (go-kure/launcher#1873).
-// Models with no such link register in file name order, then in the order of paths. Two
+// Otherwise the files keep their order, dir in file name order and then paths: a model moves
+// only as far as the models it names require. Two
 // models that name each other in a cycle are refused, naming the files. A dir that does not
 // exist holds no model. Each other refusal of a model is the library's, with the file it is
 // about, a part type that no file and nothing registered declares included. A model that

@@ -71,8 +71,8 @@ bin/kurel build examples/custom-model --profile examples/cluster-profiles/minima
 | [`models/consumers.yaml`](custom-model/models/consumers.yaml) | A model that names the other one, once for each queue; its file name sorts first, and it still registers second |
 
 A component model adds a component type without Go code. `kurel build` loads every `*.yaml` file
-of the package's `models/` directory in name order, then each `--model <file>`, so a model that
-names another sorts after it. [Component models](../pkg/cmd/kurel/README.md#component-models)
+of the package's `models/` directory and each `--model <file>`, and registers a model after the
+models it names, whatever the files are called. [Component models](../pkg/cmd/kurel/README.md#component-models)
 describes the load order, the refusals and the limits a model is evaluated under.
 
 ## S3 access example
