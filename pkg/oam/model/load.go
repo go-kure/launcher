@@ -346,7 +346,7 @@ func validateNonProperty(path string, s oam.PropertySchema) error {
 // document states (go-kure/launcher#1580). A null is the key left out.
 func validateSchema(path string, s oam.PropertySchema) error {
 	if s.BoundedBy != nil {
-		return invalid(path, "boundedBy is not supported on a model input: a model cannot declare which refusals by the environment policy bound its inputs")
+		return invalid(path, "boundedBy is not supported on an input of a model or a trait: the document cannot declare which refusals by the environment policy bound its inputs")
 	}
 	switch {
 	case s.Type == "" && len(s.Types) == 0:
@@ -449,7 +449,7 @@ func validateValues(values []Value) error {
 
 func validateParts(parts []Part) error {
 	if len(parts) == 0 {
-		return invalid("spec.parts", "a model needs at least one part")
+		return invalid("spec.parts", "at least one part is required: a document that expands to nothing is an error")
 	}
 	seen := make(map[string]bool, len(parts))
 	for i, p := range parts {
