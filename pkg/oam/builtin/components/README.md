@@ -1256,7 +1256,9 @@ Full entry: [Kinds: core workloads](/site/content/api-reference/oam-components/k
     is read as one string, not as the YAML it holds.
   - Under the same policy a flag in `extraArgs` or `configReloaderExtraArgs`, and an OAuth2
     parameter in `endpoint_params` (`endpointParams` of the `operator/v1` kinds), is refused by its
-    name where it has a value (go-kure/launcher#1877). A name is read by its last segment (after the
+    name where it has a value (go-kure/launcher#1877). Only a name made of ASCII letters, digits, `.`,
+    `-` and `_` is read, so the refusal can name it without writing a URL or a value; a name with any
+    other character (`tenant/name.password`) passes. A name is read by its last segment (after the
     last `.`), in any case and with `-` and `_` dropped, so `-httpAuth.password`,
     `reload-url-auth-key` and `client_secret` match. The segments that name a credential are
     `password`, `bearertoken`, `token`, `accesstoken`, `refreshtoken`, `apikey`, `license`,
