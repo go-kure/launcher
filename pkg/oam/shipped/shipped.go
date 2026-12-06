@@ -1,17 +1,20 @@
-// Package shipped holds the component definitions and models that launcher ships in its
+// Package shipped holds the component definitions, models and traits that launcher ships in its
 // binary, and registers them on a Transformer (go-kure/launcher#1735).
 //
 // The content is embedded from content/definitions (ComponentDefinition documents and the
-// CRD files they pin by SHA-256) and content/models (Model documents). Definitions load
-// first, then models, each in file name order, so a shipped model may name a shipped
-// definition's type. Every file loads through the same loader as an application's own, so
-// a CRD whose digest differs from the pinned one refuses the load.
+// CRD files they pin by SHA-256), content/models (Model documents) and content/traits
+// (`kind: Trait` documents). Definitions load first, then models, then traits, each in file
+// name order, so a shipped model may name a shipped definition's type and a shipped trait may
+// name a shipped model's type, and no shipped model names a shipped trait. Every file loads
+// through the same loader as an application's own, so a CRD whose digest differs from the
+// pinned one refuses the load. No trait ships yet: content/traits does not exist, and the
+// route is the whole of it (go-kure/launcher#1923).
 //
 // A shipped type is never replaced: Set.Clash is how a caller refuses an application's
-// definition or model that names one.
+// definition, model or trait that names one.
 //
-// A caller that registers types through its own path reads the items with Definitions and
-// Models instead of calling Load (go-kure/launcher#1776).
+// A caller that registers types through its own path reads the items with Definitions, Models
+// and Traits instead of calling Load (go-kure/launcher#1776).
 package shipped
 
 import (
@@ -67,20 +70,27 @@ func Load(t *oam.Transformer) (*Set, error) {
 	if err := s.addModels(t, models); err != nil {
 		return nil, err
 	}
+	traits, err := fs.Sub(content, "content/traits")
+	if err != nil {
+		return nil, err
+	}
+	if err := s.addTraits(t, traits); err != nil {
+		return nil, err
+	}
 	return s, nil
 }
 
-// LoadFS is Load for definitions and models read from the roots of two file systems. A root
-// that does not exist holds nothing. Every *.yaml file directly in definitions is a
-// ComponentDefinition, and every one in models is a Model; a file that does not load refuses
-// the whole load, naming it.
+// LoadFS is Load for definitions, models and traits read from the roots of three file systems.
+// A root that does not exist holds nothing. Every *.yaml file directly in definitions is a
+// ComponentDefinition, every one in models is a Model and every one in traits is a Trait; a
+// file that does not load refuses the whole load, naming it.
 //
 // Like Load, it needs the built-in type identities declared on t (registry.DeclareTypes) when a
 // model names a built-in kind, and refuses with an unknown type reference otherwise.
 //
 // It decodes the definitions on every call: the file systems are the caller's, and may hold
 // other files each time.
-func LoadFS(t *oam.Transformer, definitions, models fs.FS) (*Set, error) {
+func LoadFS(t *oam.Transformer, definitions, models, traits fs.FS) (*Set, error) {
 	s := newSet()
 	names, err := yamlFiles(definitions)
 	if err != nil {
@@ -96,6 +106,9 @@ func LoadFS(t *oam.Transformer, definitions, models fs.FS) (*Set, error) {
 		}
 	}
 	if err := s.addModels(t, models); err != nil {
+		return nil, err
+	}
+	if err := s.addTraits(t, traits); err != nil {
 		return nil, err
 	}
 	return s, nil
@@ -148,6 +161,32 @@ func (s *Set) addModels(t *oam.Transformer, models fs.FS) error {
 			return errors.Wrapf(err, "shipped model %q", name)
 		}
 		s.origins[m.Key()] = "model " + name
+	}
+	return nil
+}
+
+// addTraits registers the traits of the root of traits on t as shipped traits. A trait compiles
+// when it registers: Registry has no lazy registration for a trait, so a shipped trait costs
+// its compile in every build.
+func (s *Set) addTraits(t *oam.Transformer, traits fs.FS) error {
+	names, err := yamlFiles(traits)
+	if err != nil {
+		return errors.Wrap(err, "shipped traits")
+	}
+	registry := model.NewRegistry(t)
+	for _, name := range names {
+		data, err := fs.ReadFile(traits, name)
+		if err != nil {
+			return errors.Wrapf(err, "shipped trait %q", name)
+		}
+		tr, err := model.LoadTrait(data)
+		if err != nil {
+			return errors.Wrapf(err, "shipped trait %q", name)
+		}
+		if err := registry.RegisterTrait(tr); err != nil {
+			return errors.Wrapf(err, "shipped trait %q", name)
+		}
+		s.origins[tr.Key()] = "trait " + name
 	}
 	return nil
 }
@@ -253,6 +292,43 @@ func Models() ([]ModelFile, error) {
 			return nil, errors.Wrapf(err, "shipped model %q", name)
 		}
 		out = append(out, ModelFile{File: name, Model: m})
+	}
+	return out, nil
+}
+
+// TraitFile is one shipped Trait and the file it was read from.
+type TraitFile struct {
+	// File is the base name of the file in content/traits, such as "stamp.yaml".
+	File string
+	// Trait is read-only: never modify it.
+	Trait *model.Trait
+}
+
+// Traits returns the shipped traits in the order Load registers them (file name order), each
+// with the file it came from, and registers nothing. The consumer registers them after the
+// models of Models, with model.NewRegistry(t).RegisterTrait(trait.Trait). No trait ships yet, so
+// the list is empty. A file that does not load refuses the call with the text LoadFS gives for
+// it: shipped trait "<file>": ....
+func Traits() ([]TraitFile, error) {
+	root, err := fs.Sub(content, "content/traits")
+	if err != nil {
+		return nil, err
+	}
+	names, err := yamlFiles(root)
+	if err != nil {
+		return nil, errors.Wrap(err, "shipped traits")
+	}
+	out := make([]TraitFile, 0, len(names))
+	for _, name := range names {
+		data, err := fs.ReadFile(root, name)
+		if err != nil {
+			return nil, errors.Wrapf(err, "shipped trait %q", name)
+		}
+		tr, err := model.LoadTrait(data)
+		if err != nil {
+			return nil, errors.Wrapf(err, "shipped trait %q", name)
+		}
+		out = append(out, TraitFile{File: name, Trait: tr})
 	}
 	return out, nil
 }

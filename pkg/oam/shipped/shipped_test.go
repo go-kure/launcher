@@ -392,7 +392,7 @@ func TestLoadModelDecodesOnce(t *testing.T) {
 // compile error appears at the first build that uses it, and names the shipped file.
 func TestShippedModelCompilesAtFirstUse(t *testing.T) {
 	tr := builtinTransformer(t)
-	if _, err := LoadFS(tr, fstest.MapFS{}, fstest.MapFS{"broken.yaml": {Data: []byte(badExpressionModel)}}); err != nil {
+	if _, err := LoadFS(tr, fstest.MapFS{}, fstest.MapFS{"broken.yaml": {Data: []byte(badExpressionModel)}}, fstest.MapFS{}); err != nil {
 		t.Fatalf("the model registers, it is the first use that compiles: %v", err)
 	}
 	app := &oam.Application{
@@ -432,7 +432,7 @@ func TestShippedDefinitionClash(t *testing.T) {
 // application's model of the same identity is a clash naming the shipped file.
 func TestShippedModelClash(t *testing.T) {
 	tr := oam.NewTransformer(nil, nil)
-	set, err := LoadFS(tr, embeddedDefinitions(t), fstest.MapFS{"alerts.yaml": {Data: []byte(shippedModel)}})
+	set, err := LoadFS(tr, embeddedDefinitions(t), fstest.MapFS{"alerts.yaml": {Data: []byte(shippedModel)}}, fstest.MapFS{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -448,21 +448,21 @@ func TestShippedFilesRefuseAsAWhole(t *testing.T) {
 	t.Run("changed CRD", func(t *testing.T) {
 		defs := copyOf(t, embeddedDefinitions(t))
 		defs["crds/vmrules.yaml"].Data = append(defs["crds/vmrules.yaml"].Data, '#')
-		_, err := LoadFS(oam.NewTransformer(nil, nil), defs, fstest.MapFS{})
+		_, err := LoadFS(oam.NewTransformer(nil, nil), defs, fstest.MapFS{}, fstest.MapFS{})
 		wantError(t, err, `shipped definition "vmrule.yaml"`, "sha256")
 	})
 	t.Run("bad model", func(t *testing.T) {
-		_, err := LoadFS(oam.NewTransformer(nil, nil), embeddedDefinitions(t), fstest.MapFS{"bad.yaml": {Data: []byte("kind: Model\n")}})
+		_, err := LoadFS(oam.NewTransformer(nil, nil), embeddedDefinitions(t), fstest.MapFS{"bad.yaml": {Data: []byte("kind: Model\n")}}, fstest.MapFS{})
 		wantError(t, err, `shipped model "bad.yaml"`)
 	})
 	t.Run("model naming an undeclared type", func(t *testing.T) {
-		_, err := LoadFS(oam.NewTransformer(nil, nil), fstest.MapFS{}, fstest.MapFS{"alerts.yaml": {Data: []byte(shippedModel)}})
+		_, err := LoadFS(oam.NewTransformer(nil, nil), fstest.MapFS{}, fstest.MapFS{"alerts.yaml": {Data: []byte(shippedModel)}}, fstest.MapFS{})
 		wantError(t, err, `shipped model "alerts.yaml"`, ruleIdentity)
 	})
 	t.Run("twice the same type", func(t *testing.T) {
 		defs := copyOf(t, embeddedDefinitions(t))
 		defs["again.yaml"] = defs["vmrule.yaml"]
-		_, err := LoadFS(oam.NewTransformer(nil, nil), defs, fstest.MapFS{})
+		_, err := LoadFS(oam.NewTransformer(nil, nil), defs, fstest.MapFS{}, fstest.MapFS{})
 		wantError(t, err, `shipped definition "vmrule.yaml"`)
 	})
 }
@@ -497,7 +497,7 @@ spec:
     - id: p
       type: ` + k.identity + `
       properties: ` + k.props + "\n"
-			if _, err := LoadFS(tr, fstest.MapFS{}, fstest.MapFS{"probe.yaml": {Data: []byte(model)}}); err != nil {
+			if _, err := LoadFS(tr, fstest.MapFS{}, fstest.MapFS{"probe.yaml": {Data: []byte(model)}}, fstest.MapFS{}); err != nil {
 				t.Fatalf("a model with a %s part does not register: %v", k.identity, err)
 			}
 			app := &oam.Application{

@@ -14,7 +14,8 @@ the memory it allocates in total (see "What the budgets bound").
 
 This release step covers the format, the CEL environment and the evaluation of one expression.
 `model.Load` decodes a document and checks its shape. It does not compile or run any expression.
-`model.LoadTrait` does the same for a `kind: Trait` document, which nothing else uses yet.
+`model.LoadTrait` does the same for a `kind: Trait` document, which `kurel build` reads from `models/` and
+`--model` files (go-kure/launcher#1923).
 `model.Compile` compiles every expression of a loaded model against the environment below, and
 `Compiled.Eval` runs one of them. `Compiled.Expand` builds the components of the parts and binds the
 outputs that a later part reads. `model.Registry` registers a model as a component type, and its rule
@@ -128,7 +129,8 @@ A trait is its own document kind, `kind: Trait` under `launcher.gokure.dev/v1alp
 (go-kure/launcher#1917, the first step of go-kure/launcher#102). It is written like a model and
 loaded like one, and it describes what a component that carries the trait expands to. **A trait can
 be registered and run through the Go API** (`Registry.RegisterTrait`, see "Trait lowering" below);
-`Load` refuses a `kind: Trait` document, and `kurel build` does not read one yet. The `supports` list
+`Load` refuses a `kind: Trait` document, and `kurel build` reads one from `models/` and the
+`--model` files (go-kure/launcher#1923). The `supports` list
 is checked against the component that carries the trait when the trait is lowered (see "Trait lowering").
 
 ```yaml
@@ -227,7 +229,8 @@ run) and the same reads of `parts.<id>.name`:
   types: service`. The restriction is the trait's own, held in its rule, and not in the package map of the
   built-in traits.
 
-Not yet done: loading a trait document from a package or shipping one in the binary.
+`kurel build` loads a trait document from a package, and the shipped route takes one
+(go-kure/launcher#1923); no trait ships in the binary yet.
 
 ### Published bounds
 

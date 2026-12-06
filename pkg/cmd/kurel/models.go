@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"gopkg.in/yaml.v3"
+
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
 	"github.com/go-kure/launcher/pkg/oam/model"
@@ -12,19 +14,20 @@ import (
 )
 
 // modelsDirName is the directory next to app.yaml that `kurel build` reads
-// component models from.
+// component models and traits from.
 const modelsDirName = "models"
 
-// loadModels registers on t the configuration-defined component models of one
-// build (go-kure/launcher#1570): every *.yaml file of dir and the files of paths. It reads
-// them all first, then registers each model after the models its parts name, so a model of
-// dir may name one of paths and the reverse, whatever the file names (go-kure/launcher#1873).
-// Otherwise the files keep their order, dir in file name order and then paths: a model moves
-// only as far as the models it names require. Two
-// models that name each other in a cycle are refused, naming the files. A dir that does not
-// exist holds no model. Each other refusal of a model is the library's, with the file it is
-// about, a part type that no file and nothing registered declares included. A model that
-// names a type launcher ships (go-kure/launcher#1735) is refused, naming both files.
+// loadModels registers on t the configuration-defined component models and traits of one
+// build (go-kure/launcher#1570, go-kure/launcher#1923): every *.yaml file of dir and the files
+// of paths. A file is a `kind: Trait` document or a model, as its own kind says. It reads
+// them all first, then registers each document after the documents its parts, part traits and
+// carrier traits name, so a document of dir may name one of paths and the reverse, whatever the
+// file names (go-kure/launcher#1873). Otherwise the files keep their order, dir in file name
+// order and then paths: a document moves only as far as the documents it names require. Two
+// documents that name each other in a cycle are refused, naming the files. A dir that does not
+// exist holds no document. Each other refusal of a document is the library's, with the file it
+// is about, a type that no file and nothing registered declares included. A document that names
+// a type launcher ships (go-kure/launcher#1735) is refused, naming both files.
 func loadModels(t *oam.Transformer, dir string, paths []string, ships *shipped.Set) error {
 	entries, err := os.ReadDir(dir)
 	if err != nil && !os.IsNotExist(err) {
@@ -38,7 +41,9 @@ func loadModels(t *oam.Transformer, dir string, paths []string, ships *shipped.S
 	}
 	files = append(files, paths...)
 
+	// models[i] or traits[i] holds files[i], by its kind.
 	models := make([]*model.Model, len(files))
+	traits := make([]*model.Trait, len(files))
 	provides := make([][]string, len(files))
 	needs := make([][]string, len(files))
 	for i, file := range files {
@@ -46,20 +51,39 @@ func loadModels(t *oam.Transformer, dir string, paths []string, ships *shipped.S
 		if err != nil {
 			return errors.Wrapf(err, "reading model file %q", file)
 		}
-		m, err := model.Load(data)
-		if err != nil {
-			return errors.Wrapf(err, "model file %q", file)
+		var parts []model.Part
+		if documentKind(data) == model.TraitKind {
+			tr, err := model.LoadTrait(data)
+			if err != nil {
+				return errors.Wrapf(err, "model file %q", file)
+			}
+			traits[i] = tr
+			// A trait is identity-only: its canonical identity is the one name it answers to.
+			provides[i] = []string{tr.Identity().Canonical().String()}
+			parts = tr.Spec.Parts
+			for _, c := range tr.Spec.CarrierTraits {
+				needs[i] = append(needs[i], typeNeed(c.Type))
+			}
+		} else {
+			m, err := model.Load(data)
+			if err != nil {
+				return errors.Wrapf(err, "model file %q", file)
+			}
+			models[i] = m
+			// A part names a type as name@version, the name qualified or short (model.Load).
+			id := m.Identity()
+			provides[i] = []string{
+				id.Canonical().String(),
+				oam.TypeID{Name: id.ShortName(), Version: id.Version}.Canonical().String(),
+			}
+			parts = m.Spec.Parts
 		}
-		models[i] = m
-		// A part names a type as name@version, the name qualified or short (model.Load).
-		id := m.Identity()
-		provides[i] = []string{
-			id.Canonical().String(),
-			oam.TypeID{Name: id.ShortName(), Version: id.Version}.Canonical().String(),
-		}
-		for _, p := range m.Spec.Parts {
-			name, version, _ := strings.Cut(p.Type, "@")
-			needs[i] = append(needs[i], oam.TypeID{Name: name, Version: version}.Canonical().String())
+		// The trait types of a part are declared before the part registers, as its type is.
+		for _, p := range parts {
+			needs[i] = append(needs[i], typeNeed(p.Type))
+			for _, pt := range p.Traits {
+				needs[i] = append(needs[i], typeNeed(pt.Type))
+			}
 		}
 	}
 	order, err := registerOrder("model files", files, provides, needs)
@@ -69,7 +93,18 @@ func loadModels(t *oam.Transformer, dir string, paths []string, ships *shipped.S
 
 	registry := model.NewRegistry(t)
 	for _, i := range order {
-		file, m := files[i], models[i]
+		file := files[i]
+		if tr := traits[i]; tr != nil {
+			// A trait answers to its identity alone, so there is no short name to clash.
+			if err := ships.Clash("", tr.Identity()); err != nil {
+				return errors.Wrapf(err, "model file %q", file)
+			}
+			if err := registry.RegisterTrait(tr); err != nil {
+				return errors.Wrapf(err, "model file %q", file)
+			}
+			continue
+		}
+		m := models[i]
 		// The short name too: a model answers to it, and it would take a shipped type's place.
 		if err := ships.Clash(m.Identity().ShortName(), m.Identity()); err != nil {
 			return errors.Wrapf(err, "model file %q", file)
@@ -79,4 +114,22 @@ func loadModels(t *oam.Transformer, dir string, paths []string, ships *shipped.S
 		}
 	}
 	return nil
+}
+
+// documentKind returns the kind a document states, or "" when it states none or does not
+// decode: the loader of the kind it falls to reports the failure.
+func documentKind(data []byte) string {
+	var d struct {
+		Kind string `yaml:"kind"`
+	}
+	if err := yaml.Unmarshal(data, &d); err != nil {
+		return ""
+	}
+	return d.Kind
+}
+
+// typeNeed is the canonical name registerOrder links a type reference (name@version) to.
+func typeNeed(typ string) string {
+	name, version, _ := strings.Cut(typ, "@")
+	return oam.TypeID{Name: name, Version: version}.Canonical().String()
 }

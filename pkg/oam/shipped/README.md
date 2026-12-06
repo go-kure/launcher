@@ -1,10 +1,12 @@
-# Shipped definitions and models
+# Shipped definitions, models and traits
 
 [![Go Reference](https://pkg.go.dev/badge/github.com/go-kure/launcher/pkg/oam/shipped.svg)](https://pkg.go.dev/github.com/go-kure/launcher/pkg/oam/shipped)
 
-The component definitions and models that launcher ships inside the `kurel` binary
-(go-kure/launcher#1735). `kurel build` registers them before it reads an application's own
-`definitions/` and `models/`, so an application authors a shipped type with no file of its own.
+The component definitions, models and traits that launcher ships inside the `kurel` binary
+(go-kure/launcher#1735, go-kure/launcher#1923). `kurel build` registers them before it reads an
+application's own `definitions/` and `models/`, so an application authors a shipped type with no
+file of its own. **No trait ships yet**: `content/traits` does not exist, and the route is all of
+it (see "Where it lives and how it loads").
 
 ```go
 err := registry.DeclareTypes(transformer)   // first: the models name built-in kinds by identity
@@ -130,10 +132,14 @@ An application authors a shipped model by its identity, with no `models/` direct
 
 `content/definitions/*.yaml` are `ComponentDefinition` documents, and the CRD each pins sits in
 `content/definitions/crds/`, one YAML document per file. `content/models/*.yaml` are `Model`
-documents. Definitions load first, then models, each in file name order, so a shipped model may name
-a shipped definition's type. The files load through the same loaders as an application's own, so a
+documents, and `content/traits/*.yaml` are `kind: Trait` documents. Definitions load first, then
+models, then traits, each in file name order, so a shipped model may name a shipped definition's
+type and a shipped trait may name a shipped model's type. A shipped model cannot name a shipped
+trait, because the traits register last. The files load through the same loaders as an application's own, so a
 CRD whose SHA-256 differs from its definition's pin refuses the load, and a refusal names the file.
-A missing `content/models` directory holds no model. A shipped model registers with
+A missing `content/models` or `content/traits` directory holds none. A shipped trait registers with
+`Registry.RegisterTrait`, which compiles it at once: a trait has no lazy registration, so a shipped
+trait would cost its compile in every build. A shipped model registers with A shipped model registers with
 `Registry.RegisterLazy`: its expressions compile at the first build that uses it, not at every load, because
 every `kurel build` loads this set and compiling one model cost about 4 ms in a loaded process and about 22 ms
 more in a fresh `kurel build` (measured on one host, go-kure/launcher#1748). A test compiles each embedded model, so a model that
@@ -145,8 +151,9 @@ file systems are the caller's.
 ## A shipped type is never replaced
 
 `Set.Clash` refuses an application's definition that has the same authored type name as a shipped
-definition, an application's model whose short name is one, and either that has the same identity as
-a shipped definition or model. The refusal names the
+definition, an application's model whose short name is one, and any of the three that has the same
+identity as a shipped definition, model or trait (a trait answers to its identity alone, so it has no
+short name to clash). The refusal names the
 type and the shipped file, and `kurel build` adds the application's file. Another version of a
 shipped kind is another type and is not a clash. There is no override.
 
@@ -158,6 +165,7 @@ items and registers them through its own path (go-kure/launcher#1776):
 ```go
 defs, err := shipped.Definitions() // []shipped.DefinitionFile{File, Handler}, in file name order
 models, err := shipped.Models()    // []shipped.ModelFile{File, Model}, in file name order
+traits, err := shipped.Traits()    // []shipped.TraitFile{File, Trait}, in file name order; none ships yet
 ```
 
 The consumer does what `Load` does for each item:
@@ -169,10 +177,12 @@ The consumer does what `Load` does for each item:
 3. Register every model after all the definitions, in the order returned, with
    `model.NewRegistry(t).RegisterLazy(m.Model, "shipped model "+m.File)`, or `Register` to compile it now. A test
    compiles each shipped model, and the source text names the file if a lazy compile fails at the first build.
-4. Keep its own record of what is shipped: a `Set` for `Set.Clash` comes only from `Load` and `LoadFS`, and a consumer
+4. Register every trait after all the models, in the order returned, with
+   `model.NewRegistry(t).RegisterTrait(tr.Trait)`.
+5. Keep its own record of what is shipped: a `Set` for `Set.Clash` comes only from `Load` and `LoadFS`, and a consumer
    cannot build one. `Set.Clash` reads a definition by `Handler.TypeName()` and by
-   `Handler.Identity().Canonical().String()`, and a model by `Model.Key()`; the consumer keys its record the same way,
-   each to its file.
+   `Handler.Identity().Canonical().String()`, a model by `Model.Key()` and a trait by `Trait.Key()`; the consumer keys
+   its record the same way, each to its file.
 
 Definitions and models are decoded once for the process and shared, as `Load` shares them: every call returns a new
 slice of the same items. A definition's handler is read-only (`PropertySchema` returns a copy), and a model must never
