@@ -103,7 +103,7 @@ func (r *Rule) LowerComponent(comp *oam.Component, lctx oam.LoweringContext) (oa
 // the consumer hook. The hook sees the components only of a render that succeeded, in part
 // order.
 func (r *Rule) emit(exp *expansion, budget *buildBudget, lctx oam.LoweringContext) error {
-	size, err := propertyBytes(exp.comps)
+	size, err := propertyBytes(exp.comps, exp.traits)
 	if err == nil {
 		err = budget.chargeBytes(size)
 	}

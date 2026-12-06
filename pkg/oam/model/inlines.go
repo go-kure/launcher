@@ -71,7 +71,7 @@ func (c *Compiled) ManifestInlines(tr *oam.Transformer, sc Scope, naming func(oa
 	if err != nil {
 		return nil, err
 	}
-	size, err := propertyBytes(exp.comps)
+	size, err := propertyBytes(exp.comps, exp.traits)
 	if err == nil {
 		err = budget.chargeBytes(size)
 	}
