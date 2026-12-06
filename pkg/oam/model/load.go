@@ -38,6 +38,25 @@ var ErrInvalid = errors.New("invalid model")
 // order), then the values and the parts in document order, then the output keys in
 // alphabetical order.
 func Load(data []byte) (*Model, error) {
+	var m Model
+	root, err := decodeDocument(data, &m)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkEnvelope(root, m.APIVersion, m.Kind, Kind, reflect.TypeOf(m)); err != nil {
+		return nil, err
+	}
+	if err := validate(&m); err != nil {
+		return nil, err
+	}
+	return &m, nil
+}
+
+// decodeDocument is the front half of every document loader of this package: it checks that
+// data holds exactly one YAML document, refuses anchors, aliases and merge keys, and decodes
+// the document into v with unknown fields refused. It returns the node tree the checks of
+// checkEnvelope read. The failures are the ones Load documents.
+func decodeDocument(data []byte, v any) (*yaml.Node, error) {
 	if len(bytes.TrimSpace(data)) == 0 {
 		return nil, errors.New("model: empty input")
 	}
@@ -66,29 +85,29 @@ func Load(data []byte) (*Model, error) {
 
 	strict := yaml.NewDecoder(bytes.NewReader(data))
 	strict.KnownFields(true)
-	var m Model
-	if err := strict.Decode(&m); err != nil {
+	if err := strict.Decode(v); err != nil {
 		if located := locateTagError(&root, err); located != nil {
 			return nil, located
 		}
 		return nil, errors.Errorf("model: %w", err)
 	}
+	return &root, nil
+}
 
-	if m.APIVersion != oam.SupportedAPIVersion {
-		return nil, errors.Errorf("model: apiVersion %q, want %q", m.APIVersion, oam.SupportedAPIVersion)
+// checkEnvelope is the check after the decode that every document loader makes: the
+// apiVersion, the kind (wantKind) and the null elements of the typed lists of the document,
+// which doc is the Go type of. It runs before the rules of the document.
+func checkEnvelope(root *yaml.Node, apiVersion, kind, wantKind string, doc reflect.Type) error {
+	if apiVersion != oam.SupportedAPIVersion {
+		return errors.Errorf("model: apiVersion %q, want %q", apiVersion, oam.SupportedAPIVersion)
 	}
-	if m.Kind != Kind {
-		return nil, errors.Errorf("model: kind %q, want %q", m.Kind, Kind)
+	if kind != wantKind {
+		return errors.Errorf("model: kind %q, want %q", kind, wantKind)
 	}
 	if len(root.Content) == 1 {
-		if err := refuseNullElements(root.Content[0], reflect.TypeOf(m), ""); err != nil {
-			return nil, err
-		}
+		return refuseNullElements(root.Content[0], doc, "")
 	}
-	if err := validate(&m); err != nil {
-		return nil, err
-	}
-	return &m, nil
+	return nil
 }
 
 // refuseIndirection walks a YAML node tree and fails on the first anchor, alias or
@@ -193,11 +212,8 @@ func validate(m *Model) error {
 	if err := validateMetadata(&m.Metadata); err != nil {
 		return err
 	}
-	if m.Spec.CELEnv == "" {
-		return invalid("spec.celEnv", "is required, want %q", CELEnvV1)
-	}
-	if m.Spec.CELEnv != CELEnvV1 {
-		return invalid("spec.celEnv", "%q is not a known environment, want %q", m.Spec.CELEnv, CELEnvV1)
+	if err := validateCELEnv(m.Spec.CELEnv); err != nil {
+		return err
 	}
 	if err := validateInputs(m.Spec.Inputs); err != nil {
 		return err
@@ -212,6 +228,17 @@ func validate(m *Model) error {
 		return err
 	}
 	return validateOutputs(m.Spec.Outputs)
+}
+
+// validateCELEnv checks spec.celEnv, which every document of this package pins.
+func validateCELEnv(env string) error {
+	if env == "" {
+		return invalid("spec.celEnv", "is required, want %q", CELEnvV1)
+	}
+	if env != CELEnvV1 {
+		return invalid("spec.celEnv", "%q is not a known environment, want %q", env, CELEnvV1)
+	}
+	return nil
 }
 
 // validateOutputs checks the keys and the presence of the values of spec.outputs. A key is
