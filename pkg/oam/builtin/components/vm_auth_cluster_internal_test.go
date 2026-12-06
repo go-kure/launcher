@@ -121,6 +121,8 @@ func TestVMAuth_AuthorizationMatchesHoldNoCredential(t *testing.T) {
 	}{
 		{"a regex header match", vmMatch("headers", named("Authorization", "RegularExpression", "^Bearer .+")), false},
 		{"a regex header match of Proxy-Authorization", vmMatch("headers", named("proxy-authorization", "RegularExpression", "Basic [A-Za-z0-9+/=]+")), false},
+		// A class under (?i) holds both case forms of its letters (the README says so).
+		{"a case-insensitive regex header match with a class", vmMatch("headers", named("Authorization", "RegularExpression", "(?i)^Bearer s3cr3t[a-p]{2}$")), false},
 		{"a regex header match with an open-ended part next to a literal", vmMatch("headers", named("Authorization", "RegularExpression", "^Bearer abc.*")), false},
 		// A pattern that matches a finite set of written texts holds them.
 		{"a regex header match of two texts", vmMatch("headers", named("Authorization", "RegularExpression", "^"+probe+"(a|b)$")), true},
@@ -152,6 +154,12 @@ func TestVMAuth_AuthorizationMatchesHoldNoCredential(t *testing.T) {
 		{"a regex header match with a lookahead and an open part", vmMatch("headers", named("Authorization", "RegularExpression", "^Bearer (?=a).+")), true},
 		{"a regex header match that is not a regex", vmMatch("headers", named("Authorization", "RegularExpression", probe+"(")), true},
 		// Only the match's own value is exempt: what its entry holds below stays read.
+		// The operator may decode extraRules with encoding/json, which matches the keys
+		// of an entry in any case: a key that differs in case only is read as the same.
+		{"a value written under another case beside a deleted value", vmMatch("headers", map[string]any{"type": "RegularExpression", "name": "Authorization", "value": ".*", "Value": probe}), true},
+		{"a name and a value written in upper case", map[string]any{"filters": []any{map[string]any{"type": "RequestHeaderModifier",
+			"requestHeaderModifier": map[string]any{"set": []any{map[string]any{"NAME": "Authorization", "VALUE": probe}}}}}}, true},
+		{"a name written under another case and a value", vmMatch("headers", map[string]any{"type": "Exact", "Name": "Authorization", "value": probe}), true},
 		{"a credential nested in a regex match", vmMatch("headers", map[string]any{"type": "RegularExpression", "name": "X-Id", "value": ".*",
 			"extra": named("Authorization", "", probe)}), true},
 		{"a header modifier that sets it", map[string]any{"filters": []any{map[string]any{"type": "RequestHeaderModifier",
@@ -200,8 +208,15 @@ func TestVMRegexOpenEnded_IsBounded(t *testing.T) {
 	}{
 		{"a class of 256 texts and long repeats", long, false},
 		{"a longest header value of such repeats", `[\x00-\xff]` + strings.Repeat("(?:aaaaaaaaaa){1000}", 200), false},
-		{"a long single text", strings.Repeat("(?:a{1000}){1000}", 1), false},
+		// One text of 600 KB: it parses (a repeat of a repeat does not) and reaches the byte budget.
+		{"a long single text", "(?:" + strings.Repeat("a", 600) + "){1000}", false},
+		// A part that costs a lot to enumerate and ends with a class that matches nothing,
+		// under ? and a repeat: each copy is enumerated again, so the work is bounded for
+		// the whole call, not for a step.
+		{"a costly part repeated under an optional group", "(?:(?:[\\x00-\\x7f]" + strings.Repeat("a", 500) + strings.Repeat("^", 2800) + `[^\x00-\x{10FFFF}])?){800}`, false},
 		{"an open part first", ".*" + strings.Repeat("(?:aaaaaaaaaa){1000}", 3), true},
+		// The README names it: a long part before an open part is refused.
+		{"an open part after a long part", `[\x00-\xff](?:aaaaaaaaaa){1000}.*`, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			start := time.Now()
