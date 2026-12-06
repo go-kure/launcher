@@ -237,7 +237,7 @@ A constant row changes what a document that uses its type builds, and nothing el
 writes a plain kind builds differently. The five `hardened-*` types are the constant of the
 service-account token the raw workload kinds stopped writing (go-kure/launcher#1629), on a type of its own.
 `Transformer.TypeCatalog` lists each type with its qualified name and its level (`base-kind` for a kind,
-and for `manifests` and `helmtemplate`, which project the objects the author wrote and compose no other
+and for `manifests` and `helmtemplate`, which their handlers build directly, composing no other component
 type; `higher-level-model` for a type like these, `webservice` or `postgresql`).
 
 ## Component types
