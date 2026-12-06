@@ -6,6 +6,9 @@ import (
 	"github.com/go-kure/launcher/pkg/oam"
 )
 
+// SupportsType is the match of a trait's spec.supports against the types of its carrier.
+var SupportsType = supportsType
+
 // QueryOutputsWith returns sc with the query of a part's outputs replaced, so a test sees which
 // parts the Transformer is asked about.
 func QueryOutputsWith(sc Scope, q func(*oam.Component, func(oam.NameRequest) (string, bool)) ([]oam.Output, error)) Scope {

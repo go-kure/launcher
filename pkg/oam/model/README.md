@@ -129,7 +129,7 @@ A trait is its own document kind, `kind: Trait` under `launcher.gokure.dev/v1alp
 loaded like one, and it describes what a component that carries the trait expands to. **A trait can
 be registered and run through the Go API** (`Registry.RegisterTrait`, see "Trait lowering" below);
 `Load` refuses a `kind: Trait` document, and `kurel build` does not read one yet. The `supports` list
-is loaded and not yet checked against the component that carries the trait.
+is checked against the component that carries the trait when the trait is lowered (see "Trait lowering").
 
 ```yaml
 apiVersion: launcher.gokure.dev/v1alpha1
@@ -161,7 +161,7 @@ model in three fields:
 | Field | Rule |
 |---|---|
 | `spec.carrierTraits` | Optional when `spec.parts` names a part, and a document needs at least one part or one carrier trait. Each entry asks for one trait on the component that carries the trait (the carrier), as a part asks for one component. It has `id`, `type` and optionally `when` and `properties`, and nothing else: `forEach`, `name`, `traits` and `annotations` are refused as unknown fields, so a carrier trait is not repeated. `type` is a full identity, and it is resolved as a trait type only, so `configmap@v1` is the component in `spec.parts` and the trait in `spec.carrierTraits`. The `id` is an identifier that no part and no other carrier trait has. Its `when` and `properties` take the expressions of a part's, and read the same scope, including the outputs of the parts a site may read. |
-| `spec.supports` | Required: a document without it, with `null` or with an empty list is refused, naming `spec.supports`. Each entry is a component type name with no version, as a type is written in `app.yaml` (`webservice`) or as a member type (`role-deployment`): lowercase letters, digits, hyphens and dots, and no entry twice. A trait that fits every component writes the one entry `"*"`, alone: `*` with any other entry is refused, naming the entry. No component type can be written `*`, so it never names a real one. The loader checks the form of each name and looks none up. |
+| `spec.supports` | Required: a document without it, with `null` or with an empty list is refused, naming `spec.supports`. Each entry is a component type name with no version, as a type is written in `app.yaml` (`webservice`) or as a member type (`role-deployment`): lowercase letters, digits, hyphens and dots, and no entry twice. A trait that fits every component writes the one entry `"*"`, alone: `*` with any other entry is refused, naming the entry. No component type can be written `*`, so it never names a real one. The loader checks the form of each name and looks none up: the rule matches the list to the carrier ("Trait lowering"). |
 | `spec.outputs` | There is none. A trait publishes no record for another component to read, so a document that writes `outputs` is refused as an unknown field, naming it and its line. |
 
 `model.LoadTrait` decodes strictly and checks as `model.Load` does: one document, no anchors,
@@ -217,9 +217,17 @@ run) and the same reads of `parts.<id>.name`:
   custom type to its `role-deployment` member), the carrier is that member, which keeps the
   component's name.
 - A trait on a component of a model type stays refused (`model.ErrTraitsUnsupported`).
+- The rule checks `spec.supports` against the carrier before it builds anything. The list names the
+  carrier when one entry equals the type the author wrote in `app.yaml` (`webservice`) or the member type
+  the trait lands on (`role-deployment`), or when the list is `["*"]`. The type of a model, which carries a
+  version (`redis.acme.example@v1.0.0`), is named by its qualified name or its short name
+  (`redis.acme.example`, `redis`), never by its version. Otherwise the trait is refused when it is lowered, not
+  when the document is parsed or validated, with an error that names the carrier, its types and the list:
+  `component "web" of type "webservice" (member "role-deployment") does not support this trait; supported
+  types: service`. The restriction is the trait's own, held in its rule, and not in the package map of the
+  built-in traits.
 
-Not yet done: the check of `spec.supports` against the carrier, the `boundedBy` a trait would publish
-for its inputs, and loading a trait document from a package or shipping one in the binary.
+Not yet done: the `boundedBy` a trait would publish for its inputs, and loading a trait document from a package or shipping one in the binary.
 
 ## CEL environment (`celEnv: "1"`)
 
