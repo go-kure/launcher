@@ -176,9 +176,9 @@ values, the parts and the carrier traits.
 lowering rule (`oam.TraitLoweringRule`, through `RegisterTraitLowering`, so a policy's forbid,
 allow and require lists judge each trait the document writes, as they judge the trait of a model's
 part). It then declares its type **identity-only**: a document writes the trait by its full identity,
-`scrape.acme.example@v1`, and `@v1` equals `@v1.0.0`; the short name `scrape`, the name with no
-version and the registry key `scrape.acme.example@v1.0.0` are refused with
-`oam.ErrTypeIdentityRequired` naming the identity. A registration is refused, with nothing left
+`scrape.acme.example@v1`, and `@v1` equals `@v1.0.0` (the registry key `scrape.acme.example@v1.0.0`
+is the same identity, spelled with its full version); the short name `scrape` and the name with no
+version are refused with `oam.ErrTypeIdentityRequired` naming the identity. A registration is refused, with nothing left
 registered, when the type is registered or declared already, when its name is the plain name of a
 registered trait type that no declared type claims, when a part type is not a declared component type,
 when a trait type on a part or a carrier trait is not a declared trait type (the error names

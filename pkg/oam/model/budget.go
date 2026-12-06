@@ -114,8 +114,9 @@ func (b *buildBudget) checkDeadline() error {
 // remaining is the time left to the deadline.
 func (b *buildBudget) remaining() time.Duration { return b.deadline.Sub(buildClock()) }
 
-// propertyBytes is the size as JSON of the properties of comps and of their traits.
-func propertyBytes(comps []oam.Component) (int, error) {
+// propertyBytes is the size as JSON of the properties of comps and of their traits, and of the
+// carrier traits a trait document asked for.
+func propertyBytes(comps []oam.Component, carrier []oam.Trait) (int, error) {
 	n := 0
 	for _, c := range comps {
 		raw, err := json.Marshal(c.Properties)
@@ -130,6 +131,13 @@ func propertyBytes(comps []oam.Component) (int, error) {
 			}
 			n += len(raw)
 		}
+	}
+	for _, t := range carrier {
+		raw, err := json.Marshal(t.Properties)
+		if err != nil {
+			return 0, errors.Wrapf(err, "carrier trait %q", t.Type)
+		}
+		n += len(raw)
 	}
 	return n, nil
 }

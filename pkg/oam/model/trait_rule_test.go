@@ -409,6 +409,29 @@ func TestTraitRule_OnlyCarrierTraits(t *testing.T) {
 	}
 }
 
+// The properties of carrier traits count toward the byte limit of the build, as those of the
+// components do: a document of carrier traits alone is held to it too.
+func TestTraitRule_CarrierTraitBytesCountTowardTheLimit(t *testing.T) {
+	var doc strings.Builder
+	doc.WriteString(traitHeader + "  inputs:\n    big: {type: string}\n  carrierTraits:\n")
+	for i := 0; i < 30; i++ {
+		doc.WriteString("    - id: c" + strconv.Itoa(i) + "\n      type: metadata.launcher.gokure.dev@v1\n      properties:\n        labels:\n          k: \"${ inputs.big }\"\n")
+	}
+	tr, _ := registeredTrait(t, doc.String())
+	// 30 carrier traits of 40 KiB each are 1.2 MiB, over the 1 MiB of the build.
+	big := strings.Repeat("a", 40<<10)
+	_, err := objects(t, tr, stamped("orders", map[string]any{"big": big}), nil)
+	if !errors.Is(err, model.ErrLimit) {
+		t.Fatalf("carrier traits over the byte limit: want ErrLimit, got %v", err)
+	}
+	// Control: the same document under the limit builds (the value is refused by the carrier's
+	// own handler, never by the budget).
+	small := strings.Repeat("a", 1<<10)
+	if _, err := objects(t, tr, stamped("orders", map[string]any{"big": small}), nil); errors.Is(err, model.ErrLimit) {
+		t.Fatalf("carrier traits under the byte limit hit it: %v", err)
+	}
+}
+
 func TestRegisterTrait_RefusesADuplicate(t *testing.T) {
 	_, reg := registeredTrait(t, traitHeader+stampParts)
 	tt, err := model.LoadTrait([]byte(traitHeader + stampParts))
