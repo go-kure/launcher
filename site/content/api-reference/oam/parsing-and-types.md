@@ -299,6 +299,8 @@ plain name it is registered under, where that is neither, are refused with `ErrT
 The message names the identity to write, every version of it where the type has several. A document, `ResolveTraitType` and `ResolveTypes` all
 refuse it. A lowering rule may still emit the plain registered name, as it may for any type. The other
 trait types and every component type resolve as before, and no built-in trait is declared this way.
+Every version of a type is identity-only or none is: a declaration that mixes the two is refused as
+`ErrTypeRegistration`.
 
 | Call | Does |
 |---|---|

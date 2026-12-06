@@ -134,6 +134,20 @@ func TestResolveTypes_IdentityOnlyTrait(t *testing.T) {
 		}
 	})
 
+	t.Run("a registered key that two versions share still names every identity", func(t *testing.T) {
+		keyed := NewTransformer(nil, map[string]TraitHandler{"monitoring": &stubTraitHandler{typ: "monitoring"}, "mon2": &stubTraitHandler{typ: "mon2"}})
+		if err := keyed.DeclareIdentityOnlyTraitTypes(map[string]TypeID{
+			"monitoring": mustID(t, "monitoring.acme.example@v1"),
+			"mon2":       mustID(t, "monitoring.acme.example@v2"),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		_, err := keyed.ResolveTraitType("monitoring")
+		if !errors.Is(err, ErrTypeIdentityRequired) || !strings.Contains(err.Error(), "monitoring.acme.example@v1") || !strings.Contains(err.Error(), "monitoring.acme.example@v2") {
+			t.Errorf("ResolveTraitType(monitoring) = %v, want ErrTypeIdentityRequired naming both identities", err)
+		}
+	})
+
 	t.Run("ResolveTraitType refuses what the document refuses", func(t *testing.T) {
 		if _, err := tr.ResolveTraitType("monitoring"); !errors.Is(err, ErrTypeIdentityRequired) {
 			t.Errorf("ResolveTraitType(monitoring) error = %v", err)
@@ -208,6 +222,25 @@ func TestDeclareIdentityOnlyTraitTypes(t *testing.T) {
 			"a duplicate version":            {"gizmo": mustID(t, "widget.acme.example@v2.1")},
 		} {
 			if err := tr.DeclareIdentityOnlyTraitTypes(ids); !errors.Is(err, ErrTypeRegistration) {
+				t.Errorf("%s: error = %v, want ErrTypeRegistration", name, err)
+			}
+			if tr.traitTypes != before {
+				t.Errorf("%s: a refused declaration changed the transformer", name)
+			}
+		}
+	})
+
+	t.Run("every version of a type is identity-only or none is", func(t *testing.T) {
+		for name, declare := range map[string][2]func(*Transformer, map[string]TypeID) error{
+			"ordinary then identity-only": {(*Transformer).DeclareTraitTypes, (*Transformer).DeclareIdentityOnlyTraitTypes},
+			"identity-only then ordinary": {(*Transformer).DeclareIdentityOnlyTraitTypes, (*Transformer).DeclareTraitTypes},
+		} {
+			tr := NewTransformer(nil, map[string]TraitHandler{"mon1": &stubTraitHandler{typ: "mon1"}, "mon2": &stubTraitHandler{typ: "mon2"}})
+			if err := declare[0](tr, map[string]TypeID{"mon1": mustID(t, "monitoring.acme.example@v1")}); err != nil {
+				t.Fatal(err)
+			}
+			before := tr.traitTypes
+			if err := declare[1](tr, map[string]TypeID{"mon2": mustID(t, "monitoring.acme.example@v2")}); !errors.Is(err, ErrTypeRegistration) {
 				t.Errorf("%s: error = %v, want ErrTypeRegistration", name, err)
 			}
 			if tr.traitTypes != before {

@@ -17,13 +17,14 @@ type typeIndex struct {
 	reg   *TypeRegistry
 	keys  map[TypeID]string
 	byKey map[string]TypeID
-	// only holds the declared identities that must be written in full: resolve refuses a
-	// short name, or a name with no version, for one of them.
-	only map[TypeID]bool
+	// only holds the qualified names whose every version must be written in full: resolve
+	// refuses a short name, or a name with no version, for one of them. A name is identity-only
+	// in all its versions or in none, which with refuses to mix.
+	only map[string]bool
 }
 
 func newTypeIndex() *typeIndex {
-	return &typeIndex{reg: NewTypeRegistry(), keys: map[TypeID]string{}, byKey: map[string]TypeID{}, only: map[TypeID]bool{}}
+	return &typeIndex{reg: NewTypeRegistry(), keys: map[TypeID]string{}, byKey: map[string]TypeID{}, only: map[string]bool{}}
 }
 
 // with returns a copy of ix (a nil ix is empty) that also declares ids, keyed by
@@ -46,6 +47,9 @@ func (ix *typeIndex) with(position string, ids map[string]TypeID, identityOnly b
 		if prev, dup := out.byKey[key]; dup {
 			return nil, errors.Errorf("%w: %s type %q is already declared as %s", ErrTypeRegistration, position, key, prev)
 		}
+		if id := ids[key]; len(out.reg.versions[id.Name]) > 0 && out.only[id.Name] != identityOnly {
+			return nil, errors.Errorf("%w: %s type %q: another version of %s is declared with identityOnly=%t, so every version must be", ErrTypeRegistration, position, key, id.Name, out.only[id.Name])
+		}
 		if err := out.add(key, ids[key], identityOnly); err != nil {
 			return nil, errors.Errorf("%s type %q: %w", position, key, err)
 		}
@@ -60,7 +64,7 @@ func (ix *typeIndex) add(key string, id TypeID, identityOnly bool) error {
 	ix.keys[id] = key
 	ix.byKey[key] = id
 	if identityOnly {
-		ix.only[id] = true
+		ix.only[id.Name] = true
 	}
 	return nil
 }
@@ -97,38 +101,38 @@ func (ix *typeIndex) resolve(ref string) (TypeID, error) {
 	}
 	id, err := ix.reg.Resolve(ref)
 	if err != nil {
-		if only := ix.identityOnlyNamed(ref, err); len(only) > 0 {
-			return TypeID{}, identityRequired(ref, only)
+		if name := ix.identityOnlyNamed(ref, err); name != "" {
+			return TypeID{}, ix.identityRequired(ref, name)
 		}
 		return TypeID{}, err
 	}
-	if name, _, hasVersion := strings.Cut(ref, "@"); ix.only[id] && (name != id.Name || !hasVersion) {
-		return TypeID{}, identityRequired(ref, []TypeID{id})
+	if name, _, hasVersion := strings.Cut(ref, "@"); ix.only[id.Name] && (name != id.Name || !hasVersion) {
+		return TypeID{}, ix.identityRequired(ref, id.Name)
 	}
 	return id, nil
 }
 
-// identityOnlyNamed returns the identity-only identities that ref names, when the registry
-// refused ref (err) for a reason that hides them: ref is the registered key of one, or is a
-// name with no version that several versions of one identity-only type share. Nil otherwise.
-func (ix *typeIndex) identityOnlyNamed(ref string, err error) []TypeID {
-	if id, ok := ix.byKey[ref]; ok && ix.only[id] {
-		return []TypeID{id}
+// identityOnlyNamed returns the identity-only qualified name that ref names, when the registry
+// refused ref (err) for a reason that hides it: ref is the registered key of one of its versions,
+// or a name with no version that its several versions share. It returns "" otherwise.
+func (ix *typeIndex) identityOnlyNamed(ref string, err error) string {
+	if id, ok := ix.byKey[ref]; ok && ix.only[id.Name] {
+		return id.Name
 	}
 	name, _, hasVersion := strings.Cut(ref, "@")
 	if hasVersion || !errors.Is(err, ErrTypeReferenceAmbiguous) {
-		return nil
+		return ""
 	}
-	qualified, nameErr := ix.reg.resolveName(name, ref)
-	if nameErr != nil {
-		return nil
+	if qualified, nameErr := ix.reg.resolveName(name, ref); nameErr == nil && ix.only[qualified] {
+		return qualified
 	}
-	var ids []TypeID
-	for id := range ix.only {
-		if id.Name == qualified {
-			ids = append(ids, id)
-		}
-	}
+	return ""
+}
+
+// identityRequired is the refusal of ref for the identity-only type name: it names each full
+// identity of that type, in version order.
+func (ix *typeIndex) identityRequired(ref, name string) error {
+	ids := slices.Collect(maps.Values(ix.reg.versions[name]))
 	slices.SortFunc(ids, func(a, b TypeID) int {
 		switch {
 		case versionLess(a.Version, b.Version):
@@ -138,10 +142,6 @@ func (ix *typeIndex) identityOnlyNamed(ref string, err error) []TypeID {
 		}
 		return 0
 	})
-	return ids
-}
-
-func identityRequired(ref string, ids []TypeID) error {
 	written := make([]string, len(ids))
 	for i, id := range ids {
 		written[i] = id.String()
@@ -200,7 +200,9 @@ func (t *Transformer) DeclareTraitTypes(ids map[string]TypeID) error {
 // document, ResolveTraitType and ResolveTypes refuse the short name, a name with no
 // version, and the registered key where it is neither, with ErrTypeIdentityRequired
 // naming the identity. Only the types of ids are flagged: a type declared by
-// DeclareTraitTypes, before or after, keeps its short name. A plain registered name
+// DeclareTraitTypes, before or after, keeps its short name, but every version of one
+// qualified name is flagged or none is: a declaration that mixes both is refused as
+// ErrTypeRegistration. A plain registered name
 // that a lowering rule emits stays as it is (resolveEmitted), as it does for any type.
 func (t *Transformer) DeclareIdentityOnlyTraitTypes(ids map[string]TypeID) error {
 	return t.declareTraitTypes(ids, true)
