@@ -59,10 +59,10 @@ func loadModels(t *oam.Transformer, dir string, paths []string, ships *shipped.S
 			}
 			traits[i] = tr
 			// A trait is identity-only: its canonical identity is the one name it answers to.
-			provides[i] = []string{tr.Identity().Canonical().String()}
+			provides[i] = []string{traitSpace + tr.Identity().Canonical().String()}
 			parts = tr.Spec.Parts
 			for _, c := range tr.Spec.CarrierTraits {
-				needs[i] = append(needs[i], typeNeed(c.Type))
+				needs[i] = append(needs[i], typeNeed(traitSpace, c.Type))
 			}
 		} else {
 			m, err := model.Load(data)
@@ -73,16 +73,16 @@ func loadModels(t *oam.Transformer, dir string, paths []string, ships *shipped.S
 			// A part names a type as name@version, the name qualified or short (model.Load).
 			id := m.Identity()
 			provides[i] = []string{
-				id.Canonical().String(),
-				oam.TypeID{Name: id.ShortName(), Version: id.Version}.Canonical().String(),
+				componentSpace + id.Canonical().String(),
+				componentSpace + oam.TypeID{Name: id.ShortName(), Version: id.Version}.Canonical().String(),
 			}
 			parts = m.Spec.Parts
 		}
 		// The trait types of a part are declared before the part registers, as its type is.
 		for _, p := range parts {
-			needs[i] = append(needs[i], typeNeed(p.Type))
+			needs[i] = append(needs[i], typeNeed(componentSpace, p.Type))
 			for _, pt := range p.Traits {
-				needs[i] = append(needs[i], typeNeed(pt.Type))
+				needs[i] = append(needs[i], typeNeed(traitSpace, pt.Type))
 			}
 		}
 	}
@@ -128,8 +128,16 @@ func documentKind(data []byte) string {
 	return d.Kind
 }
 
-// typeNeed is the canonical name registerOrder links a type reference (name@version) to.
-func typeNeed(typ string) string {
+// A component type and a trait type are declared apart, so a model and a trait may share one
+// identity. registerOrder links names, so each name carries the position it is declared in.
+const (
+	componentSpace = "component "
+	traitSpace     = "trait "
+)
+
+// typeNeed is the name registerOrder links a type reference (name@version) of the given
+// position to: its canonical form, in that position.
+func typeNeed(space, typ string) string {
 	name, version, _ := strings.Cut(typ, "@")
-	return oam.TypeID{Name: name, Version: version}.Canonical().String()
+	return space + oam.TypeID{Name: name, Version: version}.Canonical().String()
 }

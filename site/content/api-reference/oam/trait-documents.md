@@ -112,8 +112,8 @@ the plain name. This is a known defect of the lists, tracked in go-kure/launcher
   binding written `stamp.example.org@v1` does not reach it. The trait is then built on the values
   its author wrote, and a trait whose input the profile must supply is refused as missing.
 - **A trait on a part is sealed.** A trait that a part of the document asks for takes no profile
-  binding, so a trait that needs the platform's rendering, `expose` among them, fails there. A
-  trait document cannot put `expose` on a part.
+  binding, so a trait that needs a value the cluster profile supplies, such as the ingress class
+  of `expose`, fails there unless the document writes every such value itself.
 - **Bounds of built-in traits are not derived for carrier traits.** The environment bounds that
   launcher derives for an input that is the whole value of one property of a part are not derived
   for an input a carrier trait uses. Such an input publishes none.
@@ -122,4 +122,4 @@ the plain name. This is a known defect of the lists, tracked in go-kure/launcher
 - **No trait ships in the binary yet.** The route exists: launcher can embed a `kind: Trait`
   document and register it before an application's own files, and refuse an application's trait
   of the same identity. The embedded set holds none.
-- A trait cannot convert a Go trait. The built-in traits stay Go.
+- A built-in Go trait is not converted into a trait document. The built-in traits stay Go.
