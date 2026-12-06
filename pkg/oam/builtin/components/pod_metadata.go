@@ -64,10 +64,12 @@ func schemaPodMetadata(kind string) oam.PropertySchema {
 	}
 }
 
-// parsePodMetadata reads the `podMetadata` property off props. An absent or
+// ParsePodMetadata reads the `podMetadata` property off props. An absent or
 // null property, and a null entry, is none. Keys are read in sorted order, so
-// the one refused is the same on every build.
-func parsePodMetadata(props map[string]any) (PodMetadata, error) {
+// the one refused is the same on every build. The `metadata` trait reads its own
+// `podMetadata` property through it (go-kure/launcher#1912), so the kinds and the
+// trait hold one set of rules.
+func ParsePodMetadata(props map[string]any) (PodMetadata, error) {
 	raw, present, err := parseObjectField(props, podMetadataProperty, podMetadataProperty)
 	if err != nil || !present {
 		return PodMetadata{}, err
@@ -105,13 +107,14 @@ func parsePodMetadata(props map[string]any) (PodMetadata, error) {
 	return m, nil
 }
 
-// applyTo adds the authored labels and annotations to t, beside the ones the kind
+// ApplyTo adds the authored labels and annotations to t, beside the ones the kind
 // set. A key the kind set to another value is refused, and the annotations are
 // held to the API server's size limit again with the ones the kind set. The maps
 // t held are left as they are: t gets maps of its own, since a config may use one
 // label map for an object, its selector and its pod template. A refusal leaves t
-// as it was.
-func (m PodMetadata) applyTo(t *corev1.PodTemplateSpec) error {
+// as it was. The `metadata` trait calls it on the pod template of a workload
+// another config built (go-kure/launcher#1912).
+func (m PodMetadata) ApplyTo(t *corev1.PodTemplateSpec) error {
 	labels, err := mergePodMetadata(t.Labels, m.Labels, "labels")
 	if err != nil {
 		return err

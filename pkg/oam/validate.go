@@ -196,6 +196,7 @@ var validTraitTypes = map[string]bool{
 	"force-replace":        true,
 	"disruption":           true,
 	"monitoring":           true,
+	"metadata":             true,
 }
 
 // validPolicyTypes is the set of policy types a document may name without any caller

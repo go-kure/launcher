@@ -156,6 +156,7 @@ trait external-secret *traits.ExternalSecretHandler
 trait force-replace *traits.ForceReplaceHandler
 trait httproute *traits.HTTPRouteHandler
 trait ingress *traits.IngressHandler
+trait metadata *traits.MetadataHandler
 trait monitoring *traits.MonitoringHandler
 trait networkpolicy *traits.NetworkPolicyHandler
 trait prune-protection *traits.PruneProtectionHandler

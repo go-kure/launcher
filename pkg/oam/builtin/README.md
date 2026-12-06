@@ -4,8 +4,8 @@
 
 Package `builtin` holds the rendering-schema types shared by the built-in capability
 handlers (e.g. `CertificateRendering`, `ExposeRendering`, `ExternalSecretRendering`,
-`NetworkPolicyRendering`, `ConfigmapRendering`, `SecretRendering`, `TopologySpreadRendering`, `VolSyncRendering`,
-`PVCRendering`) and the `DecodeStrict[T]` helper used by handlers to decode capability
+`NetworkPolicyRendering`, `ConfigmapRendering`, `SecretRendering`, `TopologySpreadRendering`, `MetadataRendering`,
+`VolSyncRendering`, `PVCRendering`) and the `DecodeStrict[T]` helper used by handlers to decode capability
 properties.
 
 `DecodeStrict` decodes through yaml.v3, which keys on yaml tags and otherwise on the lowercased

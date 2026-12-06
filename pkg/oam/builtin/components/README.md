@@ -136,6 +136,13 @@ member's group is applied in. The rules of this package forward by what a trait 
   and `worker`, the Kustomization and the own source of `oci`, the Cluster and every
   other member of `postgresql`. A source `helm` generates, and a source several `oci`
   components share, belongs to the document and carries no trait.
+- **A trait that stamps labels and annotations on every object** (`metadata`,
+  go-kure/launcher#1912) goes to every member of `webservice` and `worker` and to the
+  Kustomization and the own source of `oci` (`roleObjectTraits`), so the Deployment, the Service
+  and the ServiceAccount of a `webservice` each carry them. Its `podMetadata` applies to the
+  members that run pods: a member that runs none (the Service, the ServiceAccount, an `oci`
+  source) receives the trait without it (`roleMemberTrait`), and is not refused. `postgresql`
+  gives it to the Cluster only, as it gives every trait that is not a delivery intent.
 - **A trait that configures how a bundle is delivered** (`fluxcd-patches`,
   `fluxcd-postbuild`: not built in; a consumer that delivers through Flux registers
   them) goes to one member per bundle, never to two members of one group, so its

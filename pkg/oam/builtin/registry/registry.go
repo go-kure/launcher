@@ -247,6 +247,7 @@ func TraitHandlers() map[string]oam.TraitHandler {
 		"topology-spread":      &traits.TopologySpreadHandler{},
 		"disruption":           &traits.DisruptionHandler{},
 		"monitoring":           &traits.MonitoringHandler{},
+		"metadata":             &traits.MetadataHandler{},
 	}
 }
 

@@ -27,7 +27,9 @@ components themselves, each with what it emits and refuses, are listed in
 so a new kind changes nothing here but those two lines. A trait is the same: `disruption`,
 the PodDisruptionBudget trait (admitted on `webservice`, `worker`, `deployment` and
 `statefulset`), is one entry in `TraitHandlers()` and one line in the testdata file, and so is
-`monitoring`, the VictoriaMetrics scrape and rule trait (admitted on `webservice` and `worker`).
+`monitoring`, the VictoriaMetrics scrape and rule trait (admitted on `webservice` and `worker`),
+and `metadata`, the trait that stamps an author's labels and annotations on a component's objects
+(admitted on every component type; `podMetadata` needs a typed workload).
 
 A type that is a lowering rule is never also a handler of the same position, and
 `RegisterComponentLowering` and `RegisterTraitLowering` panic on that collision. A consumer

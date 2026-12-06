@@ -93,6 +93,11 @@ func (h *MonitoringHandler) ContractMetadata() oam.ContractMetadata {
 	return contract("monitoring")
 }
 
+// ContractMetadata implements oam.ContractDescriber.
+func (h *MetadataHandler) ContractMetadata() oam.ContractMetadata {
+	return contract("metadata")
+}
+
 // ContractMetadata implements oam.ContractDescriber. The "expose" capability is
 // required (CapabilityRequired): it chooses between the two targets.
 func (ExposeRule) ContractMetadata() oam.ContractMetadata { return contract("expose", "expose") }
