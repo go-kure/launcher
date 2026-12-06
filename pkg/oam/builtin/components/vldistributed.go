@@ -46,24 +46,34 @@ func vlZoneAgentImages(a *vmv1alpha1.VLDistributedZoneAgentSpec) []vmImage {
 	return vmCommonImages(&a.CommonAppsParams, nil, "", a.License, false)
 }
 
-// vlDistributedImages are the images the document names, each by its path: see
-// vmDistributedImages.
+// vlDistributedImages are the images the operator builds, each by its path: see
+// vmDistributedImages. A document that cannot be built lists none: validation
+// refuses it first (validateVLDistributed).
 func vlDistributedImages(spec *vmv1alpha1.VLDistributedSpec) []vmImage {
-	images := vmDistributedPrefixed("vmauth.spec", vmAuthImages(&spec.VMAuth.Spec))
-	part := func(at string, c *vmv1alpha1.VLDistributedZoneCluster, s *vmv1alpha1.VLDistributedZoneSingle, a *vmv1alpha1.VLDistributedZoneAgent) {
-		images = append(images, vmDistributedPrefixed(at+".vlcluster.spec", vlClusterImages(&c.Spec))...)
-		if s != nil && s.Spec != nil {
-			images = append(images, vmDistributedPrefixed(at+".vlsingle.spec", vlSingleImages(s.Spec))...)
-		}
-		images = append(images, vmDistributedPrefixed(at+".vlagent.spec", vlZoneAgentImages(&a.Spec))...)
+	built, err := buildVLDistributed(spec)
+	if err != nil {
+		return nil
 	}
-	zc := &spec.ZoneCommon
-	part("zoneCommon", &zc.VLCluster, zc.VLSingle, &zc.VLAgent)
-	for i := range spec.Zones {
-		z := &spec.Zones[i]
-		part(fmt.Sprintf("zones[%d]", i), &z.VLCluster, z.VLSingle, &z.VLAgent)
+	images := vmDistributedPrefixed("vmauth.spec", vmAuthImages(built.auth))
+	for i, z := range built.zones {
+		at := fmt.Sprintf("zones[%d]", i)
+		if z.single != nil {
+			images = append(images, vmDistributedPrefixed(at+".vlsingle.spec", vlSingleImages(z.single))...)
+		} else {
+			images = append(images, vmDistributedPrefixed(at+".vlcluster.spec", vlClusterImages(z.cluster))...)
+		}
+		images = append(images, vmDistributedPrefixed(at+".vlagent.spec", vlZoneAgentImages(z.agent))...)
 	}
 	return images
+}
+
+// validateVLDistributed refuses a document that cannot be built, and holds each
+// image the operator builds to level.
+func validateVLDistributed(spec *vmv1alpha1.VLDistributedSpec, level oam.ImageReferenceLevel) error {
+	if _, err := buildVLDistributed(spec); err != nil {
+		return err
+	}
+	return validateVMImages(vlDistributedImages(spec), level)
 }
 
 // enforceVLZoneAgent holds a zone's merged agent spec as enforceVMZoneAgent
@@ -96,7 +106,14 @@ func enforceVLDistributed(spec *vmv1alpha1.VLDistributedSpec, p oam.Policy) erro
 	if err != nil {
 		return err
 	}
-	if err := enforceVMWalk(spec, p); err != nil {
+	written := spec
+	if len(built.zones) == 0 {
+		// No VMAuth is built, so its written spec is held for credentials alone.
+		off := false
+		written = spec.DeepCopy()
+		written.VMAuth.Enabled = &off
+	}
+	if err := enforceVMWalk(written, p); err != nil {
 		return err
 	}
 	if err := enforceDistributedAuth(spec.VMAuth.Enabled, built.auth, len(built.zones), p); err != nil {
@@ -156,11 +173,9 @@ var vlDistributedKindValue = &policyHeldKind[vmv1alpha1.VLDistributedSpec]{
 		defaultedZeros:    vlDistributedDefaultedZeros,
 		required:          labelSelectorRequired(vlDistributedOpenSelectors...),
 		generatedRequired: generatedKindRequired("vl-distributed"),
-		validateAt: func(spec *vmv1alpha1.VLDistributedSpec, level oam.ImageReferenceLevel) error {
-			return validateVMImages(vlDistributedImages(spec), level)
-		},
+		validateAt:        validateVLDistributed,
 		validate: func(spec *vmv1alpha1.VLDistributedSpec) error {
-			return validateVMImages(vlDistributedImages(spec), oam.ImageLevelTagged)
+			return validateVLDistributed(spec, oam.ImageLevelTagged)
 		},
 		images: func(spec *vmv1alpha1.VLDistributedSpec) []oam.ImageReference {
 			return vmImageReferences(vlDistributedImages(spec))

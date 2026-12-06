@@ -1497,11 +1497,19 @@ Full entry: [Kinds: core workloads](/site/content/api-reference/oam-components/k
     count (one where unset), autoscaler, host network, images and default resources. What the
     document leaves unset is refused under a maximum or an allowlist as for those kinds, so a
     value that neither `zoneCommon` nor the zone sets is refused where the operator would choose
-    it. A value that every zone replaces is never built and is not held. A zone name that closes
-    the JSON string it is rendered into and adds a key adds it to that zone's settings, which the
-    policy then holds. A zone name that breaks the text is refused: the operator cannot build
-    the zone. The insert replicas of a read-only or maintenance zone are zero, so what is written
-    there is not held to the replica maximum.
+    it. A value that every zone replaces is never built and is not held. The insert replicas of a
+    read-only or maintenance zone are zero, so what is written there is not held to the replica
+    maximum. The images are read the same way: a tag a zone overrides alone makes an image no
+    written part shows, and the image level (a tag, never `latest`) holds it.
+  - **A limit of both kinds: zone names and `%ZONE%`.** The operator writes a zone's name unescaped
+    into the JSON text of `zoneCommon`, so a name holding a quote, a brace or a comma could close a
+    string and add a key to any part of that zone's settings, and a `%ZONE%` in the name of a key
+    would make a key that differs for each zone. The checks of keys (the reserved metadata keys, the
+    component label, the names of flags and of query arguments that name a credential) read the
+    written text and could not see either. So a zone name must be a DNS-1123 subdomain (the
+    operator needs one for the objects it names after the zone) and `%ZONE%` is refused in the name
+    of a key anywhere in `zoneCommon`; rendering then makes no key, the key set the checks read is
+    the key set the operator builds, and a `%ZONE%` in a value changes that value alone.
   - An unset `backendType` builds clusters (operator v0.76.0 `vmdistributed/zone.go`), so the
     single-node settings are held under `backendType: VMSingle` only. A zone with no settings
     still builds a database and an agent with the operator's defaults, and is held for them.

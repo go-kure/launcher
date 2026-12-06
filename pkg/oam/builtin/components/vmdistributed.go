@@ -35,6 +35,16 @@ import (
 // or single-node database. A VMAuth the document disables is held to the
 // explicit-secret rule only.
 //
+// Two narrowings keep that reading exact. The operator writes a zone's name
+// unescaped into the JSON text of zoneCommon, so a name with a quote or a brace
+// could add a key to any part of that zone, and a %ZONE% in the name of a key
+// would make a key that differs for each zone; the checks of keys (reserved
+// metadata keys, the component label, credential flag names) read the written
+// text and could not see either. A zone name must therefore be a DNS-1123
+// subdomain, which the operator needs for the objects it names after the zone,
+// and %ZONE% is refused in a key (refuseUnreadableRendering). Rendering then makes
+// no key, so the key set the checks read is the key set the operator builds.
+//
 // The operator runs a config reloader beside a zone's agent where a remote
 // write names a Secret, though it forces the agent's ingestOnlyMode
 // (factory/vmagent/vmagent.go:735, api/operator/v1beta1/vmagent_types.go:721-742),
@@ -97,43 +107,45 @@ func vmZoneAgentImages(a *vmv1alpha1.VMDistributedZoneAgentSpec) []vmImage {
 	return vmCommonImages(&a.CommonAppsParams, nil, "", a.License, false)
 }
 
-// vmDistributedImages are the images the document names, each by its path: the
-// VMAuth's and, written in zoneCommon and in each zone, the database's and the
-// agent's. The operator's choice where one is left out is held on the merged
-// spec of each zone (enforceVMDistributed).
+// vmDistributedImages are the images the operator builds, each by its path: the
+// VMAuth's and, for each zone, the database's and the agent's, as
+// buildVMDistributed builds them (a tag a zone overrides alone makes an image no
+// written part shows). A document that cannot be built lists none: validation
+// refuses it first (validateVMDistributed).
 func vmDistributedImages(spec *vmv1alpha1.VMDistributedSpec) []vmImage {
-	images := vmDistributedPrefixed("vmauth.spec", vmAuthImages(&spec.VMAuth.Spec))
-	part := func(at string, c *vmv1alpha1.VMDistributedZoneCluster, s *vmv1alpha1.VMDistributedZoneSingle, a *vmv1alpha1.VMDistributedZoneAgent) {
-		images = append(images, vmDistributedPrefixed(at+".vmcluster.spec", vmClusterImages(&c.Spec))...)
-		if s != nil && s.Spec != nil {
-			images = append(images, vmDistributedPrefixed(at+".vmsingle.spec", vmSingleImages(s.Spec))...)
-		}
-		images = append(images, vmDistributedPrefixed(at+".vmagent.spec", vmZoneAgentImages(&a.Spec))...)
+	built, err := buildVMDistributed(spec)
+	if err != nil {
+		return nil
 	}
-	zc := &spec.ZoneCommon
-	part("zoneCommon", &zc.VMCluster, zc.VMSingle, &zc.VMAgent)
-	for i := range spec.Zones {
-		z := &spec.Zones[i]
-		part(fmt.Sprintf("zones[%d]", i), &z.VMCluster, z.VMSingle, &z.VMAgent)
+	images := vmDistributedPrefixed("vmauth.spec", vmAuthImages(built.auth))
+	for i, z := range built.zones {
+		at := fmt.Sprintf("zones[%d]", i)
+		if z.single != nil {
+			images = append(images, vmDistributedPrefixed(at+".vmsingle.spec", vmSingleImages(z.single))...)
+		} else {
+			images = append(images, vmDistributedPrefixed(at+".vmcluster.spec", vmClusterImages(z.cluster))...)
+		}
+		images = append(images, vmDistributedPrefixed(at+".vmagent.spec", vmZoneAgentImages(z.agent))...)
 	}
 	return images
 }
 
-// validateVMDistributed refuses what the API server would drop in the database
-// spec of zoneCommon and of each zone, and holds each named image to level.
+// validateVMDistributed refuses a document that cannot be built, what the API
+// server would drop in the database spec of a zone, and holds each image the
+// operator builds to level.
 func validateVMDistributed(spec *vmv1alpha1.VMDistributedSpec, level oam.ImageReferenceLevel) error {
-	if err := validateVMImages(vmDistributedImages(spec), level); err != nil {
+	built, err := buildVMDistributed(spec)
+	if err != nil {
 		return err
 	}
-	if err := validateVMCluster(&spec.ZoneCommon.VMCluster.Spec, level); err != nil {
-		return errors.Wrap(err, "zoneCommon.vmcluster.spec")
-	}
-	for i := range spec.Zones {
-		if err := validateVMCluster(&spec.Zones[i].VMCluster.Spec, level); err != nil {
-			return errors.Wrapf(err, "zones[%d].vmcluster.spec", i)
+	for i, z := range built.zones {
+		if z.cluster != nil {
+			if err := validateVMCluster(z.cluster, level); err != nil {
+				return errors.Wrapf(err, "zones[%d].vmcluster.spec", i)
+			}
 		}
 	}
-	return nil
+	return validateVMImages(vmDistributedImages(spec), level)
 }
 
 // enforceVMZoneAgent holds a zone's merged agent spec: the replica count (one
@@ -185,7 +197,14 @@ func enforceVMDistributed(spec *vmv1alpha1.VMDistributedSpec, p oam.Policy) erro
 	if err := refuseVMClusterRBAC(built.clusterRBAC.CreatesClusterRBAC(), p); err != nil {
 		return err
 	}
-	if err := enforceVMWalk(spec, p); err != nil {
+	written := spec
+	if len(built.zones) == 0 {
+		// No VMAuth is built, so its written spec is held for credentials alone.
+		off := false
+		written = spec.DeepCopy()
+		written.VMAuth.Enabled = &off
+	}
+	if err := enforceVMWalk(written, p); err != nil {
 		return err
 	}
 	if err := enforceDistributedAuth(spec.VMAuth.Enabled, built.auth, len(built.zones), p); err != nil {
