@@ -86,6 +86,7 @@ preflight reject every valid use of the trait.
 | `configmap` | ConfigMap (+ optional volume mount) | The `configmap` kind's twin: `data`, `binaryData` and `immutable` are parsed and the ConfigMap built by the kind's own code, so both build the same ConfigMap and refuse the same input; the trait adds only the ConfigMap's `name`, the owner's `app` label, namespace and bundle, and the mount (go-kure/launcher#741). `name`, `mountPath` (mounts into a Deployment, StatefulSet, DaemonSet, ReplicaSet, ReplicationController, Job, CronJob, or a `pod` component's Pod; a component that generates none of them is refused at generation, see [Pod-spec traits on a component without a workload](#pod-spec-traits-on-a-component-without-a-workload)), `data` (string values only), `binaryData` (base64; a key may not also appear in `data`), `immutable`. The `data` values and decoded `binaryData` values may total at most 1,048,576 bytes, the API server's ConfigMap limit; more is refused at build time. Keys must be valid ConfigMap keys (alphanumerics, `-`, `_`, `.`, at most 253 characters, not `.` or `..` or starting with `..`); an invalid key is refused at build time, the first in sorted order. **Pre-GA tightening** (go-kure/launcher#741): a number or boolean `data` value used to be stringified and is now refused, as the kind refuses it; quote it. |
 | `topology-spread` | (modifies the Deployment's PodSpec) | (no properties; an authored engine-owned `scope` is accepted; a capability rendering carries no keys). Stamps launcher's default topology spread constraints — the ones `webservice` and `worker` apply from `topologySpread` — onto every typed Deployment the component generates (one a launcher kind builds, or one decoded from a `manifests` source or a `helmtemplate` chart render), from its post-policy `spec.replicas`, or from the `minReplicas` of the `scaler` that scales the Deployment, wherever in the bundle that `scaler` sits (a launcher-built Deployment under a `scaler` has no `spec.replicas`; an adopted one keeps its own, which is then ignored): none at 1 replica, a hostname spread from 2, a zone spread added from 3. Refuses a Deployment that already carries constraints or whose selector is not `matchLabels` alone, and a component with no typed Deployment (a `pod` component, for one: the trait is Deployment-only); a Deployment passed through as raw, unstructured output (`passthrough`) is not inspected (see below). |
 | `scaler` | HorizontalPodAutoscaler (+ optional PDB) | `minReplicas`, `maxReplicas` (both optional; policy defaults `scalerMinReplicas`/`scalerMaxReplicas`, each reported to the provenance report as a `policy` entry at `minReplicas`/`maxReplicas`; policy cap `maxReplicas`), `cpuUtilization`, `memoryUtilization`, `enablePDB`, `hpaName` and `pdbName` (optional; the objects' names, default `<component>-hpa` and `<component>-pdb`; `pdbName` without `enablePDB: true` names no object and is refused; a `null` value of `minReplicas`, `maxReplicas`, `cpuUtilization` or `memoryUtilization` reads as the key left out, so a model can write `${ inputs.x }` for a property whose input is not set, go-kure/launcher#1759). Admitted on `webservice`, `worker`, `deployment` and `statefulset` only; the HPA's `scaleTargetRef` takes its kind from the component's settled type (`Deployment`, or `StatefulSet` for a `statefulset`). On a `webservice` or `worker` with a non-RWX claim (the claims that cap the component at one replica, see the components README's "Non-RWX volumes"), an effective `maxReplicas` above 1 fails the build, naming the trait and the claim: the HPA would otherwise scale the Deployment past the one pod the claim allows. The raw `deployment` has none either: it has no `pvc` volume type and reports no claim. A `statefulset` has no such check: its `volumeClaimTemplates` give one claim per pod, and a claim shared through `template.spec.volumes` stays as unguarded under a `scaler` as it is under authored replicas. The HPA owns the replica count, so the Deployment or StatefulSet it scales is built without `spec.replicas`, and a component that authors `replicas` beside a `scaler` is refused (go-kure/launcher#1179); see the components README's "Replicas under a `scaler`". |
+| `metadata` | (modifies the metadata of the component's objects and of its pod templates) | `labels` and `annotations` (maps of strings) go on the metadata of every object the component generates, typed or unstructured; `podMetadata` (`labels` and `annotations`) goes on the pod template of every typed workload it generates, and applies to the members that run pods. An authored engine-owned `scope` is accepted; a capability rendering carries no keys. The same rules the kind components' `labels`, `annotations` and `podMetadata` follow, written once: see "The metadata trait" below (go-kure/launcher#1912). |
 | `disruption` | PodDisruptionBudget | `minAvailable` or `maxUnavailable` (exactly one, required, no default; a whole number from 0 or a percentage string from `"0%"` to `"100%"`), `unhealthyPodEvictionPolicy` (optional; `IfHealthyBudget` or `AlwaysAllow`), `pdbName` (optional; the object's name, default `<component>-pdb`). Any other key is refused. Admitted on `webservice`, `worker`, `deployment` and `statefulset` only. Selects the component's pods by the `app` label. Refused beside a `scaler` with `enablePDB: true` on the same component: see "The disruption trait" below (go-kure/launcher#1266). |
 | `monitoring` | VMServiceScrape (a component with a Service) or VMPodScrape (one without), and a VMRule when `rules` is given | `port` (a name or a number from 1 to 65535; default on a component with a Service: its first Service port, by name, else by the pod port behind it (UDP or SCTP: the Service port's number); required without one), `path` (starts with `/`), `interval`, `rules[]` (groups of `name`, optional `interval` and `rules[]` of `alert` or `record`, `expr`, `for`, `labels`, `annotations`), `scrapeName` and `ruleName` (optional; default `<component>` and `<component>-rules`). Any other key is refused. Admitted on `webservice`, `worker`, `service` and `role-deployment`. Selects the component's Service or pods by the `app` label. VictoriaMetrics operator kinds only: see "The monitoring trait" below (go-kure/launcher#1736). |
 
@@ -1135,6 +1136,67 @@ Launcher reads nothing of the cluster, so a cluster without VolSync's CRDs or it
 the object or leaves the claim pending at apply. The rsync, rclone and Syncthing movers are out of
 scope; the `replicationdestination` kind writes any mover.
 
+## The metadata trait
+
+The `metadata` trait stamps labels and annotations an author chose on what a component generates
+(go-kure/launcher#1912). It is a decorator: it wraps the component's config and edits the objects the
+config's `Generate` returns. It is the building block a trait written without Go needs to change the
+objects of the component it is attached to (the design page, `docs/oam/plan-config-trait.md`,
+decision 1).
+
+```yaml
+traits:
+  - type: metadata
+    properties:
+      labels: {team: payments}
+      annotations: {example.com/owner: payments-oncall}
+      podMetadata:
+        labels: {sidecar.example.com/inject: "false"}
+        annotations: {example.com/scrape: "true"}
+```
+
+- **What it stamps.** `labels` and `annotations` go on the metadata of every object the component's
+  own application generates, an object passed through as raw, unstructured output included. A
+  `webservice`, a `worker` and an `oci` component pass the trait to every member they emit (the
+  Deployment, the Service and the ServiceAccount of a `webservice`), so each of those objects carries
+  them. `podMetadata` goes on the pod template of every typed workload (Deployment, StatefulSet,
+  DaemonSet, ReplicaSet, ReplicationController, Job, and the job template of a CronJob) and on nothing
+  else; it applies to the members that run pods, and a member that runs none (the Service, the
+  ServiceAccount) receives the trait without it and is not refused. A component that generates no
+  typed workload at all is refused when it carries `podMetadata`; `labels` and `annotations` alone
+  are accepted on any component. A change of `podMetadata` is a pod template change: the
+  controller's update strategy decides whether it reaches the pods that exist.
+- **What it does not stamp.** The objects another trait of the component generates (a `configmap`,
+  an `ingress`, a `scaler`: each is its own application); the pod template of an object passed
+  through as raw, unstructured output; what a chart renders; and the metadata an operator hands on
+  (a CloudNativePG `inheritedMetadata`, a Prometheus `podMetadata`). A component type whose rule
+  emits several members gives the trait to the member that carries the component's traits; only the
+  role components above pass it to all of them (a `postgresql` component's Cluster is the one
+  member that gets it).
+- **A selector never changes.** The trait writes `metadata.labels`, `metadata.annotations` and the
+  pod template's `metadata`, and never a selector of a workload, a Service, a PodDisruptionBudget or
+  a NetworkPolicy. After it stamps a pod template it checks that the workload's own selector still
+  selects that template, and refuses a workload where a label would take its pods out of it (a
+  `matchExpressions` of `NotIn` the value, for one). A sibling group still learns a member's pod
+  template labels correctly: the decorator reports them with the stamped ones.
+- **A key already set is never replaced.** A key the component set to another value (a label of the
+  kind, one set by another `metadata` trait) is refused with the key and the two values, and the same
+  value is accepted as it stands, so the result does not depend on the order of the traits. The
+  `app` label is refused whatever its value: launcher writes it, and the ownership check that holds
+  every object to the component label does not read it as a key.
+- **Reserved keys.** The label and annotation keys a consumer reserves
+  (`TransformContext.ReservedMetadataKeys`) are refused at generation, on an object's metadata and on a
+  pod template alike, with `oam.ReservedMetadataKeyError` (`oam.ErrReservedMetadataKey`), by the check
+  every application's config gets after the traits have run; a pair of annotations the platform wrote
+  itself is exempt only for the config that wrote it, never for the trait. The same check refuses
+  the component label key with another value than the component's (`oam.ComponentLabelError`). The
+  trait cannot refuse either at parse: the list is a transform input, not a property of the document.
+- **Checks on the values.** The same as for the kinds: a label key and value and an annotation key the API server
+  would accept, annotations within its size limit, a value that is a string (a null entry reads as
+  left out), and no key beside `labels` and `annotations` in `podMetadata`.
+- **Policy.** `metadata` is a trait type like the others: a policy's allow, forbid and require lists
+  may name it.
+
 ## Decorator forwarding for layout-augmenting components
 
 A component config that also implements kure's `layout.LayoutAugmenter` (e.g. any `helmtemplate`)
@@ -1185,7 +1247,9 @@ decorating trait declared before `scaler` must not hide the claim that caps
 component's synthesized ingress allow on its `selector` pods rather than on the component
 label, which none of its pods carry. The `podTemplateLabeler` and `identityPortMapper` forwards
 keep a sibling group able to tell a `service` member routing to its own `role-deployment` member's pods
-(see the sibling group section of `site/content/api-reference/oam/transform-and-lowering.md`) when a trait wraps either member. The `servicePortNamer` forward keeps an `ingress` path's
+(see the sibling group section of `site/content/api-reference/oam/transform-and-lowering.md`) when a trait wraps either member.
+The `metadata` trait is the one trait that writes pod template labels, so its decorator answers
+`PodTemplateLabels` itself, with the labels it stamped added to the inner config's. The `servicePortNamer` forward keeps an `ingress` path's
 `portName` on a decorated component held to its Service port's name (the first port, on a
 `service` component), the same rule a port number is held to. A config that implements none of them gets the zero
 answer (`nil`, `0`, `""`, `false`), which every reader treats as "not set".

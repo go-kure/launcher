@@ -19,8 +19,9 @@ The implementation, history and tests of each section below are on the
 
 Standalone parsing validates each trait's `type` against this package's own allowlist
 of built-in trait types (the `security-context`, `topology-spread`, `force-replace`,
-`disruption` and `monitoring` traits are included, matching `SecurityContextHandler`,
-`TopologySpreadHandler`, `ForceReplaceHandler`, `DisruptionHandler` and `MonitoringHandler`);
+`disruption`, `monitoring` and `metadata` traits are included, matching `SecurityContextHandler`,
+`TopologySpreadHandler`, `ForceReplaceHandler`, `DisruptionHandler`, `MonitoringHandler` and
+`MetadataHandler`);
 `ParseWithExtraTraitTypes` widens that allowlist with caller-supplied custom types.
 `ParseWithExtraTypes` widens it further with `Transformer.LowerableTypes()`, so a
 document authored in types that only a lowering rule understands parses ahead of the

@@ -284,7 +284,7 @@ func (h *RoleDeploymentHandler) ToApplicationConfig(component *oam.Component, na
 	}
 	config.PodSpec = podSpec
 
-	podMetadata, err := parsePodMetadata(props)
+	podMetadata, err := ParsePodMetadata(props)
 	if err != nil {
 		return nil, err
 	}
@@ -537,7 +537,7 @@ func (c *RoleDeploymentConfig) createDeployment(app *stack.Application) (*appsv1
 	// labels explicitly.
 	dep.Spec.Selector = &metav1.LabelSelector{MatchLabels: deploymentComponentLabels(app.Name)}
 	dep.Spec.Template.Labels = deploymentComponentLabels(app.Name)
-	if err := c.PodMetadata.applyTo(&dep.Spec.Template); err != nil {
+	if err := c.PodMetadata.ApplyTo(&dep.Spec.Template); err != nil {
 		return nil, err
 	}
 	kubernetes.SetDeploymentReplicas(dep, c.Replicas)

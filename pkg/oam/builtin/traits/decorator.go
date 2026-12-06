@@ -185,9 +185,10 @@ func (d decoratorBase) ServiceRoutingTarget(servicePorts []intstr.IntOrString) (
 }
 
 // PodTemplateLabels forwards the inner config's pod template labels
-// (podTemplateLabeler), or nil when the inner config runs no pods. No trait
-// rewrites pod template labels, so the inner answer stays true of the decorated
-// output.
+// (podTemplateLabeler), or nil when the inner config runs no pods. Only the
+// `metadata` trait writes pod template labels, and it answers for itself
+// (metadataConfig.PodTemplateLabels), so for every other trait the inner answer
+// stays true of the decorated output.
 func (d decoratorBase) PodTemplateLabels() map[string]string {
 	if l, ok := d.Inner.(podTemplateLabeler); ok {
 		return l.PodTemplateLabels()

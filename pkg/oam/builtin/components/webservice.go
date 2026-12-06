@@ -77,7 +77,9 @@ import (
 //   - `prune-protection` and `force-replace` to every member: they cover
 //     every object a component generates, by a delivery intent on the
 //     application, and the group's one application takes the intent any member
-//     has;
+//     has; `metadata` goes to every member too, for its labels and annotations,
+//     and without its `podMetadata` to a member that runs no pods
+//     (roleMemberTrait);
 //   - every other trait to the role-deployment member: the workload traits read the
 //     pods, the ServiceAccount or the claims, and the delivery traits
 //     (`fluxcd-patches`, `fluxcd-postbuild`) configure how the group's one
@@ -230,7 +232,7 @@ func (r WebserviceRule) LowerComponent(comp *oam.Component, lctx oam.LoweringCon
 			svcTraits = append(svcTraits, t)
 		case roleObjectTraits[t.Type]:
 			depTraits = append(depTraits, t)
-			svcTraits = append(svcTraits, t)
+			svcTraits = append(svcTraits, roleMemberTrait(t, false))
 		default:
 			depTraits = append(depTraits, t)
 		}
@@ -412,7 +414,7 @@ func parseWebserviceAt(comp *oam.Component, level oam.ImageReferenceLevel) (webs
 	}
 	// The role-deployment member parses podMetadata again; reading it here keeps the
 	// refusal the rule's, in the order of the rest (go-kure/launcher#1216).
-	if _, err := parsePodMetadata(props); err != nil {
+	if _, err := ParsePodMetadata(props); err != nil {
 		return out, err
 	}
 	return out, nil

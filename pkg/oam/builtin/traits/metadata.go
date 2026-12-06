@@ -1,0 +1,258 @@
+package traits
+
+import (
+	"fmt"
+	"maps"
+	"reflect"
+	"slices"
+
+	"github.com/go-kure/kure/pkg/stack"
+	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/labels"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	"github.com/go-kure/launcher/pkg/errors"
+	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/builtin"
+	"github.com/go-kure/launcher/pkg/oam/builtin/components"
+)
+
+// MetadataHandler handles OAM metadata traits (go-kure/launcher#1912): it stamps
+// the labels and annotations an author chose on what the component generates.
+//
+// Three properties, each the one a kind component already has, with the same
+// rules (the trait reads them through the kinds' own readers, so a kind and the
+// trait refuse the same input):
+//
+//   - `labels` and `annotations` go on the metadata of every object the
+//     component's own application generates, typed or unstructured. They are the
+//     `labels` and `annotations` of a kind component (oam.ParseObjectMetadata).
+//   - `podMetadata` (`labels` and `annotations`) goes on the pod template of every
+//     typed workload the component generates, and on nothing else
+//     (components.ParsePodMetadata). A component with no such workload refuses it.
+//
+// Not stamped: the objects another trait of the component generates (its own
+// application), a pod template of an object passed through as raw, unstructured
+// output, and what a chart or an operator renders.
+//
+// The trait never writes a selector. After it stamps a pod template, a workload
+// whose own selector no longer matches that template is refused, so a stamped
+// label cannot take pods out of the workload that owns them. A key the component
+// already set to another value is refused, never replaced, and so is `app`, which
+// launcher writes itself (the ownership check exempts that key). The keys a
+// consumer reserves (TransformContext.ReservedMetadataKeys) and a foreign value
+// of the component label are refused by the ownership wrapper that checks every
+// object after the traits have run: the handler cannot see that list.
+type MetadataHandler struct{}
+
+// CanHandle returns true for the "metadata" trait type.
+func (h *MetadataHandler) CanHandle(traitType string) bool {
+	return traitType == "metadata"
+}
+
+const (
+	metadataPodProperty = "podMetadata"
+	// metadataAppLabel is the label launcher writes on what it generates for the
+	// component. The trait refuses it whatever its value.
+	metadataAppLabel = "app"
+)
+
+// PropertySchema declares the metadata trait's properties.
+func (h *MetadataHandler) PropertySchema() map[string]oam.PropertySchema {
+	stringMap := oam.PropertySchema{Type: oam.PropertyTypeObject, AdditionalProperties: true}
+	labels := stringMap
+	labels.Description = "Labels for every object the component generates, as a map of strings. A null entry reads as left out."
+	annotations := stringMap
+	annotations.Description = "Annotations for every object the component generates, as a map of strings. A null entry reads as left out."
+	podLabels := stringMap
+	podLabels.Description = "Labels for the pod template, as a map of strings."
+	podAnnotations := stringMap
+	podAnnotations.Description = "Annotations for the pod template, as a map of strings."
+	return map[string]oam.PropertySchema{
+		oam.ObjectLabelsProperty:      labels,
+		oam.ObjectAnnotationsProperty: annotations,
+		metadataPodProperty: {
+			Type:        oam.PropertyTypeObject,
+			Description: "Labels and annotations of the pod template of every typed workload the component generates. They go on the pod template only, never in a selector, and a change rolls the pods as any pod template change does. Refused: a component with no such workload, and a workload whose selector would no longer match its pod template.",
+			Properties: map[string]oam.PropertySchema{
+				"labels":      podLabels,
+				"annotations": podAnnotations,
+			},
+		},
+	}
+}
+
+// ValidateAndApplyDefaults rejects any key in a ClusterProfile capability
+// rendering: the trait has nothing a platform supplies, and a rendered `scope`
+// selects nothing (it is merged after the engine chose the binding).
+func (h *MetadataHandler) ValidateAndApplyDefaults(rendering map[string]any) (map[string]any, error) {
+	if _, err := builtin.DecodeStrict[builtin.MetadataRendering](rendering); err != nil {
+		return nil, errors.Wrap(err, "metadata rendering")
+	}
+	return rendering, nil
+}
+
+// Apply reads and checks the three properties and wraps app.Config with a
+// metadataConfig decorator. A key that is no property is refused by name, the
+// engine-owned ones (oam.IsEngineTraitProperty) let through.
+func (h *MetadataHandler) Apply(trait *oam.Trait, app *stack.Application, _ *stack.Bundle) error {
+	var props map[string]any
+	if trait != nil {
+		props = trait.Properties
+	}
+	for _, key := range slices.Sorted(maps.Keys(props)) {
+		switch key {
+		case oam.ObjectLabelsProperty, oam.ObjectAnnotationsProperty, metadataPodProperty:
+		default:
+			if !oam.IsEngineTraitProperty(key) {
+				return errors.Errorf("metadata: unknown property %q; the trait takes labels, annotations and podMetadata", key)
+			}
+		}
+	}
+	object, err := oam.ParseObjectMetadata(props[oam.ObjectLabelsProperty], props[oam.ObjectAnnotationsProperty])
+	if err != nil {
+		return errors.Wrap(err, "metadata")
+	}
+	pod, err := components.ParsePodMetadata(props)
+	if err != nil {
+		return errors.Wrap(err, "metadata")
+	}
+	if _, set := object.Labels[metadataAppLabel]; set {
+		return errors.Errorf("metadata: %s[%q] may not be set: launcher writes the %q label on the component's objects and selectors, whatever the value", oam.ObjectLabelsProperty, metadataAppLabel, metadataAppLabel)
+	}
+	if _, set := pod.Labels[metadataAppLabel]; set {
+		return errors.Errorf("metadata: %s.labels[%q] may not be set: launcher writes the %q label on the component's pods and selectors, whatever the value", metadataPodProperty, metadataAppLabel, metadataAppLabel)
+	}
+	app.Config = wrapIfAugmenter(
+		&metadataConfig{decoratorBase: decoratorBase{Inner: app.Config}, object: object, pod: pod},
+		app.Config)
+	return nil
+}
+
+// metadataConfig wraps an ApplicationConfig and stamps the authored labels and
+// annotations onto what its Generate returns.
+type metadataConfig struct {
+	decoratorBase
+	object oam.ObjectMetadata
+	pod    components.PodMetadata
+}
+
+// hasPod reports whether the trait carries pod template metadata.
+func (c *metadataConfig) hasPod() bool {
+	return len(c.pod.Labels) > 0 || len(c.pod.Annotations) > 0
+}
+
+// Generate delegates to the inner config, then stamps every object it returns.
+// Each object gets maps of its own (ObjectMetadata.ApplyTo and
+// PodMetadata.ApplyTo copy), so no two objects share one and a later Generate is
+// not touched by an edit of this one's result.
+func (c *metadataConfig) Generate(app *stack.Application) ([]*client.Object, error) {
+	objects, err := c.Inner.Generate(app)
+	if err != nil {
+		return nil, err
+	}
+	stampedPod := false
+	for _, objPtr := range objects {
+		if objPtr == nil || isNilObject(*objPtr) {
+			continue
+		}
+		obj := *objPtr
+		if err := c.object.ApplyTo(obj); err != nil {
+			return nil, errors.Wrapf(err, "metadata: %s", describeObject(obj))
+		}
+		if !c.hasPod() {
+			continue
+		}
+		tmpl := workloadPodTemplate(obj)
+		if tmpl == nil {
+			continue
+		}
+		stampedPod = true
+		if err := c.pod.ApplyTo(tmpl); err != nil {
+			return nil, errors.Wrapf(err, "metadata: %s", describeObject(obj))
+		}
+		if err := checkSelectorMatchesTemplate(obj, tmpl); err != nil {
+			return nil, err
+		}
+	}
+	if c.hasPod() && !stampedPod {
+		return nil, errors.Errorf("metadata: component %q generates no workload with a pod template the trait can act on, so %s applies to nothing; the trait writes to the pod template of a Deployment, StatefulSet, DaemonSet, ReplicaSet, ReplicationController, Job or CronJob that a launcher kind builds, a manifests source yields or a helmtemplate chart renders, and an object passed through as raw, unstructured output (passthrough) is not inspected; labels and annotations alone are accepted on any component", decoratedComponent(c.decoratorBase, app), metadataPodProperty)
+	}
+	return objects, nil
+}
+
+// PodTemplateLabels reports the labels the pod template carries once the trait
+// has stamped it (podTemplateLabeler, which a sibling group reads to tell whether
+// a service selects a member's pods). A config that runs no pods stays nil. The
+// labels the inner config gave win, as ApplyTo refuses another value for them.
+func (c *metadataConfig) PodTemplateLabels() map[string]string {
+	inner := c.decoratorBase.PodTemplateLabels()
+	if inner == nil {
+		return nil
+	}
+	out := maps.Clone(c.pod.Labels)
+	if out == nil {
+		out = make(map[string]string, len(inner))
+	}
+	maps.Copy(out, inner)
+	return out
+}
+
+// checkSelectorMatchesTemplate refuses a workload whose own selector does not
+// select its pod template after the trait stamped it: the cluster refuses such a
+// workload, and the pods would not be the workload's. A workload with no selector
+// (a Job, whose selector the cluster generates) has nothing to hold.
+func checkSelectorMatchesTemplate(obj client.Object, tmpl *corev1.PodTemplateSpec) error {
+	var selector *metav1.LabelSelector
+	switch o := obj.(type) {
+	case *appsv1.Deployment:
+		selector = o.Spec.Selector
+	case *appsv1.StatefulSet:
+		selector = o.Spec.Selector
+	case *appsv1.DaemonSet:
+		selector = o.Spec.Selector
+	case *appsv1.ReplicaSet:
+		selector = o.Spec.Selector
+	case *corev1.ReplicationController:
+		if len(o.Spec.Selector) > 0 {
+			selector = &metav1.LabelSelector{MatchLabels: o.Spec.Selector}
+		}
+	default:
+	}
+	if selector == nil {
+		return nil
+	}
+	sel, err := metav1.LabelSelectorAsSelector(selector)
+	if err != nil {
+		return errors.Wrapf(err, "metadata: %s: the selector cannot be read", describeObject(obj))
+	}
+	if !sel.Matches(labels.Set(tmpl.Labels)) {
+		return errors.Errorf("metadata: %s: with %s the pod template labels %v no longer match the workload's own selector %q; the cluster refuses such a workload. Remove the label that breaks the selector", describeObject(obj), metadataPodProperty, tmpl.Labels, sel.String())
+	}
+	return nil
+}
+
+// describeObject names obj for a refusal: its kind (the Go type's for a typed
+// object, whatever it states for an unstructured one) and its name.
+func describeObject(obj client.Object) string {
+	if u, ok := obj.(*unstructured.Unstructured); ok {
+		return fmt.Sprintf("%s %q", u.GetKind(), u.GetName())
+	}
+	t := reflect.TypeOf(obj)
+	if t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	return fmt.Sprintf("%s %q", t.Name(), obj.GetName())
+}
+
+// isNilObject reports a typed nil pointer wrapped in the interface.
+func isNilObject(obj client.Object) bool {
+	if obj == nil {
+		return true
+	}
+	v := reflect.ValueOf(obj)
+	return v.Kind() == reflect.Pointer && v.IsNil()
+}

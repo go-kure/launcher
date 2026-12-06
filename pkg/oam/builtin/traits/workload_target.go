@@ -51,6 +51,32 @@ func workloadPodSpec(obj client.Object) *corev1.PodSpec {
 	}
 }
 
+// workloadPodTemplate returns the pod template of obj when it is a typed workload
+// whose template the metadata trait writes on, and nil for any other object. It
+// names the kinds workloadPodSpec names, but for a bare Pod, which has no
+// template: the metadata of a Pod is its own object metadata.
+func workloadPodTemplate(obj client.Object) *corev1.PodTemplateSpec {
+	switch o := obj.(type) {
+	case *appsv1.Deployment:
+		return &o.Spec.Template
+	case *appsv1.StatefulSet:
+		return &o.Spec.Template
+	case *appsv1.DaemonSet:
+		return &o.Spec.Template
+	case *appsv1.ReplicaSet:
+		return &o.Spec.Template
+	case *batchv1.Job:
+		return &o.Spec.Template
+	case *batchv1.CronJob:
+		return &o.Spec.JobTemplate.Spec.Template
+	case *corev1.ReplicationController:
+		// The template is a pointer; one without it has no pod template to write.
+		return o.Spec.Template
+	default:
+		return nil
+	}
+}
+
 // workloadRef is a workload's pod spec with the kind and name of the object
 // that holds it, for an error that has to say which object to change.
 type workloadRef struct {

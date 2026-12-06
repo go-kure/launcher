@@ -314,7 +314,7 @@ func parseWorkerAt(name string, props map[string]any, level oam.ImageReferenceLe
 	}
 	// The role-deployment member parses podMetadata again; reading it here keeps the
 	// refusal the rule's, in the order of the rest (go-kure/launcher#1216).
-	if _, err := parsePodMetadata(props); err != nil {
+	if _, err := ParsePodMetadata(props); err != nil {
 		return out, err
 	}
 	return out, nil

@@ -203,22 +203,11 @@ func withObjectMetadata(component Component, handler ComponentHandler, labelKey 
 	delete(component.Properties, ObjectLabelsProperty)
 	delete(component.Properties, ObjectAnnotationsProperty)
 
-	labels, err := authoredStringMap(rawLabels, ObjectLabelsProperty)
+	parsed, err := ParseObjectMetadata(rawLabels, rawAnnotations)
 	if err != nil {
 		return component, err
 	}
-	annotations, err := authoredStringMap(rawAnnotations, ObjectAnnotationsProperty)
-	if err != nil {
-		return component, err
-	}
-	for _, key := range slices.Sorted(maps.Keys(labels)) {
-		if errs := validation.IsQualifiedName(key); len(errs) > 0 {
-			return component, errors.Errorf("%s[%q]: not a valid label key: %s", ObjectLabelsProperty, key, strings.Join(errs, "; "))
-		}
-		if errs := validation.IsValidLabelValue(labels[key]); len(errs) > 0 {
-			return component, errors.Errorf("%s[%q]: %q is not a valid label value: %s", ObjectLabelsProperty, key, labels[key], strings.Join(errs, "; "))
-		}
-	}
+	labels := parsed.Labels
 	if got, authored := labels[appLabelKey]; authored && got != ComponentLabelValue(component.Name) {
 		if labelKey == appLabelKey {
 			// The `app` label is then the component label, and its refusal
@@ -248,18 +237,49 @@ func withObjectMetadata(component Component, handler ComponentHandler, labelKey 
 			}
 		}
 	}
+	component.objectMetadata = parsed
+	return component, nil
+}
+
+// ParseObjectMetadata reads the labels and annotations an author wrote, rawLabels
+// and rawAnnotations as a document holds them, and checks them as the API server
+// does: each a map of strings (a null entry is an absent one), a label key and
+// value that are valid, an annotation key that is valid, and annotations within
+// the size limit. A null or absent value is none. It is the check a kind
+// component's `labels` and `annotations` properties get (withObjectMetadata, which
+// then holds the labels to the component's own), and the `metadata` trait reads
+// its two properties through it, so a kind and the trait refuse the same input
+// (go-kure/launcher#1912). The refusals name the properties `labels` and
+// `annotations`. Keys are read in sorted order, so the one refused is the same on
+// every build.
+func ParseObjectMetadata(rawLabels, rawAnnotations any) (ObjectMetadata, error) {
+	labels, err := authoredStringMap(rawLabels, ObjectLabelsProperty)
+	if err != nil {
+		return ObjectMetadata{}, err
+	}
+	annotations, err := authoredStringMap(rawAnnotations, ObjectAnnotationsProperty)
+	if err != nil {
+		return ObjectMetadata{}, err
+	}
+	for _, key := range slices.Sorted(maps.Keys(labels)) {
+		if errs := validation.IsQualifiedName(key); len(errs) > 0 {
+			return ObjectMetadata{}, errors.Errorf("%s[%q]: not a valid label key: %s", ObjectLabelsProperty, key, strings.Join(errs, "; "))
+		}
+		if errs := validation.IsValidLabelValue(labels[key]); len(errs) > 0 {
+			return ObjectMetadata{}, errors.Errorf("%s[%q]: %q is not a valid label value: %s", ObjectLabelsProperty, key, labels[key], strings.Join(errs, "; "))
+		}
+	}
 	for _, key := range slices.Sorted(maps.Keys(annotations)) {
 		// The API server validates an annotation key in lower case
 		// (ValidateAnnotations, k8s.io/apimachinery/pkg/api/validation).
 		if errs := validation.IsQualifiedName(strings.ToLower(key)); len(errs) > 0 {
-			return component, errors.Errorf("%s[%q]: not a valid annotation key: %s", ObjectAnnotationsProperty, key, strings.Join(errs, "; "))
+			return ObjectMetadata{}, errors.Errorf("%s[%q]: not a valid annotation key: %s", ObjectAnnotationsProperty, key, strings.Join(errs, "; "))
 		}
 	}
 	if size := annotationsSize(annotations); size > apivalidation.TotalAnnotationSizeLimitB {
-		return component, errors.Errorf("%s: the keys and values hold %d bytes, over the %d-byte limit of an object's annotations", ObjectAnnotationsProperty, size, apivalidation.TotalAnnotationSizeLimitB)
+		return ObjectMetadata{}, errors.Errorf("%s: the keys and values hold %d bytes, over the %d-byte limit of an object's annotations", ObjectAnnotationsProperty, size, apivalidation.TotalAnnotationSizeLimitB)
 	}
-	component.objectMetadata = ObjectMetadata{Labels: labels, Annotations: annotations}
-	return component, nil
+	return ObjectMetadata{Labels: labels, Annotations: annotations}, nil
 }
 
 // ReadObjectMetadata is the check the engine makes of the labels and annotations of
