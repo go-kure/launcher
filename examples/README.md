@@ -123,7 +123,8 @@ bin/kurel build examples/custom-component --profile examples/custom-component/cl
 | [`definitions/crds/batchjob.yaml`](custom-component/definitions/crds/batchjob.yaml) | The pinned CRD, a small one written for this example |
 | [`cluster.yaml`](custom-component/cluster.yaml) | ClusterProfile with no capability bound |
 
-The check is structural: CRD CEL rules are not evaluated and API-server defaults are not applied.
+The check is structural: CRD CEL rules are not evaluated and API-server defaults are not applied
+to the emitted object; the environment policy alone reads the object with the CRD's defaults.
 See [Component definitions](../pkg/cmd/kurel/README.md#component-definitions). This example is
 outside `make validate-manifests`, which builds the numbered examples only.
 
@@ -159,7 +160,7 @@ bin/kurel build examples/custom-capability/app.yaml \
    objects (Deployments, ConfigMaps, annotations, sidecar containers, etc.) from the resolved
    trait properties. This must be registered with the Transformer at runtime.
 
-`kurel build` only registers the 15 built-in handlers. When the Transformer reaches
+`kurel build` only registers the built-in handlers. When the Transformer reaches
 `type: redis-sidecar` it finds no registered handler and returns the error above.
 
 ### Using custom traits from Go
@@ -170,6 +171,8 @@ This example is intended for developers building on the kurel library. The workf
 
 ```go
 type RedisSidecarHandler struct{}
+
+func (h *RedisSidecarHandler) CanHandle(traitType string) bool { return traitType == "redis-sidecar" }
 
 func (h *RedisSidecarHandler) Apply(trait *oam.Trait, app *stack.Application, bundle *stack.Bundle) error {
     image := trait.Properties["image"].(string)
