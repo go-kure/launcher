@@ -66,7 +66,7 @@ func decodeFailureText(err error) string {
 		// no value.
 		if e.Cause != nil {
 			position := withheldDecodeText
-			if parserPosition.MatchString(e.Message) {
+			if m := parserPosition.FindStringSubmatch(e.Message); m != nil && (m[1]+m[2] == "" || registeredKindName(m[1]+m[2])) {
 				position = e.Message
 			} else if text, ok := unnamedListText(e.Message, unnamedListPositions); ok {
 				position = text
@@ -79,7 +79,7 @@ func decodeFailureText(err error) string {
 		// The keys of a list's metadata are any text the document writes. Where
 		// they are not label or annotation keys they are left out, and the
 		// reason stays.
-		if m := listMetadataReason.FindStringSubmatch(e.Message); m != nil {
+		if m := listMetadataReason.FindStringSubmatch(e.Message); m != nil && registeredKindName(m[2]) {
 			return m[1] + ": its keys are left out, since they are no label or annotation keys"
 		}
 		if text, ok := unnamedListText(e.Message, unnamedListReasons); ok {
@@ -177,8 +177,9 @@ func isFoldedKeyReason(message string) bool {
 // unnamedList stands for the kind of a list whose refusal is kept without it.
 const unnamedList = "a list (its kind is left out)"
 
-// unnamedListMessage is a refusal of a list whose kind listKind does not take,
-// and the text that stands for it: fixed words, and the digits kure writes
+// unnamedListMessage is a refusal of a list whose kind is not a kind of the
+// scheme (a kind with a space, or any text that ends in List), and the text that
+// stands for it: fixed words, and the digits kure writes
 // where the pattern captures them.
 type unnamedListMessage struct {
 	pattern *regexp.Regexp
@@ -186,9 +187,11 @@ type unnamedListMessage struct {
 }
 
 // The refusals kure's flattenList gives of a list (pkg/io/runtime.go), for a
-// kind that listKind does not take: the kind of a list of a kind the scheme does
-// not register is any text that ends in List, a space included
+// kind that is not one of the scheme's: the kind of a list of a kind the scheme
+// does not register is any text that ends in List, a space included
 // (decodeUnregistered). The kind is the document's text, so it is not printed.
+// A kind of the scheme, which is no text of the document, is kept as it is
+// (listKind).
 //
 // A reason is a refusal with no cause and a position is one with a cause, so
 // each is read only as what kure makes of it: the other kind of message with
@@ -249,7 +252,19 @@ func unnamedListText(message string, messages []unnamedListMessage) (string, boo
 func parserReason(message string) bool {
 	reason, found := strings.CutPrefix(message, parseObjectPrefix)
 	return found && (isFoldedKeyReason(reason) ||
-		slices.ContainsFunc(parserReasons, func(r *regexp.Regexp) bool { return r.MatchString(reason) }))
+		slices.ContainsFunc(parserReasons, func(r *regexp.Regexp) bool { return registeredListKind(r.FindStringSubmatch(reason)) }))
+}
+
+// registeredListKind reports whether match, the submatches of a pattern that
+// holds listKind as its first group, is one and names a kind of the scheme; a
+// pattern with no such group matches as it is. The kind of a list of a kind the
+// scheme does not register is any text of the document that ends in List, and
+// is not printed: the refusal goes to the unnamed list texts instead.
+func registeredListKind(match []string) bool {
+	if match == nil {
+		return false
+	}
+	return len(match) == 1 || registeredKindName(match[1])
 }
 
 const parseObjectPrefix = `parse error in Kubernetes object: `
@@ -258,8 +273,11 @@ const (
 	// listKeys is the keys of one metadata field as kure lists them: the
 	// characters a label or annotation key is made of.
 	listKeys = `[\w./-]+(?:, [\w./-]+)*`
-	// listKind is a list's kind: it ends in List, and holds no space.
-	listKind = `\S*List`
+	// listKind is a list's kind: it ends in List, and holds no space. It is a
+	// capture group, because the text is kept only where the kind is one of the
+	// scheme's (registeredListKind): the kind of an unregistered list is the
+	// document's own text.
+	listKind = `(\S*List)`
 )
 
 var (
@@ -271,11 +289,13 @@ var (
 		regexp.MustCompile(`^object of type \*?[\w.]+ does not implement client\.Object$`),
 	}
 	// kure pkg/io/runtime.go, flattenList: the same reason, whatever the keys.
+	// Its groups are the reason up to its keys, and the kind.
 	listMetadataReason = regexp.MustCompile(`^(` + parseObjectPrefix + listKind + ` has metadata of its own that its items cannot keep): (?:annotations|labels) (?s:.*)$`)
 
 	// parserPosition are the messages kure's parser wraps a cause in
 	// (kure pkg/io/runtime.go: parseStream, decodeDocument,
-	// decodeUnregistered, flattenList).
+	// decodeUnregistered, flattenList). A list's position holds its kind in the
+	// first or the second group, and is kept only for a kind of the scheme.
 	parserPosition = regexp.MustCompile(`^parse error in (?:YAML document: failed to decode document|Kubernetes object: (?:failed to decode (?:unstructured )?object|item \d+ of ` + listKind + `|failed to read the (?:items|metadata) of ` + listKind + `))$`)
 	// kure pkg/io/runtime.go, stringField.
 	readKey = regexp.MustCompile(`^read (apiVersion|kind): `)

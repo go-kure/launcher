@@ -215,6 +215,10 @@ func TestDecodeChartManifests_HookInAListIsAnError(t *testing.T) {
 		// onList marks an annotation on a list's own metadata, where the parser
 		// refuses any.
 		onList bool
+		// unregisteredList marks a list of a kind the scheme does not register:
+		// its kind is the document's text, so the refusal does not print it or
+		// the keys beside it (go-kure/launcher#1889).
+		unregisteredList bool
 		// objects is what the control, without the hook, decodes to.
 		objects []string
 	}{
@@ -348,9 +352,10 @@ items:
   metadata:
     name: thing
 `,
-			wants:   []string{`list ThingList "" carries a helm.sh/hook annotation on its own metadata`},
-			onList:  true,
-			objects: []string{"thing"},
+			wants:            []string{`list ThingList "" carries a helm.sh/hook annotation on its own metadata`},
+			onList:           true,
+			unregisteredList: true,
+			objects:          []string{"thing"},
 		},
 		{
 			name: "list of an unregistered kind, hook on an item",
@@ -427,7 +432,11 @@ items:
 			control := strings.Replace(tc.doc, "ANNOTATION", "example.com/note: kept", 1)
 			if tc.onList {
 				_, err := decodeChartManifests([]byte(control))
-				assertErrorMentions(t, err, "decoding rendered manifests", "has metadata of its own that its items cannot keep: annotations example.com/note")
+				refusal := "has metadata of its own that its items cannot keep: annotations example.com/note"
+				if tc.unregisteredList {
+					refusal = "a list (its kind is left out) has metadata of its own that its items cannot keep: its keys are left out"
+				}
+				assertErrorMentions(t, err, "decoding rendered manifests", refusal)
 				control = strings.Replace(tc.doc, "ANNOTATION", "{}", 1)
 			}
 			objects, err := decodeChartManifests([]byte(control))
@@ -677,7 +686,7 @@ func TestDecodeChartManifests_HookInAListAtTheNestingBound(t *testing.T) {
 	}
 
 	_, err = decodeChartManifests([]byte(nest(maxCheckedListNesting+1, note)))
-	assertErrorMentions(t, err, "decoding rendered manifests", "ThingList is nested more than 8 lists deep")
+	assertErrorMentions(t, err, "decoding rendered manifests", "a list (its kind is left out) is nested too deep")
 	if _, err := decodeChartManifests([]byte(nest(maxCheckedListNesting+1, hook))); err == nil {
 		t.Error("a hook one list below the bound: got no error, want the build refused")
 	}

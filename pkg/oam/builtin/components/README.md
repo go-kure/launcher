@@ -862,11 +862,13 @@ types are not in the chain, so `errors.As` does not find them; the refusal class
 method (`rcfg` and `pc` of the VictoriaMetrics types) keeps its message: those names are a fixed list
 (`decoderLocalTypes`), and a test reads the `UnmarshalJSON` and `UnmarshalYAML` bodies of every package
 that declares a type the scheme reaches, so a pin bump that adds a local type there fails it; a local
-type in a helper those methods call is not read. The refusal of a list of a kind the scheme does not
-register whose kind has a space (`Widget List`) keeps its reason and says `a list (its kind is left
-out)`: the nesting limit, the metadata it carries (its keys are left out), the items or metadata that
-cannot be read, and the position of a failing item. A message that could be two of these reasons, since
-a metadata key holds the words of the other, is left out whole (go-kure/launcher#1889).
+type in a helper those methods call is not read. The kind of a list is printed only where it is a kind
+of the scheme (`DeploymentList`); the kind of any other list is the document's own text, with or
+without a space (`Widget List`), and the refusal keeps its reason and says `a list (its kind is left
+out)`: the nesting limit (`is nested too deep`, with no count), the metadata it carries (its keys are
+left out), the items or metadata that cannot be read, and the position of a failing item. A message
+that could be two of these reasons, since a metadata key holds the words of the other, is left out
+whole (go-kure/launcher#1889).
 
 The refusals of a kind component's own properties, which run before any environment policy, quote
 none of the author's values or keys either (go-kure/launcher#1878). The required-field check names a
