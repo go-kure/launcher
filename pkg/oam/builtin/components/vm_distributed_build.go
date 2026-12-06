@@ -58,7 +58,9 @@ type vmDistributedBuilt struct {
 //
 // The VMAuth is built for the zones, inside the loop over them
 // (vmdistributed/vmdistributed.go, upgrade), so a VMDistributed with no zones
-// builds none: the caller reads auth only where zones is not empty.
+// builds none. auth is the spec the operator would build it from whether or not
+// it builds one, so a caller reads it only where distributedAuthBuilt says the
+// operator builds the VMAuth.
 func buildVMDistributed(spec *vmv1alpha1.VMDistributedSpec) (*vmDistributedBuilt, error) {
 	zones := make([]string, len(spec.Zones))
 	for i := range spec.Zones {

@@ -1,6 +1,7 @@
 package components
 
 import (
+	"encoding/json"
 	"fmt"
 	"reflect"
 	"slices"
@@ -33,9 +34,12 @@ import (
 // merged spec leaves them unset, as the kinds of the standalone objects are
 // held, and the cluster-wide permissions the operator creates for a zone's agent
 // or single-node database. A VMAuth the document disables, or builds none for
-// (no zones), is held to the explicit-secret rule, and its images are still held
-// to the image level, which the operator would not ask of an object it never
-// builds (go-kure/launcher#1904).
+// (no zones), is held to the explicit-secret rule alone: its pods, resources,
+// replicas and images are those of an object the operator never builds
+// (distributedAuthBuilt, go-kure/launcher#1904). The label selectors of the open
+// settings of a zone's database and agent are read on each zone's built settings
+// (validateVMZoneSelectors), since a list a zone writes replaces zoneCommon's
+// whole.
 //
 // Two narrowings keep that reading exact. The operator writes a zone's name
 // unescaped into the JSON text of zoneCommon, so a name with a quote or a brace
@@ -84,7 +88,7 @@ func vmDistributedNotes(auth string) map[string]string {
 	return map[string]string{
 		"zoneCommon": "The settings every zone starts from: " + auth + " and the settings of each zone merged over them (an object key by key, any other value, a list included, replaced whole; %ZONE% becomes the zone's name). Each part is held as written and the merged result of each zone is held to the replica maximum, the registry allowlist and the cpu and memory maxima, an unset value included.",
 		"zones":      "Each zone's own settings, merged over zoneCommon. The merged result of each zone is held as zoneCommon is.",
-		"vmauth":     "The load balancer in front of the zones. Held as a component section where enabled is not false; a disabled one is held to the explicit-secret rule, and its images to the image level.",
+		"vmauth":     "The load balancer in front of the zones. Held as a component section where enabled is not false and there is a zone; otherwise the operator builds none and only the explicit-secret rule reads it.",
 	}
 }
 
@@ -110,16 +114,19 @@ func vmZoneAgentImages(a *vmv1alpha1.VMDistributedZoneAgentSpec) []vmImage {
 }
 
 // vmDistributedImages are the images the operator builds, each by its path: the
-// VMAuth's and, for each zone, the database's and the agent's, as
-// buildVMDistributed builds them (a tag a zone overrides alone makes an image no
-// written part shows). A document that cannot be built lists none: validation
-// refuses it first (validateVMDistributed).
+// VMAuth's, where the operator builds one (distributedAuthBuilt), and, for each
+// zone, the database's and the agent's, as buildVMDistributed builds them (a tag
+// a zone overrides alone makes an image no written part shows). A document that
+// cannot be built lists none: validation refuses it first (validateVMDistributed).
 func vmDistributedImages(spec *vmv1alpha1.VMDistributedSpec) []vmImage {
 	built, err := buildVMDistributed(spec)
 	if err != nil {
 		return nil
 	}
-	images := vmDistributedPrefixed("vmauth.spec", vmAuthImages(built.auth))
+	var images []vmImage
+	if distributedAuthBuilt(spec.VMAuth.Enabled, len(built.zones)) {
+		images = vmDistributedPrefixed("vmauth.spec", vmAuthImages(built.auth))
+	}
 	for i, z := range built.zones {
 		at := fmt.Sprintf("zones[%d]", i)
 		if z.single != nil {
@@ -141,6 +148,9 @@ func validateVMDistributed(spec *vmv1alpha1.VMDistributedSpec, level oam.ImageRe
 		return err
 	}
 	for i, z := range built.zones {
+		if err := validateVMZoneSelectors(z, fmt.Sprintf("zones[%d]", i)); err != nil {
+			return err
+		}
 		if z.cluster != nil {
 			if err := validateVMCluster(z.cluster, level); err != nil {
 				return errors.Wrapf(err, "zones[%d].vmcluster.spec", i)
@@ -175,13 +185,19 @@ func enforceVMZoneAgent(spec *vmv1alpha1.VMDistributedZoneAgentSpec, p oam.Polic
 	return enforceVMWalk(spec, p)
 }
 
+// distributedAuthBuilt says whether the operator builds the VMAuth of a
+// distributed object: it builds one for the zones, so none for a document with no
+// zones, and none where vmauth.enabled is false. An unset enabled is enabled.
+func distributedAuthBuilt(enabled *bool, zones int) bool {
+	return (enabled == nil || *enabled) && zones > 0
+}
+
 // enforceDistributedAuth holds the VMAuth of a distributed object, as the
-// operator builds it (the built spec, which carries the licence it is given). A
-// disabled one is never built, and none is built for a document with no zones, so
-// the walk of the written spec holds its credentials and nothing more is asked of
-// it.
+// operator builds it (the built spec, which carries the licence it is given). One
+// the operator does not build (distributedAuthBuilt) is held by the walk of the
+// written spec for its credentials and nothing more is asked of it.
 func enforceDistributedAuth(enabled *bool, auth *vmv1beta1.VMAuthSpec, zones int, p oam.Policy) error {
-	if (enabled != nil && !*enabled) || zones == 0 {
+	if !distributedAuthBuilt(enabled, zones) {
 		return nil
 	}
 	return errors.Wrap(enforceVMAuth(auth, p), "vmauth.spec")
@@ -302,10 +318,84 @@ func vmDistributedAuthSelectors(paths []string) []string {
 // it describes the VMAuth spec and the zone agent spec, where it describes them.
 var vmDistributedOpenSelectors = slices.Concat(
 	vmDistributedAuthSelectors(vmAuthOpenSelectors),
-	vmDistributedUnder("vmcluster.spec", slices.Concat(vmClusterOpenSelectors, vmClusterCRDSelectors)),
-	vmDistributedUnder("vmsingle.spec", slices.Concat(vmSingleOpenSelectors, vmSingleCRDSelectors)),
-	vmDistributedUnder("vmagent.spec", slices.DeleteFunc(slices.Clone(vmAgentOpenSelectors), vmZoneAgentLacks)),
+	vmDistributedUnder("vmcluster.spec", vmDistributedClusterSelectors),
+	vmDistributedUnder("vmsingle.spec", vmDistributedSingleSelectors),
+	vmDistributedUnder("vmagent.spec", vmDistributedAgentSelectors),
 )
+
+// The selectors of each part of a zone, by path below the part's spec. The part
+// is merged for each zone (a list a zone writes replaces zoneCommon's whole, and
+// the operator builds nothing from a part of the backend not in use), so they are
+// read on the built zones (validateVMZoneSelectors) and not on the written tree,
+// which only the VMAuth's selectors still are.
+var (
+	vmDistributedClusterSelectors = slices.Concat(vmClusterOpenSelectors, vmClusterCRDSelectors)
+	vmDistributedSingleSelectors  = slices.Concat(vmSingleOpenSelectors, vmSingleCRDSelectors)
+	vmDistributedAgentSelectors   = slices.DeleteFunc(slices.Clone(vmAgentOpenSelectors), vmZoneAgentLacks)
+
+	vmDistributedClusterRequired = labelSelectorRequired(vmDistributedClusterSelectors...)
+	vmDistributedSingleRequired  = labelSelectorRequired(vmDistributedSingleSelectors...)
+	vmDistributedAgentRequired   = labelSelectorRequired(vmDistributedAgentSelectors...)
+)
+
+// validateVMZoneSelectors refuses, in what the operator builds for the zone named
+// at, a label selector expression of the database or the agent that has no key or
+// no operator. The CRD leaves those settings open, so the API server asks nothing
+// of them, and the Go type writes both fields whether or not they were authored
+// (labelSelectorRequired); read on the written zoneCommon the requirement refused
+// an expression every zone replaces.
+func validateVMZoneSelectors(z vmZoneBuilt, at string) error {
+	if z.single != nil {
+		if err := refuseUnsetSelectorFields(z.single, vmDistributedSingleRequired); err != nil {
+			return errors.Wrap(err, at+".vmsingle.spec")
+		}
+	} else if err := refuseUnsetSelectorFields(z.cluster, vmDistributedClusterRequired); err != nil {
+		return errors.Wrap(err, at+".vmcluster.spec")
+	}
+	return errors.Wrap(refuseUnsetSelectorFields(z.agent, vmDistributedAgentRequired), at+".vmagent.spec")
+}
+
+// refuseUnsetSelectorFields refuses the required fields of the selectors that the
+// built part leaves empty. A built part is a Go value that writes an empty string
+// for a key or an operator nobody wrote, so an empty one reads as unauthored.
+func refuseUnsetSelectorFields(part any, required map[string]string) error {
+	raw, err := json.Marshal(part)
+	if err != nil {
+		return errors.Wrap(err, "the built settings")
+	}
+	var tree map[string]any
+	if err := json.Unmarshal(raw, &tree); err != nil {
+		return errors.Wrap(err, "the built settings")
+	}
+	dropEmptyExpressionFields(tree)
+	return refuseUnauthoredRequired(tree, required)
+}
+
+// dropEmptyExpressionFields removes an empty key or operator from every element
+// of every matchExpressions list under node.
+func dropEmptyExpressionFields(node any) {
+	switch n := node.(type) {
+	case map[string]any:
+		if list, ok := n["matchExpressions"].([]any); ok {
+			for _, item := range list {
+				if expr, ok := item.(map[string]any); ok {
+					for _, field := range []string{"key", "operator"} {
+						if expr[field] == "" {
+							delete(expr, field)
+						}
+					}
+				}
+			}
+		}
+		for _, value := range n {
+			dropEmptyExpressionFields(value)
+		}
+	case []any:
+		for _, item := range n {
+			dropEmptyExpressionFields(item)
+		}
+	}
+}
 
 // vmZoneAgentLacks says a selector of a VMAgent has no field in a zone's agent
 // spec, which carries no service scrape spec and no network policy.
@@ -357,7 +447,7 @@ var vmDistributedKindValue = &policyHeldKind[vmv1alpha1.VMDistributedSpec]{
 	policyFreeKind: policyFreeKind[vmv1alpha1.VMDistributedSpec]{
 		upstream:          "operator.victoriametrics.com/v1alpha1 VMDistributedSpec",
 		defaultedZeros:    vmDistributedDefaultedZeros,
-		required:          labelSelectorRequired(vmDistributedOpenSelectors...),
+		required:          labelSelectorRequired(vmDistributedAuthSelectors(vmAuthOpenSelectors)...),
 		generatedRequired: generatedKindRequired("vm-distributed"),
 		validateAt:        validateVMDistributed,
 		validate: func(spec *vmv1alpha1.VMDistributedSpec) error {

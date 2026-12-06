@@ -47,14 +47,17 @@ func vlZoneAgentImages(a *vmv1alpha1.VLDistributedZoneAgentSpec) []vmImage {
 }
 
 // vlDistributedImages are the images the operator builds, each by its path: see
-// vmDistributedImages. A document that cannot be built lists none: validation
+// vmDistributedImages (the VMAuth's only where the operator builds one). A document that cannot be built lists none: validation
 // refuses it first (validateVLDistributed).
 func vlDistributedImages(spec *vmv1alpha1.VLDistributedSpec) []vmImage {
 	built, err := buildVLDistributed(spec)
 	if err != nil {
 		return nil
 	}
-	images := vmDistributedPrefixed("vmauth.spec", vmAuthImages(built.auth))
+	var images []vmImage
+	if distributedAuthBuilt(spec.VMAuth.Enabled, len(built.zones)) {
+		images = vmDistributedPrefixed("vmauth.spec", vmAuthImages(built.auth))
+	}
 	for i, z := range built.zones {
 		at := fmt.Sprintf("zones[%d]", i)
 		if z.single != nil {
@@ -70,10 +73,28 @@ func vlDistributedImages(spec *vmv1alpha1.VLDistributedSpec) []vmImage {
 // validateVLDistributed refuses a document that cannot be built, and holds each
 // image the operator builds to level.
 func validateVLDistributed(spec *vmv1alpha1.VLDistributedSpec, level oam.ImageReferenceLevel) error {
-	if _, err := buildVLDistributed(spec); err != nil {
+	built, err := buildVLDistributed(spec)
+	if err != nil {
 		return err
 	}
+	for i, z := range built.zones {
+		if err := validateVLZoneSelectors(z, fmt.Sprintf("zones[%d]", i)); err != nil {
+			return err
+		}
+	}
 	return validateVMImages(vlDistributedImages(spec), level)
+}
+
+// validateVLZoneSelectors is validateVMZoneSelectors for a zone of a VLDistributed.
+func validateVLZoneSelectors(z vlZoneBuilt, at string) error {
+	if z.single != nil {
+		if err := refuseUnsetSelectorFields(z.single, vlDistributedSingleRequired); err != nil {
+			return errors.Wrap(err, at+".vlsingle.spec")
+		}
+	} else if err := refuseUnsetSelectorFields(z.cluster, vlDistributedClusterRequired); err != nil {
+		return errors.Wrap(err, at+".vlcluster.spec")
+	}
+	return errors.Wrap(refuseUnsetSelectorFields(z.agent, vlDistributedAgentRequired), at+".vlagent.spec")
 }
 
 // enforceVLZoneAgent holds a zone's merged agent spec as enforceVMZoneAgent
@@ -149,9 +170,22 @@ func enforceVLZone(z vlZoneBuilt, at string, p oam.Policy) error {
 // zone's agent spec has the pod and claim ones.
 var vlDistributedOpenSelectors = slices.Concat(
 	vmDistributedAuthSelectors(vmAuthOpenSelectors),
-	vmDistributedUnder("vlcluster.spec", slices.Concat(vlClusterOpenSelectors, vlClusterCRDSelectors)),
-	vmDistributedUnder("vlsingle.spec", slices.Concat(vlSingleOpenSelectors, vlSingleCRDSelectors)),
-	vmDistributedUnder("vlagent.spec", slices.DeleteFunc(slices.Clone(vlAgentOpenSelectors), vmZoneAgentLacks)),
+	vmDistributedUnder("vlcluster.spec", vlDistributedClusterSelectors),
+	vmDistributedUnder("vlsingle.spec", vlDistributedSingleSelectors),
+	vmDistributedUnder("vlagent.spec", vlDistributedAgentSelectors),
+)
+
+// The selectors of each part of a zone, by path below the part's spec: the part
+// is merged for each zone, so they are read on the built zones
+// (validateVLZoneSelectors) and not on the written tree.
+var (
+	vlDistributedClusterSelectors = slices.Concat(vlClusterOpenSelectors, vlClusterCRDSelectors)
+	vlDistributedSingleSelectors  = slices.Concat(vlSingleOpenSelectors, vlSingleCRDSelectors)
+	vlDistributedAgentSelectors   = slices.DeleteFunc(slices.Clone(vlAgentOpenSelectors), vmZoneAgentLacks)
+
+	vlDistributedClusterRequired = labelSelectorRequired(vlDistributedClusterSelectors...)
+	vlDistributedSingleRequired  = labelSelectorRequired(vlDistributedSingleSelectors...)
+	vlDistributedAgentRequired   = labelSelectorRequired(vlDistributedAgentSelectors...)
 )
 
 // vlDistributedCRDSelectors are the label selectors the VLDistributed CRD describes.
@@ -171,7 +205,7 @@ var vlDistributedKindValue = &policyHeldKind[vmv1alpha1.VLDistributedSpec]{
 	policyFreeKind: policyFreeKind[vmv1alpha1.VLDistributedSpec]{
 		upstream:          "operator.victoriametrics.com/v1alpha1 VLDistributedSpec",
 		defaultedZeros:    vlDistributedDefaultedZeros,
-		required:          labelSelectorRequired(vlDistributedOpenSelectors...),
+		required:          labelSelectorRequired(vmDistributedAuthSelectors(vmAuthOpenSelectors)...),
 		generatedRequired: generatedKindRequired("vl-distributed"),
 		validateAt:        validateVLDistributed,
 		validate: func(spec *vmv1alpha1.VLDistributedSpec) error {

@@ -502,6 +502,11 @@ type labelSelectorKind struct {
 	expressions bool
 	// excluded maps a selector path the kind does not hold to the reason.
 	excluded map[string]string
+	// refusedAs, where set, maps the refusal of a required field that the kind
+	// words for a written path (the second argument) to the one it words for it:
+	// a kind that reads a selector on what it builds, not on the written text,
+	// names the built object.
+	refusedAs func(path, want string) string
 	// crds, on a kind that holds presence only, reads the CRDs of the linked
 	// module that define the kind's object: each must require key and operator
 	// at every selector path. A kind without one states its ground instead.
@@ -1062,17 +1067,19 @@ var labelSelectorKinds = []labelSelectorKind{
 	},
 	{
 		component: "vm-distributed", typ: "vmv1alpha1.VMDistributedSpec", config: kindConfig(&VMDistributedHandler{}),
-		base:     map[string]any{},
-		pathBase: vmDistributedBases(slices.Concat(vmDistributedOpenSelectors, vmDistributedCRDSelectors), "vmcluster", "vmagent", vmClusterHPAMetricBases(), vmAgentHPAMetricBases),
-		excluded: vmDistributedExcluded("vmcluster"),
+		base:      map[string]any{},
+		pathBase:  vmDistributedBases(slices.Concat(vmDistributedOpenSelectors, vmDistributedCRDSelectors), "vmcluster", "vmagent", vmClusterHPAMetricBases(), vmAgentHPAMetricBases),
+		excluded:  vmDistributedExcluded("vmcluster"),
+		refusedAs: vmDistributedBuiltRefusal(vmDistributedClusterSelectors, vmDistributedSingleSelectors, vmDistributedAgentSelectors),
 		ground: "the CRD of the VictoriaMetrics operator requires key and operator where it describes a selector; under the nodes it leaves open " +
 			"(the database specs and the remote write of zoneCommon and of every zone, affinity, topologySpreadConstraints, volumes) it describes none, " +
 			"and the kind refuses there what the API server refuses of the pods the operator builds from them",
 	},
 	{
 		component: "vl-distributed", typ: "vmv1alpha1.VLDistributedSpec", config: kindConfig(&VLDistributedHandler{}),
-		base:     map[string]any{},
-		pathBase: vmDistributedBases(slices.Concat(vlDistributedOpenSelectors, vlDistributedCRDSelectors), "vlcluster", "vlagent", vmSectionHPAMetricBases(vlClusterPodSections), nil),
+		base:      map[string]any{},
+		pathBase:  vmDistributedBases(slices.Concat(vlDistributedOpenSelectors, vlDistributedCRDSelectors), "vlcluster", "vlagent", vmSectionHPAMetricBases(vlClusterPodSections), nil),
+		refusedAs: vmDistributedBuiltRefusal(vlDistributedClusterSelectors, vlDistributedSingleSelectors, vlDistributedAgentSelectors),
 		ground: "the CRD of the VictoriaMetrics operator requires key and operator where it describes a selector; under the nodes it leaves open " +
 			"(the database specs and the remote write of zoneCommon and of every zone, affinity, topologySpreadConstraints, volumes) it describes none, " +
 			"and the kind refuses there what the API server refuses of the pods the operator builds from them",
@@ -1356,6 +1363,9 @@ func TestLabelSelectorKinds_CoverEverySelector(t *testing.T) {
 					}
 				}
 				for name, tc := range cases {
+					if kind.refusedAs != nil && tc.want != "" {
+						tc.want = kind.refusedAs(path, tc.want)
+					}
 					base := maps.Clone(kind.base)
 					maps.Copy(base, kind.pathBase[path])
 					_, err := kind.config(&oam.Component{Name: "web", Type: kind.component, Properties: withValueAt(base, path, expression(tc.expr))})

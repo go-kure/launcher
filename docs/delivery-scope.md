@@ -2461,12 +2461,14 @@ and by scope, whatever component or trait emits it.
   maintenance zone. A zone name must be a DNS-1123 subdomain and `%ZONE%` is refused in the name
   of a key, so rendering makes no key and the key checks (reserved metadata keys, component label)
   read the keys the operator builds. A disabled VMAuth, or one of a document with no zones, is
-  held to the explicit-secret rule, and its images are still held to the image level. A
+  held to the explicit-secret rule alone, as the operator builds none. A
   `vm-distributed` for which the operator creates a ClusterRole is refused where cluster-scoped
-  objects are forbidden. Three documents the operator would build are refused (go-kure/launcher#1904;
-  each refuses more, none lets anything through): the images of a VMAuth that is not built, a
-  `matchExpressions` entry of a database node that `zoneCommon` leaves without a `key` or an
-  `operator` though every zone replaces it, and a `%ZONE%` in a label value.
+  objects are forbidden. The `matchExpressions` entries in the open settings of a zone's database
+  and agent need a `key` and an `operator`, asked of what each zone builds, so an entry `zoneCommon`
+  leaves incomplete is fine where every zone replaces it (go-kure/launcher#1904). **A limit:** a
+  `%ZONE%` in the value of the component-label key (`podMetadata.labels.app` where `app` is that
+  key) is refused, since the component-label check reads the emitted object with the `%ZONE%` in it;
+  a `%ZONE%` in another label passes.
   **A limit:** the operator runs a config reloader beside a zone's agent where a remote write names
   a Secret, and chooses its image and default resources, which a zone's agent spec has no field to
   name; such a document is refused under a registry allowlist, or a cpu or memory maximum while

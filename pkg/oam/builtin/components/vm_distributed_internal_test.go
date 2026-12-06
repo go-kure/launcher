@@ -76,10 +76,18 @@ var (
 // the agent part (none for a part that has no autoscaler).
 func vmDistributedBases(paths []string, clusterPart, agentPart string, cluster, agent map[string]map[string]any) map[string]map[string]any {
 	out := map[string]map[string]any{}
-	// A zone the API requires a name of holds every selector written in it.
+	// A zone the API requires a name of holds every selector written in it, and
+	// one of zoneCommon is read on what a zone builds from it, so it needs a zone.
+	// A single-node part is built only under its backend, so its selectors are
+	// written under it.
 	for _, path := range paths {
-		if strings.HasPrefix(path, "zones[].") {
+		if strings.HasPrefix(path, "zones[].") || strings.HasPrefix(path, "zoneCommon.") {
 			out[path] = map[string]any{"zones": []any{map[string]any{"name": "east"}}}
+			for part, backend := range map[string]string{".vmsingle.spec.": "VMSingle", ".vlsingle.spec.": "VLSingle"} {
+				if strings.Contains(path, part) {
+					out[path]["backendType"] = backend
+				}
+			}
 		}
 	}
 	for path, base := range vmAgentHPAMetricBases {
@@ -93,11 +101,36 @@ func vmDistributedBases(paths []string, clusterPart, agentPart string, cluster, 
 					out[place+"."+part+".spec."+path] = map[string]any{"zones": []any{map[string]any{"name": "east", part: map[string]any{"spec": base}}}}
 					continue
 				}
-				out[place+"."+part+".spec."+path] = map[string]any{"zoneCommon": whole}
+				out[place+"."+part+".spec."+path] = map[string]any{"zoneCommon": whole, "zones": []any{map[string]any{"name": "east"}}}
 			}
 		}
 	}
 	return out
+}
+
+// vmDistributedBuiltRefusal is labelSelectorKind.refusedAs of a distributed kind:
+// a selector of the database or the agent, under zoneCommon or a zone, is read on
+// what the first zone builds, so its refusal names that zone's part, and the
+// field below it, instead of the written path. lists are the selectors read that
+// way; the others (the VMAuth's, and those the CRD describes for the agent) are
+// refused on the written tree as before.
+func vmDistributedBuiltRefusal(lists ...[]string) func(path, want string) string {
+	built := slices.Concat(lists...)
+	return func(path, want string) string {
+		for _, place := range []string{"zoneCommon.", "zones[]."} {
+			rest, ok := strings.CutPrefix(path, place)
+			if !ok {
+				continue
+			}
+			part, below, found := strings.Cut(rest, ".spec.")
+			if !found || !slices.Contains(built, below) {
+				return want
+			}
+			written := strings.TrimPrefix(want, strings.Replace(place, "[]", "[0]", 1)+part+".spec.")
+			return "zones[0]." + part + ".spec: " + written
+		}
+		return want
+	}
 }
 
 // vmDistributedExcluded are the selector paths of the cluster part that the kind
@@ -384,7 +417,7 @@ func TestVMDistributed_ZoneNamesAndKeys(t *testing.T) {
 	// A %ZONE% in a key, at any depth of zoneCommon.
 	for name, path := range map[string]string{
 		"a label key":      "zoneCommon.vmagent.spec.podMetadata.labels",
-		"an argument name": "zoneCommon.vmauth.spec.extraArgs",
+		"an argument name": "zoneCommon.vmagent.spec.extraArgs",
 	} {
 		doc := vmDistSet(t, base, "zoneCommon.vmagent.spec.podMetadata", map[string]any{"labels": map[string]any{"%ZONE%": "x"}})
 		if name == "an argument name" {
