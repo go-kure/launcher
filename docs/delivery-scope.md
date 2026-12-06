@@ -2411,7 +2411,9 @@ and by scope, whatever component or trait emits it.
     recognised. For every VictoriaMetrics kind, a flag map and OAuth2 `endpoint_params` are
     read by name from a chosen list, and a literal environment value for a URL with a password
     only (go-kure/launcher#1877; the list is in the components README): a credential under
-    another name, and a bare token in an environment value, pass.
+    another readable name, and a bare token in an environment value, pass. A name the rule
+    cannot read (a character outside ASCII letters, digits, `.`, `-` and `_`) is refused where
+    it has a value.
 - **Shipped: `vm-auth` and `vm-cluster`, the VMAuth and VMCluster of the same API**
   (`vmauth.go`, `vmcluster.go`; go-kure/launcher#1820), with the same walk.
   - A VMCluster is held section by section, the load balancer where it is enabled;

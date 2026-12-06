@@ -505,18 +505,42 @@ var vmCredentialNames = []string{
 	"clientsecret", "clientassertion", "assertion", "subjecttoken", "actortoken",
 }
 
-// vmCredentialName reports whether name names a credential (vmCredentialNames).
-// Only a name of letters, digits, ".", "-" and "_" can, so a refusal that writes
-// it never writes a URL or a value.
-func vmCredentialName(name string) bool {
+// vmNameReadable reports whether name is made of ASCII letters, digits, ".", "-"
+// and "_" only: a name the credential rule can read, and a refusal can write
+// without writing a URL or a value.
+func vmNameReadable(name string) bool {
 	for _, r := range name {
 		if (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') && !strings.ContainsRune(".-_", r) {
 			return false
 		}
 	}
+	return true
+}
+
+// vmCredentialName reports whether the readable name (vmNameReadable) names a
+// credential (vmCredentialNames).
+func vmCredentialName(name string) bool {
 	segment := strings.ToLower(name[strings.LastIndex(name, ".")+1:])
 	segment = strings.NewReplacer("-", "", "_", "").Replace(segment)
 	return slices.Contains(vmCredentialNames, segment) || strings.HasSuffix(segment, "authkey")
+}
+
+// refuseVMNamedValue refuses, where the policy forbids explicit secrets, a value
+// under name that names a credential, or under a name the rule cannot read (a
+// percent-encoded one can name a credential), at the field label returns for it;
+// unread says the name could not be read, and the label then does not write it.
+// It never quotes the value. ref names where a credential goes instead.
+func refuseVMNamedValue(name string, label func(unread bool) string, ref string, p oam.Policy) error {
+	if !vmNameReadable(name) {
+		if oam.ExplicitSecretsAllowed(p) {
+			return nil
+		}
+		return oam.NewPolicyRefusal(oam.RefusalExplicitSecret, fmt.Sprintf("%s: has a character other than ASCII letters, digits, \".\", \"-\" and \"_\", so whether it names a credential cannot be read, and the environment policy forbids explicit secrets; write the name in those characters, or %s", label(true), ref))
+	}
+	if vmCredentialName(name) {
+		return refuseVMLiteralCredential(label(false), ref, p)
+	}
+	return nil
 }
 
 // vmNamedValueMaps are the maps of strings whose keys name what their values are:
@@ -531,6 +555,17 @@ var vmNamedValueMaps = map[string]string{
 
 // vmQueryArgRef is where a credential in a vmauth query argument goes instead.
 const vmQueryArgRef = "a credential the backend reads from a Secret, or a header vmauth is given out of band"
+
+// vmQueryArgLabel labels the query argument at index i of the list at path by its
+// name, or, where the name could not be read, without it.
+func vmQueryArgLabel(path string, i int, name string) func(unread bool) string {
+	return func(unread bool) string {
+		if unread {
+			return fmt.Sprintf("%s[%d] (a name that could not be read)", path, i)
+		}
+		return fmt.Sprintf("%s[%d] (%s)", path, i, name)
+	}
+}
 
 // enforceVMEnv refuses a literal environment value of env that is a URL with a
 // password in its user info (go-kure/launcher#1877), at at[i].value. A variable's
@@ -712,8 +747,17 @@ func vmTextCredential(p oam.Policy, name string, t reflect.Type, v reflect.Value
 		}
 		m := v.Interface().(map[string]string)
 		for _, key := range slices.Sorted(maps.Keys(m)) {
-			if m[key] != "" && vmCredentialName(key) {
-				return refuseVMLiteralCredential(path+"["+key+"]", vmNamedValueMaps[name], p)
+			if m[key] == "" {
+				continue
+			}
+			label := func(unread bool) string {
+				if unread {
+					return path + "[a key that could not be read]"
+				}
+				return path + "[" + key + "]"
+			}
+			if err := refuseVMNamedValue(key, label, vmNamedValueMaps[name], p); err != nil {
+				return err
 			}
 		}
 	case name == "src_query_args" && t == reflect.TypeFor[[]string]() && v.IsValid():
@@ -723,16 +767,23 @@ func vmTextCredential(p oam.Policy, name string, t reflect.Type, v reflect.Value
 			return err
 		}
 		for i, arg := range v.Interface().([]string) {
-			if argName, value, _ := strings.Cut(arg, "="); value != "" && vmCredentialName(argName) {
-				return refuseVMLiteralCredential(fmt.Sprintf("%s[%d] (%s)", path, i, argName), vmQueryArgRef, p)
+			argName, value, _ := strings.Cut(arg, "=")
+			if value == "" {
+				continue
+			}
+			if err := refuseVMNamedValue(argName, vmQueryArgLabel(path, i, argName), vmQueryArgRef, p); err != nil {
+				return err
 			}
 		}
 	case name == "query_args" && t == reflect.TypeFor[[]vmv1beta1.QueryArg]() && v.IsValid():
 		// The query arguments vmauth adds to the backend request; the walk reads
 		// their values for a URL below.
 		for i, arg := range v.Interface().([]vmv1beta1.QueryArg) {
-			if vmCredentialName(arg.Name) && slices.ContainsFunc(arg.Values, func(s string) bool { return s != "" }) {
-				return refuseVMLiteralCredential(fmt.Sprintf("%s[%d] (%s)", path, i, arg.Name), vmQueryArgRef, p)
+			if !slices.ContainsFunc(arg.Values, func(s string) bool { return s != "" }) {
+				continue
+			}
+			if err := refuseVMNamedValue(arg.Name, vmQueryArgLabel(path, i, arg.Name), vmQueryArgRef, p); err != nil {
+				return err
 			}
 		}
 	case t == reflect.TypeFor[string]() || t == reflect.TypeFor[*string]():

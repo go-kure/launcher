@@ -470,6 +470,12 @@ func TestRawObjects_FreeTextCredentials(t *testing.T) {
 		{"a source query argument", v1beta1, "VMAuth", target(map[string]any{"src_query_args": []any{"authKey=" + esSentinel}})},
 		{"a query argument vmauth adds", v1beta1, "VMAuth", target(map[string]any{
 			"query_args": []any{map[string]any{"name": "api_key", "values": []any{esSentinel}}}})},
+		{"a flag whose name cannot be read", v1beta1, "VMSingle", map[string]any{"extraArgs": map[string]any{"httpAuth.pass%77ord": esSentinel}}},
+		{"an OAuth2 parameter whose name cannot be read", v1beta1, "VMAgent", map[string]any{"remoteWrite": []any{map[string]any{
+			"url": "https://metrics.example.com/api/v1/write", "oauth2": map[string]any{
+				"client_id": map[string]any{"secret": map[string]any{"name": "o", "key": "id"}},
+				"token_url": "https://idp.example/token", "endpoint_params": map[string]any{"client%5Fsecret": esSentinel}}}}}},
+		{"a query argument whose name cannot be read", v1beta1, "VMAuth", target(map[string]any{"src_query_args": []any{"api%5Fkey=" + esSentinel}})},
 	} {
 		for _, route := range rawRoutes {
 			t.Run(tc.name+"/"+route.name, func(t *testing.T) {
