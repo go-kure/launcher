@@ -207,7 +207,8 @@ SMP patches use `type: strategic` in the targeted patch list format:
 
 ### 7.2 Behavior
 
-- **Known Kubernetes kinds** (Deployment, Service, etc.): Uses `StrategicMergeMapPatch` with Go struct tags for list-merge-by-key semantics.
+- **Known Kubernetes kinds** (Deployment, Service, etc.): Uses strategic merge with Go struct tags for list-merge-by-key semantics.
+- **Free-form fields of a known kind** (a field typed `apiextensionsv1.JSON`, `runtime.RawExtension`, `any`, or a string-keyed map of those, such as a HelmRelease's `spec.values`): below such a field the patch merges as RFC 7386 JSON merge patch, while `$patch` and `$retainKeys` keep their meaning and the two list directives are refused. The schema that answers this (`newSchema` for the merge, `newConflictSchema` for conflict detection, in `pkg/patch/freeform.go`) refuses a field the Go struct does not describe with its path named, and conflict detection refuses to compare a list below such a field.
 - **Unknown kinds** (CRDs): Falls back to RFC 7386 JSON merge patch. Lists are replaced, not merged.
 - **Application order**: SMP patches are applied before field-level patches. SMP sets the broad document shape; field patches make precise tweaks on top.
 
