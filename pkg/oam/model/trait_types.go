@@ -24,6 +24,17 @@ type Trait struct {
 	Spec       TraitSpec `yaml:"spec"`
 }
 
+// Identity returns the identity of the trait as written in its metadata.
+func (t *Trait) Identity() oam.TypeID {
+	return oam.TypeID{Name: t.Metadata.Name, Version: t.Metadata.Version}
+}
+
+// Key returns the registry key of the trait: its identity with the version in the canonical
+// form, as Model.Key gives, so `v2`, `v2.0` and `v2.0.0` are one trait.
+func (t *Trait) Key() string {
+	return t.Identity().Canonical().String()
+}
+
 // TraitSpec is the body of a trait. The fields are those of Spec, in document order, except
 // that Supports is added and Outputs is not there, so a document that writes `outputs` is
 // refused as an unknown field.
@@ -43,6 +54,30 @@ type TraitSpec struct {
 	Exclusive []oam.ExclusiveGroup `yaml:"exclusive,omitempty"`
 	// Values are computed in order. A value reads inputs and earlier values only.
 	Values []Value `yaml:"values,omitempty"`
-	// Parts are the components and traits the trait expands to.
+	// Parts are the components the trait expands to. They are components only: a part of a trait
+	// type is refused when the trait is registered.
 	Parts []Part `yaml:"parts"`
+	// CarrierTraits are the traits the trait asks for on the component that carries it, each of
+	// a trait type the way a part is of a component type. A name that is both a component type
+	// and a trait type (configmap, secret, certificate) is the component in Parts and the trait
+	// here. It may be left out when Parts names at least one part.
+	CarrierTraits []CarrierTrait `yaml:"carrierTraits,omitempty"`
+}
+
+// CarrierTrait is one built-in or declared trait that a trait asks for on its carrier: the
+// component the trait is attached to. It is built where a part is, with the same `when` and
+// property expressions, and is not repeated: a carrier trait has no forEach, no name, no traits
+// and no annotations, so a document that writes one is refused as an unknown field.
+type CarrierTrait struct {
+	// ID names the carrier trait. It is a CEL identifier, unique among the ids of the parts and
+	// of the carrier traits of the document, and it names the trait in an error.
+	ID string `yaml:"id"`
+	// Type is the full identity of the trait type: `name@version`. It is resolved as a trait
+	// type only.
+	Type string `yaml:"type"`
+	// When is an optional expression. The trait is asked for only when it is true. It has the
+	// grammar and the scope of Part.When.
+	When string `yaml:"when,omitempty"`
+	// Properties are the trait properties. Strings may hold `${ }` expressions.
+	Properties map[string]any `yaml:"properties,omitempty"`
 }

@@ -12,14 +12,15 @@ import (
 // every part type and trait type must already be declared on the Transformer, so a model can
 // name only a model registered before it, and no cycle exists. It is safe for concurrent use.
 type Registry struct {
-	t     *oam.Transformer
-	mu    sync.Mutex
-	rules map[string]*Rule
+	t      *oam.Transformer
+	mu     sync.Mutex
+	rules  map[string]*Rule
+	traits map[string]*TraitRule
 }
 
 // NewRegistry returns a registry for t.
 func NewRegistry(t *oam.Transformer) *Registry {
-	return &Registry{t: t, rules: map[string]*Rule{}}
+	return &Registry{t: t, rules: map[string]*Rule{}, traits: map[string]*TraitRule{}}
 }
 
 // Register compiles m, checks that its type is not declared yet, that every part type and trait
@@ -71,28 +72,9 @@ func (g *Registry) register(m *Model, eager bool, source string) (err error) {
 			return err
 		}
 	}
-	depth := 1
-	for i, p := range m.Spec.Parts {
-		base := "spec.parts[" + strconv.Itoa(i) + "]"
-		id, err := g.t.ResolveComponentType(p.Type)
-		if err != nil {
-			return errors.Errorf("model: %s.type: %w", base, err)
-		}
-		// The depth is read from the rule the Transformer holds, so a model registered through
-		// another Registry of the same Transformer counts too.
-		if sub, ok := g.t.ComponentLoweringRuleFor(id.String()); ok {
-			if mr, isModel := sub.(*Rule); isModel && mr.depth+1 > depth {
-				depth = mr.depth + 1
-			}
-		}
-		for j, t := range p.Traits {
-			if _, err := g.t.ResolveTraitType(t.Type); err != nil {
-				return errors.Errorf("model: %s.traits[%d].type: %w", base, j, err)
-			}
-		}
-	}
-	if depth > MaxNestingDepth {
-		return errors.Errorf("%w: %s nests models %d deep, the limit is %d", ErrLimit, key, depth, MaxNestingDepth)
+	depth, err := g.checkParts(key, m.Spec.Parts)
+	if err != nil {
+		return err
 	}
 	// The Transformer cannot unregister a rule, so the declaration is checked before the rule
 	// is registered, and it is the only step that can refuse after it.
@@ -113,6 +95,121 @@ func (g *Registry) register(m *Model, eager bool, source string) (err error) {
 	}
 	g.rules[key] = r
 	return nil
+}
+
+// checkParts checks that every part type is a declared component type and every trait type on a
+// part is a declared trait type, and returns the depth of the models the parts nest, 1 plus that of
+// the deepest part that is a model. A failure names the path of the part. A document that nests
+// more than MaxNestingDepth fails with ErrLimit.
+func (g *Registry) checkParts(key string, parts []Part) (int, error) {
+	depth := 1
+	for i, p := range parts {
+		base := "spec.parts[" + strconv.Itoa(i) + "]"
+		id, err := g.t.ResolveComponentType(p.Type)
+		if err != nil {
+			return 0, errors.Errorf("model: %s.type: %w", base, err)
+		}
+		// The depth is read from the rule the Transformer holds, so a model registered through
+		// another Registry of the same Transformer counts too.
+		if sub, ok := g.t.ComponentLoweringRuleFor(id.String()); ok {
+			if mr, isModel := sub.(*Rule); isModel && mr.depth+1 > depth {
+				depth = mr.depth + 1
+			}
+		}
+		for j, t := range p.Traits {
+			if _, err := g.t.ResolveTraitType(t.Type); err != nil {
+				return 0, errors.Errorf("model: %s.traits[%d].type: %w", base, j, err)
+			}
+		}
+	}
+	if depth > MaxNestingDepth {
+		return 0, errors.Errorf("%w: %s nests models %d deep, the limit is %d", ErrLimit, key, depth, MaxNestingDepth)
+	}
+	return depth, nil
+}
+
+// RegisterTrait is Register for a trait document: it compiles t, checks that its type is not
+// declared or registered yet, that every part type is a declared component type, every trait type
+// on a part and every carrier trait a declared trait type, and that the models its parts name nest
+// at most MaxNestingDepth deep. It registers the rule as a trait lowering rule that is none of
+// launcher's own, so the policy lists judge the traits it writes, and declares its type
+// identity-only: the trait is named by `<name>.<domain>@<version>` and by nothing shorter. A
+// failure names the path of the part or the carrier trait, and nothing is registered unless every
+// check passed.
+func (g *Registry) RegisterTrait(t *Trait) (err error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	key := t.Key()
+	if _, ok := g.traits[key]; ok {
+		return errors.Errorf("model: %s is already registered", key)
+	}
+	if _, err := g.t.ResolveTraitType(key); err == nil {
+		return errors.Errorf("model: the trait type %s is already declared", key)
+	}
+	// An identity resolves before a plain name, and it is the only name of an identity-only type,
+	// so a trait of the name of a plain key that no declared type claims would take that key's
+	// authored references away from it (go-kure/launcher#1716).
+	ident := t.Identity()
+	names := []string{ident.Name}
+	if short := ident.ShortName(); short != ident.Name {
+		names = append(names, short)
+	}
+	for _, name := range names {
+		if g.holdsUnclaimedPlainTraitKey(name) {
+			return errors.Errorf("model: %s: the name %q, which the trait answers to, is the plain name of a registered trait type, and an identity resolves before a plain name, so the trait would take that type's place; rename one of them", key, name)
+		}
+	}
+	m := traitModel(t)
+	c, err := Compile(m)
+	if err != nil {
+		return err
+	}
+	depth, err := g.checkParts(key, t.Spec.Parts)
+	if err != nil {
+		return err
+	}
+	for i, ct := range t.Spec.CarrierTraits {
+		if _, err := g.t.ResolveTraitType(ct.Type); err != nil {
+			return errors.Errorf("model: spec.carrierTraits[%d].type: %w", i, err)
+		}
+	}
+	// The Transformer cannot unregister a rule, so the declaration is checked before the rule
+	// is registered, and it is the only step that can refuse after it.
+	ids := map[string]oam.TypeID{key: ident}
+	if err := g.t.CheckIdentityOnlyTraitTypes(ids); err != nil {
+		return errors.Wrapf(err, "model: declare %s", key)
+	}
+	r := &TraitRule{t: t, r: &Rule{m: m, c: c, t: g.t, depth: depth}}
+	// The Transformer panics on a type it cannot take, before it holds any of it.
+	defer func() {
+		if p := recover(); p != nil {
+			err = errors.Errorf("model: register %s: %v", key, p)
+		}
+	}()
+	g.t.RegisterTraitLowering(r)
+	if err := g.t.DeclareIdentityOnlyTraitTypes(ids); err != nil {
+		return errors.Wrapf(err, "model: declare %s", key)
+	}
+	g.traits[key] = r
+	return nil
+}
+
+// TraitRule returns the trait rule registered under key, or nil.
+func (g *Registry) TraitRule(key string) *TraitRule {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.traits[key]
+}
+
+// holdsUnclaimedPlainTraitKey reports whether a trait handler or a trait lowering rule is
+// registered under name and no declared type claims name, by its qualified name or its short
+// name.
+func (g *Registry) holdsUnclaimedPlainTraitKey(name string) bool {
+	if !g.t.TraitTypeRegistered(name) {
+		return false
+	}
+	_, err := g.t.ResolveTraitType(name)
+	return errors.Is(err, oam.ErrTypeReferenceUnknown)
 }
 
 // holdsUnclaimedPlainKey reports whether a handler or a lowering rule is registered under name
