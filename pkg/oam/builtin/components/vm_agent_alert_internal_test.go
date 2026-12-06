@@ -207,8 +207,13 @@ func TestVMKinds_EmbeddedHPADefaultedZeros(t *testing.T) {
 		// The cluster kinds of operator/v1 embed one in each section.
 		"vl-cluster": {reflect.TypeFor[vmv1.VLClusterSpec](), vlClusterKindValue.defaultedZeros},
 		"vt-cluster": {reflect.TypeFor[vmv1.VTClusterSpec](), vtClusterKindValue.defaultedZeros},
+		// A VMEstimator's select section embeds one; its storage section none.
+		"vm-estimator": {reflect.TypeFor[vmv1.VMEstimatorSpec](), vmEstimatorKindValue.defaultedZeros},
 	} {
 		paths := hpaPaths(kind.spec, "")
+		if name == "vm-estimator" && len(paths) != 1 {
+			t.Errorf("%s: the walk finds %d autoscalers, want one, in select", name, len(paths))
+		}
 		if strings.HasSuffix(name, "-cluster") && len(paths) != 4 {
 			t.Errorf("%s: the walk finds %d autoscalers, want one in each of the 4 pod sections", name, len(paths))
 		}

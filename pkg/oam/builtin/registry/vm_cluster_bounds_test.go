@@ -12,14 +12,53 @@ func vmClusterRows() []boundRow {
 	return slices.Concat(
 		clusterRows("vm-cluster", []string{"vmstorage", "vmselect", "vminsert"}, []string{"vmstorage", "vmselect"}, true),
 		clusterRows("vl-cluster", []string{"vlstorage", "vlselect", "vlinsert"}, []string{"vlstorage"}, true),
-		clusterRows("vt-cluster", []string{"storage", "select", "insert"}, []string{"storage"}, false))
+		clusterRows("vt-cluster", []string{"storage", "select", "insert"}, []string{"storage"}, false),
+		vmEstimatorRows())
+}
+
+// vmEstimatorPassing is the properties a vm-estimator starts from: the storage
+// section the operator always runs, with its image and its config reloader's
+// image named, since the strict policy refuses one the operator would choose.
+func vmEstimatorPassing() map[string]any {
+	return map[string]any{"storage": map[string]any{"image": vmImageObject(boundImage), "configReloaderImage": boundImage}}
+}
+
+// vmEstimatorRows are the rows of a vm-estimator: its two pod sections, the
+// config reloader of the storage pods, and the autoscaler of select.
+func vmEstimatorRows() []boundRow {
+	rows := sectionRows("vm-estimator", []string{"storage", "select"}, nil)
+	add := func(path string, class oam.RefusalClass, relax knob, with []set, change ...set) {
+		rows = append(rows, boundRow{typ: "vm-estimator", path: path, class: class, with: with, change: change, relax: relax})
+	}
+	add("storage", oam.RefusalRegistry, anyRegistry, nil, set{at: "storage.configReloaderImage", value: foreignImage})
+	// The tag field is the whole image when the image field is empty.
+	add("storage", oam.RefusalRegistry, anyRegistry,
+		[]set{{at: "storage.configReloaderImage", drop: true}, {at: "storage.configReloaderImageTag", value: boundImage}},
+		set{at: "storage.configReloaderImageTag", value: foreignImage})
+	add("storage", oam.RefusalResourceMaximum, anyCPU, nil, set{at: "storage.configReloaderResources.limits.cpu", value: "8"})
+	add("select", oam.RefusalReplicaMaximum, anyReplicas, []set{{at: "select.image", value: vmImageObject(boundImage)}},
+		set{at: "select.hpa.maxReplicas", value: 9})
+	return rows
 }
 
 // clusterRows are the rows of one cluster kind: its component sections, those
 // among them with a storage claim, and whether it takes a licence.
 func clusterRows(typ string, components, claiming []string, licensed bool) []boundRow {
+	rows := sectionRows(typ, append(slices.Clone(components), "requestsLoadBalancer"), claiming)
+	if !licensed {
+		return rows
+	}
+	return append(rows, boundRow{typ: typ, path: "license", class: oam.RefusalExplicitSecret, strict: forbidSecrets, relax: allowSecrets,
+		change: []set{{at: "license.key", value: "key"}}})
+}
+
+// sectionRows are the rows of each pod section of a kind, given those among them
+// with a storage claim: one row for each class a section declares. A section
+// named requestsLoadBalancer is a cluster's load balancer, its pods under spec
+// where enabled.
+func sectionRows(typ string, sections, claiming []string) []boundRow {
 	var rows []boundRow
-	for _, section := range append(slices.Clone(components), "requestsLoadBalancer") {
+	for _, section := range sections {
 		base := section
 		var with []set
 		if section == "requestsLoadBalancer" {
@@ -51,9 +90,5 @@ func clusterRows(typ string, components, claiming []string, licensed bool) []bou
 			add(oam.RefusalStorageMaximum, anyStorage, nil, set{at: base + ".storage.volumeClaimTemplate.spec.resources.requests.storage", value: "1Ti"})
 		}
 	}
-	if !licensed {
-		return rows
-	}
-	return append(rows, boundRow{typ: typ, path: "license", class: oam.RefusalExplicitSecret, strict: forbidSecrets, relax: allowSecrets,
-		change: []set{{at: "license.key", value: "key"}}})
+	return rows
 }

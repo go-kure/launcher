@@ -98,6 +98,7 @@ var listDefaultedTables = map[string]defaultedZeroFields{
 	"vm-agent":                vmAgentDefaultedZeros,
 	"vm-auth":                 vmAgentDefaultedZeros,
 	"vm-cluster":              vmClusterDefaultedZeros,
+	"vm-estimator":            vmEstimatorDefaultedZeros,
 	"vt-cluster":              vtClusterDefaultedZeros,
 }
 

@@ -42,7 +42,7 @@ require (
 	github.com/fluxcd/pkg/apis/meta v1.40.0
 	github.com/fluxcd/source-controller/api v1.10.2
 	github.com/fluxcd/source-watcher/api/v2 v2.3.1
-	github.com/go-kure/kure v0.2.0-rc.2.0.20261205054354-6cb6762e36c7
+	github.com/go-kure/kure v0.2.0-rc.2.0.20261206014610-bad472289145
 	github.com/google/go-containerregistry v0.22.1
 	github.com/mariadb-operator/mariadb-operator/v26 v26.10.2
 	github.com/pmezard/go-difflib v1.0.1-0.20181226105442-5d4384ee4fb2

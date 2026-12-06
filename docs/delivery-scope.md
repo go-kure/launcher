@@ -2438,6 +2438,12 @@ and by scope, whatever component or trait emits it.
 - **Shipped: `vl-cluster` and `vt-cluster`, the VLCluster and VTCluster of the same API**
   (`vlcluster.go`, `vtcluster.go`; go-kure/launcher#1820), held section by section as a
   VMCluster is. A raw one in `manifests` or `passthrough` now gets the explicit-secret check.
+- **Shipped: `vm-anomaly` and `vm-estimator`, the VMAnomaly and VMEstimator of the same API**
+  (`vmanomaly.go`, `vmestimator.go`; go-kure/launcher#1820). A VMAnomaly is held as a VLSingle
+  is, each shard to the replica maximum, and its `configRawYaml` is refused where explicit
+  secrets are forbidden. A VMEstimator is held section by section, `storage` even where it is
+  left out, since the operator creates it. A raw one in `manifests` or `passthrough` gets the
+  explicit-secret check. Not yet shipped: `VMDistributed` and `VLDistributed`.
 - **Shipped as definitions: `vm-node-scrape`, `vm-probe`, `vm-static-scrape`,
   `vm-scrape-config` and `vm-user`** (`pkg/oam/shipped`; go-kure/launcher#1820), the VMNodeScrape,
   VMProbe, VMStaticScrape, VMScrapeConfig and VMUser of the operator's `v1beta1` API, which start

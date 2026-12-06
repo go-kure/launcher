@@ -227,8 +227,10 @@ at its position.
 | `vm-alert` | Each component emits one VMAlert of the VictoriaMetrics operator, named after the component unless `objectName` names it, in the build namespace, with the authored spec as written and no `app` label. |
 | `vm-alertmanager` | Each component emits one VMAlertmanager of the VictoriaMetrics operator, named after the component unless `objectName` names it, in the build namespace, with the authored spec as written and no `app` label. |
 | `vm-alertmanager-config` | Each component emits one VMAlertmanagerConfig of the VictoriaMetrics operator, named after the component unless `objectName` names it, in the build namespace, with the authored spec as written and no `app` label. |
+| `vm-anomaly` | Each component emits one VMAnomaly of the VictoriaMetrics operator, named after the component unless `objectName` names it, in the build namespace, with the authored spec as written and no `app` label. |
 | `vm-auth` | Each component emits one VMAuth of the VictoriaMetrics operator, named after the component unless `objectName` names it, in the build namespace, with the authored spec as written and no `app` label. |
 | `vm-cluster` | Each component emits one VMCluster of the VictoriaMetrics operator, named after the component unless `objectName` names it, in the build namespace, with the authored spec as written and no `app` label. |
+| `vm-estimator` | Each component emits one VMEstimator of the VictoriaMetrics operator, named after the component unless `objectName` names it, in the build namespace, with the authored spec as written and no `app` label. |
 | `vm-single` | Each component emits one VMSingle of the VictoriaMetrics operator, named after the component unless `objectName` names it, in the build namespace, with the authored spec as written and no `app` label. |
 | `volumeattributesclass` | Each component emits one object, named after the component unless `objectName` names it, with no namespace. |
 | `vt-agent` | Each component emits one VTAgent of the VictoriaMetrics operator, named after the component unless `objectName` names it, in the build namespace, with the authored spec as written and no `app` label. |

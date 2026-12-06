@@ -21,14 +21,17 @@ func vmImageObject(ref string) map[string]any {
 // since the strict policy refuses one the operator would choose, and the
 // operator's default resources switched off, since its cpu and memory maxima
 // refuse those (go-kure/launcher#1883).
-// A VMAgent also needs the remote write and a VMAlert the datasource its CRD
-// requires. The kinds of operator/v1 start no config reloader.
+// A VMAgent also needs the remote write, a VMAlert the datasource and a
+// VMAnomaly the reader and writer its CRD requires.
 func vmPassing(typ string) map[string]any {
 	props := map[string]any{"image": vmImageObject(boundImage), "useDefaultResources": false}
-	if strings.HasPrefix(typ, "vm-") {
+	if vmReloaderKinds[typ] {
 		props["configReloaderImage"] = boundImage
 	}
 	switch typ {
+	case "vm-anomaly":
+		props["reader"] = map[string]any{"datasourceURL": "http://vm.example:8428", "samplingPeriod": "1m"}
+		props["writer"] = map[string]any{"datasourceURL": "http://vm.example:8428"}
 	case "vl-agent", "vt-agent":
 		props["remoteWrite"] = []any{map[string]any{"url": "http://vl.example:9428/insert"}}
 	case "vm-agent":
@@ -38,6 +41,11 @@ func vmPassing(typ string) map[string]any {
 	}
 	return props
 }
+
+// vmReloaderKinds are the instance kinds with a config reloader of their own
+// at the top of the spec. A VMAnomaly and the kinds of operator/v1 have none
+// (a VMEstimator's sits in its storage section: vmEstimatorRows).
+var vmReloaderKinds = map[string]bool{"vm-agent": true, "vm-alert": true, "vm-alertmanager": true, "vm-auth": true, "vm-single": true}
 
 // vmCredentialURL is a URL with a password in its user info.
 const vmCredentialURL = "http://user:password@vm.example:8428"
@@ -59,7 +67,7 @@ func vmRows() []boundRow {
 		rows = append(rows, boundRow{typ: "vm-alertmanager-config", path: path, class: oam.RefusalExplicitSecret, strict: forbidSecrets, relax: allowSecrets, change: change})
 	}
 	rows = append(rows, vmClusterRows()...)
-	for _, typ := range []string{"vl-agent", "vl-single", "vm-agent", "vm-alert", "vm-alertmanager", "vm-auth", "vm-single", "vt-agent", "vt-single"} {
+	for _, typ := range []string{"vl-agent", "vl-single", "vm-agent", "vm-alert", "vm-alertmanager", "vm-anomaly", "vm-auth", "vm-single", "vt-agent", "vt-single"} {
 		add := func(path string, class oam.RefusalClass, relax knob, change ...set) {
 			rows = append(rows, boundRow{typ: typ, path: path, class: class, change: change, relax: relax})
 		}
@@ -72,7 +80,7 @@ func vmRows() []boundRow {
 		add("replicaCount", oam.RefusalReplicaMaximum, anyReplicas, set{at: "replicaCount", value: 9})
 		add("hostNetwork", oam.RefusalHostNamespace, allowNetwork, set{at: "hostNetwork", value: true})
 		add("image", oam.RefusalRegistry, anyRegistry, set{at: "image", value: vmImageObject(foreignImage)})
-		if strings.HasPrefix(typ, "vm-") {
+		if vmReloaderKinds[typ] {
 			add("configReloaderImage", oam.RefusalRegistry, anyRegistry, set{at: "configReloaderImage", value: foreignImage})
 			// The tag field is the whole image when the image field is empty.
 			addWith("configReloaderImageTag", oam.RefusalRegistry, anyRegistry,
@@ -123,6 +131,15 @@ func vmRows() []boundRow {
 			secret("response_headers", set{at: "response_headers", value: vmCredentialHeader})
 			secret("ingress", set{at: "ingress.host", value: vmCredentialURL})
 			secret("httpRoute", set{at: "httpRoute.extraRules", value: []any{map[string]any{"name": vmCredentialURL}}})
+		case "vm-anomaly":
+			add("claimTemplates", oam.RefusalStorageMaximum, anyStorage,
+				set{at: "claimTemplates[].metadata.name", value: "data"}, set{at: "claimTemplates[].spec.resources.requests.storage", value: "1Ti"})
+			add("storage", oam.RefusalStorageMaximum, anyStorage,
+				set{at: "storage.volumeClaimTemplate.spec.resources.requests.storage", value: "1Ti"})
+			secret("configRawYaml", set{at: "configRawYaml", value: "schedulers: {}"})
+			secret("reader", set{at: "reader.datasourceURL", value: vmCredentialURL})
+			secret("writer", set{at: "writer.datasourceURL", value: vmCredentialURL})
+			secret("monitoring", set{at: "monitoring.push.url", value: vmCredentialURL})
 		case "vm-alertmanager":
 			add("claimTemplates", oam.RefusalStorageMaximum, anyStorage,
 				set{at: "claimTemplates[].metadata.name", value: "data"}, set{at: "claimTemplates[].spec.resources.requests.storage", value: "1Ti"})

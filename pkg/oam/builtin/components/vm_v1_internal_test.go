@@ -41,6 +41,10 @@ var (
 	vlAgentOpenNodes   = vmOpen(append([]string{"serviceScrapeSpec"}, vlPodOpen...)...)
 	vlSingleOpenNodes  = vmOpen(append([]string{"serviceScrapeSpec"}, vlPodOpen...)...)
 	vtSingleOpenNodes  = vmOpen(append([]string{"serviceScrapeSpec"}, vlPodOpen...)...)
+	// A VMAnomaly has no extra Service, and its CRD describes its claims.
+	vmAnomalyOpenNodes = vmOpen(append([]string{"serviceScrapeSpec"}, slices.DeleteFunc(slices.Clone(vlPodOpen), func(p string) bool { return p == "serviceSpec.spec" })...)...)
+	// A VMEstimator's two pod sections, and the autoscaler of select.
+	vmEstimatorOpenNodes = vmOpen(append(vmClusterUnder([]string{"select", "storage"}, append([]string{"serviceScrapeSpec"}, vlPodOpen...)...), "select.hpa")...)
 	// The VTAgent CRD describes serviceScrapeSpec but for three TLS blocks.
 	vtAgentOpenNodes = vmOpen(append([]string{
 		"serviceScrapeSpec.endpoints[].oauth2.tls_config",
@@ -48,6 +52,15 @@ var (
 		"serviceScrapeSpec.endpoints[].vm_scrape_params.proxy_client_config.tls_config",
 	}, vlPodOpen...)...)
 )
+
+// vmAnomalyRequired is the least a VMAnomaly's CRD admits: the reader and the
+// writer it requires.
+func vmAnomalyRequired() map[string]any {
+	return map[string]any{
+		"reader": map[string]any{"datasourceURL": "http://vm.example:8428", "samplingPeriod": "1m"},
+		"writer": map[string]any{"datasourceURL": "http://vm.example:8428"},
+	}
+}
 
 // vlHostPolicy is vmTestPolicy with host path volumes forbidden or allowed.
 type vlHostPolicy struct {
@@ -183,6 +196,92 @@ func TestVMV1Clusters_ImageTags(t *testing.T) {
 		if !slices.Equal(got, want) {
 			t.Errorf("%s images = %v, want %v", typ, got, want)
 		}
+	}
+}
+
+// TestVMEstimator_StorageAlwaysHeld: the operator creates a VMEstimator's storage
+// section where the spec leaves it out (operator v0.76.0 build/defaults.go
+// addVMEstimatorDefaults), and its pods always run a config reloader
+// (VMEstimatorSpec.HasConfigReloader), so under a registry allowlist both
+// images are refused where the operator would choose them, written section or
+// not.
+func TestVMEstimator_StorageAlwaysHeld(t *testing.T) {
+	h := &VMEstimatorHandler{}
+	allowlist := &vmTestPolicy{allowed: []string{"registry.example"}}
+	image := map[string]any{"repository": "registry.example/vmestimator", "tag": "v1.0.0"}
+	for name, tc := range map[string]struct {
+		props map[string]any
+		want  string
+	}{
+		"no storage":                         {map[string]any{}, "storage.image.repository: unset"},
+		"storage with no image":              {map[string]any{"storage": map[string]any{"configReloaderImage": "registry.example/reloader:v1"}}, "storage.image.repository: unset"},
+		"storage with no reloader":           {map[string]any{"storage": map[string]any{"image": image}}, "storage.configReloaderImage: unset"},
+		"a reloader of another registry":     {map[string]any{"storage": map[string]any{"image": image, "configReloaderImage": "other.example/reloader:v1"}}, "storage.configReloaderImage"},
+		"a reloader tag of another registry": {map[string]any{"storage": map[string]any{"image": image, "configReloaderImageTag": "other.example/reloader:v1"}}, "storage.configReloaderImageTag"},
+		"select with no image": {map[string]any{"storage": map[string]any{"image": image, "configReloaderImage": "registry.example/reloader:v1"},
+			"select": map[string]any{}}, "select.image.repository: unset"},
+	} {
+		if err := vmApply(t, h, "vm-estimator", tc.props, allowlist); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: err = %v, want a registry refusal naming %q", name, err, tc.want)
+		}
+		if err := vmApply(t, h, "vm-estimator", tc.props, &vmTestPolicy{}); err != nil {
+			t.Errorf("%s, no allowlist: %v", name, err)
+		}
+	}
+	named := map[string]any{"storage": map[string]any{"image": image, "configReloaderImage": "registry.example/reloader:v1"}}
+	if err := vmApply(t, h, "vm-estimator", named, allowlist); err != nil {
+		t.Errorf("both storage images named: %v", err)
+	}
+}
+
+// TestVMV1Instances_ImageTags: an image with no tag takes componentVersion, a
+// VMAnomaly's with the enterprise suffix where a licence is given, and both of a
+// VMEstimator's sections the spec's one (operator v0.76.0 build/defaults.go
+// addVMAnomalyDefaults, addVMEstimatorDefaults).
+func TestVMV1Instances_ImageTags(t *testing.T) {
+	image := map[string]any{"repository": "reg.example/app"}
+	for name, tc := range map[string]struct {
+		h     oam.ComponentHandler
+		typ   string
+		props map[string]any
+		want  []string
+	}{
+		"vm-anomaly": {&VMAnomalyHandler{}, "vm-anomaly",
+			with(vmAnomalyRequired(), map[string]any{"componentVersion": "v1.0.0", "image": maps.Clone(image)}),
+			[]string{"image=reg.example/app:v1.0.0"}},
+		"vm-anomaly with a licence": {&VMAnomalyHandler{}, "vm-anomaly",
+			with(vmAnomalyRequired(), map[string]any{"componentVersion": "v1.0.0", "image": maps.Clone(image), "license": map[string]any{"acceptEULA": true}}),
+			[]string{"image=reg.example/app:v1.0.0-enterprise"}},
+		"vm-estimator": {&VMEstimatorHandler{}, "vm-estimator",
+			map[string]any{"componentVersion": "v2.0.0", "storage": map[string]any{"image": maps.Clone(image), "configReloaderImage": "reg.example/reloader:v3"},
+				"select": map[string]any{"image": map[string]any{"repository": "reg.example/select"}}},
+			[]string{"select.image=reg.example/select:v2.0.0", "storage.configReloaderImage=reg.example/reloader:v3", "storage.image=reg.example/app:v2.0.0"}},
+	} {
+		cfg, err := tc.h.ToApplicationConfig(&oam.Component{Name: "web", Type: tc.typ, Properties: tc.props}, "default")
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		var got []string
+		for _, ref := range cfg.(oam.ImageReferenced).ImageReferences() {
+			got = append(got, ref.Field+"="+ref.Reference)
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s images = %v, want %v", name, got, tc.want)
+		}
+	}
+}
+
+// TestVMAnomaly_ConfigRawYaml: a configuration written into the object is
+// refused where the policy forbids explicit secrets, without quoting it.
+func TestVMAnomaly_ConfigRawYaml(t *testing.T) {
+	props := with(vmAnomalyRequired(), map[string]any{"configRawYaml": "reader:\n  bearer_token: hunter2"})
+	err := vmApply(t, &VMAnomalyHandler{}, "vm-anomaly", props, &vmTestPolicy{forbidSecrets: true})
+	if err == nil || !strings.Contains(err.Error(), "configRawYaml") || strings.Contains(err.Error(), "hunter2") {
+		t.Errorf("err = %v, want an explicit-secret refusal naming configRawYaml that does not quote it", err)
+	}
+	if err := vmApply(t, &VMAnomalyHandler{}, "vm-anomaly", props, &vmTestPolicy{}); err != nil {
+		t.Errorf("secrets allowed: %v", err)
 	}
 }
 
@@ -386,6 +485,65 @@ func TestVMV1Kinds_WalkPlaces(t *testing.T) {
 			"startupProbe: explicit-secret",
 			"storage: storage-maximum",
 			"volumes[]: host-path,registry,storage-maximum",
+		}},
+		"VMAnomaly": {reflect.TypeFor[vmv1.VMAnomalySpec](), []string{
+			"claimTemplates[].spec: storage-maximum",
+			"containers[]: container-capability,explicit-secret,privileged,registry",
+			"containers[].resources: resource-maximum",
+			"initContainers[]: container-capability,explicit-secret,privileged,registry",
+			"initContainers[].resources: resource-maximum",
+			"license: explicit-secret",
+			"livenessProbe: explicit-secret",
+			"monitoring.push.url: explicit-secret",
+			"reader.datasourceURL: explicit-secret",
+			"readinessProbe: explicit-secret",
+			"resources: resource-maximum",
+			"securityContext: container-capability,privileged",
+			"serviceScrapeSpec.endpoints[].oauth2.proxy_url: explicit-secret",
+			"serviceScrapeSpec.endpoints[].oauth2.token_url: explicit-secret",
+			"serviceScrapeSpec.endpoints[].proxyURL: explicit-secret",
+			"serviceScrapeSpec.endpoints[].vm_scrape_params.headers: explicit-secret",
+			"serviceScrapeSpec.endpoints[].vm_scrape_params.proxy_client_config.oauth2.proxy_url: explicit-secret",
+			"serviceScrapeSpec.endpoints[].vm_scrape_params.proxy_client_config.oauth2.token_url: explicit-secret",
+			"startupProbe: explicit-secret",
+			"storage.volumeClaimTemplate.spec: storage-maximum",
+			"volumes[]: host-path,registry,storage-maximum",
+			"writer.datasourceURL: explicit-secret",
+		}},
+		"VMEstimator": {reflect.TypeFor[vmv1.VMEstimatorSpec](), []string{
+			"select.containers[]: container-capability,explicit-secret,privileged,registry",
+			"select.containers[].resources: resource-maximum",
+			"select.initContainers[]: container-capability,explicit-secret,privileged,registry",
+			"select.initContainers[].resources: resource-maximum",
+			"select.livenessProbe: explicit-secret",
+			"select.readinessProbe: explicit-secret",
+			"select.resources: resource-maximum",
+			"select.securityContext: container-capability,privileged",
+			"select.serviceScrapeSpec.endpoints[].oauth2.proxy_url: explicit-secret",
+			"select.serviceScrapeSpec.endpoints[].oauth2.token_url: explicit-secret",
+			"select.serviceScrapeSpec.endpoints[].proxyURL: explicit-secret",
+			"select.serviceScrapeSpec.endpoints[].vm_scrape_params.headers: explicit-secret",
+			"select.serviceScrapeSpec.endpoints[].vm_scrape_params.proxy_client_config.oauth2.proxy_url: explicit-secret",
+			"select.serviceScrapeSpec.endpoints[].vm_scrape_params.proxy_client_config.oauth2.token_url: explicit-secret",
+			"select.startupProbe: explicit-secret",
+			"select.volumes[]: host-path,registry,storage-maximum",
+			"storage.configReloaderResources: resource-maximum",
+			"storage.containers[]: container-capability,explicit-secret,privileged,registry",
+			"storage.containers[].resources: resource-maximum",
+			"storage.initContainers[]: container-capability,explicit-secret,privileged,registry",
+			"storage.initContainers[].resources: resource-maximum",
+			"storage.livenessProbe: explicit-secret",
+			"storage.readinessProbe: explicit-secret",
+			"storage.resources: resource-maximum",
+			"storage.securityContext: container-capability,privileged",
+			"storage.serviceScrapeSpec.endpoints[].oauth2.proxy_url: explicit-secret",
+			"storage.serviceScrapeSpec.endpoints[].oauth2.token_url: explicit-secret",
+			"storage.serviceScrapeSpec.endpoints[].proxyURL: explicit-secret",
+			"storage.serviceScrapeSpec.endpoints[].vm_scrape_params.headers: explicit-secret",
+			"storage.serviceScrapeSpec.endpoints[].vm_scrape_params.proxy_client_config.oauth2.proxy_url: explicit-secret",
+			"storage.serviceScrapeSpec.endpoints[].vm_scrape_params.proxy_client_config.oauth2.token_url: explicit-secret",
+			"storage.startupProbe: explicit-secret",
+			"storage.volumes[]: host-path,registry,storage-maximum",
 		}},
 		"VTAgent": {reflect.TypeFor[vmv1.VTAgentSpec](), []string{
 			"claimTemplates[].spec: storage-maximum",
