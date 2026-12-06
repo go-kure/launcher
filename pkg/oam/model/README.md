@@ -227,7 +227,38 @@ run) and the same reads of `parts.<id>.name`:
   types: service`. The restriction is the trait's own, held in its rule, and not in the package map of the
   built-in traits.
 
-Not yet done: the `boundedBy` a trait would publish for its inputs, and loading a trait document from a package or shipping one in the binary.
+Not yet done: loading a trait document from a package or shipping one in the binary.
+
+### Published bounds
+
+A trait document cannot state `boundedBy` on an input, because a bound is published where a test holds
+it. `Registry.RegisterTrait` derives one case instead, and the schema the trait publishes
+(`TraitRule.PropertySchema`, and so `Transformer.HandlerSchemas`) carries it: an input that is the
+**whole value of one property of one part** takes the `boundedBy` classes that the part's type declares
+for that property. Any other use of an input publishes none, which `oam.PropertySchema.BoundedBy`
+allows: a property that declares none is not shown to be unbounded. The loaded `Trait` is not changed.
+The limits themselves stay enforced when the build lowers the part, whatever the schema publishes.
+
+An input takes the classes when all of these hold:
+
+| Condition | Case that publishes none |
+|---|---|
+| The input is read once in the whole document: in every property, `when`, `forEach.in`, `name`, annotation, value, carrier trait and trait on a part | A second read anywhere, a read inside a comprehension included; an input read through a value (`values.x`) |
+| The read is the whole value of a string of the part's `properties`: one hole that is exactly `inputs.x`, so `${ inputs.x }` and `${ ( inputs.x ) }` count | Text around the hole (`${ inputs.x }Gi`), an expression (`${ inputs.x + "Gi" }`) |
+| Between the part and the string lie map keys only | A list element, at any depth |
+| Each key is a property the part's type declares, the first at the top level and each next below the one before it | A key an open object takes without declaring it, a property the type does not declare, a type that declares no bounds, a part that is a model |
+
+Two more limits. Only a property of a part counts: an input written into a property of a carrier trait or
+of a trait on a part publishes none, though built-in traits declare bounds (`scaler`, `pvc`, `volsync`).
+And only the classes of the property's own schema node go on the input: the properties of an object
+input publish none, even where the keys of the part's schema carry their own.
+
+`TestBoundedBy_TraitDerived` (`pkg/oam/builtin/registry`) holds every derived class: for each component
+row of `TestBoundedBy_Rows` whose path no list lies on, a trait whose input is the whole value at that path
+publishes the classes, a carrier that gives the input the row's changed value is refused with the row's class,
+and the refusal is gone once the row's one policy setting is relaxed. `TestBoundedBy_TraitDerivedComplete`
+holds that every such declared class has a row, and `TestBoundedBy_TraitUses` the uses above that publish
+none.
 
 ## CEL environment (`celEnv: "1"`)
 

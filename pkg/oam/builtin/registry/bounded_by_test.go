@@ -17,6 +17,8 @@ import (
 
 	"github.com/go-kure/launcher/pkg/oam"
 	"github.com/go-kure/launcher/pkg/oam/builtin/probe"
+	"github.com/go-kure/launcher/pkg/oam/builtin/registry"
+	"github.com/go-kure/launcher/pkg/oam/model"
 )
 
 // These tests hold every boundedBy a built-in schema publishes
@@ -1403,47 +1405,353 @@ func TestBoundedBy_Rows(t *testing.T) {
 				_, _, err := probe.Run(newTransformer(), []oam.Component{comp}, p)
 				return err
 			}
-			if r.unconditional == (r.relax != nil) {
-				t.Fatal("a row has a relax or is unconditional, never both and never neither")
-			}
-			// The value the row changes is the one at its declared path, or one
-			// below it where the path is an open node.
-			if at := r.change[0].at; at != r.path && !strings.HasPrefix(at, r.path+".") && !strings.HasPrefix(at, r.path+"[].") {
-				t.Fatalf("the row changes %s, which is not at or below its path %s", at, r.path)
-			}
-			if err := run(boundsStrict(r.strict), false); err != nil {
-				t.Fatalf("the document does not pass before the change: %v", err)
-			}
+			checkBoundRow(t, r, run)
+		})
+	}
+}
 
-			err := run(boundsStrict(r.strict), true)
-			var v *oam.ViolationError
-			var refusal *oam.PolicyRefusal
-			switch {
-			case err == nil:
-				t.Fatalf("the change is not refused")
-			case !errors.As(err, &v) || !errors.As(err, &refusal):
-				t.Fatalf("the change fails with no refusal by the policy: %v", err)
-			case v.Class != r.class:
-				t.Fatalf("the change is refused with class %q, want %q: %v", v.Class, r.class, err)
-			}
+// checkBoundRow holds one row against run, which builds the row's document under a
+// policy, with the row's change or without it: the document passes, the change is
+// refused with the row's class, and the refusal is gone once the row's one setting is
+// relaxed. A row that lowers its document another way (the derived rows of a trait
+// document) is held by the same steps.
+func checkBoundRow(t *testing.T, r boundRow, run func(p oam.Policy, changed bool) error) {
+	t.Helper()
+	if r.unconditional == (r.relax != nil) {
+		t.Fatal("a row has a relax or is unconditional, never both and never neither")
+	}
+	// The value the row changes is the one at its declared path, or one
+	// below it where the path is an open node.
+	if at := r.change[0].at; at != r.path && !strings.HasPrefix(at, r.path+".") && !strings.HasPrefix(at, r.path+"[].") {
+		t.Fatalf("the row changes %s, which is not at or below its path %s", at, r.path)
+	}
+	if err := run(boundsStrict(r.strict), false); err != nil {
+		t.Fatalf("the document does not pass before the change: %v", err)
+	}
 
-			if r.unconditional {
-				// No setting lifts the refusal: it holds under a policy that limits nothing.
-				var still *oam.ViolationError
-				var stillRefusal *oam.PolicyRefusal
-				err = run(&oam.NoopPolicy{}, true)
-				if !errors.As(err, &still) || !errors.As(err, &stillRefusal) || still.Class != r.class {
-					t.Errorf("under a policy that limits nothing: %v, want a refusal of class %q", err, r.class)
+	err := run(boundsStrict(r.strict), true)
+	var v *oam.ViolationError
+	var refusal *oam.PolicyRefusal
+	switch {
+	case err == nil:
+		t.Fatalf("the change is not refused")
+	case !errors.As(err, &v) || !errors.As(err, &refusal):
+		t.Fatalf("the change fails with no refusal by the policy: %v", err)
+	case v.Class != r.class:
+		t.Fatalf("the change is refused with class %q, want %q: %v", v.Class, r.class, err)
+	}
+
+	if r.unconditional {
+		// No setting lifts the refusal: it holds under a policy that limits nothing.
+		var still *oam.ViolationError
+		var stillRefusal *oam.PolicyRefusal
+		err = run(&oam.NoopPolicy{}, true)
+		if !errors.As(err, &still) || !errors.As(err, &stillRefusal) || still.Class != r.class {
+			t.Errorf("under a policy that limits nothing: %v, want a refusal of class %q", err, r.class)
+		}
+		return
+	}
+	err = run(boundsStrict(r.strict, r.relax), true)
+	refusal = nil
+	switch {
+	case r.invalidOnceAllowed == "" && err != nil:
+		t.Errorf("the change still fails with the policy relaxed: %v", err)
+	case r.invalidOnceAllowed != "" && (err == nil || errors.As(err, &refusal) || !strings.Contains(err.Error(), r.invalidOnceAllowed)):
+		t.Errorf("with the policy relaxed: %v, want an error that is no refusal by the policy and says %q", err, r.invalidOnceAllowed)
+	}
+}
+
+// The bounds a kind: Trait document publishes (go-kure/launcher#1922). A trait input
+// that is the whole value of one property of one part takes the classes that property
+// declares, on the published copy of its inputs, and any other use of an input
+// publishes none. The rows below hold each derived class as the rows above hold the
+// classes of a component: the document passes, the one change is refused with the
+// class, and the refusal is gone once the row's one setting is relaxed. The
+// difference is the way in: the component's property is written by an input of a
+// trait that a carrier component takes, and the class is read from the trait's
+// published schema first.
+
+const (
+	boundsInput     = "v"
+	boundsTraitType = "bound.acme.example@v1"
+	boundsRef       = "${ inputs.v }"
+)
+
+// boundsTraitTransformer is newTransformer with the built-in type identities declared,
+// as a consumer has it: a trait document names its parts and trait types by identity.
+func boundsTraitTransformer(t *testing.T) *oam.Transformer {
+	t.Helper()
+	tr := newTransformer()
+	if err := registry.DeclareTypes(tr); err != nil {
+		t.Fatalf("DeclareTypes: %v", err)
+	}
+	return tr
+}
+
+// registerBoundsTrait loads the kind: Trait document whose spec is spec, registers it
+// on tr, and returns the schema the Transformer publishes for the trait and the trait as
+// it was loaded.
+func registerBoundsTrait(t *testing.T, tr *oam.Transformer, spec map[string]any) (map[string]oam.PropertySchema, *model.Trait) {
+	t.Helper()
+	spec["celEnv"] = "1"
+	spec["supports"] = []any{"*"}
+	doc, err := yaml.Marshal(map[string]any{
+		"apiVersion": "launcher.gokure.dev/v1alpha1",
+		"kind":       "Trait",
+		"metadata":   map[string]any{"name": "bound.acme.example", "version": "v1"},
+		"spec":       spec,
+	})
+	if err != nil {
+		t.Fatalf("marshal the trait document: %v", err)
+	}
+	tt, err := model.LoadTrait(doc)
+	if err != nil {
+		t.Fatalf("LoadTrait: %v\n%s", err, doc)
+	}
+	if err := model.NewRegistry(tr).RegisterTrait(tt); err != nil {
+		t.Fatalf("RegisterTrait: %v\n%s", err, doc)
+	}
+	return tr.HandlerSchemas().Traits[tt.Key()], tt
+}
+
+// boundsCarrier is a ConfigMap that takes the trait with the input properties props.
+func boundsCarrier(props map[string]any) []oam.Component {
+	return []oam.Component{{
+		Name: "app", Type: "configmap@v1", Properties: map[string]any{"data": map[string]any{"k": "v"}},
+		Traits: []oam.Trait{{Type: boundsTraitType, Properties: props}},
+	}}
+}
+
+// boundsPart is the one part of a trait document.
+func boundsPart(typ string, props map[string]any) map[string]any {
+	return map[string]any{"id": "p", "type": typ, "properties": props}
+}
+
+// valueAt reads the value at a dotted path of a property map, and whether it is there.
+func valueAt(props map[string]any, path string) (any, bool) {
+	var cur any = props
+	for _, seg := range strings.Split(path, ".") {
+		m, ok := cur.(map[string]any)
+		if !ok {
+			return nil, false
+		}
+		if cur, ok = m[seg]; !ok {
+			return nil, false
+		}
+	}
+	return cur, true
+}
+
+// copyValue copies the maps and the lists of a property value.
+func copyValue(v any) any {
+	switch x := v.(type) {
+	case map[string]any:
+		out := make(map[string]any, len(x))
+		for k, e := range x {
+			out[k] = copyValue(e)
+		}
+		return out
+	case []any:
+		out := make([]any, len(x))
+		for i, e := range x {
+			out[i] = copyValue(e)
+		}
+		return out
+	}
+	return v
+}
+
+// boundsNode is the schema a component type declares at a dotted path.
+func boundsNode(t *testing.T, typ, path string) oam.PropertySchema {
+	t.Helper()
+	segs := strings.Split(path, ".")
+	node, ok := newTransformer().HandlerSchemas().Components[typ][segs[0]]
+	for _, seg := range segs[1:] {
+		node, ok = node.Properties[seg], ok && node.Properties != nil
+	}
+	if !ok {
+		t.Fatalf("component %s declares no property at %s", typ, path)
+	}
+	return node
+}
+
+// boundsInputSchema is the schema of an input that takes the whole value of a property
+// of schema node, in the loosest form that carries its type: the build holds the value
+// itself to the part's own schema.
+func boundsInputSchema(node oam.PropertySchema) map[string]any {
+	s := map[string]any{}
+	if len(node.Types) > 0 {
+		s["types"] = node.Types
+	} else {
+		s["type"] = string(node.Type)
+	}
+	if node.Type == oam.PropertyTypeObject {
+		s["additionalProperties"] = true
+	}
+	return s
+}
+
+// traitDerivableRows are the component rows whose declared path no list lies on: the
+// bound a trait input can take from the property it is the whole value of.
+func traitDerivableRows() []boundRow {
+	var rows []boundRow
+	for _, r := range boundRows() {
+		if !r.trait && !strings.Contains(r.path, "[]") {
+			rows = append(rows, r)
+		}
+	}
+	return rows
+}
+
+// TestBoundedBy_TraitDerived: for each component row whose path is no list's, a trait
+// whose input is the whole value of the property at that path publishes the classes the
+// property declares at the input, and a carrier that gives the input the row's changed
+// value is refused with the row's class.
+func TestBoundedBy_TraitDerived(t *testing.T) {
+	ids := registry.ComponentTypeIDs()
+	for _, r := range traitDerivableRows() {
+		t.Run(r.key()+" by "+r.change[0].at, func(t *testing.T) {
+			document := func(changed bool) map[string]any {
+				_, props := boundDocument(t, false, r.typ)
+				for _, s := range r.with {
+					s.apply(t, props)
 				}
-				return
+				if changed {
+					for _, s := range r.change {
+						s.apply(t, props)
+					}
+				}
+				return props
 			}
-			err = run(boundsStrict(r.strict, r.relax), true)
-			refusal = nil
-			switch {
-			case r.invalidOnceAllowed == "" && err != nil:
-				t.Errorf("the change still fails with the policy relaxed: %v", err)
-			case r.invalidOnceAllowed != "" && (err == nil || errors.As(err, &refusal) || !strings.Contains(err.Error(), r.invalidOnceAllowed)):
-				t.Errorf("with the policy relaxed: %v, want an error that is no refusal by the policy and says %q", err, r.invalidOnceAllowed)
+			// A row writes into the maps its `with` holds, so the value the passing
+			// document has is copied before the changed one is built.
+			passingValue, hasPassing := valueAt(document(false), r.path)
+			passingValue = copyValue(passingValue)
+			props := document(true)
+			changedValue, _ := valueAt(props, r.path)
+			// The part is the changed document with the input where the row's path is:
+			// a change that also writes a key beside the path (a HostProcess pod's
+			// hostNetwork) is in both runs, and the policy the row starts from allows it.
+			set{at: r.path, value: boundsRef}.apply(t, props)
+
+			node := boundsNode(t, r.typ, r.path)
+			tr := boundsTraitTransformer(t)
+			published, loaded := registerBoundsTrait(t, tr, map[string]any{
+				"inputs": map[string]any{boundsInput: boundsInputSchema(node)},
+				"parts":  []any{boundsPart(ids[r.typ].String(), props)},
+			})
+			if got := published[boundsInput].BoundedBy; !slices.Equal(got, node.BoundedBy) || !slices.Contains(got, r.class) {
+				t.Fatalf("the trait publishes %v at its input, want %v, the classes the property declares, with %q", got, node.BoundedBy, r.class)
+			}
+			if got := loaded.Spec.Inputs[boundsInput].BoundedBy; got != nil {
+				t.Errorf("the loaded trait holds %v at its input: only the published copy carries bounds", got)
+			}
+
+			checkBoundRow(t, r, func(p oam.Policy, withChange bool) error {
+				props := map[string]any{}
+				switch {
+				case withChange:
+					props[boundsInput] = changedValue
+				case hasPassing:
+					props[boundsInput] = passingValue
+				}
+				_, _, err := probe.Run(tr, boundsCarrier(props), p)
+				return err
+			})
+		})
+	}
+}
+
+// TestBoundedBy_TraitDerivedComplete: every class a component declares at a path no
+// list lies on has a row above, so a trait input that takes it has its test.
+func TestBoundedBy_TraitDerivedComplete(t *testing.T) {
+	tested := map[string]bool{}
+	for _, r := range traitDerivableRows() {
+		tested[r.key()] = true
+	}
+	if len(tested) == 0 {
+		t.Fatal("no row: the test would hold nothing")
+	}
+	reachable := 0
+	for _, key := range declaredBounds() {
+		if !strings.HasPrefix(key, "component ") || strings.Contains(key, "[]") {
+			continue
+		}
+		reachable++
+		if !tested[key] {
+			t.Errorf("a trait input takes this class and no row holds it: %s", key)
+		}
+	}
+	if reachable == 0 {
+		t.Fatal("no declared class is reachable: the test would hold nothing")
+	}
+}
+
+// TestBoundedBy_TraitUses: where a trait input publishes a class and where it publishes
+// none. Each use that publishes none sits beside a control that derives, so an empty
+// result is read against one that is not.
+func TestBoundedBy_TraitUses(t *testing.T) {
+	ids := registry.ComponentTypeIDs()
+	pvc, pg, catalog := ids["persistentvolumeclaim"].String(), ids["postgresql"].String(), ids["cnpg-imagecatalog"].String()
+	cluster := ids["cnpg-cluster"].String()
+	scaler := registry.TraitTypeIDs()["scaler"].String()
+	object := map[string]any{"type": "object", "additionalProperties": true}
+	text := map[string]any{"type": "string"}
+	value := func(expr string) []any { return []any{map[string]any{"name": "s", "expr": expr}} }
+	cases := []struct {
+		name  string
+		input map[string]any
+		spec  map[string]any
+		want  []oam.RefusalClass
+	}{
+		{name: "the whole value of a property", input: text, want: []oam.RefusalClass{oam.RefusalStorageMaximum},
+			spec: map[string]any{"parts": []any{boundsPart(pvc, map[string]any{"size": boundsRef})}}},
+		{name: "the whole value, parenthesised and spaced", input: text, want: []oam.RefusalClass{oam.RefusalStorageMaximum},
+			spec: map[string]any{"parts": []any{boundsPart(pvc, map[string]any{"size": "${  ( inputs.v )  }"})}}},
+		{name: "the whole value of a declared key below an object", input: text, want: []oam.RefusalClass{oam.RefusalResourceMaximum},
+			spec: map[string]any{"parts": []any{boundsPart(pg, map[string]any{"resources": map[string]any{"requests": map[string]any{"cpu": boundsRef}}})}}},
+		{name: "text around the hole", input: text,
+			spec: map[string]any{"parts": []any{boundsPart(pvc, map[string]any{"size": "${ inputs.v }Gi"})}}},
+		{name: "an expression", input: text,
+			spec: map[string]any{"parts": []any{boundsPart(pvc, map[string]any{"size": "${ inputs.v + 'Gi' }"})}}},
+		{name: "a second property of the part", input: text,
+			spec: map[string]any{"parts": []any{map[string]any{"id": "p", "type": pvc, "properties": map[string]any{"size": boundsRef},
+				"annotations": map[string]any{"note": boundsRef}}}}},
+		{name: "a read inside a comprehension", input: text,
+			spec: map[string]any{"parts": []any{map[string]any{"id": "p", "type": pvc, "properties": map[string]any{"size": boundsRef},
+				"annotations": map[string]any{"note": "${ ['a'].map(x, inputs.v)[0] }"}}}}},
+		{name: "the when of the part", input: text,
+			spec: map[string]any{"parts": []any{map[string]any{"id": "p", "type": pvc, "when": "${ inputs.v != '' }", "properties": map[string]any{"size": boundsRef}}}}},
+		{name: "a value and the property", input: text,
+			spec: map[string]any{"values": value(boundsRef), "parts": []any{boundsPart(pvc, map[string]any{"size": boundsRef})}}},
+		{name: "a value that holds the input", input: text,
+			spec: map[string]any{"values": value(boundsRef), "parts": []any{boundsPart(pvc, map[string]any{"size": "${ values.s }"})}}},
+		{name: "an element of a list", input: text,
+			spec: map[string]any{"parts": []any{boundsPart(catalog, map[string]any{"images": []any{map[string]any{"image": boundsRef, "major": 16}}})}}},
+		{name: "a key below an open node", input: text,
+			spec: map[string]any{"parts": []any{boundsPart(cluster, map[string]any{"resources": map[string]any{"requests": map[string]any{"cpu": boundsRef}}})}}},
+		{name: "an object whose declared keys carry the bounds", input: object,
+			spec: map[string]any{"parts": []any{boundsPart(pg, map[string]any{"resources": boundsRef})}}},
+		{name: "a property of a type that declares none", input: text,
+			spec: map[string]any{"parts": []any{boundsPart("configmap@v1", map[string]any{"data": boundsRef})}}},
+		{name: "a property the type does not declare", input: text,
+			spec: map[string]any{"parts": []any{boundsPart(pvc, map[string]any{"noSuchKey": boundsRef})}}},
+		{name: "a property of a carrier trait", input: text,
+			spec: map[string]any{"parts": []any{boundsPart("configmap@v1", map[string]any{"data": map[string]any{"k": "v"}})},
+				"carrierTraits": []any{map[string]any{"id": "c", "type": scaler, "properties": map[string]any{"maxReplicas": boundsRef}}}}},
+		{name: "a property of a trait on a part", input: text,
+			spec: map[string]any{"parts": []any{map[string]any{"id": "p", "type": "configmap@v1", "properties": map[string]any{"data": map[string]any{"k": "v"}},
+				"traits": []any{map[string]any{"type": scaler, "properties": map[string]any{"maxReplicas": boundsRef}}}}}}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			c.spec["inputs"] = map[string]any{boundsInput: c.input}
+			published, loaded := registerBoundsTrait(t, boundsTraitTransformer(t), c.spec)
+			if got := published[boundsInput].BoundedBy; !slices.Equal(got, c.want) {
+				t.Errorf("the trait publishes %v at its input, want %v", got, c.want)
+			}
+			if got := loaded.Spec.Inputs[boundsInput].BoundedBy; got != nil {
+				t.Errorf("the loaded trait holds %v at its input: only the published copy carries bounds", got)
 			}
 		})
 	}

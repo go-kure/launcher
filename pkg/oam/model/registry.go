@@ -179,7 +179,7 @@ func (g *Registry) RegisterTrait(t *Trait) (err error) {
 	if err := g.t.CheckIdentityOnlyTraitTypes(ids); err != nil {
 		return errors.Wrapf(err, "model: declare %s", key)
 	}
-	r := &TraitRule{t: t, r: &Rule{m: m, c: c, t: g.t, depth: depth}}
+	r := &TraitRule{t: t, inputs: derivedInputs(t, c, g.t), r: &Rule{m: m, c: c, t: g.t, depth: depth}}
 	// The Transformer panics on a type it cannot take, before it holds any of it.
 	defer func() {
 		if p := recover(); p != nil {
