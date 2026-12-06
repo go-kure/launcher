@@ -832,8 +832,9 @@ func vmDistFirstDifference(got, want []string) string {
 // TestVMDistributed_MergeFollowsTheOperator: the effective spec of a zone is the
 // zone's settings merged over zoneCommon as the operator merges them (podutil
 // MergeSpecs, build MergeDeep): objects key by key, a value the zone sets
-// replaces, a list replaces whole, %ZONE% becomes the zone name in zoneCommon's
-// text only.
+// replaces, a list element by element (the zone's list is as long as it is
+// written, and an element keeps what it leaves out from the common element at
+// its position), %ZONE% becomes the zone name in zoneCommon's text only.
 func TestVMDistributed_MergeFollowsTheOperator(t *testing.T) {
 	type env struct {
 		Name  string `json:"name,omitempty"`
@@ -859,7 +860,7 @@ func TestVMDistributed_MergeFollowsTheOperator(t *testing.T) {
 	}{
 		{"an object merges key by key", &spec{In: inner{A: "common", B: "common"}}, &spec{In: inner{B: "zone"}}, spec{In: inner{A: "common", B: "zone"}}},
 		{"a zone value replaces", &spec{Name: "common", Count: &two}, &spec{Count: &one}, spec{Name: "common", Count: &one}},
-		{"a list replaces whole", &spec{Env: []env{{Name: "a"}, {Name: "b"}}}, &spec{Env: []env{{Name: "z"}}}, spec{Env: []env{{Name: "z"}}}},
+		{"a shorter zone list cuts the common one", &spec{Env: []env{{Name: "a"}, {Name: "b"}}}, &spec{Env: []env{{Name: "z"}}}, spec{Env: []env{{Name: "z"}}}},
 		// The operator decodes the merged JSON into the struct the common settings
 		// were rendered into (build.MergeDeep, build/build.go:383), and encoding/json
 		// decodes a list element into the element already there: a key the zone's
