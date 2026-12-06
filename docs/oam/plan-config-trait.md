@@ -1,12 +1,12 @@
 # Plan: a trait defined without Go
 
-Status: draft, no decision taken. This page lists the decisions that go-kure/launcher#102 leaves to the maintainer
-for one feature, a trait that an author defines in a YAML document instead of Go code. Each decision has its own
-section, with its options and a recommendation. The "Decisions" section at the end records each one as open. The
-answers go in a later change.
+Status: decided on 2026-12-06. Nothing of the feature is built, except the `metadata` trait it uses. This page lists the decisions that go-kure/launcher#102 left to the
+maintainer for one feature, a trait that an author defines in a YAML document instead of Go code. Each decision has
+its own section, with its options, the recommendation and the maintainer's answer. The "Decisions" section records
+all eight answers, and "Work items" splits the build into issue-sized steps.
 
-The page reads the code at launcher commit `9a69243d8`. A cite names a file and the function or text to find, never
-a line, because lines move.
+The questions read the code at launcher commit `9a69243d8`. The answers and the work items read it at `eba942e77`.
+A cite names a file and the function or text to find, never a line, because lines move.
 
 ## What is already decided
 
@@ -24,6 +24,10 @@ These are settled, so the page does not ask them again.
 - **Shipped definitions and models travel in the binary** (decided 2026-11-28, go-kure/launcher#1735), and a name
   that clashes with a shipped type is refused. A configuration trait follows that route when it ships.
 - **No existing Go trait is converted for now** (decided 2026-11-28). The `monitoring` trait stays Go.
+- **The `metadata` built-in trait exists** (go-kure/launcher#1912, merged in go-kure/launcher#1913). It stamps labels
+  and annotations an author chose on what a component generates, and it is how decision 1 is met.
+- **The eight answers are decided** (2026-12-06, on the status page). Each is recorded in its section and in the
+  "Decisions" list, with the comment on go-kure/launcher#102 that states it.
 
 ## What exists today
 
@@ -95,17 +99,25 @@ ServiceMonitor next to it".
   the limits of the environment policy are not reopened. The policy's lists of trait types are another matter: they
   judge the trait the author wrote and not the built-in traits it asks for, as for `expose` today (decision 8).
 - **(b) (a), and stamp author-supplied labels or annotations on the carrier's objects.** Nothing at lowering can do
-  this: the carrier is read-only to a rule, and only a `TraitHandler`'s `Apply` changes a built application. No
-  built-in trait takes labels or annotations for the carrier's objects (those that take annotations, such as
-  `ingress`, set them on the object they write). So (b) needs a new Go trait first, and that trait is useful with or
-  without this feature.
+  this: the carrier is read-only to a rule, and only a `TraitHandler`'s `Apply` changes a built application. When the
+  question was asked, no built-in trait took labels or annotations for the carrier's objects (those that take
+  annotations, such as `ingress`, set them on the object they write). So (b) needed a new Go trait first, and that
+  trait is useful with or without this feature. It now exists: the `metadata` trait (go-kure/launcher#1912, merged in
+  go-kure/launcher#1913).
 - **(c) A patch format.** Excluded: the issue records that it would reopen every policy check, and a patch can write
   any field of any object.
 
-**Recommendation: (a). Mark: trade-off.** It is the maintainer's recorded start, and the code supports exactly it.
-What he trades: a trait document cannot stamp author-supplied labels or annotations on the carrier's objects until a
-Go trait for that exists. The idea of a trait that only stamps annotations ("trait passthrough" in the body of
-go-kure/launcher#102) stays recorded there, and a new Go trait would serve it whether or not this feature exists.
+**Recommendation (not taken): (a). Mark: trade-off.** It is the maintainer's recorded start, and the code supports
+exactly it. What he trades: a trait document cannot stamp author-supplied labels or annotations on the carrier's
+objects until a Go trait for that exists. The idea of a trait that only stamps annotations ("trait passthrough" in the
+body of go-kure/launcher#102) stays recorded there, and a new Go trait would serve it whether or not this feature
+exists.
+
+**Answer: (b), 2026-12-06 14:02 CET, on the status page; differs from the recommendation**
+(https://github.com/go-kure/launcher/issues/102#issuecomment-7457846508). A trait document may add objects next to the
+carrier, ask for built-in traits on it, and stamp labels and annotations its author chose. The stamp is the built-in
+`metadata` trait, which a trait document asks for like any other built-in trait, so the answer needs no new engine
+rule. Work items 1 and 4.
 
 ## 2. The document: a new kind, or a mode of `Model`
 
@@ -118,7 +130,7 @@ of that file differs between the options. The author who attaches the trait sees
 
 **Options.**
 
-- **(a) A new kind, for example `TraitModel`.** It would share the loader's strict decode, the CEL environment, the
+- **(a) A new kind, for example `TraitModel`** (asked under that name, and answered as `kind: Trait`). It would share the loader's strict decode, the CEL environment, the
   budgets and the limits with `Model`, and have its own list of fields. `outputs`, which publishes the records of a
   model's parts for other components to read, has no meaning for a trait and would not be in it. Each kind refuses
   the other's fields by being unknown to it, so the format needs no rule of the form "this field is refused in that
@@ -134,6 +146,13 @@ of that file differs between the options. The author who attaches the trait sees
 separate kind is refused field by field for free, and the format has no stability promise before GA
 (`AGENTS.md`, document-format changes). What he weighs is the size of the public format: a new kind is a new word to
 learn and document, where (b) adds one field to a kind authors know.
+
+**Answer: (a), 2026-12-06 16:00 CET, on the status page; same as the recommendation, with a new name**
+(https://github.com/go-kure/launcher/issues/102#issuecomment-7459480382). At 15:59 CET he remarked "I think given the
+overview, kind: Trait is the more logical name", and option (a) was renamed from `TraitModel` to `kind: Trait`. A trait
+is its own document kind under `apiVersion: launcher.gokure.dev/v1alpha1`, separate from `kind: Model`, with its own
+field list, loaded the way models are. The comment records that the name clashes with no existing launcher document
+kind and no built-in trait type. Work item 1.
 
 ## 3. What the trait may read about its carrier
 
@@ -181,14 +200,21 @@ attaches the trait sees what the trait does with the carrier's name, nothing mor
 (c) can be added later without breaking a document. He weighs what a configuration trait cannot do until then, which
 is adapt to the carrier's properties, against a surface that couples every trait document to the carrier types.
 
+**Answer: (b), 2026-12-06 16:05 CET, on the status page; same as the recommendation**
+(https://github.com/go-kure/launcher/issues/102#issuecomment-7459558871). A trait document reads the name and the
+application of the component that carries it, as a model reads today, and the value of the `app` label that the
+carrier's pods carry (the shortened form for a name over 63 characters). The carrier's type and properties stay unread,
+and can be added later without breaking a document. Work item 4.
+
 ## 4. Where a trait applies
 
 **The question.** Can a trait document say which component types it supports, so that attaching it elsewhere is
 refused with a clear message?
 
 **What changes for an author of `app.yaml`.** An author who attaches a trait to a component type it does not
-support gets a refusal that names the supported types, as for `scaler` today. Without a restriction the author
-gets whatever the trait's parts produce on that carrier, which may be a broken object.
+support gets a refusal that names the supported types, as for `scaler` today. A trait that supports every
+component, as under (a), gives the author whatever the trait's parts produce on that carrier, which may be a broken
+object.
 
 **Options.**
 
@@ -202,10 +228,21 @@ gets whatever the trait's parts produce on that carrier, which may be a broken o
   there a `webservice` is its `role-deployment` member (decision 3), so a list written in authored types would never
   match, and one written in member types names types the author did not write.
 
-**Recommendation: (b), optional, checked when the trait is lowered against the type it lands on. Mark: trade-off.** A
-document that writes no list is unrestricted, so authors who do not need it pay nothing, and the one who does gets
-the refusal built-ins already give. What he trades is the wording of that refusal: it names a member type such as
-`role-deployment`, where the author wrote `webservice`.
+**Recommendation (not taken): (b), optional, checked when the trait is lowered against the type it lands on. Mark:
+trade-off.** A document that writes no list is unrestricted, so authors who do not need it pay nothing, and the one who
+does gets the refusal built-ins already give. What he trades is the wording of that refusal: it names a member type such
+as `role-deployment`, where the author wrote `webservice`.
+
+**Answer: (b) with a required list, 2026-12-06 16:08 and 16:23 CET, on the status page; differs from the
+recommendation** (https://github.com/go-kure/launcher/issues/102#issuecomment-7459812674). At 16:08 CET he answered "B
+but why optional? I'd say required?", and at 16:23 CET settled it: "A: required, with an explicit any entry". So every
+trait document must state the component types it supports, and a trait that fits every component writes one explicit
+"any" entry. A document without the list is refused. The list is matched against the type the author wrote in
+`app.yaml` (for example `webservice`) as well as the member type the trait lands on, so authors write the names they
+know, and attaching the trait to another type is refused with a message that names the supported types. The spelling
+of the "any" entry is a proposal for the build to settle: `supports: ["*"]`. The authored type is already in the
+lowering context (`Origin.ComponentType`, beside the member type in `Component.Type`), so no new field is needed; the
+page read that from the code and work item 5 pins it with a test. Work items 1 and 5.
 
 ## 5. The bounds a configuration trait publishes
 
@@ -238,10 +275,20 @@ because `BoundedBy` is read by nothing.
   and the build refuses a class that the parts it flows into cannot cause. The check needs the same flow analysis
   as (b), so (c) costs more than (b) and publishes no more than the author wrote.
 
-**Recommendation: (a) now, with the schema field left open for (b). Mark: trade-off.** (a) needs no new test
-to hold a declared class, and enforcement does not wait on it. What he trades is form-time warnings for traits: a
+**Recommendation (not taken): (a) now, with the schema field left open for (b). Mark: trade-off.** (a) needs no new
+test to hold a declared class, and enforcement does not wait on it. What he trades is form-time warnings for traits: a
 user of an editor learns of a limit at build instead of while typing. (b) can be added later without changing any
 document, because it only fills a field the schema already has.
+
+**Answer: (b), 2026-12-06 17:00 CET, on the status page; differs from the recommendation**
+(https://github.com/go-kure/launcher/issues/102#issuecomment-7460359513). Launcher derives the published `boundedBy`
+of a trait input that is the whole value of one property of a part: the input takes the classes that part's type
+declares for that property. Any other use of an input (a CEL expression, a list element, a second place) publishes
+none, which the contract allows. An author still may not declare `boundedBy` on an input. The limits themselves stay
+enforced at build on the objects the trait adds, whatever is published. The `BoundedBy` contract says a type declares
+only what a test holds, so the derivation needs its own test: rows in the shape of `TestBoundedBy_Rows`
+(`pkg/oam/builtin/registry/bounded_by_test.go`) that build a trait document, break the class at the property the input
+flows into, and read the refusal's class, plus rows showing that other uses publish none. Work item 6.
 
 ## 6. The trait's name, and its place in the policy's trait lists
 
@@ -277,9 +324,21 @@ that form.
 - **(c) A declared identity, with the short name refused in documents.** One spelling for authors as well as the
   lists. It needs code the resolver does not have: it accepts a unique short name for every declared type.
 
-**Recommendation: (b). Mark: trade-off.** Only a version in the name lets a published trait keep its meaning, and
-the resolver already carries it. He weighs longer `type:` strings and a policy entry in canonical form, which a
-platform that writes `@v1` gets wrong without a message, against a name that cannot change meaning under a user.
+**Recommendation (not taken): (b). Mark: trade-off.** Only a version in the name lets a published trait keep its
+meaning, and the resolver already carries it. He weighs longer `type:` strings and a policy entry in canonical form,
+which a platform that writes `@v1` gets wrong without a message, against a name that cannot change meaning under a
+user.
+
+**Answer: (c), 2026-12-06 17:11 CET, on the status page; differs from the recommendation**
+(https://github.com/go-kure/launcher/issues/102#issuecomment-7460516277). A trait has a declared identity,
+`<name>.<domain>@<version>`, as a model has, and a document must write that full identity as the trait's `type:`. A
+short name is refused for a trait type, so authors and the policy lists use one spelling, and a published version keeps
+its meaning. The answer covers trait types only: component types from `kind: Model` keep their current resolution.
+The refusal needs resolver code that does not exist today, because the resolver accepts a unique short name for every
+declared type: it would go in `resolveRef` (`pkg/oam/typeid_transformer.go`), behind a flag the type index holds for a
+position's identity-only types (work item 2, a proposal the build settles). The policy lists compare strings, so an entry written `x@v1` would never
+match a trait keyed `x@v1.0.0`, and a forbid entry would then forbid nothing. Work item 3 brings a `name@version` list
+entry to the canonical key form before it compares.
 
 ## 7. Capability binding
 
@@ -319,6 +378,15 @@ future verification.
 every rule that publishes a schema. What he weighs is a trait whose only need is that the cluster profile mentions
 it: (a) cannot say that, and (b) can be added later as one optional field without changing any document. (c) would
 add code to remove a behaviour that costs nothing.
+
+**Answer: (a), 2026-12-06 17:25 CET, on the status page; same as the recommendation**
+(https://github.com/go-kure/launcher/issues/102#issuecomment-7460713539). A trait takes a cluster profile's capability
+binding with the engine's behaviour as it is, and no new document field. A binding for the trait's type merges into its
+inputs before it runs. An input that must come from the profile is declared `required` and `platformReserved`
+together: an authored value for it is refused, and a value that neither the author nor the profile supplies is refused
+as missing. A trait that no binding matches runs on its authored inputs. A field that makes a missing binding an error
+can still be added later as one optional field. Work item 4 holds this with tests, because a YAML-defined trait has
+none until it is built.
 
 ## 8. Which trait types the policy's lists judge
 
@@ -364,14 +432,105 @@ every route to it. What he trades: under an allow list, the platform must allow 
 as well as the trait, so a trait that starts writing another type can refuse an unchanged `app.yaml`, as a model's
 part traits can today.
 
+**Answer: (b), 2026-12-06 17:48 CET, on the status page; same as the recommendation**
+(https://github.com/go-kure/launcher/issues/102#issuecomment-7461052742). The environment policy's forbid, allow and
+require lists also judge the built-in traits that a trait document asks for, the way a model's part traits are judged
+today. The built-in rules such as `expose` are unchanged. The trait branch of `lowerDocumentBody` needs to record each
+trait a non-built-in trait rule writes, as the component branch does with `recordEmittedTrait`, and the comment on
+`withEmittedTraitTypes` and the user-documentation sentence quoted above ("A trait-position rule's output is not
+judged") then speak of built-in trait rules only. Work item 3.
+
 ## Consequences
 
-If the recommendations are taken as written: a configuration trait is a new document kind loaded like a model, runs
-as a trait lowering rule with the model engine, adds components and asks for built-in traits, reads the name,
-application and `app` label of the carrier as lowered, may list the component types it supports, publishes no
-`boundedBy`, is named by a declared identity (`<name>.<domain>@<version>`), takes a capability binding through its
-inputs, and has the traits it writes judged by the policy's lists as a model's are. The limits of the policy stay
-where they are, on the objects the trait adds.
+Once the work items below are built, a configuration trait is a new document kind, `kind: Trait`, loaded like a model,
+and it runs as a trait lowering rule on the model engine. It lists the component types it supports, or one explicit
+"any" entry, and the list is matched against the type written in `app.yaml` and the member type it lands on. It adds
+components and asks for built-in traits, `metadata` included, so it can stamp labels and annotations its author chose.
+It reads the name, the application and the `app` label value of the carrier as lowered. It publishes the `boundedBy`
+that launcher derives for an input that is the whole value of one property of a part, and no other. It is named by a
+declared identity, `<name>.<domain>@<version>`, which every document writes in full: a short name is refused. It takes
+a capability binding through its inputs, with no new field. The policy's forbid, allow and require lists judge the
+built-in traits it writes as they judge a model's part traits, and a `name@version` entry in those lists is read in
+canonical form. The limits of the policy stay where they are, on the objects the trait adds.
+
+## Work items
+
+Seven items, in build order. Each is one pull request that merges alone with its tests, and each changes the document
+format, so each takes the `format` scope. Items 1, 2 and 3 depend on nothing, so they can go at the same time. A name
+marked as a proposal is settled by the item that builds it. The file names are where the code goes today or, for a new
+file, a proposal. Each item gets its own detailed plan when it is filed as an issue.
+
+1. **The document kind and its loader.** A `kind: Trait` document under `launcher.gokure.dev/v1alpha1`: `metadata`
+   with name and version, and a `spec` with `celEnv`, a required `supports` list, `inputs`, `exclusive`, `values` and
+   `parts`, and no `outputs`. Decoding is strict, with the same indirection and null checks as `Load`.
+   - Decisions: 2, and the document half of 4. The "any" entry is proposed as `supports: ["*"]`, alone in the list.
+   - Files: new `trait_types.go` and `trait_load.go` in `pkg/oam/model`, tests beside them, `pkg/oam/model/README.md`.
+   - Proof: `TestLoadTrait_Valid`, `_UnknownFieldRefused`, `_SupportsRequired`, `_SupportsAnyEntry` (`*` mixed with
+     other entries refused), `_OutputsRefused`, `_BoundedByRefusedOnInput`; `Load` still refuses `kind: Trait`.
+   - Depends on nothing. Leaves out: registering or running a trait.
+2. **Identity-only trait types.** The type index holds, per position, the types that must be written as a full
+   identity. A short or versionless reference to one is refused with a message naming the identity, and `@v1` still
+   equals `@v1.0.0`.
+   - Decision: 6.
+   - Files: `pkg/oam/typeid_transformer.go` (`typeIndex`, `resolveRef`), `pkg/oam/typeid.go` only if the registry needs
+     a lookup, and the "Type identity" section of `pkg/oam/README.md`.
+   - Proof: `TestResolveTypes_IdentityOnlyTrait`: short name refused, full identity resolves, other trait types and every
+     component type keep their short names, and `resolveEmitted` keeps a registered key.
+   - Depends on nothing. Leaves out: any trait that sets the flag.
+3. **The policy lists judge what a non-built-in trait rule writes, and read canonical entries.** The trait branch of
+   `lowerDocumentBody` records each emitted trait with `recordEmittedTrait` when its rule is not built in
+   (`builtinTraitTypes`). Before `enforceCapabilityConstraints` compares, a forbid, allow or require entry of the form
+   `name@version` is brought to the canonical key form that `Model.Key` uses; a plain entry such as `expose`, and an
+   entry that is not a valid identity, is left as written.
+   - Decisions: 8, and the policy-list half of 6.
+   - Files: `pkg/oam/lowering.go`, `pkg/oam/transform.go` (`withEmittedTraitTypes`, `enforceCapabilityConstraints`), and
+     `site/content/api-reference/oam/policy-and-capability.md`.
+   - Proof, in `capability_emitted_test.go`, through a stub trait rule that is not built in: forbidden, outside the
+     allowed list, and satisfying a required entry; `expose` unchanged; a forbid, an allow and a require entry written
+     `x@v1` act on a trait keyed `x@v1.0.0`; plain entries unchanged.
+   - Depends on nothing. Leaves out: resolving a short-name entry to its identity, which still matches nothing for an
+     identity-only trait.
+4. **The trait rule and its registration.** A rule in `pkg/oam/model` that implements `oam.TraitLoweringRule` for a
+   loaded trait: the property schema comes from `inputs`; the model engine evaluates `values` and `parts` with `self`
+   holding the name, the application and the `app` label value (proposed as `self.appLabel`, computed with
+   `oam.ComponentLabelValue` of the carrier's name); the parts become components and built-in traits. A registry method
+   registers the rule, declares its identity and sets item 2's flag.
+   - Decisions: 1, 3 and 7.
+   - Files: new `trait_rule.go` and `registry.go` in `pkg/oam/model`, tests, `pkg/oam/model/README.md`.
+   - Proof: a trait that emits a component and a built-in trait; a `metadata` part that stamps labels on the carrier's
+     objects; the `app` label value for a name over 63 characters; a capability binding through `Transform` (an input
+     declared `required` and `platformReserved`: an authored value refused, a profile value accepted, neither refused;
+     no binding runs on authored inputs; a top-level required key checked after the merge); a trait on a model
+     component still refused (go-kure/launcher#1528).
+   - Depends on 1 and 2. Leaves out: the `supports` check, derived bounds, loading from a package.
+5. **The `supports` check.** The rule matches the list against the authored type (`Origin.ComponentType`) or the
+   member type (`Component.Type`) of the carrier; the "any" entry always matches; the refusal names the supported
+   types. The restriction is held per transformer, not in the package map `traitComponentRestrictions`.
+   - Decision: 4.
+   - Files: the rule of item 4 and its tests, `pkg/oam/model/README.md`.
+   - Proof: a trait on a `webservice` with `supports` of `webservice`, of `role-deployment`, of `service` (refused,
+     message names the list) and of the "any" entry; a carrier no rule claims; a test that pins `Origin.ComponentType`
+     for a trait forwarded to a member, because this page read it and did not run it.
+   - Depends on 4. Leaves out: reading the carrier's type or properties from the document.
+6. **Derived `boundedBy`.** At registration, an input that is the whole value of one property of one part takes that
+   property's classes from the part type's schema, on the published copy of `inputs`. Any other use publishes none.
+   - Decision: 5.
+   - Files: new `trait_bounds.go` in `pkg/oam/model`, rows for a trait in `pkg/oam/builtin/registry/bounded_by_test.go`,
+     the `BoundedBy` comment in `pkg/oam/schema.go`, `pkg/oam/model/README.md`.
+   - Proof: rows in the shape of `TestBoundedBy_Rows`: the document passes, one change breaks the class, and the
+     refusal carries the derived class; rows where the input is used in an expression, as a list element or in two
+     places publish none; every derived class has a row; the loader still refuses an authored `boundedBy`.
+   - Depends on 4. Leaves out: any bound the author states.
+7. **Loading from a package, an example and the reference docs.** `kurel build` loads `kind: Trait` documents from the
+   `models/` directory and `--model` files (`pkg/cmd/kurel/models.go`), a shipped trait travels in the binary on the
+   route of go-kure/launcher#1735, and there is one example package and one reference page for the kind.
+   - Decisions: 2, 6 and 8, end to end.
+   - Files: `pkg/cmd/kurel/models.go` and its README, an example under `examples/`, a page under
+     `site/content/api-reference/oam/`, `site/docs-map.yaml`.
+   - Proof: a `kurel build` test of a trait on a `webservice`; the same package under a forbid list for a built-in trait
+     the trait writes; a short-name `type:` refused with the identity named.
+   - Depends on 3, 4, 5 and 6. Leaves out: converting a Go trait. The pull request says "Part of
+     go-kure/launcher#102", because the issue also covers custom components.
 
 ## What this page does not cover
 
@@ -381,17 +540,27 @@ where they are, on the objects the trait adds.
 - **A trait on a model component** (go-kure/launcher#1528), which stays refused, and the conversion of the Go
   `monitoring` trait, which is decided against for now.
 - **How a trait is shipped**, which follows the route decided for definitions and models.
-- **Sizing and order of the work.** The maintainer's answers decide it, and the work then goes into issues.
+- **The effort of each work item.** The list gives the order and the dependencies. Each item gets its own plan when it
+  is filed as an issue.
 
 ## Decisions
 
-Each is open. The maintainer's answers go here, with the date, in a later change.
+All eight were answered by the maintainer on 2026-12-06, on the status page. Each answer is in its section, with the
+comment on go-kure/launcher#102 that states it.
 
-1. What a configuration trait may do to its carrier: open. Recommendation (a), trade-off.
-2. The document: a new kind or a mode of `Model`: open. Recommendation (a), trade-off.
-3. What the trait may read about its carrier: open. Recommendation (b), trade-off.
-4. Where a trait applies: open. Recommendation (b), trade-off.
-5. The bounds a configuration trait publishes: open. Recommendation (a), trade-off.
-6. The trait's name, and its place in the policy's trait lists: open. Recommendation (b), trade-off.
-7. Capability binding: open. Recommendation (a), trade-off.
-8. Which trait types the policy's lists judge: open. Recommendation (b), trade-off.
+1. What a configuration trait may do to its carrier: answered (b), the stamp through the `metadata` trait. Differs from
+   the recommendation (a).
+2. The document: a new kind or a mode of `Model`: answered (a), a new kind named `kind: Trait`. Same as the
+   recommendation, renamed from `TraitModel`.
+3. What the trait may read about its carrier: answered (b), the name, the application and the `app` label value. Same
+   as the recommendation.
+4. Where a trait applies: answered (b) with a required list and an explicit "any" entry, matched against the authored
+   type and the member type. Differs from the recommendation, which made the list optional and checked it against the
+   member type.
+5. The bounds a configuration trait publishes: answered (b), launcher derives the whole-value case. Differs from the
+   recommendation (a).
+6. The trait's name, and its place in the policy's trait lists: answered (c), the full declared identity and no short
+   name. Differs from the recommendation (b).
+7. Capability binding: answered (a), the engine's behaviour as it is. Same as the recommendation.
+8. Which trait types the policy's lists judge: answered (b), the lists also judge the built-in traits a trait document
+   asks for. Same as the recommendation.
