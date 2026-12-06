@@ -153,6 +153,7 @@ var (
 	vmResourcesType = reflect.TypeFor[corev1.ResourceRequirements]()
 	vmContainerType = reflect.TypeFor[corev1.Container]()
 	vmProbeType     = reflect.TypeFor[corev1.Probe]()
+	vmEnvVarType    = reflect.TypeFor[corev1.EnvVar]()
 	vmVolumeType    = reflect.TypeFor[corev1.Volume]()
 	vmClaimType     = reflect.TypeFor[corev1.PersistentVolumeClaimSpec]()
 	vmPVCType       = reflect.TypeFor[corev1.PersistentVolumeClaim]()
@@ -260,14 +261,28 @@ func vmWalk(p oam.Policy, t reflect.Type, v reflect.Value, path string, place fu
 			return err
 		}
 		// A credential header in a probe or lifecycle hook of the container
-		// (go-kure/launcher#1860).
+		// (go-kure/launcher#1860), and a URL with a password in a literal
+		// environment value (go-kure/launcher#1877).
 		if err := place(vmPlace{path, oam.RefusalExplicitSecret}, func() error {
 			c := val().(corev1.Container)
-			return enforceHeaderCredentials(p, containerHandlers("", &c)...)
+			if err := enforceHeaderCredentials(p, containerHandlers("", &c)...); err != nil {
+				return err
+			}
+			return enforceVMEnv(c.Env, "env", p)
 		}); err != nil {
 			return err
 		}
 		return vmWalk(p, vmResourcesType, vmField(v, "Resources"), path+".resources", place)
+	case vmEnvVarType:
+		// An environment variable the operator sets on the container it builds
+		// (extraEnvs): a URL with a password in its literal value
+		// (go-kure/launcher#1877).
+		return place(vmPlace{path, oam.RefusalExplicitSecret}, func() error {
+			if seen := vmURLSee(reflect.ValueOf(val().(corev1.EnvVar).Value)); seen != vmSeenNothing {
+				return errors.Wrap(vmURLRefusalFor(seen, "valueFrom.secretKeyRef", p), "value")
+			}
+			return nil
+		})
 	case vmProbeType:
 		// A probe the operator sets on the container it builds (livenessProbe,
 		// readinessProbe, startupProbe of the spec): a credential header in its
@@ -479,6 +494,57 @@ func vmCredentialHeader(name string) bool {
 	})
 }
 
+// vmCredentialNames are the last name segments (after the last ".", lower case,
+// without "-" and "_") of a flag, an OAuth2 parameter or a query argument whose
+// value is a credential (go-kure/launcher#1877): the forms VictoriaMetrics, OAuth2
+// and the usual HTTP APIs give one. A segment that ends in authkey is one too.
+// The forms that name a file or a Secret (passwordFile, bearerTokenFile,
+// configReloadAuthKeySecret) are not in the list, and pass.
+var vmCredentialNames = []string{
+	"password", "bearertoken", "token", "accesstoken", "refreshtoken", "apikey", "license",
+	"clientsecret", "clientassertion", "assertion", "subjecttoken", "actortoken",
+}
+
+// vmCredentialName reports whether name names a credential (vmCredentialNames).
+// Only a name of letters, digits, ".", "-" and "_" can, so a refusal that writes
+// it never writes a URL or a value.
+func vmCredentialName(name string) bool {
+	for _, r := range name {
+		if (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') && !strings.ContainsRune(".-_", r) {
+			return false
+		}
+	}
+	segment := strings.ToLower(name[strings.LastIndex(name, ".")+1:])
+	segment = strings.NewReplacer("-", "", "_", "").Replace(segment)
+	return slices.Contains(vmCredentialNames, segment) || strings.HasSuffix(segment, "authkey")
+}
+
+// vmNamedValueMaps are the maps of strings whose keys name what their values are:
+// the flags the operator passes on, and the OAuth2 parameters of a token request.
+// Each names where a credential goes instead.
+var vmNamedValueMaps = map[string]string{
+	"extraArgs":               "a flag that reads it from a file, with the Secret mounted through secrets",
+	"configReloaderExtraArgs": "a flag that reads it from a file, with the Secret mounted through secrets",
+	"endpoint_params":         "the Secret fields of the same block",
+	"endpointParams":          "the Secret fields of the same block",
+}
+
+// vmQueryArgRef is where a credential in a vmauth query argument goes instead.
+const vmQueryArgRef = "a credential the backend reads from a Secret, or a header vmauth is given out of band"
+
+// enforceVMEnv refuses a literal environment value of env that is a URL with a
+// password in its user info (go-kure/launcher#1877), at at[i].value. A variable's
+// name says nothing launcher can rely on, so only the value is read, and a value
+// taken from a Secret (valueFrom) passes.
+func enforceVMEnv(env []corev1.EnvVar, at string, p oam.Policy) error {
+	for i, e := range env {
+		if seen := vmURLSee(reflect.ValueOf(e.Value)); seen != vmSeenNothing {
+			return errors.Wrap(vmURLRefusalFor(seen, "valueFrom.secretKeyRef", p), fmt.Sprintf("%s[%d].value", at, i))
+		}
+	}
+	return nil
+}
+
 // enforceVMHeaderMap holds the `http_headers` map of an HTTP client config: a
 // literal value of a credential header, and a URL with a password in any value or
 // header name.
@@ -638,6 +704,37 @@ func vmTextCredential(p oam.Policy, name string, t reflect.Type, v reflect.Value
 			}
 			return nil
 		})
+	case vmNamedValueMaps[name] != "" && t == reflect.TypeFor[map[string]string]() && v.IsValid():
+		// A flag or an OAuth2 parameter named for a credential (go-kure/launcher#1877),
+		// after a URL with a password, which a key can be too.
+		if err := vmURLLeaves(v, path, p); err != nil {
+			return err
+		}
+		m := v.Interface().(map[string]string)
+		for _, key := range slices.Sorted(maps.Keys(m)) {
+			if m[key] != "" && vmCredentialName(key) {
+				return refuseVMLiteralCredential(path+"["+key+"]", vmNamedValueMaps[name], p)
+			}
+		}
+	case name == "src_query_args" && t == reflect.TypeFor[[]string]() && v.IsValid():
+		// The query arguments a request must match, each name=value: one named for
+		// a credential holds it. The refusal names the argument, never its value.
+		if err := vmURLLeaves(v, path, p); err != nil {
+			return err
+		}
+		for i, arg := range v.Interface().([]string) {
+			if argName, value, _ := strings.Cut(arg, "="); value != "" && vmCredentialName(argName) {
+				return refuseVMLiteralCredential(fmt.Sprintf("%s[%d] (%s)", path, i, argName), vmQueryArgRef, p)
+			}
+		}
+	case name == "query_args" && t == reflect.TypeFor[[]vmv1beta1.QueryArg]() && v.IsValid():
+		// The query arguments vmauth adds to the backend request; the walk reads
+		// their values for a URL below.
+		for i, arg := range v.Interface().([]vmv1beta1.QueryArg) {
+			if vmCredentialName(arg.Name) && slices.ContainsFunc(arg.Values, func(s string) bool { return s != "" }) {
+				return refuseVMLiteralCredential(fmt.Sprintf("%s[%d] (%s)", path, i, arg.Name), vmQueryArgRef, p)
+			}
+		}
 	case t == reflect.TypeFor[string]() || t == reflect.TypeFor[*string]():
 		hold := func() error {
 			seen := vmURLSee(v)
@@ -663,9 +760,16 @@ func vmTextCredential(p oam.Policy, name string, t reflect.Type, v reflect.Value
 		// -remoteWrite.url can be passed). StringOrArray, the type of a relabel
 		// regex and if and of a stream-aggregation match, holds patterns and
 		// series selectors, which no flag reads as a URL, and is left out.
-		if at, seen := vmURLPasswordIn(v); seen != vmSeenNothing {
-			return errors.Wrap(vmURLRefusal(seen, p), path+at)
-		}
+		return vmURLLeaves(v, path, p)
+	}
+	return nil
+}
+
+// vmURLLeaves refuses a URL with a password in the string leaves of v
+// (vmURLPasswordIn), at path and the index or key where it sits.
+func vmURLLeaves(v reflect.Value, path string, p oam.Policy) error {
+	if at, seen := vmURLPasswordIn(v); seen != vmSeenNothing {
+		return errors.Wrap(vmURLRefusal(seen, p), path+at)
 	}
 	return nil
 }
@@ -687,13 +791,19 @@ const (
 // secrets, in words that say what it saw: a password, or user info it could
 // not read that may hold one. It never quotes the value.
 func vmURLRefusal(seen vmURLSeen, p oam.Policy) error {
+	return vmURLRefusalFor(seen, "the Secret fields of the same block", p)
+}
+
+// vmURLRefusalFor is vmURLRefusal naming ref as the field that refers to a
+// Secret instead.
+func vmURLRefusalFor(seen vmURLSeen, ref string, p oam.Policy) error {
 	if seen != vmSeenUnparsed {
-		return refuseVMLiteralCredential("password in the user info", "the Secret fields of the same block", p)
+		return refuseVMLiteralCredential("password in the user info", ref, p)
 	}
 	if oam.ExplicitSecretsAllowed(p) {
 		return nil
 	}
-	return oam.NewPolicyRefusal(oam.RefusalExplicitSecret, "a URL that does not parse and has user info that may hold a password: the environment policy forbids explicit secrets; name the key of a Secret created out of band instead (the Secret fields of the same block)")
+	return oam.NewPolicyRefusal(oam.RefusalExplicitSecret, fmt.Sprintf("a URL that does not parse and has user info that may hold a password: the environment policy forbids explicit secrets; name the key of a Secret created out of band instead (%s)", ref))
 }
 
 // vmURLPasswordIn finds a URL with a password in the string leaves of v: a

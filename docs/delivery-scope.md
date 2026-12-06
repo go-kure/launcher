@@ -2408,9 +2408,10 @@ and by scope, whatever component or trait emits it.
     Microsoft Teams `webhook_url`; a URL with a password in a child route or in a Jira
     receiver's `custom_fields`.
   - Stated limits: a webhook URL of another receiver whose path holds a token is not
-    recognised; OAuth2 `endpoint_params` is not read for a literal secret. For every
-    VictoriaMetrics kind, a literal credential in a flag map that is no URL with a password
-    passes, and no environment value is read.
+    recognised. For every VictoriaMetrics kind, a flag map and OAuth2 `endpoint_params` are
+    read by name from a chosen list, and a literal environment value for a URL with a password
+    only (go-kure/launcher#1877; the list is in the components README): a credential under
+    another name, and a bare token in an environment value, pass.
 - **Shipped: `vm-auth` and `vm-cluster`, the VMAuth and VMCluster of the same API**
   (`vmauth.go`, `vmcluster.go`; go-kure/launcher#1820), with the same walk.
   - A VMCluster is held section by section, the load balancer where it is enabled;
@@ -2418,6 +2419,8 @@ and by scope, whatever component or trait emits it.
   - Where explicit secrets are forbidden, a URL with a password is refused in a VMAuth
     `url_prefix` and in `httpRoute.extraRules`, and a credential header value in `headers`,
     `response_headers`, `src_headers` and an extra rule. An empty VMAuth header value passes.
+    A query argument in `src_query_args` or `query_args` named for a credential, with a value,
+    is refused by the same name rule (go-kure/launcher#1877).
   - Stated limit: the Ingress and HTTPRoute the operator creates are not seen by object kind
     rules.
 - **Shipped: `vl-single`, `vl-agent`, `vt-single` and `vt-agent`, the VictoriaLogs and
