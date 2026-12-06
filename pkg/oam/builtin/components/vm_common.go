@@ -20,6 +20,7 @@ import (
 
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/internal/requiredfields"
 )
 
 // This file holds what the kind components of the VictoriaMetrics operator
@@ -507,15 +508,10 @@ var vmCredentialNames = []string{
 
 // vmNameReadable reports whether name is made of ASCII letters, digits, ".", "-"
 // and "_" only: a name the credential rule can read, and a refusal can write
-// without writing a URL or a value.
-func vmNameReadable(name string) bool {
-	for _, r := range name {
-		if (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') && !strings.ContainsRune(".-_", r) {
-			return false
-		}
-	}
-	return true
-}
+// without writing a URL or a value. It is requiredfields.Readable, the one test
+// every refusal that writes an author's key or name holds it to
+// (go-kure/launcher#1878).
+func vmNameReadable(name string) bool { return requiredfields.Readable(name) }
 
 // vmCredentialName reports whether the readable name (vmNameReadable) names a
 // credential (vmCredentialNames).
@@ -754,7 +750,7 @@ func vmTextCredential(p oam.Policy, name string, t reflect.Type, v reflect.Value
 			}
 			label := func(unread bool) string {
 				if unread {
-					return path + "[a key that could not be read]"
+					return path + requiredfields.UnreadableKey
 				}
 				return path + "[" + key + "]"
 			}

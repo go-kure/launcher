@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -315,8 +316,15 @@ func TestDecodeError_ForeignShapes(t *testing.T) {
 		wantNoValue(t, err, decodeSentinel, "item 0 of DeploymentList", "read kind: json: cannot unmarshal array into Go value of type string")
 	})
 	t.Run("a field a marked value does not have", func(t *testing.T) {
-		for _, message := range []string{`json: unknown field "defaultmode"`, `json: unknown field "example.com/typo"`, `json: unknown field "a b\"c"`, `json: unknown field ""`} {
+		// A key is the object's own text: it is written where it is readable
+		// (ASCII letters, digits, ".", "-", "_"), and not otherwise
+		// (go-kure/launcher#1878).
+		for _, message := range []string{`json: unknown field "defaultmode"`, `json: unknown field "x-api_key.v2"`, `json: unknown field ""`} {
 			wantNoValue(t, scrubDecodeError(errors.New(message)), decodeSentinel, message)
+		}
+		const unread = "json: unknown field [a key that could not be read]"
+		for _, key := range []string{"example.com/typo", `a b"c`, "https://user:" + decodeSentinel + "@host.example", "Bearer " + decodeSentinel} {
+			wantNoValue(t, scrubDecodeError(errors.New("json: unknown field "+strconv.Quote(key))), decodeSentinel, unread)
 		}
 	})
 	t.Run("list metadata keys that are no keys", func(t *testing.T) {

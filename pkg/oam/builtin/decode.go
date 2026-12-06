@@ -88,7 +88,7 @@ func DecodeStrictJSON[T any](src map[string]any, owned ...string) (*T, map[strin
 	dec.UseNumber()
 	var out T
 	if err := decodeJSONRecovering(dec, &out); err != nil {
-		return nil, nil, err
+		return nil, nil, scrubJSONDecodeError[T](err, rest)
 	}
 	// After the decode, so an unknown key or a wrong type is reported first.
 	// Before the fold walk: that walk reads the tree decoded into any, which keeps
@@ -227,6 +227,10 @@ func isOwned(owned []string, key string) bool {
 // elsewhere. A caller that got an unknown-field error from the decode uses it
 // to name where the key sits.
 //
+// A key that is not Readable (requiredfields.Readable) is written as
+// requiredfields.UnreadableKey: the path is printed by callers, and a key is
+// any text the author wrote (go-kure/launcher#1878).
+//
 // It returns "" when it finds no such key. It walks src along T's fields and
 // asks encoding/json itself whether each struct accepts each key, and descends
 // only into the field the decoder fills from a key (jsonFieldType), so it does
@@ -313,18 +317,18 @@ func unknownJSONFieldPath(t reflect.Type, value any, shapes SelfDecodedShapes) (
 			fields := decoderFields(t)
 			for _, k := range keys {
 				if !decodesKey(t, k) {
-					return k
+					return pathKey(k)
 				}
 				if ft, ok := jsonFieldType(t, fields, k); ok {
 					if sub := unknownJSONFieldPath(ft, v[k], shapes); sub != "" {
-						return join(k, sub)
+						return join(pathKey(k), sub)
 					}
 				}
 			}
 		} else if t.Kind() == reflect.Map {
 			for _, k := range keys {
 				if sub := unknownJSONFieldPath(t.Elem(), v[k], shapes); sub != "" {
-					return join(k, sub)
+					return join(pathKey(k), sub)
 				}
 			}
 		}
