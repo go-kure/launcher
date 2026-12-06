@@ -650,26 +650,27 @@ func vmHeaderInNode(node any) string {
 	return ""
 }
 
-// vmDropPatternMatches removes from a decoded rule of an HTTPRoute the header
-// and query matches (rule.matches[].headers and .queryParams) of type
+// vmDropPatternMatches removes from a decoded rule of an HTTPRoute the value of
+// each header and query match (rule.matches[].headers and .queryParams) of type
 // RegularExpression whose value is a pattern with an open-ended part
 // (vmRegexOpenEnded). Such a value is what the gateway matches a request
 // against, so it holds no credential. A match of type Exact, one with no type
 // (Exact is the default), one of any other type, and a pattern that matches a
 // finite set of written texts are left, so vmHeaderInNode reads them. The same
 // match anywhere else in the rule is not a match of the route and is left too.
+// Only the match's own value goes: what its entry holds below stays read.
 func vmDropPatternMatches(rule any) {
 	r, _ := rule.(map[string]any)
 	matches, _ := r["matches"].([]any)
 	for _, m := range matches {
 		match, _ := m.(map[string]any)
 		for _, list := range []string{"headers", "queryParams"} {
-			if entries, ok := match[list].([]any); ok {
-				match[list] = slices.DeleteFunc(entries, func(entry any) bool {
-					e, _ := entry.(map[string]any)
-					value, isString := e["value"].(string)
-					return e["type"] == "RegularExpression" && isString && vmRegexOpenEnded(value)
-				})
+			entries, _ := match[list].([]any)
+			for _, entry := range entries {
+				e, _ := entry.(map[string]any)
+				if value, isString := e["value"].(string); isString && e["type"] == "RegularExpression" && vmRegexOpenEnded(value) {
+					delete(e, "value")
+				}
 			}
 		}
 	}
@@ -681,58 +682,92 @@ func vmDropPatternMatches(rule any) {
 const vmPatternTexts = 256
 
 // vmRegexOpenEnded says a regular expression matches more than vmPatternTexts
-// texts: it holds a part that matches any character, a star or a plus (a repeat
-// with no maximum is simplified to one), or a choice wide enough (a class like
-// [a-z] repeated). A literal (anchored or not, escaped characters included), a
-// finite alternation, an optional part or a bounded repeat of literals matches
-// only texts written in it, so its value is as much those texts as an Exact
-// match's is. The parser merges an alternation of single characters into a
-// class, which is why the texts are counted. A value the Go regexp syntax cannot
-// read is open-ended where, taking off a leading ^ and a trailing $, it holds a
-// metacharacter.
+// distinct texts: it holds a part that matches any character, a star or a plus
+// (a repeat with no maximum is simplified to one), or a choice wide enough (a
+// class like [a-z] repeated). A literal (anchored or not, escaped characters
+// included), a finite alternation, an optional part or a bounded repeat matches
+// only the few texts written in it, so its value is as much those texts as an
+// Exact match's is. The parser merges an alternation of single characters into
+// a class, which is why the texts are enumerated. A value the Go regexp syntax
+// cannot read is not open-ended: another dialect may read it as one text, so it
+// is refused (a PCRE-only pattern with a real open part is refused too).
 func vmRegexOpenEnded(pattern string) bool {
 	re, err := syntax.Parse(pattern, syntax.Perl)
 	if err != nil {
-		bare := strings.TrimSuffix(strings.TrimPrefix(pattern, "^"), "$")
-		return regexp.QuoteMeta(bare) != bare
+		return false
 	}
-	return vmRegexTexts(re.Simplify()) > vmPatternTexts
+	_, finite := vmRegexTexts(re.Simplify())
+	return !finite
 }
 
-// vmRegexTexts counts the texts a parsed expression matches, up to
-// vmPatternTexts+1: a part with no maximum counts as that.
-func vmRegexTexts(re *syntax.Regexp) int {
-	most := vmPatternTexts + 1
+// vmRegexTexts returns the distinct texts a parsed expression matches, and false
+// where it matches more than vmPatternTexts of them or has no maximum.
+func vmRegexTexts(re *syntax.Regexp) ([]string, bool) {
 	switch re.Op {
 	case syntax.OpAnyChar, syntax.OpAnyCharNotNL, syntax.OpStar, syntax.OpPlus:
-		return most
+		return nil, false
+	case syntax.OpLiteral:
+		return []string{string(re.Rune)}, true
 	case syntax.OpCharClass:
-		n := 0
+		var texts []string
 		for i := 0; i+1 < len(re.Rune); i += 2 {
-			n += int(re.Rune[i+1]-re.Rune[i]) + 1
+			for r := re.Rune[i]; r <= re.Rune[i+1]; r++ {
+				if len(texts) == vmPatternTexts {
+					return nil, false
+				}
+				texts = append(texts, string(r))
+			}
 		}
-		return min(n, most)
+		return texts, true
 	case syntax.OpQuest:
-		return min(vmRegexTexts(re.Sub[0])+1, most)
+		texts, finite := vmRegexTexts(re.Sub[0])
+		if !finite {
+			return nil, false
+		}
+		return vmDistinctTexts(append(texts, ""))
 	case syntax.OpAlternate:
-		n := 0
+		var all []string
 		for _, sub := range re.Sub {
-			n = min(n+vmRegexTexts(sub), most)
+			texts, finite := vmRegexTexts(sub)
+			if !finite {
+				return nil, false
+			}
+			all = append(all, texts...)
 		}
-		return n
+		return vmDistinctTexts(all)
 	case syntax.OpConcat:
-		n := 1
+		product := []string{""}
 		for _, sub := range re.Sub {
-			n = min(n*vmRegexTexts(sub), most)
+			texts, finite := vmRegexTexts(sub)
+			if !finite {
+				return nil, false
+			}
+			var next []string
+			for _, head := range product {
+				for _, tail := range texts {
+					next = append(next, head+tail)
+				}
+			}
+			var ok bool
+			if product, ok = vmDistinctTexts(next); !ok {
+				return nil, false
+			}
 		}
-		return n
+		return product, true
 	case syntax.OpCapture:
 		return vmRegexTexts(re.Sub[0])
-	case syntax.OpNoMatch, syntax.OpEmptyMatch, syntax.OpLiteral, syntax.OpBeginLine, syntax.OpEndLine,
+	case syntax.OpNoMatch, syntax.OpEmptyMatch, syntax.OpBeginLine, syntax.OpEndLine,
 		syntax.OpBeginText, syntax.OpEndText, syntax.OpWordBoundary, syntax.OpNoWordBoundary,
-		syntax.OpRepeat: // a repeat is simplified away before the count
+		syntax.OpRepeat: // a repeat is simplified away before this
 	}
-	return 1
+	return []string{""}, true
+}
+
+// vmDistinctTexts is texts with the repeats taken out, and false where that
+// leaves more than vmPatternTexts.
+func vmDistinctTexts(texts []string) ([]string, bool) {
+	distinct := slices.Compact(slices.Sorted(slices.Values(texts)))
+	return distinct, len(distinct) <= vmPatternTexts
 }
 
 // vmURLInNode finds a URL with a password in any string or key of a decoded

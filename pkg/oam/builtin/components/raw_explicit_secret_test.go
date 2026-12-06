@@ -409,6 +409,8 @@ func TestRawObjects_VMAuthAuthorizationMatches(t *testing.T) {
 		{"an Exact query match", rule("queryParams", "", literal), true},
 		{"a regex header match that is a plain literal", rule("headers", "RegularExpression", literal), true},
 		{"a regex header match that is an anchored literal", rule("headers", "RegularExpression", "^"+literal+"$"), true},
+		{"a regex header match of repeated optional parts", rule("headers", "RegularExpression", "^"+literal+"(a?){9}$"), true},
+		{"a regex header match the Go parser cannot read", rule("headers", "RegularExpression", "^(?>"+literal+")$"), true},
 	} {
 		for _, route := range rawRoutes {
 			t.Run(tc.name+"/"+route.name, func(t *testing.T) {
