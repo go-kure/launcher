@@ -27,8 +27,10 @@ func clusterRows(typ string, components, claiming []string, licensed bool) []bou
 			with = []set{{at: "requestsLoadBalancer.enabled", value: true}}
 		}
 		// An image from the allowed registry, so that a registry allowlist
-		// refuses nothing but what the row changes.
-		with = append(with, set{at: base + ".image", value: vmImageObject(boundImage)})
+		// refuses nothing but what the row changes, and the operator's default
+		// resources switched off, which the cpu and memory maxima refuse
+		// (go-kure/launcher#1883).
+		with = append(with, set{at: base + ".image", value: vmImageObject(boundImage)}, set{at: base + ".useDefaultResources", value: false})
 		add := func(class oam.RefusalClass, relax knob, more []set, change ...set) {
 			rows = append(rows, boundRow{typ: typ, path: section, class: class, with: append(append([]set(nil), with...), more...), change: change, relax: relax})
 		}

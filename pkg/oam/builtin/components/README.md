@@ -379,7 +379,7 @@ service-account token the raw workload kinds stopped writing (go-kure/launcher#1
 | `vm-alertmanager-config` | VMAlertmanagerConfig | Kind-named VictoriaMetrics operator VMAlertmanagerConfig (`operator.victoriametrics.com/v1beta1`, operator v0.76.0), the routes and receivers a VMAlertmanager reads: the whole `VMAlertmanagerConfigSpec`, strictly decoded. It starts no pod. Namespaced; the environment policy holds the credentials written into it; see below. |
 | `vm-auth` | VMAuth | Kind-named VictoriaMetrics operator VMAuth (`operator.victoriametrics.com/v1beta1`, operator v0.76.0), the authenticating proxy: the whole `VMAuthSpec`, strictly decoded as `vm-single`'s spec is. Namespaced; the environment policy holds what it holds of a `vm-single`, the `hpa` bounds, and the credentials written into its routing; see below. |
 | `vm-cluster` | VMCluster | Kind-named VictoriaMetrics operator VMCluster (`operator.victoriametrics.com/v1beta1`, operator v0.76.0), the clustered database: the whole `VMClusterSpec`, strictly decoded. Namespaced; the environment policy holds each pod section on its own; see below. |
-| `vm-single` | VMSingle | Kind-named VictoriaMetrics operator VMSingle (`operator.victoriametrics.com/v1beta1`, operator v0.76.0), the single-node database the operator runs: the whole `VMSingleSpec`, strictly decoded into the base library's types of the operator's API (kure's `pkg/kubernetes/victoriametrics`). Nothing is filled for the operator: a field on which an authored `0` or `false` differs from an absent one is a pointer, so it is written as authored. Namespaced; the environment policy holds `replicaCount`, `hostNetwork`, every image (`image`, `configReloaderImage`, `vmBackup.image`, each container's), every cpu and memory block, the security context, volumes and the storage claim; see below. |
+| `vm-single` | VMSingle | Kind-named VictoriaMetrics operator VMSingle (`operator.victoriametrics.com/v1beta1`, operator v0.76.0), the single-node database the operator runs: the whole `VMSingleSpec`, strictly decoded into the base library's types of the operator's API (kure's `pkg/kubernetes/victoriametrics`). Nothing is filled for the operator: a field on which an authored `0` or `false` differs from an absent one is a pointer, so it is written as authored. Namespaced; the environment policy holds `replicaCount` (one pod where unset), `hostNetwork`, every image (`image`, `configReloaderImage`, `vmBackup.image`, each container's), every cpu and memory block, the default resources the operator fills (refused under a maximum unless named or `useDefaultResources: false`), the security context, volumes and the storage claim; see below. |
 | `volumeattributesclass` | VolumeAttributesClass | Kind-named VolumeAttributesClass: `driverName` and `parameters` (both required, `parameters` with at least one entry), strictly decoded. Cluster-scoped; no environment policy applies — see below. |
 | `vt-agent` | VTAgent | Kind-named VictoriaMetrics operator VTAgent (`operator.victoriametrics.com/v1`, operator v0.76.0), the VictoriaTraces agent: the whole `VTAgentSpec`, strictly decoded as `vm-single`'s spec is. `remoteWrite` is required. Namespaced; the environment policy holds what it holds of a `vm-single`, the claim templates; see below. |
 | `vt-cluster` | VTCluster | Kind-named VictoriaMetrics operator VTCluster (`operator.victoriametrics.com/v1`, operator v0.76.0), the clustered VictoriaTraces database: the whole `VTClusterSpec`, strictly decoded. Namespaced; the environment policy holds each pod section on its own; see below. |
@@ -1261,6 +1261,24 @@ Full entry: [Kinds: core workloads](/site/content/api-reference/oam-components/k
     instead; the build cannot see that setting and refuses in both cases.
   - A `vpa` section is refused where the policy bounds cpu or memory, and passes as authored
     where it does not.
+  - Where `useDefaultResources` is not `false`, the operator fills its own default cpu request
+    and limit into a block that names neither the request nor the limit of cpu, and the same for
+    memory, one resource at a time (go-kure/launcher#1883). The values come from the operator's
+    configuration (its `VM_<KIND>DEFAULT_RESOURCE_*` settings; for a VMSingle at v0.76.0, by
+    default, requests 150m and 500Mi, limits 1200m and 1500Mi), which the build cannot read, so
+    under a cpu maximum such a block is refused for cpu, and under a memory maximum for memory:
+    `resources`, `configReloaderResources` where the operator starts a reloader, and
+    `vmBackup.resources` where `vmBackup` is set. Name a request or a limit of that resource, which
+    the maxima then hold, or set `useDefaultResources: false`, which switches the defaults off for
+    all three. A `containers` entry that patches the operator's own container by name does not
+    count: the block itself must name it. With no maximum, nothing is refused.
+  - An unset `replicaCount` runs one pod (the API server's default for the Deployment the
+    operator builds), which is held to the replica maximum, as an unset `replicas` of a
+    `deployment` is; only a maximum of 0 refuses it.
+  - A VictoriaMetrics object carried raw (a `passthrough` object, a `manifests` source) is a
+    custom resource the document passes as it is: neither the resources and replica count it
+    writes nor those the operator fills are held to the maxima. The kind-named components hold
+    both.
   - A field the CRD requires in a node it describes, which the type writes whether or not it
     was authored, is refused where its parent is authored and it is not (the generated required
     list of `kind_required.go`, derived from the pinned CRD); a label selector's `key` and
@@ -1330,8 +1348,10 @@ Full entry: [Kinds: core workloads](/site/content/api-reference/oam-components/k
     parameter or a regular-expression header match that holds no credential.
   - A VMCluster is held section by section: `vmstorage`, `vmselect`, `vminsert`, and
     `requestsLoadBalancer.spec` where `enabled` is true (a disabled one is held only to the
-    explicit-secret rules). Each has its own replica count, `hpa`
-    bounds, host network, `vpa` and images; under a registry allowlist every present section
+    explicit-secret rules). Each has its own replica count (one pod where unset), `hpa`
+    bounds, host network, `vpa`, default resources (`<section>.resources`, its own
+    `useDefaultResources`, and `vmstorage.vmBackup.resources`, held as `vm-single`'s are) and
+    images; under a registry allowlist every present section
     must name an image repository. An image with no tag takes the section's
     `componentVersion`, else `clusterVersion`; the load balancer only its own.
   - `vmselect.claimTemplates` is refused under every policy: the operator's CRD keeps nothing

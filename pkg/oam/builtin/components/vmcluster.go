@@ -91,14 +91,13 @@ func vmSectionImages(sections []vmClusterSection, license *vmv1beta1.License) []
 	return images
 }
 
-// enforceVMSections holds each section of a cluster to the replica maximum,
-// the host network rule and the vpa rule.
+// enforceVMSections holds each section of a cluster to the replica maximum (one
+// pod where replicaCount is unset), the host network rule, the vpa rule and the
+// resources the operator fills.
 func enforceVMSections(sections []vmClusterSection, p oam.Policy) error {
 	for _, s := range sections {
-		if s.apps.ReplicaCount != nil {
-			if err := enforceMaxReplicas(*s.apps.ReplicaCount, p.MaxReplicas()); err != nil {
-				return errors.Wrap(err, s.name+".replicaCount")
-			}
+		if err := enforceMaxReplicas(vmReplicaCount(s.apps.ReplicaCount), p.MaxReplicas()); err != nil {
+			return errors.Wrap(err, s.name+".replicaCount")
 		}
 		if err := enforceVMHPA(s.hpa, p); err != nil {
 			return errors.Wrap(err, s.name)
@@ -108,6 +107,9 @@ func enforceVMSections(sections []vmClusterSection, p oam.Policy) error {
 		}
 		if err := refuseVMVPA(s.vpa, p); err != nil {
 			return errors.Wrap(err, s.name)
+		}
+		if err := refuseVMDefaultResources([]vmResources{{s.name + ".resources", s.apps.Resources, s.apps.UseDefaultResources}}, p); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -169,6 +171,11 @@ func validateVMCluster(spec *vmv1beta1.VMClusterSpec, level oam.ImageReferenceLe
 func enforceVMCluster(spec *vmv1beta1.VMClusterSpec, p oam.Policy) error {
 	if err := enforceVMSections(vmClusterSections(spec), p); err != nil {
 		return err
+	}
+	if s := spec.VMStorage; s != nil {
+		if err := refuseVMDefaultResources(vmBackupResources(nil, "vmstorage.vmBackup.resources", s.VMBackup, s.UseDefaultResources), p); err != nil {
+			return err
+		}
 	}
 	if err := enforceVMImages(vmClusterImages(spec), p); err != nil {
 		return err

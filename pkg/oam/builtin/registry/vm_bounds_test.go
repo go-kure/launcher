@@ -18,11 +18,13 @@ func vmImageObject(ref string) map[string]any {
 }
 
 // vmPassing is the properties a kind starts from: every image a field names,
-// since the strict policy refuses one the operator would choose.
+// since the strict policy refuses one the operator would choose, and the
+// operator's default resources switched off, since its cpu and memory maxima
+// refuse those (go-kure/launcher#1883).
 // A VMAgent also needs the remote write and a VMAlert the datasource its CRD
 // requires. The kinds of operator/v1 start no config reloader.
 func vmPassing(typ string) map[string]any {
-	props := map[string]any{"image": vmImageObject(boundImage)}
+	props := map[string]any{"image": vmImageObject(boundImage), "useDefaultResources": false}
 	if strings.HasPrefix(typ, "vm-") {
 		props["configReloaderImage"] = boundImage
 	}

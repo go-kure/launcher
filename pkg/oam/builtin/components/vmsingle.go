@@ -73,18 +73,21 @@ func vmSingleImages(spec *vmv1beta1.VMSingleSpec) []vmImage {
 	return images
 }
 
-// enforceVMSingle holds a VMSingle to the policy: its replica count, its host
-// network, its vpa section, its images and every place of the walk.
+// enforceVMSingle holds a VMSingle to the policy: its replica count (one where
+// unset), its host network, its vpa section, the resources the operator fills,
+// its images and every place of the walk.
 func enforceVMSingle(spec *vmv1beta1.VMSingleSpec, p oam.Policy) error {
-	if spec.ReplicaCount != nil {
-		if err := enforceMaxReplicas(*spec.ReplicaCount, p.MaxReplicas()); err != nil {
-			return errors.Wrap(err, "replicaCount")
-		}
+	if err := enforceMaxReplicas(vmReplicaCount(spec.ReplicaCount), p.MaxReplicas()); err != nil {
+		return errors.Wrap(err, "replicaCount")
 	}
 	if err := enforceHostNamespaces(PodSpecConfig{PodSpec: corev1.PodSpec{HostNetwork: spec.HostNetwork}}, p); err != nil {
 		return err
 	}
 	if err := refuseVMVPA(spec.VPA, p); err != nil {
+		return err
+	}
+	blocks := vmCommonResources(&spec.CommonAppsParams, &spec.CommonConfigReloaderParams, spec.HasConfigReloader())
+	if err := refuseVMDefaultResources(vmBackupResources(blocks, "vmBackup.resources", spec.VMBackup, spec.UseDefaultResources), p); err != nil {
 		return err
 	}
 	if err := refuseVMClusterRBAC(spec.CreatesClusterRBAC(), p); err != nil {
