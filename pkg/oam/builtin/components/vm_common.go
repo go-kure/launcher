@@ -678,7 +678,9 @@ func vmDropPatternMatches(rule any) {
 const vmPatternTexts = 256
 
 // vmRegexOpenEnded says a regular expression matches more than vmPatternTexts
-// distinct texts: it holds a part that matches any character, a star or a plus
+// distinct texts (the upper- and lower-case forms of a letter count as one, so a
+// case-insensitive literal is one text): it holds a part that matches any
+// character, a star or a plus
 // (a repeat with no maximum is simplified to one), or a choice wide enough (a
 // class like [a-z] repeated). A literal (anchored or not, escaped characters
 // included), a finite alternation, an optional part or a bounded repeat matches
@@ -692,41 +694,59 @@ func vmRegexOpenEnded(pattern string) bool {
 	if err != nil {
 		return false
 	}
-	_, finite := vmRegexTexts(re.Simplify())
-	return !finite
+	_, state := vmRegexTexts(re.Simplify())
+	return state == vmTextsOpen
 }
 
-// vmRegexTexts returns the distinct texts a parsed expression matches, and false
-// where it matches more than vmPatternTexts of them or has no maximum.
-func vmRegexTexts(re *syntax.Regexp) ([]string, bool) {
+// vmPatternBytes is the most bytes the texts of one step of the enumeration may
+// hold together. A short pattern can stand for very long texts (a repeat of
+// 1000), and a step rebuilds them all: past the budget the enumeration stops
+// and the pattern is refused, as a pattern that cannot be read is.
+const vmPatternBytes = 64 << 10
+
+// What vmRegexTexts found: a few texts written out, a part that matches more
+// than vmPatternTexts of them or has no maximum, or texts too long to enumerate.
+const (
+	vmTextsFew = iota
+	vmTextsOpen
+	vmTextsTooLong
+)
+
+// vmRegexTexts returns the distinct texts a parsed expression matches, where it
+// matches few enough (vmTextsFew); else no texts and why.
+func vmRegexTexts(re *syntax.Regexp) ([]string, int) {
 	switch re.Op {
 	case syntax.OpAnyChar, syntax.OpAnyCharNotNL, syntax.OpStar, syntax.OpPlus:
-		return nil, false
+		return nil, vmTextsOpen
 	case syntax.OpLiteral:
-		return []string{string(re.Rune)}, true
+		return []string{string(re.Rune)}, vmTextsFew
 	case syntax.OpCharClass:
 		var texts []string
 		for i := 0; i+1 < len(re.Rune); i += 2 {
 			for r := re.Rune[i]; r <= re.Rune[i+1]; r++ {
 				if len(texts) == vmPatternTexts {
-					return nil, false
+					return nil, vmTextsOpen
 				}
 				texts = append(texts, string(r))
 			}
 		}
-		return texts, true
+		return texts, vmTextsFew
 	case syntax.OpQuest:
-		texts, finite := vmRegexTexts(re.Sub[0])
-		if !finite {
-			return nil, false
+		texts, state := vmRegexTexts(re.Sub[0])
+		if state != vmTextsFew {
+			return nil, state
 		}
 		return vmDistinctTexts(append(texts, ""))
 	case syntax.OpAlternate:
 		var all []string
+		size := 0
 		for _, sub := range re.Sub {
-			texts, finite := vmRegexTexts(sub)
-			if !finite {
-				return nil, false
+			texts, state := vmRegexTexts(sub)
+			if state != vmTextsFew {
+				return nil, state
+			}
+			if size += vmTextsSize(texts); size > vmPatternBytes {
+				return nil, vmTextsTooLong
 			}
 			all = append(all, texts...)
 		}
@@ -734,9 +754,20 @@ func vmRegexTexts(re *syntax.Regexp) ([]string, bool) {
 	case syntax.OpConcat:
 		product := []string{""}
 		for _, sub := range re.Sub {
-			texts, finite := vmRegexTexts(sub)
-			if !finite {
-				return nil, false
+			texts, state := vmRegexTexts(sub)
+			if state != vmTextsFew {
+				return nil, state
+			}
+			if len(texts) == 0 || len(product) == 0 {
+				return nil, vmTextsFew
+			}
+			// A concatenation of two sets of texts holds at least as many
+			// distinct texts as the two hold together, less one.
+			if len(product)+len(texts)-1 > vmPatternTexts {
+				return nil, vmTextsOpen
+			}
+			if len(texts)*vmTextsSize(product)+len(product)*vmTextsSize(texts) > vmPatternBytes {
+				return nil, vmTextsTooLong
 			}
 			var next []string
 			for _, head := range product {
@@ -744,26 +775,39 @@ func vmRegexTexts(re *syntax.Regexp) ([]string, bool) {
 					next = append(next, head+tail)
 				}
 			}
-			var ok bool
-			if product, ok = vmDistinctTexts(next); !ok {
-				return nil, false
+			if product, state = vmDistinctTexts(next); state != vmTextsFew {
+				return nil, state
 			}
 		}
-		return product, true
+		return product, vmTextsFew
 	case syntax.OpCapture:
 		return vmRegexTexts(re.Sub[0])
 	case syntax.OpNoMatch, syntax.OpEmptyMatch, syntax.OpBeginLine, syntax.OpEndLine,
 		syntax.OpBeginText, syntax.OpEndText, syntax.OpWordBoundary, syntax.OpNoWordBoundary,
 		syntax.OpRepeat: // a repeat is simplified away before this
 	}
-	return []string{""}, true
+	return []string{""}, vmTextsFew
 }
 
-// vmDistinctTexts is texts with the repeats taken out, and false where that
-// leaves more than vmPatternTexts.
-func vmDistinctTexts(texts []string) ([]string, bool) {
+// vmDistinctTexts is texts with the repeats taken out, or why there are too many.
+func vmDistinctTexts(texts []string) ([]string, int) {
 	distinct := slices.Compact(slices.Sorted(slices.Values(texts)))
-	return distinct, len(distinct) <= vmPatternTexts
+	switch {
+	case len(distinct) > vmPatternTexts:
+		return nil, vmTextsOpen
+	case vmTextsSize(distinct) > vmPatternBytes:
+		return nil, vmTextsTooLong
+	}
+	return distinct, vmTextsFew
+}
+
+// vmTextsSize is the bytes of texts together.
+func vmTextsSize(texts []string) int {
+	size := 0
+	for _, text := range texts {
+		size += len(text)
+	}
+	return size
 }
 
 // vmURLInNode finds a URL with a password in any string or key of a decoded

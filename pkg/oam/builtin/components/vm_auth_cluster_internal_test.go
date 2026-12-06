@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	vmv1beta1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1"
 
@@ -140,6 +141,7 @@ func TestVMAuth_AuthorizationMatchesHoldNoCredential(t *testing.T) {
 		{"a regex header match that is a plain literal", vmMatch("headers", named("Authorization", "RegularExpression", probe)), true},
 		{"a regex header match that is an anchored literal", vmMatch("headers", named("Authorization", "RegularExpression", "^"+probe+"$")), true},
 		{"a regex header match that is an escaped literal", vmMatch("headers", named("Authorization", "RegularExpression", `^s3cr3t\.probe\+$`)), true},
+		{"a regex header match that is a case-insensitive literal", vmMatch("headers", named("Authorization", "RegularExpression", "(?i)^"+probe+"$")), true},
 		{"a regex query match that is a literal", vmMatch("queryParams", named("Authorization", "RegularExpression", "^"+probe+"$")), true},
 		// The choices of a repeated optional part are not distinct texts: these
 		// match ten texts and one text.
@@ -180,6 +182,34 @@ func TestVMAuth_AuthorizationMatchesHoldNoCredential(t *testing.T) {
 			}
 			if err := vmApply(t, &VMAuthHandler{}, "vm-auth", vmRouteRules(tc.rule), &vmTestPolicy{}); err != nil {
 				t.Errorf("where explicit secrets are allowed: %v", err)
+			}
+		})
+	}
+}
+
+// TestVMRegexOpenEnded_IsBounded (go-kure/launcher#1881): a short pattern can
+// stand for very long texts (a repeat of 1000), and 256 of them are rebuilt at
+// each step of a concatenation. The enumeration gives up past a byte budget and
+// the pattern is not read as open-ended, so it is refused, in bounded time. A
+// pattern that is open-ended by its first part passes without being enumerated.
+func TestVMRegexOpenEnded_IsBounded(t *testing.T) {
+	long := `[\x00-\xff]` + strings.Repeat("(?:aaaaaaaaaa){1000}", 3)
+	for _, tc := range []struct {
+		name, pattern string
+		want          bool
+	}{
+		{"a class of 256 texts and long repeats", long, false},
+		{"a longest header value of such repeats", `[\x00-\xff]` + strings.Repeat("(?:aaaaaaaaaa){1000}", 200), false},
+		{"a long single text", strings.Repeat("(?:a{1000}){1000}", 1), false},
+		{"an open part first", ".*" + strings.Repeat("(?:aaaaaaaaaa){1000}", 3), true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			start := time.Now()
+			if got := vmRegexOpenEnded(tc.pattern); got != tc.want {
+				t.Errorf("vmRegexOpenEnded = %v, want %v", got, tc.want)
+			}
+			if took := time.Since(start); took > 2*time.Second {
+				t.Errorf("took %v, want a bounded time", took)
 			}
 		})
 	}
