@@ -295,6 +295,32 @@ func TestBuildCommand_TraitAndModelCycleRefusedNamingBothFiles(t *testing.T) {
 	requireRefused(t, err, "in a cycle", "shell.yaml", "stamp.yaml")
 }
 
+// A component type and a trait type are declared apart, so a model and a trait may share one
+// identity, and the order of the files links a name in its own position only. Here model a names
+// model b, and trait b names model a: a graph that took the two b documents for one name would
+// read a cycle.
+func TestLoadModels_ModelAndTraitOfOneIdentityAreNotOneName(t *testing.T) {
+	model := func(name, partType string) string {
+		return "apiVersion: launcher.gokure.dev/v1alpha1\nkind: Model\nmetadata:\n  name: " + name +
+			"\n  version: v1\nspec:\n  celEnv: \"1\"\n  outputs: {}\n  parts:\n    - id: p\n      type: " + partType + "\n"
+	}
+	trait := "apiVersion: launcher.gokure.dev/v1alpha1\nkind: Trait\nmetadata:\n  name: b.example.org\n  version: v1\n" +
+		"spec:\n  celEnv: \"1\"\n  supports: [\"*\"]\n  parts:\n    - id: p\n      type: a.example.org@v1\n"
+	dir := modelPackage(t, traitApp(stampType), map[string]string{
+		"models/a.yaml":       model("a.example.org", "b.example.org@v1"),
+		"models/b-model.yaml": model("b.example.org", "configmap@v1"),
+		"models/b-trait.yaml": trait,
+	})
+	tr := newBuiltinTransformer()
+	ships, err := shipped.Load(tr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := loadModels(tr, filepath.Join(dir, "models"), nil, ships); err != nil {
+		t.Fatalf("loadModels: %v", err)
+	}
+}
+
 func TestBuildCommand_TraitDocumentRefusalNamesTheFile(t *testing.T) {
 	bad := strings.Replace(stampTraitDoc("[webservice]"), "  supports: [webservice]\n", "", 1)
 	dir := modelPackage(t, traitApp(stampType), map[string]string{"models/stamp.yaml": bad})
