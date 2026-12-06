@@ -68,7 +68,7 @@ func decodeFailureText(err error) string {
 			position := withheldDecodeText
 			if parserPosition.MatchString(e.Message) {
 				position = e.Message
-			} else if text, ok := unnamedListText(e.Message); ok {
+			} else if text, ok := unnamedListText(e.Message, unnamedListPositions); ok {
 				position = text
 			}
 			return position + ": " + decodeFailureText(e.Cause)
@@ -82,7 +82,7 @@ func decodeFailureText(err error) string {
 		if m := listMetadataReason.FindStringSubmatch(e.Message); m != nil {
 			return m[1] + ": its keys are left out, since they are no label or annotation keys"
 		}
-		if text, ok := unnamedListText(e.Message); ok {
+		if text, ok := unnamedListText(e.Message, unnamedListReasons); ok {
 			return text
 		}
 		return withheldDecodeText
@@ -177,47 +177,68 @@ func isFoldedKeyReason(message string) bool {
 // unnamedList stands for the kind of a list whose refusal is kept without it.
 const unnamedList = "a list (its kind is left out)"
 
-// unnamedListMessages are the five refusals kure's flattenList gives of a
-// list (pkg/io/runtime.go), for a kind that listKind does not take: the kind
-// of a list of a kind the scheme does not register is any text that ends in
-// List, a space included (decodeUnregistered). The kind is the document's text,
-// so it is not printed. Each is written again with fixed text and, where there
-// is one, the digits kure writes (a count of lists, the position of an item).
-// Where the kind holds the words that follow it, the split is the regexp's
-// and the text is the same whichever it is.
-var unnamedListMessages = []struct {
+// unnamedListMessage is a refusal of a list whose kind listKind does not take,
+// and the text that stands for it: fixed words, and the digits kure writes
+// where the pattern captures them.
+type unnamedListMessage struct {
 	pattern *regexp.Regexp
 	text    string
-}{
-	{
-		regexp.MustCompile(`^` + parseObjectPrefix + `(?s:.*List) is nested more than (\d+) lists deep$`),
-		parseObjectPrefix + unnamedList + ` is nested more than ${1} lists deep`,
-	},
-	{
-		// The keys are any text of the document, and with a kind that is free
-		// text no split of the two is safe: both are left out.
-		regexp.MustCompile(`^` + parseObjectPrefix + `(?s:.*List) has metadata of its own that its items cannot keep: (?:annotations|labels) (?s:.*)$`),
-		parseObjectPrefix + unnamedList + ` has metadata of its own that its items cannot keep: its keys are left out`,
-	},
-	{
-		regexp.MustCompile(`^` + parseObjectPrefix + `failed to read the (items|metadata) of (?s:.*List)$`),
-		parseObjectPrefix + `failed to read the ${1} of ` + unnamedList,
-	},
-	{
-		regexp.MustCompile(`^` + parseObjectPrefix + `item (\d+) of (?s:.*List)$`),
-		parseObjectPrefix + `item ${1} of ` + unnamedList,
-	},
 }
 
-// unnamedListText is the text of a refusal of a list whose kind listKind does
-// not take, as unnamedListMessages writes it, and whether message is one.
-func unnamedListText(message string) (string, bool) {
-	for _, m := range unnamedListMessages {
-		if m.pattern.MatchString(message) {
-			return m.pattern.ReplaceAllString(message, m.text), true
-		}
+// The refusals kure's flattenList gives of a list (pkg/io/runtime.go), for a
+// kind that listKind does not take: the kind of a list of a kind the scheme does
+// not register is any text that ends in List, a space included
+// (decodeUnregistered). The kind is the document's text, so it is not printed.
+//
+// A reason is a refusal with no cause and a position is one with a cause, so
+// each is read only as what kure makes of it: the other kind of message with
+// the same words is no such refusal and stays left out.
+var (
+	unnamedListReasons = []unnamedListMessage{
+		{
+			regexp.MustCompile(`^` + parseObjectPrefix + `(?s:.*List) is nested more than (\d+) lists deep$`),
+			parseObjectPrefix + unnamedList + ` is nested more than ${1} lists deep`,
+		},
+		{
+			// The keys are any text of the document, and with a kind that is
+			// free text no split of the two is safe: both are left out.
+			regexp.MustCompile(`^` + parseObjectPrefix + `(?s:.*List) has metadata of its own that its items cannot keep: (?:annotations|labels) (?s:.*)$`),
+			parseObjectPrefix + unnamedList + ` has metadata of its own that its items cannot keep: its keys are left out`,
+		},
 	}
-	return "", false
+	unnamedListPositions = []unnamedListMessage{
+		{
+			regexp.MustCompile(`^` + parseObjectPrefix + `failed to read the (items|metadata) of (?s:.*List)$`),
+			parseObjectPrefix + `failed to read the ${1} of ` + unnamedList,
+		},
+		{
+			regexp.MustCompile(`^` + parseObjectPrefix + `item (\d+) of (?s:.*List)$`),
+			parseObjectPrefix + `item ${1} of ` + unnamedList,
+		},
+	}
+)
+
+// unnamedListText is the text for message where exactly one of messages
+// matches it, and whether one does. Text of the document can hold the words of
+// another message (a metadata key that ends in "List is nested more than 7
+// lists deep"), so a message that two read the same way is none of them: which
+// of the two it is cannot be told, and a digit run either captures may be the
+// document's.
+func unnamedListText(message string, messages []unnamedListMessage) (string, bool) {
+	var found *unnamedListMessage
+	for i := range messages {
+		if !messages[i].pattern.MatchString(message) {
+			continue
+		}
+		if found != nil {
+			return "", false
+		}
+		found = &messages[i]
+	}
+	if found == nil {
+		return "", false
+	}
+	return found.pattern.ReplaceAllString(message, found.text), true
 }
 
 // parserReason reports whether message is a reason kure's parser gives without
@@ -324,24 +345,37 @@ func jsonTypeFailure(err error) (string, bool) {
 // jsonValueKinds are the words a JSON decoder names the value it found by.
 var jsonValueKinds = map[string]bool{"array": true, "bool": true, "null": true, "number": true, "object": true, "string": true}
 
-// schemeStructs are the struct types reached from a kind of kure's scheme,
-// through fields, pointers, slices, arrays and maps.
-var schemeStructs = sync.OnceValue(func() []reflect.Type {
+// schemeReach is what a walk of kure's scheme reaches: the struct types, and
+// the import path of the package of every named type, a struct or not.
+type schemeReach struct {
+	structs  []reflect.Type
+	packages map[string]bool
+}
+
+// schemeTypes are the types reached from a kind of kure's scheme, through
+// fields, pointers, slices, arrays and maps.
+var schemeTypes = sync.OnceValue(func() schemeReach {
 	// The scheme is empty until it is registered, and a walk that ran before
 	// would stay empty: every type error would then be left out.
 	_ = kubernetes.RegisterSchemes()
-	var structs []reflect.Type
+	reach := schemeReach{packages: map[string]bool{}}
 	seen := map[reflect.Type]bool{}
 	var read func(t reflect.Type)
 	read = func(t reflect.Type) {
-		for t.Kind() == reflect.Pointer || t.Kind() == reflect.Slice || t.Kind() == reflect.Array || t.Kind() == reflect.Map {
+		for {
+			if t.Name() != "" && t.PkgPath() != "" {
+				reach.packages[t.PkgPath()] = true
+			}
+			if t.Kind() != reflect.Pointer && t.Kind() != reflect.Slice && t.Kind() != reflect.Array && t.Kind() != reflect.Map {
+				break
+			}
 			t = t.Elem()
 		}
 		if t.Kind() != reflect.Struct || seen[t] {
 			return
 		}
 		seen[t] = true
-		structs = append(structs, t)
+		reach.structs = append(reach.structs, t)
 		for i := range t.NumField() {
 			read(t.Field(i).Type)
 		}
@@ -349,7 +383,7 @@ var schemeStructs = sync.OnceValue(func() []reflect.Type {
 	for _, t := range kubernetes.Scheme.AllKnownTypes() {
 		read(t)
 	}
-	return structs
+	return reach
 })
 
 // declaredNames are the names a decode error's struct and field path are made
@@ -357,7 +391,7 @@ var schemeStructs = sync.OnceValue(func() []reflect.Type {
 // its fields' JSON names and the Go names of the types it embeds.
 var declaredNames = sync.OnceValue(func() map[string]bool {
 	names := map[string]bool{}
-	for _, t := range schemeStructs() {
+	for _, t := range schemeTypes().structs {
 		names[t.Name()] = true
 		for i := range t.NumField() {
 			f := t.Field(i)

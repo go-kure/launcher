@@ -23,12 +23,29 @@ var localTypesNotDecoded = map[string]string{}
 // of its own, and so where an UnmarshalTypeError can name one.
 var decodeMethods = map[string]bool{"UnmarshalJSON": true, "UnmarshalYAML": true}
 
-// localDecodeTypes returns the name of each type declared inside the body of a
-// decodeMethods method of the non-test Go files of the packages the struct
-// types reach, with the packages and methods that declare it.
-func localDecodeTypes(t *testing.T, structs []string) map[string][]string {
+// addLocalDecodeTypes adds to found the name of each type declared inside the
+// body of a decodeMethods method of file, with where it is declared (the
+// package path of pkg and the method).
+func addLocalDecodeTypes(found map[string][]string, file *ast.File, pkg string) {
+	for _, decl := range file.Decls {
+		fn, ok := decl.(*ast.FuncDecl)
+		if !ok || fn.Body == nil || !decodeMethods[fn.Name.Name] {
+			continue
+		}
+		ast.Inspect(fn.Body, func(n ast.Node) bool {
+			if spec, ok := n.(*ast.TypeSpec); ok {
+				found[spec.Name.Name] = append(found[spec.Name.Name], pkg+"."+fn.Name.Name)
+			}
+			return true
+		})
+	}
+}
+
+// localDecodeTypes returns the types addLocalDecodeTypes finds in the non-test
+// Go files of the packages with the import paths given.
+func localDecodeTypes(t *testing.T, paths []string) map[string][]string {
 	t.Helper()
-	pkgs, err := packages.Load(&packages.Config{Mode: packages.NeedName | packages.NeedFiles}, structs...)
+	pkgs, err := packages.Load(&packages.Config{Mode: packages.NeedName | packages.NeedFiles}, paths...)
 	if err != nil {
 		t.Fatalf("packages.Load: %v", err)
 	}
@@ -43,18 +60,7 @@ func localDecodeTypes(t *testing.T, structs []string) map[string][]string {
 			if err != nil {
 				t.Fatalf("parse %s: %v", file, err)
 			}
-			for _, decl := range parsed.Decls {
-				fn, ok := decl.(*ast.FuncDecl)
-				if !ok || fn.Body == nil || !decodeMethods[fn.Name.Name] {
-					continue
-				}
-				ast.Inspect(fn.Body, func(n ast.Node) bool {
-					if spec, ok := n.(*ast.TypeSpec); ok {
-						found[spec.Name.Name] = append(found[spec.Name.Name], p.PkgPath+"."+fn.Name.Name)
-					}
-					return true
-				})
-			}
+			addLocalDecodeTypes(found, parsed, p.PkgPath)
 		}
 	}
 	return found
@@ -79,19 +85,16 @@ func unlistedLocalTypes(found map[string][]string, admitted map[string]bool, not
 }
 
 // TestDecoderLocalTypes_MatchPinnedSource: decoderLocalTypes is the set of types
-// the pinned decoders declare inside their own method. Reflection cannot see
-// them, so the source of every package a kind of kure's scheme reaches is read;
-// a bump of kure or of an API module that adds one fails here, naming it, and a
-// listed type the source no longer has fails too (go-kure/launcher#1889).
+// the pinned decoders declare inside their own UnmarshalJSON or UnmarshalYAML.
+// Reflection cannot see them, so those bodies are read in every package that
+// declares a type a kind of kure's scheme reaches. A bump of kure or of an API
+// module that adds one fails here, naming it, and a listed type the source no
+// longer has fails too (go-kure/launcher#1889). A local type in a helper those
+// methods call, or in a package that declares no reached type, is not read.
 func TestDecoderLocalTypes_MatchPinnedSource(t *testing.T) {
 	start := time.Now()
-	paths := map[string]bool{}
-	for _, st := range schemeStructs() {
-		if st.PkgPath() != "" {
-			paths[st.PkgPath()] = true
-		}
-	}
-	found := localDecodeTypes(t, slices.Sorted(maps.Keys(paths)))
+	paths := slices.Sorted(maps.Keys(schemeTypes().packages))
+	found := localDecodeTypes(t, paths)
 	unlisted, stale := unlistedLocalTypes(found, decoderLocalTypes, localTypesNotDecoded)
 	for _, name := range unlisted {
 		t.Errorf("a type %q is declared inside a decoding method (%s) and is in neither decoderLocalTypes nor localTypesNotDecoded: "+
@@ -104,10 +107,47 @@ func TestDecoderLocalTypes_MatchPinnedSource(t *testing.T) {
 	t.Logf("read %d packages, found %d local types, in %s", len(paths), len(found), time.Since(start).Round(time.Millisecond))
 }
 
-// TestDecoderLocalTypes_TheCheckCanFail: the comparison reports a type the lists
-// do not hold and a listed type the source lacks.
+// TestDecoderLocalTypes_TheCheckCanFail: the source scan finds a type declared
+// in a decoding method and none declared elsewhere, and the comparison reports a
+// type the lists do not hold and a listed type the source lacks.
 func TestDecoderLocalTypes_TheCheckCanFail(t *testing.T) {
-	found := map[string][]string{"rcfg": {"p.UnmarshalJSON"}, "fresh": {"q.UnmarshalJSON"}, "plain": {"r.UnmarshalJSON"}}
+	const source = `package p
+
+type declaredAtTop int
+
+func (x *T) UnmarshalJSON(b []byte) error {
+	type fromJSON T
+	return nil
+}
+
+func (x *T) UnmarshalYAML(b []byte) error {
+	type fromYAML T
+	return nil
+}
+
+func (x *T) String() string {
+	type inString T
+	return ""
+}
+
+func helper() {
+	type inHelper int
+}
+`
+	parsed, err := parser.ParseFile(token.NewFileSet(), "p.go", source, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := map[string][]string{}
+	addLocalDecodeTypes(found, parsed, "example.com/p")
+	if got := slices.Sorted(maps.Keys(found)); !slices.Equal(got, []string{"fromJSON", "fromYAML"}) {
+		t.Errorf("found %v, want [fromJSON fromYAML]", got)
+	}
+	if got := found["fromYAML"]; !slices.Equal(got, []string{"example.com/p.UnmarshalYAML"}) {
+		t.Errorf("fromYAML declared in %v", got)
+	}
+
+	found = map[string][]string{"rcfg": {"p.UnmarshalJSON"}, "fresh": {"q.UnmarshalJSON"}, "plain": {"r.UnmarshalJSON"}}
 	unlisted, stale := unlistedLocalTypes(found, map[string]bool{"rcfg": true, "gone": true}, map[string]string{"plain": "encodes only"})
 	if !slices.Equal(unlisted, []string{"fresh"}) || !slices.Equal(stale, []string{"gone"}) {
 		t.Errorf("unlisted %v, stale %v; want [fresh] and [gone]", unlisted, stale)
