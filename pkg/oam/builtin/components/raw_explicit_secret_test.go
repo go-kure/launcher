@@ -480,6 +480,8 @@ func TestRawObjects_FreeTextCredentials(t *testing.T) {
 			"query_args": []any{map[string]any{"name": "%74oken", "values": []any{esSentinel}}}})},
 		{"a URL flag whose name cannot be read", v1beta1, "VMSingle", map[string]any{"extraArgs": map[string]any{
 			"api%5Fkey": "https://user:" + esSentinel + "@proxy.example:3128"}}},
+		{"a credential URL in a source query argument", v1beta1, "VMAuth", target(map[string]any{
+			"src_query_args": []any{"db=https://user:" + esSentinel + "@proxy.example:3128"}})},
 	} {
 		for _, route := range rawRoutes {
 			t.Run(tc.name+"/"+route.name, func(t *testing.T) {

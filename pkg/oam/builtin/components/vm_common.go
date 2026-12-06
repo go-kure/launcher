@@ -776,7 +776,14 @@ func vmTextCredential(p oam.Policy, name string, t reflect.Type, v reflect.Value
 			if value == "" {
 				continue
 			}
-			if err := refuseVMNamedValue(argName, vmQueryArgLabel(path, i, argName), vmQueryArgRef, p); err != nil {
+			label := vmQueryArgLabel(path, i, argName)
+			// The value after the name: a URL with a password there is a
+			// credential whatever the name, which the whole-element read above
+			// does not see.
+			if seen := vmURLSee(reflect.ValueOf(value)); seen != vmSeenNothing {
+				return errors.Wrap(vmURLRefusal(seen, p), label(!vmNameReadable(argName)))
+			}
+			if err := refuseVMNamedValue(argName, label, vmQueryArgRef, p); err != nil {
 				return err
 			}
 		}
