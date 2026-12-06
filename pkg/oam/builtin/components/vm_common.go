@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	vmv1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1"
+	vmv1alpha1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1alpha1"
 	vmv1beta1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -151,6 +152,7 @@ func vmPropertySchema(t reflect.Type) oam.PropertySchema {
 var (
 	vmPkg           = reflect.TypeFor[vmv1beta1.Image]().PkgPath()
 	vmPkgV1         = reflect.TypeFor[vmv1.VLSingleSpec]().PkgPath()
+	vmPkgV1alpha1   = reflect.TypeFor[vmv1alpha1.VMDistributedSpec]().PkgPath()
 	vmResourcesType = reflect.TypeFor[corev1.ResourceRequirements]()
 	vmContainerType = reflect.TypeFor[corev1.Container]()
 	vmProbeType     = reflect.TypeFor[corev1.Probe]()
@@ -172,6 +174,8 @@ var (
 	vmHTTPRouteType = reflect.TypeFor[vmv1beta1.EmbeddedHTTPRoute]()
 	vmAccessLogType = reflect.TypeFor[vmv1beta1.VMUserAccessLog]()
 	vmBalancerType  = reflect.TypeFor[vmv1beta1.VMAuthLoadBalancer]()
+
+	vmDistributedAuthType = reflect.TypeFor[vmv1alpha1.DistributedAuth]()
 )
 
 // refuseVMLiteralCredential refuses a credential written in the object where the
@@ -233,6 +237,13 @@ func vmWalk(p oam.Policy, t reflect.Type, v reflect.Value, path string, place fu
 	// written in its spec are held.
 	if t == vmBalancerType && v.IsValid() && !val().(vmv1beta1.VMAuthLoadBalancer).Enabled {
 		p = &explicitSecretsOnly{policy: p}
+	}
+	// The same holds for the VMAuth of a distributed object that is disabled: the
+	// operator builds none.
+	if t == vmDistributedAuthType && v.IsValid() {
+		if enabled := val().(vmv1alpha1.DistributedAuth).Enabled; enabled != nil && !*enabled {
+			p = &explicitSecretsOnly{policy: p}
+		}
 	}
 	switch t {
 	case vmResourcesType:
@@ -460,7 +471,7 @@ func vmWalk(p oam.Policy, t reflect.Type, v reflect.Value, path string, place fu
 			return err
 		}
 	}
-	if t.PkgPath() != vmPkg && t.PkgPath() != vmPkgV1 {
+	if t.PkgPath() != vmPkg && t.PkgPath() != vmPkgV1 && t.PkgPath() != vmPkgV1alpha1 {
 		return nil
 	}
 	return vmFields(t, v, func(name string, f reflect.StructField, fv reflect.Value) error {

@@ -813,6 +813,9 @@ spec:
 	"vl-cluster": {
 		props: map[string]any{},
 	},
+	"vl-distributed": {
+		props: map[string]any{"zones": []any{map[string]any{"name": "east"}}},
+	},
 	"vl-single": {
 		props: map[string]any{},
 	},
@@ -842,6 +845,9 @@ spec:
 	},
 	"vm-cluster": {
 		props: map[string]any{},
+	},
+	"vm-distributed": {
+		props: map[string]any{"zones": []any{map[string]any{"name": "east"}}},
 	},
 	"vm-estimator": {
 		props: map[string]any{"streams": []any{map[string]any{"interval": "5m", "group_by": []any{"job"}}}},

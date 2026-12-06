@@ -67,6 +67,7 @@ func vmRows() []boundRow {
 		rows = append(rows, boundRow{typ: "vm-alertmanager-config", path: path, class: oam.RefusalExplicitSecret, strict: forbidSecrets, relax: allowSecrets, change: change})
 	}
 	rows = append(rows, vmClusterRows()...)
+	rows = append(rows, vmDistributedRows()...)
 	for _, typ := range []string{"vl-agent", "vl-single", "vm-agent", "vm-alert", "vm-alertmanager", "vm-anomaly", "vm-auth", "vm-single", "vt-agent", "vt-single"} {
 		add := func(path string, class oam.RefusalClass, relax knob, change ...set) {
 			rows = append(rows, boundRow{typ: typ, path: path, class: class, change: change, relax: relax})

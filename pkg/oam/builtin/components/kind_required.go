@@ -99,6 +99,7 @@ var kindRequiredAPI = map[string]string{
 	"cnpg-subscription":        "CloudNativePG",
 	"vl-agent":                 "VictoriaMetrics operator",
 	"vl-cluster":               "VictoriaMetrics operator",
+	"vl-distributed":           "VictoriaMetrics operator",
 	"vl-single":                "VictoriaMetrics operator",
 	"vt-agent":                 "VictoriaMetrics operator",
 	"vt-cluster":               "VictoriaMetrics operator",
@@ -110,6 +111,7 @@ var kindRequiredAPI = map[string]string{
 	"vm-anomaly":               "VictoriaMetrics operator",
 	"vm-auth":                  "VictoriaMetrics operator",
 	"vm-cluster":               "VictoriaMetrics operator",
+	"vm-distributed":           "VictoriaMetrics operator",
 	"vm-estimator":             "VictoriaMetrics operator",
 	"vm-single":                "VictoriaMetrics operator",
 	// The Cilium kinds but the two network policies, whose list is shared
@@ -194,6 +196,7 @@ var requiredText = map[string]map[string]string{
 	"cilium-nodeconfig":            ciliumNodeConfigRequiredText,
 	"vl-agent":                     vlAgentRequiredText,
 	"vl-cluster":                   vlClusterRequiredText,
+	"vl-distributed":               vlDistributedRequiredText,
 	"vl-single":                    vlSingleRequiredText,
 	"vt-agent":                     vtAgentRequiredText,
 	"vt-cluster":                   vtClusterRequiredText,
@@ -205,6 +208,7 @@ var requiredText = map[string]map[string]string{
 	"vm-anomaly":                   vmAnomalyRequiredText,
 	"vm-auth":                      vmAuthRequiredText,
 	"vm-cluster":                   vmClusterRequiredText,
+	"vm-distributed":               vmDistributedRequiredText,
 	"vm-estimator":                 vmEstimatorRequiredText,
 	"vm-single":                    vmSingleRequiredText,
 	// The kinds that kept no list by hand: each of their paths says its

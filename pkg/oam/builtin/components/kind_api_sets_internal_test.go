@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	vmv1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1"
+	vmv1alpha1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1alpha1"
 	vmv1beta1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1"
 
 	volsyncv1alpha1 "github.com/backube/volsync/api/v1alpha1"
@@ -110,6 +111,14 @@ const vlCRDs = "pkg/kubernetes/victoriametrics/api/v1/crds/"
 // vlCRDAPISource is vmCRDAPISource for a kind of operator/v1.
 func vlCRDAPISource(file string) func(*testing.T) apiSource {
 	return crdAPISource(kureModulePath, vlCRDs+file, "v1")
+}
+
+// vmAlphaCRDs are the CRDs of the kinds of operator/v1alpha1 the base library pins.
+const vmAlphaCRDs = "pkg/kubernetes/victoriametrics/api/v1alpha1/crds/"
+
+// vmAlphaCRDAPISource is vmCRDAPISource for a kind of operator/v1alpha1.
+func vmAlphaCRDAPISource(file string) func(*testing.T) apiSource {
+	return crdAPISource(kureModulePath, vmAlphaCRDs+file, "v1alpha1")
 }
 
 // crdFileAPISource is crdAPISource for the CRD at the path the function gives.
@@ -789,6 +798,11 @@ var apiSetKinds = []apiSetKind{
 		open: vlClusterOpenNodes,
 	},
 	{
+		component: "vl-distributed", typ: reflect.TypeFor[vmv1alpha1.VLDistributedSpec](), source: vmAlphaCRDAPISource("vldistributed.crd.yaml"),
+		open:   vlDistributedOpenNodes,
+		absent: vmDistributedUnlisted,
+	},
+	{
 		component: "vl-single", typ: reflect.TypeFor[vmv1.VLSingleSpec](), source: vlCRDAPISource("vlsingles.crd.yaml"),
 		open: vlSingleOpenNodes,
 	},
@@ -830,6 +844,11 @@ var apiSetKinds = []apiSetKind{
 	{
 		component: "vm-cluster", typ: reflect.TypeFor[vmv1beta1.VMClusterSpec](), source: vmCRDAPISource("vmclusters.crd.yaml"),
 		open: vmClusterOpenNodes,
+	},
+	{
+		component: "vm-distributed", typ: reflect.TypeFor[vmv1alpha1.VMDistributedSpec](), source: vmAlphaCRDAPISource("vmdistributed.crd.yaml"),
+		open:   vmDistributedOpenNodes,
+		absent: vmDistributedUnlisted,
 	},
 	{
 		component: "vm-estimator", typ: reflect.TypeFor[vmv1.VMEstimatorSpec](), source: vlCRDAPISource("vmestimators.crd.yaml"),

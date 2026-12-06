@@ -1,0 +1,392 @@
+package components
+
+import (
+	"fmt"
+	"reflect"
+	"slices"
+	"strings"
+
+	"github.com/go-kure/kure/pkg/kubernetes/victoriametrics"
+	vmv1alpha1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1alpha1"
+	vmv1beta1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1"
+	"github.com/go-kure/kure/pkg/stack"
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	"github.com/go-kure/launcher/pkg/errors"
+	"github.com/go-kure/launcher/pkg/oam"
+)
+
+// VMDistributedHandler handles OAM vm-distributed components: the kind-named
+// projection of an operator.victoriametrics.com/v1alpha1 VMDistributed, the
+// object with which the operator runs one database and one agent for each zone
+// behind one VMAuth (go-kure/launcher#1820).
+//
+// Its properties are exactly the top-level fields of VMDistributedSpec, decoded
+// and emitted as VMSingleHandler's are (vmsingle.go). The operator builds each
+// zone's objects from zoneCommon with the zone's own settings merged over it
+// (vm_distributed_merge.go), so the environment policy holds each part as it is
+// written (the walk of vm_common.go, which reaches zoneCommon, every zone, the
+// remote write and the VMAuth) and, for each zone, what the merge leaves: the
+// replica counts, the images and the resources the operator fills where the
+// merged spec leaves them unset, as the kinds of the standalone objects are
+// held, and the cluster-wide permissions the operator creates for a zone's agent
+// or single-node database. A VMAuth the document disables is held to the
+// explicit-secret rule only.
+//
+// The operator runs a config reloader beside a zone's agent where a remote
+// write names a Secret, though it forces the agent's ingestOnlyMode
+// (factory/vmagent/vmagent.go:735, api/operator/v1beta1/vmagent_types.go:721-742),
+// and chooses the reloader's image and default resources (build/defaults.go:659-670,
+// called for a VMAgent at :365), which a zone's agent spec has no field to name
+// (api/operator/v1alpha1/vmdistributed_types.go:220-286). A policy with a registry
+// allowlist or a cpu or memory maximum cannot hold them, so such a document is
+// refused under it (refuseVMZoneReloader): a limit of the kind, stated in its
+// refusal. The agent's useDefaultResources, which the spec does carry (the inline
+// CommonAppsParams, :286), turns the default resources off for the reloader too
+// (build/defaults.go:365 and :670 into build/container.go:132-140), and so lifts
+// the maximum half of the refusal. All paths are operator v0.76.0.
+type VMDistributedHandler struct{}
+
+// CanHandle returns true for the vm-distributed component type.
+func (h *VMDistributedHandler) CanHandle(componentType string) bool {
+	return componentType == "vm-distributed"
+}
+
+// vmDistributedBoundsExtra are the classes of the properties the walk does not
+// reach: the checks of each zone's merged spec and of the VMAuth. The refusal of
+// the operator's cluster-wide permissions is of the object kind class, which is
+// about the kind as a whole, so no property declares it.
+var vmDistributedBoundsExtra = map[string][]oam.RefusalClass{
+	"zoneCommon": vmDistributedPartClasses,
+	"zones":      vmDistributedPartClasses,
+	"vmauth":     vmDistributedPartClasses,
+}
+
+// vmDistributedPartClasses are the classes of the merged checks.
+var vmDistributedPartClasses = []oam.RefusalClass{oam.RefusalReplicaMaximum, oam.RefusalHostNamespace, oam.RefusalRegistry, oam.RefusalResourceMaximum}
+
+// vmDistributedNotes say what the policy does to a property of a distributed kind.
+func vmDistributedNotes(auth string) map[string]string {
+	return map[string]string{
+		"zoneCommon": "The settings every zone starts from: " + auth + " and the settings of each zone merged over them (an object key by key, any other value, a list included, replaced whole; %ZONE% becomes the zone's name). Each part is held as written and the merged result of each zone is held to the replica maximum, the registry allowlist and the cpu and memory maxima, an unset value included.",
+		"zones":      "Each zone's own settings, merged over zoneCommon. The merged result of each zone is held as zoneCommon is.",
+		"vmauth":     "The load balancer in front of the zones. Held as a component section where enabled is not false; a disabled one is held to the explicit-secret rule only.",
+	}
+}
+
+// PropertySchema declares every top-level VMDistributedSpec field by its json name.
+func (h *VMDistributedHandler) PropertySchema() map[string]oam.PropertySchema {
+	return publishNestedRequired("vm-distributed", oam.DeclareBounds(
+		vmSchema("VMDistributed", reflect.TypeFor[vmv1alpha1.VMDistributedSpec](), vmDistributedNotes("a VMCluster or VMSingle (backendType), a VMAgent and the remote write")),
+		vmBounds(reflect.TypeFor[vmv1alpha1.VMDistributedSpec](), vmDistributedBoundsExtra)))
+}
+
+// vmDistributedPrefixed returns the images, each by its path below at.
+func vmDistributedPrefixed(at string, images []vmImage) []vmImage {
+	for i := range images {
+		images[i].field = at + "." + images[i].field
+	}
+	return images
+}
+
+// vmZoneAgentImages are the images of a zone's agent: its spec has no
+// componentVersion and no config reloader to name.
+func vmZoneAgentImages(a *vmv1alpha1.VMDistributedZoneAgentSpec) []vmImage {
+	return vmCommonImages(&a.CommonAppsParams, nil, "", a.License, false)
+}
+
+// vmDistributedImages are the images the document names, each by its path: the
+// VMAuth's and, written in zoneCommon and in each zone, the database's and the
+// agent's. The operator's choice where one is left out is held on the merged
+// spec of each zone (enforceVMDistributed).
+func vmDistributedImages(spec *vmv1alpha1.VMDistributedSpec) []vmImage {
+	images := vmDistributedPrefixed("vmauth.spec", vmAuthImages(&spec.VMAuth.Spec))
+	part := func(at string, c *vmv1alpha1.VMDistributedZoneCluster, s *vmv1alpha1.VMDistributedZoneSingle, a *vmv1alpha1.VMDistributedZoneAgent) {
+		images = append(images, vmDistributedPrefixed(at+".vmcluster.spec", vmClusterImages(&c.Spec))...)
+		if s != nil && s.Spec != nil {
+			images = append(images, vmDistributedPrefixed(at+".vmsingle.spec", vmSingleImages(s.Spec))...)
+		}
+		images = append(images, vmDistributedPrefixed(at+".vmagent.spec", vmZoneAgentImages(&a.Spec))...)
+	}
+	zc := &spec.ZoneCommon
+	part("zoneCommon", &zc.VMCluster, zc.VMSingle, &zc.VMAgent)
+	for i := range spec.Zones {
+		z := &spec.Zones[i]
+		part(fmt.Sprintf("zones[%d]", i), &z.VMCluster, z.VMSingle, &z.VMAgent)
+	}
+	return images
+}
+
+// validateVMDistributed refuses what the API server would drop in the database
+// spec of zoneCommon and of each zone, and holds each named image to level.
+func validateVMDistributed(spec *vmv1alpha1.VMDistributedSpec, level oam.ImageReferenceLevel) error {
+	if err := validateVMImages(vmDistributedImages(spec), level); err != nil {
+		return err
+	}
+	if err := validateVMCluster(&spec.ZoneCommon.VMCluster.Spec, level); err != nil {
+		return errors.Wrap(err, "zoneCommon.vmcluster.spec")
+	}
+	for i := range spec.Zones {
+		if err := validateVMCluster(&spec.Zones[i].VMCluster.Spec, level); err != nil {
+			return errors.Wrapf(err, "zones[%d].vmcluster.spec", i)
+		}
+	}
+	return nil
+}
+
+// enforceVMZoneAgent holds a zone's merged agent spec: the replica count (one
+// where unset), the autoscaler, the host network and the resources and images
+// the operator fills. The operator makes the agent ingest only and gives it the
+// remote writes of the zones, so launcher does not apply the cluster-wide
+// permission test of a standalone VMAgent (enforceVMDistributed holds that for
+// the whole object).
+func enforceVMZoneAgent(spec *vmv1alpha1.VMDistributedZoneAgentSpec, p oam.Policy) error {
+	if err := enforceMaxReplicas(vmReplicaCount(spec.ReplicaCount), p.MaxReplicas()); err != nil {
+		return errors.Wrap(err, "replicaCount")
+	}
+	if err := enforceVMHPA(spec.HPA, p); err != nil {
+		return err
+	}
+	if err := enforceHostNamespaces(PodSpecConfig{PodSpec: corev1.PodSpec{HostNetwork: spec.HostNetwork}}, p); err != nil {
+		return err
+	}
+	if err := refuseVMDefaultResources(vmCommonResources(&spec.CommonAppsParams, nil, false), p); err != nil {
+		return err
+	}
+	if err := enforceVMImages(vmZoneAgentImages(spec), p); err != nil {
+		return err
+	}
+	return enforceVMWalk(spec, p)
+}
+
+// enforceDistributedAuth holds the VMAuth of a distributed object. A disabled one
+// is never built, so the walk of the whole object holds its credentials and
+// nothing more is asked of it.
+func enforceDistributedAuth(auth *vmv1alpha1.DistributedAuth, p oam.Policy) error {
+	if auth.Enabled != nil && !*auth.Enabled {
+		return nil
+	}
+	return errors.Wrap(enforceVMAuth(&auth.Spec, p), "vmauth.spec")
+}
+
+// enforceVMDistributed holds a VMDistributed to the policy: every part as it is
+// written, at the place it is written, then, for each zone, what the operator
+// builds from the merge of the zone over zoneCommon.
+func enforceVMDistributed(spec *vmv1alpha1.VMDistributedSpec, p oam.Policy) error {
+	if err := refuseVMClusterRBAC(spec.CreatesClusterRBAC(), p); err != nil {
+		return err
+	}
+	if err := enforceVMWalk(spec, p); err != nil {
+		return err
+	}
+	if err := enforceDistributedAuth(&spec.VMAuth, p); err != nil {
+		return err
+	}
+	// The remote write of each zone, merged, is given to the agent of every zone.
+	var agent vmv1beta1.VMAgentSpec
+	for j := range spec.Zones {
+		z := &spec.Zones[j]
+		remote, err := vmDistributedMerge(&spec.ZoneCommon.RemoteWrite, &z.RemoteWrite, z.Name)
+		if err != nil {
+			return errors.Wrapf(err, "zones[%d].remoteWrite", j)
+		}
+		if err := enforceVMWalk(remote, p); err != nil {
+			return errors.Wrapf(err, "zones[%d].remoteWrite", j)
+		}
+		agent.RemoteWrite = append(agent.RemoteWrite, vmv1beta1.VMAgentRemoteWriteSpec{
+			BasicAuth: remote.BasicAuth, BearerTokenSecret: remote.BearerTokenSecret, OAuth2: remote.OAuth2, TLSConfig: remote.TLSConfig,
+		})
+	}
+	reloaderStarts := agent.HasRemoteWriteSecrets()
+	for i := range spec.Zones {
+		if err := enforceVMZone(spec, i, reloaderStarts, p); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// refuseVMZoneReloader refuses, where a zone's agent runs a config reloader, a
+// policy whose registry allowlist or cpu or memory maximum cannot hold it. The
+// operator forces ingestOnlyMode on a zone's agent, and starts the reloader
+// beside it all the same where a remote write names a Secret (operator v0.76.0
+// factory/vmagent/vmagent.go:735, api/operator/v1beta1/vmagent_types.go:721-742).
+// It chooses the reloader's image and its default resources, and a zone's agent
+// spec has no field to name either: this is a limit of the kind, not a field the
+// author can set.
+func refuseVMZoneReloader(useDefaultResources *bool, p oam.Policy) error {
+	if allowed := p.AllowedRegistries(); len(allowed) > 0 {
+		return oam.NewPolicyRefusal(oam.RefusalRegistry, fmt.Sprintf("a remote write names a Secret, so the VictoriaMetrics operator runs a config reloader beside each zone's agent and chooses its image, which the allowed registries %v cannot hold, and a zone's agent spec has no field to name it; remove the Secret references from remoteWrite, or lift the registry allowlist", allowed))
+	}
+	if useDefaultResources != nil && !*useDefaultResources {
+		return nil
+	}
+	for _, dim := range []struct{ name, max string }{{"cpu", p.MaxCPU()}, {"memory", p.MaxMemory()}} {
+		if dim.max != "" {
+			return oam.NewPolicyRefusal(oam.RefusalResourceMaximum, fmt.Sprintf("a remote write names a Secret, so the VictoriaMetrics operator runs a config reloader beside each zone's agent and sets its own default %s request and limit, which the %s maximum %q cannot hold, and a zone's agent spec has no field to name them; remove the Secret references from remoteWrite, set useDefaultResources to false on the agent, or lift the maximum", dim.name, dim.name, dim.max))
+		}
+	}
+	return nil
+}
+
+// enforceVMZone holds what the operator builds for zone i: its database (a
+// VMSingle under backendType VMSingle, else a VMCluster: operator v0.76.0
+// vmdistributed/zone.go), its agent, and the remote write it gives every agent.
+func enforceVMZone(spec *vmv1alpha1.VMDistributedSpec, i int, reloaderStarts bool, p oam.Policy) error {
+	zc, z := &spec.ZoneCommon, &spec.Zones[i]
+	at := fmt.Sprintf("zones[%d]", i)
+	if spec.BackendType == vmv1alpha1.VMDistributedBackendTypeVMSingle {
+		var common, own *vmv1beta1.VMSingleSpec
+		if zc.VMSingle != nil {
+			common = zc.VMSingle.Spec
+		}
+		if z.VMSingle != nil {
+			own = z.VMSingle.Spec
+		}
+		merged, err := vmDistributedMerge(common, own, z.Name)
+		if err != nil {
+			return errors.Wrap(err, at+".vmsingle.spec")
+		}
+		if err := enforceVMSingle(merged, p); err != nil {
+			return errors.Wrap(err, at+".vmsingle.spec")
+		}
+	} else {
+		merged, err := vmDistributedMerge(&zc.VMCluster.Spec, &z.VMCluster.Spec, z.Name)
+		if err != nil {
+			return errors.Wrap(err, at+".vmcluster.spec")
+		}
+		if err := enforceVMCluster(merged, p); err != nil {
+			return errors.Wrap(err, at+".vmcluster.spec")
+		}
+	}
+	agent, err := vmDistributedMerge(&zc.VMAgent.Spec, &z.VMAgent.Spec, z.Name)
+	if err != nil {
+		return errors.Wrap(err, at+".vmagent.spec")
+	}
+	if err := enforceVMZoneAgent(agent, p); err != nil {
+		return errors.Wrap(err, at+".vmagent.spec")
+	}
+	if reloaderStarts {
+		return errors.Wrap(refuseVMZoneReloader(agent.UseDefaultResources, p), at+".vmagent.spec")
+	}
+	return nil
+}
+
+// vmDistributedUnder returns each of paths below each of the places a part of a
+// distributed object is written: zoneCommon and every zone.
+func vmDistributedUnder(part string, paths []string) []string {
+	var out []string
+	for _, at := range []string{"zoneCommon", "zones[]"} {
+		for _, path := range paths {
+			out = append(out, at+"."+part+"."+path)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// vmDistributedAuthSelectors are the label selectors the VMAuth spec reaches.
+func vmDistributedAuthSelectors(paths []string) []string {
+	out := make([]string, len(paths))
+	for i, path := range paths {
+		out[i] = "vmauth.spec." + path
+	}
+	return out
+}
+
+// The label selectors a VMDistributed spec reaches, by path: see
+// vmSingleOpenSelectors. The CRD leaves the database specs of zoneCommon and of
+// every zone, and the remote write, open whole, so every selector of the cluster
+// and the single-node kinds is in the hand list, below the place it is written;
+// it describes the VMAuth spec and the zone agent spec, where it describes them.
+var vmDistributedOpenSelectors = slices.Concat(
+	vmDistributedAuthSelectors(vmAuthOpenSelectors),
+	vmDistributedUnder("vmcluster.spec", slices.Concat(vmClusterOpenSelectors, vmClusterCRDSelectors)),
+	vmDistributedUnder("vmsingle.spec", slices.Concat(vmSingleOpenSelectors, vmSingleCRDSelectors)),
+	vmDistributedUnder("vmagent.spec", slices.DeleteFunc(slices.Clone(vmAgentOpenSelectors), vmZoneAgentLacks)),
+)
+
+// vmZoneAgentLacks says a selector of a VMAgent has no field in a zone's agent
+// spec, which carries no service scrape spec and no network policy.
+func vmZoneAgentLacks(path string) bool {
+	return strings.HasPrefix(path, "serviceScrapeSpec.") || strings.HasPrefix(path, "networkPolicy.")
+}
+
+// vmDistributedCRDSelectors are the label selectors the VMDistributed CRD describes.
+var vmDistributedCRDSelectors = slices.Concat(
+	vmDistributedAuthSelectors(vmAuthCRDSelectors),
+	vmDistributedUnder("vmagent.spec", []string{
+		"claimTemplates[].spec.selector",
+		"hpa.metrics[].external.metric.selector",
+		"hpa.metrics[].object.metric.selector",
+		"hpa.metrics[].pods.metric.selector",
+		"statefulStorage.volumeClaimTemplate.spec.selector",
+	}),
+)
+
+// vmDistributedRequiredText: see vmSingleRequiredText.
+var vmDistributedRequiredText = labelSelectorRequired(vmDistributedCRDSelectors...)
+
+// vmDistributedDefaultedZeros: the `hpa` sections (a cluster's, the agent's, the
+// VMAuth's), whose empty lists the API server defaults: see vmClusterDefaultedZeros.
+var vmDistributedDefaultedZeros = vmDistributedZeros(vmClusterDefaultedZeros, "vmcluster", vmAgentDefaultedZeros.fields, "vmagent")
+
+// vmDistributedZeros re-roots the defaulted zeros of the standalone kinds below
+// the places a distributed object writes them: the cluster's under the cluster
+// part, the `hpa` ones of the VMAuth below its spec, and agentFields (none for a
+// zone agent that has no `hpa`) under the agent part.
+func vmDistributedZeros(cluster defaultedZeroFields, clusterPart string, agentFields map[string]string, agentPart string) defaultedZeroFields {
+	fields := map[string]string{}
+	for path, reason := range vmAgentDefaultedZeros.fields {
+		fields["vmauth.spec."+path] = reason
+	}
+	for _, at := range []string{"zoneCommon", "zones[]"} {
+		for path, reason := range cluster.fields {
+			fields[at+"."+clusterPart+".spec."+path] = reason
+		}
+		for path, reason := range agentFields {
+			fields[at+"."+agentPart+".spec."+path] = reason
+		}
+	}
+	return defaultedZeroFields{api: cluster.api, defaulter: cluster.defaulter, fields: fields}
+}
+
+// vmDistributedKindValue is the vm-distributed kind: see policyHeldKind.
+var vmDistributedKindValue = &policyHeldKind[vmv1alpha1.VMDistributedSpec]{
+	policyFreeKind: policyFreeKind[vmv1alpha1.VMDistributedSpec]{
+		upstream:          "operator.victoriametrics.com/v1alpha1 VMDistributedSpec",
+		defaultedZeros:    vmDistributedDefaultedZeros,
+		required:          labelSelectorRequired(vmDistributedOpenSelectors...),
+		generatedRequired: generatedKindRequired("vm-distributed"),
+		validateAt:        validateVMDistributed,
+		validate: func(spec *vmv1alpha1.VMDistributedSpec) error {
+			return validateVMDistributed(spec, oam.ImageLevelTagged)
+		},
+		images: func(spec *vmv1alpha1.VMDistributedSpec) []oam.ImageReference {
+			return vmImageReferences(vmDistributedImages(spec))
+		},
+		build: func(name, namespace string, spec *vmv1alpha1.VMDistributedSpec) client.Object {
+			obj := victoriametrics.CreateVMDistributed(name, namespace)
+			obj.Spec = *spec.DeepCopySpec()
+			return obj
+		},
+	},
+	enforce: enforceVMDistributed,
+}
+
+// ToApplicationConfig decodes an OAM vm-distributed component into its config.
+func (h *VMDistributedHandler) ToApplicationConfig(component *oam.Component, _ string) (stack.ApplicationConfig, error) {
+	return vmDistributedKindValue.config(component)
+}
+
+// ContractMetadata declares the vm-distributed kind's contract.
+func (h *VMDistributedHandler) ContractMetadata() oam.ContractMetadata {
+	return contract("vm-distributed")
+}
+
+// ComponentObject declares the vm-distributed kind's VMDistributed.
+func (h *VMDistributedHandler) ComponentObject() (schema.GroupKind, oam.ObjectScope) {
+	return schema.GroupKind{Group: vmGroupName, Kind: "VMDistributed"}, oam.ObjectScopeNamespaced
+}

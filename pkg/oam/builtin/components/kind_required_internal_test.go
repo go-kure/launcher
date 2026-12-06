@@ -288,6 +288,7 @@ var generatedKindRequiredLists = map[string]map[string]string{
 	"cilium-nodeconfig":            ciliumNodeConfigKind.required,
 	"vl-agent":                     vlAgentKindValue.generatedRequired,
 	"vl-cluster":                   vlClusterKindValue.generatedRequired,
+	"vl-distributed":               vlDistributedKindValue.generatedRequired,
 	"vl-single":                    vlSingleKindValue.generatedRequired,
 	"vt-agent":                     vtAgentKindValue.generatedRequired,
 	"vt-cluster":                   vtClusterKindValue.generatedRequired,
@@ -299,6 +300,7 @@ var generatedKindRequiredLists = map[string]map[string]string{
 	"vm-anomaly":                   vmAnomalyKindValue.generatedRequired,
 	"vm-auth":                      vmAuthKindValue.generatedRequired,
 	"vm-cluster":                   vmClusterKindValue.generatedRequired,
+	"vm-distributed":               vmDistributedKindValue.generatedRequired,
 	"vm-estimator":                 vmEstimatorKindValue.generatedRequired,
 	"vm-single":                    vmSingleKindValue.generatedRequired,
 }
@@ -767,6 +769,7 @@ var generatedKindCRDFiles = map[string]struct{ modulePath, file string }{
 	// CRDs it holds them to.
 	"vl-agent":               {kureModulePath, vlCRDs + "vlagents.crd.yaml"},
 	"vl-cluster":             {kureModulePath, vlCRDs + "vlclusters.crd.yaml"},
+	"vl-distributed":         {kureModulePath, vmAlphaCRDs + "vldistributed.crd.yaml"},
 	"vl-single":              {kureModulePath, vlCRDs + "vlsingles.crd.yaml"},
 	"vt-agent":               {kureModulePath, vlCRDs + "vtagents.crd.yaml"},
 	"vt-cluster":             {kureModulePath, vlCRDs + "vtclusters.crd.yaml"},
@@ -778,6 +781,7 @@ var generatedKindCRDFiles = map[string]struct{ modulePath, file string }{
 	"vm-anomaly":             {kureModulePath, vlCRDs + "vmanomalies.crd.yaml"},
 	"vm-auth":                {kureModulePath, vmCRDs + "vmauths.crd.yaml"},
 	"vm-cluster":             {kureModulePath, vmCRDs + "vmclusters.crd.yaml"},
+	"vm-distributed":         {kureModulePath, vmAlphaCRDs + "vmdistributed.crd.yaml"},
 	"vm-estimator":           {kureModulePath, vlCRDs + "vmestimators.crd.yaml"},
 	"vm-single":              {kureModulePath, vmCRDs + "vmsingles.crd.yaml"},
 	// So does Cilium's.
@@ -797,6 +801,7 @@ var generatedKindCRDFiles = map[string]struct{ modulePath, file string }{
 var generatedKindCRDVersions = map[string]string{
 	"vl-agent":                     "v1",
 	"vl-cluster":                   "v1",
+	"vl-distributed":               "v1alpha1",
 	"vl-single":                    "v1",
 	"vt-agent":                     "v1",
 	"vt-cluster":                   "v1",
@@ -808,6 +813,7 @@ var generatedKindCRDVersions = map[string]string{
 	"vm-anomaly":                   "v1",
 	"vm-auth":                      "v1beta1",
 	"vm-cluster":                   "v1beta1",
+	"vm-distributed":               "v1alpha1",
 	"vm-estimator":                 "v1",
 	"vm-single":                    "v1beta1",
 	"replicationdestination":       "v1alpha1",

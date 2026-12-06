@@ -59,7 +59,9 @@ kinds of the VictoriaMetrics operator (`vm-alertmanager-config` is
 `vm-alertmanager-config.launcher.gokure.dev@v1`, `vm-cluster` is
 `vm-cluster.launcher.gokure.dev@v1`, and the `v1` instance kind `vl-agent` is
 `vl-agent.launcher.gokure.dev@v1`, as are `vl-cluster`, `vl-single`, `vm-anomaly`,
-`vm-estimator`, `vt-agent`, `vt-cluster` and `vt-single` with their own names). Every other type is
+`vm-estimator`, `vt-agent`, `vt-cluster` and `vt-single` with their own names, and the `v1alpha1` kinds
+`vm-distributed` and `vl-distributed`, which are `vm-distributed.launcher.gokure.dev@v1` and
+`vl-distributed.launcher.gokure.dev@v1`). Every other type is
 `<name>.launcher.gokure.dev@v1`, with the domain held in `LauncherDomain`. That includes
 `role-deployment`, the member type `webservice` and `worker` lower into since
 go-kure/launcher#1629: it is registered because lowering needs a handler for every member

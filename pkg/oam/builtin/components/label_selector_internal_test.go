@@ -31,6 +31,7 @@ import (
 	sourcev1 "github.com/fluxcd/source-controller/api/v1"
 	swv1beta1 "github.com/fluxcd/source-watcher/api/v2/v1beta1"
 	vmv1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1"
+	vmv1alpha1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1alpha1"
 	vmv1beta1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1"
 	"github.com/go-kure/kure/pkg/stack"
 	mdbv1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
@@ -261,6 +262,8 @@ var strictlyDecodedTypes = typesByName([]namedType{
 	{"vmv1.VLAgentSpec", reflect.TypeFor[vmv1.VLAgentSpec]()},
 	{"vmv1.VLClusterSpec", reflect.TypeFor[vmv1.VLClusterSpec]()},
 	{"vmv1.VLSingleSpec", reflect.TypeFor[vmv1.VLSingleSpec]()},
+	{"vmv1alpha1.VLDistributedSpec", reflect.TypeFor[vmv1alpha1.VLDistributedSpec]()},
+	{"vmv1alpha1.VMDistributedSpec", reflect.TypeFor[vmv1alpha1.VMDistributedSpec]()},
 	{"vmv1.VMAnomalySpec", reflect.TypeFor[vmv1.VMAnomalySpec]()},
 	{"vmv1.VMEstimatorSpec", reflect.TypeFor[vmv1.VMEstimatorSpec]()},
 	{"vmv1.VTAgentSpec", reflect.TypeFor[vmv1.VTAgentSpec]()},
@@ -1056,6 +1059,23 @@ var labelSelectorKinds = []labelSelectorKind{
 		ground: "the CRD of the VictoriaMetrics operator requires key and operator where it describes a selector; under the nodes it leaves open " +
 			"(affinity, topologySpreadConstraints, volumes, serviceScrapeSpec) it describes none, and the kind refuses there what the API server " +
 			"refuses of the pods the operator builds from them",
+	},
+	{
+		component: "vm-distributed", typ: "vmv1alpha1.VMDistributedSpec", config: kindConfig(&VMDistributedHandler{}),
+		base:     map[string]any{},
+		pathBase: vmDistributedBases(slices.Concat(vmDistributedOpenSelectors, vmDistributedCRDSelectors), "vmcluster", "vmagent", vmClusterHPAMetricBases(), vmAgentHPAMetricBases),
+		excluded: vmDistributedExcluded("vmcluster"),
+		ground: "the CRD of the VictoriaMetrics operator requires key and operator where it describes a selector; under the nodes it leaves open " +
+			"(the database specs and the remote write of zoneCommon and of every zone, affinity, topologySpreadConstraints, volumes) it describes none, " +
+			"and the kind refuses there what the API server refuses of the pods the operator builds from them",
+	},
+	{
+		component: "vl-distributed", typ: "vmv1alpha1.VLDistributedSpec", config: kindConfig(&VLDistributedHandler{}),
+		base:     map[string]any{},
+		pathBase: vmDistributedBases(slices.Concat(vlDistributedOpenSelectors, vlDistributedCRDSelectors), "vlcluster", "vlagent", vmSectionHPAMetricBases(vlClusterPodSections), nil),
+		ground: "the CRD of the VictoriaMetrics operator requires key and operator where it describes a selector; under the nodes it leaves open " +
+			"(the database specs and the remote write of zoneCommon and of every zone, affinity, topologySpreadConstraints, volumes) it describes none, " +
+			"and the kind refuses there what the API server refuses of the pods the operator builds from them",
 	},
 	{
 		component: "vm-anomaly", typ: "vmv1.VMAnomalySpec", config: kindConfig(&VMAnomalyHandler{}),
