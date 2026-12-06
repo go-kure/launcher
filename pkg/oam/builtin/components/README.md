@@ -1366,9 +1366,9 @@ Full entry: [Kinds: core workloads](/site/content/api-reference/oam-components/k
     `X-Note`), and one written with no value (`Authorization:`) removes the header and passes.
     `access_log.headers` names headers to log and is not read as one. In `httpRoute.extraRules`
     a header or query match of type `RegularExpression` whose value is a pattern with an
-    open-ended part (it matches more than 256 distinct texts, the upper- and lower-case forms of a
-    letter counting as one: `.*`, `+`, a class like `[a-z]{8}`) holds no
-    credential and passes. An Exact match, one with no type (Exact is the default) or of an
+    open-ended part (it matches more than 256 distinct texts as the Go parser reads it: `.*`, `+`,
+    a class like `[a-z]{8}`; a case-insensitive literal is one text, and a class under `(?i)` holds
+    both case forms of its letters) holds no credential and passes. An Exact match, one with no type (Exact is the default) or of an
     unknown type, and a pattern that matches a few written texts (`^Bearer abc$`, `abc\.def`,
     `^Bearer (abc|abd)$`) are refused as the value they name, as is any other `name` of
     `Authorization` or `Proxy-Authorization` with a `value` anywhere in the rule. A query
@@ -1382,8 +1382,11 @@ Full entry: [Kinds: core workloads](/site/content/api-reference/oam-components/k
     an open-ended part (`^Bearer abc.*`) passes; and so does a credential in a query parameter of
     another name in `httpRoute.extraRules`. A pattern the Go regular-expression parser cannot read
     (PCRE-only syntax such as `(?>…)` or a lookahead) is refused even where it has an open part,
-    as the gateway's dialect is not known; only the match's own `value` is exempt, so a credential
-    written anywhere else in the same entry is still refused.
+    as the gateway's dialect is not known; so is a pattern too long to enumerate (the work is
+    bounded, about 4 MiB for one pattern), even where an open part follows a long one
+    (`[\x00-\xff](?:aaaaaaaaaa){1000}.*`). Only the match's own `value` is exempt, so a credential
+    written anywhere else in the same entry is still refused, and a `name` or `value` key is read
+    in any case, as the operator may decode the rule without regard to it.
   - A VMCluster is held section by section: `vmstorage`, `vmselect`, `vminsert`, and
     `requestsLoadBalancer.spec` where `enabled` is true (a disabled one is held only to the
     explicit-secret rules). Each has its own replica count (one pod where unset), `hpa`

@@ -637,9 +637,20 @@ func vmHeaderInNode(node any) string {
 			}
 		}
 	case map[string]any:
-		name, _ := n["name"].(string)
-		if value, _ := n["value"].(string); vmCredentialHeader(name) && value != "" {
-			return strings.TrimSpace(name)
+		// The operator may decode the rule with encoding/json, which matches the
+		// keys of an object in any case, so name and value are read in any case.
+		header, valued := "", false
+		for _, key := range slices.Sorted(maps.Keys(n)) {
+			text, _ := n[key].(string)
+			switch {
+			case strings.EqualFold(key, "name") && vmCredentialHeader(text):
+				header = strings.TrimSpace(text)
+			case strings.EqualFold(key, "value") && text != "":
+				valued = true
+			}
+		}
+		if header != "" && valued {
+			return header
 		}
 		for _, key := range slices.Sorted(maps.Keys(n)) {
 			if header := vmHeaderInNode(n[key]); header != "" {
@@ -698,7 +709,8 @@ func vmRegexOpenEnded(pattern string) bool {
 	if err != nil {
 		return false
 	}
-	_, state := vmRegexTexts(re.Simplify())
+	work := vmPatternWork
+	_, state := vmRegexTexts(re.Simplify(), &work)
 	return state == vmTextsOpen
 }
 
@@ -707,6 +719,18 @@ func vmRegexOpenEnded(pattern string) bool {
 // 1000), and a step rebuilds them all: past the budget the enumeration stops
 // and the pattern is refused, as a pattern that cannot be read is.
 const vmPatternBytes = 64 << 10
+
+// vmPatternWork is the work the whole enumeration of one pattern may do, in
+// bytes built plus a fixed charge per node visited and per text pair joined. A
+// part under a repeat is enumerated again for every copy, so a bound on a step
+// is no bound on the pattern: the budget is shared by every call.
+const vmPatternWork = 4 << 20
+
+// vmCharge takes n from the work left, and says whether any is left.
+func vmCharge(work *int, n int) bool {
+	*work -= n
+	return *work >= 0
+}
 
 // What vmRegexTexts found: a few texts written out, a part that matches more
 // than vmPatternTexts of them or has no maximum, or texts too long to enumerate.
@@ -717,8 +741,12 @@ const (
 )
 
 // vmRegexTexts returns the distinct texts a parsed expression matches, where it
-// matches few enough (vmTextsFew); else no texts and why.
-func vmRegexTexts(re *syntax.Regexp) ([]string, int) {
+// matches few enough (vmTextsFew); else no texts and why. Every node it visits
+// is charged to work (vmPatternWork).
+func vmRegexTexts(re *syntax.Regexp, work *int) ([]string, int) {
+	if !vmCharge(work, 64) {
+		return nil, vmTextsTooLong
+	}
 	switch re.Op {
 	case syntax.OpAnyChar, syntax.OpAnyCharNotNL, syntax.OpStar, syntax.OpPlus:
 		return nil, vmTextsOpen
@@ -736,16 +764,16 @@ func vmRegexTexts(re *syntax.Regexp) ([]string, int) {
 		}
 		return texts, vmTextsFew
 	case syntax.OpQuest:
-		texts, state := vmRegexTexts(re.Sub[0])
+		texts, state := vmRegexTexts(re.Sub[0], work)
 		if state != vmTextsFew {
 			return nil, state
 		}
-		return vmDistinctTexts(append(texts, ""))
+		return vmDistinctTexts(append(texts, ""), work)
 	case syntax.OpAlternate:
 		var all []string
 		size := 0
 		for _, sub := range re.Sub {
-			texts, state := vmRegexTexts(sub)
+			texts, state := vmRegexTexts(sub, work)
 			if state != vmTextsFew {
 				return nil, state
 			}
@@ -754,11 +782,11 @@ func vmRegexTexts(re *syntax.Regexp) ([]string, int) {
 			}
 			all = append(all, texts...)
 		}
-		return vmDistinctTexts(all)
+		return vmDistinctTexts(all, work)
 	case syntax.OpConcat:
 		product := []string{""}
 		for _, sub := range re.Sub {
-			texts, state := vmRegexTexts(sub)
+			texts, state := vmRegexTexts(sub, work)
 			if state != vmTextsFew {
 				return nil, state
 			}
@@ -770,7 +798,8 @@ func vmRegexTexts(re *syntax.Regexp) ([]string, int) {
 			if len(product)+len(texts)-1 > vmPatternTexts {
 				return nil, vmTextsOpen
 			}
-			if len(texts)*vmTextsSize(product)+len(product)*vmTextsSize(texts) > vmPatternBytes {
+			joined := len(texts)*vmTextsSize(product) + len(product)*vmTextsSize(texts)
+			if joined > vmPatternBytes || !vmCharge(work, joined+64*len(product)*len(texts)) {
 				return nil, vmTextsTooLong
 			}
 			var next []string
@@ -779,13 +808,13 @@ func vmRegexTexts(re *syntax.Regexp) ([]string, int) {
 					next = append(next, head+tail)
 				}
 			}
-			if product, state = vmDistinctTexts(next); state != vmTextsFew {
+			if product, state = vmDistinctTexts(next, work); state != vmTextsFew {
 				return nil, state
 			}
 		}
 		return product, vmTextsFew
 	case syntax.OpCapture:
-		return vmRegexTexts(re.Sub[0])
+		return vmRegexTexts(re.Sub[0], work)
 	case syntax.OpNoMatch, syntax.OpEmptyMatch, syntax.OpBeginLine, syntax.OpEndLine,
 		syntax.OpBeginText, syntax.OpEndText, syntax.OpWordBoundary, syntax.OpNoWordBoundary,
 		syntax.OpRepeat: // a repeat is simplified away before this
@@ -794,7 +823,11 @@ func vmRegexTexts(re *syntax.Regexp) ([]string, int) {
 }
 
 // vmDistinctTexts is texts with the repeats taken out, or why there are too many.
-func vmDistinctTexts(texts []string) ([]string, int) {
+// Sorting them is charged to work.
+func vmDistinctTexts(texts []string, work *int) ([]string, int) {
+	if !vmCharge(work, vmTextsSize(texts)+64*len(texts)) {
+		return nil, vmTextsTooLong
+	}
 	distinct := slices.Compact(slices.Sorted(slices.Values(texts)))
 	switch {
 	case len(distinct) > vmPatternTexts:

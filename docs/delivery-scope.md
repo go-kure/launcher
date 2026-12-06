@@ -2424,7 +2424,8 @@ and by scope, whatever component or trait emits it.
     and a VMAuth header element is read as one header, up to its first colon. A header or
     query match of an extra rule whose type is `RegularExpression` and whose value is a pattern
     with an open-ended part holds no credential and passes; an Exact match, one with no type,
-    and a pattern that matches a few written texts are refused.
+    a pattern that matches a few written texts, one the Go parser cannot read and one too long
+    to enumerate are refused. The `name` and `value` keys of an entry are read in any case.
     A query argument in `src_query_args` or `query_args` named for a credential, with a value,
     is refused by the same name rule (go-kure/launcher#1877).
   - Stated limit: the Ingress and HTTPRoute the operator creates are not seen by object kind
