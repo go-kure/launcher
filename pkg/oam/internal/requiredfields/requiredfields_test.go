@@ -181,6 +181,28 @@ func TestRefuse_UnreadableMapKey(t *testing.T) {
 	})
 }
 
+// TestRefuse_UnreadableFieldSpelling: a struct field is matched ignoring case, and
+// the Kelvin sign folds to "k", so a spelling of a field can be text that is not
+// Readable. The refusal writes the field's own name then, as for a key.
+func TestRefuse_UnreadableFieldSpelling(t *testing.T) {
+	required := map[string]string{"headers{}.key": "the header", "tls.secret.name": "the name"}
+	for name, tc := range map[string]struct {
+		authored map[string]any
+		want     string
+	}{
+		"the last field, authored null":  {map[string]any{"headers": map[string]any{"X": map[string]any{"Key": nil}}}, "headers[X].key: required (the header)"},
+		"a parent":                       {map[string]any{"tls": map[string]any{"ſecret": map[string]any{}}}, "tls.secret.name: required (the name)"},
+		"a plain spelling is as written": {map[string]any{"headers": map[string]any{"X": map[string]any{"KEY": nil}}}, "headers[X].KEY: required (the header)"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := requiredfields.Refuse(tc.authored, required)
+			if err == nil || err.Error() != tc.want {
+				t.Fatalf("err = %v, want %q", err, tc.want)
+			}
+		})
+	}
+}
+
 // TestReadable pins the one test of a name a refusal may write: ASCII letters,
 // digits, ".", "-" and "_".
 func TestReadable(t *testing.T) {

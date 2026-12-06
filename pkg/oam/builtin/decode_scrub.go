@@ -1,6 +1,7 @@
 package builtin
 
 import (
+	"bytes"
 	"encoding/json"
 	"reflect"
 	"regexp"
@@ -52,12 +53,16 @@ const withheldJSONDecodeText = "the decoder refused a value; its message is left
 //     That is a plain wrong duration: it keeps the text that says what is wrong.
 //
 // The decoder's panic (decodeJSONRecovering) names T and is left as it is.
-func scrubJSONDecodeError[T any](err error, src map[string]any) error {
+func scrubJSONDecodeError[T any](err error, data []byte) error {
 	if strings.HasPrefix(err.Error(), decoderPanicPrefix) {
 		return err
 	}
 	owner := reflect.TypeFor[T]()
-	tree := jsonTree(src)
+	tree := jsonTree(data)
+	// The strings are read from the text the decoder read, not from a tree of it:
+	// a key given twice in a value that serializes itself is one key in a tree, and
+	// the first of the two is the one the decoder may have refused.
+	inputs := unreadableStrings(data)
 	var typed *json.UnmarshalTypeError
 	if errors.As(err, &typed) {
 		quoted := typed.Value
@@ -68,10 +73,11 @@ func scrubJSONDecodeError[T any](err error, src map[string]any) error {
 				typed.Struct, typed.Field = owner.Name(), path
 			}
 		}
-		// A type that wraps the error it got into its own has already written the
-		// value into the text of the wrapper, which the change above does not
-		// reach: the error itself is the answer then.
-		if quoted != typed.Value && strings.Contains(err.Error(), quoted) {
+		// A type that wraps the error it got into its own has already written what
+		// it was given into the text of the wrapper, whether or not the typed error
+		// inside it named a kind already, and the change above does not reach it:
+		// the typed error itself is the answer then.
+		if (quoted != typed.Value && strings.Contains(err.Error(), quoted)) || quotesAny(err.Error(), inputs) {
 			return typed
 		}
 		return err
@@ -82,7 +88,7 @@ func scrubJSONDecodeError[T any](err error, src map[string]any) error {
 		}
 		return err
 	}
-	if !quotesTheInput(err.Error(), tree) {
+	if !quotesAny(err.Error(), inputs) {
 		return err
 	}
 	if path, typ, found := failingJSONFieldPath(owner, tree); found && path != "" {
@@ -130,38 +136,38 @@ func isListIndex(segment string) bool {
 	return true
 }
 
-// quotesTheInput reports whether text holds a string of tree that is not
-// Readable, a key or a value: as it is, as fmt's %q writes it inside the quotes,
-// or as JSON encodes it. A string that is Readable is a name, a duration or a word
-// with nothing to hide, and a text that says what is wrong with it stays.
-func quotesTheInput(text string, tree any) bool {
-	switch v := tree.(type) {
-	case string:
-		return isQuotedIn(text, v)
-	case map[string]any:
-		for key, value := range v {
-			if isQuotedIn(text, key) || quotesTheInput(text, value) {
-				return true
-			}
+// unreadableStrings are the strings of data, a JSON text, that are not Readable:
+// every key and every value, at any depth, in the order they are written and with
+// a repeated key read each time. A read that stops at a syntax error keeps what it
+// found.
+func unreadableStrings(data []byte) []string {
+	var found []string
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber()
+	for {
+		token, err := dec.Token()
+		if err != nil {
+			return found
 		}
-	case []any:
-		for _, item := range v {
-			if quotesTheInput(text, item) {
-				return true
-			}
+		if s, ok := token.(string); ok && s != "" && !requiredfields.Readable(s) {
+			found = append(found, s)
+		}
+	}
+}
+
+// quotesAny reports whether text holds one of strs: as it is, as fmt's %q writes
+// it inside the quotes, or as JSON encodes it. A string that is Readable is a name,
+// a duration or a word with nothing to hide, is not in strs, and a text that says
+// what is wrong with it stays.
+func quotesAny(text string, strs []string) bool {
+	for _, s := range strs {
+		quoted := strconv.Quote(s)
+		encoded, _ := json.Marshal(s)
+		if strings.Contains(text, s) || strings.Contains(text, quoted[1:len(quoted)-1]) || strings.Contains(text, string(encoded[1:len(encoded)-1])) {
+			return true
 		}
 	}
 	return false
-}
-
-// isQuotedIn reports whether s is not Readable and text writes it.
-func isQuotedIn(text, s string) bool {
-	if s == "" || requiredfields.Readable(s) {
-		return false
-	}
-	quoted := strconv.Quote(s)
-	encoded, _ := json.Marshal(s)
-	return strings.Contains(text, s) || strings.Contains(text, quoted[1:len(quoted)-1]) || strings.Contains(text, string(encoded[1:len(encoded)-1]))
 }
 
 // decoderPanicPrefix starts the error decodeJSONRecovering returns for a panic.
@@ -173,6 +179,11 @@ const decoderPanicPrefix = "the decoder of "
 // read already.
 func readTypeNames(t reflect.Type, names map[string]bool, seen map[reflect.Type]bool) {
 	for t.Kind() == reflect.Pointer || t.Kind() == reflect.Slice || t.Kind() == reflect.Array || t.Kind() == reflect.Map {
+		// A container that holds itself (type R []R) never reaches a struct.
+		if seen[t] {
+			return
+		}
+		seen[t] = true
 		t = t.Elem()
 	}
 	if t.Kind() != reflect.Struct || seen[t] {
@@ -217,15 +228,14 @@ func jsonKindOf(text string) string {
 	return "null"
 }
 
-// jsonTree is src as the decoder reads it: marshalled to JSON and decoded into
-// generic values, numbers exact.
-func jsonTree(src map[string]any) any {
-	data, err := json.Marshal(src)
-	if err != nil {
-		return nil
-	}
+// jsonTree is data, the JSON text the decoder read, decoded into generic values
+// with the numbers exact, as the decoder reads them: a number no float64 holds
+// is no reason to read nothing.
+func jsonTree(data []byte) any {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber()
 	var tree any
-	if err := json.Unmarshal(data, &tree); err != nil {
+	if err := dec.Decode(&tree); err != nil {
 		return nil
 	}
 	return tree
@@ -302,6 +312,10 @@ func failingJSONFieldPath(t reflect.Type, tree any) (path string, typ reflect.Ty
 	case []any:
 		if t.Kind() != reflect.Slice && t.Kind() != reflect.Array {
 			return "", nil, false
+		}
+		if t.Kind() == reflect.Array && len(v) > t.Len() {
+			// The decoder drops the elements a fixed array has no room for.
+			v = v[:t.Len()]
 		}
 		for _, item := range v {
 			if sub, subType, found := failingJSONFieldPath(t.Elem(), item); found {
