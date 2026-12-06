@@ -32,8 +32,10 @@ func (r *ConflictReport) HasConflicts() bool {
 
 // DetectSMPConflicts checks pairwise conflicts among strategic merge patches
 // targeting the same resource. For known kinds, it uses
-// MergingMapsHaveConflicts with PatchMetaFromStruct. For unknown kinds,
-// it performs a simple key-overlap check.
+// MergingMapsHaveConflicts with the kind's strategic merge schema
+// (newConflictSchema). Below a free-form JSON field it compares maps and scalars;
+// a list there is an error that names it. For unknown kinds, it performs a simple
+// key-overlap check.
 func DetectSMPConflicts(
 	patches []map[string]any,
 	lookup KindLookup,
@@ -51,7 +53,7 @@ func DetectSMPConflicts(
 	var schema strategicpatch.LookupPatchMeta
 	if lookup != nil {
 		if typedObj, ok := lookup.LookupKind(gvk); ok {
-			meta, err := strategicpatch.NewPatchMetaFromStruct(typedObj)
+			meta, err := newConflictSchema(typedObj)
 			if err == nil {
 				schema = meta
 			}
@@ -85,7 +87,12 @@ func DetectSMPConflicts(
 // simple key overlap checking.
 func detectPairConflict(a, b map[string]any, schema strategicpatch.LookupPatchMeta) (bool, error) {
 	if schema != nil {
-		return strategicpatch.MergingMapsHaveConflicts(a, b, schema)
+		var conflict bool
+		err := guarded(func() (compareErr error) {
+			conflict, compareErr = strategicpatch.MergingMapsHaveConflicts(a, b, schema)
+			return compareErr
+		})
+		return conflict, err
 	}
 	return simpleKeyOverlapConflict(a, b), nil
 }

@@ -25,8 +25,14 @@ type StrategicPatch struct {
 
 // ApplyStrategicMergePatch applies a strategic merge patch to a resource.
 // For known Kubernetes kinds (registered in the lookup scheme), it uses
-// StrategicMergeMapPatch with typed struct tags to enable list-merge-by-key
-// semantics (e.g. containers merged by name).
+// strategic merge with typed struct tags to enable list-merge-by-key
+// semantics (e.g. containers merged by name). Below a field whose Go type holds
+// free-form JSON (a HelmRelease's spec.values, see isFreeForm) the patch merges as
+// RFC 7386 JSON merge patch, except that $patch and $retainKeys keep their
+// meaning, $setElementOrder and $deleteFromPrimitiveList are refused, and a null
+// inside a list item follows strategic merge (see the README). A field the
+// struct does not describe is an error that names its path, where the resource and
+// the patch both hold a map or a list at it.
 // For unknown kinds (CRDs), it falls back to RFC 7386 JSON merge patch.
 // If lookup is nil, fallback is always used.
 // On an unknown kind a nil patch changes nothing, the resource included; on a
@@ -69,7 +75,7 @@ func ApplyStrategicMergePatch(
 }
 
 // applyTypedSMP applies a strategic merge patch using Go struct tags from the
-// typed object. StrategicMergeMapPatch mutates its arguments, so it merges
+// typed object, through the schema newSchema builds. The merge mutates its arguments, so it merges
 // normalized copies of the resource map and the patch. On error the resource is
 // left untouched.
 func applyTypedSMP(resource *unstructured.Unstructured, patch map[string]any, typedObj any) error {
@@ -90,7 +96,18 @@ func applyTypedSMP(resource *unstructured.Unstructured, patch map[string]any, ty
 		return errors.Wrap(err, "failed to normalize patch for strategic merge patch")
 	}
 
-	merged, err := strategicpatch.StrategicMergeMapPatch(original, patch, typedObj)
+	schema, err := newSchema(typedObj)
+	if err != nil {
+		return errors.Wrap(err, "strategic merge patch failed")
+	}
+	if err := checkDirectives(patch, schema); err != nil {
+		return errors.Wrap(err, "strategic merge patch failed")
+	}
+	var merged map[string]any
+	err = guarded(func() (mergeErr error) {
+		merged, mergeErr = strategicpatch.StrategicMergeMapPatchUsingLookupPatchMeta(original, patch, schema)
+		return mergeErr
+	})
 	if err != nil {
 		return errors.Wrap(err, "strategic merge patch failed")
 	}

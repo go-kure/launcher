@@ -60,9 +60,10 @@
 // In addition to field-level patches, this package supports Kubernetes
 // strategic merge patch (SMP) semantics. SMP patches are partial YAML
 // documents that are deep-merged into target resources. For known
-// Kubernetes kinds, list items are merged by key (e.g. containers by name).
-// For unknown kinds (CRDs), the package falls back to RFC 7386 JSON merge
-// patch.
+// Kubernetes kinds, list items are merged by key (e.g. containers by name);
+// below a field that holds free-form JSON (a HelmRelease's spec.values) the
+// patch merges as RFC 7386 JSON merge patch. For unknown kinds (CRDs), the
+// package falls back to RFC 7386 JSON merge patch.
 //
 // SMP patches are specified in YAML with type: strategic:
 //
