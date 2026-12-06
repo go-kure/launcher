@@ -187,19 +187,38 @@ func (r *Rule) EndpointsNamed(comp *oam.Component, lctx oam.LoweringContext) ([]
 // render expands one component of the model under the limits of the build lctx belongs to. It
 // is the whole of a lowering but the check of the size and the emission to the consumer hook.
 func (r *Rule) render(comp *oam.Component, lctx oam.LoweringContext) (*expansion, *buildBudget, error) {
-	if lctx.Namer == nil {
-		return nil, nil, errors.Errorf("model: %s: no name allocator in the lowering context", r.m.Key())
+	if err := r.needNamer(lctx); err != nil {
+		return nil, nil, err
 	}
 	if err := refuseTraits(comp, r.m.Key()); err != nil {
 		return nil, nil, err
 	}
+	return r.renderFor(comp.Name, comp.Properties, Self{Name: comp.Name, Application: lctx.Application()}, lctx)
+}
+
+// needNamer refuses a lowering context that carries no name allocator.
+func (r *Rule) needNamer(lctx oam.LoweringContext) error {
+	if lctx.Namer == nil {
+		return errors.Errorf("model: %s: no name allocator in the lowering context", r.m.Key())
+	}
+	return nil
+}
+
+// renderFor is render for the element a document names: the component, or for a trait the
+// component that carries it. name is what the parts are named under, props the properties the
+// inputs are read from, and self what `self` holds. The limits of the build, the part names and
+// the queries are the same for both.
+func (r *Rule) renderFor(name string, props map[string]any, self Self, lctx oam.LoweringContext) (*expansion, *buildBudget, error) {
+	if err := r.needNamer(lctx); err != nil {
+		return nil, nil, err
+	}
 	inputs := make(map[string]any, len(r.m.Spec.Inputs))
-	for name, s := range r.m.Spec.Inputs {
+	for key, s := range r.m.Spec.Inputs {
 		if s.Default != nil {
-			inputs[name] = s.Default
+			inputs[key] = s.Default
 		}
 	}
-	for k, v := range comp.Properties {
+	for k, v := range props {
 		// An explicit null reads as absent (the authored path keeps the key, the emitted path
 		// deletes it), so it never overwrites a default.
 		if oam.IsNullValue(v) {
@@ -213,13 +232,13 @@ func (r *Rule) render(comp *oam.Component, lctx oam.LoweringContext) (*expansion
 	ctx, cancel := context.WithTimeout(context.Background(), max(budget.remaining(), time.Nanosecond))
 	defer cancel()
 	// The application is the name a Naming hook is asked in the build.
-	sc := Scope{Inputs: inputs, Self: Self{Name: comp.Name, Application: lctx.Application()}, Ctx: ctx, budget: budget}
+	sc := Scope{Inputs: inputs, Self: self, Ctx: ctx, budget: budget}
 	// The queries about the parts share the run of the build, so a chain of models that each ask
 	// about the next spends from the one budget.
 	sc.queryOutputs = func(c *oam.Component, naming func(oam.NameRequest) (string, bool)) ([]oam.Output, error) {
 		return r.t.ComponentOutputsWithin(lctx, c, naming)
 	}
-	name := func(part string) (string, error) { return lctx.Namer.Name(comp.Name, part, lctx.Origin) }
+	partName := func(part string) (string, error) { return lctx.Namer.Name(name, part, lctx.Origin) }
 	// The parts are components this rule emits, so ComponentOutputsWithin leaves the role object
 	// to the build (a kind part is never named by the hook for it) and gives the hook whole to a
 	// part that is itself a rule.
@@ -227,7 +246,7 @@ func (r *Rule) render(comp *oam.Component, lctx oam.LoweringContext) (*expansion
 	if err != nil {
 		return nil, nil, err
 	}
-	exp, err := c.expand(r.t, sc, lctx.NamingHook(), name)
+	exp, err := c.expand(r.t, sc, lctx.NamingHook(), partName)
 	if err != nil {
 		return nil, nil, errors.Wrapf(err, "model: %s", r.m.Key())
 	}
