@@ -1,0 +1,29 @@
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: Trait
+metadata:
+  name: stamp.example.org
+  version: v1
+spec:
+  celEnv: "1"
+  # The component types the trait fits, as written in app.yaml; ["*"] fits every type.
+  supports: [webservice]
+  inputs:
+    tier:
+      type: string
+      default: web
+  parts:
+    # An object added next to the component that carries the trait. `self` is that component.
+    - id: info
+      name: info
+      type: configmap@v1
+      properties:
+        data:
+          component: "${ self.name }"
+          tier: "${ inputs.tier }"
+  carrierTraits:
+    # A built-in trait asked for on the carrier: it stamps a label on the carrier's objects.
+    - id: stamp
+      type: metadata.launcher.gokure.dev@v1
+      properties:
+        labels:
+          tier: "${ inputs.tier }"

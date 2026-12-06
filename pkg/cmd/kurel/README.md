@@ -469,7 +469,7 @@ component, and a late component making the source a Flux object names, are admit
 | `--values` | Path to a values YAML file (requires a `kurel.yaml` package). The only flag that can supply an `array` or `object` parameter. |
 | `--set key=value` | Set a parameter value (repeatable; requires `kurel.yaml`). Scalars only: an `array` or `object` parameter set this way is refused; use `--values` or the parameter's default. |
 | `--capability-def` | Additional `CapabilityDefinition` file (repeatable). |
-| `--model` | [Component model](#component-models) file (repeatable). Loaded with the package's `models/` directory, each model after the models it names. |
+| `--model` | [Component model](#component-models) or [trait](#trait-documents) file (repeatable). Loaded with the package's `models/` directory, each document after the documents it names. |
 | `--strict-capabilities` | Error (instead of warn) on unvalidated custom capabilities. |
 
 With `--output`, the written file is named `<app.Metadata.Name>.yaml` inside that
@@ -519,7 +519,7 @@ refused, naming both files. The model's inputs are the schema of
 the component's properties. A model file is read as written: `kurel.yaml` parameters are
 not substituted in it.
 
-Every `*.yaml` file in `models/` must be a model. A bad model refuses the build with the
+Every `*.yaml` file in `models/` must be a model or a [trait document](#trait-documents). A bad model refuses the build with the
 library's reason and the file's path: an unknown field, another `kind`, a part type that
 no model file declares and nothing registered holds, a type that is already declared. One model identity given twice,
 even as the same file through both places, is refused as already registered. A missing
@@ -536,6 +536,24 @@ of the process.
 
 [`examples/custom-model`](https://github.com/go-kure/launcher/tree/main/examples/custom-model)
 is a package with two models.
+
+### Trait documents
+
+A `kind: Trait` document adds a trait type that an author defines in YAML instead of Go
+(go-kure/launcher#1923). It goes in the same two places as a model, `models/` and `--model`,
+and the kind of each file says which loader reads it. A trait is registered by its full
+identity, `<name>.<domain>@<version>`, and an `app.yaml` attaches it by that identity: a short
+name is refused, naming the identity. Trait and model files order together: a trait registers
+after the models its parts name, and after the trait types its parts and carrier traits ask for,
+and a model that puts the trait on one of its parts registers after the trait. Two documents
+that name each other in a cycle are refused, naming the files. A trait of a shipped identity is
+refused, naming both files; no trait ships yet. The environment policy's lists judge each trait
+the document writes. The `kurel build` command has no policy flag, so the lists reach a build
+through the library only. See the
+[trait documents reference](https://github.com/go-kure/launcher/blob/main/site/content/api-reference/oam/trait-documents.md)
+for the format, and
+[`examples/custom-trait`](https://github.com/go-kure/launcher/tree/main/examples/custom-trait)
+for a package.
 
 ### Named environments
 

@@ -1,9 +1,14 @@
 # Plan: a trait defined without Go
 
-Status: decided on 2026-12-06. Nothing of the feature is built, except the `metadata` trait it uses. This page lists the decisions that go-kure/launcher#102 left to the
+Status: decided on 2026-12-06, and built. All seven work items are merged (go-kure/launcher#1924, go-kure/launcher#1925,
+go-kure/launcher#1926, go-kure/launcher#1927, go-kure/launcher#1928, go-kure/launcher#1929, go-kure/launcher#1930, and the
+last one, go-kure/launcher#1923, which loads a `kind: Trait` document from a package). No trait ships in the binary yet:
+the route exists and nothing uses it. This page lists the decisions that go-kure/launcher#102 left to the
 maintainer for one feature, a trait that an author defines in a YAML document instead of Go code. Each decision has
 its own section, with its options, the recommendation and the maintainer's answer. The "Decisions" section records
-all eight answers, and "Work items" splits the build into issue-sized steps.
+all eight answers, and "Work items" splits the build into issue-sized steps. The reference for an author is
+`site/content/api-reference/oam/trait-documents.md`. The sections below keep the words they were written in, so a
+sentence that says what "would" be, or what exists "today", describes the code at `eba942e77`.
 
 The questions read the code at launcher commit `9a69243d8`. The answers and the work items read it at `eba942e77`.
 A cite names a file and the function or text to find, never a line, because lines move.
@@ -97,7 +102,8 @@ ServiceMonitor next to it".
   a mount to the carrier's workloads (`pkg/oam/builtin/traits/configmap.go`). So the carrier can be changed as far as
   the built-in traits allow, and no further. Every object added is held to the checks that already apply to it, so
   the limits of the environment policy are not reopened. The policy's lists of trait types are another matter: they
-  judge the trait the author wrote and not the built-in traits it asks for, as for `expose` today (decision 8).
+  judge the trait the author wrote and also the built-in traits it asks for (decision 8, answer (b)); only the
+  built-in rules, `expose` among them, are judged as authored.
 - **(b) (a), and stamp author-supplied labels or annotations on the carrier's objects.** Nothing at lowering can do
   this: the carrier is read-only to a rule, and only a `TraitHandler`'s `Apply` changes a built application. When the
   question was asked, no built-in trait took labels or annotations for the carrier's objects (those that take
@@ -336,7 +342,7 @@ short name is refused for a trait type, so authors and the policy lists use one 
 its meaning. The answer covers trait types only: component types from `kind: Model` keep their current resolution.
 The refusal needs resolver code that does not exist today, because the resolver accepts a unique short name for every
 declared type: it would go in `resolveRef` (`pkg/oam/typeid_transformer.go`), behind a flag the type index holds for a
-position's identity-only types (work item 2, a proposal the build settles). The policy lists compare strings, so an entry written `x@v1` would never
+position's identity-only types (work item 2, built as a per-name flag that `Transformer.DeclareIdentityOnlyTraitTypes` sets). The policy lists compare strings, so an entry written `x@v1` would never
 match a trait keyed `x@v1.0.0`, and a forbid entry would then forbid nothing. Work item 3 brings a `name@version` list
 entry to the canonical key form before it compares.
 
@@ -534,12 +540,12 @@ file, a proposal. Each item gets its own detailed plan when it is filed as an is
 
 ## What this page does not cover
 
-- **Any implementation.** No code, test or example document, and the branch `spike/102-custom-definitions`
-  is untouched.
+- **The spike branch.** `spike/102-custom-definitions` is untouched.
 - **A template language or a plugin interface.** Both ideas in the body of go-kure/launcher#102 stay recorded there.
 - **A trait on a model component** (go-kure/launcher#1528), which stays refused, and the conversion of the Go
   `monitoring` trait, which is decided against for now.
-- **How a trait is shipped**, which follows the route decided for definitions and models.
+- **Which trait ships.** The route follows the one decided for definitions and models (`pkg/oam/shipped`), and no trait
+  uses it yet.
 - **The effort of each work item.** The list gives the order and the dependencies. Each item gets its own plan when it
   is filed as an issue.
 

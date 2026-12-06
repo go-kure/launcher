@@ -75,6 +75,23 @@ of the package's `models/` directory and each `--model <file>`, and registers a 
 models it names, whatever the files are called. [Component models](../pkg/cmd/kurel/README.md#component-models)
 describes the load order, the refusals and the limits a model is evaluated under.
 
+## Custom trait example
+
+Directory: [`custom-trait/`](custom-trait/)
+
+```bash
+bin/kurel build examples/custom-trait --profile examples/cluster-profiles/minimal.yaml
+```
+
+| File | Purpose |
+|------|---------|
+| [`app.yaml`](custom-trait/app.yaml) | Application whose `webservice` carries a trait by its full identity, `stamp.example.org@v1` |
+| [`models/stamp.yaml`](custom-trait/models/stamp.yaml) | A `kind: Trait` document: a ConfigMap next to the carrier, and a `metadata` trait that stamps a label on the carrier's objects |
+
+A trait document adds a trait type without Go code. It goes in the same places as a model, and an
+application writes the trait by its full identity: a short name is refused.
+[Trait documents](../pkg/cmd/kurel/README.md#trait-documents) describes the load order and the limits.
+
 ## S3 access example
 
 Directory: [`s3-access/`](s3-access/)

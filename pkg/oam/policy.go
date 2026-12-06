@@ -53,8 +53,10 @@ type Policy interface {
 	// an author wrote and those a component-position lowering rule wrote onto a part
 	// it emitted, so an emitted trait also counts toward RequiredCapabilities.
 	// Launcher's own component rules (RegisterBuiltinComponentLowering) are exempt:
-	// their traits are launcher's opinions. A trait-position rule's output is not
-	// judged: its authored type is.
+	// their traits are launcher's opinions. The output of a built-in trait-position
+	// rule is not judged: its authored type is. A rule registered with
+	// RegisterTraitLowering, such as a `kind: Trait` document's, is judged for each
+	// trait it writes.
 	AllowedCapabilities() []string
 	ForbiddenCapabilities() []string
 	RequiredCapabilities() []string

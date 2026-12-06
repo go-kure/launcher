@@ -222,7 +222,7 @@ func TestEmbeddedWorkloadModel(t *testing.T) {
 // the same identity, and the refusal names both files.
 func TestApplicationModelNamingAShippedModelIsRefused(t *testing.T) {
 	transformer := newBuiltinTransformer()
-	ships, err := shipped.LoadFS(transformer, fstest.MapFS{}, fstest.MapFS{"settings.yaml": {Data: []byte(testBaseModel)}})
+	ships, err := shipped.LoadFS(transformer, fstest.MapFS{}, fstest.MapFS{"settings.yaml": {Data: []byte(testBaseModel)}}, fstest.MapFS{})
 	if err != nil {
 		t.Fatal(err)
 	}

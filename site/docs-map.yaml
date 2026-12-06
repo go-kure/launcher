@@ -42,6 +42,7 @@ packages:
       - api-reference/oam/schemas-and-contract
       - api-reference/oam/policy-and-capability
       - api-reference/oam/fill-report
+      - api-reference/oam/trait-documents
   - path: pkg/oam/model
     readme: pkg/oam/model/README.md
     mount: {target: api-reference/oam-models.md, title: Component Models, weight: 21, group: OAM, desc: "Configuration-defined component models: document format and loader"}

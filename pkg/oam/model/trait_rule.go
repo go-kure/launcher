@@ -99,7 +99,7 @@ func (r *TraitRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.
 		return oam.LoweringResult{}, errors.Errorf("model: %s: no carrier in the lowering context", r.t.Key())
 	}
 	// The type the author wrote and the member type the trait lands on are both named in the
-	// refusal, so that an author reads the list in the names he knows.
+	// refusal, so that an author reads the list in the names the author knows.
 	authored := lctx.Origin.ComponentType
 	if !supportsType(r.t.Spec.Supports, authored, carrier.Type) {
 		shown, member := carrier.Type, ""
