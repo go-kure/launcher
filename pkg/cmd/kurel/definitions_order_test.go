@@ -100,7 +100,7 @@ func TestBuildCommand_ComponentDefinitionsLoadInAnyFileOrder(t *testing.T) {
 // A type name that is the short name of another kind's two versions is held by a type the name
 // would never reach. Before go-kure/launcher#1873 that package built only when the definition
 // of that type name sorted after both versions; now it registers first in every order, and the
-// version whose short name it holds is refused, naming that file.
+// version whose short name it holds is refused, naming both files.
 func TestBuildCommand_ComponentDefinitionsShadowedShortNameRefusedInEveryOrder(t *testing.T) {
 	crd, gadget := twoVersionCRD(t), gadgetCRD(t)
 	files := map[string]string{
@@ -117,7 +117,8 @@ func TestBuildCommand_ComponentDefinitionsShadowedShortNameRefusedInEveryOrder(t
 				withShadow[k] = v
 			}
 			_, err := buildDefinitionsPackage(t, "batchjob-v1alpha1", withShadow)
-			requireRefused(t, err, "m.yaml", `the short name "batchjob"`, "is a type that is already registered")
+			requireRefused(t, err, "m.yaml", filepath.Base(name), "whose identity answers to the type name of",
+				`the short name "batchjob"`, "is a type that is already registered")
 		})
 	}
 }
