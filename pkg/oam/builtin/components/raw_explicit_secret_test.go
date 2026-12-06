@@ -391,6 +391,51 @@ func TestRawObjects_TypedKindValueFailsAtTheParse(t *testing.T) {
 	}
 }
 
+// TestRawObjects_VMAuthAuthorizationMatches (go-kure/launcher#1881): a raw VMAuth
+// is held to the same reading as the typed component. A regex match on the
+// Authorization header or a query parameter of that name, and a header element
+// that names it only after "^^", hold no credential and are built; an Exact
+// match and a regex that matches one text do, and are refused without quoting it.
+func TestRawObjects_VMAuthAuthorizationMatches(t *testing.T) {
+	rule := func(list, typ, value string) map[string]any {
+		entry := map[string]any{"name": "Authorization", "value": value}
+		if typ != "" {
+			entry["type"] = typ
+		}
+		return map[string]any{"httpRoute": map[string]any{"extraRules": []any{
+			map[string]any{"matches": []any{map[string]any{list: []any{entry}}}}}}}
+	}
+	literal := "Bearer " + esSentinel
+	for _, tc := range []struct {
+		name    string
+		spec    map[string]any
+		refused bool
+	}{
+		{"a regex header match", rule("headers", "RegularExpression", "^Bearer .+"), false},
+		{"a regex query match", rule("queryParams", "RegularExpression", "^[a-z]{8}$"), false},
+		{"a header element that names it after the list separator", map[string]any{"headers": []any{"X-Note: ^^Authorization:"}}, false},
+		{"an Exact header match", rule("headers", "Exact", literal), true},
+		{"an Exact query match", rule("queryParams", "", literal), true},
+		{"a regex header match that is a plain literal", rule("headers", "RegularExpression", literal), true},
+		{"a regex header match that is an anchored literal", rule("headers", "RegularExpression", "^"+literal+"$"), true},
+	} {
+		for _, route := range rawRoutes {
+			t.Run(tc.name+"/"+route.name, func(t *testing.T) {
+				objs, err := route.build(t, rawObject("operator.victoriametrics.com/v1beta1", "VMAuth", tc.spec), esForbidding())
+				if !tc.refused {
+					rawWantBuilt(t, objs, err)
+					return
+				}
+				rcWantClass(t, err, oam.RefusalExplicitSecret)
+				htWantViolation(t, err, route.prefix+": object "+rawRef("VMAuth"))
+				if strings.Contains(err.Error(), esSentinel) {
+					t.Errorf("the refusal carries the value: %v", err)
+				}
+			})
+		}
+	}
+}
+
 // TestRawObjects_TypedExplicitSecretCheck_GoMapSpec: a passthrough object built
 // in Go may hold its spec in another map type than a decoded document does. It
 // is read in its JSON form, as it is emitted: one with no credential is built

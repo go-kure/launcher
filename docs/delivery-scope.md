@@ -2420,7 +2420,11 @@ and by scope, whatever component or trait emits it.
     `vmselect.claimTemplates` is refused, since the API server drops it.
   - Where explicit secrets are forbidden, a URL with a password is refused in a VMAuth
     `url_prefix` and in `httpRoute.extraRules`, and a credential header value in `headers`,
-    `response_headers`, `src_headers` and an extra rule. An empty VMAuth header value passes.
+    `response_headers`, `src_headers` and an extra rule. An empty VMAuth header value passes,
+    and a VMAuth header element is read as one header, up to its first colon. A header or
+    query match of an extra rule whose type is `RegularExpression` and whose value is a pattern
+    with an open-ended part holds no credential and passes; an Exact match, one with no type,
+    and a pattern that matches a few written texts are refused.
     A query argument in `src_query_args` or `query_args` named for a credential, with a value,
     is refused by the same name rule (go-kure/launcher#1877).
   - Stated limit: the Ingress and HTTPRoute the operator creates are not seen by object kind

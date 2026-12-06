@@ -85,6 +85,144 @@ func TestVMAuth_HeaderRemovalPasses(t *testing.T) {
 	}
 }
 
+// vmRouteRules is the props of a VMAuth whose HTTPRoute has one extra rule.
+func vmRouteRules(rule map[string]any) map[string]any {
+	return map[string]any{"httpRoute": map[string]any{"extraRules": []any{rule}}}
+}
+
+// vmMatch is an extra rule with one match, which holds the given list of
+// entries (headers or queryParams).
+func vmMatch(list string, entry map[string]any) map[string]any {
+	return map[string]any{"matches": []any{map[string]any{list: []any{entry}}}}
+}
+
+// TestVMAuth_AuthorizationMatchesHoldNoCredential (go-kure/launcher#1881): in an
+// extra rule of the HTTPRoute, a header or query match of type RegularExpression
+// whose value is a pattern with an open-ended part holds no credential, so it
+// passes. A match that names the value itself does hold one, and stays refused:
+// an Exact match, one with no type (Exact is the default), one of an unknown
+// type, and a pattern that matches a few written texts (a literal, anchored or
+// not, escaped or not; an alternation; an optional part; a bounded repeat). The
+// same match anywhere but at rules[].matches[] is read as before.
+func TestVMAuth_AuthorizationMatchesHoldNoCredential(t *testing.T) {
+	probe := "Bearer " + vmSecretProbe
+	named := func(name, typ, value string) map[string]any {
+		entry := map[string]any{"name": name, "value": value}
+		if typ != "" {
+			entry["type"] = typ
+		}
+		return entry
+	}
+	for _, tc := range []struct {
+		name    string
+		rule    map[string]any
+		refused bool
+	}{
+		{"a regex header match", vmMatch("headers", named("Authorization", "RegularExpression", "^Bearer .+")), false},
+		{"a regex header match of Proxy-Authorization", vmMatch("headers", named("proxy-authorization", "RegularExpression", "Basic [A-Za-z0-9+/=]+")), false},
+		{"a regex header match with an open-ended part next to a literal", vmMatch("headers", named("Authorization", "RegularExpression", "^Bearer abc.*")), false},
+		// A pattern that matches a finite set of written texts holds them.
+		{"a regex header match of two texts", vmMatch("headers", named("Authorization", "RegularExpression", "^"+probe+"(a|b)$")), true},
+		{"a regex header match of two written alternatives", vmMatch("headers", named("Authorization", "RegularExpression", "^Bearer (abc|abd)$")), true},
+		{"a regex header match with an optional part", vmMatch("headers", named("Authorization", "RegularExpression", "^"+probe+"x?$")), true},
+		{"a regex header match with a bounded repeat of a literal", vmMatch("headers", named("Authorization", "RegularExpression", "^Bearer (abc){2}$")), true},
+		{"a regex query match", vmMatch("queryParams", named("Authorization", "RegularExpression", "^[a-z]{8}$")), false},
+		{"an Exact header match", vmMatch("headers", named("Authorization", "Exact", probe)), true},
+		{"a header match with no type", vmMatch("headers", named("Authorization", "", probe)), true},
+		{"a header match of an unknown type", vmMatch("headers", named("Authorization", "exact", probe)), true},
+		// An Exact value is the text itself, whatever characters it holds.
+		{"an Exact header match whose value looks like a pattern", vmMatch("headers", named("Authorization", "Exact", "Bearer "+vmSecretProbe+".+")), true},
+		{"a header match with no type whose value looks like a pattern", vmMatch("headers", named("Authorization", "", "^Bearer .+")), true},
+		{"a header match of an unknown type whose value looks like a pattern", vmMatch("headers", named("Authorization", "exact", "^Bearer .+")), true},
+		{"an Exact query match whose value looks like a pattern", vmMatch("queryParams", named("Authorization", "Exact", "[a-z]+"+vmSecretProbe)), true},
+		{"an Exact query match", vmMatch("queryParams", named("Authorization", "Exact", probe)), true},
+		{"a query match with no type", vmMatch("queryParams", named("Authorization", "", probe)), true},
+		{"a regex header match that is a plain literal", vmMatch("headers", named("Authorization", "RegularExpression", probe)), true},
+		{"a regex header match that is an anchored literal", vmMatch("headers", named("Authorization", "RegularExpression", "^"+probe+"$")), true},
+		{"a regex header match that is an escaped literal", vmMatch("headers", named("Authorization", "RegularExpression", `^s3cr3t\.probe\+$`)), true},
+		{"a regex query match that is a literal", vmMatch("queryParams", named("Authorization", "RegularExpression", "^"+probe+"$")), true},
+		{"a regex header match the Go regex parser cannot read", vmMatch("headers", named("Authorization", "RegularExpression", probe+"(")), false},
+		{"a header modifier that sets it", map[string]any{"filters": []any{map[string]any{"type": "RequestHeaderModifier",
+			"requestHeaderModifier": map[string]any{"set": []any{named("Authorization", "", probe)}}}}}, true},
+		{"a header modifier that adds it", map[string]any{"filters": []any{map[string]any{"type": "RequestHeaderModifier",
+			"requestHeaderModifier": map[string]any{"add": []any{named("authorization", "", probe)}}}}}, true},
+		{"a response header modifier", map[string]any{"filters": []any{map[string]any{"type": "ResponseHeaderModifier",
+			"responseHeaderModifier": map[string]any{"set": []any{named("Proxy-Authorization", "", probe)}}}}}, true},
+		{"a header modifier of a backend reference", map[string]any{"backendRefs": []any{map[string]any{"name": "svc", "filters": []any{map[string]any{
+			"type": "RequestHeaderModifier", "requestHeaderModifier": map[string]any{"set": []any{named("Authorization", "", probe)}}}}}}}, true},
+		{"an entry under a key the check does not know", map[string]any{"futureFilter": map[string]any{"set": []any{named("Authorization", "", probe)}}}, true},
+		{"a regex query match under a filter", map[string]any{"filters": []any{map[string]any{"queryParams": []any{named("Authorization", "RegularExpression", "^[a-z]+$")}}}}, true},
+		{"a regex header match under a backend reference", map[string]any{"backendRefs": []any{map[string]any{"name": "svc", "headers": []any{named("Authorization", "RegularExpression", "^[a-z]+$")}}}}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := vmApply(t, &VMAuthHandler{}, "vm-auth", vmRouteRules(tc.rule), &vmTestPolicy{forbidSecrets: true})
+			if !tc.refused {
+				if err != nil {
+					t.Fatalf("err = %v, want the rule to pass", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), "extraRules[0]") {
+				t.Fatalf("err = %v, want a refusal naming extraRules[0]", err)
+			}
+			if strings.Contains(err.Error(), vmSecretProbe) {
+				t.Errorf("the refusal quotes the credential: %v", err)
+			}
+			if err := vmApply(t, &VMAuthHandler{}, "vm-auth", vmRouteRules(tc.rule), &vmTestPolicy{}); err != nil {
+				t.Errorf("where explicit secrets are allowed: %v", err)
+			}
+		})
+	}
+}
+
+// TestVMAuth_HeaderElementIsReadOnceAtTheFirstColon (go-kure/launcher#1881):
+// vmauth takes the name of a header up to the first colon and all that follows
+// as its value, so "^^" in an element is part of the value, never a separator:
+// an element that names another header after "^^" names one header only. The
+// operator joins the header lists of its other kinds with "^^", so there it still
+// separates two headers.
+func TestVMAuth_HeaderElementIsReadOnceAtTheFirstColon(t *testing.T) {
+	paths := []any{"/select/.*"}
+	inEach := func(element string) []map[string]any {
+		return []map[string]any{
+			{"headers": []any{element}},
+			{"response_headers": []any{element}},
+			{"unauthorizedUserAccessSpec": map[string]any{"url_prefix": "http://vm.example", "headers": []any{element}}},
+			{"unauthorizedUserAccessSpec": map[string]any{"url_map": []any{map[string]any{"src_paths": paths, "url_prefix": "http://vm.example", "response_headers": []any{element}}}}},
+			{"unauthorizedAccessConfig": []any{map[string]any{"src_paths": paths, "url_prefix": "http://vm.example", "src_headers": []any{element}}}},
+		}
+	}
+	for _, tc := range []struct {
+		element string
+		refused bool
+	}{
+		{"X-Note: ^^Authorization:", false},
+		{"X-Note:^^Proxy-Authorization:", false},
+		{"X-Note: a:Authorization: b", false},
+		{"Authorization:", false},
+		{"Authorization: Bearer " + vmSecretProbe, true},
+		{"Authorization: ^^" + vmSecretProbe, true},
+		{"Proxy-Authorization:^^", true},
+		{"authorization: x^^X-Note: y", true},
+	} {
+		for _, props := range inEach(tc.element) {
+			err := vmApply(t, &VMAuthHandler{}, "vm-auth", props, &vmTestPolicy{forbidSecrets: true})
+			if tc.refused != (err != nil) {
+				t.Errorf("%q in %v: err = %v, want refused = %v", tc.element, props, err, tc.refused)
+			}
+			if err != nil && strings.Contains(err.Error(), vmSecretProbe) {
+				t.Errorf("%q: the refusal quotes the credential: %v", tc.element, err)
+			}
+		}
+	}
+	// The list of a kind that is not a VMAuth is joined with "^^" by the operator.
+	agent := map[string]any{"remoteWrite": []any{map[string]any{"url": "http://vm.example:8428/api/v1/write", "headers": []any{"X-Note: ^^Authorization: Bearer " + vmSecretProbe}}}}
+	err := vmApply(t, &VMAgentHandler{}, "vm-agent", agent, &vmTestPolicy{forbidSecrets: true})
+	if err == nil || strings.Contains(err.Error(), vmSecretProbe) {
+		t.Errorf("a second header after \"^^\" in a VMAgent list: err = %v, want a refusal that does not quote it", err)
+	}
+}
+
 // TestVMCluster_DisabledBalancer: a load balancer that is not enabled starts no
 // pod, so no pod rule holds its spec; a credential written there is still one.
 func TestVMCluster_DisabledBalancer(t *testing.T) {

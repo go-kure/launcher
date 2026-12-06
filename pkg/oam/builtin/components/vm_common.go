@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"reflect"
 	"regexp"
+	"regexp/syntax"
 	"slices"
 	"strings"
 
@@ -421,7 +422,8 @@ func vmWalk(p oam.Policy, t reflect.Type, v reflect.Value, path string, place fu
 	case vmHTTPRouteType:
 		// The extra rules of the HTTPRoute the operator creates are free JSON:
 		// a URL with a password anywhere in one, and a credential header a
-		// filter sets or a match names.
+		// filter sets or a match names (go-kure/launcher#1881: a match of type
+		// RegularExpression whose value is a pattern names none).
 		if err := place(vmPlace{path, oam.RefusalExplicitSecret}, func() error {
 			for i, rule := range val().(vmv1beta1.EmbeddedHTTPRoute).ExtraRules {
 				node, err := vmDecodeRaw(rule.Raw)
@@ -431,6 +433,7 @@ func vmWalk(p oam.Policy, t reflect.Type, v reflect.Value, path string, place fu
 				if seen := vmURLInNode(node); seen != vmSeenNothing {
 					return errors.Wrapf(vmURLRefusal(seen, p), "extraRules[%d]", i)
 				}
+				vmDropPatternMatches(node)
 				if header := vmHeaderInNode(node); header != "" {
 					if err := refuseVMLiteralCredential("header "+header, "a header the gateway adds from a Secret", p); err != nil {
 						return errors.Wrapf(err, "extraRules[%d]", i)
@@ -643,6 +646,91 @@ func vmHeaderInNode(node any) string {
 	return ""
 }
 
+// vmDropPatternMatches removes from a decoded rule of an HTTPRoute the header
+// and query matches (rule.matches[].headers and .queryParams) of type
+// RegularExpression whose value is a pattern with an open-ended part
+// (vmRegexOpenEnded). Such a value is what the gateway matches a request
+// against, so it holds no credential. A match of type Exact, one with no type
+// (Exact is the default), one of any other type, and a pattern that matches a
+// finite set of written texts are left, so vmHeaderInNode reads them. The same
+// match anywhere else in the rule is not a match of the route and is left too.
+func vmDropPatternMatches(rule any) {
+	r, _ := rule.(map[string]any)
+	matches, _ := r["matches"].([]any)
+	for _, m := range matches {
+		match, _ := m.(map[string]any)
+		for _, list := range []string{"headers", "queryParams"} {
+			if entries, ok := match[list].([]any); ok {
+				match[list] = slices.DeleteFunc(entries, func(entry any) bool {
+					e, _ := entry.(map[string]any)
+					value, isString := e["value"].(string)
+					return e["type"] == "RegularExpression" && isString && vmRegexOpenEnded(value)
+				})
+			}
+		}
+	}
+}
+
+// vmPatternTexts is the most texts a pattern may match for a person to have
+// written them out: a pattern that matches more has an open-ended part, and its
+// value is no credential.
+const vmPatternTexts = 256
+
+// vmRegexOpenEnded says a regular expression matches more than vmPatternTexts
+// texts: it holds a part that matches any character, a star or a plus (a repeat
+// with no maximum is simplified to one), or a choice wide enough (a class like
+// [a-z] repeated). A literal (anchored or not, escaped characters included), a
+// finite alternation, an optional part or a bounded repeat of literals matches
+// only texts written in it, so its value is as much those texts as an Exact
+// match's is. The parser merges an alternation of single characters into a
+// class, which is why the texts are counted. A value the Go regexp syntax cannot
+// read is open-ended where, taking off a leading ^ and a trailing $, it holds a
+// metacharacter.
+func vmRegexOpenEnded(pattern string) bool {
+	re, err := syntax.Parse(pattern, syntax.Perl)
+	if err != nil {
+		bare := strings.TrimSuffix(strings.TrimPrefix(pattern, "^"), "$")
+		return regexp.QuoteMeta(bare) != bare
+	}
+	return vmRegexTexts(re.Simplify()) > vmPatternTexts
+}
+
+// vmRegexTexts counts the texts a parsed expression matches, up to
+// vmPatternTexts+1: a part with no maximum counts as that.
+func vmRegexTexts(re *syntax.Regexp) int {
+	most := vmPatternTexts + 1
+	switch re.Op {
+	case syntax.OpAnyChar, syntax.OpAnyCharNotNL, syntax.OpStar, syntax.OpPlus:
+		return most
+	case syntax.OpCharClass:
+		n := 0
+		for i := 0; i+1 < len(re.Rune); i += 2 {
+			n += int(re.Rune[i+1]-re.Rune[i]) + 1
+		}
+		return min(n, most)
+	case syntax.OpQuest:
+		return min(vmRegexTexts(re.Sub[0])+1, most)
+	case syntax.OpAlternate:
+		n := 0
+		for _, sub := range re.Sub {
+			n = min(n+vmRegexTexts(sub), most)
+		}
+		return n
+	case syntax.OpConcat:
+		n := 1
+		for _, sub := range re.Sub {
+			n = min(n*vmRegexTexts(sub), most)
+		}
+		return n
+	case syntax.OpCapture:
+		return vmRegexTexts(re.Sub[0])
+	case syntax.OpNoMatch, syntax.OpEmptyMatch, syntax.OpLiteral, syntax.OpBeginLine, syntax.OpEndLine,
+		syntax.OpBeginText, syntax.OpEndText, syntax.OpWordBoundary, syntax.OpNoWordBoundary,
+		syntax.OpRepeat: // a repeat is simplified away before the count
+	}
+	return 1
+}
+
 // vmURLInNode finds a URL with a password in any string or key of a decoded
 // JSON node.
 func vmURLInNode(node any) vmURLSeen {
@@ -692,7 +780,8 @@ var vmRemovesEmptyHeaders = map[reflect.Type]bool{
 
 // vmTextCredential holds a free-text field that can carry a credential in the
 // clear: a header list (vmHeaderLists; the operator joins several in one element
-// with "^^") naming a credential header, and any string field whose value is a
+// with "^^", except in a vmauth list, where an element is one header) naming a
+// credential header, and any string field whose value is a
 // URL with a password in its user info, whatever the field is named (a ...File
 // field can name a URL VictoriaMetrics fetches). name is the field's json name, t
 // its type; removal says a header with no value is not read as a credential.
@@ -719,9 +808,14 @@ func vmTextCredential(p oam.Policy, name string, t reflect.Type, v reflect.Value
 			}
 			for i, element := range v.Interface().([]string) {
 				// vmauth takes all after the first colon as the value, "^^" and
-				// all, so only an element without one can be read as a removal.
-				removal := removal && !strings.Contains(element, "^^")
-				for header := range strings.SplitSeq(element, "^^") {
+				// all: its element is one header, and one with no value removes it.
+				// The other kinds' lists are joined with "^^" by the operator, so
+				// there an element holds as many headers as it has parts.
+				headers := []string{element}
+				if !removal {
+					headers = strings.Split(element, "^^")
+				}
+				for _, header := range headers {
 					key, value, _ := strings.Cut(header, ":")
 					if vmCredentialHeader(key) && (!removal || strings.TrimSpace(value) != "") {
 						return refuseVMLiteralCredential(fmt.Sprintf("[%d]", i), "the Secret fields of the same block", p)
