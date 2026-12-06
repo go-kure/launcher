@@ -387,6 +387,9 @@ registers those rules with `RegisterBuiltinComponentLowering` or `RegisterBuilti
 other rule goes through `RegisterComponentLowering` or `RegisterTraitLowering`, and its emitted traits
 count. An entry `name@version` is compared in the canonical form of the version (`x@v1` is
 `x@v1.0.0`); a plain entry, and an entry that is not a valid type identity, is compared as written.
+An entry that names a trait type declared identity-only any way but by its full identity (its short
+name, its name with no version, its registered key, or a short name it shares with another type) is
+refused as a policy error naming the identity to write.
 
 A refusal that names a capability in its text is an `*oam.CapabilityError`, which `errors.As`
 finds: its `Capability` field is the key the text names (a `ClusterProfile` key, or for the three

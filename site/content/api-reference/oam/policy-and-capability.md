@@ -27,7 +27,11 @@ rule that renames `expose` to `ingress` leaves the policy reading `expose`. An e
 `name@version` is read in the canonical form of the version, the form a model's key has, so
 `x.example@v1`, `x.example@v1.0` and `x.example@v1.0.0` are one entry and act on the trait keyed
 `x.example@v1.0.0`. A plain entry such as `expose`, and an entry that is not a valid type
-identity, is compared as written. `AllowedContainerCapabilities`/
+identity, is compared as written. A trait type that is declared identity-only is named by its full
+identity, as in a document: an entry that is its short name (with or without a version), its name
+with no version, its registered key, or a short name it shares with another type, would match
+nothing, so a forbid entry would forbid nothing. Such an entry is refused as a policy error that
+names the identity to write. `AllowedContainerCapabilities`/
 `ForbiddenContainerCapabilities` gate Linux capabilities on a container's
 `securityContext.capabilities.add` (e.g. "NET_ADMIN"). Both families share the same nil/empty
 constraint-list convention under `NoopPolicy` — no `Allowed`/`Forbidden`/`Required` entries means
