@@ -740,13 +740,15 @@ func vmTextCredential(p oam.Policy, name string, t reflect.Type, v reflect.Value
 			return nil
 		})
 	case vmNamedValueMaps[name] != "" && t == reflect.TypeFor[map[string]string]() && v.IsValid():
-		// A flag or an OAuth2 parameter named for a credential (go-kure/launcher#1877),
-		// after a URL with a password, which a key can be too.
-		if err := vmURLLeaves(v, path, p); err != nil {
-			return err
-		}
+		// Key by key: a key that is itself a URL with user info (vmKeyLabel), a value
+		// that is a URL with a password, then a flag or an OAuth2 parameter named
+		// for a credential or by a name that cannot be read (go-kure/launcher#1877).
+		// A key that cannot be read is never written, whichever refuses it.
 		m := v.Interface().(map[string]string)
 		for _, key := range slices.Sorted(maps.Keys(m)) {
+			if seen := vmURLSee(reflect.ValueOf(key)); seen != vmSeenNothing {
+				return errors.Wrap(vmURLRefusal(seen, p), path+vmKeyLabel(seen))
+			}
 			if m[key] == "" {
 				continue
 			}
@@ -755,6 +757,9 @@ func vmTextCredential(p oam.Policy, name string, t reflect.Type, v reflect.Value
 					return path + "[a key that could not be read]"
 				}
 				return path + "[" + key + "]"
+			}
+			if seen := vmURLSee(reflect.ValueOf(m[key])); seen != vmSeenNothing {
+				return errors.Wrap(vmURLRefusal(seen, p), label(!vmNameReadable(key)))
 			}
 			if err := refuseVMNamedValue(key, label, vmNamedValueMaps[name], p); err != nil {
 				return err
