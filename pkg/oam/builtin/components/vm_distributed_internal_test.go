@@ -340,18 +340,65 @@ func TestVMDistributed_ImagesOfTheEffectiveSpec(t *testing.T) {
 	if err := vmDistApply(t, replaced, policy); err != nil {
 		t.Errorf("every zone replaces the bad common image: %v", err)
 	}
-	// The zone name is written into the common text as it stands, so a name that
-	// closes the string and the object and adds a key adds it to the spec of that
-	// zone, which no written part shows.
+	// A plain zone name written into the common text is rendered as it stands.
 	common := vmDistSet(t, base, "zoneCommon.vmagent.spec.logLevel", "%ZONE%")
-	inject := `INFO","containers":[{"name":"x","image":"evil.example/x:v1"}],"z":"`
-	vmWantRefusal(t, "a zone name that adds a container", vmDistApply(t, vmDistSet(t, common, "zones[0].name", inject), policy), oam.RefusalRegistry, "zones[0].vmagent.spec: containers[0].image")
-	// A name that breaks the text is no zone the operator can build.
-	if err := vmDistApply(t, vmDistSet(t, common, "zones[1].name", "a\"b"), policy); err == nil || !strings.Contains(err.Error(), "zones[1]") {
-		t.Errorf("a zone name that breaks the common text: err = %v, want a refusal naming zones[1]", err)
-	}
 	if err := vmDistApply(t, common, policy); err != nil {
 		t.Errorf("a plain zone name in %%ZONE%%: %v", err)
+	}
+}
+
+// vmDistErr builds a vm-distributed component of doc and holds it to p, and
+// returns the first refusal of either step.
+func vmDistErr(t *testing.T, doc map[string]any, p oam.Policy) error {
+	t.Helper()
+	cfg, err := (&VMDistributedHandler{}).ToApplicationConfig(&oam.Component{Name: "web", Type: "vm-distributed", Properties: doc}, "default")
+	if err != nil {
+		return err
+	}
+	return cfg.(interface{ ApplyPolicy(oam.Policy) error }).ApplyPolicy(p)
+}
+
+// TestVMDistributed_ZoneNamesAndKeys: the operator writes the zone's name into the
+// JSON text of zoneCommon, unescaped, and names the zone's objects after it. A
+// zone name that is a DNS-1123 subdomain holds no character that closes a JSON
+// string or opens an object, so rendering can add no key to what a document
+// writes; and a %ZONE% in a key is refused, since rendering would then make the
+// key, which the checks of keys (the reserved metadata keys and the component
+// label) cannot read from the written text. The key set the checks read is then
+// the key set the operator builds. A %ZONE% in a value passes.
+func TestVMDistributed_ZoneNamesAndKeys(t *testing.T) {
+	base := vmDistClean()
+	for _, name := range []string{`a"b`, `a}b`, `{"x":1}`, `INFO","containers":[],"z":"`, "East", "a_b", "-a", "a-", "a..b", strings.Repeat("a", 254)} {
+		err := vmDistErr(t, vmDistSet(t, base, "zones[1].name", name), vmDistStrict())
+		if err == nil || !strings.Contains(err.Error(), "zones[1].name") {
+			t.Errorf("zone name %q: err = %v, want a refusal naming zones[1].name", name, err)
+		} else if name != "" && strings.Contains(err.Error(), name) {
+			t.Errorf("zone name %q: the refusal quotes it: %v", name, err)
+		}
+	}
+	for _, name := range []string{"east", "eu-west-1", "a.b", "0", "a1"} {
+		if err := vmDistErr(t, vmDistSet(t, base, "zones[1].name", name), vmDistStrict()); err != nil {
+			t.Errorf("zone name %q: %v", name, err)
+		}
+	}
+	// A %ZONE% in a key, at any depth of zoneCommon.
+	for name, path := range map[string]string{
+		"a label key":      "zoneCommon.vmagent.spec.podMetadata.labels",
+		"an argument name": "zoneCommon.vmauth.spec.extraArgs",
+	} {
+		doc := vmDistSet(t, base, "zoneCommon.vmagent.spec.podMetadata", map[string]any{"labels": map[string]any{"%ZONE%": "x"}})
+		if name == "an argument name" {
+			doc = vmDistSet(t, base, "zoneCommon.vmagent.spec.extraArgs", map[string]any{"a-%ZONE%": "1"})
+		}
+		err := vmDistErr(t, doc, vmDistStrict())
+		if err == nil || !strings.Contains(err.Error(), "%ZONE%") || !strings.Contains(err.Error(), "key") {
+			t.Errorf("%s (%s): err = %v, want a refusal that names a %%ZONE%% in a key", name, path, err)
+		}
+	}
+	// In a value, and in a zone's own text (which is never rendered), it passes.
+	value := vmDistSet(t, base, "zoneCommon.vmagent.spec.podMetadata", map[string]any{"labels": map[string]any{"zone": "%ZONE%"}})
+	if err := vmDistErr(t, value, vmDistStrict()); err != nil {
+		t.Errorf("a %%ZONE%% in a label value: %v", err)
 	}
 }
 
@@ -410,31 +457,48 @@ func vmDistUnsetAgentReplicas(t *testing.T, base map[string]any) map[string]any 
 // what the operator builds.
 func TestVMDistributed_BuiltAsTheOperatorBuilds(t *testing.T) {
 	base := vmDistClean()
-	// A zone name that closes the JSON string it is rendered into and adds a key.
-	secretRemote := `http://proxy","bearerTokenSecret":{"name":"tok","key":"token"},"ignored":"`
-	rendered := vmDistSet(t, base, "zoneCommon.remoteWrite.proxyURL", "%ZONE%")
-	rendered = vmDistSet(t, rendered, "zones[0].name", secretRemote)
-	// F2: the Secret exists only in the rendered remote write, so the operator
-	// creates a ClusterRole for the agent, which has no service account.
-	vmWantRefusal(t, "a Secret rendered into a remote write", vmDistApply(t, rendered, &vmDistPolicy{noCluster: true}), oam.RefusalObjectKind, "serviceAccountName")
-	if err := vmDistApply(t, rendered, &vmDistPolicy{}); err != nil {
-		t.Errorf("the same document where cluster-scoped objects are allowed: %v", err)
+	// The top-level licence is copied into the parts of zoneCommon that name none,
+	// before any zone is built, and one a part names is kept.
+	key, other := "licence-key-sentinel", "own-key-sentinel"
+	spec := vmDistSpec(t, vmDistSet(t, base, "license", map[string]any{"acceptEULA": true, "key": key}))
+	built, err := buildVMDistributed(&spec)
+	if err != nil {
+		t.Fatal(err)
 	}
-	// F3: the top-level licence is copied into zoneCommon before the zone name is
-	// rendered into it, so a literal key can reach every child.
-	licensed := vmDistSet(t, base, "license", map[string]any{"acceptEULA": true, "reloadInterval": "%ZONE%"})
-	licensed = vmDistSet(t, licensed, "zones[0].name", `1h","key":"s3cr3t-licence-key","ignored":"`)
-	err := vmDistApply(t, licensed, &vmDistPolicy{forbidSecrets: true})
-	vmWantRefusal(t, "a licence key rendered into the inherited licence", err, oam.RefusalExplicitSecret, "zones[0]")
-	if err != nil && strings.Contains(err.Error(), "s3cr3t-licence-key") {
-		t.Errorf("the refusal quotes the key: %v", err)
+	if got := built.auth.License; got == nil || got.Key == nil || *got.Key != key {
+		t.Errorf("the VMAuth built without the top-level licence: %+v", got)
 	}
-	// F1: a container the zone replaces with one that names no image keeps the
-	// image the common one had, which only the rendering put there.
-	kept := vmDistSet(t, base, "zoneCommon.vmagent.spec.logLevel", "%ZONE%")
-	kept = vmDistSet(t, kept, "zones[0].name", `INFO","containers":[{"name":"x","image":"evil.example/x:v1"}],"z":"`)
-	kept = vmDistSet(t, kept, "zones[0].vmagent.spec.containers", []any{map[string]any{"name": "x"}})
-	vmWantRefusal(t, "a rendered image the zone's list element keeps", vmDistApply(t, kept, vmDistStrict()), oam.RefusalRegistry, "zones[0].vmagent.spec")
+	for i, z := range built.zones {
+		if got := z.agent.License; got == nil || got.Key == nil || *got.Key != key {
+			t.Errorf("zones[%d]: the agent built without the top-level licence: %+v", i, got)
+		}
+		if got := z.cluster.License; got == nil || got.Key == nil || *got.Key != key {
+			t.Errorf("zones[%d]: the cluster built without the top-level licence: %+v", i, got)
+		}
+	}
+	own := vmDistSet(t, vmDistSet(t, base, "license", map[string]any{"acceptEULA": true, "key": key}), "zoneCommon.vmagent.spec.license", map[string]any{"acceptEULA": true, "key": other})
+	spec = vmDistSpec(t, own)
+	if built, err = buildVMDistributed(&spec); err != nil {
+		t.Fatal(err)
+	} else if got := built.zones[0].agent.License; got == nil || got.Key == nil || *got.Key != other {
+		t.Errorf("a licence the agent names was replaced: %+v", got)
+	}
+	// The cluster-wide permission rule reads the built zones: a Secret a zone's
+	// remote write names with no service account in the agent builds a ClusterRole,
+	// and a service account named in zoneCommon reaches every zone.
+	secret := vmDistSet(t, base, "zones[1].remoteWrite.bearerTokenSecret", map[string]any{"name": "tok", "key": "t"})
+	spec = vmDistSpec(t, secret)
+	if built, err = buildVMDistributed(&spec); err != nil {
+		t.Fatal(err)
+	} else if !built.clusterRBAC.CreatesClusterRBAC() {
+		t.Error("a Secret in a zone's remote write, no service account: the built zones create no ClusterRole")
+	}
+	spec = vmDistSpec(t, vmDistSet(t, secret, "zoneCommon.vmagent.spec.serviceAccountName", "vmagent"))
+	if built, err = buildVMDistributed(&spec); err != nil {
+		t.Fatal(err)
+	} else if built.clusterRBAC.CreatesClusterRBAC() {
+		t.Error("a service account named in zoneCommon: the built zones still create a ClusterRole")
+	}
 	// F4: a read-only or maintenance zone runs no insert pod, whatever count is
 	// written, so a count above the maximum builds nothing.
 	nine := vmDistSet(t, base, "zones[0].vmcluster.spec.vminsert.replicaCount", 9)
@@ -455,6 +519,54 @@ func TestVMDistributed_BuiltAsTheOperatorBuilds(t *testing.T) {
 	}
 	leak := vmDistSet(t, none, "vmauth.spec.extraArgs", map[string]any{"httpAuth.password": "s3cr3t"})
 	vmWantRefusal(t, "no zones, a credential in the VMAuth", vmDistApply(t, leak, vmDistStrict()), oam.RefusalExplicitSecret, "vmauth.spec.extraArgs")
+	// G3: the written walk holds the VMAuth's resources too, unless it is not built.
+	heavy := vmDistSet(t, none, "vmauth.spec.resources.limits.cpu", "8")
+	if err := vmDistApply(t, heavy, vmDistStrict()); err != nil {
+		t.Errorf("no zones, a VMAuth with a cpu limit over the maximum: %v", err)
+	}
+	vmWantRefusal(t, "a zone, the same VMAuth", vmDistApply(t, vmDistSet(t, heavy, "zones", []any{map[string]any{"name": "east"}}), vmDistStrict()), oam.RefusalResourceMaximum, "vmauth.spec")
+}
+
+// vmDistSpec decodes a document into the spec the kind decodes it into.
+func vmDistSpec(t *testing.T, doc map[string]any) vmv1alpha1.VMDistributedSpec {
+	t.Helper()
+	raw, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var spec vmv1alpha1.VMDistributedSpec
+	if err := json.Unmarshal(raw, &spec); err != nil {
+		t.Fatal(err)
+	}
+	return spec
+}
+
+// TestVMDistributed_ImagesOfTheBuiltSpec: the image level (a tag, never :latest)
+// and the image references the Transformer reads are those of the built images,
+// not the written ones: a zone's override of the tag alone builds an image no
+// written part shows.
+func TestVMDistributed_ImagesOfTheBuiltSpec(t *testing.T) {
+	base := vmDistClean()
+	doc := vmDistSet(t, base, "zones[0].vmagent.spec.image.tag", "latest")
+	err := vmDistErr(t, doc, vmDistStrict())
+	if err == nil || !strings.Contains(err.Error(), "zones[0].vmagent.spec") || !strings.Contains(err.Error(), "latest") {
+		t.Errorf("a zone's tag-only override to latest: err = %v, want the image level to refuse it at zones[0].vmagent.spec", err)
+	}
+	spec := vmDistSpec(t, vmDistSet(t, base, "zones[0].vmagent.spec.image.tag", "v7"))
+	var refs []string
+	for _, ref := range vmImageReferences(vmDistributedImages(&spec)) {
+		refs = append(refs, ref.Field+"="+ref.Reference)
+	}
+	for _, want := range []string{"zones[0].vmagent.spec.image=registry.example/vmagent:v7", "zones[1].vmagent.spec.image=registry.example/vmagent:v1.0.0", "vmauth.spec.image=registry.example/vmauth:v1.0.0"} {
+		if !slices.Contains(refs, want) {
+			t.Errorf("the image references lack %q: %v", want, refs)
+		}
+	}
+	for _, ref := range refs {
+		if strings.HasPrefix(ref, "zoneCommon") {
+			t.Errorf("an image of zoneCommon is listed, which is never built as written: %s", ref)
+		}
+	}
 }
 
 // TestVMDistributed_DefaultResources: the operator sets its own default request

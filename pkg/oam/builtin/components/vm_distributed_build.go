@@ -1,11 +1,15 @@
 package components
 
 import (
+	"encoding/json"
 	"fmt"
+	"slices"
+	"strings"
 
 	vmv1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1"
 	vmv1alpha1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1alpha1"
 	vmv1beta1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1"
+	"k8s.io/apimachinery/pkg/util/validation"
 
 	"github.com/go-kure/launcher/pkg/errors"
 )
@@ -56,6 +60,13 @@ type vmDistributedBuilt struct {
 // (vmdistributed/vmdistributed.go, upgrade), so a VMDistributed with no zones
 // builds none: the caller reads auth only where zones is not empty.
 func buildVMDistributed(spec *vmv1alpha1.VMDistributedSpec) (*vmDistributedBuilt, error) {
+	zones := make([]string, len(spec.Zones))
+	for i := range spec.Zones {
+		zones[i] = spec.Zones[i].Name
+	}
+	if err := refuseUnreadableRendering(zones, &spec.ZoneCommon); err != nil {
+		return nil, err
+	}
 	d := spec.DeepCopy()
 	vmInheritLicense(d)
 	zc := &d.ZoneCommon
@@ -104,6 +115,55 @@ func buildVMDistributed(spec *vmv1alpha1.VMDistributedSpec) (*vmDistributedBuilt
 		out.clusterRBAC.Zones = append(out.clusterRBAC.Zones, rendered)
 	}
 	return out, nil
+}
+
+// refuseUnreadableRendering refuses a document whose rendering of %ZONE% could
+// make something the written text does not show: the operator writes the zone's
+// name unescaped into the JSON text of zoneCommon (k8stools/placeholders.go:27),
+// so a name that holds a quote, a brace or a comma can close a string, open an
+// object and add a key to any part of a zone's settings, and a %ZONE% in the name
+// of a key makes a key that differs for each zone. The checks of keys (the
+// reserved metadata keys, the component label, the names of flags and of query
+// arguments that name a credential) read the written text, so they could not see
+// either. With a zone name that is a DNS-1123 subdomain, which the operator needs
+// for the objects it names after the zone, and no %ZONE% in a key, the keys the
+// operator builds are the keys the document writes, and a %ZONE% in a value can
+// change that value alone. The refusal quotes neither a name nor a key.
+func refuseUnreadableRendering(zones []string, common any) error {
+	for i, name := range zones {
+		// An empty name renders nothing, and the API refuses it as required
+		// (zones[].name), with its own words.
+		if name != "" && len(validation.IsDNS1123Subdomain(name)) > 0 {
+			return errors.Errorf("zones[%d].name: not a DNS-1123 subdomain (lower case letters, digits, \"-\" and \".\", beginning and ending with a letter or a digit, at most 253 characters): the operator writes it unescaped into the JSON text of zoneCommon and names the zone's objects after it", i)
+		}
+	}
+	raw, err := json.Marshal(common)
+	if err != nil {
+		return errors.Wrap(err, "zoneCommon")
+	}
+	var node any
+	if err := json.Unmarshal(raw, &node); err != nil {
+		return errors.Wrap(err, "zoneCommon")
+	}
+	if vmKeyHoldsZone(node) {
+		return errors.Errorf("zoneCommon: %s is in the name of a key, which the operator would build differently for each zone, and the checks of keys cannot read; write it in a value", vmv1alpha1.ZonePlaceholder)
+	}
+	return nil
+}
+
+// vmKeyHoldsZone reports whether a key of any object in node holds %ZONE%.
+func vmKeyHoldsZone(node any) bool {
+	switch n := node.(type) {
+	case map[string]any:
+		for key, value := range n {
+			if strings.Contains(key, vmv1alpha1.ZonePlaceholder) || vmKeyHoldsZone(value) {
+				return true
+			}
+		}
+	case []any:
+		return slices.ContainsFunc(n, vmKeyHoldsZone)
+	}
+	return false
 }
 
 // vmInheritLicense copies the licence of d into the parts of zoneCommon that name
@@ -156,6 +216,13 @@ type vlDistributedBuilt struct {
 // insert replicas of a read-only or maintenance zone). A VLDistributed creates no
 // ClusterRole, so it builds no spec for that rule.
 func buildVLDistributed(spec *vmv1alpha1.VLDistributedSpec) (*vlDistributedBuilt, error) {
+	zones := make([]string, len(spec.Zones))
+	for i := range spec.Zones {
+		zones[i] = spec.Zones[i].Name
+	}
+	if err := refuseUnreadableRendering(zones, &spec.ZoneCommon); err != nil {
+		return nil, err
+	}
 	d := spec.DeepCopy()
 	vlInheritLicense(d)
 	zc := &d.ZoneCommon

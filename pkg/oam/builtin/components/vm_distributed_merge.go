@@ -14,8 +14,9 @@ import (
 // the zone's own merged over them (operator v0.76.0 internal/podutil
 // MergeSpecs, which calls build.MergeDeep). The replacement is made on the JSON
 // text of the common settings, as the operator makes it, so a zone name that
-// holds JSON is read as the operator reads it; the zone's own settings are never
-// rendered. The merge keeps an object key by key and replaces every other value,
+// holds JSON is read as the operator reads it (the build refuses such a name
+// before it gets here, refuseUnreadableRendering); the zone's own settings are
+// never rendered. The merge keeps an object key by key and replaces every other value,
 // a list included, whole. A nil common or zone is an empty one.
 //
 // The result is the spec the operator builds the zone's object from, so it is
