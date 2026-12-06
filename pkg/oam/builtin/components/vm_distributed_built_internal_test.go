@@ -148,7 +148,7 @@ func TestVMDistributed_NotBuiltVMAuthListsNoImageReference(t *testing.T) {
 // TestDistributed_SelectorsReadOnTheBuiltZones: the CRD leaves the settings of a
 // zone's database and agent open, and launcher asks the key and the operator of
 // every expression of a selector in them. The operator builds each zone from
-// zoneCommon with the zone's own merged over it, a list replaced whole, so a
+// zoneCommon with the zone's own merged over it, a list element by element, so a
 // requirement is read on what each zone builds: an expression zoneCommon leaves
 // without an operator is fine where every zone replaces it, and a refusal names
 // the zone that builds it.

@@ -1477,7 +1477,10 @@ Full entry: [Kinds: core workloads](/site/content/api-reference/oam-components/k
   `vldistributed.go`, `vm_distributed_build.go`, `vm_distributed_merge.go`) are the kind-named projections of the
   `v1alpha1` VMDistributed and VLDistributed. For each zone the operator builds one database
   and one agent from `zoneCommon` with the zone's own settings merged over it: an object key
-  by key, any other value replaced, a list replaced whole, and `%ZONE%` in `zoneCommon` replaced
+  by key, a list element by element (element `i` of a zone's list keeps each key it leaves out
+  from element `i` of the `zoneCommon` list, and the `zoneCommon` elements past the end of the
+  zone's list are dropped; a list the zone leaves unset stays as `zoneCommon` has it), any other
+  value replaced, and `%ZONE%` in `zoneCommon` replaced
   by the zone's name in its JSON text, unescaped (operator v0.76.0 `internal/podutil` `MergeSpecs`,
   `build.MergeDeep`). Every zone's agent also gets the merged `remoteWrite` of every zone. The
   environment policy holds both what is written and what the operator builds. It reads the built
@@ -1485,7 +1488,7 @@ Full entry: [Kinds: core workloads](/site/content/api-reference/oam-components/k
   operator's order: the top-level `license` copied into the VMAuth, the agent and the database of
   `zoneCommon` that name none (`build/defaults.go`), then `%ZONE%` rendered into `zoneCommon`'s text
   and each zone merged over it (the merged JSON is decoded into the struct the text was rendered
-  into, so a list element a zone replaces keeps the keys it leaves out), then, for a read-only or
+  into, so a list element a zone writes keeps the keys it leaves out), then, for a read-only or
   maintenance zone of a cluster backend, the insert replicas set to zero (`zone.go`). Every check
   but the walk of the written spec reads that output:
   - Each part as written is held by the walk of `vm_common.go`, at the path it is written:
@@ -1530,8 +1533,9 @@ Full entry: [Kinds: core workloads](/site/content/api-reference/oam-components/k
   - **Selectors are read on what each zone builds** (go-kure/launcher#1904). The CRD leaves the
     settings of a zone's database and agent open, and a `matchExpressions` entry in them must name
     a `key` and an `operator`. That is asked of the zone's merged settings, so an entry `zoneCommon`
-    leaves without an `operator` is fine where every zone writes its own list over it (a list is
-    replaced whole), and a refusal names the zone that builds it (`zones[1].vmcluster.spec: …`).
+    leaves without an `operator` is fine where every zone's list gives that position an
+    `operator` of its own or ends before it (a list merges element by element), and a refusal names
+    the zone that builds it (`zones[1].vmcluster.spec: …`).
     A selector in the part of the backend not in use, or in `zoneCommon` of a document with no
     zones, builds nothing and is not asked for. The VMAuth's own selectors are still read as written.
   - **A limit of both kinds: a `%ZONE%` in the value of the component-label key.** The
