@@ -67,8 +67,8 @@ bin/kurel build examples/custom-model --profile examples/cluster-profiles/minima
 | File | Purpose |
 |------|---------|
 | [`app.yaml`](custom-model/app.yaml) | Application whose one component has a model's type, `queue-consumers.example.org@v1` |
-| [`models/01-queue-consumer.yaml`](custom-model/models/01-queue-consumer.yaml) | A component model: a ConfigMap and a worker that reads the queue name from it |
-| [`models/02-queue-consumers.yaml`](custom-model/models/02-queue-consumers.yaml) | A model that names the first one, once for each queue |
+| [`models/queue-consumer.yaml`](custom-model/models/queue-consumer.yaml) | A component model: a ConfigMap and a worker that reads the queue name from it |
+| [`models/consumers.yaml`](custom-model/models/consumers.yaml) | A model that names the other one, once for each queue; its file name sorts first, and it still registers second |
 
 A component model adds a component type without Go code. `kurel build` loads every `*.yaml` file
 of the package's `models/` directory in name order, then each `--model <file>`, so a model that
