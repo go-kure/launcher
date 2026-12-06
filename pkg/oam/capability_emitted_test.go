@@ -508,6 +508,29 @@ func TestCapability_AmbiguousShortNameWithIdentityOnlyCandidateIsRefused(t *test
 	}
 }
 
+// An entry whose version is not a version is no identity, ambiguous name or not: it stays an
+// unmatched string, as for a name with one claimant.
+func TestCapability_InvalidVersionOnAmbiguousShortNameIsNotRefused(t *testing.T) {
+	only := map[string]string{identityOnlyKey: identityOnlyKey}
+	normal := map[string]string{"x.other@v1.0.0": "x.other@v1.0.0"}
+	for _, entry := range []string{"x@garbage", "x@", "x@v1.x"} {
+		for list, policy := range listPolicies(entry) {
+			if list == "require" {
+				continue // an unmatched required entry is the ordinary refusal
+			}
+			t.Run(list+" "+entry, func(t *testing.T) {
+				if err := transformTraits(listTransformer(t, only, normal), nil, policy); err != nil {
+					t.Fatalf("an entry with an invalid version must stay unmatched, not refused: %v", err)
+				}
+			})
+		}
+	}
+	// The same entry on a name with one claimant is not refused either (the resolver's own order).
+	if err := transformTraits(listTransformer(t, only, nil), nil, &constrainedPolicy{forbidden: []string{"x@garbage"}}); err != nil {
+		t.Fatalf("an entry with an invalid version on an unambiguous name must not be refused: %v", err)
+	}
+}
+
 // An ambiguous short name with no identity-only candidate stays as it is: unmatched, not refused.
 func TestCapability_AmbiguousShortNameWithoutIdentityOnlyCandidateIsNotRefused(t *testing.T) {
 	normal := map[string]string{"x.one@v1.0.0": "x.one@v1.0.0", "x.other@v1.0.0": "x.other@v1.0.0"}

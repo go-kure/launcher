@@ -165,7 +165,12 @@ func (ix *typeIndex) identityOnlyClaimants(ref string) []string {
 	if ix == nil {
 		return nil
 	}
-	name, _, _ := strings.Cut(ref, "@")
+	name, version, hasVersion := strings.Cut(ref, "@")
+	// The registry reports an ambiguous name before it reads the version, so a version that
+	// is none stays an unmatched string, as it does for a name with one claimant.
+	if _, err := normalizeTypeVersion(version); hasVersion && err != nil {
+		return nil
+	}
 	var out []string
 	for qualified := range ix.reg.shorts[name] {
 		if ix.only[qualified] {
