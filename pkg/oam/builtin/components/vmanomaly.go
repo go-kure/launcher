@@ -73,15 +73,16 @@ func vmAnomalyImages(spec *vmv1.VMAnomalySpec) []vmImage {
 // StatefulSet of replicaCount pods for each shard (factory/vmanomaly), so the
 // maximum holds each shard, as it does a VMAgent's.
 func enforceVMAnomaly(spec *vmv1.VMAnomalySpec, p oam.Policy) error {
-	if spec.ReplicaCount != nil {
-		if err := enforceMaxReplicas(*spec.ReplicaCount, p.MaxReplicas()); err != nil {
-			return errors.Wrap(err, "replicaCount")
-		}
+	if err := enforceMaxReplicas(vmReplicaCount(spec.ReplicaCount), p.MaxReplicas()); err != nil {
+		return errors.Wrap(err, "replicaCount")
 	}
 	if err := enforceHostNamespaces(PodSpecConfig{PodSpec: corev1.PodSpec{HostNetwork: spec.HostNetwork}}, p); err != nil {
 		return err
 	}
 	if err := refuseVMVPA(spec.VPA, p); err != nil {
+		return err
+	}
+	if err := refuseVMDefaultResources(vmCommonResources(&spec.CommonAppsParams, nil, false), p); err != nil {
 		return err
 	}
 	if spec.ConfigRawYaml != "" {
