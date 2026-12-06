@@ -728,10 +728,10 @@ func (h *Handler) Hints() []string {
 // Identity is the type identity a model names the type by: <kind>.<group>@<version>.
 func (h *Handler) Identity() oam.TypeID { return h.identity }
 
-// ContractMetadata (oam.ContractDescriber) states the contract of the type: it emits one object
-// of the emitted kind, as the author wrote it, and adds nothing to it (the CRD's defaults are
-// applied only to the policy view the checks read, applyDefaults), so it is a base kind
-// (oam.LevelBaseKind). Its family and version are its identity's (go-kure/launcher#1871).
+// ContractMetadata (oam.ContractDescriber) states the contract of the type: the handler builds
+// one object of the emitted kind from the authored properties, composing no other component
+// type, so it is a base kind (oam.LevelBaseKind). Its family and version are its identity's
+// (go-kure/launcher#1871).
 func (h *Handler) ContractMetadata() oam.ContractMetadata {
 	return oam.ContractMetadata{Family: h.identity.Name, Version: h.identity.Version, Level: oam.LevelBaseKind}
 }
