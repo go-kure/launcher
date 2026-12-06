@@ -52,7 +52,8 @@ a token with a space and a percent-encoded name are not.
   stays as the decoder wrote it, so a plain wrong duration still says `unknown unit "x"`.
 - An unknown key is quoted only where it is Readable, and is `[a key that could not be read]`
   otherwise. `UnknownJSONFieldPath` writes keys the same way, so a caller that prints its path prints
-  no key either.
+  no key either, and so do the refusals of a key given twice and of two spellings of one field where
+  the path runs through a map entry.
 
 A panic of the decoder is returned as it was. A decoder error that quotes a string of the
 properties that is Readable (a token written as a duration) is not rewritten: a Readable string is

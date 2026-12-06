@@ -82,17 +82,29 @@ func unauthoredAt(node any, segments []string, at string) string {
 	case len(segments) == 1:
 		for _, key := range keys {
 			if fields[key] == nil {
-				return at + key
+				return at + spelling(key, name)
 			}
 		}
 		return ""
 	}
 	for _, key := range keys {
-		if missing := unauthoredUnder(fields[key], steps, segments[1:], at+key); missing != "" {
+		if missing := unauthoredUnder(fields[key], steps, segments[1:], at+spelling(key, name)); missing != "" {
 			return missing
 		}
 	}
 	return ""
+}
+
+// spelling is how a refusal writes a struct field the author spelled as key:
+// as authored, so the one that leaves the field out can be found, and as the
+// field's own name where the authored spelling is not Readable. A spelling folds
+// to the name (spellings), so it holds no credential, but encoding/json folds the
+// Kelvin sign to "k" and the long s to "s", and a refusal writes no such text.
+func spelling(key, name string) string {
+	if Readable(key) {
+		return key
+	}
+	return name
 }
 
 // unauthoredUnder applies steps to value, an authored value at the path at:

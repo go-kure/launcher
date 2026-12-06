@@ -88,7 +88,7 @@ func DecodeStrictJSON[T any](src map[string]any, owned ...string) (*T, map[strin
 	dec.UseNumber()
 	var out T
 	if err := decodeJSONRecovering(dec, &out); err != nil {
-		return nil, nil, scrubJSONDecodeError[T](err, rest)
+		return nil, nil, scrubJSONDecodeError[T](err, data)
 	}
 	// After the decode, so an unknown key or a wrong type is reported first.
 	// Before the fold walk: that walk reads the tree decoded into any, which keeps
@@ -144,9 +144,9 @@ func joinRepeatSegments(stack []repeatSegment) string {
 		case s.isIdx:
 			b.WriteString("[" + strconv.Itoa(s.index) + "]")
 		case i > 0:
-			b.WriteString("." + s.key)
+			b.WriteString("." + pathKey(s.key))
 		default:
-			b.WriteString(s.key)
+			b.WriteString(pathKey(s.key))
 		}
 	}
 	return b.String()
@@ -473,7 +473,9 @@ func foldedDuplicatePath(t reflect.Type, value any, path string) (later, earlier
 			}
 		case reflect.Map:
 			for _, k := range keys {
-				if l, e := foldedDuplicatePath(t.Elem(), v[k], child(k)); l != "" {
+				// A struct's key folds to a name the type declares. A map's key is any
+				// text the author wrote, and the path is printed (go-kure/launcher#1878).
+				if l, e := foldedDuplicatePath(t.Elem(), v[k], child(pathKey(k))); l != "" {
 					return l, e
 				}
 			}

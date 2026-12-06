@@ -28,7 +28,9 @@ what was authored.
   it is written only where `Readable` holds (ASCII letters, digits, `.`, `-` and
   `_`); any other key is named `[a key that could not be read]` and never quoted
   (`proxyConnectHeader[a key that could not be read][0].key`,
-  go-kure/launcher#1878). The refusal still says where the field is left out.
+  go-kure/launcher#1878). The refusal still says where the field is left out. A struct
+  field is written as the author spelled it, or as its own name where that spelling is
+  not Readable (the Kelvin sign folds to `k`).
   Under a parent the author left out nothing is required. A struct field's key
   matches case-insensitively, as the decode's does; a map's keys are entries,
   descended as written. Where a document writes one field in two spellings
