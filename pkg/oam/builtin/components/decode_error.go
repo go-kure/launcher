@@ -20,6 +20,7 @@ import (
 	yamlutil "k8s.io/apimachinery/pkg/util/yaml"
 
 	"github.com/go-kure/launcher/pkg/errors"
+	"github.com/go-kure/launcher/pkg/oam/internal/requiredfields"
 )
 
 // A decoder says what it could not read by quoting it: a duration, a timestamp,
@@ -135,6 +136,11 @@ func plainDecodeText(message string) string {
 	case isFoldedKeyReason(message):
 		return message
 	case unknownJSONField.MatchString(message):
+		// The key is any text the object writes, so it is written only where it
+		// is readable (go-kure/launcher#1878).
+		if key, err := strconv.Unquote(strings.TrimPrefix(message, unknownFieldPrefixText)); err == nil && !requiredfields.Readable(key) {
+			return unknownFieldPrefixText + requiredfields.UnreadableKey
+		}
 		return message
 	}
 	if holds := otherItemKind.FindStringSubmatch(message); holds != nil && schemeKind(holds[1]) {
@@ -202,6 +208,8 @@ var (
 	// encoding/json, a decoder with DisallowUnknownFields: the field's name,
 	// any text the object writes as a key, as the decoder quotes it.
 	unknownJSONField = regexp.MustCompile(`^json: unknown field "(?:[^"\\]|\\.)*"$`)
+	// unknownFieldPrefixText starts that message, up to where the key follows.
+	unknownFieldPrefixText = "json: unknown field "
 
 	// time/format.go, ParseDuration.
 	durationFailure = regexp.MustCompile(`^time: (?:invalid duration|unknown unit|missing unit in duration) `)

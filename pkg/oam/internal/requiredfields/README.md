@@ -24,6 +24,11 @@ what was authored.
   of every list the map holds). The error names a list element by its index
   (`ingress[0].authentication.mode`) and a map value by its key
   (`proxyConnectHeader[Accept][0].key`), the key quoted where it holds a dot.
+  A map key is any text the author wrote, and can be a URL with a password, so
+  it is written only where `Readable` holds (ASCII letters, digits, `.`, `-` and
+  `_`); any other key is named `[a key that could not be read]` and never quoted
+  (`proxyConnectHeader[a key that could not be read][0].key`,
+  go-kure/launcher#1878). The refusal still says where the field is left out.
   Under a parent the author left out nothing is required. A struct field's key
   matches case-insensitively, as the decode's does; a map's keys are entries,
   descended as written. Where a document writes one field in two spellings

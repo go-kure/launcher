@@ -32,6 +32,31 @@ null contract. Two keys that name two different declared fields (`Foo` and `foo`
 that wraps the error keeps it findable with `errors.As`. `FoldedDuplicateFieldPath[T](props, owned...)`
 is the same walk without the decode, and `SameFieldError(later, earlier)` builds the error for a caller that
 finds a pair itself.
+The decoder's text quotes what it could not read, and the properties are the author's, so
+`DecodeStrictJSON` rewrites what does (go-kure/launcher#1878). A string of the properties is
+Readable when it is made of ASCII letters, digits, `.`, `-` and `_` only; a URL with a password,
+a token with a space and a percent-encoded name are not.
+- A type that decodes itself can return an error holding the whole value it was given (the
+  string-or-list type of the VictoriaMetrics operator does); `encoding/json` prints it. The value
+  becomes its JSON kind (`json: cannot unmarshal object into Go struct field VMAuthSpec.url_prefix of
+  type ...`). The field path `encoding/json` writes holds a map's key, so it is kept up to the first
+  segment that is no name the type declares or a list index, and that segment is
+  `[a key that could not be read]`. Where `encoding/json` gave no field, which it does not for an
+  error a type returns itself, the field is found by decoding each value that type reads on its
+  own. If a type wrapped the error into text of its own, the typed error is returned instead of the
+  wrapper, and it stays findable with `errors.As`.
+- Any other text that holds a string of the properties that is not Readable, as it is, quoted or
+  JSON-encoded (a duration or a Kubernetes quantity written as a URL), is replaced by the field and
+  the Go type of the first value a type that decodes itself refuses: `json: cannot unmarshal value
+  into Go struct field KustomizationSpec.interval of type v1.Duration`. A text with no such string
+  stays as the decoder wrote it, so a plain wrong duration still says `unknown unit "x"`.
+- An unknown key is quoted only where it is Readable, and is `[a key that could not be read]`
+  otherwise. `UnknownJSONFieldPath` writes keys the same way, so a caller that prints its path prints
+  no key either.
+
+A panic of the decoder is returned as it was. A decoder error that quotes a string of the
+properties that is Readable (a token written as a duration) is not rewritten: a Readable string is
+no credential this package can tell from a word.
 `DecodeStrictJSON` also refuses a key given twice in one JSON object, at any depth, with
 `<path> is given more than once in the same object; give each key once`. A map cannot hold a key
 twice, but a value that serializes itself, such as a `json.RawMessage`, can. The decoder merges the

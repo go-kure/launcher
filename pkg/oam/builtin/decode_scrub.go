@@ -1,0 +1,313 @@
+package builtin
+
+import (
+	"encoding/json"
+	"reflect"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/go-kure/launcher/pkg/errors"
+	"github.com/go-kure/launcher/pkg/oam/internal/requiredfields"
+)
+
+// The decoder's own text quotes what it could not read, and the document is the
+// author's: a refusal reaches build output and logs, so a credential written
+// into the wrong field would go with it (go-kure/launcher#1878). Two parts of
+// that text quote the document, and both are rewritten here, at the one place
+// every caller's strict decode passes through:
+//
+//   - the value of a type error. A type that decodes itself returns an error of
+//     its own that holds the whole JSON it was given (the string-or-list type of
+//     the VictoriaMetrics operator does), and encoding/json prints it. The value
+//     becomes its JSON kind, and the field, which encoding/json leaves out for an
+//     error a type returns itself, is located by a walk of the properties.
+//   - the key of an unknown field, which is written only where it is Readable.
+//
+// The rest of the text names a field of T, or a launcher refusal.
+
+// jsonKindWords are the words encoding/json names a value by.
+var jsonKindWords = map[string]bool{"array": true, "bool": true, "null": true, "number": true, "object": true, "string": true}
+
+// unknownFieldText is encoding/json's refusal of a key a type does not declare:
+// the key, quoted as fmt's %q writes it.
+var unknownFieldText = regexp.MustCompile(`^json: unknown field ("(?:[^"\\]|\\.)*")$`)
+
+// withheldJSONDecodeText stands for a decoder's text that quoted the properties
+// where no field could be located.
+const withheldJSONDecodeText = "the decoder refused a value; its message is left out, since it quotes what was written"
+
+// scrubJSONDecodeError returns err, the error of a strict decode of src into T,
+// with no value or key of src that is not Readable written in it. Three cases:
+//
+//   - an *json.UnmarshalTypeError in err's chain: its value becomes its kind and
+//     its field path keeps the names T declares, then the one error is returned
+//     where a wrapper already wrote the value into its own text.
+//   - an unknown field: the key is written only where it is Readable.
+//   - any other text that holds a string of src that is not Readable, as it is,
+//     quoted or JSON-encoded: the field and the Go type of the first value a type
+//     of T that decodes itself refuses, as an *json.UnmarshalTypeError of kind
+//     "value", never the text. A text with no such string is the decoder's own.
+//     That is a plain wrong duration: it keeps the text that says what is wrong.
+//
+// The decoder's panic (decodeJSONRecovering) names T and is left as it is.
+func scrubJSONDecodeError[T any](err error, src map[string]any) error {
+	if strings.HasPrefix(err.Error(), decoderPanicPrefix) {
+		return err
+	}
+	owner := reflect.TypeFor[T]()
+	tree := jsonTree(src)
+	var typed *json.UnmarshalTypeError
+	if errors.As(err, &typed) {
+		quoted := typed.Value
+		typed.Value = jsonKindOf(quoted)
+		typed.Struct, typed.Field = declaredLocation(owner, typed.Struct, typed.Field)
+		if typed.Field == "" {
+			if path, _, found := failingJSONFieldPath(owner, tree); found && path != "" {
+				typed.Struct, typed.Field = owner.Name(), path
+			}
+		}
+		// A type that wraps the error it got into its own has already written the
+		// value into the text of the wrapper, which the change above does not
+		// reach: the error itself is the answer then.
+		if quoted != typed.Value && strings.Contains(err.Error(), quoted) {
+			return typed
+		}
+		return err
+	}
+	if m := unknownFieldText.FindStringSubmatch(err.Error()); m != nil {
+		if key, unquoteErr := strconv.Unquote(m[1]); unquoteErr == nil && !requiredfields.Readable(key) {
+			return errors.New("json: unknown field " + requiredfields.UnreadableKey)
+		}
+		return err
+	}
+	if !quotesTheInput(err.Error(), tree) {
+		return err
+	}
+	if path, typ, found := failingJSONFieldPath(owner, tree); found && path != "" {
+		return &json.UnmarshalTypeError{Value: "value", Type: typ, Struct: owner.Name(), Field: path}
+	}
+	return errors.New(withheldJSONDecodeText)
+}
+
+// declaredLocation is the struct and the field path of a type error with nothing
+// of the author's in it. encoding/json writes a map's key into the path, so a path
+// is kept only up to its first segment that is no name owner declares, and a
+// segment that is not one is UnreadableKey. A struct name that owner does not
+// declare is owner's own.
+func declaredLocation(owner reflect.Type, structName, field string) (string, string) {
+	names := map[string]bool{}
+	readTypeNames(owner, names, map[reflect.Type]bool{})
+	if structName != "" && !names[structName] {
+		structName = owner.Name()
+	}
+	if field == "" {
+		return structName, ""
+	}
+	var kept []string
+	for _, segment := range strings.Split(field, ".") {
+		if !names[segment] && !isListIndex(segment) {
+			kept = append(kept, requiredfields.UnreadableKey)
+			break
+		}
+		kept = append(kept, segment)
+	}
+	return structName, strings.Join(kept, ".")
+}
+
+// isListIndex reports whether segment is a list index of a field path, which
+// encoding/json writes as a number: digits only.
+func isListIndex(segment string) bool {
+	if segment == "" {
+		return false
+	}
+	for _, r := range segment {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// quotesTheInput reports whether text holds a string of tree that is not
+// Readable, a key or a value: as it is, as fmt's %q writes it inside the quotes,
+// or as JSON encodes it. A string that is Readable is a name, a duration or a word
+// with nothing to hide, and a text that says what is wrong with it stays.
+func quotesTheInput(text string, tree any) bool {
+	switch v := tree.(type) {
+	case string:
+		return isQuotedIn(text, v)
+	case map[string]any:
+		for key, value := range v {
+			if isQuotedIn(text, key) || quotesTheInput(text, value) {
+				return true
+			}
+		}
+	case []any:
+		for _, item := range v {
+			if quotesTheInput(text, item) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// isQuotedIn reports whether s is not Readable and text writes it.
+func isQuotedIn(text, s string) bool {
+	if s == "" || requiredfields.Readable(s) {
+		return false
+	}
+	quoted := strconv.Quote(s)
+	encoded, _ := json.Marshal(s)
+	return strings.Contains(text, s) || strings.Contains(text, quoted[1:len(quoted)-1]) || strings.Contains(text, string(encoded[1:len(encoded)-1]))
+}
+
+// decoderPanicPrefix starts the error decodeJSONRecovering returns for a panic.
+const decoderPanicPrefix = "the decoder of "
+
+// readTypeNames adds to names the name of t, its fields' JSON names and the Go
+// names of the types it embeds, and those of every type reached from t: the names
+// a decode error's struct and field path may be made of. seen holds the types
+// read already.
+func readTypeNames(t reflect.Type, names map[string]bool, seen map[reflect.Type]bool) {
+	for t.Kind() == reflect.Pointer || t.Kind() == reflect.Slice || t.Kind() == reflect.Array || t.Kind() == reflect.Map {
+		t = t.Elem()
+	}
+	if t.Kind() != reflect.Struct || seen[t] {
+		return
+	}
+	seen[t] = true
+	names[t.Name()] = true
+	for i := range t.NumField() {
+		f := t.Field(i)
+		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+		if name == "" || f.Anonymous {
+			names[f.Name] = true
+		}
+		names[name] = true
+		readTypeNames(f.Type, names, seen)
+	}
+}
+
+// jsonKindOf names the kind of the JSON value text holds: one of jsonKindWords,
+// or "value" where text is no JSON. encoding/json writes a number with its
+// digits ("number 1.5"), which are left out as well.
+func jsonKindOf(text string) string {
+	if word, _, _ := strings.Cut(text, " "); jsonKindWords[word] {
+		return word
+	}
+	var value any
+	if json.Unmarshal([]byte(text), &value) != nil {
+		return "value"
+	}
+	switch value.(type) {
+	case map[string]any:
+		return "object"
+	case []any:
+		return "array"
+	case string:
+		return "string"
+	case float64:
+		return "number"
+	case bool:
+		return "bool"
+	}
+	return "null"
+}
+
+// jsonTree is src as the decoder reads it: marshalled to JSON and decoded into
+// generic values, numbers exact.
+func jsonTree(src map[string]any) any {
+	data, err := json.Marshal(src)
+	if err != nil {
+		return nil
+	}
+	var tree any
+	if err := json.Unmarshal(data, &tree); err != nil {
+		return nil
+	}
+	return tree
+}
+
+// pathKey is a key as a path writes it: as it is where it is Readable, else
+// requiredfields.UnreadableKey. The path of a key that is no field name of a type
+// can be printed by a caller, so no path holds a key as the author wrote it.
+func pathKey(key string) string {
+	if requiredfields.Readable(key) {
+		return key
+	}
+	return requiredfields.UnreadableKey
+}
+
+// failingJSONFieldPath returns where the first value of tree, read as t, sits
+// that a type of t decoding itself refuses when it is given that value alone:
+// the names of the fields from the root joined by ".", as encoding/json writes
+// the field of an error it finds itself, so with no list index and no map key.
+// found is false where there is none. Keys are visited in sorted order at each
+// level, the order the decoder's marshalled input has. The walk stops at the
+// first type that decodes itself, whatever it holds is its own. A value whose
+// type does not decode itself is the decoder's to locate, and it does. typ is the
+// type that refused.
+func failingJSONFieldPath(t reflect.Type, tree any) (path string, typ reflect.Type, found bool) {
+	defer func() {
+		if recover() != nil {
+			path, typ, found = "", nil, false
+		}
+	}()
+	for t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	if decodesItself(t) {
+		data, err := json.Marshal(tree)
+		if err != nil || json.Unmarshal(data, reflect.New(t).Interface()) == nil {
+			return "", nil, false
+		}
+		return "", t, true
+	}
+	join := func(head, rest string) string {
+		if rest == "" {
+			return head
+		}
+		return head + "." + rest
+	}
+	switch v := tree.(type) {
+	case map[string]any:
+		keys := make([]string, 0, len(v))
+		for k := range v {
+			keys = append(keys, k)
+		}
+		slices.Sort(keys)
+		if t.Kind() == reflect.Struct {
+			fields := decoderFields(t)
+			for _, k := range keys {
+				if !decodesKey(t, k) {
+					continue
+				}
+				if ft, ok := jsonFieldType(t, fields, k); ok {
+					if sub, subType, found := failingJSONFieldPath(ft, v[k]); found {
+						return join(pathKey(k), sub), subType, true
+					}
+				}
+			}
+		} else if t.Kind() == reflect.Map {
+			// The entry's key is the author's text and no field name.
+			for _, k := range keys {
+				if sub, subType, found := failingJSONFieldPath(t.Elem(), v[k]); found {
+					return sub, subType, true
+				}
+			}
+		}
+	case []any:
+		if t.Kind() != reflect.Slice && t.Kind() != reflect.Array {
+			return "", nil, false
+		}
+		for _, item := range v {
+			if sub, subType, found := failingJSONFieldPath(t.Elem(), item); found {
+				return sub, subType, true
+			}
+		}
+	}
+	return "", nil, false
+}

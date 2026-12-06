@@ -126,6 +126,75 @@ func TestRefuse_MapValues(t *testing.T) {
 	}
 }
 
+// TestRefuse_UnreadableMapKey: a map key is any text the author wrote, so it is
+// written into the refusal only where it is plain (Readable). Any other key can
+// be a URL with a password, a token or a phrase around one, and is located as
+// [a key that could not be read]. The field left out and its parent stay named,
+// and the document is refused as before.
+func TestRefuse_UnreadableMapKey(t *testing.T) {
+	const sentinel = "SENTINEL-s3cr3t"
+	required := map[string]string{"headers{}[].key": "the header", "storage{}.kind": "the kind"}
+	const unread = "[a key that could not be read]"
+	for name, tc := range map[string]struct {
+		key  string
+		want string
+	}{
+		"URL with a password":      {"https://user:" + sentinel + "@example.org", "headers" + unread + "[0].key: required (the header)"},
+		"URL that does not parse":  {"https://user:" + sentinel + "/x@example.org", "headers" + unread + "[0].key: required (the header)"},
+		"text around a credential": {"Bearer " + sentinel, "headers" + unread + "[0].key: required (the header)"},
+		"percent-encoded":          {"%41uthorization", "headers" + unread + "[0].key: required (the header)"},
+		"non-ASCII letter":         {"Autorisationé", "headers" + unread + "[0].key: required (the header)"},
+		"control character":        {"a\nb", "headers" + unread + "[0].key: required (the header)"},
+		// The control cases: a plain key is written as it always was.
+		"header name":    {"X-Scope-OrgID", "headers[X-Scope-OrgID][0].key: required (the header)"},
+		"underscore":     {"http_header_1", "headers[http_header_1][0].key: required (the header)"},
+		"dotted, quoted": {"a.b", `headers["a.b"][0].key: required (the header)`},
+		"empty key":      {"", "headers[][0].key: required (the header)"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			authored := map[string]any{"headers": map[string]any{tc.key: []any{map[string]any{"value": "x"}}}}
+			err := requiredfields.Refuse(authored, required)
+			if err == nil || err.Error() != tc.want {
+				t.Fatalf("err = %v, want %q", err, tc.want)
+			}
+			if strings.Contains(err.Error(), sentinel) {
+				t.Fatalf("the refusal quotes the key: %v", err)
+			}
+		})
+	}
+	t.Run("unreadable key among readable ones, in the order of the keys", func(t *testing.T) {
+		authored := map[string]any{"storage": map[string]any{
+			"a": map[string]any{"kind": "x"},
+			"https://user:" + sentinel + "@example.org": map[string]any{},
+		}}
+		err := requiredfields.Refuse(authored, required)
+		if want := "storage" + unread + ".kind: required (the kind)"; err == nil || err.Error() != want {
+			t.Fatalf("err = %v, want %q", err, want)
+		}
+	})
+	t.Run("the field is still located under a key that can be written", func(t *testing.T) {
+		authored := map[string]any{"storage": map[string]any{"a": map[string]any{}, "https://user:" + sentinel + "@example.org": map[string]any{}}}
+		err := requiredfields.Refuse(authored, required)
+		if want := "storage[a].kind: required (the kind)"; err == nil || err.Error() != want {
+			t.Fatalf("err = %v, want %q", err, want)
+		}
+	})
+}
+
+// TestReadable pins the one test of a name a refusal may write: ASCII letters,
+// digits, ".", "-" and "_".
+func TestReadable(t *testing.T) {
+	for name, want := range map[string]bool{
+		"Authorization": true, "x-api_key.v2": true, "0": true, "": true,
+		"a b": false, "a:b": false, "a/b": false, "a@b": false, "a%41": false, "a=b": false,
+		"é": false, "a\x00": false, "a\n": false,
+	} {
+		if got := requiredfields.Readable(name); got != want {
+			t.Errorf("Readable(%q) = %v, want %v", name, got, want)
+		}
+	}
+}
+
 // TestCiliumRule_SamePathsAtEveryPosition: the list is the same rule wherever
 // it stands, with the position as a prefix and none for the rule itself.
 func TestCiliumRule_SamePathsAtEveryPosition(t *testing.T) {

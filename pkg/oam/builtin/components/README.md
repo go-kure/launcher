@@ -854,9 +854,21 @@ there is a bare `PolicyRefusal` of class `oam.RefusalUnreadableObject`.
 
 A refusal of an object written elsewhere that does not decode (a `manifests` or `crd` source, a
 rendered chart, a `passthrough` object) quotes none of its values: the decoder's text is rebuilt
-from the shapes `decode_error.go` lists, and any other shape is left out whole. The decoder's error
+from the shapes `decode_error.go` lists, and any other shape is left out whole. An unknown key is
+quoted only where it is readable (ASCII letters, digits, `.`, `-` and `_`) and is `[a key that could
+not be read]` otherwise (go-kure/launcher#1878). The decoder's error
 types are not in the chain, so `errors.As` does not find them; the refusal class is
 (go-kure/launcher#1862).
+
+The refusals of a kind component's own properties, which run before any environment policy, quote
+none of the author's values or keys either (go-kure/launcher#1878). The required-field check names a
+map key only where it is readable (ASCII letters, digits, `.`, `-` and `_`) and otherwise says
+`[a key that could not be read]`, so a header name that is a URL with a password is located and not
+written. A decode error of the properties comes from `builtin.DecodeStrictJSON`, which names the
+kind of a value a type refused, keeps the field and the Go type where the text of the decoder
+quoted a string that is not readable, and quotes an unknown key only where it is readable (the
+rules are in that package's README). A plain wrong value keeps the decoder's own text. What is
+refused does not change.
 
 Under a policy that forbids explicit secrets, an `httpGet` header named `Authorization` or
 `Proxy-Authorization` (in any case) in a probe or a lifecycle hook is refused as `oam.RefusalExplicitSecret`:

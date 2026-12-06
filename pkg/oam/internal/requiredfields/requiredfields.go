@@ -37,7 +37,9 @@ import (
 // order, the spellings of a field in theirs, a list in its own and a map's
 // keys in theirs, so the field reported is the same on every build. The
 // refusal names a list element by its index and a map value by its key in
-// brackets, the key quoted where it holds a dot.
+// brackets, the key quoted where it holds a dot. A key is written only where it
+// is Readable: a map key is any text the author wrote and can be a URL with a
+// password, so any other key is named UnreadableKey and never quoted.
 func Refuse(authored map[string]any, required map[string]string) error {
 	for _, path := range slices.Sorted(maps.Keys(required)) {
 		if at := unauthoredAt(authored, strings.Split(path, "."), ""); at != "" {
@@ -112,7 +114,7 @@ func unauthoredUnder(value any, steps, segments []string, at string) string {
 	default:
 		entries, _ := value.(map[string]any)
 		for _, key := range slices.Sorted(maps.Keys(entries)) {
-			if missing := unauthoredUnder(entries[key], steps[1:], segments, at+"["+mapKey(key)+"]"); missing != "" {
+			if missing := unauthoredUnder(entries[key], steps[1:], segments, at+mapKey(key)); missing != "" {
 				return missing
 			}
 		}
@@ -136,13 +138,34 @@ func segmentSteps(segment string) (string, []string) {
 	}
 }
 
-// mapKey is how a refusal names a map value by its key: the key, quoted where
-// it holds a dot, which would otherwise read as a field.
-func mapKey(key string) string {
-	if strings.Contains(key, ".") {
-		return strconv.Quote(key)
+// Readable reports whether name is made of ASCII letters, digits, ".", "-" and
+// "_" only: a name a refusal may write. A map key is any text the author wrote,
+// so it can be a URL with a password or a token, and a URL needs one of ":",
+// "/" and "@". A header, a label or a flag is a name in those characters.
+func Readable(name string) bool {
+	for _, r := range name {
+		if (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') && !strings.ContainsRune(".-_", r) {
+			return false
+		}
 	}
-	return key
+	return true
+}
+
+// UnreadableKey is what a refusal says in place of a map key that is not
+// Readable: where the key sits, never what it is.
+const UnreadableKey = "[a key that could not be read]"
+
+// mapKey is how a refusal names a map value by its key, in brackets: a Readable
+// key as written, quoted where it holds a dot, which would otherwise read as a
+// field, and any other key as UnreadableKey.
+func mapKey(key string) string {
+	switch {
+	case !Readable(key):
+		return UnreadableKey
+	case strings.Contains(key, "."):
+		return "[" + strconv.Quote(key) + "]"
+	}
+	return "[" + key + "]"
 }
 
 // spellings returns the keys of fields that name the field name, in sorted
