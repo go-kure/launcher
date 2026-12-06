@@ -77,7 +77,7 @@ func (h *MetadataHandler) PropertySchema() map[string]oam.PropertySchema {
 		oam.ObjectAnnotationsProperty: annotations,
 		metadataPodProperty: {
 			Type:        oam.PropertyTypeObject,
-			Description: "Labels and annotations of the pod template of every typed workload the component generates. They go on the pod template only, never in a selector. A change to either is a pod template change: the controller's update strategy decides whether it reaches existing pods (a CronJob only changes the Jobs it creates later; the API server refuses the change on a Job that is not suspended). Refused: a component with no such workload, and a workload whose selector would no longer match its pod template.",
+			Description: "Labels and annotations of the pod template of every typed workload the component generates. Pod template only, never a selector. The controller's update strategy decides whether a change reaches existing pods (a CronJob affects only later Jobs; a Job refuses it unless suspended). Refused: a component with no such workload, and a workload whose selector would no longer match its pod template.",
 			Properties: map[string]oam.PropertySchema{
 				"labels":      podLabels,
 				"annotations": podAnnotations,
