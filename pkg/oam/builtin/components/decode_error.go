@@ -196,8 +196,10 @@ type unnamedListMessage struct {
 var (
 	unnamedListReasons = []unnamedListMessage{
 		{
-			regexp.MustCompile(`^` + parseObjectPrefix + `(?s:.*List) is nested more than (\d+) lists deep$`),
-			parseObjectPrefix + unnamedList + ` is nested more than ${1} lists deep`,
+			// Nothing after the kind is printed, the count of lists included:
+			// where the kind is free text, so is what a pattern takes from behind it.
+			regexp.MustCompile(`^` + parseObjectPrefix + `(?s:.*List) is nested more than \d+ lists deep$`),
+			parseObjectPrefix + unnamedList + ` is nested too deep`,
 		},
 		{
 			// The keys are any text of the document, and with a kind that is
@@ -222,8 +224,8 @@ var (
 // matches it, and whether one does. Text of the document can hold the words of
 // another message (a metadata key that ends in "List is nested more than 7
 // lists deep"), so a message that two read the same way is none of them: which
-// of the two it is cannot be told, and a digit run either captures may be the
-// document's.
+// of the two it is cannot be told, and a reason claimed for the wrong one would
+// be a false statement about the refusal.
 func unnamedListText(message string, messages []unnamedListMessage) (string, bool) {
 	var found *unnamedListMessage
 	for i := range messages {

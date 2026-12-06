@@ -90,7 +90,7 @@ func unregisteredLists() map[string]struct {
 		},
 		"lists nested too deep": {
 			nested + "\n",
-			[]string{left + " is nested more than 8 lists deep"},
+			[]string{left + " is nested too deep"},
 		},
 	}
 }
@@ -116,6 +116,15 @@ func TestDecodeError_ListKindWithSpace(t *testing.T) {
 				t.Errorf("%s: no refusal", name)
 			}
 		}
+	})
+	t.Run("control: a kind that holds the words of the nesting refusal and a number", func(t *testing.T) {
+		const kind = "Widget is nested more than 739182 lists deep List"
+		nested := "{apiVersion: example.com/v1, kind: " + kind + ", items: [{apiVersion: example.com/v1, kind: Widget}]}"
+		for range 9 {
+			nested = "{apiVersion: example.com/v1, kind: " + kind + ", items: [" + nested + "]}"
+		}
+		_, err := decodeManifestDocuments([]byte(nested + "\n"))
+		wantNoValue(t, err, "739182", "a list (its kind is left out) is nested too deep")
 	})
 	t.Run("control: a metadata key that holds the words of another refusal", func(t *testing.T) {
 		// The document writes the words of the nesting refusal into a key, with
