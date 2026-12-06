@@ -209,9 +209,10 @@ type ContractMetadata struct {
 	// which does not mean its resources are ready at once or need no waiting. An
 	// empty non-nil slice reads the same as nil.
 	Readiness []ContractReadiness
-	// Level says whether the type is a base kind, one that projects one
-	// object and holds no launcher opinion, or a higher-level model, one that
-	// adds an opinion on top of a kind or composes several. Transformer.TypeCatalog
+	// Level says whether the type is a base kind, one that passes authored
+	// objects through and holds no launcher opinion, or a higher-level model, one
+	// that adds an opinion on top of a kind or composes several (LevelBaseKind,
+	// LevelHigherLevelModel). Transformer.TypeCatalog
 	// publishes it beside the type's qualified name, so a client can show both.
 	// Empty for a trait and a policy, and for a type that does not say.
 	Level TypeLevel
@@ -226,11 +227,15 @@ type ContractMetadata struct {
 type TypeLevel string
 
 const (
-	// LevelBaseKind is a type that projects one object and adds no launcher
-	// opinion to it: the kind-named types, and the types named for one product kind.
+	// LevelBaseKind is a type that passes authored objects through with no
+	// launcher opinion: one kind (the kind-named types, the types named for one
+	// product kind, and the component definitions), or a set of objects the author
+	// wrote (manifests, helmtemplate). It fills no default and composes nothing of
+	// its own (go-kure/launcher#1871).
 	LevelBaseKind TypeLevel = "base-kind"
 	// LevelHigherLevelModel is a type that adds an opinion on a kind (a default it
-	// fills) or builds several objects from one component.
+	// fills) or composes several types or objects of its own from one component:
+	// the built-in lowering rules and the configuration models.
 	LevelHigherLevelModel TypeLevel = "higher-level-model"
 )
 
@@ -312,8 +317,11 @@ const (
 // contract registry. Consumers: schema publication, artifact provenance in a
 // downstream consumer, deprecation tooling. A lowering rule that also implements
 // ContractDescriber has its Version folded into the lowering-rule identity
-// Origin.Rule records (lowering.go), e.g. "trait/expose@v1alpha1". Every built-in
-// handler and rule implements it (go-kure/launcher#789).
+// Origin.Rule records (lowering.go), e.g. "trait/expose@v1alpha1", once: a type
+// whose key already ends in it, a model's `name@version`, takes no second suffix.
+// Every built-in handler and rule implements it (go-kure/launcher#789), and so do a
+// configuration model's rule and a component definition's handler
+// (go-kure/launcher#1871).
 type ContractDescriber interface {
 	ContractMetadata() ContractMetadata
 }

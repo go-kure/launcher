@@ -60,6 +60,16 @@ func (r *Rule) ComponentType() string { return r.m.Key() }
 // PropertySchema publishes the inputs of the model as the schema of its component.
 func (r *Rule) PropertySchema() map[string]oam.PropertySchema { return r.m.Spec.Inputs }
 
+// ContractMetadata (oam.ContractDescriber) states the contract of the model: a model composes
+// other types and may add values of its own, so it is a higher-level model
+// (oam.LevelHigherLevelModel), and its family and version are the identity its metadata declares,
+// with the version in the canonical form of its registry key (Model.Key), so the rule's identity
+// in Origin.Rule names the version once (go-kure/launcher#1871).
+func (r *Rule) ContractMetadata() oam.ContractMetadata {
+	id := r.m.Identity().Canonical()
+	return oam.ContractMetadata{Family: id.Name, Version: id.Version, Level: oam.LevelHigherLevelModel}
+}
+
 // ExclusiveProperties (oam.ExclusivePropertiesProvider) publishes the groups of spec.exclusive.
 // The engine refuses a component that sets two keys of one, on what the author wrote and before
 // LowerComponent runs, so an input that only has a default does not count.
