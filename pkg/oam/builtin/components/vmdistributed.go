@@ -32,8 +32,10 @@ import (
 // replica counts, the images and the resources the operator fills where the
 // merged spec leaves them unset, as the kinds of the standalone objects are
 // held, and the cluster-wide permissions the operator creates for a zone's agent
-// or single-node database. A VMAuth the document disables is held to the
-// explicit-secret rule only.
+// or single-node database. A VMAuth the document disables, or builds none for
+// (no zones), is held to the explicit-secret rule, and its images are still held
+// to the image level, which the operator would not ask of an object it never
+// builds (go-kure/launcher#1904).
 //
 // Two narrowings keep that reading exact. The operator writes a zone's name
 // unescaped into the JSON text of zoneCommon, so a name with a quote or a brace
@@ -82,7 +84,7 @@ func vmDistributedNotes(auth string) map[string]string {
 	return map[string]string{
 		"zoneCommon": "The settings every zone starts from: " + auth + " and the settings of each zone merged over them (an object key by key, any other value, a list included, replaced whole; %ZONE% becomes the zone's name). Each part is held as written and the merged result of each zone is held to the replica maximum, the registry allowlist and the cpu and memory maxima, an unset value included.",
 		"zones":      "Each zone's own settings, merged over zoneCommon. The merged result of each zone is held as zoneCommon is.",
-		"vmauth":     "The load balancer in front of the zones. Held as a component section where enabled is not false; a disabled one is held to the explicit-secret rule only.",
+		"vmauth":     "The load balancer in front of the zones. Held as a component section where enabled is not false; a disabled one is held to the explicit-secret rule, and its images to the image level.",
 	}
 }
 
