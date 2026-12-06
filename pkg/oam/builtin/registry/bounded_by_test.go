@@ -1567,7 +1567,8 @@ func boundsNode(t *testing.T, typ, path string) oam.PropertySchema {
 	segs := strings.Split(path, ".")
 	node, ok := newTransformer().HandlerSchemas().Components[typ][segs[0]]
 	for _, seg := range segs[1:] {
-		node, ok = node.Properties[seg], ok && node.Properties != nil
+		next, found := node.Properties[seg]
+		node, ok = next, ok && found
 	}
 	if !ok {
 		t.Fatalf("component %s declares no property at %s", typ, path)
