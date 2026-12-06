@@ -1,5 +1,5 @@
-# A model that names another model: one queue-consumer for each queue. It loads
-# after 01-queue-consumer.yaml, because the files load in name order.
+# A model that names another model: one queue-consumer for each queue. Its file name
+# sorts first, and kurel still registers it after queue-consumer.yaml, the model it names.
 apiVersion: launcher.gokure.dev/v1alpha1
 kind: Model
 metadata:

@@ -319,9 +319,14 @@ set, nothing is checked (go-kure/launcher#1230).
 ### Component definitions
 
 `build` reads every `*.yaml` file of `<app dir>/definitions/` whose `kind` is
-`ComponentDefinition` (go-kure/launcher#1704), in file name order, and registers the component
-type each declares. A file of another kind there is left to its own loader, such as the
-`CapabilityDefinition` one. A definition adds a type for a custom resource with no Go code:
+`ComponentDefinition` (go-kure/launcher#1704) and registers the component type each declares. A
+file of another kind there is left to its own loader, such as the `CapabilityDefinition` one. The
+file names set no order (go-kure/launcher#1873): a definition whose type name is the short or the
+qualified name of another definition's identity registers before that one, and the others register
+in file name order. So two versions of one kind, declared as `batchjob` (the kind's short name) and
+`batchjob-v1alpha1`, build whatever their files are called; with both, a plain `batchjob` names two
+versions, so an application authors `batchjob@<version>` or `batchjob-v1alpha1`. Two definitions
+that each need the other first that way are refused, naming both files. A definition adds a type for a custom resource with no Go code:
 
 ```yaml
 apiVersion: launcher.gokure.dev/v1alpha1
@@ -348,7 +353,7 @@ type, a missing required field and a value outside an enum or a bound. It then e
 as the `passthrough` component does. The document names no scope: the CRD's `spec.scope`
 decides whether the object gets a namespace. The type is also known by its identity,
 `<kind>.<group>@<version>` (`batchjob.example.gokure.dev@v1alpha1`). A type name that a
-built-in type or an earlier definition already holds refuses the build, and so does a model
+built-in type or another definition already holds refuses the build, and so does a model
 (loaded after the definitions, so that it may name a defined type) whose short name is a defined
 type's name, since it would take that type over. The model registry refuses that model, in this
 build and for any library caller. The example is
@@ -473,16 +478,16 @@ declares inputs, computes values with CEL and lists the components and traits it
 to. [Component Models](https://pkg.go.dev/github.com/go-kure/launcher/pkg/oam/model)
 describes the format. `build` loads models from two places (go-kure/launcher#1570):
 
-1. the `models/` directory next to `app.yaml`: every `*.yaml` file in it, in file name
-   order. Subdirectories and other files are not read. No `models/` directory is fine.
-2. each `--model <file>`, in the order given.
+1. the `models/` directory next to `app.yaml`: every `*.yaml` file in it. Subdirectories
+   and other files are not read. No `models/` directory is fine.
+2. each `--model <file>`.
 
 ```
 my-app/
 ├── app.yaml
 └── models/
-    ├── 01-queue-consumer.yaml     # Model
-    └── 02-queue-consumers.yaml    # Model that names the first
+    ├── consumers.yaml        # Model that names the other
+    └── queue-consumer.yaml   # Model
 ```
 
 ```yaml
@@ -493,9 +498,12 @@ spec:
     properties: {image: myregistry/consumer:v1.0.0, queues: [orders, invoices]}
 ```
 
-A model may name only a model loaded before it, so order the file names, or the flags,
-that way. All of `models/` loads before the first `--model` file: a `--model` file may
-name a model of the directory, and not the reverse. The models that ship in the binary
+`build` reads every model file of both places first, then registers each model after the
+models its parts name (go-kure/launcher#1873), so the file names and the order of the flags
+set no order, and a model of `models/` and a `--model` file may each name the other. Models
+that name none of the others register in file name order, then in the order of the flags.
+Two models that name each other, directly or through others, are refused, naming the files of
+the cycle. The models that ship in the binary
 (go-kure/launcher#1735) load before all of these, after the shipped definitions, so any model may
 name them. A model of a shipped model's identity, or whose short name is a shipped type's name, is
 refused, naming both files. The model's inputs are the schema of
@@ -504,7 +512,7 @@ not substituted in it.
 
 Every `*.yaml` file in `models/` must be a model. A bad model refuses the build with the
 library's reason and the file's path: an unknown field, another `kind`, a part type that
-is not declared (yet), a type that is already declared. One model identity given twice,
+no model file declares and nothing registered holds, a type that is already declared. One model identity given twice,
 even as the same file through both places, is refused as already registered. A missing
 `--model` file is an error, and so is a `models` that is not a directory. A `Model`
 placed in `definitions/` is not loaded: that directory is read for

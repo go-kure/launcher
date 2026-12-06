@@ -12,8 +12,8 @@ import (
 )
 
 // These tests pin how `kurel build` loads configuration-defined component models
-// (go-kure/launcher#1570): from <app dir>/models/ by file name, then from the
-// --model files in command order, with the library's refusals.
+// (go-kure/launcher#1570): from <app dir>/models/ and from the --model files, each
+// after the models it names (go-kure/launcher#1873), with the library's refusals.
 
 // testBaseModel is a model of one ConfigMap.
 const testBaseModel = `apiVersion: launcher.gokure.dev/v1alpha1
@@ -141,28 +141,35 @@ func TestBuildCommand_ModelsFlag(t *testing.T) {
 	requireBuilt(t, out, err, "name: orders-cm", "greeting: hi")
 }
 
-func TestBuildCommand_ModelsDirectoryLoadsInFileNameOrder(t *testing.T) {
-	t.Run("the named model sorts first", func(t *testing.T) {
+// A model registers after the models it names, whatever the file names say
+// (go-kure/launcher#1873).
+func TestBuildCommand_ModelsDirectoryLoadsInAnyFileOrder(t *testing.T) {
+	cases := []struct{ name, settings, bundle string }{
+		{"the named model sorts first", "models/01-settings.yaml", "models/02-bundle.yaml"},
+		{"the named model sorts last", "models/02-settings.yaml", "models/01-bundle.yaml"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := modelPackage(t, bundleApp(), map[string]string{
+				tc.settings: testBaseModel,
+				tc.bundle:   testComposedModel,
+			})
+			out, err := buildModelPackage(t, dir)
+			requireBuilt(t, out, err, "name: orders-inner-cm", "greeting: hello-from-the-bundle")
+		})
+	}
+	// A part may name the model by its short name; the order follows that too.
+	t.Run("by short name", func(t *testing.T) {
 		dir := modelPackage(t, bundleApp(), map[string]string{
-			"models/01-settings.yaml": testBaseModel,
-			"models/02-bundle.yaml":   testComposedModel,
+			"models/a-bundle.yaml":   strings.Replace(testComposedModel, "type: settings.acme.example@v1", "type: settings@v1", 1),
+			"models/b-settings.yaml": testBaseModel,
 		})
 		out, err := buildModelPackage(t, dir)
-		requireBuilt(t, out, err, "name: orders-inner-cm", "greeting: hello-from-the-bundle")
-	})
-	t.Run("the named model sorts last", func(t *testing.T) {
-		dir := modelPackage(t, bundleApp(), map[string]string{
-			"models/01-bundle.yaml":   testComposedModel,
-			"models/02-settings.yaml": testBaseModel,
-		})
-		_, err := buildModelPackage(t, dir)
-		requireRefused(t, err, "01-bundle.yaml", "spec.parts[0].type")
+		requireBuilt(t, out, err, "name: orders-inner-cm")
 	})
 }
 
-func TestBuildCommand_ModelsFlagsLoadInCommandOrder(t *testing.T) {
-	// The file names sort against the command order, so a loader that sorted the
-	// flags would fail the first case and pass the second.
+func TestBuildCommand_ModelsFlagsLoadInAnyOrder(t *testing.T) {
 	dir := modelPackage(t, bundleApp(), map[string]string{
 		"extra/a-bundle.yaml":   testComposedModel,
 		"extra/b-settings.yaml": testBaseModel,
@@ -173,11 +180,12 @@ func TestBuildCommand_ModelsFlagsLoadInCommandOrder(t *testing.T) {
 	out, err := buildModelPackage(t, dir, "--model", settings, "--model", bundle)
 	requireBuilt(t, out, err, "name: orders-inner-cm")
 
-	_, err = buildModelPackage(t, dir, "--model", bundle, "--model", settings)
-	requireRefused(t, err, "a-bundle.yaml", "spec.parts[0].type")
+	out, err = buildModelPackage(t, dir, "--model", bundle, "--model", settings)
+	requireBuilt(t, out, err, "name: orders-inner-cm")
 }
 
-func TestBuildCommand_ModelsDirectoryLoadsBeforeFlags(t *testing.T) {
+// The directory and the flags are one set: either may name the other.
+func TestBuildCommand_ModelsDirectoryAndFlagsNameEachOther(t *testing.T) {
 	t.Run("a flag model names a directory model", func(t *testing.T) {
 		dir := modelPackage(t, bundleApp(), map[string]string{
 			"models/settings.yaml": testBaseModel,
@@ -186,14 +194,36 @@ func TestBuildCommand_ModelsDirectoryLoadsBeforeFlags(t *testing.T) {
 		out, err := buildModelPackage(t, dir, "--model", filepath.Join(dir, "extra", "bundle.yaml"))
 		requireBuilt(t, out, err, "name: orders-inner-cm")
 	})
-	t.Run("a directory model does not see a flag model", func(t *testing.T) {
+	t.Run("a directory model names a flag model", func(t *testing.T) {
 		dir := modelPackage(t, bundleApp(), map[string]string{
 			"models/bundle.yaml":  testComposedModel,
 			"extra/settings.yaml": testBaseModel,
 		})
-		_, err := buildModelPackage(t, dir, "--model", filepath.Join(dir, "extra", "settings.yaml"))
-		requireRefused(t, err, "bundle.yaml", "spec.parts[0].type")
+		out, err := buildModelPackage(t, dir, "--model", filepath.Join(dir, "extra", "settings.yaml"))
+		requireBuilt(t, out, err, "name: orders-inner-cm")
 	})
+}
+
+// Two models that name each other have no order: the build is refused, naming both files,
+// whichever file name sorts first.
+func TestBuildCommand_ModelsCycleRefusedNamingBothFiles(t *testing.T) {
+	// settings now names bundle, which names settings.
+	cyclic := strings.Replace(testBaseModel, "type: configmap@v1", "type: bundle.acme.example@v1", 1)
+	for _, names := range [][2]string{{"models/a.yaml", "models/b.yaml"}, {"models/b.yaml", "models/a.yaml"}} {
+		dir := modelPackage(t, bundleApp(), map[string]string{
+			names[0]: cyclic,
+			names[1]: testComposedModel,
+		})
+		_, err := buildModelPackage(t, dir)
+		requireRefused(t, err, "a cycle", "a.yaml", "b.yaml")
+	}
+}
+
+// A part type no file declares and nothing registers is the library's refusal, naming the file.
+func TestBuildCommand_ModelsUnknownPartTypeNamesTheFile(t *testing.T) {
+	dir := modelPackage(t, bundleApp(), map[string]string{"models/bundle.yaml": testComposedModel})
+	_, err := buildModelPackage(t, dir)
+	requireRefused(t, err, "bundle.yaml", "spec.parts[0].type", "settings.acme.example@v1")
 }
 
 // One identity twice is the library's refusal: kurel does not drop the second,
@@ -252,7 +282,7 @@ func TestBuildCommand_ModelsPathThatIsNoDirectoryRefused(t *testing.T) {
 	requireRefused(t, err, "models directory")
 }
 
-// The example's second model names its first, and each queue gets its own
+// The example's model whose file name sorts first names the other, and each queue gets its own
 // consumer: a ConfigMap and a Deployment that reads the queue name from it.
 func TestBuildCommand_ModelsExample(t *testing.T) {
 	out, err := runKurel(t, "build", "../../../examples/custom-model",
