@@ -97,19 +97,56 @@ func (ix *typeIndex) resolve(ref string) (TypeID, error) {
 	}
 	id, err := ix.reg.Resolve(ref)
 	if err != nil {
-		if only, ok := ix.byKey[ref]; ok && ix.only[only] {
+		if only := ix.identityOnlyNamed(ref, err); len(only) > 0 {
 			return TypeID{}, identityRequired(ref, only)
 		}
 		return TypeID{}, err
 	}
 	if name, _, hasVersion := strings.Cut(ref, "@"); ix.only[id] && (name != id.Name || !hasVersion) {
-		return TypeID{}, identityRequired(ref, id)
+		return TypeID{}, identityRequired(ref, []TypeID{id})
 	}
 	return id, nil
 }
 
-func identityRequired(ref string, id TypeID) error {
-	return errors.Errorf("%w %q: the type is identity-only, write its full identity %s", ErrTypeIdentityRequired, ref, id)
+// identityOnlyNamed returns the identity-only identities that ref names, when the registry
+// refused ref (err) for a reason that hides them: ref is the registered key of one, or is a
+// name with no version that several versions of one identity-only type share. Nil otherwise.
+func (ix *typeIndex) identityOnlyNamed(ref string, err error) []TypeID {
+	if id, ok := ix.byKey[ref]; ok && ix.only[id] {
+		return []TypeID{id}
+	}
+	name, _, hasVersion := strings.Cut(ref, "@")
+	if hasVersion || !errors.Is(err, ErrTypeReferenceAmbiguous) {
+		return nil
+	}
+	qualified, nameErr := ix.reg.resolveName(name, ref)
+	if nameErr != nil {
+		return nil
+	}
+	var ids []TypeID
+	for id := range ix.only {
+		if id.Name == qualified {
+			ids = append(ids, id)
+		}
+	}
+	slices.SortFunc(ids, func(a, b TypeID) int {
+		switch {
+		case versionLess(a.Version, b.Version):
+			return -1
+		case versionLess(b.Version, a.Version):
+			return 1
+		}
+		return 0
+	})
+	return ids
+}
+
+func identityRequired(ref string, ids []TypeID) error {
+	written := make([]string, len(ids))
+	for i, id := range ids {
+		written[i] = id.String()
+	}
+	return errors.Errorf("%w %q: the type is identity-only, write its full identity %s", ErrTypeIdentityRequired, ref, strings.Join(written, " or "))
 }
 
 func (t *Transformer) isComponentKey(name string) bool {

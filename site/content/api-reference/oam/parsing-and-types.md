@@ -296,7 +296,7 @@ A trait type can be declared identity-only (`Transformer.DeclareIdentityOnlyTrai
 the exception to rules 1, 3 and 4: it resolves only from its full identity, `<name>.<domain>@<version>`,
 where `@v1` still equals `@v1.0.0`. Its short name, its qualified name with no version and the
 plain name it is registered under, where that is neither, are refused with `ErrTypeIdentityRequired`.
-The message names the identity to write. A document, `ResolveTraitType` and `ResolveTypes` all
+The message names the identity to write, every version of it where the type has several. A document, `ResolveTraitType` and `ResolveTypes` all
 refuse it. A lowering rule may still emit the plain registered name, as it may for any type. The other
 trait types and every component type resolve as before, and no built-in trait is declared this way.
 
