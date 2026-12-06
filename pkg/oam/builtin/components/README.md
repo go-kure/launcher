@@ -867,8 +867,8 @@ of the scheme (`DeploymentList`); the kind of any other list is the document's o
 without a space (`Widget List`), and the refusal keeps its reason and says `a list (its kind is left
 out)`: the nesting limit (`is nested too deep`, with no count), the metadata it carries (its keys are
 left out), the items or metadata that cannot be read, and the position of a failing item. A message
-that could be two of these reasons, since a metadata key holds the words of the other, is left out
-whole (go-kure/launcher#1889).
+that could be two of these reasons, since a kind or a metadata key holds the words of the other, is
+left out whole, before any of them is read (go-kure/launcher#1889).
 
 The refusals of a kind component's own properties, which run before any environment policy, quote
 none of the author's values or keys either (go-kure/launcher#1878). The required-field check names a
