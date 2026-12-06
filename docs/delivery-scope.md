@@ -2458,8 +2458,9 @@ and by scope, whatever component or trait emits it.
   top-level licence copied into the parts that name none, `%ZONE%` rendered into `zoneCommon`'s JSON
   text and each zone merged over it (an object key by key, any other value replaced whole, a list
   element by element: each element decoded into the one already there, so it keeps the keys it
-  leaves out, and the elements of `zoneCommon` past the end of the zone's list are dropped), then
-  zero insert replicas for a read-only or
+  leaves out, and the elements of `zoneCommon` past the end of a non-empty zone list are dropped;
+  a list the zone leaves unset, or writes empty where its field is omitted when empty, stays as
+  `zoneCommon` has it), then zero insert replicas for a read-only or
   maintenance zone. A zone name must be a DNS-1123 subdomain and `%ZONE%` is refused in the name
   of a key, so rendering makes no key and the key checks (reserved metadata keys, component label)
   read the keys the operator builds. A disabled VMAuth, or one of a document with no zones, is

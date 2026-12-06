@@ -20,8 +20,10 @@ import (
 // whole. The merged JSON is then decoded into the struct the common settings were
 // rendered into, so a list merges element by element: element i of a zone's list
 // keeps each field it leaves out from element i of the common list, and the common
-// elements past the end of the zone's list are dropped. A zone list that is unset
-// keeps the common one. A nil common or zone is an empty one.
+// elements past the end of a non-empty zone list are dropped. A zone list that is
+// unset keeps the common one, and so does an empty one where the field is omitted
+// when empty (omitempty), as the zone's settings are marshalled before the merge.
+// A nil common or zone is an empty one.
 //
 // The result is the spec the operator builds the zone's object from, so it is
 // the one the policy holds for what the document leaves unset.

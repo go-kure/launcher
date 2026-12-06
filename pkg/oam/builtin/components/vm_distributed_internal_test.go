@@ -832,9 +832,10 @@ func vmDistFirstDifference(got, want []string) string {
 // TestVMDistributed_MergeFollowsTheOperator: the effective spec of a zone is the
 // zone's settings merged over zoneCommon as the operator merges them (podutil
 // MergeSpecs, build MergeDeep): objects key by key, a value the zone sets
-// replaces, a list element by element (the zone's list is as long as it is
-// written, and an element keeps what it leaves out from the common element at
-// its position), %ZONE% becomes the zone name in zoneCommon's text only.
+// replaces, a list element by element (a non-empty zone list sets the length,
+// and an element keeps what it leaves out from the common element at its
+// position; an empty list is left out of the merge), %ZONE% becomes the zone
+// name in zoneCommon's text only.
 func TestVMDistributed_MergeFollowsTheOperator(t *testing.T) {
 	type env struct {
 		Name  string `json:"name,omitempty"`
