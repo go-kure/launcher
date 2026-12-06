@@ -1929,6 +1929,7 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 					return false, steps, errors.Wrapf(err, "%s", traitOrigin)
 				}
 			}
+			t.recordRuleTraits(namer, trait.Type, result.Traits)
 			newTraits = append(newTraits, result.Traits...)
 			for j := range result.Components {
 				result.Components[j].origin = &traitOrigin
@@ -1943,6 +1944,7 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 				if err := t.sealEmittedNestedTraits(&result.Components[j], traitOrigin, nil, inputChecked, false, nil); err != nil {
 					return false, steps, errors.Wrapf(err, "%s", traitOrigin)
 				}
+				t.recordRuleTraits(namer, trait.Type, result.Components[j].Traits)
 				// A trait-position rule may also emit Components (loweringPositionRules);
 				// include them in the step's To — see the matching comment on the
 				// component-position block above.
@@ -2021,6 +2023,21 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 	doc.Spec.Policies = newPolicies
 
 	return changed, steps, nil
+}
+
+// recordRuleTraits notes, for the capability check, each trait the trait-position rule for
+// the type claimed wrote, directly or on a part it emitted, under the registered name the
+// policy lists use. A built-in rule's own output is launcher's opinion, so it is not
+// recorded: expose is judged as expose, not as the ingress it becomes. A rule never writes
+// the type it claims (the engine would run it again on its own output, and refuses a
+// rule that writes nothing), so no emitted trait is the authored one.
+func (t *Transformer) recordRuleTraits(namer *NameAllocator, claimed string, traits []Trait) {
+	if t.builtinTraitTypes[claimed] {
+		return
+	}
+	for i := range traits {
+		namer.recordEmittedTrait(emittedKey(t.traitTypes, t.isTraitKey, traits[i].Type))
+	}
 }
 
 // sealEmittedNestedTraits stamps origin and seals every NEWLY BUILT trait

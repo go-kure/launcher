@@ -15,14 +15,19 @@ and the workload-shape defaults `DefaultStorageSize`, `DefaultScalerMinReplicas`
 `DefaultScalerMaxReplicas`), security flags, and two distinct capability-constraint families:
 `AllowedCapabilities`/`ForbiddenCapabilities`/`RequiredCapabilities` gate **OAM trait-type**
 strings (e.g. "ingress", "autoscaling"). They judge the trait types an author wrote and the
-traits a component-position lowering rule wrote onto a part it emitted, so an emitted trait is
-refused when forbidden or outside the allowed list, and it counts toward `RequiredCapabilities`
-because the policy judges the output. Launcher's own component rules are exempt: the traits they
-write (`topology-spread`, `pvc`, `configmap`, `secret`) are launcher's opinions, so a policy sees
-the same outcome for them as before. A rule registered with `RegisterBuiltinComponentLowering`
-is exempt, and one registered with `RegisterComponentLowering` (an embedder's or a model's) is
-judged. A trait-position rule's output is not judged: the authored type is, so a rule that
-renames `expose` to `ingress` leaves the policy reading `expose`. `AllowedContainerCapabilities`/
+traits a lowering rule wrote, onto a part it emitted or as a trait of its own, so an emitted
+trait is refused when forbidden or outside the allowed list, and it counts toward
+`RequiredCapabilities` because the policy judges the output. Launcher's own rules are exempt: the
+traits they write (`topology-spread`, `pvc`, `configmap`, `secret`) are launcher's opinions, so a
+policy sees the same outcome for them as before. A rule registered with
+`RegisterBuiltinComponentLowering` or `RegisterBuiltinTraitLowering` is exempt, and one
+registered with `RegisterComponentLowering` or `RegisterTraitLowering` (an embedder's or a
+model's) is judged. The output of a built-in trait rule is not judged, only the authored type: a
+rule that renames `expose` to `ingress` leaves the policy reading `expose`. An entry of the form
+`name@version` is read in the canonical form of the version, the form a model's key has, so
+`x.example@v1`, `x.example@v1.0` and `x.example@v1.0.0` are one entry and act on the trait keyed
+`x.example@v1.0.0`. A plain entry such as `expose`, and an entry that is not a valid type
+identity, is compared as written. `AllowedContainerCapabilities`/
 `ForbiddenContainerCapabilities` gate Linux capabilities on a container's
 `securityContext.capabilities.add` (e.g. "NET_ADMIN"). Both families share the same nil/empty
 constraint-list convention under `NoopPolicy` — no `Allowed`/`Forbidden`/`Required` entries means

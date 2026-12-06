@@ -381,9 +381,12 @@ See [Policy defaults and capability system](/site/content/api-reference/oam/poli
 
 The `AllowedCapabilities`, `ForbiddenCapabilities` and `RequiredCapabilities` lists of a `Policy`
 judge the trait types an author wrote. They also judge the traits that a component rule writes onto
-the parts it emits. Launcher's own component rules are exempt, because their traits are launcher's
-opinions. A library consumer registers those rules with `RegisterBuiltinComponentLowering`. Any other
-rule goes through `RegisterComponentLowering`, and its emitted traits count.
+the parts it emits, and the traits that a trait rule writes, directly or on a part it emits.
+Launcher's own rules are exempt, because their traits are launcher's opinions. A library consumer
+registers those rules with `RegisterBuiltinComponentLowering` or `RegisterBuiltinTraitLowering`. Any
+other rule goes through `RegisterComponentLowering` or `RegisterTraitLowering`, and its emitted traits
+count. An entry `name@version` is compared in the canonical form of the version (`x@v1` is
+`x@v1.0.0`); a plain entry, and an entry that is not a valid type identity, is compared as written.
 
 A refusal that names a capability in its text is an `*oam.CapabilityError`, which `errors.As`
 finds: its `Capability` field is the key the text names (a `ClusterProfile` key, or for the three

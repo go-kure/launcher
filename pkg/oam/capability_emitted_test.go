@@ -2,6 +2,7 @@ package oam
 
 import (
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -155,4 +156,205 @@ func TestCapability_EmittedQualifiedTraitIsJudgedByRegisteredName(t *testing.T) 
 	t.Run("outside allowed", func(t *testing.T) {
 		wantTraitCapabilityRefusal(t, transformEmittedWith(t, build(t), rule, nil, &constrainedPolicy{allowed: []string{"metrics"}}))
 	})
+}
+
+// capabilityTraitRule is a trait-position rule that claims the trait type typ. It
+// writes a trait of type emit and a part carrying a trait of type nested, when
+// they are set.
+type capabilityTraitRule struct{ typ, emit, nested string }
+
+func (r capabilityTraitRule) TraitType() string { return r.typ }
+
+func (r capabilityTraitRule) LowerTrait(_ *Trait, _ LoweringContext) (LoweringResult, error) {
+	var res LoweringResult
+	if r.emit != "" {
+		res.Traits = append(res.Traits, Trait{Type: r.emit, Properties: map[string]any{}})
+	}
+	if r.nested != "" {
+		res.Components = append(res.Components, Component{
+			Name: "web-part", Type: "part", Properties: map[string]any{},
+			Traits: []Trait{{Type: r.nested, Properties: map[string]any{}}},
+		})
+	}
+	return res, nil
+}
+
+// traitRuleTransformer registers rules (as built-in ones when builtin) and a stub
+// handler for each of handlers.
+func traitRuleTransformer(builtin bool, rules []capabilityTraitRule, handlers ...string) *Transformer {
+	traits := map[string]TraitHandler{}
+	for _, h := range handlers {
+		traits[h] = &stubTraitHandler{typ: h}
+	}
+	tr := NewTransformer(map[string]ComponentHandler{"part": &pipelineComponentHandler{typ: "part"}}, traits)
+	for _, r := range rules {
+		if builtin {
+			tr.RegisterBuiltinTraitLowering(r)
+		} else {
+			tr.RegisterTraitLowering(r)
+		}
+	}
+	return tr
+}
+
+func transformTraits(tr *Transformer, authored []string, policy Policy) error {
+	traits := make([]Trait, len(authored))
+	for i, typ := range authored {
+		traits[i] = Trait{Type: typ, Properties: map[string]any{}}
+	}
+	_, _, err := tr.TransformWithPolicy(siblingDoc(Component{Name: "web", Type: "part", Traits: traits}), TransformContext{Policy: policy})
+	return err
+}
+
+// The traits a trait rule that is not built in writes are judged, as a model's part
+// traits are: forbidden, outside the allowed list, and counted toward required.
+func TestCapability_TraitRuleOutputIsJudged(t *testing.T) {
+	rule := []capabilityTraitRule{{typ: "carry", emit: "metrics"}}
+	build := func() *Transformer { return traitRuleTransformer(false, rule, "metrics") }
+	t.Run("forbidden", func(t *testing.T) {
+		wantTraitCapabilityRefusal(t, transformTraits(build(), []string{"carry"}, &constrainedPolicy{forbidden: []string{"metrics"}}))
+	})
+	t.Run("outside the allowed list", func(t *testing.T) {
+		wantTraitCapabilityRefusal(t, transformTraits(build(), []string{"carry"}, &constrainedPolicy{allowed: []string{"carry"}}))
+	})
+	t.Run("inside the allowed list", func(t *testing.T) {
+		if err := transformTraits(build(), []string{"carry"}, &constrainedPolicy{allowed: []string{"carry", "metrics"}}); err != nil {
+			t.Fatalf("an emitted trait inside the allowed list must pass: %v", err)
+		}
+	})
+	t.Run("satisfies required", func(t *testing.T) {
+		policy := &constrainedPolicy{required: []string{"metrics"}}
+		if err := transformTraits(build(), []string{"carry"}, policy); err != nil {
+			t.Fatalf("a required trait written by a trait rule must pass: %v", err)
+		}
+		wantTraitCapabilityRefusal(t, transformTraits(traitRuleTransformer(false, nil, "carry", "metrics"), []string{"carry"}, policy))
+	})
+}
+
+// A trait rule that emits a part holding a trait is judged on that trait too: the
+// part's traits are what a trait document that asks for built-in traits writes.
+func TestCapability_TraitRuleNestedPartTraitIsJudged(t *testing.T) {
+	rule := []capabilityTraitRule{{typ: "carry", nested: "metrics"}}
+	build := func() *Transformer { return traitRuleTransformer(false, rule, "metrics") }
+	wantTraitCapabilityRefusal(t, transformTraits(build(), []string{"carry"}, &constrainedPolicy{forbidden: []string{"metrics"}}))
+	wantTraitCapabilityRefusal(t, transformTraits(build(), []string{"carry"}, &constrainedPolicy{allowed: []string{"carry"}}))
+	if err := transformTraits(build(), []string{"carry"}, &constrainedPolicy{required: []string{"metrics"}}); err != nil {
+		t.Fatalf("a required trait carried by an emitted part must pass: %v", err)
+	}
+}
+
+// A built-in trait rule (expose) is unchanged: the authored type is judged, and
+// what the rule writes is launcher's opinion.
+func TestCapability_BuiltinTraitRuleOutputIsExempt(t *testing.T) {
+	rule := []capabilityTraitRule{{typ: "expose", emit: "ingress"}}
+	build := func() *Transformer { return traitRuleTransformer(true, rule, "ingress") }
+	for name, policy := range map[string]*constrainedPolicy{
+		"forbidden":   {forbidden: []string{"ingress"}},
+		"not allowed": {allowed: []string{"expose"}},
+	} {
+		if err := transformTraits(build(), []string{"expose"}, policy); err != nil {
+			t.Errorf("%s: a built-in trait rule's output must not be judged: %v", name, err)
+		}
+	}
+	wantTraitCapabilityRefusal(t, transformTraits(build(), []string{"expose"}, &constrainedPolicy{forbidden: []string{"expose"}}))
+	wantTraitCapabilityRefusal(t, transformTraits(build(), []string{"expose"}, &constrainedPolicy{required: []string{"ingress"}}))
+}
+
+const canonicalTraitKey = "x.example@v1.0.0"
+
+// canonicalTraitTransformer registers a trait handler under the canonical key of a
+// declared identity, as a trait loaded from a model is keyed, and a rule that
+// writes the trait under the short spelling x.example@v1.
+func canonicalTraitTransformer(t *testing.T) *Transformer {
+	t.Helper()
+	tr := traitRuleTransformer(false, []capabilityTraitRule{{typ: "carry", emit: "x.example@v1"}}, canonicalTraitKey, "metrics")
+	if err := tr.DeclareTraitTypes(map[string]TypeID{canonicalTraitKey: mustID(t, canonicalTraitKey)}); err != nil {
+		t.Fatal(err)
+	}
+	return tr
+}
+
+// A forbid, an allow and a require entry written x.example@v1 act on a trait keyed
+// x.example@v1.0.0, whether the document wrote the trait or a rule did.
+func TestCapability_ListEntryIsReadInCanonicalForm(t *testing.T) {
+	for _, src := range []struct {
+		name     string
+		authored []string
+	}{
+		{"authored", []string{"x.example@v1"}},
+		{"emitted by a rule", []string{"carry"}},
+	} {
+		t.Run(src.name, func(t *testing.T) {
+			t.Run("forbid", func(t *testing.T) {
+				wantTraitCapabilityRefusal(t, transformTraits(canonicalTraitTransformer(t), src.authored, &constrainedPolicy{forbidden: []string{"x.example@v1"}}))
+			})
+			t.Run("allow", func(t *testing.T) {
+				allowed := []string{"x.example@v1", "carry"}
+				if err := transformTraits(canonicalTraitTransformer(t), src.authored, &constrainedPolicy{allowed: allowed}); err != nil {
+					t.Fatalf("an allow entry x.example@v1 must allow the trait keyed %s: %v", canonicalTraitKey, err)
+				}
+				wantTraitCapabilityRefusal(t, transformTraits(canonicalTraitTransformer(t), src.authored, &constrainedPolicy{allowed: []string{"carry", "metrics"}}))
+			})
+			t.Run("require", func(t *testing.T) {
+				if err := transformTraits(canonicalTraitTransformer(t), src.authored, &constrainedPolicy{required: []string{"x.example@v1"}}); err != nil {
+					t.Fatalf("a require entry x.example@v1 must be met by the trait keyed %s: %v", canonicalTraitKey, err)
+				}
+				wantTraitCapabilityRefusal(t, transformTraits(canonicalTraitTransformer(t), src.authored, &constrainedPolicy{required: []string{"x.example@v2"}}))
+			})
+			t.Run("canonical entry", func(t *testing.T) {
+				wantTraitCapabilityRefusal(t, transformTraits(canonicalTraitTransformer(t), src.authored, &constrainedPolicy{forbidden: []string{canonicalTraitKey}}))
+			})
+		})
+	}
+}
+
+// A refusal names the trait by its registered key, never by a rewritten policy string.
+func TestCapability_RefusalNamesTheRegisteredKey(t *testing.T) {
+	err := transformTraits(canonicalTraitTransformer(t), []string{"x.example@v1"}, &constrainedPolicy{forbidden: []string{"x.example@v1"}})
+	wantTraitCapabilityRefusal(t, err)
+	if want := `"` + canonicalTraitKey + `"`; !strings.Contains(err.Error(), want) {
+		t.Fatalf("the refusal should name the trait as %s: %v", want, err)
+	}
+}
+
+// An entry that is not a valid identity is compared as written, and so is a plain
+// entry: neither is rewritten.
+func TestCapability_EntryThatIsNotAnIdentityIsLeftAsWritten(t *testing.T) {
+	for _, entry := range []string{"metrics", "X@v1", "x@", "x@vfoo", "@v1"} {
+		if got := canonicalCapabilityEntry(entry); got != entry {
+			t.Errorf("canonicalCapabilityEntry(%q) = %q, want it unchanged", entry, got)
+		}
+	}
+	tr := traitRuleTransformer(false, nil, "metrics")
+	wantTraitCapabilityRefusal(t, transformTraits(tr, []string{"metrics"}, &constrainedPolicy{forbidden: []string{"metrics"}}))
+}
+
+// A handler registered under a plain key that holds an @ and no declared identity
+// still matches its own list entry: the types the lists compare against are read
+// in the same form as the entries.
+func TestCapability_UndeclaredKeyWithAtMatchesItsOwnEntry(t *testing.T) {
+	build := func() *Transformer { return traitRuleTransformer(false, nil, "custom@v1") }
+	wantTraitCapabilityRefusal(t, transformTraits(build(), []string{"custom@v1"}, &constrainedPolicy{forbidden: []string{"custom@v1"}}))
+	if err := transformTraits(build(), []string{"custom@v1"}, &constrainedPolicy{allowed: []string{"custom@v1"}}); err != nil {
+		t.Fatalf("an entry equal to an undeclared key must still allow it: %v", err)
+	}
+	if err := transformTraits(build(), []string{"custom@v1"}, &constrainedPolicy{required: []string{"custom@v1"}}); err != nil {
+		t.Fatalf("an entry equal to an undeclared key must still satisfy required: %v", err)
+	}
+}
+
+func TestCanonicalCapabilityEntry(t *testing.T) {
+	for entry, want := range map[string]string{
+		"x.example@v1":       "x.example@v1.0.0",
+		"x.example@v1.0":     "x.example@v1.0.0",
+		"x.example@v1.0.0":   "x.example@v1.0.0",
+		"x.example@v2.1":     "x.example@v2.1.0",
+		"expose":             "expose",
+		"x.example@v1beta1":  "x.example@v1beta1",
+		"deployment.apps@v1": "deployment.apps@v1.0.0", // the grammar cannot tell a GA kind from a semver type
+	} {
+		if got := canonicalCapabilityEntry(entry); got != want {
+			t.Errorf("canonicalCapabilityEntry(%q) = %q, want %q", entry, got, want)
+		}
+	}
 }

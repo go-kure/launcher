@@ -2678,9 +2678,10 @@ func collectTraitTypes(app *Application) []string {
 }
 
 // withEmittedTraitTypes returns authored followed by the emitted types it does not
-// already hold, in sorted order. A trait-position rule's output is never in
+// already hold, in sorted order. The output of a built-in trait-position rule is never in
 // emitted: a rename such as expose to ingress is judged by the authored type, as the
-// capture of authoredTraitTypes before lowering explains.
+// capture of authoredTraitTypes before lowering explains. The output of one that is not
+// built in is (recordRuleTraits), so a trait document cannot reach a forbidden type.
 func withEmittedTraitTypes(authored []string, emitted map[string]struct{}) []string {
 	if len(emitted) == 0 {
 		return authored
@@ -2699,12 +2700,29 @@ func withEmittedTraitTypes(authored []string, emitted map[string]struct{}) []str
 	return append(append([]string(nil), authored...), extra...)
 }
 
+// canonicalCapabilityEntry returns s with its version in the canonical form of the key a
+// model's trait type is registered under (TypeID.Canonical, as Model.Key), so x@v1 and
+// x@v1.0.0 are one entry. A plain name, and a string that is not a valid identity, is
+// returned as written.
+func canonicalCapabilityEntry(s string) string {
+	if !strings.Contains(s, "@") {
+		return s
+	}
+	id, err := ValidateTypeIdentity(s)
+	if err != nil {
+		return s
+	}
+	return id.Canonical().String()
+}
+
 // enforceCapabilityConstraints checks that the application's trait types satisfy the
 // capability constraints from the active Policy. The types are the authored ones plus
-// those a non-builtin component-position rule wrote onto its emitted parts
+// those a trait or component-position rule that is not built in wrote
 // (withEmittedTraitTypes), so an emitted trait is forbidden, outside the allowed list, or counts toward
-// required exactly as an authored one does. Returns nil when all constraint slices
-// are empty (which is always true for NoopPolicy).
+// required exactly as an authored one does. A list entry and a trait type are compared in
+// canonical form (canonicalCapabilityEntry), so a forbid entry x@v1 acts on a trait keyed
+// x@v1.0.0; a message names the string as it was written. Returns nil when all constraint
+// slices are empty (which is always true for NoopPolicy).
 func enforceCapabilityConstraints(traitTypes []string, policy Policy) error {
 	forbidden := policy.ForbiddenCapabilities()
 	allowed := policy.AllowedCapabilities()
@@ -2716,16 +2734,16 @@ func enforceCapabilityConstraints(traitTypes []string, policy Policy) error {
 
 	used := make(map[string]bool, len(traitTypes))
 	for _, t := range traitTypes {
-		used[t] = true
+		used[canonicalCapabilityEntry(t)] = true
 	}
 
 	if len(forbidden) > 0 {
 		forbiddenSet := make(map[string]bool, len(forbidden))
 		for _, f := range forbidden {
-			forbiddenSet[f] = true
+			forbiddenSet[canonicalCapabilityEntry(f)] = true
 		}
 		for _, t := range traitTypes {
-			if forbiddenSet[t] {
+			if forbiddenSet[canonicalCapabilityEntry(t)] {
 				return withCapability(t, NewPolicyRefusal(RefusalTraitCapability, fmt.Sprintf("capability %q is forbidden by environment policy", t)))
 			}
 		}
@@ -2734,17 +2752,17 @@ func enforceCapabilityConstraints(traitTypes []string, policy Policy) error {
 	if len(allowed) > 0 {
 		allowedSet := make(map[string]bool, len(allowed))
 		for _, a := range allowed {
-			allowedSet[a] = true
+			allowedSet[canonicalCapabilityEntry(a)] = true
 		}
 		for _, t := range traitTypes {
-			if !allowedSet[t] {
+			if !allowedSet[canonicalCapabilityEntry(t)] {
 				return withCapability(t, NewPolicyRefusal(RefusalTraitCapability, fmt.Sprintf("capability %q is not in the allowed list", t)))
 			}
 		}
 	}
 
 	for _, r := range required {
-		if !used[r] {
+		if !used[canonicalCapabilityEntry(r)] {
 			return withCapability(r, NewPolicyRefusal(RefusalTraitCapability, fmt.Sprintf("required capability %q is missing", r)))
 		}
 	}

@@ -33,7 +33,9 @@ func TestTransform_CapabilityConstraint_EvaluatesAuthoredTraitType_NotLowered(t 
 			map[string]ComponentHandler{"webservice": &pipelineComponentHandler{typ: "webservice"}},
 			map[string]TraitHandler{"ingress": &stubTraitHandler{typ: "ingress"}},
 		)
-		tr.RegisterTraitLowering(renamingTraitRule{from: "expose", to: "ingress"})
+		// Registered as launcher registers expose: a built-in rule's output is not judged.
+		// A rule that is not built in has its output judged (capability_emitted_test.go).
+		tr.RegisterBuiltinTraitLowering(renamingTraitRule{from: "expose", to: "ingress"})
 		return tr
 	}
 	appWithExpose := func() *Application {
