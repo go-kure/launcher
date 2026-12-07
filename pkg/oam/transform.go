@@ -2728,6 +2728,24 @@ func (t *Transformer) capabilityKey(s string) string {
 	return canonicalCapabilityEntry(emittedKey(t.traitTypes, t.isTraitKey, s))
 }
 
+// capabilityEntryReadsAsAKey reports whether a registered trait key reads, through capabilityKey,
+// as entry does. The matcher compares in that form, so such an entry matches that key's trait
+// types whatever the spelling of the entry or of the key, and is no ambiguity to refuse.
+func (t *Transformer) capabilityEntryReadsAsAKey(entry string) bool {
+	want := t.capabilityKey(entry)
+	for key := range t.traitHandlers {
+		if t.capabilityKey(key) == want {
+			return true
+		}
+	}
+	for key := range t.traitLoweringRules {
+		if t.capabilityKey(key) == want {
+			return true
+		}
+	}
+	return false
+}
+
 // capabilityEntryVersionIsValid reports whether entry has no version, or one that is a version.
 // The resolver reports an ambiguous name before it reads the version, so an entry whose version
 // is none is no identity and stays an unmatched string.
@@ -2748,9 +2766,10 @@ func capabilityEntryVersionIsValid(entry string) bool {
 // is ambiguous between declared trait types (a short name two types share, a qualified name with
 // several versions), refused in the resolver's own words, as an author's ambiguous reference is.
 // The same function that refuses an author's reference decides (typeIndex.resolve), so the two
-// spellings cannot drift. An entry that is a registered key, as written or in the canonical form
-// of the version, is matched as that key and is never refused here for being ambiguous, and
-// neither is one whose version is no version. An unknown name is left to
+// spellings cannot drift. An entry that reads as a registered key (capabilityEntryReadsAsAKey: as
+// written, in the canonical form of the version, or the key spelled either way) is matched as that
+// key and is never refused here for being ambiguous, and neither is one whose version is no
+// version. An unknown name is left to
 // enforceCapabilityConstraints as it was.
 func (t *Transformer) checkCapabilityEntries(policy Policy) error {
 	if !t.traitTypes.declares() {
@@ -2769,7 +2788,7 @@ func (t *Transformer) checkCapabilityEntries(policy Policy) error {
 			if errors.Is(err, ErrTypeReferenceAmbiguous) {
 				if names := t.traitTypes.identityOnlyClaimants(entry); len(names) > 0 {
 					err = t.traitTypes.identityRequiredFor(entry, names)
-				} else if !t.isTraitKey(entry) && !t.isTraitKey(t.capabilityKey(entry)) && capabilityEntryVersionIsValid(entry) {
+				} else if !t.capabilityEntryReadsAsAKey(entry) && capabilityEntryVersionIsValid(entry) {
 					return withCapability(entry, NewPolicyRefusal(RefusalTraitCapability, fmt.Sprintf("%s capability entry is ambiguous: %v", list.name, err)))
 				}
 			}

@@ -163,25 +163,39 @@ func TestCapability_AmbiguousEntryThatIsNoIdentityOrIsAKeyIsNotRefused(t *testin
 	}
 }
 
-// An entry that is a registered key, as written or in the canonical form of the version, is
-// matched as that key, as it was before, so it is not refused as ambiguous even where its short
-// name is shared by two types: the short name x is claimed by x.one and x.other. Either the key
-// is x@v1.0.0 (the entry x@v1 equals it in canonical form) or the key is x@v1 itself, which the
-// matcher compares as x@v1.0.0.
-func TestCapability_AmbiguousEntryThatIsAKeyAsWrittenOrInCanonicalFormStillActsAsTheKey(t *testing.T) {
-	for name, keys := range map[string]map[string]string{
-		"key in canonical form": {"x@v1.0.0": "x.one@v1.0.0", "other": "x.other@v1.0.0"},
-		"key as written":        {"x@v1": "x.one@v1.0.0", "other": "x.other@v1.0.0"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			build := func(t *testing.T) *Transformer { return listTransformer(t, nil, keys) }
-			authored := []string{"x.one@v1"}
-			wantTraitCapabilityRefusal(t, transformTraits(build(t), authored, &constrainedPolicy{forbidden: []string{"x@v1"}}))
-			if err := transformTraits(build(t), authored, &constrainedPolicy{allowed: []string{"x@v1"}}); err != nil {
-				t.Fatalf("an allow entry x@v1 must allow the trait: %v", err)
-			}
-			if err := transformTraits(build(t), authored, &constrainedPolicy{required: []string{"x@v1"}}); err != nil {
-				t.Fatalf("a require entry x@v1 must be met by the trait: %v", err)
+// An entry that reads as a registered trait key does is matched as that key, as it was before the
+// ambiguity refusal, so it is not refused even where its short name is shared by two types (x is
+// claimed by x.one and x.other). One rule decides: the entry matches a key when capabilityKey of
+// the key equals capabilityKey of the entry, whichever way each is spelled (as written, in the
+// canonical form of the version, or in the shorter form of it). The key is registered for the type
+// x.one@v1.0.0 under each spelling, and the entry is written in each spelling, in all three lists.
+func TestCapability_AmbiguousEntryThatReadsAsARegisteredKeyActsAsThatKey(t *testing.T) {
+	spellings := []string{"x@v1", "x@v1.0", "x@v1.0.0"}
+	for _, key := range spellings {
+		for _, entry := range spellings {
+			t.Run("key "+key+" entry "+entry, func(t *testing.T) {
+				build := func(t *testing.T) *Transformer {
+					return listTransformer(t, nil, map[string]string{key: "x.one@v1.0.0", "other": "x.other@v1.0.0"})
+				}
+				authored := []string{"x.one@v1"}
+				wantTraitCapabilityRefusal(t, transformTraits(build(t), authored, &constrainedPolicy{forbidden: []string{entry}}))
+				if err := transformTraits(build(t), authored, &constrainedPolicy{allowed: []string{entry}}); err != nil {
+					t.Fatalf("an allow entry %q must allow the trait keyed %q: %v", entry, key, err)
+				}
+				if err := transformTraits(build(t), authored, &constrainedPolicy{required: []string{entry}}); err != nil {
+					t.Fatalf("a require entry %q must be met by the trait keyed %q: %v", entry, key, err)
+				}
+			})
+		}
+	}
+	// Control: an entry of another version reads as no key, so it stays the ambiguity it is.
+	for list, policy := range listPolicies("x@v2") {
+		t.Run("other version "+list, func(t *testing.T) {
+			tr := listTransformer(t, nil, map[string]string{"x@v1": "x.one@v1.0.0", "other": "x.other@v1.0.0"})
+			err := transformTraits(tr, nil, policy)
+			wantTraitCapabilityRefusal(t, err)
+			if !strings.Contains(err.Error(), "ambiguous") {
+				t.Fatalf("the refusal should say the entry is ambiguous: %v", err)
 			}
 		})
 	}
