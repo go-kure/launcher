@@ -117,15 +117,27 @@ func loadModels(t *oam.Transformer, dir string, paths []string, ships *shipped.S
 }
 
 // documentKind returns the kind a document states, or "" when it states none or does not
-// decode: the loader of the kind it falls to reports the failure.
+// decode: the loader of the kind it falls to reports the failure. It reads the node tree
+// and decodes nothing into a Go value, as the loaders do before they decode: a decode into a
+// struct panics on a sequence key beside a merge key, where the loaders refuse with an error.
 func documentKind(data []byte) string {
-	var d struct {
-		Kind string `yaml:"kind"`
-	}
-	if err := yaml.Unmarshal(data, &d); err != nil {
+	var root yaml.Node
+	if err := yaml.Unmarshal(data, &root); err != nil {
 		return ""
 	}
-	return d.Kind
+	n := &root
+	if n.Kind == yaml.DocumentNode && len(n.Content) == 1 {
+		n = n.Content[0]
+	}
+	if n.Kind != yaml.MappingNode {
+		return ""
+	}
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		if k, v := n.Content[i], n.Content[i+1]; k.Value == "kind" && k.Kind == yaml.ScalarNode && v.Kind == yaml.ScalarNode {
+			return v.Value
+		}
+	}
+	return ""
 }
 
 // A component type and a trait type are declared apart, so a model and a trait may share one

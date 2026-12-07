@@ -321,6 +321,32 @@ func TestLoadModels_ModelAndTraitOfOneIdentityAreNotOneName(t *testing.T) {
 	}
 }
 
+// The kind is read from the node tree, as the loaders read a document: a decode into a struct
+// panics on a sequence key beside a merge key (pkg/oam/model load_repair_test.go), and a panic
+// in the preliminary read would crash a build the loaders refuse with an error.
+func TestLoadModels_KindOfAMalformedDocumentIsReadWithoutAPanic(t *testing.T) {
+	for name, doc := range map[string]string{
+		"merge key beside a sequence key": "apiVersion: launcher.gokure.dev/v1alpha1\nkind: Model\n? [x]\n: null\n<<: {}\n",
+		"not a mapping":                   "- a\n- b\n",
+		"empty":                           "",
+		"kind not a scalar":               "kind: [Trait]\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := modelPackage(t, traitApp(stampType), map[string]string{"models/bad.yaml": doc})
+			tr := newBuiltinTransformer()
+			ships, err := shipped.Load(tr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = loadModels(tr, filepath.Join(dir, "models"), nil, ships)
+			requireRefused(t, err, "bad.yaml")
+		})
+	}
+	if got := documentKind([]byte("apiVersion: v1\nkind: Trait\n")); got != "Trait" {
+		t.Errorf("documentKind of a trait = %q, want Trait", got)
+	}
+}
+
 func TestBuildCommand_TraitDocumentRefusalNamesTheFile(t *testing.T) {
 	bad := strings.Replace(stampTraitDoc("[webservice]"), "  supports: [webservice]\n", "", 1)
 	dir := modelPackage(t, traitApp(stampType), map[string]string{"models/stamp.yaml": bad})
