@@ -163,19 +163,26 @@ func TestCapability_AmbiguousEntryThatIsNoIdentityOrIsAKeyIsNotRefused(t *testin
 	}
 }
 
-// An entry that equals a registered key in the canonical form of the version is matched as
-// that key, as it was before, so it is not refused as ambiguous even where its short name is
-// shared by two types: x@v1 is the key x@v1.0.0, and the short name x is claimed by x.one and
-// x.other.
-func TestCapability_AmbiguousEntryThatEqualsAKeyInCanonicalFormStillActsAsTheKey(t *testing.T) {
-	keys := map[string]string{"x@v1.0.0": "x.one@v1.0.0", "other": "x.other@v1.0.0"}
-	build := func(t *testing.T) *Transformer { return listTransformer(t, nil, keys) }
-	authored := []string{"x.one@v1"}
-	wantTraitCapabilityRefusal(t, transformTraits(build(t), authored, &constrainedPolicy{forbidden: []string{"x@v1"}}))
-	if err := transformTraits(build(t), authored, &constrainedPolicy{allowed: []string{"x@v1"}}); err != nil {
-		t.Fatalf("an allow entry x@v1 must allow the trait keyed x@v1.0.0: %v", err)
-	}
-	if err := transformTraits(build(t), authored, &constrainedPolicy{required: []string{"x@v1"}}); err != nil {
-		t.Fatalf("a require entry x@v1 must be met by the trait keyed x@v1.0.0: %v", err)
+// An entry that is a registered key, as written or in the canonical form of the version, is
+// matched as that key, as it was before, so it is not refused as ambiguous even where its short
+// name is shared by two types: the short name x is claimed by x.one and x.other. Either the key
+// is x@v1.0.0 (the entry x@v1 equals it in canonical form) or the key is x@v1 itself, which the
+// matcher compares as x@v1.0.0.
+func TestCapability_AmbiguousEntryThatIsAKeyAsWrittenOrInCanonicalFormStillActsAsTheKey(t *testing.T) {
+	for name, keys := range map[string]map[string]string{
+		"key in canonical form": {"x@v1.0.0": "x.one@v1.0.0", "other": "x.other@v1.0.0"},
+		"key as written":        {"x@v1": "x.one@v1.0.0", "other": "x.other@v1.0.0"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			build := func(t *testing.T) *Transformer { return listTransformer(t, nil, keys) }
+			authored := []string{"x.one@v1"}
+			wantTraitCapabilityRefusal(t, transformTraits(build(t), authored, &constrainedPolicy{forbidden: []string{"x@v1"}}))
+			if err := transformTraits(build(t), authored, &constrainedPolicy{allowed: []string{"x@v1"}}); err != nil {
+				t.Fatalf("an allow entry x@v1 must allow the trait: %v", err)
+			}
+			if err := transformTraits(build(t), authored, &constrainedPolicy{required: []string{"x@v1"}}); err != nil {
+				t.Fatalf("a require entry x@v1 must be met by the trait: %v", err)
+			}
+		})
 	}
 }

@@ -395,7 +395,8 @@ all three lists (go-kure/launcher#1931). An entry `name@version` that resolves t
 compared in the canonical form of the version (`x@v1` is `x@v1.0.0`); a plain entry that resolves
 to nothing, and an entry that is not a valid type identity, is compared as written. An entry that
 names a trait type declared identity-only any way but by its full identity (its short name, its name
-with no version, its registered key, or a short name it shares with another type) is refused as a
+with no version, its registered key where that is not its full identity, or a short name it shares
+with another type) is refused as a
 policy error naming the identity to write. An entry that is ambiguous between declared trait types
 (a short name two types share, a qualified name with several versions) is refused as a policy
 error naming each candidate, because it would match nothing.
