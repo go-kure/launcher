@@ -102,9 +102,8 @@ The objects a trait adds are held to the limits of the policy and to the object 
 any object is. `kurel build` takes no policy flag, so the lists reach a build through the library
 only.
 
-A list entry names a built-in trait by its plain name (`metadata`). An entry written as the
-built-in's identity does not match it, so a forbid entry written that way forbids nothing; write
-the plain name. This is a known defect of the lists, tracked in go-kure/launcher#1931.
+A list entry names a built-in trait by its plain name (`metadata`) or by its full identity
+(`metadata.launcher.gokure.dev@v1`): the two spellings act alike.
 
 ## Limits
 
