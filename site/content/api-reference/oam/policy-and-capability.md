@@ -40,8 +40,9 @@ shares with another type, would match
 nothing, so a forbid entry would forbid nothing. Such an entry is refused as a policy error that
 names the identity to write. So is an entry that is ambiguous between declared trait types that are
 not identity-only (a short name two types share, a qualified name with several versions): the error
-names each candidate. An entry that is a registered key, or equals one in the canonical form of the
-version, is read as that key and is not refused as ambiguous. `AllowedContainerCapabilities`/
+names each candidate. An entry that reads as a registered key (it is that key as written, or in the
+canonical form of the version, whichever way the key is spelled) is read as that key and is not
+refused as ambiguous. `AllowedContainerCapabilities`/
 `ForbiddenContainerCapabilities` gate Linux capabilities on a container's
 `securityContext.capabilities.add` (e.g. "NET_ADMIN"). Both families share the same nil/empty
 constraint-list convention under `NoopPolicy` — no `Allowed`/`Forbidden`/`Required` entries means
