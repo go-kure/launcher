@@ -164,10 +164,8 @@ func TestTraitDocumentPackage_ForbiddenBuiltinTraitRefused(t *testing.T) {
 		"forbids an unrelated trait": {policy: &builtinCapPolicy{forbidden: []string{"expose"}}},
 		"forbids the built-in trait": {policy: &builtinCapPolicy{forbidden: []string{"metadata"}}, refused: true},
 		"forbids the trait itself":   {policy: &builtinCapPolicy{forbidden: []string{stampType}}, refused: true},
-		// A built-in trait is keyed by its plain name, and a plain entry is compared as written:
-		// an entry that is the built-in's full identity matches nothing today
-		// (go-kure/launcher#1931). The case pins that, and goes with the fix.
-		"forbids the built-in by its identity": {policy: &builtinCapPolicy{forbidden: []string{metadataIdentity}}},
+		// An entry that is the built-in's full identity acts as its plain name.
+		"forbids the built-in by its identity": {policy: &builtinCapPolicy{forbidden: []string{metadataIdentity}}, refused: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			tr := newBuiltinTransformer()
