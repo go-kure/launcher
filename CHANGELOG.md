@@ -1,6 +1,13 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## [0.2.0-beta.14] - 2026-12-08
+
+### Build
+
+- Update dependency hugo to v0.172.0
+- Require go-kure/kure v0.2.0-rc.3
+
 ## [0.2.0-beta.13] - 2026-12-08
 
 ### Added
