@@ -393,6 +393,19 @@ fail-closed:
   refused here.
 - `Index` is the element of `forEach` and reads 0 for a part with no `forEach`.
 
+**Manifest inlines of a trait.** A `kind: Trait` document is read the same way, with the same call
+and so the same reading, limits and fail-closed rules: `model.CompileTrait(t)` compiles the trait
+as a `Registry` does, `model.TraitScope(t, properties, carrier, application)` builds the scope a
+lowering builds for the trait written with `properties` on the component named `carrier`, and
+`ManifestInlines` takes both. `partName` turns a part into `<carrier>-<part>` to match an emit.
+The scope holds the default of every input that has one, overlaid with `properties` (an explicit
+null reads as absent and never overwrites a default), and `self` names the carrier, the application
+and `appLabel`; `scope.Ctx` is nil until the caller sets it. `TraitScope` validates nothing: not
+the properties against the inputs, not the `exclusive` groups, and not whether the trait supports
+the carrier's type. It merges no capability binding, which the engine does before it lowers a trait,
+so an input that only a binding supplies reads as null; pass the properties as the engine hands
+them to the rule where that matters.
+
 ## Lowering
 
 `model.NewRegistry(tr)` returns a registry for one Transformer. `Register(m)` compiles the model and
@@ -699,6 +712,8 @@ identity names one definition: a changed model under the same identity must use 
 | `(*Registry).RegisterTrait(t)` | Compiles a trait, refuses it as "Trait lowering" says, then registers its rule as a trait lowering rule and declares its type identity-only. |
 | `(*Registry).TraitRule(key)` | Returns the trait rule registered under a `(*Trait).Key()`, or nil. |
 | `(*TraitRule).LowerTrait(trait, lctx)` | Lowers a trait on a component into the components of its parts and the traits of its carrier traits. |
+| `model.CompileTrait(t)` | Compiles a trait as a `Registry` does, so that its `Compiled` can be given to `ManifestInlines` with a `TraitScope`. It registers nothing. |
+| `model.TraitScope(t, properties, carrier, application)` | The `Scope` a lowering builds for a trait written with `properties` on the component named `carrier`: the defaults of the inputs overlaid with `properties`, and `self` with its `appLabel`. It validates nothing and merges no capability binding. |
 | `(*TraitRule).ContractMetadata()` | The trait's contract (`oam.ContractDescriber`): its identity as family and canonical version, and no level. |
 | `(*Trait).Identity()`, `(*Trait).Key()` | As for a model: the identity as written, and with the version in the canonical form. |
 | `(*Model).Identity()` | The model identity as written in `metadata`. |
