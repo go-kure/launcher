@@ -1,6 +1,472 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## [0.2.0-beta.13] - 2026-12-08
+
+### Added
+
+- An image reference level, and ValidateImageRefAt that checks one
+- The Transformer holds a config's image references to the policy's level
+- The policy's image level reaches lowering rules, output providers and handlers
+- Webservice and worker hold their images to the policy's level, and a direct Endpoints call no longer refuses :latest
+- The image level rides on the component, so a handler that builds a fresh Component instead of copying the one it is given reads tagged
+- The cnpg, monitoring and postgresql kinds hold their images to the policy's level
+- A refusal that names a capability carries its key in CapabilityError.Capability
+- Publish a key map for the oci lowering rule
+- Publish a conditional key map for the helm lowering rule
+- **Breaking:** Publish the key map for the postgresql lowering rule
+- Publish the key map for the expose trait lowering rule
+- Load component models from models/ and --model
+- Declare BoundedBy on helm, gitrepository and manifests
+- Declare BoundedBy on the Flux source family
+- Declare BoundedBy on postgresql and the CloudNativePG kinds
+- Declare BoundedBy on the documents manifests and passthrough carry
+- Declare BoundedBy on crd, horizontalpodautoscaler and the volume kinds
+- Declare BoundedBy on the MetalLB BGP peer, cert-manager and External Secrets kinds
+- Declare BoundedBy on the Prometheus Operator workload kinds
+- Declare BoundedBy on the VolSync kinds
+- Publish the member that keeps a component's name beside the key maps
+- Evaluate every manifests part's inline without emitting
+- Declare the rendered-chart classes on helmtemplate, explicit-secret on helm secretValues
+- The datastore model publishes its client address as an output
+- Read the shipped definitions and models without registering them
+- Report the traits a model part emitted
+- Say what the emit hook copies, and test a nested trait value
+- Limit the no-pointer statement to property values
+- Drop the claim about which models hold only plain values
+- Ship volume-snapshot and volume-snapshot-class definitions
+- An explicit all-ports form on netpol Endpoint and EgressPeer
+- Report the level of configuration models and component definitions
+- Load models/ and definitions/ in an order independent of file names
+
+### Build
+
+- Pin kure at the commit that adds the chart content source
+- Update dependency cosign to v3.1.5
+- Update dependency cosign to v3.1.6
+- Update module k8s.io/client-go to v0.37.3
+- Move the kure pin to the commit that carries Kubernetes v0.37.3
+- Update dependency hugo to v0.171.0
+- Move the relearn docs theme to 9.5.2
+- Update dependency goreleaser to v2.20.4
+- Update dependency hugo to v0.171.1
+- Update dependency goreleaser to v2.20.5
+- Update dependency flux-schema-plugin to v0.18.1
+- Update dependency hugo to v0.171.2
+
+### CI
+
+- Raise the docs-build limit to 25 minutes
+- Cache the Go build for the docs-build fence check
+- Raise the Build kurel job timeout to 20 minutes
+- Count the path helper and the ComponentDefinition loader as format code
+- Raise the per-binary test timeout from 10m to 20m
+- Raise the golangci-lint deadline to 20 minutes
+- Raise the test and validate-manifests job limits
+- Run CI's coverage check in mise run verify
+
+### Changed
+
+- The image reference refusals use pkg/errors, as the rest of the application code does
+- Add package comments and stop reading an error message in pkg/patch
+- Tell a Secret in a target.manifest from other explicit-secret refusals by type
+- Resolve a document's path through one helper that checks symlinks
+- Drop what the move onto kure's packages left behind
+- Split the document decode out of Load
+
+### Document Format
+
+- A policy names the image reference level (any, tagged, version or digest) and the level of an oci source's version
+- Build every lowering context through one constructor
+- Let a caller set the time limit of a model build
+- Refuse a negative model build limit in LowerRaws too
+- A caller's source of bytes for the url of a manifests or crd component
+- Take the barman fields cloudnative-pg v1.30.2 adds to the Cluster CRD
+- A caller's source of bytes for the chart of a helmtemplate component
+- Let a model part read an earlier part that has a when, where the when holds
+- A guard written with a leading dot on a model variable is admitted
+- Name a string else branch for text in the refusal of an unguarded part read
+- A postgresql component declares its read-write Service as an output
+- Say that postgresql also declares the Secret and the Service the operator creates
+- State that app_secret is absent when the recovery secret is named
+- Accept in app.yaml a component type a library caller registers as authored
+- Load ComponentDefinition documents, so app.yaml accepts their types
+- Refuse a model that takes a plain type name over
+- Refuse a definition whose identity takes a registered type name over
+- Accept a second version of a defined type
+- Refuse a definition whose identity takes a lowering rule's name over
+- Add the monitoring trait for VictoriaMetrics scrape and rule objects
+- Refuse a monitoring port name the Service lacks and a ruleName with no rules
+- Ship built-in component definitions and models in the kurel binary
+- Refuse an application model whose short name is a shipped type, naming the shipped file
+- Ship the s3-access model
+- Ship the workload model
+- Name a numeric monitoring port for a worker and a job
+- Skip the VolSync kind in manifest validation and tighten the monitoring tests and docs
+- Read the scope a loaded definition's CRD pins in the object kind check
+- Refuse a component definition whose CRD has no valid scope
+- Add resources, envFrom, valueFrom forms and a database version to the workload model
+- Read a null scaler property as the key left out
+- Add traits[].when and spec.exclusive to the model format
+- Say the group check runs first only where the model publishes no outputs
+- Say a forEach part is not queried for its outputs
+- Trust a declared kind scope only from shipped or opted-in kinds
+- Add an optional scaling range to the workload model
+- Pass databases and managedRoles through the workload model's database input
+- Ship the datastore model
+- Take the workload env forms in the datastore model and follow the rebased format
+- App.yaml: scrape the pod port behind an unnamed Service port in the monitoring trait
+- App.yaml: render helm subcharts as helm template does, and take a provider's namespaceSelector
+- An "at least one of" property group in the schema vocabulary
+- Name the emitted-trait exception to a group's enforcement
+- Say which render differences withhold a helmtemplate refusal
+- Hold the pod specs a component definition lists to the pod policy
+- Follow a typed map in a podSpecs path and keep checking the readable pod specs
+- Follow a literal key of a typed map in a podSpecs path
+- Hold an open node in a podSpecs path to its declared type
+- Refuse a podSpecs node whose CRD schema declares a default
+- Refuse a ComponentDefinition podSpecs path that ends on an int-or-string node
+- **Breaking:** Add markers and markerClasses to ComponentDefinition; one without markerClasses is refused
+- Compare marker numbers before narrowing them; refuse a hostPath marker on scalar items
+- Refuse folded hostPath keys, mark the header lists of the shipped definitions secret
+- Hold the keys of a hostPath marker's volumes to the exact names a Volume declares
+- Add the tls-certificate and hardened-* types of app.yaml, a derived-defaults table over a kind
+- Keep the kind's capability fill and key spelling on the derived-defaults types
+- Hold the components of an AuthoredComponentEmitter rule to the reserved-key refusal before null stripping
+- Publish labels and annotations on the derived-defaults types, and read a typed nil as the null it is
+- A model component forwards its parts' endpoints and gets peer NetworkPolicies
+- Hold the query of a model's parts to the deadline of the build
+- Give each part of a model its own egress policy and refuse an ambiguous peers key
+- List the pod specs of a ComponentDefinition's CRD itself, and hold them to the policy with the CRD's defaults applied
+- Prune a CRD's defaults before the policy reads them, read below a trimmed pod spec, and test the marker view
+- Give the JSON kind switch of recognition a default case
+- Recognize a pod spec only when it holds no property of the CRD's own, and keep the Rollout fixture under the review hunk limit
+- Write the upstream pin of the Rollout fixture as a comment line
+- Do not recognize a pod spec that declares a core/v1 field with a kind it cannot hold
+- Read below a listed pod spec for a pod spec a CRD default puts there
+- Publish the nested required fields of 31 kinds
+- App.yaml volsync trait gains an optional restore
+- App.yaml volsync restore refuses ReadWriteOncePod beside another access mode
+- App.yaml volsync restore is always a Snapshot, reserves VolSync's staging claim names and refuses names it cannot derive from
+- App.yaml volsync restore refuses a null copyMethod and gives a document the reason it has none
+- App.yaml volsync restore reserves VolSync's claims against every producer, holds a direct config to the parser's rules and documents how a restore is used
+- App.yaml volsync restore refuses a derived claim that is the source, reports inherited classes and holds a direct config to a document's rules
+- App.yaml volsync restore checks the name it computes for a direct config and points the recovery check at the log VolSync keeps
+- Add the mariadb-operator kinds that start pods
+- Refuse an empty listed container image and default a null waitForIt
+- Hold the metadata of a MariaDB's Jobs to the component label
+- Keep a replica restore job's metadata out of the component label check
+- Refuse a zero the operator would default and hold the Galera default claim
+- Hold the default replica count and read the reference by its one valued spelling
+- Hold two more operator-defaulted zeros and declare the mariadb kinds' scope
+- Refuse a data-plane auto update of Galera or replication under a digest policy
+- Hold zero ports of enabled mariadb sections and report the waitForIt fill
+- Read a doubled section through its valued spelling and isolate the zero-class table test
+- Publish the nested required key of the mariadb kinds' schemas
+- A component definition may pin a CRD with no spec
+- Add the marker classes resources and claimSpec, and read the CRD for the nodes of the marker classes
+- Count a claim spec the author marked when a claim's resources are left out of the resources class
+- State resources and claimSpec in the two shipped snapshot definitions
+- Add the vm-single component, the VictoriaMetrics operator's VMSingle
+- Hold image volumes and the component version at the image level, and refuse an unknown key of a vm-single relabel rule
+- Read the enterprise tag of a vm-single image, and hold an image volume's registry once
+- Refuse literal credentials and unauthored required fields of vm-single, ask for the reloader image only when one starts, read a null as absent
+- Wrap the errors of the copied vm-single methods with pkg/errors
+- Match an open root of a kind by its path separator, not by a bare prefix
+- Size the label map and the merged type set by the entries there, not by a sum
+- The hardened-* types refuse in their endpoint and outputs queries what their kind refuses, and read a named map and string as the kind does
+- Print hints at load for a node the CRD shows and the definition does not cover
+- Draw no hint for a pod spec the author listed, or for a field a structured marker checks
+- Let a marker cover what its check reads and no more when a hint is weighed
+- Ship NodeFeatureRule as the nfd-node-feature-rule component type in app.yaml
+- Ship the six mariadb-operator definitions that start no pod
+- State that secretTemplate.format of the mariadb connection kinds is not checked
+- State resources and claimSpec in the six mariadb definitions
+- App.yaml refuses a reserved metadata key in Helm values (helm, helmrelease, a passthrough HelmRelease)
+- App.yaml reads Helm values below a selector map for reserved keys (helm, helmrelease, a passthrough HelmRelease)
+- Refuse a credential header in the probes and lifecycle hooks of app.yaml components under a policy that forbids explicit secrets
+- Manifests and passthrough documents hold a raw object of a typed kind to that kind's explicit-secret check
+- Manifests and passthrough documents read a typed kind's raw spec as JSON, and its unreadable refusal quotes no value
+- Manifests and passthrough documents keep a raw spec's numbers and a nil spec, and refuse an object of unknown kind under the explicit-secret check
+- Manifests and passthrough documents refuse a typed kind's raw object whose explicit-secret check ends in an error that is no refusal
+- Manifests and passthrough documents hold a raw Alertmanager or Pooler to its component's explicit-secret check
+- Add the vm-agent and vm-alert components, and hold what the operator creates
+- Read a password in the user info of an endpoint and a host field of the vm kinds
+- Refuse a password in a URL by the value of any string field of the vm kinds
+- Read every string leaf of the vm kinds for a password in a URL
+- Read a pointer to a string list, a header entry and a map key for a password in a URL
+- Name vm-agent and vm-alert among the kinds whose scope the registry trusts
+- Refuse a password in a URL that url.Parse rejects
+- Say what the URL check saw when it refuses a URL that does not parse
+- Refuse an empty hpa.metrics on vm-agent, and check raw vm objects
+- Build the VictoriaMetrics and MariaDB kinds on the base library
+- App.yaml takes vm-alertmanager and vm-alertmanager-config components
+- Refuse a URL with a password in a Jira receiver's custom_fields
+- Do not quote a Jira custom field name when its value does not decode
+- App.yaml takes vm-auth and vm-cluster components
+- Hold every vmauth header list, header modifiers and a disabled balancer rightly
+- Read no vmauth header removal in an element that holds "^^"
+- App.yaml takes vl-single, vl-agent, vt-single and vt-agent components
+- Refuse a raw VictoriaMetrics object that gets an operator ClusterRole
+- Name the vl- and vt- type identities in the registry README
+- Refuse a raw VLAgent whose log collector mounts node directories
+- Read a raw operator object's field names exactly
+- App.yaml takes vl-cluster and vt-cluster components
+- Ship the vm-node-scrape, vm-probe, vm-static-scrape, vm-scrape-config and vm-user definitions
+- Name a VMUser's managedMetadata among the operator-copied metadata
+- Name a VMUser's managedMetadata in the oam package README
+- Name the vm-user query argument lists as not marked secret
+- App.yaml refuses credentials in VictoriaMetrics flags, OAuth2 parameters, query arguments and environment URLs
+- App.yaml refuses a VictoriaMetrics flag, OAuth2 parameter or query argument whose name cannot be read
+- App.yaml never writes a VictoriaMetrics key name that could not be read
+- App.yaml refuses a credential URL after the name of a vmauth source query argument
+- App.yaml VictoriaMetrics kinds hold the operator's default resources and an unset replicaCount to the maxima
+- App.yaml takes vm-anomaly and vm-estimator components
+- App.yaml holds vm-anomaly and vm-estimator to the default resources and environment URL rules
+- Say where a VMAnomaly without a configuration fails, and test omitted estimator storage
+- A vm-auth route's regex match or a header element naming Authorization after the first colon is no longer refused
+- A vm-auth regex match is read as the distinct texts it matches, an unreadable pattern is refused and an entry's nested credential stays read
+- The vm-auth regex match check stops reading a pattern's texts past a byte budget and says what its text count means
+- The vm-auth regex match check bounds the whole enumeration, reads name and value in any case and states its limits
+- A vm-auth RegularExpression match on Authorization is refused again, and the regex enumeration is removed
+- App.yaml takes vm-distributed and vl-distributed components
+- Vm-distributed and vl-distributed read what the operator builds for each zone
+- Vm-distributed and vl-distributed read the built images, and render only readable zone names
+- State what a disabled VMAuth is still held to and the three refusals of vm-distributed
+- Vm-distributed and vl-distributed accept a VMAuth that is not built and a selector every zone replaces
+- Add the metadata trait for labels and annotations to app.yaml
+- Hold a Job's own selector in the metadata trait of app.yaml
+- Stamp the members of a list envelope in the metadata trait of app.yaml
+- Add the kind: Trait document and its loader
+- Judge the traits a trait rule writes under an environment policy, and read policy list entries in canonical form
+- Refuse a short name for an identity-only trait type in app.yaml
+- Name every identity when a versionless name of an identity-only trait type is refused
+- Flag an identity-only trait type by its name, not by one version
+- Check an identity-only trait declaration before its rule is registered
+- Split the build of a model rule so a trait can share it
+- Run a kind: Trait document as a trait rule, with carrierTraits
+- Count the properties of carrier traits toward the build's byte limit
+- Refuse a policy list entry that names an identity-only trait type short
+- Leave a policy list entry with an invalid version unmatched on an ambiguous short name
+- Refuse a kind: Trait document on a component type its supports list does not name
+- Publish derived boundedBy for the inputs of a kind: Trait document
+- A policy capability entry written as a built-in trait's full identity now acts as its plain name
+- A capability entry that equals a registered trait key in canonical form is not refused as ambiguous
+- A capability entry that is a registered trait key as written is not refused as ambiguous
+- One rule decides which ambiguous capability entries are refused
+- Load kind: Trait documents from models/ and --model files
+- Order trait and model files by the position each name is declared in
+- Say that a carrier trait of a trait document may be any declared trait
+- Read the kind of a models/ file from the node tree, not into a struct
+- Follow the identity entry fix in the trait page and its policy test
+
+### Documentation
+
+- The image reference levels and the source level a policy may name
+- Name literal in the valuesFrom item description
+- Add ARCHITECTURE.md and a contributor entry page
+- Correct the parameter, generation and output descriptions in ARCHITECTURE.md
+- Close the hidden-row class in the Map guard and correct two AGENTS.md phrases
+- Correct four statements in the new package comments and the target error
+- Limit the target.manifest type claim to the Secret refusal
+- Name the capability key in the components and traits READMEs
+- Survey 30 Helm charts for the component models launcher should ship
+- Say a model cannot grant roles per namespace, and link the model README by URL
+- Count the per-namespace grant among the patterns that need Go
+- List the per-namespace grant in the catalogue and correct the stop-rule chart number
+- Name RegisterAuthoredComponent in the package README
+- State the null and open-spec limits of a component definition
+- Link the kurel reference by URL from the definition README
+- State the hand-over contract for caller properties and the registration panic
+- Say what passthrough does not copy through and when the registration panic fires
+- State the passthrough hand-over contract in the components docs
+- A Pooler that names its image through a catalog is not refused
+- Say which commits the format-scope guard reads
+- Keep the format-scope sentence to what the guard does
+- Survey review, use cases, the ownCloud example and a conclusion
+- State what the VictoriaMetrics operator converts and count the example charts correctly
+- Quote the VictoriaMetrics conversion support and default lists as the source gives them
+- Count the configuration parts of the many-service example against the 50-part limit
+- Record the default backup targets on the chart survey page
+- Name the survey's use cases and models in words, add S3, apply the VictoriaMetrics rule
+- Add a draft plan of what launcher ships built in
+- Say dashboards are written by hand in the monitoring use case
+- Describe the declared-kinds table as evidence, define the model names first, drop repeated counts
+- Count the named models correctly and keep VMProbe on the by-hand side
+- Answer what a model part can write and back up
+- Say exactly when a hand-typed claim name misses the claim
+- Cite the code behind the two plan-page answers
+- A crd source may carry several CRDs; a raw pod names its claim as persistentVolumeClaim
+- Record the plan-page answers and the S3 research
+- Record the conversion and delivery answers on the plan page
+- Correct five statements on the plan page after review
+- Limit the conversion statement to the instance objects
+- Record the confirmed call 6 list and the name-clash refusal on the plan page
+- Name the member, not its object, as the plain owner, and scope it to the component's own name
+- Do not say a differently named member has no member in the report
+- Name the plain owner in the oam package README
+- Record the trait decision, the instance-kind finding and the data store issue
+- Say shipped.Load needs the built-in type identities declared first
+- State when TrustedScopePolicy applies
+- Say the managed role of a second database needs login: true
+- Describe the shape of the undeclared-types refusal, not the model it names
+- Shorten the monitoring trait's port description to 400 characters
+- Say which monitoring port the first-port rule binds
+- State the scrape's fallback for an unnamed first port
+- State that launcher puts no limit on a build's rendered YAML
+- State the UDP/SCTP exception in the monitoring port description
+- Research data store operators as built-in kinds
+- Qualify the MariaDB parity claim and the status of go-kure/launcher#1705
+- Correct the backup, replication, moco and drift statements
+- Report the hands-on test of both Garage bucket operators
+- State three test claims as far as the evidence goes
+- Answer the hosted review of the operator test report
+- Say what Load accepts below an open node in a podSpecs path
+- Design derived defaults for required kind fields
+- Derived defaults page: guard the constant rows, correct the worker port and the output-change claim
+- Derived defaults page: list three derivations in the table example
+- Derived defaults page: state what a rule must keep (endpoints, object name), the guard on the effective account and the report attribution
+- Derived defaults page: drop the endpoints claim from option 1
+- Say a definition without markerClasses is refused under NoopPolicy, not under every policy
+- State that endpoint ingress is read per component, and pin egress peer precedence
+- Record the base-kind decisions and the Go-versus-data rule
+- Align the open-node and host statements with the decision
+- Take the host statement out of the list of Go-type reasons
+- State the open-node exception to the pods rule
+- Hold the VolSync source and read the snapshot id during a restore recovery
+- Say the matchExpressions values of a NodeFeatureRule are validated objects, apart from the string maps
+- Describe the all-ports peer form in the package README
+- Tell the key-selector credentials of the mariadb definitions from the whole-Secret TLS references
+- Say in the components README that helm refuses a reserved metadata key in its values
+- Limit the components README's Helm values check to delivery flux
+- Say which kinds stay of unknown scope
+- Say which kinds are of unknown scope in the definition README
+- State the level definitions as the registration draws them
+- Define the two levels by how the type is built
+- Narrow the short-name refusal note and fix three older doc errors
+- Say the URL check still refuses a credential URL under an unlisted VictoriaMetrics name
+- State what conflict detection gives for free-form lists of different length
+- Plan a trait defined without Go
+- State the element-wise list merge of the distributed kinds' zones
+- Say an empty zone list is left out of the element-wise merge
+- Say which zone fields keep zoneCommon's value in the merge
+- Describe the zone merge as a merge of JSON documents
+- Say which label checks ReadObjectMetadata does not make
+- Record the configuration-trait answers and list the work items
+
+### Fixed
+
+- Mark a breaking commit on its line in the changelog
+- The source level reaches every lowering context and every outputs query
+- A direct PostgresqlRule Endpoints call checks the syntax of an image only
+- Store the generated values as YAML under values.yaml
+- Skip the build gate in a run that concurrency cancelled
+- The expose ext-auth refusal carries its capability key
+- Document that the expose ext-auth refusal carries the trait type
+- Declare where version and interval move the oci sourceRef
+- State that a key moves the oci sourceRef where sharing starts too
+- Say version and interval can change the source an oci Kustomization names
+- Qualify the issue reference in the key map test comment
+- Match a condition's key in any case and pin each helm place's conditions
+- State that the report names no member for helm's release and template
+- State the report's Member only as the code gives it
+- Pay the budget for what sort, reverse and format copy
+- Count the sort steps without an integer conversion
+- Refuse the component definitions the first review showed would misbuild
+- Compare the end of a YAML stream with errors.Is
+- Read a pinned CRD only from inside the definition's directory, and give a component with no properties an empty spec
+- Refuse a CRD with an embedded resource or a second YAML document
+- Emit the authored properties of a component definition, not the converted copy
+- Refuse a model that takes a defined type's name over
+- Declare postgresql recovery.source required and its store, target and bootstrap groups exclusive
+- Compile a shipped model at its first use
+- Decode a shipped model once for the process
+- Decode a shipped model once when loads start together
+- Ask a part's outputs as an emit does and stop on a cancelled context
+- Hold no image reference to a level in ManifestInlines
+- Assert each datastore mount by name and path, correct two README statements
+- Scrape the pod port of a defaulted unnamed Service port
+- Say what the monitoring trait's defaulted port scrapes
+- Withhold a rendered-object refusal that can quote secretValues
+- Withhold a transform refusal that can quote secretValues
+- Withhold a generator refusal and take a withheld kind from the type
+- Show no kind for any unstructured object in a withheld refusal
+- Withhold what the trait, collision and forced-volume texts quote under secretValues
+- Return the component own error where a decorator error reads the same
+- Give the cache-restoring jobs 25 minutes
+- Give Coverage Check 10 minutes so a slow Set up Go does not cancel it
+- Drop the stale 5-minute figure from the Codecov step comment
+- Validate a directly built config's egress peers before dedup
+- Shorten the volsync trait's restore description to 400 characters
+- Refuse a layout object the chart did not render before the hook-group partition
+- Withhold the kind too and refuse an uncomparable object in the partition check
+- Read comparability from the value in the partition check
+- Key the partition check on pointers alone
+- Skip a typed nil pointer in the partition check
+- Take any declared kind scope but Namespaced as cluster-scoped
+- Refuse what does not decode without quoting its values
+- Hold every kept part of a decode refusal to its shape
+- Name only declared fields in a decode refusal
+- Keep file order wherever the load order allows
+- Name both definition files when one refuses the other's name
+- Name a related definition as a fact, not as the refusal's cause
+- Merge a strategic patch below a free-form JSON field
+- Refuse to compare a list of free-form items without a merge key
+- A refusal of a kind's properties quotes no map key and no decoded value
+- Close six roads by which an author's string reached a refusal
+- Locate a repeated member and keep a plain value's text beside punctuation
+- Name the refused field, not a null pointer beside it
+- Keep the detail a decode refusal could safely show
+- Read a list refusal only as what kure makes of it
+- Print no text that follows a free-text list kind
+- Print the kind of a list only where the scheme has it
+- Withhold a list refusal that two reasons read alike first
+- Metadata trait podMetadata text no longer says a change rolls the pods
+- Shorten the metadata trait podMetadata text to the 400 character cap
+- Put each capability entry doc comment above its own function
+
+### Performance
+
+- Decode the shipped definitions once per process
+- Copy the declared type index instead of validating it again
+
+### Testing
+
+- The image level reaches every context the engine builds
+- Re-vendor the Flux CRD pins for the bumped API modules
+- Lower both sharing oci components and qualify the identity comment
+- Compare the postgresql cluster with and without each key
+- Hold the probe to the member of a grouped component
+- Hold that an expose key with no place reaches no built trait
+- Drop a guarantee the expose variants do not give
+- Hold the budget tests under the race detector
+- Hold what a ComponentDefinition must do, with the example it builds
+- Hold the cases the first review found in component definitions
+- Use a kind no built-in type shares a short name with
+- Hold the two cases the hosted review found in component definitions
+- Hold that a CRD with an embedded resource or a second YAML document is refused
+- Re-vendor the Kubernetes defaulter excerpt at v1.37.3
+- Make the concurrent decode test overlap on any CPU count
+- Hold the first decode until a second one starts
+- Drop the concurrent decode test and its seam
+- Read the scrape endpoint for the service-mode monitoring port
+- Declare the built-in type identities before loading the shipped set
+- Fail the object-name check on the subtest, not on the parent
+- Check the shape of the undeclared-types refusal, not which model it names
+- Hold helm values under template delivery to helmtemplate's bound
+- Compare the accessors' items with an independent decode of the embedded files
+- Guard a dollar before an escaped hole in a model template
+- Hold that the shipped definitions are decoded once, shared and read-only
+- Check the schema copy without a partial switch over reflect kinds
+- Pin the cnpg-pooler exact-spelling cases to their error text
+- Hold the plain kind to the named-map case of the derived-type row walk
+- Assert the full path of each NodeFeatureRule refusal and say which maps take any key
+- Fail the trait description cap test when it reads no description
+- Declare the pinned VictoriaMetrics CRDs as one release's files
+- Count the pairing reads instead of timing the write-back
+- Build ordinary free-text values of the VictoriaMetrics kinds under a ban on explicit secrets
+- Fail the bounds test when a path names no declared property
+
 ## [0.2.0-beta.12] - 2026-11-20
 
 ### Added
