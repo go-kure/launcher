@@ -46,6 +46,31 @@ func traitModel(t *Trait) *Model {
 	}
 }
 
+// traitSelf is `self` for a trait: the component that carries it and its application, with the
+// value of the `app` label that the carrier's pods carry.
+func traitSelf(carrier, application string) Self {
+	return Self{Name: carrier, Application: application, AppLabel: oam.ComponentLabelValue(carrier)}
+}
+
+// CompileTrait compiles t as a Registry does, as the model it is built as, so that the result can be
+// given to (*Compiled).ManifestInlines with a TraitScope. It registers nothing.
+func CompileTrait(t *Trait) (*Compiled, error) { return Compile(traitModel(t)) }
+
+// TraitScope is the Scope a lowering builds for t written with properties on the component named
+// carrier, in the application named application: Inputs holds the default of every input that has
+// one, overlaid with properties (an explicit null reads as absent and never overwrites a default),
+// and Self names the carrier, the application and the carrier's appLabel. Ctx is nil: set it to
+// stop a call early. The limits of the build are those of the call that takes the scope.
+//
+// It validates nothing: not the properties against the inputs, not the exclusive groups, and not
+// whether t supports the carrier's type. It merges no capability binding either, which the engine
+// does before it lowers a trait, so an input that only a binding supplies reads as null here:
+// pass the properties as the engine hands them to the rule where that matters. properties is not
+// changed.
+func TraitScope(t *Trait, properties map[string]any, carrier, application string) Scope {
+	return Scope{Inputs: scopeInputs(t.Spec.Inputs, properties), Self: traitSelf(carrier, application)}
+}
+
 // TraitType is the registry key of the trait.
 func (r *TraitRule) TraitType() string { return r.t.Key() }
 
@@ -112,8 +137,7 @@ func (r *TraitRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.
 		return oam.LoweringResult{}, errors.Errorf("model: %s: component %q of type %q%s does not support this trait; supported types: %s",
 			r.t.Key(), carrier.Name, shown, member, strings.Join(r.t.Spec.Supports, ", "))
 	}
-	self := Self{Name: carrier.Name, Application: lctx.Application(), AppLabel: oam.ComponentLabelValue(carrier.Name)}
-	exp, budget, err := r.r.renderFor(carrier.Name, trait.Properties, self, lctx)
+	exp, budget, err := r.r.renderFor(carrier.Name, trait.Properties, traitSelf(carrier.Name, lctx.Application()), lctx)
 	if err != nil {
 		return oam.LoweringResult{}, err
 	}

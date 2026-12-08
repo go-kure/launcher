@@ -212,6 +212,25 @@ func (r *Rule) needNamer(lctx oam.LoweringContext) error {
 	return nil
 }
 
+// scopeInputs is what the inputs of a build read: the default of every input that has one,
+// overlaid with props. An explicit null reads as absent (the authored path keeps the key, the
+// emitted path deletes it), so it never overwrites a default. props is not changed.
+func scopeInputs(schemas map[string]oam.PropertySchema, props map[string]any) map[string]any {
+	inputs := make(map[string]any, len(schemas))
+	for key, s := range schemas {
+		if s.Default != nil {
+			inputs[key] = s.Default
+		}
+	}
+	for k, v := range props {
+		if oam.IsNullValue(v) {
+			continue
+		}
+		inputs[k] = v
+	}
+	return inputs
+}
+
 // renderFor is render for the element a document names: the component, or for a trait the
 // component that carries it. name is what the parts are named under, props the properties the
 // inputs are read from, and self what `self` holds. The limits of the build, the part names and
@@ -220,20 +239,7 @@ func (r *Rule) renderFor(name string, props map[string]any, self Self, lctx oam.
 	if err := r.needNamer(lctx); err != nil {
 		return nil, nil, err
 	}
-	inputs := make(map[string]any, len(r.m.Spec.Inputs))
-	for key, s := range r.m.Spec.Inputs {
-		if s.Default != nil {
-			inputs[key] = s.Default
-		}
-	}
-	for k, v := range props {
-		// An explicit null reads as absent (the authored path keeps the key, the emitted path
-		// deletes it), so it never overwrites a default.
-		if oam.IsNullValue(v) {
-			continue
-		}
-		inputs[k] = v
-	}
+	inputs := scopeInputs(r.m.Spec.Inputs, props)
 	// The limits of the build are kept by the run, so every model of one Transform spends from
 	// the same budget. The context stops a long comprehension at the deadline of the build.
 	budget := lctx.RunState(budgetKey{}, func() any { return newBuildBudget(lctx.ModelBuildTimeout()) }).(*buildBudget)
