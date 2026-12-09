@@ -56,11 +56,11 @@ require (
 	golang.org/x/tools v0.53.0
 	gopkg.in/yaml.v3 v3.0.1
 	helm.sh/helm/v4 v4.3.3
-	k8s.io/api v0.37.3
+	k8s.io/api v0.37.4
 	k8s.io/apiextensions-apiserver v0.37.3
-	k8s.io/apimachinery v0.37.3
+	k8s.io/apimachinery v0.37.4
 	k8s.io/apiserver v0.37.3
-	k8s.io/client-go v0.37.3
+	k8s.io/client-go v0.37.4
 	k8s.io/kube-aggregator v0.37.3
 	k8s.io/kube-openapi v0.0.0-20260821135717-be32def86098
 	sigs.k8s.io/controller-runtime v0.25.3
@@ -226,7 +226,7 @@ require (
 	k8s.io/cli-runtime v0.37.3 // indirect
 	k8s.io/component-base v0.37.3 // indirect
 	k8s.io/klog/v2 v2.140.0 // indirect
-	k8s.io/streaming v0.37.3 // indirect
+	k8s.io/streaming v0.37.4 // indirect
 	k8s.io/utils v0.0.0-20261203222508-229abab9d2c4 // indirect
 	oras.land/oras-go/v2 v2.6.4 // indirect
 	sigs.k8s.io/apiserver-network-proxy/konnectivity-client v0.36.0 // indirect
