@@ -31,7 +31,7 @@ TEST_TIMEOUT := 20m
 TEST_PACKAGES := ./...
 
 # Linting configuration
-GOLANGCI_LINT_VERSION := v2.15.0
+GOLANGCI_LINT_VERSION := v2.16.0
 
 # Colors for output
 COLOR_RESET := \033[0m
