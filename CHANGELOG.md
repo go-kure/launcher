@@ -1,6 +1,20 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## [0.2.0-beta.15] - 2026-12-09
+
+### Added
+
+- Evaluate the manifests inlines of a kind: Trait document
+
+### Documentation
+
+- Point partName at oam.GeneratedName for a trait part's name
+
+### Fixed
+
+- Name a trait part as the allocator does and check TraitScope leaves properties alone
+
 ## [0.2.0-beta.14] - 2026-12-08
 
 ### Build
