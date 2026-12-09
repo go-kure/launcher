@@ -2,6 +2,7 @@ package model_test
 
 import (
 	"errors"
+	"maps"
 	"reflect"
 	"strings"
 	"testing"
@@ -68,7 +69,8 @@ func compileTraitDoc(t *testing.T, doc string) (*model.Trait, *model.Compiled) {
 	return tt, c
 }
 
-// carrierPart names a part "<carrier>-<part>", as the allocator of a lowering does.
+// carrierPart names a part "<carrier>-<part>", as the allocator of a lowering does for a name of up
+// to 253 characters (it shortens a longer one, which these tests do not use).
 func carrierPart(carrier string) func(string) (string, error) {
 	return func(part string) (string, error) { return carrier + "-" + part, nil }
 }
@@ -126,7 +128,7 @@ func TestTraitScope_DefaultsAndNulls(t *testing.T) {
 		"another input":   {"other": "o"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			before := reflect.ValueOf(props).Len()
+			before := maps.Clone(props)
 			sc := model.TraitScope(tt, props, "orders", "shop")
 			if got := sc.Inputs["n"]; got != "dflt" {
 				t.Fatalf("Inputs[n] = %v, want the default dflt", got)
@@ -134,8 +136,8 @@ func TestTraitScope_DefaultsAndNulls(t *testing.T) {
 			if _, set := sc.Inputs["other"]; set && props["other"] == nil {
 				t.Fatalf("Inputs[other] is set though nothing gave it: %v", sc.Inputs)
 			}
-			if after := reflect.ValueOf(props).Len(); after != before {
-				t.Fatalf("TraitScope changed the caller's properties: %d keys, then %d", before, after)
+			if !reflect.DeepEqual(props, before) {
+				t.Fatalf("TraitScope changed the caller's properties: %v, then %v", before, props)
 			}
 			got, err := c.ManifestInlines(expandTransformer(t), sc, nil, carrierPart("orders"), 0)
 			if err != nil {

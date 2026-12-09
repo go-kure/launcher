@@ -397,7 +397,9 @@ fail-closed:
 and so the same reading, limits and fail-closed rules: `model.CompileTrait(t)` compiles the trait
 as a `Registry` does, `model.TraitScope(t, properties, carrier, application)` builds the scope a
 lowering builds for the trait written with `properties` on the component named `carrier`, and
-`ManifestInlines` takes both. `partName` turns a part into `<carrier>-<part>` to match an emit.
+`ManifestInlines` takes both. To match an emit, `partName` gives a part the name the name allocator gives it:
+`<carrier>-<part>`, and for a name over 253 characters that name with its base cut as the allocator
+cuts it (`NameAllocator.Name`).
 The scope holds the default of every input that has one, overlaid with `properties` (an explicit
 null reads as absent and never overwrites a default), and `self` names the carrier, the application
 and `appLabel`; `scope.Ctx` is nil until the caller sets it. `TraitScope` validates nothing: not
