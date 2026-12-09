@@ -69,10 +69,9 @@ func compileTraitDoc(t *testing.T, doc string) (*model.Trait, *model.Compiled) {
 	return tt, c
 }
 
-// carrierPart names a part "<carrier>-<part>", as the allocator of a lowering does for a name of up
-// to 253 characters (it shortens a longer one, which these tests do not use).
+// carrierPart names a part as the name allocator of a lowering does, by oam.GeneratedName.
 func carrierPart(carrier string) func(string) (string, error) {
-	return func(part string) (string, error) { return carrier + "-" + part, nil }
+	return func(part string) (string, error) { return oam.GeneratedName(carrier, part) }
 }
 
 // wantTraitCM is the text the cm part of inlineTraitParts gives.
