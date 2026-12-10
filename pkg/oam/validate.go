@@ -70,6 +70,8 @@ var validComponentTypes = map[string]bool{
 	"fluxcd-kustomization":             true,
 	"fluxcd-provider":                  true,
 	"fluxcd-receiver":                  true,
+	"garage-bucket":                    true,
+	"garage-key":                       true,
 	"gateway":                          true,
 	"gatewayclass":                     true,
 	"gitrepository":                    true,

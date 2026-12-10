@@ -29,6 +29,7 @@ import (
 	swv1beta1 "github.com/fluxcd/source-watcher/api/v2/v1beta1"
 	mdbv1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
 	monitoringv1 "github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring/v1"
+	garagev1beta1 "github.com/rajsinghtech/garage-operator/api/v1beta1"
 	metallbv1beta1 "go.universe.tf/metallb/api/v1beta1"
 	metallbv1beta2 "go.universe.tf/metallb/api/v1beta2"
 	admissionregistrationv1 "k8s.io/api/admissionregistration/v1"
@@ -571,6 +572,16 @@ var apiSetKinds = []apiSetKind{
 	{component: "fluxcd-kustomization", typ: reflect.TypeFor[kustv1.KustomizationSpec](), source: markerAPISource},
 	{component: "fluxcd-provider", typ: reflect.TypeFor[notificationv1.ProviderSpec](), source: markerAPISource},
 	{component: "fluxcd-receiver", typ: reflect.TypeFor[notificationv1.ReceiverSpec](), source: markerAPISource},
+	{
+		component: "garage-bucket", typ: reflect.TypeFor[garagev1beta1.GarageBucketSpec](),
+		source:   crdAPISource(garageModulePath, garageCRDs+"garagebuckets.yaml", "v1beta1"),
+		harmless: garageGrantDefaults("keyPermissions[]."),
+	},
+	{
+		component: "garage-key", typ: reflect.TypeFor[garagev1beta1.GarageKeySpec](),
+		source:   crdAPISource(garageModulePath, garageCRDs+"garagekeys.yaml", "v1beta1"),
+		harmless: garageKeyWrittenDefaults(),
+	},
 	{
 		component: "gateway", typ: reflect.TypeFor[gatewayv1.GatewaySpec](),
 		source: crdAPISource(gatewayAPIModulePath, gatewayAPICRDFile("experimental", "gateways"), "v1"),

@@ -281,6 +281,18 @@ var labelReachReservedOnly = []struct {
 		field: "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1.PhysicalBackupVolumeSnapshot.Metadata",
 		says:  "Metadata is extra metadata to the added to the VolumeSnapshot objects.",
 	},
+	{
+		field: "github.com/rajsinghtech/garage-operator/api/v1beta1.GarageKeySpec.SecretTemplate",
+		says:  "SecretTemplate configures how the secret is generated",
+	},
+	{
+		field: "github.com/rajsinghtech/garage-operator/api/v1beta1.WebsiteExposureConfig.Ingress",
+		says:  "Ingress configures the generated Kubernetes Ingress.",
+	},
+	{
+		field: "github.com/rajsinghtech/garage-operator/api/v1beta1.WebsiteExposureConfig.Gateway",
+		says:  "Gateway configures the generated Gateway API HTTPRoute.",
+	},
 	// The kinds of operator/v1: managedMetadata and a single instance's
 	// storageMetadata reach no pod, as the v1beta1 ones below.
 	{

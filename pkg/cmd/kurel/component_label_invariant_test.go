@@ -456,6 +456,14 @@ spec:
 		"type":      "github",
 		"resources": []any{map[string]any{"kind": "GitRepository", "name": "fleet"}},
 		"secretRef": map[string]any{"name": "webhook-token"}}},
+	// A bucket's alias in Garage is its object's name unless globalAlias says
+	// otherwise, and an alias has at least three characters.
+	"garage-bucket": {
+		props: map[string]any{"clusterRef": map[string]any{"name": "garage"}, "globalAlias": "app-data"},
+	},
+	"garage-key": {
+		props: map[string]any{"clusterRef": map[string]any{"name": "garage"}},
+	},
 	"gateway": {props: map[string]any{
 		"gatewayClassName": "public",
 		"listeners":        []any{map[string]any{"name": "http", "port": 80, "protocol": "HTTP"}}}},

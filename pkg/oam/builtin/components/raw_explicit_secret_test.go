@@ -52,6 +52,12 @@ func rawSecretCases() []rawSecretCase {
 		{"certificate", &components.CertificateHandler{}, "cert-manager.io/v1", "Certificate", func() map[string]any {
 			return certificateWith("keystores", map[string]any{"pkcs12": map[string]any{"create": true, "password": esSentinel}})
 		}},
+		{"garage-key", &components.GarageKeyHandler{}, "garage.rajsingh.info/v1beta1", "GarageKey", func() map[string]any {
+			return map[string]any{
+				"clusterRef": map[string]any{"name": "garage"},
+				"importKey":  map[string]any{"accessKeyId": "GK0123456789", "secretAccessKey": esSentinel},
+			}
+		}},
 		{"metallb-bgppeer", &components.MetalLBBGPPeerHandler{}, "metallb.io/v1beta2", "BGPPeer", func() map[string]any {
 			return withProperty(withProperty(metallbPeerOf("password", esSentinel), "peerASN", 64513), "peerAddress", "192.0.2.1")
 		}},

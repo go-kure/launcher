@@ -354,6 +354,47 @@ spec:
 	requireBuilt(t, out, err, "kind: ConfigMap")
 }
 
+// TestS3AccessOverAGarageKey: a bucket and a key of the Garage kinds, and the
+// model over the Secret the operator writes for the key, which the key names
+// with the keys of the `plain` format (go-kure/launcher#1781).
+func TestS3AccessOverAGarageKey(t *testing.T) {
+	app := `apiVersion: launcher.gokure.dev/v1alpha1
+kind: Application
+metadata:
+  name: shop
+  namespace: default
+spec:
+  components:
+    - name: backups
+      type: garage-bucket
+      properties: {clusterRef: {name: garage}}
+    - name: backups-s3
+      type: garage-key
+      properties:
+        clusterRef: {name: garage}
+        bucketPermissions: [{bucketRef: {name: backups}, read: true, write: true}]
+        secretTemplate: {includeBucketName: true, bucketNameKey: bucket-name}
+    - name: orders
+      type: ` + s3Type + `
+      properties: ` + s3Props(`{existingSecret: backups-s3}`) + `
+`
+	out, err := buildModelPackage(t, modelPackage(t, app, nil))
+	if err != nil {
+		t.Fatalf("build: %v", err)
+	}
+	objects := s3Objects(t, out)
+	s3Want(t, objects, "GarageBucket/backups")
+	key, _ := s3Want(t, objects, "GarageKey/backups-s3")["spec"].(map[string]any)
+	template, _ := key["secretTemplate"].(map[string]any)
+	if template["bucketNameKey"] != "bucket-name" || template["includeBucketName"] != true {
+		t.Errorf("secretTemplate = %v", template)
+	}
+	cm := s3Want(t, objects, "ConfigMap/orders-settings")
+	if got := s3Strings(t, cm, "data", false)["credentials-secret"]; got != "backups-s3" {
+		t.Errorf("credentials-secret = %q, want the key's Secret", got)
+	}
+}
+
 // TestS3AccessExample builds the example application: the external-secret route.
 func TestS3AccessExample(t *testing.T) {
 	out, err := runKurel(t, "build", "../../../examples/s3-access",

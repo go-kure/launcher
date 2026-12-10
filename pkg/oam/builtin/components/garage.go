@@ -1,0 +1,403 @@
+package components
+
+import (
+	"encoding/json"
+	"reflect"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/go-kure/kure/pkg/kubernetes/garage"
+	"github.com/go-kure/kure/pkg/stack"
+	garagev1beta1 "github.com/rajsinghtech/garage-operator/api/v1beta1"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	"github.com/go-kure/launcher/pkg/errors"
+	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/builtin"
+	"github.com/go-kure/launcher/pkg/oam/internal/requiredfields"
+)
+
+// This file holds the two kind components of the Garage operator's API
+// (go-kure/launcher#1781): garage-bucket and garage-key, the kind-named
+// projections of a garage.rajsingh.info/v1beta1 GarageBucket and GarageKey.
+// The operator (github.com/rajsinghtech/garage-operator) needs cert-manager
+// for its admission webhooks. Its other kinds have no component.
+//
+// Each kind's properties are the top-level fields of the upstream spec, decoded
+// strictly. What the operator's webhook refuses of a new object and that reads
+// the object alone is refused at build by the operator's own validation
+// (ValidateGarageBucketSpec, ValidateGarageKeySpec), run on the built object,
+// since it reads the object's name and namespace. What the webhook decides by
+// reading the cluster (a GarageReferenceGrant, a bucket claimed twice) and the
+// rules on an update are the cluster's.
+
+// GarageBucketHandler handles OAM garage-bucket components: one bucket in a
+// GarageCluster. It emits the GarageBucket, named after the component unless
+// `objectName` names it, in the build namespace, and nothing else.
+type GarageBucketHandler struct{}
+
+// GarageKeyHandler handles OAM garage-key components: one access key of a
+// GarageCluster. It emits the GarageKey, named after the component unless
+// `objectName` names it, in the build namespace, and nothing else: the operator
+// writes the Secret with the credentials.
+type GarageKeyHandler struct{}
+
+// CanHandle returns true for the garage-bucket component type.
+func (h *GarageBucketHandler) CanHandle(componentType string) bool {
+	return componentType == "garage-bucket"
+}
+
+// CanHandle returns true for the garage-key component type.
+func (h *GarageKeyHandler) CanHandle(componentType string) bool {
+	return componentType == "garage-key"
+}
+
+// ContractMetadata implements oam.ContractDescriber.
+func (h *GarageBucketHandler) ContractMetadata() oam.ContractMetadata {
+	return contract("garage-bucket")
+}
+
+// ContractMetadata implements oam.ContractDescriber.
+func (h *GarageKeyHandler) ContractMetadata() oam.ContractMetadata { return contract("garage-key") }
+
+// garageKind is the group and kind of one object of the Garage operator's API.
+func garageKind(kind string) schema.GroupKind {
+	return schema.GroupKind{Group: garagev1beta1.GroupVersion.Group, Kind: kind}
+}
+
+// ComponentObject declares the garage-bucket kind's GarageBucket.
+func (h *GarageBucketHandler) ComponentObject() (schema.GroupKind, oam.ObjectScope) {
+	return garageKind("GarageBucket"), oam.ObjectScopeNamespaced
+}
+
+// ComponentObject declares the garage-key kind's GarageKey.
+func (h *GarageKeyHandler) ComponentObject() (schema.GroupKind, oam.ObjectScope) {
+	return garageKind("GarageKey"), oam.ObjectScopeNamespaced
+}
+
+// garageClusterRefText is what both kinds say of clusterRef.
+const garageClusterRefText = "the GarageCluster the object belongs to: name (required) and namespace (unset, the object's own; another namespace needs a GarageReferenceGrant there). kubeConfigSecretRef is refused by the operator. The API refuses a change once the object exists."
+
+// PropertySchema declares every top-level garagev1beta1.GarageBucketSpec field
+// by its json name. Structured fields are open objects whose content is checked
+// by the strict decode, not by this schema.
+func (h *GarageBucketHandler) PropertySchema() map[string]oam.PropertySchema {
+	return publishNestedRequired("garage-bucket", h.declaredSchema())
+}
+
+// declaredSchema is PropertySchema before publishNestedRequired.
+func (h *GarageBucketHandler) declaredSchema() map[string]oam.PropertySchema {
+	const spec = "GarageBucket spec."
+	object := func(desc string) oam.PropertySchema {
+		return oam.PropertySchema{Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: spec + desc}
+	}
+	list := func(desc, item string) oam.PropertySchema {
+		return oam.PropertySchema{
+			Type: oam.PropertyTypeArray, Description: spec + desc,
+			Items: &oam.PropertySchema{Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: item},
+		}
+	}
+	text := func(desc string) oam.PropertySchema {
+		return oam.PropertySchema{Type: oam.PropertyTypeString, Description: spec + desc}
+	}
+	clusterRef := object("clusterRef: " + garageClusterRefText)
+	clusterRef.Required, clusterRef.Description = true, "Required. "+clusterRef.Description
+	return map[string]oam.PropertySchema{
+		"clusterRef":      clusterRef,
+		"deletionPolicy":  withEnum(text("deletionPolicy: what happens to the Garage bucket when the object is deleted: Delete or Retain. Unset, the API's default applies: Delete."), garageDeletionPolicies...),
+		"globalAlias":     text("globalAlias: the bucket's name in Garage. Unset, the object's name. 3 to 63 lowercase letters, digits, dots and hyphens."),
+		"localAliases":    list("localAliases: bucket names seen by one key only.", "One alias: keyRef (the GarageKey's name, in the object's namespace) and alias."),
+		"quotas":          object("quotas: maxSize (a quantity, such as 10Gi) and maxObjects. Leave one out for no limit: Garage enforces 0 as a limit that refuses every write."),
+		"website":         object("website: static website hosting: enabled, indexDocument (unset, index.html) and errorDocument."),
+		"keyPermissions":  list("keyPermissions: what keys may do with this bucket.", "One grant: keyRef (name, and namespace) and at least one of read, write and owner set to true."),
+		"bucketId":        text("bucketId: adopts the existing Garage bucket of this ID; the operator then creates none."),
+		"websiteExposure": object("websiteExposure: an Ingress (ingress) or a Gateway API HTTPRoute (gateway) for a website-enabled bucket, with hostnames and backendRef."),
+		"lifecycle":       object("lifecycle: rules that expire objects or abort incomplete multipart uploads. Each rule has an id and at least one action."),
+	}
+}
+
+// PropertySchema declares every top-level garagev1beta1.GarageKeySpec field by
+// its json name. Structured fields are open objects whose content is checked by
+// the strict decode, not by this schema.
+func (h *GarageKeyHandler) PropertySchema() map[string]oam.PropertySchema {
+	return oam.DeclareBounds(publishNestedRequired("garage-key", h.declaredSchema()), map[string][]oam.RefusalClass{
+		"importKey":      {oam.RefusalExplicitSecret},
+		"secretTemplate": {oam.RefusalExplicitSecret},
+	})
+}
+
+// declaredSchema is PropertySchema before publishNestedRequired.
+func (h *GarageKeyHandler) declaredSchema() map[string]oam.PropertySchema {
+	const spec = "GarageKey spec."
+	object := func(desc string) oam.PropertySchema {
+		return oam.PropertySchema{Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: spec + desc}
+	}
+	clusterRef := object("clusterRef: " + garageClusterRefText)
+	clusterRef.Required, clusterRef.Description = true, "Required. "+clusterRef.Description
+	return map[string]oam.PropertySchema{
+		"clusterRef":     clusterRef,
+		"name":           {Type: oam.PropertyTypeString, Description: spec + "name: the key's friendly name in Garage. Unset, the object's name."},
+		"importKey":      object("importKey: imports existing credentials: secretRef (a Secret of the object's namespace, with accessKeyIdKey and secretAccessKeyKey) or accessKeyId and secretAccessKey written here. An inline secretAccessKey is refused under an EnvironmentPolicy that forbids explicit secrets."),
+		"secretTemplate": object("secretTemplate: the Secret the operator writes: name (unset, the object's), labels, annotations, type, the data key names, what to include, and additionalData, which an EnvironmentPolicy that forbids explicit secrets refuses."),
+		"bucketPermissions": {
+			Type: oam.PropertyTypeArray, Description: spec + "bucketPermissions: what the key may do with buckets.",
+			Items: &oam.PropertySchema{
+				Type: oam.PropertyTypeObject, AdditionalProperties: true,
+				Description: "One grant: exactly one of bucketRef (name, and namespace), bucketId and globalAlias, and at least one of read, write and owner set to true.",
+			},
+		},
+		"allBuckets":  object("allBuckets: read, write and owner on every bucket of the cluster, those no object manages among them."),
+		"permissions": object("permissions: createBucket, whether the key may create buckets through the S3 API."),
+		"expiresAt":   {Type: oam.PropertyTypeString, Description: spec + "expiresAt: when Garage stops accepting the key, in RFC 3339 form. Not with neverExpires."},
+		"neverExpires": {
+			Type:        oam.PropertyTypeBoolean,
+			Description: spec + "neverExpires: true clears any expiry of the key. Not with expiresAt.",
+		},
+	}
+}
+
+// garageDeletionPolicies are the values of deletionPolicy.
+var garageDeletionPolicies = []garagev1beta1.BucketDeletionPolicy{garagev1beta1.BucketDeletionPolicyDelete, garagev1beta1.BucketDeletionPolicyRetain}
+
+// garageBucketDefaultedZeros and garageKeyDefaultedZeros are the strings of
+// the two specs whose encoding omits "" and to which the CRD gives another
+// default. TestGarageKinds_NoDefaultIsLost holds each list to its CRD.
+var (
+	garageBucketDefaultedZeros = defaultedZeroFields{
+		api:       "Garage operator",
+		defaulter: "API server",
+		fields: map[string]string{
+			"deletionPolicy":           `"Delete"`,
+			"website.indexDocument":    `"index.html"`,
+			"lifecycle.rules[].status": `"Enabled"`,
+		},
+	}
+	garageKeyDefaultedZeros = defaultedZeroFields{
+		api:       "Garage operator",
+		defaulter: "API server",
+		fields: map[string]string{ //nolint:gosec // G101: the data key names the CRD defaults, no credential
+			"secretTemplate.accessKeyIdKey":         `"access-key-id"`,
+			"secretTemplate.bucketNameKey":          `"bucket"`,
+			"secretTemplate.credentialsFileKey":     `"credentials"`,
+			"secretTemplate.credentialsFileProfile": `"default"`,
+			"secretTemplate.endpointKey":            `"endpoint"`,
+			"secretTemplate.hostKey":                `"host"`,
+			"secretTemplate.regionKey":              `"region"`,
+			"secretTemplate.schemeKey":              `"scheme"`,
+			"secretTemplate.secretAccessKeyKey":     `"secret-access-key"`,
+			"secretTemplate.type":                   `"Opaque"`,
+			"secretTemplate.websiteUrlKey":          `"website-url"`,
+		},
+	}
+)
+
+// garageBucketKind is the garage-bucket kind: see policyFreeKind. A bucket runs
+// no pod, names no image and holds no secret.
+var garageBucketKind = &policyFreeKind[garagev1beta1.GarageBucketSpec]{
+	upstream:       "garage.rajsingh.info/v1beta1 GarageBucketSpec",
+	required:       generatedKindRequired("garage-bucket"),
+	defaultedZeros: garageBucketDefaultedZeros,
+	validate:       validateGarageBucket,
+	build: func(name, namespace string, spec *garagev1beta1.GarageBucketSpec) client.Object {
+		bucket := garage.CreateGarageBucket(name, namespace)
+		spec.DeepCopyInto(&bucket.Spec)
+		return bucket
+	},
+	checkObject: func(obj client.Object) error {
+		bucket, ok := obj.(*garagev1beta1.GarageBucket)
+		if !ok {
+			return errors.Errorf("internal: the garage-bucket kind built a %T", obj)
+		}
+		return garageRefusal(garagev1beta1.ValidateGarageBucketSpec(bucket), bucket.Spec)
+	},
+}
+
+// garageKeyKind is the garage-key kind: see policyHeldKind. The policy reaches
+// the values the document writes into the object for the Secret
+// (enforceGarageKeyPolicy).
+var garageKeyKind = &policyHeldKind[garagev1beta1.GarageKeySpec]{
+	policyFreeKind: policyFreeKind[garagev1beta1.GarageKeySpec]{
+		upstream:       "garage.rajsingh.info/v1beta1 GarageKeySpec",
+		required:       generatedKindRequired("garage-key"),
+		defaultedZeros: garageKeyDefaultedZeros,
+		validate:       validateGarageKey,
+		build: func(name, namespace string, spec *garagev1beta1.GarageKeySpec) client.Object {
+			key := garage.CreateGarageKey(name, namespace)
+			spec.DeepCopyInto(&key.Spec)
+			return key
+		},
+		checkObject: func(obj client.Object) error {
+			key, ok := obj.(*garagev1beta1.GarageKey)
+			if !ok {
+				return errors.Errorf("internal: the garage-key kind built a %T", obj)
+			}
+			return garageRefusal(garagev1beta1.ValidateGarageKeySpec(key), key.Spec)
+		},
+		// The operator writes the credentials into a Secret of the key's
+		// namespace, named by secretTemplate.name or else the key.
+		made: func(objectName string, spec *garagev1beta1.GarageKeySpec) (kind, name string, ok bool) {
+			if t := spec.SecretTemplate; t != nil && t.Name != "" {
+				return "Secret", t.Name, true
+			}
+			return "Secret", objectName, true
+		},
+	},
+	enforce: enforceGarageKeyPolicy,
+}
+
+// refuseGarageKubeConfigRef refuses clusterRef.kubeConfigSecretRef, which the
+// CRD declares and the operator does not read. The operator's validation
+// refuses it too; it is refused here to name the field first.
+func refuseGarageKubeConfigRef(ref garagev1beta1.ClusterReference) error {
+	if ref.KubeConfigSecretRef != nil {
+		return errors.New("clusterRef.kubeConfigSecretRef: not supported by the Garage operator, which reaches a GarageCluster through its own client only; leave it out")
+	}
+	return nil
+}
+
+// validateGarageBucket refuses kubeConfigSecretRef, and an expirationDate of
+// the zero time, which metav1.Time writes as null: the rule would lose its
+// action.
+func validateGarageBucket(spec *garagev1beta1.GarageBucketSpec) error {
+	if err := refuseGarageKubeConfigRef(spec.ClusterRef); err != nil {
+		return err
+	}
+	if spec.Lifecycle == nil {
+		return nil
+	}
+	for i, rule := range spec.Lifecycle.Rules {
+		if rule.ExpirationDate != nil && rule.ExpirationDate.IsZero() {
+			return errors.Errorf("lifecycle.rules[%d].expirationDate: the zero time cannot be carried by the Garage operator API types, which write it as no date", i)
+		}
+	}
+	return nil
+}
+
+// validateGarageKey refuses kubeConfigSecretRef, and an expiresAt of the zero
+// time, which metav1.Time writes as null: the key would never expire.
+func validateGarageKey(spec *garagev1beta1.GarageKeySpec) error {
+	if err := refuseGarageKubeConfigRef(spec.ClusterRef); err != nil {
+		return err
+	}
+	if spec.ExpiresAt != nil && spec.ExpiresAt.IsZero() {
+		return errors.New("expiresAt: the zero time cannot be carried by the Garage operator API types, which write it as no expiry")
+	}
+	return nil
+}
+
+// enforceGarageKeyPolicy holds a GarageKey's spec to the environment policy:
+// under one that forbids explicit secrets (oam.ExplicitSecretPolicy) an
+// imported secret access key written into the object is refused, and so is a
+// non-empty value of secretTemplate.additionalData, which the operator copies
+// into the Secret. Neither message quotes a value or a key.
+func enforceGarageKeyPolicy(spec *garagev1beta1.GarageKeySpec, p oam.Policy) error {
+	if oam.ExplicitSecretsAllowed(p) {
+		return nil
+	}
+	if spec.ImportKey != nil && spec.ImportKey.SecretAccessKey != "" {
+		return oam.NewPolicyRefusal(oam.RefusalExplicitSecret, "importKey.secretAccessKey: holds the secret access key in the object, and the environment policy forbids explicit secrets; name a Secret created out of band in importKey.secretRef instead")
+	}
+	if t := spec.SecretTemplate; t != nil {
+		for _, value := range t.AdditionalData {
+			if value != "" {
+				return oam.NewPolicyRefusal(oam.RefusalExplicitSecret, "secretTemplate.additionalData: writes values of the document into the Secret, and the environment policy forbids explicit secrets; leave it out")
+			}
+		}
+	}
+	return nil
+}
+
+// garageUnreadableValue replaces, in a message of the operator's validation, a
+// value of the spec that is not readable (requiredfields.Readable).
+const garageUnreadableValue = "[a value that could not be shown]"
+
+// garageRefusal is err, the operator's validation of an object with spec, as a
+// build refusal. The operator quotes the value it refuses; one that is not
+// readable is not passed on (go-kure/launcher#1878).
+func garageRefusal(err error, spec any) error {
+	if err == nil {
+		return nil
+	}
+	message := err.Error()
+	for _, value := range unreadableStrings(spec) {
+		quoted := strconv.Quote(value)
+		message = strings.ReplaceAll(message, quoted[1:len(quoted)-1], garageUnreadableValue)
+		message = strings.ReplaceAll(message, value, garageUnreadableValue)
+	}
+	return errors.Errorf("refused by the Garage operator's validation: %s", message)
+}
+
+// unreadableStrings are the strings of value's JSON form, map keys among them,
+// that are not readable, longest first. One of fewer than three bytes is left
+// out: it holds nothing to hide, and replacing it would garble the message.
+func unreadableStrings(value any) []string {
+	data, err := json.Marshal(value)
+	if err != nil {
+		return nil
+	}
+	var tree any
+	if err := json.Unmarshal(data, &tree); err != nil {
+		return nil
+	}
+	var found []string
+	add := func(s string) {
+		if len(s) >= 3 && !requiredfields.Readable(s) {
+			found = append(found, s)
+		}
+	}
+	var walk func(any)
+	walk = func(v any) {
+		switch v := v.(type) {
+		case string:
+			add(v)
+		case []any:
+			for _, e := range v {
+				walk(e)
+			}
+		case map[string]any:
+			for k, e := range v {
+				add(k)
+				walk(e)
+			}
+		}
+	}
+	walk(tree)
+	slices.SortFunc(found, func(a, b string) int {
+		if len(a) != len(b) {
+			return len(b) - len(a)
+		}
+		return strings.Compare(a, b)
+	})
+	return found
+}
+
+// garageKeyShapes are the types of GarageKeySpec that decode themselves, with
+// the plain shape each reads: the strict decode drops an unknown key inside
+// one, so the kind looks for it (builtin.UnknownJSONFieldPathIn).
+var garageKeyShapes = builtin.SelfDecodedShapes{
+	reflect.TypeFor[garagev1beta1.BucketRef](): reflect.TypeFor[struct {
+		Name      string `json:"name"`
+		Namespace string `json:"namespace,omitempty"`
+	}](),
+}
+
+// ToApplicationConfig decodes an OAM garage-bucket component into its config.
+// The object takes the namespace of the application it is generated in.
+func (h *GarageBucketHandler) ToApplicationConfig(component *oam.Component, _ string) (stack.ApplicationConfig, error) {
+	return garageBucketKind.config(component)
+}
+
+// ToApplicationConfig decodes an OAM garage-key component into its config. The
+// object takes the namespace of the application it is generated in.
+func (h *GarageKeyHandler) ToApplicationConfig(component *oam.Component, _ string) (stack.ApplicationConfig, error) {
+	cfg, err := garageKeyKind.config(component)
+	if err != nil {
+		return nil, err
+	}
+	if path := builtin.UnknownJSONFieldPathIn[garagev1beta1.GarageKeySpec](component.Properties, garageKeyShapes); path != "" {
+		return nil, errors.Errorf("properties do not decode into a %s: unknown field %s", garageKeyKind.upstream, path)
+	}
+	return cfg, nil
+}

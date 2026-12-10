@@ -103,6 +103,8 @@ func ComponentHandlers() map[string]oam.ComponentHandler {
 		"fluxcd-kustomization":             &components.FluxcdKustomizationHandler{},
 		"fluxcd-provider":                  &components.FluxcdProviderHandler{},
 		"fluxcd-receiver":                  &components.FluxcdReceiverHandler{},
+		"garage-bucket":                    &components.GarageBucketHandler{},
+		"garage-key":                       &components.GarageKeyHandler{},
 		"gateway":                          &components.GatewayHandler{},
 		"gatewayclass":                     &components.GatewayClassHandler{},
 		"gitrepository":                    &components.GitRepositoryHandler{},

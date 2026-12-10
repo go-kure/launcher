@@ -148,6 +148,8 @@ The component types parsing accepts without a widening (`validComponentTypes`), 
 | `fluxcd-kustomization` |
 | `fluxcd-provider` |
 | `fluxcd-receiver` |
+| `garage-bucket` |
+| `garage-key` |
 | `gateway` |
 | `gatewayclass` |
 | `gitrepository` |

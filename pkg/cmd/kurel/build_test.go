@@ -704,6 +704,8 @@ func TestBuiltinComponentHandlers_RegisteredTypes(t *testing.T) {
 		"fluxcd-kustomization",
 		"fluxcd-provider",
 		"fluxcd-receiver",
+		"garage-bucket",
+		"garage-key",
 		"gateway",
 		"gatewayclass",
 		"gitrepository",

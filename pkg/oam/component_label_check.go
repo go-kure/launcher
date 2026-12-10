@@ -43,6 +43,7 @@ const (
 	fluxKustomizeGroup        = "kustomize.toolkit.fluxcd.io"
 	fluxSourceExtensionsGroup = "source.extensions.fluxcd.io"
 	fluxOperatorGroup         = "fluxcd.controlplane.io"
+	garageGroup               = "garage.rajsingh.info"
 	cnpgPoolerKind            = "Pooler"
 )
 
@@ -288,6 +289,9 @@ var operatorMetadataKinds = slices.Concat(
 		{fluxSourceExtensionsGroup, "ArtifactGenerator", metadataHolder{path: []string{"spec", "commonMetadata"}, in: ReservedKeyInCommonMetadata, noPods: true}},
 		{fluxOperatorGroup, "FluxInstance", metadataHolder{path: []string{"spec", "commonMetadata"}, in: ReservedKeyInCommonMetadata, noPods: true}},
 		{"apps", "StatefulSet", metadataHolder{path: []string{"spec", "volumeClaimTemplates", listStep, "metadata"}, in: ReservedKeyInVolumeClaimTemplate, noPods: true}},
+		{garageGroup, "GarageKey", metadataHolder{path: []string{"spec", "secretTemplate"}, in: ReservedKeyInSecretTemplate, noPods: true}},
+		{garageGroup, "GarageBucket", metadataHolder{path: []string{"spec", "websiteExposure", "ingress"}, in: ReservedKeyInWebsiteIngress, noPods: true}},
+		{garageGroup, "GarageBucket", metadataHolder{path: []string{"spec", "websiteExposure", "gateway"}, in: ReservedKeyInWebsiteHTTPRoute, noPods: true}},
 	},
 	storageClaimTemplates("Prometheus", "PrometheusAgent", "Alertmanager", "ThanosRuler"),
 	moverPodLabels("ReplicationSource", "rsync", "rsyncTLS", "rclone", "restic", "syncthing"),
