@@ -1091,7 +1091,7 @@ it): VolSync then starts no mover pod.
 | key | default | meaning |
 |---|---|---|
 | `name` | `<sourcePVC>-restore` | The ReplicationDestination's name, used as written or refused; at most 225 characters, and never one whose staging or cache claim name is `sourcePVC` (`volsync-<name>-dest`, `volsync-dst-<name>-cache`), which VolSync would adopt and write into |
-| `capacity` | required | Size of the volume the data is received into, a positive quantity; held to the policy's `maxStorageSize` |
+| `capacity` | required | Size of the volume the data is received into, a positive quantity no larger than the signed 64-bit range (go-kure/launcher#1958); held to the policy's `maxStorageSize` |
 | `accessModes` | `[ReadWriteOnce]` | Access modes of that volume; `ReadWriteOncePod` must be the only mode |
 | `storageClassName` | the trait's | Class of the volume the data is received into |
 | `volumeSnapshotClassName` | the trait's | Class of the snapshot the restored data is kept in |

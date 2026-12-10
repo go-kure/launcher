@@ -331,6 +331,7 @@ func TestUnknownJSONFieldPathIn(t *testing.T) {
 		{"map value", map[string]any{"byName": map[string]any{"a": valid, "b": typo}}, "byName.b.mtach"},
 		{"through a pointer", map[string]any{"pointer": typo}, "pointer.mtach"},
 		{"null-valued key", map[string]any{"selector": map[string]any{"mtach": nil}}, "selector.mtach"},
+		{"empty key", map[string]any{"selector": map[string]any{"": 1}}, `selector.""`},
 		{"a self-decoding type inside the shape, with no shape of its own", map[string]any{"selector": map[string]any{"inner": map[string]any{"name": "n", "x": 1}}}, ""},
 		{"wrong shape is not an unknown key", map[string]any{"selector": "x"}, ""},
 	}

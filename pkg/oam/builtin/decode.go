@@ -67,6 +67,9 @@ func DecodeStrict[T any](src map[string]any) (*T, error) {
 // The decoder merges the occurrences of an object member and keeps the last of a
 // scalar, so one value would be dropped without a message (go-kure/launcher#1361).
 //
+// A quantity field of T above the signed 64-bit range is refused by its path
+// (ParseQuantity), since the decoder would cap or pass it on without a message.
+//
 // A panic inside the decode is returned as an error: see decodeJSONRecovering.
 func DecodeStrictJSON[T any](src map[string]any, owned ...string) (*T, map[string]any, error) {
 	rest := make(map[string]any, len(src))
@@ -102,6 +105,9 @@ func DecodeStrictJSON[T any](src map[string]any, owned ...string) (*T, map[strin
 	}
 	if later, earlier := foldedDuplicateInJSON[T](data); later != "" {
 		return nil, nil, SameFieldError(later, earlier)
+	}
+	if path := quantityRangeInJSON[T](data); path != "" {
+		return nil, nil, errors.Errorf("%s: %w", path, errQuantityRange)
 	}
 	return &out, split, nil
 }
@@ -231,6 +237,8 @@ func isOwned(owned []string, key string) bool {
 // requiredfields.UnreadableKey: the path is printed by callers, and a key is
 // any text the author wrote (go-kure/launcher#1878).
 //
+// An unknown key that is empty is written `""`.
+//
 // It returns "" when it finds no such key. It walks src along T's fields and
 // asks encoding/json itself whether each struct accepts each key, and descends
 // only into the field the decoder fills from a key (jsonFieldType), so it does
@@ -317,6 +325,10 @@ func unknownJSONFieldPath(t reflect.Type, value any, shapes SelfDecodedShapes) (
 			fields := decoderFields(t)
 			for _, k := range keys {
 				if !decodesKey(t, k) {
+					// An empty name written as it is would read as nothing found.
+					if k == "" {
+						return `""`
+					}
 					return pathKey(k)
 				}
 				if ft, ok := jsonFieldType(t, fields, k); ok {

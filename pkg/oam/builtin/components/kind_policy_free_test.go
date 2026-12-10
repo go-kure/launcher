@@ -1796,13 +1796,14 @@ func TestPolicyFreeKinds_GenerateCopies(t *testing.T) {
 		}
 		cases = append(cases, copyCase{kind.component, kind.component, kind.handler, kind.full, reaches[kind.component]})
 	}
-	// A quantity too large for its integer form keeps its number behind an
-	// unexported pointer, which only the type's own DeepCopy copies.
+	// A fraction under a binary suffix has no integer form, so the quantity
+	// keeps its number behind an unexported pointer, which only the type's own
+	// DeepCopy copies.
 	cases = append(cases, copyCase{
 		name: "runtimeclass/decimal-backed quantity", component: "runtimeclass", handler: &components.RuntimeClassHandler{},
 		props: map[string]any{
 			"handler":  "kata",
-			"overhead": map[string]any{"podFixed": map[string]any{"memory": "100000000000Gi"}},
+			"overhead": map[string]any{"podFixed": map[string]any{"memory": "1.5Gi"}},
 		},
 		reaches: []string{".Overhead.PodFixed[memory].d.Dec"},
 	})

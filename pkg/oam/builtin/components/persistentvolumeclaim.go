@@ -5,11 +5,11 @@ import (
 
 	"github.com/go-kure/kure/pkg/stack"
 	corev1 "k8s.io/api/core/v1"
-	"k8s.io/apimachinery/pkg/api/resource"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/builtin"
 )
 
 // PersistentVolumeClaimHandler handles OAM persistentvolumeclaim components:
@@ -228,7 +228,7 @@ func validateClaimSize(size string) error {
 	if size == "" {
 		return errors.New("size: required (author it, or set an EnvironmentPolicy storage default)")
 	}
-	qty, err := resource.ParseQuantity(size)
+	qty, err := builtin.ParseQuantity(size)
 	if err != nil {
 		return errors.Errorf("size: invalid quantity %q: %w", size, err)
 	}

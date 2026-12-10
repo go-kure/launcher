@@ -61,6 +61,12 @@ a token with a space and a percent-encoded name are not.
 A panic of the decoder is returned as it was. A decoder error that quotes a string of the
 properties that is Readable (a token written as a duration) is not rewritten: a Readable string is
 no credential this package can tell from a word.
+A quantity field above the signed 64-bit range is refused with
+`<path>: quantity is above the signed 64-bit range` (go-kure/launcher#1958). The upstream parser caps
+one with a binary suffix at 9223372036854775807 without a message (`16Ei`), and keeps one with any
+other suffix (`10E`). `ParseQuantity` is the same rule for a quantity a handler parses itself. A
+quantity inside a type that decodes itself is not looked at.
+
 `DecodeStrictJSON` also refuses a key given twice in one JSON object, at any depth, with
 `<path> is given more than once in the same object; give each key once`. A map cannot hold a key
 twice, but a value that serializes itself, such as a `json.RawMessage`, can. The decoder merges the
@@ -75,7 +81,7 @@ field does this when `type` is left out); a launcher type that decodes itself (t
 dropped. A caller that knows what such a type reads its value into closes that for the type:
 `UnknownJSONFieldPathIn[T](props, shapes, owned...)` walks a value of a type named in `shapes`
 as its shape (a plain type with the keys the type keeps) and returns the path of a key the
-shape does not declare. `UnknownCiliumKeyPath[T](props)` is that walk with the shapes of the
+shape does not declare, an empty key as `""`. `UnknownCiliumKeyPath[T](props)` is that walk with the shapes of the
 types under a Cilium policy rule that decode themselves (the endpoint selector, an ICMP field
 and a rule label), so a misspelt `matchLabels` is refused at every selector position instead
 of building as the selector that matches every endpoint; tests hold each shape to its type

@@ -1,0 +1,44 @@
+package builtin_test
+
+import (
+	"strings"
+	"testing"
+
+	"k8s.io/apimachinery/pkg/api/resource"
+
+	"github.com/go-kure/launcher/pkg/oam/builtin"
+)
+
+type quantityHolder struct {
+	Size   resource.Quantity            `json:"size,omitempty"`
+	List   []*resource.Quantity         `json:"list,omitempty"`
+	ByName map[string]resource.Quantity `json:"byName,omitempty"`
+}
+
+// TestDecodeStrictJSON_QuantityBeyondInt64: a quantity field of the decoded type
+// above the signed 64-bit range is refused by its path, wherever it sits, so
+// that the upstream parser's cap is never taken for what was written
+// (go-kure/launcher#1958).
+func TestDecodeStrictJSON_QuantityBeyondInt64(t *testing.T) {
+	for _, tc := range []struct {
+		src  map[string]any
+		path string // "" for an accepted document
+	}{
+		{map[string]any{"size": "16Ei"}, "size"},
+		{map[string]any{"size": "-16Ei"}, "size"},
+		{map[string]any{"size": 1e19}, "size"},
+		{map[string]any{"list": []any{"1Gi", "8Ei"}}, "list[1]"},
+		{map[string]any{"byName": map[string]any{"a": "10E"}}, "byName.a"},
+		{map[string]any{"byName": map[string]any{"https://user:x@h/": "10E"}}, "byName.[a key that could not be read]"},
+		{map[string]any{"size": "7Ei", "list": []any{"9223372036854775807", nil}}, ""},
+	} {
+		_, _, err := builtin.DecodeStrictJSON[quantityHolder](tc.src)
+		switch {
+		case tc.path == "" && err != nil:
+			t.Errorf("%v: refused: %v", tc.src, err)
+		case tc.path != "" && (err == nil || !strings.HasPrefix(err.Error(), tc.path+": ") ||
+			!strings.Contains(err.Error(), "above the signed 64-bit range")):
+			t.Errorf("%v: got %v, want the range refusal at %s", tc.src, err, tc.path)
+		}
+	}
+}
