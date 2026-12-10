@@ -30,7 +30,7 @@ func (h *PodMonitorHandler) CanHandle(componentType string) bool {
 // its json name. Structured fields are open objects whose content is checked
 // by the strict decode, not by this schema.
 func (h *PodMonitorHandler) PropertySchema() map[string]oam.PropertySchema {
-	return monitoringSchema(monitoringScrapeSchema("PodMonitor"), map[string]oam.PropertySchema{
+	return withNestedEnums("podmonitor", monitoringSchema(monitoringScrapeSchema("PodMonitor"), map[string]oam.PropertySchema{
 		"jobLabel": {
 			Type:        oam.PropertyTypeString,
 			Description: "PodMonitor spec.jobLabel: the label of the Pod whose value becomes the `job` label of the metrics. Empty, the `job` label is the PodMonitor's namespace and name (<namespace>/<name>).",
@@ -68,7 +68,7 @@ func (h *PodMonitorHandler) PropertySchema() map[string]oam.PropertySchema {
 			Type:        oam.PropertyTypeString,
 			Description: "PodMonitor spec.bodySizeLimit: the limit on the size of an uncompressed response body Prometheus accepts, in powers of two (\"512MB\"). Requires Prometheus v2.28.0 or later.",
 		},
-	})
+	}))
 }
 
 // podMonitorKind is the podmonitor kind: see policyFreeKind. The API requires

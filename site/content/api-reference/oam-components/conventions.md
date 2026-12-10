@@ -12,16 +12,21 @@ that already exist upstream.
 A property of a kind component whose Kubernetes type is a fixed set declares it as `enum`
 in its schema, so the build refuses a value outside the set and names the property, and a
 consumer can offer the values as a selection. That holds for every property the schema
-declares, and for the `type` of an object it leaves open (`strategy.type`,
-`updateStrategy.type`); a field the schema does not declare, deeper inside an open object, is
-left to the API server. The
-values are what the API server's validation accepts for that field: the CRD's enum, else the
-constants of the linked API type. So a `StorageClass` takes no `Recycle`, and a value behind a
-feature gate that is off by default, such as the `Recreate` update strategy of a StatefulSet,
-is listed (`role-deployment` keeps leaving `RestartAllContainers` out). `""` is listed
-where the kind accepts it. Sets that take other values too (a
-Secret's `type`, a Gateway listener's `protocol`, a namespace's `finalizers`, a readiness
-gate's `conditionType`) declare none. The values are in `fixed_sets.go`
+declares, and for the fields one level inside an object or list item it leaves open
+(`strategy.type`, `privateKey.algorithm`, `webhooks[].failurePolicy`): the schema declares
+those fields, and the object stays open for its other keys. A field further down that the
+schema does not declare is left to the API server. The values are what the API server's
+validation accepts for that field: the CRD's enum, else the constants of the linked API type,
+narrowed where the validation takes fewer (a webhook's `sideEffects` is `None` or
+`NoneOnDryRun`; the `reason` of an admission policy validation is `Forbidden`, `Invalid` or
+`RequestEntityTooLarge`). So a `StorageClass` takes no `Recycle`, and a value behind a feature
+gate that is off by default, such as the `Recreate` update strategy of a StatefulSet, is
+listed (`role-deployment` keeps leaving `RestartAllContainers` out). `""` is listed where the
+kind accepts it. Sets that take other values too declare none: a Secret's `type`, a Gateway
+listener's `protocol`, a Gateway address's `type` and `routability`,
+`validation.wellKnownCACertificates` of a BackendTLSPolicy, a LimitRange's `limits[].type`, an
+`emptyDir.medium`, a namespace's `finalizers` and a readiness gate's `conditionType`. The
+values are in `fixed_sets.go` and `nested_sets.go`
 (`pkg/oam/builtin/components`), and `TestKindEnums_DeclareEveryFixedSet` fails on a fixed set
 without an `enum` and on an `enum` that differs from its source.
 

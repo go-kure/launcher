@@ -2,7 +2,6 @@ package components
 
 import (
 	"maps"
-	"reflect"
 	"slices"
 
 	certv1 "github.com/cert-manager/cert-manager/pkg/apis/certmanager/v1"
@@ -16,7 +15,6 @@ import (
 	kustv1 "github.com/fluxcd/kustomize-controller/api/v1"
 	notificationv1 "github.com/fluxcd/notification-controller/api/v1"
 	sourcev1 "github.com/fluxcd/source-controller/api/v1"
-	vmv1alpha1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1alpha1"
 	mdbv1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
 	monitoringv1 "github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring/v1"
 	metallbv1beta2 "go.universe.tf/metallb/api/v1beta2"
@@ -373,21 +371,6 @@ var (
 		"updateStrategy":   stringsOf(mariadbUpdateTypes),
 	}
 )
-
-// vmFixedSets are the enums of the VictoriaMetrics kinds, whose schemas come
-// from the Go types, by the type of the property. Their handlers accept "".
-var vmFixedSets = map[reflect.Type][]any{
-	reflect.TypeFor[corev1.DNSPolicy]():                     enumValues(orEmpty(dnsPolicies)),
-	reflect.TypeFor[appsv1.DaemonSetUpdateStrategyType]():   enumValues(orEmpty(daemonSetUpdates)),
-	reflect.TypeFor[appsv1.DeploymentStrategyType]():        enumValues(orEmpty(deploymentUpdates)),
-	reflect.TypeFor[appsv1.StatefulSetUpdateStrategyType](): enumValues(orEmpty(statefulSetUpdates)),
-	reflect.TypeFor[vmv1alpha1.VLDistributedBackendType](): enumValues(orEmpty([]vmv1alpha1.VLDistributedBackendType{
-		vmv1alpha1.VLDistributedBackendTypeVLCluster, vmv1alpha1.VLDistributedBackendTypeVLSingle,
-	})),
-	reflect.TypeFor[vmv1alpha1.VMDistributedBackendType](): enumValues(orEmpty([]vmv1alpha1.VMDistributedBackendType{
-		vmv1alpha1.VMDistributedBackendTypeVMCluster, vmv1alpha1.VMDistributedBackendTypeVMSingle,
-	})),
-}
 
 // stringsOf returns a typed string set as strings.
 func stringsOf[T ~string](set []T) []string {

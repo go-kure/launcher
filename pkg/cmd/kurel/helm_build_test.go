@@ -466,13 +466,14 @@ func TestBuildCommand_HelmSourceNameTakenByAuthoredComponent(t *testing.T) {
 }
 
 // TestBuiltinHelm_ValuesFromKindRefused: a helm component's valuesFrom reaches
-// the helmrelease it lowers to, whose kind check refuses a kind Flux does not
-// admit at build time (go-kure/launcher#748). Under valuesMode: configMap the
-// values ConfigMap's entry comes first, so the authored entry is index 1.
+// the helmrelease it lowers to, whose schema refuses a kind Flux does not
+// admit at build time (go-kure/launcher#748, go-kure/launcher#1948). Under
+// valuesMode: configMap the values ConfigMap's entry comes first, so the
+// authored entry is index 1.
 func TestBuiltinHelm_ValuesFromKindRefused(t *testing.T) {
 	for mode, want := range map[string]string{
-		"inline":    `helmrelease: valuesFrom[0].kind "secret" is not one of Secret, ConfigMap`,
-		"configMap": `helmrelease: valuesFrom[1].kind "secret" is not one of Secret, ConfigMap`,
+		"inline":    `properties.valuesFrom[0].kind: value secret not in allowed set [ConfigMap Secret]`,
+		"configMap": `properties.valuesFrom[1].kind: value secret not in allowed set [ConfigMap Secret]`,
 	} {
 		t.Run(mode, func(t *testing.T) {
 			comp := helmValuesComponent(map[string]any{"replicaCount": 2})

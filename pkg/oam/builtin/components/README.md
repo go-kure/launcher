@@ -1650,7 +1650,8 @@ See [The null contract and two spellings of one field](/site/content/api-referen
 See [Conventions](/site/content/api-reference/oam-components/conventions.md#conventions).
 
 A kind component declares every property whose type is a fixed set as `enum`, from the sets
-in `fixed_sets.go`.
+in `fixed_sets.go`, and the fixed-set fields one level inside an object it leaves open, from
+`nested_sets.go`.
 
 ### The `app` label
 

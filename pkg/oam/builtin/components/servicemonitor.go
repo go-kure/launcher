@@ -31,7 +31,7 @@ func (h *ServiceMonitorHandler) CanHandle(componentType string) bool {
 // field by its json name. Structured fields are open objects whose content is
 // checked by the strict decode, not by this schema.
 func (h *ServiceMonitorHandler) PropertySchema() map[string]oam.PropertySchema {
-	return monitoringSchema(monitoringScrapeSchema("ServiceMonitor"), map[string]oam.PropertySchema{
+	return withNestedEnums("servicemonitor", monitoringSchema(monitoringScrapeSchema("ServiceMonitor"), map[string]oam.PropertySchema{
 		"jobLabel": {
 			Type:        oam.PropertyTypeString,
 			Description: "ServiceMonitor spec.jobLabel: the label of the Service whose value becomes the `job` label of the metrics. Empty, or absent on the Service, the `job` label is the Service's name.",
@@ -78,7 +78,7 @@ func (h *ServiceMonitorHandler) PropertySchema() map[string]oam.PropertySchema {
 			Type:        oam.PropertyTypeString,
 			Description: "ServiceMonitor spec.serviceDiscoveryRole: the service discovery role the targets are discovered with: Endpoints or EndpointSlice. Unset, the one the selecting Prometheus defines.",
 		}, orEmpty(monitoringDiscoveryRoles)...),
-	})
+	}))
 }
 
 // serviceMonitorKind is the servicemonitor kind: see policyFreeKind. The API

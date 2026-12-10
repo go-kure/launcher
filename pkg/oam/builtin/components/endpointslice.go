@@ -32,7 +32,7 @@ func (h *EndpointSliceHandler) CanHandle(componentType string) bool {
 // its json name. The endpoints and the ports are open objects whose content is
 // checked by the strict decode, not by this schema.
 func (h *EndpointSliceHandler) PropertySchema() map[string]oam.PropertySchema {
-	return map[string]oam.PropertySchema{
+	return withNestedEnums("endpointslice", map[string]oam.PropertySchema{
 		"addressType": withEnum(oam.PropertySchema{
 			Type:        oam.PropertyTypeString,
 			Required:    true,
@@ -54,7 +54,7 @@ func (h *EndpointSliceHandler) PropertySchema() map[string]oam.PropertySchema {
 				Description: "One port: name, protocol, port, appProtocol. Decoded strictly into the Kubernetes API type: see EndpointPort in the Kubernetes API reference.",
 			},
 		},
-	}
+	})
 }
 
 // endpointSliceKind is the endpointslice kind: see policyFreeKind. The

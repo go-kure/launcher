@@ -32,7 +32,7 @@ func (h *CiliumBGPPeerConfigHandler) CanHandle(componentType string) bool {
 // field by its json name. Structured fields are open objects whose content is
 // checked by the strict decode, not by this schema.
 func (h *CiliumBGPPeerConfigHandler) PropertySchema() map[string]oam.PropertySchema {
-	return map[string]oam.PropertySchema{
+	return withNestedEnums("cilium-bgppeerconfig", map[string]oam.PropertySchema{
 		"transport": {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true,
 			Description: "CiliumBGPPeerConfig spec.transport: the transport of the session: peerPort (unset, the API fills 179) and sourceInterface (the interface whose address is the session's source).",
@@ -61,7 +61,7 @@ func (h *CiliumBGPPeerConfigHandler) PropertySchema() map[string]oam.PropertySch
 				Description: "One family: afi (required: ipv4, ipv6, l2vpn, ls or opaque), safi (required: unicast, multicast and the others the API lists) and advertisements, the label query over the CiliumBGPAdvertisement objects sent in this family (matchLabels, matchExpressions; unset, none is sent). Decoded strictly into Cilium's API type: see CiliumBGPFamilyWithAdverts in its API reference.",
 			},
 		},
-	}
+	})
 }
 
 // ciliumBGPPeerConfigRequiredText is what the generated required paths of the
