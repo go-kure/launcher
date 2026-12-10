@@ -28,6 +28,7 @@ import (
 	networkingv1 "k8s.io/api/networking/v1"
 	policyv1 "k8s.io/api/policy/v1"
 	storagev1 "k8s.io/api/storage/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 
 	"github.com/go-kure/launcher/pkg/oam"
@@ -105,6 +106,103 @@ var (
 	volumeLifecycles    = []storagev1.VolumeLifecycleMode{storagev1.VolumeLifecyclePersistent, storagev1.VolumeLifecycleEphemeral}
 	volumeModeSet       = []corev1.PersistentVolumeMode{corev1.PersistentVolumeFilesystem, corev1.PersistentVolumeBlock}
 )
+
+// apiFieldEnums holds the fixed value set of each field below a pod, a pod
+// template or a job template (api_schema.go), keyed "<Go type>.<json name>".
+// emptyDir.medium has none: HugePages-<size> is a prefix, so its set is open.
+var apiFieldEnums = map[string][]any{
+	"AppArmorProfile.type": enumValues(orEmpty([]corev1.AppArmorProfileType{
+		corev1.AppArmorProfileTypeRuntimeDefault, corev1.AppArmorProfileTypeUnconfined, corev1.AppArmorProfileTypeLocalhost,
+	})),
+	"AzureDiskVolumeSource.cachingMode": enumValues(orEmpty([]corev1.AzureDataDiskCachingMode{
+		corev1.AzureDataDiskCachingNone, corev1.AzureDataDiskCachingReadOnly, corev1.AzureDataDiskCachingReadWrite,
+	})),
+	"AzureDiskVolumeSource.kind": enumValues(orEmpty([]corev1.AzureDataDiskKind{
+		corev1.AzureSharedBlobDisk, corev1.AzureDedicatedBlobDisk, corev1.AzureManagedDisk,
+	})),
+	"Container.imagePullPolicy": enumValues(pullPolicies),
+	"Container.restartPolicy": enumValues(orEmpty([]corev1.ContainerRestartPolicy{
+		corev1.ContainerRestartPolicyAlways, corev1.ContainerRestartPolicyNever, corev1.ContainerRestartPolicyOnFailure,
+	})),
+	"Container.terminationMessagePolicy":  enumValues(terminationMessagePolicies),
+	"ContainerPort.protocol":              enumValues([]corev1.Protocol{corev1.ProtocolTCP, corev1.ProtocolUDP, corev1.ProtocolSCTP}),
+	"ContainerResizePolicy.resourceName":  enumValues(orEmpty(resizeResources)),
+	"ContainerResizePolicy.restartPolicy": enumValues(orEmpty(resizeRestartPolicies)),
+	"ContainerRestartRule.action": enumValues(orEmpty([]corev1.ContainerRestartRuleAction{
+		corev1.ContainerRestartRuleActionRestart, corev1.ContainerRestartRuleActionRestartAllContainers,
+	})),
+	"ContainerRestartRuleOnExitCodes.operator": enumValues(orEmpty(restartRuleOperators)),
+	"GRPCAction.mode":                          enumValues(orEmpty([]corev1.GRPCProbeMode{corev1.GRPCProbeModePlaintext, corev1.GRPCProbeModeTLS})),
+	"HTTPGetAction.protocol":                   enumValues(orEmpty([]corev1.HTTPProtocol{corev1.HTTPProtocolHTTP1, corev1.HTTPProtocolHTTP2})),
+	"HTTPGetAction.scheme":                     enumValues([]corev1.URIScheme{corev1.URISchemeHTTP, corev1.URISchemeHTTPS}),
+	"HostPathVolumeSource.type":                enumValues(orEmpty(hostPathTypes)),
+	"ImageVolumeSource.pullPolicy":             enumValues(pullPolicies),
+	"JobSpec.completionMode":                   enumValues(orEmpty(completionModes)),
+	"JobSpec.podReplacementPolicy":             enumValues(orEmpty(podReplacements)),
+	"LabelSelectorRequirement.operator": enumValues([]metav1.LabelSelectorOperator{
+		metav1.LabelSelectorOpIn, metav1.LabelSelectorOpNotIn, metav1.LabelSelectorOpExists, metav1.LabelSelectorOpDoesNotExist,
+	}),
+	// The signals of the linked API, as corev1.Signal's constants spell them.
+	"Lifecycle.stopSignal": enumValues(orEmpty(stopSignals)),
+	"NodeSelectorRequirement.operator": enumValues(orEmpty([]corev1.NodeSelectorOperator{
+		corev1.NodeSelectorOpIn, corev1.NodeSelectorOpNotIn, corev1.NodeSelectorOpExists,
+		corev1.NodeSelectorOpDoesNotExist, corev1.NodeSelectorOpGt, corev1.NodeSelectorOpLt,
+	})),
+	"PersistentVolumeClaimSpec.accessModes": enumValues(orEmpty(accessModeSet)),
+	"PersistentVolumeClaimSpec.volumeMode":  enumValues(orEmpty(volumeModeSet)),
+	"PodFailurePolicyOnExitCodesRequirement.operator": enumValues(orEmpty([]batchv1.PodFailurePolicyOnExitCodesOperator{
+		batchv1.PodFailurePolicyOnExitCodesOpIn, batchv1.PodFailurePolicyOnExitCodesOpNotIn,
+	})),
+	"PodFailurePolicyOnPodConditionsPattern.status": enumValues(orEmpty([]corev1.ConditionStatus{
+		corev1.ConditionTrue, corev1.ConditionFalse, corev1.ConditionUnknown,
+	})),
+	"PodFailurePolicyRule.action": enumValues(orEmpty([]batchv1.PodFailurePolicyAction{
+		batchv1.PodFailurePolicyActionFailJob, batchv1.PodFailurePolicyActionFailIndex,
+		batchv1.PodFailurePolicyActionIgnore, batchv1.PodFailurePolicyActionCount,
+	})),
+	"PodOS.name": enumValues(orEmpty([]corev1.OSName{corev1.Linux, corev1.Windows})),
+	"PodSecurityContext.fsGroupChangePolicy": enumValues(orEmpty([]corev1.PodFSGroupChangePolicy{
+		corev1.FSGroupChangeOnRootMismatch, corev1.FSGroupChangeAlways,
+	})),
+	"PodSecurityContext.seLinuxChangePolicy": enumValues(orEmpty([]corev1.PodSELinuxChangePolicy{
+		corev1.SELinuxChangePolicyRecursive, corev1.SELinuxChangePolicyMountOption,
+	})),
+	"PodSecurityContext.supplementalGroupsPolicy": enumValues(orEmpty([]corev1.SupplementalGroupsPolicy{
+		corev1.SupplementalGroupsPolicyMerge, corev1.SupplementalGroupsPolicyStrict,
+	})),
+	"SeccompProfile.type":       enumValues(orEmpty(seccompProfileTypes)),
+	"SecurityContext.procMount": enumValues(orEmpty([]corev1.ProcMountType{corev1.DefaultProcMount, corev1.UnmaskedProcMount})),
+	"Toleration.effect": enumValues(orEmpty([]corev1.TaintEffect{
+		corev1.TaintEffectNoSchedule, corev1.TaintEffectPreferNoSchedule, corev1.TaintEffectNoExecute,
+	})),
+	"Toleration.operator": enumValues(orEmpty([]corev1.TolerationOperator{
+		corev1.TolerationOpExists, corev1.TolerationOpEqual, corev1.TolerationOpLt, corev1.TolerationOpGt,
+	})),
+	"TopologySpreadConstraint.nodeAffinityPolicy": enumValues(orEmpty(nodeInclusionPolicies)),
+	"TopologySpreadConstraint.nodeTaintsPolicy":   enumValues(orEmpty(nodeInclusionPolicies)),
+	"TopologySpreadConstraint.whenUnsatisfiable": enumValues(orEmpty([]corev1.UnsatisfiableConstraintAction{
+		corev1.DoNotSchedule, corev1.ScheduleAnyway,
+	})),
+	"VolumeMount.mountPropagation": enumValues([]corev1.MountPropagationMode{
+		corev1.MountPropagationNone, corev1.MountPropagationHostToContainer, corev1.MountPropagationBidirectional,
+	}),
+	"VolumeMount.recursiveReadOnly": enumValues([]corev1.RecursiveReadOnlyMode{
+		corev1.RecursiveReadOnlyDisabled, corev1.RecursiveReadOnlyIfPossible, corev1.RecursiveReadOnlyEnabled,
+	}),
+}
+
+// stopSignals are the values a container's lifecycle.stopSignal takes.
+var stopSignals = []string{
+	"SIGABRT", "SIGALRM", "SIGBUS", "SIGCHLD", "SIGCLD", "SIGCONT", "SIGFPE", "SIGHUP", "SIGILL", "SIGINT", "SIGIO",
+	"SIGIOT", "SIGKILL", "SIGPIPE", "SIGPOLL", "SIGPROF", "SIGPWR", "SIGQUIT", "SIGSEGV", "SIGSTKFLT", "SIGSTOP",
+	"SIGSYS", "SIGTERM", "SIGTRAP", "SIGTSTP", "SIGTTIN", "SIGTTOU", "SIGURG", "SIGUSR1", "SIGUSR2", "SIGVTALRM",
+	"SIGWINCH", "SIGXCPU", "SIGXFSZ",
+	"SIGRTMIN", "SIGRTMIN+1", "SIGRTMIN+2", "SIGRTMIN+3", "SIGRTMIN+4", "SIGRTMIN+5", "SIGRTMIN+6", "SIGRTMIN+7",
+	"SIGRTMIN+8", "SIGRTMIN+9", "SIGRTMIN+10", "SIGRTMIN+11", "SIGRTMIN+12", "SIGRTMIN+13", "SIGRTMIN+14",
+	"SIGRTMIN+15",
+	"SIGRTMAX-14", "SIGRTMAX-13", "SIGRTMAX-12", "SIGRTMAX-11", "SIGRTMAX-10", "SIGRTMAX-9", "SIGRTMAX-8",
+	"SIGRTMAX-7", "SIGRTMAX-6", "SIGRTMAX-5", "SIGRTMAX-4", "SIGRTMAX-3", "SIGRTMAX-2", "SIGRTMAX-1", "SIGRTMAX",
+}
 
 // Cert-manager, Cilium, CloudNativePG, External Secrets, Gateway API, MetalLB.
 var (

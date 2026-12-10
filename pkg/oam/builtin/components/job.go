@@ -30,8 +30,8 @@ func (h *JobHandler) CanHandle(componentType string) bool {
 }
 
 // PropertySchema declares every top-level batchv1.JobSpec field by its json
-// name. Structured fields are open objects whose content is checked by the
-// strict decode, not by this schema.
+// name. Structured fields are open objects, closed by the strict decode; of them
+// only `template` declares its fields (go-kure/launcher#1946).
 func (h *JobHandler) PropertySchema() map[string]oam.PropertySchema {
 	template := podTemplateSchema("Required. Job spec.template: the pod the Job runs. Its spec is held to what the pod kind holds its own to (containers required, the image rule, ephemeralContainers, priority and overhead refused) and to the environment policy; restartPolicy must be Never or OnFailure, which the API server checks when the object is applied. metadata.labels gains the `app` label; an authored `app` with another value is refused.")
 	template.Required = true

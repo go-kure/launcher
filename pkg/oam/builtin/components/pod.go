@@ -2,6 +2,7 @@ package components
 
 import (
 	"fmt"
+	"reflect"
 
 	"github.com/go-kure/kure/pkg/kubernetes"
 	"github.com/go-kure/kure/pkg/stack"
@@ -31,8 +32,9 @@ func (h *PodHandler) CanHandle(componentType string) bool {
 	return componentType == "pod"
 }
 
-// podObjectSchema is the schema of a structured PodSpec field: an open object
-// whose content is checked by the strict decode, not by the schema.
+// podObjectSchema is the schema of a structured field of an API type: an open
+// object, closed by the strict decode. It declares no field of its own; the pod
+// spec's fields get theirs in podFields (withAPIFields).
 func podObjectSchema(desc, apiType string) oam.PropertySchema {
 	return oam.PropertySchema{
 		Type: oam.PropertyTypeObject, AdditionalProperties: true,
@@ -50,10 +52,16 @@ func podListSchema(desc, item, apiType string) oam.PropertySchema {
 }
 
 // PropertySchema declares every authorable top-level corev1.PodSpec field by
-// its json name. Structured fields are open objects whose content is checked
-// by the strict decode, not by this schema.
+// its json name, and below a structured one the fields of its API type
+// (go-kure/launcher#1946).
 func (h *PodHandler) PropertySchema() map[string]oam.PropertySchema {
-	const container = "One container: name, image (with a tag other than latest, or a digest) and any other field of the API type."
+	return oam.DeclareBounds(podFields(), podBounds())
+}
+
+// podFields are the pod kind's properties without its bounds: what the pod kind
+// publishes, and what a pod template publishes of its spec.
+func podFields() map[string]oam.PropertySchema {
+	const container = "One container. Its image is required, with a tag other than latest, or a digest."
 	str := func(desc string) oam.PropertySchema {
 		return oam.PropertySchema{Type: oam.PropertyTypeString, Description: desc}
 	}
@@ -66,7 +74,7 @@ func (h *PodHandler) PropertySchema() map[string]oam.PropertySchema {
 	containers := podListSchema("Required. Pod spec.containers: the containers of the pod. Each image is held to the image rule and, under an environment policy, to its registry allowlist, resource maxima and privilege gates.", container, "Container")
 	containers.Required = true
 	containers = withItemGatedPaths(containers, regularContainerPaths(), nil)
-	return oam.DeclareBounds(map[string]oam.PropertySchema{
+	fields := map[string]oam.PropertySchema{
 		"volumes":                       podListSchema("Pod spec.volumes: the volumes the containers can mount. A hostPath volume is refused unless the environment policy allows hostPath volumes.", "One volume: name and exactly one volume source.", "Volume"),
 		"initContainers":                withItemGatedPaths(podListSchema("Pod spec.initContainers: the containers run to completion, in order, before the regular ones. Held to the same rules as containers.", container, "Container"), containerGatedPaths, initContainerValueGatedPaths),
 		"containers":                    containers,
@@ -110,7 +118,12 @@ func (h *PodHandler) PropertySchema() map[string]oam.PropertySchema {
 		"hostnameOverride":             gated("HostnameOverride", str("Pod spec.hostnameOverride: the hostname the pod reports, replacing hostname, subdomain and setHostnameAsFQDN. Needs the cluster's HostnameOverride feature gate, on by default from Kubernetes 1.35.")),
 		"schedulingGroup":              podObjectSchema("Pod spec.schedulingGroup: the scheduling group the pod belongs to (podGroupName).", "PodSchedulingGroup"),
 		"evictionResponders":           podListSchema("Pod spec.evictionResponders: the responders that act on an eviction request for the pod, at most ten.", "One responder: name and priority.", "EvictionResponder"),
-	}, podBounds())
+	}
+	derived := apiFields(reflect.TypeFor[corev1.PodSpec]())
+	for name, prop := range fields {
+		fields[name] = withAPIFields(prop, derived[name])
+	}
+	return fields
 }
 
 // probeDefaultedZeroFields are the corev1.Probe fields on which an authored 0

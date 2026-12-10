@@ -870,6 +870,13 @@ property of those (`image`, `ports`, `env` at the top level) is refused as
 not a PodSpec field. A `deployment` holds a pod spec as this kind does, under
 `template.spec`.
 
+The schema declares the fields below each structured property, a container's among them, as
+the Kubernetes types have them, so a value of the wrong type or outside a fixed set is
+refused with its path. The `template` of every workload kind publishes the same pod fields,
+less those the kind refuses: `activeDeadlineSeconds` on a Deployment, ReplicaSet,
+ReplicationController, DaemonSet, StatefulSet or Pooler template. See
+["Conventions"](conventions.md#conventions).
+
 ### Outputs
 
 **Traits.** The pod is a trait target: `security-context`, a `configmap`

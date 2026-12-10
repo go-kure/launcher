@@ -99,13 +99,20 @@ func (h *CnpgPoolerHandler) declaredSchema() map[string]oam.PropertySchema {
 	}
 	// required marks a property the kind refuses a component without.
 	required := func(s oam.PropertySchema) oam.PropertySchema { s.Required = true; return s }
-	// The template is open, so the feature-gate check cannot find a Gate inside
-	// it. It decodes into cnpgv1.PodTemplateSpec, whose spec is a corev1.PodSpec,
+	// No field below the template carries a Gate, so the template names the gated
+	// paths itself. It decodes into cnpgv1.PodTemplateSpec, whose spec is a corev1.PodSpec,
 	// so it takes the same gated paths as the pod template kinds
 	// (go-kure/launcher#1321), and the same value-gated paths (go-kure/launcher#1330).
 	template := obj("Pod template for the PgBouncer pods. Environment policy applies to it: host namespaces, hostPath volumes, privilege, capabilities, image registries and cpu/memory maxima.")
 	template.GatedPaths = podTemplateGatedPaths()
 	template.ValueGatedPaths = podTemplateValueGatedPaths()
+	// Its metadata takes labels and annotations, as cnpgv1.Metadata does, and
+	// its spec the pod's fields less the ones the Pooler's Deployment refuses.
+	template.Properties, template.GoValue = podTemplateFields("activeDeadlineSeconds"), true
+	// The Pooler takes "" for these two, which a workload kind refuses.
+	podSpec := template.Properties["spec"].Properties
+	podSpec["dnsPolicy"] = withEnum(podSpec["dnsPolicy"], orEmpty(dnsPolicies)...)
+	podSpec["restartPolicy"] = withEnum(podSpec["restartPolicy"], orEmpty(restartPolicies)...)
 	return oam.DeclareBounds(map[string]oam.PropertySchema{
 		"cluster":            required(obj("Required. Reference to the CloudNativePG Cluster the pooler serves: {name: <cluster>}. The name must differ from this pooler's own.")),
 		"type":               withEnum(oam.PropertySchema{Type: oam.PropertyTypeString, Description: "Service the pooler forwards to: rw, ro or r. The operator's default (rw) applies when omitted."}, cnpgPoolerTypes...),

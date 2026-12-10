@@ -1,0 +1,45 @@
+package oam
+
+import (
+	"reflect"
+	"testing"
+)
+
+// A GoValue node takes a Go struct or pointer as written and holds a value read
+// from a document to its schema as any other node does (go-kure/launcher#1946).
+func TestValidatePropertyValue_GoValue(t *testing.T) {
+	type spec struct{ Name string }
+	node := PropertySchema{
+		Type: PropertyTypeObject, AdditionalProperties: true, GoValue: true,
+		Properties: map[string]PropertySchema{"name": {Type: PropertyTypeString, GoValue: true}},
+	}
+	text := "web"
+	for name, value := range map[string]any{
+		"a struct":                spec{Name: "web"},
+		"a pointer to a struct":   &spec{Name: "web"},
+		"a pointer below a map":   map[string]any{"name": &text},
+		"a document value":        map[string]any{"name": "web"},
+		"an undeclared key stays": map[string]any{"Name": 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := validatePropertyValue(node, value, "p")
+			if err != nil {
+				t.Fatalf("refused: %v", err)
+			}
+			if !reflect.DeepEqual(got, value) {
+				t.Errorf("got %#v, want it as written", got)
+			}
+		})
+	}
+	for name, value := range map[string]any{"a wrong scalar": 1, "a wrong field": map[string]any{"name": 1}} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := validatePropertyValue(node, value, "p"); err == nil {
+				t.Error("accepted")
+			}
+		})
+	}
+	node.GoValue = false
+	if _, err := validatePropertyValue(node, spec{}, "p"); err == nil {
+		t.Error("a node without GoValue took a struct")
+	}
+}

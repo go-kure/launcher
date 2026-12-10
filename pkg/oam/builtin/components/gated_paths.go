@@ -8,9 +8,9 @@ import (
 	"github.com/go-kure/launcher/pkg/oam"
 )
 
-// The raw-PodSpec kinds leave their containers and pod template open (AdditionalProperties
-// with no Properties), so the gate check cannot find a Gate declared below them. They
-// name the gated paths on the open node instead (oam.PropertySchema.GatedPaths,
+// The fields the raw-PodSpec kinds declare below their containers and pod template
+// (api_schema.go) carry no Gate: the kinds name the gated paths on the node above them
+// instead (oam.PropertySchema.GatedPaths,
 // go-kure/launcher#1245), and the paths whose gate holds for some values only in
 // oam.PropertySchema.ValueGatedPaths (go-kure/launcher#1330). The lists below are the one
 // place those paths are written: the pod kind and every kind that takes a pod template

@@ -45,6 +45,9 @@ var enumFixtures = map[string]func() map[string]any{
 	"resourcesetinputprovider": resourceSetInputProviderMinimal,
 	"daemonset":                enumWorkload,
 	"deployment":               enumWorkload,
+	"podtemplate":              enumTemplateOnly,
+	"replicaset":               enumWorkload,
+	"replicationcontroller":    enumTemplateOnly,
 	"fluxcd-alert":             fluxAlertMinimal,
 	"fluxcd-kustomization": func() map[string]any {
 		return map[string]any{"sourceRef": map[string]any{"kind": "GitRepository", "name": "repo"}}
@@ -83,7 +86,7 @@ var enumFixtures = map[string]func() map[string]any{
 	"mutatingadmissionpolicy": mutatingAdmissionPolicyFull,
 	"ocirepository":           enumSourceURL("oci://example.com/repo"),
 	"pod": func() map[string]any {
-		return map[string]any{"containers": []any{enumContainer()}}
+		return map[string]any{"containers": []any{enumContainer()}, "initContainers": []any{enumInitContainer()}}
 	},
 	"podmonitor": func() map[string]any {
 		return map[string]any{"selector": map[string]any{}}
@@ -162,8 +165,14 @@ func enumContainer() map[string]any {
 	return map[string]any{"name": "app", "image": "example.com/app:1.0.0"}
 }
 
+// enumInitContainer is the init container the enum tests set fields on. It is
+// restartable, so that it may hold probes and a lifecycle.
+func enumInitContainer() map[string]any {
+	return map[string]any{"name": "init", "image": "example.com/init:1.0.0", "restartPolicy": "Always"}
+}
+
 func enumTemplate(restartPolicy string) map[string]any {
-	spec := map[string]any{"containers": []any{enumContainer()}}
+	spec := map[string]any{"containers": []any{enumContainer()}, "initContainers": []any{enumInitContainer()}}
 	if restartPolicy != "" {
 		spec["restartPolicy"] = restartPolicy
 	}
@@ -175,6 +184,10 @@ func enumWorkload() map[string]any {
 		"selector": map[string]any{"matchLabels": map[string]any{"app": "x"}},
 		"template": enumTemplate(""),
 	}
+}
+
+func enumTemplateOnly() map[string]any {
+	return map[string]any{"template": enumTemplate("")}
 }
 
 func enumJob() map[string]any {

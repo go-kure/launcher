@@ -205,8 +205,10 @@ type PropertySchema struct {
 	// declare, or an array of such items) it lists every class a value at an
 	// undeclared key below the node can cause, with no path; a property the node
 	// does declare carries its own. For an array of open items the list is on the
-	// array where its items declare no property, and on the items where they do. A
-	// string property whose value is a document the handler reads object by object,
+	// array where its items declare no property, and on the items where they do.
+	// The fields derived from a Kubernetes API type (GoValue) are the exception:
+	// they declare none, and the list on the property that holds them covers every
+	// value below it. A string property whose value is a document the handler reads object by object,
 	// or the url that document is fetched from (`inline` and `url` of `manifests`),
 	// lists the classes of the refusals of those objects. A property declares a
 	// class when a value at it alone can cause it: the properties that name a chart
@@ -238,6 +240,13 @@ type PropertySchema struct {
 	//
 	// A consumer that predates BoundedBy ignores it; the field is additive for it.
 	BoundedBy []RefusalClass `json:"boundedBy,omitempty" yaml:"boundedBy,omitempty"`
+	// GoValue marks a node whose handler decodes it into a Kubernetes API type
+	// (go-kure/launcher#1946): a Go struct, or a pointer, that a lowering rule or a
+	// program puts there is taken as written, and the handler's strict decode of
+	// its JSON form is its check. A value read from a document is a map, a list or
+	// a scalar and is validated as usual. No document writes it and the published
+	// schema does not carry it.
+	GoValue bool `json:"-" yaml:"-"`
 	// RequiredWhen makes the property mandatory only while a sibling key of the
 	// same object holds a given state, where Required makes it mandatory always
 	// (go-kure/launcher#1625). It is enforced at every place Required is, and it

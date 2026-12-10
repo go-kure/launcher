@@ -61,6 +61,7 @@ var enumOpenSets = map[string]string{
 	"k8s.io/api/core/v1.FinalizerName":             "a finalizer is any domain-qualified name",
 	"k8s.io/api/core/v1.PodConditionType":          "a readiness gate names a condition of the author's own",
 	"sigs.k8s.io/gateway-api/apis/v1.ProtocolType": "a listener protocol may be a domain-prefixed name",
+	"k8s.io/api/core/v1.StorageMedium":             "HugePages-<size> is a prefix, completed by the page size",
 }
 
 // enumOverrides lists, per "<component>.<path>", a field that accepts fewer values
@@ -71,14 +72,18 @@ var enumOverrides = map[string]struct {
 }{
 	"storageclass.reclaimPolicy": {[]string{"Delete", "Retain"}, storageClassReclaim},
 
-	"role-deployment.resizePolicy[].resourceName":                  {[]string{"cpu", "memory"}, resizeCPUAndMemory},
-	"role-deployment.initContainers[].resizePolicy[].resourceName": {[]string{"cpu", "memory"}, resizeCPUAndMemory},
-
 	// launcher's own refusal (restartRuleActions, container_fields.go).
 	"role-deployment.initContainers[].restartPolicyRules[].action": {[]string{"Restart"}, "role-deployment leaves RestartAllContainers out"},
+}
 
-	"role-deployment.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[].matchFields[].operator": {[]string{"In", "NotIn"}, matchFieldOperators},
-	"role-deployment.affinity.nodeAffinity.preferredDuringSchedulingIgnoredDuringExecution[].preference.matchFields[].operator":       {[]string{"In", "NotIn"}, matchFieldOperators},
+// enumSuffixOverrides is enumOverrides for a field every kind that publishes it
+// holds alike, keyed by the end of its path.
+var enumSuffixOverrides = map[string]struct {
+	accepted []string
+	cite     string
+}{
+	"resizePolicy[].resourceName": {[]string{"cpu", "memory"}, resizeCPUAndMemory},
+	"matchFields[].operator":      {[]string{"In", "NotIn"}, matchFieldOperators},
 }
 
 const (
@@ -147,6 +152,11 @@ func TestKindEnums_DeclareEveryFixedSet(t *testing.T) {
 	for _, name := range slices.Sorted(maps.Keys(enumOverrides)) {
 		if !used[name] {
 			t.Errorf("enumOverrides names %s, which the walk did not reach", name)
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(enumSuffixOverrides)) {
+		if !used[name] {
+			t.Errorf("enumSuffixOverrides names %s, which the walk did not reach", name)
 		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(enumGatedConstants)) {
@@ -230,7 +240,17 @@ func TestKindEnums_EmptyStringMatchesTheHandler(t *testing.T) {
 			case err == nil && !holds:
 				t.Errorf("%s: the handler accepts \"\" and the enum %v lacks it", name, f.enum)
 			case err != nil && holds:
-				t.Errorf("%s: the enum holds \"\" and the handler refuses it: %v", name, err)
+				// The refusal is of "" only where a listed value builds in its
+				// place: a bare nested item may lack a key the kind asks for.
+				member := f.enum[slices.IndexFunc(f.enum, func(v any) bool { return v != "" })]
+				if f.list {
+					member = []any{member}
+				}
+				listed := enumBase(kind)
+				setAtPath(listed, f.path, member)
+				if build(listed) == nil {
+					t.Errorf("%s: the enum holds \"\" and the handler refuses it: %v", name, err)
+				}
 			}
 		}
 	}
@@ -392,8 +412,17 @@ func (w *enumWalk) set(path string, owner reflect.Type, field string, typ reflec
 		return
 	}
 	w.checked++
-	if o, ok := enumOverrides[w.kind+"."+path]; ok {
-		w.used[w.kind+"."+path] = true
+	key := w.kind + "." + path
+	o, ok := enumOverrides[key]
+	if !ok {
+		for suffix, s := range enumSuffixOverrides {
+			if strings.HasSuffix(path, suffix) {
+				key, o, ok = suffix, s, true
+			}
+		}
+	}
+	if ok {
+		w.used[key] = true
 		for _, v := range o.accepted {
 			if !slices.Contains(values, v) {
 				w.defects = append(w.defects, fmt.Sprintf("%s: the override accepts %q, which the set does not hold", path, v))

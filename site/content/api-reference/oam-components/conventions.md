@@ -13,7 +13,8 @@ A property of a kind component whose Kubernetes type is a fixed set declares it 
 in its schema, so the build refuses a value outside the set and names the property, and a
 consumer can offer the values as a selection. That holds for every property the schema
 declares, and for the `type` of an object it leaves open (`strategy.type`,
-`updateStrategy.type`); a field deeper inside an open object is left to the API server. The
+`updateStrategy.type`); a field the schema does not declare, deeper inside an open object, is
+left to the API server. The
 values are what the API server's validation accepts for that field: the CRD's enum, else the
 constants of the linked API type. So a `StorageClass` takes no `Recycle`, and a value behind a
 feature gate that is off by default, such as the `Recreate` update strategy of a StatefulSet,
@@ -23,6 +24,18 @@ Secret's `type`, a Gateway listener's `protocol`, a namespace's `finalizers`, a 
 gate's `conditionType`) declare none. The values are in `fixed_sets.go`
 (`pkg/oam/builtin/components`), and `TestKindEnums_DeclareEveryFixedSet` fails on a fixed set
 without an `enum` and on an `enum` that differs from its source.
+
+The schema of a pod, of a pod template (`template`) and of a job template (`jobTemplate`)
+declares the fields of the Kubernetes types at every depth. `api_schema.go` derives them from
+the linked types: the names and value types from the json tags, the descriptions from each
+type's own `SwaggerDoc`, cut to 400 bytes. Launcher adds the enum sets, the fields a kind
+refuses (left out of that kind's schema) and the feature gates, which the `template` or
+`jobTemplate` node keeps naming by path. Every object stays open and no field below a pod's
+`containers` list is required, so the strict decode stays the check on which keys a document
+writes. A template's and a claim template's `metadata` declare `labels` and `annotations` only;
+their other fields stay open. A dependency bump that adds a field publishes it with no code
+change; `TestPodSchemas_CoverAPITypes` fails where the schema and a type's documented fields
+differ.
 
 A property's `Description` says what the property means and what an author may set. It
 never names an issue or a pull request: a consumer publishes each description verbatim, for

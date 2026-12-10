@@ -12,7 +12,9 @@ mapping a component `type` string to a handler implementing `CanHandle` +
 user-facing properties so the downstream runtime can validate them before invocation. Nested
 Kubernetes shapes are modeled field-by-field at full fidelity — closed objects, enums where the
 API has them, and the same value validation real admission applies (ADR-036 L1: one PodSpec/
-Container projection shared by every kind). Only genuine escape-hatch fields (`passthrough.object`,
+Container projection shared by every kind). The kinds that take a Kubernetes pod spec (`pod`,
+every kind with a `template` or a `jobTemplate`) declare its fields at every depth, derived
+from the linked API types, and leave the objects open for the strict decode. Only genuine escape-hatch fields (`passthrough.object`,
 `manifests`/`crd` inline content) and key→value maps whose keys are data (`nodeSelector`,
 `resources.requests`/`limits`) stay open by design; the remaining open objects (`probes`,
 `lifecycle`, `volumes`) are a known gap, not the target shape; the
@@ -758,8 +760,9 @@ are refused below 1.35 by the same gate, and `service`'s `trafficDistribution` v
 `PreferSameZone` and `PreferSameNode` below 1.34 (`PreferSameTrafficDistribution`); the
 other values are accepted at every version, and the gate is named per value in the
 schema (`valueGates`, go-kure/launcher#1230). The raw-PodSpec kinds (`pod` and the kinds that take a pod
-template: `podtemplate`, `replicaset`, `replicationcontroller`) leave their containers and
-template spec open, as does the `template` of `cnpg-pooler` (go-kure/launcher#1321), and the check reads declared schema, so their open nodes name the
+template: `podtemplate`, `replicaset`, `replicationcontroller`), and the `template` of
+`cnpg-pooler` (go-kure/launcher#1321), declare the fields below a container or a template with
+no gate of their own (go-kure/launcher#1946); the top node names the
 gated paths in `gatedPaths` instead: `env[].valueFrom.fileKeyRef` and `restartPolicyRules` of `containers[]` and
 `initContainers[]`, the `restartPolicy` of `containers[]` (Kubernetes forbids the field on a regular
 container with the gate off, `Always` included), and `hostnameOverride` and
