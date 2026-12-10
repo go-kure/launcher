@@ -435,7 +435,7 @@ func TestVolSyncRestore_Refusals(t *testing.T) {
 		"capacity not a quantity":                     {restoreProps(map[string]any{"capacity": "ten"}, nil), "restore.capacity"},
 		"capacity not a string":                       {restoreProps(map[string]any{"capacity": 10}, nil), "restore.capacity"},
 		"capacity zero":                               {restoreProps(map[string]any{"capacity": "0"}, nil), "restore.capacity must be positive"},
-		"capacity above 64 bits":                      {restoreProps(map[string]any{"capacity": "16Ei"}, nil), "above the signed 64-bit range"},
+		"capacity above 64 bits":                      {restoreProps(map[string]any{"capacity": "16Ei"}, nil), "outside the signed 64-bit range"},
 		"copyMethod Direct":                           {restoreProps(map[string]any{"copyMethod": "Direct"}, nil), "restore.copyMethod: not a property of restore, which is always a Snapshot"},
 		"copyMethod null":                             {restoreProps(map[string]any{"copyMethod": nil}, nil), "restore.copyMethod: not a property of restore"},
 		"copyMethod typed nil":                        {restoreProps(map[string]any{"copyMethod": (*string)(nil)}, nil), "restore.copyMethod: not a property of restore"},

@@ -83,14 +83,22 @@ func TestRefusalEdges_QuantityBeyondInt64(t *testing.T) {
 		{"claim volume", web("        volumes: [{name: data, type: pvc, mountPath: /data, size: 16Ei}]\n"), "PVC"},
 		{"cnpg-cluster storage", edgeApp("pg", "cnpg-cluster", "        instances: 1\n        storage: {size: 16Ei}\n"), "storage.size"},
 		{"postgresql storageSize", edgeApp("pg", "postgresql", "        storageSize: 16Ei\n"), "storageSize"},
+		{"downward API divisor", web("        env: [{name: MEM, valueFrom: {resourceFieldRef: {resource: limits.memory, divisor: 16Ei}}}]\n"), "divisor"},
 		{"a kind's own quantity field", edgeApp("web", "garage-bucket", "        clusterRef: {name: garage}\n        quotas: {maxSize: 16Ei}\n"), "quotas.maxSize"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			err := edgeBuildErr(t, tc.app)
-			if err == nil || !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), "above the signed 64-bit range") {
+			if err == nil || !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), "outside the signed 64-bit range") {
 				t.Fatalf("got %v, want the range refusal naming %q", err, tc.want)
 			}
 		})
+	}
+	// A page size the parser keeps passed the whole-byte check: its integer
+	// forms overflow.
+	huge := "hugepages-18446744073709551617"
+	err := edgeBuildErr(t, web("        resources: {requests: {memory: 1Gi, "+huge+": 1}, limits: {"+huge+": 1}}\n"))
+	if err == nil || !strings.Contains(err.Error(), huge+": invalid hugepage resource name") {
+		t.Errorf("got %v, want the page size refused", err)
 	}
 	if err := edgeBuildErr(t, claim(`"9223372036854775807"`)); err != nil {
 		t.Errorf("the largest quantity is refused: %v", err)
