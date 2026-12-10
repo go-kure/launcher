@@ -371,11 +371,13 @@ kure bump → cut a kure release → bump launcher's `go-kure/kure` require to i
 shared-dep bump together (yields no lead → guard passes).
 
 **Replace directives mirrored from kure.** Go applies `replace` only in the main module, so a
-pin in kure's `go.mod` does not reach launcher. Launcher's `go.mod` carries the same `replace`
-lines as the kure release it imports (`k8s.io/kube-openapi`, `sigs.k8s.io/kustomize/api` and
-`kyaml`), and a kure bump adds, moves or drops them as that release's `go.mod` does. Without
-them launcher builds against a different kube-openapi (which does not compile) or kustomize than
-kure and Flux. The dep-sync guard does not read `replace` lines; check them by hand on the bump.
+pin in kure's `go.mod` does not reach launcher. Launcher's `go.mod` carries the same
+`sigs.k8s.io/kustomize/api` and `kyaml` `replace` lines as the kure release it imports, and a
+kure bump adds, moves or drops them as that release's `go.mod` does. It also carries one of its
+own, for `k8s.io/kube-openapi`, holding the version that release requires: kure has no such line,
+and a kure bump that moves the require moves this one. Without them launcher builds against a
+different kube-openapi (which does not compile) or kustomize than kure and Flux. The dep-sync
+guard does not read `replace` lines; check them by hand on the bump.
 Any `replace` also makes Go refuse `go install github.com/go-kure/launcher/cmd/kurel@<version>`,
 and a module that imports launcher must carry the same lines itself. The install guide
 (`site/content/getting-started/install.md`) says both: release binaries first, then a build from a

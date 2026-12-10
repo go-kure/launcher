@@ -281,12 +281,13 @@ guard's shared-direct set.
 `k8s.io/kube-openapi` is not proposed either, by a rule of its own: it is not
 shared-direct, but it has no releases, so a lone digest bump can run ahead of
 `k8s.io/apimachinery` and break the build. Its build version is held by a
-`replace` in `go.mod`, mirrored from kure's (see `AGENTS.md` § Replace directives
-mirrored from kure), so its require line moves by MVS without changing what
-builds. A vulnerability alert still proposes it: the shared preset's
-`vulnerabilityAlerts` overrides the rule. If such a PR moves only the require
-line, the `replace` still selects the build version and it fixes nothing: check
-the `replace` target, and move it, in step with kure's, to take the fix.
+`replace` in `go.mod`, launcher's own, at the version kure requires (see
+`AGENTS.md` § Replace directives mirrored from kure), so its require line moves
+by MVS without changing what builds. A vulnerability alert still proposes it: the
+shared preset's `vulnerabilityAlerts` overrides the rule. If such a PR moves only
+the require line, the `replace` still selects the build version and it fixes
+nothing: check the `replace` target, and move it, in step with the version kure
+requires, to take the fix.
 
 **When `k8s.io/api` moves** (it arrives with a kure bump), re-read the feature gate
 lifecycle table in `pkg/oam/featuregates.go` against the Kubernetes feature gates
