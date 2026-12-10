@@ -256,8 +256,8 @@ func TestReplicaSetHandler_FillsNoPolicyDefault(t *testing.T) {
 
 // TestReplicaSetHandler_Refusals: what the component refuses when it is read,
 // with no policy involved: a property that is not a ReplicaSetSpec field, at
-// any depth; an unauthored selector or template; what the pod kind refuses of
-// a pod spec, by its path under the template; and activeDeadlineSeconds.
+// any depth; an unauthored template; what the pod kind refuses of a pod spec,
+// by its path under the template; and activeDeadlineSeconds.
 func TestReplicaSetHandler_Refusals(t *testing.T) {
 	const notASpec = "properties do not decode into a apps/v1 ReplicaSetSpec"
 	app := map[string]any{"name": "app", "image": "registry.example/team/app:1.2.3"}
@@ -280,9 +280,7 @@ func TestReplicaSetHandler_Refusals(t *testing.T) {
 		props map[string]any
 		want  string
 	}{
-		"no properties":        {nil, "selector: required"},
-		"no selector":          {map[string]any{"template": with(nil)["template"]}, "selector: required"},
-		"null selector":        {top(map[string]any{"selector": nil}), "selector: required"},
+		"no properties":        {nil, "template.spec.containers: required"},
 		"no template":          {map[string]any{"selector": selector}, "template.spec.containers: required"},
 		"a workload's image":   {top(map[string]any{"image": "registry.example/team/app:1.2.3"}), notASpec},
 		"a deployment's field": {top(map[string]any{"strategy": map[string]any{"type": "Recreate"}}), notASpec},
@@ -339,7 +337,6 @@ func TestReplicaSetConfig_GenerateRepeatsTheRefusals(t *testing.T) {
 		spec appsv1.ReplicaSetSpec
 		want string
 	}{
-		"no selector":   {appsv1.ReplicaSetSpec{Template: template(tier, corev1.PodSpec{Containers: []corev1.Container{app}})}, "selector: required"},
 		"no containers": {appsv1.ReplicaSetSpec{Selector: selector, Template: template(tier, corev1.PodSpec{})}, "template.spec.containers: required"},
 		"active deadline": {appsv1.ReplicaSetSpec{Selector: selector, Template: template(tier,
 			corev1.PodSpec{Containers: []corev1.Container{app}, ActiveDeadlineSeconds: &deadline})}, "template.spec.activeDeadlineSeconds: not supported"},

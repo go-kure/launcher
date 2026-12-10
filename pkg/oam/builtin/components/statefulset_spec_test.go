@@ -1,13 +1,10 @@
 package components_test
 
 import (
-	"strings"
 	"testing"
 
 	appsv1 "k8s.io/api/apps/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
-
-	"github.com/go-kure/launcher/pkg/oam/builtin/components"
 )
 
 // statefulSetFrom builds the plain raw statefulset with the given top-level
@@ -122,10 +119,9 @@ func TestStatefulSetSpec_UnauthoredStaysUnset(t *testing.T) {
 	}
 }
 
-// TestStatefulSetSpec_SelectorIsAuthored: `selector` is a required property and
-// the emitted one is the authored one, untouched: launcher derives none and adds no
-// `app` entry to it. Before go-kure/launcher#1629 it was refused as a property and
-// the handler wrote `app=<name>` itself.
+// TestStatefulSetSpec_SelectorIsAuthored: an authored `selector` is emitted
+// untouched, with no `app` entry added to it. One left out is derived
+// (TestKindSelector_DerivedWhenUnauthored).
 func TestStatefulSetSpec_SelectorIsAuthored(t *testing.T) {
 	sts := statefulSetFrom(t, map[string]any{
 		"selector": map[string]any{"matchLabels": map[string]any{"tier": "db", "role": "primary"}},
@@ -140,10 +136,5 @@ func TestStatefulSetSpec_SelectorIsAuthored(t *testing.T) {
 	}
 	if sts.Spec.Template.Labels["app"] != "db" {
 		t.Errorf("template labels = %v, want the app label added", sts.Spec.Template.Labels)
-	}
-
-	err := generateErr(t, &components.StatefulsetHandler{}, "statefulset", map[string]any{"template": ptObject(t, stsPlain(htPlainPod))["template"]})
-	if err == nil || !strings.Contains(err.Error(), "selector: required") {
-		t.Errorf("no selector: err = %v, want the required refusal", err)
 	}
 }

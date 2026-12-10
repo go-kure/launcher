@@ -1824,8 +1824,8 @@ and by scope, whatever component or trait emits it.
     authored labels, and an authored `app` with another value is refused. These three
     are targets of `security-context`, a `configmap` mount and an `external-secret`
     injection.
-  - A ReplicaSet's `selector` is required; a ReplicationController's is a plain label
-    map and optional.
+  - A ReplicaSet's `selector`, left out, is derived from the `app` label; a
+    ReplicationController's is a plain label map and optional.
   - `podtemplate` projects a PodTemplate's one field, `template`. A PodTemplate is
     stored, not run: no `app` label, no ServiceAccount reported, and not a trait target
     (§7, item 14).

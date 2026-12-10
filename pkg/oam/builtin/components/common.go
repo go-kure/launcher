@@ -4054,6 +4054,12 @@ func appLabels(name string) map[string]string {
 	return map[string]string{"app": oam.ComponentLabelValue(name)}
 }
 
+// appSelector is the selector launcher derives for a workload that authors
+// none: the `app` label of the component name (appLabels).
+func appSelector(name string) *metav1.LabelSelector {
+	return selectorFrom(appLabels(name))
+}
+
 // selectorFrom returns a label selector over its own copy of labels.
 //
 // A selector must never alias a label map a caller can reach. The workload

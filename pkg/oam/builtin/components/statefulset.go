@@ -23,14 +23,14 @@ import (
 // Its properties are the top-level json fields of appsv1.StatefulSetSpec,
 // decoded strictly (decodeKindSpec), as the deployment kind's are. It emits the
 // StatefulSet, named after the component in the build namespace, with the
-// authored spec. Two things are added: the `app` label on the pod template,
-// beside the authored labels, which every workload kind gives its pods and
-// launcher's traits and Services select on (podTemplateAppLabels), and the
-// platform's storage class on each claim template that authors none
-// (FillCapabilityDefaults). The selector stays as authored, and the object
-// itself gets no label, no annotation and no other default of launcher's. The
-// reshaped form, with the main container at the top level, belongs to
-// `webservice` and `worker`.
+// authored spec. Launcher adds the `app` label on the pod template, beside the
+// authored labels, which every workload kind gives its pods and its traits and
+// Services select on (podTemplateAppLabels), the selector over that label where
+// none is authored (appSelector), and the platform's storage class on each claim
+// template that authors none (FillCapabilityDefaults). An authored selector
+// stays as written, and the object itself gets no label, no annotation and no
+// other default of launcher's. The reshaped form, with the main container at the
+// top level, belongs to `webservice` and `worker`.
 // TestCoreKindSchemas_CoverSpec keeps the published key set equal to the
 // upstream json tags.
 type StatefulsetHandler struct{}
@@ -44,8 +44,7 @@ func (h *StatefulsetHandler) CanHandle(componentType string) bool {
 // json name. Structured fields are open objects whose content is checked by
 // the strict decode, not by this schema.
 func (h *StatefulsetHandler) PropertySchema() map[string]oam.PropertySchema {
-	selector := podObjectSchema("Required. StatefulSet spec.selector: the label selector over the pods the StatefulSet owns. It must match the template's labels, and it is immutable once the object exists. A selector that rules out the `app` label launcher adds to the template is refused.", "LabelSelector")
-	selector.Required = true
+	selector := podObjectSchema("StatefulSet spec.selector: the label selector over the pods the StatefulSet owns, matching the template's labels; immutable once the object exists. Left out, it is `matchLabels` with the `app` label launcher adds to the template. An authored one that rules out that label is refused.", "LabelSelector")
 	template := podTemplateSchema("Required. StatefulSet spec.template: the pods the StatefulSet creates. Its spec is held to what the pod kind holds its own to (containers required, the image rule, ephemeralContainers, priority and overhead refused) and to the environment policy; activeDeadlineSeconds is refused. metadata.labels gains the `app` label; an authored `app` with another value is refused.")
 	template.Required = true
 	return oam.DeclareBounds(map[string]oam.PropertySchema{
@@ -245,19 +244,15 @@ type StatefulsetConfig struct {
 }
 
 // validate refuses a spec the StatefulSet cannot be emitted from and returns the
-// labels of its pod template. selector must be authored: the Go type cannot
-// omit it, so an unset one would be written as null, and launcher derives none.
-// serviceName names the governing Service, which the component does not emit, so
-// it is held to the Service-name rule (validateServiceName); unset, it stays
-// empty. The template is held to validateControllerPodTemplateAt, its labels to
-// podTemplateAppLabels, and the selector must keep matching the template once
-// the `app` label is on it (refuseSelectorAgainstAppLabel). The claim templates
-// are held to checkClaimTemplateCollisions. The API's other value rules are left
-// to the API server.
+// labels of its pod template. serviceName names the governing Service, which the
+// component does not emit, so it is held to the Service-name rule
+// (validateServiceName); unset, it stays empty. The template is held to
+// validateControllerPodTemplateAt, its labels to podTemplateAppLabels, and an
+// authored selector must keep matching the template once the `app` label is on
+// it (refuseSelectorAgainstAppLabel, which passes an unset one). The claim
+// templates are held to checkClaimTemplateCollisions. The API's other value
+// rules are left to the API server.
 func (c *StatefulsetConfig) validate(component string) (map[string]string, error) {
-	if c.Spec.Selector == nil {
-		return nil, errors.New("selector: required (the label selector over the pods the StatefulSet owns; it must match the template's labels)")
-	}
 	if c.Spec.ServiceName != "" {
 		if err := validateServiceName("serviceName", c.Spec.ServiceName); err != nil {
 			return nil, err
@@ -353,7 +348,8 @@ func (c *StatefulsetConfig) ApplyPolicy(p oam.Policy) error {
 }
 
 // Generate emits the StatefulSet: kure's identity-only constructor, a deep copy
-// of the spec, and the `app` label on the pod template. Under a scaler the
+// of the spec, the `app` label on the pod template and, where no selector is
+// authored, the selector over that label. Under a scaler the
 // StatefulSet is built without spec.replicas. The parse-time refusals the typed
 // spec can show are repeated, since the config is exported and the label is
 // valued from app.Name. No ServiceAccount, claim or Service is emitted beside
@@ -366,6 +362,9 @@ func (c *StatefulsetConfig) Generate(app *stack.Application) ([]*client.Object, 
 	sts := kubernetes.CreateStatefulSet(kindObjectName(c.ObjectName, app.Name), app.Namespace)
 	c.Spec.DeepCopyInto(&sts.Spec)
 	sts.Spec.Template.Labels = labelled
+	if sts.Spec.Selector == nil {
+		sts.Spec.Selector = appSelector(app.Name)
+	}
 	if c.scaled {
 		sts.Spec.Replicas = nil
 	}

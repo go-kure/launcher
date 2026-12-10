@@ -8,7 +8,6 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
 	"github.com/go-kure/launcher/pkg/oam/netpol"
 )
@@ -19,12 +18,13 @@ import (
 // Its properties are the top-level json fields of appsv1.DeploymentSpec,
 // decoded strictly (decodeKindSpec), as the replicaset kind's are. It emits the
 // Deployment, named after the component in the build namespace, with the
-// authored spec. One thing is added: the `app` label on the pod template,
-// beside the authored labels, which every workload kind gives its pods and
-// launcher's traits and Services select on (podTemplateAppLabels). The selector
-// stays as authored, and the object itself gets no label, no annotation and no
-// default of launcher's. The reshaped form, with the main container at the top
-// level, belongs to `webservice` and `worker` (RoleDeploymentHandler).
+// authored spec. The `app` label is added on the pod template, beside the
+// authored labels, which every workload kind gives its pods and launcher's
+// traits and Services select on (podTemplateAppLabels). A selector left out is
+// derived from that label (appSelector); an authored one stays as written. The
+// object itself gets no label, no annotation and no default of launcher's. The
+// reshaped form, with the main container at the top level, belongs to
+// `webservice` and `worker` (RoleDeploymentHandler).
 // TestCoreKindSchemas_CoverSpec keeps the published key set equal to the
 // upstream json tags.
 type DeploymentHandler struct{}
@@ -39,8 +39,7 @@ func (h *DeploymentHandler) CanHandle(componentType string) bool {
 // json name. Structured fields are open objects whose content is checked by
 // the strict decode, not by this schema.
 func (h *DeploymentHandler) PropertySchema() map[string]oam.PropertySchema {
-	selector := podObjectSchema("Required. Deployment spec.selector: the label selector over the pods the Deployment owns. It must match the template's labels, and it is immutable once the object exists. A selector that rules out the `app` label launcher adds to the template is refused.", "LabelSelector")
-	selector.Required = true
+	selector := podObjectSchema("Deployment spec.selector: the label selector over the pods the Deployment owns, matching the template's labels; immutable once the object exists. Left out, it is `matchLabels` with the `app` label launcher adds to the template. An authored one that rules out that label is refused.", "LabelSelector")
 	template := podTemplateSchema("Required. Deployment spec.template: the pods the Deployment creates. Its spec is held to what the pod kind holds its own to (containers required, the image rule, ephemeralContainers, priority and overhead refused) and to the environment policy; activeDeadlineSeconds is refused. metadata.labels gains the `app` label; an authored `app` with another value is refused.")
 	template.Required = true
 	return oam.DeclareBounds(map[string]oam.PropertySchema{
@@ -134,16 +133,12 @@ type DeploymentConfig struct {
 }
 
 // validate refuses a spec the Deployment cannot be emitted from and returns the
-// labels of its pod template. selector must be authored: the Go type cannot
-// omit it, so an unset one would be written as null, and launcher derives none.
-// The template is held to validateControllerPodTemplateAt, its labels to
-// podTemplateAppLabels, and the selector must keep matching the template once
-// the `app` label is on it (refuseSelectorAgainstAppLabel). The API's other
+// labels of its pod template. The template is held to
+// validateControllerPodTemplateAt, its labels to podTemplateAppLabels, and an
+// authored selector must keep matching the template once the `app` label is on
+// it (refuseSelectorAgainstAppLabel, which passes an unset one). The API's other
 // value rules are left to the API server.
 func (c *DeploymentConfig) validate(component string) (map[string]string, error) {
-	if c.Spec.Selector == nil {
-		return nil, errors.New("selector: required (the label selector over the pods the Deployment owns; it must match the template's labels)")
-	}
 	if err := validateControllerPodTemplateAt(&c.Spec.Template, imageLevelOrTagged(c.imageLevel)); err != nil {
 		return nil, err
 	}
@@ -189,7 +184,8 @@ func (c *DeploymentConfig) ApplyPolicy(p oam.Policy) error {
 }
 
 // Generate emits the Deployment: kure's identity-only constructor, a deep copy
-// of the spec, and the `app` label on the pod template. Under a scaler the
+// of the spec, the `app` label on the pod template and, where no selector is
+// authored, the selector over that label. Under a scaler the
 // Deployment is built without spec.replicas. The parse-time refusals the typed
 // spec can show are repeated, since the config is exported and the label is
 // valued from app.Name.
@@ -201,6 +197,9 @@ func (c *DeploymentConfig) Generate(app *stack.Application) ([]*client.Object, e
 	dep := kubernetes.CreateDeployment(kindObjectName(c.ObjectName, app.Name), app.Namespace)
 	c.Spec.DeepCopyInto(&dep.Spec)
 	dep.Spec.Template.Labels = labelled
+	if dep.Spec.Selector == nil {
+		dep.Spec.Selector = appSelector(app.Name)
+	}
 	if c.scaled {
 		dep.Spec.Replicas = nil
 	}

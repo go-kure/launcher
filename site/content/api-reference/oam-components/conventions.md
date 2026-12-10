@@ -626,9 +626,10 @@ server-side default for it, so each handler assigns
 which lowers to a `role-deployment` component (its affinity selector
 uses `appLabels`), and `appLabels` for `webservice` (it
 returns a fresh `{"app": <label value>}` map, per the ownership rule above, valued
-as [The `app` label](#the-app-label) describes). The raw `deployment`, `statefulset` and `daemonset` are the exception:
-their `selector` is authored and required, and the handler only adds the `app` label to
-the template and refuses a selector that the label would stop matching. This is
+as [The `app` label](#the-app-label) describes). The raw `deployment`, `statefulset`, `daemonset`
+and `replicaset` take an authored `selector` too: the handler adds the `app` label to
+the template and refuses a selector that the label would stop matching. Left out, the
+selector is derived from that label. This is
 the one field the compiler cannot check: a selector that disagrees with the
 template labels compiles and is refused by the apiserver at apply time. The labels an
 author adds with `podMetadata` go on the pod template only, so on `webservice` and `worker`
