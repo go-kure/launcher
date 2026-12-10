@@ -908,14 +908,14 @@ A quantity a component parses itself, or one its decoded type holds, is refused 
 64-bit range with `quantity is outside the signed 64-bit range`, the property named, and so is a
 decimal exponent beyond 1000 (go-kure/launcher#1958), and more than 1000 digits after the decimal
 point (go-kure/launcher#1967): `persistentvolumeclaim` and `pvc` volume sizes,
-`emptyDir` `sizeLimit`, container `resources` and a `hugepages-<size>` name, a `resourceFieldRef`
+`emptyDir` `sizeLimit`, container `resources`, a `resourceFieldRef`
 `divisor`, the database storage sizes and the quantity fields of a strictly decoded kind.
-A policy maximum comparison refuses such an exponent or fraction before it parses the value, and
-still reads a number past the range as over the maximum. A quantity in a manifest the build only
-passes on is not otherwise parsed.
+The policy maximum comparison also refuses such an exponent or fraction in the text it is given. A
+value that another decoder has read first, as in a manifest or a marked field of a custom kind,
+reaches it as that decoder left it.
 
-A `hugepages-<size>` name whose page size is not a positive whole number of bytes within that range
-(`hugepages-16Ei`, `hugepages-0`, `hugepages-foo`) is refused as `invalid hugepage resource name` in
+A `hugepages-<size>` name whose page size does not parse, is zero or negative, or is above the range
+(`hugepages-foo`, `hugepages-0`, `hugepages-16Ei`) is refused as `invalid hugepage resource name` in
 container `resources`, in a `resourceFieldRef` `resource`, and in the resource blocks of a decoded
 type that the build checks for hugepages, `cnpg-cluster` `resources` among them
 (go-kure/launcher#1967).

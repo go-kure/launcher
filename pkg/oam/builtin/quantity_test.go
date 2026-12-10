@@ -19,9 +19,24 @@ type quantityHolder struct {
 // decimal exponent, so 1e4294967296 is read as 1, and comparing 1e2147483647
 // would build a number of that many digits.
 func TestParseQuantity_ExponentBeyondBound(t *testing.T) {
-	for _, text := range []string{"1e4294967296", "1E-4294967296", "1e2147483647", "1e1001"} {
+	// The parser reads an exponent with no number before it as a quantity too.
+	for _, text := range []string{"1e4294967296", "1E-4294967296", "1e2147483647", "1e1001", "e1001"} {
 		if q, err := builtin.ParseQuantity(text); err == nil || !strings.Contains(err.Error(), "exponent beyond 1000") {
 			t.Errorf("%s: got %s, %v, want the exponent refused", text, q.String(), err)
+		}
+	}
+}
+
+// TestParseQuantity_NoExponentWithoutNumber: an "e" that follows no number is no
+// exponent, so text that is no quantity keeps the parser's own refusal.
+func TestParseQuantity_NoExponentWithoutNumber(t *testing.T) {
+	for _, text := range []string{"coffee1001", "1e5e1001"} {
+		if _, err := builtin.ParseQuantity(text); err == nil || strings.Contains(err.Error(), "exponent beyond") {
+			t.Errorf("%s: got %v, want the parser's refusal", text, err)
+		}
+		_, _, err := builtin.DecodeStrictJSON[quantityHolder](map[string]any{"size": text})
+		if err == nil || strings.Contains(err.Error(), "exponent beyond") {
+			t.Errorf("decode of %s: got %v, want the parser's refusal", text, err)
 		}
 	}
 }

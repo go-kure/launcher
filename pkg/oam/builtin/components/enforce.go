@@ -59,7 +59,7 @@ func overMaximum(current, max, label string) (string, error) {
 	}
 	// A text the upstream parser or the comparison would stall on is refused
 	// first (go-kure/launcher#1967). A size past int64 is left to the
-	// comparison, which reads it as over the maximum.
+	// comparison, as the upstream parser reads it.
 	if err := builtin.CheckQuantityText(current); err != nil {
 		return "", errors.Wrapf(err, "invalid %s value %q", label, current)
 	}
