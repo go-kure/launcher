@@ -192,7 +192,8 @@ var (
 	fluxReceiverTypes = []string{
 		notificationv1.GenericReceiver, notificationv1.GenericHMACReceiver, notificationv1.GenericOIDCReceiver,
 		notificationv1.GitHubReceiver, notificationv1.GitLabReceiver, notificationv1.BitbucketReceiver,
-		notificationv1.HarborReceiver, notificationv1.DockerHubReceiver, notificationv1.QuayReceiver, notificationv1.GCRReceiver,
+		// The upstream Flux receiver type, not a reference to a consumer of this module.
+		notificationv1.HarborReceiver, notificationv1.DockerHubReceiver, notificationv1.QuayReceiver, notificationv1.GCRReceiver, // allow-term:harbor
 		notificationv1.NexusReceiver, notificationv1.ACRReceiver, notificationv1.CDEventsReceiver,
 	}
 	inputProviderTypes = []string{
