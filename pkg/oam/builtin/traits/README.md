@@ -273,9 +273,10 @@ not the app — chooses the implementation:
 
 ## Ingress implicit backend ports
 
-An `ingress` path with no `backend`, or with a `backend` naming the component's own
-Service, routes to the component's implicit backend: the one Service port the component
-exposes. A path may address it by number (`port`) or by name (`portName`), and either
+An `ingress` path with no `backend`, or with a `backend` naming the trait's default
+one (its `serviceName`, else the component's Service, else the component name), routes
+to the implicit backend. On a component that exposes a Service port that is the one
+port it exposes. A path may address it by number (`port`) or by name (`portName`), and either
 must be that port. Any other number is refused (`cannot route implicit backend to port
 N`), and so is any other name (`cannot route implicit backend to port "name"`), at build
 time instead of building an Ingress whose backend port cannot resolve
@@ -286,12 +287,13 @@ time instead of building an Ingress whose backend port cannot resolve
 | `webservice` | `http` |
 | `service` | the first port's own `name` (so a later port's name is refused too) |
 
-A `backend` naming a different Service is explicit and its `port`/`portName` is not
+A `backend` naming any other Service is explicit and its `port`/`portName` is not
 checked. A component that exposes no Service port — `deployment`, `statefulset` and
 `daemonset` (which dropped `port` and its Service in go-kure/launcher#690), or another
 kind that generates no Service such as `helmrelease` — has no implicit
-backend unless the trait sets `servicePort` (and optionally `serviceName`); that
-trait-level port carries no name, so a `portName` is not checked against it. Two
+backend unless the trait sets `servicePort` (and optionally `serviceName`); a path
+`port` on that backend must then equal it, and since it carries no name a `portName`
+is not checked against it. Two
 kinds of `service` component are the exception: a port-less headless one
 (`clusterIP: None` with no `ports`, go-kure/launcher#690) and an `ExternalName`
 one, with or without `ports`. Their Service has no port to route to, so no port
@@ -964,7 +966,8 @@ traits:
   a container port's name (`podMetricsEndpoints[].port`) and a number is the
   pod's port too (`podMetricsEndpoints[].portNumber`).
   A worker declares no port of its own, so `port` is required there. A Service
-  with no ports is refused unless `port` is a number.
+  with no ports, and an `ExternalName` Service even with `ports`, is refused
+  unless `port` is a number.
 - **`path` and `interval` are written only when set**, so VictoriaMetrics' own
   defaults (`/metrics`, its global interval) apply otherwise. The trait writes
   one endpoint: no `scheme`, `scrapeTimeout`, relabeling or client

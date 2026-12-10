@@ -127,16 +127,16 @@ func derivedVolume(more func(name string) map[string]any) func(typ, name string)
 	}
 }
 
-// derivedPort is a Service port no handler can compute from the component name,
-// one for each name a row runs with.
-func derivedPort(name string) int { return map[string]int{"app": 8443, "second": 5353}[name] }
+// derivedPort is a Service port for each of a row's two runs. The port rows hold
+// the component name fixed, so no value computed from the name passes both.
+func derivedPort(run string) int { return map[string]int{"app": 8443, "second": 5353}[run] }
 
 // derivedPorted is a service component of two ports with the trait of the row's
 // type: a route takes the first Service port, never its target or the second.
 func derivedPorted(props map[string]map[string]any) func(typ, name string) []oam.Component {
-	return func(typ, name string) []oam.Component {
-		comps := derivedOne("service", name, map[string]any{"ports": []any{
-			map[string]any{"name": "first", "port": derivedPort(name), "targetPort": 7000},
+	return func(typ, run string) []oam.Component {
+		comps := derivedOne("service", "app", map[string]any{"ports": []any{
+			map[string]any{"name": "first", "port": derivedPort(run), "targetPort": 7000},
 			map[string]any{"name": "second", "port": 6000},
 		}})
 		comps[0].Traits = []oam.Trait{{Type: typ, Properties: maps.Clone(props[typ])}}
@@ -147,10 +147,10 @@ func derivedPorted(props map[string]map[string]any) func(typ, name string) []oam
 // derivedServiceless is a daemonset, which has no Service, with the trait of the
 // row's type and its servicePort.
 func derivedServiceless(props map[string]any) func(typ, name string) []oam.Component {
-	return func(typ, name string) []oam.Component {
-		comps := derivedWorkload("daemonset", name)
+	return func(typ, run string) []oam.Component {
+		comps := derivedWorkload("daemonset", "app")
 		trait := maps.Clone(props)
-		trait["servicePort"] = derivedPort(name)
+		trait["servicePort"] = derivedPort(run)
 		comps[0].Traits = []oam.Trait{{Type: typ, Properties: trait}}
 		return comps
 	}
