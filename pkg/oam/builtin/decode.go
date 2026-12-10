@@ -67,8 +67,9 @@ func DecodeStrict[T any](src map[string]any) (*T, error) {
 // The decoder merges the occurrences of an object member and keeps the last of a
 // scalar, so one value would be dropped without a message (go-kure/launcher#1361).
 //
-// A quantity field of T outside the signed 64-bit range is refused by its path
-// (ParseQuantity), since the decoder would cap or pass it on without a message.
+// A quantity field of T that ParseQuantity refuses for its size is refused by its
+// path ahead of the decode, which would cap it, pass it on without a message, or
+// stall rounding it.
 //
 // A panic inside the decode is returned as an error: see decodeJSONRecovering.
 func DecodeStrictJSON[T any](src map[string]any, owned ...string) (*T, map[string]any, error) {
@@ -89,6 +90,11 @@ func DecodeStrictJSON[T any](src map[string]any, owned ...string) (*T, map[strin
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
 	dec.UseNumber()
+	// Before the decode: the upstream decoder rounds a quantity as it reads it,
+	// which a very negative exponent stalls (go-kure/launcher#1967).
+	if path, err := quantityRangeInJSON[T](data); err != nil {
+		return nil, nil, errors.Errorf("%s: %w", path, err)
+	}
 	var out T
 	if err := decodeJSONRecovering(dec, &out); err != nil {
 		return nil, nil, scrubJSONDecodeError[T](err, data)
@@ -105,9 +111,6 @@ func DecodeStrictJSON[T any](src map[string]any, owned ...string) (*T, map[strin
 	}
 	if later, earlier := foldedDuplicateInJSON[T](data); later != "" {
 		return nil, nil, SameFieldError(later, earlier)
-	}
-	if path, err := quantityRangeInJSON[T](data); err != nil {
-		return nil, nil, errors.Errorf("%s: %w", path, err)
 	}
 	return &out, split, nil
 }

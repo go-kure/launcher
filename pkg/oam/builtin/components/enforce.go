@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/builtin"
 )
 
 // Every refusal by the environment policy in this package is built by
@@ -55,6 +56,12 @@ func enforceMaxStorageAt(current, max, label string) error {
 func overMaximum(current, max, label string) (string, error) {
 	if max == "" || current == "" {
 		return "", nil
+	}
+	// A text the upstream parser or the comparison would stall on is refused
+	// first (go-kure/launcher#1967). A size past int64 is left to the
+	// comparison, which reads it as over the maximum.
+	if err := builtin.CheckQuantityText(current); err != nil {
+		return "", errors.Wrapf(err, "invalid %s value %q", label, current)
 	}
 	currentQty, err := resource.ParseQuantity(current)
 	if err != nil {

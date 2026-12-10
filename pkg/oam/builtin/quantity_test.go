@@ -26,6 +26,25 @@ func TestParseQuantity_ExponentBeyondBound(t *testing.T) {
 	}
 }
 
+// TestParseQuantity_FractionBeyondBound: the upstream parser rounds a fraction
+// with an int32 shift, which one of more than 2^31 digits wraps
+// (go-kure/launcher#1967).
+func TestParseQuantity_FractionBeyondBound(t *testing.T) {
+	for _, suffix := range []string{"", "Gi", "m", "e3"} {
+		text := "0." + strings.Repeat("1", 1001) + suffix
+		if q, err := builtin.ParseQuantity(text); err == nil || !strings.Contains(err.Error(), "more than 1000 digits after the decimal point") {
+			t.Errorf("1001 digits, suffix %q: got %s, %v, want the fraction refused", suffix, q.String(), err)
+		}
+		if _, err := builtin.ParseQuantity("0." + strings.Repeat("1", 1000) + suffix); err != nil {
+			t.Errorf("1000 digits, suffix %q: refused: %v", suffix, err)
+		}
+	}
+	_, _, err := builtin.DecodeStrictJSON[quantityHolder](map[string]any{"size": "1." + strings.Repeat("0", 1001)})
+	if err == nil || !strings.HasPrefix(err.Error(), "size: ") || !strings.Contains(err.Error(), "digits after the decimal point") {
+		t.Errorf("got %v, want the fraction refused at size", err)
+	}
+}
+
 // TestDecodeStrictJSON_QuantityBeyondInt64: a quantity field of the decoded type
 // outside the signed 64-bit range is refused by its path, wherever it sits, so
 // that the upstream parser's cap is never taken for what was written

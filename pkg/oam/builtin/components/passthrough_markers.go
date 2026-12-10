@@ -18,6 +18,7 @@ import (
 
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/builtin"
 )
 
 // The fields a passthrough object holds inside a custom kind that the environment policy
@@ -273,6 +274,9 @@ func enforceMarkedValue(class MarkerClass, path string, value any, kind string, 
 		// A string that is no quantity is refused here where a maximum is set:
 		// the comparison's own refusal quotes it (go-kure/launcher#1862).
 		if p.MaxStorageSize() != "" && quantity != "" {
+			if err := builtin.CheckQuantityText(quantity); err != nil {
+				return errors.Errorf("%s: %w", path, err)
+			}
 			if _, err := resource.ParseQuantity(quantity); err != nil {
 				return errors.Errorf("%s: the value is no quantity", path)
 			}

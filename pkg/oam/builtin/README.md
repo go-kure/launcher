@@ -66,8 +66,13 @@ A quantity field outside the signed 64-bit range is refused with
 one with a binary suffix at 9223372036854775807 either side of zero without a message (`16Ei`, and
 `-8Ei`, which loses one), and keeps a larger one with any other suffix (`10E`). A decimal exponent
 beyond 1000 is refused with `quantity has a decimal exponent beyond 1000`: the parser keeps only the
-low 32 bits of one, so `1e4294967296` is read as 1. `ParseQuantity` is the same rule for a quantity a
-handler parses itself. A quantity inside a type that decodes itself is not looked at.
+low 32 bits of one, so `1e4294967296` is read as 1. More than 1000 digits after the decimal point are
+refused with `quantity has more than 1000 digits after the decimal point`: the parser rounds them with
+a 32-bit shift. These quantities are refused before the decode, which stalls rounding a very small one
+(go-kure/launcher#1967), so one is reported ahead of an unknown key or a wrong type.
+`ParseQuantity` is the same rule for a quantity a handler parses itself, and `CheckQuantityText` is
+its text part alone (exponent and fraction), for a comparison that reads a number past the range as
+over a maximum. A quantity inside a type that decodes itself is not looked at.
 
 `DecodeStrictJSON` also refuses a key given twice in one JSON object, at any depth, with
 `<path> is given more than once in the same object; give each key once`. A map cannot hold a key
