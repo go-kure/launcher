@@ -63,6 +63,9 @@ func apiSchema(typ reflect.Type, desc string) oam.PropertySchema {
 		s.Type = oam.PropertyTypeBoolean
 	case reflect.Int32, reflect.Int64:
 		s.Type = oam.PropertyTypeInteger
+	default:
+		// No field of a published type is of another kind: the node declares no
+		// type, and TestPodSchemas_CoverAPITypes fails on it.
 	}
 	return s
 }
