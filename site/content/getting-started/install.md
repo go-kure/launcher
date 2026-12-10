@@ -46,9 +46,9 @@ This builds the `kurel` binary into `$(go env GOPATH)/bin`; make sure that
 directory is on your `PATH`.
 
 `go install github.com/go-kure/launcher/cmd/kurel@<version>` does not work:
-launcher's `go.mod` carries `replace` directives, mirrored from kure, that hold
-`k8s.io/kube-openapi` and kustomize at the versions launcher builds with, and Go
-refuses to install a module at a version when its `go.mod` has any.
+launcher's `go.mod` carries `replace` directives that hold `k8s.io/kube-openapi`
+and kustomize (the latter mirrored from kure) at the versions launcher builds
+with, and Go refuses to install a module at a version when its `go.mod` has any.
 
 ## Build a checkout
 
