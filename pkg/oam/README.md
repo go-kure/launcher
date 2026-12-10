@@ -296,9 +296,9 @@ under such a key is stripped as a declared optional key's null is. A non-nil val
 object and wins over the boolean `AdditionalProperties`, which stays the shorthand for "any value". It
 may sit beside `Properties` (declared keys keep their own schema), and only an object may carry it.
 
-`GoValue` (not published) marks a node whose handler decodes it into a Kubernetes API type: a Go struct
-or pointer that a lowering rule or a program puts there is taken as written and left to that decode, where
-a value read from a document is validated as usual. The built-in pod and template schemas set it on the
+`GoValue` (not published) marks a node whose handler decodes it into a Kubernetes API type: a Go struct,
+pointer, `json.Marshaler` or `json.Number` that a lowering rule or a program puts there is taken as written
+and left to that decode, where a value read from a document is validated as usual. The built-in pod and template schemas set it on the
 nodes they derive from the API types (go-kure/launcher#1946).
 
 `BoundedBy` (published as `boundedBy`) names the refusal classes an authored value at a property

@@ -27,15 +27,16 @@ without an `enum` and on an `enum` that differs from its source.
 
 The schema of a pod, of a pod template (`template`) and of a job template (`jobTemplate`)
 declares the fields of the Kubernetes types at every depth. `api_schema.go` derives them from
-the linked types: the names and value types from the json tags, the descriptions from each
-type's own `SwaggerDoc`, cut to 400 bytes. Launcher adds the enum sets, the fields a kind
+the linked types: below a pod's own properties, the names and value types from the json tags
+and the descriptions from each type's own `SwaggerDoc`, cut to 400 bytes; a pod's own
+properties keep launcher's descriptions. Launcher adds the enum sets, the fields a kind
 refuses (left out of that kind's schema) and the feature gates, which the `template` or
 `jobTemplate` node keeps naming by path. Every object stays open and no field below a pod's
 `containers` list is required, so the strict decode stays the check on which keys a document
 writes. A template's and a claim template's `metadata` declare `labels` and `annotations` only;
-their other fields stay open. A dependency bump that adds a field publishes it with no code
-change; `TestPodSchemas_CoverAPITypes` fails where the schema and a type's documented fields
-differ.
+their other fields stay open. A dependency bump that adds a field below a pod's own properties
+publishes it with no code change (a new property of the pod spec itself is declared by hand);
+`TestPodSchemas_CoverAPITypes` fails where the schema and a type's documented fields differ.
 
 A property's `Description` says what the property means and what an author may set. It
 never names an issue or a pull request: a consumer publishes each description verbatim, for

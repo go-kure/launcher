@@ -5,6 +5,36 @@ import (
 	"testing"
 )
 
+// The Pooler asks that a field of its template be written, not what it holds, on
+// all but its defaulted-zero fields: "" there builds, as before the fields were
+// declared.
+func TestBuildCommand_PoolerTemplateTakesAnEmptyValue(t *testing.T) {
+	app := `apiVersion: launcher.gokure.dev/v1alpha1
+kind: Application
+metadata:
+  name: shop
+  namespace: default
+spec:
+  components:
+    - name: db-pooler
+      type: cnpg-pooler
+      properties:
+        cluster: {name: db}
+        pgbouncer: {}
+        template:
+          spec:
+            volumes: [{name: data, image: {reference: "ghcr.io/example/data:v1.0.0", pullPolicy: ""}}]
+            containers:
+              - name: pgbouncer
+                imagePullPolicy: ""
+                terminationMessagePolicy: ""
+                livenessProbe: {httpGet: {port: 6432, scheme: ""}}
+`
+	if _, out, err := buildDocs(t, app); err != nil {
+		t.Fatalf("must build: %v\n%s", err, out)
+	}
+}
+
 // A field inside a pod template is held to the published schema by the build,
 // with its path named (go-kure/launcher#1946), and a field spelled in another
 // case, which the strict decode reads, still builds.

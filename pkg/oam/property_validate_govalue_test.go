@@ -1,6 +1,7 @@
 package oam
 
 import (
+	"encoding/json"
 	"reflect"
 	"testing"
 )
@@ -18,6 +19,8 @@ func TestValidatePropertyValue_GoValue(t *testing.T) {
 		"a struct":                spec{Name: "web"},
 		"a pointer to a struct":   &spec{Name: "web"},
 		"a pointer below a map":   map[string]any{"name": &text},
+		"a raw message":           json.RawMessage(`{"name": "web"}`),
+		"a number below a map":    map[string]any{"name": json.Number("1")},
 		"a document value":        map[string]any{"name": "web"},
 		"an undeclared key stays": map[string]any{"Name": 1},
 	} {
