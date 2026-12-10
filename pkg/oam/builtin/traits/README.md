@@ -275,11 +275,12 @@ not the app — chooses the implementation:
 
 An `ingress` path with no `backend`, or with a `backend` naming the trait's default
 one (its `serviceName`, else the component's Service, else the component name), routes
-to the implicit backend. On a component that exposes a Service port that is the one
-port it exposes. A path may address it by number (`port`) or by name (`portName`), and either
-must be that port. Any other number is refused (`cannot route implicit backend to port
-N`), and so is any other name (`cannot route implicit backend to port "name"`), at build
-time instead of building an Ingress whose backend port cannot resolve
+to the implicit backend. On a component that exposes a Service port, that backend's
+port is the Service's first one. A path may address it by number (`port`) or by name
+(`portName`), and either must be that port's; a `portName` beside a `port` key is
+ignored. Any other number is refused (`cannot route implicit backend to port N`), and
+so is any other name (`cannot route implicit backend to port "name"`), at build time
+instead of building an Ingress whose backend port cannot resolve
 (go-kure/launcher#545). The name each kind's Service gives that port:
 
 | Component kind | Implicit backend port name |
@@ -287,8 +288,9 @@ time instead of building an Ingress whose backend port cannot resolve
 | `webservice` | `http` |
 | `service` | the first port's own `name` (so a later port's name is refused too) |
 
-A `backend` naming any other Service is explicit and its `port`/`portName` is not
-checked. A component that exposes no Service port — `deployment`, `statefulset` and
+A `backend` naming any other Service is explicit: its `port`/`portName` is not
+compared with the implicit port, though the path still needs one, and a number must
+be 1–65535. A component that exposes no Service port — `deployment`, `statefulset` and
 `daemonset` (which dropped `port` and its Service in go-kure/launcher#690), or another
 kind that generates no Service such as `helmrelease` — has no implicit
 backend unless the trait sets `servicePort` (and optionally `serviceName`); a path

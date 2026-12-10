@@ -199,6 +199,7 @@ func TestMonitoring_ServiceUnnamedPortScrapesThePodPort(t *testing.T) {
 		{"named targetPort", map[string]any{"port": 80, "targetPort": "metrics"}, "metrics"},
 		{"no targetPort", map[string]any{"port": 80}, int64(80)},
 		{"UDP port", map[string]any{"port": 80, "targetPort": 8080, "protocol": "UDP"}, int64(80)},
+		{"SCTP port", map[string]any{"port": 80, "targetPort": 8080, "protocol": "SCTP"}, int64(80)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			objs, err := monitoringObjects(t, nil, oam.Component{
@@ -216,6 +217,46 @@ func TestMonitoring_ServiceUnnamedPortScrapesThePodPort(t *testing.T) {
 			}
 			if got := ep["targetPort"]; got != tc.want {
 				t.Errorf("targetPort = %v (%T), want %v (%T)", got, got, tc.want, tc.want)
+			}
+		})
+	}
+}
+
+// TestMonitoring_ExternalNameNeedsANumber: an ExternalName Service has no port
+// to default to, even with ports, so only a number is accepted.
+func TestMonitoring_ExternalNameNeedsANumber(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		props  map[string]any
+		refuse string // "" when the trait is accepted
+	}{
+		{"port left out", nil, "has a Service with no port"},
+		{"its port's name", map[string]any{"port": "http"}, "is not the name of the Service port"},
+		{"a number", map[string]any{"port": 9090}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			objs, err := monitoringObjects(t, nil, oam.Component{
+				Name: "web",
+				Type: "service",
+				Properties: map[string]any{
+					"type":         "ExternalName",
+					"externalName": "web.example.com",
+					"ports":        []any{map[string]any{"name": "http", "port": 80}},
+				},
+				Traits: []oam.Trait{monitoringTrait(tc.props)},
+			})
+			if tc.refuse != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.refuse) {
+					t.Errorf("transform: %v, want a refusal saying %q", err, tc.refuse)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("transform: %v", err)
+			}
+			ep := nested(t, onlyOfKind(t, objs, "VMServiceScrape"), "spec", "endpoints").([]any)[0].(map[string]any)
+			if got := ep["targetPort"]; got != int64(9090) {
+				t.Errorf("targetPort = %v (%T), want 9090", got, got)
 			}
 		})
 	}

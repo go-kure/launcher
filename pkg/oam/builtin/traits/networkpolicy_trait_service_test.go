@@ -1,6 +1,7 @@
 package traits_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/go-kure/kure/pkg/stack"
@@ -223,6 +224,29 @@ func TestTransform_TraitServicePortOnly_StaysSelf(t *testing.T) {
 				t.Errorf("expected the self allow \"api-allow-ingress-traffic\"; apps: %v", clusterAppNames(cluster))
 			}
 		})
+	}
+}
+
+// With a trait-level serviceName, a path naming that Service is the default
+// backend: an authored port must be the trait's servicePort.
+func TestTransform_TraitServiceName_NamedBackendKeepsTheServicePort(t *testing.T) {
+	trait := traitServiceRoute("ingress", "billing-svc", 8080)
+	trait.Properties["rules"] = []any{map[string]any{
+		"host":  "example.com",
+		"paths": []any{map[string]any{"backend": "billing-svc", "port": 9000}},
+	}}
+	app := &oam.Application{
+		APIVersion: oam.SupportedAPIVersion,
+		Kind:       "Application",
+		Metadata:   oam.Metadata{Name: "myapp", Namespace: "default"},
+		Spec: oam.ApplicationSpec{Components: append([]oam.Component{
+			{Name: "api", Type: "worker", Properties: routerProps("worker"), Traits: []oam.Trait{trait}},
+		}, billingComponents()...)},
+	}
+	_, _, err := traitServiceTransformer().TransformWithPolicy(app,
+		oam.TransformContext{Namespace: "default", Capabilities: traitServiceCapabilities("ingress")})
+	if err == nil || !strings.Contains(err.Error(), "cannot route implicit backend to port 9000") {
+		t.Errorf("TransformWithPolicy: %v, want port 9000 refused on the default backend", err)
 	}
 }
 
