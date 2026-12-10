@@ -26,7 +26,7 @@ var enumFixtures = map[string]func() map[string]any{
 	"cnpg-backup":          cnpgBackupFull,
 	"cnpg-database":        minimalDatabase,
 	"cnpg-databaserole":    cnpgDatabaseRoleMinimal,
-	"cnpg-pooler":          minimalPooler,
+	"cnpg-pooler":          enumPooler,
 	"cnpg-publication":     cnpgPublicationFull,
 	"cnpg-scheduledbackup": cnpgScheduledBackupFull,
 	"cnpg-subscription":    cnpgSubscriptionMinimal,
@@ -159,6 +159,17 @@ func enumMariadbSQLJob() map[string]any {
 		"mariaDbRef": enumMariadbRef(), "username": "app", "sql": "SELECT 1",
 		"passwordSecretKeyRef": map[string]any{"name": "sql-credentials", "key": "password"},
 	}
+}
+
+// enumPooler is a pooler with a named container of each list in its template:
+// the Pooler asks for the name before it reads anything else of an entry.
+func enumPooler() map[string]any {
+	props := minimalPooler()
+	props["template"] = map[string]any{"spec": map[string]any{
+		"containers":     []any{map[string]any{"name": "pgbouncer"}},
+		"initContainers": []any{enumInitContainer()},
+	}}
+	return props
 }
 
 func enumContainer() map[string]any {

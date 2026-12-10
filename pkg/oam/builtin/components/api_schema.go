@@ -3,6 +3,7 @@ package components
 import (
 	"maps"
 	"reflect"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -83,6 +84,7 @@ func apiFields(typ reflect.Type) map[string]oam.PropertySchema {
 		case name != "" && name != "-":
 			field := apiSchema(f.Type, shortDescription(docs[name]))
 			if set, ok := apiFieldEnums[typ.Name()+"."+name]; ok {
+				set = slices.Clone(set) // the table's slice is not a caller's to write
 				if field.Items != nil {
 					field.Items.Enum = set
 				} else {

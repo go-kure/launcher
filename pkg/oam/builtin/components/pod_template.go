@@ -105,8 +105,8 @@ func validateBatchPodTemplateAt(prefix string, t *corev1.PodTemplateSpec, level 
 // jobTemplateSchema is the schema of a `jobTemplate` property: an open object
 // decoded strictly into batchv1.JobTemplateSpec. It names the gated paths of
 // the pod spec beneath its spec.template. Its fields are those of the API type,
-// the pod template among them (podTemplateFields), less the selector and
-// manualSelector, which a CronJob's job template may not set.
+// the pod template among them (podTemplateFields), less the selector, which a
+// CronJob's job template may not set.
 func jobTemplateSchema(desc string) oam.PropertySchema {
 	s := podObjectSchema(desc, "JobTemplateSpec")
 	s.GatedPaths = podTemplateGatedPathsUnder("spec.template.")
@@ -115,7 +115,9 @@ func jobTemplateSchema(desc string) oam.PropertySchema {
 	// apiFields builds a new map each time, so the spec's is this schema's own.
 	spec := s.Properties["spec"].Properties
 	delete(spec, "selector")
-	delete(spec, "manualSelector")
+	manual := spec["manualSelector"]
+	manual.Description = "Job spec.manualSelector: false or unset on a CronJob's job template. true is refused, since the API server generates the selector."
+	spec["manualSelector"] = manual
 	template := spec["template"]
 	template.Properties = podTemplateFields()
 	spec["template"] = template

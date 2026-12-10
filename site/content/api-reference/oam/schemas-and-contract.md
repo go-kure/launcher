@@ -158,8 +158,8 @@ recorded with `Component.RenderReserved` or `Trait.RenderReserved` is exempt whi
 key still holds it (see [Lowering](transform-and-lowering.md#lowering)).
 
 A node may be marked `GoValue`, which is not published: its handler decodes it into a
-Kubernetes API type, so a Go struct or pointer that a lowering rule or a program puts there is
-taken as written and left to that decode. A value read from a document is a map, a list or a
+Kubernetes API type, so a Go struct, a pointer, a `json.Marshaler` or a `json.Number` that a
+lowering rule or a program puts there is taken as written and left to that decode. A value read from a document is a map, a list or a
 scalar and is validated as at any other node. The built-in pod and template schemas set it on
 every node they derive from the API types.
 
@@ -222,8 +222,8 @@ object that takes keys the schema does not declare, or an array of such items) i
 class a value at an undeclared key below the node can cause, with no path; a property the
 node does declare carries its own. For an array of open items the list is on the array where
 its items declare no property, and on the items where they do. The fields derived from a
-Kubernetes API type (the `GoValue` nodes) are the exception: they declare none, and the list on
-the property that holds them covers every value below it. A string property whose value
+Kubernetes API type below a property that declares a list are the exception: they declare none,
+and that list covers every value below the property. A string property whose value
 is a document the handler reads object by object, or the url that document is fetched from
 (`inline` and `url` of `manifests`), lists the classes of the refusals of those objects. A
 property declares a class when a value at it alone can cause it: the properties that name a

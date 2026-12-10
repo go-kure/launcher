@@ -49,7 +49,7 @@ func TestPodSchemas_CoverAPITypes(t *testing.T) {
 		{"job", "template", template, jobLeftOut},
 		{"podtemplate", "template", template, jobLeftOut},
 		{"cronjob", "jobTemplate", reflect.TypeFor[batchv1.JobTemplateSpec](), []string{
-			"jobTemplate.spec.selector", "jobTemplate.spec.manualSelector",
+			"jobTemplate.spec.selector",
 			"jobTemplate.spec.template.spec.ephemeralContainers", "jobTemplate.spec.template.spec.priority",
 			"jobTemplate.spec.template.spec.overhead",
 		}},

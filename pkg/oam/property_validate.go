@@ -1,6 +1,7 @@
 package oam
 
 import (
+	"encoding/json"
 	"fmt"
 	"maps"
 	"math"
@@ -765,10 +766,8 @@ func validatePropertyValue(schema PropertySchema, value any, path string) (any, 
 		// — see the doc comment above.
 		return value, nil
 	}
-	if schema.GoValue {
-		if kind := reflect.ValueOf(value).Kind(); kind == reflect.Struct || kind == reflect.Pointer {
-			return value, nil
-		}
+	if schema.GoValue && isGoValue(value) {
+		return value, nil
 	}
 
 	if schema.Type != "" && len(schema.Types) > 0 {
@@ -938,6 +937,18 @@ func validatePropertyValue(schema PropertySchema, value any, path string) (any, 
 		}
 	}
 	return value, nil
+}
+
+// isGoValue reports a value that no document decodes to and that says itself
+// how it is written: a struct or a pointer, a json.Marshaler (a json.RawMessage
+// among them) or a json.Number.
+func isGoValue(value any) bool {
+	switch value.(type) {
+	case json.Marshaler, json.Number:
+		return true
+	}
+	kind := reflect.ValueOf(value).Kind()
+	return kind == reflect.Struct || kind == reflect.Pointer
 }
 
 // validateUnionValue checks value against a Types union (go-kure/launcher#383): it is
