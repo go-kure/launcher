@@ -211,6 +211,36 @@ func TestGarageKeyKind_MadeSecret(t *testing.T) {
 	}
 }
 
+// TestGarageKeyKind_COSIMarks: with the marks the operator's COSI driver puts
+// on a key it manages, the operator writes no Secret, while the component
+// declares one as made. The two shapes that stop the Secret are refused, and a
+// mark that stops nothing is written as authored.
+func TestGarageKeyKind_COSIMarks(t *testing.T) {
+	const prefix = "garage.rajsingh.info/"
+	marked := map[string]any{prefix + "cosi-managed": "true"}
+	for name, tc := range map[string]struct {
+		props   map[string]any
+		refused string
+	}{
+		"a pending provisioning": {garageProps("annotations", map[string]any{prefix + "cosi-provisioning-state": "pending"}), "cosi-provisioning-state"},
+		"a reserved shadow": {garageProps("labels", marked,
+			"annotations", map[string]any{prefix + "cosi-reservation-owner": "claim"}), "cosi-managed"},
+		"a bound shadow": {garageProps("labels", marked,
+			"annotations", map[string]any{prefix + "cosi-account-id": "GK0123"}), "cosi-managed"},
+		"the label alone": {garageProps("labels", marked), ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := pvTransform("garage-key", &components.GarageKeyHandler{}, tc.props, nil)
+			switch {
+			case tc.refused == "" && err != nil:
+				t.Errorf("refused: %v", err)
+			case tc.refused != "" && (err == nil || !strings.Contains(err.Error(), tc.refused)):
+				t.Errorf("got %v, want a refusal naming %s", err, tc.refused)
+			}
+		})
+	}
+}
+
 // TestGarageKinds_NoLostValue: an authored value the object would not carry,
 // and for which the API would put a default or nothing, is refused.
 func TestGarageKinds_NoLostValue(t *testing.T) {
