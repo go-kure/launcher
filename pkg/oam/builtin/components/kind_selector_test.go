@@ -8,7 +8,6 @@ import (
 	"github.com/go-kure/kure/pkg/stack"
 	appsv1 "k8s.io/api/apps/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/go-kure/launcher/pkg/oam"
 	"github.com/go-kure/launcher/pkg/oam/builtin/components"
@@ -44,7 +43,7 @@ func generatedSelector(t *testing.T, kind string, h selectorKindHandler, name st
 	if len(objects) != 1 {
 		t.Fatalf("objects = %d, want one", len(objects))
 	}
-	switch o := client.Object(*objects[0]).(type) {
+	switch o := (*objects[0]).(type) {
 	case *appsv1.Deployment:
 		return cfg, o.Spec.Selector, o.Spec.Template.Labels
 	case *appsv1.StatefulSet:
