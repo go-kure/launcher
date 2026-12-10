@@ -1,6 +1,37 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## [0.2.0-beta.18] - 2026-12-10
+
+### Added
+
+- Mark the properties launcher derives when they are left out
+
+### Build
+
+- Update dependency flux2 to v2.10.2
+
+### Document Format
+
+- Add the garage-bucket and garage-key components to app.yaml
+- Refuse what a garage-bucket or garage-key would not carry as authored
+- Refuse a garage-key with the marks that stop its Secret
+- Refuse more of what a garage-key would lose
+- Read a garage-key's expiresAt fraction from its JSON form
+- Hide the longest value first in a Garage refusal
+
+### Documentation
+
+- Say which Secret keys a Garage key can leave out
+- Say the Garage kinds are registered whatever a cluster runs
+- List the Garage templates among the reserved metadata places
+
+### Fixed
+
+- Correct the derived marks the review found wrong
+- State the conditions the derived sentences still left out
+- Complete the routing, monitoring and hook-group sentences
+
 ## [0.2.0-beta.17] - 2026-12-10
 
 ### Build
