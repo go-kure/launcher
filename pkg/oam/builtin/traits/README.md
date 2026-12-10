@@ -291,12 +291,12 @@ checked. A component that exposes no Service port — `deployment`, `statefulset
 `daemonset` (which dropped `port` and its Service in go-kure/launcher#690), or another
 kind that generates no Service such as `helmrelease` — has no implicit
 backend unless the trait sets `servicePort` (and optionally `serviceName`); that
-trait-level port carries no name, so a `portName` is not checked against it. A
-port-less headless `service` (`clusterIP: None` with no `ports`,
-go-kure/launcher#690) is the exception: its Service knows it has no port, so a
-trait-level `servicePort` on it is refused (`servicePort may not be set on
-component "db": its Service has no ports to route to`) rather than routed to a
-port the Service lacks.
+trait-level port carries no name, so a `portName` is not checked against it. Two
+kinds of `service` component are the exception: a port-less headless one
+(`clusterIP: None` with no `ports`, go-kure/launcher#690) and an `ExternalName`
+one, with or without `ports`. Their Service has no port to route to, so no port
+is derived and a trait-level `servicePort` on them is refused (`servicePort may
+not be set on component "db": its Service has no ports to route to`).
 
 ## NetworkPolicy nulls: null, empty and absent
 
