@@ -325,7 +325,7 @@ func parseRestore(raw any, log *oam.BuiltinDefaultLog) (*VolsyncRestore, error) 
 	if !ok {
 		return nil, errors.Errorf("restore.capacity must be a quantity written as a string such as \"10Gi\", got %T", capacity)
 	}
-	quantity, err := resource.ParseQuantity(text)
+	quantity, err := builtin.ParseQuantity(text)
 	if err != nil {
 		return nil, errors.Errorf("restore.capacity %q is not a quantity: %w", text, err)
 	}

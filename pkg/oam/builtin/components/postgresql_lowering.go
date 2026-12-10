@@ -10,10 +10,10 @@ import (
 	cnpgv1 "github.com/cloudnative-pg/cloudnative-pg/api/v1"
 	machineryapi "github.com/cloudnative-pg/machinery/pkg/api"
 	corev1 "k8s.io/api/core/v1"
-	"k8s.io/apimachinery/pkg/api/resource"
 
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/builtin"
 )
 
 // LowerComponent validates comp as a postgresql component and emits the CNPG
@@ -560,7 +560,7 @@ func (c *PostgresqlConfig) clusterSpecAt(level oam.ImageReferenceLevel) (cnpgv1.
 		// CloudNativePG's webhook parses only the size, so a zero or negative
 		// one is admitted and its claims then fail the API server's positive
 		// storage-request check (see BuildPVC).
-		q, err := resource.ParseQuantity(c.StorageSize)
+		q, err := builtin.ParseQuantity(c.StorageSize)
 		if err != nil {
 			return cnpgv1.ClusterSpec{}, errors.Errorf("storageSize: invalid quantity %q: %w", c.StorageSize, err)
 		}

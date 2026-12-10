@@ -20,6 +20,7 @@ import (
 
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/builtin"
 )
 
 // ValidateImageRef validates a container image reference.
@@ -1222,7 +1223,7 @@ func parseResourceList(m map[string]any) (corev1.ResourceList, error) {
 		if !ok {
 			return nil, errors.Errorf("%s: quantity must be a string or number, got %T", k, v)
 		}
-		q, err := resource.ParseQuantity(s)
+		q, err := builtin.ParseQuantity(s)
 		if err != nil {
 			return nil, errors.Errorf("%s: invalid quantity %q: %w", k, s, err)
 		}
@@ -2781,7 +2782,7 @@ func parseVolumesAt(props map[string]any, level oam.ImageReferenceLevel) (Parsed
 			if sizeLimit, present, err := parseStringField(m, "sizeLimit", fmt.Sprintf("volume %q: emptyDir.sizeLimit", volName)); err != nil {
 				return result, err
 			} else if present {
-				qty, err := resource.ParseQuantity(sizeLimit)
+				qty, err := builtin.ParseQuantity(sizeLimit)
 				if err != nil {
 					return result, errors.Errorf("volume %q: invalid emptyDir sizeLimit %q: %w", volName, sizeLimit, err)
 				}
@@ -2841,7 +2842,7 @@ func parseVolumesAt(props map[string]any, level oam.ImageReferenceLevel) (Parsed
 			if !present {
 				return result, errors.Errorf("volume %q: PVC size is required", volName)
 			}
-			qty, err := resource.ParseQuantity(size)
+			qty, err := builtin.ParseQuantity(size)
 			if err != nil {
 				return result, errors.Errorf("volume %q: invalid PVC size %q: %w", volName, size, err)
 			}
@@ -4250,7 +4251,7 @@ func BuildPVC(pvc PVCConfig, namespace string, labels map[string]string) (*corev
 	if pvc.ClaimName != "" {
 		return nil, errors.Errorf("PVC %q references the existing claim %q; there is no object to build", pvc.Name, pvc.ClaimName)
 	}
-	qty, err := resource.ParseQuantity(pvc.Size)
+	qty, err := builtin.ParseQuantity(pvc.Size)
 	if err != nil {
 		return nil, errors.Errorf("PVC %q: invalid size %q: %w", pvc.Name, pvc.Size, err)
 	}
