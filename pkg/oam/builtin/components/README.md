@@ -900,8 +900,15 @@ kind of a value a type refused, keeps the field and the Go type where the text o
 quoted a string that is not readable, and quotes an unknown key only where it is readable (the
 rules are in that package's README). A plain wrong value keeps the decoder's own text. What is
 refused does not change. `garage-bucket` and `garage-key` pass on the Garage operator's own
-validation message, which can quote a name, a label or a data key as written; a quoted value that is
-not readable is replaced (`[a value that could not be shown]`).
+validation message, which can quote a name, a label or a data key as written; every part of the
+message that a value that is not readable or a secret covers, as written or as quoted, is replaced
+(`[a value that could not be shown]`).
+
+A quantity a component parses itself, or one its decoded type holds, is refused above the signed
+64-bit range with `quantity is above the signed 64-bit range`, the property named
+(go-kure/launcher#1958): `persistentvolumeclaim` and `pvc` volume sizes, `emptyDir` `sizeLimit`,
+container `resources`, the database storage sizes and the quantity fields of a strictly decoded kind.
+A quantity in a manifest the build only passes on is not parsed.
 
 Under a policy that forbids explicit secrets, an `httpGet` header named `Authorization` or
 `Proxy-Authorization` (in any case) in a probe or a lifecycle hook is refused as `oam.RefusalExplicitSecret`:
