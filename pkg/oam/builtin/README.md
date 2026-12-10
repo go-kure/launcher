@@ -71,8 +71,8 @@ refused with `quantity has more than 1000 digits after the decimal point`: the p
 a 32-bit shift. These quantities are refused before the decode, which stalls rounding a very small one
 (go-kure/launcher#1967), so one is reported ahead of an unknown key or a wrong type.
 `ParseQuantity` is the same rule for a quantity a handler parses itself, and `CheckQuantityText` is
-its text part alone (exponent and fraction), for a comparison that reads a number past the range as
-over a maximum. A quantity inside a type that decodes itself is not looked at.
+its text part alone (exponent and fraction), for a comparison with a policy maximum, which leaves the
+value's size to the comparison. A quantity inside a type that decodes itself is not looked at.
 
 `DecodeStrictJSON` also refuses a key given twice in one JSON object, at any depth, with
 `<path> is given more than once in the same object; give each key once`. A map cannot hold a key
