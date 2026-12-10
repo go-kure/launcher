@@ -31,19 +31,22 @@ var (
 // rounds a fraction with an int32 shift.
 const maxQuantityExponent = 1000
 
-// CheckQuantityText refuses the text of a quantity the upstream parser cannot
-// take: a decimal exponent beyond 1000 either way, or more than 1000 digits
-// after the decimal point. It does not judge the value's size: the comparison
-// with a policy maximum uses this alone and leaves the size to the comparison,
-// and every other caller uses ParseQuantity.
+// CheckQuantityText holds a quantity text to launcher's own bounds before the
+// upstream parser reads it: no decimal exponent beyond 1000 either way, and no
+// more than 1000 digits after the decimal point. It judges neither the value's
+// size nor its syntax, so some text that is no quantity is refused with one of
+// these two messages. ParseQuantity runs it first. The comparison with a policy
+// maximum runs it without ParseQuantity, so that a number past int64 stays over
+// the maximum.
 func CheckQuantityText(s string) error {
 	if _, fraction, ok := strings.Cut(s, "."); ok {
 		if len(fraction)-len(strings.TrimLeft(fraction, "0123456789")) > maxQuantityExponent {
 			return errQuantityFraction
 		}
 	}
-	// An exponent follows a number. In other text the "e" is left to the parser's
-	// own refusal. A binary suffix ("Ei") leaves no number behind its "E".
+	// The exponent is read where only digits, signs and points, or nothing, come
+	// before the last "e": the parser reads "e5" as a quantity. A binary suffix
+	// ("Ei") leaves no number behind its "E".
 	if i := strings.LastIndexAny(s, "eE"); i >= 0 && strings.Trim(s[:i], "+-.0123456789") == "" {
 		n, err := strconv.ParseInt(s[i+1:], 10, 64)
 		if errors.Is(err, strconv.ErrRange) || (err == nil && (n > maxQuantityExponent || n < -maxQuantityExponent)) {
