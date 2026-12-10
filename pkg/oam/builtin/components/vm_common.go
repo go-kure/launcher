@@ -131,7 +131,8 @@ func vmPropertySchema(t reflect.Type) oam.PropertySchema {
 	}
 	switch t.Kind() {
 	case reflect.String:
-		return oam.PropertySchema{Type: oam.PropertyTypeString, Enum: typeSets[t]}
+		// Cloned: the table's slice is not a caller's to write.
+		return oam.PropertySchema{Type: oam.PropertyTypeString, Enum: slices.Clone(typeSets[t])}
 	case reflect.Bool:
 		return oam.PropertySchema{Type: oam.PropertyTypeBoolean}
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
