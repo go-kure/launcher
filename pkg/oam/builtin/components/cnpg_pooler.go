@@ -1,6 +1,7 @@
 package components
 
 import (
+	"maps"
 	"slices"
 
 	cnpgv1 "github.com/cloudnative-pg/cloudnative-pg/api/v1"
@@ -17,23 +18,38 @@ import (
 	"github.com/go-kure/launcher/pkg/oam/netpol"
 )
 
-// listEmptyEnums returns s with "" listed in every enum at or below it, path
-// being the path of s, except at a path refused names. A workload kind refuses
-// "" on a field the API server defaults (podSpecDefaultedZeros). The Pooler
-// refuses it only on those of cnpgPoolerDefaultedZeroFields: elsewhere it asks
-// that a field be written, not what it holds. Nothing of s is written.
-func listEmptyEnums(s oam.PropertySchema, path string, refused map[string]string) oam.PropertySchema {
-	if _, ok := refused[path]; !ok && len(s.Enum) > 0 && !slices.Contains(s.Enum, any("")) {
-		s.Enum = append(slices.Clone(s.Enum), "")
+// cnpgPoolerRefusedEmpty are the paths of the template's fields with a fixed set
+// on which the Pooler refuses "": its defaulted-zero fields, and the action and
+// exit code operator of a restart rule (refuseOmittedRestartRuleFields).
+// Elsewhere it asks that a field be written, not what it holds.
+func cnpgPoolerRefusedEmpty() map[string]string {
+	refused := maps.Clone(cnpgPoolerDefaultedZeroFields)
+	for _, list := range []string{"containers", "initContainers"} {
+		rule := "template.spec." + list + "[].restartPolicyRules[]."
+		refused[rule+"action"], refused[rule+"exitCodes.operator"] = "", ""
+	}
+	return refused
+}
+
+// setEmptyEnums returns s with "" listed in every enum at or below it, path
+// being the path of s, and in none at a path refused names. Nothing of s is
+// written.
+func setEmptyEnums(s oam.PropertySchema, path string, refused map[string]string) oam.PropertySchema {
+	if len(s.Enum) > 0 {
+		enum := slices.DeleteFunc(slices.Clone(s.Enum), func(v any) bool { return v == "" })
+		if _, no := refused[path]; !no {
+			enum = append(enum, "")
+		}
+		s.Enum = enum
 	}
 	if s.Items != nil {
-		item := listEmptyEnums(*s.Items, path+"[]", refused)
+		item := setEmptyEnums(*s.Items, path+"[]", refused)
 		s.Items = &item
 	}
 	if s.Properties != nil {
 		properties := make(map[string]oam.PropertySchema, len(s.Properties))
 		for name, property := range s.Properties {
-			properties[name] = listEmptyEnums(property, path+"."+name, refused)
+			properties[name] = setEmptyEnums(property, path+"."+name, refused)
 		}
 		s.Properties = properties
 	}
@@ -134,7 +150,7 @@ func (h *CnpgPoolerHandler) declaredSchema() map[string]oam.PropertySchema {
 	// Its metadata takes labels and annotations, as cnpgv1.Metadata does, and
 	// its spec the pod's fields less the ones the Pooler's Deployment refuses.
 	template.Properties, template.GoValue = podTemplateFields("activeDeadlineSeconds"), true
-	template = listEmptyEnums(template, "template", cnpgPoolerDefaultedZeroFields)
+	template = setEmptyEnums(template, "template", cnpgPoolerRefusedEmpty())
 	return oam.DeclareBounds(map[string]oam.PropertySchema{
 		"cluster":            required(obj("Required. Reference to the CloudNativePG Cluster the pooler serves: {name: <cluster>}. The name must differ from this pooler's own.")),
 		"type":               withEnum(oam.PropertySchema{Type: oam.PropertyTypeString, Description: "Service the pooler forwards to: rw, ro or r. The operator's default (rw) applies when omitted."}, cnpgPoolerTypes...),

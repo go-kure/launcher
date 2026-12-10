@@ -161,13 +161,17 @@ func enumMariadbSQLJob() map[string]any {
 	}
 }
 
-// enumPooler is a pooler with a named container of each list in its template:
-// the Pooler asks for the name before it reads anything else of an entry.
+// enumPooler is a pooler with a named container of each list in its template,
+// each with a restart rule: the Pooler asks for the name, and of a rule for its
+// action, before it reads anything else of an entry.
 func enumPooler() map[string]any {
 	props := minimalPooler()
+	rules := func() []any { return []any{map[string]any{"action": "Restart"}} }
+	init := enumInitContainer()
+	init["restartPolicyRules"] = rules()
 	props["template"] = map[string]any{"spec": map[string]any{
-		"containers":     []any{map[string]any{"name": "pgbouncer"}},
-		"initContainers": []any{enumInitContainer()},
+		"containers":     []any{map[string]any{"name": "pgbouncer", "restartPolicyRules": rules()}},
+		"initContainers": []any{init},
 	}}
 	return props
 }
