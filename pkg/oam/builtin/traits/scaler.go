@@ -26,8 +26,8 @@ func (h *ScalerHandler) CanHandle(traitType string) bool {
 
 // scalerDerivedNames holds the derived marks of the trait's properties.
 var scalerDerivedNames = map[string]string{
-	"hpaName": "<component>-hpa.",
-	"pdbName": "<component>-pdb.",
+	"hpaName": "<component>-hpa. Shortened past 253 characters.",
+	"pdbName": "<component>-pdb, only with enablePDB. Shortened past 253 characters.",
 }
 
 // PropertySchema declares the scaler trait's user-facing properties.

@@ -98,13 +98,13 @@ func (ExposeRule) ValidateAndApplyDefaults(rendering map[string]any) (map[string
 
 // exposeDerivedNames and exposeDerivedValues are the derived marks of the trait's properties.
 var exposeDerivedNames = map[string]string{ //nolint:gosec // G101: sentences about object names, no credential
-	"name":       "<component>-ingress or <component>-httproute, by the controller kind, with -<scope> when scope is set.",
-	"secretName": "<component>-tls, where the platform manages TLS.",
+	"name":       "<component>-ingress or <component>-httproute, by the controller kind, with -<scope> when scope is set. Shortened past 253 characters.",
+	"secretName": "<component>-tls, where the platform manages TLS. Shortened past 253 characters.",
 }
 
 var exposeDerivedValues = map[string]string{
-	"serviceName": "The name of the component's Service, else the component name.",
-	"servicePort": "The first port of the component's Service.",
+	"serviceName": "The name of the component's Service, else the component name. An authored one needs servicePort beside it.",
+	"servicePort": "The first port of the component's Service. A component that exposes a port refuses an authored one.",
 	"rules":       "From hostnames: one rule per host on an ingress, one match-all rule on a gateway.",
 }
 

@@ -144,14 +144,14 @@ const managedTLSProperty = "managedTLS"
 
 // ingressDerivedNames and ingressDerivedValues are the derived marks of the trait's properties.
 var ingressDerivedNames = map[string]string{
-	"name": "<component>-ingress, with -<scope> when scope is set.",
+	"name": "<component>-ingress, with -<scope> when scope is set. Shortened past 253 characters.",
 }
 
 var ingressDerivedValues = map[string]string{
-	"serviceName":             "The name of the component's Service, else the component name.",
-	"servicePort":             "The first port of the component's Service.",
-	"rules[].paths[].backend": "The name of the component's Service.",
-	"rules[].paths[].port":    "The port of the component's Service, for its own backend.",
+	"serviceName":             "The name of the component's Service, else the component name. An authored one needs servicePort beside it.",
+	"servicePort":             "The first port of the component's Service. A component that exposes a port refuses an authored one.",
+	"rules[].paths[].backend": "The trait's serviceName, else the name of the component's Service.",
+	"rules[].paths[].port":    "The trait's servicePort, else the port of the component's Service, for its own backend; none beside portName.",
 }
 
 // PropertySchema declares the ingress trait's user-facing properties.

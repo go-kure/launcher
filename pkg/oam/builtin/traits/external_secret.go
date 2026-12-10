@@ -105,10 +105,11 @@ func (h *ExternalSecretHandler) Apply(trait *oam.Trait, app *stack.Application, 
 
 // externalSecretDerivedNames and externalSecretDerivedValues are the derived marks of the trait's properties.
 var externalSecretDerivedNames = map[string]string{
-	"targetSecretName": "secretName.",
+	"targetSecretName": "secretName. With target.creationPolicy Merge or None the operator creates no Secret.",
 }
 
 var externalSecretDerivedValues = map[string]string{
+	"secretStoreRef":            "From provider: a ClusterSecretStore of that name.",
 	"data":                      "From the remoteRef shorthand: one entry whose secretKey is secretName.",
 	"data[].remoteRef":          "key <namespace>/<secretName> and property the entry's secretKey.",
 	"data[].remoteRef.key":      "<namespace>/<secretName>.",

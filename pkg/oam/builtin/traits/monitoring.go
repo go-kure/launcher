@@ -55,12 +55,12 @@ func (h *MonitoringHandler) CanHandle(traitType string) bool {
 
 // monitoringDerivedNames and monitoringDerivedValues are the derived marks of the trait's properties.
 var monitoringDerivedNames = map[string]string{
-	"scrapeName": "The component name.",
-	"ruleName":   "<component>-rules.",
+	"scrapeName": "The component name. Shortened past 253 characters.",
+	"ruleName":   "<component>-rules, only when rules lists a group. Shortened past 253 characters.",
 }
 
 var monitoringDerivedValues = map[string]string{
-	"port": "The first port name of the component's Service, else the pod port behind it.",
+	"port": "The first port name of the component's Service, else the pod port behind that port, else the Service's port number; required without a Service.",
 }
 
 // PropertySchema declares the monitoring trait's user-facing properties, each

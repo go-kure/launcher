@@ -122,8 +122,8 @@ func (OCIRule) PropertySchema() map[string]oam.PropertySchema {
 		// The ocirepository member holds the url to the allowed registries.
 	}, registryBounds("source.url")), map[string]string{
 		"kustomizationName": "The component name.",
-		"source.name":       "The component name, or <document>-source-<digest> for a source several components share.",
-		"source.objectName": "The component name, for a source no other component shares.",
+		"source.name":       "<document>-source-<digest>, for a source several components share; a source one component keeps is named by objectName. Shortened past 253 characters.",
+		"source.objectName": "The component name, for a source no other component shares and where name is not set.",
 	}, nil)
 }
 

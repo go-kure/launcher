@@ -73,14 +73,14 @@ func synthesizeParentRef(name, namespace string) map[string]any {
 
 // httpRouteDerivedNames and httpRouteDerivedValues are the derived marks of the trait's properties.
 var httpRouteDerivedNames = map[string]string{
-	"name": "<component>-httproute, with -<scope> when scope is set.",
+	"name": "<component>-httproute, with -<scope> when scope is set. Shortened past 253 characters.",
 }
 
 var httpRouteDerivedValues = map[string]string{
-	"serviceName":         "The name of the component's Service, else the component name.",
-	"servicePort":         "The first port of the component's Service.",
+	"serviceName":         "The name of the component's Service, else the component name. An authored one needs servicePort beside it.",
+	"servicePort":         "The first port of the component's Service. A component that exposes a port refuses an authored one.",
 	"parentRefs":          "One reference to the Gateway gatewayName names, in gatewayNamespace.",
-	"rules[].backendRefs": "One reference to the component's own Service and port.",
+	"rules[].backendRefs": "One reference to the trait's serviceName and servicePort, else to the component's own Service and port.",
 }
 
 // PropertySchema declares the httproute trait's user-facing properties. The Gateway

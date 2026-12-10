@@ -237,7 +237,7 @@
   "poolerName": {
     "type": "string",
     "description": "Name of the generated Pooler, used as written (default: the component name followed by -pooler); a DNS-1123 label, since CloudNativePG names the Pooler's Service after it (one starting with a digit needs RelaxedServiceNameValidation on the cluster, the default from Kubernetes 1.36). Only with pooler.enabled: true.",
-    "derived": "\u003ccomponent\u003e-pooler.",
+    "derived": "\u003ccomponent\u003e-pooler, with pooler.enabled.",
     "derivedKind": "name"
   },
   "postgresql": {
