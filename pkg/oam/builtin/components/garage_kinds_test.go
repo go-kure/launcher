@@ -226,8 +226,11 @@ func TestGarageKeyKind_COSIMarks(t *testing.T) {
 		"a reserved shadow": {garageProps("labels", marked,
 			"annotations", map[string]any{prefix + "cosi-reservation-owner": "claim"}), "cosi-managed"},
 		"a bound shadow": {garageProps("labels", marked,
-			"annotations", map[string]any{prefix + "cosi-account-id": "GK0123"}), "cosi-managed"},
-		"the label alone": {garageProps("labels", marked), ""},
+			"annotations", map[string]any{prefix + "cosi-account-id": "GK0123"}), "cosi-account-id"},
+		// The operator takes the account id only beside a status it wrote
+		// itself, which a new key has none of.
+		"an account id alone": {garageProps("annotations", map[string]any{prefix + "cosi-account-id": "GK0123"}), "cosi-account-id"},
+		"the label alone":     {garageProps("labels", marked), ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := pvTransform("garage-key", &components.GarageKeyHandler{}, tc.props, nil)
@@ -252,13 +255,14 @@ func TestGarageKinds_NoLostValue(t *testing.T) {
 	}{
 		"an empty deletionPolicy": {"garage-bucket", &components.GarageBucketHandler{}, garageProps("deletionPolicy", ""), "deletionPolicy"},
 		// The operator's webhook fills the object's name into each of these.
-		"an empty globalAlias":    {"garage-bucket", &components.GarageBucketHandler{}, garageProps("globalAlias", ""), "globalAlias"},
-		"an empty key name":       {"garage-key", &components.GarageKeyHandler{}, garageProps("name", ""), "name"},
-		"an empty Secret name":    {"garage-key", &components.GarageKeyHandler{}, garageProps("secretTemplate", map[string]any{"name": ""}), "secretTemplate.name"},
-		"a fraction of an expiry": {"garage-key", &components.GarageKeyHandler{}, garageProps("expiresAt", "2030-01-01T00:00:00.9Z"), "expiresAt"},
-		"an empty indexDocument":  {"garage-bucket", &components.GarageBucketHandler{}, garageProps("website", map[string]any{"enabled": true, "indexDocument": ""}), "website.indexDocument"},
-		"an empty data key":       {"garage-key", &components.GarageKeyHandler{}, garageProps("secretTemplate", map[string]any{"accessKeyIdKey": ""}), "secretTemplate.accessKeyIdKey"},
-		"a zero expiry":           {"garage-key", &components.GarageKeyHandler{}, garageProps("expiresAt", "0001-01-01T00:00:00Z"), "expiresAt"},
+		"an empty globalAlias":         {"garage-bucket", &components.GarageBucketHandler{}, garageProps("globalAlias", ""), "globalAlias"},
+		"an empty key name":            {"garage-key", &components.GarageKeyHandler{}, garageProps("name", ""), "name"},
+		"an empty Secret name":         {"garage-key", &components.GarageKeyHandler{}, garageProps("secretTemplate", map[string]any{"name": ""}), "secretTemplate.name"},
+		"a fraction of an expiry":      {"garage-key", &components.GarageKeyHandler{}, garageProps("expiresAt", "2030-01-01T00:00:00.9Z"), "expiresAt"},
+		"a fraction past a nanosecond": {"garage-key", &components.GarageKeyHandler{}, garageProps("expiresAt", "2030-01-01T00:00:00.0000000001Z"), "expiresAt"},
+		"an empty indexDocument":       {"garage-bucket", &components.GarageBucketHandler{}, garageProps("website", map[string]any{"enabled": true, "indexDocument": ""}), "website.indexDocument"},
+		"an empty data key":            {"garage-key", &components.GarageKeyHandler{}, garageProps("secretTemplate", map[string]any{"accessKeyIdKey": ""}), "secretTemplate.accessKeyIdKey"},
+		"a zero expiry":                {"garage-key", &components.GarageKeyHandler{}, garageProps("expiresAt", "0001-01-01T00:00:00Z"), "expiresAt"},
 		"a zero expiration date": {"garage-bucket", &components.GarageBucketHandler{}, garageProps("lifecycle", map[string]any{"rules": []any{
 			map[string]any{"id": "old", "expirationDate": "0001-01-01T00:00:00Z"},
 		}}), "lifecycle.rules[0].expirationDate"},
