@@ -139,6 +139,27 @@ func TestGarageKinds_RefusalShowsNoSecretValue(t *testing.T) {
 	}
 }
 
+// TestGarageKinds_RefusalShowsNoPartOfALongerSecret: where one secret holds
+// another, nothing of the longer one is passed on.
+func TestGarageKinds_RefusalShowsNoPartOfALongerSecret(t *testing.T) {
+	const longer = "head-" + esSentinel + "-tail"
+	_, err := pvTransform("garage-key", &components.GarageKeyHandler{}, garageProps(
+		"importKey", map[string]any{"accessKeyId": "GK0123456789", "secretAccessKey": esSentinel},
+		"secretTemplate", map[string]any{
+			"accessKeyIdKey": longer, "secretAccessKeyKey": longer,
+			"additionalData": map[string]any{"token": longer},
+		},
+	), nil)
+	if err == nil || !strings.Contains(err.Error(), "both use Secret data key") {
+		t.Fatalf("got %v, want the data key refusal", err)
+	}
+	for _, part := range []string{esSentinel, "head-", "-tail"} {
+		if strings.Contains(err.Error(), part) {
+			t.Errorf("the refusal carries %q of a secret: %v", part, err)
+		}
+	}
+}
+
 // TestGarageKeyKind_ExplicitSecret: an imported secret access key and the
 // additional data of the Secret are values written into the object, refused
 // under a policy that forbids explicit secrets, without the value. A secretRef
