@@ -118,7 +118,7 @@ func vmSchema(kind string, spec reflect.Type, notes map[string]string) map[strin
 		out[name] = s
 		return nil
 	})
-	return out
+	return withTypedEnums(spec, out)
 }
 
 func vmPropertySchema(t reflect.Type) oam.PropertySchema {
@@ -131,7 +131,7 @@ func vmPropertySchema(t reflect.Type) oam.PropertySchema {
 	}
 	switch t.Kind() {
 	case reflect.String:
-		return oam.PropertySchema{Type: oam.PropertyTypeString, Enum: vmFixedSets[t]}
+		return oam.PropertySchema{Type: oam.PropertyTypeString, Enum: typeSets[t]}
 	case reflect.Bool:
 		return oam.PropertySchema{Type: oam.PropertyTypeBoolean}
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:

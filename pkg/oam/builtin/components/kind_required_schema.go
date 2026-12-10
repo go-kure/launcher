@@ -158,17 +158,16 @@ func nestedRequiredPaths(component string) map[string]string {
 // first, so an ancestor is declared before the field below it. A declared node
 // keeps everything it says. The schema is not modified: nodes on a path are
 // copied. A path that cannot be reached, or a field with no recorded type, is
-// left out and fails TestKindSchemas_PublishNestedRequired by name.
+// left out and fails TestKindSchemas_PublishNestedRequired by name. The fixed
+// sets below an open object are declared last (withNestedEnums), so a required
+// field gets its `enum` too.
 func publishNestedRequired(component string, schema map[string]oam.PropertySchema) map[string]oam.PropertySchema {
 	paths := nestedRequiredPaths(component)
-	if len(paths) == 0 {
-		return schema
-	}
 	out := maps.Clone(schema)
 	for _, path := range slices.Sorted(maps.Keys(paths)) {
 		out = requireAt(out, strings.Split(path, "."), requiredLeaf(nestedRequiredTypes[component+" "+path], paths[path]))
 	}
-	return out
+	return withNestedEnums(component, out)
 }
 
 // requiredLeaf is the node declared for a field the schema lacks: of the type,

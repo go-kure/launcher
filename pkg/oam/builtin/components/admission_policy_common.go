@@ -2,6 +2,7 @@ package components
 
 import (
 	"fmt"
+	"strings"
 
 	admissionregistrationv1 "k8s.io/api/admissionregistration/v1"
 
@@ -205,7 +206,7 @@ func admissionPolicySchema(kind string) map[string]oam.PropertySchema {
 // admissionPolicyBindingSchema is the properties a binding of either kind
 // shares. kind names the binding's object, policy the policy's.
 func admissionPolicyBindingSchema(kind, policy string) map[string]oam.PropertySchema {
-	return map[string]oam.PropertySchema{
+	return withNestedEnums(strings.ToLower(kind), map[string]oam.PropertySchema{
 		"policyName": {
 			Type: oam.PropertyTypeString, Required: true,
 			Description: "Required. " + kind + " spec.policyName: the name of the " + policy + " the binding applies. Not resolved at build: the policy need not be in the same build. " + admissionPolicyServed(kind),
@@ -218,5 +219,5 @@ func admissionPolicyBindingSchema(kind, policy string) map[string]oam.PropertySc
 			Type: oam.PropertyTypeObject, AdditionalProperties: true,
 			Description: kind + " spec.matchResources: narrows the resources the policy applies to: resourceRules, excludeResourceRules, namespaceSelector, objectSelector, matchPolicy. Each rule names at least one of operations, apiGroups, apiVersions and resources; a selector's match expression takes a key and an operator. Unset, the binding applies the policy to everything its matchConstraints match.",
 		},
-	}
+	})
 }

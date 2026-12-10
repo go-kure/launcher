@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	certv1 "github.com/cert-manager/cert-manager/pkg/apis/certmanager/v1"
 	cnpgv1 "github.com/cloudnative-pg/cloudnative-pg/api/v1"
 	helmv2 "github.com/fluxcd/helm-controller/api/v2"
 	kustv1 "github.com/fluxcd/kustomize-controller/api/v1"
@@ -62,6 +63,11 @@ var enumOpenSets = map[string]string{
 	"k8s.io/api/core/v1.PodConditionType":          "a readiness gate names a condition of the author's own",
 	"sigs.k8s.io/gateway-api/apis/v1.ProtocolType": "a listener protocol may be a domain-prefixed name",
 	"k8s.io/api/core/v1.StorageMedium":             "HugePages-<size> is a prefix, completed by the page size",
+
+	"sigs.k8s.io/gateway-api/apis/v1.AddressType":                   "a Gateway address type may be a domain-prefixed name",
+	"sigs.k8s.io/gateway-api/apis/v1.GatewayAddressRoutabilityType": "a routability may be a domain-prefixed name",
+	"sigs.k8s.io/gateway-api/apis/v1.WellKnownCACertificatesType":   "a set of CA certificates may be a domain-prefixed name",
+	"k8s.io/api/core/v1.LimitType":                                  "a limit type may be a fully qualified name",
 }
 
 // enumOverrides lists, per "<component>.<path>", a field that accepts fewer values
@@ -71,6 +77,10 @@ var enumOverrides = map[string]struct {
 	cite     string
 }{
 	"storageclass.reclaimPolicy": {[]string{"Delete", "Retain"}, storageClassReclaim},
+
+	"mutatingwebhookconfiguration.webhooks[].sideEffects":   {[]string{"None", "NoneOnDryRun"}, webhookSideEffects},
+	"validatingwebhookconfiguration.webhooks[].sideEffects": {[]string{"None", "NoneOnDryRun"}, webhookSideEffects},
+	"validatingadmissionpolicy.validations[].reason":        {[]string{"Forbidden", "Invalid", "RequestEntityTooLarge"}, validationReasons},
 
 	// launcher's own refusal (restartRuleActions, container_fields.go).
 	"role-deployment.initContainers[].restartPolicyRules[].action": {[]string{"Restart"}, "role-deployment leaves RestartAllContainers out"},
@@ -87,6 +97,9 @@ var enumSuffixOverrides = map[string]struct {
 }
 
 const (
+	webhookSideEffects = "kubernetes v1.37 pkg/apis/admissionregistration/validation/validation.go, requireNoSideEffects and noSideEffectClasses"
+	validationReasons  = "kubernetes v1.37 pkg/apis/admissionregistration/validation/validation.go, supportedValidationPolicyReason"
+
 	storageClassReclaim = "kubernetes v1.37 pkg/apis/storage/validation/validation.go, supportedReclaimPolicy"
 	resizeCPUAndMemory  = "kubernetes v1.37 pkg/apis/core/validation/validation.go, supportedResizeResources"
 	matchFieldOperators = "kubernetes v1.37 pkg/apis/core/validation/validation.go, a node field selector takes In or NotIn"
@@ -166,15 +179,40 @@ func TestKindEnums_DeclareEveryFixedSet(t *testing.T) {
 	}
 }
 
-// The walk reports a fixed set without an enum: the control of the test above.
+// The walk reports a fixed set without an enum, in an open object and in an open
+// list item: the control of the test above.
 func TestKindEnums_WalkReportsAMissingEnum(t *testing.T) {
-	w := &enumWalk{src: newEnumSource(t), kind: "control", used: map[string]bool{}}
-	w.object("", reflect.TypeFor[appsv1.DeploymentSpec](), map[string]oam.PropertySchema{
-		"strategy": {Type: oam.PropertyTypeObject, AdditionalProperties: true},
-	}, map[reflect.Type]bool{})
-	want := "strategy.type: declares no enum, want [Recreate RollingUpdate]"
-	if len(w.defects) != 1 || w.defects[0] != want {
-		t.Errorf("defects = %q, want [%q]", w.defects, want)
+	open := oam.PropertySchema{Type: oam.PropertyTypeObject, AdditionalProperties: true}
+	for _, c := range []struct {
+		typ    reflect.Type
+		schema map[string]oam.PropertySchema
+		want   string
+	}{
+		{
+			reflect.TypeFor[appsv1.DeploymentSpec](),
+			map[string]oam.PropertySchema{"strategy": open},
+			"strategy.type: declares no enum, want [Recreate RollingUpdate]",
+		},
+		{
+			reflect.TypeFor[appsv1.StatefulSetSpec](),
+			map[string]oam.PropertySchema{"volumeClaimTemplates": {Type: oam.PropertyTypeArray, Items: &open}},
+			"",
+		},
+		{
+			reflect.TypeFor[certv1.CertificateSpec](),
+			map[string]oam.PropertySchema{"additionalOutputFormats": {Type: oam.PropertyTypeArray, Items: &open}},
+			"additionalOutputFormats[].type: declares no enum, want [CombinedPEM DER]",
+		},
+	} {
+		w := &enumWalk{src: newEnumSource(t), kind: "control", used: map[string]bool{}}
+		w.object("", c.typ, c.schema, map[reflect.Type]bool{})
+		var want []string
+		if c.want != "" {
+			want = []string{c.want}
+		}
+		if !slices.Equal(w.defects, want) {
+			t.Errorf("%s: defects = %q, want %q", c.typ, w.defects, want)
+		}
 	}
 }
 
@@ -365,28 +403,41 @@ func (w *enumWalk) field(path string, owner reflect.Type, f reflect.StructField,
 	switch {
 	case typ.Kind() == reflect.String:
 		w.set(path, owner, f.Name, typ, node.Enum)
-	case typ.Kind() == reflect.Struct && list:
-		w.object(path+"[].", typ, node.Properties, seen)
 	case typ.Kind() == reflect.Struct:
+		if list {
+			path += "[]"
+		}
 		w.object(path+".", typ, node.Properties, seen)
-		w.discriminator(path, typ, node)
+		// The open objects of role-deployment are its container and pod fields
+		// (go-kure/launcher#1946).
+		if w.kind != "role-deployment" && node.Type == oam.PropertyTypeObject && node.AdditionalProperties {
+			w.undeclared(path+".", typ, node.Properties)
+		}
 	}
 }
 
-// discriminator holds the `type` field of a single open object to being declared
-// when it is a fixed set.
-func (w *enumWalk) discriminator(path string, typ reflect.Type, node oam.PropertySchema) {
-	if node.Type != oam.PropertyTypeObject {
-		return
-	}
-	if _, declared := node.Properties["type"]; declared {
-		return
-	}
+// undeclared holds the fields one level inside an open object (or open list
+// item) that its schema does not declare: one with a fixed set needs to be
+// declared, with its enum (go-kure/launcher#1948).
+func (w *enumWalk) undeclared(prefix string, typ reflect.Type, schema map[string]oam.PropertySchema) {
 	for i := range typ.NumField() {
 		f := typ.Field(i)
 		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
-		if name == "type" && deref(f.Type).Kind() == reflect.String {
-			w.set(path+".type", typ, f.Name, deref(f.Type), nil)
+		if f.Anonymous && name == "" {
+			if embedded := deref(f.Type); embedded.Kind() == reflect.Struct {
+				w.undeclared(prefix, embedded, schema)
+			}
+			continue
+		}
+		if _, declared := schema[name]; declared || !f.IsExported() || name == "-" {
+			continue
+		}
+		ft := deref(f.Type)
+		if ft.Kind() == reflect.Slice || ft.Kind() == reflect.Array {
+			ft = deref(ft.Elem())
+		}
+		if ft.Kind() == reflect.String {
+			w.set(prefix+name, typ, f.Name, ft, nil)
 		}
 	}
 }

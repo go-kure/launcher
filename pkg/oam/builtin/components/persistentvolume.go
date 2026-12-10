@@ -109,7 +109,7 @@ func (h *PersistentVolumeHandler) PropertySchema() map[string]oam.PropertySchema
 		}
 	}
 	schema["hostPath"] = withTypeEnum(schema["hostPath"], orEmpty(hostPathTypes)...)
-	return oam.DeclareBounds(schema, persistentVolumeBounds())
+	return oam.DeclareBounds(withNestedEnums("persistentvolume", schema), persistentVolumeBounds())
 }
 
 // ToApplicationConfig decodes an OAM persistentvolume component into a

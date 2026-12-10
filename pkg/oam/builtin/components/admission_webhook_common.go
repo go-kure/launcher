@@ -2,6 +2,7 @@ package components
 
 import (
 	"fmt"
+	"strings"
 
 	admissionregistrationv1 "k8s.io/api/admissionregistration/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -116,7 +117,7 @@ func validateRuleWithOperations(at string, rule admissionregistrationv1.RuleWith
 // configuration of the given kind. calls says what the API server does with a
 // matched request.
 func admissionWebhooksSchema(kind, calls, fields string) map[string]oam.PropertySchema {
-	return map[string]oam.PropertySchema{
+	return withNestedEnums(strings.ToLower(kind), map[string]oam.PropertySchema{
 		"webhooks": {
 			Type:        oam.PropertyTypeArray,
 			Description: kind + " webhooks: the webhooks the API server " + calls + " on the requests their rules match, in any namespace. Nothing restricts what a webhook matches. Unauthored, the configuration holds no webhook.",
@@ -125,5 +126,5 @@ func admissionWebhooksSchema(kind, calls, fields string) map[string]oam.Property
 				Description: "One webhook: " + fields + ". clientConfig holds exactly one of url and service, and a service its namespace and name; each rule names at least one of operations, apiGroups, apiVersions and resources. A selector's match expression takes a key and an operator. Neither the url nor the service is resolved at build, and a match condition's CEL expression is compiled by the API server. Decoded strictly into the Kubernetes API type.",
 			},
 		},
-	}
+	})
 }

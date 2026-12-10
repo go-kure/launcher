@@ -1,16 +1,78 @@
 package components_test
 
-import "maps"
+import (
+	"maps"
+	"slices"
+)
 
 // enumFixtures holds, per component type, properties its handler builds from, for
 // the types that build from none or from less than the fields the enum tests set.
 // TestKindEnums_EmptyStringMatchesTheHandler fails on a row that does not build.
 var enumFixtures = map[string]func() map[string]any{
+	"alertmanager": func() map[string]any {
+		return map[string]any{"topologySpreadConstraints": enumSpread()}
+	},
 	"artifactgenerator": artifactGeneratorMinimal,
 	"bucket": func() map[string]any {
-		return map[string]any{"bucketName": "b", "endpoint": "s3.example.com"}
+		return map[string]any{"bucketName": "b", "endpoint": "s3.example.com", "sts": map[string]any{"endpoint": "https://sts.example.com", "provider": "ldap"}}
 	},
-	"certificate": certificateMinimal,
+	"cilium-bgppeerconfig": func() map[string]any {
+		return map[string]any{"families": []any{map[string]any{"afi": "ipv4", "safi": "unicast"}}}
+	},
+	"clusterexternalsecret": func() map[string]any {
+		return map[string]any{"externalSecretSpec": map[string]any{
+			"secretStoreRef": map[string]any{"name": "store"},
+			"data":           []any{map[string]any{"secretKey": "k", "remoteRef": map[string]any{"key": "r"}}},
+		}}
+	},
+	"cnpg-cluster": func() map[string]any {
+		return map[string]any{"topologySpreadConstraints": enumSpread()}
+	},
+	"cnpg-objectstore": func() map[string]any {
+		return map[string]any{"configuration": map[string]any{"destinationPath": "s3://bucket/path"}}
+	},
+	"externalsecret": func() map[string]any {
+		return map[string]any{
+			"secretStoreRef": map[string]any{"name": "store"},
+			"data":           []any{map[string]any{"secretKey": "k", "remoteRef": map[string]any{"key": "r"}}},
+			"syncWindows":    map[string]any{"kind": "allow", "windows": []any{map[string]any{"schedule": "0 3 * * *", "duration": "1h"}}},
+		}
+	},
+	"horizontalpodautoscaler": func() map[string]any {
+		return map[string]any{"scaleTargetRef": map[string]any{"kind": "Deployment", "name": "x"}, "maxReplicas": 2}
+	},
+	"mariadb": func() map[string]any {
+		// A list each: the tests write into the first element of one.
+		return map[string]any{
+			"topologySpreadConstraints": enumSpread(),
+			"initContainers":            []any{map[string]any{"image": "example.com/app:1.0.0"}},
+			"sidecarContainers":         []any{map[string]any{"image": "example.com/app:1.0.0"}},
+		}
+	},
+	"mutatingadmissionpolicybinding": func() map[string]any {
+		return map[string]any{"policyName": "p", "paramRef": enumParamRef()}
+	},
+	"mutatingwebhookconfiguration":   enumWebhooks,
+	"validatingwebhookconfiguration": enumWebhooks,
+	"prometheus": func() map[string]any {
+		return map[string]any{
+			"topologySpreadConstraints": enumSpread(),
+			"remoteWrite":               []any{map[string]any{"url": "http://example.com/write"}},
+			"excludedFromEnforcement":   enumExcluded(),
+			"scrapeClasses":             []any{map[string]any{"name": "c"}},
+			"tracingConfig":             map[string]any{"endpoint": "example.com:4317"},
+		}
+	},
+	"thanosruler": func() map[string]any {
+		return map[string]any{
+			"topologySpreadConstraints": enumSpread(),
+			"remoteWrite":               []any{map[string]any{"url": "http://example.com/write"}},
+			"excludedFromEnforcement":   enumExcluded(),
+		}
+	},
+	"vl-distributed": enumZones,
+	"vm-distributed": enumZones,
+	"certificate":    certificateMinimal,
 	"cilium-localredirectpolicy": func() map[string]any {
 		return map[string]any{
 			"redirectFrontend": redirectAddress(),
@@ -54,13 +116,18 @@ var enumFixtures = map[string]func() map[string]any{
 	},
 	"fluxcd-receiver": fluxReceiverMinimal,
 	"gateway":         gatewayMinimal,
-	"gitrepository":   enumSourceURL("https://example.com/repo.git"),
-	"grpcroute":       gatewayRouteMinimal,
+	"gitrepository": func() map[string]any {
+		return map[string]any{"url": "https://example.com/repo.git", "verify": map[string]any{"secretRef": map[string]any{"name": "keys"}}}
+	},
+	"grpcroute": gatewayRouteMinimal,
 	"helmchart": func() map[string]any {
 		return map[string]any{"chart": "podinfo", "sourceRef": map[string]any{"kind": "HelmRepository", "name": "repo"}}
 	},
 	"helmrelease": func() map[string]any {
-		return map[string]any{"chartRef": map[string]any{"kind": "OCIRepository", "name": "repo"}}
+		return map[string]any{
+			"chartRef":   map[string]any{"kind": "OCIRepository", "name": "repo"},
+			"valuesFrom": []any{map[string]any{"kind": "ConfigMap", "name": "values"}},
+		}
 	},
 	"helmrepository": enumSourceURL("https://example.com/charts"),
 	"helmtemplate": func() map[string]any {
@@ -121,9 +188,61 @@ var enumFixtures = map[string]func() map[string]any{
 	"vt-agent": enumRemoteWrite,
 }
 
+// init adds to those rows the list items the nested enum fields sit in, each
+// complete enough to build: without one, a refusal of "" cannot be told from a
+// refusal of the item.
+func init() {
+	operator := []string{"alertmanager", "prometheus", "thanosruler"}
+	victoria := []string{
+		"vl-agent", "vl-single", "vm-agent", "vm-alert", "vm-alertmanager",
+		"vm-anomaly", "vm-auth", "vm-single", "vt-agent", "vt-single",
+	}
+	for _, kind := range operator {
+		enumAlso(kind, func() map[string]any {
+			return map[string]any{
+				"containers":     []any{map[string]any{"name": "c", "image": "example.com/app:1.0.0"}},
+				"initContainers": []any{map[string]any{"name": "i", "image": "example.com/app:1.0.0"}},
+			}
+		})
+	}
+	for _, kind := range slices.Concat(operator, victoria) {
+		enumAlso(kind, func() map[string]any {
+			return map[string]any{"volumeMounts": []any{map[string]any{"name": "v", "mountPath": "/v"}}}
+		})
+	}
+	enumAlso("cnpg-database", func() map[string]any {
+		named := func() []any { return []any{map[string]any{"name": "n"}} }
+		return map[string]any{
+			"extensions": named(),
+			"schemas":    named(),
+			"fdws":       named(),
+			"servers":    []any{map[string]any{"name": "s", "fdw": "n"}},
+		}
+	})
+}
+
+// enumAlso adds extra to the properties of the enumFixtures row of kind.
+func enumAlso(kind string, extra func() map[string]any) {
+	base := enumFixtures[kind]
+	enumFixtures[kind] = func() map[string]any {
+		props := map[string]any{}
+		if base != nil {
+			maps.Copy(props, base())
+		}
+		maps.Copy(props, extra())
+		return props
+	}
+}
+
 // enumBranches holds, per "<component>.<path>", a second set of properties for
 // a field whose handler accepts "" only beside some other property.
 var enumBranches = map[string]func() map[string]any{
+	// chart and chartRef exclude each other.
+	"helmrelease.chart.kind": func() map[string]any {
+		return map[string]any{"chart": map[string]any{"spec": map[string]any{
+			"chart": "podinfo", "sourceRef": map[string]any{"kind": "HelmRepository", "name": "repo"},
+		}}}
+	},
 	// A resource that names its apiVersion needs no default version for its kind.
 	"fluxcd-receiver.resources[].kind": func() map[string]any {
 		props := fluxReceiverMinimal()
@@ -214,11 +333,36 @@ func enumSourceURL(url string) func() map[string]any {
 }
 
 func enumBinding() map[string]any {
-	return map[string]any{"policyName": "p", "validationActions": []any{"Deny"}}
+	return map[string]any{"policyName": "p", "validationActions": []any{"Deny"}, "paramRef": enumParamRef()}
 }
 
 func enumRemoteWrite() map[string]any {
 	return map[string]any{"remoteWrite": []any{map[string]any{"url": "http://example.com/write"}}}
+}
+
+func enumParamRef() map[string]any {
+	return map[string]any{"name": "p", "parameterNotFoundAction": "Allow"}
+}
+
+func enumSpread() []any {
+	return []any{map[string]any{"maxSkew": 1, "topologyKey": "kubernetes.io/hostname", "whenUnsatisfiable": "DoNotSchedule"}}
+}
+
+func enumExcluded() []any {
+	return []any{map[string]any{"namespace": "x", "resource": "prometheusrules"}}
+}
+
+func enumWebhooks() map[string]any {
+	return map[string]any{"webhooks": []any{map[string]any{
+		"name":                    "w.example.com",
+		"clientConfig":            map[string]any{"url": "https://example.com/hook"},
+		"sideEffects":             "None",
+		"admissionReviewVersions": []any{"v1"},
+	}}}
+}
+
+func enumZones() map[string]any {
+	return map[string]any{"zones": []any{map[string]any{"name": "a"}}}
 }
 
 // enumBase is the fixture of a component type, or no properties.

@@ -2,6 +2,7 @@ package components
 
 import (
 	"maps"
+	"strings"
 
 	volsyncv1alpha1 "github.com/backube/volsync/api/v1alpha1"
 	corev1 "k8s.io/api/core/v1"
@@ -384,7 +385,7 @@ func volsyncSchema(kind, capacity string) map[string]oam.PropertySchema {
 			Description: spec + name + ": " + what + " capacity " + capacity + "." + rule + decoded + typ + " in its API reference.",
 		}
 	}
-	return map[string]oam.PropertySchema{
+	return withNestedEnums(strings.ToLower(kind), map[string]oam.PropertySchema{
 		"trigger": {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true,
 			Description: spec + "trigger: when a synchronization runs: schedule, a cron expression, or manual, a value the operator copies to status.lastManualSync once the synchronization it triggers is done." + decoded + kind + "TriggerSpec in its API reference.",
@@ -401,5 +402,5 @@ func volsyncSchema(kind, capacity string) map[string]oam.PropertySchema {
 			Type:        oam.PropertyTypeBoolean,
 			Description: spec + "paused: true stops replication until it is false again.",
 		},
-	}
+	})
 }
