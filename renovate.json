@@ -64,6 +64,7 @@
         "github.com/fluxcd/source-controller/api",
         "github.com/fluxcd/source-watcher/api/v2",
         "github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring",
+        "github.com/rajsinghtech/garage-operator",
         "go.universe.tf/metallb",
         "golang.org/x/tools",
         "gopkg.in/yaml.v3",

@@ -80,6 +80,8 @@ var nestedRequiredTypes = map[string]oam.PropertyType{
 	"fluxcd-kustomization sourceRef.name":                              oam.PropertyTypeString,
 	"fluxcd-receiver resources[].kind":                                 oam.PropertyTypeString,
 	"fluxcd-receiver resources[].name":                                 oam.PropertyTypeString,
+	"garage-bucket clusterRef.name":                                    oam.PropertyTypeString,
+	"garage-key clusterRef.name":                                       oam.PropertyTypeString,
 	"gateway listeners[].name":                                         oam.PropertyTypeString,
 	"gateway listeners[].port":                                         oam.PropertyTypeInteger,
 	"gateway listeners[].protocol":                                     oam.PropertyTypeString,

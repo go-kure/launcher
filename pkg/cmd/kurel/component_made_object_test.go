@@ -8,13 +8,13 @@ import (
 	"github.com/go-kure/launcher/pkg/oam"
 )
 
-// TestMadeObject_OnlyCertificateAndExternalSecret: of the built-in component
-// types, only certificate and externalsecret report an object their object's
+// TestMadeObject_OnlyTheListedTypes: of the built-in component types, only
+// certificate, externalsecret and garage-key report an object their object's
 // controller makes (the engine's componentObjectMaker,
 // go-kure/launcher#1086); every other type's config, built from its fixture,
 // does not implement it or reports none. A type added with a controller that
 // makes an object by name is caught here.
-func TestMadeObject_OnlyCertificateAndExternalSecret(t *testing.T) {
+func TestMadeObject_OnlyTheListedTypes(t *testing.T) {
 	type madeObject interface {
 		MadeObject(objectName string) (kind, name string, ok bool)
 	}
@@ -39,7 +39,7 @@ func TestMadeObject_OnlyCertificateAndExternalSecret(t *testing.T) {
 			}
 		}
 	}
-	if want := []string{"certificate", "externalsecret"}; !slices.Equal(makes, want) {
+	if want := []string{"certificate", "externalsecret", "garage-key"}; !slices.Equal(makes, want) {
 		t.Errorf("types whose controller makes an object by name: %v, want %v", makes, want)
 	}
 }

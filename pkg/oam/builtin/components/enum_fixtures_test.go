@@ -147,6 +147,8 @@ var enumFixtures = map[string]func() map[string]any{
 			"storage":    map[string]any{"volume": map[string]any{"emptyDir": map[string]any{}}},
 		}
 	},
+	"garage-bucket": func() map[string]any { return map[string]any{"clusterRef": map[string]any{"name": "garage"}} },
+	"garage-key":    func() map[string]any { return map[string]any{"clusterRef": map[string]any{"name": "garage"}} },
 	"metallb-bgppeer": func() map[string]any {
 		return map[string]any{"myASN": 64500, "peerASN": 64501, "peerAddress": "192.0.2.1"}
 	},

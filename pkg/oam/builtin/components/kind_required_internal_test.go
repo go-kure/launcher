@@ -267,6 +267,8 @@ var generatedKindRequiredLists = map[string]map[string]string{
 	"mariadb-restore":              mariadbRestoreKind.generatedRequired,
 	"mariadb-sqljob":               mariadbSqlJobKind.generatedRequired,
 	"metallb-bgpadvertisement":     metallbBGPAdvertisementKind.required,
+	"garage-bucket":                garageBucketKind.required,
+	"garage-key":                   garageKeyKind.required,
 	"metallb-bgppeer":              metallbBGPPeerKind.required,
 	"metallb-ipaddresspool":        metallbIPAddressPoolKind.required,
 	"metallb-l2advertisement":      metallbL2AdvertisementKind.required,
@@ -763,6 +765,8 @@ var generatedKindCRDFiles = map[string]struct{ modulePath, file string }{
 	// So does MetalLB's.
 	"metallb-bgpadvertisement": {metallbModulePath, metallbCRDDir + "/metallb.io_bgpadvertisements.yaml"},
 	"metallb-bgppeer":          {metallbModulePath, metallbCRDDir + "/metallb.io_bgppeers.yaml"},
+	"garage-bucket":            {garageModulePath, garageCRDs + "garagebuckets.yaml"},
+	"garage-key":               {garageModulePath, garageCRDs + "garagekeys.yaml"},
 	"metallb-ipaddresspool":    {metallbModulePath, metallbCRDDir + "/metallb.io_ipaddresspools.yaml"},
 	"metallb-l2advertisement":  {metallbModulePath, metallbCRDDir + "/metallb.io_l2advertisements.yaml"},
 	// The VictoriaMetrics operator's types are the base library's, which ships the
@@ -825,6 +829,8 @@ var generatedKindCRDVersions = map[string]string{
 	"mariadb-sqljob":               "v1alpha1",
 	"metallb-bgpadvertisement":     metallbVersion,
 	"metallb-bgppeer":              metallbPeerVersion,
+	"garage-bucket":                "v1beta1",
+	"garage-key":                   "v1beta1",
 	"metallb-ipaddresspool":        metallbVersion,
 	"metallb-l2advertisement":      metallbVersion,
 	"cilium-bgpadvertisement":      ciliumBGPVersion,

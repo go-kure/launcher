@@ -85,6 +85,7 @@ var rawExplicitSecretChecks = rawChecksByKind(
 	rawCheck("externalsecret", "ExternalSecret", &externalSecretKind.policyFreeKind, externalSecretKind.enforce),
 	rawCheck("clusterexternalsecret", "ClusterExternalSecret", &clusterExternalSecretKind.policyFreeKind, clusterExternalSecretKind.enforce),
 	rawCheck("certificate", "Certificate", &certificateKind.policyFreeKind, certificateKind.enforce),
+	rawCheck("garage-key", "GarageKey", &garageKeyKind.policyFreeKind, garageKeyKind.enforce),
 	rawCheck("metallb-bgppeer", "BGPPeer", &metallbBGPPeerKind.policyFreeKind, metallbBGPPeerKind.enforce),
 	rawCheck("fluxcd-provider", "Provider", &fluxcdProviderKind.policyFreeKind, fluxcdProviderKind.enforce),
 	rawCheck("prometheus", "Prometheus", &prometheusKind.policyFreeKind, prometheusKind.enforce),

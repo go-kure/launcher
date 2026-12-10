@@ -540,7 +540,8 @@ metadata that reaches no pods, `ReservedKeyInSolverIngressTemplate`, `ReservedKe
 `ReservedKeyInSecretTemplate`, `ReservedKeyInServiceTemplate`,
 `ReservedKeyInServiceAccountTemplate`, `ReservedKeyInVolumeSnapshot`,
 `ReservedKeyInExternalSecretMetadata`, `ReservedKeyInChartTemplate`,
-`ReservedKeyInMoverService` or `ReservedKeyInVolumeClaimTemplate`; or, of a Helm values tree,
+`ReservedKeyInMoverService`, `ReservedKeyInVolumeClaimTemplate`, `ReservedKeyInWebsiteIngress`
+or `ReservedKeyInWebsiteHTTPRoute`; or, of a Helm values tree,
 `ReservedKeyInHelmValues`, where `Annotation` is false and the key is neither a label nor an
 annotation. `Path` is where the labels
 or the annotations that hold the key are on the object (`metadata.labels`,
@@ -605,9 +606,12 @@ Flux applies it (a `List`, or an envelope with `items`):
     label "…"`) and the labels of the HTTPRoute of a solver on a Gateway
     (`spec.acme.solvers[].http01.gatewayHTTPRoute.labels`: `solver HTTPRoute label "…"`);
   - the Secret template of a `cert-manager.io` `Certificate` (`spec.secretTemplate`), an
-    `external-secrets.io` `ExternalSecret` (`spec.target.template.metadata`) and a
-    `ClusterExternalSecret` (`spec.externalSecretSpec.target.template.metadata`): `secret
-    template label "…"`;
+    `external-secrets.io` `ExternalSecret` (`spec.target.template.metadata`), a
+    `ClusterExternalSecret` (`spec.externalSecretSpec.target.template.metadata`) and a
+    `garage.rajsingh.info` `GarageKey` (`spec.secretTemplate`): `secret template label "…"`;
+  - the website Ingress and HTTPRoute of a `GarageBucket`
+    (`spec.websiteExposure.ingress`: `website ingress label "…"`;
+    `spec.websiteExposure.gateway`: `website HTTPRoute label "…"`);
   - `spec.externalSecretMetadata` of a `ClusterExternalSecret`, which goes onto the
     ExternalSecrets it creates;
   - of a `postgresql.cnpg.io` `Cluster`, the service template of each additional Service

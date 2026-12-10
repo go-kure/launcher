@@ -23,6 +23,7 @@ import (
 	"github.com/go-kure/kure/pkg/stack"
 	mdbv1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
 	monitoringv1 "github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring/v1"
+	garagev1beta1 "github.com/rajsinghtech/garage-operator/api/v1beta1"
 	metallbv1beta1 "go.universe.tf/metallb/api/v1beta1"
 	metallbv1beta2 "go.universe.tf/metallb/api/v1beta2"
 	admissionregistrationv1 "k8s.io/api/admissionregistration/v1"
@@ -139,6 +140,8 @@ var coreKindSchemas = []struct {
 	{"fluxcd-alert", reflect.TypeFor[notificationv1.AlertSpec](), &components.FluxcdAlertHandler{}, nil},
 	{"fluxcd-provider", reflect.TypeFor[notificationv1.ProviderSpec](), &components.FluxcdProviderHandler{}, nil},
 	{"fluxcd-receiver", reflect.TypeFor[notificationv1.ReceiverSpec](), &components.FluxcdReceiverHandler{}, nil},
+	{"garage-bucket", reflect.TypeFor[garagev1beta1.GarageBucketSpec](), &components.GarageBucketHandler{}, nil},
+	{"garage-key", reflect.TypeFor[garagev1beta1.GarageKeySpec](), &components.GarageKeyHandler{}, nil},
 	{"gateway", reflect.TypeFor[gatewayv1.GatewaySpec](), &components.GatewayHandler{}, nil},
 	{"gatewayclass", reflect.TypeFor[gatewayv1.GatewayClassSpec](), &components.GatewayClassHandler{}, nil},
 	{"grpcroute", reflect.TypeFor[gatewayv1.GRPCRouteSpec](), &components.GRPCRouteHandler{}, nil},

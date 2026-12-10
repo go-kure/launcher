@@ -33,6 +33,7 @@ import (
 	"github.com/go-kure/kure/pkg/stack"
 	mdbv1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
 	monitoringv1 "github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring/v1"
+	garagev1beta1 "github.com/rajsinghtech/garage-operator/api/v1beta1"
 	metallbv1beta1 "go.universe.tf/metallb/api/v1beta1"
 	metallbv1beta2 "go.universe.tf/metallb/api/v1beta2"
 	corev1 "k8s.io/api/core/v1"
@@ -117,6 +118,8 @@ var requiredWrittenUnauthorable = map[string]string{
 	"cilium-networkpolicy specs[].nodeSelector":                              "a node selector belongs to a CiliumClusterwideNetworkPolicy",
 	"cnpg-pooler template.spec.ephemeralContainers":                          "ephemeral containers cannot be declared on a pod template",
 	"artifactgenerator managedNamespaces":                                    "refused: it hands the controller the lifecycle of cluster-scoped Namespaces",
+	"garage-bucket clusterRef.kubeConfigSecretRef":                           "the operator's validation refuses it: it reaches a GarageCluster through its own client only",
+	"garage-key clusterRef.kubeConfigSecretRef":                              "the operator's validation refuses it: it reaches a GarageCluster through its own client only",
 	"externalsecret data[].sourceRef.generatorRef":                           "the object always carries a storeRef there, and the API takes exactly one",
 	"clusterexternalsecret externalSecretSpec.data[].sourceRef.generatorRef": "the object always carries a storeRef there, and the API takes exactly one",
 	"thanosruler remoteWrite[].azureAd.workloadIdentity":                     "the operator passes it to Thanos at no version, and the kind refuses it at every version it can parse",
@@ -462,6 +465,26 @@ var requiredWrittenKinds = []pinKind{
 	{component: "fluxcd-receiver", handler: &FluxcdReceiverHandler{}, typ: reflect.TypeFor[notificationv1.ReceiverSpec](),
 		schema: pinMarkerSchema(reflect.TypeFor[notificationv1.ReceiverSpec](), false),
 		base:   map[string]any{"resources": []any{map[string]any{"apiVersion": "source.toolkit.fluxcd.io/v1", "kind": "GitRepository", "name": "fleet"}}}},
+	// The operator's own validation asks more than the API's required fields: a
+	// grant grants something, a lifecycle rule has an action, a local alias is
+	// a bucket name and an exposure is of a website. The base carries one of
+	// each, so that the controls of the fields under them build.
+	{component: "garage-bucket", handler: &GarageBucketHandler{}, typ: reflect.TypeFor[garagev1beta1.GarageBucketSpec](),
+		schema: pinCRDSchema(garageModulePath, garageCRDs+"garagebuckets.yaml", "v1beta1"),
+		base: map[string]any{
+			"clusterRef":      map[string]any{"name": "garage"},
+			"keyPermissions":  []any{map[string]any{"keyRef": map[string]any{"name": "app"}, "read": true}},
+			"lifecycle":       map[string]any{"rules": []any{map[string]any{"id": "old", "expirationDays": 1}}},
+			"localAliases":    []any{map[string]any{"keyRef": "app", "alias": "app-data"}},
+			"website":         map[string]any{"enabled": true},
+			"websiteExposure": map[string]any{"gateway": map[string]any{"parentRefs": []any{map[string]any{"name": "public"}}}},
+		}},
+	{component: "garage-key", handler: &GarageKeyHandler{}, typ: reflect.TypeFor[garagev1beta1.GarageKeySpec](),
+		schema: pinCRDSchema(garageModulePath, garageCRDs+"garagekeys.yaml", "v1beta1"),
+		base: map[string]any{
+			"clusterRef":        map[string]any{"name": "garage"},
+			"bucketPermissions": []any{map[string]any{"bucketRef": map[string]any{"name": "app"}, "read": true}},
+		}},
 	{component: "gateway", handler: &GatewayHandler{}, typ: reflect.TypeFor[gatewayv1.GatewaySpec](),
 		schema: pinCRDSchema(gatewayAPIModulePath, gatewayAPICRDFile("experimental", "gateways"), "v1"),
 		base:   map[string]any{"gatewayClassName": "public", "listeners": []any{map[string]any{"name": "http", "port": 80, "protocol": "HTTP"}}}},

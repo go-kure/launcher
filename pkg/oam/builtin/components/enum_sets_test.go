@@ -17,6 +17,7 @@ import (
 	helmv2 "github.com/fluxcd/helm-controller/api/v2"
 	kustv1 "github.com/fluxcd/kustomize-controller/api/v1"
 	sourcev1 "github.com/fluxcd/source-controller/api/v1"
+	garagev1beta1 "github.com/rajsinghtech/garage-operator/api/v1beta1"
 	"golang.org/x/tools/go/packages"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -40,6 +41,8 @@ var enumOtherKindTypes = map[string][]reflect.Type{
 	"cnpg-cluster":          {reflect.TypeFor[cnpgv1.ClusterSpec]()},
 	"configmap":             {reflect.TypeFor[corev1.ConfigMap]()},
 	"fluxcd-kustomization":  {reflect.TypeFor[kustv1.KustomizationSpec]()},
+	"garage-bucket":         {reflect.TypeFor[garagev1beta1.GarageBucketSpec]()},
+	"garage-key":            {reflect.TypeFor[garagev1beta1.GarageKeySpec]()},
 	"gitrepository":         {reflect.TypeFor[sourcev1.GitRepositorySpec]()},
 	"helmchart":             {reflect.TypeFor[sourcev1.HelmChartSpec]()},
 	"helmrelease":           {reflect.TypeFor[helmv2.HelmReleaseSpec]()},

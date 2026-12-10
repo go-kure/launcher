@@ -823,3 +823,107 @@ The fixture test compares the two.
 The component in `pkg/cmd/kurel/testdata/replicationdestination-component/app.yaml`,
 built against the `cluster.yaml` beside it, gives the `expected.yaml` beside it.
 The fixture test compares the two.
+
+## garage-bucket, garage-key
+
+`garage-bucket` and `garage-key` are the kind-named projections of a
+GarageBucket and a GarageKey of the `garage.rajsingh.info/v1beta1` API of
+[garage-operator](https://github.com/rajsinghtech/garage-operator): a bucket,
+and an access key, in a self-hosted [Garage](https://garagehq.deuxfleurs.fr/)
+cluster. The cluster needs the operator, and the operator needs
+**cert-manager** for its admission webhooks. The operator's other kinds, the
+GarageCluster that `clusterRef` names among them, have no component. A bucket
+at a provider is consumed with the shipped `s3-access` model, not created by
+these kinds.
+
+### Properties
+
+The properties are the top-level json fields of the spec type
+(`GarageBucketSpec`, `GarageKeySpec`), decoded strictly at every depth, and
+`clusterRef` with its `name` is required. Launcher writes no default: unset,
+a bucket's `deletionPolicy` is the API's `Delete`, so a bucket to keep when
+its object goes sets `Retain`. The type writes the `read`, `write` and `owner`
+flags of a grant, and `neverExpires`, whether or not they were authored.
+
+### Outputs
+
+Each emits one object in the build namespace, named after the component unless
+`objectName` names it. A bucket's name in Garage is the object's unless
+`globalAlias` says otherwise.
+
+The operator writes a key's credentials into a Secret, named by
+`secretTemplate.name`, else by the object, and the component declares it as
+the object its controller makes. Its data keys are `access-key-id`,
+`secret-access-key`, `endpoint`, `host`, `scheme` and `region` unless
+`secretTemplate` renames or leaves them out. The `s3-access` model reads such
+a Secret by name (`credentials.existingSecret`). To give it the key names of
+the model's `plain` format, add the bucket's name under `bucket-name`; the
+operator writes it only for a key that references exactly one bucket.
+
+```yaml {check="build" profile="examples/cluster-profiles/minimal.yaml"}
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: Application
+metadata:
+  name: shop
+  namespace: default
+spec:
+  components:
+    - name: backups
+      type: garage-bucket
+      properties:
+        clusterRef: {name: garage}
+        deletionPolicy: Retain
+    - name: backups-s3
+      type: garage-key
+      properties:
+        clusterRef: {name: garage}
+        bucketPermissions:
+          - bucketRef: {name: backups}
+            read: true
+            write: true
+        secretTemplate:
+          includeBucketName: true
+          bucketNameKey: bucket-name
+    - name: orders
+      type: s3-access.launcher.gokure.dev@v1
+      properties:
+        endpoint: http://garage.storage.svc:3900
+        region: garage
+        bucket: backups
+        credentials:
+          existingSecret: backups-s3
+```
+
+### Validation
+
+**No capability is required**, so the build does not ask whether the cluster
+serves the API.
+
+**Refused at build:**
+- a field the API requires and the document leaves out;
+- what the operator's webhook refuses of a new object from the object alone
+  (the shape of a grant, of an alias, of a lifecycle rule, of
+  `websiteExposure`, of `importKey` and `secretTemplate`, and `expiresAt`
+  beside `neverExpires`), by the operator's own validation, run on the built
+  object. Its message is the operator's; a value it quotes that is not
+  readable is replaced;
+- `clusterRef.kubeConfigSecretRef`, which the operator does not read;
+- `""` on a field the API would then fill with its default, and a zero
+  `expiresAt` or `expirationDate`, which the types write as no value.
+
+**Left to the cluster:** what the webhook decides by reading it (a
+GarageReferenceGrant for a reference into another namespace, a `bucketId`
+another object claims, the scope of a grant) and the rules on an update.
+
+**Policy.**
+- Under a policy that forbids explicit secrets, `garage-key` refuses an inline
+  `importKey.secretAccessKey` and a non-empty value of
+  `secretTemplate.additionalData`; a GarageKey carried by `passthrough` or
+  `manifests` is held to the same.
+- The reserved metadata keys are held in the labels and annotations of
+  `secretTemplate` and of `websiteExposure.ingress` and `.gateway`, which go
+  onto objects the operator creates.
+- Nothing else is held: `quotas.maxSize` is a limit on a bucket, not a volume
+  the cluster provisions, and the storage maximum does not read it;
+  `allBuckets` grants a key every bucket of the cluster and no policy
+  dimension limits it.

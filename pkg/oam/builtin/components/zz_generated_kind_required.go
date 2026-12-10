@@ -1515,6 +1515,23 @@ var kindRequiredPaths = map[string][]string{
 		"secretRef.name",
 		"type",
 	},
+	"garage-bucket": {
+		"clusterRef",
+		"clusterRef.name",
+		"keyPermissions[].keyRef",
+		"keyPermissions[].keyRef.name",
+		"lifecycle.rules[].id",
+		"localAliases[].alias",
+		"localAliases[].keyRef",
+		"websiteExposure.backendRef.name",
+		"websiteExposure.gateway.parentRefs",
+		"websiteExposure.gateway.parentRefs[].name",
+	},
+	"garage-key": {
+		"bucketPermissions[].bucketRef.name",
+		"clusterRef",
+		"clusterRef.name",
+	},
 	"gateway": {
 		"allowedListeners.namespaces.selector.matchExpressions[].key",
 		"allowedListeners.namespaces.selector.matchExpressions[].operator",

@@ -55,6 +55,10 @@ type policyFreeKind[T any] struct {
 	// called by Generate, with the name build is given, since an object named
 	// after the application has no name before then.
 	checkName func(name string, decoded *T) error
+	// checkObject, when set, refuses the built object: a rule that reads the
+	// object's name and namespace beside its spec, such as an operator's own
+	// validation. It is called by Generate with what build returned.
+	checkObject func(obj client.Object) error
 	// required lists the fields the API requires that T encodes whether or not
 	// they were authored, so that the decoded value does not show the omission
 	// (refuseUnauthoredRequired). Nil for a kind with none.
@@ -232,5 +236,11 @@ func (c *policyFreeKindConfig[T]) Generate(app *stack.Application) ([]*client.Ob
 			return nil, err
 		}
 	}
-	return kindObject(c.kind.build(name, app.Namespace, c.decoded), c.metadata)
+	obj := c.kind.build(name, app.Namespace, c.decoded)
+	if c.kind.checkObject != nil {
+		if err := c.kind.checkObject(obj); err != nil {
+			return nil, err
+		}
+	}
+	return kindObject(obj, c.metadata)
 }

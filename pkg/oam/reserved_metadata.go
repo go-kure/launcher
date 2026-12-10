@@ -493,9 +493,18 @@ const (
 	ReservedKeyInSolverHTTPRoute ReservedKeyHolder = "solver HTTPRoute"
 	// ReservedKeyInSecretTemplate is the template of the Secret an operator
 	// creates: a cert-manager Certificate's spec.secretTemplate, an
-	// ExternalSecret's spec.target.template.metadata, and a
-	// ClusterExternalSecret's spec.externalSecretSpec.target.template.metadata.
+	// ExternalSecret's spec.target.template.metadata, a
+	// ClusterExternalSecret's spec.externalSecretSpec.target.template.metadata
+	// and a GarageKey's spec.secretTemplate.
 	ReservedKeyInSecretTemplate ReservedKeyHolder = "secret template"
+	// ReservedKeyInWebsiteIngress is spec.websiteExposure.ingress of a
+	// GarageBucket, whose labels and annotations the Garage operator puts on
+	// the Ingress of the bucket's website.
+	ReservedKeyInWebsiteIngress ReservedKeyHolder = "website ingress"
+	// ReservedKeyInWebsiteHTTPRoute is spec.websiteExposure.gateway of a
+	// GarageBucket, whose labels and annotations the Garage operator puts on
+	// the HTTPRoute of the bucket's website.
+	ReservedKeyInWebsiteHTTPRoute ReservedKeyHolder = "website HTTPRoute"
 	// ReservedKeyInServiceTemplate is serviceTemplate.metadata of a
 	// CloudNativePG Cluster's additional Service
 	// (spec.managed.services.additional[].serviceTemplate.metadata) or of a

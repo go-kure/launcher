@@ -1008,7 +1008,8 @@ and by scope, whatever component or trait emits it.
     and VolumeSnapshot templates of a Cluster and a Pooler, a HelmRelease's
     `spec.chart.metadata`, an ArtifactGenerator's `spec.commonMetadata`, which goes onto the
     ExternalArtifacts it generates, a FluxInstance's, which goes onto the objects of the Flux
-    installation, a VolSync destination's `serviceAnnotations`), for the
+    installation, a VolSync destination's `serviceAnnotations`, a GarageKey's
+    `secretTemplate` and a GarageBucket's website Ingress and HTTPRoute), for the
     reserved keys alone (go-kure/launcher#790: nothing
     selects those objects by the component label), and a StatefulSet's
     `spec.volumeClaimTemplates[].metadata`, which goes onto the claims the controller creates,
@@ -2261,6 +2262,12 @@ and by scope, whatever component or trait emits it.
   - The `volsync` trait still builds a ReplicationSource for a workload's claim, named
     `<sourcePVC>-backup`; its object and a `replicationsource` component's of the same
     name are refused as a collision.
+- **Shipped: the two Garage kinds,** `garage-bucket` and `garage-key` (`garage.go`,
+  go-kure/launcher#1781), each the strict projection of an object of the
+  [garage-operator](https://github.com/rajsinghtech/garage-operator)'s
+  `garage.rajsingh.info/v1beta1` API, which needs cert-manager. What the operator's own
+  validation refuses of a new object is refused at build. The operator's other kinds have
+  no component.
 - **Shipped: the five kinds of the mariadb-operator's `k8s.mariadb.com/v1alpha1` API that
   start pods,** `mariadb`, `mariadb-backup`, `mariadb-physicalbackup`, `mariadb-restore`
   and `mariadb-sqljob` (`mariadb.go`, `mariadb_backup.go`, `mariadb_physicalbackup.go`,

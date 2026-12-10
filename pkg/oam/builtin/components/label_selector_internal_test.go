@@ -36,6 +36,7 @@ import (
 	"github.com/go-kure/kure/pkg/stack"
 	mdbv1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
 	monitoringv1 "github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring/v1"
+	garagev1beta1 "github.com/rajsinghtech/garage-operator/api/v1beta1"
 	metallbv1beta1 "go.universe.tf/metallb/api/v1beta1"
 	metallbv1beta2 "go.universe.tf/metallb/api/v1beta2"
 	admissionregistrationv1 "k8s.io/api/admissionregistration/v1"
@@ -181,6 +182,8 @@ var strictlyDecodedTypes = typesByName([]namedType{
 	{"cnpgv1.BackupSpec", reflect.TypeFor[cnpgv1.BackupSpec]()},
 	{"cnpgv1.ClusterSpec", reflect.TypeFor[cnpgv1.ClusterSpec]()},
 	{"cnpgv1.DatabaseRoleSpec", reflect.TypeFor[cnpgv1.DatabaseRoleSpec]()},
+	{"garagev1beta1.GarageBucketSpec", reflect.TypeFor[garagev1beta1.GarageBucketSpec]()},
+	{"garagev1beta1.GarageKeySpec", reflect.TypeFor[garagev1beta1.GarageKeySpec]()},
 	{"cnpgv1.DatabaseSpec", reflect.TypeFor[cnpgv1.DatabaseSpec]()},
 	{"cnpgv1.ImageCatalogSpec", reflect.TypeFor[cnpgv1.ImageCatalogSpec]()},
 	{"cnpgv1.PoolerSpec", reflect.TypeFor[cnpgv1.PoolerSpec]()},

@@ -43,6 +43,8 @@ component fluxcd-alert *components.FluxcdAlertHandler
 component fluxcd-kustomization *components.FluxcdKustomizationHandler
 component fluxcd-provider *components.FluxcdProviderHandler
 component fluxcd-receiver *components.FluxcdReceiverHandler
+component garage-bucket *components.GarageBucketHandler
+component garage-key *components.GarageKeyHandler
 component gateway *components.GatewayHandler
 component gatewayclass *components.GatewayClassHandler
 component gitrepository *components.GitRepositoryHandler

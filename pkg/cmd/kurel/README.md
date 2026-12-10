@@ -160,6 +160,8 @@ at its position.
 | `fluxcd-alert` | Two Alerts in the build namespace, no Flux namespace being set for the build, one named by `objectName` and reading the events of another namespace's Kustomizations. No capability is required to build it. |
 | `fluxcd-provider` | Two Providers in the build namespace, no Flux namespace being set for the build, a chat provider and a git provider named by `objectName`, with its three Secrets, an address, a commit status expression and a timeout of ninety minutes, written `90m0s`. No capability is required to build it. |
 | `fluxcd-receiver` | Two Receivers in the build namespace, no Flux namespace being set for the build, a GitHub receiver with its Secret and a `generic-oidc` receiver named by `objectName`, reconciling every labelled OCIRepository of another namespace, with an OIDC provider and an interval of two hours, written `2h0m0s`. No capability is required to build it. |
+| `garage-bucket` | A GarageBucket in the build namespace. No capability is required of the cluster profile to build it. |
+| `garage-key` | A GarageKey in the build namespace. No capability is required of the cluster profile to build it. |
 | `gateway` | A Gateway in the build namespace. No capability is required of the cluster profile to build it. |
 | `gatewayclass` | A GatewayClass with no namespace. No capability is required of the cluster profile to build it. |
 | `grpcroute` | A GRPCRoute in the build namespace attaching to a Gateway of another namespace, one rule matching a method and one splitting its traffic over two backends. No capability is required of the cluster profile to build it. |

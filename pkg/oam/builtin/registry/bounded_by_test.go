@@ -758,6 +758,9 @@ func providerKindRows() []boundRow {
 	password := "hunter2"
 	rows := []boundRow{
 		secret("metallb-bgppeer", "password", nil, set{at: "password", value: password}),
+		secret("garage-key", "importKey", nil,
+			set{at: "importKey.accessKeyId", value: "GK0123456789"}, set{at: "importKey.secretAccessKey", value: "hunter2-hunter2-hunter2"}),
+		secret("garage-key", "secretTemplate", nil, set{at: "secretTemplate.additionalData.token", value: password}),
 	}
 	// tls-certificate publishes the bound of the certificate kind it builds on
 	// (go-kure/launcher#1631).
@@ -1119,6 +1122,8 @@ func boundDocument(t *testing.T, trait bool, typ string) (oam.Component, map[str
 		props = map[string]any{"capacity": map[string]any{"storage": "1Gi"}, "accessModes": []any{"ReadWriteOnce"}}
 	case "persistentvolumeclaim":
 		props = map[string]any{"size": "1Gi"}
+	case "garage-key":
+		props = map[string]any{"clusterRef": map[string]any{"name": "garage"}}
 	case "metallb-bgppeer":
 		props = map[string]any{"myASN": 64500}
 	case "certificate":
