@@ -31,7 +31,10 @@ func (h *MariadbPhysicalBackupHandler) CanHandle(componentType string) bool {
 // name, and publishes the nested fields the build refuses unauthored
 // (publishNestedRequired).
 func (h *MariadbPhysicalBackupHandler) PropertySchema() map[string]oam.PropertySchema {
-	return publishNestedRequired("mariadb-physicalbackup", oam.DeclareBounds(mariadbSchema("PhysicalBackup", mariadbPhysicalBackupProps, mariadbJobNotes),
+	schema := mariadbSchema("PhysicalBackup", mariadbPhysicalBackupProps, mariadbJobNotes)
+	// A backup of volume snapshots takes an empty compression (defaultedZerosFor).
+	schema["compression"] = withEnum(schema["compression"], orEmpty(mariadbCompressions)...)
+	return publishNestedRequired("mariadb-physicalbackup", oam.DeclareBounds(schema,
 		mariadbBounds(reflect.TypeFor[mdbv1.PhysicalBackupSpec](), nil)))
 }
 

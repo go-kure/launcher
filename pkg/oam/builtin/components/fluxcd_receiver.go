@@ -80,7 +80,7 @@ func (h *FluxcdReceiverHandler) declaredSchema() map[string]oam.PropertySchema {
 				Type: oam.PropertyTypeObject, AdditionalProperties: true,
 				Description: "One resource: `kind` and `name` (`*` for every object of the kind), both required, `apiVersion`, required unless the kind is one the notification controller defaults it for (" + strings.Join(receiverDefaultAPIVersionKinds, ", ") + "), `namespace`, `matchLabels`, which narrows the name `*` to the objects that carry those labels and which the API documents as needing that name, and `filter`, a CEL expression the controller evaluates.",
 				Properties: map[string]oam.PropertySchema{
-					"kind": withEnum(oam.PropertySchema{Type: oam.PropertyTypeString, Description: "The kind of the objects."}, fluxObjectKinds...),
+					"kind": withEnum(oam.PropertySchema{Type: oam.PropertyTypeString, Description: "The kind of the objects."}, orEmpty(fluxObjectKinds)...),
 				},
 			},
 		},

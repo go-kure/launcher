@@ -118,6 +118,24 @@ var enumFixtures = map[string]func() map[string]any{
 	"vt-agent": enumRemoteWrite,
 }
 
+// enumBranches holds, per "<component>.<path>", a second set of properties for
+// a field whose handler accepts "" only beside some other property.
+var enumBranches = map[string]func() map[string]any{
+	// A resource that names its apiVersion needs no default version for its kind.
+	"fluxcd-receiver.resources[].kind": func() map[string]any {
+		props := fluxReceiverMinimal()
+		props["resources"] = []any{map[string]any{"apiVersion": "v1", "kind": "GitRepository", "name": "x"}}
+		return props
+	},
+	// The operator skips its compression default for a backup of volume snapshots.
+	"mariadb-physicalbackup.compression": func() map[string]any {
+		return map[string]any{
+			"mariaDbRef": enumMariadbRef(),
+			"storage":    map[string]any{"volumeSnapshot": map[string]any{"volumeSnapshotClassName": "csi"}},
+		}
+	},
+}
+
 func enumMariadbRef() map[string]any {
 	return map[string]any{"name": "db"}
 }
