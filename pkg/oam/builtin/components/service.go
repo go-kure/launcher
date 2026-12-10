@@ -94,6 +94,8 @@ func (h *ServiceHandler) PropertySchema() map[string]oam.PropertySchema {
 		"selector": {
 			Type:                 oam.PropertyTypeObject,
 			AdditionalProperties: true,
+			DerivedKind:          oam.DerivedValue,
+			Derived:              "app set to the component name (shortened past 63 characters); none for type ExternalName.",
 			Description:          "Labels of the pods the Service routes to, as label key to string value. Defaults to app: <component name>, the label every launcher workload kind puts on its own pods; set it when the Service fronts a workload component with a different name. Must name at least one label. Refused with type ExternalName.",
 		},
 		"ports": {
@@ -110,7 +112,7 @@ func (h *ServiceHandler) PropertySchema() map[string]oam.PropertySchema {
 					// parseTargetPort reads the integer through toInt32, which
 					// refuses a fractional number, so integer (which admits an
 					// integral float) narrows nothing it accepts.
-					"targetPort": {Types: intOrStringTypes(), Description: "Port on the selected pods: a number (1-65535) or a container port name. Defaults to port."},
+					"targetPort": {Types: intOrStringTypes(), Derived: "The number in port.", DerivedKind: oam.DerivedValue, Description: "Port on the selected pods: a number (1-65535) or a container port name. Defaults to port."},
 					"protocol":   {Type: oam.PropertyTypeString, Default: string(corev1.ProtocolTCP), Enum: protoEnum, Description: "TCP, UDP or SCTP. Defaults to TCP. Only TCP ports receive a synthesized NetworkPolicy allow."},
 					// The two below: go-kure/launcher#790.
 					"nodePort":    {Type: oam.PropertyTypeInteger, Description: "Port opened on every node for this port, 1-65535 (the cluster's node port range is narrower, 30000-32767 by default). Only with type NodePort or LoadBalancer; unset, the cluster allocates one. Unique per protocol."},

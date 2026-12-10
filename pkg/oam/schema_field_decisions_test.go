@@ -40,6 +40,8 @@ var flatSiteDecisions = map[string]flatSiteDecision{
 	"valueGates":                 {sample: `valueGates: {}`},
 	"boundedBy":                  {sample: `boundedBy: []`},
 	"requiredWhen":               {sample: `requiredWhen: {key: mode}`},
+	"derived":                    {sample: `derived: The component name.`},
+	"derivedKind":                {sample: `derivedKind: name`},
 }
 
 // propertySchemaKeys returns the YAML key of every field of PropertySchema, and

@@ -49,6 +49,18 @@ func (h *VolSyncHandler) NestedUnsupportedFieldHint(parents []string, key string
 	return ""
 }
 
+// volSyncDerivedNames and volSyncDerivedValues are the derived marks of the trait's properties.
+var volSyncDerivedNames = map[string]string{
+	"name":         "<sourcePVC>-backup.",
+	"restore.name": "<sourcePVC>-restore.",
+}
+
+var volSyncDerivedValues = map[string]string{
+	"repository":                      "<component>-volsync-secret.",
+	"restore.storageClassName":        "The trait's storageClassName.",
+	"restore.volumeSnapshotClassName": "The trait's volumeSnapshotClassName.",
+}
+
 // PropertySchema declares the volsync trait's user-facing properties.
 func (h *VolSyncHandler) PropertySchema() map[string]oam.PropertySchema {
 	schema := map[string]oam.PropertySchema{
@@ -90,7 +102,7 @@ func (h *VolSyncHandler) PropertySchema() map[string]oam.PropertySchema {
 		},
 	}
 	// The restore's capacity sizes a volume the operator provisions.
-	return oam.DeclareBounds(schema, map[string][]oam.RefusalClass{"restore.capacity": {oam.RefusalStorageMaximum}})
+	return oam.DeclareDerived(oam.DeclareBounds(schema, map[string][]oam.RefusalClass{"restore.capacity": {oam.RefusalStorageMaximum}}), volSyncDerivedNames, volSyncDerivedValues)
 }
 
 // Apply creates a VolSync ReplicationSource resource appended to the bundle,

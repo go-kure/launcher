@@ -91,7 +91,7 @@ func (OCIRule) ComponentType() string { return ociType }
 
 // PropertySchema declares the oci component's user-facing properties.
 func (OCIRule) PropertySchema() map[string]oam.PropertySchema {
-	return oam.DeclareBounds(map[string]oam.PropertySchema{
+	return oam.DeclareDerived(oam.DeclareBounds(map[string]oam.PropertySchema{
 		"source": {
 			Type:        oam.PropertyTypeObject,
 			Required:    true,
@@ -120,7 +120,11 @@ func (OCIRule) PropertySchema() map[string]oam.PropertySchema {
 			},
 		},
 		// The ocirepository member holds the url to the allowed registries.
-	}, registryBounds("source.url"))
+	}, registryBounds("source.url")), map[string]string{
+		"kustomizationName": "The component name.",
+		"source.name":       "The component name, or <document>-source-<digest> for a source several components share.",
+		"source.objectName": "The component name, for a source no other component shares.",
+	}, nil)
 }
 
 // ociSourceAccessKeys are the keys of source that set the generated

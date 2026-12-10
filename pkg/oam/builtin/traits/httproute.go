@@ -71,6 +71,18 @@ func synthesizeParentRef(name, namespace string) map[string]any {
 	return map[string]any{"name": name, "namespace": namespace}
 }
 
+// httpRouteDerivedNames and httpRouteDerivedValues are the derived marks of the trait's properties.
+var httpRouteDerivedNames = map[string]string{
+	"name": "<component>-httproute, with -<scope> when scope is set.",
+}
+
+var httpRouteDerivedValues = map[string]string{
+	"serviceName":         "The name of the component's Service, else the component name.",
+	"servicePort":         "The first port of the component's Service.",
+	"parentRefs":          "One reference to the Gateway gatewayName names, in gatewayNamespace.",
+	"rules[].backendRefs": "One reference to the component's own Service and port.",
+}
+
 // PropertySchema declares the httproute trait's user-facing properties. The Gateway
 // API rule tree (matches/filters/backendRefs/timeouts) is deep, so rule items are
 // kept open beyond the enumerated backendRefs/matches/filters keys. `gatewayName`/
@@ -85,7 +97,7 @@ func (h *HTTPRouteHandler) PropertySchema() map[string]oam.PropertySchema {
 			Items:       &oam.PropertySchema{Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: itemDesc},
 		}
 	}
-	return map[string]oam.PropertySchema{
+	return oam.DeclareDerived(map[string]oam.PropertySchema{
 		"parentRefs": {
 			Type:        oam.PropertyTypeArray,
 			Description: "Gateway parent references this route attaches to.",
@@ -123,7 +135,7 @@ func (h *HTTPRouteHandler) PropertySchema() map[string]oam.PropertySchema {
 		"name":             {Type: oam.PropertyTypeString, Description: "Overrides the sub-application name, allowing multiple httproute traits per component."},
 		"scope":            {Type: oam.PropertyTypeString, Description: "Suffix appended to the sub-application name to disambiguate multiple httproute traits."},
 		"networkPolicy":    schemaNetworkPolicy(true),
-	}
+	}, httpRouteDerivedNames, httpRouteDerivedValues)
 }
 
 func (h *HTTPRouteHandler) parseProperties(props map[string]any, app *stack.Application) (*HTTPRouteConfig, error) {

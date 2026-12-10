@@ -170,12 +170,18 @@ func (r DerivedDefaultsRule) PropertySchema() map[string]oam.PropertySchema {
 			s.Required = false
 		}
 		s.Description += " The type " + r.t.role + " fills " + strings.Join(keys, ".") + " with " + row.describe() + " when it is left out."
+		// A constant is a default; only a value built from the name is derived.
+		if len(keys) == 1 && row.from == fromName {
+			s.Derived, s.DerivedKind = fmt.Sprintf("The component name followed by %q.", row.suffix), oam.DerivedName
+		}
 		m[keys[0]] = s
 	}
 	// The three properties the engine reads off a kind component, which the kind's own
 	// schema never lists: the type publishes them as the kind does.
 	m[oam.ObjectNameProperty] = oam.PropertySchema{
 		Type:        oam.PropertyTypeString,
+		Derived:     "The component name.",
+		DerivedKind: oam.DerivedName,
 		Description: "The name of the object this component generates, in place of the component name, as on the kind " + r.t.kind + ".",
 	}
 	m[oam.ObjectLabelsProperty] = oam.PropertySchema{

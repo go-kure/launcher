@@ -49,7 +49,7 @@ func (h *HelmTemplateHandler) CanHandle(componentType string) bool {
 // version, releaseName, values, secretValues and scopeOverrides. A test ties
 // this schema to the struct.
 func (h *HelmTemplateHandler) PropertySchema() map[string]oam.PropertySchema {
-	return oam.DeclareBounds(map[string]oam.PropertySchema{
+	return oam.DeclareDerived(oam.DeclareBounds(map[string]oam.PropertySchema{
 		"source": {
 			Type:        oam.PropertyTypeObject,
 			Required:    true,
@@ -71,8 +71,22 @@ func (h *HelmTemplateHandler) PropertySchema() map[string]oam.PropertySchema {
 		oam.HookGroupNamePrefixProperty:     {Type: oam.PropertyTypeString, Description: hookGroupNamePrefixDescription},
 		oam.LayoutKustomizationNameProperty: {Type: oam.PropertyTypeString, Description: layoutKustomizationNameDescription},
 		chartEndpointsKey:                   chartEndpointsSchema(),
-	}, helmTemplateBounds())
+	}, helmTemplateBounds()), map[string]string{
+		"releaseName":                       releaseNameDerived,
+		oam.HookGroupNamePrefixProperty:     hookGroupNamePrefixDerived,
+		oam.LayoutKustomizationNameProperty: layoutKustomizationDerived,
+	}, map[string]string{
+		"source.kind": sourceKindDerived,
+	})
 }
+
+// The derived marks the helm component types share.
+const (
+	releaseNameDerived         = "The component name, shortened as Flux shortens a release name over 53 characters."
+	sourceKindDerived          = "OCIRepository for an oci:// url, else HelmRepository."
+	hookGroupNamePrefixDerived = "<application>-<component>."
+	layoutKustomizationDerived = "<bundle>-<component>, under per-layout placement; the base library shortens a longer one."
+)
 
 // hookGroupNamePrefixDescription describes hookGroupNamePrefix for the
 // helmtemplate component, and for a helm component under delivery: template.

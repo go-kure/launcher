@@ -96,6 +96,18 @@ func (ExposeRule) ValidateAndApplyDefaults(rendering map[string]any) (map[string
 	return rendering, nil
 }
 
+// exposeDerivedNames and exposeDerivedValues are the derived marks of the trait's properties.
+var exposeDerivedNames = map[string]string{ //nolint:gosec // G101: sentences about object names, no credential
+	"name":       "<component>-ingress or <component>-httproute, by the controller kind, with -<scope> when scope is set.",
+	"secretName": "<component>-tls, where the platform manages TLS.",
+}
+
+var exposeDerivedValues = map[string]string{
+	"serviceName": "The name of the component's Service, else the component name.",
+	"servicePort": "The first port of the component's Service.",
+	"rules":       "From hostnames: one rule per host on an ingress, one match-all rule on a gateway.",
+}
+
 // PropertySchema declares the expose trait's user-facing properties. Identical to
 // the former ExposeHandler.PropertySchema, plus PlatformReserved: true on
 // controllerType, certManagerClusterIssuer, allowedHostnameWildcard, authURL,
@@ -119,7 +131,7 @@ func (ExposeRule) ValidateAndApplyDefaults(rendering map[string]any) (map[string
 // platform selected — the exact bypass PlatformReserved exists to close for
 // controllerType/certManagerClusterIssuer/etc. above.
 func (ExposeRule) PropertySchema() map[string]oam.PropertySchema {
-	return map[string]oam.PropertySchema{
+	return oam.DeclareDerived(map[string]oam.PropertySchema{
 		// controllerType is capability-injected, not user-set (see doc above), so it is
 		// NOT user-required here; it is validated in ValidateAndApplyDefaults. Kept in the
 		// schema as an optional enum so a value, if present, is type/enum-checked.
@@ -144,7 +156,7 @@ func (ExposeRule) PropertySchema() map[string]oam.PropertySchema {
 		"name":                     {Type: oam.PropertyTypeString, Description: "Overrides the sub-application name, allowing multiple expose traits per component."},
 		"scope":                    {Type: oam.PropertyTypeString, Description: "Suffix appended to the sub-application name to disambiguate multiple expose traits."},
 		"networkPolicy":            schemaNetworkPolicy(true),
-	}
+	}, exposeDerivedNames, exposeDerivedValues)
 }
 
 // LowerTrait dispatches to an emitted "ingress" or "httproute" trait based on

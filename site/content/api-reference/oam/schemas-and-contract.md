@@ -259,6 +259,47 @@ reports for the key (`helmtemplate`, `values`, unchanged, when `delivery` is `te
 Go method and not part of `HandlerSchemaSet`, so a consumer that reads the published schemas as JSON
 finds no bound on `values` of `helm`, which claims nothing. A test holds each step of the join.
 
+### Derived properties
+
+A property launcher computes from other input when it is left out carries `Derived` (published as
+`derived`): one sentence for a person to read, giving the rule and what it is computed from. The
+`selector` of a `deployment` is one, computed from the component name. A consumer that builds an
+input form reads there which properties it may leave empty, and what launcher then writes.
+
+A marked property is not read-only: it can still be authored, and the authored value wins. A name
+that can be overridden (`objectName`, a trait's `name`, `releaseName`) is marked for that reason,
+and so is a value copied from another property (`targetPort` of a `service` port, from `port`).
+`<component>`, `<application>` and `<document>` in a sentence stand for those names; a consumer's
+`Naming` hook may answer another default, which the sentence does not say.
+
+Beside it, `DerivedKind` (published as `derivedKind`) says which of two things the property is, so a
+consumer does not have to guess from the property's name:
+
+| `derivedKind` | The property is | Examples |
+|---|---|---|
+| `name` | the name of an object that launcher, or the operator it configures, creates for the component; another value renames that object | `objectName`, `releaseName`, `pdbName`, `secretName` of `expose` |
+| `value` | anything else computed, a reference to an object included, even where the text is a name | `selector`, `targetPort`, `strategy`, `serviceAccountName`, `repository` of `volsync` |
+
+Every mark carries one of the two, and no property carries `derivedKind` without `derived`.
+
+These carry no mark:
+
+- a constant default (`Default`, or a value a type fills as a constant);
+- a platform-reserved property, which no document writes (`managedTLS` of `ingress`, whose
+  `secretName` only the `expose` trait leaves to launcher);
+- a value a ClusterProfile capability or the policy fills, which the
+  [fill report](fill-report.md) names;
+- a value no schema node stands for: the claim name of a `pvc` volume of `webservice` and `worker`,
+  a database's object name under `databases` of `postgresql`, the metadata of a `passthrough`
+  object, and the `app` label launcher adds to labels.
+
+Nothing reads `derived` to accept or refuse a value, and a consumer that predates the key ignores it.
+The built-in types declare a mark only where a test shows the value. A handler states its own with
+`DeclareDerived`, which takes a schema and two maps from a path (`ports[].targetPort`) to its
+sentence, the names and the values, and leaves the schema it was given unchanged. The two flat call
+sites reject both keys, and a component model or a trait document may not write them on an input; the
+schema a trait document publishes carries no mark.
+
 Separately, `validateProperties` (`property_validate.go`) checks an EMITTED
 component/trait/policy's properties against its TARGET handler's declared schema —
 enforcing `Required`, `Type`/`Types`, `Enum`, and nested `Properties`/`Items`/

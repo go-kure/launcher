@@ -43,7 +43,8 @@ func TestWorkerRule_ComponentType(t *testing.T) {
 // same entries `deployment` publishes, and go-kure/launcher#1625 the
 // `requiredWhen` of a volume's five source objects and of its `volumeMode`;
 // go-kure/launcher#1860 the `explicit-secret` bound of each container's probes
-// and lifecycle hooks.
+// and lifecycle hooks, and go-kure/launcher#1956 the `derived` mark of each
+// property the rule computes when it is left out.
 func TestWorkerRule_PropertySchemaUnchanged(t *testing.T) {
 	want, err := os.ReadFile("testdata/worker-property-schema.json")
 	if err != nil {

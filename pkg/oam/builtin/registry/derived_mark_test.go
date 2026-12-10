@@ -1,0 +1,529 @@
+package registry_test
+
+import (
+	"maps"
+	"os"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+
+	"sigs.k8s.io/yaml"
+
+	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/builtin/probe"
+)
+
+// The derived marks (go-kure/launcher#1956). A property launcher computes when it
+// is left out carries PropertySchema.Derived. derivedRows holds one row per mark,
+// and a row shows the computing: TestDerived_Rows runs its document, and
+// TestDerived_EveryMarkHasARow holds the published marks and the rows equal.
+
+// derivedRow is one derived property of the types it names.
+type derivedRow struct {
+	// types are component types, or trait types where trait is set.
+	types []string
+	trait bool
+	// path is dotted, with "[]" after the key of an array to step into every item.
+	path string
+	// named says the mark's kind is oam.DerivedName: the value names an object
+	// created for the component. Every other row is an oam.DerivedValue.
+	named bool
+	// doc is a document that leaves path out, for a component named name.
+	doc  func(typ, name string) []oam.Component
+	caps map[string]oam.CapabilityBinding
+	// flux is the transform's Flux namespace.
+	flux string
+	// write is the value launcher computes: authoring it at path gives the same
+	// objects as leaving path out, and authoring other changes them.
+	write func(name string) any
+	other any
+	// holds is for a value an author cannot write back: text the objects hold.
+	holds func(name string) []string
+	// heldBy is "file:Test" of a test elsewhere that shows the value, where this
+	// package cannot run the document (a chart render, which needs the chart).
+	heldBy string
+}
+
+const derivedImage = "ghcr.io/example/app:1.0.0"
+
+func derivedOne(typ, name string, props map[string]any) []oam.Component {
+	return []oam.Component{{Name: name, Type: typ, Properties: props}}
+}
+
+// workload is a raw workload kind without a selector.
+func derivedWorkload(typ, name string) []oam.Component {
+	return derivedOne(typ, name, map[string]any{"template": map[string]any{
+		"metadata": map[string]any{"labels": map[string]any{"tier": "web"}},
+		"spec":     map[string]any{"containers": []any{map[string]any{"name": "app", "image": derivedImage}}},
+	}})
+}
+
+func derivedWeb(typ, name string) []oam.Component {
+	props := map[string]any{"image": derivedImage}
+	if typ != "worker" {
+		props["port"] = 8080
+	}
+	return derivedOne(typ, name, props)
+}
+
+// webWith is web with more properties.
+func derivedWebWith(more map[string]any) func(typ, name string) []oam.Component {
+	return func(typ, name string) []oam.Component {
+		comps := derivedWeb(typ, name)
+		// role-deployment, the member webservice and worker lower to, takes no port.
+		if typ == "role-deployment" {
+			delete(comps[0].Properties, "port")
+		}
+		maps.Copy(comps[0].Properties, more)
+		return comps
+	}
+}
+
+// onTrait is a webservice with one trait of the row's type.
+func derivedOnTrait(props map[string]any) func(typ, name string) []oam.Component {
+	return func(typ, name string) []oam.Component {
+		comps := derivedWeb("webservice", name)
+		comps[0].Traits = []oam.Trait{{Type: typ, Properties: maps.Clone(props)}}
+		return comps
+	}
+}
+
+func derivedOf(typ string, props map[string]any) func(string, string) []oam.Component {
+	return func(_, name string) []oam.Component { return derivedOne(typ, name, maps.Clone(props)) }
+}
+
+func derivedFixed(v any) func(string) any { return func(string) any { return v } }
+
+func derivedSuffixed(suffix string) func(string) any {
+	return func(name string) any { return name + suffix }
+}
+
+func derivedContains(format ...string) func(string) []string {
+	return func(name string) []string {
+		out := make([]string, len(format))
+		for i, f := range format {
+			out[i] = strings.ReplaceAll(f, "NAME", name)
+		}
+		return out
+	}
+}
+
+func derivedRows() []derivedRow {
+	exposeIngress := map[string]oam.CapabilityBinding{"expose": {Rendering: map[string]any{
+		"controllerType": "ingress", "certManagerClusterIssuer": "letsencrypt",
+	}}}
+	kinds := []string{"deployment", "statefulset", "daemonset", "replicaset", "hardened-deployment", "hardened-statefulset", "hardened-daemonset"}
+	roles := []string{"webservice", "worker"}
+	pvc := map[string]any{"volumes": []any{map[string]any{"name": "data", "type": "pvc", "size": "1Gi", "mountPath": "/data"}}}
+	chart := map[string]any{"chart": "podinfo", "version": "6.0.0", "source": map[string]any{"url": "https://charts.example.com"}}
+	chartWith := func(more map[string]any) map[string]any {
+		props := maps.Clone(chart)
+		maps.Copy(props, more)
+		return props
+	}
+	oci := map[string]any{"version": "1.0.0", "source": map[string]any{"url": "oci://registry.example.com/app"}}
+	release := map[string]any{"chart": map[string]any{"spec": map[string]any{
+		"chart": "podinfo", "sourceRef": map[string]any{"kind": "HelmRepository", "name": "repo"},
+	}}}
+	pg := func(more map[string]any) map[string]any {
+		props := map[string]any{}
+		maps.Copy(props, more)
+		return props
+	}
+	ingressRules := []any{map[string]any{"host": "a.example.com", "paths": []any{map[string]any{}}}}
+	ingress := map[string]any{"rules": ingressRules}
+	ownPort := map[string]any{"rules": []any{map[string]any{}}, "parentRefs": []any{map[string]any{"name": "gw", "namespace": "infra"}}}
+	expose := map[string]any{"hostnames": []any{"a.example.com"}}
+	volsync := map[string]any{"sourcePVC": "data", "schedule": "0 3 * * *", "storageClassName": "fast",
+		"volumeSnapshotClassName": "snap", "restore": map[string]any{"capacity": "1Gi"}}
+	secretStore := map[string]any{"name": "vault"}
+	secret := map[string]any{"secretName": "db", "secretStoreRef": secretStore, "data": []any{map[string]any{"secretKey": "password"}}}
+	rules := []any{map[string]any{"apiGroups": []any{""}, "resources": []any{"pods"}, "verbs": []any{"get"}}}
+	groups := []any{map[string]any{"name": "g", "rules": []any{map[string]any{"alert": "A", "expr": "up == 0"}}}}
+
+	return []derivedRow{
+		// The name of the object, on every kind that publishes objectName.
+		{types: []string{"configmap"}, path: "objectName", named: true, doc: derivedOf("configmap", map[string]any{"data": map[string]any{"a": "b"}}),
+			write: derivedSuffixed(""), other: "elsewhere"},
+
+		{types: kinds, path: "selector", doc: derivedWorkload,
+			write: func(n string) any { return map[string]any{"matchLabels": map[string]any{"app": n}} },
+			other: map[string]any{"matchLabels": map[string]any{"tier": "web"}}},
+		{types: []string{"service"}, path: "selector", doc: derivedOf("service", map[string]any{"ports": []any{map[string]any{"port": 80}}}),
+			write: func(n string) any { return map[string]any{"app": n} }, other: map[string]any{"app": "elsewhere"}},
+		{types: []string{"service"}, path: "ports[].targetPort", doc: derivedOf("service", map[string]any{"ports": []any{map[string]any{"port": 80}}}),
+			write: derivedFixed(80), other: 81},
+		{types: []string{"tls-certificate"}, path: "secretName", named: true,
+			doc:   derivedOf("tls-certificate", map[string]any{"issuerRef": map[string]any{"name": "ca"}, "dnsNames": []any{"a.example.com"}}),
+			write: derivedSuffixed("-tls"), other: "elsewhere"},
+
+		{types: roles, path: "deploymentObjectName", named: true, doc: derivedWeb, write: derivedSuffixed(""), other: "elsewhere"},
+		{types: roles, path: "serviceAccountObjectName", named: true, doc: derivedWeb, write: derivedSuffixed(""), other: "elsewhere"},
+		{types: roles, path: "serviceAccountName", doc: derivedWeb, holds: derivedContains("serviceAccountName: NAME\n")},
+		{types: []string{"webservice"}, path: "serviceObjectName", named: true, doc: derivedWeb, write: derivedSuffixed(""), other: "elsewhere"},
+		// A non-RWX claim allows no other strategy, so the value is read from the objects.
+		{types: roles, path: "strategy", doc: derivedWebWith(pvc), holds: derivedContains("type: Recreate\n")},
+		// role-deployment generates no claim, so its volume names one.
+		{types: []string{"role-deployment"}, path: "strategy",
+			doc: derivedOf("role-deployment", map[string]any{"image": derivedImage, "volumes": []any{map[string]any{
+				"name": "data", "type": "pvc", "claimName": "existing", "mountPath": "/data"}}}),
+			holds: derivedContains("type: Recreate\n")},
+		{types: roles, path: "topologySpreadConstraints", doc: derivedWebWith(map[string]any{"replicas": 3}),
+			holds: derivedContains("topologyKey: kubernetes.io/hostname", "topologyKey: topology.kubernetes.io/zone")},
+
+		{types: []string{"helm"}, path: "releaseName", named: true, doc: derivedOf("helm", chart), write: derivedSuffixed(""), other: "elsewhere"},
+		{types: []string{"helmrelease"}, path: "releaseName", named: true, doc: derivedOf("helmrelease", release), write: derivedSuffixed(""), other: "elsewhere"},
+		{types: []string{"helmtemplate"}, path: "releaseName", named: true, heldBy: "../components/helmtemplate_test.go:TestHelmTemplateHandler_ReleaseName"},
+		{types: []string{"helm"}, path: "helmReleaseName", named: true, doc: derivedOf("helm", chart), write: derivedSuffixed(""), other: "elsewhere"},
+		{types: []string{"helm"}, path: "source.kind", doc: derivedOf("helm", chart), holds: derivedContains("kind: HelmRepository\n")},
+		{types: []string{"helmtemplate"}, path: "source.kind", heldBy: "../components/helmtemplate_test.go:TestHelmTemplateHandler_SourceChecks"},
+		{types: []string{"helm"}, path: "source.name", named: true, doc: derivedOf("helm", chart), holds: derivedContains("name: probe-source-")},
+		{types: []string{"helm"}, path: "valuesConfigMapName", named: true,
+			doc: derivedOf("helm", chartWith(map[string]any{"valuesMode": "configMap", "values": map[string]any{"a": 1}})), holds: derivedContains("name: NAME-values-")},
+		{types: []string{"helm"}, path: "valuesSecretName", named: true,
+			doc: derivedOf("helm", chartWith(map[string]any{"secretValues": map[string]any{"password": "x"}})), holds: derivedContains("name: NAME-secret-values-")},
+		{types: []string{"helm", "helmtemplate"}, path: "hookGroupNamePrefix", named: true, heldBy: "../../../cmd/kurel/hook_group_names_test.go:TestHookGroupNames_Defaults"},
+		{types: []string{"helm", "helmtemplate"}, path: "layoutKustomizationName", named: true,
+			heldBy: "../../../cmd/kurel/layout_kustomization_name_test.go:TestLayoutKustomizationName_Defaults"},
+		{types: []string{"helm"}, path: "targetNamespace", doc: derivedOf("helm", chart), flux: "flux-system", write: derivedFixed("default"), other: "elsewhere"},
+		{types: []string{"helmrelease"}, path: "targetNamespace", doc: derivedOf("helmrelease", release), flux: "flux-system", write: derivedFixed("default"), other: "elsewhere"},
+		{types: []string{"helmrelease"}, path: "storageNamespace", doc: derivedOf("helmrelease", release), flux: "flux-system", write: derivedFixed("default"), other: "elsewhere"},
+
+		{types: []string{"oci"}, path: "source.objectName", named: true, doc: derivedOf("oci", oci), write: derivedSuffixed(""), other: "elsewhere"},
+		{types: []string{"oci"}, path: "kustomizationName", named: true, doc: derivedOf("oci", oci), write: derivedSuffixed(""), other: "elsewhere"},
+		{types: []string{"oci"}, path: "source.name", named: true,
+			doc: func(_, name string) []oam.Component {
+				return append(derivedOne("oci", name, maps.Clone(oci)), derivedOne("oci", name+"-two", maps.Clone(oci))...)
+			},
+			holds: derivedContains("name: probe-source-")},
+
+		{types: []string{"postgresql"}, path: "clusterObjectName", named: true, doc: derivedOf("postgresql", pg(nil)), write: derivedSuffixed(""), other: "elsewhere"},
+		{types: []string{"postgresql"}, path: "poolerName", named: true, doc: derivedOf("postgresql", pg(map[string]any{"pooler": map[string]any{"enabled": true}})),
+			write: derivedSuffixed("-pooler"), other: "elsewhere"},
+		{types: []string{"postgresql"}, path: "imageName", doc: derivedOf("postgresql", pg(nil)),
+			write: derivedFixed("ghcr.io/cloudnative-pg/postgresql:16"), other: "ghcr.io/cloudnative-pg/postgresql:15"},
+		{types: []string{"postgresql"}, path: "backup.objectStoreObjectName", named: true,
+			doc: derivedOf("postgresql", pg(map[string]any{"backup": map[string]any{"objectStore": map[string]any{
+				"destinationPath": "s3://bucket/path",
+				"s3Credentials":   map[string]any{"inheritFromIAMRole": true},
+			}}})),
+			write: derivedSuffixed(""), other: "elsewhere"},
+
+		{trait: true, types: []string{"ingress"}, path: "name", named: true, doc: derivedOnTrait(ingress), write: derivedSuffixed("-ingress"), other: "elsewhere"},
+		{trait: true, types: []string{"httproute"}, path: "name", named: true, doc: derivedOnTrait(ownPort), write: derivedSuffixed("-httproute"), other: "elsewhere"},
+		{trait: true, types: []string{"expose"}, path: "name", named: true, doc: derivedOnTrait(expose), caps: exposeIngress, write: derivedSuffixed("-ingress"), other: "elsewhere"},
+		{trait: true, types: []string{"ingress", "httproute"}, path: "serviceName",
+			doc: func(typ, name string) []oam.Component {
+				return derivedOnTrait(map[string]any{"ingress": ingress, "httproute": ownPort}[typ].(map[string]any))(typ, name)
+			},
+			holds: derivedContains("name: NAME\n")},
+		{trait: true, types: []string{"expose"}, path: "serviceName", doc: derivedOnTrait(expose), caps: exposeIngress, holds: derivedContains("name: NAME\n")},
+		{trait: true, types: []string{"ingress", "httproute"}, path: "servicePort",
+			doc: func(typ, name string) []oam.Component {
+				return derivedOnTrait(map[string]any{"ingress": ingress, "httproute": ownPort}[typ].(map[string]any))(typ, name)
+			},
+			holds: derivedContains("8080")},
+		{trait: true, types: []string{"expose"}, path: "servicePort", doc: derivedOnTrait(expose), caps: exposeIngress, holds: derivedContains("number: 8080")},
+		{trait: true, types: []string{"ingress"}, path: "rules[].paths[].backend",
+			doc: derivedOnTrait(map[string]any{"rules": []any{map[string]any{"host": "a.example.com",
+				"paths": []any{map[string]any{"port": 8080}}}}}),
+			write: derivedSuffixed(""), other: "elsewhere"},
+		// The own backend routes to no other port, so the value is read from the objects.
+		{trait: true, types: []string{"ingress"}, path: "rules[].paths[].port", doc: derivedOnTrait(ingress),
+			holds: derivedContains("number: 8080\n")},
+		{trait: true, types: []string{"httproute"}, path: "parentRefs",
+			doc:   derivedOnTrait(map[string]any{"rules": []any{map[string]any{}}, "gatewayName": "gw"}),
+			write: derivedFixed([]any{map[string]any{"name": "gw", "namespace": "gateway-system"}}),
+			other: []any{map[string]any{"name": "other", "namespace": "infra"}}},
+		{trait: true, types: []string{"httproute"}, path: "rules[].backendRefs", doc: derivedOnTrait(ownPort),
+			write: func(n string) any { return []any{map[string]any{"name": n, "port": 8080}} },
+			other: []any{map[string]any{"name": "elsewhere", "port": 8080}}},
+		{trait: true, types: []string{"expose"}, path: "secretName", named: true, doc: derivedOnTrait(expose), caps: exposeIngress, write: derivedSuffixed("-tls"), other: "elsewhere"},
+		{trait: true, types: []string{"expose"}, path: "rules", doc: derivedOnTrait(expose), caps: exposeIngress,
+			write: derivedFixed([]any{map[string]any{"host": "a.example.com", "paths": []any{map[string]any{}}}}),
+			other: []any{map[string]any{"host": "b.example.com", "paths": []any{map[string]any{}}}}},
+
+		{trait: true, types: []string{"volsync"}, path: "name", named: true, doc: derivedOnTrait(volsync), write: derivedFixed("data-backup"), other: "elsewhere"},
+		{trait: true, types: []string{"volsync"}, path: "repository", doc: derivedOnTrait(volsync), write: derivedSuffixed("-volsync-secret"), other: "elsewhere"},
+		{trait: true, types: []string{"volsync"}, path: "restore.name", named: true, doc: derivedOnTrait(volsync), write: derivedFixed("data-restore"), other: "elsewhere"},
+		{trait: true, types: []string{"volsync"}, path: "restore.storageClassName", doc: derivedOnTrait(volsync), write: derivedFixed("fast"), other: "slow"},
+		{trait: true, types: []string{"volsync"}, path: "restore.volumeSnapshotClassName", doc: derivedOnTrait(volsync), write: derivedFixed("snap"), other: "elsewhere"},
+		{trait: true, types: []string{"scaler"}, path: "hpaName", named: true, doc: derivedOnTrait(map[string]any{"minReplicas": 2, "maxReplicas": 5}),
+			write: derivedSuffixed("-hpa"), other: "elsewhere"},
+		{trait: true, types: []string{"scaler"}, path: "pdbName", named: true, doc: derivedOnTrait(map[string]any{"minReplicas": 2, "maxReplicas": 5, "enablePDB": true}),
+			write: derivedSuffixed("-pdb"), other: "elsewhere"},
+		{trait: true, types: []string{"disruption"}, path: "pdbName", named: true, doc: derivedOnTrait(map[string]any{"maxUnavailable": 1}),
+			write: derivedSuffixed("-pdb"), other: "elsewhere"},
+		{trait: true, types: []string{"rbac"}, path: "name", named: true, doc: derivedOnTrait(map[string]any{"rules": rules}), write: derivedSuffixed(""), other: "elsewhere"},
+		{trait: true, types: []string{"networkpolicy"}, path: "name", named: true,
+			doc:   derivedOnTrait(map[string]any{"ingress": []any{map[string]any{"ports": []any{map[string]any{"port": 8080}}}}}),
+			write: derivedSuffixed("-allow"), other: "elsewhere"},
+		{trait: true, types: []string{"monitoring"}, path: "scrapeName", named: true, doc: derivedOnTrait(map[string]any{}), write: derivedSuffixed(""), other: "elsewhere"},
+		{trait: true, types: []string{"monitoring"}, path: "ruleName", named: true, doc: derivedOnTrait(map[string]any{"rules": groups}),
+			write: derivedSuffixed("-rules"), other: "elsewhere"},
+		{trait: true, types: []string{"monitoring"}, path: "port", doc: derivedOnTrait(map[string]any{}), write: derivedFixed("http"), other: 9090},
+		{trait: true, types: []string{"external-secret"}, path: "targetSecretName", named: true, doc: derivedOnTrait(secret), write: derivedFixed("db"), other: "elsewhere"},
+		{trait: true, types: []string{"external-secret"}, path: "data",
+			doc:   derivedOnTrait(map[string]any{"secretName": "db", "secretStoreRef": secretStore, "remoteRef": map[string]any{"key": "k"}}),
+			holds: derivedContains("secretKey: db\n")},
+		{trait: true, types: []string{"external-secret"}, path: "data[].remoteRef", doc: derivedOnTrait(secret),
+			write: derivedFixed(map[string]any{"key": "default/db", "property": "password"}),
+			other: map[string]any{"key": "elsewhere"}},
+		{trait: true, types: []string{"external-secret"}, path: "data[].remoteRef.key", doc: derivedOnTrait(secret), write: derivedFixed("default/db"), other: "elsewhere"},
+		{trait: true, types: []string{"external-secret"}, path: "data[].remoteRef.property", doc: derivedOnTrait(secret), write: derivedFixed("password"), other: "elsewhere"},
+	}
+}
+
+// derivedObjects runs comps as one application and returns the generated objects.
+func derivedObjects(r derivedRow, comps []oam.Component) (string, error) {
+	tr := newTransformer()
+	app := &oam.Application{
+		APIVersion: oam.SupportedAPIVersion,
+		Kind:       "Application",
+		Metadata:   oam.Metadata{Name: "probe", Namespace: "default"},
+		Spec:       oam.ApplicationSpec{Components: comps},
+	}
+	validated, err := tr.ValidateAuthoredProperties(app)
+	if err != nil {
+		return "", err
+	}
+	cluster, _, err := tr.TransformWithPolicy(validated, oam.TransformContext{
+		Namespace: "default", FluxNamespace: r.flux, Policy: probe.NoPolicy(), Capabilities: r.caps,
+	})
+	if err != nil {
+		return "", err
+	}
+	apps, err := oam.GenerateApplications(cluster)
+	if err != nil {
+		return "", err
+	}
+	out, err := yaml.Marshal(apps)
+	return string(out), err
+}
+
+// derivedSet writes value at the path segments below props, copying what it
+// passes through.
+func derivedSet(t *testing.T, props map[string]any, segs []string, value any) map[string]any {
+	t.Helper()
+	out := maps.Clone(props)
+	if out == nil {
+		out = map[string]any{}
+	}
+	key, items := strings.CutSuffix(segs[0], "[]")
+	switch {
+	case items:
+		list, ok := out[key].([]any)
+		if !ok {
+			t.Fatalf("the document holds no list at %q", key)
+		}
+		next := make([]any, len(list))
+		for i, item := range list {
+			m, ok := item.(map[string]any)
+			if !ok {
+				t.Fatalf("item %d of %q is no map", i, key)
+			}
+			next[i] = derivedSet(t, m, segs[1:], value)
+		}
+		out[key] = next
+	case len(segs) == 1:
+		out[key] = value
+	default:
+		child, _ := out[key].(map[string]any)
+		out[key] = derivedSet(t, child, segs[1:], value)
+	}
+	return out
+}
+
+// authored is r's document for typ and name with value written at the row's path.
+func derivedAuthored(t *testing.T, r derivedRow, typ, name string, value any) []oam.Component {
+	t.Helper()
+	comps := r.doc(typ, name)
+	segs := strings.Split(r.path, ".")
+	if r.trait {
+		comps[0].Traits[0].Properties = derivedSet(t, comps[0].Traits[0].Properties, segs, value)
+		return comps
+	}
+	comps[0].Properties = derivedSet(t, comps[0].Properties, segs, value)
+	return comps
+}
+
+// derivedHolder fails where the test a row names as its proof is gone.
+func derivedHolder(t *testing.T, heldBy string) {
+	t.Helper()
+	file, test, _ := strings.Cut(heldBy, ":")
+	source, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatalf("the row is held by %s: %v", heldBy, err)
+	}
+	if !strings.Contains(string(source), "func "+test+"(") {
+		t.Errorf("the row is held by %s, and the file declares no such test", heldBy)
+	}
+}
+
+func TestDerived_Rows(t *testing.T) {
+	for _, r := range derivedRows() {
+		for _, typ := range r.types {
+			t.Run(typ+"/"+r.path, func(t *testing.T) {
+				if r.heldBy != "" {
+					derivedHolder(t, r.heldBy)
+					return
+				}
+				if r.write == nil && r.holds == nil {
+					t.Fatal("the row shows nothing: set write, holds or heldBy")
+				}
+				// Two names: a value computed from the name follows it.
+				for _, name := range []string{"app", "second"} {
+					left, err := derivedObjects(r, r.doc(typ, name))
+					if err != nil {
+						t.Fatalf("%s: the document that leaves %s out: %v", name, r.path, err)
+					}
+					if r.holds != nil {
+						for _, want := range r.holds(name) {
+							if !strings.Contains(left, want) {
+								t.Errorf("%s: the objects hold no %q:\n%s", name, want, left)
+							}
+						}
+						continue
+					}
+					written, err := derivedObjects(r, derivedAuthored(t, r, typ, name, r.write(name)))
+					if err != nil {
+						t.Fatalf("%s: writing %v at %s: %v", name, r.write(name), r.path, err)
+					}
+					if written != left {
+						t.Errorf("%s: writing %v at %s changes the objects:\n--- left out\n%s\n--- written\n%s", name, r.write(name), r.path, left, written)
+					}
+					changed, err := derivedObjects(r, derivedAuthored(t, r, typ, name, r.other))
+					if err != nil {
+						t.Fatalf("%s: writing %v at %s: %v", name, r.other, r.path, err)
+					}
+					if changed == left {
+						t.Errorf("%s: writing %v at %s changes nothing, so the equality shows nothing", name, r.other, r.path)
+					}
+				}
+			})
+		}
+	}
+}
+
+// derivedNodes calls visit for every node of every published property schema.
+func derivedNodes(visit func(position, typ, path string, s oam.PropertySchema)) {
+	set := newTransformer().HandlerSchemas()
+	var walk func(position, typ, path string, s oam.PropertySchema)
+	walk = func(position, typ, path string, s oam.PropertySchema) {
+		visit(position, typ, path, s)
+		for k, child := range s.Properties {
+			walk(position, typ, path+"."+k, child)
+		}
+		if s.Items != nil {
+			walk(position, typ, path+"[]", *s.Items)
+		}
+		if s.AdditionalPropertiesSchema != nil {
+			walk(position, typ, path+"{}", *s.AdditionalPropertiesSchema)
+		}
+	}
+	for position, types := range map[string]map[string]map[string]oam.PropertySchema{
+		"component": set.Components, "trait": set.Traits, "policy": set.Policies,
+	} {
+		for typ, props := range types {
+			for k, s := range props {
+				walk(position, typ, k, s)
+			}
+		}
+	}
+}
+
+func TestDerived_EveryMarkHasARow(t *testing.T) {
+	marked := map[string]oam.DerivedKind{}
+	var withObjectName []string
+	derivedNodes(func(position, typ, path string, s oam.PropertySchema) {
+		if position == "component" && path == "objectName" {
+			withObjectName = append(withObjectName, typ)
+		}
+		if (s.Derived == "") != (s.DerivedKind == "") {
+			t.Errorf("%s %s %s: derived is %q and derivedKind %q, want both or neither", position, typ, path, s.Derived, s.DerivedKind)
+		}
+		if s.Derived != "" {
+			marked[position+" "+typ+" "+path] = s.DerivedKind
+		}
+	})
+
+	rows := map[string]oam.DerivedKind{}
+	for _, r := range derivedRows() {
+		position, types := "component", r.types
+		if r.trait {
+			position = "trait"
+		}
+		// One row stands for objectName on every kind that publishes it.
+		if r.path == "objectName" && !r.trait {
+			types = withObjectName
+		}
+		kind := oam.DerivedValue
+		if r.named {
+			kind = oam.DerivedName
+		}
+		for _, typ := range types {
+			rows[position+" "+typ+" "+r.path] = kind
+		}
+	}
+
+	for _, key := range slices.Sorted(maps.Keys(rows)) {
+		switch got := marked[key]; got {
+		case "":
+			t.Errorf("%s: a row shows launcher computes it, and the schema has no derived mark", key)
+		case rows[key]:
+		default:
+			t.Errorf("%s: published as derivedKind %q, and its row says %q", key, got, rows[key])
+		}
+	}
+	for _, key := range slices.Sorted(maps.Keys(marked)) {
+		if rows[key] == "" {
+			t.Errorf("%s: marked derived, and no row of derivedRows shows it", key)
+		}
+	}
+}
+
+// derivedWords are the ways a description says a value is filled when the
+// property is left out.
+var derivedWords = regexp.MustCompile(`[Cc]omponent name|<component|[Ll]eft out, |[Ww]hen unset it is set|[Dd]efaults to (<|"<|the component|secret[A-Z]|port\.)`)
+
+// derivedExempt names, by "position type path", a property whose description
+// uses those words and that is not derived, with the reason.
+var derivedExempt = map[string]string{
+	"trait ingress managedTLS.secretName":              "platform-reserved: no document writes it",
+	"component artifactgenerator artifacts[]":          "the controller applies the default; launcher writes nothing",
+	"component artifactgenerator serviceAccountName":   "the words say what the controller checks without one",
+	"component vm-agent serviceAccountName":            "the operator creates the roles; launcher writes nothing",
+	"component vm-estimator storage":                   "the operator creates the section; launcher writes nothing",
+	"component postgresql backup.schedules[]":          "names the object a schedule becomes; no property is left out",
+	"component postgresql backup.schedules[].name":     "required",
+	"component postgresql recovery.source.objectStore": "names the object it becomes; the block is authored",
+	"trait monitoring interval":                        "left out, nothing is written",
+	"trait monitoring path":                            "left out, nothing is written",
+}
+
+// A new derivation has no row yet. This catches one whose description says so.
+func TestDerived_DescriptionSaysSo(t *testing.T) {
+	used := map[string]bool{}
+	var missing []string
+	derivedNodes(func(position, typ, path string, s oam.PropertySchema) {
+		if s.Derived != "" || !derivedWords.MatchString(s.Description) {
+			return
+		}
+		key := position + " " + typ + " " + path
+		if _, ok := derivedExempt[key]; ok {
+			used[key] = true
+			return
+		}
+		missing = append(missing, key+": "+s.Description)
+	})
+	slices.Sort(missing)
+	for _, m := range missing {
+		t.Errorf("the description says the value is filled and the property has no derived mark; mark it, or record why not in derivedExempt:\n  %s", m)
+	}
+	for key := range derivedExempt {
+		if !used[key] {
+			t.Errorf("derivedExempt has %q, which matches nothing", key)
+		}
+	}
+}

@@ -1644,6 +1644,12 @@ Two trait properties publish their bound in the schema, as `boundedBy`
 `persistentvolumeclaim` kind, which declares none. The `secret` trait declares nothing:
 `explicit-secret` refuses the trait as a whole, not one property.
 
+A property a trait computes when it is left out (an object name built from the component
+name, the Service and port a route sends to) carries `derived` in the published schema, with
+the rule in a sentence, and `derivedKind`: `name` for the name of an object the trait creates,
+else `value` (go-kure/launcher#1956). The property can still be authored, and the authored
+value wins.
+
 A trait that generates several objects gives each one its own label map, never one map
 shared between them. These maps leave the package on objects the caller owns and edits,
 so a shared map turns a label added to the Role into a label on the RoleBinding, or one

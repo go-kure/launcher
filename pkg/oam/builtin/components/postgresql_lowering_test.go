@@ -23,7 +23,8 @@ import (
 // and `objectStoreObjectName` the rule gained since, `pooler.image` in the
 // pooler's description, and the DNS-1123 label rule in `poolerName`'s
 // (go-kure/launcher#959), and the `boundedBy`, the required `recovery.source`
-// and the exclusive groups it publishes (go-kure/launcher#1711).
+// and the exclusive groups it publishes (go-kure/launcher#1711), and the
+// `derived` mark of each property it computes (go-kure/launcher#1956).
 func TestPostgresqlRule_PropertySchemaUnchanged(t *testing.T) {
 	want, err := os.ReadFile("testdata/postgresql-property-schema.json")
 	if err != nil {

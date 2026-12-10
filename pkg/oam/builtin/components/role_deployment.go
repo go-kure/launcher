@@ -101,7 +101,7 @@ func (h *RoleDeploymentHandler) PropertySchema() map[string]oam.PropertySchema {
 	maps.Copy(m, schemaContainerFields())
 	maps.Copy(m, schemaPodSpec(false))
 	maps.Copy(m, schemaDeploymentSpec())
-	return oam.DeclareBounds(m, workloadBounds(true, true))
+	return oam.DeclareDerived(oam.DeclareBounds(m, workloadBounds(true, true)), nil, map[string]string{"strategy": recreateDerived})
 }
 
 // Endpoints implements oam.EndpointProvider: one endpoint per port the main

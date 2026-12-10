@@ -122,7 +122,8 @@ func (WorkerRule) PropertySchema() map[string]oam.PropertySchema {
 	// (go-kure/launcher#1216).
 	m[podMetadataProperty] = schemaPodMetadata("Deployment")
 	// The role-deployment member and each generated claim are what the policy judges.
-	return oam.DeclareBounds(m, roleBounds())
+	names, values := roleDerived(false)
+	return oam.DeclareDerived(oam.DeclareBounds(m, roleBounds()), names, values)
 }
 
 // LowerComponent validates comp as a worker and emits the equivalent

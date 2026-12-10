@@ -41,6 +41,11 @@ func (h *NetworkPolicyHandler) ValidateAndApplyDefaults(rendering map[string]any
 	return rendering, nil
 }
 
+// networkPolicyDerivedNames holds the derived marks of the trait's properties.
+var networkPolicyDerivedNames = map[string]string{
+	"name": "<component>-allow.",
+}
+
 // PropertySchema declares the networkpolicy trait's user-facing properties.
 func (h *NetworkPolicyHandler) PropertySchema() map[string]oam.PropertySchema {
 	labelSelector := oam.PropertySchema{
@@ -104,7 +109,7 @@ func (h *NetworkPolicyHandler) PropertySchema() map[string]oam.PropertySchema {
 			},
 		}
 	}
-	return map[string]oam.PropertySchema{
+	return oam.DeclareDerived(map[string]oam.PropertySchema{
 		"ingress": peerList("from",
 			"Ingress rules allowing inbound traffic to the workload.",
 			"A single ingress rule pairing allowed peers with ports.",
@@ -116,7 +121,7 @@ func (h *NetworkPolicyHandler) PropertySchema() map[string]oam.PropertySchema {
 			"Peers the workload is allowed to connect to.",
 			"Destination ports the workload may connect to."),
 		"name": {Type: oam.PropertyTypeString, Description: "Name of the NetworkPolicy, used as written or refused; defaults to <component>-allow."},
-	}
+	}, networkPolicyDerivedNames, nil)
 }
 
 // Apply creates a NetworkPolicy resource appended to the bundle.

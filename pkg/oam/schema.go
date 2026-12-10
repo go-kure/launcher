@@ -240,6 +240,29 @@ type PropertySchema struct {
 	//
 	// A consumer that predates BoundedBy ignores it; the field is additive for it.
 	BoundedBy []RefusalClass `json:"boundedBy,omitempty" yaml:"boundedBy,omitempty"`
+	// Derived marks a property launcher computes from other input when it is left
+	// out, and says how in one sentence for a person to read: the rule and what it
+	// is computed from, the component name or another property for example
+	// (go-kure/launcher#1956). A marked property is not read-only: it can still be
+	// authored, and the authored value wins. A property with a constant Default,
+	// and one filled by a ClusterProfile capability or by the policy, carries no
+	// mark.
+	//
+	// It is a published fact, not a rule: nothing reads it to accept or refuse a
+	// value. A built-in type declares it only where a test shows the value. Only
+	// meaningful for handler properties: the two flat call sites reject the key at
+	// decode time (flatschema.go's key allow-sets leave it out), and an input of a
+	// model or of a `kind: Trait` document may not declare it (pkg/oam/model).
+	//
+	// A consumer that predates Derived ignores it; the field is additive for it.
+	Derived string `json:"derived,omitempty" yaml:"derived,omitempty"`
+	// DerivedKind says what a Derived property is, and is set exactly where
+	// Derived is: DerivedName for the name of an object launcher, or the operator
+	// it configures, creates for the component, so another value renames that
+	// object; DerivedValue for everything else, a reference to an object included,
+	// even where the text is a name. The flat call sites and a model input reject
+	// it as they reject Derived.
+	DerivedKind DerivedKind `json:"derivedKind,omitempty" yaml:"derivedKind,omitempty"`
 	// GoValue marks a node whose handler decodes it into a Kubernetes API type
 	// (go-kure/launcher#1946): a Go struct, a pointer, a json.Marshaler or a
 	// json.Number that a lowering rule or a program puts there is taken as written,
@@ -254,6 +277,16 @@ type PropertySchema struct {
 	// one rule and never both RequiredWhen and Required.
 	RequiredWhen *RequiredWhen `json:"requiredWhen,omitempty" yaml:"requiredWhen,omitempty"`
 }
+
+// DerivedKind is the class of a derived property (PropertySchema.DerivedKind).
+type DerivedKind string
+
+const (
+	// DerivedName is the name of an object created for the component.
+	DerivedName DerivedKind = "name"
+	// DerivedValue is any other computed value.
+	DerivedValue DerivedKind = "value"
+)
 
 // RequiredWhen is the condition of PropertySchema.RequiredWhen: the property is
 // required when the sibling Key is set (Equals nil) or set to Equals. A key counts

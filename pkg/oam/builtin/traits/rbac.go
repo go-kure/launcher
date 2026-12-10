@@ -24,11 +24,16 @@ func (h *RBACHandler) CanHandle(traitType string) bool {
 	return traitType == "rbac"
 }
 
+// rbacDerivedNames holds the derived marks of the trait's properties.
+var rbacDerivedNames = map[string]string{
+	"name": "The component name.",
+}
+
 // PropertySchema declares the rbac trait's user-facing properties. Each rule is a
 // closed K8s-PolicyRule-shaped object: only the enumerated fields are accepted and
 // unknown keys are rejected. `resources` and `verbs` are required.
 func (h *RBACHandler) PropertySchema() map[string]oam.PropertySchema {
-	return map[string]oam.PropertySchema{
+	return oam.DeclareDerived(map[string]oam.PropertySchema{
 		"rules": {
 			Type:        oam.PropertyTypeArray,
 			Required:    true,
@@ -46,7 +51,7 @@ func (h *RBACHandler) PropertySchema() map[string]oam.PropertySchema {
 		},
 		"clusterWide": {Type: oam.PropertyTypeBoolean, Description: "When true, also generate a ClusterRole and ClusterRoleBinding for cluster-wide permissions."},
 		"name":        {Type: oam.PropertyTypeString, Description: "Name of every object the trait generates (Role, RoleBinding and, with clusterWide, ClusterRole and ClusterRoleBinding), used as written or refused; defaults to the component name."},
-	}
+	}, rbacDerivedNames, nil)
 }
 
 // Apply parses the trait properties and appends a new stack.Application carrying
