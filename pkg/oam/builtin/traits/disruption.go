@@ -33,7 +33,7 @@ func (h *DisruptionHandler) CanHandle(traitType string) bool {
 
 // disruptionDerivedNames holds the derived marks of the trait's properties.
 var disruptionDerivedNames = map[string]string{
-	"pdbName": "<component>-pdb.",
+	"pdbName": "<component>-pdb. Shortened past 253 characters.",
 }
 
 // PropertySchema declares the disruption trait's user-facing properties. The

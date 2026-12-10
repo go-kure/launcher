@@ -43,7 +43,7 @@ func (h *NetworkPolicyHandler) ValidateAndApplyDefaults(rendering map[string]any
 
 // networkPolicyDerivedNames holds the derived marks of the trait's properties.
 var networkPolicyDerivedNames = map[string]string{
-	"name": "<component>-allow.",
+	"name": "<component>-allow. Shortened past 253 characters.",
 }
 
 // PropertySchema declares the networkpolicy trait's user-facing properties.

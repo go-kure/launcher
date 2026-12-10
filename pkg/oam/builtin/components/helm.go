@@ -157,17 +157,17 @@ func (HelmRule) ComponentType() string { return helmType }
 // the terminals compute when the property is left out.
 var helmDerivedNames = map[string]string{ //nolint:gosec // G101: sentences about object names, no credential
 	"releaseName":                       releaseNameDerived,
-	"helmReleaseName":                   "The component name.",
-	"source.name":                       "<document>-source-<digest of the source>, for an inline source.",
-	"valuesConfigMapName":               "<component>-values-<hash of the values>, under valuesMode: configMap.",
-	"valuesSecretName":                  "<component>-secret-values-<hash of the secretValues>, where secretValues is set.",
-	oam.HookGroupNamePrefixProperty:     hookGroupNamePrefixDerived,
-	oam.LayoutKustomizationNameProperty: layoutKustomizationDerived,
+	"helmReleaseName":                   "The component name, under delivery: flux.",
+	"source.name":                       "<document>-source-<digest of the source>, for an inline source under delivery: flux. Shortened past 253 characters.",
+	"valuesConfigMapName":               "<component>-values-<hash of the values>, under delivery: flux with valuesMode: configMap and values that are not empty. Shortened past 253 characters.",
+	"valuesSecretName":                  "<component>-secret-values-<hash of the secretValues>, under delivery: flux where secretValues is not empty. Shortened past 253 characters.",
+	oam.HookGroupNamePrefixProperty:     "Under delivery: template. " + hookGroupNamePrefixDerived,
+	oam.LayoutKustomizationNameProperty: "Under delivery: template. " + layoutKustomizationDerived,
 }
 
 var helmDerivedValues = map[string]string{
-	"source.kind":     sourceKindDerived,
-	"targetNamespace": fluxTargetNamespaceDerived,
+	"source.kind":     "For an inline url: OCIRepository for oci://, else HelmRepository.",
+	"targetNamespace": "The application namespace, under delivery: flux with a Flux namespace configured.",
 }
 
 // PropertySchema declares the helm component's properties: exactly the keys

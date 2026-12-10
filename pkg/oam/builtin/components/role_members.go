@@ -65,9 +65,16 @@ func schemaRoleObjectNames(service bool) map[string]oam.PropertySchema {
 	return m
 }
 
-// recreateDerived is the derived mark of `strategy` on the types that attach
-// claims to a Deployment (applyNonRWXConstraint).
-const recreateDerived = "Recreate, when the pod mounts a claim that allows ReadWriteOnce or ReadWriteOncePod and not ReadWriteMany; else the API's default."
+// volumeSourceDerived is the derived marks of a volume's source objects, each
+// built from the flat key of the same volume where the object is left out
+// (parseVolumes).
+func volumeSourceDerived() map[string]string {
+	return map[string]string{
+		"volumes[].configMap": "For a volume of type configMap: name set to configMapName.",
+		"volumes[].secret":    "For a volume of type secret: secretName set to the volume's secretName.",
+		"volumes[].emptyDir":  "For a volume of type emptyDir: sizeLimit set to the volume's sizeLimit.",
+	}
+}
 
 // roleDerived is the derived marks of what a role component computes: the names
 // of its members' objects, and what follows from its volumes and replicas. The
@@ -80,11 +87,12 @@ func roleDerived(service bool) (names, values map[string]string) {
 	if service {
 		names[serviceObjectNameProperty] = "The component name."
 	}
-	return names, map[string]string{
+	values = volumeSourceDerived()
+	maps.Copy(values, map[string]string{
 		"serviceAccountName":        "The name of the ServiceAccount the component generates.",
-		"strategy":                  recreateDerived,
-		"topologySpreadConstraints": "Unless topologySpread is false: a spread over nodes from two replicas, and over zones too from three, selecting the component's pods.",
-	}
+		"topologySpreadConstraints": "A spread over nodes from two replicas, and over zones too from three, selecting the component's pods; under a scaler, minReplicas is the count. Authoring it needs topologySpread: false.",
+	})
+	return names, values
 }
 
 // nameRoleMember resolves the name of the object of member, one a role rule is

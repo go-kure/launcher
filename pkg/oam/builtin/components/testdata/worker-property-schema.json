@@ -2474,9 +2474,7 @@
           "RollingUpdate"
         ]
       }
-    },
-    "derived": "Recreate, when the pod mounts a claim that allows ReadWriteOnce or ReadWriteOncePod and not ReadWriteMany; else the API's default.",
-    "derivedKind": "value"
+    }
   },
   "subdomain": {
     "type": "string",
@@ -2646,7 +2644,7 @@
         }
       }
     },
-    "derived": "Unless topologySpread is false: a spread over nodes from two replicas, and over zones too from three, selecting the component's pods.",
+    "derived": "A spread over nodes from two replicas, and over zones too from three, selecting the component's pods; under a scaler, minReplicas is the count. Authoring it needs topologySpread: false.",
     "derivedKind": "value"
   },
   "tty": {
@@ -2663,7 +2661,9 @@
         "configMap": {
           "type": "object",
           "description": "The configMap volume source, as the Kubernetes VolumeSource field of that name. Read when type is configMap; an unknown field or a wrongly typed value is refused.",
-          "additionalProperties": true
+          "additionalProperties": true,
+          "derived": "For a volume of type configMap: name set to configMapName.",
+          "derivedKind": "value"
         },
         "csi": {
           "type": "object",
@@ -2690,7 +2690,9 @@
         "emptyDir": {
           "type": "object",
           "description": "The emptyDir volume source, as the Kubernetes VolumeSource field of that name. Read when type is emptyDir; an unknown field or a wrongly typed value is refused.",
-          "additionalProperties": true
+          "additionalProperties": true,
+          "derived": "For a volume of type emptyDir: sizeLimit set to the volume's sizeLimit.",
+          "derivedKind": "value"
         },
         "ephemeral": {
           "type": "object",
@@ -2759,7 +2761,9 @@
         "secret": {
           "type": "object",
           "description": "The secret volume source, as the Kubernetes VolumeSource field of that name. Read when type is secret; an unknown field or a wrongly typed value is refused.",
-          "additionalProperties": true
+          "additionalProperties": true,
+          "derived": "For a volume of type secret: secretName set to the volume's secretName.",
+          "derivedKind": "value"
         },
         "subPath": {
           "type": "string",

@@ -72,10 +72,10 @@ func (h *HelmTemplateHandler) PropertySchema() map[string]oam.PropertySchema {
 		oam.LayoutKustomizationNameProperty: {Type: oam.PropertyTypeString, Description: layoutKustomizationNameDescription},
 		chartEndpointsKey:                   chartEndpointsSchema(),
 	}, helmTemplateBounds()), map[string]string{
-		"releaseName":                       releaseNameDerived,
 		oam.HookGroupNamePrefixProperty:     hookGroupNamePrefixDerived,
 		oam.LayoutKustomizationNameProperty: layoutKustomizationDerived,
 	}, map[string]string{
+		"releaseName": releaseNameDerived,
 		"source.kind": sourceKindDerived,
 	})
 }
@@ -84,7 +84,7 @@ func (h *HelmTemplateHandler) PropertySchema() map[string]oam.PropertySchema {
 const (
 	releaseNameDerived         = "The component name, shortened as Flux shortens a release name over 53 characters."
 	sourceKindDerived          = "OCIRepository for an oci:// url, else HelmRepository."
-	hookGroupNamePrefixDerived = "<application>-<component>."
+	hookGroupNamePrefixDerived = "<application>-<component> for the hook-group layouts and their directories; their Kustomizations take the base library's name."
 	layoutKustomizationDerived = "<bundle>-<component>, under per-layout placement; the base library shortens a longer one."
 )
 

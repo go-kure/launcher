@@ -244,7 +244,9 @@ type PropertySchema struct {
 	// out, and says how in one sentence for a person to read: the rule and what it
 	// is computed from, the component name or another property for example
 	// (go-kure/launcher#1956). A marked property is not read-only: it can still be
-	// authored, and the authored value wins. A property with a constant Default,
+	// authored, and the authored value wins; where authoring it needs something
+	// beside it, the sentence says so, and some handlers read an empty string as
+	// left out. A property with a constant Default,
 	// and one filled by a ClusterProfile capability or by the policy, carries no
 	// mark.
 	//
@@ -259,7 +261,7 @@ type PropertySchema struct {
 	// DerivedKind says what a Derived property is, and is set exactly where
 	// Derived is: DerivedName for the name of an object launcher, or the operator
 	// it configures, creates for the component, so another value renames that
-	// object; DerivedValue for everything else, a reference to an object included,
+	// object (or the prefix of such names); DerivedValue for everything else, a reference to an object included,
 	// even where the text is a name. The flat call sites and a model input reject
 	// it as they reject Derived.
 	DerivedKind DerivedKind `json:"derivedKind,omitempty" yaml:"derivedKind,omitempty"`

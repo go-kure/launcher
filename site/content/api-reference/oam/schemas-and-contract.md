@@ -266,7 +266,10 @@ A property launcher computes from other input when it is left out carries `Deriv
 `selector` of a `deployment` is one, computed from the component name. A consumer that builds an
 input form reads there which properties it may leave empty, and what launcher then writes.
 
-A marked property is not read-only: it can still be authored, and the authored value wins. A name
+A marked property is not read-only: it can still be authored, and the authored value wins. Where
+authoring it needs something beside it (`topologySpread: false` for `topologySpreadConstraints`) or
+is refused on some components (a trait's `servicePort` where the component exposes a port), the
+sentence says so. Some handlers read an empty string as left out and write their own value. A name
 that can be overridden (`objectName`, a trait's `name`, `releaseName`) is marked for that reason,
 and so is a value copied from another property (`targetPort` of a `service` port, from `port`).
 `<component>`, `<application>` and `<document>` in a sentence stand for those names; a consumer's
@@ -277,8 +280,8 @@ consumer does not have to guess from the property's name:
 
 | `derivedKind` | The property is | Examples |
 |---|---|---|
-| `name` | the name of an object that launcher, or the operator it configures, creates for the component; another value renames that object | `objectName`, `releaseName`, `pdbName`, `secretName` of `expose` |
-| `value` | anything else computed, a reference to an object included, even where the text is a name | `selector`, `targetPort`, `strategy`, `serviceAccountName`, `repository` of `volsync` |
+| `name` | the name of an object that launcher, or the operator it configures, creates for the component, or the prefix of such names; another value renames it | `objectName`, `releaseName`, `pdbName`, `secretName` of `expose` |
+| `value` | anything else computed, a reference to an object included, even where the text is a name | `selector`, `targetPort`, `serviceAccountName`, `repository` of `volsync` |
 
 Every mark carries one of the two, and no property carries `derivedKind` without `derived`.
 
@@ -289,6 +292,8 @@ These carry no mark:
   `secretName` only the `expose` trait leaves to launcher);
 - a value a ClusterProfile capability or the policy fills, which the
   [fill report](fill-report.md) names;
+- a list launcher adds to whether or not it is authored (`valuesFrom` of `helm`, which the
+  generated values ConfigMap and Secret are put in front of);
 - a value no schema node stands for: the claim name of a `pvc` volume of `webservice` and `worker`,
   a database's object name under `databases` of `postgresql`, the metadata of a `passthrough`
   object, and the `app` label launcher adds to labels.

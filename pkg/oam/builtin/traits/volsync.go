@@ -51,12 +51,12 @@ func (h *VolSyncHandler) NestedUnsupportedFieldHint(parents []string, key string
 
 // volSyncDerivedNames and volSyncDerivedValues are the derived marks of the trait's properties.
 var volSyncDerivedNames = map[string]string{
-	"name":         "<sourcePVC>-backup.",
-	"restore.name": "<sourcePVC>-restore.",
+	"name":         "<sourcePVC>-backup. Shortened past 253 characters.",
+	"restore.name": "<sourcePVC>-restore. Shortened past 225 characters.",
 }
 
 var volSyncDerivedValues = map[string]string{
-	"repository":                      "<component>-volsync-secret.",
+	"repository":                      "<component>-volsync-secret. Shortened past 253 characters.",
 	"restore.storageClassName":        "The trait's storageClassName.",
 	"restore.volumeSnapshotClassName": "The trait's volumeSnapshotClassName.",
 }
