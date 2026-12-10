@@ -181,6 +181,22 @@ func TestKindEnums_DeclareEveryFixedSet(t *testing.T) {
 
 // The walk reports a fixed set without an enum, in an open object and in an open
 // list item: the control of the test above.
+// TestKindEnums_ASchemaOwnsItsSets holds that a set a caller writes into is its
+// own, at the top level and below it: the next schema lists the same values.
+func TestKindEnums_ASchemaOwnsItsSets(t *testing.T) {
+	sets := func() [][]any {
+		schema := registry.ComponentHandlers()["vl-single"].(oam.PropertySchemaProvider).PropertySchema()
+		return [][]any{schema["dnsPolicy"].Enum, schema["volumeMounts"].Items.Properties["mountPropagation"].Enum}
+	}
+	for i, set := range sets() {
+		want := set[0]
+		set[0] = "written by the caller"
+		if got := sets()[i][0]; got != want {
+			t.Errorf("set %d: the next schema lists %v, want %v", i, got, want)
+		}
+	}
+}
+
 func TestKindEnums_WalkReportsAMissingEnum(t *testing.T) {
 	open := oam.PropertySchema{Type: oam.PropertyTypeObject, AdditionalProperties: true}
 	for _, c := range []struct {
