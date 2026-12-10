@@ -372,12 +372,16 @@ func garageKeySecrets(spec *garagev1beta1.GarageKeySpec) []string {
 // garageRefusal is err, the operator's validation of an object, as a build
 // refusal. The operator quotes the value it refuses, so each of hidden is
 // replaced: a value that is not readable (go-kure/launcher#1878), or a secret.
+// The longest goes first, so that a value inside another leaves no part of the
+// longer one.
 func garageRefusal(err error, hidden []string) error {
 	if err == nil {
 		return nil
 	}
 	message := err.Error()
-	for _, value := range hidden {
+	longestFirst := slices.Clone(hidden)
+	slices.SortStableFunc(longestFirst, func(a, b string) int { return len(b) - len(a) })
+	for _, value := range longestFirst {
 		quoted := strconv.Quote(value)
 		message = strings.ReplaceAll(message, quoted[1:len(quoted)-1], garageUnreadableValue)
 		message = strings.ReplaceAll(message, value, garageUnreadableValue)
@@ -386,8 +390,8 @@ func garageRefusal(err error, hidden []string) error {
 }
 
 // unreadableStrings are the strings of value's JSON form, map keys among them,
-// that are not readable, longest first. One of fewer than three bytes is left
-// out: it holds nothing to hide, and replacing it would garble the message.
+// that are not readable. One of fewer than three bytes is left out: it holds
+// nothing to hide, and replacing it would garble the message.
 func unreadableStrings(value any) []string {
 	data, err := json.Marshal(value)
 	if err != nil {
@@ -420,12 +424,6 @@ func unreadableStrings(value any) []string {
 		}
 	}
 	walk(tree)
-	slices.SortFunc(found, func(a, b string) int {
-		if len(a) != len(b) {
-			return len(b) - len(a)
-		}
-		return strings.Compare(a, b)
-	})
 	return found
 }
 
