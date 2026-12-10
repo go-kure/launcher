@@ -282,7 +282,7 @@ guard's shared-direct set.
 shared-direct, but it has no releases, so a lone digest bump can run ahead of
 `k8s.io/apimachinery` and break the build. Its build version is held by a
 `replace` in `go.mod`, launcher's own, at the version kure requires (see
-`AGENTS.md` § Replace directives mirrored from kure), so its require line moves
+`AGENTS.md` § Replace directives), so its require line moves
 by MVS without changing what builds. A vulnerability alert still proposes it: the
 shared preset's `vulnerabilityAlerts` overrides the rule. If such a PR moves only
 the require line, the `replace` still selects the build version and it fixes
