@@ -46,10 +46,10 @@ func (h *MutatingAdmissionPolicyHandler) PropertySchema() map[string]oam.Propert
 				Description: "One mutation: patchType (required: ApplyConfiguration or JSONPatch) and the patch of that type, applyConfiguration or jsonPatch, with its expression (required), a CEL expression compiled by the API server, not at build.",
 			},
 		},
-		"reinvocationPolicy": {
+		"reinvocationPolicy": withEnum(oam.PropertySchema{
 			Type: oam.PropertyTypeString, Required: true,
 			Description: "Required. MutatingAdmissionPolicy spec.reinvocationPolicy: whether the policy runs again when a later admission plugin changes the object: Never or IfNeeded.",
-		},
+		}, reinvocationPolicies...),
 	})
 	return props
 }

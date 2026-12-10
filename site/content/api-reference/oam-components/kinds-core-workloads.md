@@ -1923,8 +1923,8 @@ again at `Generate`. With an Indexed job template the name must also leave room
 for the index in each pod's hostname, a limit that applies when the controller
 creates the Job, not when the CronJob is admitted; the build does not check it.
 
-The API's other value rules (`concurrencyPolicy` values, `restartPolicy`
-other than `Never` or `OnFailure`, `completionMode` and its dependent fields,
+The API's other value rules (`restartPolicy`
+other than `Never` or `OnFailure`, the fields that depend on `completionMode`,
 `successPolicy` and `podFailurePolicy` shapes, a negative count) are left to the
 API server. Every one used to be checked here by a hand port of the Job
 validation, which is gone.

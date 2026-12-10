@@ -86,14 +86,14 @@ func cnpgBackupSchema(kind, cluster string) map[string]oam.PropertySchema {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true, Required: true,
 			Description: "Required. " + spec + "cluster: the CloudNativePG Cluster " + cluster + ": {name: <cluster>}, a Cluster of the same namespace.",
 		},
-		"target": {
+		"target": withEnum(oam.PropertySchema{
 			Type:        oam.PropertyTypeString,
 			Description: spec + "target: the instance the backup is taken on: primary or prefer-standby. Unset, the Cluster's own backup target applies.",
-		},
-		"method": {
+		}, orEmpty(cnpgBackupTargets)...),
+		"method": withEnum(oam.PropertySchema{
 			Type:        oam.PropertyTypeString,
 			Description: spec + "method: how the backup is taken: barmanObjectStore, volumeSnapshot or plugin. Unset, the API's default applies: barmanObjectStore.",
-		},
+		}, cnpgBackupMethods...),
 		"pluginConfiguration": {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true,
 			Description: spec + "pluginConfiguration: the plugin that takes the backup, with the plugin method: name (required) and parameters (a map of strings, passed to the plugin as authored)." + decoded + "BackupPluginConfiguration in its API reference.",

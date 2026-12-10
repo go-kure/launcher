@@ -59,6 +59,9 @@ func (h *ImageUpdateAutomationHandler) declaredSchema() map[string]oam.PropertyS
 		"sourceRef": {
 			Type: oam.PropertyTypeObject, Required: true, AdditionalProperties: true,
 			Description: "Required. " + spec + "sourceRef: the GitRepository that gives access to the repository the automation commits to (`kind`, which is `GitRepository`, and `name`, both required; `apiVersion`, `namespace`). It may name another namespace: nothing holds it to the application's own.",
+			Properties: map[string]oam.PropertySchema{
+				"kind": withEnum(oam.PropertySchema{Type: oam.PropertyTypeString, Description: "The kind of the source."}, orEmpty(gitRepositoryKinds)...),
+			},
 		},
 		"git": fluxSourceObject(spec + "git: how the repository is checked out (`checkout.ref`), committed to (`commit`, with its `author.email`, required once `git` is written; `signingKey`, `messageTemplate`, `messageTemplateValues`) and pushed to (`push.branch`, `push.refspec`, `push.options`). The Secret `commit.signingKey.secretRef` names is one of the namespace the object lands in."),
 		"interval": {

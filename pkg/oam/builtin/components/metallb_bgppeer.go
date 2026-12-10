@@ -66,7 +66,7 @@ func (h *MetalLBBGPPeerHandler) PropertySchema() map[string]oam.PropertySchema {
 		},
 		"peerASN":       number("peerASN: the AS number expected from the remote end of the session." + sameAsUnset + " Upstream states that this and dynamicASN are mutually exclusive and that one of them must be specified; the CRD's schema does not say so, and it is not checked here."),
 		"localASN":      number("localASN: an AS number advertised to this peer in place of myASN, through BGP's local-as feature. Upstream states that the native BGP mode does not support it." + sameAsUnset),
-		"dynamicASN":    text("dynamicASN: detects the AS number of the remote end instead of naming it in peerASN: internal (a neighbor whose AS number differs from myASN is denied) or external (one whose AS number is myASN is denied)."),
+		"dynamicASN":    withEnum(text("dynamicASN: detects the AS number of the remote end instead of naming it in peerASN: internal (a neighbor whose AS number differs from myASN is denied) or external (one whose AS number is myASN is denied)."), orEmpty(metallbDynamicASNModes)...),
 		"peerAddress":   text("peerAddress: the address to dial when establishing the session. Upstream states that this and interface are mutually exclusive and that one of them must be specified; the CRD's schema does not say so, and it is not checked here."),
 		"interface":     text("interface: the node interface over which an unnumbered BGP peering is established. The API does not validate the name."),
 		"sourceAddress": text("sourceAddress: the source address to use when establishing the session."),

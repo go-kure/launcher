@@ -43,10 +43,10 @@ func (h *PriorityClassHandler) PropertySchema() map[string]oam.PropertySchema {
 			Type:        oam.PropertyTypeString,
 			Description: "PriorityClass description: free text saying when the class should be used.",
 		},
-		"preemptionPolicy": {
+		"preemptionPolicy": withEnum(oam.PropertySchema{
 			Type:        oam.PropertyTypeString,
 			Description: "PriorityClass preemptionPolicy: whether a pod of this class may preempt lower-priority pods: PreemptLowerPriority or Never. The API server defaults it to PreemptLowerPriority.",
-		},
+		}, orEmpty(preemptionPolicies)...),
 	}
 }
 

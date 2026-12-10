@@ -37,7 +37,7 @@ func (h *GitRepositoryHandler) PropertySchema() map[string]oam.PropertySchema {
 	return oam.DeclareBounds(map[string]oam.PropertySchema{
 		"url":                fluxSourceRequiredString("GitRepository spec.url: an http://, https:// or ssh:// URL. Its host (the user of an ssh:// URL dropped) must be in the policy's allowed registries when that list is non-empty. A user or password in an http(s):// URL, and a password in an ssh:// URL, is refused: put the credential in a Secret named by secretRef. The user of an ssh:// URL is the SSH login, which Flux reads from the URL alone, so it is kept."),
 		"secretRef":          fluxSourceObject("GitRepository spec.secretRef: the Secret holding the credentials, in the namespace the GitRepository lands in."),
-		"provider":           fluxSourceString("GitRepository spec.provider for authentication: generic, aws, azure or github."),
+		"provider":           withEnum(fluxSourceString("GitRepository spec.provider for authentication: generic, aws, azure or github."), orEmpty(gitProviders)...),
 		"serviceAccountName": fluxSourceString("GitRepository spec.serviceAccountName that authenticates the clone (azure and aws providers)."),
 		"interval":           fluxSourceString("GitRepository spec.interval as a Flux duration: unsigned, units ms, s, m, h, e.g. 10m or 1h30m; 0s or at least 1ms. Defaults to 60m when unset or zero."),
 		"timeout":            fluxSourceString("GitRepository spec.timeout for Git operations, as a Flux duration: unsigned, units ms, s, m (no h), e.g. 30s or 5m; 0s or at least 1ms. An hour or more is emitted in minutes, 90m as 90m0s."),

@@ -59,10 +59,10 @@ func (h *CnpgPublicationHandler) declaredSchema() map[string]oam.PropertySchema 
 			Type: oam.PropertyTypeObject, AdditionalProperties: true, Required: true,
 			Description: "Required. " + spec + "target: what is published, by exactly one of allTables (true: every table of the database, FOR ALL TABLES; once the object exists, the API refuses a change from one authored value to another, not a move to objects or back) and objects (a list, each entry exactly one of tablesInSchema, the name of a schema, and table: name, required, and schema, only and columns). A table's columns cannot be listed where another entry publishes tablesInSchema. Decoded strictly into the CloudNativePG API type: see PublicationTarget in its API reference.",
 		},
-		"publicationReclaimPolicy": {
+		"publicationReclaimPolicy": withEnum(oam.PropertySchema{
 			Type:        oam.PropertyTypeString,
 			Description: spec + "publicationReclaimPolicy: what happens to the publication when the Publication object is deleted: retain or delete. Unset, the API's default applies: retain.",
-		},
+		}, cnpgPublicationReclaims...),
 	}
 }
 

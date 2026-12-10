@@ -120,19 +120,19 @@ func (h *CertificateHandler) declaredSchema() map[string]oam.PropertySchema {
 			Type:        oam.PropertyTypeBoolean,
 			Description: spec + "isCA: whether the certificate is requested as a certificate authority; true adds the `cert sign` usage. The issuer may ignore it.",
 		},
-		"usages": {
+		"usages": withEnum(oam.PropertySchema{
 			Type:        oam.PropertyTypeArray,
 			Description: spec + "usages: the requested key usages and extended key usages. Unset, cert-manager requests `digital signature` and `key encipherment`.",
 			Items:       names("One usage, as cert-manager names it (\"server auth\", \"client auth\", \"digital signature\")."),
-		},
+		}, orEmpty(certificateUsages)...),
 		"privateKey": {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true,
 			Description: spec + "privateKey: the private key's options: algorithm (RSA, ECDSA or Ed25519), size, encoding (PKCS1 or PKCS8) and rotationPolicy (Always, the default since cert-manager v1.18, or Never)." + decoded + "CertificatePrivateKey in its API reference.",
 		},
-		"signatureAlgorithm": {
+		"signatureAlgorithm": withEnum(oam.PropertySchema{
 			Type:        oam.PropertyTypeString,
 			Description: spec + "signatureAlgorithm: the signature algorithm to request, one that fits the key: SHA256WithRSA, SHA384WithRSA, SHA512WithRSA, ECDSAWithSHA256, ECDSAWithSHA384, ECDSAWithSHA512 or PureEd25519.",
-		},
+		}, orEmpty(certificateSignatureAlgorithms)...),
 		"encodeUsagesInRequest": {
 			Type:        oam.PropertyTypeBoolean,
 			Description: spec + "encodeUsagesInRequest: whether the key usage extensions are written into the signing request. Unset, true; false is for an issuer that does not accept them.",

@@ -55,10 +55,10 @@ func (h *CnpgScheduledBackupHandler) declaredSchema() map[string]oam.PropertySch
 			Type:        oam.PropertyTypeBoolean,
 			Description: spec + "immediate: true, a first backup is taken as soon as the object is created, before the schedule's first time. Unset or false, the first backup is the schedule's.",
 		},
-		"backupOwnerReference": {
+		"backupOwnerReference": withEnum(oam.PropertySchema{
 			Type:        oam.PropertyTypeString,
 			Description: spec + "backupOwnerReference: the owner the operator sets on each Backup it creates: none, self (the ScheduledBackup) or cluster (the Cluster). Unset, the API's default applies: none.",
-		},
+		}, cnpgBackupOwnerReferences...),
 	})
 	return schema
 }

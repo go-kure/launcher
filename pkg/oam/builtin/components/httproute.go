@@ -43,10 +43,10 @@ func (h *HTTPRouteHandler) PropertySchema() map[string]oam.PropertySchema {
 				Description: "One parent: `name`, with optional `group`, `kind`, `namespace`, `sectionName` and `port`. Decoded strictly into ParentReference.",
 			},
 		},
-		"useDefaultGateways": {
+		"useDefaultGateways": withEnum(oam.PropertySchema{
 			Type:        oam.PropertyTypeString,
 			Description: "HTTPRoute spec.useDefaultGateways: the scope of default Gateways the route also attaches to (All, None). An experimental-channel field: the standard channel's HTTPRoute CRD does not hold it.",
-		},
+		}, orEmpty(gatewayDefaultScopes)...),
 		"hostnames": {
 			Type:        oam.PropertyTypeArray,
 			Description: "HTTPRoute spec.hostnames: the Host headers the route matches, each a hostname or a `*.` wildcard. Unset matches every host the parent's listener accepts.",

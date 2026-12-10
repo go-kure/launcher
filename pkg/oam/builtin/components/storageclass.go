@@ -42,10 +42,10 @@ func (h *StorageClassHandler) PropertySchema() map[string]oam.PropertySchema {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true,
 			Description: "StorageClass parameters: string options passed to the provisioner, which alone interprets them. Immutable once created.",
 		},
-		"reclaimPolicy": {
+		"reclaimPolicy": withEnum(oam.PropertySchema{
 			Type:        oam.PropertyTypeString,
 			Description: "StorageClass reclaimPolicy: what happens to a dynamically provisioned volume when its claim is released: Delete or Retain. The API server defaults it to Delete.",
-		},
+		}, orEmpty(storageClassReclaimPolicies)...),
 		"mountOptions": {
 			Type:        oam.PropertyTypeArray,
 			Description: "StorageClass mountOptions: mount options of the volumes provisioned, passed on as written; an invalid one fails the mount, not the build.",
@@ -55,10 +55,10 @@ func (h *StorageClassHandler) PropertySchema() map[string]oam.PropertySchema {
 			Type:        oam.PropertyTypeBoolean,
 			Description: "StorageClass allowVolumeExpansion: whether a claim of this class may be resized after creation.",
 		},
-		"volumeBindingMode": {
+		"volumeBindingMode": withEnum(oam.PropertySchema{
 			Type:        oam.PropertyTypeString,
 			Description: "StorageClass volumeBindingMode: when a claim is bound and its volume provisioned: Immediate or WaitForFirstConsumer. The API server defaults it to Immediate.",
-		},
+		}, orEmpty(volumeBindingModes)...),
 		"allowedTopologies": {
 			Type:        oam.PropertyTypeArray,
 			Description: "StorageClass allowedTopologies: the node topologies volumes may be provisioned in; an empty list means no restriction.",

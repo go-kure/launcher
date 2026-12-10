@@ -58,10 +58,10 @@ func (h *ServiceMonitorHandler) PropertySchema() map[string]oam.PropertySchema {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true, Required: true,
 			Description: "Required. ServiceMonitor spec.selector: the label query over the Services whose endpoints are scraped (matchLabels, matchExpressions). {} selects every Service of the selected namespaces. Decoded strictly into the Kubernetes API type: see LabelSelector in the Kubernetes API reference.",
 		},
-		"selectorMechanism": {
+		"selectorMechanism": withEnum(oam.PropertySchema{
 			Type:        oam.PropertyTypeString,
 			Description: "ServiceMonitor spec.selectorMechanism: how the targets are selected: RelabelConfig (relabel configurations filter the discovered targets) or RoleSelector. Unset, the operator uses relabel configurations. Requires Prometheus v2.17.0 or later.",
-		},
+		}, orEmpty(monitoringSelectorMechanisms)...),
 		"namespaceSelector": {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true,
 			Description: "ServiceMonitor spec.namespaceSelector: the namespaces the Services are discovered in: any (every namespace) or matchNames. Unset, the ServiceMonitor's own namespace; the object then carries an empty one.",
@@ -74,10 +74,10 @@ func (h *ServiceMonitorHandler) PropertySchema() map[string]oam.PropertySchema {
 			Type:        oam.PropertyTypeString,
 			Description: "ServiceMonitor spec.bodySizeLimit: the limit on the size of an uncompressed response body Prometheus accepts, in powers of two (\"512MB\"). Requires Prometheus v2.28.0 or later.",
 		},
-		"serviceDiscoveryRole": {
+		"serviceDiscoveryRole": withEnum(oam.PropertySchema{
 			Type:        oam.PropertyTypeString,
 			Description: "ServiceMonitor spec.serviceDiscoveryRole: the service discovery role the targets are discovered with: Endpoints or EndpointSlice. Unset, the one the selecting Prometheus defines.",
-		},
+		}, orEmpty(monitoringDiscoveryRoles)...),
 	})
 }
 

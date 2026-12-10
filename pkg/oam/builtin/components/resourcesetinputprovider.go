@@ -53,7 +53,7 @@ func (h *ResourceSetInputProviderHandler) ComponentObject() (schema.GroupKind, o
 func (h *ResourceSetInputProviderHandler) PropertySchema() map[string]oam.PropertySchema {
 	const spec = "ResourceSetInputProvider spec."
 	return oam.DeclareBounds(map[string]oam.PropertySchema{
-		"type": fluxSourceRequiredString("Required. " + spec + "type: where the inputs come from, such as `Static`, `GitHubPullRequest`, `GitLabBranch`, `OCIArtifactTag`, `ExternalService` or `ExternalArtifact`; the API lists the values it takes."),
+		"type": withEnum(fluxSourceRequiredString("Required. "+spec+"type: where the inputs come from, such as `Static`, `GitHubPullRequest`, `GitLabBranch`, `OCIArtifactTag`, `ExternalService` or `ExternalArtifact`; the API lists the values it takes."), orEmpty(inputProviderTypes)...),
 		"url":  fluxSourceString(spec + "url: the `http://`, `https://` or `oci://` address of the provider's API: the repository of a Git provider, the OCI repository of an OCI provider. The API requires it for every type but `Static` and `ExternalArtifact`, which must not set it. Its host is held to the environment policy's allowed registries, whatever the type; a user or password in it is refused."),
 		"serviceAccountName": fluxSourceString(spec + "serviceAccountName: the ServiceAccount, of the namespace the object lands in, that authenticates to a cloud provider by workload identity, or that lists the ExternalArtifacts of an `ExternalArtifact` provider; " +
 			"without one, the operator's default ServiceAccount is used when it is started with one, and its own otherwise."),

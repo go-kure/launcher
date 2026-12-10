@@ -47,10 +47,10 @@ func (h *PodDisruptionBudgetHandler) PropertySchema() map[string]oam.PropertySch
 			Types:       intOrPercent,
 			Description: "PodDisruptionBudget spec.maxUnavailable: an eviction is allowed while at most this many of the selected pods are unavailable, a count or a percentage (\"25%\"); 0 allows no voluntary eviction. The API allows it or minAvailable, not both.",
 		},
-		"unhealthyPodEvictionPolicy": {
+		"unhealthyPodEvictionPolicy": withEnum(oam.PropertySchema{
 			Type:        oam.PropertyTypeString,
 			Description: "PodDisruptionBudget spec.unhealthyPodEvictionPolicy: when a running pod that is not yet healthy may be evicted: IfHealthyBudget or AlwaysAllow. The API server reads an unset one as IfHealthyBudget.",
-		},
+		}, orEmpty(unhealthyEvictions)...),
 	}
 }
 

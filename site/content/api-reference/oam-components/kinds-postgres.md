@@ -211,9 +211,8 @@ refused by it.
   Backup only, that the `plugin` method comes with a `pluginConfiguration`;
 - `parameters` on a publication, a subscription and a plugin configuration: a
   free map of strings, written as authored;
-- every other value rule of the API: the enumerations (`method`, `target`,
-  `backupOwnerReference`, `ensure`, the reclaim policies, an image volume's
-  `pullPolicy`). A `validUntil` is the exception: the strict decode reads an RFC
+- every other value rule of the API: the enumerations the schema does not
+  declare (an image volume's `pullPolicy`). A `validUntil` is the exception: the strict decode reads an RFC
   3339 time and refuses anything else.
 
 **The tag rule on a catalog's images.** The three fields of a catalog that name

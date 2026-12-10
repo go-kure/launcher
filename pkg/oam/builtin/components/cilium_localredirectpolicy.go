@@ -46,6 +46,17 @@ func (h *CiliumLocalRedirectPolicyHandler) declaredSchema() map[string]oam.Prope
 		"redirectBackend": {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true, Required: true,
 			Description: "Required. CiliumLocalRedirectPolicy spec.redirectBackend: where the traffic goes: localEndpointSelector (required: the label query over the pods of the node, matchLabels and matchExpressions) and toPorts (required: the ports of those pods, each with a port and a protocol, both required, and a name). The API refuses a change once the object exists.",
+			Properties: map[string]oam.PropertySchema{
+				"toPorts": {
+					Type: oam.PropertyTypeArray, Description: "The ports of the backend pods.",
+					Items: &oam.PropertySchema{
+						Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: "One port of the pods.",
+						Properties: map[string]oam.PropertySchema{
+							"protocol": withEnum(oam.PropertySchema{Type: oam.PropertyTypeString, Description: "The protocol of the port."}, orEmpty(ciliumRedirectProtocols)...),
+						},
+					},
+				},
+			},
 		},
 		"skipRedirectFromBackend": {
 			Type:        oam.PropertyTypeBoolean,

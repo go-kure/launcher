@@ -375,6 +375,12 @@ func mariadbSchema(kind string, props []mariadbProp, notes map[string]string) ma
 		}
 		s.Description = desc
 		s.Required = p.required
+		if set, ok := mariadbFixedSets[p.name]; ok {
+			s = withEnum(s, set...)
+		}
+		if set, ok := mariadbTypeSets[p.name]; ok {
+			s = withTypeEnum(s, set...)
+		}
 		out[p.name] = s
 	}
 	return out

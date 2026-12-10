@@ -46,7 +46,7 @@ func (h *DeploymentHandler) PropertySchema() map[string]oam.PropertySchema {
 		"replicas":                {Type: oam.PropertyTypeInteger, Description: "Deployment spec.replicas: the number of pods. The API server defaults it to 1. Held to the environment policy's replica maximum; no policy default is filled. Left out of the object when the component carries a scaler trait, whose HorizontalPodAutoscaler owns the count."},
 		"selector":                selector,
 		"template":                template,
-		"strategy":                podObjectSchema("Deployment spec.strategy: `type` (Recreate or RollingUpdate) and `rollingUpdate` (`maxUnavailable`, `maxSurge`). The API server defaults it to RollingUpdate.", "DeploymentStrategy"),
+		"strategy":                withTypeEnum(podObjectSchema("Deployment spec.strategy: `type` (Recreate or RollingUpdate) and `rollingUpdate` (`maxUnavailable`, `maxSurge`). The API server defaults it to RollingUpdate.", "DeploymentStrategy"), orEmpty(deploymentUpdates)...),
 		"minReadySeconds":         {Type: oam.PropertyTypeInteger, Description: "Deployment spec.minReadySeconds: seconds a new pod must be ready, without a container crashing, to count as available. The API server defaults it to 0."},
 		"revisionHistoryLimit":    {Type: oam.PropertyTypeInteger, Description: "Deployment spec.revisionHistoryLimit: the number of old ReplicaSets kept for rollback. The API server defaults it to 10."},
 		"paused":                  {Type: oam.PropertyTypeBoolean, Description: "Deployment spec.paused: true pauses the rollout of changes to the pod template."},

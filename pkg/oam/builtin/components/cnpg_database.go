@@ -59,7 +59,7 @@ func (h *CnpgDatabaseHandler) declaredSchema() map[string]oam.PropertySchema {
 	required := func(s oam.PropertySchema) oam.PropertySchema { s.Required = true; return s }
 	return map[string]oam.PropertySchema{
 		"cluster":               {Type: oam.PropertyTypeObject, AdditionalProperties: true, Required: true, Description: "Required. Reference to the CloudNativePG Cluster hosting the database: {name: <cluster>}." + ref},
-		"ensure":                str("Whether the database is present or absent. The operator's default (present) applies when omitted."),
+		"ensure":                withEnum(str("Whether the database is present or absent. The operator's default (present) applies when omitted."), cnpgEnsureOptions...),
 		"name":                  required(str("Required. Name of the database inside PostgreSQL. postgres, template0 and template1 are reserved.")),
 		"owner":                 required(str("Required. Role that owns the database.")),
 		"template":              str("Template database the database is created from."),
@@ -76,7 +76,7 @@ func (h *CnpgDatabaseHandler) declaredSchema() map[string]oam.PropertySchema {
 		"allowConnections":      boolean("Whether the database accepts connections."),
 		"connectionLimit":       {Type: oam.PropertyTypeInteger, Description: "Maximum concurrent connections to the database; -1 is unlimited."},
 		"tablespace":            str("Default tablespace of the database."),
-		"databaseReclaimPolicy": str("What happens to the database when the Database object is deleted: retain or delete. The operator's default (retain) applies when omitted."),
+		"databaseReclaimPolicy": withEnum(str("What happens to the database when the Database object is deleted: retain or delete. The operator's default (retain) applies when omitted."), cnpgDatabaseReclaims...),
 		"schemas":               arr("Schemas managed in the database.", "A single schema."),
 		"extensions":            arr("Extensions managed in the database.", "A single extension."),
 		"fdws":                  arr("Foreign data wrappers managed in the database.", "A single foreign data wrapper."),

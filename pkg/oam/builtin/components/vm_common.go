@@ -131,7 +131,7 @@ func vmPropertySchema(t reflect.Type) oam.PropertySchema {
 	}
 	switch t.Kind() {
 	case reflect.String:
-		return oam.PropertySchema{Type: oam.PropertyTypeString}
+		return oam.PropertySchema{Type: oam.PropertyTypeString, Enum: vmFixedSets[t]}
 	case reflect.Bool:
 		return oam.PropertySchema{Type: oam.PropertyTypeBoolean}
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:

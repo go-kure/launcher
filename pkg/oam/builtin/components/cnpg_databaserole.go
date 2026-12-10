@@ -63,7 +63,7 @@ func (h *CnpgDatabaseRoleHandler) declaredSchema() map[string]oam.PropertySchema
 			Description: "Required. " + spec + "name: the name of the role inside PostgreSQL. postgres, streaming_replica and every name that starts with pg_ or cnpg_ are reserved. The API refuses a change once the object exists.",
 		},
 		"comment": str("comment: a description of the role."),
-		"ensure":  str("ensure: present. The API refuses absent on a DatabaseRole: a role is removed by deleting the object with databaseRoleReclaimPolicy: delete. Unset, the API's default applies: present."),
+		"ensure":  withEnum(str("ensure: present. The API refuses absent on a DatabaseRole: a role is removed by deleting the object with databaseRoleReclaimPolicy: delete. Unset, the API's default applies: present."), cnpgEnsureOptions...),
 		"passwordSecret": {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true,
 			Description: spec + "passwordSecret: the Secret that holds the role's password: {name: <secret>}, a kubernetes.io/basic-auth Secret with a username and a password. Not with disablePassword: true. launcher emits no Secret for it.",
@@ -86,7 +86,7 @@ func (h *CnpgDatabaseRoleHandler) declaredSchema() map[string]oam.PropertySchema
 		"login":                     boolean("login: whether the role may log in. Unset or false, it may not."),
 		"replication":               boolean("replication: whether the role is a replication role. Unset or false, it is not."),
 		"bypassrls":                 boolean("bypassrls: whether the role bypasses every row-level security policy. Unset or false, it does not."),
-		"databaseRoleReclaimPolicy": str("databaseRoleReclaimPolicy: what happens to the role when the DatabaseRole object is deleted: retain or delete. Unset, the API's default applies: retain."),
+		"databaseRoleReclaimPolicy": withEnum(str("databaseRoleReclaimPolicy: what happens to the role when the DatabaseRole object is deleted: retain or delete. Unset, the API's default applies: retain."), cnpgDatabaseRoleReclaims...),
 		"clientCertificate": {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true,
 			Description: spec + "clientCertificate: has the operator issue and renew a TLS client certificate for the role, in the Secret <object name>-client-cert: enabled (unset, the API's default applies: true). An enabled certificate requires login: true.",

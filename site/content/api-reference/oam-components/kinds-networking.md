@@ -723,8 +723,8 @@ reworded. **Checked:**
 - an authored empty value in a required field (`bgpInstances: []`, an instance's
   `name: ""`). It is a value. The two fields above are the exception: the type
   leaves an empty one out;
-- every other value rule of the API: the enumerations (`advertisementType`,
-  `afi`, `safi`, a service address type, a well-known community), the ranges of
+- every other value rule of the API: the enumerations (`afi`,
+  `safi`, a service address type, a well-known community), the ranges of
   an ASN, a port, a timer, an aggregation length and `ebgpMultihop`, the forms
   of an address, a router ID and a community, the number of instances (one to
   sixteen in a cluster configuration, at least one in an override), an instance
@@ -887,8 +887,8 @@ that is added or reworded.
   does not know builds;
 - an authored empty value in a required field (`selectors: []`, a `serviceName:
   ""`). It is a value;
-- every other value rule of the API: the enumerations (`allowFirstLastIPs`, a
-  port's `protocol`), the forms of a CIDR, an address, a port and a port name,
+- every other value rule of the API: the enumerations the schema does
+  not declare (the `protocol` of a redirect frontend's port), the forms of a CIDR, an address, a port and a port name,
   and the number of `egressGateways` (at most 64);
 - what Cilium itself decides of an object the API server has admitted: a
   `serviceMatcher` whose `namespace` is not the policy's own, which Cilium's API
@@ -1222,7 +1222,8 @@ so.
 - a list the API wants at least one item of that is authored empty, where the
   type writes it (`listeners: []` on a `gateway`, `from: []`): an authored empty
   value is a value;
-- every other value rule of the CRDs: enumerations, lengths, patterns, minima
+- every other value rule of the CRDs: the enumerations the schema does not
+  declare, lengths, patterns, minima
   and item limits, and the rules the CRDs write as expressions (a listener's
   `tls` and `hostname` against its `protocol`, the uniqueness of a listener's
   name and of its port, protocol and hostname, of an address and of a `perPort`

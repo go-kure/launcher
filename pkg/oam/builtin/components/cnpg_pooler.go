@@ -108,11 +108,11 @@ func (h *CnpgPoolerHandler) declaredSchema() map[string]oam.PropertySchema {
 	template.ValueGatedPaths = podTemplateValueGatedPaths()
 	return oam.DeclareBounds(map[string]oam.PropertySchema{
 		"cluster":            required(obj("Required. Reference to the CloudNativePG Cluster the pooler serves: {name: <cluster>}. The name must differ from this pooler's own.")),
-		"type":               {Type: oam.PropertyTypeString, Description: "Service the pooler forwards to: rw, ro or r. The operator's default (rw) applies when omitted."},
+		"type":               withEnum(oam.PropertySchema{Type: oam.PropertyTypeString, Description: "Service the pooler forwards to: rw, ro or r. The operator's default (rw) applies when omitted."}, cnpgPoolerTypes...),
 		"instances":          {Type: oam.PropertyTypeInteger, Description: "Number of PgBouncer pods. The operator's default (1) applies when omitted. Not subject to the environment's replica policy."},
 		"template":           template,
 		"pgbouncer":          required(obj("Required. PgBouncer configuration: poolMode, parameters, pg_hba, authentication secrets, image. An empty object selects PgBouncer's defaults. A policy registry allowlist applies to an authored image.")),
-		"deploymentStrategy": obj("Deployment strategy used to replace the PgBouncer pods."),
+		"deploymentStrategy": withTypeEnum(obj("Deployment strategy used to replace the PgBouncer pods."), orEmpty(deploymentUpdates)...),
 		"monitoring":         obj("Monitoring configuration of the pooler."),
 		"serviceTemplate":    obj("Template for the Service created for the pooler."),
 		"serviceAccountName": {Type: oam.PropertyTypeString, Description: "Existing ServiceAccount for the pooler pods instead of a generated one."},

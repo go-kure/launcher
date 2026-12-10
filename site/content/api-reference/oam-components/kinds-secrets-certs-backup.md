@@ -181,8 +181,8 @@ kind policy (`oam.ObjectKindPolicy`). The
 capability; the kind of the same name does not read it.
 
 **Not refused:**
-- every other value rule of the CRDs (enumerations, lengths, minima, and
-  the one rule the CRDs write as an expression: that a `venafi` issuer
+- every other value rule of the CRDs (the enumerations the schema does not
+  declare, lengths, minima, and the one rule the CRDs write as an expression: that a `venafi` issuer
   names exactly one of `tpp`, `cloud` and `ngts`);
 - **the rules of cert-manager's validating webhook,** which refuses more
   than the CRDs do: an issuer that configures no issuer type, or more than
@@ -464,8 +464,8 @@ object kind policy (`oam.ObjectKindPolicy`).
 - the thirteen rules written as expressions, each on one provider: Barbican
   (four), Pulumi (two), Secret Server (two), AWS, `crd`, Doppler, GitHub and
   Nebius;
-- every other value rule of the API: enumerations, patterns, lengths and
-  minima;
+- every other value rule of the API: the enumerations the schema does not
+  declare, patterns, lengths and minima;
 - **the rules of the operator's validating webhook,** which refuses more
   than the CRDs do: an external secret with neither `data` nor `dataFrom`,
   two `data` entries with one `secretKey`, a `deletionPolicy` its

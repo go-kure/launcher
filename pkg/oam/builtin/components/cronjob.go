@@ -97,7 +97,7 @@ func (h *CronjobHandler) PropertySchema() map[string]oam.PropertySchema {
 		"jobTemplate":                jobTemplate,
 		"timeZone":                   {Type: oam.PropertyTypeString, Description: "CronJob spec.timeZone: an IANA time zone name the schedule is read in; \"Local\" and the empty string are refused. The API server reads the schedule in the controller's zone when it is unset."},
 		"startingDeadlineSeconds":    {Type: oam.PropertyTypeInteger, Description: "CronJob spec.startingDeadlineSeconds: seconds after a scheduled time within which a missed run may still start."},
-		"concurrencyPolicy":          {Type: oam.PropertyTypeString, Description: "CronJob spec.concurrencyPolicy: Allow, Forbid or Replace. The API server defaults it to Allow; an authored empty string is refused."},
+		"concurrencyPolicy":          withEnum(oam.PropertySchema{Type: oam.PropertyTypeString, Description: "CronJob spec.concurrencyPolicy: Allow, Forbid or Replace. The API server defaults it to Allow; an authored empty string is refused."}, concurrencyModes...),
 		"suspend":                    {Type: oam.PropertyTypeBoolean, Description: "CronJob spec.suspend: true stops the CronJob from creating Jobs."},
 		"successfulJobsHistoryLimit": {Type: oam.PropertyTypeInteger, Description: "CronJob spec.successfulJobsHistoryLimit: the number of finished successful Jobs kept. The API server defaults it to 3."},
 		"failedJobsHistoryLimit":     {Type: oam.PropertyTypeInteger, Description: "CronJob spec.failedJobsHistoryLimit: the number of finished failed Jobs kept. The API server defaults it to 1."},

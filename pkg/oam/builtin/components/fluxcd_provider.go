@@ -60,7 +60,7 @@ func (h *FluxcdProviderHandler) ComponentObject() (schema.GroupKind, oam.ObjectS
 func (h *FluxcdProviderHandler) PropertySchema() map[string]oam.PropertySchema {
 	const spec = "Provider spec."
 	return oam.DeclareBounds(map[string]oam.PropertySchema{
-		"type":               fluxSourceRequiredString("Required. " + spec + "type: the implementation that sends the events, such as `slack`, `generic`, `github` or `alertmanager`; the API lists the values it takes."),
+		"type":               withEnum(fluxSourceRequiredString("Required. "+spec+"type: the implementation that sends the events, such as `slack`, `generic`, `github` or `alertmanager`; the API lists the values it takes."), orEmpty(fluxAlertProviders)...),
 		"channel":            fluxSourceString(spec + "channel: the channel the events are posted to."),
 		"username":           fluxSourceString(spec + "username: the name the events are posted under."),
 		"address":            fluxSourceString(spec + "address: where the events are sent: an HTTP or HTTPS address for some types, a project ID or a namespace for others. It is written to the object in plain text and must carry no user or password. An address that is itself a credential, such as a webhook URL, belongs under the `address` key of the Secret `secretRef` names, which the controller reads in place of this field; under a policy that forbids explicit secrets it is refused here for the types whose address is one."),

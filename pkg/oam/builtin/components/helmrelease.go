@@ -151,7 +151,7 @@ func (h *HelmReleaseHandler) PropertySchema() map[string]oam.PropertySchema {
 		"values":             object("HelmRelease spec.values: the Helm values tree. Must be representable as JSON."),
 		"commonMetadata":     object("HelmRelease spec.commonMetadata: labels and annotations applied to every rendered object."),
 		"postRenderers":      objects("HelmRelease spec.postRenderers.", "One post renderer (kustomize)."),
-		"postRenderStrategy": str("HelmRelease spec.postRenderStrategy."),
+		"postRenderStrategy": withEnum(str("HelmRelease spec.postRenderStrategy."), orEmpty(postRenderStrategies)...),
 		"waitStrategy":       object("HelmRelease spec.waitStrategy."),
 		"healthCheckExprs":   objects("HelmRelease spec.healthCheckExprs: custom CEL health checks.", "One custom health check."),
 		// Not a HelmReleaseSpec field: launcher's own, split off before the decode.

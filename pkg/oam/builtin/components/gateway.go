@@ -71,10 +71,10 @@ func (h *GatewayHandler) declaredSchema() map[string]oam.PropertySchema {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true,
 			Description: spec + "tls: the Gateway-wide TLS configuration: `backend` (`clientCertificateRef`, the client certificate the Gateway presents to its backends) and `frontend` (`default`, required, and `perPort`, each with the `validation` of client certificates: `caCertificateRefs`, required, and `mode`)." + gatewayDecoded + "GatewayTLSConfig in its API reference.",
 		},
-		"defaultScope": {
+		"defaultScope": withEnum(oam.PropertySchema{
 			Type:        oam.PropertyTypeString,
 			Description: spec + "defaultScope: whether the Gateway is a default one, to which a route that asks for default Gateways attaches (All, None). An experimental-channel field: a cluster whose Gateway CRD is the standard channel's does not hold it.",
-		},
+		}, orEmpty(gatewayDefaultScopes)...),
 	}
 }
 

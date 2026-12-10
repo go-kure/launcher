@@ -328,10 +328,10 @@ func externalSecretSchema() map[string]oam.PropertySchema {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true,
 			Description: spec + "target: the Secret the operator writes: name (unset, the ExternalSecret's), creationPolicy (unset, the API fills Owner), deletionPolicy (unset, Retain), immutable, template (the blueprint of the Secret) and manifest (apiVersion and kind of another resource written instead of a Secret; a kind the environment policy checks, a workload among them, is refused, since what the operator would write is not known at build). The template's text is not checked for a secret written into it." + decoded + "ExternalSecretTarget in its API reference.",
 		},
-		"refreshPolicy": {
+		"refreshPolicy": withEnum(oam.PropertySchema{
 			Type:        oam.PropertyTypeString,
 			Description: spec + "refreshPolicy: when the Secret is refreshed: CreatedOnce, Periodic or OnChange.",
-		},
+		}, orEmpty(secretRefreshPolicies)...),
 		"refreshInterval": {
 			Type:        oam.PropertyTypeString,
 			Description: spec + "refreshInterval: how long before the values are read again from the provider, as a duration string such as \"1h\". Unset, the API fills 1h0m0s; \"0s\" reads them once.",

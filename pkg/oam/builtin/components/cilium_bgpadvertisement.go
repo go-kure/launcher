@@ -46,6 +46,9 @@ func (h *CiliumBGPAdvertisementHandler) declaredSchema() map[string]oam.Property
 			Items: &oam.PropertySchema{
 				Type: oam.PropertyTypeObject, AdditionalProperties: true,
 				Description: "One advertisement: advertisementType (required: PodCIDR, CiliumPodIPPool, Service or Interface), service (addresses and the aggregation lengths; required with Service and refused with another type), interface (name; required with Interface and refused with another type), selector (the label query over the pools or Services advertised; refused with PodCIDR) and attributes (communities, localPreference). Decoded strictly into Cilium's API type: see BGPAdvertisement in its API reference.",
+				Properties: map[string]oam.PropertySchema{
+					"advertisementType": withEnum(oam.PropertySchema{Type: oam.PropertyTypeString, Description: "What the entry advertises."}, orEmpty(ciliumAdvertisementTypes)...),
+				},
 			},
 		},
 	}

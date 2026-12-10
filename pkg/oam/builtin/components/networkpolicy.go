@@ -58,11 +58,11 @@ func (h *NetworkPolicyHandler) PropertySchema() map[string]oam.PropertySchema {
 				Description: "One egress rule: `to` (peers) and `ports`. Decoded strictly into NetworkPolicyEgressRule.",
 			},
 		},
-		"policyTypes": {
+		"policyTypes": withEnum(oam.PropertySchema{
 			Type:        oam.PropertyTypeArray,
 			Description: "NetworkPolicy spec.policyTypes: the directions the policy isolates. Unset, the API server derives it: Ingress always, Egress when an egress rule is authored. So an empty egress list alone isolates no egress, unlike on the networkpolicy trait: denying all egress takes policyTypes [Egress]. An empty list is refused: it is omitted, so the derived default would apply.",
 			Items:       &oam.PropertySchema{Type: oam.PropertyTypeString, Description: "A policy type: Ingress or Egress."},
-		},
+		}, orEmpty(policyTypes)...),
 	}
 }
 
