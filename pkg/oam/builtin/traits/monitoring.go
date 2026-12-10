@@ -60,7 +60,7 @@ var monitoringDerivedNames = map[string]string{
 }
 
 var monitoringDerivedValues = map[string]string{
-	"port": "The name of the first port of the component's Service, else the pod port behind that port (a number or a container port name), else the Service's port number. An authored name must be the Service port's own name. Required where there is no Service or it has no port.",
+	"port": "On a component with a Service: the name of its first port, else the pod port behind that port (a number or a container port name), else the Service's port number; an authored name must be that Service port's name, and a Service with no port needs an authored number. Without a Service it is required: a number or a container port name.",
 }
 
 // PropertySchema declares the monitoring trait's user-facing properties, each
