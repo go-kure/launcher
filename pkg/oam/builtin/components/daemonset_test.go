@@ -158,8 +158,8 @@ func TestDaemonsetHandler_ReportsNoBuiltinDefault(t *testing.T) {
 // TestDaemonsetHandler_Refusals: what the component refuses when it is read,
 // with no policy involved: the reshaped form (the main container's fields at the
 // top level, `sidecars`, `podMetadata`), a key that is no DaemonSetSpec field at
-// any depth, an unauthored selector or template, and what the pod kind refuses
-// of a pod spec, by its path under the template.
+// any depth, an unauthored template, and what the pod kind refuses of a pod
+// spec, by its path under the template.
 func TestDaemonsetHandler_Refusals(t *testing.T) {
 	const notASpec = "properties do not decode into a apps/v1 DaemonSetSpec"
 	app := map[string]any{"name": "app", "image": "registry.example/team/app:1.2.3"}
@@ -181,8 +181,7 @@ func TestDaemonsetHandler_Refusals(t *testing.T) {
 		props map[string]any
 		want  string
 	}{
-		"no properties":                  {nil, "selector: required"},
-		"no selector":                    {map[string]any{"template": with(nil)["template"]}, "selector: required"},
+		"no properties":                  {nil, "template.spec.containers: required"},
 		"no template":                    {map[string]any{"selector": selector}, "template.spec.containers: required"},
 		"the reshaped image":             {top(map[string]any{"image": "registry.example/team/app:1.2.3"}), notASpec},
 		"the reshaped sidecars":          {top(map[string]any{"sidecars": []any{}}), notASpec},
@@ -358,9 +357,9 @@ func TestDaemonsetConfig_ServiceAccountName(t *testing.T) {
 
 // TestDaemonsetConfig_GenerateRepeatsTheParseRefusals: the config is exported, so
 // a caller can build one without a parse. Generate then refuses what the parse
-// refuses (a duplicate container name here, and a missing selector) instead of
-// emitting a DaemonSet the API server would reject, and it does not write the
-// `app` label into the config's own template labels.
+// refuses (a duplicate container name here) instead of emitting a DaemonSet the
+// API server would reject, and it does not write the `app` label into the
+// config's own template labels.
 func TestDaemonsetConfig_GenerateRepeatsTheParseRefusals(t *testing.T) {
 	var spec appsv1.DaemonSetSpec
 	if err := yaml.UnmarshalStrict([]byte(dsPlain(htPlainPod)), &spec); err != nil {
@@ -379,12 +378,6 @@ func TestDaemonsetConfig_GenerateRepeatsTheParseRefusals(t *testing.T) {
 	bad := &components.DaemonsetConfig{Name: "agent", Namespace: coreKindNamespace, Spec: *dup}
 	if _, err := bad.Generate(stack.NewApplication("agent", coreKindNamespace, bad)); err == nil || !strings.Contains(err.Error(), "is also used by") {
 		t.Errorf("duplicate container name: err = %v, want the container-name refusal", err)
-	}
-
-	noSelector := &components.DaemonsetConfig{Name: "agent", Namespace: coreKindNamespace, Spec: *cfg.Spec.DeepCopy()}
-	noSelector.Spec.Selector = nil
-	if _, err := noSelector.Generate(stack.NewApplication("agent", coreKindNamespace, noSelector)); err == nil || !strings.Contains(err.Error(), "selector: required") {
-		t.Errorf("no selector: err = %v, want the selector refusal", err)
 	}
 }
 

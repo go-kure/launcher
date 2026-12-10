@@ -161,8 +161,8 @@ func TestDeploymentHandler_ReportsNoBuiltinDefault(t *testing.T) {
 // TestDeploymentHandler_Refusals: what the component refuses when it is read,
 // with no policy involved: the reshaped form (the main container's fields at the
 // top level, `sidecars`, `podMetadata`), a key that is no DeploymentSpec field
-// at any depth, an unauthored selector or template, and what the pod kind
-// refuses of a pod spec, by its path under the template.
+// at any depth, an unauthored template, and what the pod kind refuses of a pod
+// spec, by its path under the template.
 func TestDeploymentHandler_Refusals(t *testing.T) {
 	const notASpec = "properties do not decode into a apps/v1 DeploymentSpec"
 	app := map[string]any{"name": "app", "image": "registry.example/team/app:1.2.3"}
@@ -184,8 +184,7 @@ func TestDeploymentHandler_Refusals(t *testing.T) {
 		props map[string]any
 		want  string
 	}{
-		"no properties":                  {nil, "selector: required"},
-		"no selector":                    {map[string]any{"template": with(nil)["template"]}, "selector: required"},
+		"no properties":                  {nil, "template.spec.containers: required"},
 		"no template":                    {map[string]any{"selector": selector}, "template.spec.containers: required"},
 		"the reshaped image":             {top(map[string]any{"image": "registry.example/team/app:1.2.3"}), notASpec},
 		"the reshaped sidecars":          {top(map[string]any{"sidecars": []any{}}), notASpec},

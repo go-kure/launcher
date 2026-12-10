@@ -309,9 +309,9 @@ func TestStatefulsetHandler_ReportsNoBuiltinDefault(t *testing.T) {
 	}
 }
 
-// TestStatefulsetHandler_PropertySchema: selector and template are the required
-// properties, as the API requires them, and every top-level StatefulSetSpec field
-// is declared.
+// TestStatefulsetHandler_PropertySchema: template is the one required property
+// (a selector left out is derived), and every top-level StatefulSetSpec field is
+// declared.
 func TestStatefulsetHandler_PropertySchema(t *testing.T) {
 	schema := (&components.StatefulsetHandler{}).PropertySchema()
 	for _, name := range []string{"replicas", "selector", "template", "serviceName", "volumeClaimTemplates", "podManagementPolicy",
@@ -321,7 +321,7 @@ func TestStatefulsetHandler_PropertySchema(t *testing.T) {
 			t.Errorf("property %q is not declared", name)
 			continue
 		}
-		if want := name == "selector" || name == "template"; s.Required != want {
+		if want := name == "template"; s.Required != want {
 			t.Errorf("property %q: Required = %v, want %v", name, s.Required, want)
 		}
 	}
@@ -339,10 +339,10 @@ func TestStatefulsetHandler_PropertySchema(t *testing.T) {
 // TestStatefulsetHandler_Refusals: what the component refuses when it is read,
 // with no policy involved: the reshaped form (the main container's fields at the
 // top level, `sidecars`, `podMetadata`, a claim template of the old shape), a key
-// that is no StatefulSetSpec field at any depth, an unauthored selector or
-// template, a serviceName that is no Service name, a claim template name used
-// twice or by a pod volume, and what the pod kind refuses of a pod spec, by its
-// path under the template.
+// that is no StatefulSetSpec field at any depth, an unauthored template, a
+// serviceName that is no Service name, a claim template name used twice or by a
+// pod volume, and what the pod kind refuses of a pod spec, by its path under the
+// template.
 func TestStatefulsetHandler_Refusals(t *testing.T) {
 	const notASpec = "properties do not decode into a apps/v1 StatefulSetSpec"
 	app := map[string]any{"name": "app", "image": "registry.example/team/db:1.2.3"}
@@ -365,8 +365,7 @@ func TestStatefulsetHandler_Refusals(t *testing.T) {
 		props map[string]any
 		want  string
 	}{
-		"no properties":                  {nil, "selector: required"},
-		"no selector":                    {map[string]any{"template": with(nil)["template"]}, "selector: required"},
+		"no properties":                  {nil, "template.spec.containers: required"},
 		"no template":                    {map[string]any{"selector": selector}, "template.spec.containers: required"},
 		"the reshaped image":             {top(map[string]any{"image": "registry.example/team/db:1.2.3"}), notASpec},
 		"the reshaped sidecars":          {top(map[string]any{"sidecars": []any{}}), notASpec},
@@ -858,10 +857,10 @@ func TestStatefulsetConfig_ServiceAccountName(t *testing.T) {
 
 // TestStatefulsetConfig_GenerateRepeatsTheParseRefusals: the config is exported, so
 // a caller can build one without a parse. Generate then refuses what the parse
-// refuses (a duplicate container name, a missing selector, a duplicate claim
-// template name and an invalid serviceName here) instead of emitting a
-// StatefulSet the API server would reject, and it does not write the `app` label
-// into the config's own template labels.
+// refuses (a duplicate container name, a duplicate claim template name and an
+// invalid serviceName here) instead of emitting a StatefulSet the API server
+// would reject, and it does not write the `app` label into the config's own
+// template labels.
 func TestStatefulsetConfig_GenerateRepeatsTheParseRefusals(t *testing.T) {
 	var spec appsv1.StatefulSetSpec
 	if err := yaml.UnmarshalStrict([]byte(stsPlain(htPlainPod)), &spec); err != nil {
@@ -887,7 +886,6 @@ func TestStatefulsetConfig_GenerateRepeatsTheParseRefusals(t *testing.T) {
 		"duplicate container name": {mutate(func(s *appsv1.StatefulSetSpec) {
 			s.Template.Spec.Containers = append(s.Template.Spec.Containers, s.Template.Spec.Containers[0])
 		}), "is also used by"},
-		"no selector": {mutate(func(s *appsv1.StatefulSetSpec) { s.Selector = nil }), "selector: required"},
 		"duplicate claim template": {mutate(func(s *appsv1.StatefulSetSpec) {
 			var vct appsv1.StatefulSetSpec
 			_ = yaml.UnmarshalStrict([]byte("volumeClaimTemplates:\n  - metadata:\n      name: data\n"), &vct)

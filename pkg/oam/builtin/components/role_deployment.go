@@ -10,7 +10,6 @@ import (
 	"github.com/go-kure/kure/pkg/stack"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/validation"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -535,7 +534,7 @@ func (c *RoleDeploymentConfig) createDeployment(app *stack.Application) (*appsv1
 	// go-kure/kure builder-contract-release-1.md) — required by the API
 	// server with no server-side default, so it must match the template
 	// labels explicitly.
-	dep.Spec.Selector = &metav1.LabelSelector{MatchLabels: deploymentComponentLabels(app.Name)}
+	dep.Spec.Selector = appSelector(app.Name)
 	dep.Spec.Template.Labels = deploymentComponentLabels(app.Name)
 	if err := c.PodMetadata.ApplyTo(&dep.Spec.Template); err != nil {
 		return nil, err
