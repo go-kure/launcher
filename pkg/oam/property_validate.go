@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/go-kure/launcher/pkg/errors"
+	"github.com/go-kure/launcher/pkg/oam/internal/requiredfields"
 )
 
 // This file is the enforcement half of PropertySchema (schema.go). Until now the
@@ -933,10 +934,24 @@ func validatePropertyValue(schema PropertySchema, value any, path string) (any, 
 			}
 		}
 		if !enumContainsValue(schema.Enum, value) {
-			return value, propertyErrorf(PropertyErrorEnum, path, "value %v not in allowed set %v", value, schema.Enum)
+			return value, propertyErrorf(PropertyErrorEnum, path, "value %v not in allowed set %v", shownEnumValue(value), schema.Enum)
 		}
 	}
 	return value, nil
+}
+
+// shownEnumValue is how a refusal writes a value outside a fixed set: a number,
+// a bool or a Readable string as it is, and anything else not at all, since a
+// value pasted into the wrong field may be a credential (go-kure/launcher#1878).
+func shownEnumValue(value any) any {
+	v := reflect.ValueOf(value)
+	switch {
+	case v.Kind() == reflect.Bool || v.CanInt() || v.CanUint() || v.CanFloat():
+		return value
+	case v.Kind() == reflect.String && requiredfields.Readable(v.String()):
+		return v.String()
+	}
+	return requiredfields.UnreadableValue
 }
 
 // isGoValue reports a value that no document decodes to and that says itself

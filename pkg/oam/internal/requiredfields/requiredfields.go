@@ -167,6 +167,10 @@ func Readable(name string) bool {
 // Readable: where the key sits, never what it is.
 const UnreadableKey = "[a key that could not be read]"
 
+// UnreadableValue is what a refusal says in place of a value that it does not
+// write: one that is not Readable, or a secret.
+const UnreadableValue = "[a value that could not be shown]"
+
 // mapKey is how a refusal names a map value by its key, in brackets: a Readable
 // key as written, quoted where it holds a dot, which would otherwise read as a
 // field, and any other key as UnreadableKey.

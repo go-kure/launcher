@@ -291,6 +291,11 @@ meaningful only for handler properties: the two flat call sites (kurel
 parameters, capability rendering) reject them at decode time, so unifying the type does not widen
 their accepted behavior.
 
+A value outside an `Enum` is refused with `value <v> not in allowed set [...]`. `<v>` is written only for
+a number, a bool or a string of ASCII letters, digits, `.`, `-` and `_`; anything else is
+`[a value that could not be shown]`, since a value pasted into the wrong field may be a credential
+(go-kure/launcher#1878, go-kure/launcher#1958).
+
 `AdditionalPropertiesSchema` (published as `additionalPropertiesSchema`) types the values of the keys an
 object leaves open, for a map from a free key to a typed value such as `{"<group>": ["name", ...]}`.
 Authored values are checked against it as an array's elements are checked against `Items`, and a null

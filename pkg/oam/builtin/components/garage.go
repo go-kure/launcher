@@ -3,7 +3,6 @@ package components
 import (
 	"encoding/json"
 	"reflect"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -350,7 +349,7 @@ func enforceGarageKeyPolicy(spec *garagev1beta1.GarageKeySpec, p oam.Policy) err
 
 // garageUnreadableValue replaces, in a message of the operator's validation, a
 // value of the spec that is not passed on.
-const garageUnreadableValue = "[a value that could not be shown]"
+const garageUnreadableValue = requiredfields.UnreadableValue
 
 // garageKeySecrets are the values of spec that are secrets by the field they
 // sit in.
@@ -372,21 +371,49 @@ func garageKeySecrets(spec *garagev1beta1.GarageKeySpec) []string {
 // garageRefusal is err, the operator's validation of an object, as a build
 // refusal. The operator quotes the value it refuses, so each of hidden is
 // replaced: a value that is not readable (go-kure/launcher#1878), or a secret.
-// The longest goes first, so that a value inside another leaves no part of the
-// longer one.
 func garageRefusal(err error, hidden []string) error {
 	if err == nil {
 		return nil
 	}
-	message := err.Error()
-	longestFirst := slices.Clone(hidden)
-	slices.SortStableFunc(longestFirst, func(a, b string) int { return len(b) - len(a) })
-	for _, value := range longestFirst {
+	return errors.Errorf("refused by the Garage operator's validation: %s", maskMatches(err.Error(), hidden))
+}
+
+// maskMatches replaces with garageUnreadableValue every part of message that a
+// value of hidden covers, as it is or as strconv.Quote writes it. Every match is
+// found in message as it came, so that no replacement keeps another value from
+// being found; matches that overlap or touch are replaced once.
+func maskMatches(message string, hidden []string) string {
+	covered := make([]bool, len(message))
+	for _, value := range hidden {
 		quoted := strconv.Quote(value)
-		message = strings.ReplaceAll(message, quoted[1:len(quoted)-1], garageUnreadableValue)
-		message = strings.ReplaceAll(message, value, garageUnreadableValue)
+		for _, form := range []string{value, quoted[1 : len(quoted)-1]} {
+			if form == "" {
+				continue
+			}
+			// From one byte past each match, so that a value that overlaps
+			// itself is found too.
+			for from := 0; ; from++ {
+				i := strings.Index(message[from:], form)
+				if i < 0 {
+					break
+				}
+				from += i
+				for j := range len(form) {
+					covered[from+j] = true
+				}
+			}
+		}
 	}
-	return errors.Errorf("refused by the Garage operator's validation: %s", message)
+	var out strings.Builder
+	for i := range len(message) {
+		switch {
+		case !covered[i]:
+			out.WriteByte(message[i])
+		case i == 0 || !covered[i-1]:
+			out.WriteString(garageUnreadableValue)
+		}
+	}
+	return out.String()
 }
 
 // unreadableStrings are the strings of value's JSON form, map keys among them,

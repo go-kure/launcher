@@ -62,6 +62,10 @@ and fail when a CRD requires a field a list lacks
 `TestCiliumClusterwideNetworkPolicy_RequiredMatchCRD`,
 `TestCiliumNetworkPolicyTrait_RequiredMatchCRD`).
 
+`UnreadableValue` (`[a value that could not be shown]`) is what a refusal elsewhere writes in place of a
+value it does not pass on: an enum refusal of the schema validator and a Garage kind's validation message
+(go-kure/launcher#1958).
+
 The other kinds' required lists stay with the kinds, in
 `pkg/oam/builtin/components`; they read `Refuse` through that package's own
 wrapper.
