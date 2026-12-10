@@ -27,9 +27,9 @@ func TestParseQuantity_ExponentBeyondBound(t *testing.T) {
 	}
 }
 
-// TestParseQuantity_NoExponentWithoutNumber: an "e" that follows no number is no
-// exponent, so text that is no quantity keeps the parser's own refusal.
-func TestParseQuantity_NoExponentWithoutNumber(t *testing.T) {
+// TestParseQuantity_NotAnExponent: an "e" after a letter or after another "e"
+// is no exponent, so such text keeps the parser's own refusal.
+func TestParseQuantity_NotAnExponent(t *testing.T) {
 	for _, text := range []string{"coffee1001", "1e5e1001"} {
 		if _, err := builtin.ParseQuantity(text); err == nil || strings.Contains(err.Error(), "exponent beyond") {
 			t.Errorf("%s: got %v, want the parser's refusal", text, err)
