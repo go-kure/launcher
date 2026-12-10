@@ -615,6 +615,8 @@ the row says the type is checked separately, as the CiliumNetworkPolicy row does
 | `fluxcd.CreateReceiver` | notification.toolkit.fluxcd.io/v1 Receiver | kind | `fluxcd-receiver` | strict decode of `ReceiverSpec` | `type` and `resources` must be written, of each resource its `kind` and `name`, of an authored `secretRef` its `name`, and of an OIDC provider its `issuerURL` and `validations` with the fields of each validation and variable: the fields the linked Go source marks required, not held to a CRD. A resource's `apiVersion` must be written unless the controller defaults it for the kind. `interval` is held to the pattern of a Flux duration. It lands in the Flux namespace when one is set. No environment policy applies. |
 | `fluxcd.CreateResourceSet` | fluxcd.controlplane.io/v1 ResourceSet | held | - | - | Its `resourcesTemplate` is, in the API's words, "a Go template that generates the list of Kubernetes resources to reconcile". The operator renders it on the cluster, so no build sees the objects and none can be held to a rule: the kind would be a way round every rule a policy holds a workload or a Secret to (go-kure/launcher#790). |
 | `fluxcd.CreateResourceSetInputProvider` | fluxcd.controlplane.io/v1 ResourceSetInputProvider | kind | `resourcesetinputprovider` | strict decode of `ResourceSetInputProviderSpec` | `type` must be written, of an authored `secretRef` or `certSecretRef` its `name` and of a schedule its `cron`: the fields the linked Go source marks required. A schedule's `window` is held to the pattern of a Flux duration by its authored text; `filter.limit` cannot be authored as 0, nor a schedule's `timeZone` as empty. It lands in the Flux namespace when one is set. A user or a password in `url` is refused, and the host of `url` is held to the allowed registries of the environment policy. |
+| `garage.CreateGarageBucket` | garage.rajsingh.info/v1beta1 GarageBucket | missing | - | - | No component projects it yet (go-kure/launcher#1781). |
+| `garage.CreateGarageKey` | garage.rajsingh.info/v1beta1 GarageKey | missing | - | - | No component projects it yet (go-kure/launcher#1781). |
 | `mariadb.CreateBackup` | k8s.mariadb.com/v1alpha1 Backup | kind | `mariadb-backup` | strict decode of `BackupSpec` | See `mariadb-backup` above. |
 | `mariadb.CreateConnection` | k8s.mariadb.com/v1alpha1 Connection | missing | - | - | Ships as the `mariadb-connection` definition (`pkg/oam/shipped`), not as a component of this package. |
 | `mariadb.CreateDatabase` | k8s.mariadb.com/v1alpha1 Database | missing | - | - | Ships as the `mariadb-database` definition. |
@@ -875,7 +877,7 @@ quoted only where it is readable (ASCII letters, digits, `.`, `-` and `_`) and i
 not be read]` otherwise (go-kure/launcher#1878). The decoder's error
 types are not in the chain, so `errors.As` does not find them; the refusal class is
 (go-kure/launcher#1862). A type error that names a type a pinned decoder declares inside its own
-method (`rcfg` and `pc` of the VictoriaMetrics types) keeps its message: those names are a fixed list
+method (`rcfg` and `pc` of the VictoriaMetrics types, `alias` of the Garage operator's `BucketRef`) keeps its message: those names are a fixed list
 (`decoderLocalTypes`), and a test reads the `UnmarshalJSON` and `UnmarshalYAML` bodies of every package
 that declares a type the scheme reaches, so a pin bump that adds a local type there fails it; a local
 type in a helper those methods call is not read. The kind of a list is printed only where it is a kind

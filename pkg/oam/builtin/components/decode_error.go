@@ -444,13 +444,14 @@ func declaredName(name string) bool { return declaredNames()[name] }
 
 // decoderLocalTypes are the types the decoders of kure's scheme declare inside
 // their own method and read into: kure pkg/kubernetes/victoriametrics/api/v1beta1
-// types.go, RelabelConfig.UnmarshalJSON (rcfg) and HTTPConfig and TLSConfig's (pc).
+// types.go, RelabelConfig.UnmarshalJSON (rcfg) and HTTPConfig and TLSConfig's (pc);
+// garage-operator api/v1beta1 garagekey_types.go, BucketRef.UnmarshalJSON (alias).
 // Reflection cannot reach a type declared in a function, so a decode error that
 // names one would be left out; the error carries only the name and the field
 // path, which are no value of the document. The list is held to the pinned
 // source by TestDecoderLocalTypes_MatchPinnedSource, so a bump that adds one
 // fails there (go-kure/launcher#1889).
-var decoderLocalTypes = map[string]bool{"pc": true, "rcfg": true}
+var decoderLocalTypes = map[string]bool{"alias": true, "pc": true, "rcfg": true}
 
 // decoderPanicPrefix starts kure's report of a decoder that panicked
 // (kure pkg/io/runtime.go, decoderPanic), which names the object by its kind
