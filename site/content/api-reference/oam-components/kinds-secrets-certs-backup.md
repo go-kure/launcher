@@ -913,10 +913,14 @@ serves the API.
   built object. Its message is the operator's; a value it quotes that is a
   secret by its field, or is not readable, is replaced;
 - `clusterRef.kubeConfigSecretRef`, which the operator does not read;
-- on a key, the operator's COSI marks with which it writes no Secret: the
-  annotation `garage.rajsingh.info/cosi-provisioning-state: pending`, and the
-  label `garage.rajsingh.info/cosi-managed: "true"` beside a
-  `cosi-reservation-owner` or `cosi-account-id` annotation;
+- on a key, the operator's COSI marks with which it writes no Secret for a
+  new one: the annotation `garage.rajsingh.info/cosi-provisioning-state:
+  pending`, a non-empty `garage.rajsingh.info/cosi-account-id` annotation, and
+  the label `garage.rajsingh.info/cosi-managed: "true"` beside a non-empty
+  `cosi-reservation-owner` annotation. They are read in the component's own
+  `labels` and `annotations`: a mark that a trait such as `metadata` adds is
+  not refused, and the operator then writes no Secret
+  (go-kure/launcher#1958);
 - `""` on a field the API or the operator's webhook would then fill (the
   bucket's `globalAlias`, the key's `name` and `secretTemplate.name` among
   them);
@@ -937,5 +941,6 @@ another object claims, the scope of a grant) and the rules on an update.
   onto objects the operator creates.
 - Nothing else is held: `quotas.maxSize` is a limit on a bucket, not a volume
   the cluster provisions, and the storage maximum does not read it;
-  a flag set under `allBuckets` holds on every bucket of the cluster, and no
-  policy dimension limits it.
+  a flag set under `allBuckets` holds on every bucket of the cluster (for a
+  cluster in another namespace, under a grant with `bucketScope: Cluster`),
+  and no policy dimension limits it.

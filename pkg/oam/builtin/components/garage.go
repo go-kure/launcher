@@ -149,7 +149,7 @@ func (h *GarageKeyHandler) declaredSchema() map[string]oam.PropertySchema {
 				Description: "One grant: exactly one of bucketRef (name, and namespace), bucketId and globalAlias, and at least one of read, write and owner set to true.",
 			},
 		},
-		"allBuckets":  object("allBuckets: read, write and owner flags; each one set holds on every bucket of the cluster, those no object manages among them."),
+		"allBuckets":  object("allBuckets: read, write and owner flags; each one set holds on every bucket of the cluster, those no object manages among them. A cluster in another namespace takes it only under a grant with bucketScope: Cluster."),
 		"permissions": object("permissions: createBucket, whether the key may create buckets through the S3 API."),
 		"expiresAt":   {Type: oam.PropertyTypeString, Description: spec + "expiresAt: when Garage stops accepting the key, in RFC 3339 form, to the second. Not with neverExpires: true."},
 		"neverExpires": {
@@ -286,19 +286,32 @@ func validateGarageBucket(spec *garagev1beta1.GarageBucketSpec) error {
 	return nil
 }
 
-// validateGarageKey refuses kubeConfigSecretRef, and an expiresAt the object
-// cannot carry: the zero time, which metav1.Time writes as null so that the key
-// would never expire, and a fraction of a second, which it cuts off.
+// validateGarageKey refuses kubeConfigSecretRef, and an expiresAt of the zero
+// time, which metav1.Time writes as null: the object would ask for no expiry.
 func validateGarageKey(spec *garagev1beta1.GarageKeySpec) error {
 	if err := refuseGarageKubeConfigRef(spec.ClusterRef); err != nil {
 		return err
 	}
-	switch {
-	case spec.ExpiresAt == nil:
-	case spec.ExpiresAt.IsZero():
+	if spec.ExpiresAt != nil && spec.ExpiresAt.IsZero() {
 		return errors.New("expiresAt: the zero time cannot be carried by the Garage operator API types, which write it as no expiry")
-	case spec.ExpiresAt.Nanosecond() != 0:
-		return errors.New("expiresAt: a fraction of a second cannot be carried by the Garage operator API types, which write the time to the second")
+	}
+	return nil
+}
+
+// refuseGarageExpiryFraction refuses an authored expiresAt with a fraction of a
+// second other than zero: metav1.Time writes the time to the second. It reads
+// the authored text, as refuseCnpgValidUntilFraction does, since the decode
+// keeps nine digits of a fraction only. It runs on properties the decode took,
+// which hold one spelling of the field.
+func refuseGarageExpiryFraction(props map[string]any) error {
+	for key, value := range props {
+		text, ok := value.(string)
+		if !ok || !strings.EqualFold(key, "expiresAt") {
+			continue
+		}
+		if m := cnpgValidUntilFraction.FindStringSubmatch(text); m != nil && strings.Trim(m[1], "0") != "" {
+			return errors.New("expiresAt: a fraction of a second cannot be carried by the Garage operator API types, which write the time to the second")
+		}
 	}
 	return nil
 }
@@ -417,18 +430,23 @@ var garageKeyShapes = builtin.SelfDecodedShapes{
 }
 
 // refuseGarageCOSIMarks refuses the marks of the operator's COSI driver with
-// which the operator writes no Secret for a key, while the component declares
-// one as made: a provisioning state of pending, and the managed label beside a
-// reservation owner or an account id.
+// which the operator writes no Secret for a new key, while the component
+// declares one as made: a provisioning state of pending, an account id, which
+// the operator takes only beside a status it wrote itself, and the managed
+// label beside a reservation owner. marks are the component's own labels and
+// annotations; one a trait adds to the object is not read.
 func refuseGarageCOSIMarks(marks oam.ObjectMetadata) error {
 	if marks.Annotations[garagev1beta1.AnnotationCOSIProvisioningState] == garagev1beta1.COSIProvisioningStatePending {
 		return errors.Errorf("annotations: %s %q is the operator's mark of a key its COSI driver is still importing; it writes no Secret for one",
 			garagev1beta1.AnnotationCOSIProvisioningState, garagev1beta1.COSIProvisioningStatePending)
 	}
-	if marks.Labels[garagev1beta1.LabelCOSIManaged] == "true" &&
-		(marks.Annotations[garagev1beta1.AnnotationCOSIReservationOwner] != "" || marks.Annotations[garagev1beta1.AnnotationCOSIAccountID] != "") {
-		return errors.Errorf("labels: %s beside the annotation %s or %s marks a key the operator's COSI driver manages; it writes no Secret for one and removes the one it had",
-			garagev1beta1.LabelCOSIManaged, garagev1beta1.AnnotationCOSIReservationOwner, garagev1beta1.AnnotationCOSIAccountID)
+	if marks.Annotations[garagev1beta1.AnnotationCOSIAccountID] != "" {
+		return errors.Errorf("annotations: %s is the mark of a key the operator's COSI driver adopted; the operator takes it only beside a status it wrote itself, and writes no Secret for a new key that carries it",
+			garagev1beta1.AnnotationCOSIAccountID)
+	}
+	if marks.Labels[garagev1beta1.LabelCOSIManaged] == "true" && marks.Annotations[garagev1beta1.AnnotationCOSIReservationOwner] != "" {
+		return errors.Errorf("labels: %s beside the annotation %s marks a key the operator's COSI driver manages; it writes no Secret for one",
+			garagev1beta1.LabelCOSIManaged, garagev1beta1.AnnotationCOSIReservationOwner)
 	}
 	return nil
 }
@@ -448,6 +466,9 @@ func (h *GarageKeyHandler) ToApplicationConfig(component *oam.Component, _ strin
 	}
 	if path := builtin.UnknownJSONFieldPathIn[garagev1beta1.GarageKeySpec](component.Properties, garageKeyShapes); path != "" {
 		return nil, errors.Errorf("properties do not decode into a %s: unknown field %s", garageKeyKind.upstream, path)
+	}
+	if err := refuseGarageExpiryFraction(component.Properties); err != nil {
+		return nil, err
 	}
 	if err := refuseGarageCOSIMarks(component.ObjectMetadata()); err != nil {
 		return nil, err
