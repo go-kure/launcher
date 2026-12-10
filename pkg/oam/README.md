@@ -63,7 +63,9 @@ a `postgresql` or `cnpg-cluster` component's `inheritedMetadata`, and the metada
 templates of its Services, Secrets, claims and Jobs; go-kure/launcher#1819). The same holds a
 VMUser's `spec.managedMetadata`, which the VictoriaMetrics operator copies onto the Secret it
 creates for the user (the shipped `vm-user` definition, or a raw VMUser;
-go-kure/launcher#1820). It also holds
+go-kure/launcher#1820). The Garage
+operator's objects are read the same way: the Secret template of a key, and the website Ingress
+and HTTPRoute of a bucket (go-kure/launcher#1781). It also holds
 the Helm values of a chart Flux renders: any map key in a HelmRelease's `spec.values`, and in
 the `helm` component's `values` and `secretValues` before they move into a ConfigMap or a
 Secret (`LoweringContext.CheckHelmValues`, go-kure/launcher#1857), but the keys of a map right
