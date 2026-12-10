@@ -416,6 +416,23 @@ var garageKeyShapes = builtin.SelfDecodedShapes{
 	}](),
 }
 
+// refuseGarageCOSIMarks refuses the marks of the operator's COSI driver with
+// which the operator writes no Secret for a key, while the component declares
+// one as made: a provisioning state of pending, and the managed label beside a
+// reservation owner or an account id.
+func refuseGarageCOSIMarks(marks oam.ObjectMetadata) error {
+	if marks.Annotations[garagev1beta1.AnnotationCOSIProvisioningState] == garagev1beta1.COSIProvisioningStatePending {
+		return errors.Errorf("annotations: %s %q is the operator's mark of a key its COSI driver is still importing; it writes no Secret for one",
+			garagev1beta1.AnnotationCOSIProvisioningState, garagev1beta1.COSIProvisioningStatePending)
+	}
+	if marks.Labels[garagev1beta1.LabelCOSIManaged] == "true" &&
+		(marks.Annotations[garagev1beta1.AnnotationCOSIReservationOwner] != "" || marks.Annotations[garagev1beta1.AnnotationCOSIAccountID] != "") {
+		return errors.Errorf("labels: %s beside the annotation %s or %s marks a key the operator's COSI driver manages; it writes no Secret for one and removes the one it had",
+			garagev1beta1.LabelCOSIManaged, garagev1beta1.AnnotationCOSIReservationOwner, garagev1beta1.AnnotationCOSIAccountID)
+	}
+	return nil
+}
+
 // ToApplicationConfig decodes an OAM garage-bucket component into its config.
 // The object takes the namespace of the application it is generated in.
 func (h *GarageBucketHandler) ToApplicationConfig(component *oam.Component, _ string) (stack.ApplicationConfig, error) {
@@ -431,6 +448,9 @@ func (h *GarageKeyHandler) ToApplicationConfig(component *oam.Component, _ strin
 	}
 	if path := builtin.UnknownJSONFieldPathIn[garagev1beta1.GarageKeySpec](component.Properties, garageKeyShapes); path != "" {
 		return nil, errors.Errorf("properties do not decode into a %s: unknown field %s", garageKeyKind.upstream, path)
+	}
+	if err := refuseGarageCOSIMarks(component.ObjectMetadata()); err != nil {
+		return nil, err
 	}
 	return cfg, nil
 }
