@@ -877,10 +877,11 @@ quoted only where it is readable (ASCII letters, digits, `.`, `-` and `_`) and i
 not be read]` otherwise (go-kure/launcher#1878). The decoder's error
 types are not in the chain, so `errors.As` does not find them; the refusal class is
 (go-kure/launcher#1862). A type error that names a type a pinned decoder declares inside its own
-method (`rcfg` and `pc` of the VictoriaMetrics types, `alias` of the Garage operator's `BucketRef`) keeps its message: those names are a fixed list
-(`decoderLocalTypes`), and a test reads the `UnmarshalJSON` and `UnmarshalYAML` bodies of every package
-that declares a type the scheme reaches, so a pin bump that adds a local type there fails it; a local
-type in a helper those methods call is not read. The kind of a list is printed only where it is a kind
+method (`rcfg` and `pc` of the VictoriaMetrics types, `alias` of the Garage operator's `BucketRef`)
+is not left out for that name: those names are a fixed list (`decoderLocalTypes`), and a test reads
+the `UnmarshalJSON` and `UnmarshalYAML` bodies of every package that declares a type the scheme
+reaches, so a pin bump that adds a local type of an unlisted name there fails it; a local type in a
+helper those methods call is not read. The kind of a list is printed only where it is a kind
 of the scheme (`DeploymentList`); the kind of any other list is the document's own text, with or
 without a space (`Widget List`), and the refusal keeps its reason and says `a list (its kind is left
 out)`: the nesting limit (`is nested too deep`, with no count), the metadata it carries (its keys are

@@ -447,10 +447,12 @@ func declaredName(name string) bool { return declaredNames()[name] }
 // types.go, RelabelConfig.UnmarshalJSON (rcfg) and HTTPConfig and TLSConfig's (pc);
 // garage-operator api/v1beta1 garagekey_types.go, BucketRef.UnmarshalJSON (alias).
 // Reflection cannot reach a type declared in a function, so a decode error that
-// names one would be left out; the error carries only the name and the field
-// path, which are no value of the document. The list is held to the pinned
-// source by TestDecoderLocalTypes_MatchPinnedSource, so a bump that adds one
-// fails there (go-kure/launcher#1889).
+// names one would be left out unless the scheme declares the same name, as it
+// does alias (a JSON field of an ArtifactGenerator source). What is printed of
+// such an error is rebuilt from the JSON kind, the Go type, the name and the
+// field path, none a value of the document. The list is held to the pinned
+// source by TestDecoderLocalTypes_MatchPinnedSource, so a bump that adds a
+// local type of an unlisted name fails there (go-kure/launcher#1889).
 var decoderLocalTypes = map[string]bool{"alias": true, "pc": true, "rcfg": true}
 
 // decoderPanicPrefix starts kure's report of a decoder that panicked
