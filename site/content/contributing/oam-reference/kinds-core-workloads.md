@@ -296,7 +296,8 @@ Text in square brackets is added here to say what a moved sentence refers to.
     containers`) is the in-repo precedent for shipping this class of tightening under an
     unchanged version string. ["this class of tightening" is the rejection of an undeclared
     `selector` that the paragraph before it described on the reference page, which no longer
-    carries it: since go-kure/launcher#1629 `selector` is a required property of the kind]
+    carries it: since go-kure/launcher#1629 `selector` is a property of the kind, required
+    until go-kure/launcher#1947 derived it when left out]
 
 ## cronjob
 

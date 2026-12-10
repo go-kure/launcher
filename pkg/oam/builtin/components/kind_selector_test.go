@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-kure/kure/pkg/stack"
 	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/go-kure/launcher/pkg/oam"
@@ -36,6 +37,14 @@ func generatedSelector(t *testing.T, kind string, h selectorKindHandler, name st
 	if err != nil {
 		t.Fatalf("ToApplicationConfig: %v", err)
 	}
+	selector, labels := emittedSelector(t, cfg, name)
+	return cfg, selector, labels
+}
+
+// emittedSelector generates cfg and returns the workload's selector and pod
+// template labels.
+func emittedSelector(t *testing.T, cfg stack.ApplicationConfig, name string) (*metav1.LabelSelector, map[string]string) {
+	t.Helper()
 	objects, err := cfg.Generate(stack.NewApplication(name, coreKindNamespace, cfg))
 	if err != nil {
 		t.Fatalf("Generate: %v", err)
@@ -45,16 +54,16 @@ func generatedSelector(t *testing.T, kind string, h selectorKindHandler, name st
 	}
 	switch o := (*objects[0]).(type) {
 	case *appsv1.Deployment:
-		return cfg, o.Spec.Selector, o.Spec.Template.Labels
+		return o.Spec.Selector, o.Spec.Template.Labels
 	case *appsv1.StatefulSet:
-		return cfg, o.Spec.Selector, o.Spec.Template.Labels
+		return o.Spec.Selector, o.Spec.Template.Labels
 	case *appsv1.DaemonSet:
-		return cfg, o.Spec.Selector, o.Spec.Template.Labels
+		return o.Spec.Selector, o.Spec.Template.Labels
 	case *appsv1.ReplicaSet:
-		return cfg, o.Spec.Selector, o.Spec.Template.Labels
+		return o.Spec.Selector, o.Spec.Template.Labels
 	default:
 		t.Fatalf("object = %T, want a workload", o)
-		return nil, nil, nil
+		return nil, nil
 	}
 }
 
@@ -116,6 +125,27 @@ func TestKindSelector_AuthoredIsEmittedUnchanged(t *testing.T) {
 		t.Run(kind, func(t *testing.T) {
 			_, selector, _ := generatedSelector(t, kind, h, "web", ptObject(t, doc))
 			if !reflect.DeepEqual(selector, want) {
+				t.Errorf("selector = %+v, want %+v", selector, want)
+			}
+		})
+	}
+}
+
+// TestKindSelector_ConfigBuiltInGo: a config built without a parse gets the
+// same derived selector from Generate.
+func TestKindSelector_ConfigBuiltInGo(t *testing.T) {
+	template := corev1.PodTemplateSpec{Spec: corev1.PodSpec{Containers: []corev1.Container{
+		{Name: "app", Image: "registry.example/team/app:1.2.3"},
+	}}}
+	for kind, cfg := range map[string]stack.ApplicationConfig{
+		"deployment":  &components.DeploymentConfig{Name: "web", Spec: appsv1.DeploymentSpec{Template: template}},
+		"statefulset": &components.StatefulsetConfig{Name: "web", Spec: appsv1.StatefulSetSpec{Template: template}},
+		"daemonset":   &components.DaemonsetConfig{Name: "web", Spec: appsv1.DaemonSetSpec{Template: template}},
+		"replicaset":  &components.ReplicaSetConfig{Name: "web", Spec: appsv1.ReplicaSetSpec{Template: template}},
+	} {
+		t.Run(kind, func(t *testing.T) {
+			selector, _ := emittedSelector(t, cfg, "web")
+			if want := (&metav1.LabelSelector{MatchLabels: map[string]string{"app": "web"}}); !reflect.DeepEqual(selector, want) {
 				t.Errorf("selector = %+v, want %+v", selector, want)
 			}
 		})
