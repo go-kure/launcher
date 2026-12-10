@@ -1,6 +1,7 @@
 package components
 
 import (
+	"context"
 	"maps"
 	"reflect"
 	"slices"
@@ -9,6 +10,7 @@ import (
 
 	garagev1beta1 "github.com/rajsinghtech/garage-operator/api/v1beta1"
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 // garageModulePath and garageCRDs locate the CRDs the Garage operator's module
@@ -66,8 +68,46 @@ func TestGarageKinds_NoDefaultIsLost(t *testing.T) {
 		if len(derived) == 0 {
 			t.Errorf("%s: no defaulted string was read from the CRD", kind.component)
 		}
+		for _, path := range garageWebhookNamed(t, kind.component) {
+			derived[path] = garageObjectName
+		}
 		if !maps.Equal(derived, kind.defaulted.fields) {
-			t.Errorf("%s: the CRD defaults %v\nthe kind's defaulted-zero list holds %v", kind.component, derived, kind.defaulted.fields)
+			t.Errorf("%s: the CRD and the webhook default %v\nthe kind's defaulted-zero list holds %v", kind.component, derived, kind.defaulted.fields)
 		}
 	}
+}
+
+// garageWebhookNamed are the strings the operator's own defaulter fills with
+// the object's name where they are empty.
+func garageWebhookNamed(t *testing.T, component string) []string {
+	t.Helper()
+	const name = "named-object"
+	filled := map[string]string{}
+	switch component {
+	case "garage-bucket":
+		bucket := &garagev1beta1.GarageBucket{ObjectMeta: metav1.ObjectMeta{Name: name}}
+		if err := (&garagev1beta1.GarageBucketDefaulter{}).Default(context.Background(), bucket); err != nil {
+			t.Fatal(err)
+		}
+		filled["globalAlias"] = bucket.Spec.GlobalAlias
+	case "garage-key":
+		key := &garagev1beta1.GarageKey{ObjectMeta: metav1.ObjectMeta{Name: name}}
+		key.Spec.SecretTemplate = &garagev1beta1.SecretTemplate{}
+		if err := (&garagev1beta1.GarageKeyDefaulter{}).Default(context.Background(), key); err != nil {
+			t.Fatal(err)
+		}
+		filled["name"], filled["secretTemplate.name"] = key.Spec.Name, key.Spec.SecretTemplate.Name
+	}
+	var paths []string
+	for _, path := range slices.Sorted(maps.Keys(filled)) {
+		if filled[path] != name {
+			t.Errorf("%s: the operator's defaulter no longer fills %s with the object's name", component, path)
+			continue
+		}
+		paths = append(paths, path)
+	}
+	if len(paths) == 0 {
+		t.Errorf("%s: no field the defaulter fills was read", component)
+	}
+	return paths
 }

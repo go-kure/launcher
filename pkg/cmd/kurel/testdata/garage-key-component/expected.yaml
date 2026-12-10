@@ -1,0 +1,36 @@
+apiVersion: garage.rajsingh.info/v1beta1
+kind: GarageKey
+metadata:
+  labels:
+    launcher.gokure.dev/component: backups-s3
+  name: backups-s3
+  namespace: storage
+spec:
+  bucketPermissions:
+  - bucketRef:
+      name: backups
+    owner: false
+    read: true
+    write: true
+  clusterRef:
+    name: garage
+  neverExpires: false
+  secretTemplate:
+    bucketNameKey: bucket-name
+    includeBucketName: true
+---
+apiVersion: garage.rajsingh.info/v1beta1
+kind: GarageKey
+metadata:
+  labels:
+    launcher.gokure.dev/component: restore
+  name: restore-s3
+  namespace: storage
+spec:
+  clusterRef:
+    name: garage
+  expiresAt: "2030-01-01T00:00:00Z"
+  importKey:
+    secretRef:
+      name: old-credentials
+  neverExpires: false

@@ -830,9 +830,11 @@ The fixture test compares the two.
 GarageBucket and a GarageKey of the `garage.rajsingh.info/v1beta1` API of
 [garage-operator](https://github.com/rajsinghtech/garage-operator): a bucket,
 and an access key, in a self-hosted [Garage](https://garagehq.deuxfleurs.fr/)
-cluster. The cluster needs the operator, and the operator needs
-**cert-manager** for its admission webhooks. The operator's other kinds, the
-GarageCluster that `clusterRef` names among them, have no component. A bucket
+cluster. The cluster needs the operator, which takes the certificate of its
+admission webhooks from **cert-manager** as its chart installs it (the chart
+can be told to do without, with the limits its README states). The operator's
+other kinds, the GarageCluster that `clusterRef` names among them, have no
+component. A bucket
 at a provider is consumed with the shipped `s3-access` model, not created by
 these kinds.
 
@@ -907,12 +909,15 @@ serves the API.
 - what the operator's webhook refuses of a new object from the object alone
   (the shape of a grant, of an alias, of a lifecycle rule, of
   `websiteExposure`, of `importKey` and `secretTemplate`, and `expiresAt`
-  beside `neverExpires`), by the operator's own validation, run on the built
-  object. Its message is the operator's; a value it quotes that is not
-  readable is replaced;
+  beside `neverExpires: true`), by the operator's own validation, run on the
+  built object. Its message is the operator's; a value it quotes that is a
+  secret by its field, or is not readable, is replaced;
 - `clusterRef.kubeConfigSecretRef`, which the operator does not read;
-- `""` on a field the API would then fill with its default, and a zero
-  `expiresAt` or `expirationDate`, which the types write as no value.
+- `""` on a field the API or the operator's webhook would then fill (the
+  bucket's `globalAlias`, the key's `name` and `secretTemplate.name` among
+  them);
+- a zero `expiresAt` or `expirationDate`, which the types write as no value,
+  and a fraction of a second in `expiresAt`, which they cut off.
 
 **Left to the cluster:** what the webhook decides by reading it (a
 GarageReferenceGrant for a reference into another namespace, a `bucketId`
@@ -928,5 +933,5 @@ another object claims, the scope of a grant) and the rules on an update.
   onto objects the operator creates.
 - Nothing else is held: `quotas.maxSize` is a limit on a bucket, not a volume
   the cluster provisions, and the storage maximum does not read it;
-  `allBuckets` grants a key every bucket of the cluster and no policy
-  dimension limits it.
+  a flag set under `allBuckets` holds on every bucket of the cluster, and no
+  policy dimension limits it.
