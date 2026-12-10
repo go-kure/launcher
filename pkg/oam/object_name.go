@@ -59,6 +59,8 @@ type ComponentObjectProvider interface {
 // the schema of every type that takes it (withObjectProperties).
 var objectNameSchema = PropertySchema{
 	Type:        PropertyTypeString,
+	Derived:     "The component name.",
+	DerivedKind: DerivedName,
 	Description: "The name of the object this component generates, in place of the component name. The labels and selectors the component generates and the names traits generate keep the component name, except the endpoint selector of a cnpg-cluster or cnpg-pooler component, which matches the pods this object owns and uses this name. A reference another component writes to this object names it by this name.",
 }
 

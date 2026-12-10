@@ -39,6 +39,7 @@ func (h *DaemonsetHandler) PropertySchema() map[string]oam.PropertySchema {
 	selector := podObjectSchema("DaemonSet spec.selector: the label selector over the pods the DaemonSet owns, matching the template's labels; immutable once the object exists. Left out, it is `matchLabels` with the `app` label launcher adds to the template. An authored one that rules out that label is refused.", "LabelSelector")
 	template := podTemplateSchema("Required. DaemonSet spec.template: the pods the DaemonSet runs, one per node it schedules to. Its spec is held to what the pod kind holds its own to (containers required, the image rule, ephemeralContainers, priority and overhead refused) and to the environment policy; activeDeadlineSeconds is refused. metadata.labels gains the `app` label; an authored `app` with another value is refused.", "activeDeadlineSeconds")
 	template.Required = true
+	selector.Derived, selector.DerivedKind = derivedAppSelector, oam.DerivedValue
 	return oam.DeclareBounds(map[string]oam.PropertySchema{
 		"selector":             selector,
 		"template":             template,

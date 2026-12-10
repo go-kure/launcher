@@ -172,7 +172,8 @@ func (WebserviceRule) PropertySchema() map[string]oam.PropertySchema {
 	// (go-kure/launcher#1216).
 	m[podMetadataProperty] = schemaPodMetadata("Deployment")
 	// The role-deployment member and each generated claim are what the policy judges.
-	return oam.DeclareBounds(m, roleBounds())
+	names, values := roleDerived(true)
+	return oam.DeclareDerived(oam.DeclareBounds(m, roleBounds()), names, values)
 }
 
 // webserviceServiceTraits are the authored trait types the rule forwards to the

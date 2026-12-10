@@ -142,12 +142,24 @@ const platformAnnotationsProperty = "platformAnnotations"
 // the authored tls entries, which are used as written.
 const managedTLSProperty = "managedTLS"
 
+// ingressDerivedNames and ingressDerivedValues are the derived marks of the trait's properties.
+var ingressDerivedNames = map[string]string{
+	"name": "<component>-ingress, with -<scope> when scope is set.",
+}
+
+var ingressDerivedValues = map[string]string{
+	"serviceName":             "The name of the component's Service, else the component name.",
+	"servicePort":             "The first port of the component's Service.",
+	"rules[].paths[].backend": "The name of the component's Service.",
+	"rules[].paths[].port":    "The port of the component's Service, for its own backend.",
+}
+
 // PropertySchema declares the ingress trait's user-facing properties.
 // `allowedHostnameWildcard`, `platformAnnotations` and `networkPolicy` are
 // platform-reserved keys populated by capability rendering, or by the expose
 // rule that emits the trait.
 func (h *IngressHandler) PropertySchema() map[string]oam.PropertySchema {
-	return map[string]oam.PropertySchema{
+	return oam.DeclareDerived(map[string]oam.PropertySchema{
 		"rules": {
 			Type:        oam.PropertyTypeArray,
 			Required:    true,
@@ -209,7 +221,7 @@ func (h *IngressHandler) PropertySchema() map[string]oam.PropertySchema {
 		"scope":                   {Type: oam.PropertyTypeString, Description: "Suffix appended to the sub-application name to disambiguate multiple ingress traits."},
 		"allowedHostnameWildcard": {Type: oam.PropertyTypeString, PlatformReserved: true, Description: "Platform-reserved wildcard the rule hostnames must fall under."},
 		"networkPolicy":           schemaNetworkPolicy(true),
-	}
+	}, ingressDerivedNames, ingressDerivedValues)
 }
 
 // routingObjectName is the default name of the object a routing trait generates

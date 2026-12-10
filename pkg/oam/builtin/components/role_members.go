@@ -65,6 +65,28 @@ func schemaRoleObjectNames(service bool) map[string]oam.PropertySchema {
 	return m
 }
 
+// recreateDerived is the derived mark of `strategy` on the types that attach
+// claims to a Deployment (applyNonRWXConstraint).
+const recreateDerived = "Recreate, when the pod mounts a claim that allows ReadWriteOnce or ReadWriteOncePod and not ReadWriteMany; else the API's default."
+
+// roleDerived is the derived marks of what a role component computes: the names
+// of its members' objects, and what follows from its volumes and replicas. The
+// claim keys of a volume have no schema node to mark. service says the type generates a Service.
+func roleDerived(service bool) (names, values map[string]string) {
+	names = map[string]string{
+		deploymentObjectNameProperty:     "The component name.",
+		serviceAccountObjectNameProperty: "The component name, unless serviceAccountName names an existing account.",
+	}
+	if service {
+		names[serviceObjectNameProperty] = "The component name."
+	}
+	return names, map[string]string{
+		"serviceAccountName":        "The name of the ServiceAccount the component generates.",
+		"strategy":                  recreateDerived,
+		"topologySpreadConstraints": "Unless topologySpread is false: a spread over nodes from two replicas, and over zones too from three, selecting the component's pods.",
+	}
+}
+
 // nameRoleMember resolves the name of the object of member, one a role rule is
 // about to emit for comp, and sets it on member
 // (oam.LoweringContext.ResolveMemberName): the author's property, else the

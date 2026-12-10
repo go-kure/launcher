@@ -45,6 +45,10 @@ var inputFieldDecisions = map[string]inputFieldDecision{
 	"valueGatedPaths":            {accepted: true, body: []string{"type: object", "additionalProperties: true", "valueGatedPaths: {a: {v: SomeGate}}"}},
 	"valueGates":                 {accepted: true, body: []string{"type: string", "enum: [a]", "valueGates: {a: SomeGate}"}},
 	"boundedBy":                  {body: []string{"type: string", "boundedBy: [registry]"}},
+	// derived is refused for boundedBy's reason: it is published where a test holds
+	// it, and nothing holds one a model document states (go-kure/launcher#1956).
+	"derived":     {body: []string{"type: string", "derived: The component name."}},
+	"derivedKind": {body: []string{"type: string", "derivedKind: name"}},
 	// A rule sits on a property of an object and names a sibling, so the body is
 	// an object whose property b is required when its sibling a is set.
 	"requiredWhen": {accepted: true, body: []string{"type: object", "properties: {a: {type: string}, b: {type: string, requiredWhen: {key: a}}}"}},

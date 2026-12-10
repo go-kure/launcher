@@ -53,12 +53,22 @@ func (h *MonitoringHandler) CanHandle(traitType string) bool {
 	return traitType == "monitoring"
 }
 
+// monitoringDerivedNames and monitoringDerivedValues are the derived marks of the trait's properties.
+var monitoringDerivedNames = map[string]string{
+	"scrapeName": "The component name.",
+	"ruleName":   "<component>-rules.",
+}
+
+var monitoringDerivedValues = map[string]string{
+	"port": "The first port name of the component's Service, else the pod port behind it.",
+}
+
 // PropertySchema declares the monitoring trait's user-facing properties, each
 // named after the VictoriaMetrics field it fills. The selector is not a
 // property: it is the component's own `app` label.
 func (h *MonitoringHandler) PropertySchema() map[string]oam.PropertySchema {
 	stringMap := &oam.PropertySchema{Type: oam.PropertyTypeString, Description: "One value."}
-	return map[string]oam.PropertySchema{
+	return oam.DeclareDerived(map[string]oam.PropertySchema{
 		"port": {
 			Types:       []oam.PropertyType{oam.PropertyTypeInteger, oam.PropertyTypeString},
 			Description: "The port to scrape. A name is the Service's first port name on a component with a Service, else a container port's name; a number from 1 to 65535 is the pod's port. Default on a component with a Service: its first port, by name, else by the pod port behind it (UDP or SCTP: the Service port's number). Required on a component without one.",
@@ -108,7 +118,7 @@ func (h *MonitoringHandler) PropertySchema() map[string]oam.PropertySchema {
 			Type:        oam.PropertyTypeString,
 			Description: "Name of the VMRule, used as written or refused; defaults to <component>-rules. Refused when rules lists no group, since no VMRule is then written.",
 		},
-	}
+	}, monitoringDerivedNames, monitoringDerivedValues)
 }
 
 // Apply adds the sub-application that writes the scrape, and the VMRule when

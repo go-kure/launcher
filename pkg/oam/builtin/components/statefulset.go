@@ -47,6 +47,7 @@ func (h *StatefulsetHandler) PropertySchema() map[string]oam.PropertySchema {
 	selector := podObjectSchema("StatefulSet spec.selector: the label selector over the pods the StatefulSet owns, matching the template's labels; immutable once the object exists. Left out, it is `matchLabels` with the `app` label launcher adds to the template. An authored one that rules out that label is refused.", "LabelSelector")
 	template := podTemplateSchema("Required. StatefulSet spec.template: the pods the StatefulSet creates. Its spec is held to what the pod kind holds its own to (containers required, the image rule, ephemeralContainers, priority and overhead refused) and to the environment policy; activeDeadlineSeconds is refused. metadata.labels gains the `app` label; an authored `app` with another value is refused.", "activeDeadlineSeconds")
 	template.Required = true
+	selector.Derived, selector.DerivedKind = derivedAppSelector, oam.DerivedValue
 	return oam.DeclareBounds(withNestedEnums("statefulset", map[string]oam.PropertySchema{
 		"replicas":    {Type: oam.PropertyTypeInteger, Description: "StatefulSet spec.replicas: the number of pods. The API server defaults it to 1. Held to the environment policy's replica maximum; no policy default is filled. Left out of the object when the component carries a scaler trait, whose HorizontalPodAutoscaler owns the count."},
 		"selector":    selector,

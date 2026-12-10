@@ -97,7 +97,8 @@ list: they fill no default, so they have no `policy` or `builtin` entry (see the
 `deployment`, `statefulset`, `daemonset`, `cronjob` and `job` sections of
 [Kinds: core workloads](../oam-components/kinds-core-workloads.md#deployment)). The
 `selector` that `deployment`, `statefulset`, `daemonset` and `replicaset` derive when the
-author leaves it out, like the `app` label on their pod template, has no entry either. A
+author leaves it out, like the `app` label on their pod template, has no entry either; the
+property schema marks the `selector` as [derived](schemas-and-contract.md#derived-properties). A
 `statefulset` claim template that authors no `spec.storageClassName` takes the class of the
 ClusterProfile's `pvc` capability, and the report names that capability as the source, at
 `volumeClaimTemplates[<n>].spec.storageClassName`.

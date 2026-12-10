@@ -4054,6 +4054,9 @@ func appLabels(name string) map[string]string {
 	return map[string]string{"app": oam.ComponentLabelValue(name)}
 }
 
+// derivedAppSelector is the derived mark of the `selector` that appSelector fills.
+const derivedAppSelector = "matchLabels with app set to the component name (shortened past 63 characters), the label launcher puts on the pods."
+
 // appSelector is the selector launcher derives for a workload that authors
 // none: the `app` label of the component name (appLabels).
 func appSelector(name string) *metav1.LabelSelector {

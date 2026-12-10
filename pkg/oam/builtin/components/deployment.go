@@ -42,6 +42,7 @@ func (h *DeploymentHandler) PropertySchema() map[string]oam.PropertySchema {
 	selector := podObjectSchema("Deployment spec.selector: the label selector over the pods the Deployment owns, matching the template's labels; immutable once the object exists. Left out, it is `matchLabels` with the `app` label launcher adds to the template. An authored one that rules out that label is refused.", "LabelSelector")
 	template := podTemplateSchema("Required. Deployment spec.template: the pods the Deployment creates. Its spec is held to what the pod kind holds its own to (containers required, the image rule, ephemeralContainers, priority and overhead refused) and to the environment policy; activeDeadlineSeconds is refused. metadata.labels gains the `app` label; an authored `app` with another value is refused.", "activeDeadlineSeconds")
 	template.Required = true
+	selector.Derived, selector.DerivedKind = derivedAppSelector, oam.DerivedValue
 	return oam.DeclareBounds(map[string]oam.PropertySchema{
 		"replicas":                {Type: oam.PropertyTypeInteger, Description: "Deployment spec.replicas: the number of pods. The API server defaults it to 1. Held to the environment policy's replica maximum; no policy default is filled. Left out of the object when the component carries a scaler trait, whose HorizontalPodAutoscaler owns the count."},
 		"selector":                selector,

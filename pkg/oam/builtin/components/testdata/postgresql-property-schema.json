@@ -74,7 +74,9 @@
       },
       "objectStoreObjectName": {
         "type": "string",
-        "description": "Name of the generated ObjectStore, in place of the component name, used as written. The Cluster's plugin entry names the store by it."
+        "description": "Name of the generated ObjectStore, in place of the component name, used as written. The Cluster's plugin entry names the store by it.",
+        "derived": "The component name.",
+        "derivedKind": "name"
       },
       "retentionPolicy": {
         "type": "string",
@@ -174,7 +176,9 @@
   },
   "clusterObjectName": {
     "type": "string",
-    "description": "Name of the generated Cluster, in place of the component name, used as written; a DNS-1035 label of at most 50 characters. The Pooler's, each Database's and each ScheduledBackup's reference to the Cluster and the endpoint selector follow it; the default names of the Pooler, the Databases and the ScheduledBackups keep the component name. CloudNativePG derives the Cluster's Services and Secrets from this name, and the default backup folder (backup.serverName) moves with it. Renaming an existing Cluster creates a new one: the old one is pruned with its data unless it is protected."
+    "description": "Name of the generated Cluster, in place of the component name, used as written; a DNS-1035 label of at most 50 characters. The Pooler's, each Database's and each ScheduledBackup's reference to the Cluster and the endpoint selector follow it; the default names of the Pooler, the Databases and the ScheduledBackups keep the component name. CloudNativePG derives the Cluster's Services and Secrets from this name, and the default backup folder (backup.serverName) moves with it. Renaming an existing Cluster creates a new one: the old one is pruned with its data unless it is protected.",
+    "derived": "The component name.",
+    "derivedKind": "name"
   },
   "databases": {
     "type": "array",
@@ -199,7 +203,9 @@
     "description": "Override for the container image (defaults to the CloudNativePG image for the version).",
     "boundedBy": [
       "registry"
-    ]
+    ],
+    "derived": "ghcr.io/cloudnative-pg/postgresql:\u003cversion\u003e.",
+    "derivedKind": "value"
   },
   "inheritedMetadata": {
     "type": "object",
@@ -230,7 +236,9 @@
   },
   "poolerName": {
     "type": "string",
-    "description": "Name of the generated Pooler, used as written (default: the component name followed by -pooler); a DNS-1123 label, since CloudNativePG names the Pooler's Service after it (one starting with a digit needs RelaxedServiceNameValidation on the cluster, the default from Kubernetes 1.36). Only with pooler.enabled: true."
+    "description": "Name of the generated Pooler, used as written (default: the component name followed by -pooler); a DNS-1123 label, since CloudNativePG names the Pooler's Service after it (one starting with a digit needs RelaxedServiceNameValidation on the cluster, the default from Kubernetes 1.36). Only with pooler.enabled: true.",
+    "derived": "\u003ccomponent\u003e-pooler.",
+    "derivedKind": "name"
   },
   "postgresql": {
     "type": "object",

@@ -31,11 +31,16 @@ func (h *DisruptionHandler) CanHandle(traitType string) bool {
 	return traitType == "disruption"
 }
 
+// disruptionDerivedNames holds the derived marks of the trait's properties.
+var disruptionDerivedNames = map[string]string{
+	"pdbName": "<component>-pdb.",
+}
+
 // PropertySchema declares the disruption trait's user-facing properties. The
 // budget has no default: a default would be a silent choice.
 func (h *DisruptionHandler) PropertySchema() map[string]oam.PropertySchema {
 	intOrPercent := []oam.PropertyType{oam.PropertyTypeInteger, oam.PropertyTypeString}
-	return map[string]oam.PropertySchema{
+	return oam.DeclareDerived(map[string]oam.PropertySchema{
 		"minAvailable": {
 			Types:       intOrPercent,
 			Description: "PodDisruptionBudget spec.minAvailable: an eviction is allowed while at least this many of the component's pods stay available, a count or a percentage (\"50%\"). Exactly one of minAvailable and maxUnavailable is required.",
@@ -52,7 +57,7 @@ func (h *DisruptionHandler) PropertySchema() map[string]oam.PropertySchema {
 			Type:        oam.PropertyTypeString,
 			Description: "Name of the PodDisruptionBudget, used as written or refused; defaults to <component>-pdb.",
 		},
-	}
+	}, disruptionDerivedNames, nil)
 }
 
 // ExclusiveProperties implements oam.ExclusivePropertiesProvider: the budget is

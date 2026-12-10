@@ -1656,6 +1656,14 @@ A kind component declares every property whose type is a fixed set as `enum`, fr
 in `fixed_sets.go`, and the fixed-set fields one level inside an object it leaves open, from
 `nested_sets.go`.
 
+A property a handler or a rule computes when it is left out (a name built from the component
+name, the `selector` of the workload kinds, `targetPort` of a `service` port) carries
+`derived` in the published schema, with the rule in a sentence, and `derivedKind` (`name` for the
+name of an object it creates, else `value`) (go-kure/launcher#1956, see
+[Derived properties](/site/content/api-reference/oam/schemas-and-contract.md#derived-properties)).
+A constant is a `Default`, not a mark. A new derivation takes its mark and its row in
+`TestDerived_Rows` (`pkg/oam/builtin/registry`) in the same change.
+
 ### The `app` label
 
 See [Conventions](/site/content/api-reference/oam-components/conventions.md#the-app-label).

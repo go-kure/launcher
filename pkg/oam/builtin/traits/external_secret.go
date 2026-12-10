@@ -103,6 +103,18 @@ func (h *ExternalSecretHandler) Apply(trait *oam.Trait, app *stack.Application, 
 	return nil
 }
 
+// externalSecretDerivedNames and externalSecretDerivedValues are the derived marks of the trait's properties.
+var externalSecretDerivedNames = map[string]string{
+	"targetSecretName": "secretName.",
+}
+
+var externalSecretDerivedValues = map[string]string{
+	"data":                      "From the remoteRef shorthand: one entry whose secretKey is secretName.",
+	"data[].remoteRef":          "key <namespace>/<secretName> and property the entry's secretKey.",
+	"data[].remoteRef.key":      "<namespace>/<secretName>.",
+	"data[].remoteRef.property": "The entry's secretKey.",
+}
+
 // PropertySchema declares the external-secret trait's user-facing properties.
 func (h *ExternalSecretHandler) PropertySchema() map[string]oam.PropertySchema {
 	remoteRef := oam.PropertySchema{
@@ -127,7 +139,7 @@ func (h *ExternalSecretHandler) PropertySchema() map[string]oam.PropertySchema {
 			"decodingStrategy": {Type: oam.PropertyTypeString, Description: "How the fetched value is decoded (e.g. Base64, None)."},
 		},
 	}
-	return map[string]oam.PropertySchema{
+	return oam.DeclareDerived(map[string]oam.PropertySchema{
 		"secretName": {Type: oam.PropertyTypeString, Required: true, Description: "Name of the generated ExternalSecret and the default target Secret."},
 		"secretStoreRef": {
 			Type:        oam.PropertyTypeObject,
@@ -176,7 +188,7 @@ func (h *ExternalSecretHandler) PropertySchema() map[string]oam.PropertySchema {
 			Items:       &oam.PropertySchema{Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: "A single extract or find query pulling multiple keys."},
 		},
 		"remoteRef": remoteRef,
-	}
+	}, externalSecretDerivedNames, externalSecretDerivedValues)
 }
 
 func (h *ExternalSecretHandler) parseProperties(props map[string]any, app *stack.Application) (*ExternalSecretConfig, error) {
