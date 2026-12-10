@@ -22,8 +22,9 @@ import (
 // This file holds the two kind components of the Garage operator's API
 // (go-kure/launcher#1781): garage-bucket and garage-key, the kind-named
 // projections of a garage.rajsingh.info/v1beta1 GarageBucket and GarageKey.
-// The operator (github.com/rajsinghtech/garage-operator) needs cert-manager
-// for its admission webhooks. Its other kinds have no component.
+// The operator (github.com/rajsinghtech/garage-operator) takes the
+// certificate of its admission webhooks from cert-manager, as its chart
+// installs it. Its other kinds have no component.
 //
 // Each kind's properties are the top-level fields of the upstream spec, decoded
 // strictly. What the operator's webhook refuses of a new object and that reads
@@ -148,12 +149,12 @@ func (h *GarageKeyHandler) declaredSchema() map[string]oam.PropertySchema {
 				Description: "One grant: exactly one of bucketRef (name, and namespace), bucketId and globalAlias, and at least one of read, write and owner set to true.",
 			},
 		},
-		"allBuckets":  object("allBuckets: read, write and owner on every bucket of the cluster, those no object manages among them."),
+		"allBuckets":  object("allBuckets: read, write and owner flags; each one set holds on every bucket of the cluster, those no object manages among them."),
 		"permissions": object("permissions: createBucket, whether the key may create buckets through the S3 API."),
-		"expiresAt":   {Type: oam.PropertyTypeString, Description: spec + "expiresAt: when Garage stops accepting the key, in RFC 3339 form. Not with neverExpires."},
+		"expiresAt":   {Type: oam.PropertyTypeString, Description: spec + "expiresAt: when Garage stops accepting the key, in RFC 3339 form, to the second. Not with neverExpires: true."},
 		"neverExpires": {
 			Type:        oam.PropertyTypeBoolean,
-			Description: spec + "neverExpires: true clears any expiry of the key. Not with expiresAt.",
+			Description: spec + "neverExpires: true clears any expiry of the key, and is refused beside expiresAt.",
 		},
 	}
 }
@@ -161,15 +162,21 @@ func (h *GarageKeyHandler) declaredSchema() map[string]oam.PropertySchema {
 // garageDeletionPolicies are the values of deletionPolicy.
 var garageDeletionPolicies = []garagev1beta1.BucketDeletionPolicy{garagev1beta1.BucketDeletionPolicyDelete, garagev1beta1.BucketDeletionPolicyRetain}
 
+// garageObjectName states, in a defaulted-zero list, the default the
+// operator's webhook fills: the object's name.
+const garageObjectName = "of the object's name"
+
 // garageBucketDefaultedZeros and garageKeyDefaultedZeros are the strings of
-// the two specs whose encoding omits "" and to which the CRD gives another
-// default. TestGarageKinds_NoDefaultIsLost holds each list to its CRD.
+// the two specs whose encoding omits "" and to which the CRD or the operator's
+// webhook gives another value. TestGarageKinds_NoDefaultIsLost holds each
+// list to its CRD and to the webhook's own defaulter.
 var (
 	garageBucketDefaultedZeros = defaultedZeroFields{
 		api:       "Garage operator",
 		defaulter: "API server",
 		fields: map[string]string{
 			"deletionPolicy":           `"Delete"`,
+			"globalAlias":              garageObjectName,
 			"website.indexDocument":    `"index.html"`,
 			"lifecycle.rules[].status": `"Enabled"`,
 		},
@@ -178,6 +185,8 @@ var (
 		api:       "Garage operator",
 		defaulter: "API server",
 		fields: map[string]string{ //nolint:gosec // G101: the data key names the CRD defaults, no credential
+			"name":                                  garageObjectName,
+			"secretTemplate.name":                   garageObjectName,
 			"secretTemplate.accessKeyIdKey":         `"access-key-id"`,
 			"secretTemplate.bucketNameKey":          `"bucket"`,
 			"secretTemplate.credentialsFileKey":     `"credentials"`,
@@ -210,7 +219,7 @@ var garageBucketKind = &policyFreeKind[garagev1beta1.GarageBucketSpec]{
 		if !ok {
 			return errors.Errorf("internal: the garage-bucket kind built a %T", obj)
 		}
-		return garageRefusal(garagev1beta1.ValidateGarageBucketSpec(bucket), bucket.Spec)
+		return garageRefusal(garagev1beta1.ValidateGarageBucketSpec(bucket), unreadableStrings(bucket.Spec))
 	},
 }
 
@@ -233,7 +242,9 @@ var garageKeyKind = &policyHeldKind[garagev1beta1.GarageKeySpec]{
 			if !ok {
 				return errors.Errorf("internal: the garage-key kind built a %T", obj)
 			}
-			return garageRefusal(garagev1beta1.ValidateGarageKeySpec(key), key.Spec)
+			// The secrets come first: one is hidden even where it is readable.
+			hidden := append(garageKeySecrets(&key.Spec), unreadableStrings(key.Spec)...)
+			return garageRefusal(garagev1beta1.ValidateGarageKeySpec(key), hidden)
 		},
 		// The operator writes the credentials into a Secret of the key's
 		// namespace, named by secretTemplate.name or else the key.
@@ -275,14 +286,19 @@ func validateGarageBucket(spec *garagev1beta1.GarageBucketSpec) error {
 	return nil
 }
 
-// validateGarageKey refuses kubeConfigSecretRef, and an expiresAt of the zero
-// time, which metav1.Time writes as null: the key would never expire.
+// validateGarageKey refuses kubeConfigSecretRef, and an expiresAt the object
+// cannot carry: the zero time, which metav1.Time writes as null so that the key
+// would never expire, and a fraction of a second, which it cuts off.
 func validateGarageKey(spec *garagev1beta1.GarageKeySpec) error {
 	if err := refuseGarageKubeConfigRef(spec.ClusterRef); err != nil {
 		return err
 	}
-	if spec.ExpiresAt != nil && spec.ExpiresAt.IsZero() {
+	switch {
+	case spec.ExpiresAt == nil:
+	case spec.ExpiresAt.IsZero():
 		return errors.New("expiresAt: the zero time cannot be carried by the Garage operator API types, which write it as no expiry")
+	case spec.ExpiresAt.Nanosecond() != 0:
+		return errors.New("expiresAt: a fraction of a second cannot be carried by the Garage operator API types, which write the time to the second")
 	}
 	return nil
 }
@@ -310,18 +326,35 @@ func enforceGarageKeyPolicy(spec *garagev1beta1.GarageKeySpec, p oam.Policy) err
 }
 
 // garageUnreadableValue replaces, in a message of the operator's validation, a
-// value of the spec that is not readable (requiredfields.Readable).
+// value of the spec that is not passed on.
 const garageUnreadableValue = "[a value that could not be shown]"
 
-// garageRefusal is err, the operator's validation of an object with spec, as a
-// build refusal. The operator quotes the value it refuses; one that is not
-// readable is not passed on (go-kure/launcher#1878).
-func garageRefusal(err error, spec any) error {
+// garageKeySecrets are the values of spec that are secrets by the field they
+// sit in.
+func garageKeySecrets(spec *garagev1beta1.GarageKeySpec) []string {
+	var secrets []string
+	if k := spec.ImportKey; k != nil && k.SecretAccessKey != "" {
+		secrets = append(secrets, k.SecretAccessKey)
+	}
+	if t := spec.SecretTemplate; t != nil {
+		for _, value := range t.AdditionalData {
+			if len(value) >= 3 {
+				secrets = append(secrets, value)
+			}
+		}
+	}
+	return secrets
+}
+
+// garageRefusal is err, the operator's validation of an object, as a build
+// refusal. The operator quotes the value it refuses, so each of hidden is
+// replaced: a value that is not readable (go-kure/launcher#1878), or a secret.
+func garageRefusal(err error, hidden []string) error {
 	if err == nil {
 		return nil
 	}
 	message := err.Error()
-	for _, value := range unreadableStrings(spec) {
+	for _, value := range hidden {
 		quoted := strconv.Quote(value)
 		message = strings.ReplaceAll(message, quoted[1:len(quoted)-1], garageUnreadableValue)
 		message = strings.ReplaceAll(message, value, garageUnreadableValue)

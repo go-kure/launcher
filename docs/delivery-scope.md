@@ -2265,7 +2265,8 @@ and by scope, whatever component or trait emits it.
 - **Shipped: the two Garage kinds,** `garage-bucket` and `garage-key` (`garage.go`,
   go-kure/launcher#1781), each the strict projection of an object of the
   [garage-operator](https://github.com/rajsinghtech/garage-operator)'s
-  `garage.rajsingh.info/v1beta1` API, which needs cert-manager. What the operator's own
+  `garage.rajsingh.info/v1beta1` API, which needs cert-manager as its chart installs it.
+  What the operator's own
   validation refuses of a new object is refused at build. The operator's other kinds have
   no component.
 - **Shipped: the five kinds of the mariadb-operator's `k8s.mariadb.com/v1alpha1` API that

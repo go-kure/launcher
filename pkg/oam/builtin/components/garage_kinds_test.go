@@ -120,6 +120,24 @@ func TestGarageKinds_RefusalShowsNoUnreadableValue(t *testing.T) {
 	}
 }
 
+// TestGarageKinds_RefusalShowsNoSecretValue: a value that is a secret by the
+// field it sits in is not passed on, however readable it is and wherever else
+// the document repeats it.
+func TestGarageKinds_RefusalShowsNoSecretValue(t *testing.T) {
+	// Readable, and long enough for the operator to take it as a secret key.
+	const secret = esSentinel
+	_, err := pvTransform("garage-key", &components.GarageKeyHandler{}, garageProps(
+		"importKey", map[string]any{"accessKeyId": "GK0123456789", "secretAccessKey": secret},
+		"secretTemplate", map[string]any{"accessKeyIdKey": secret, "secretAccessKeyKey": secret},
+	), nil)
+	if err == nil || !strings.Contains(err.Error(), "both use Secret data key") {
+		t.Fatalf("got %v, want the data key refusal", err)
+	}
+	if strings.Contains(err.Error(), secret) {
+		t.Errorf("the refusal carries the secret access key: %v", err)
+	}
+}
+
 // TestGarageKeyKind_ExplicitSecret: an imported secret access key and the
 // additional data of the Secret are values written into the object, refused
 // under a policy that forbids explicit secrets, without the value. A secretRef
@@ -203,6 +221,11 @@ func TestGarageKinds_NoLostValue(t *testing.T) {
 		path    string
 	}{
 		"an empty deletionPolicy": {"garage-bucket", &components.GarageBucketHandler{}, garageProps("deletionPolicy", ""), "deletionPolicy"},
+		// The operator's webhook fills the object's name into each of these.
+		"an empty globalAlias":    {"garage-bucket", &components.GarageBucketHandler{}, garageProps("globalAlias", ""), "globalAlias"},
+		"an empty key name":       {"garage-key", &components.GarageKeyHandler{}, garageProps("name", ""), "name"},
+		"an empty Secret name":    {"garage-key", &components.GarageKeyHandler{}, garageProps("secretTemplate", map[string]any{"name": ""}), "secretTemplate.name"},
+		"a fraction of an expiry": {"garage-key", &components.GarageKeyHandler{}, garageProps("expiresAt", "2030-01-01T00:00:00.9Z"), "expiresAt"},
 		"an empty indexDocument":  {"garage-bucket", &components.GarageBucketHandler{}, garageProps("website", map[string]any{"enabled": true, "indexDocument": ""}), "website.indexDocument"},
 		"an empty data key":       {"garage-key", &components.GarageKeyHandler{}, garageProps("secretTemplate", map[string]any{"accessKeyIdKey": ""}), "secretTemplate.accessKeyIdKey"},
 		"a zero expiry":           {"garage-key", &components.GarageKeyHandler{}, garageProps("expiresAt", "0001-01-01T00:00:00Z"), "expiresAt"},

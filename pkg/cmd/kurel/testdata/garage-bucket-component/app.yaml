@@ -1,0 +1,41 @@
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: Application
+metadata:
+  name: my-app
+  namespace: storage
+spec:
+  components:
+    - name: backups
+      type: garage-bucket
+      properties:
+        clusterRef:
+          name: garage
+        deletionPolicy: Retain
+        quotas:
+          maxSize: 10Gi
+          maxObjects: 100000
+        keyPermissions:
+          - keyRef:
+              name: reader
+            read: true
+        lifecycle:
+          rules:
+            - id: expire-tmp
+              filter:
+                prefix: tmp/
+              expirationDays: 7
+    - name: pages
+      type: garage-bucket
+      properties:
+        objectName: site
+        clusterRef:
+          name: garage
+        globalAlias: pages.example.com
+        website:
+          enabled: true
+          errorDocument: 404.html
+        websiteExposure:
+          hostnames:
+            - pages.example.com
+          ingress:
+            ingressClassName: public

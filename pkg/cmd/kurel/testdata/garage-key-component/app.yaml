@@ -1,0 +1,30 @@
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: Application
+metadata:
+  name: my-app
+  namespace: storage
+spec:
+  components:
+    - name: backups-s3
+      type: garage-key
+      properties:
+        clusterRef:
+          name: garage
+        bucketPermissions:
+          - bucketRef:
+              name: backups
+            read: true
+            write: true
+        secretTemplate:
+          includeBucketName: true
+          bucketNameKey: bucket-name
+    - name: restore
+      type: garage-key
+      properties:
+        objectName: restore-s3
+        clusterRef:
+          name: garage
+        importKey:
+          secretRef:
+            name: old-credentials
+        expiresAt: "2030-01-01T00:00:00Z"
