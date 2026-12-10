@@ -539,6 +539,7 @@ func TestTraitFills_BackendPortSpellings(t *testing.T) {
 	}{
 		{"ingress/null port", "ingress", "rules[0].paths[0].port", ingress(map[string]any{"port": nil}), nil, true},
 		{"ingress/portName", "ingress", "rules[0].paths[0].port", ingress(map[string]any{"portName": "http"}), nil, false},
+		{"ingress/empty portName", "ingress", "rules[0].paths[0].port", ingress(map[string]any{"portName": ""}), nil, true},
 		{"httproute/null port", "httproute", "rules[0].backendRefs[0].port", route, nil, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
