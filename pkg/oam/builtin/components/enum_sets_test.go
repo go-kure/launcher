@@ -179,8 +179,6 @@ func TestKindEnums_DeclareEveryFixedSet(t *testing.T) {
 	}
 }
 
-// The walk reports a fixed set without an enum, in an open object and in an open
-// list item: the control of the test above.
 // TestKindEnums_ASchemaOwnsItsSets holds that a set a caller writes into is its
 // own, at the top level and below it: the next schema lists the same values.
 func TestKindEnums_ASchemaOwnsItsSets(t *testing.T) {
@@ -197,6 +195,8 @@ func TestKindEnums_ASchemaOwnsItsSets(t *testing.T) {
 	}
 }
 
+// The walk reports a fixed set without an enum, in an open object and in an open
+// list item: the control of TestKindEnums_DeclareEveryFixedSet.
 func TestKindEnums_WalkReportsAMissingEnum(t *testing.T) {
 	open := oam.PropertySchema{Type: oam.PropertyTypeObject, AdditionalProperties: true}
 	for _, c := range []struct {
