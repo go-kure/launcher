@@ -149,9 +149,9 @@ var ingressDerivedNames = map[string]string{
 
 var ingressDerivedValues = map[string]string{
 	"serviceName":             "The name of the component's Service, else the component name. An authored one needs servicePort beside it, so it is refused wherever servicePort is.",
-	"servicePort":             "The first port of the component's Service. An authored one is refused where the component exposes a port, or its Service is an ExternalName one or headless with no port.",
+	"servicePort":             "The first port of the component's Service; none comes from an ExternalName one, even with ports, or a headless one with no port. An authored one is refused where the component exposes a port, or its Service is one of those two.",
 	"rules[].paths[].backend": "The trait's serviceName, else the name of the component's Service, else the component name.",
-	"rules[].paths[].port":    "The trait's servicePort, else the first port of the component's Service, where the path uses the trait's default backend (the trait's serviceName, else the component's Service); another backend takes its own port or portName. None beside portName.",
+	"rules[].paths[].port":    "The trait's servicePort, else the first port of the component's Service, where the path uses the trait's default backend (the trait's serviceName, else the component's Service, else the component name); an authored port there must be that same port. Another backend takes its own port or portName. None beside portName.",
 }
 
 // PropertySchema declares the ingress trait's user-facing properties.
@@ -179,7 +179,7 @@ func (h *IngressHandler) PropertySchema() map[string]oam.PropertySchema {
 							Properties: map[string]oam.PropertySchema{
 								"path":            {Type: oam.PropertyTypeString, Default: "/", Description: "URL path to match."},
 								"pathType":        {Type: oam.PropertyTypeString, Default: "Prefix", Enum: []any{"Prefix", "Exact", "ImplementationSpecific"}, Description: "How the path is matched (Prefix, Exact, or ImplementationSpecific)."},
-								"backend":         {Type: oam.PropertyTypeString, Description: "Service name to route to (defaults to the component's service)."},
+								"backend":         {Type: oam.PropertyTypeString, Description: "Service name to route to (defaults to the trait's serviceName, else the component's Service, else the component name)."},
 								"port":            {Type: oam.PropertyTypeInteger, Description: "Service port number to route to."},
 								"portName":        {Type: oam.PropertyTypeString, Description: "Named service port to route to (alternative to port)."},
 								"backendSelector": {Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: "Explicit pod selector (matchLabels only) for an external backend Service; enables ingress NetworkPolicy synthesis onto the backend's pods."},

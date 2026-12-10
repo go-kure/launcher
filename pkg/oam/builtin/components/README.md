@@ -1577,7 +1577,9 @@ The `statefulset` kind is a raw kind (go-kure/launcher#1629): its properties are
 and each `volumeClaimTemplates` entry is a raw PersistentVolumeClaim. Launcher fills no
 default value, so an unauthored StatefulSet leaves `podManagementPolicy` and the
 `updateStrategy` type to the apiserver (an empty `updateStrategy: {}` can still appear in the
-emitted manifest, because the upstream type does not omit it). The reshaped claim entry (`mountPath`, `size`, `storageClass`,
+emitted manifest, because the upstream type does not omit it). The `updateStrategy` type is
+`RollingUpdate`, `OnDelete` or `Recreate`; `Recreate` is alpha and needs the cluster's
+`StatefulSetRecreateStrategy` feature gate. The reshaped claim entry (`mountPath`, `size`, `storageClass`,
 `accessModes`, `devicePath`) is gone; the mount is a `volumeMounts` entry of a container, and
 the capability storage class fills only a claim template that authors no
 `spec.storageClassName`. Until go-kure/launcher#361 kure's `CreateStatefulSet` wrote

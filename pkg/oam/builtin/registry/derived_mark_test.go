@@ -127,8 +127,9 @@ func derivedVolume(more func(name string) map[string]any) func(typ, name string)
 	}
 }
 
-// derivedPort is a Service port that differs between the two names a row runs with.
-func derivedPort(name string) int { return 9000 + len(name) }
+// derivedPort is a Service port no handler can compute from the component name,
+// one for each name a row runs with.
+func derivedPort(name string) int { return map[string]int{"app": 8443, "second": 5353}[name] }
 
 // derivedPorted is a service component of two ports with the trait of the row's
 // type: a route takes the first Service port, never its target or the second.
@@ -139,6 +140,18 @@ func derivedPorted(props map[string]map[string]any) func(typ, name string) []oam
 			map[string]any{"name": "second", "port": 6000},
 		}})
 		comps[0].Traits = []oam.Trait{{Type: typ, Properties: maps.Clone(props[typ])}}
+		return comps
+	}
+}
+
+// derivedServiceless is a daemonset, which has no Service, with the trait of the
+// row's type and its servicePort.
+func derivedServiceless(props map[string]any) func(typ, name string) []oam.Component {
+	return func(typ, name string) []oam.Component {
+		comps := derivedWorkload("daemonset", name)
+		trait := maps.Clone(props)
+		trait["servicePort"] = derivedPort(name)
+		comps[0].Traits = []oam.Trait{{Type: typ, Properties: trait}}
 		return comps
 	}
 }
@@ -317,6 +330,9 @@ func derivedRows() []derivedRow {
 		{trait: true, types: []string{"ingress"}, path: "rules[].paths[].port",
 			doc:   derivedPorted(map[string]map[string]any{"ingress": ingress}),
 			under: backends, holds: derivedNumber("number")},
+		// A component with no Service has no first port: the path takes the trait's.
+		{trait: true, types: []string{"ingress"}, path: "rules[].paths[].port",
+			doc: derivedServiceless(ingress), under: backends, holds: derivedNumber("number")},
 		{trait: true, types: []string{"httproute"}, path: "parentRefs",
 			doc:   derivedOnTrait(map[string]any{"rules": []any{map[string]any{}}, "gatewayName": "gw"}),
 			write: derivedFixed([]any{map[string]any{"name": "gw", "namespace": "gateway-system"}}),

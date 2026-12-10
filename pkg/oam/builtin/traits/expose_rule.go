@@ -104,7 +104,7 @@ var exposeDerivedNames = map[string]string{ //nolint:gosec // G101: sentences ab
 
 var exposeDerivedValues = map[string]string{
 	"serviceName": "The name of the component's Service, else the component name. An authored one needs servicePort beside it, so it is refused wherever servicePort is.",
-	"servicePort": "The first port of the component's Service. An authored one is refused where the component exposes a port, or its Service is an ExternalName one or headless with no port.",
+	"servicePort": "The first port of the component's Service; none comes from an ExternalName one, even with ports, or a headless one with no port. An authored one is refused where the component exposes a port, or its Service is one of those two.",
 	"rules":       "From hostnames: one rule per host on an ingress, one match-all rule on a gateway.",
 }
 
