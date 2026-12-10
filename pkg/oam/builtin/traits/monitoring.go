@@ -60,7 +60,7 @@ var monitoringDerivedNames = map[string]string{
 }
 
 var monitoringDerivedValues = map[string]string{
-	"port": "On a component with a Service: the name of its first port, else the pod port behind that port (a number or a container port name), else the Service's port number; an authored name must be that Service port's name. A Service with no port, or an ExternalName one even with ports, needs an authored number. Without a Service it is required: a number or a container port name.",
+	"port": "On a component with a Service: the name of its first port, else, for a TCP port, the pod port behind it (a number or a container port name), else the Service's port number; an authored name must be that Service port's name. A Service with no port, or an ExternalName one even with ports, needs an authored number. Without a Service it is required: a number or a container port name.",
 }
 
 // PropertySchema declares the monitoring trait's user-facing properties, each
@@ -71,7 +71,7 @@ func (h *MonitoringHandler) PropertySchema() map[string]oam.PropertySchema {
 	return oam.DeclareDerived(map[string]oam.PropertySchema{
 		"port": {
 			Types:       []oam.PropertyType{oam.PropertyTypeInteger, oam.PropertyTypeString},
-			Description: "The port to scrape. A name is the Service's first port name on a component with a Service, else a container port's name; a number from 1 to 65535 is the pod's port. Default on a component with a Service: its first port, by name, else by the pod port behind it (UDP or SCTP: the Service port's number). Required on a component without one.",
+			Description: "The port to scrape. A name is the Service's first port name on a component with a Service, else a container port's name; a number from 1 to 65535 is the pod's port. Default with a Service: its first port, by name, else the pod port behind it (UDP or SCTP: the Service port's number). Required without a Service; a Service with no port, or an ExternalName one, needs a number.",
 		},
 		"path": {
 			Type:        oam.PropertyTypeString,
