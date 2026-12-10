@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"maps"
 	"math"
+	"math/big"
 	"reflect"
 	"slices"
 	"strconv"
@@ -15,40 +16,72 @@ import (
 	"github.com/go-kure/launcher/pkg/errors"
 )
 
-// errQuantityRange refuses a quantity whose size no signed 64-bit integer holds.
-var errQuantityRange = errors.New("quantity is above the signed 64-bit range")
+var (
+	// errQuantityRange refuses a quantity that no signed 64-bit integer holds.
+	errQuantityRange = errors.New("quantity is outside the signed 64-bit range")
+	// errQuantityExponent refuses a decimal exponent no such quantity needs.
+	errQuantityExponent = errors.New("quantity has a decimal exponent beyond 1000")
+)
 
-// ParseQuantity is resource.ParseQuantity that refuses a quantity above the
+// maxQuantityExponent bounds a decimal exponent. The upstream parser keeps only
+// the low 32 bits of one, and comparing a quantity with a very large one builds
+// a number of that many digits.
+const maxQuantityExponent = 1000
+
+// ParseQuantity is resource.ParseQuantity that refuses a quantity outside the
 // signed 64-bit range (go-kure/launcher#1958). The upstream parser caps one with
-// a binary suffix at the largest such integer without a message ("16Ei" is read
-// as 9223372036854775807), and keeps a larger one with any other suffix, which no
-// consumer that reads it as an integer can hold.
+// a binary suffix at 9223372036854775807 either side of zero without a message
+// ("16Ei"), and keeps a larger one with any other suffix, which no consumer that
+// reads it as an integer can hold. A decimal exponent beyond 1000 is refused too.
 func ParseQuantity(s string) (resource.Quantity, error) {
+	// A binary suffix ("Ei") leaves no number behind its "E".
+	if i := strings.LastIndexAny(s, "eE"); i >= 0 {
+		n, err := strconv.ParseInt(s[i+1:], 10, 64)
+		if errors.Is(err, strconv.ErrRange) || (err == nil && (n > maxQuantityExponent || n < -maxQuantityExponent)) {
+			return resource.Quantity{}, errQuantityExponent
+		}
+	}
 	q, err := resource.ParseQuantity(s)
 	if err != nil {
 		return q, err
 	}
-	size := q.DeepCopy()
-	if size.Sign() < 0 {
-		size.Neg()
+	var outside bool
+	if q.Format == resource.BinarySI && (q.CmpInt64(math.MaxInt64) == 0 || q.CmpInt64(-math.MaxInt64) == 0) {
+		// Capped, unless what is written is that value.
+		outside = binaryBeyondInt64(s)
+	} else {
+		outside = q.CmpInt64(math.MaxInt64) > 0 || q.CmpInt64(math.MinInt64) < 0
 	}
-	// No binary suffix writes the largest integer, which is odd: one read as it
-	// was capped there.
-	if c := size.CmpInt64(math.MaxInt64); c > 0 || (c == 0 && q.Format == resource.BinarySI) {
+	if outside {
 		return resource.Quantity{}, errQuantityRange
 	}
 	return q, nil
 }
 
+// binaryBeyondInt64 reports whether s, a number with a binary suffix, is larger
+// in size than 9223372036854775807, read exactly.
+func binaryBeyondInt64(s string) bool {
+	number, suffix := s[:len(s)-2], s[len(s)-2]
+	value, ok := new(big.Rat).SetString(number)
+	if !ok {
+		return true
+	}
+	shift := 10 * (strings.IndexByte("KMGTPE", suffix) + 1)
+	value.Mul(value, new(big.Rat).SetInt(new(big.Int).Lsh(big.NewInt(1), uint(shift))))
+	return value.Abs(value).Cmp(new(big.Rat).SetInt64(math.MaxInt64)) > 0
+}
+
 // quantityRangeInJSON returns the path of the first quantity field of T in data,
-// the JSON text of an authored map, that ParseQuantity refuses for its range, or
-// "". The decode of such a field has already capped it, so the text is read.
-func quantityRangeInJSON[T any](data []byte) string {
+// the JSON text of an authored map, that ParseQuantity refuses for its size, and
+// why; both are zero where there is none. The decode of such a field has already
+// capped it, so the text is read.
+func quantityRangeInJSON[T any](data []byte) (string, error) {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.UseNumber()
 	var value any
 	if err := dec.Decode(&value); err != nil {
-		return ""
+		// The caller has decoded this text already; there is no quantity to refuse.
+		return "", nil //nolint:nilerr // the cause returned is a refused quantity's, not this
 	}
 	return quantityRangePath(reflect.TypeFor[T](), value, "")
 }
@@ -57,10 +90,10 @@ func quantityRangeInJSON[T any](data []byte) string {
 // it decodes into and the path it sits at. It does not look inside a type that
 // decodes itself, other than a quantity. A panic from reflection over an unusual
 // type counts as nothing found.
-func quantityRangePath(t reflect.Type, value any, path string) (found string) {
+func quantityRangePath(t reflect.Type, value any, path string) (found string, cause error) {
 	defer func() {
 		if recover() != nil {
-			found = ""
+			found, cause = "", nil
 		}
 	}()
 	for t.Kind() == reflect.Pointer {
@@ -75,13 +108,14 @@ func quantityRangePath(t reflect.Type, value any, path string) (found string) {
 			text = v.String()
 		}
 		// Trimmed as resource.Quantity's own decoder trims it.
-		if _, err := ParseQuantity(strings.TrimSpace(text)); errors.Is(err, errQuantityRange) {
-			return path
+		_, err := ParseQuantity(strings.TrimSpace(text))
+		if errors.Is(err, errQuantityRange) || errors.Is(err, errQuantityExponent) {
+			return path, err
 		}
-		return ""
+		return "", nil
 	}
 	if decodesItself(t) {
-		return ""
+		return "", nil
 	}
 	child := func(k string) string {
 		if path == "" {
@@ -107,21 +141,21 @@ func quantityRangePath(t reflect.Type, value any, path string) (found string) {
 			case reflect.Map:
 				next = t.Elem()
 			default:
-				return ""
+				return "", nil
 			}
-			if p := quantityRangePath(next, v[k], child(k)); p != "" {
-				return p
+			if p, err := quantityRangePath(next, v[k], child(k)); err != nil {
+				return p, err
 			}
 		}
 	case []any:
 		if t.Kind() != reflect.Slice && t.Kind() != reflect.Array {
-			return ""
+			return "", nil
 		}
 		for i, item := range v {
-			if p := quantityRangePath(t.Elem(), item, path+"["+strconv.Itoa(i)+"]"); p != "" {
-				return p
+			if p, err := quantityRangePath(t.Elem(), item, path+"["+strconv.Itoa(i)+"]"); err != nil {
+				return p, err
 			}
 		}
 	}
-	return ""
+	return "", nil
 }

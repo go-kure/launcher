@@ -67,7 +67,7 @@ func DecodeStrict[T any](src map[string]any) (*T, error) {
 // The decoder merges the occurrences of an object member and keeps the last of a
 // scalar, so one value would be dropped without a message (go-kure/launcher#1361).
 //
-// A quantity field of T above the signed 64-bit range is refused by its path
+// A quantity field of T outside the signed 64-bit range is refused by its path
 // (ParseQuantity), since the decoder would cap or pass it on without a message.
 //
 // A panic inside the decode is returned as an error: see decodeJSONRecovering.
@@ -106,8 +106,8 @@ func DecodeStrictJSON[T any](src map[string]any, owned ...string) (*T, map[strin
 	if later, earlier := foldedDuplicateInJSON[T](data); later != "" {
 		return nil, nil, SameFieldError(later, earlier)
 	}
-	if path := quantityRangeInJSON[T](data); path != "" {
-		return nil, nil, errors.Errorf("%s: %w", path, errQuantityRange)
+	if path, err := quantityRangeInJSON[T](data); err != nil {
+		return nil, nil, errors.Errorf("%s: %w", path, err)
 	}
 	return &out, split, nil
 }

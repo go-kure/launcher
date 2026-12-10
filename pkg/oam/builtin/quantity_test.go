@@ -15,8 +15,19 @@ type quantityHolder struct {
 	ByName map[string]resource.Quantity `json:"byName,omitempty"`
 }
 
+// TestParseQuantity_ExponentBeyondBound: the parser keeps the low 32 bits of a
+// decimal exponent, so 1e4294967296 is read as 1, and comparing 1e2147483647
+// would build a number of that many digits.
+func TestParseQuantity_ExponentBeyondBound(t *testing.T) {
+	for _, text := range []string{"1e4294967296", "1E-4294967296", "1e2147483647", "1e1001"} {
+		if q, err := builtin.ParseQuantity(text); err == nil || !strings.Contains(err.Error(), "exponent beyond 1000") {
+			t.Errorf("%s: got %s, %v, want the exponent refused", text, q.String(), err)
+		}
+	}
+}
+
 // TestDecodeStrictJSON_QuantityBeyondInt64: a quantity field of the decoded type
-// above the signed 64-bit range is refused by its path, wherever it sits, so
+// outside the signed 64-bit range is refused by its path, wherever it sits, so
 // that the upstream parser's cap is never taken for what was written
 // (go-kure/launcher#1958).
 func TestDecodeStrictJSON_QuantityBeyondInt64(t *testing.T) {
@@ -31,13 +42,18 @@ func TestDecodeStrictJSON_QuantityBeyondInt64(t *testing.T) {
 		{map[string]any{"byName": map[string]any{"a": "10E"}}, "byName.a"},
 		{map[string]any{"byName": map[string]any{"https://user:x@h/": "10E"}}, "byName.[a key that could not be read]"},
 		{map[string]any{"size": "7Ei", "list": []any{"9223372036854775807", nil}}, ""},
+		// Exactly the largest and the smallest integer, which the parser keeps.
+		{map[string]any{"size": "9007199254740991.9990234375Ki", "list": []any{"-9223372036854775808"}}, ""},
+		{map[string]any{"size": "-9223372036854775809"}, "size"},
+		// The parser caps this at -9223372036854775807.
+		{map[string]any{"size": "-8Ei"}, "size"},
 	} {
 		_, _, err := builtin.DecodeStrictJSON[quantityHolder](tc.src)
 		switch {
 		case tc.path == "" && err != nil:
 			t.Errorf("%v: refused: %v", tc.src, err)
 		case tc.path != "" && (err == nil || !strings.HasPrefix(err.Error(), tc.path+": ") ||
-			!strings.Contains(err.Error(), "above the signed 64-bit range")):
+			!strings.Contains(err.Error(), "outside the signed 64-bit range")):
 			t.Errorf("%v: got %v, want the range refusal at %s", tc.src, err, tc.path)
 		}
 	}

@@ -785,7 +785,7 @@ func parseResourceFieldRef(m map[string]any) (*corev1.ResourceFieldSelector, err
 	if dv, present, err := parseStringField(m, "divisor", "resourceFieldRef.divisor"); err != nil {
 		return nil, err
 	} else if present {
-		qty, err := resource.ParseQuantity(dv)
+		qty, err := builtin.ParseQuantity(dv)
 		if err != nil {
 			return nil, errors.Errorf("resourceFieldRef: invalid divisor %q: %w", dv, err)
 		}
@@ -1165,7 +1165,7 @@ func isHugePageResourceName(name corev1.ResourceName) bool {
 // the name alone, so parseResourceList runs it with the other name checks,
 // before a null entry is skipped.
 func hugePageSize(name corev1.ResourceName) (resource.Quantity, error) {
-	pageSize, err := resource.ParseQuantity(strings.TrimPrefix(string(name), "hugepages-"))
+	pageSize, err := builtin.ParseQuantity(strings.TrimPrefix(string(name), "hugepages-"))
 	if err != nil || pageSize.Sign() <= 0 || pageSize.MilliValue()%1000 != 0 {
 		return resource.Quantity{}, errors.Errorf("%s: invalid hugepage resource name", name)
 	}

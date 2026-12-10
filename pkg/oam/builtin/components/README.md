@@ -904,10 +904,11 @@ validation message, which can quote a name, a label or a data key as written; ev
 message that a value that is not readable or a secret covers, as written or as quoted, is replaced
 (`[a value that could not be shown]`).
 
-A quantity a component parses itself, or one its decoded type holds, is refused above the signed
-64-bit range with `quantity is above the signed 64-bit range`, the property named
-(go-kure/launcher#1958): `persistentvolumeclaim` and `pvc` volume sizes, `emptyDir` `sizeLimit`,
-container `resources`, the database storage sizes and the quantity fields of a strictly decoded kind.
+A quantity a component parses itself, or one its decoded type holds, is refused outside the signed
+64-bit range with `quantity is outside the signed 64-bit range`, the property named, and so is a
+decimal exponent beyond 1000 (go-kure/launcher#1958): `persistentvolumeclaim` and `pvc` volume sizes,
+`emptyDir` `sizeLimit`, container `resources` and a `hugepages-<size>` name, a `resourceFieldRef`
+`divisor`, the database storage sizes and the quantity fields of a strictly decoded kind.
 A quantity in a manifest the build only passes on is not parsed.
 
 Under a policy that forbids explicit secrets, an `httpGet` header named `Authorization` or

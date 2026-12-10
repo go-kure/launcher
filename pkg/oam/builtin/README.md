@@ -61,11 +61,13 @@ a token with a space and a percent-encoded name are not.
 A panic of the decoder is returned as it was. A decoder error that quotes a string of the
 properties that is Readable (a token written as a duration) is not rewritten: a Readable string is
 no credential this package can tell from a word.
-A quantity field above the signed 64-bit range is refused with
-`<path>: quantity is above the signed 64-bit range` (go-kure/launcher#1958). The upstream parser caps
-one with a binary suffix at 9223372036854775807 without a message (`16Ei`), and keeps one with any
-other suffix (`10E`). `ParseQuantity` is the same rule for a quantity a handler parses itself. A
-quantity inside a type that decodes itself is not looked at.
+A quantity field outside the signed 64-bit range is refused with
+`<path>: quantity is outside the signed 64-bit range` (go-kure/launcher#1958). The upstream parser caps
+one with a binary suffix at 9223372036854775807 either side of zero without a message (`16Ei`, and
+`-8Ei`, which loses one), and keeps a larger one with any other suffix (`10E`). A decimal exponent
+beyond 1000 is refused with `quantity has a decimal exponent beyond 1000`: the parser keeps only the
+low 32 bits of one, so `1e4294967296` is read as 1. `ParseQuantity` is the same rule for a quantity a
+handler parses itself. A quantity inside a type that decodes itself is not looked at.
 
 `DecodeStrictJSON` also refuses a key given twice in one JSON object, at any depth, with
 `<path> is given more than once in the same object; give each key once`. A map cannot hold a key
