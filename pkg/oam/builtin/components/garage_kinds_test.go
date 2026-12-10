@@ -1,6 +1,7 @@
 package components_test
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -180,6 +181,25 @@ func TestGarageKeyKind_UnknownKeyInBucketRef(t *testing.T) {
 	}), nil)
 	if err == nil || !strings.Contains(err.Error(), "bucketPermissions[0].bucketRef.namepsace") {
 		t.Fatalf("got %v, want the unknown key by its path", err)
+	}
+}
+
+// TestGarageKeyKind_ExpiryFractionFromGo: a Go caller's value reaches the
+// decode through its JSON form, so the fraction is read there too.
+func TestGarageKeyKind_ExpiryFractionFromGo(t *testing.T) {
+	const text = "2030-01-01T00:00:00.9Z"
+	pointed := text
+	for name, value := range map[string]any{
+		"raw JSON":         json.RawMessage(`"` + text + `"`),
+		"a string pointer": &pointed,
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := (&components.GarageKeyHandler{}).ToApplicationConfig(
+				&oam.Component{Name: "web", Type: "garage-key", Properties: garageProps("expiresAt", value)}, "demo")
+			if err == nil || !strings.Contains(err.Error(), "expiresAt: a fraction") {
+				t.Errorf("got %v, want the fraction refusal", err)
+			}
+		})
 	}
 }
 
