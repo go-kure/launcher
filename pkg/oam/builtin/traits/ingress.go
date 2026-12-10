@@ -149,9 +149,9 @@ var ingressDerivedNames = map[string]string{
 
 var ingressDerivedValues = map[string]string{
 	"serviceName":             "The name of the component's Service, else the component name. An authored one needs servicePort beside it, so it is refused wherever servicePort is.",
-	"servicePort":             "The first port of the component's Service. An authored one is refused where the component exposes a port, or its Service is headless with none.",
+	"servicePort":             "The first port of the component's Service. An authored one is refused where the component exposes a port, or its Service is an ExternalName one or headless with no port.",
 	"rules[].paths[].backend": "The trait's serviceName, else the name of the component's Service, else the component name.",
-	"rules[].paths[].port":    "The trait's servicePort, else the first port of the component's Service, for its own backend; none beside portName.",
+	"rules[].paths[].port":    "The trait's servicePort, else the first port of the component's Service, where the path uses the trait's default backend (the trait's serviceName, else the component's Service); another backend takes its own port or portName. None beside portName.",
 }
 
 // PropertySchema declares the ingress trait's user-facing properties.

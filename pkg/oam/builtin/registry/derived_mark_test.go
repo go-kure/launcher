@@ -104,13 +104,18 @@ func derivedRoute(props map[string]map[string]any) func(typ, name string) []oam.
 	return func(typ, name string) []oam.Component {
 		comps := derivedOnTrait(props[typ])(typ, name)
 		comps[0].Properties["serviceObjectName"] = name + "-svc"
-		comps[0].Properties["port"] = 9191
 		return comps
 	}
 }
 
 // derivedSize is a quantity that differs between the two names a row runs with.
-func derivedSize(name string) string { return strconv.Itoa(len(name)) + "Gi" }
+func derivedSize(name string) string { return map[string]string{"app": "3Gi", "second": "7Gi"}[name] }
+
+// derivedSource is a value no handler can compute from the component name, one
+// for each name a row runs with.
+func derivedSource(name string) string {
+	return map[string]string{"app": "orders-config", "second": "billing-keys"}[name]
+}
 
 // derivedVolume is a role component with one volume of more, whose value
 // follows the name so that a copy cannot be told from a constant.
@@ -120,6 +125,27 @@ func derivedVolume(more func(name string) map[string]any) func(typ, name string)
 		maps.Copy(volume, more(name))
 		return derivedWebWith(map[string]any{"volumes": []any{volume}})(typ, name)
 	}
+}
+
+// derivedPort is a Service port that differs between the two names a row runs with.
+func derivedPort(name string) int { return 9000 + len(name) }
+
+// derivedPorted is a service component of two ports with the trait of the row's
+// type: a route takes the first Service port, never its target or the second.
+func derivedPorted(props map[string]map[string]any) func(typ, name string) []oam.Component {
+	return func(typ, name string) []oam.Component {
+		comps := derivedOne("service", name, map[string]any{"ports": []any{
+			map[string]any{"name": "first", "port": derivedPort(name), "targetPort": 7000},
+			map[string]any{"name": "second", "port": 6000},
+		}})
+		comps[0].Traits = []oam.Trait{{Type: typ, Properties: maps.Clone(props[typ])}}
+		return comps
+	}
+}
+
+// derivedNumber is the holds of a backend port written under key.
+func derivedNumber(key string) func(string) []string {
+	return func(name string) []string { return []string{key + ": " + strconv.Itoa(derivedPort(name)) + "\n"} }
 }
 
 func derivedOf(typ string, props map[string]any) func(string, string) []oam.Component {
@@ -188,12 +214,12 @@ func derivedRows() []derivedRow {
 
 		{types: []string{"webservice", "worker", "role-deployment"}, path: "volumes[].configMap",
 			doc: derivedVolume(func(n string) map[string]any {
-				return map[string]any{"type": "configMap", "configMapName": n + "-settings"}
+				return map[string]any{"type": "configMap", "configMapName": derivedSource(n)}
 			}), drops: "configMapName",
-			write: func(n string) any { return map[string]any{"name": n + "-settings"} }, other: map[string]any{"name": "elsewhere"}},
+			write: func(n string) any { return map[string]any{"name": derivedSource(n)} }, other: map[string]any{"name": "elsewhere"}},
 		{types: []string{"webservice", "worker", "role-deployment"}, path: "volumes[].secret",
-			doc: derivedVolume(func(n string) map[string]any { return map[string]any{"type": "secret", "secretName": n + "-keys"} }), drops: "secretName",
-			write: func(n string) any { return map[string]any{"secretName": n + "-keys"} }, other: map[string]any{"secretName": "elsewhere"}},
+			doc: derivedVolume(func(n string) map[string]any { return map[string]any{"type": "secret", "secretName": derivedSource(n)} }), drops: "secretName",
+			write: func(n string) any { return map[string]any{"secretName": derivedSource(n)} }, other: map[string]any{"secretName": "elsewhere"}},
 		{types: []string{"webservice", "worker", "role-deployment"}, path: "volumes[].emptyDir",
 			doc: derivedVolume(func(n string) map[string]any { return map[string]any{"type": "emptyDir", "sizeLimit": derivedSize(n)} }), drops: "sizeLimit",
 			write: func(n string) any { return map[string]any{"sizeLimit": derivedSize(n)} }, other: map[string]any{"sizeLimit": "20Gi"}},
@@ -275,22 +301,22 @@ func derivedRows() []derivedRow {
 			doc: derivedRoute(map[string]map[string]any{"expose": expose}), caps: exposeIngress,
 			under: backends, holds: derivedContains("name: NAME-svc\n")},
 		{trait: true, types: []string{"ingress"}, path: "servicePort",
-			doc:   derivedRoute(map[string]map[string]any{"ingress": ingress}),
-			under: backends, holds: derivedContains("number: 9191\n")},
+			doc:   derivedPorted(map[string]map[string]any{"ingress": ingress}),
+			under: backends, holds: derivedNumber("number")},
 		{trait: true, types: []string{"httproute"}, path: "servicePort",
-			doc:   derivedRoute(map[string]map[string]any{"httproute": ownPort}),
-			under: backends, holds: derivedContains("port: 9191\n")},
+			doc:   derivedPorted(map[string]map[string]any{"httproute": ownPort}),
+			under: backends, holds: derivedNumber("port")},
 		{trait: true, types: []string{"expose"}, path: "servicePort",
-			doc: derivedRoute(map[string]map[string]any{"expose": expose}), caps: exposeIngress,
-			under: backends, holds: derivedContains("number: 9191\n")},
+			doc: derivedPorted(map[string]map[string]any{"expose": expose}), caps: exposeIngress,
+			under: backends, holds: derivedNumber("number")},
 		{trait: true, types: []string{"ingress"}, path: "rules[].paths[].backend",
 			doc: derivedOnTrait(map[string]any{"rules": []any{map[string]any{"host": "a.example.com",
 				"paths": []any{map[string]any{"port": 8080}}}}}),
 			write: derivedSuffixed(""), other: "elsewhere"},
 		// The own backend routes to no other port, so the value is read from the objects.
 		{trait: true, types: []string{"ingress"}, path: "rules[].paths[].port",
-			doc:   derivedRoute(map[string]map[string]any{"ingress": ingress}),
-			under: backends, holds: derivedContains("number: 9191\n")},
+			doc:   derivedPorted(map[string]map[string]any{"ingress": ingress}),
+			under: backends, holds: derivedNumber("number")},
 		{trait: true, types: []string{"httproute"}, path: "parentRefs",
 			doc:   derivedOnTrait(map[string]any{"rules": []any{map[string]any{}}, "gatewayName": "gw"}),
 			write: derivedFixed([]any{map[string]any{"name": "gw", "namespace": "gateway-system"}}),
@@ -325,11 +351,11 @@ func derivedRows() []derivedRow {
 		{trait: true, types: []string{"external-secret"}, path: "targetSecretName", named: true, doc: derivedOnTrait(secret), write: derivedFixed("db"), other: "elsewhere"},
 		{trait: true, types: []string{"external-secret"}, path: "secretStoreRef",
 			doc: func(typ, name string) []oam.Component {
-				return derivedOnTrait(map[string]any{"secretName": "db", "provider": name + "-vault",
+				return derivedOnTrait(map[string]any{"secretName": "db", "provider": derivedSource(name),
 					"data": []any{map[string]any{"secretKey": "password"}}})(typ, name)
 			},
-			write: func(n string) any { return map[string]any{"name": n + "-vault", "kind": "ClusterSecretStore"} },
-			other: map[string]any{"name": "app-vault", "kind": "SecretStore"}},
+			write: func(n string) any { return map[string]any{"name": derivedSource(n), "kind": "ClusterSecretStore"} },
+			other: map[string]any{"name": "orders-config", "kind": "SecretStore"}},
 		{trait: true, types: []string{"external-secret"}, path: "data",
 			doc:   derivedOnTrait(map[string]any{"secretName": "db", "secretStoreRef": secretStore, "remoteRef": map[string]any{"key": "k"}}),
 			holds: derivedContains("secretKey: db\n")},
