@@ -1,6 +1,17 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## [0.2.0-beta.16] - 2026-12-10
+
+### Build
+
+- Update dependency golangci-lint to v2.16.0
+- Move to kure v0.2.0-rc.4 and Kubernetes v0.37.4
+
+### Documentation
+
+- Name which replace lines launcher copies from kure
+
 ## [0.2.0-beta.15] - 2026-12-09
 
 ### Added
