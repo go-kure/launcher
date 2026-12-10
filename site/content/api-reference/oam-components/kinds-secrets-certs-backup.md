@@ -919,7 +919,7 @@ serves the API.
   the label `garage.rajsingh.info/cosi-managed: "true"` beside a non-empty
   `cosi-reservation-owner` annotation. They are read in the component's own
   `labels` and `annotations`: a mark that a trait such as `metadata` adds is
-  not refused, and the operator then writes no Secret
+  not refused, and for a new key the operator can then write no Secret
   (go-kure/launcher#1958);
 - `""` on a field the API or the operator's webhook would then fill (the
   bucket's `globalAlias`, the key's `name` and `secretTemplate.name` among

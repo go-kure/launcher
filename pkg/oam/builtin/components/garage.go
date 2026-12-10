@@ -287,31 +287,41 @@ func validateGarageBucket(spec *garagev1beta1.GarageBucketSpec) error {
 }
 
 // validateGarageKey refuses kubeConfigSecretRef, and an expiresAt of the zero
-// time, which metav1.Time writes as null: the object would ask for no expiry.
+// time, which metav1.Time writes as null: the object would carry no expiry
+// value.
 func validateGarageKey(spec *garagev1beta1.GarageKeySpec) error {
 	if err := refuseGarageKubeConfigRef(spec.ClusterRef); err != nil {
 		return err
 	}
 	if spec.ExpiresAt != nil && spec.ExpiresAt.IsZero() {
-		return errors.New("expiresAt: the zero time cannot be carried by the Garage operator API types, which write it as no expiry")
+		return errors.New("expiresAt: the zero time cannot be carried by the Garage operator API types, which write it as no value")
 	}
 	return nil
 }
 
-// refuseGarageExpiryFraction refuses an authored expiresAt with a fraction of a
-// second other than zero: metav1.Time writes the time to the second. It reads
-// the authored text, as refuseCnpgValidUntilFraction does, since the decode
-// keeps nine digits of a fraction only. It runs on properties the decode took,
-// which hold one spelling of the field.
+// refuseGarageExpiryFraction refuses an expiresAt with a fraction of a second
+// other than zero: metav1.Time writes the time to the second. It reads the
+// text, as refuseCnpgValidUntilFraction does, since the decode keeps nine
+// digits of a fraction only, and reads it from the properties' JSON form, which
+// is what the decode reads, so that a Go caller's value of another type is
+// held too.
 func refuseGarageExpiryFraction(props map[string]any) error {
-	for key, value := range props {
-		text, ok := value.(string)
-		if !ok || !strings.EqualFold(key, "expiresAt") {
-			continue
-		}
-		if m := cnpgValidUntilFraction.FindStringSubmatch(text); m != nil && strings.Trim(m[1], "0") != "" {
-			return errors.New("expiresAt: a fraction of a second cannot be carried by the Garage operator API types, which write the time to the second")
-		}
+	data, err := json.Marshal(props)
+	if err != nil {
+		return errors.Wrap(err, "properties do not serialize to JSON")
+	}
+	var read struct {
+		ExpiresAt any `json:"expiresAt"`
+	}
+	if err := json.Unmarshal(data, &read); err != nil {
+		return errors.Wrap(err, "internal: read the properties' own JSON")
+	}
+	text, ok := read.ExpiresAt.(string)
+	if !ok {
+		return nil
+	}
+	if m := cnpgValidUntilFraction.FindStringSubmatch(text); m != nil && strings.Trim(m[1], "0") != "" {
+		return errors.New("expiresAt: a fraction of a second cannot be carried by the Garage operator API types, which write the time to the second")
 	}
 	return nil
 }
@@ -441,7 +451,7 @@ func refuseGarageCOSIMarks(marks oam.ObjectMetadata) error {
 			garagev1beta1.AnnotationCOSIProvisioningState, garagev1beta1.COSIProvisioningStatePending)
 	}
 	if marks.Annotations[garagev1beta1.AnnotationCOSIAccountID] != "" {
-		return errors.Errorf("annotations: %s is the mark of a key the operator's COSI driver adopted; the operator takes it only beside a status it wrote itself, and writes no Secret for a new key that carries it",
+		return errors.Errorf("annotations: %s pins the identity of a key the operator's COSI driver manages; the operator takes it only beside a status it wrote itself, and writes no Secret for a new key that carries it",
 			garagev1beta1.AnnotationCOSIAccountID)
 	}
 	if marks.Labels[garagev1beta1.LabelCOSIManaged] == "true" && marks.Annotations[garagev1beta1.AnnotationCOSIReservationOwner] != "" {
