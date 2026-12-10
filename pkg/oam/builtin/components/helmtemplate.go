@@ -84,7 +84,7 @@ func (h *HelmTemplateHandler) PropertySchema() map[string]oam.PropertySchema {
 const (
 	releaseNameDerived         = "The component name, shortened as Flux shortens a release name over 53 characters."
 	sourceKindDerived          = "OCIRepository for an oci:// url, else HelmRepository."
-	hookGroupNamePrefixDerived = "<application>-<component> for the hook-group layouts and their directories; their Kustomizations take the base library's name."
+	hookGroupNamePrefixDerived = "<application>-<component> before each hook-group suffix, for the layouts and directories of a chart with several hook groups, shortened past 253 characters; their Kustomizations take the base library's name."
 	layoutKustomizationDerived = "<bundle>-<component>, under per-layout placement; the base library shortens a longer one."
 )
 

@@ -109,7 +109,7 @@ var externalSecretDerivedNames = map[string]string{
 }
 
 var externalSecretDerivedValues = map[string]string{
-	"secretStoreRef":            "From provider: a ClusterSecretStore of that name.",
+	"secretStoreRef":            "Where neither the document nor a capability gives one: a ClusterSecretStore named by provider.",
 	"data":                      "From the remoteRef shorthand: one entry whose secretKey is secretName.",
 	"data[].remoteRef":          "key <namespace>/<secretName> and property the entry's secretKey.",
 	"data[].remoteRef.key":      "<namespace>/<secretName>.",

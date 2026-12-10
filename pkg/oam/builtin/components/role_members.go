@@ -70,9 +70,9 @@ func schemaRoleObjectNames(service bool) map[string]oam.PropertySchema {
 // (parseVolumes).
 func volumeSourceDerived() map[string]string {
 	return map[string]string{
-		"volumes[].configMap": "For a volume of type configMap: name set to configMapName.",
-		"volumes[].secret":    "For a volume of type secret: secretName set to the volume's secretName.",
-		"volumes[].emptyDir":  "For a volume of type emptyDir: sizeLimit set to the volume's sizeLimit.",
+		"volumes[].configMap": "For a volume of type configMap with no configMap object: name set to configMapName. Giving both is refused.",
+		"volumes[].secret":    "For a volume of type secret with no secret object: secretName set to the volume's secretName. Giving both is refused.",
+		"volumes[].emptyDir":  "For a volume of type emptyDir with no emptyDir object: sizeLimit set to the volume's sizeLimit, else empty. Giving both is refused.",
 	}
 }
 
@@ -90,7 +90,7 @@ func roleDerived(service bool) (names, values map[string]string) {
 	values = volumeSourceDerived()
 	maps.Copy(values, map[string]string{
 		"serviceAccountName":        "The name of the ServiceAccount the component generates.",
-		"topologySpreadConstraints": "A spread over nodes from two replicas, and over zones too from three, selecting the component's pods; under a scaler, minReplicas is the count. Authoring it needs topologySpread: false.",
+		"topologySpreadConstraints": "Unless topologySpread is false: from two replicas a spread over nodes, and over zones too from three, selecting the component's pods; under a scaler, minReplicas is the count. Authoring it needs topologySpread: false.",
 	})
 	return names, values
 }

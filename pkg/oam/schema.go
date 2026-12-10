@@ -262,7 +262,9 @@ type PropertySchema struct {
 	// Derived is: DerivedName for the name of an object launcher, or the operator
 	// it configures, creates for the component, so another value renames that
 	// object (or the prefix of such names); DerivedValue for everything else, a reference to an object included,
-	// even where the text is a name. The flat call sites and a model input reject
+	// even where the text is a name. A
+	// property that names a created object in one mode and refers to an existing
+	// one in another carries DerivedName. The flat call sites and a model input reject
 	// it as they reject Derived.
 	DerivedKind DerivedKind `json:"derivedKind,omitempty" yaml:"derivedKind,omitempty"`
 	// GoValue marks a node whose handler decodes it into a Kubernetes API type

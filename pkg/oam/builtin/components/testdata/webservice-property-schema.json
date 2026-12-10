@@ -2655,7 +2655,7 @@
         }
       }
     },
-    "derived": "A spread over nodes from two replicas, and over zones too from three, selecting the component's pods; under a scaler, minReplicas is the count. Authoring it needs topologySpread: false.",
+    "derived": "Unless topologySpread is false: from two replicas a spread over nodes, and over zones too from three, selecting the component's pods; under a scaler, minReplicas is the count. Authoring it needs topologySpread: false.",
     "derivedKind": "value"
   },
   "tty": {
@@ -2673,7 +2673,7 @@
           "type": "object",
           "description": "The configMap volume source, as the Kubernetes VolumeSource field of that name. Read when type is configMap; an unknown field or a wrongly typed value is refused.",
           "additionalProperties": true,
-          "derived": "For a volume of type configMap: name set to configMapName.",
+          "derived": "For a volume of type configMap with no configMap object: name set to configMapName. Giving both is refused.",
           "derivedKind": "value"
         },
         "csi": {
@@ -2702,7 +2702,7 @@
           "type": "object",
           "description": "The emptyDir volume source, as the Kubernetes VolumeSource field of that name. Read when type is emptyDir; an unknown field or a wrongly typed value is refused.",
           "additionalProperties": true,
-          "derived": "For a volume of type emptyDir: sizeLimit set to the volume's sizeLimit.",
+          "derived": "For a volume of type emptyDir with no emptyDir object: sizeLimit set to the volume's sizeLimit, else empty. Giving both is refused.",
           "derivedKind": "value"
         },
         "ephemeral": {
@@ -2773,7 +2773,7 @@
           "type": "object",
           "description": "The secret volume source, as the Kubernetes VolumeSource field of that name. Read when type is secret; an unknown field or a wrongly typed value is refused.",
           "additionalProperties": true,
-          "derived": "For a volume of type secret: secretName set to the volume's secretName.",
+          "derived": "For a volume of type secret with no secret object: secretName set to the volume's secretName. Giving both is refused.",
           "derivedKind": "value"
         },
         "subPath": {
