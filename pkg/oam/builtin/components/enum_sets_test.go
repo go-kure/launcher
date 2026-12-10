@@ -209,6 +209,21 @@ func TestKindEnums_EmptyStringMatchesTheHandler(t *testing.T) {
 			err := build(props)
 			holds := slices.Contains(f.enum, any(""))
 			name := kind + "." + strings.Join(f.path, ".")
+			// Where the handler's answer depends on another property, "" is
+			// accepted when one of the branches accepts it.
+			if branch, ok := enumBranches[name]; ok {
+				if buildErr := build(branch()); buildErr != nil {
+					t.Errorf("%s: its enumBranches properties do not build: %v", name, buildErr)
+				}
+				branched := branch()
+				setAtPath(branched, f.path, value)
+				if branchErr := build(branched); branchErr == nil {
+					if err == nil {
+						t.Errorf("%s: its enumBranches row changes nothing: the enumFixtures properties accept \"\" too", name)
+					}
+					err = nil
+				}
+			}
 			switch {
 			case err == nil && !holds && enumSchemaStricter[name]:
 				stricter[name] = true
