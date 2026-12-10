@@ -283,7 +283,9 @@ consumer does not have to guess from the property's name:
 | `name` | the name of an object that launcher, or the operator it configures, creates for the component, or the prefix of such names; another value renames it | `objectName`, `releaseName`, `pdbName`, `secretName` of `expose` |
 | `value` | anything else computed, a reference to an object included, even where the text is a name | `selector`, `targetPort`, `serviceAccountName`, `repository` of `volsync` |
 
-Every mark carries one of the two, and no property carries `derivedKind` without `derived`.
+Every mark carries one of the two, and no property carries `derivedKind` without `derived`. A
+property that names a created object in one mode and refers to an existing one in another
+(`targetSecretName` of `external-secret` under `creationPolicy: Merge`) carries `name`.
 
 These carry no mark:
 

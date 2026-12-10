@@ -77,10 +77,10 @@ var httpRouteDerivedNames = map[string]string{
 }
 
 var httpRouteDerivedValues = map[string]string{
-	"serviceName":         "The name of the component's Service, else the component name. An authored one needs servicePort beside it.",
-	"servicePort":         "The first port of the component's Service. A component that exposes a port refuses an authored one.",
+	"serviceName":         "The name of the component's Service, else the component name. An authored one needs servicePort beside it, so it is refused wherever servicePort is.",
+	"servicePort":         "The first port of the component's Service. An authored one is refused where the component exposes a port, or its Service is headless with none.",
 	"parentRefs":          "One reference to the Gateway gatewayName names, in gatewayNamespace.",
-	"rules[].backendRefs": "One reference to the trait's serviceName and servicePort, else to the component's own Service and port.",
+	"rules[].backendRefs": "One reference: the name from the trait's serviceName, else the component's Service name, else the component name; the port from the trait's servicePort, else the Service's first port.",
 }
 
 // PropertySchema declares the httproute trait's user-facing properties. The Gateway
