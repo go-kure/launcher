@@ -63,7 +63,8 @@ edited.
 
 Every `app` label and `app` selector this package generates to identify a component is
 valued at `oam.ComponentLabelValue(<component>)`, never the raw component name —
-`appLabels` and `deploymentComponentLabels` call it, and nothing else writes the value.
+`appLabels` calls it (`deploymentComponentLabels` returns its map), and nothing else
+writes the value.
 Authored values are emitted as written: an authored `selector` on a `service` component
 replaces the generated one and is not projected, and a type that emits authored objects
 (`passthrough`, for one) adds no `app` label. The one authored value that is checked is
@@ -620,13 +621,11 @@ an explicit field assignment. Two consequences a reader needs:
 
 **`spec.selector` is written explicitly, and must agree with the pod template.**
 Deployment, StatefulSet and DaemonSet all require `spec.selector` and get no
-server-side default for it, so each handler assigns
-`&metav1.LabelSelector{MatchLabels: …}` from the same helper that produced
-`spec.template.metadata.labels` — `deploymentComponentLabels` for `worker`,
-which lowers to a `role-deployment` component (its affinity selector
-uses `appLabels`), and `appLabels` for `webservice` (it
-returns a fresh `{"app": <label value>}` map, per the ownership rule above, valued
-as [The `app` label](#the-app-label) describes). The raw `deployment`, `statefulset`, `daemonset`
+server-side default for it, so a selector launcher writes and the pod template's
+`app` label come from one helper, `appLabels` (a fresh `{"app": <label value>}`
+map per call, per the ownership rule above, valued as [The `app`
+label](#the-app-label) describes). `webservice` and `worker`, which lower to a
+`role-deployment` component, always take that selector. The raw `deployment`, `statefulset`, `daemonset`
 and `replicaset` take an authored `selector` too: the handler adds the `app` label to
 the template and refuses a selector that the label would stop matching. Left out, the
 selector is derived from that label. This is

@@ -868,8 +868,9 @@ The trait is strict in five ways, each an error at build time:
   written, so a document does not build in one environment and fail in
   another whose policy raises the count. `webservice` and
   `worker` always select on `app: <component>`; a `deployment` selects on what its
-  author wrote, and a `manifests` Deployment can declare any selector. Both are
-  refused when the selector does not meet this rule.
+  author wrote, or on `app: <component>` where its author wrote none, and a
+  `manifests` Deployment can declare any selector. A `deployment` or `manifests`
+  selector is refused when it does not meet this rule.
 
 ## The disruption trait
 
