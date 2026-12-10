@@ -87,8 +87,8 @@ func (h *CronjobHandler) CanHandle(componentType string) bool {
 }
 
 // PropertySchema declares every top-level batchv1.CronJobSpec field by its json
-// name. Structured fields are open objects whose content is checked by the
-// strict decode, not by this schema.
+// name. Structured fields are open objects, closed by the strict decode; of them
+// only `jobTemplate` declares its fields (go-kure/launcher#1946).
 func (h *CronjobHandler) PropertySchema() map[string]oam.PropertySchema {
 	jobTemplate := jobTemplateSchema("Required. CronJob spec.jobTemplate: the Job each run creates, its `metadata` and its `spec`. The pod template under spec.template is held to what the pod kind holds its own to (containers required, the image rule, ephemeralContainers, priority and overhead refused) and to the environment policy; its metadata.labels gains the `app` label, and an authored `app` with another value is refused. The Job's spec.selector and spec.manualSelector true are refused: the API server generates the selector.")
 	jobTemplate.Required = true

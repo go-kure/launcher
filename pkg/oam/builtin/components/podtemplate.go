@@ -42,8 +42,8 @@ type podTemplateProperties struct {
 }
 
 // PropertySchema declares the one authorable corev1.PodTemplate field by its
-// json name: an open object whose content is checked by the strict decode, not
-// by this schema.
+// json name: an open object, closed by the strict decode, with the fields of the
+// template declared (go-kure/launcher#1946).
 func (h *PodTemplateHandler) PropertySchema() map[string]oam.PropertySchema {
 	template := podTemplateSchema("Required. PodTemplate template: the pod the template describes. Its spec is held to what the pod kind holds its own to (containers required, the image rule, ephemeralContainers, priority and overhead refused) and to the environment policy. metadata is carried as authored; no label is added.")
 	template.Required = true

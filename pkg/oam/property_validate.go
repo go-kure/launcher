@@ -765,6 +765,11 @@ func validatePropertyValue(schema PropertySchema, value any, path string) (any, 
 		// — see the doc comment above.
 		return value, nil
 	}
+	if schema.GoValue {
+		if kind := reflect.ValueOf(value).Kind(); kind == reflect.Struct || kind == reflect.Pointer {
+			return value, nil
+		}
+	}
 
 	if schema.Type != "" && len(schema.Types) > 0 {
 		// A schema, not a document, is wrong here — the same loud failure as an

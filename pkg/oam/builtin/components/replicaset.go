@@ -30,11 +30,11 @@ func (h *ReplicaSetHandler) CanHandle(componentType string) bool {
 }
 
 // PropertySchema declares every top-level appsv1.ReplicaSetSpec field by its
-// json name. Structured fields are open objects whose content is checked by
-// the strict decode, not by this schema.
+// json name. Structured fields are open objects, closed by the strict decode; of them
+// only `template` declares its fields (go-kure/launcher#1946).
 func (h *ReplicaSetHandler) PropertySchema() map[string]oam.PropertySchema {
 	selector := podObjectSchema("ReplicaSet spec.selector: the label selector over the pods the ReplicaSet owns, matching the template's labels; immutable once the object exists. Left out, it is `matchLabels` with the `app` label launcher adds to the template. An authored one that rules out that label is refused.", "LabelSelector")
-	template := podTemplateSchema("Required. ReplicaSet spec.template: the pods the ReplicaSet creates. Its spec is held to what the pod kind holds its own to (containers required, the image rule, ephemeralContainers, priority and overhead refused) and to the environment policy; activeDeadlineSeconds is refused. metadata.labels gains the `app` label; an authored `app` with another value is refused.")
+	template := podTemplateSchema("Required. ReplicaSet spec.template: the pods the ReplicaSet creates. Its spec is held to what the pod kind holds its own to (containers required, the image rule, ephemeralContainers, priority and overhead refused) and to the environment policy; activeDeadlineSeconds is refused. metadata.labels gains the `app` label; an authored `app` with another value is refused.", "activeDeadlineSeconds")
 	template.Required = true
 	return oam.DeclareBounds(map[string]oam.PropertySchema{
 		"replicas":        {Type: oam.PropertyTypeInteger, Description: "ReplicaSet spec.replicas: the number of pods. The API server defaults it to 1. Held to the environment policy's replica maximum; no policy default is filled."},

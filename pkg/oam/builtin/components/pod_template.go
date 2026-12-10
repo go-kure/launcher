@@ -2,6 +2,7 @@ package components
 
 import (
 	"maps"
+	"reflect"
 
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -18,14 +19,54 @@ import (
 // creates from it carry the `app` label.
 
 // podTemplateSchema is the schema of a `template` property: an open object
-// decoded strictly into corev1.PodTemplateSpec. It names the gated paths of the pod
-// spec under it (podTemplateGatedPaths and podTemplateValueGatedPaths), which the open
-// schema hides from the gate check.
-func podTemplateSchema(desc string) oam.PropertySchema {
+// decoded strictly into corev1.PodTemplateSpec, with the fields of the template
+// declared (podTemplateFields). leftOut are the pod spec fields the kind
+// refuses. It names the gated paths of the pod spec under it
+// (podTemplateGatedPaths and podTemplateValueGatedPaths); the fields below it
+// carry no gate of their own.
+func podTemplateSchema(desc string, leftOut ...string) oam.PropertySchema {
 	s := podObjectSchema(desc, "PodTemplateSpec")
 	s.GatedPaths = podTemplateGatedPaths()
 	s.ValueGatedPaths = podTemplateValueGatedPaths()
+	s.Properties, s.GoValue = podTemplateFields(leftOut...), true
 	return s
+}
+
+// podTemplateFields are the fields of a pod template: its metadata, and the pod
+// spec as the pod kind publishes it (podFields) without leftOut. No field below
+// the spec is required here: what a template must hold stays the kind's own
+// refusal.
+func podTemplateFields(leftOut ...string) map[string]oam.PropertySchema {
+	typ := reflect.TypeFor[corev1.PodTemplateSpec]()
+	spec := podFields()
+	for _, name := range leftOut {
+		delete(spec, name)
+	}
+	for name, prop := range spec {
+		spec[name] = nestedPodField(prop)
+	}
+	return map[string]oam.PropertySchema{
+		"metadata": apiMetadata(apiFieldDoc(typ, "metadata")),
+		"spec": {
+			Type: oam.PropertyTypeObject, AdditionalProperties: true, GoValue: true,
+			Description: apiFieldDoc(typ, "spec"),
+			Properties:  spec,
+		},
+	}
+}
+
+// nestedPodField is a property of the pod kind as a template holds it: not
+// required, and with no gate of its own, since the template names the gated
+// paths.
+func nestedPodField(prop oam.PropertySchema) oam.PropertySchema {
+	prop.Required, prop.Gate, prop.GoValue = false, "", true
+	prop.GatedPaths, prop.ValueGatedPaths, prop.ValueGates = nil, nil, nil
+	if prop.Items != nil {
+		item := *prop.Items
+		item.GatedPaths, item.ValueGatedPaths = nil, nil
+		prop.Items = &item
+	}
+	return prop
 }
 
 // podTemplateDefaultedZeros is the defaulted-zero list of a spec whose pod
@@ -63,12 +104,21 @@ func validateBatchPodTemplateAt(prefix string, t *corev1.PodTemplateSpec, level 
 
 // jobTemplateSchema is the schema of a `jobTemplate` property: an open object
 // decoded strictly into batchv1.JobTemplateSpec. It names the gated paths of
-// the pod spec beneath its spec.template, which the open schema hides from the
-// gate check.
+// the pod spec beneath its spec.template. Its fields are those of the API type,
+// the pod template among them (podTemplateFields), less the selector and
+// manualSelector, which a CronJob's job template may not set.
 func jobTemplateSchema(desc string) oam.PropertySchema {
 	s := podObjectSchema(desc, "JobTemplateSpec")
 	s.GatedPaths = podTemplateGatedPathsUnder("spec.template.")
 	s.ValueGatedPaths = podTemplateValueGatedPathsUnder("spec.template.")
+	s.Properties, s.GoValue = apiFields(reflect.TypeFor[batchv1.JobTemplateSpec]()), true
+	// apiFields builds a new map each time, so the spec's is this schema's own.
+	spec := s.Properties["spec"].Properties
+	delete(spec, "selector")
+	delete(spec, "manualSelector")
+	template := spec["template"]
+	template.Properties = podTemplateFields()
+	spec["template"] = template
 	return s
 }
 

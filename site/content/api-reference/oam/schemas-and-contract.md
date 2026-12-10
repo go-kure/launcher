@@ -157,6 +157,12 @@ capability rendering is resolved into it (see [Lowering](transform-and-lowering.
 recorded with `Component.RenderReserved` or `Trait.RenderReserved` is exempt while the
 key still holds it (see [Lowering](transform-and-lowering.md#lowering)).
 
+A node may be marked `GoValue`, which is not published: its handler decodes it into a
+Kubernetes API type, so a Go struct or pointer that a lowering rule or a program puts there is
+taken as written and left to that decode. A value read from a document is a map, a list or a
+scalar and is validated as at any other node. The built-in pod and template schemas set it on
+every node they derive from the API types.
+
 A schema field may also name a Kubernetes feature gate in `Gate` (published as `gate`):
 the field needs that gate on the cluster. A `ClusterProfile` that states
 `spec.kubernetesVersion` below the release where the gate is on by default has an authored
@@ -173,8 +179,8 @@ properties of the built-in components carry one today: `EnvFiles`
 container's on the workload kinds, any container's on the raw-PodSpec kinds below), `PodLevelResources` (`podResources`) and `HostnameOverride`
 (`hostnameOverride`). The check reads the declared schema, so it stops at an open object
 (`AdditionalProperties` with no `Properties`). The raw-PodSpec kinds (`pod` and the kinds
-that take a pod template, and the `template` of `cnpg-pooler`) leave their containers and template spec open, and their open
-nodes carry `GatedPaths` (published as `gatedPaths`) instead: gate-relative paths
+that take a pod template, and the `template` of `cnpg-pooler`) declare the fields below their containers and template
+spec with no gate of their own, and the node above them carries `GatedPaths` (published as `gatedPaths`) instead: gate-relative paths
 (`env[].valueFrom.fileKeyRef`, with `[]` after an array key) to the gate the field needs,
 read by the gate check alone, so property validation and what a document is accepted as do
 not change. A consumer that predates `gatedPaths` ignores it.
@@ -215,7 +221,9 @@ list names the class and never the limit, which is the policy's. On an open node
 object that takes keys the schema does not declare, or an array of such items) it lists every
 class a value at an undeclared key below the node can cause, with no path; a property the
 node does declare carries its own. For an array of open items the list is on the array where
-its items declare no property, and on the items where they do. A string property whose value
+its items declare no property, and on the items where they do. The fields derived from a
+Kubernetes API type (the `GoValue` nodes) are the exception: they declare none, and the list on
+the property that holds them covers every value below it. A string property whose value
 is a document the handler reads object by object, or the url that document is fetched from
 (`inline` and `url` of `manifests`), lists the classes of the refusals of those objects. A
 property declares a class when a value at it alone can cause it: the properties that name a

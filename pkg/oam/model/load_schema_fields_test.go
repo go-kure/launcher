@@ -69,6 +69,9 @@ func TestLoad_InputSchemaFieldDecisions(t *testing.T) {
 	fields := map[string]bool{}
 	for i := range typ.NumField() {
 		key, _, _ := strings.Cut(typ.Field(i).Tag.Get("yaml"), ",")
+		if key == "-" {
+			continue // no document writes it, a model input included
+		}
 		fields[key] = true
 		if _, ok := inputFieldDecisions[key]; !ok {
 			t.Errorf("oam.PropertySchema key %q has no decision in inputFieldDecisions: say whether a model input accepts it", key)

@@ -52,6 +52,9 @@ func propertySchemaKeys(t *testing.T) []string {
 		f := typ.Field(i)
 		yamlKey, _, _ := strings.Cut(f.Tag.Get("yaml"), ",")
 		jsonKey, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+		if yamlKey == "-" && jsonKey == "-" {
+			continue // no document writes it, so no flat site is asked about it
+		}
 		if yamlKey == "" || yamlKey != jsonKey {
 			t.Errorf("PropertySchema.%s: yaml key %q and json key %q, want one non-empty key for both", f.Name, yamlKey, jsonKey)
 			continue
