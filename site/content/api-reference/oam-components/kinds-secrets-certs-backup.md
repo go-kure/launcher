@@ -843,7 +843,8 @@ The properties are the top-level json fields of the spec type
 `clusterRef` with its `name` is required. Launcher writes no default: unset,
 a bucket's `deletionPolicy` is the API's `Delete`, so a bucket to keep when
 its object goes sets `Retain`. The type writes the `read`, `write` and `owner`
-flags of a grant, and `neverExpires`, whether or not they were authored.
+flags of a grant (those under `allBuckets` too), `permissions.createBucket` and
+`neverExpires`, whether or not they were authored.
 
 ### Outputs
 
@@ -854,11 +855,13 @@ Each emits one object in the build namespace, named after the component unless
 The operator writes a key's credentials into a Secret, named by
 `secretTemplate.name`, else by the object, and the component declares it as
 the object its controller makes. Its data keys are `access-key-id`,
-`secret-access-key`, `endpoint`, `host`, `scheme` and `region` unless
-`secretTemplate` renames or leaves them out. The `s3-access` model reads such
-a Secret by name (`credentials.existingSecret`). To give it the key names of
+`secret-access-key`, `endpoint`, `host`, `scheme` and `region`;
+`secretTemplate` renames them, and can leave out the last four
+(`includeEndpoint`, `includeRegion`). The `s3-access` model reads such a
+Secret by name (`credentials.existingSecret`). To give it the key names of
 the model's `plain` format, add the bucket's name under `bucket-name`; the
-operator writes it only for a key that references exactly one bucket.
+operator writes it only for a key whose one grant in `bucketPermissions` names
+the bucket by `bucketRef` or `globalAlias`, with no `allBuckets`.
 
 ```yaml {check="build" profile="examples/cluster-profiles/minimal.yaml"}
 apiVersion: launcher.gokure.dev/v1alpha1
