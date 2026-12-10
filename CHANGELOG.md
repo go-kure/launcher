@@ -1,6 +1,39 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## [0.2.0-beta.17] - 2026-12-10
+
+### Build
+
+- Require kure v0.2.0-rc.5
+
+### Document Format
+
+- A deployment, statefulset, daemonset or replicaset component in app.yaml may omit selector
+- One app-label map for the role kinds, and the pages that name the selector
+- Kind components in app.yaml declare their fixed value sets as enum
+- App.yaml keeps an empty compression and receiver kind where they built
+- App.yaml pod fields in pod, template and jobTemplate are declared and held
+- App.yaml pooler templates keep "", and typed values still pass
+- App.yaml pooler restart rules list no "" the Pooler refuses
+- App.yaml fixed value sets one level inside open objects of kind components are declared as enum
+- Each published enum of a VictoriaMetrics kind is its own copy of the set
+- Give the walker control test its doc comment back
+
+### Documentation
+
+- Describe the decoder-local type list accurately
+
+### Fixed
+
+- Mark the upstream Flux receiver constant as an allowed term
+- Name the default case of the API schema's kind switch
+- List the Garage constructors and admit their decoder type
+
+### Testing
+
+- Drop an unneeded conversion in the selector test
+
 ## [0.2.0-beta.16] - 2026-12-10
 
 ### Build
