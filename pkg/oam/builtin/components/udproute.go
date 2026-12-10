@@ -39,7 +39,7 @@ func (h *UDPRouteHandler) declaredSchema() map[string]oam.PropertySchema {
 	const spec = "UDPRoute spec."
 	return map[string]oam.PropertySchema{
 		"parentRefs":         gatewayRouteParentRefs(spec),
-		"useDefaultGateways": gatewayRouteUseDefaultGateways(spec, "UDPRoute"),
+		"useDefaultGateways": withEnum(gatewayRouteUseDefaultGateways(spec, "UDPRoute"), orEmpty(gatewayDefaultScopes)...),
 		"rules": {
 			Type: oam.PropertyTypeArray, Required: true,
 			Description: "Required. " + spec + "rules: the rule of the route; the API accepts exactly one.",

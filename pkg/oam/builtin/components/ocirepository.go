@@ -37,7 +37,7 @@ func (h *OCIRepositoryHandler) PropertySchema() map[string]oam.PropertySchema {
 		"url":                fluxSourceRequiredString("OCIRepository spec.url: an oci:// artifact repository URL. When the policy's allowed registries are non-empty, it must be oci://<registry>/<repository> with a registry that is localhost or contains . or : (Flux reads any other first segment as a Docker Hub namespace), and that registry must be in the list. A user or password in it is refused: put the credential in a Secret named by secretRef."),
 		"ref":                fluxSourceObject("OCIRepository spec.ref: the tag, semver range or digest to pull (Flux defaults to the latest tag)."),
 		"layerSelector":      fluxSourceObject("OCIRepository spec.layerSelector: which artifact layer to extract or copy."),
-		"provider":           fluxSourceString("OCIRepository spec.provider for authentication: generic, aws, azure or gcp."),
+		"provider":           withEnum(fluxSourceString("OCIRepository spec.provider for authentication: generic, aws, azure or gcp."), orEmpty(ociProviders)...),
 		"secretRef":          fluxSourceObject("OCIRepository spec.secretRef: the registry login Secret, in the namespace the OCIRepository lands in."),
 		"verify":             fluxSourceObject("OCIRepository spec.verify: signature verification of the artifact."),
 		"serviceAccountName": fluxSourceString("OCIRepository spec.serviceAccountName whose image pull secrets authenticate the pull."),

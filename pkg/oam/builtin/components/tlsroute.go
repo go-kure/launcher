@@ -40,7 +40,7 @@ func (h *TLSRouteHandler) declaredSchema() map[string]oam.PropertySchema {
 	const spec = "TLSRoute spec."
 	return map[string]oam.PropertySchema{
 		"parentRefs":         gatewayRouteParentRefs(spec),
-		"useDefaultGateways": gatewayRouteUseDefaultGateways(spec, "TLSRoute"),
+		"useDefaultGateways": withEnum(gatewayRouteUseDefaultGateways(spec, "TLSRoute"), orEmpty(gatewayDefaultScopes)...),
 		"hostnames": {
 			Type: oam.PropertyTypeArray, Required: true,
 			Description: "Required. " + spec + "hostnames: the server names (SNI) of the TLS handshakes the route takes, at least one and at most 1024. A name may start with the wildcard label `*.`; an IP address is not a name.",

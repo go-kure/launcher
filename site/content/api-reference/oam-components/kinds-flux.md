@@ -448,26 +448,24 @@ HelmRelease version as an example.
 - a list the API wants an item of that is authored empty
   (the `sources`, `artifacts` and `copy` of an `artifactgenerator`), and
   one longer than the API allows;
-- every value rule of the API but the pattern of a duration: enumerations
-  (`eventSeverity`, a source's `kind`, `digestReflectionPolicy`, a
-  policy's `order`), lengths (a source's `name` and `namespace`,
+- every value rule of the API but the pattern of a duration: the enumerations
+  the schema does not declare (a policy's `order`), lengths (a source's `name` and `namespace`,
   `summary`), and that a source with `matchLabels` is named `*`, which
   the type documents and no marker states;
 - a `policy` that names none of `semver`, `alphabetical` and `numerical`,
   or more than one: the type calls it a union, and no marker holds it to
   one;
-- of a `fluxcd-provider`, the enumeration of `type`, the lengths of
+- of a `fluxcd-provider`, the lengths of
   `channel`, `username` and `address`; an `address` that is no URL with a host is
   written as authored unless it holds an `@` (Policy, below);
-- of a `fluxcd-receiver`, the enumerations (`type`, a resource's `kind`),
-  the lengths of a resource's `name` and `namespace`, the pattern of an
+- of a `fluxcd-receiver`, the lengths of a resource's `name` and `namespace`, the pattern of an
   `issuerURL` (an `http` or `https` URL; one that parses with no host is
   written as authored unless it holds an `@`, and one that does not parse
   is refused without naming the value), a `validations` list authored
   empty, two OIDC providers of one `issuerURL`, which the type keys the
   list by, and that a resource with `matchLabels` is named `*`, which the
   type documents and no marker states;
-- of an `imagerepository`, the enumeration of `provider`, the length of
+- of an `imagerepository`, the length of
   `serviceAccountName`, an `exclusionList` of more than 25 entries, an
   `accessFrom` whose `namespaceSelectors` is authored empty, and whether
   `image` is a repository name the controller accepts: one that carries a
@@ -475,15 +473,15 @@ HelmRelease version as an example.
 - an `imageupdateautomation` with no `git`, which the type documents as
   "technically optional, but in practice mandatory" and no marker
   requires; the pattern of `git.push.refspec` and the enumerations
-  (`sourceRef.kind`, `update.strategy`, a signing key's `type`);
+  (`update.strategy`, a signing key's `type`);
 - of an `artifactgenerator`, the patterns (`serviceAccountName`, a
   source's `alias`, `name` and `namespace`, `pathPattern`, an artifact's
   `inputsFrom`, `revision` and `originRevision`, a copy's `from` and
   `to`), the lengths and the
-  enumerations (a source's `kind`, a copy's `strategy`); that an alias is
+  enumeration of a copy's `strategy`; that an alias is
   unique and that a path, a `revision` or an `originRevision` names an
   alias that is declared, which the type documents and no marker states;
-- of a `resourcesetinputprovider`, the enumeration of `type`, the pattern
+- of a `resourcesetinputprovider`, the pattern
   of `url` (an `http`, `https` or `oci` URL) and the maximum of
   `filter.limit` (10000); the `url` scheme each type takes is an
   expression rule (below).

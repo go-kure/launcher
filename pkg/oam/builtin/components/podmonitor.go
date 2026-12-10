@@ -52,10 +52,10 @@ func (h *PodMonitorHandler) PropertySchema() map[string]oam.PropertySchema {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true, Required: true,
 			Description: "Required. PodMonitor spec.selector: the label query over the Pods to scrape (matchLabels, matchExpressions). {} selects every Pod of the selected namespaces. Decoded strictly into the Kubernetes API type: see LabelSelector in the Kubernetes API reference.",
 		},
-		"selectorMechanism": {
+		"selectorMechanism": withEnum(oam.PropertySchema{
 			Type:        oam.PropertyTypeString,
 			Description: "PodMonitor spec.selectorMechanism: how the targets are selected: RelabelConfig (relabel configurations filter the discovered targets) or RoleSelector. Unset, the operator uses relabel configurations. Requires Prometheus v2.17.0 or later.",
-		},
+		}, orEmpty(monitoringSelectorMechanisms)...),
 		"namespaceSelector": {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true,
 			Description: "PodMonitor spec.namespaceSelector: the namespaces the Pods are discovered in: any (every namespace) or matchNames. Unset, the PodMonitor's own namespace; the object then carries an empty one.",

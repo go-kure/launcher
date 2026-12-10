@@ -1,0 +1,632 @@
+package components_test
+
+import (
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"maps"
+	"reflect"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	cnpgv1 "github.com/cloudnative-pg/cloudnative-pg/api/v1"
+	helmv2 "github.com/fluxcd/helm-controller/api/v2"
+	kustv1 "github.com/fluxcd/kustomize-controller/api/v1"
+	sourcev1 "github.com/fluxcd/source-controller/api/v1"
+	"golang.org/x/tools/go/packages"
+	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
+
+	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/builtin/registry"
+)
+
+// The tests below hold every property of a component kind whose Kubernetes type
+// is a fixed set to declaring it as `enum` (go-kure/launcher#1945). An enum value
+// is one the API server's validation accepts for that field: the
+// +kubebuilder:validation:Enum marker of the field, else of its type, else the
+// string constants of its type. The validation code itself is in
+// k8s.io/kubernetes, which launcher does not link, so a difference between the
+// constants and the validation is written down in enumOverrides.
+
+// enumOtherKindTypes names the Kubernetes types of the component kinds that
+// coreKindSchemas and cnpgKindSchemas do not hold.
+var enumOtherKindTypes = map[string][]reflect.Type{
+	"bucket":                {reflect.TypeFor[sourcev1.BucketSpec]()},
+	"cnpg-cluster":          {reflect.TypeFor[cnpgv1.ClusterSpec]()},
+	"configmap":             {reflect.TypeFor[corev1.ConfigMap]()},
+	"fluxcd-kustomization":  {reflect.TypeFor[kustv1.KustomizationSpec]()},
+	"gitrepository":         {reflect.TypeFor[sourcev1.GitRepositorySpec]()},
+	"helmchart":             {reflect.TypeFor[sourcev1.HelmChartSpec]()},
+	"helmrelease":           {reflect.TypeFor[helmv2.HelmReleaseSpec]()},
+	"helmrepository":        {reflect.TypeFor[sourcev1.HelmRepositorySpec]()},
+	"ocirepository":         {reflect.TypeFor[sourcev1.OCIRepositorySpec]()},
+	"persistentvolumeclaim": {reflect.TypeFor[corev1.PersistentVolumeClaimSpec]()},
+	"role-deployment":       {reflect.TypeFor[appsv1.DeploymentSpec](), reflect.TypeFor[corev1.PodSpec](), reflect.TypeFor[corev1.Container]()},
+	"secret":                {reflect.TypeFor[corev1.Secret]()},
+	"service":               {reflect.TypeFor[corev1.ServiceSpec]()},
+	"serviceaccount":        {reflect.TypeFor[corev1.ServiceAccount]()},
+}
+
+// enumNoKindType names the component kinds that project no Kubernetes type:
+// their properties are whole objects, or launcher's own.
+var enumNoKindType = []string{"crd", "helmtemplate", "manifests", "passthrough"}
+
+// enumOpenSets names the types that have constants and accept other values too.
+var enumOpenSets = map[string]string{
+	"k8s.io/api/core/v1.SecretType":                "any string is a Secret type",
+	"k8s.io/api/core/v1.FinalizerName":             "a finalizer is any domain-qualified name",
+	"k8s.io/api/core/v1.PodConditionType":          "a readiness gate names a condition of the author's own",
+	"sigs.k8s.io/gateway-api/apis/v1.ProtocolType": "a listener protocol may be a domain-prefixed name",
+}
+
+// enumOverrides lists, per "<component>.<path>", a field that accepts fewer values
+// than its type has constants: the values it accepts, and who refuses the others.
+var enumOverrides = map[string]struct {
+	accepted []string
+	cite     string
+}{
+	"storageclass.reclaimPolicy": {[]string{"Delete", "Retain"}, storageClassReclaim},
+
+	"role-deployment.resizePolicy[].resourceName":                  {[]string{"cpu", "memory"}, resizeCPUAndMemory},
+	"role-deployment.initContainers[].resizePolicy[].resourceName": {[]string{"cpu", "memory"}, resizeCPUAndMemory},
+
+	// launcher's own refusal (restartRuleActions, container_fields.go).
+	"role-deployment.initContainers[].restartPolicyRules[].action": {[]string{"Restart"}, "role-deployment leaves RestartAllContainers out"},
+
+	"role-deployment.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[].matchFields[].operator": {[]string{"In", "NotIn"}, matchFieldOperators},
+	"role-deployment.affinity.nodeAffinity.preferredDuringSchedulingIgnoredDuringExecution[].preference.matchFields[].operator":       {[]string{"In", "NotIn"}, matchFieldOperators},
+}
+
+const (
+	storageClassReclaim = "kubernetes v1.37 pkg/apis/storage/validation/validation.go, supportedReclaimPolicy"
+	resizeCPUAndMemory  = "kubernetes v1.37 pkg/apis/core/validation/validation.go, supportedResizeResources"
+	matchFieldOperators = "kubernetes v1.37 pkg/apis/core/validation/validation.go, a node field selector takes In or NotIn"
+)
+
+// enumSchemaStricter lists the enums that lack "" although the handler accepts it:
+// the published schema refused "" there before the test existed.
+var enumSchemaStricter = map[string]bool{
+	"helmtemplate.source.kind":                                    true,
+	"persistentvolumeclaim.volumeMode":                            true,
+	"service.ports[].protocol":                                    true,
+	"service.type":                                                true,
+	"role-deployment.dnsPolicy":                                   true,
+	"role-deployment.podSecurityContext.fsGroupChangePolicy":      true,
+	"role-deployment.podSecurityContext.seLinuxChangePolicy":      true,
+	"role-deployment.podSecurityContext.supplementalGroupsPolicy": true,
+	"role-deployment.preemptionPolicy":                            true,
+	"role-deployment.securityContext.procMount":                   true,
+}
+
+// enumGatedConstants answers every constant of a published set that its source
+// marks with a feature gate. A gated value the API accepts with the gate on
+// stays in the enum.
+var enumGatedConstants = map[string]string{
+	"k8s.io/api/apps/v1.RecreateStatefulSetStrategyType": "alpha behind StatefulSetRecreateStrategy; accepted with the gate on",
+}
+
+func TestKindEnums_DeclareEveryFixedSet(t *testing.T) {
+	typesOf := enumKindTypes(t)
+	src := newEnumSource(t)
+	handlers := registry.ComponentHandlers()
+	checked := 0
+	used := map[string]bool{}
+	for _, kind := range slices.Sorted(maps.Keys(handlers)) {
+		p, ok := handlers[kind].(oam.PropertySchemaProvider)
+		if !ok {
+			continue
+		}
+		if len(typesOf[kind]) == 0 {
+			if !slices.Contains(enumNoKindType, kind) {
+				t.Errorf("%s: no Kubernetes type is named for it: add it to enumOtherKindTypes, or to enumNoKindType", kind)
+			}
+			continue
+		}
+		schema := p.PropertySchema()
+		for _, typ := range typesOf[kind] {
+			w := &enumWalk{src: src, kind: kind, used: used}
+			w.object("", typ, schema, map[reflect.Type]bool{})
+			checked += w.checked
+			for _, defect := range w.defects {
+				t.Errorf("%s: %s", kind, defect)
+			}
+		}
+	}
+	if checked < 150 {
+		t.Errorf("the walk found %d fixed-set fields, want at least 150: it no longer reaches the schemas", checked)
+	}
+	for _, name := range slices.Sorted(maps.Keys(enumOpenSets)) {
+		if !used[name] {
+			t.Errorf("enumOpenSets names %s, which no published field has", name)
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(enumOverrides)) {
+		if !used[name] {
+			t.Errorf("enumOverrides names %s, which the walk did not reach", name)
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(enumGatedConstants)) {
+		if !used[name] {
+			t.Errorf("enumGatedConstants names %s, which no published set holds", name)
+		}
+	}
+}
+
+// The walk reports a fixed set without an enum: the control of the test above.
+func TestKindEnums_WalkReportsAMissingEnum(t *testing.T) {
+	w := &enumWalk{src: newEnumSource(t), kind: "control", used: map[string]bool{}}
+	w.object("", reflect.TypeFor[appsv1.DeploymentSpec](), map[string]oam.PropertySchema{
+		"strategy": {Type: oam.PropertyTypeObject, AdditionalProperties: true},
+	}, map[reflect.Type]bool{})
+	want := "strategy.type: declares no enum, want [Recreate RollingUpdate]"
+	if len(w.defects) != 1 || w.defects[0] != want {
+		t.Errorf("defects = %q, want [%q]", w.defects, want)
+	}
+}
+
+// An enum holds "" only where the handler accepts "" for the property, and every
+// such enum holds it: publishing a set refuses no document that built before.
+func TestKindEnums_EmptyStringMatchesTheHandler(t *testing.T) {
+	handlers := registry.ComponentHandlers()
+	stricter := map[string]bool{}
+	defer func() {
+		for _, name := range slices.Sorted(maps.Keys(enumSchemaStricter)) {
+			if !stricter[name] {
+				t.Errorf("enumSchemaStricter names %s, whose enum and handler agree", name)
+			}
+		}
+	}()
+	for _, kind := range slices.Sorted(maps.Keys(handlers)) {
+		p, ok := handlers[kind].(oam.PropertySchemaProvider)
+		if !ok {
+			continue
+		}
+		var fields []enumField
+		collectEnumFields(nil, p.PropertySchema(), &fields)
+		if len(fields) == 0 {
+			continue
+		}
+		build := func(props map[string]any) error {
+			_, err := handlers[kind].ToApplicationConfig(&oam.Component{Name: "fast", Type: kind, Properties: props}, "data")
+			return err
+		}
+		// A refusal below counts only where the same properties build without "".
+		if err := build(enumBase(kind)); err != nil {
+			t.Errorf("%s: its enumFixtures properties do not build: %v", kind, err)
+			continue
+		}
+		for _, f := range fields {
+			var value any = ""
+			if f.list {
+				value = []any{""}
+			}
+			props := enumBase(kind)
+			setAtPath(props, f.path, value)
+			err := build(props)
+			holds := slices.Contains(f.enum, any(""))
+			name := kind + "." + strings.Join(f.path, ".")
+			switch {
+			case err == nil && !holds && enumSchemaStricter[name]:
+				stricter[name] = true
+			case err == nil && !holds:
+				t.Errorf("%s: the handler accepts \"\" and the enum %v lacks it", name, f.enum)
+			case err != nil && holds:
+				t.Errorf("%s: the enum holds \"\" and the handler refuses it: %v", name, err)
+			}
+		}
+	}
+}
+
+// enumField is one published property with an enum: its path, "[]" after the key
+// of an array whose items are walked, and whether the enum is on a list's items.
+type enumField struct {
+	path []string
+	enum []any
+	list bool
+}
+
+func collectEnumFields(prefix []string, schema map[string]oam.PropertySchema, out *[]enumField) {
+	for _, key := range slices.Sorted(maps.Keys(schema)) {
+		node := schema[key]
+		path := append(slices.Clone(prefix), key)
+		if len(node.Enum) > 0 {
+			*out = append(*out, enumField{path: path, enum: node.Enum})
+		}
+		collectEnumFields(path, node.Properties, out)
+		if items := node.Items; items != nil {
+			if len(items.Enum) > 0 {
+				*out = append(*out, enumField{path: path, enum: items.Enum, list: true})
+			}
+			listPath := append(slices.Clone(prefix), key+"[]")
+			collectEnumFields(listPath, items.Properties, out)
+		}
+	}
+}
+
+// setAtPath sets value at path under props, keeping what is there; a list on the
+// way takes it in its first element.
+func setAtPath(props map[string]any, path []string, value any) {
+	name, isList := strings.CutSuffix(path[0], "[]")
+	if len(path) == 1 {
+		props[name] = value
+		return
+	}
+	if isList {
+		list, _ := props[name].([]any)
+		if len(list) == 0 {
+			list = []any{map[string]any{}}
+		}
+		item, ok := list[0].(map[string]any)
+		if !ok {
+			item = map[string]any{}
+			list[0] = item
+		}
+		setAtPath(item, path[1:], value)
+		props[name] = list
+		return
+	}
+	next, ok := props[name].(map[string]any)
+	if !ok {
+		next = map[string]any{}
+		props[name] = next
+	}
+	setAtPath(next, path[1:], value)
+}
+
+func enumKindTypes(t *testing.T) map[string][]reflect.Type {
+	t.Helper()
+	out := maps.Clone(enumOtherKindTypes)
+	for _, row := range coreKindSchemas {
+		out[row.component] = []reflect.Type{row.typ}
+	}
+	for _, row := range cnpgKindSchemas {
+		out[row.component] = []reflect.Type{row.typ}
+	}
+	return out
+}
+
+// enumWalk compares one kind's schema with its Go type.
+type enumWalk struct {
+	src     *enumSource
+	kind    string
+	used    map[string]bool
+	checked int
+	defects []string
+}
+
+// object walks the fields of typ that schema declares.
+func (w *enumWalk) object(prefix string, typ reflect.Type, schema map[string]oam.PropertySchema, seen map[reflect.Type]bool) {
+	if typ.Kind() != reflect.Struct || seen[typ] {
+		return
+	}
+	seen[typ] = true
+	defer delete(seen, typ)
+	for i := range typ.NumField() {
+		f := typ.Field(i)
+		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+		if f.Anonymous && name == "" {
+			w.object(prefix, deref(f.Type), schema, seen)
+			continue
+		}
+		node, declared := schema[name]
+		if !declared || !f.IsExported() || name == "-" {
+			continue
+		}
+		w.field(prefix+name, typ, f, node, seen)
+	}
+}
+
+// field holds one declared node to the field it is published for.
+func (w *enumWalk) field(path string, owner reflect.Type, f reflect.StructField, node oam.PropertySchema, seen map[reflect.Type]bool) {
+	typ := deref(f.Type)
+	list := false
+	if (typ.Kind() == reflect.Slice || typ.Kind() == reflect.Array) && node.Items != nil {
+		typ, node, list = deref(typ.Elem()), *node.Items, true
+	}
+	switch {
+	case typ.Kind() == reflect.String:
+		w.set(path, owner, f.Name, typ, node.Enum)
+	case typ.Kind() == reflect.Struct && list:
+		w.object(path+"[].", typ, node.Properties, seen)
+	case typ.Kind() == reflect.Struct:
+		w.object(path+".", typ, node.Properties, seen)
+		w.discriminator(path, typ, node)
+	}
+}
+
+// discriminator holds the `type` field of a single open object to being declared
+// when it is a fixed set.
+func (w *enumWalk) discriminator(path string, typ reflect.Type, node oam.PropertySchema) {
+	if node.Type != oam.PropertyTypeObject {
+		return
+	}
+	if _, declared := node.Properties["type"]; declared {
+		return
+	}
+	for i := range typ.NumField() {
+		f := typ.Field(i)
+		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+		if name == "type" && deref(f.Type).Kind() == reflect.String {
+			w.set(path+".type", typ, f.Name, deref(f.Type), nil)
+		}
+	}
+}
+
+// set holds enum to the fixed set of the field, where it has one.
+func (w *enumWalk) set(path string, owner reflect.Type, field string, typ reflect.Type, enum []any) {
+	typeName := typ.PkgPath() + "." + typ.Name()
+	values := w.src.fieldMarker(owner, field)
+	if values == nil && typ.PkgPath() != "" {
+		values = w.src.typeMarker(typ)
+		if values == nil {
+			values = w.src.constants(typ, w.used)
+		}
+	}
+	if len(values) == 0 {
+		return
+	}
+	if _, open := enumOpenSets[typeName]; open {
+		w.used[typeName] = true
+		if len(enum) > 0 {
+			w.defects = append(w.defects, fmt.Sprintf("%s: declares an enum, but %s is an open set", path, typeName))
+		}
+		return
+	}
+	w.checked++
+	if o, ok := enumOverrides[w.kind+"."+path]; ok {
+		w.used[w.kind+"."+path] = true
+		for _, v := range o.accepted {
+			if !slices.Contains(values, v) {
+				w.defects = append(w.defects, fmt.Sprintf("%s: the override accepts %q, which the set does not hold", path, v))
+			}
+		}
+		if len(o.accepted) >= len(withoutEmpty(values)) {
+			w.defects = append(w.defects, path+": the override drops nothing; remove it")
+		}
+		values = o.accepted
+	}
+	want := withoutEmpty(values)
+	var got []string
+	for _, v := range enum {
+		s, ok := v.(string)
+		if !ok {
+			w.defects = append(w.defects, fmt.Sprintf("%s: the enum member %v is not a string", path, v))
+		}
+		got = append(got, s)
+	}
+	got = withoutEmpty(got)
+	switch {
+	case len(got) == 0:
+		w.defects = append(w.defects, fmt.Sprintf("%s: declares no enum, want %v", path, want))
+	case !slices.Equal(got, want):
+		w.defects = append(w.defects, fmt.Sprintf("%s: declares the enum %v, want %v", path, got, want))
+	}
+}
+
+func withoutEmpty(values []string) []string {
+	out := slices.DeleteFunc(slices.Clone(values), func(v string) bool { return v == "" })
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+func deref(typ reflect.Type) reflect.Type {
+	for typ.Kind() == reflect.Pointer {
+		typ = typ.Elem()
+	}
+	return typ
+}
+
+// enumSource reads the markers and string constants of Go packages from their
+// source. It lists files and parses them; it compiles nothing.
+type enumSource struct {
+	t        *testing.T
+	packages map[string]*enumPackage
+}
+
+type enumPackage struct {
+	typeMarkers  map[string][]string // type
+	fieldMarkers map[string][]string // type.Field
+	consts       map[string]enumConst
+	byType       map[string][]string // type: constant names
+}
+
+type enumConst struct {
+	expr    ast.Expr
+	imports map[string]string
+	gated   bool
+}
+
+func newEnumSource(t *testing.T) *enumSource {
+	return &enumSource{t: t, packages: map[string]*enumPackage{}}
+}
+
+func (s *enumSource) fieldMarker(owner reflect.Type, field string) []string {
+	if owner.PkgPath() == "" {
+		return nil
+	}
+	return s.load(owner.PkgPath()).fieldMarkers[owner.Name()+"."+field]
+}
+
+func (s *enumSource) typeMarker(typ reflect.Type) []string {
+	return s.load(typ.PkgPath()).typeMarkers[typ.Name()]
+}
+
+func (s *enumSource) constants(typ reflect.Type, used map[string]bool) []string {
+	pkg := s.load(typ.PkgPath())
+	var out []string
+	for _, name := range pkg.byType[typ.Name()] {
+		if pkg.consts[name].gated {
+			full := typ.PkgPath() + "." + name
+			if _, ok := enumGatedConstants[full]; !ok {
+				s.t.Errorf("%s is behind a feature gate: say in enumGatedConstants whether the enum holds it", full)
+			}
+			used[full] = true
+		}
+		out = append(out, s.value(typ.PkgPath(), name))
+	}
+	return out
+}
+
+// value is the string a constant holds: a literal, a conversion of one, or
+// another constant.
+func (s *enumSource) value(path, name string) string {
+	c, ok := s.load(path).consts[name]
+	if !ok {
+		s.t.Fatalf("%s.%s: no such constant", path, name)
+	}
+	expr := c.expr
+	if call, ok := expr.(*ast.CallExpr); ok && len(call.Args) == 1 {
+		expr = call.Args[0]
+	}
+	switch e := expr.(type) {
+	case *ast.BasicLit:
+		if e.Kind == token.STRING {
+			v, err := strconv.Unquote(e.Value)
+			if err != nil {
+				s.t.Fatal(err)
+			}
+			return v
+		}
+	case *ast.Ident:
+		return s.value(path, e.Name)
+	case *ast.SelectorExpr:
+		if x, ok := e.X.(*ast.Ident); ok && c.imports[x.Name] != "" {
+			return s.value(c.imports[x.Name], e.Sel.Name)
+		}
+	}
+	s.t.Fatalf("%s.%s: a constant this test cannot read", path, name)
+	return ""
+}
+
+func (s *enumSource) load(path string) *enumPackage {
+	if p, ok := s.packages[path]; ok {
+		return p
+	}
+	loaded, err := packages.Load(&packages.Config{Mode: packages.NeedName | packages.NeedFiles}, path)
+	if err != nil || len(loaded) != 1 || len(loaded[0].GoFiles) == 0 {
+		s.t.Fatalf("load the source of %s: %v", path, err)
+	}
+	p := &enumPackage{
+		typeMarkers: map[string][]string{}, fieldMarkers: map[string][]string{},
+		consts: map[string]enumConst{}, byType: map[string][]string{},
+	}
+	fset := token.NewFileSet()
+	for _, file := range loaded[0].GoFiles {
+		f, err := parser.ParseFile(fset, file, nil, parser.ParseComments)
+		if err != nil {
+			s.t.Fatal(err)
+		}
+		p.add(f)
+	}
+	s.packages[path] = p
+	return p
+}
+
+func (p *enumPackage) add(f *ast.File) {
+	imports := map[string]string{}
+	for _, spec := range f.Imports {
+		path, err := strconv.Unquote(spec.Path.Value)
+		if err != nil {
+			continue
+		}
+		name := path[strings.LastIndex(path, "/")+1:]
+		if spec.Name != nil {
+			name = spec.Name.Name
+		}
+		imports[name] = path
+	}
+	for _, decl := range f.Decls {
+		g, ok := decl.(*ast.GenDecl)
+		if !ok {
+			continue
+		}
+		for _, spec := range g.Specs {
+			switch spec := spec.(type) {
+			case *ast.TypeSpec:
+				for _, doc := range []*ast.CommentGroup{g.Doc, spec.Doc} {
+					if values := markedValues(doc); values != nil {
+						p.typeMarkers[spec.Name.Name] = values
+					}
+				}
+				if st, ok := spec.Type.(*ast.StructType); ok {
+					for _, field := range st.Fields.List {
+						values := markedValues(field.Doc)
+						for _, name := range field.Names {
+							if values != nil {
+								p.fieldMarkers[spec.Name.Name+"."+name.Name] = values
+							}
+						}
+					}
+				}
+			case *ast.ValueSpec:
+				if g.Tok == token.CONST {
+					p.addConsts(g, spec, imports)
+				}
+			}
+		}
+	}
+}
+
+func (p *enumPackage) addConsts(g *ast.GenDecl, spec *ast.ValueSpec, imports map[string]string) {
+	for i, name := range spec.Names {
+		if i >= len(spec.Values) {
+			continue
+		}
+		expr := spec.Values[i]
+		typ := spec.Type
+		if call, ok := expr.(*ast.CallExpr); ok && typ == nil && len(call.Args) == 1 {
+			typ = call.Fun
+		}
+		gated := hasMarker(spec.Doc, "+featureGate=") || (len(g.Specs) == 1 && hasMarker(g.Doc, "+featureGate="))
+		p.consts[name.Name] = enumConst{expr: expr, imports: imports, gated: gated}
+		if id, ok := typ.(*ast.Ident); ok && name.IsExported() {
+			p.byType[id.Name] = append(p.byType[id.Name], name.Name)
+		}
+	}
+}
+
+func markerLines(doc *ast.CommentGroup) []string {
+	if doc == nil {
+		return nil
+	}
+	out := make([]string, 0, len(doc.List))
+	for _, c := range doc.List {
+		out = append(out, strings.TrimSpace(strings.TrimPrefix(c.Text, "//")))
+	}
+	return out
+}
+
+func hasMarker(doc *ast.CommentGroup, prefix string) bool {
+	return slices.ContainsFunc(markerLines(doc), func(line string) bool { return strings.HasPrefix(line, prefix) })
+}
+
+// markedValues is the set a kubebuilder Enum marker lists, written `a;b` or
+// `{"a","b"}`, or nil where doc holds none.
+func markedValues(doc *ast.CommentGroup) []string {
+	for _, line := range markerLines(doc) {
+		rest, ok := strings.CutPrefix(line, "+kubebuilder:validation:")
+		if !ok {
+			continue
+		}
+		rest = strings.TrimPrefix(rest, "items:")
+		rest, ok = strings.CutPrefix(rest, "Enum")
+		if !ok {
+			continue
+		}
+		rest = strings.TrimPrefix(strings.TrimPrefix(rest, ":"), "=")
+		separator := ";"
+		if inner, ok := strings.CutPrefix(rest, "{"); ok {
+			rest, separator = strings.TrimSuffix(inner, "}"), ","
+		}
+		var out []string
+		for _, v := range strings.Split(rest, separator) {
+			out = append(out, strings.Trim(strings.TrimSpace(v), "\"`'"))
+		}
+		return out
+	}
+	return nil
+}

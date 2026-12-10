@@ -87,18 +87,18 @@ func monitoringScrapeSchema(kind string) map[string]oam.PropertySchema {
 			Type:        oam.PropertyTypeInteger,
 			Description: spec + "targetLimit: the limit on the number of scraped targets that are accepted. At least 0.",
 		},
-		"scrapeProtocols": {
+		"scrapeProtocols": withEnum(oam.PropertySchema{
 			Type:        oam.PropertyTypeArray,
 			Description: spec + "scrapeProtocols: the protocols to negotiate during a scrape, most preferred first. Unset, Prometheus uses its default. Requires Prometheus v2.49.0 or later.",
 			Items: &oam.PropertySchema{
 				Type:        oam.PropertyTypeString,
 				Description: "One protocol: PrometheusProto, OpenMetricsText0.0.1, OpenMetricsText1.0.0, PrometheusText0.0.4 or PrometheusText1.0.0.",
 			},
-		},
-		"fallbackScrapeProtocol": {
+		}, orEmpty(monitoringScrapeProtocols)...),
+		"fallbackScrapeProtocol": withEnum(oam.PropertySchema{
 			Type:        oam.PropertyTypeString,
 			Description: spec + "fallbackScrapeProtocol: the protocol to use when a scrape returns a blank, unparseable or otherwise invalid Content-Type; one of the scrapeProtocols values. Requires Prometheus v3.0.0 or later.",
-		},
+		}, orEmpty(monitoringScrapeProtocols)...),
 		"labelLimit": {
 			Type:        oam.PropertyTypeInteger,
 			Description: spec + "labelLimit: the per-scrape limit on the number of labels accepted for a sample. At least 0. Requires Prometheus v2.27.0 or later.",

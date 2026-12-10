@@ -67,7 +67,7 @@ func (h *FluxcdReceiverHandler) PropertySchema() map[string]oam.PropertySchema {
 func (h *FluxcdReceiverHandler) declaredSchema() map[string]oam.PropertySchema {
 	const spec = "Receiver spec."
 	return map[string]oam.PropertySchema{
-		"type":     fluxSourceRequiredString("Required. " + spec + "type: the sender of the webhook, such as `github`, `gitlab`, `generic-hmac` or `generic-oidc`, which decides how a request is validated; the API lists the values it takes."),
+		"type":     withEnum(fluxSourceRequiredString("Required. "+spec+"type: the sender of the webhook, such as `github`, `gitlab`, `generic-hmac` or `generic-oidc`, which decides how a request is validated; the API lists the values it takes."), orEmpty(fluxReceiverTypes)...),
 		"interval": fluxSourceString(spec + "interval: how often the Receiver is reconciled with its Secret, as a Flux duration; the API defaults it to 10m."),
 		"events": {
 			Type: oam.PropertyTypeArray, Description: spec + "events: the event types handled, such as `push` for GitHub or `Push Hook` for GitLab.",
@@ -79,6 +79,9 @@ func (h *FluxcdReceiverHandler) declaredSchema() map[string]oam.PropertySchema {
 			Items: &oam.PropertySchema{
 				Type: oam.PropertyTypeObject, AdditionalProperties: true,
 				Description: "One resource: `kind` and `name` (`*` for every object of the kind), both required, `apiVersion`, required unless the kind is one the notification controller defaults it for (" + strings.Join(receiverDefaultAPIVersionKinds, ", ") + "), `namespace`, `matchLabels`, which narrows the name `*` to the objects that carry those labels and which the API documents as needing that name, and `filter`, a CEL expression the controller evaluates.",
+				Properties: map[string]oam.PropertySchema{
+					"kind": withEnum(oam.PropertySchema{Type: oam.PropertyTypeString, Description: "The kind of the objects."}, fluxObjectKinds...),
+				},
 			},
 		},
 		"resourceFilter": fluxSourceString(spec + "resourceFilter: a CEL expression the controller evaluates for each resource when a webhook is received; launcher writes it as authored and does not parse it."),

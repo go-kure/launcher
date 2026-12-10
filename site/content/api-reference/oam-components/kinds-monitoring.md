@@ -375,8 +375,8 @@ operator's CRD vendored for the tests is test data), so the rule is not checked
 at build: it is listed (`alertmanagerRulesLeft`) and left to the API server,
 which refuses the object at apply, and `TestMonitoringWorkloadKinds_RulesListed`
 fails when a dependency bump adds, drops or rewords a rule on a reached type.
-The API's other value rules (formats, enumerations, minima) are left to it as
-well.
+The API's other value rules (formats, minima, the enumerations the schema does
+not declare) are left to it as well.
 
 **With or without a policy,** an authored `image` (unless a patch of
 `alertmanager` names an image, which replaces it in the container the operator
@@ -1773,7 +1773,8 @@ dependency bump that adds, drops or moves one fails
 - an authored empty string in a required field (a group's `name: ""`),
   `prober.url` and a parameter's `name` excepted. It is a value, and the API
   server's to refuse;
-- every other value rule of the API (formats, enumerations, lengths, that a rule
+- every other value rule of the API (formats, the enumerations the schema does
+  not declare, lengths, that a rule
   is a recording or an alerting one), and the operator's own checks of an object
   the API server has admitted: that a Probe has targets, that a scrape timeout
   is no longer than its interval, that an endpoint or a Probe authenticates one

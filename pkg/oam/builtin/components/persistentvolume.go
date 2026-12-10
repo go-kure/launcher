@@ -66,19 +66,19 @@ func (h *PersistentVolumeHandler) PropertySchema() map[string]oam.PropertySchema
 			Type: oam.PropertyTypeObject, AdditionalProperties: true,
 			Description: "PersistentVolume spec.capacity: the volume's resources, each a quantity (storage: 10Gi). storage is held to the environment policy's storage maximum.",
 		},
-		"accessModes": {
+		"accessModes": withEnum(oam.PropertySchema{
 			Type:        oam.PropertyTypeArray,
 			Description: "PersistentVolume spec.accessModes: the ways the volume can be mounted.",
 			Items:       &oam.PropertySchema{Type: oam.PropertyTypeString, Description: "An access mode: ReadWriteOnce, ReadOnlyMany, ReadWriteMany or ReadWriteOncePod."},
-		},
+		}, orEmpty(accessModeSet)...),
 		"claimRef": {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true,
 			Description: "PersistentVolume spec.claimRef: the PersistentVolumeClaim this volume is reserved for (namespace, name). Decoded strictly into the Kubernetes API type: see ObjectReference in the Kubernetes API reference.",
 		},
-		"persistentVolumeReclaimPolicy": {
+		"persistentVolumeReclaimPolicy": withEnum(oam.PropertySchema{
 			Type:        oam.PropertyTypeString,
 			Description: "PersistentVolume spec.persistentVolumeReclaimPolicy: what happens to the volume when its claim is released: Retain, Delete or Recycle. The API server defaults it to Retain.",
-		},
+		}, orEmpty(reclaimPolicies)...),
 		"storageClassName": {
 			Type:        oam.PropertyTypeString,
 			Description: "PersistentVolume spec.storageClassName: the StorageClass this volume belongs to. Unset or empty, it belongs to no class.",
@@ -88,10 +88,10 @@ func (h *PersistentVolumeHandler) PropertySchema() map[string]oam.PropertySchema
 			Description: "PersistentVolume spec.mountOptions: mount options passed on as written; an invalid one fails the mount, not the build.",
 			Items:       &oam.PropertySchema{Type: oam.PropertyTypeString, Description: "A mount option, e.g. ro or nfsvers=4.1."},
 		},
-		"volumeMode": {
+		"volumeMode": withEnum(oam.PropertySchema{
 			Type:        oam.PropertyTypeString,
 			Description: "PersistentVolume spec.volumeMode: Filesystem or Block. The API server defaults it to Filesystem.",
-		},
+		}, orEmpty(volumeModeSet)...),
 		"nodeAffinity": {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true,
 			Description: "PersistentVolume spec.nodeAffinity: the nodes the volume can be reached from (required.nodeSelectorTerms). Decoded strictly into the Kubernetes API type: see VolumeNodeAffinity in the Kubernetes API reference.",
@@ -108,6 +108,7 @@ func (h *PersistentVolumeHandler) PropertySchema() map[string]oam.PropertySchema
 				". Decoded strictly into the Kubernetes API type: see " + src.apiType + " in the Kubernetes API reference.",
 		}
 	}
+	schema["hostPath"] = withTypeEnum(schema["hostPath"], orEmpty(hostPathTypes)...)
 	return oam.DeclareBounds(schema, persistentVolumeBounds())
 }
 

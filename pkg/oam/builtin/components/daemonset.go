@@ -43,7 +43,7 @@ func (h *DaemonsetHandler) PropertySchema() map[string]oam.PropertySchema {
 	return oam.DeclareBounds(map[string]oam.PropertySchema{
 		"selector":             selector,
 		"template":             template,
-		"updateStrategy":       podObjectSchema("DaemonSet spec.updateStrategy: `type` (RollingUpdate or OnDelete) and `rollingUpdate` (`maxUnavailable`, `maxSurge`). The API server defaults it to RollingUpdate.", "DaemonSetUpdateStrategy"),
+		"updateStrategy":       withTypeEnum(podObjectSchema("DaemonSet spec.updateStrategy: `type` (RollingUpdate or OnDelete) and `rollingUpdate` (`maxUnavailable`, `maxSurge`). The API server defaults it to RollingUpdate.", "DaemonSetUpdateStrategy"), orEmpty(daemonSetUpdates)...),
 		"minReadySeconds":      {Type: oam.PropertyTypeInteger, Description: "DaemonSet spec.minReadySeconds: seconds a new pod must be ready, without a container crashing, to count as available. The API server defaults it to 0."},
 		"revisionHistoryLimit": {Type: oam.PropertyTypeInteger, Description: "DaemonSet spec.revisionHistoryLimit: the number of old ControllerRevisions kept for rollback. The API server defaults it to 10."},
 	}, podTemplateBounds(false))

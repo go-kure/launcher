@@ -44,8 +44,8 @@ func (h *HelmRepositoryHandler) PropertySchema() map[string]oam.PropertySchema {
 		"timeout":         fluxSourceString("HelmRepository spec.timeout for the index fetch or OCI operations, as a Flux duration: unsigned, units ms, s, m (no h), e.g. 30s or 5m; 0s or at least 1ms. An hour or more is emitted in minutes, 90m as 90m0s."),
 		"suspend":         fluxSourceBool("HelmRepository spec.suspend: stop reconciling the repository."),
 		"accessFrom":      fluxSourceObject("HelmRepository spec.accessFrom: a cross-namespace access control list. Projected as authored, but not enforced: Flux marks the field not implemented (provisional)."),
-		"type":            fluxSourceString("HelmRepository spec.type: default, or oci for an OCI registry of charts (a static object with no interval default)."),
-		"provider":        fluxSourceString("HelmRepository spec.provider for OCI authentication: generic, aws, azure or gcp (type oci only)."),
+		"type":            withEnum(fluxSourceString("HelmRepository spec.type: default, or oci for an OCI registry of charts (a static object with no interval default)."), orEmpty(helmRepositoryTypes)...),
+		"provider":        withEnum(fluxSourceString("HelmRepository spec.provider for OCI authentication: generic, aws, azure or gcp (type oci only)."), orEmpty(ociProviders)...),
 	}, registryBounds("url"))
 }
 

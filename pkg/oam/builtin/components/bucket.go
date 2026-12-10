@@ -37,7 +37,7 @@ func (h *BucketHandler) CanHandle(componentType string) bool {
 // ties this key set to the struct.
 func (h *BucketHandler) PropertySchema() map[string]oam.PropertySchema {
 	return oam.DeclareBounds(map[string]oam.PropertySchema{
-		"provider":           fluxSourceString("Bucket spec.provider: generic (S3-compatible, Flux's default), aws, gcp or azure. Flux's gcp provider ignores endpoint and fetches from storage.googleapis.com, which is then the host the policy's allowed registries must list."),
+		"provider":           withEnum(fluxSourceString("Bucket spec.provider: generic (S3-compatible, Flux's default), aws, gcp or azure. Flux's gcp provider ignores endpoint and fetches from storage.googleapis.com, which is then the host the policy's allowed registries must list."), orEmpty(bucketProviders)...),
 		"bucketName":         fluxSourceRequiredString("Bucket spec.bucketName: the object storage bucket."),
 		"endpoint":           fluxSourceRequiredString("Bucket spec.endpoint: the object storage address, host[:port] or a URL as the provider expects. Except under provider gcp, its host must be in the policy's allowed registries when that list is non-empty; such a list also refuses an Amazon S3 endpoint (any containing amazonaws) unless the provider is azure or gcp, since Flux's S3 client picks the host it contacts from region at runtime."),
 		"sts":                fluxSourceObject("Bucket spec.sts: a Security Token Service for temporary credentials (aws and generic providers). Its endpoint is not checked against the allowed registries."),

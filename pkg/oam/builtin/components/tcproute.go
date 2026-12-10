@@ -39,7 +39,7 @@ func (h *TCPRouteHandler) declaredSchema() map[string]oam.PropertySchema {
 	const spec = "TCPRoute spec."
 	return map[string]oam.PropertySchema{
 		"parentRefs":         gatewayRouteParentRefs(spec),
-		"useDefaultGateways": gatewayRouteUseDefaultGateways(spec, "TCPRoute"),
+		"useDefaultGateways": withEnum(gatewayRouteUseDefaultGateways(spec, "TCPRoute"), orEmpty(gatewayDefaultScopes)...),
 		"rules": {
 			Type: oam.PropertyTypeArray, Required: true,
 			Description: "Required. " + spec + "rules: the rule of the route; the API accepts exactly one.",

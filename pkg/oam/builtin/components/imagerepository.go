@@ -68,7 +68,7 @@ func (h *ImageRepositoryHandler) PropertySchema() map[string]oam.PropertySchema 
 			Type: oam.PropertyTypeArray, Description: spec + "exclusionList: tags that match one of these are not stored; at most 25. The API's default is `^.*\\.sig$`.",
 			Items: &oam.PropertySchema{Type: oam.PropertyTypeString, Description: "One regular expression."},
 		},
-		"provider": fluxSourceString(spec + "provider: how the scan authenticates: `generic` (the API's default), `aws`, `azure` or `gcp`."),
+		"provider": withEnum(fluxSourceString(spec+"provider: how the scan authenticates: `generic` (the API's default), `aws`, `azure` or `gcp`."), ociProviders...),
 		"insecure": fluxSourceBool(spec + "insecure: connect to a registry that serves plain HTTP, without TLS."),
 	}, registryBounds("image"))
 }

@@ -179,10 +179,10 @@ func admissionPolicySchema(kind string) map[string]oam.PropertySchema {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true, Required: true,
 			Description: "Required. " + kind + " spec.matchConstraints: the resources the policy applies to, in any namespace: resourceRules (at least one), excludeResourceRules, namespaceSelector, objectSelector, matchPolicy. Each rule names at least one of operations, apiGroups, apiVersions and resources; a selector's match expression takes a key and an operator. Nothing restricts what a policy matches. " + admissionPolicyServed(kind),
 		},
-		"failurePolicy": {
+		"failurePolicy": withEnum(oam.PropertySchema{
 			Type:        oam.PropertyTypeString,
 			Description: kind + " spec.failurePolicy: what happens when the policy cannot be evaluated: Fail or Ignore. Unset, the API server's default of Fail.",
-		},
+		}, orEmpty(failurePolicies)...),
 		"matchConditions": {
 			Type:        oam.PropertyTypeArray,
 			Description: kind + " spec.matchConditions: the conditions a request must meet beyond matchConstraints for the policy to be evaluated. Unauthored, none.",

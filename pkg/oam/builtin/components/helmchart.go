@@ -62,9 +62,12 @@ func (h *HelmChartHandler) declaredSchema() map[string]oam.PropertySchema {
 		"sourceRef": {
 			Type: oam.PropertyTypeObject, Required: true, AdditionalProperties: true,
 			Description: "HelmChart spec.sourceRef: the HelmRepository, GitRepository or Bucket (kind, name, optional apiVersion) the chart is fetched from, in the namespace the HelmChart lands in. kind and name are required.",
+			Properties: map[string]oam.PropertySchema{
+				"kind": withEnum(oam.PropertySchema{Type: oam.PropertyTypeString, Description: "The kind of the source."}, chartSourceKinds...),
+			},
 		},
 		"interval":          fluxSourceString("HelmChart spec.interval as a Flux duration: unsigned, units ms, s, m, h, e.g. 10m or 1h30m; 0s or at least 1ms. Defaults to 60m when unset or zero."),
-		"reconcileStrategy": fluxSourceString("HelmChart spec.reconcileStrategy: ChartVersion (Flux's default) or Revision."),
+		"reconcileStrategy": withEnum(fluxSourceString("HelmChart spec.reconcileStrategy: ChartVersion (Flux's default) or Revision."), orEmpty(reconcileStrategies)...),
 		"valuesFiles": {
 			Type: oam.PropertyTypeArray, Description: "HelmChart spec.valuesFiles: values files in the source, merged in order, replacing the chart's values.yaml.",
 			Items: &oam.PropertySchema{Type: oam.PropertyTypeString, Description: "One values file path, relative to the source."},

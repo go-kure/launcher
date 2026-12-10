@@ -41,19 +41,19 @@ func (h *CSIDriverHandler) PropertySchema() map[string]oam.PropertySchema {
 			Type:        oam.PropertyTypeBoolean,
 			Description: "CSIDriver spec.podInfoOnMount: whether the kubelet passes the pod's name, namespace and UID to the driver when it mounts a volume.",
 		},
-		"volumeLifecycleModes": {
+		"volumeLifecycleModes": withEnum(oam.PropertySchema{
 			Type:        oam.PropertyTypeArray,
 			Description: "CSIDriver spec.volumeLifecycleModes: the kinds of volume the driver supports; an empty list means Persistent. Immutable once created.",
 			Items:       &oam.PropertySchema{Type: oam.PropertyTypeString, Description: "A lifecycle mode: Persistent or Ephemeral."},
-		},
+		}, orEmpty(volumeLifecycles)...),
 		"storageCapacity": {
 			Type:        oam.PropertyTypeBoolean,
 			Description: "CSIDriver spec.storageCapacity: whether pod scheduling considers the capacity the driver reports in CSIStorageCapacity objects.",
 		},
-		"fsGroupPolicy": {
+		"fsGroupPolicy": withEnum(oam.PropertySchema{
 			Type:        oam.PropertyTypeString,
 			Description: "CSIDriver spec.fsGroupPolicy: whether Kubernetes changes a volume's ownership and permissions to the pod's fsGroup before mounting: ReadWriteOnceWithFSType, File or None. The API server defaults it to ReadWriteOnceWithFSType.",
-		},
+		}, orEmpty(fsGroupPolicies)...),
 		"tokenRequests": {
 			Type:        oam.PropertyTypeArray,
 			Description: "CSIDriver spec.tokenRequests: the service account tokens of the pod the kubelet passes to the driver when it mounts a volume.",

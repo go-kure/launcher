@@ -63,7 +63,7 @@ func (h *ImagePolicyHandler) declaredSchema() map[string]oam.PropertySchema {
 			Description: "Required. " + spec + "policy: how the latest image is selected: `semver` (`range`, required), `alphabetical` (`order`) or `numerical` (`order`).",
 		},
 		"filterTags":             fluxSourceObject(spec + "filterTags: the tags the policy considers: a regular expression `pattern`, and a capture group to `extract` before the tags are compared."),
-		"digestReflectionPolicy": fluxSourceString(spec + "digestReflectionPolicy: when the digest of the selected image is recorded: `Always`, `IfNotPresent` or `Never` (the API's default)."),
+		"digestReflectionPolicy": withEnum(fluxSourceString(spec+"digestReflectionPolicy: when the digest of the selected image is recorded: `Always`, `IfNotPresent` or `Never` (the API's default)."), reflectionPolicies...),
 		"interval":               fluxSourceString(spec + "interval: how often the digest of the selected tag is refreshed, as a Flux duration. The API accepts it with `digestReflectionPolicy: Always` only, and requires it there; the kind does not check that."),
 		"suspend":                fluxSourceBool(spec + "suspend: stop reconciling this policy."),
 	}

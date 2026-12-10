@@ -330,8 +330,7 @@ create.
   `peerASN` and `dynamicASN`; exactly one of `peerAddress` and `interface`;
   not both `password` and a named `passwordSecret`. A component that breaks
   one of these builds;
-- the CRD's other value rules: a `peerPort` above 16384 and a `dynamicASN`
-  that is neither `internal` nor `external` are written as authored;
+- the CRD's other value rules: a `peerPort` above 16384 is written as authored;
 - an address, a router ID and a VRF's or an interface's name: none is read;
 - the profile `bfdProfile` names and the Secret `passwordSecret` names:
   one that names no object of the application builds;

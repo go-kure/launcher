@@ -38,10 +38,10 @@ func (h *CiliumLoadBalancerIPPoolHandler) PropertySchema() map[string]oam.Proper
 			Type: oam.PropertyTypeObject, AdditionalProperties: true,
 			Description: "CiliumLoadBalancerIPPool spec.serviceSelector: the label query over the Services that may receive an address from this pool (matchLabels, matchExpressions). Unset, every Service. Decoded strictly into Cilium's API type.",
 		},
-		"allowFirstLastIPs": {
+		"allowFirstLastIPs": withEnum(oam.PropertySchema{
 			Type:        oam.PropertyTypeString,
 			Description: "CiliumLoadBalancerIPPool spec.allowFirstLastIPs: Yes or No. Yes or unset, the first and the last address of each CIDR are allocatable; No reserves them.",
-		},
+		}, orEmpty(ciliumFirstLastIPs)...),
 		"blocks": {
 			Type:        oam.PropertyTypeArray,
 			Description: "CiliumLoadBalancerIPPool spec.blocks: the address blocks of the pool.",

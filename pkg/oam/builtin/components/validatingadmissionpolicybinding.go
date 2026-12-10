@@ -39,11 +39,11 @@ func (h *ValidatingAdmissionPolicyBindingHandler) CanHandle(componentType string
 func (h *ValidatingAdmissionPolicyBindingHandler) PropertySchema() map[string]oam.PropertySchema {
 	props := admissionPolicyBindingSchema("ValidatingAdmissionPolicyBinding", "ValidatingAdmissionPolicy")
 	maps.Copy(props, map[string]oam.PropertySchema{
-		"validationActions": {
+		"validationActions": withEnum(oam.PropertySchema{
 			Type: oam.PropertyTypeArray, Required: true,
 			Description: "Required. ValidatingAdmissionPolicyBinding spec.validationActions: what a failed validation of the policy does, at least one: Deny, Warn or Audit, not Deny beside Warn.",
 			Items:       &oam.PropertySchema{Type: oam.PropertyTypeString, Description: "One validation action: Deny, Warn or Audit."},
-		},
+		}, orEmpty(validationActionSet)...),
 	})
 	return props
 }

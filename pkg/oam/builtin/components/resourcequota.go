@@ -35,11 +35,11 @@ func (h *ResourceQuotaHandler) PropertySchema() map[string]oam.PropertySchema {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true,
 			Description: "ResourceQuota spec.hard: the hard limit per resource name, each a quantity (requests.cpu: \"4\", persistentvolumeclaims: 10).",
 		},
-		"scopes": {
+		"scopes": withEnum(oam.PropertySchema{
 			Type:        oam.PropertyTypeArray,
 			Description: "ResourceQuota spec.scopes: the quota tracks only the objects that match every scope listed. Unset matches all objects.",
 			Items:       &oam.PropertySchema{Type: oam.PropertyTypeString, Description: "A quota scope, e.g. Terminating, NotTerminating, BestEffort, NotBestEffort or PriorityClass."},
-		},
+		}, orEmpty(quotaScopes)...),
 		"scopeSelector": {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true,
 			Description: "ResourceQuota spec.scopeSelector: scopes selected by expression (matchExpressions of scopeName, operator, values), combined with scopes. Decoded strictly into the Kubernetes API type: see ScopeSelector in the Kubernetes API reference.",

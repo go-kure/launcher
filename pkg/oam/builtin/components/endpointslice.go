@@ -33,11 +33,11 @@ func (h *EndpointSliceHandler) CanHandle(componentType string) bool {
 // checked by the strict decode, not by this schema.
 func (h *EndpointSliceHandler) PropertySchema() map[string]oam.PropertySchema {
 	return map[string]oam.PropertySchema{
-		"addressType": {
+		"addressType": withEnum(oam.PropertySchema{
 			Type:        oam.PropertyTypeString,
 			Required:    true,
 			Description: "Required. EndpointSlice addressType: the type of every address in the slice: IPv4, IPv6 or FQDN (deprecated). Immutable once created.",
-		},
+		}, orEmpty(addressTypes)...),
 		"endpoints": {
 			Type:        oam.PropertyTypeArray,
 			Description: "EndpointSlice endpoints: the backends of the slice. Unauthored, the object carries endpoints: null, a slice with no endpoint.",

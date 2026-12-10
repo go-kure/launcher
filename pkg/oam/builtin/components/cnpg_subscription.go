@@ -69,10 +69,10 @@ func (h *CnpgSubscriptionHandler) declaredSchema() map[string]oam.PropertySchema
 			Type: oam.PropertyTypeString, Required: true,
 			Description: "Required. " + spec + "externalClusterName: the name of the external cluster that publishes, as the subscriber Cluster's externalClusters defines it.",
 		},
-		"subscriptionReclaimPolicy": {
+		"subscriptionReclaimPolicy": withEnum(oam.PropertySchema{
 			Type:        oam.PropertyTypeString,
 			Description: spec + "subscriptionReclaimPolicy: what happens to the subscription when the Subscription object is deleted: retain or delete. Unset, the API's default applies: retain.",
-		},
+		}, cnpgSubscriptionReclaims...),
 	}
 }
 
