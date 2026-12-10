@@ -43,6 +43,10 @@ Kubernetes 1.30, and `mutatingadmissionpolicy` and `mutatingadmissionpolicybindi
 apply. A consumer that targets such a cluster and wants the refusal at build deletes those
 keys from the map.
 
+The two kinds of the Garage operator are in the map in the same way: the build does not ask
+whether a cluster runs the operator, and a cluster without its definitions refuses the object
+at apply.
+
 launcher has no handler for the `app-dependency`, `reconciliation` and `health-checks`
 policies or the `fluxcd-patches` and `fluxcd-postbuild` traits, so none of the maps holds
 them: a consumer that implements them registers its own.
