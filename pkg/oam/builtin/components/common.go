@@ -21,6 +21,7 @@ import (
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
 	"github.com/go-kure/launcher/pkg/oam/builtin"
+	"github.com/go-kure/launcher/pkg/oam/internal/requiredfields"
 )
 
 // ValidateImageRef validates a container image reference.
@@ -759,6 +760,13 @@ func parseResourceFieldRef(m map[string]any) (*corev1.ResourceFieldSelector, err
 	if !validResourceFieldSelectors[res] && !strings.HasPrefix(res, "requests.hugepages-") && !strings.HasPrefix(res, "limits.hugepages-") {
 		return nil, errors.Errorf("resourceFieldRef: unsupported resource %q (must be one of limits.cpu, limits.memory, limits.ephemeral-storage, requests.cpu, requests.memory, requests.ephemeral-storage, or a requests.hugepages-<size>/limits.hugepages-<size> selector)", res)
 	}
+	// The page size a hugepages selector names is held to the rule a container's
+	// resource name is (go-kure/launcher#1967).
+	if _, name, ok := strings.Cut(res, "."); ok && isHugePageResourceName(corev1.ResourceName(name)) {
+		if _, err := hugePageSize(corev1.ResourceName(name)); err != nil {
+			return nil, errors.Wrap(err, "resourceFieldRef.resource")
+		}
+	}
 	ref := &corev1.ResourceFieldSelector{Resource: res}
 	if cn, present, err := parseStringField(m, "containerName", "resourceFieldRef.containerName"); err != nil {
 		return nil, err
@@ -1091,16 +1099,23 @@ func validateResourceRequestLimit(requests, limits corev1.ResourceList) error {
 // memory on either side. label prefixes the error with the field the author
 // wrote.
 //
+// It also refuses a hugepages name hugePageSize refuses, as parseResourceList
+// does: a typed block's names have passed no other check (go-kure/launcher#1967).
+//
 // It is not part of parseResources, because a container's final resources are
 // not its authored ones: buildResourceRequirements always adds cpu and memory
 // requests, so a container can never trip this rule. Callers run it only on a
-// block that reaches the cluster as authored or policy-defaulted — pod-level
-// podResources, and the postgresql Cluster's resources.
+// block that reaches the cluster as authored or policy-defaulted: pod-level
+// podResources, the postgresql Cluster's resources, and the typed resource
+// blocks of the kinds that decode them.
 func validateHugePagesHaveCPUOrMemory(label string, requests, limits corev1.ResourceList) error {
 	hasHugePages, hasCPUOrMemory := false, false
-	for _, rl := range []corev1.ResourceList{requests, limits} {
-		for name := range rl {
+	for side, rl := range []corev1.ResourceList{requests, limits} {
+		for _, name := range slices.Sorted(maps.Keys(rl)) {
 			if isHugePageResourceName(name) {
+				if _, err := hugePageSize(name); err != nil {
+					return errors.Errorf("%s.%s.%w", label, [...]string{"requests", "limits"}[side], err)
+				}
 				hasHugePages = true
 			}
 			if name == corev1.ResourceCPU || name == corev1.ResourceMemory {
@@ -1163,11 +1178,16 @@ func isHugePageResourceName(name corev1.ResourceName) bool {
 // hugePageSize parses the page size a "hugepages-<size>" name encodes, refusing
 // a name whose suffix is not a positive whole number of bytes. It depends on
 // the name alone, so parseResourceList runs it with the other name checks,
-// before a null entry is skipped.
+// before a null entry is skipped. A name that could not be read is not written
+// into the refusal: a typed block or a selector reaches here unchecked.
 func hugePageSize(name corev1.ResourceName) (resource.Quantity, error) {
 	pageSize, err := builtin.ParseQuantity(strings.TrimPrefix(string(name), "hugepages-"))
 	if err != nil || pageSize.Sign() <= 0 || pageSize.MilliValue()%1000 != 0 {
-		return resource.Quantity{}, errors.Errorf("%s: invalid hugepage resource name", name)
+		shown := string(name)
+		if !requiredfields.Readable(shown) {
+			shown = requiredfields.UnreadableKey
+		}
+		return resource.Quantity{}, errors.Errorf("%s: invalid hugepage resource name", shown)
 	}
 	return pageSize, nil
 }

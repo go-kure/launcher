@@ -21,25 +21,45 @@ var (
 	errQuantityRange = errors.New("quantity is outside the signed 64-bit range")
 	// errQuantityExponent refuses a decimal exponent no such quantity needs.
 	errQuantityExponent = errors.New("quantity has a decimal exponent beyond 1000")
+	// errQuantityFraction refuses a fraction no such quantity needs.
+	errQuantityFraction = errors.New("quantity has more than 1000 digits after the decimal point")
 )
 
-// maxQuantityExponent bounds a decimal exponent. The upstream parser keeps only
-// the low 32 bits of one, and comparing a quantity with a very large one builds
-// a number of that many digits.
+// maxQuantityExponent bounds a decimal exponent and the digits of a fraction.
+// The upstream parser keeps only the low 32 bits of an exponent, comparing a
+// quantity with a very large one builds a number of that many digits, and it
+// rounds a fraction with an int32 shift.
 const maxQuantityExponent = 1000
+
+// CheckQuantityText refuses the text of a quantity the upstream parser cannot
+// take: a decimal exponent beyond 1000 either way, or more than 1000 digits
+// after the decimal point. It does not judge the value's size: a caller that
+// compares a number past int64 with a maximum uses this alone, and every other
+// caller uses ParseQuantity.
+func CheckQuantityText(s string) error {
+	if _, fraction, ok := strings.Cut(s, "."); ok {
+		if len(fraction)-len(strings.TrimLeft(fraction, "0123456789")) > maxQuantityExponent {
+			return errQuantityFraction
+		}
+	}
+	// A binary suffix ("Ei") leaves no number behind its "E".
+	if i := strings.LastIndexAny(s, "eE"); i >= 0 {
+		n, err := strconv.ParseInt(s[i+1:], 10, 64)
+		if errors.Is(err, strconv.ErrRange) || (err == nil && (n > maxQuantityExponent || n < -maxQuantityExponent)) {
+			return errQuantityExponent
+		}
+	}
+	return nil
+}
 
 // ParseQuantity is resource.ParseQuantity that refuses a quantity outside the
 // signed 64-bit range (go-kure/launcher#1958). The upstream parser caps one with
 // a binary suffix at 9223372036854775807 either side of zero without a message
 // ("16Ei"), and keeps a larger one with any other suffix, which no consumer that
-// reads it as an integer can hold. A decimal exponent beyond 1000 is refused too.
+// reads it as an integer can hold. What CheckQuantityText refuses is refused too.
 func ParseQuantity(s string) (resource.Quantity, error) {
-	// A binary suffix ("Ei") leaves no number behind its "E".
-	if i := strings.LastIndexAny(s, "eE"); i >= 0 {
-		n, err := strconv.ParseInt(s[i+1:], 10, 64)
-		if errors.Is(err, strconv.ErrRange) || (err == nil && (n > maxQuantityExponent || n < -maxQuantityExponent)) {
-			return resource.Quantity{}, errQuantityExponent
-		}
+	if err := CheckQuantityText(s); err != nil {
+		return resource.Quantity{}, err
 	}
 	q, err := resource.ParseQuantity(s)
 	if err != nil {
@@ -73,14 +93,14 @@ func binaryBeyondInt64(s string) bool {
 
 // quantityRangeInJSON returns the path of the first quantity field of T in data,
 // the JSON text of an authored map, that ParseQuantity refuses for its size, and
-// why; both are zero where there is none. The decode of such a field has already
-// capped it, so the text is read.
+// why; both are zero where there is none. The decoder of such a field caps or
+// rounds it, so the text is read.
 func quantityRangeInJSON[T any](data []byte) (string, error) {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.UseNumber()
 	var value any
 	if err := dec.Decode(&value); err != nil {
-		// The caller has decoded this text already; there is no quantity to refuse.
+		// The caller's decode reports this; there is no quantity to refuse.
 		return "", nil //nolint:nilerr // the cause returned is a refused quantity's, not this
 	}
 	return quantityRangePath(reflect.TypeFor[T](), value, "")
@@ -109,7 +129,7 @@ func quantityRangePath(t reflect.Type, value any, path string) (found string, ca
 		}
 		// Trimmed as resource.Quantity's own decoder trims it.
 		_, err := ParseQuantity(strings.TrimSpace(text))
-		if errors.Is(err, errQuantityRange) || errors.Is(err, errQuantityExponent) {
+		if errors.Is(err, errQuantityRange) || errors.Is(err, errQuantityExponent) || errors.Is(err, errQuantityFraction) {
 			return path, err
 		}
 		return "", nil

@@ -105,6 +105,55 @@ func TestRefusalEdges_QuantityBeyondInt64(t *testing.T) {
 	}
 }
 
+// TestRefusalEdges_QuantityBeforeDecode: the upstream decoder rounds a quantity
+// as it reads it, which a very negative exponent stalls, so the range walk runs
+// before it (go-kure/launcher#1967).
+func TestRefusalEdges_QuantityBeforeDecode(t *testing.T) {
+	err := edgeBuildErr(t, edgeApp("web", "garage-bucket",
+		"        clusterRef: {name: garage}\n        quotas: {maxSize: \"1e-2147483647\"}\n"))
+	if err == nil || !strings.Contains(err.Error(), "quotas.maxSize: quantity has a decimal exponent beyond 1000") {
+		t.Fatalf("got %v, want the exponent refused at quotas.maxSize", err)
+	}
+}
+
+// TestRefusalEdges_HugePageSize: a hugepages name whose page size is not a
+// positive whole number of bytes within int64 is refused where a typed resource
+// block or a resourceFieldRef names it, as in a container's resources
+// (go-kure/launcher#1967).
+func TestRefusalEdges_HugePageSize(t *testing.T) {
+	cluster := func(name string) string {
+		return edgeApp("pg", "cnpg-cluster", `        instances: 1
+        storage: {size: 1Gi}
+        resources:
+          requests: {memory: 1Gi, `+name+`: "1"}
+          limits: {`+name+`: "1"}
+`)
+	}
+	web := func(resource string) string {
+		return edgeApp("web", "webservice", `        image: ghcr.io/example/web:v1.0.0
+        port: 8080
+        env:
+          - name: PAGES
+            valueFrom: {resourceFieldRef: {resource: `+resource+`}}
+`)
+	}
+	for _, name := range []string{"hugepages-16Ei", "hugepages-0", "hugepages-foo"} {
+		err := edgeBuildErr(t, cluster(name))
+		if err == nil || !strings.Contains(err.Error(), "resources.requests."+name+": invalid hugepage resource name") {
+			t.Errorf("cnpg-cluster %s: got %v, want the page size refused", name, err)
+		}
+		for _, side := range []string{"requests.", "limits."} {
+			err = edgeBuildErr(t, web(side+name))
+			if err == nil || !strings.Contains(err.Error(), "resourceFieldRef.resource: "+name+": invalid hugepage resource name") {
+				t.Errorf("resourceFieldRef %s%s: got %v, want the page size refused", side, name, err)
+			}
+		}
+	}
+	if err := edgeBuildErr(t, web("limits.hugepages-2Mi")); err != nil {
+		t.Errorf("a valid page size is refused: %v", err)
+	}
+}
+
 // TestRefusalEdges_EmptyKeyInSelfDecodedType: an empty key inside a type that
 // decodes itself is an unknown field like any other.
 func TestRefusalEdges_EmptyKeyInSelfDecodedType(t *testing.T) {
