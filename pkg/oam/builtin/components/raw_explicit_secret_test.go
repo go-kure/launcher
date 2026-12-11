@@ -512,6 +512,20 @@ func TestRawObjects_SecondSpellingInSelfDecodedTypeIsRefused(t *testing.T) {
 
 			objs, err := route.build(t, object(), esPolicy{stubPolicy: &stubPolicy{}, allow: true})
 			rawWantBuilt(t, objs, err)
+
+			// A value of another type fails the decode itself; the paths are
+			// still named. A manifests source fails it earlier, at the parse.
+			if route.name != "passthrough" {
+				return
+			}
+			broken := object()
+			broken["spec"].(map[string]any)["neverExpires"] = "yes"
+			_, err = route.build(t, broken, esForbidding())
+			rcWantClass(t, err, oam.RefusalUnreadableObject)
+			htWantViolation(t, err, route.prefix+": object "+rawRef(kind), "spec: does not decode as the garage-key component reads it", paths)
+			if err != nil && strings.Contains(err.Error(), esSentinel) {
+				t.Errorf("the refusal carries the value: %v", err)
+			}
 		})
 	}
 }
