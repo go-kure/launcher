@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/builtin"
 )
 
 // This file holds what the kind components share to which no dimension of the
@@ -69,6 +70,11 @@ type policyFreeKind[T any] struct {
 	// those refuse is refused with the words it was refused with before. Nil
 	// for a kind with none.
 	generatedRequired map[string]string
+	// selfDecoded, when set, holds the types under T that read their own JSON,
+	// each with the plain shape it reads (builtin.SelfDecodedShapes): the strict
+	// decode drops a key such a type does not declare. config does not read it;
+	// the kind's handler and the raw-object check (rawCheck) refuse such a key.
+	selfDecoded builtin.SelfDecodedShapes
 	// defaultedZeros lists the fields of T on which an authored 0, false or ""
 	// cannot be carried (refuseUncarriedSpecValues). The zero value lists
 	// none: it is the value of every kind whose type has no such field, which

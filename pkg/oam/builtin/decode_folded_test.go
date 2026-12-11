@@ -145,6 +145,31 @@ func TestFoldedDuplicateFieldPath(t *testing.T) {
 	}
 }
 
+// TestFoldedDuplicateFieldPathIn: a self-decoding type with a shape is walked as
+// its shape; one without is not looked into.
+func TestFoldedDuplicateFieldPathIn(t *testing.T) {
+	src := map[string]any{"self": map[string]any{"name": "a", "Name": "b"}}
+	shapes := builtin.SelfDecodedShapes{
+		reflect.TypeFor[foldSelfDecoded](): reflect.TypeFor[struct {
+			Name string `json:"name"`
+		}](),
+	}
+	for name, tc := range map[string]struct {
+		shapes         builtin.SelfDecodedShapes
+		later, earlier string
+	}{
+		"with the shape":    {shapes: shapes, later: "self.name", earlier: "self.Name"},
+		"without any shape": {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			later, earlier := builtin.FoldedDuplicateFieldPathIn[foldTarget](src, tc.shapes)
+			if later != tc.later || earlier != tc.earlier {
+				t.Errorf("FoldedDuplicateFieldPathIn = (%q, %q), want (%q, %q)", later, earlier, tc.later, tc.earlier)
+			}
+		})
+	}
+}
+
 // TestFoldedDuplicateFieldPath_ByteOrder pins the order the documentation
 // states: keys compare in byte order, at the first byte where they differ. The
 // rows pass before and after the documentation change, because the code was

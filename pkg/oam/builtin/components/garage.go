@@ -231,6 +231,7 @@ var garageKeyKind = &policyHeldKind[garagev1beta1.GarageKeySpec]{
 		required:       generatedKindRequired("garage-key"),
 		defaultedZeros: garageKeyDefaultedZeros,
 		validate:       validateGarageKey,
+		selfDecoded:    garageKeyShapes,
 		build: func(name, namespace string, spec *garagev1beta1.GarageKeySpec) client.Object {
 			key := garage.CreateGarageKey(name, namespace)
 			spec.DeepCopyInto(&key.Spec)
@@ -456,7 +457,8 @@ func unreadableStrings(value any) []string {
 
 // garageKeyShapes are the types of GarageKeySpec that decode themselves, with
 // the plain shape each reads: the strict decode drops an unknown key inside
-// one, so the kind looks for it (builtin.UnknownJSONFieldPathIn).
+// one, so the kind and the raw-object check look for it
+// (builtin.UnknownJSONFieldPathIn, policyFreeKind.selfDecoded).
 var garageKeyShapes = builtin.SelfDecodedShapes{
 	reflect.TypeFor[garagev1beta1.BucketRef](): reflect.TypeFor[struct {
 		Name      string `json:"name"`
@@ -499,7 +501,7 @@ func (h *GarageKeyHandler) ToApplicationConfig(component *oam.Component, _ strin
 	if err != nil {
 		return nil, err
 	}
-	if path := builtin.UnknownJSONFieldPathIn[garagev1beta1.GarageKeySpec](component.Properties, garageKeyShapes); path != "" {
+	if path := builtin.UnknownJSONFieldPathIn[garagev1beta1.GarageKeySpec](component.Properties, garageKeyKind.selfDecoded); path != "" {
 		return nil, errors.Errorf("properties do not decode into a %s: unknown field %s", garageKeyKind.upstream, path)
 	}
 	if err := refuseGarageExpiryFraction(component.Properties); err != nil {
