@@ -356,10 +356,10 @@ does: a name written in another case sets nothing. The `hostPath` volumes a raw
 VictoriaMetrics custom resource itself names are not read.
 
 Where such a spec does not decode because of a key the component does not know, the refusal,
-under these policies and under one that forbids explicit secrets, names the key's path
-(`spec.futureField`) and quotes no value. A key that is not a plain name is not written either.
-The path is not found inside a type that reads its own JSON (a VictoriaMetrics `tlsConfig`):
-the refusal then names no field.
+under these policies and under one that forbids explicit secrets, names the path of one such key
+it finds (`spec.futureField`) and quotes no value. A key that is not a plain name is not written
+either. The refusal does not look inside a type that reads its own JSON (a VictoriaMetrics
+`tlsConfig`), so a key there is not named.
 
 `helmtemplate` declares `registry` on `source.url` and `explicit-secret` on `secretValues`, the
 two refusals that sit on one property; `helm` under template delivery raises the first through
