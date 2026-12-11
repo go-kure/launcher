@@ -49,7 +49,9 @@ type rawExplicitSecretCheck struct {
 // ends in an error that is no refusal, is refused as unreadable: what it holds
 // cannot be told. So is one with an unknown key inside a type of the kind that
 // reads its own JSON and has a shape (policyFreeKind.selfDecoded), or with two
-// spellings of one field that both set a value, in any type of the kind: the
+// spellings of one field that both set a value, in a type of the kind with
+// named fields (a type with none, such as a free-form JSON value, has no
+// second spelling to find): the
 // decode drops the key or one of the values, and a raw object emitted as written
 // keeps it (go-kure/launcher#1975, go-kure/launcher#1977). A null beside a set
 // spelling reads as absent, and is no pair.
@@ -107,7 +109,8 @@ func rawCheck[T any](component, kind string, free *policyFreeKind[T], enforce fu
 		// Only that pair refuses here. The empty list switches off the call's
 		// defaulted-zero refusals, which are the typed kind's own and which this
 		// check, guarding explicit secrets only, does not hold a spec to; what
-		// else it can return (a failed encode of the decoded value) is not acted on.
+		// else it can return (a failure to encode the decoded value or to read
+		// that encoding back) is not acted on.
 		var pair *builtin.FoldedFieldError
 		if perr := refuseUncarriedSpecValues(stripped, decoded, defaultedZeroFields{}); errors.As(perr, &pair) {
 			return unreadable(fmt.Sprintf(" (spec.%s sets the same field as spec.%s)", pair.Later, pair.Earlier), "")

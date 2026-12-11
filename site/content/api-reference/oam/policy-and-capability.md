@@ -374,7 +374,8 @@ too (`serverName` beside `ServerName` in a `tlsConfig`, `action` beside `Action`
 `unreadable-object`, naming both paths and quoting no value. That holds for an object kept as
 written; a manifests source that reads a VictoriaMetrics object as its Go type keeps one value per
 field and emits no pair. Where the spec fails to decode for another reason, such as two spellings
-of a field of a type that does not read its own JSON, the refusal names no pair for these kinds. A
+of a field of a type that does not read its own JSON, the refusal names no pair for any kind but
+GarageKey. A
 null beside a set spelling reads as absent and is no pair (go-kure/launcher#1977).
 
 `helmtemplate` declares `registry` on `source.url` and `explicit-secret` on `secretValues`, the
