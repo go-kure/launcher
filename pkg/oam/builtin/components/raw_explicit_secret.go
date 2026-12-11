@@ -16,6 +16,7 @@ import (
 
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/builtin"
 )
 
 // This file holds the explicit-secret check of the typed kinds, run on a raw
@@ -56,7 +57,12 @@ func rawCheck[T any](component, kind string, free *policyFreeKind[T], enforce fu
 		decoded, _, err := decodeKindSpec[T](spec, free.upstream)
 		if err != nil {
 			// The decode error is not carried: it can quote the value it failed on.
-			return oam.NewPolicyRefusal(oam.RefusalUnreadableObject, fmt.Sprintf("spec: does not decode as the %s component reads it (a field it does not know, or a value of another type), so the credentials it may hold cannot be checked, and the environment policy forbids explicit secrets; author it as a %s component to see which field", component, component))
+			why, hint := unknownSpecKey[T](spec), ""
+			if why == "" {
+				why = " (a field it does not know, or a value of another type)"
+				hint = fmt.Sprintf("; author it as a %s component to see which field", component)
+			}
+			return oam.NewPolicyRefusal(oam.RefusalUnreadableObject, fmt.Sprintf("spec: does not decode as the %s component reads it%s, so the credentials it may hold cannot be checked, and the environment policy forbids explicit secrets%s", component, why, hint))
 		}
 		err = enforce(decoded, &explicitSecretsOnly{policy: p})
 		if err == nil {
@@ -73,6 +79,17 @@ func rawCheck[T any](component, kind string, free *policyFreeKind[T], enforce fu
 		}
 		return nil
 	}}
+}
+
+// unknownSpecKey is what a refusal of a spec that does not decode as T says of
+// the first key T does not declare: " (unknown field spec.<path>)", or "" where
+// there is none. It reads key names only, never a value, and a key that is not a
+// name is not written (builtin.UnknownJSONFieldPath).
+func unknownSpecKey[T any](spec map[string]any) string {
+	if path := builtin.UnknownJSONFieldPath[T](spec); path != "" {
+		return " (unknown field spec." + path + ")"
+	}
+	return ""
 }
 
 // rawExplicitSecretChecks are the typed kinds whose check refuses an explicit
@@ -198,7 +215,7 @@ func rawOperatorRow[T any](component, kind string, free *policyFreeKind[T], moun
 		}
 		if err != nil {
 			// The decode error is not carried: it can quote the value it failed on.
-			return oam.NewPolicyRefusal(oam.RefusalUnreadableObject, fmt.Sprintf("spec: does not decode as the %s component reads it, so what the operator adds for it cannot be told, and the environment policy bounds that", component))
+			return oam.NewPolicyRefusal(oam.RefusalUnreadableObject, fmt.Sprintf("spec: does not decode as the %s component reads it%s, so what the operator adds for it cannot be told, and the environment policy bounds that", component, unknownSpecKey[T](spec)))
 		}
 		for _, r := range refuse {
 			if err := r(decoded, p); err != nil {
