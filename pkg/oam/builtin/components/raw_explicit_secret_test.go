@@ -530,6 +530,144 @@ func TestRawObjects_SecondSpellingInSelfDecodedTypeIsRefused(t *testing.T) {
 	}
 }
 
+// vmSecondSpellingCase is one VictoriaMetrics object whose spec holds a field
+// of a type that reads its own JSON (TLSConfig, RelabelConfig, HTTPConfig).
+type vmSecondSpellingCase struct {
+	name      string
+	component string
+	kind      string
+	spec      func(inner map[string]any) map[string]any
+	// paths is what the refusal says of the pair, from the spec down.
+	paths string
+}
+
+// vmSecondSpellingCases are the three types of go-kure/launcher#1977 on the rows
+// that carry them. spec puts inner, the object of the type, where it sits.
+func vmSecondSpellingCases() []vmSecondSpellingCase {
+	remoteWrite := func(extra map[string]any) []any {
+		w := map[string]any{"url": "https://metrics.example.com/api/v1/write"}
+		for k, v := range extra {
+			w[k] = v
+		}
+		return []any{w}
+	}
+	return []vmSecondSpellingCase{
+		{"TLSConfig", "vm-agent", "VMAgent", func(inner map[string]any) map[string]any {
+			return map[string]any{"remoteWrite": remoteWrite(map[string]any{"tlsConfig": inner})}
+		}, "(spec.remoteWrite[0].tlsConfig.serverName sets the same field as spec.remoteWrite[0].tlsConfig.ServerName)"},
+		{"RelabelConfig", "vm-agent", "VMAgent", func(inner map[string]any) map[string]any {
+			return map[string]any{"remoteWrite": remoteWrite(nil), "inlineRelabelConfig": []any{inner}}
+		}, "(spec.inlineRelabelConfig[0].action sets the same field as spec.inlineRelabelConfig[0].Action)"},
+		{"HTTPConfig", "vm-alertmanager-config", "VMAlertmanagerConfig", func(inner map[string]any) map[string]any {
+			return map[string]any{
+				"route": map[string]any{"receiver": "r"},
+				"receivers": []any{map[string]any{"name": "r", "webhook_configs": []any{
+					map[string]any{"url": "https://hooks.example.com/alert", "http_config": inner},
+				}}},
+			}
+		}, "(spec.receivers[0].webhook_configs[0].http_config.bearer_token_file sets the same field as spec.receivers[0].webhook_configs[0].http_config.Bearer_token_file)"},
+	}
+}
+
+// vmSecondSpellingInner is the object of c's type that sets one field under two
+// spellings, the second holding value; the same field once under its own
+// spelling when value is nil.
+func vmSecondSpellingInner(c vmSecondSpellingCase, value any) map[string]any {
+	first, second, firstValue := "", "", any(nil)
+	switch c.name {
+	case "TLSConfig":
+		first, second, firstValue = "serverName", "ServerName", "a"
+	case "RelabelConfig":
+		first, second, firstValue = "action", "Action", "drop"
+	default:
+		first, second, firstValue = "bearer_token_file", "Bearer_token_file", "a"
+	}
+	inner := map[string]any{first: firstValue}
+	if value != nil {
+		inner[second] = value
+	}
+	return inner
+}
+
+// TestRawObjects_SecondSpellingInSelfDecodingTypesIsRefused: TLSConfig,
+// RelabelConfig and HTTPConfig read their own JSON and match field names
+// ignoring case, so the strict decode does not look inside them and the raw
+// object is emitted with both spellings. The raw check holds them to the same
+// comparison the typed component makes, and refuses by the paths, never with a
+// value (go-kure/launcher#1977).
+func TestRawObjects_SecondSpellingInSelfDecodingTypesIsRefused(t *testing.T) {
+	const apiVersion = "operator.victoriametrics.com/v1beta1"
+	for _, c := range vmSecondSpellingCases() {
+		object := func(inner map[string]any) map[string]any {
+			o := rawObject(apiVersion, c.kind, c.spec(inner))
+			// Kept as written by a manifests source too.
+			o["undeclared"] = true
+			return o
+		}
+		for _, route := range rawRoutes {
+			t.Run(c.name+"/"+route.name, func(t *testing.T) {
+				_, err := route.build(t, object(vmSecondSpellingInner(c, esSentinel)), esForbidding())
+				rcWantClass(t, err, oam.RefusalUnreadableObject)
+				htWantViolation(t, err, route.prefix+": object "+rawRef(c.kind), "spec: does not decode as the "+c.component+" component reads it", c.paths)
+				if err != nil && strings.Contains(err.Error(), esSentinel) {
+					t.Errorf("the refusal carries the value: %v", err)
+				}
+
+				objs, err := route.build(t, object(vmSecondSpellingInner(c, esSentinel)), esPolicy{stubPolicy: &stubPolicy{}, allow: true})
+				rawWantBuilt(t, objs, err)
+
+				// One spelling builds, and so does a null beside a set one: the
+				// package reads a null as absent.
+				objs, err = route.build(t, object(vmSecondSpellingInner(c, nil)), esForbidding())
+				rawWantBuilt(t, objs, err)
+				withNull := vmSecondSpellingInner(c, nil)
+				for k := range vmSecondSpellingInner(c, esSentinel) {
+					if _, set := withNull[k]; !set {
+						withNull[k] = nil
+					}
+				}
+				objs, err = route.build(t, object(withNull), esForbidding())
+				rawWantBuilt(t, objs, err)
+			})
+		}
+	}
+}
+
+// TestRawObjects_SecondSpellingControls_Build: what the comparison must leave
+// alone. RelabelConfig declares source_labels and sourceLabels as two fields, and
+// an authored zero in an omitempty field is no pair: the typed kind's own
+// defaulted-zero list is not this check's (go-kure/launcher#1977).
+func TestRawObjects_SecondSpellingControls_Build(t *testing.T) {
+	const apiVersion = "operator.victoriametrics.com/v1beta1"
+	cases := vmSecondSpellingCases()
+	byName := map[string]vmSecondSpellingCase{}
+	for _, c := range cases {
+		byName[c.name] = c
+	}
+	controls := []struct {
+		name  string
+		typ   string
+		inner map[string]any
+	}{
+		{"two declared fields of RelabelConfig", "RelabelConfig", map[string]any{"action": "drop", "source_labels": []any{"a"}, "sourceLabels": []any{"b"}}},
+		{"TLSConfig insecureSkipVerify false", "TLSConfig", map[string]any{"serverName": "a", "insecureSkipVerify": false}},
+		{"TLSConfig caFile empty", "TLSConfig", map[string]any{"serverName": "a", "caFile": ""}},
+		{"RelabelConfig modulus 0", "RelabelConfig", map[string]any{"action": "drop", "modulus": 0}},
+		{"HTTPConfig bearer_token_file empty", "HTTPConfig", map[string]any{"bearer_token_file": ""}},
+	}
+	for _, ctl := range controls {
+		c := byName[ctl.typ]
+		for _, route := range rawRoutes {
+			t.Run(ctl.name+"/"+route.name, func(t *testing.T) {
+				o := rawObject(apiVersion, c.kind, c.spec(ctl.inner))
+				o["undeclared"] = true
+				objs, err := route.build(t, o, esForbidding())
+				rawWantBuilt(t, objs, err)
+			})
+		}
+	}
+}
+
 // TestRawObjects_TypedKindValueFailsAtTheParse: a VictoriaMetrics operator
 // object is decoded into its Go type, which kure's scheme registers, so a value
 // the type cannot hold is refused under any policy, one that allows explicit

@@ -47,10 +47,12 @@ type rawExplicitSecretCheck struct {
 // are the typed component's alone (go-kure/launcher#1830, "Not in scope"), and a
 // refusal of one of them is dropped. A spec that does not decode, or whose check
 // ends in an error that is no refusal, is refused as unreadable: what it holds
-// cannot be told. So is one with an unknown key, or two spellings of one field,
-// inside a type of the kind that reads its own JSON (policyFreeKind.selfDecoded):
-// the decode drops the key or one of the values, and a raw object emitted as
-// written keeps it (go-kure/launcher#1975).
+// cannot be told. So is one with an unknown key inside a type of the kind that
+// reads its own JSON and has a shape (policyFreeKind.selfDecoded), or with two
+// spellings of one field that both set a value, in any type of the kind: the
+// decode drops the key or one of the values, and a raw object emitted as written
+// keeps it (go-kure/launcher#1975, go-kure/launcher#1977). A null beside a set
+// spelling reads as absent, and is no pair.
 func rawCheck[T any](component, kind string, free *policyFreeKind[T], enforce func(*T, oam.Policy) error) rawExplicitSecretCheck {
 	version, err := schema.ParseGroupVersion(strings.Fields(free.upstream)[0])
 	if err != nil {
@@ -74,7 +76,7 @@ func rawCheck[T any](component, kind string, free *policyFreeKind[T], enforce fu
 			}
 			return fmt.Sprintf(" (spec.%s sets the same field as spec.%s)", later, earlier)
 		}
-		decoded, _, err := decodeKindSpec[T](spec, free.upstream)
+		decoded, stripped, err := decodeKindSpec[T](spec, free.upstream)
 		if err != nil {
 			// The decode error is not carried: it can quote the value it failed on.
 			why, hint := unknownSpecKey[T](spec, free.selfDecoded), ""
@@ -89,7 +91,7 @@ func rawCheck[T any](component, kind string, free *policyFreeKind[T], enforce fu
 		}
 		// The strict decode looks for no unknown field and no second spelling
 		// inside a type that reads its own JSON; look inside those that have a
-		// shape. Others stay unchecked here (go-kure/launcher#1977).
+		// shape for both.
 		if free.selfDecoded != nil {
 			why := unknownSpecKey[T](spec, free.selfDecoded)
 			if why == "" {
@@ -98,6 +100,16 @@ func rawCheck[T any](component, kind string, free *policyFreeKind[T], enforce fu
 			if why != "" {
 				return unreadable(why, "")
 			}
+		}
+		// A type that reads its own JSON and has no shape still has its second
+		// spelling found, by the comparison the typed component makes of what was
+		// authored with what its decoded value encodes (go-kure/launcher#1977).
+		// Only that pair refuses here: any other finding of the call is the typed
+		// kind's own defaulted-zero list, which this check, guarding explicit
+		// secrets only, does not hold a spec to.
+		var pair *builtin.FoldedFieldError
+		if perr := refuseUncarriedSpecValues(stripped, decoded, defaultedZeroFields{}); errors.As(perr, &pair) {
+			return unreadable(fmt.Sprintf(" (spec.%s sets the same field as spec.%s)", pair.Later, pair.Earlier), "")
 		}
 		err = enforce(decoded, &explicitSecretsOnly{policy: p})
 		if err == nil {
