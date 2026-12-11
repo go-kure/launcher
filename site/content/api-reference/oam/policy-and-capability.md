@@ -361,12 +361,13 @@ under these policies and under one that forbids explicit secrets, names the path
 it finds (`spec.futureField`) and quotes no value. A key that is not a plain name is not written
 either.
 
-A GarageKey `bucketRef` reads its own JSON, so the decode drops an unknown key there, and one of
-two spellings of a field (`name` beside `Name`). Under a policy that forbids explicit secrets the
-check looks inside it and refuses both as `unreadable-object`, naming the paths
-(go-kure/launcher#1975). A `manifests` document of a registered kind that is read as its Go type
-drops such an unknown key before the check and does not emit it; one kept as written is refused. No
-other type that reads its own JSON is looked into: a VictoriaMetrics `tlsConfig` refuses an unknown
+A GarageKey `bucketRef` reads its own JSON, so the decode drops an unknown key there, and one
+value of a field spelled twice (`name` beside `Name`). Under a policy that forbids explicit secrets
+the check looks inside it and refuses an unknown key, or two spellings that both set a value, as
+`unreadable-object`, naming the paths (go-kure/launcher#1975). A `manifests` document of a
+registered kind that is read as its Go type is checked and emitted as that type, which holds no
+unknown key and one value per field; one kept as written is checked as written. No other type that
+reads its own JSON is looked into: a VictoriaMetrics `tlsConfig` refuses an unknown
 key without its path being named, and takes a second spelling of a field, which is emitted
 (go-kure/launcher#1977).
 

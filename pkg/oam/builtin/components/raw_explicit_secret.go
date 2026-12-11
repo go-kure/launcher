@@ -60,24 +60,41 @@ func rawCheck[T any](component, kind string, free *policyFreeKind[T], enforce fu
 		unreadable := func(why, hint string) error {
 			return oam.NewPolicyRefusal(oam.RefusalUnreadableObject, fmt.Sprintf("spec: does not decode as the %s component reads it%s, so the credentials it may hold cannot be checked, and the environment policy forbids explicit secrets%s", component, why, hint))
 		}
+		// secondSpelling is what a refusal says of two spellings of one field
+		// inside a type with a shape, which the strict decode does not look into.
+		secondSpelling := func() string {
+			if free.selfDecoded == nil {
+				return ""
+			}
+			later, earlier := builtin.FoldedDuplicateFieldPathIn[T](spec, free.selfDecoded)
+			if later == "" {
+				return ""
+			}
+			return fmt.Sprintf(" (spec.%s sets the same field as spec.%s)", later, earlier)
+		}
 		decoded, _, err := decodeKindSpec[T](spec, free.upstream)
 		if err != nil {
 			// The decode error is not carried: it can quote the value it failed on.
 			why, hint := unknownSpecKey[T](spec, free.selfDecoded), ""
+			if why == "" {
+				why = secondSpelling()
+			}
 			if why == "" {
 				why = " (a field it does not know, or a value of another type)"
 				hint = fmt.Sprintf("; author it as a %s component to see which field", component)
 			}
 			return unreadable(why, hint)
 		}
-		// With no such type, the strict decode has refused every unknown key and
-		// every second spelling of a field.
+		// The strict decode checks no key inside a type that reads its own JSON;
+		// look inside those that have a shape. Others stay unchecked
+		// (go-kure/launcher#1977).
 		if free.selfDecoded != nil {
-			if why := unknownSpecKey[T](spec, free.selfDecoded); why != "" {
-				return unreadable(why, "")
+			why := unknownSpecKey[T](spec, free.selfDecoded)
+			if why == "" {
+				why = secondSpelling()
 			}
-			if later, earlier := builtin.FoldedDuplicateFieldPathIn[T](spec, free.selfDecoded); later != "" {
-				return unreadable(fmt.Sprintf(" (spec.%s sets the same field as spec.%s)", later, earlier), "")
+			if why != "" {
+				return unreadable(why, "")
 			}
 		}
 		err = enforce(decoded, &explicitSecretsOnly{policy: p})
