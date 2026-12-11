@@ -49,8 +49,8 @@ type rawExplicitSecretCheck struct {
 // ends in an error that is no refusal, is refused as unreadable: what it holds
 // cannot be told. So is one with an unknown key, or two spellings of one field,
 // inside a type of the kind that reads its own JSON (policyFreeKind.selfDecoded):
-// the decode drops the key or one of the values, and the raw object is emitted
-// with it (go-kure/launcher#1975).
+// the decode drops the key or one of the values, and a raw object emitted as
+// written keeps it (go-kure/launcher#1975).
 func rawCheck[T any](component, kind string, free *policyFreeKind[T], enforce func(*T, oam.Policy) error) rawExplicitSecretCheck {
 	version, err := schema.ParseGroupVersion(strings.Fields(free.upstream)[0])
 	if err != nil {
@@ -60,8 +60,10 @@ func rawCheck[T any](component, kind string, free *policyFreeKind[T], enforce fu
 		unreadable := func(why, hint string) error {
 			return oam.NewPolicyRefusal(oam.RefusalUnreadableObject, fmt.Sprintf("spec: does not decode as the %s component reads it%s, so the credentials it may hold cannot be checked, and the environment policy forbids explicit secrets%s", component, why, hint))
 		}
-		// secondSpelling is what a refusal says of two spellings of one field
-		// inside a type with a shape, which the strict decode does not look into.
+		// secondSpelling is what a refusal says of the first field the walk finds
+		// spelled twice, or "". The walk also looks inside a type with a shape,
+		// which the strict decode does not; after a failed decode the pair it
+		// finds first can be one outside such a type.
 		secondSpelling := func() string {
 			if free.selfDecoded == nil {
 				return ""
@@ -85,9 +87,9 @@ func rawCheck[T any](component, kind string, free *policyFreeKind[T], enforce fu
 			}
 			return unreadable(why, hint)
 		}
-		// The strict decode checks no key inside a type that reads its own JSON;
-		// look inside those that have a shape. Others stay unchecked
-		// (go-kure/launcher#1977).
+		// The strict decode looks for no unknown field and no second spelling
+		// inside a type that reads its own JSON; look inside those that have a
+		// shape. Others stay unchecked here (go-kure/launcher#1977).
 		if free.selfDecoded != nil {
 			why := unknownSpecKey[T](spec, free.selfDecoded)
 			if why == "" {
