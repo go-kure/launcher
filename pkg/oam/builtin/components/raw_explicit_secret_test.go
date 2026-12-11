@@ -374,6 +374,44 @@ func TestRawObjects_TypedExplicitSecretCheck_Unreadable(t *testing.T) {
 	}
 }
 
+// TestRawObjects_UnknownSpecKeyIsNamed: a spec key the typed component does not
+// know is refused by its path, never with a value of the object, by the
+// explicit-secret check and by the check of what the operator adds
+// (go-kure/launcher#1973). A key that is not a name is not written either.
+func TestRawObjects_UnknownSpecKeyIsNamed(t *testing.T) {
+	remoteWrite := []any{map[string]any{"url": "http://metrics.example.com/api/v1/write"}}
+	for _, tc := range []struct {
+		name, apiVersion, kind string
+		spec                   map[string]any
+		policy                 oam.Policy
+		want                   string
+	}{
+		{"explicit secrets, top level", "external-secrets.io/v1", "ClusterSecretStore",
+			withProperty(secretStoreMinimal(), "futureField", esSentinel),
+			esForbidding(), "(unknown field spec.futureField)"},
+		{"explicit secrets, nested", "external-secrets.io/v1", "ClusterSecretStore",
+			withProperty(secretStoreMinimal(), "retrySettings", map[string]any{"futureField": esSentinel}),
+			esForbidding(), "(unknown field spec.retrySettings.futureField)"},
+		{"explicit secrets, a key that is no name", "external-secrets.io/v1", "ClusterSecretStore",
+			withProperty(secretStoreMinimal(), "https://user:"+esSentinel+"@backend.example", true),
+			esForbidding(), "(unknown field spec.[a key that could not be read])"},
+		{"operator additions", "operator.victoriametrics.com/v1beta1", "VMAgent",
+			map[string]any{"remoteWrite": remoteWrite, "futureField": esSentinel},
+			&rawScopePolicy{}, "(unknown field spec.futureField)"},
+	} {
+		for _, route := range rawRoutes {
+			t.Run(tc.name+"/"+route.name, func(t *testing.T) {
+				_, err := route.build(t, rawObject(tc.apiVersion, tc.kind, tc.spec), tc.policy)
+				rcWantClass(t, err, oam.RefusalUnreadableObject)
+				htWantViolation(t, err, route.prefix+": object "+rawRef(tc.kind), "spec: does not decode as the ", tc.want)
+				if err != nil && strings.Contains(err.Error(), esSentinel) {
+					t.Errorf("the refusal carries the value: %v", err)
+				}
+			})
+		}
+	}
+}
+
 // TestRawObjects_TypedKindValueFailsAtTheParse: a VictoriaMetrics operator
 // object is decoded into its Go type, which kure's scheme registers, so a value
 // the type cannot hold is refused under any policy, one that allows explicit
