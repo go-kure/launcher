@@ -21,6 +21,7 @@ import (
 
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/builtin"
 	"github.com/go-kure/launcher/pkg/oam/internal/requiredfields"
 )
 
@@ -590,19 +591,24 @@ func enforceVMEnv(env []corev1.EnvVar, at string, p oam.Policy) error {
 
 // enforceVMHeaderMap holds the `http_headers` map of an HTTP client config: a
 // literal value of a credential header, and a URL with a password in any value or
-// header name.
+// header name. A header name is any text the author wrote, so a refusal writes it
+// as every path writes a key (builtin.AppendPathKey): as it is where it is
+// Readable, quoted in brackets where it holds a dot, and not at all where it is
+// not Readable (go-kure/launcher#1878, go-kure/launcher#1974).
 func enforceVMHeaderMap(headers map[string]vmv1beta1.HTTPHeaderConfig, p oam.Policy) error {
 	for _, name := range slices.Sorted(maps.Keys(headers)) {
 		if seen := vmURLSee(reflect.ValueOf(name)); seen != vmSeenNothing {
 			return errors.Wrap(vmURLRefusal(seen, p), "http_headers"+vmKeyLabel(seen))
 		}
 		values := headers[name].Values
+		at := builtin.AppendPathKey("http_headers", strings.TrimSpace(name))
 		if vmCredentialHeader(name) && len(values) > 0 {
-			return refuseVMLiteralCredential("http_headers."+strings.TrimSpace(name)+".values", "secrets", p)
+			return refuseVMLiteralCredential(at+".values", "secrets", p)
 		}
+		at = builtin.AppendPathKey("http_headers", name)
 		for i, value := range values {
 			if seen := vmURLSee(reflect.ValueOf(value)); seen != vmSeenNothing {
-				return errors.Wrap(vmURLRefusal(seen, p), fmt.Sprintf("http_headers.%s.values[%d]", name, i))
+				return errors.Wrap(vmURLRefusal(seen, p), fmt.Sprintf("%s.values[%d]", at, i))
 			}
 		}
 	}

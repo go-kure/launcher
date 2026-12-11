@@ -113,21 +113,18 @@ func (h *FluxcdKustomizationHandler) declaredSchema() map[string]oam.PropertySch
 }
 
 // namesUnknownKeyAt reports whether the strict decode's error names, as its
-// unknown field, the key path ends in. encoding/json quotes the key alone, and
-// a key may itself contain dots ("metadata.name"), so the key is whatever
-// follows one of path's dots, or the whole of path.
+// unknown field, the key path ends in. encoding/json quotes the key alone. A key
+// that is Readable and holds a dot ("metadata.name") is written `["metadata.name"]` in path
+// (builtin.AppendPathKey), so the key is that quoted step where path ends in
+// one, and else the text after path's last dot: a plain step holds no dot.
 func namesUnknownKeyAt(err error, path string) bool {
-	msg := err.Error()
-	for key := path; ; {
-		if strings.Contains(msg, "unknown field "+strconv.Quote(key)) {
-			return true
+	key := path[strings.LastIndex(path, ".")+1:]
+	if i := strings.LastIndex(path, `["`); i >= 0 && strings.HasSuffix(path, `"]`) {
+		if quoted, unquoteErr := strconv.Unquote(path[i+1 : len(path)-1]); unquoteErr == nil {
+			key = quoted
 		}
-		dot := strings.Index(key, ".")
-		if dot < 0 {
-			return false
-		}
-		key = key[dot+1:]
 	}
+	return strings.Contains(err.Error(), "unknown field "+strconv.Quote(key))
 }
 
 // ToApplicationConfig decodes the component's properties strictly into a

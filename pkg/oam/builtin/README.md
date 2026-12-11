@@ -59,7 +59,12 @@ a token with a space and a percent-encoded name are not.
 - An unknown key is quoted only where it is Readable, and is `[a key that could not be read]`
   otherwise. `UnknownJSONFieldPath` writes keys the same way, so a caller that prints its path prints
   no key either, and so do the refusals of a key given twice and of two spellings of one field where
-  the path runs through a map entry.
+  the path runs through a map entry. A Readable key that holds a dot is written in quoted brackets,
+  so its dot is not read as a boundary: the top-level key `a.b` is `["a.b"]`, and the key `b` under
+  `a` is `a.b` (go-kure/launcher#1974). `AppendPathKey(path, key)` is that one rule, for a caller that
+  writes a path of its own: it adds the step for `key` to `path` and writes no key that is not
+  Readable. A path that starts with `["` starts with such a key, and a caller that writes a name
+  before it adds no dot.
 
 A panic of the decoder is returned as it was. A decoder error that quotes a string of the
 properties that is Readable (a token written as a duration) is not rewritten: a Readable string is
@@ -97,7 +102,7 @@ and a rule label), so a misspelt `matchLabels` is refused at every selector posi
 of building as the selector that matches every endpoint; tests hold each shape to its type
 and fail when a Cilium bump adds such a type. Its unknown-key error is `encoding/json`'s, which names the key without where it sits;
 `UnknownJSONFieldPath[T](props, owned...)` returns the path of the first such key from the
-property root (`sourceRef.tag`, `patches[0].target.kinds`), or `""` when it finds none, for a
+property root (`sourceRef.tag`, `patches[0].target.kinds`, `sourceRef["metadata.name"]` for a key `metadata.name` under `sourceRef`), or `""` when it finds none, for a
 caller whose type declares the same key in several places (go-kure/launcher#784; used by
 `fluxcd-kustomization`). The walk descends into the field the decoder fills. A key that
 matches no field name exactly lands on the first field whose name equals it ignoring case,

@@ -141,12 +141,7 @@ func quantityRangePath(t reflect.Type, value any, path string) (found string, ca
 	if decodesItself(t) {
 		return "", nil
 	}
-	child := func(k string) string {
-		if path == "" {
-			return pathKey(k)
-		}
-		return path + "." + pathKey(k)
-	}
+	child := func(k string) string { return AppendPathKey(path, k) }
 	switch v := value.(type) {
 	case map[string]any:
 		var fields []jsonField

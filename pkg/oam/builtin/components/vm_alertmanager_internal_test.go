@@ -74,6 +74,39 @@ func TestVMAlertmanager_ExplicitSecrets(t *testing.T) {
 	}
 }
 
+// TestVMAlertmanager_HeaderNameIsWrittenAsAPath: the refusal of a header value
+// that is a URL with a password writes the header's name as every path does
+// (go-kure/launcher#1878, go-kure/launcher#1974): a name that is not Readable is
+// never written, a Readable name that holds a dot is quoted in brackets, and a
+// plain name is written as it is.
+func TestVMAlertmanager_HeaderNameIsWrittenAsAPath(t *testing.T) {
+	credentialURL := "http://user:" + vmSecretProbe + "@vm.example:8428"
+	for _, tc := range []struct {
+		name, header, segment string
+	}{
+		{"a name that is not Readable", "X private", ".[a key that could not be read]"},
+		{"a name that holds a dot", "X.Forward", `["X.Forward"]`},
+		{"a plain name", "X-Forward", ".X-Forward"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			props := map[string]any{
+				"route": map[string]any{"receiver": "team"},
+				"receivers": []any{map[string]any{"name": "team", "webhook_configs": []any{map[string]any{
+					"url": "http://hooks.example", "http_config": map[string]any{
+						"http_headers": map[string]any{tc.header: map[string]any{"values": []any{credentialURL}}}}}}}},
+			}
+			err := vmApply(t, &VMAlertmanagerConfigHandler{}, "vm-alertmanager-config", props, &vmTestPolicy{forbidSecrets: true})
+			want := "http_headers" + tc.segment + ".values[0]"
+			if err == nil || !strings.Contains(err.Error(), want) {
+				t.Fatalf("err = %v, want a refusal naming %q", err, want)
+			}
+			if strings.Contains(err.Error(), vmSecretProbe) || strings.Contains(err.Error(), "X private") {
+				t.Errorf("the refusal writes what it must not: %v", err)
+			}
+		})
+	}
+}
+
 // TestVMAlertmanager_SecretReferencesPass: the forms that name a Secret pass
 // under a policy that forbids explicit secrets.
 func TestVMAlertmanager_SecretReferencesPass(t *testing.T) {

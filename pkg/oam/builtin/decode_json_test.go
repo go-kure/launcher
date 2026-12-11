@@ -172,6 +172,17 @@ func TestUnknownJSONFieldPath(t *testing.T) {
 		{"map value", map[string]any{"byName": map[string]any{"a": map[string]any{"name": "n"}, "b": leaf("x")}}, nil, "byName.b.x"},
 		{"list of lists", map[string]any{"nested": []any{[]any{}, []any{leaf("x")}}}, nil, "nested[1][0].x"},
 		{"recursive type", map[string]any{"deep": map[string]any{"k": []any{map[string]any{"ref": leaf("x")}}}}, nil, "deep.k[0].ref.x"},
+		// A Readable key that holds a dot is quoted in brackets, so its dot is no boundary
+		// (go-kure/launcher#1974); a plain key is written as it is, above.
+		{"dotted key at the top", map[string]any{"a.b": 1}, nil, `["a.b"]`},
+		{"dotted key below a struct", map[string]any{"ref": leaf("a.b")}, nil, `ref["a.b"]`},
+		{"dotted key as a list element's field", map[string]any{"items": []any{leaf("a.b")}}, nil, `items[0]["a.b"]`},
+		{"dotted map entry above an unknown field", map[string]any{"byName": map[string]any{"x.y": leaf("bogus")}}, nil, `byName["x.y"].bogus`},
+		// An empty map key is a step, and the path keeps it before a quoted key
+		// as it does before a plain one ("byName..bogus").
+		{"dotted key below an empty map entry", map[string]any{"byName": map[string]any{"": map[string]any{"a.b": 1}}}, nil, `byName..["a.b"]`},
+		{"plain key below an empty map entry", map[string]any{"byName": map[string]any{"": map[string]any{"bogus": 1}}}, nil, "byName..bogus"},
+		{"dotted map entry in a recursive type", map[string]any{"deep": map[string]any{"k.l": []any{map[string]any{"ref": leaf("x")}}}}, nil, `deep["k.l"][0].ref.x`},
 		{"promoted key is known", map[string]any{"shared": "s", "Shared2": 1}, nil, "Shared2"},
 		{"case-folded parent", map[string]any{"REF": leaf("tag")}, nil, "REF.tag"},
 		{"first in sorted order", map[string]any{"zzz": 1, "ref": leaf("tag")}, nil, "ref.tag"},
@@ -188,6 +199,24 @@ func TestUnknownJSONFieldPath(t *testing.T) {
 				t.Errorf("UnknownJSONFieldPath = %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+// TestUnknownJSONFieldPath_KeyWithDotIsNoNestedKey: one top-level key "ref.tag"
+// and the key tag under ref are two different places, and the path says so
+// (go-kure/launcher#1974). Written alike, a reader would look for the field the
+// decoder accepts.
+func TestUnknownJSONFieldPath_KeyWithDotIsNoNestedKey(t *testing.T) {
+	flat := builtin.UnknownJSONFieldPath[pathTarget](map[string]any{"ref.tag": 1})
+	nested := builtin.UnknownJSONFieldPath[pathTarget](map[string]any{"ref": map[string]any{"tag": 1}})
+	if flat == nested {
+		t.Fatalf("both are written %q", flat)
+	}
+	if want := `["ref.tag"]`; flat != want {
+		t.Errorf("the top-level key = %q, want %q", flat, want)
+	}
+	if want := "ref.tag"; nested != want {
+		t.Errorf("the nested key = %q, want %q", nested, want)
 	}
 }
 

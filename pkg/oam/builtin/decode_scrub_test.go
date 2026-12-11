@@ -265,11 +265,13 @@ func TestUnknownJSONFieldPath_WritesOnlyReadableKeys(t *testing.T) {
 		want string
 	}{
 		"an unknown key at the top":                 {map[string]any{secret: 1}, unread},
-		"an unknown key below a struct":             {map[string]any{"inner": map[string]any{secret: 1}}, "inner" + unread},
-		"an unknown key below a map entry":          {map[string]any{"byName": map[string]any{"a": map[string]any{secret: 1}}}, "byName.a" + unread},
-		"a map entry that is no name, then a field": {map[string]any{"byName": map[string]any{secret: map[string]any{"bogus": 1}}}, "byName" + unread + ".bogus"},
+		"an unknown key below a struct":             {map[string]any{"inner": map[string]any{secret: 1}}, "inner." + unread},
+		"an unknown key below a map entry":          {map[string]any{"byName": map[string]any{"a": map[string]any{secret: 1}}}, "byName.a." + unread},
+		"a map entry that is no name, then a field": {map[string]any{"byName": map[string]any{secret: map[string]any{"bogus": 1}}}, "byName." + unread + ".bogus"},
 		"readable keys, as written":                 {map[string]any{"inner": map[string]any{"bogus": 1}}, "inner.bogus"},
 		"readable keys under a map, as written":     {map[string]any{"byName": map[string]any{"x-y": map[string]any{"bogus": 1}}}, "byName.x-y.bogus"},
+		"a readable key with a dot, quoted":         {map[string]any{"inner": map[string]any{"a.b": 1}}, `inner["a.b"]`},
+		"a map entry with a dot, then a field":      {map[string]any{"byName": map[string]any{"x.y": map[string]any{"bogus": 1}}}, `byName["x.y"].bogus`},
 		"no unknown key":                            {map[string]any{"name": "n"}, ""},
 	} {
 		t.Run(name, func(t *testing.T) {

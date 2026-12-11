@@ -1406,7 +1406,9 @@ Full entry: [Kinds: core workloads](/site/content/api-reference/oam-components/k
     `configSecret` or a `vm-alertmanager-config`), for `webConfig.basic_auth_users`, and for an
     `Authorization` or `Proxy-Authorization` value in `tracingConfig.headers`.
   - Under the same policy, either kind is refused for such a header in an HTTP client config's
-    `http_headers`, and a VMAlertmanagerConfig for a literal `webhook_url` of a Discord or
+    `http_headers` (the refusal writes the header's name as every path writes a key, so a name
+    that is not made of ASCII letters, digits, `.`, `-` and `_` is not written, and one that
+    holds a dot is quoted in brackets), and a VMAlertmanagerConfig for a literal `webhook_url` of a Discord or
     Microsoft Teams receiver (the URL is the credential; use `webhook_url_secret`) and for a URL
     with a password anywhere in a child route or in a Jira receiver's `custom_fields`.
   - A VMAlertmanagerConfig starts no pod: no replica, resource, image or storage rule applies.

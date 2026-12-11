@@ -358,8 +358,13 @@ VictoriaMetrics custom resource itself names are not read.
 
 Where such a spec does not decode because of a key the component does not know, the refusal,
 under these policies and under one that forbids explicit secrets, names the path of one such key
-it finds (`spec.futureField`) and quotes no value. A key that is not a plain name is not written
-either.
+it finds (`spec.futureField`) and quotes no value. A key made of ASCII letters, digits, `.`, `-`
+and `_` is written as it is, except that one that holds a dot is written in quoted brackets
+(`spec["retrySettings.maxRetries"]`), so that its dot is not read as the boundary between two
+fields. An unknown empty key directly under `spec` is written `spec.""`, and an empty map entry
+above a field leaves an empty step in the path (`http_headers..values`). Any other key is not
+written: the path says `[a key that could not be read]` in its place, a key with a dot in it
+included (`a.b/c`).
 
 A GarageKey `bucketRef` reads its own JSON, so the decode drops an unknown key there, and one
 value of a field spelled twice (`name` beside `Name`). Under a policy that forbids explicit secrets
@@ -371,7 +376,8 @@ its own JSON is looked into for an unknown key: a VictoriaMetrics `tlsConfig` re
 without its path being named. Two spellings that both set a value inside such a type are refused
 too (`serverName` beside `ServerName` in a `tlsConfig`, `action` beside `Action` in an
 `inlineRelabelConfig` entry, `bearer_token_file` beside `Bearer_token_file` in an `http_config`):
-`unreadable-object`, naming both paths and quoting no value. That holds for an object kept as
+`unreadable-object`, naming both paths and quoting no value; the key of a map entry on a path is
+written by the rule above. That holds for an object kept as
 written; a manifests source that reads a VictoriaMetrics object as its Go type keeps one value per
 field and emits no pair. Where the spec fails to decode for another reason, such as two spellings
 of a field of a type that does not read its own JSON, the refusal names no pair for any kind but
