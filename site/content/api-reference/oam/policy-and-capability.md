@@ -368,12 +368,14 @@ the check looks inside it and refuses an unknown key, or two spellings that both
 source reads as its Go type, `bucketRef` holds no unknown key and one value per field, and that is
 what is checked and emitted; one kept as written is checked as written. No other type that reads
 its own JSON is looked into for an unknown key: a VictoriaMetrics `tlsConfig` refuses one itself,
-without its path being named. Two spellings that both set a value are refused in every type with
-named fields, those that read their own JSON included (`serverName` beside `ServerName` in a
-`tlsConfig`, `action` beside `Action` in an `inlineRelabelConfig` entry, `bearer_token_file`
-beside `Bearer_token_file` in an `http_config`): `unreadable-object`, naming both paths and
-quoting no value. A null beside a set spelling reads as absent and is no pair
-(go-kure/launcher#1977).
+without its path being named. Two spellings that both set a value inside such a type are refused
+too (`serverName` beside `ServerName` in a `tlsConfig`, `action` beside `Action` in an
+`inlineRelabelConfig` entry, `bearer_token_file` beside `Bearer_token_file` in an `http_config`):
+`unreadable-object`, naming both paths and quoting no value. That holds for an object kept as
+written; a manifests source that reads a VictoriaMetrics object as its Go type keeps one value per
+field and emits no pair. Where the spec fails to decode for another reason, such as two spellings
+of a field of a type that does not read its own JSON, the refusal names no pair for these kinds. A
+null beside a set spelling reads as absent and is no pair (go-kure/launcher#1977).
 
 `helmtemplate` declares `registry` on `source.url` and `explicit-secret` on `secretValues`, the
 two refusals that sit on one property; `helm` under template delivery raises the first through

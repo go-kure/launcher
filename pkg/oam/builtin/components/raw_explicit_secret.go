@@ -104,9 +104,10 @@ func rawCheck[T any](component, kind string, free *policyFreeKind[T], enforce fu
 		// A type that reads its own JSON and has no shape still has its second
 		// spelling found, by the comparison the typed component makes of what was
 		// authored with what its decoded value encodes (go-kure/launcher#1977).
-		// Only that pair refuses here: any other finding of the call is the typed
-		// kind's own defaulted-zero list, which this check, guarding explicit
-		// secrets only, does not hold a spec to.
+		// Only that pair refuses here. The empty list switches off the call's
+		// defaulted-zero refusals, which are the typed kind's own and which this
+		// check, guarding explicit secrets only, does not hold a spec to; what
+		// else it can return (a failed encode of the decoded value) is not acted on.
 		var pair *builtin.FoldedFieldError
 		if perr := refuseUncarriedSpecValues(stripped, decoded, defaultedZeroFields{}); errors.As(perr, &pair) {
 			return unreadable(fmt.Sprintf(" (spec.%s sets the same field as spec.%s)", pair.Later, pair.Earlier), "")
