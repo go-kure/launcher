@@ -15,7 +15,7 @@ make check
 ## Prerequisites
 
 - [mise](https://mise.jdx.dev) — tool version manager
-- Go 1.27.4 (managed by mise)
+- Go 1.27.5 (managed by mise)
 - golangci-lint 2.16.0 (managed by mise)
 
 ```bash
