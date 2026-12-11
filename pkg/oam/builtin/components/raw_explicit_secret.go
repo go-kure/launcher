@@ -62,8 +62,8 @@ func rawCheck[T any](component, kind string, free *policyFreeKind[T], enforce fu
 		}
 		// secondSpelling is what a refusal says of the first field the walk finds
 		// spelled twice, or "". The walk also looks inside a type with a shape,
-		// which the strict decode does not; after a failed decode the pair it
-		// finds first can be one outside such a type.
+		// which the strict decode's own check for two spellings skips; after a
+		// failed decode the pair it finds first can be one outside such a type.
 		secondSpelling := func() string {
 			if free.selfDecoded == nil {
 				return ""

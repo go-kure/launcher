@@ -364,11 +364,11 @@ either.
 A GarageKey `bucketRef` reads its own JSON, so the decode drops an unknown key there, and one
 value of a field spelled twice (`name` beside `Name`). Under a policy that forbids explicit secrets
 the check looks inside it and refuses an unknown key, or two spellings that both set a value, as
-`unreadable-object`, naming the paths (go-kure/launcher#1975). A `manifests` document of a
-registered kind that is read as its Go type is checked and emitted as that type, which holds no
-unknown key and one value per field; one kept as written is checked as written. No other type that
-reads its own JSON is looked into: a VictoriaMetrics `tlsConfig` refuses an unknown
-key without its path being named, and takes a second spelling of a field, which is emitted
+`unreadable-object`, naming the paths (go-kure/launcher#1975). In a GarageKey that a `manifests`
+source reads as its Go type, `bucketRef` holds no unknown key and one value per field, and that is
+what is checked and emitted; one kept as written is checked as written. No other type that reads
+its own JSON is looked into: a VictoriaMetrics `tlsConfig` refuses an unknown key without its path
+being named, and takes a second spelling of a field, which an object emitted as written keeps
 (go-kure/launcher#1977).
 
 `helmtemplate` declares `registry` on `source.url` and `explicit-secret` on `secretValues`, the
