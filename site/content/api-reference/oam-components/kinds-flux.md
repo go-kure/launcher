@@ -738,7 +738,10 @@ field are emitted as authored. A key the struct does not declare, at any
 depth, is refused with its path from the property root
 (`unknown field "patches[0].target.kinds"`,
 `builtin.UnknownJSONFieldPath`): the spec declares `kind`, `name` and
-`namespace` in several places, so the bare key would not say where. A
+`namespace` in several places, so the bare key would not say where. A key made of
+ASCII letters, digits, `.`, `-` and `_` that holds a dot is written in quoted brackets, so its
+dot is no boundary (`unknown field "sourceRef[\"metadata.name\"]"`); a key with any other
+character is not written. A
 wrongly typed value is refused too. Keys match case-insensitively, as in
 `encoding/json`; schema validation, which a `kurel build` runs first, is
 exact.

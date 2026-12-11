@@ -395,9 +395,20 @@ func TestRawObjects_UnknownSpecKeyIsNamed(t *testing.T) {
 		{"explicit secrets, a key that is no name", "external-secrets.io/v1", "ClusterSecretStore",
 			withProperty(secretStoreMinimal(), "https://user:"+esSentinel+"@backend.example", true),
 			esForbidding(), "(unknown field spec.[a key that could not be read])"},
+		// A Readable key that holds a dot is quoted in brackets, so that its dot reads as
+		// part of the key and no boundary (go-kure/launcher#1974).
+		{"explicit secrets, a top-level key that holds a dot", "external-secrets.io/v1", "ClusterSecretStore",
+			withProperty(secretStoreMinimal(), "retrySettings.maxRetries", esSentinel),
+			esForbidding(), `(unknown field spec["retrySettings.maxRetries"])`},
+		{"explicit secrets, a nested key that holds a dot", "external-secrets.io/v1", "ClusterSecretStore",
+			withProperty(secretStoreMinimal(), "retrySettings", map[string]any{"max.retries": esSentinel}),
+			esForbidding(), `(unknown field spec.retrySettings["max.retries"])`},
 		{"operator additions", "operator.victoriametrics.com/v1beta1", "VMAgent",
 			map[string]any{"remoteWrite": remoteWrite, "futureField": esSentinel},
 			&rawScopePolicy{}, "(unknown field spec.futureField)"},
+		{"operator additions, a key that holds a dot", "operator.victoriametrics.com/v1beta1", "VMAgent",
+			map[string]any{"remoteWrite": remoteWrite, "future.field": esSentinel},
+			&rawScopePolicy{}, `(unknown field spec["future.field"])`},
 	} {
 		for _, route := range rawRoutes {
 			t.Run(tc.name+"/"+route.name, func(t *testing.T) {
@@ -628,6 +639,92 @@ func TestRawObjects_SecondSpellingInSelfDecodingTypesIsRefused(t *testing.T) {
 				}
 				objs, err = route.build(t, object(withNull), esForbidding())
 				rawWantBuilt(t, objs, err)
+			})
+		}
+	}
+}
+
+// TestRawObjects_SecondSpellingBelowAMapEntry_WritesTheKeyAsAPath: the refusal
+// of two spellings below an entry of a map (an HTTPConfig's http_headers) writes
+// the entry's key as every printed path does (go-kure/launcher#1878,
+// go-kure/launcher#1974). A key that is not Readable is a URL with a password in
+// this case, and is never written; a Readable key that holds a dot is quoted in
+// brackets, so that its dot is not read as a field boundary; a plain key is
+// written as it is. The pair is found by the comparison of the authored object
+// with what the decode kept (compareCarriedIn), because HTTPConfig reads its own
+// JSON, so the raw check reaches it through that path and no other.
+func TestRawObjects_SecondSpellingBelowAMapEntry_WritesTheKeyAsAPath(t *testing.T) {
+	const apiVersion = "operator.victoriametrics.com/v1beta1"
+	const entrySentinel = "entry-sentinel-1974"
+	const unread = "[a key that could not be read]"
+	var httpConfig vmSecondSpellingCase
+	for _, c := range vmSecondSpellingCases() {
+		if c.name == "HTTPConfig" {
+			httpConfig = c
+		}
+	}
+	const headers = "(spec.receivers[0].webhook_configs[0].http_config.http_headers"
+	for _, tc := range []struct {
+		name, key, segment string
+	}{
+		{"a key that is no name", "https://u:" + entrySentinel + "@h", "." + unread},
+		{"a name that holds a dot", "x-y.z", `["x-y.z"]`},
+		{"a plain name", "x-y", ".x-y"},
+	} {
+		want := headers + tc.segment + ".values sets the same field as spec.receivers[0].webhook_configs[0].http_config.http_headers" + tc.segment + ".Values)"
+		for _, route := range rawRoutes {
+			t.Run(tc.name+"/"+route.name, func(t *testing.T) {
+				inner := map[string]any{"http_headers": map[string]any{
+					tc.key: map[string]any{"values": []any{"a"}, "Values": []any{"b"}},
+				}}
+				o := rawObject(apiVersion, httpConfig.kind, httpConfig.spec(inner))
+				o["undeclared"] = true
+				_, err := route.build(t, o, esForbidding())
+				rcWantClass(t, err, oam.RefusalUnreadableObject)
+				htWantViolation(t, err, route.prefix+": object "+rawRef(httpConfig.kind), "spec: does not decode as the "+httpConfig.component+" component reads it", want)
+				if err != nil && strings.Contains(err.Error(), entrySentinel) {
+					t.Errorf("the refusal writes the key: %v", err)
+				}
+			})
+		}
+	}
+}
+
+// TestRawObjects_HeaderValueRefusalWritesTheHeaderNameAsAPath: the refusal of a
+// header value that is a URL with a password, in a raw VMAlertmanagerConfig,
+// writes the header's name as every path does: a name that is not Readable is
+// never written, a Readable one that holds a dot is quoted in brackets, a plain
+// one is written as it is (go-kure/launcher#1878, go-kure/launcher#1974). This
+// is the typed component's own refusal, reached by the raw check's enforce.
+func TestRawObjects_HeaderValueRefusalWritesTheHeaderNameAsAPath(t *testing.T) {
+	const apiVersion = "operator.victoriametrics.com/v1beta1"
+	const unread = "[a key that could not be read]"
+	var httpConfig vmSecondSpellingCase
+	for _, c := range vmSecondSpellingCases() {
+		if c.name == "HTTPConfig" {
+			httpConfig = c
+		}
+	}
+	for _, tc := range []struct {
+		name, header, segment string
+	}{
+		{"a name that is not Readable", "X private", "." + unread},
+		{"a name that holds a dot", "X.Forward", `["X.Forward"]`},
+		{"a plain name", "X-Forward", ".X-Forward"},
+	} {
+		for _, route := range rawRoutes {
+			t.Run(tc.name+"/"+route.name, func(t *testing.T) {
+				inner := map[string]any{"http_headers": map[string]any{
+					tc.header: map[string]any{"values": []any{"http://user:" + esSentinel + "@vm.example:8428"}},
+				}}
+				o := rawObject(apiVersion, httpConfig.kind, httpConfig.spec(inner))
+				o["undeclared"] = true
+				_, err := route.build(t, o, esForbidding())
+				rcWantClass(t, err, oam.RefusalExplicitSecret)
+				htWantViolation(t, err, route.prefix+": object "+rawRef(httpConfig.kind), "http_headers"+tc.segment+".values[0]")
+				if err != nil && (strings.Contains(err.Error(), esSentinel) || strings.Contains(err.Error(), "X private")) {
+					t.Errorf("the refusal writes what it must not: %v", err)
+				}
 			})
 		}
 	}

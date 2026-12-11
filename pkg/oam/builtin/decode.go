@@ -144,19 +144,29 @@ type repeatSegment struct {
 }
 
 // joinRepeatSegments writes the path as FoldedFieldError does: keys joined by ".",
-// an index as "[n]" after its parent. An empty key is a segment like any other, so
-// an empty first key leaves ".x" for a repeat of x under it.
+// an index as "[n]" after its parent, a Readable key that holds a dot as `["a.b"]`
+// (AppendPathKey). An empty key is a segment like any other, so an empty first key
+// leaves ".x" for a repeat of x under it, and `.["a.b"]` for a repeat of a.b: a
+// quoted key after an empty key keeps the dot the empty step leaves.
 func joinRepeatSegments(stack []repeatSegment) string {
 	var b strings.Builder
+	afterEmpty := false
 	for i, s := range stack {
+		quoted, isQuoted := quotedPathKey(s.key)
 		switch {
 		case s.isIdx:
 			b.WriteString("[" + strconv.Itoa(s.index) + "]")
+		case isQuoted:
+			if afterEmpty {
+				b.WriteString(".")
+			}
+			b.WriteString(quoted)
 		case i > 0:
 			b.WriteString("." + pathKey(s.key))
 		default:
 			b.WriteString(pathKey(s.key))
 		}
+		afterEmpty = !s.isIdx && s.key == ""
 	}
 	return b.String()
 }
@@ -237,8 +247,14 @@ func isOwned(owned []string, key string) bool {
 // to name where the key sits.
 //
 // A key that is not Readable (requiredfields.Readable) is written as
-// requiredfields.UnreadableKey: the path is printed by callers, and a key is
-// any text the author wrote (go-kure/launcher#1878).
+// requiredfields.UnreadableKey, after a dot like any name (`inner.[a key that could
+// not be read]`): the path is printed by callers, and a key is any text the author
+// wrote (go-kure/launcher#1878). A Readable key that holds a
+// dot is written `["a.b"]` with no dot before the bracket, so that its dot is not
+// read as a boundary: the top-level key "a.b" is `["a.b"]` and the key b under a
+// is `a.b` (go-kure/launcher#1974; AppendPathKey). Below an empty key it is
+// `.["a.b"]`. A path that starts with `["` starts with such a key, and a caller
+// that writes a name before it adds no dot.
 //
 // An unknown key that is empty is written `""`.
 //
@@ -312,7 +328,14 @@ func unknownJSONFieldPath(t reflect.Type, value any, shapes SelfDecodedShapes) (
 		return unknownJSONFieldPath(shape, value, shapes)
 	}
 	join := func(head, rest string) string {
-		if strings.HasPrefix(rest, "[") {
+		// A quoted key below an empty one keeps the dot the empty step leaves,
+		// as a plain key does (".x"), so it is not read as one step higher.
+		if head == "" && strings.HasPrefix(rest, `["`) {
+			return "." + rest
+		}
+		// An index "[i]" and a quoted key follow their parent with no dot; the
+		// placeholder of a key that could not be read is a name, and takes one.
+		if strings.HasPrefix(rest, `["`) || (len(rest) > 1 && rest[0] == '[' && rest[1] >= '0' && rest[1] <= '9') {
 			return head + rest
 		}
 		return head + "." + rest
@@ -332,18 +355,18 @@ func unknownJSONFieldPath(t reflect.Type, value any, shapes SelfDecodedShapes) (
 					if k == "" {
 						return `""`
 					}
-					return pathKey(k)
+					return AppendPathKey("", k)
 				}
 				if ft, ok := jsonFieldType(t, fields, k); ok {
 					if sub := unknownJSONFieldPath(ft, v[k], shapes); sub != "" {
-						return join(pathKey(k), sub)
+						return join(AppendPathKey("", k), sub)
 					}
 				}
 			}
 		} else if t.Kind() == reflect.Map {
 			for _, k := range keys {
 				if sub := unknownJSONFieldPath(t.Elem(), v[k], shapes); sub != "" {
-					return join(pathKey(k), sub)
+					return join(AppendPathKey("", k), sub)
 				}
 			}
 		}
@@ -377,7 +400,9 @@ func decodesItself(t reflect.Type) bool {
 // files under one field of the decoded type, which it matches ignoring case, so
 // that one of the two values would be dropped. Later is the path of the key
 // that sorts after the other, Earlier the path of the other: dots between keys
-// and "[i]" for a list element, from the root of the decoded map.
+// and "[i]" for a list element, from the root of the decoded map. A Readable map
+// key that holds a dot is written `["a.b"]`, and a map key that is not Readable as
+// requiredfields.UnreadableKey (AppendPathKey).
 //
 // Its text is the one sentence every refusal of two spellings uses
 // (SameFieldError). A caller that must show that sentence alone finds the error
@@ -502,7 +527,7 @@ func foldedDuplicatePath(t reflect.Type, value any, shapes SelfDecodedShapes, pa
 			for _, k := range keys {
 				// A struct's key folds to a name the type declares. A map's key is any
 				// text the author wrote, and the path is printed (go-kure/launcher#1878).
-				if l, e := foldedDuplicatePath(t.Elem(), v[k], shapes, child(pathKey(k))); l != "" {
+				if l, e := foldedDuplicatePath(t.Elem(), v[k], shapes, AppendPathKey(path, k)); l != "" {
 					return l, e
 				}
 			}

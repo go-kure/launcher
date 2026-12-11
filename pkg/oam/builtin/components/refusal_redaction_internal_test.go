@@ -79,7 +79,7 @@ func TestRefusals_QuoteNoMapKeyAndNoDecodedValue(t *testing.T) {
 		// key the strict decode does not reach, located by path.
 		{"an unknown selector key that is a URL with a password", &CiliumNetworkPolicyHandler{}, "cilium-networkpolicy",
 			map[string]any{"spec": map[string]any{"endpointSelector": map[string]any{refusalURL: "x"}}},
-			[]string{"spec.endpointSelector[a key that could not be read]: unknown field"}},
+			[]string{"spec.endpointSelector.[a key that could not be read]: unknown field"}},
 		{"an unknown selector key that can be written", &CiliumNetworkPolicyHandler{}, "cilium-networkpolicy",
 			map[string]any{"spec": map[string]any{"endpointSelector": map[string]any{"matchLabelz": "x"}}},
 			[]string{"spec.endpointSelector.matchLabelz: unknown field"}},

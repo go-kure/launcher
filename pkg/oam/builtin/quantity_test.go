@@ -74,6 +74,7 @@ func TestDecodeStrictJSON_QuantityBeyondInt64(t *testing.T) {
 		{map[string]any{"size": 1e19}, "size"},
 		{map[string]any{"list": []any{"1Gi", "8Ei"}}, "list[1]"},
 		{map[string]any{"byName": map[string]any{"a": "10E"}}, "byName.a"},
+		{map[string]any{"byName": map[string]any{"a.b": "10E"}}, `byName["a.b"]`},
 		{map[string]any{"byName": map[string]any{"https://user:x@h/": "10E"}}, "byName.[a key that could not be read]"},
 		{map[string]any{"size": "7Ei", "list": []any{"9223372036854775807", nil}}, ""},
 		// Exactly the largest and the smallest integer, which the parser keeps.

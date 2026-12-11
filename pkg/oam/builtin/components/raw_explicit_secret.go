@@ -51,10 +51,12 @@ type rawExplicitSecretCheck struct {
 // reads its own JSON and has a shape (policyFreeKind.selfDecoded), or with two
 // spellings of one field that both set a value, in a type of the kind with
 // named fields (a type with none, such as a free-form JSON value, has no
-// second spelling to find): the
-// decode drops the key or one of the values, and a raw object emitted as written
-// keeps it (go-kure/launcher#1975, go-kure/launcher#1977). A null beside a set
-// spelling reads as absent, and is no pair.
+// second spelling to find): the decode drops the key, drops one of the values,
+// or, in a type that reads its own JSON, keeps both in one struct, and a raw
+// object emitted as written keeps all of it (go-kure/launcher#1975,
+// go-kure/launcher#1977). A null beside a set spelling reads as absent, and is
+// no pair. Where such a refusal names an unknown key or a pair, it names the path
+// under `spec` as builtin.AppendPathKey writes it (go-kure/launcher#1974).
 func rawCheck[T any](component, kind string, free *policyFreeKind[T], enforce func(*T, oam.Policy) error) rawExplicitSecretCheck {
 	version, err := schema.ParseGroupVersion(strings.Fields(free.upstream)[0])
 	if err != nil {
@@ -76,7 +78,7 @@ func rawCheck[T any](component, kind string, free *policyFreeKind[T], enforce fu
 			if later == "" {
 				return ""
 			}
-			return fmt.Sprintf(" (spec.%s sets the same field as spec.%s)", later, earlier)
+			return fmt.Sprintf(" (%s sets the same field as %s)", specPath(later), specPath(earlier))
 		}
 		decoded, stripped, err := decodeKindSpec[T](spec, free.upstream)
 		if err != nil {
@@ -113,7 +115,7 @@ func rawCheck[T any](component, kind string, free *policyFreeKind[T], enforce fu
 		// that encoding back) is not acted on.
 		var pair *builtin.FoldedFieldError
 		if perr := refuseUncarriedSpecValues(stripped, decoded, defaultedZeroFields{}); errors.As(perr, &pair) {
-			return unreadable(fmt.Sprintf(" (spec.%s sets the same field as spec.%s)", pair.Later, pair.Earlier), "")
+			return unreadable(fmt.Sprintf(" (%s sets the same field as %s)", specPath(pair.Later), specPath(pair.Earlier)), "")
 		}
 		err = enforce(decoded, &explicitSecretsOnly{policy: p})
 		if err == nil {
@@ -140,9 +142,21 @@ func rawCheck[T any](component, kind string, free *policyFreeKind[T], enforce fu
 // (builtin.UnknownJSONFieldPathIn).
 func unknownSpecKey[T any](spec map[string]any, shapes builtin.SelfDecodedShapes) string {
 	if path := builtin.UnknownJSONFieldPathIn[T](spec, shapes); path != "" {
-		return " (unknown field spec." + path + ")"
+		return " (unknown field " + specPath(path) + ")"
 	}
 	return ""
+}
+
+// specPath is path, which builtin.AppendPathKey wrote from the root of a spec,
+// under `spec`: spec.retrySettings, and spec["retrySettings.maxRetries"] where
+// the first key holds a dot, which takes no dot before its bracket
+// (go-kure/launcher#1974). Only a quoted key does: the placeholder of a key that
+// could not be read keeps the dot.
+func specPath(path string) string {
+	if strings.HasPrefix(path, `["`) {
+		return "spec" + path
+	}
+	return "spec." + path
 }
 
 // rawExplicitSecretChecks are the typed kinds whose check refuses an explicit

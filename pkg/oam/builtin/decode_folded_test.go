@@ -103,6 +103,8 @@ func TestFoldedDuplicateFieldPath(t *testing.T) {
 		{name: "intermediate key spelled twice", src: pair("ref", "Ref", map[string]any{"name": "a"}, map[string]any{"name": "b"}), later: "ref", earlier: "Ref"},
 		{name: "list element", src: map[string]any{"items": []any{map[string]any{"name": "ok"}, item()}}, later: "items[1].name", earlier: "items[1].Name"},
 		{name: "map value that is a struct", src: map[string]any{"byName": map[string]any{"a": item()}}, later: "byName.a.name", earlier: "byName.a.Name"},
+		{name: "map entry whose key holds a dot", src: map[string]any{"byName": map[string]any{"a.b": item()}}, later: `byName["a.b"].name`, earlier: `byName["a.b"].Name`},
+		{name: "list inside a map entry whose key holds a dot", src: map[string]any{"nested": map[string]any{"k.l": []any{item()}}}, later: `nested["k.l"][0].name`, earlier: `nested["k.l"][0].Name`},
 		{name: "list inside a map", src: map[string]any{"nested": map[string]any{"k": []any{item()}}}, later: "nested.k[0].name", earlier: "nested.k[0].Name"},
 		{name: "promoted field of an embedded struct", src: pair("inherited", "Inherited", "a", "b"), later: "inherited", earlier: "Inherited"},
 		{name: "fixed array, element in range", src: map[string]any{"fixed": []any{item()}}, later: "fixed[0].name", earlier: "fixed[0].Name"},

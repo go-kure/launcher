@@ -245,6 +245,36 @@ func pathKey(key string) string {
 	return requiredfields.UnreadableKey
 }
 
+// quotedPathKey is key as a path writes it where a dot in it would read as a
+// field boundary: `["a.b"]`, and false for any other key. Only a Readable key
+// that holds a dot is quoted; any other key is written by pathKey, as it is where
+// it is Readable and as the placeholder where it is not (go-kure/launcher#1974).
+func quotedPathKey(key string) (string, bool) {
+	if !requiredfields.Readable(key) || !strings.Contains(key, ".") {
+		return "", false
+	}
+	return "[" + strconv.Quote(key) + "]", true
+}
+
+// AppendPathKey returns path with the step for key added, as every path an error
+// prints writes a key. A key that is not Readable (requiredfields.Readable) is
+// written as requiredfields.UnreadableKey, whatever the author wrote
+// (go-kure/launcher#1878). A Readable key that holds a dot is written `["a.b"]`
+// with no dot before the bracket, so that its dot is not read as a boundary
+// between two fields. Any other key is written as it is, after a dot. An empty
+// path is the root, so the first step has no dot before it; a path that is empty
+// because its parent is an empty key reads as the root here, as it always has for
+// a plain key. An index step "[i]" is the caller's own, written after its parent.
+func AppendPathKey(path, key string) string {
+	if quoted, ok := quotedPathKey(key); ok {
+		return path + quoted
+	}
+	if path == "" {
+		return pathKey(key)
+	}
+	return path + "." + pathKey(key)
+}
+
 // failingJSONFieldPath returns where the first value of raw, a JSON text read as
 // t, sits that a type of t decoding itself refuses when it is given that value
 // alone: the names of the fields from the root joined by ".", as encoding/json

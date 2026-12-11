@@ -149,7 +149,10 @@ func refuseUncarriedSpecValues(authored map[string]any, spec any, defaulted defa
 
 // compareCarriedIn walks authored against encoded, descending only where both
 // sides are objects or both are arrays (arrays align by index). path is the
-// authored spelling with indices, for the error; field is the same position in
+// authored spelling with indices, for the error, each key written as a path
+// writes it (builtin.AppendPathKey): a key that is not Readable is never
+// written, since the error reaches the build output (go-kure/launcher#1878).
+// field is the same position in
 // the encoding's json names with [] for an index, the form defaulted.fields is
 // keyed by. A leaf present in encoded in any spelling or type (a Quantity
 // written as a number, say) is carried. A leaf absent from encoded is refused
@@ -162,6 +165,8 @@ func compareCarriedIn(authored, encoded any, path, field string, defaulted defau
 		if !ok {
 			return nil
 		}
+		// join is for field, the lookup key into defaulted.fields, which is never
+		// printed. The paths that are printed go through builtin.AppendPathKey.
 		join := func(base, k string) string {
 			if base == "" {
 				return k
@@ -175,12 +180,12 @@ func compareCarriedIn(authored, encoded any, path, field string, defaulted defau
 		claimed := make(map[string]string, len(a))
 		var unmatched []string
 		for _, k := range slices.Sorted(maps.Keys(a)) {
-			child := join(path, k)
+			child := builtin.AppendPathKey(path, k)
 			ek, present := encodedKey(e, k)
 			if !present {
 				for _, prev := range unmatched {
 					if strings.EqualFold(prev, k) {
-						return builtin.SameFieldError(child, join(path, prev))
+						return builtin.SameFieldError(child, builtin.AppendPathKey(path, prev))
 					}
 				}
 				unmatched = append(unmatched, k)
@@ -239,10 +244,10 @@ func foldedDuplicateIn(authored any, path string) error {
 		for i, k := range keys {
 			for _, prev := range keys[:i] {
 				if strings.EqualFold(prev, k) {
-					return builtin.SameFieldError(path+"."+k, path+"."+prev)
+					return builtin.SameFieldError(builtin.AppendPathKey(path, k), builtin.AppendPathKey(path, prev))
 				}
 			}
-			if err := foldedDuplicateIn(a[k], path+"."+k); err != nil {
+			if err := foldedDuplicateIn(a[k], builtin.AppendPathKey(path, k)); err != nil {
 				return err
 			}
 		}

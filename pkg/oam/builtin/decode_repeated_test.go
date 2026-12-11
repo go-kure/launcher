@@ -110,6 +110,32 @@ func TestDecodeStrictJSON_RepeatedKey(t *testing.T) {
 	}
 }
 
+// TestDecodeStrictJSON_RepeatedKeyBelowKeyWithDot: the path of a repeat quotes a
+// Readable key that holds a dot, so the dot is no boundary (go-kure/launcher#1974).
+// A plain key is written as before. The target is a map, which takes any key. In
+// the last rows the repeated key itself holds a dot: below an empty key its path
+// keeps that empty step, so it differs from the path below no key.
+func TestDecodeStrictJSON_RepeatedKeyBelowKeyWithDot(t *testing.T) {
+	const repeatedX = `{"x":1,"x":2}`
+	const repeatedDotted = `{"a.b":1,"a.b":2}`
+	for _, r := range []struct{ name, key, text, want string }{
+		{"a key with a dot", "a.b", repeatedX, `["a.b"].x`},
+		{"a plain key", "ab", repeatedX, "ab.x"},
+		{"a repeat of a key with a dot below a plain key", "a", repeatedDotted, `a["a.b"]`},
+		{"a repeat of a key with a dot below an empty key", "", repeatedDotted, `.["a.b"]`},
+	} {
+		t.Run(r.name, func(t *testing.T) {
+			_, _, err := builtin.DecodeStrictJSON[map[string]any](repeatSrc(r.key, r.text))
+			if err == nil {
+				t.Fatalf("DecodeStrictJSON accepted a repeat below %q, want an error naming %s", r.key, r.want)
+			}
+			if got, want := err.Error(), r.want+repeatSentence; got != want {
+				t.Errorf("err = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
 // TestDecodeStrictJSON_RepeatedKeyDeepValueCost: a deep value under a long key costs
 // one path step per level, not a copy of the path at each level. A document with no
 // repeat must not allocate in proportion to key length times depth.
