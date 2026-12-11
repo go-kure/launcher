@@ -47,22 +47,38 @@ type rawExplicitSecretCheck struct {
 // are the typed component's alone (go-kure/launcher#1830, "Not in scope"), and a
 // refusal of one of them is dropped. A spec that does not decode, or whose check
 // ends in an error that is no refusal, is refused as unreadable: what it holds
-// cannot be told.
+// cannot be told. So is one with an unknown key, or two spellings of one field,
+// inside a type of the kind that reads its own JSON (policyFreeKind.selfDecoded):
+// the decode drops the key or one of the values, and the raw object is emitted
+// with it (go-kure/launcher#1975).
 func rawCheck[T any](component, kind string, free *policyFreeKind[T], enforce func(*T, oam.Policy) error) rawExplicitSecretCheck {
 	version, err := schema.ParseGroupVersion(strings.Fields(free.upstream)[0])
 	if err != nil {
 		panic(fmt.Sprintf("internal: the %s kind's upstream %q names no API version: %v", component, free.upstream, err))
 	}
 	return rawExplicitSecretCheck{component: component, version: version, kind: kind, check: func(spec map[string]any, p oam.Policy) error {
+		unreadable := func(why, hint string) error {
+			return oam.NewPolicyRefusal(oam.RefusalUnreadableObject, fmt.Sprintf("spec: does not decode as the %s component reads it%s, so the credentials it may hold cannot be checked, and the environment policy forbids explicit secrets%s", component, why, hint))
+		}
 		decoded, _, err := decodeKindSpec[T](spec, free.upstream)
 		if err != nil {
 			// The decode error is not carried: it can quote the value it failed on.
-			why, hint := unknownSpecKey[T](spec), ""
+			why, hint := unknownSpecKey[T](spec, free.selfDecoded), ""
 			if why == "" {
 				why = " (a field it does not know, or a value of another type)"
 				hint = fmt.Sprintf("; author it as a %s component to see which field", component)
 			}
-			return oam.NewPolicyRefusal(oam.RefusalUnreadableObject, fmt.Sprintf("spec: does not decode as the %s component reads it%s, so the credentials it may hold cannot be checked, and the environment policy forbids explicit secrets%s", component, why, hint))
+			return unreadable(why, hint)
+		}
+		// With no such type, the strict decode has refused every unknown key and
+		// every second spelling of a field.
+		if free.selfDecoded != nil {
+			if why := unknownSpecKey[T](spec, free.selfDecoded); why != "" {
+				return unreadable(why, "")
+			}
+			if later, earlier := builtin.FoldedDuplicateFieldPathIn[T](spec, free.selfDecoded); later != "" {
+				return unreadable(fmt.Sprintf(" (spec.%s sets the same field as spec.%s)", later, earlier), "")
+			}
 		}
 		err = enforce(decoded, &explicitSecretsOnly{policy: p})
 		if err == nil {
@@ -83,11 +99,12 @@ func rawCheck[T any](component, kind string, free *policyFreeKind[T], enforce fu
 
 // unknownSpecKey is what a refusal of a spec that does not decode as T says of
 // the first key T does not declare: " (unknown field spec.<path>)", or "" where
-// there is none it can find: it does not look inside a type that decodes itself.
-// What it returns holds key names only, never a value, and a key that is not a
-// name is not written (builtin.UnknownJSONFieldPath).
-func unknownSpecKey[T any](spec map[string]any) string {
-	if path := builtin.UnknownJSONFieldPath[T](spec); path != "" {
+// there is none it can find: of the types that decode themselves it looks inside
+// those with a shape in shapes only. What it returns holds key names only, never
+// a value, and a key that is not a name is not written
+// (builtin.UnknownJSONFieldPathIn).
+func unknownSpecKey[T any](spec map[string]any, shapes builtin.SelfDecodedShapes) string {
+	if path := builtin.UnknownJSONFieldPathIn[T](spec, shapes); path != "" {
 		return " (unknown field spec." + path + ")"
 	}
 	return ""
@@ -216,7 +233,7 @@ func rawOperatorRow[T any](component, kind string, free *policyFreeKind[T], moun
 		}
 		if err != nil {
 			// The decode error is not carried: it can quote the value it failed on.
-			return oam.NewPolicyRefusal(oam.RefusalUnreadableObject, fmt.Sprintf("spec: does not decode as the %s component reads it%s, so what the operator adds for it cannot be told, and the environment policy bounds that", component, unknownSpecKey[T](spec)))
+			return oam.NewPolicyRefusal(oam.RefusalUnreadableObject, fmt.Sprintf("spec: does not decode as the %s component reads it%s, so what the operator adds for it cannot be told, and the environment policy bounds that", component, unknownSpecKey[T](spec, free.selfDecoded)))
 		}
 		for _, r := range refuse {
 			if err := r(decoded, p); err != nil {

@@ -412,6 +412,110 @@ func TestRawObjects_UnknownSpecKeyIsNamed(t *testing.T) {
 	}
 }
 
+// TestRawObjects_UnknownKeyInSelfDecodedTypeIsRefused: a GarageKey's bucketRef
+// reads its own JSON, so the strict decode succeeds and drops a key bucketRef
+// does not declare, while the raw object is emitted with it. The raw check
+// refuses it by its path, never with its value, as the garage-key component does
+// (go-kure/launcher#1975). A manifests source emits a document as written only
+// where kure's parser drops a field the strict decode reports; otherwise it
+// emits the Go type, which holds no such key. Both forms bucketRef declares are
+// built, and so is the key under a policy that allows explicit secrets.
+func TestRawObjects_UnknownKeyInSelfDecodedTypeIsRefused(t *testing.T) {
+	const apiVersion, kind = "garage.rajsingh.info/v1beta1", "GarageKey"
+	// spec is a GarageKey whose second grant names its bucket with ref.
+	spec := func(ref any) map[string]any {
+		return map[string]any{
+			"clusterRef": map[string]any{"name": "garage"},
+			"bucketPermissions": []any{
+				map[string]any{"bucketRef": map[string]any{"name": "a"}, "read": true},
+				map[string]any{"bucketRef": ref, "read": true},
+			},
+		}
+	}
+	unknown := func() map[string]any {
+		return spec(map[string]any{"name": "b", "futureField": esSentinel})
+	}
+	const path = "(unknown field spec.bucketPermissions[1].bucketRef.futureField)"
+	// object is a GarageKey with spec that every route emits as written: it
+	// sets a field outside spec that the kind does not declare.
+	object := func(spec map[string]any) map[string]any {
+		o := rawObject(apiVersion, kind, spec)
+		o["undeclared"] = true
+		return o
+	}
+	for _, route := range rawRoutes {
+		t.Run(route.name, func(t *testing.T) {
+			_, err := route.build(t, object(unknown()), esForbidding())
+			rcWantClass(t, err, oam.RefusalUnreadableObject)
+			htWantViolation(t, err, route.prefix+": object "+rawRef(kind), "spec: does not decode as the garage-key component reads it", path)
+			if err != nil && strings.Contains(err.Error(), esSentinel) {
+				t.Errorf("the refusal carries the value: %v", err)
+			}
+
+			objs, err := route.build(t, object(unknown()), esPolicy{stubPolicy: &stubPolicy{}, allow: true})
+			rawWantBuilt(t, objs, err)
+			for name, ref := range map[string]any{
+				"object": map[string]any{"name": "b", "namespace": "other"},
+				"string": "b",
+			} {
+				t.Run(name, func(t *testing.T) {
+					objs, err := route.build(t, object(spec(ref)), esForbidding())
+					rawWantBuilt(t, objs, err)
+				})
+			}
+		})
+	}
+	// Without the field outside spec, a manifests source emits the Go type,
+	// which dropped the key at the parse: there is nothing left to refuse.
+	t.Run("manifests, parsed into the Go type", func(t *testing.T) {
+		objs, err := rawRoutes[1].build(t, rawObject(apiVersion, kind, unknown()), esForbidding())
+		rawWantBuilt(t, objs, err)
+		if len(objs) != 1 {
+			return
+		}
+		out, err := yaml.Marshal(objs[0])
+		if err != nil {
+			t.Fatalf("encoding the built object: %v", err)
+		}
+		if strings.Contains(string(out), esSentinel) {
+			t.Errorf("the built object carries the value:\n%s", out)
+		}
+	})
+}
+
+// TestRawObjects_SecondSpellingInSelfDecodedTypeIsRefused: bucketRef reads its
+// own JSON, so the decode's own refusal of two spellings of one field does not
+// look inside it, while the raw object is emitted with both. The raw check
+// refuses them by their paths, never with a value (go-kure/launcher#1975).
+func TestRawObjects_SecondSpellingInSelfDecodedTypeIsRefused(t *testing.T) {
+	const apiVersion, kind = "garage.rajsingh.info/v1beta1", "GarageKey"
+	object := func() map[string]any {
+		o := rawObject(apiVersion, kind, map[string]any{
+			"clusterRef": map[string]any{"name": "garage"},
+			"bucketPermissions": []any{
+				map[string]any{"bucketRef": map[string]any{"name": "b", "Name": esSentinel}, "read": true},
+			},
+		})
+		// Kept as written by a manifests source too.
+		o["undeclared"] = true
+		return o
+	}
+	const paths = "(spec.bucketPermissions[0].bucketRef.name sets the same field as spec.bucketPermissions[0].bucketRef.Name)"
+	for _, route := range rawRoutes {
+		t.Run(route.name, func(t *testing.T) {
+			_, err := route.build(t, object(), esForbidding())
+			rcWantClass(t, err, oam.RefusalUnreadableObject)
+			htWantViolation(t, err, route.prefix+": object "+rawRef(kind), "spec: does not decode as the garage-key component reads it", paths)
+			if err != nil && strings.Contains(err.Error(), esSentinel) {
+				t.Errorf("the refusal carries the value: %v", err)
+			}
+
+			objs, err := route.build(t, object(), esPolicy{stubPolicy: &stubPolicy{}, allow: true})
+			rawWantBuilt(t, objs, err)
+		})
+	}
+}
+
 // TestRawObjects_TypedKindValueFailsAtTheParse: a VictoriaMetrics operator
 // object is decoded into its Go type, which kure's scheme registers, so a value
 // the type cannot hold is refused under any policy, one that allows explicit

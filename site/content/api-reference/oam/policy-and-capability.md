@@ -327,9 +327,10 @@ document is the value of `inline` and is what `url` names, and the `object` of a
 is one object, an open node. Each of the three lists ten classes: a core Secret is refused
 under a policy that forbids explicit secrets (`explicit-secret`), and so is a credential in an
 object of a kind whose typed component refuses one (SecretStore, ClusterSecretStore,
-ExternalSecret, ClusterExternalSecret, Certificate, BGPPeer, Provider, Prometheus, ThanosRuler,
-VLAgent, VLCluster, VLDistributed, VLSingle, VMAgent, VMAlert, VMAlertmanager, VMAlertmanagerConfig, VMAnomaly, VMAuth,
-VMCluster, VMDistributed, VMEstimator, VMSingle, VTAgent, VTCluster, VTSingle), by that component's own check
+ExternalSecret, ClusterExternalSecret, Certificate, GarageKey, BGPPeer, Provider, Prometheus,
+ThanosRuler, VLAgent, VLCluster, VLDistributed, VLSingle, VMAgent, VMAlert, VMAlertmanager,
+VMAlertmanagerConfig, VMAnomaly, VMAuth, VMCluster, VMDistributed, VMEstimator, VMSingle, VTAgent,
+VTCluster, VTSingle, Alertmanager, Pooler), by that component's own check
 (go-kure/launcher#1830); an object the check cannot
 read is refused (`unreadable-object`: a workload in an API version the build does not know, an
 autoscaler whose `maxReplicas` is not an integer, and, under a policy that forbids explicit
@@ -358,8 +359,16 @@ VictoriaMetrics custom resource itself names are not read.
 Where such a spec does not decode because of a key the component does not know, the refusal,
 under these policies and under one that forbids explicit secrets, names the path of one such key
 it finds (`spec.futureField`) and quotes no value. A key that is not a plain name is not written
-either. The refusal does not look inside a type that reads its own JSON (a VictoriaMetrics
-`tlsConfig`), so a key there is not named.
+either.
+
+A GarageKey `bucketRef` reads its own JSON, so the decode drops an unknown key there, and one of
+two spellings of a field (`name` beside `Name`). Under a policy that forbids explicit secrets the
+check looks inside it and refuses both as `unreadable-object`, naming the paths
+(go-kure/launcher#1975). A `manifests` document of a registered kind that is read as its Go type
+drops such an unknown key before the check and does not emit it; one kept as written is refused. No
+other type that reads its own JSON is looked into: a VictoriaMetrics `tlsConfig` refuses an unknown
+key without its path being named, and takes a second spelling of a field, which is emitted
+(go-kure/launcher#1977).
 
 `helmtemplate` declares `registry` on `source.url` and `explicit-secret` on `secretValues`, the
 two refusals that sit on one property; `helm` under template delivery raises the first through

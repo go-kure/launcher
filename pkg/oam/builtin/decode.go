@@ -109,7 +109,7 @@ func DecodeStrictJSON[T any](src map[string]any, owned ...string) (*T, map[strin
 	if found {
 		return nil, nil, errors.Errorf("%s is given more than once in the same object; give each key once", path)
 	}
-	if later, earlier := foldedDuplicateInJSON[T](data); later != "" {
+	if later, earlier := foldedDuplicateInJSON[T](data, nil); later != "" {
 		return nil, nil, SameFieldError(later, earlier)
 	}
 	return &out, split, nil
@@ -410,11 +410,19 @@ func SameFieldError(later, earlier string) error {
 // and an exact foo, are no pair. A key authored as null never forms a pair,
 // because the package's null contract reads it as absent. The keys of a map
 // are data and are not compared, and the walk does not look inside a type that
-// decodes itself, an interface value or json.RawMessage, where the decoder
-// checks no key either. Where it cannot show which field a key fills, it
+// decodes itself (FoldedDuplicateFieldPathIn does, where given its shape), an
+// interface value or json.RawMessage, where the decoder checks no key either. Where it cannot show which field a key fills, it
 // reports nothing. A key given twice in one object is DecodeStrictJSON's to
 // refuse, before this walk: the walk alone reads the last occurrence.
 func FoldedDuplicateFieldPath[T any](src map[string]any, owned ...string) (later, earlier string) {
+	return FoldedDuplicateFieldPathIn[T](src, nil, owned...)
+}
+
+// FoldedDuplicateFieldPathIn is FoldedDuplicateFieldPath that also looks inside
+// a value whose type decodes itself, for the types shapes names: such a value
+// is walked as its shape. DecodeStrictJSON does not run it, so a caller that
+// emits the authored object, and not the decoded one, runs it itself.
+func FoldedDuplicateFieldPathIn[T any](src map[string]any, shapes SelfDecodedShapes, owned ...string) (later, earlier string) {
 	rest := make(map[string]any, len(src))
 	for k, v := range src {
 		if !isOwned(owned, k) {
@@ -425,25 +433,25 @@ func FoldedDuplicateFieldPath[T any](src map[string]any, owned ...string) (later
 	if err != nil {
 		return "", ""
 	}
-	return foldedDuplicateInJSON[T](data)
+	return foldedDuplicateInJSON[T](data, shapes)
 }
 
-// foldedDuplicateInJSON is FoldedDuplicateFieldPath for the JSON text of an
+// foldedDuplicateInJSON is FoldedDuplicateFieldPathIn for the JSON text of an
 // authored map with its owned keys already split off.
-func foldedDuplicateInJSON[T any](data []byte) (later, earlier string) {
+func foldedDuplicateInJSON[T any](data []byte, shapes SelfDecodedShapes) (later, earlier string) {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.UseNumber()
 	var value any
 	if err := dec.Decode(&value); err != nil {
 		return "", ""
 	}
-	return foldedDuplicatePath(reflect.TypeFor[T](), value, "")
+	return foldedDuplicatePath(reflect.TypeFor[T](), value, shapes, "")
 }
 
-// foldedDuplicatePath is FoldedDuplicateFieldPath for one decoded JSON value,
+// foldedDuplicatePath is FoldedDuplicateFieldPathIn for one decoded JSON value,
 // the type it decodes into and the path it sits at. A panic from reflection
 // over an unusual type counts as nothing found.
-func foldedDuplicatePath(t reflect.Type, value any, path string) (later, earlier string) {
+func foldedDuplicatePath(t reflect.Type, value any, shapes SelfDecodedShapes, path string) (later, earlier string) {
 	defer func() {
 		if recover() != nil {
 			later, earlier = "", ""
@@ -453,7 +461,11 @@ func foldedDuplicatePath(t reflect.Type, value any, path string) (later, earlier
 		t = t.Elem()
 	}
 	if decodesItself(t) {
-		return "", ""
+		shape, ok := shapes[t]
+		if !ok || shape == t {
+			return "", ""
+		}
+		return foldedDuplicatePath(shape, value, shapes, path)
 	}
 	child := func(k string) string {
 		if path == "" {
@@ -482,7 +494,7 @@ func foldedDuplicatePath(t reflect.Type, value any, path string) (later, earlier
 					return child(k), child(prev)
 				}
 				filled[id] = k
-				if l, e := foldedDuplicatePath(t.FieldByIndex(f.index).Type, v[k], child(k)); l != "" {
+				if l, e := foldedDuplicatePath(t.FieldByIndex(f.index).Type, v[k], shapes, child(k)); l != "" {
 					return l, e
 				}
 			}
@@ -490,7 +502,7 @@ func foldedDuplicatePath(t reflect.Type, value any, path string) (later, earlier
 			for _, k := range keys {
 				// A struct's key folds to a name the type declares. A map's key is any
 				// text the author wrote, and the path is printed (go-kure/launcher#1878).
-				if l, e := foldedDuplicatePath(t.Elem(), v[k], child(pathKey(k))); l != "" {
+				if l, e := foldedDuplicatePath(t.Elem(), v[k], shapes, child(pathKey(k))); l != "" {
 					return l, e
 				}
 			}
@@ -506,7 +518,7 @@ func foldedDuplicatePath(t reflect.Type, value any, path string) (later, earlier
 			v = v[:t.Len()]
 		}
 		for i, item := range v {
-			if l, e := foldedDuplicatePath(t.Elem(), item, path+"["+strconv.Itoa(i)+"]"); l != "" {
+			if l, e := foldedDuplicatePath(t.Elem(), item, shapes, path+"["+strconv.Itoa(i)+"]"); l != "" {
 				return l, e
 			}
 		}
