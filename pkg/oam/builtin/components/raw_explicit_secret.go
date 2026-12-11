@@ -83,7 +83,8 @@ func rawCheck[T any](component, kind string, free *policyFreeKind[T], enforce fu
 
 // unknownSpecKey is what a refusal of a spec that does not decode as T says of
 // the first key T does not declare: " (unknown field spec.<path>)", or "" where
-// there is none. It reads key names only, never a value, and a key that is not a
+// there is none it can find: it does not look inside a type that decodes itself.
+// What it returns holds key names only, never a value, and a key that is not a
 // name is not written (builtin.UnknownJSONFieldPath).
 func unknownSpecKey[T any](spec map[string]any) string {
 	if path := builtin.UnknownJSONFieldPath[T](spec); path != "" {
