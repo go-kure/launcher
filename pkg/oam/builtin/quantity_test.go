@@ -93,3 +93,56 @@ func TestDecodeStrictJSON_QuantityBeyondInt64(t *testing.T) {
 		}
 	}
 }
+
+// quantityNested holds a map of maps, so a key sits two levels below a field.
+type quantityNested struct {
+	Outer map[string]map[string]resource.Quantity `json:"outer"`
+}
+
+// TestDecodeStrictJSON_QuantityBeyondInt64BelowAnEmptyKey: an empty map key is a
+// step like any other, so the refusal of a quantity below one names ".size",
+// never "size", which is the same quantity at the top; a key that holds a dot
+// keeps the dot the empty step leaves, below a field as well
+// (go-kure/launcher#1984).
+func TestDecodeStrictJSON_QuantityBeyondInt64BelowAnEmptyKey(t *testing.T) {
+	decode := map[string]func(src map[string]any) error{
+		"holders": func(src map[string]any) error {
+			_, _, err := builtin.DecodeStrictJSON[map[string]quantityHolder](src)
+			return err
+		},
+		"quantities": func(src map[string]any) error {
+			_, _, err := builtin.DecodeStrictJSON[map[string]resource.Quantity](src)
+			return err
+		},
+		"maps of quantities": func(src map[string]any) error {
+			_, _, err := builtin.DecodeStrictJSON[map[string]map[string]resource.Quantity](src)
+			return err
+		},
+		"a field of maps of quantities": func(src map[string]any) error {
+			_, _, err := builtin.DecodeStrictJSON[quantityNested](src)
+			return err
+		},
+	}
+	for _, tc := range []struct {
+		name, kind string
+		src        map[string]any
+		path       string
+	}{
+		{"a key at the top", "holders", map[string]any{"a": map[string]any{"size": "16Ei"}}, "a.size"},
+		{"the same key below an empty one", "holders", map[string]any{"": map[string]any{"size": "16Ei"}}, ".size"},
+		{"a key with a dot at the top", "quantities", map[string]any{"a.b": "10E"}, `["a.b"]`},
+		{"a key with a dot below an empty one", "maps of quantities", map[string]any{"": map[string]any{"a.b": "10E"}}, `.["a.b"]`},
+		{"a key with a dot below an empty one that is below a field", "a field of maps of quantities",
+			map[string]any{"outer": map[string]any{"": map[string]any{"a.b": "10E"}}}, `outer..["a.b"]`},
+		{"a key below an empty one that is below a field", "a field of maps of quantities",
+			map[string]any{"outer": map[string]any{"": map[string]any{"a": "10E"}}}, "outer..a"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := decode[tc.kind](tc.src)
+			if err == nil || !strings.HasPrefix(err.Error(), tc.path+": ") ||
+				!strings.Contains(err.Error(), "outside the signed 64-bit range") {
+				t.Errorf("got %v, want the range refusal at %s", err, tc.path)
+			}
+		})
+	}
+}

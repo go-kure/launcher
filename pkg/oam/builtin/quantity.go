@@ -107,14 +107,15 @@ func quantityRangeInJSON[T any](data []byte) (string, error) {
 		// The caller's decode reports this; there is no quantity to refuse.
 		return "", nil //nolint:nilerr // the cause returned is a refused quantity's, not this
 	}
-	return quantityRangePath(reflect.TypeFor[T](), value, "")
+	return quantityRangePath(reflect.TypeFor[T](), value, "", true)
 }
 
 // quantityRangePath is quantityRangeInJSON for one decoded JSON value, the type
-// it decodes into and the path it sits at. It does not look inside a type that
-// decodes itself, other than a quantity. A panic from reflection over an unusual
-// type counts as nothing found.
-func quantityRangePath(t reflect.Type, value any, path string) (found string, cause error) {
+// it decodes into and the path it sits at; root says path is the root, since the
+// path of a value below an empty key is empty too. It does not look inside a type
+// that decodes itself, other than a quantity. A panic from reflection over an
+// unusual type counts as nothing found.
+func quantityRangePath(t reflect.Type, value any, path string, root bool) (found string, cause error) {
 	defer func() {
 		if recover() != nil {
 			found, cause = "", nil
@@ -141,7 +142,7 @@ func quantityRangePath(t reflect.Type, value any, path string) (found string, ca
 	if decodesItself(t) {
 		return "", nil
 	}
-	child := func(k string) string { return AppendPathKey(path, k) }
+	child := func(k string) string { return AppendPathStep(path, root, k) }
 	switch v := value.(type) {
 	case map[string]any:
 		var fields []jsonField
@@ -162,7 +163,7 @@ func quantityRangePath(t reflect.Type, value any, path string) (found string, ca
 			default:
 				return "", nil
 			}
-			if p, err := quantityRangePath(next, v[k], child(k)); err != nil {
+			if p, err := quantityRangePath(next, v[k], child(k), false); err != nil {
 				return p, err
 			}
 		}
@@ -171,7 +172,7 @@ func quantityRangePath(t reflect.Type, value any, path string) (found string, ca
 			return "", nil
 		}
 		for i, item := range v {
-			if p, err := quantityRangePath(t.Elem(), item, path+"["+strconv.Itoa(i)+"]"); err != nil {
+			if p, err := quantityRangePath(t.Elem(), item, path+"["+strconv.Itoa(i)+"]", false); err != nil {
 				return p, err
 			}
 		}

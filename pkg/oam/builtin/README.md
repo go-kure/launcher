@@ -61,10 +61,14 @@ a token with a space and a percent-encoded name are not.
   no key either, and so do the refusals of a key given twice and of two spellings of one field where
   the path runs through a map entry. A Readable key that holds a dot is written in quoted brackets,
   so its dot is not read as a boundary: the top-level key `a.b` is `["a.b"]`, and the key `b` under
-  `a` is `a.b` (go-kure/launcher#1974). `AppendPathKey(path, key)` is that one rule, for a caller that
-  writes a path of its own: it adds the step for `key` to `path` and writes no key that is not
-  Readable. A path that starts with `["` starts with such a key, and a caller that writes a name
-  before it adds no dot.
+  `a` is `a.b` (go-kure/launcher#1974). An empty key is a step like any other, written as empty text
+  between dots: the key `b` below an empty top-level key is `.b` and the key `a.b` below it is
+  `.["a.b"]`, never the path of the same key at the top (go-kure/launcher#1984). `AppendPathKey(path,
+  key)` is that one rule, for a caller that writes a path of its own: it adds the step for `key` to
+  `path`, reads an empty `path` as the root, and writes no key that is not Readable.
+  `AppendPathStep(path, root, key)` is the same for a walk that can be below an empty key, where
+  `path` is empty and is not the root. A path that starts with `["` starts with such a key, and a
+  caller that writes a name before it adds no dot.
 
 A panic of the decoder is returned as it was. A decoder error that quotes a string of the
 properties that is Readable (a token written as a duration) is not rewritten: a Readable string is

@@ -144,21 +144,22 @@ func refuseUncarriedSpecValues(authored map[string]any, spec any, defaulted defa
 	if err := dec.Decode(&encoded); err != nil {
 		return errors.Wrap(err, "internal: decode the encoded spec")
 	}
-	return compareCarriedIn(authored, encoded, "", "", defaulted)
+	return compareCarriedIn(authored, encoded, "", true, "", defaulted)
 }
 
 // compareCarriedIn walks authored against encoded, descending only where both
 // sides are objects or both are arrays (arrays align by index). path is the
 // authored spelling with indices, for the error, each key written as a path
-// writes it (builtin.AppendPathKey): a key that is not Readable is never
+// writes it (builtin.AppendPathStep): a key that is not Readable is never
 // written, since the error reaches the build output (go-kure/launcher#1878).
-// field is the same position in
+// root says path is the root, since the path of a key below an empty key is
+// empty too (go-kure/launcher#1984). field is the same position in
 // the encoding's json names with [] for an index, the form defaulted.fields is
 // keyed by. A leaf present in encoded in any spelling or type (a Quantity
 // written as a number, say) is carried. A leaf absent from encoded is refused
 // when it is a numeric zero, false, the empty string or an empty list on a
 // field of defaulted; elsewhere omitting it leaves the same value.
-func compareCarriedIn(authored, encoded any, path, field string, defaulted defaultedZeroFields) error {
+func compareCarriedIn(authored, encoded any, path string, root bool, field string, defaulted defaultedZeroFields) error {
 	switch a := authored.(type) {
 	case map[string]any:
 		e, ok := encoded.(map[string]any)
@@ -166,7 +167,7 @@ func compareCarriedIn(authored, encoded any, path, field string, defaulted defau
 			return nil
 		}
 		// join is for field, the lookup key into defaulted.fields, which is never
-		// printed. The paths that are printed go through builtin.AppendPathKey.
+		// printed. The paths that are printed go through builtin.AppendPathStep.
 		join := func(base, k string) string {
 			if base == "" {
 				return k
@@ -180,12 +181,12 @@ func compareCarriedIn(authored, encoded any, path, field string, defaulted defau
 		claimed := make(map[string]string, len(a))
 		var unmatched []string
 		for _, k := range slices.Sorted(maps.Keys(a)) {
-			child := builtin.AppendPathKey(path, k)
+			child := builtin.AppendPathStep(path, root, k)
 			ek, present := encodedKey(e, k)
 			if !present {
 				for _, prev := range unmatched {
 					if strings.EqualFold(prev, k) {
-						return builtin.SameFieldError(child, builtin.AppendPathKey(path, prev))
+						return builtin.SameFieldError(child, builtin.AppendPathStep(path, root, prev))
 					}
 				}
 				unmatched = append(unmatched, k)
@@ -210,7 +211,7 @@ func compareCarriedIn(authored, encoded any, path, field string, defaulted defau
 				return builtin.SameFieldError(child, other)
 			}
 			claimed[ek] = child
-			if err := compareCarriedIn(a[k], e[ek], child, join(field, ek), defaulted); err != nil {
+			if err := compareCarriedIn(a[k], e[ek], child, false, join(field, ek), defaulted); err != nil {
 				return err
 			}
 		}
@@ -220,7 +221,7 @@ func compareCarriedIn(authored, encoded any, path, field string, defaulted defau
 			return nil
 		}
 		for i := range min(len(a), len(e)) {
-			if err := compareCarriedIn(a[i], e[i], fmt.Sprintf("%s[%d]", path, i), field+"[]", defaulted); err != nil {
+			if err := compareCarriedIn(a[i], e[i], fmt.Sprintf("%s[%d]", path, i), false, field+"[]", defaulted); err != nil {
 				return err
 			}
 		}
@@ -237,6 +238,9 @@ func compareCarriedIn(authored, encoded any, path, field string, defaulted defau
 //
 // A map with free keys is not mistaken for a struct here: two keys in one would
 // both have been decoded and encoded, and its parent would not be absent.
+//
+// path is always the path of a value below a key, so it is never the root, even
+// where it is empty because that key is (go-kure/launcher#1984).
 func foldedDuplicateIn(authored any, path string) error {
 	switch a := authored.(type) {
 	case map[string]any:
@@ -244,10 +248,10 @@ func foldedDuplicateIn(authored any, path string) error {
 		for i, k := range keys {
 			for _, prev := range keys[:i] {
 				if strings.EqualFold(prev, k) {
-					return builtin.SameFieldError(builtin.AppendPathKey(path, k), builtin.AppendPathKey(path, prev))
+					return builtin.SameFieldError(builtin.AppendPathStep(path, false, k), builtin.AppendPathStep(path, false, prev))
 				}
 			}
-			if err := foldedDuplicateIn(a[k], builtin.AppendPathKey(path, k)); err != nil {
+			if err := foldedDuplicateIn(a[k], builtin.AppendPathStep(path, false, k)); err != nil {
 				return err
 			}
 		}
