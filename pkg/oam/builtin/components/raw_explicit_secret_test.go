@@ -730,6 +730,31 @@ func TestRawObjects_HeaderValueRefusalWritesTheHeaderNameAsAPath(t *testing.T) {
 	}
 }
 
+// TestRawObjects_VMRefusalsWriteNoUnreadableKey: the refusals of vm_common.go
+// that name a map key or a header name the author wrote (a Jira custom field, an
+// HTTP client header, a tracing header, the key of a map of strings) are the
+// typed component's own, reached by the raw check's enforce. They write the key
+// as every path does and never write one that is not Readable
+// (go-kure/launcher#1878, go-kure/launcher#1982). The rows are the ones the typed
+// component is held to (components.VMKeyRows).
+func TestRawObjects_VMRefusalsWriteNoUnreadableKey(t *testing.T) {
+	const apiVersion = "operator.victoriametrics.com/v1beta1"
+	for _, row := range components.VMKeyRows() {
+		for _, route := range rawRoutes {
+			t.Run(row.Name+"/"+route.name, func(t *testing.T) {
+				_, err := route.build(t, rawObject(apiVersion, row.Kind, row.Spec), esForbidding())
+				rcWantClass(t, err, oam.RefusalExplicitSecret)
+				htWantViolation(t, err, route.prefix+": object "+rawRef(row.Kind), row.Want)
+				for _, absent := range row.Absent {
+					if strings.Contains(err.Error(), absent) {
+						t.Errorf("the refusal holds %q: %v", absent, err)
+					}
+				}
+			})
+		}
+	}
+}
+
 // TestRawObjects_SecondSpellingControls_Build: what the comparison must leave
 // alone. RelabelConfig declares source_labels and sourceLabels as two fields, and
 // an authored zero in an omitempty field is no pair: the typed kind's own
