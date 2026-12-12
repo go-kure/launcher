@@ -7,9 +7,9 @@ import (
 	"github.com/go-kure/launcher/pkg/oam"
 )
 
-// nameProbe is text an author can write into a map key, and no refusal may write
+// nameProbe is text the rows below write into a map key beside spaces
 // (go-kure/launcher#1878, go-kure/launcher#1982). A key that holds it is not
-// Readable, because of the spaces around it.
+// Readable, so no refusal may write that key, and so none may hold the probe.
 const nameProbe = "name-probe-1982"
 
 // vmKeyCase is one place of a VictoriaMetrics kind that writes an authored key
@@ -101,8 +101,10 @@ func vmKeyCases() []vmKeyCase {
 }
 
 // TestVMRefusals_WriteNoUnreadableKey: where a refusal names a map key or a header
-// name the author wrote, it writes it as every path does, and never writes one
-// that is not Readable (go-kure/launcher#1878, go-kure/launcher#1982).
+// name the author wrote, it never writes one that is not Readable, and writes a
+// Readable one in the form of its label: dot-form with a quoted key that holds a
+// dot (custom_fields, http_headers), or in brackets (a map of strings)
+// (go-kure/launcher#1878, go-kure/launcher#1982).
 func TestVMRefusals_WriteNoUnreadableKey(t *testing.T) {
 	for _, tc := range vmKeyCases() {
 		t.Run(tc.name, func(t *testing.T) {

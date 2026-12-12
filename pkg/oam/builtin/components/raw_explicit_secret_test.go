@@ -733,8 +733,8 @@ func TestRawObjects_HeaderValueRefusalWritesTheHeaderNameAsAPath(t *testing.T) {
 // TestRawObjects_VMRefusalsWriteNoUnreadableKey: the refusals of vm_common.go
 // that name a map key or a header name the author wrote (a Jira custom field, an
 // HTTP client header, a tracing header, the key of a map of strings) are the
-// typed component's own, reached by the raw check's enforce. They write the key
-// as every path does and never write one that is not Readable
+// typed component's own, reached by the raw check's enforce. They never write a
+// key that is not Readable, and write a Readable one in the form of its label
 // (go-kure/launcher#1878, go-kure/launcher#1982). The rows are the ones the typed
 // component is held to (components.VMKeyRows).
 func TestRawObjects_VMRefusalsWriteNoUnreadableKey(t *testing.T) {
