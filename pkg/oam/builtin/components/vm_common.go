@@ -383,7 +383,10 @@ func vmWalk(p oam.Policy, t reflect.Type, v reflect.Value, path string, place fu
 			headers := val().(vmv1beta1.VMAlertmanagerTracingConfig).Headers
 			for _, name := range slices.Sorted(maps.Keys(headers)) {
 				if vmCredentialHeader(name) && headers[name] != "" {
-					return refuseVMLiteralCredential("headers: "+strings.TrimSpace(name), "the Secret fields of the same block", p)
+					// The name is written as a path writes a key: the key of a
+					// credential header holds nothing but white space beside the name
+					// (vmCredentialHeader trims it), and white space is not Readable.
+					return refuseVMLiteralCredential("headers: "+builtin.AppendPathKey("", name), "the Secret fields of the same block", p)
 				}
 			}
 			return nil
@@ -424,7 +427,7 @@ func vmWalk(p oam.Policy, t reflect.Type, v reflect.Value, path string, place fu
 				// A name that is itself such a URL is refused by the walk below,
 				// which never writes it into the refusal.
 				if seen != vmSeenNothing && vmURLSee(reflect.ValueOf(name)) == vmSeenNothing {
-					return errors.Wrapf(vmURLRefusal(seen, p), "custom_fields.%s", name)
+					return errors.Wrap(vmURLRefusal(seen, p), builtin.AppendPathKey("custom_fields", name))
 				}
 			}
 			return nil
@@ -601,11 +604,10 @@ func enforceVMHeaderMap(headers map[string]vmv1beta1.HTTPHeaderConfig, p oam.Pol
 			return errors.Wrap(vmURLRefusal(seen, p), "http_headers"+vmKeyLabel(seen))
 		}
 		values := headers[name].Values
-		at := builtin.AppendPathKey("http_headers", strings.TrimSpace(name))
+		at := builtin.AppendPathKey("http_headers", name)
 		if vmCredentialHeader(name) && len(values) > 0 {
 			return refuseVMLiteralCredential(at+".values", "secrets", p)
 		}
-		at = builtin.AppendPathKey("http_headers", name)
 		for i, value := range values {
 			if seen := vmURLSee(reflect.ValueOf(value)); seen != vmSeenNothing {
 				return errors.Wrap(vmURLRefusal(seen, p), fmt.Sprintf("%s.values[%d]", at, i))
@@ -707,6 +709,19 @@ func vmKeyLabel(seen vmURLSeen) string {
 	return "[a key with a password]"
 }
 
+// vmKeyStep is the step of a path below a map of strings that names the entry
+// key: `[key]` where key is Readable, and requiredfields.UnreadableKey, which is
+// bracketed itself, where it is not (go-kure/launcher#1878). The brackets already
+// keep a dot of the key from reading as a field boundary, so the quoted form of
+// builtin.AppendPathKey is not needed here, and the labels of the flag maps
+// (`extraArgs[remoteWrite.url]`) keep their shape.
+func vmKeyStep(key string) string {
+	if !vmNameReadable(key) {
+		return requiredfields.UnreadableKey
+	}
+	return "[" + key + "]"
+}
+
 // vmHeaderLists are the fields that list headers as "name: value": `headers`,
 // and the response headers and source-header matches of vmauth.
 var vmHeaderLists = []string{"headers", "response_headers", "src_headers"}
@@ -785,12 +800,7 @@ func vmTextCredential(p oam.Policy, name string, t reflect.Type, v reflect.Value
 			if m[key] == "" {
 				continue
 			}
-			label := func(unread bool) string {
-				if unread {
-					return path + requiredfields.UnreadableKey
-				}
-				return path + "[" + key + "]"
-			}
+			label := func(bool) string { return path + vmKeyStep(key) }
 			if seen := vmURLSee(reflect.ValueOf(m[key])); seen != vmSeenNothing {
 				return errors.Wrap(vmURLRefusal(seen, p), label(!vmNameReadable(key)))
 			}
@@ -945,7 +955,7 @@ func vmURLPasswordIn(v reflect.Value) (string, vmURLSeen) {
 			}
 			value := v.MapIndex(k)
 			if at, seen := vmURLPasswordIn(value); seen != vmSeenNothing {
-				return "[" + k.String() + "]" + at, seen
+				return vmKeyStep(k.String()) + at, seen
 			}
 		}
 	default:
