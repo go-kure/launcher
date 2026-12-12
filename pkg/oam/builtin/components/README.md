@@ -1413,10 +1413,12 @@ Full entry: [Kinds: core workloads](/site/content/api-reference/oam-components/k
     map of strings (such as `nodeSelector`) that the author wrote, it writes the key by one rule
     (go-kure/launcher#1982). A key that is not made of ASCII letters, digits, `.`, `-` and `_` is
     never written: the text `[a key that could not be read]` stands for it, so a credential header
-    written with white space round its name is located by that text and not by the name. In `http_headers` and `custom_fields` a key that holds a dot is quoted in
-    brackets (`custom_fields["a.b"]`); a map key is written in brackets already
-    (`nodeSelector[a.b]`), which keep its dot from reading as a field boundary, so it is not
-    quoted.
+    written with white space round its name is located by that text and not by the name. A key
+    that is itself a URL with user info is located as `[a key with a password]` or
+    `[a key with user info]` instead, by what the check saw in it. In `http_headers` and
+    `custom_fields` a key that holds a dot is quoted in brackets (`custom_fields["a.b"]`); a map
+    key is written in brackets already (`nodeSelector[a.b]`), which keep its dot from reading as a
+    field boundary, so it is not quoted.
   - A VMAlertmanagerConfig starts no pod: no replica, resource, image or storage rule applies.
     The CRD requires a Webex receiver's `room_id` and a time interval's `name`; both are
     refused when left out.
