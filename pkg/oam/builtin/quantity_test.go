@@ -103,9 +103,14 @@ type quantityNested struct {
 // step like any other, so the refusal of a quantity below one names ".size",
 // never "size", which is the same quantity at the top; a key that holds a dot
 // keeps the dot the empty step leaves, below a field as well
-// (go-kure/launcher#1984).
+// (go-kure/launcher#1984). The rows named control passed before the change too,
+// and keep a path that was right.
 func TestDecodeStrictJSON_QuantityBeyondInt64BelowAnEmptyKey(t *testing.T) {
 	decode := map[string]func(src map[string]any) error{
+		"a holder": func(src map[string]any) error {
+			_, _, err := builtin.DecodeStrictJSON[quantityHolder](src)
+			return err
+		},
 		"holders": func(src map[string]any) error {
 			_, _, err := builtin.DecodeStrictJSON[map[string]quantityHolder](src)
 			return err
@@ -128,13 +133,14 @@ func TestDecodeStrictJSON_QuantityBeyondInt64BelowAnEmptyKey(t *testing.T) {
 		src        map[string]any
 		path       string
 	}{
-		{"a key at the top", "holders", map[string]any{"a": map[string]any{"size": "16Ei"}}, "a.size"},
-		{"the same key below an empty one", "holders", map[string]any{"": map[string]any{"size": "16Ei"}}, ".size"},
+		{"a key at the root", "a holder", map[string]any{"size": "16Ei"}, "size"},
+		{"control: a key below a map key", "holders", map[string]any{"a": map[string]any{"size": "16Ei"}}, "a.size"},
+		{"the same key below an empty map key", "holders", map[string]any{"": map[string]any{"size": "16Ei"}}, ".size"},
 		{"a key with a dot at the top", "quantities", map[string]any{"a.b": "10E"}, `["a.b"]`},
 		{"a key with a dot below an empty one", "maps of quantities", map[string]any{"": map[string]any{"a.b": "10E"}}, `.["a.b"]`},
 		{"a key with a dot below an empty one that is below a field", "a field of maps of quantities",
 			map[string]any{"outer": map[string]any{"": map[string]any{"a.b": "10E"}}}, `outer..["a.b"]`},
-		{"a key below an empty one that is below a field", "a field of maps of quantities",
+		{"control: a key below an empty one that is below a field", "a field of maps of quantities",
 			map[string]any{"outer": map[string]any{"": map[string]any{"a": "10E"}}}, "outer..a"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
