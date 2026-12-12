@@ -11,9 +11,11 @@ import (
 // like any other, so two spellings of one field below one print with that step
 // (".x"), never as the pair at the top ("x"), and a key that holds a dot keeps
 // the dot the empty step leaves, below a field as well. The first four rows
-// are the pair compareCarriedIn finds in what the encoding kept, the rest the
-// pair foldedDuplicateIn finds in an authored value of which nothing is encoded
-// (go-kure/launcher#1984).
+// are the pair compareCarriedIn finds in what the encoding kept. The next is a
+// control, whose pair compareCarriedIn finds itself among the keys the encoding
+// lacks. The rest are the pair foldedDuplicateIn finds in an authored value of
+// which nothing is encoded, the one named control being right before the change
+// too (go-kure/launcher#1984).
 func TestRefuseUncarriedSpecValues_PathBelowAnEmptyKey(t *testing.T) {
 	type x struct {
 		X int `json:"x"`
@@ -33,6 +35,7 @@ func TestRefuseUncarriedSpecValues_PathBelowAnEmptyKey(t *testing.T) {
 		{"a pair of keys with a dot below an empty key below a key", map[string]any{"o": map[string]any{"": map[string]any{"a.b": 1, "A.B": 2}}}, map[string]map[string]dotted{"o": {"": {AB: 1}}}, `o..["a.b"]`, `o..["A.B"]`},
 
 		{"a pair with nothing encoded, at the top", map[string]any{"Value": 1, "value": 2}, struct{}{}, "value", "Value"},
+		{"control, found by foldedDuplicateIn: the pair below a key", map[string]any{"o": map[string]any{"Value": 1, "value": 2}}, struct{}{}, "o.value", "o.Value"},
 		{"the same pair below an empty key", map[string]any{"": map[string]any{"Value": 1, "value": 2}}, struct{}{}, ".value", ".Value"},
 		{"a pair of keys with a dot below an empty key", map[string]any{"": map[string]any{"A.b": 1, "a.b": 2}}, struct{}{}, `.["a.b"]`, `.["A.b"]`},
 		{"a pair of keys with a dot below an empty key below a key", map[string]any{"o": map[string]any{"": map[string]any{"A.b": 1, "a.b": 2}}}, struct{}{}, `o..["a.b"]`, `o..["A.b"]`},

@@ -651,7 +651,8 @@ type foldNestedTarget struct {
 // TestFoldedDuplicateFieldPath_BelowAnEmptyKey: an empty map key is a step like
 // any other, so a key below it prints with that step (".name"), never as the same
 // key at the top ("a.name"), and a key that holds a dot keeps the dot the empty
-// step leaves, below a field as well (go-kure/launcher#1984).
+// step leaves, below a field as well (go-kure/launcher#1984). The rows named
+// control passed before the change too, and keep a path that was right.
 func TestFoldedDuplicateFieldPath_BelowAnEmptyKey(t *testing.T) {
 	item := func() map[string]any { return pair("name", "Name", "a", "b") }
 	for _, tc := range []struct {
@@ -659,10 +660,13 @@ func TestFoldedDuplicateFieldPath_BelowAnEmptyKey(t *testing.T) {
 		walk           func() (string, string)
 		later, earlier string
 	}{
-		{"a key at the top", func() (string, string) {
+		{"a key at the root", func() (string, string) {
+			return builtin.FoldedDuplicateFieldPath[foldItem](item())
+		}, "name", "Name"},
+		{"control: a key below a map key", func() (string, string) {
 			return builtin.FoldedDuplicateFieldPath[map[string]foldItem](map[string]any{"a": item()})
 		}, "a.name", "a.Name"},
-		{"the same key below an empty one", func() (string, string) {
+		{"the same key below an empty map key", func() (string, string) {
 			return builtin.FoldedDuplicateFieldPath[map[string]foldItem](map[string]any{"": item()})
 		}, ".name", ".Name"},
 		{"a key with a dot at the top", func() (string, string) {
@@ -674,7 +678,7 @@ func TestFoldedDuplicateFieldPath_BelowAnEmptyKey(t *testing.T) {
 		{"a key with a dot below an empty one that is below a field", func() (string, string) {
 			return builtin.FoldedDuplicateFieldPath[foldNestedTarget](map[string]any{"outer": map[string]any{"": map[string]any{"a.b": item()}}})
 		}, `outer..["a.b"].name`, `outer..["a.b"].Name`},
-		{"a key below an empty one that is below a field", func() (string, string) {
+		{"control: a key below an empty one that is below a field", func() (string, string) {
 			return builtin.FoldedDuplicateFieldPath[foldNestedTarget](map[string]any{"outer": map[string]any{"": map[string]any{"a": item()}}})
 		}, "outer..a.name", "outer..a.Name"},
 	} {

@@ -262,8 +262,10 @@ func quotedPathKey(key string) (string, bool) {
 // (go-kure/launcher#1878). A Readable key that holds a dot is written `["a.b"]`
 // with no dot before the bracket, so that its dot is not read as a boundary
 // between two fields. Any other key is written as it is, after a dot. An empty
-// path is the root, so the first step has no dot before it. A walk that can be
-// below an empty key uses AppendPathStep, which is told whether path is the root.
+// path is the root, so the first step has no dot before it, and a quoted key
+// follows a path that ends in a dot (an empty step) after one more dot. A walk
+// that can be below an empty key uses AppendPathStep, which is told whether path
+// is the root.
 // An index step "[i]" is the caller's own, written after its parent.
 func AppendPathKey(path, key string) string {
 	return AppendPathStep(path, path == "", key)
@@ -275,7 +277,9 @@ func AppendPathKey(path, key string) string {
 // ".x" and the same key at the top is "x", the form the repeated-key and
 // unknown-key walks write. A key that holds a dot, below an empty key, takes the
 // dot that empty step leaves: `.["a.b"]` below an empty top-level key, `o..["a.b"]`
-// below an empty key under o; at the root it takes none (go-kure/launcher#1984).
+// below an empty key under o; at the root it takes none. A path that ends in a
+// dot is read as ending in an empty step: a struct field whose json name ends in
+// a dot reads the same, as it did for a plain key (go-kure/launcher#1984).
 func AppendPathStep(path string, root bool, key string) string {
 	quoted, isQuoted := quotedPathKey(key)
 	switch {
