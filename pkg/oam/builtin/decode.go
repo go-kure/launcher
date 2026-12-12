@@ -470,13 +470,14 @@ func foldedDuplicateInJSON[T any](data []byte, shapes SelfDecodedShapes) (later,
 	if err := dec.Decode(&value); err != nil {
 		return "", ""
 	}
-	return foldedDuplicatePath(reflect.TypeFor[T](), value, shapes, "")
+	return foldedDuplicatePath(reflect.TypeFor[T](), value, shapes, "", true)
 }
 
 // foldedDuplicatePath is FoldedDuplicateFieldPathIn for one decoded JSON value,
-// the type it decodes into and the path it sits at. A panic from reflection
-// over an unusual type counts as nothing found.
-func foldedDuplicatePath(t reflect.Type, value any, shapes SelfDecodedShapes, path string) (later, earlier string) {
+// the type it decodes into and the path it sits at; root says path is the root,
+// since the path of a value below an empty key is empty too. A panic from
+// reflection over an unusual type counts as nothing found.
+func foldedDuplicatePath(t reflect.Type, value any, shapes SelfDecodedShapes, path string, root bool) (later, earlier string) {
 	defer func() {
 		if recover() != nil {
 			later, earlier = "", ""
@@ -490,10 +491,10 @@ func foldedDuplicatePath(t reflect.Type, value any, shapes SelfDecodedShapes, pa
 		if !ok || shape == t {
 			return "", ""
 		}
-		return foldedDuplicatePath(shape, value, shapes, path)
+		return foldedDuplicatePath(shape, value, shapes, path, root)
 	}
 	child := func(k string) string {
-		if path == "" {
+		if root {
 			return k
 		}
 		return path + "." + k
@@ -519,7 +520,7 @@ func foldedDuplicatePath(t reflect.Type, value any, shapes SelfDecodedShapes, pa
 					return child(k), child(prev)
 				}
 				filled[id] = k
-				if l, e := foldedDuplicatePath(t.FieldByIndex(f.index).Type, v[k], shapes, child(k)); l != "" {
+				if l, e := foldedDuplicatePath(t.FieldByIndex(f.index).Type, v[k], shapes, child(k), false); l != "" {
 					return l, e
 				}
 			}
@@ -527,7 +528,7 @@ func foldedDuplicatePath(t reflect.Type, value any, shapes SelfDecodedShapes, pa
 			for _, k := range keys {
 				// A struct's key folds to a name the type declares. A map's key is any
 				// text the author wrote, and the path is printed (go-kure/launcher#1878).
-				if l, e := foldedDuplicatePath(t.Elem(), v[k], shapes, AppendPathKey(path, k)); l != "" {
+				if l, e := foldedDuplicatePath(t.Elem(), v[k], shapes, AppendPathStep(path, root, k), false); l != "" {
 					return l, e
 				}
 			}
@@ -543,7 +544,7 @@ func foldedDuplicatePath(t reflect.Type, value any, shapes SelfDecodedShapes, pa
 			v = v[:t.Len()]
 		}
 		for i, item := range v {
-			if l, e := foldedDuplicatePath(t.Elem(), item, shapes, path+"["+strconv.Itoa(i)+"]"); l != "" {
+			if l, e := foldedDuplicatePath(t.Elem(), item, shapes, path+"["+strconv.Itoa(i)+"]", false); l != "" {
 				return l, e
 			}
 		}

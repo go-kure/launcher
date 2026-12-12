@@ -262,17 +262,32 @@ func quotedPathKey(key string) (string, bool) {
 // (go-kure/launcher#1878). A Readable key that holds a dot is written `["a.b"]`
 // with no dot before the bracket, so that its dot is not read as a boundary
 // between two fields. Any other key is written as it is, after a dot. An empty
-// path is the root, so the first step has no dot before it; a path that is empty
-// because its parent is an empty key reads as the root here, as it always has for
-// a plain key. An index step "[i]" is the caller's own, written after its parent.
+// path is the root, so the first step has no dot before it. A walk that can be
+// below an empty key uses AppendPathStep, which is told whether path is the root.
+// An index step "[i]" is the caller's own, written after its parent.
 func AppendPathKey(path, key string) string {
-	if quoted, ok := quotedPathKey(key); ok {
+	return AppendPathStep(path, path == "", key)
+}
+
+// AppendPathStep is AppendPathKey for a walk that knows whether path is the root,
+// because the path of a key below an empty key is empty too. An empty key is a
+// step like any other: it is the empty text between two dots, so a key below it is
+// ".x" and the same key at the top is "x", the form the repeated-key and
+// unknown-key walks write. A key that holds a dot, below an empty key, takes the
+// dot that empty step leaves: `.["a.b"]` below an empty top-level key, `o..["a.b"]`
+// below an empty key under o; at the root it takes none (go-kure/launcher#1984).
+func AppendPathStep(path string, root bool, key string) string {
+	quoted, isQuoted := quotedPathKey(key)
+	switch {
+	case isQuoted && ((!root && path == "") || strings.HasSuffix(path, ".")):
+		return path + "." + quoted
+	case isQuoted:
 		return path + quoted
+	case root:
+		return path + pathKey(key)
+	default:
+		return path + "." + pathKey(key)
 	}
-	if path == "" {
-		return pathKey(key)
-	}
-	return path + "." + pathKey(key)
 }
 
 // failingJSONFieldPath returns where the first value of raw, a JSON text read as
