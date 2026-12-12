@@ -8,8 +8,8 @@ import (
 )
 
 // nameProbe is text the rows below write into a map key beside spaces
-// (go-kure/launcher#1878, go-kure/launcher#1982). A key that holds it is not
-// Readable, so no refusal may write that key, and so none may hold the probe.
+// (go-kure/launcher#1878, go-kure/launcher#1982). Such a key is not Readable, so
+// no refusal writes it and none holds the probe.
 const nameProbe = "name-probe-1982"
 
 // vmKeyCase is one place of a VictoriaMetrics kind that writes an authored key
@@ -32,8 +32,8 @@ type vmKeyCase struct {
 
 // vmKeyCases are the writers of vm_common.go that print a map key or a header
 // name: a Jira custom field, an HTTP client header, a tracing header, and the key
-// of a map of strings (a node selector). A key that is not Readable is written
-// as the placeholder, a Readable key that holds a dot as a path writes it.
+// of a map of strings (a node selector). A key that is not Readable is not
+// written; a placeholder stands for it.
 func vmKeyCases() []vmKeyCase {
 	const unread = "[a key that could not be read]"
 	credURL := "http://user:" + vmSecretProbe + "@vm.example:8428"
@@ -101,10 +101,9 @@ func vmKeyCases() []vmKeyCase {
 }
 
 // TestVMRefusals_WriteNoUnreadableKey: where a refusal names a map key or a header
-// name the author wrote, it never writes one that is not Readable, and writes a
-// Readable one in the form of its label: dot-form with a quoted key that holds a
-// dot (custom_fields, http_headers), or in brackets (a map of strings)
-// (go-kure/launcher#1878, go-kure/launcher#1982).
+// name the author wrote, it never writes one that is not Readable
+// (go-kure/launcher#1878, go-kure/launcher#1982). The rows also pin what it
+// writes for a Readable one.
 func TestVMRefusals_WriteNoUnreadableKey(t *testing.T) {
 	for _, tc := range vmKeyCases() {
 		t.Run(tc.name, func(t *testing.T) {
