@@ -136,10 +136,24 @@ func helmKeyVariants() map[string][]keyVariant {
 			moves: []reportedAt{traitAt("secret", "name"), releaseAt("valuesFrom")}}},
 		"interval":        {forwarded("interval", "10m")},
 		"targetNamespace": {forwarded("targetNamespace", "apps")},
-		"driftDetection":  {forwarded("driftDetection", map[string]any{"mode": "enabled"})},
-		"install":         {forwarded("install", map[string]any{"createNamespace": true})},
-		"upgrade":         {forwarded("upgrade", map[string]any{"cleanupOnFail": true})},
-		"releaseName":     {forwarded("releaseName", "other"), rendered("releaseName", "other")},
+		"driftDetection": {forwarded("driftDetection", map[string]any{
+			"mode": "enabled", "ignore": []any{map[string]any{"paths": []any{"/spec/replicas"}}},
+		})},
+		"install": {forwarded("install", map[string]any{
+			"createNamespace": true, "crds": "CreateReplace", "disableHooks": true,
+			"disableOpenAPIValidation": true, "disableSchemaValidation": true, "disableTakeOwnership": true,
+			"disableWait": true, "disableWaitForJobs": true, "remediation": map[string]any{"retries": 3},
+			"replace": true, "serverSideApply": true, "skipCRDs": true,
+			"strategy": map[string]any{"name": "RetryOnFailure", "retryInterval": "2m"}, "timeout": "10m",
+		})},
+		"upgrade": {forwarded("upgrade", map[string]any{
+			"chartNameChangeStrategy": "InPlaceUpdate", "cleanupOnFail": true, "crds": "Skip", "disableHooks": true,
+			"disableOpenAPIValidation": true, "disableSchemaValidation": true, "disableTakeOwnership": true,
+			"disableWait": true, "disableWaitForJobs": true, "force": true, "preserveValues": true,
+			"remediation": map[string]any{"retries": 2}, "serverSideApply": "enabled",
+			"strategy": map[string]any{"name": "RetryOnFailure", "retryInterval": "2m"}, "timeout": "10m",
+		})},
+		"releaseName": {forwarded("releaseName", "other"), rendered("releaseName", "other")},
 
 		oam.HookGroupNamePrefixProperty:     {rendered(oam.HookGroupNamePrefixProperty, "hooks")},
 		oam.LayoutKustomizationNameProperty: {rendered(oam.LayoutKustomizationNameProperty, "web-layout")},

@@ -1225,6 +1225,15 @@ Opening lines of an entry:
   `delivery: template` only, see below),
   and the HelmRelease keys `interval`, `releaseName`,
   `targetNamespace`, `driftDetection`, `install`, `upgrade`, `valuesFrom`.
+  **Action fields (go-kure/launcher#1992):** `helm` and `helmrelease` declare the fields of
+  `driftDetection`, `install` and `upgrade` in their property schema, and `helmrelease` those of
+  `test`, `rollback` and `uninstall` too: names and types derived from the Flux types, descriptions
+  generated from the HelmRelease CRD (`zz_generated_flux_descriptions.go`). The objects stay open
+  and no field below them is required. A null entry of a declared list is refused
+  (`driftDetection.ignore`, a rule's `paths`, `test.filters`), and so is a value outside a
+  field's fixed set, among them `install.strategy.name` and `upgrade.strategy.name`
+  (`RemediateOnFailure`, `RetryOnFailure`) and `upgrade.remediation.strategy` (`rollback`,
+  `uninstall`); `""` stays accepted.
   **Reserved metadata keys (go-kure/launcher#1857):** under `delivery: flux`, `helm` holds
   every map key of its own `values` and `secretValues` to `TransformContext.ReservedMetadataKeys`
   when lowered (`LoweringContext.CheckHelmValues`), in every `valuesMode`, except the keys of a

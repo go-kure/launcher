@@ -221,9 +221,9 @@ func (HelmRule) PropertySchema() map[string]oam.PropertySchema {
 		"releaseName":         str("Release name. Under delivery: flux, HelmRelease spec.releaseName. Under delivery: template, the render's .Release.Name: a DNS-1123 subdomain of at most 53 characters. Under both it defaults to the component name, shortened as Flux shortens a name over 53 characters. It is the name Helm gives the release and the chart reads as .Release.Name; helmReleaseName is the name of the HelmRelease object."),
 		"helmReleaseName":     str("Name of the HelmRelease object (its metadata.name), in place of the component name. It is used as written: a DNS-1123 subdomain of at most 253 characters. It is not the Helm release name: releaseName, the values ConfigMap and the values Secret keep following the component name. Refused under delivery: template."),
 		"targetNamespace":     str("HelmRelease spec.targetNamespace. Refused under delivery: template."),
-		"driftDetection":      object("HelmRelease spec.driftDetection. Refused under delivery: template."),
-		"install":             object("HelmRelease spec.install: Helm install options. Refused under delivery: template."),
-		"upgrade":             object("HelmRelease spec.upgrade: Helm upgrade options. Refused under delivery: template."),
+		"driftDetection":      helmActionSchema("driftDetection", "HelmRelease spec.driftDetection. Refused under delivery: template."),
+		"install":             helmActionSchema("install", "HelmRelease spec.install: Helm install options. Refused under delivery: template."),
+		"upgrade":             helmActionSchema("upgrade", "HelmRelease spec.upgrade: Helm upgrade options. Refused under delivery: template."),
 		"valuesFrom": {Type: oam.PropertyTypeArray, Description: "HelmRelease spec.valuesFrom: ConfigMaps or Secrets supplying values. Refused under delivery: template.", Items: &oam.PropertySchema{
 			Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: "One values reference (kind, name, valuesKey, targetPath, optional, literal). With literal: true the value at targetPath is set as one string, not parsed as Helm --set syntax; it has no effect without targetPath.",
 		}},

@@ -19,7 +19,8 @@ import (
 // itself (go-kure/launcher#1946): the field names and value types from its json
 // tags, the descriptions from its SwaggerDoc. What launcher adds to a type is
 // stated here (the fixed value sets) or by the schema that holds the fields (the
-// fields a kind refuses, the feature gates).
+// fields a kind refuses, the feature gates). A Flux type has no SwaggerDoc:
+// helmActionSchema takes its descriptions from the CRD.
 //
 // Every object is open and no field is required: the strict decode stays the one
 // check on which keys a document may write, in any spelling it reads.
@@ -40,7 +41,7 @@ func apiSchema(typ reflect.Type, desc string) oam.PropertySchema {
 	case reflect.TypeFor[intstr.IntOrString]():
 		s.Types = []oam.PropertyType{oam.PropertyTypeInteger, oam.PropertyTypeString}
 		return s
-	case reflect.TypeFor[metav1.Time]():
+	case reflect.TypeFor[metav1.Time](), reflect.TypeFor[metav1.Duration]():
 		s.Type = oam.PropertyTypeString
 		return s
 	case reflect.TypeFor[metav1.ObjectMeta]():
@@ -62,7 +63,7 @@ func apiSchema(typ reflect.Type, desc string) oam.PropertySchema {
 		s.Type = oam.PropertyTypeString
 	case reflect.Bool:
 		s.Type = oam.PropertyTypeBoolean
-	case reflect.Int32, reflect.Int64:
+	case reflect.Int, reflect.Int32, reflect.Int64:
 		s.Type = oam.PropertyTypeInteger
 	default:
 		// No field of a published type is of another kind: the node declares no
