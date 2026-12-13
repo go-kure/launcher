@@ -108,6 +108,9 @@ var fieldSets = map[reflect.Type]map[string][]any{
 	reflect.TypeFor[helmv2.DriftDetection]():                {"mode": enumValues(orEmpty([]string{"disabled", "enabled", "warn"}))},
 	reflect.TypeFor[helmv2.HelmChartTemplate]():             {"kind": enumValues(orEmpty([]string{"HelmChart", "OCIRepository"}))},
 	reflect.TypeFor[helmv2.Install]():                       {"crds": enumValues(orEmpty([]string{"Create", "CreateReplace", "Skip"}))},
+	reflect.TypeFor[helmv2.InstallStrategy]():               {"name": enumValues(orEmpty([]string{"RemediateOnFailure", "RetryOnFailure"}))},
+	reflect.TypeFor[helmv2.UpgradeStrategy]():               {"name": enumValues(orEmpty([]string{"RemediateOnFailure", "RetryOnFailure"}))},
+	reflect.TypeFor[helmv2.UpgradeRemediation]():            {"strategy": enumValues(orEmpty([]string{"rollback", "uninstall"}))},
 	reflect.TypeFor[helmv2.Rollback]():                      {"serverSideApply": enumValues(orEmpty([]string{"auto", "disabled", "enabled"}))},
 	reflect.TypeFor[helmv2.Uninstall]():                     {"deletionPropagation": enumValues(orEmpty([]string{"background", "foreground", "orphan"}))},
 	reflect.TypeFor[helmv2.Upgrade](): {
