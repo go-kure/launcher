@@ -1,0 +1,166 @@
+package addrcheck
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
+	"net/url"
+	"sync/atomic"
+	"testing"
+
+	"github.com/go-kure/launcher/pkg/errors"
+)
+
+// None of these tests runs in parallel: SetLoopbackAllowedForTests is
+// package-global state, and the tests below that prove the real check turn it off.
+func realCheck(t *testing.T) {
+	t.Helper()
+	previous := SetLoopbackAllowedForTests(false)
+	t.Cleanup(func() { SetLoopbackAllowedForTests(previous) })
+}
+
+func TestAllowed_ExactAndCaseInsensitive(t *testing.T) {
+	internal := []string{"Registry.Internal", "10.0.0.5", "fd00::1"}
+	for host, want := range map[string]bool{
+		"registry.internal":     true,
+		"REGISTRY.INTERNAL":     true,
+		"10.0.0.5":              true,
+		"fd00::1":               true,
+		"registry.internal.":    false, // no trailing-dot folding
+		"sub.registry.internal": false, // no wildcard, no suffix
+		"10.0.0.50":             false,
+		"10.0.0.0":              false, // no prefix
+		"":                      false,
+	} {
+		if got := Allowed(host, internal); got != want {
+			t.Errorf("Allowed(%q) = %t, want %t", host, got, want)
+		}
+	}
+	if Allowed("anything", nil) {
+		t.Error("an empty list allowed a host")
+	}
+}
+
+func TestCheck_ClassesAndOptIn(t *testing.T) {
+	realCheck(t)
+	for addr, class := range map[string]string{
+		"127.0.0.1":        "loopback",
+		"::1":              "loopback",
+		"::ffff:127.0.0.1": "loopback",
+		"10.1.2.3":         "private",
+		"172.16.0.1":       "private",
+		"192.168.0.1":      "private",
+		"fd00::1":          "private",
+		"169.254.169.254":  "link-local",
+		"fe80::1%eth0":     "link-local",
+		"100.64.0.1":       "shared",
+		"0.0.0.0":          "unspecified",
+		"224.0.0.1":        "multicast",
+		"192.0.2.1":        "reserved",
+		"64:ff9b::a00:1":   "private", // NAT64 holding 10.0.0.1
+	} {
+		err := Check("host.example", netip.MustParseAddr(addr), nil)
+		if err == nil || err.Error() != class+" address is not public" {
+			t.Errorf("Check(%s) = %v, want %q", addr, err, class+" address is not public")
+		}
+	}
+	if err := Check("host.example", netip.MustParseAddr("93.184.216.34"), nil); err != nil {
+		t.Errorf("a public address was refused: %v", err)
+	}
+	// An opted-in host is reached whatever it resolves to; any other host is not.
+	if err := Check("Internal.Example", netip.MustParseAddr("10.1.2.3"), []string{"internal.example"}); err != nil {
+		t.Errorf("an opted-in host was refused: %v", err)
+	}
+	if err := Check("other.example", netip.MustParseAddr("10.1.2.3"), []string{"internal.example"}); err == nil {
+		t.Error("a host the list does not name was allowed")
+	}
+}
+
+func TestSetLoopbackAllowedForTests_AllowsOnlyLoopback(t *testing.T) {
+	realCheck(t)
+	SetLoopbackAllowedForTests(true)
+	if err := Check("h", netip.MustParseAddr("127.0.0.1"), nil); err != nil {
+		t.Errorf("loopback refused with the allowance on: %v", err)
+	}
+	for _, addr := range []string{"10.0.0.1", "169.254.169.254", "0.0.0.0", "100.64.0.1"} {
+		if err := Check("h", netip.MustParseAddr(addr), nil); err == nil {
+			t.Errorf("%s allowed by the loopback allowance", addr)
+		}
+	}
+	if previous := SetLoopbackAllowedForTests(false); !previous {
+		t.Error("SetLoopbackAllowedForTests did not return the previous setting")
+	}
+}
+
+func TestCheckURL_RefusesPlainHTTPUnlessNamed(t *testing.T) {
+	for _, tc := range []struct {
+		raw      string
+		internal []string
+		refused  bool
+	}{
+		{"https://charts.example/index.yaml", nil, false},
+		{"HTTP://charts.example/index.yaml", nil, true},
+		{"http://charts.example:8080/x.tgz", nil, true},
+		{"http://charts.internal/x.tgz", []string{"charts.internal"}, false},
+		{"http://charts.internal:8080/x.tgz", []string{"charts.internal"}, false},
+		{"http://charts.internal/x.tgz", []string{"other.internal"}, true},
+		{"http://[fd00::1]:8080/x.tgz", []string{"fd00::1"}, false},
+	} {
+		u, err := url.Parse(tc.raw)
+		if err != nil {
+			t.Fatalf("parse %q: %v", tc.raw, err)
+		}
+		if got := CheckURL(u, tc.internal) != nil; got != tc.refused {
+			t.Errorf("CheckURL(%q, %v) refused = %t, want %t", tc.raw, tc.internal, got, tc.refused)
+		}
+	}
+}
+
+func get(t *testing.T, rawURL string, internal []string) error {
+	t.Helper()
+	client := &http.Client{Transport: Transport(internal)}
+	resp, err := client.Get(rawURL)
+	if err == nil {
+		_ = resp.Body.Close()
+	}
+	return err
+}
+
+func TestTransport_RefusesBeforeConnecting(t *testing.T) {
+	realCheck(t)
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hits.Add(1) }))
+	defer srv.Close()
+
+	err := get(t, srv.URL, nil)
+	var refusal *Refusal
+	if !errors.As(err, &refusal) {
+		t.Fatalf("error %v holds no *Refusal", err)
+	}
+	if refusal.Host != "127.0.0.1" || refusal.Cause.Error() != "loopback address is not public" {
+		t.Errorf("refusal = host %q, cause %q", refusal.Host, refusal.Cause)
+	}
+	if want := "connection to host 127.0.0.1 refused: loopback address is not public"; refusal.Error() != want {
+		t.Errorf("Error() = %q, want %q", refusal.Error(), want)
+	}
+	if n := hits.Load(); n != 0 {
+		t.Errorf("the server saw %d requests, want none", n)
+	}
+}
+
+func TestTransport_OptInReachesTheHost(t *testing.T) {
+	realCheck(t)
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hits.Add(1) }))
+	defer srv.Close()
+
+	if err := get(t, srv.URL, []string{"127.0.0.1"}); err != nil {
+		t.Fatalf("an opted-in host was refused: %v", err)
+	}
+	if n := hits.Load(); n != 1 {
+		t.Errorf("the server saw %d requests, want 1", n)
+	}
+	if err := get(t, srv.URL, []string{"localhost"}); err == nil {
+		t.Error("an entry that is not the dialled host allowed the request")
+	}
+}

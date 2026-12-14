@@ -123,6 +123,23 @@ with `AllowedRegistries()`; a copy that records none is a miss here too. `Conten
 the fields kure's chart content source has, so one source can serve both.
 A policy that does not implement it, and `NoopPolicy`, fetch every url and every chart.
 
+`InternalSourcePolicy` (`InternalSourceHosts() []string`) names the hosts a build's own fetch may reach
+although they resolve to a non-public address (go-kure/launcher#1994). Without it the fetch of a
+`manifests` or `crd` `url`, and the chart render of a `helm` component under template delivery and of a
+`helmtemplate` component, refuse a connection to an address that is not public: unspecified, loopback,
+private, link-local, shared (carrier-grade NAT), multicast or reserved. The check runs after the name is
+resolved, on the first request and on every redirect hop, and it is apart from `AllowedRegistries()`: an
+empty allowed list still allows every host name, and a host the list names still has to resolve to a public
+address. The chart render also refuses a plain `http://` request, the archive an `https://` index names
+included; a `url` may still be plain `http://`. An entry is a host name or an IP literal, with no port or
+scheme, matched exactly and without regard to case (an IPv6 literal without brackets); there is no wildcard
+and no prefix. A host it names is reached whatever it resolves to, and a chart may be fetched from it over
+`http://`. A refusal is a `RefusalRegistry` refusal naming the host and the class of the address. A policy
+that does not implement it, and `NoopPolicy`, name no host, so the `kurel` command refuses a url or chart
+source on a non-public address. Not covered: a proxy set in the environment (the check sees the proxy's
+address), an internal service on a public address, a host the policy names (reached wherever its name
+resolves), a body a content source serves, and an `oci://` archive an HTTP chart index names.
+
 `ObjectKindPolicy` says which kinds of object a build may emit and
 whether it may emit cluster-scoped ones: `AllowedObjectKinds()` (empty allows every kind),
 `ForbiddenObjectKinds()` (a kind on both lists is forbidden) and `AllowClusterScopedObjects()`.
@@ -245,10 +262,11 @@ cause is not a refusal by the policy. No class is guessed from text. It covers:
 
 Not violations, and so without a class: `ErrPlatformReserved` and `ErrReservedMetadataKey`,
 which stay the sentinels they were, `ErrComponentLabelValue`, which is a sentinel of the same
-kind, and a `manifests` `url` source that cannot be fetched. One
-fetch failure is a refusal by the policy all the same, a redirect to a host outside the allowed
-registries: its error holds a `PolicyRefusal` of class `RefusalRegistry`, which `errors.As`
-reaches, under no `ViolationError`.
+kind, and a `manifests` `url` source that cannot be fetched. Two
+fetch failures are a refusal by the policy all the same: a redirect to a host outside the allowed
+registries, and a connection to a non-public address (first request or redirect hop; see
+`InternalSourcePolicy` above). Each error holds a `PolicyRefusal` of class `RefusalRegistry`, which
+`errors.As` reaches, under no `ViolationError`.
 
 **A refusal in a `target.manifest`.** An `externalsecret` or a `clusterexternalsecret` may name the
 object the operator would write, and that object is held to the policy as `passthrough` holds one.

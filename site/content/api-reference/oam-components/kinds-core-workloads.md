@@ -2454,7 +2454,20 @@ Not checked: an object of a kind not named above; a custom resource, the pods it
 creates and the replica count it sets; what a `Secret` holds (a core Secret is told by its
 group and kind alone, and refused only under a policy that forbids explicit secrets). A nil
 policy (a direct `ApplyPolicy(nil)`, or `Generate` on a config no policy was applied
-to) checks nothing, and `ApplyPolicy(nil)` withdraws no policy applied before.
+to) checks no object, and `ApplyPolicy(nil)` withdraws no policy applied before. The fetch
+of a `url` is held to the address check with or without a policy, as the next paragraphs say.
+
+A `url` is fetched over a connection that refuses a non-public address (go-kure/launcher#1994):
+unspecified, loopback, private, link-local, shared, multicast or reserved, checked after the
+name is resolved, on the first request and on every redirect hop. It is apart from the allowed
+registries: an empty list still allows every host name. The refusal is a `RefusalRegistry`
+policy refusal that names the host and the class, never the rest of the url
+(`manifest source: fetch "https://registry.example": connection to host registry.example
+refused: private address is not public`; a hop reads `redirect to host … refused: …`, with the host shown only when it is a
+plain host name or address). A policy that implements `InternalSourcePolicy` names the hosts
+reached on purpose. `http://` stays allowed for a `url`. Not checked: a proxy set in the
+environment, an internal service on a public address, a host the policy names, and a body a
+`ContentSourcePolicy` serves.
 
 A `url` that does not parse is refused without the URL or the parser's
 error, and a fetch error names the URL by scheme and host only

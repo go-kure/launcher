@@ -94,6 +94,10 @@ packages:
     readme: pkg/oam/netpol/README.md
     mounted: false
     reason: "Internal NetworkPolicy-synthesis support type."
+  - path: pkg/internal/addrcheck
+    readme: pkg/internal/addrcheck/README.md
+    mounted: false
+    reason: "Internal address check shared by the URL source fetch and the chart render."
   - path: pkg/oam/internal/fluxduration
     readme: pkg/oam/internal/fluxduration/README.md
     mounted: false

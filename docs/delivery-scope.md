@@ -813,9 +813,11 @@ be closed at build time.
      `AllowHostIPC` and `AllowHostPathVolumes` allow one.
    - **Limits:** a workload, claim or PersistentVolume that cannot be decoded typed (an API
      version kure's scheme does not register) is refused, inside a list as outside one; a
-     custom resource's pods, the archive host a Helm repository
-     index names and redirects are not checked (the last two: a decided limit,
-     go-kure/launcher#794, item 6, §7).
+     custom resource's pods, and the host of the archive a Helm repository
+     index names or of a redirect, against the allowed registries, are not checked (the
+     last two: a decided limit, go-kure/launcher#794, item 6, §7). What those requests
+     connect to is checked: no non-public address and no plain `http://`, apart from
+     the allowed registries (go-kure/launcher#1994, `oam.InternalSourcePolicy`).
      A field the vendored API type does not declare is no longer dropped: on a workload, a
      claim or a PersistentVolume it is refused; any other registered kind is emitted as
      rendered, as an unstructured object, with the field kept. One such field is refused on
@@ -2734,7 +2736,10 @@ list and the disposition of every item:
   `pkg/oam/builtin/components/helmtemplate_policy.go`). The archive a Helm repository's
   index names, and any redirect, are followed by kure's chart renderer to whatever host
   they point at. Holding every request to the allowlist needs a hook in that renderer,
-  which offers none; that is a change to kure, not to launcher.
+  which offers none; that is a change to kure, not to launcher. Since kure's
+  `WithAddressCheck` and `WithURLCheck`, every one of those requests is held to a check of
+  what it connects to (no non-public address, no plain `http://`, go-kure/launcher#1994),
+  which is not the allowlist: the archive host is still not compared with it.
 - **Undeclared fields in a decoded document (item 7): shipped** (§5.2).
 - **A bundle trait on a component that lowers into several groups (item 8): the refusal
   is kept, and the rule is documented.** A trait that configures how a bundle is

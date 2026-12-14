@@ -363,6 +363,11 @@ A `Policy` can also carry the caller's source of bytes for a manifest `url` and 
 `helmtemplate` component through the optional `ContentSourcePolicy` (`ContentSourceOf` asks for it):
 `ContentSource`, `ContentKey` and `Content` (go-kure/launcher#1669).
 
+A `Policy` can name the hosts a build's own fetch may reach although they resolve to a non-public address
+through the optional `InternalSourcePolicy` (`InternalSourceHostsOf` asks for it): `InternalSourceHosts()`
+returns exact host names or IP literals (go-kure/launcher#1994). The fetch of a `manifests` or `crd` `url`
+and the chart render refuse such an address for every other host, with or without a policy.
+
 A config reports the defaults it applied so the provenance report can name their source.
 `PolicyDefaultReporter` reports what the policy filled (source `policy`). `BuiltinDefaultReporter`
 reports what launcher's own code filled, at parse or at generation (source `builtin`). A path has

@@ -1,0 +1,29 @@
+package components
+
+import (
+	"os"
+	"testing"
+
+	"github.com/go-kure/launcher/pkg/internal/addrcheck"
+)
+
+// TestMain lets the fixtures of this package, which serve plain http on
+// 127.0.0.1, connect to a loopback address and fetch a chart from one over http:
+// the one class a test server has. Every other class stays refused, and the tests
+// that prove the checks turn the allowances off for their own run
+// (realAddressCheck). Each allowance is one variable for the whole test binary,
+// so no test in this package that reads or sets it runs in parallel.
+func TestMain(m *testing.M) {
+	addrcheck.SetLoopbackAllowedForTests(true)
+	addrcheck.SetLoopbackHTTPAllowedForTests(true)
+	os.Exit(m.Run())
+}
+
+// realAddressCheck runs the rest of the test under the address check as
+// production has it: loopback refused too. It restores the allowance with
+// t.Cleanup. A test that calls it does not call t.Parallel.
+func realAddressCheck(t *testing.T) {
+	t.Helper()
+	previous := addrcheck.SetLoopbackAllowedForTests(false)
+	t.Cleanup(func() { addrcheck.SetLoopbackAllowedForTests(previous) })
+}

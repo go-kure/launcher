@@ -175,6 +175,41 @@ func ContentSourceOf(policy Policy) ContentSource {
 	return p.ContentSource()
 }
 
+// InternalSourcePolicy is an optional interface of a Policy: the hosts a build
+// may fetch from although they resolve to a non-public address
+// (go-kure/launcher#1994).
+//
+// A fetch the build makes itself, the url of a manifests or crd component and
+// the chart of a helm or helmtemplate component rendered at build time, refuses
+// to connect to an address that is not public: unspecified, loopback, private,
+// link-local, shared, multicast or reserved. The check runs after the name is
+// resolved, on the first request and on every redirect or registry hop, and the
+// refusal names the host and the class of the address. A host this method names
+// is reached whatever address it resolves to, and may be fetched over plain
+// http:// by a chart. An entry is a host name or an IP literal, without port or
+// scheme, matched exactly and without regard to case; an IPv6 literal is written
+// without brackets. There is no wildcard and no prefix.
+//
+// A Policy that does not implement it names no host, and so does NoopPolicy: the
+// check refuses every non-public address. Not covered: a proxy set in the
+// environment (the check sees the proxy's address), an internal service on a
+// public address, a body a ContentSource serves, and a host this method names,
+// which is reached wherever its name resolves.
+type InternalSourcePolicy interface {
+	// InternalSourceHosts returns the hosts. Nil or empty means none.
+	InternalSourceHosts() []string
+}
+
+// InternalSourceHostsOf returns policy's internal source hosts, nil when policy
+// does not implement InternalSourcePolicy or names none.
+func InternalSourceHostsOf(policy Policy) []string {
+	p, ok := policy.(InternalSourcePolicy)
+	if !ok {
+		return nil
+	}
+	return p.InternalSourceHosts()
+}
+
 // ObjectKindPolicy is an optional interface of a Policy: which kinds of object a
 // build may emit, and whether it may emit cluster-scoped objects
 // (go-kure/launcher#922). It gates what the build emits, whatever emitted it: a

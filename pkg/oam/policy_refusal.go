@@ -101,10 +101,11 @@ func RefusalClasses() []RefusalClass {
 // PolicyRefusal is a refusal by the environment policy: its class and its
 // text. Every built-in refusal by the policy is one. It sits in the cause
 // chain of the ViolationError the transform or a generation returns: read the
-// class from ViolationError.Class, or reach the refusal with errors.As. One
-// refusal comes without a violation: a manifests url source redirected to a
-// host outside the allowed registries fails as a fetch, and that error holds
-// the refusal, which errors.As reaches.
+// class from ViolationError.Class, or reach the refusal with errors.As. Two
+// refusals come without a violation: a manifests url source redirected to a
+// host outside the allowed registries, and one whose fetch connects to a
+// non-public address (go-kure/launcher#1994), fail as a fetch, and that error
+// holds the refusal, which errors.As reaches.
 type PolicyRefusal struct {
 	// Class is what the refusal is about.
 	Class RefusalClass

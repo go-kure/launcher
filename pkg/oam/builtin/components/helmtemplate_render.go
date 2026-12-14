@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"net/netip"
 	"net/url"
 	"reflect"
 	"strings"
@@ -23,6 +24,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/go-kure/launcher/pkg/errors"
+	"github.com/go-kure/launcher/pkg/internal/addrcheck"
 	"github.com/go-kure/launcher/pkg/oam"
 )
 
@@ -51,6 +53,9 @@ type renderChartFunc = func(chartURL, version string, values map[string]any, opt
 // the scope the document states for a rendered kind, which the namespace stamp
 // reads (stampRenderedNamespaces). Content is the caller's source of chart
 // bytes, from the policy; nil means every chart is fetched (ApplyPolicy sets it).
+// InternalHosts is the policy's InternalSourcePolicy list (ApplyPolicy sets it):
+// the hosts the render may reach although they resolve to a non-public address,
+// and may fetch from over plain http://. Empty means none, whatever the policy.
 type chartSource struct {
 	URL            string
 	Kind           string // "HelmRepository" or "OCIRepository"
@@ -62,6 +67,7 @@ type chartSource struct {
 	ReleaseName    string
 	ScopeOverrides map[schema.GroupVersionKind]manifest.ScopeResult
 	Content        oam.ContentSource
+	InternalHosts  []string
 }
 
 // renderOptions turns the release name and the namespace into kure render
@@ -71,8 +77,30 @@ type chartSource struct {
 // (stampRenderedNamespaces). A content source, when the policy carries one, is
 // handed to kure as it is (chartContent): the render serves a chart from it
 // instead of the network and hands it each chart it fetched.
+//
+// Two checks are always set, whatever the policy holds (go-kure/launcher#1994).
+// The address check refuses a connection to a non-public address at dial time,
+// for every request of the render: the index, the archive the index names, the
+// registry and their redirects. The URL check refuses a plain http:// request,
+// the archive an https:// index names included, so a chart cannot be fetched
+// over a connection that can be read or changed on the way. A host in
+// InternalHosts passes both. A refusal is a RefusalRegistry policy refusal, which
+// kure's error wraps.
 func (s chartSource) renderOptions() []helm.RenderOption {
-	var opts []helm.RenderOption
+	opts := []helm.RenderOption{
+		helm.WithAddressCheck(func(host string, addr netip.AddrPort) error {
+			if err := addrcheck.Check(host, addr.Addr(), s.InternalHosts); err != nil {
+				return oam.NewPolicyRefusal(oam.RefusalRegistry, err.Error())
+			}
+			return nil
+		}),
+		helm.WithURLCheck(func(u *url.URL) error {
+			if err := addrcheck.CheckURL(u, s.InternalHosts); err != nil {
+				return oam.NewPolicyRefusal(oam.RefusalRegistry, err.Error())
+			}
+			return nil
+		}),
+	}
 	if s.ReleaseName != "" {
 		opts = append(opts, helm.WithReleaseName(s.ReleaseName))
 	}

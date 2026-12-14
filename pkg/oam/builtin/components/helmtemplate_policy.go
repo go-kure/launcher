@@ -32,9 +32,14 @@ import (
 // path of what it refuses; the transform adds the component's name. An object
 // hook grouping drops is never emitted and is not checked.
 //
-// Not covered: the archive a Helm repository's index names and any redirect,
-// which kure's renderer follows to whatever host they point at; and a pod a
-// custom resource's controller creates.
+// Every request of the render, the archive a Helm repository's index names and
+// any redirect included, is held to two checks whatever the policy holds
+// (chartSource.renderOptions, go-kure/launcher#1994): no connection to a
+// non-public address and no plain http://, except to a host the policy names in
+// InternalSourcePolicy. The allowed registries are not asked about those
+// requests. Not covered: that archive's or redirect's host against the allowed
+// registries, which kure's renderer follows to whatever public host they point
+// at; and a pod a custom resource's controller creates.
 //
 // Before either step, a config that sets SecretValues is refused under a policy
 // that forbids explicit secrets (oam.ExplicitSecretPolicy); a policy that does
@@ -50,6 +55,7 @@ func (c *HelmTemplateConfig) ApplyPolicy(p oam.Policy) error {
 	if len(c.SecretValues) > 0 && !oam.ExplicitSecretsAllowed(p) {
 		return oam.NewPolicyRefusal(oam.RefusalExplicitSecret, fmt.Sprintf("%s: %s is set and the environment policy forbids explicit secrets; have the chart read a Secret created out of band instead", helmTemplateType, helmSecretValuesKey))
 	}
+	c.internalHosts = oam.InternalSourceHostsOf(p)
 	src, err := c.source()
 	if err != nil {
 		return err
