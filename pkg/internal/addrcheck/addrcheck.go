@@ -58,14 +58,32 @@ func public(addr netip.Addr) error {
 
 // Allowed reports whether host is named by internal: an entry is a host name or
 // an IP literal, without port or scheme, matched exactly and without regard to
-// case. An IPv6 literal is written without brackets.
+// ASCII case. An IPv6 literal is written without brackets. A host or an entry
+// with a byte outside ASCII never matches: Go dials the IDNA ASCII form of a
+// name, and Unicode case folding equates names that are distinct in the DNS
+// (σ and ς), so a match on the Unicode text could exempt another name or miss
+// the host's own dial. An internal host with an international name is written in
+// punycode (xn--...), which is the form the dial has.
 func Allowed(host string, internal []string) bool {
+	if !isASCII(host) {
+		return false
+	}
 	for _, entry := range internal {
-		if strings.EqualFold(host, entry) {
+		if isASCII(entry) && strings.EqualFold(host, entry) {
 			return true
 		}
 	}
 	return false
+}
+
+// isASCII reports whether s holds no byte outside ASCII.
+func isASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= 0x80 {
+			return false
+		}
+	}
+	return true
 }
 
 // Check returns nil when a connection to addr, dialled as host, may be made:

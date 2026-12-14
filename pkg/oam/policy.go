@@ -188,8 +188,10 @@ func ContentSourceOf(policy Policy) ContentSource {
 // plain http:// request, the first request of a url and each redirect hop, and
 // every request of the render. A host this method names is reached whatever
 // address it resolves to, and may be fetched over plain http://. An entry is a host name or an IP literal, without port or
-// scheme, matched exactly and without regard to case; an IPv6 literal is written
-// without brackets. There is no wildcard and no prefix.
+// scheme, matched exactly and without regard to ASCII case; an IPv6 literal is
+// written without brackets. There is no wildcard and no prefix. A host with an
+// international name is written in punycode (xn--...), the form it is dialled
+// in: an entry or a host with a byte outside ASCII never matches.
 //
 // A Policy that does not implement it names no host, and so does NoopPolicy: the
 // check refuses every non-public address. Not covered: a proxy set in the

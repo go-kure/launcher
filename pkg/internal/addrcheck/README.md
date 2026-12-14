@@ -18,9 +18,11 @@ it.
   is named by `internal` or `addr` is public; otherwise an error naming the class
   (`loopback address is not public`) and not the address.
 - `Allowed(host, internal)` is the opt-in: an entry is a host name or an IP literal,
-  without port or scheme, matched exactly and without regard to case (an IPv6 literal
-  without brackets). No wildcard, no prefix. A named host is reached wherever its name
-  resolves.
+  without port or scheme, matched exactly and without regard to ASCII case; a host or an
+  entry with a byte outside ASCII never matches (Go dials the IDNA ASCII form, and Unicode
+  case folding equates names that are distinct in the DNS), so an international name is
+  written in punycode. An IPv6 literal is written without brackets. No wildcard, no prefix.
+  A named host is reached wherever its name resolves.
 - `Transport(internal)` is a transport built here, with Go's default settings (proxy from
   the environment, HTTP/2, timeouts) and no dial but a dialer whose `Control` function asks
   `Check` about each address; it is not cloned from `http.DefaultTransport`, which a program

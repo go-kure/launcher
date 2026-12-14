@@ -132,10 +132,14 @@ resolved, on the first request and on every redirect hop, and it is apart from `
 empty allowed list still allows every host name, and a host the list names still has to resolve to a public
 address. Both also refuse a plain `http://` request: the first request of a `url` and each redirect hop, and
 every request of the render, the archive an `https://` index names included. An entry is a host name or an IP
-literal, with no port or scheme, matched exactly and without regard to case (an IPv6 literal without
-brackets); there is no wildcard and no prefix. A host it names is reached whatever it resolves to, and a
+literal, with no port or scheme, matched exactly and without regard to ASCII case (an IPv6 literal without
+brackets); there is no wildcard and no prefix. A host with an international name is written in punycode
+(`xn--…`), the form it is dialled in: an entry or a host with a byte outside ASCII never matches, so one name
+cannot exempt another. A host it names is reached whatever it resolves to, and a
 `url` or a chart may be fetched from it over `http://`. A refusal is a `RefusalRegistry` refusal naming the
-host and the class of the address, or the host and the plain `http://` refusal. A policy
+host and the class of the address, or the host and the plain `http://` refusal, where the host is the
+author's own: the refusal of a redirect hop of a `url` names no host, and neither does that of a host of a
+chart fetch other than the host of the author's own chart url (`chart fetch refused: …`). A policy
 that does not implement it, and `NoopPolicy`, name no host, so the `kurel` command refuses a url or chart
 source on a non-public address. Not covered: a proxy set in the environment (the check sees the proxy's
 address), an internal service on a public address, a host the policy names (reached wherever its name
@@ -263,11 +267,11 @@ cause is not a refusal by the policy. No class is guessed from text. It covers:
 
 Not violations, and so without a class: `ErrPlatformReserved` and `ErrReservedMetadataKey`,
 which stay the sentinels they were, `ErrComponentLabelValue`, which is a sentinel of the same
-kind, and a `manifests` `url` source that cannot be fetched. Two
+kind, and a `manifests` `url` source that cannot be fetched. Three
 fetch failures are a refusal by the policy all the same: a redirect to a host outside the allowed
-registries, and a connection to a non-public address (first request or redirect hop; see
-`InternalSourcePolicy` above). Each error holds a `PolicyRefusal` of class `RefusalRegistry`, which
-`errors.As` reaches, under no `ViolationError`.
+registries, a connection to a non-public address, and a plain `http://` request (the last two on the first
+request or a redirect hop; see `InternalSourcePolicy` above). Each error holds a `PolicyRefusal` of class
+`RefusalRegistry`, which `errors.As` reaches, under no `ViolationError`.
 
 **A refusal in a `target.manifest`.** An `externalsecret` or a `clusterexternalsecret` may name the
 object the operator would write, and that object is held to the policy as `passthrough` holds one.

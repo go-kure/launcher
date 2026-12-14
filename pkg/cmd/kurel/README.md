@@ -561,7 +561,9 @@ for a package.
 and the chart of a `helmtemplate` component, or of a `helm` component under template delivery, from the
 network. It refuses a connection to a
 non-public address (loopback, private, link-local, shared, multicast, reserved or unspecified), and a plain
-`http://` request. `kurel` sets no policy, so no host is named as an internal source, and the
+`http://` request, except where Go selects a proxy from the environment for the request (not for a host
+`NO_PROXY` names, nor a loopback one): the proxy is dialled in place of the target, so the check sees the
+proxy's address. `kurel` sets no policy, so no host is named as an internal source, and the
 command has no flag to name one: a build that must fetch from an internal source runs through the library,
 with a policy that implements `oam.InternalSourcePolicy`.
 
