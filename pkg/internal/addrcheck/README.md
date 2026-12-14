@@ -21,10 +21,12 @@ it.
   without port or scheme, matched exactly and without regard to case (an IPv6 literal
   without brackets). No wildcard, no prefix. A named host is reached wherever its name
   resolves.
-- `Transport(internal)` is `http.DefaultTransport` cloned (proxy from the environment,
-  HTTP/2, timeouts kept) with a dialer whose `Control` function asks `Check` about each
-  address. A dial that reaches no address and met a refusal fails with a `*Refusal`,
-  which `errors.As` finds through the client's wrapping.
+- `Transport(internal)` is a transport built here, with Go's default settings (proxy from
+  the environment, HTTP/2, timeouts) and no dial but a dialer whose `Control` function asks
+  `Check` about each address; it is not cloned from `http.DefaultTransport`, which a program
+  may have wrapped or given a dial hook that would connect past the check. A dial that
+  reaches no address and met a refusal fails with a `*Refusal`, which `errors.As` finds
+  through the client's wrapping. The caller closes the client's idle connections when done.
 - `CheckURL(u, internal)` refuses a plain `http://` request to a host `internal` does
   not name; kure asks it about every request of a chart fetch, an `http://` archive an
   `https://` index names included.
@@ -42,5 +44,4 @@ it.
   check sees the proxy's address.
 - An internal service on a public address.
 - A body served from a content source (`oam.ContentSourcePolicy`): no request is made.
-- An `oci://` archive named by an HTTP chart index (go-kure/kure#1460).
 - A host named by `internal`, which is reached wherever its name resolves.

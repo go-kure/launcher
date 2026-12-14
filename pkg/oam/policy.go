@@ -200,8 +200,9 @@ type InternalSourcePolicy interface {
 	InternalSourceHosts() []string
 }
 
-// InternalSourceHostsOf returns policy's internal source hosts, nil when policy
-// does not implement InternalSourcePolicy or names none.
+// InternalSourceHostsOf returns policy's internal source hosts as the policy
+// gives them, and nil when policy does not implement InternalSourcePolicy. A nil
+// and an empty list both name no host.
 func InternalSourceHostsOf(policy Policy) []string {
 	p, ok := policy.(InternalSourcePolicy)
 	if !ok {

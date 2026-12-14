@@ -105,17 +105,28 @@ func (r *Refusal) Error() string {
 func (r *Refusal) Unwrap() error { return r.Cause }
 
 // Transport returns the transport of a client that refuses a connection Check
-// refuses. It is http.DefaultTransport's settings (proxy from the environment,
-// HTTP/2, timeouts) with a dialer whose Control function asks Check about each
-// address a dial is about to connect to, so it is asked after name resolution,
-// on the first request and on every redirect hop. When a dial reaches no
-// address and met a refusal, the dial fails with a *Refusal. A name with both a
-// refused and an allowed address is reached at the allowed one.
+// refuses. It is built here and not cloned from http.DefaultTransport, which an
+// embedding program may have wrapped or given a dial hook of its own (a
+// DialTLSContext would connect past the dialer below): the settings are Go's
+// own defaults (proxy from the environment, HTTP/2, the timeouts), and its only
+// dial is a dialer whose Control function asks Check about each address a dial
+// is about to connect to, so it is asked after name resolution, on the first
+// request and on every redirect hop. When a dial reaches no address and met a
+// refusal, the dial fails with a *Refusal. A name with both a refused and an
+// allowed address is reached at the allowed one. The caller closes the idle
+// connections of the client that uses it when it is done.
 //
 // A proxy set in the environment is dialled in place of the target, so Check
 // sees the proxy's address; that is not covered.
 func Transport(internal []string) *http.Transport {
-	t := http.DefaultTransport.(*http.Transport).Clone()
+	t := &http.Transport{
+		Proxy:                 http.ProxyFromEnvironment,
+		ForceAttemptHTTP2:     true,
+		MaxIdleConns:          100,
+		IdleConnTimeout:       90 * time.Second,
+		TLSHandshakeTimeout:   10 * time.Second,
+		ExpectContinueTimeout: time.Second,
+	}
 	base := net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}
 	t.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
 		host, _, err := net.SplitHostPort(addr)

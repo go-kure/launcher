@@ -14,6 +14,12 @@ import (
 // (realAddressCheck). Each allowance is one variable for the whole test binary,
 // so no test in this package that reads or sets it runs in parallel.
 func TestMain(m *testing.M) {
+	// The fetches under test use the proxy from the environment, which Go reads
+	// once: a runner with one set would send the address-class cases to the
+	// proxy and test its address instead. Clear them before any fetch.
+	for _, k := range []string{"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "no_proxy", "all_proxy"} {
+		_ = os.Unsetenv(k)
+	}
 	addrcheck.SetLoopbackAllowedForTests(true)
 	addrcheck.SetLoopbackHTTPAllowedForTests(true)
 	os.Exit(m.Run())

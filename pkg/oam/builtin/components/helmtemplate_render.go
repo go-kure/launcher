@@ -84,19 +84,20 @@ type chartSource struct {
 // registry and their redirects. The URL check refuses a plain http:// request,
 // the archive an https:// index names included, so a chart cannot be fetched
 // over a connection that can be read or changed on the way. A host in
-// InternalHosts passes both. A refusal is a RefusalRegistry policy refusal, which
-// kure's error wraps.
+// InternalHosts passes both. A refusal is a chartRefusal, a RefusalRegistry
+// policy refusal that names the host and the class and nothing kure adds: the
+// address the host resolved to stays out of it.
 func (s chartSource) renderOptions() []helm.RenderOption {
 	opts := []helm.RenderOption{
 		helm.WithAddressCheck(func(host string, addr netip.AddrPort) error {
 			if err := addrcheck.Check(host, addr.Addr(), s.InternalHosts); err != nil {
-				return oam.NewPolicyRefusal(oam.RefusalRegistry, err.Error())
+				return newChartRefusal(fmt.Sprintf("connection to host %s refused: %s", shownDialHost(host), err))
 			}
 			return nil
 		}),
 		helm.WithURLCheck(func(u *url.URL) error {
 			if err := addrcheck.CheckURL(u, s.InternalHosts); err != nil {
-				return oam.NewPolicyRefusal(oam.RefusalRegistry, err.Error())
+				return newChartRefusal(fmt.Sprintf("request to host %s refused: %s", shownHostPort(u.Host), err))
 			}
 			return nil
 		}),
@@ -111,6 +112,32 @@ func (s chartSource) renderOptions() []helm.RenderOption {
 		opts = append(opts, helm.WithContentSource(chartContent{src: s.Content}))
 	}
 	return opts
+}
+
+// chartRefusal is the refusal of the chart render's own address or URL check
+// (renderOptions): a RefusalRegistry policy refusal that errors.As reaches as
+// *oam.PolicyRefusal, and that renderChartGroups returns in place of kure's
+// error around it. That error prints the resolved address and port and the
+// host as the render named it; this one holds only a host passed through
+// displayHost and the class, so it is safe to show, to return as it is where a
+// sensitive value is merged in, and to read for its class.
+type chartRefusal struct{ refusal error }
+
+func newChartRefusal(message string) error {
+	return &chartRefusal{refusal: oam.NewPolicyRefusal(oam.RefusalRegistry, message)}
+}
+
+func (e *chartRefusal) Error() string { return e.refusal.Error() }
+
+func (e *chartRefusal) Unwrap() error { return e.refusal }
+
+// shownHostPort renders a url's host, port included, for a refusal, through
+// displayHost, or "(not shown)" when it is not a plain host name or address.
+func shownHostPort(hostPort string) string {
+	if shown, _ := displayHost(hostPort); shown != "" {
+		return shown
+	}
+	return "(not shown)"
 }
 
 // validHelmReleaseName reports whether name is a release name Helm accepts,
@@ -339,7 +366,11 @@ func (r *chartRender) render(renderFn renderChartFunc, componentType, name strin
 	}
 	groups, err := renderChartGroups(renderFn, componentType, name, src, mergeSecretValues(src.Values, src.SecretValues))
 	if err != nil {
-		if len(src.SecretValues) > 0 {
+		// A refusal by the render's own checks holds a host and a class and
+		// nothing the chart wrote, so it is returned as it is: a second render
+		// to diagnose it could be answered differently and lose it.
+		var refusal *chartRefusal
+		if len(src.SecretValues) > 0 && !errors.As(err, &refusal) {
 			return secretRenderFailure(renderFn, componentType, name, src)
 		}
 		return err
@@ -445,6 +476,12 @@ func renderChartGroups(renderFn renderChartFunc, componentType, name string, src
 	}
 	raw, err := renderFn(src.chartURL(), src.Version, values, src.renderOptions()...)
 	if err != nil {
+		// The render's own checks refused a request: report that refusal alone,
+		// in place of kure's error around it, which prints the resolved address.
+		var refusal *chartRefusal
+		if errors.As(err, &refusal) {
+			err = refusal
+		}
 		return nil, errors.Wrapf(err, "%s %q: rendering chart", componentType, name)
 	}
 	return parseChartManifests(raw)
