@@ -325,6 +325,12 @@ type HelmTemplateConfig struct {
 	// refuses.
 	layoutNameAuthored bool
 
+	// internalHosts is the policy's InternalSourcePolicy list, set by ApplyPolicy
+	// and carried by every chartSource this config builds, the re-renders that
+	// report a refusal included: the hosts the render may reach although they
+	// resolve to a non-public address. Empty means none.
+	internalHosts []string
+
 	// renderChart renders the chart. ToApplicationConfig sets helm.RenderChart,
 	// which a nil value also means; tests inject a stub.
 	renderChart renderChartFunc
@@ -370,7 +376,7 @@ func (c *HelmTemplateConfig) source() (chartSource, error) {
 			return chartSource{}, errors.Errorf("%s: the scope override for %s %s is neither Namespaced nor Cluster", helmTemplateType, gvk.GroupVersion().String(), gvk.Kind)
 		}
 	}
-	return chartSource{URL: c.SourceURL, Kind: kind, Chart: c.Chart, Version: c.Version, Values: c.Values, SecretValues: c.SecretValues, Namespace: c.Namespace, ReleaseName: releaseName, ScopeOverrides: c.ScopeOverrides}, nil
+	return chartSource{URL: c.SourceURL, Kind: kind, Chart: c.Chart, Version: c.Version, Values: c.Values, SecretValues: c.SecretValues, Namespace: c.Namespace, ReleaseName: releaseName, ScopeOverrides: c.ScopeOverrides, InternalHosts: c.internalHosts}, nil
 }
 
 // ensureRendered checks c and renders its chart, once: Generate and

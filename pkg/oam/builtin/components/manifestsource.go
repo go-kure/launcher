@@ -19,6 +19,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/go-kure/launcher/pkg/errors"
+	"github.com/go-kure/launcher/pkg/internal/addrcheck"
 	"github.com/go-kure/launcher/pkg/oam"
 )
 
@@ -42,6 +43,11 @@ type manifestSource struct {
 	// config's ApplyPolicy so the URL resolver (and its redirect check) has
 	// policy context at fetch time. Empty means unrestricted (no policy).
 	allowedHosts []string
+
+	// internalHosts is the policy's InternalSourcePolicy list, stored by the
+	// owning config's ApplyPolicy: the hosts the fetch may reach although they
+	// resolve to a non-public address. Empty means none, whatever the policy.
+	internalHosts []string
 
 	// content is the caller's source of bytes for the url, stored by the owning
 	// config's ApplyPolicy from the policy's ContentSourcePolicy. Nil means
@@ -123,6 +129,8 @@ func validateURLScheme(rawURL string) error {
 
 func (s *manifestSource) setAllowedHosts(hosts []string) { s.allowedHosts = hosts }
 
+func (s *manifestSource) setInternalHosts(hosts []string) { s.internalHosts = hosts }
+
 func (s *manifestSource) setContentSource(src oam.ContentSource) { s.content = src }
 
 // resolve parses inline YAML or fetches the URL (once, memoized) and returns
@@ -135,7 +143,7 @@ func (s *manifestSource) resolve() ([]client.Object, error) {
 		case s.inline != "":
 			data = []byte(s.inline)
 		case s.url != "":
-			data, err = fetchURL(s.url, s.allowedHosts, s.content, parsesAsManifests)
+			data, err = fetchURL(s.url, s.allowedHosts, s.internalHosts, s.content, parsesAsManifests)
 			if err != nil {
 				return nil, err
 			}
@@ -178,7 +186,7 @@ func parsesAsManifests(data []byte) bool {
 // fetch that succeeded, src is handed the body and every host the fetch went
 // to. An error of src never fails the call or changes what it returns; a
 // copy it serves is the caller's word for what the url holds. The url reaches src exactly as given.
-func fetchURL(rawURL string, allowedHosts []string, src oam.ContentSource, usable func([]byte) bool) ([]byte, error) {
+func fetchURL(rawURL string, allowedHosts, internalHosts []string, src oam.ContentSource, usable func([]byte) bool) ([]byte, error) {
 	if err := checkURL(rawURL, allowedHosts); err != nil {
 		return nil, err
 	}
@@ -191,7 +199,7 @@ func fetchURL(rawURL string, allowedHosts []string, src oam.ContentSource, usabl
 			return c.Data, nil
 		}
 	}
-	body, hosts, err := getURL(rawURL, allowedHosts)
+	body, hosts, err := getURL(rawURL, allowedHosts, internalHosts)
 	if err != nil {
 		return nil, err
 	}
@@ -225,7 +233,14 @@ func storedCopyUsable(c oam.Content, allowedHosts []string, usable func([]byte) 
 // response-size cap. It also returns every host the request went to, the first
 // and each redirect hop it followed, in order. Its errors name the URL only as
 // displayURL renders it.
-func getURL(rawURL string, allowedHosts []string) ([]byte, []string, error) {
+//
+// The client refuses a connection to a non-public address (addrcheck), whatever
+// allowedHosts holds: an empty list still allows every host name, and the
+// address a name resolves to is checked apart from it. It is checked at dial
+// time, so on the first request and on every redirect hop, and a host in
+// internalHosts is reached whatever it resolves to. A refusal is a
+// RefusalRegistry policy refusal, as the redirect refusals are.
+func getURL(rawURL string, allowedHosts, internalHosts []string) ([]byte, []string, error) {
 	shown := displayURL(rawURL)
 	var hosts []string
 	addHost := func(host string) {
@@ -241,8 +256,13 @@ func getURL(rawURL string, allowedHosts []string) ([]byte, []string, error) {
 	// fixed text: the redirect target is the server's, and its scheme, host or
 	// userinfo can carry anything, a reflected credential included.
 	var redirectRefusal error
+	// followed counts the redirects the client has followed, so a refused dial
+	// is reported as the first request's or a hop's. CheckRedirect and the
+	// failure read below run on the caller's goroutine.
+	followed := 0
 	httpClient := &http.Client{
-		Timeout: fetchTimeout,
+		Timeout:   fetchTimeout,
+		Transport: addrcheck.Transport(internalHosts),
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			switch target := req.URL.String(); {
 			case len(via) >= maxRedirects:
@@ -253,6 +273,7 @@ func getURL(rawURL string, allowedHosts []string) ([]byte, []string, error) {
 				redirectRefusal = oam.NewPolicyRefusal(oam.RefusalRegistry, "redirect to a host not in allowed registries refused")
 			default:
 				redirectRefusal = nil
+				followed++
 				addHost(req.URL.Host)
 			}
 			return redirectRefusal
@@ -262,6 +283,12 @@ func getURL(rawURL string, allowedHosts []string) ([]byte, []string, error) {
 	if err != nil {
 		if redirectRefusal != nil {
 			return nil, nil, errors.Errorf("manifest source: fetch %q: %w", shown, redirectRefusal)
+		}
+		// A refused dial is the dial's own error, which the client wraps; its
+		// text is not shown, only the host and the class addrcheck named.
+		var dialRefusal *addrcheck.Refusal
+		if errors.As(err, &dialRefusal) {
+			return nil, nil, errors.Errorf("manifest source: fetch %q: %w", shown, addressRefusal(dialRefusal, followed))
 		}
 		return nil, nil, &fetchError{msg: "manifest source: fetch " + strconv.Quote(shown) + ": " + orDefault(failureCause(err), "request failed"), cause: err}
 	}
@@ -277,6 +304,28 @@ func getURL(rawURL string, allowedHosts []string) ([]byte, []string, error) {
 		return nil, nil, errors.Errorf("manifest source: %q response exceeds max size %d bytes", shown, maxManifestBytes)
 	}
 	return body, hosts, nil
+}
+
+// addressRefusal turns a refused dial into the policy refusal getURL reports,
+// from the host the dial was made to and the class addrcheck named, never from
+// the url: a redirect hop's target is the server's, so its host passes
+// displayHost like any other and is not shown when it is not a plain host.
+// followed is the number of redirects the client had followed when the dial was
+// made: none means the first request.
+func addressRefusal(r *addrcheck.Refusal, followed int) error {
+	host := r.Host
+	if strings.Contains(host, ":") { // an IPv6 literal, which displayHost reads in brackets
+		host = "[" + host + "]"
+	}
+	shown, _ := displayHost(host)
+	if shown == "" {
+		shown = "(not shown)"
+	}
+	what := "connection to host"
+	if followed > 0 {
+		what = "redirect to host"
+	}
+	return oam.NewPolicyRefusal(oam.RefusalRegistry, fmt.Sprintf("%s %s refused: %s", what, shown, r.Cause))
 }
 
 // displayURL renders a fetch URL for an error message from its scheme and host,
@@ -545,6 +594,7 @@ func (c *manifestConfig) ApplyPolicy(p oam.Policy) error {
 	if c.src.url != "" {
 		allowed := p.AllowedRegistries()
 		c.src.setAllowedHosts(allowed)
+		c.src.setInternalHosts(oam.InternalSourceHostsOf(p))
 		c.src.setContentSource(oam.ContentSourceOf(p))
 		return enforceAllowedURLHosts(c.src.url, allowed)
 	}
