@@ -305,16 +305,18 @@ func TestDialRecord_ARefusalAfterTheDialSettledSetsNothing(t *testing.T) {
 }
 
 // TestTransport_RefusedIsTheRefusalOfTheDialInProgress pins the function Transport
-// returns: it reports a refusal as soon as the dial meets it, which is what a
-// caller reads after net/http dropped the dial's own error, and a dial that
-// connects clears it. The deadline case itself, a name with a refused and a
-// stalled address, is TestGetURL_RefusalSurvivesTheDeadline in
-// pkg/oam/builtin/components.
+// returns after a dial has ended: it names the refusal a refused dial met, and a
+// dial that connects clears it. That it is readable while the dial is still
+// blocked, which is what a caller needs after net/http dropped the dial's own
+// error at a deadline, is TestGetURL_RefusalSurvivesTheDeadline in
+// pkg/oam/builtin/components, where the stalled dial is still running when it is read.
 func TestTransport_RefusedIsTheRefusalOfTheDialInProgress(t *testing.T) {
 	realCheck(t)
 	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	defer srv.Close()
 	transport, refused := Transport([]string{"127.0.0.1"})
+	// A proxy set in the environment would be dialled in place of 10.255.255.1.
+	transport.Proxy = nil
 	client := &http.Client{Transport: transport}
 	defer client.CloseIdleConnections()
 

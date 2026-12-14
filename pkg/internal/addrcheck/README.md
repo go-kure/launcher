@@ -37,9 +37,10 @@ it.
   name with a refused address and an allowed one that never answers would end as a
   timeout; the caller reads this function when the request fails
   (go-kure/launcher#1998). A dial that connects clears it. The function is for a transport
-  that one fetch uses, as the `url` fetch's is: a transport shared between requests reports
-  the refusal of whichever dial last met one. The caller closes the client's idle
-  connections when done.
+  that dials for one request at a time, as the `url` fetch's does: it keeps one refusal for
+  the transport, so with dials in flight together a dial that connects clears the refusal
+  another, still pending, met, and nothing says which dial a refusal belongs to. The
+  caller closes the client's idle connections when done.
 - `CheckURL(u, internal)` refuses a plain `http://` request to a host `internal` does
   not name; `getURL` asks it about the first request and each redirect hop of a `url`, and
   kure asks it about every request of a chart fetch, an `http://` archive an `https://` index

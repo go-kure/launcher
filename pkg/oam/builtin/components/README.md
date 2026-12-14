@@ -879,7 +879,9 @@ literals): such a host is reached whatever it resolves to, and a `url` or a char
 `http://`.
 A refusal is a `RefusalRegistry` policy refusal naming the host and the class. A `url` whose name has
 a refused address and an allowed one that never answers fails with that refusal and not with the
-timeout the fetch ends in (go-kure/launcher#1998). For a `url` it names the
+timeout the fetch ends in, once the dial has met the refused address before the fetch's deadline
+(go-kure/launcher#1998): a dial that is still on the allowed address when the deadline falls, a
+redirect that leaves less than Go's 300 ms fallback delay say, ends as a timeout. For a `url` it names the
 host of the first request (`connection to host 127.0.0.1 refused: loopback address is not public`, or
 `request to host 127.0.0.1:8080 refused: plain http:// is refused: use https`; the fetch error shows that
 url by scheme and host only, as every other `url` fetch error does), and no host for a redirect hop, whose

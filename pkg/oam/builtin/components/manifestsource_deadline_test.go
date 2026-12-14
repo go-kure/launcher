@@ -76,8 +76,15 @@ func stallListener(t *testing.T) int {
 // useStallName makes stallName resolve to fd00::1 and 127.0.0.1, the two
 // addresses above, for the rest of the test. net.DefaultResolver is one variable
 // for the whole test binary, so a test that calls it does not call t.Parallel.
+// Go creates the IPv6 socket before it asks Control about the address, so the
+// test needs IPv6 sockets, though no IPv6 route; a kernel without them skips it.
 func useStallName(t *testing.T) {
 	t.Helper()
+	probe, err := syscall.Socket(syscall.AF_INET6, syscall.SOCK_STREAM, 0)
+	if err != nil {
+		t.Skipf("no IPv6 sockets, so fd00::1 never reaches the address check: %v", err)
+	}
+	_ = syscall.Close(probe)
 	previous := net.DefaultResolver
 	net.DefaultResolver = &net.Resolver{PreferGo: true, Dial: func(context.Context, string, string) (net.Conn, error) {
 		client, server := net.Pipe()
@@ -139,6 +146,16 @@ func shortFetchTimeout(t *testing.T) {
 	t.Cleanup(func() { fetchTimeout = previous })
 }
 
+// requireStalled fails the test when a fetch begun at start ended before its
+// deadline: a fetch that ended early did not stall, and the refusal it reports is
+// the dial's own error, which the old error handling reported as well.
+func requireStalled(t *testing.T, start time.Time) {
+	t.Helper()
+	if elapsed := time.Since(start); elapsed < stallDeadline {
+		t.Errorf("the fetch ended after %v, before its deadline of %v: it did not stall", elapsed, stallDeadline)
+	}
+}
+
 // TestGetURL_RefusalSurvivesTheDeadline: the dial of the first request meets a
 // refused address and stalls on an allowed one until the fetch deadline. net/http
 // returns the deadline error then and drops the dial's own, so the refusal is
@@ -149,10 +166,12 @@ func TestGetURL_RefusalSurvivesTheDeadline(t *testing.T) {
 	port := stallListener(t)
 
 	rawURL := fmt.Sprintf("https://%s:%d/x.yaml", stallName, port)
+	start := time.Now()
 	_, err := (&manifestSource{url: rawURL}).resolve()
 	if err == nil {
 		t.Fatal("the fetch of a name that stalls succeeded")
 	}
+	requireStalled(t, start)
 	registryRefusalOf(t, err)
 	if errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("error %q is a timeout, want the address refusal", err)
@@ -175,10 +194,12 @@ func TestGetURL_RefusalSurvivesTheDeadlineOnAHop(t *testing.T) {
 	}))
 	defer first.Close()
 
+	start := time.Now()
 	_, err := (&manifestSource{url: first.URL}).resolve()
 	if err == nil {
 		t.Fatal("the fetch of a redirect to a name that stalls succeeded")
 	}
+	requireStalled(t, start)
 	registryRefusalOf(t, err)
 	if errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("error %q is a timeout, want the address refusal", err)
