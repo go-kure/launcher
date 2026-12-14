@@ -8,7 +8,10 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
+
+	"github.com/go-kure/kure/pkg/stack/helm"
 
 	"github.com/go-kure/launcher/pkg/oam"
 	"github.com/go-kure/launcher/pkg/oam/builtin/components"
@@ -174,21 +177,65 @@ func TestHelmTemplate_OCIRealmErrorNamesNothingTheServerChose(t *testing.T) {
 		"a realm on a private address": "https://10.0.0.7:5000/auth?sig=" + fetchErrorMarker,
 		"a realm that downgrades":      "http://auth.example/auth?sig=" + fetchErrorMarker,
 	} {
+		var challenges atomic.Int64
 		registry := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			challenges.Add(1)
 			w.Header().Set("WWW-Authenticate", `Bearer realm="`+realm+`",service="registry"`)
 			w.WriteHeader(http.StatusUnauthorized)
 		}))
 		t.Cleanup(registry.Close)
 		ociURL := "oci://" + strings.TrimPrefix(registry.URL, "https://") + "/charts/testchart"
+
+		// The fixture has to reach the refusal the test is about: kure's own
+		// render, with no launcher around it, must fail on the realm, so a
+		// certificate the process does not trust (which fails earlier, in the same
+		// pull sentence) cannot let the cases below pass.
+		_, rawErr := helm.RenderChart(ociURL, "0.1.0", nil)
+		if rawErr == nil || !strings.Contains(rawErr.Error(), "bearer realm") {
+			t.Fatalf("%s: kure's own render fails with %v, want oras-go's refusal of the realm", realmName, rawErr)
+		}
+
 		for policyName, policy := range map[string]oam.Policy{
 			"no policy":                         &oam.NoopPolicy{},
 			"a policy naming the token service": internalChartPolicy{NoopPolicy: &oam.NoopPolicy{}, hosts: []string{"10.0.0.7", "auth.example"}},
 		} {
 			t.Run(realmName+", "+policyName, func(t *testing.T) {
+				before := challenges.Load()
 				_, err := htTransform(ociURL, policy)
 				wantNoServerChoice(t, err, chartErrPrefix+registryStep, "10.0.0.7", "auth.example", "realm", "/auth")
+				if challenges.Load() == before {
+					t.Error("the registry sent no challenge: the pull never reached the token realm")
+				}
 			})
 		}
+	}
+}
+
+// TestHelmTemplate_RefusalOfAnotherPortNamesNoPort pins that a refusal shows the
+// author's own host and port or neither: an index on an https server that names a
+// plain http archive on another port of the same host name is refused with the
+// host-free sentence, since that port is the server's choice.
+func TestHelmTemplate_RefusalOfAnotherPortNamesNoPort(t *testing.T) {
+	withAllowances(t, true, false)
+	archive := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(archive.Close)
+	index := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, indexNaming(archive.URL+"/testchart-0.1.0.tgz"))
+	}))
+	t.Cleanup(index.Close)
+
+	_, err := htTransform(index.URL, &oam.NoopPolicy{})
+	if err == nil {
+		t.Fatal("a plain http archive was fetched")
+	}
+	refusalOf(t, err)
+	const want = `component "web": helmtemplate "web": rendering chart: chart fetch refused: plain http:// is refused: use https`
+	if err.Error() != want {
+		t.Errorf("error = %q, want %q", err, want)
+	}
+	_, archivePort, _ := net.SplitHostPort(strings.TrimPrefix(archive.URL, "http://"))
+	if strings.Contains(err.Error(), archivePort) {
+		t.Errorf("error %q carries the archive's port", err)
 	}
 }
 

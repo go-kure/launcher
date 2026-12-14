@@ -103,7 +103,10 @@ func (s chartSource) renderOptions() []helm.RenderOption {
 		}),
 		helm.WithURLCheck(func(u *url.URL) error {
 			if err := addrcheck.CheckURL(u, s.InternalHosts); err != nil {
-				if s.isAuthorHost(u.Hostname()) {
+				// The port is part of what is shown, so the whole authority has
+				// to be the author's: another port on the same host name is the
+				// server's choice.
+				if s.isAuthorAuthority(u.Host) {
 					return newChartRefusal(fmt.Sprintf("request to host %s refused: %s", shownHostPort(u.Host), err))
 				}
 				return newChartRefusal(fmt.Sprintf("chart fetch refused: %s", err))
@@ -129,6 +132,16 @@ func (s chartSource) renderOptions() []helm.RenderOption {
 func (s chartSource) isAuthorHost(host string) bool {
 	u, err := url.Parse(s.URL)
 	return err == nil && u.Hostname() != "" && strings.EqualFold(u.Hostname(), host)
+}
+
+// isAuthorAuthority reports whether hostPort, a request's host and port as the
+// url writes them, is the host and port of the author's own chart url. A refusal
+// that shows the port needs this and not isAuthorHost: another port on the
+// author's host name is the server's choice, and so is an explicit default port
+// the author did not write, which is then not shown.
+func (s chartSource) isAuthorAuthority(hostPort string) bool {
+	u, err := url.Parse(s.URL)
+	return err == nil && u.Host != "" && strings.EqualFold(u.Host, hostPort)
 }
 
 // chartRefusal is the refusal of the chart render's own address or URL check
@@ -501,7 +514,7 @@ func renderChartGroups(renderFn renderChartFunc, componentType, name string, src
 		if errors.As(err, &refusal) {
 			err = refusal
 		} else {
-			err = chartFetchFailure(err)
+			err = chartFetchFailure(err, src)
 		}
 		return nil, errors.Wrapf(err, "%s %q: rendering chart", componentType, name)
 	}
@@ -512,24 +525,25 @@ func renderChartGroups(renderFn renderChartFunc, componentType, name string, src
 // the sentence that reports it here. The list mirrors kure's own wraps in
 // pkg/stack/helm/render.go (v0.2.0-rc.6): renderHTTP's "find chart" (the index),
 // "parse archive URL", "no getter for scheme" and "download chart" (the archive an
-// index names), and renderOCI's "pull chart" (the registry) and, for a chart
-// pinned by digest, pullChild's "chart <url>:<version>: pull index child". Each
-// sentence names only what the author wrote or the step that failed.
+// index names), and renderOCI's "pull chart" (the registry) and, for a chart whose
+// root is an image index, pullChild's "chart <url>:<version>: pull index child".
+// The last one begins with the chart, which the caller knows, so {chart} stands
+// for it. Each sentence names only what the author wrote or the step that failed.
 //
-// This is a match on kure's text until kure has a typed fetch error, so a kure
-// release that renames one of the wraps lets that error through. The tests of
+// This is a prefix match on kure's text until kure has a typed fetch error, so a
+// kure release that renames one of the wraps lets that error through. The tests of
 // helmtemplate_fetch_error_test.go drive kure's real render against local
-// servers for every stage a server can reach, and go red then; the stages no
-// server can reach are held by helmtemplate_fetch_error_internal_test.go. A stage
-// matches by its prefix, or by what its text contains where kure puts the
-// chart before it.
-var chartFetchStages = []struct{ prefix, contains, sentence string }{
-	{"find chart ", "", "the chart repository index could not be read, or does not list this chart version"},
-	{"parse archive URL ", "", unusableArchiveSentence},
-	{"no getter for scheme ", "", unusableArchiveSentence},
-	{"download chart ", "", "the chart archive could not be downloaded"},
-	{"pull chart ", "", pullSentence},
-	{"", ": pull index child ", pullSentence},
+// servers for the stages a test server reaches, and go red then; the other two,
+// "parse archive URL" and "pull index child", are held by
+// helmtemplate_fetch_error_internal_test.go against kure's text written out in
+// full.
+var chartFetchStages = []struct{ prefix, sentence string }{
+	{"find chart ", "the chart repository index could not be read, or does not list this chart version"},
+	{"parse archive URL ", unusableArchiveSentence},
+	{"no getter for scheme ", unusableArchiveSentence},
+	{"download chart ", "the chart archive could not be downloaded"},
+	{"pull chart ", pullSentence},
+	{"chart {chart}: pull index child ", pullSentence},
 }
 
 const (
@@ -544,12 +558,13 @@ const (
 // a name resolved to, and none of it is shown or kept
 // (go-kure/launcher#1997). The host of the author's own chart url is not named
 // either: the error cannot tell which request failed. Any other error, a chart's
-// own template failure included, is returned as it is.
-func chartFetchFailure(err error) error {
+// own template failure included, is returned as it is. src is the chart the render
+// was asked for.
+func chartFetchFailure(err error, src chartSource) error {
 	text := err.Error()
+	chart := src.chartURL() + ":" + src.Version
 	for _, stage := range chartFetchStages {
-		if !(stage.prefix != "" && strings.HasPrefix(text, stage.prefix)) &&
-			!(stage.contains != "" && strings.Contains(text, stage.contains)) {
+		if !strings.HasPrefix(text, strings.ReplaceAll(stage.prefix, "{chart}", chart)) {
 			continue
 		}
 		msg := "chart fetch failed: " + stage.sentence
