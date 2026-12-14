@@ -890,10 +890,24 @@ author's own chart url; for any other host, the archive an index names, a redire
 the server chooses, the refusal reads `chart fetch refused: loopback address is not public` (or `chart fetch
 refused: plain http:// is refused: use https`). With `secretValues` set, a refusal of the render
 that has them is returned as it is (it holds nothing the chart wrote), and one that only the diagnostic
-render meets, which runs after another failure, is wrapped in that diagnostic's message. A chart's other fetch errors are kure's and can carry
-the repository or archive url; with `secretValues` set the error of the render that has them is withheld,
-and `secretRenderFailure` reports what a render without them says, which is kure's error again where that
-render fails the same way. No policy, `NoopPolicy` and a policy without the interface name no host.
+render meets, which runs after another failure, is wrapped in that diagnostic's message. A chart fetch that
+fails for any other reason (a repository index that cannot be read or does not list the chart version, an
+archive that answers an HTTP error or cannot be reached, a registry pull that fails, a token service
+oras-go refuses) shows one fixed sentence for the step that failed and names no host at all, since kure's
+error and the Helm or oras-go error behind it can carry a url, a host or an address the server chose
+(go-kure/launcher#1997): `helmtemplate "web": rendering chart: chart fetch failed: the chart archive could
+not be downloaded`. The sentence ends in the class where the failure has one (`: timed out`, `: dial failed:
+connection refused`, `: host lookup failed`). The error keeps only that class as its cause: a timeout
+matches `context.DeadlineExceeded`, a failed network operation its `syscall.Errno`, and nothing else of
+kure's error is in the chain. The steps are told apart by the prefix of kure's own wraps (`chartFetchStages`)
+until kure has a typed fetch error; a template failure of the chart and kure's own digest and manifest
+checks are not fetch failures and keep their text. With `secretValues` set the error of the render that has
+them is withheld, and `secretRenderFailure` reports what a render without them says, which is that same
+sentence where that render fails the same way. An OCI registry's token service is not covered by
+`InternalSourceHosts()`: before the policy is consulted, oras-go refuses a token realm on a host other than
+the registry's that is, or resolves to, a non-public address, and a realm over plain `http://` for a
+registry reached over `https://`, so such a pull fails closed whatever the policy names. No
+policy, `NoopPolicy` and a policy without the interface name no host.
 Not covered: a proxy set in the environment (the check sees the proxy's address), an internal service on a
 public address, a host named by `InternalSourceHosts()` (reached wherever its name resolves), and a body a
 content source serves (no request is made).

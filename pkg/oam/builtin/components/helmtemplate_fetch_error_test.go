@@ -1,0 +1,206 @@
+package components_test
+
+import (
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+
+	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/builtin/components"
+)
+
+// A chart fetch that fails shows a fixed sentence for the step that failed, and
+// nothing the server chose: not the archive url an index names, not a redirect
+// target, not the token realm or the address of a registry (go-kure/launcher#1997).
+// Each case below drives kure's real render against a local server, so a kure
+// release that renames one of the wraps launcher matches goes red here.
+
+// fetchErrorMarker rides in the query of every url a server chooses below, so a
+// test can tell that any part of it reached the error.
+const fetchErrorMarker = "zz9marker"
+
+const (
+	chartErrPrefix = `component "web": helmtemplate "web": rendering chart: chart fetch failed: `
+	indexStep      = "the chart repository index could not be read, or does not list this chart version"
+	archiveStep    = "the chart archive could not be downloaded"
+	registryStep   = "the chart could not be pulled from the registry"
+)
+
+// indexNaming is an index.yaml whose one chart version names archive.
+func indexNaming(archive string) string {
+	return fmt.Sprintf("apiVersion: v1\nentries:\n  testchart:\n  - name: testchart\n    version: 0.1.0\n    urls:\n      - %s\ngenerated: \"2024-01-01T00:00:00Z\"\n", archive)
+}
+
+// fetchErrorServer serves serve and gives it the port the server listens on.
+func fetchErrorServer(t *testing.T, serve func(w http.ResponseWriter, r *http.Request, port string)) string {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, port, _ := net.SplitHostPort(r.Host)
+		serve(w, r, port)
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL
+}
+
+// wantNoServerChoice fails when err is not exactly want, holds a part of what the
+// server chose, or has a *url.Error anywhere in its chain.
+func wantNoServerChoice(t *testing.T, err error, want string, absent ...string) {
+	t.Helper()
+	if err == nil {
+		t.Fatal("the fetch succeeded, want a failure")
+	}
+	if err.Error() != want {
+		t.Errorf("error = %q\nwant    %q", err, want)
+	}
+	for _, s := range append([]string{fetchErrorMarker}, absent...) {
+		if strings.Contains(err.Error(), s) {
+			t.Errorf("error %q carries %q, which the server chose", err, s)
+		}
+	}
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) {
+		t.Errorf("the error chain holds a *url.Error: %v", urlErr)
+	}
+}
+
+func TestHelmTemplate_FetchFailureNamesNothingTheServerChose(t *testing.T) {
+	for name, tc := range map[string]struct {
+		serve  func(w http.ResponseWriter, r *http.Request, port string)
+		want   string
+		absent []string
+	}{
+		"an archive on another host answers 404": {
+			serve: func(w http.ResponseWriter, r *http.Request, port string) {
+				if r.URL.Path == "/testchart-0.1.0.tgz" {
+					http.NotFound(w, r)
+					return
+				}
+				fmt.Fprint(w, indexNaming("http://localhost:"+port+"/testchart-0.1.0.tgz?sig="+fetchErrorMarker))
+			},
+			want:   chartErrPrefix + archiveStep,
+			absent: []string{"localhost", "testchart-0.1.0", "sig="},
+		},
+		"an archive on another host refuses the connection": {
+			serve: func(w http.ResponseWriter, _ *http.Request, _ string) {
+				fmt.Fprint(w, indexNaming("http://localhost:1/testchart-0.1.0.tgz?sig="+fetchErrorMarker))
+			},
+			want:   chartErrPrefix + archiveStep + ": dial failed: connection refused",
+			absent: []string{"localhost", "testchart-0.1.0", "sig="},
+		},
+		"an index redirects to another host": {
+			serve: func(w http.ResponseWriter, r *http.Request, _ string) {
+				// The redirect target refuses the connection, and the transport's
+				// own error then names it.
+				http.Redirect(w, r, "http://localhost:1/elsewhere/index.yaml?sig="+fetchErrorMarker, http.StatusFound)
+			},
+			want:   chartErrPrefix + indexStep + ": dial failed: connection refused",
+			absent: []string{"localhost", "elsewhere", "sig="},
+		},
+		"an index names an archive url that does not parse": {
+			serve: func(w http.ResponseWriter, _ *http.Request, _ string) {
+				fmt.Fprint(w, indexNaming("http://[::1/testchart-0.1.0.tgz?sig="+fetchErrorMarker))
+			},
+			want:   chartErrPrefix + indexStep,
+			absent: []string{"[::1", "testchart-0.1.0", "sig="},
+		},
+		"an index names an archive url no getter serves": {
+			serve: func(w http.ResponseWriter, _ *http.Request, _ string) {
+				fmt.Fprint(w, indexNaming("ftp://archive.example/testchart-0.1.0.tgz?sig="+fetchErrorMarker))
+			},
+			want:   chartErrPrefix + "the chart repository's index names an archive url that cannot be used",
+			absent: []string{"archive.example", "ftp", "testchart-0.1.0", "sig="},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := htTransform(fetchErrorServer(t, tc.serve), &oam.NoopPolicy{})
+			wantNoServerChoice(t, err, tc.want, tc.absent...)
+		})
+	}
+}
+
+// TestHelmTemplate_FetchFailureWithSecretValuesNamesNothingTheServerChose pins
+// that the diagnostic re-render secretValues triggers reports the same fixed text.
+func TestHelmTemplate_FetchFailureWithSecretValuesNamesNothingTheServerChose(t *testing.T) {
+	srvURL := fetchErrorServer(t, func(w http.ResponseWriter, r *http.Request, port string) {
+		if r.URL.Path == "/testchart-0.1.0.tgz" {
+			http.NotFound(w, r)
+			return
+		}
+		fmt.Fprint(w, indexNaming("http://localhost:"+port+"/testchart-0.1.0.tgz?sig="+fetchErrorMarker))
+	})
+	tr := oam.NewTransformer(map[string]oam.ComponentHandler{"helmtemplate": &components.HelmTemplateHandler{}}, nil)
+	app := &oam.Application{
+		Metadata: oam.Metadata{Name: "shop"},
+		Spec: oam.ApplicationSpec{Components: []oam.Component{{
+			Name: "web",
+			Type: "helmtemplate",
+			Properties: map[string]any{
+				"chart":        "testchart",
+				"version":      "0.1.0",
+				"source":       map[string]any{"url": srvURL},
+				"secretValues": map[string]any{"credential": "sentinel-value-1"},
+			},
+		}}},
+	}
+	_, err := tr.Transform(app, oam.TransformContext{Namespace: "demo", Policy: &oam.NoopPolicy{}})
+	if err == nil {
+		t.Fatal("the fetch succeeded, want a failure")
+	}
+	for _, s := range []string{"chart fetch failed: " + archiveStep, "the cause is withheld"} {
+		if !strings.Contains(err.Error(), s) {
+			t.Errorf("error = %q, want it to contain %q", err, s)
+		}
+	}
+	for _, s := range []string{"localhost", fetchErrorMarker, "testchart-0.1.0", "sentinel-value-1"} {
+		if strings.Contains(err.Error(), s) {
+			t.Errorf("error %q carries %q", err, s)
+		}
+	}
+}
+
+// TestHelmTemplate_OCIRealmErrorNamesNothingTheServerChose pins the third case: a
+// registry that sends a token realm oras-go refuses, one on a non-public address
+// and one that downgrades to plain http. oras-go refuses it before kure's own
+// checks run, and its error quotes the realm, the host and the address. A policy
+// that names the realm host does not lift the refusal: the opt-in is not
+// consulted for a token service, so the pull fails closed.
+func TestHelmTemplate_OCIRealmErrorNamesNothingTheServerChose(t *testing.T) {
+	for realmName, realm := range map[string]string{
+		"a realm on a private address": "https://10.0.0.7:5000/auth?sig=" + fetchErrorMarker,
+		"a realm that downgrades":      "http://auth.example/auth?sig=" + fetchErrorMarker,
+	} {
+		registry := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("WWW-Authenticate", `Bearer realm="`+realm+`",service="registry"`)
+			w.WriteHeader(http.StatusUnauthorized)
+		}))
+		t.Cleanup(registry.Close)
+		ociURL := "oci://" + strings.TrimPrefix(registry.URL, "https://") + "/charts/testchart"
+		for policyName, policy := range map[string]oam.Policy{
+			"no policy":                         &oam.NoopPolicy{},
+			"a policy naming the token service": internalChartPolicy{NoopPolicy: &oam.NoopPolicy{}, hosts: []string{"10.0.0.7", "auth.example"}},
+		} {
+			t.Run(realmName+", "+policyName, func(t *testing.T) {
+				_, err := htTransform(ociURL, policy)
+				wantNoServerChoice(t, err, chartErrPrefix+registryStep, "10.0.0.7", "auth.example", "realm", "/auth")
+			})
+		}
+	}
+}
+
+// TestHelmTemplate_TemplateFailureKeepsItsText pins that only a failed fetch is
+// replaced: a chart that fails to render says why.
+func TestHelmTemplate_TemplateFailureKeepsItsText(t *testing.T) {
+	srvURL := startMinimalHelmChartServer(t, "testchart", "0.1.0", map[string]string{"fail.yaml": `{{ fail "boom from the chart" }}`})
+	_, err := htTransform(srvURL, &oam.NoopPolicy{})
+	if err == nil {
+		t.Fatal("the render succeeded, want the chart's failure")
+	}
+	if !strings.Contains(err.Error(), "boom from the chart") || strings.Contains(err.Error(), "chart fetch failed") {
+		t.Errorf("error = %q, want the chart's own text and no fetch sentence", err)
+	}
+}

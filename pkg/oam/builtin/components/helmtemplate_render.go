@@ -500,10 +500,66 @@ func renderChartGroups(renderFn renderChartFunc, componentType, name string, src
 		var refusal *chartRefusal
 		if errors.As(err, &refusal) {
 			err = refusal
+		} else {
+			err = chartFetchFailure(err)
 		}
 		return nil, errors.Wrapf(err, "%s %q: rendering chart", componentType, name)
 	}
 	return parseChartManifests(raw)
+}
+
+// chartFetchStages are the wraps kure puts around a fetch that failed, each with
+// the sentence that reports it here. The list mirrors kure's own wraps in
+// pkg/stack/helm/render.go (v0.2.0-rc.6): renderHTTP's "find chart" (the index),
+// "parse archive URL", "no getter for scheme" and "download chart" (the archive an
+// index names), and renderOCI's "pull chart" (the registry) and, for a chart
+// pinned by digest, pullChild's "chart <url>:<version>: pull index child". Each
+// sentence names only what the author wrote or the step that failed.
+//
+// This is a match on kure's text until kure has a typed fetch error, so a kure
+// release that renames one of the wraps lets that error through. The tests of
+// helmtemplate_fetch_error_test.go drive kure's real render against local
+// servers for every stage a server can reach, and go red then; the stages no
+// server can reach are held by helmtemplate_fetch_error_internal_test.go. A stage
+// matches by its prefix, or by what its text contains where kure puts the
+// chart before it.
+var chartFetchStages = []struct{ prefix, contains, sentence string }{
+	{"find chart ", "", "the chart repository index could not be read, or does not list this chart version"},
+	{"parse archive URL ", "", unusableArchiveSentence},
+	{"no getter for scheme ", "", unusableArchiveSentence},
+	{"download chart ", "", "the chart archive could not be downloaded"},
+	{"pull chart ", "", pullSentence},
+	{"", ": pull index child ", pullSentence},
+}
+
+const (
+	unusableArchiveSentence = "the chart repository's index names an archive url that cannot be used"
+	pullSentence            = "the chart could not be pulled from the registry"
+)
+
+// chartFetchFailure replaces a failed chart fetch of kure's with a fetchError: a
+// fixed sentence for the step that failed and, where the failure has one, its
+// class (failureOf). kure's error holds what the server chose: the archive url an
+// index names, the target of a redirect, a registry's token realm and the address
+// a name resolved to, and none of it is shown or kept
+// (go-kure/launcher#1997). The host of the author's own chart url is not named
+// either: the error cannot tell which request failed. Any other error, a chart's
+// own template failure included, is returned as it is.
+func chartFetchFailure(err error) error {
+	text := err.Error()
+	for _, stage := range chartFetchStages {
+		if !(stage.prefix != "" && strings.HasPrefix(text, stage.prefix)) &&
+			!(stage.contains != "" && strings.Contains(text, stage.contains)) {
+			continue
+		}
+		msg := "chart fetch failed: " + stage.sentence
+		class, kept := failureOf(err)
+		if class != "" {
+			msg += ": " + class
+		}
+		return &fetchError{msg: msg, cause: kept}
+	}
+	return err
 }
 
 // renderWithoutSecretValues renders src with src.Values alone and stamps the

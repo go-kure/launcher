@@ -2480,13 +2480,18 @@ userinfo, path or query may carry a credential, and an IPv6 zone in the host is
 dropped too. A refused redirect hop reads fixed text (`redirect to a url that is
 not http(s) refused`, `redirect to a host not in allowed registries refused`,
 `too many redirects`), since its target is the server's. A failed request or body read is
-named by fixed text only (`failureCause`): a timeout, a failed host lookup,
+named by fixed text only (`failureOf`): a timeout, a failed host lookup,
 or the failing network operation and its system error, such as
 `dial failed: connection refused`; anything else reads `request failed` or
 `response body could not be read`. The underlying error's own text is never
 shown, since it can quote the URL, a server-sent header or trailer, or a TLS
-certificate, but it stays the error's cause: `errors.Is` and `errors.As` still
-find it, so a timeout matches `context.DeadlineExceeded`.
+certificate, and the error is not kept either (go-kure/launcher#1997): its
+cause is the class and nothing else, so a caller that prints the chain finds
+no url in it. A timeout matches `context.DeadlineExceeded` and is a
+`net.Error` that times out, and a failed network operation whose system error
+is known matches that `syscall.Errno` (`errors.Is(err, syscall.ECONNREFUSED)`);
+a failed host lookup, a network operation with no system error and a failure
+that names no class keep no cause.
 
 A policy that implements `ContentSourcePolicy` can serve a `url` from a stored copy
 instead of the network (go-kure/launcher#1669). The url's scheme and host pass the policy
