@@ -1363,13 +1363,13 @@ steps; the transform calls it with `NoopPolicy` when no policy is passed.
   allowlist still allows every host name and a name that resolves to a private
   address is refused. The URL check also refuses an `http://` archive an
   `https://` index names. A refusal is a `RefusalRegistry` refusal that names
-  the host of the author's own chart url and, for an address, the class
+  the host and port of the author's own chart url (a port the url does not
+  write is its scheme's default) and, for an address, the class
   (`connection to host 127.0.0.1 refused: loopback address is not public`;
   for plain http, `request to host 127.0.0.1:5000 refused: plain http:// is
-  refused: use https`), without the resolved address. Any other host, the
-  archive an index names, a redirect or a registry hop, is the server's choice
-  and is not named, and neither is another port on the author's host (a plain
-  http refusal shows the port): `chart fetch refused: loopback address is not public`. A
+  refused: use https`), without the resolved address. Any other host or port,
+  the archive an index names, a redirect or a registry hop, is the server's
+  choice and is not named: `chart fetch refused: loopback address is not public`. A
   host a policy names in
   `oam.InternalSourcePolicy` is reached whatever it resolves to, and over
   `http://`. Not checked: a proxy set in the environment, an internal service

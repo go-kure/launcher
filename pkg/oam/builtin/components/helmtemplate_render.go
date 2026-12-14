@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"net/url"
 	"reflect"
+	"strconv"
 	"strings"
 
 	"github.com/go-kure/kure/pkg/kubernetes"
@@ -87,14 +88,15 @@ type chartSource struct {
 // InternalHosts passes both. A refusal is a chartRefusal, a RefusalRegistry
 // policy refusal that holds the reason and nothing kure adds: the address the
 // host resolved to stays out of it. It names the host only when that is the host
-// of the author's own chart url (chartSource.URL); any other host, an archive an
-// index names, a redirect or a registry hop, is the server's, and it can carry
-// what the server was sent, so that refusal reads "chart fetch refused: <reason>".
+// and port of the author's own chart url (chartSource.URL, isAuthorAuthority); any
+// other authority, an archive an index names, a redirect or a registry hop, is the
+// server's, and it can carry what the server was sent, so that refusal reads
+// "chart fetch refused: <reason>".
 func (s chartSource) renderOptions() []helm.RenderOption {
 	opts := []helm.RenderOption{
 		helm.WithAddressCheck(func(host string, addr netip.AddrPort) error {
 			if err := addrcheck.Check(host, addr.Addr(), s.InternalHosts); err != nil {
-				if s.isAuthorHost(host) {
+				if s.isAuthorAuthority(host, strconv.Itoa(int(addr.Port()))) {
 					return newChartRefusal(fmt.Sprintf("connection to host %s refused: %s", shownDialHost(host), err))
 				}
 				return newChartRefusal(fmt.Sprintf("chart fetch refused: %s", err))
@@ -103,10 +105,11 @@ func (s chartSource) renderOptions() []helm.RenderOption {
 		}),
 		helm.WithURLCheck(func(u *url.URL) error {
 			if err := addrcheck.CheckURL(u, s.InternalHosts); err != nil {
-				// The port is part of what is shown, so the whole authority has
-				// to be the author's: another port on the same host name is the
-				// server's choice.
-				if s.isAuthorAuthority(u.Host) {
+				port := u.Port()
+				if port == "" {
+					port = defaultPort(u.Scheme)
+				}
+				if s.isAuthorAuthority(u.Hostname(), port) {
 					return newChartRefusal(fmt.Sprintf("request to host %s refused: %s", shownHostPort(u.Host), err))
 				}
 				return newChartRefusal(fmt.Sprintf("chart fetch refused: %s", err))
@@ -126,22 +129,32 @@ func (s chartSource) renderOptions() []helm.RenderOption {
 	return opts
 }
 
-// isAuthorHost reports whether host is the host of the author's own chart url
-// (s.URL, the repository or oci:// url the document wrote), the one host of a
-// chart fetch that is not the server's to choose.
-func (s chartSource) isAuthorHost(host string) bool {
+// isAuthorAuthority reports whether hostname and port, a request's host name and
+// its numeric port, are the host and port of the author's own chart url (s.URL,
+// the repository or oci:// url the document wrote): the one authority of a chart
+// fetch that is not the server's to choose. It is the one test of every refusal
+// that names a host, so another port on the author's host name is the server's
+// choice there too, whether or not the refusal shows the port. A port the url
+// does not write is its scheme's default (defaultPort).
+func (s chartSource) isAuthorAuthority(hostname, port string) bool {
 	u, err := url.Parse(s.URL)
-	return err == nil && u.Hostname() != "" && strings.EqualFold(u.Hostname(), host)
+	if err != nil || u.Hostname() == "" {
+		return false
+	}
+	authorPort := u.Port()
+	if authorPort == "" {
+		authorPort = defaultPort(u.Scheme)
+	}
+	return strings.EqualFold(u.Hostname(), hostname) && authorPort == port
 }
 
-// isAuthorAuthority reports whether hostPort, a request's host and port as the
-// url writes them, is the host and port of the author's own chart url. A refusal
-// that shows the port needs this and not isAuthorHost: another port on the
-// author's host name is the server's choice, and so is an explicit default port
-// the author did not write, which is then not shown.
-func (s chartSource) isAuthorAuthority(hostPort string) bool {
-	u, err := url.Parse(s.URL)
-	return err == nil && u.Host != "" && strings.EqualFold(u.Host, hostPort)
+// defaultPort is the port a url of scheme reaches when it writes none: 80 for
+// http, 443 for https and oci://, which names a registry reached over https.
+func defaultPort(scheme string) string {
+	if scheme == "http" {
+		return "80"
+	}
+	return "443"
 }
 
 // chartRefusal is the refusal of the chart render's own address or URL check

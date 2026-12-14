@@ -885,10 +885,9 @@ host is the server's and can carry a credential reflected into it (`redirect to 
 loopback address is not public`). For a request of the chart
 render (`helmtemplate "web": rendering chart: connection to host 127.0.0.1 refused: loopback address is not
 public`, or `request to host 127.0.0.1:8080 refused: plain http:// is refused: use https`), where the resolved
-address and the rest of kure's own message are left out. The host is named only when it is the host of the
-author's own chart url (and, for a plain `http://` refusal, which shows the port, only when the port is the
-author's too: another port on that host is the server's choice); for any other host, the archive an index names, a redirect or a registry hop, which
-the server chooses, the refusal reads `chart fetch refused: loopback address is not public` (or `chart fetch
+address and the rest of kure's own message are left out. The host is named only when it is the host and port
+of the author's own chart url (a port the url does not write is its scheme's default); for any other host or
+port, the archive an index names, a redirect or a registry hop, which the server chooses, the refusal reads `chart fetch refused: loopback address is not public` (or `chart fetch
 refused: plain http:// is refused: use https`). With `secretValues` set, a refusal of the render
 that has them is returned as it is (it holds nothing the chart wrote), and one that only the diagnostic
 render meets, which runs after another failure, is wrapped in that diagnostic's message. A chart fetch that
