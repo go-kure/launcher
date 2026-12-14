@@ -241,9 +241,10 @@ func storedCopyUsable(c oam.Content, allowedHosts []string, usable func([]byte) 
 // internalHosts is reached whatever it resolves to. The first request and every
 // redirect hop are also refused plain http://, unless the host is in
 // internalHosts (addrcheck.CheckURL). A refusal is a RefusalRegistry policy
-// refusal, as the redirect refusals are, and it is reported whatever ends the
-// dial first: a name with a refused address and an allowed one that never
-// answers ends in the refusal and not in the client's timeout.
+// refusal, as the redirect refusals are, and a dial that met one is reported
+// whatever ends the request first: a name with a refused address and an allowed
+// one that never answers ends in the refusal and not in the client's timeout,
+// when the dial reached the refused address before the deadline.
 func getURL(rawURL string, allowedHosts, internalHosts []string) ([]byte, []string, error) {
 	shown := displayURL(rawURL)
 	var hosts []string
@@ -436,7 +437,8 @@ var plainHost = regexp.MustCompile(`^(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9._-]+)(:[0-9]
 // (go-kure/launcher#1997). A url fetch's text names the url by scheme and host
 // (displayURL); a chart fetch's names no url, only the sentence for the step that
 // failed and the same class, which for a failed network operation includes its
-// system error (chartFetchFailure). Its Error never includes the cause's own text.
+// system error (chartFetchFailure). Its Error is that fixed text and the class,
+// never the text of the error it was made from.
 type fetchError struct {
 	msg   string
 	cause error

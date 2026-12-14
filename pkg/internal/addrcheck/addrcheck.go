@@ -175,8 +175,10 @@ func (d *dialRecord) settle(connected bool) {
 // so a name with a refused address and an allowed one that never answers would
 // otherwise end as a timeout. A dial that connects clears it, so a failure after a
 // connection was made is never reported as a refusal. The function is for a
-// transport that one fetch uses, as getURL's is: a transport shared between
-// requests reports the refusal of whichever dial last met one.
+// transport that dials for one request at a time, as getURL's does: it keeps one
+// refusal for the transport, so with dials in flight together a dial that
+// connects clears the refusal another, still pending, met, and nothing says which
+// dial a refusal belongs to.
 //
 // A proxy set in the environment is dialled in place of the target, so Check
 // sees the proxy's address; that is not covered.
