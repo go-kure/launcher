@@ -1368,7 +1368,8 @@ steps; the transform calls it with `NoopPolicy` when no policy is passed.
   for plain http, `request to host 127.0.0.1:5000 refused: plain http:// is
   refused: use https`), without the resolved address. Any other host, the
   archive an index names, a redirect or a registry hop, is the server's choice
-  and is not named: `chart fetch refused: loopback address is not public`. A
+  and is not named, and neither is another port on the author's host (a plain
+  http refusal shows the port): `chart fetch refused: loopback address is not public`. A
   host a policy names in
   `oam.InternalSourcePolicy` is reached whatever it resolves to, and over
   `http://`. Not checked: a proxy set in the environment, an internal service
@@ -1386,8 +1387,10 @@ steps; the transform calls it with `NoopPolicy` when no policy is passed.
   refusals of the digest and manifest checks, keep their text. A registry's
   token service is not covered by `oam.InternalSourcePolicy`: before the policy
   is asked, oras-go refuses a token realm on a host other than the registry's
-  that is, or resolves to, a non-public address, and a realm over `http://` for
-  a registry reached over `https://`, so the pull fails closed.
+  that is, or resolves to, a loopback, link-local, private, unspecified or
+  carrier-grade NAT address (a narrower set than the address check above
+  refuses), and a realm over `http://` for a registry reached over `https://`,
+  so the pull fails closed.
 - *A stored chart.* A policy that implements `ContentSourcePolicy` can serve the
   chart from a copy the caller holds instead of the network
   (go-kure/launcher#1669). The source is asked only after the host check above

@@ -426,10 +426,11 @@ var plainHost = regexp.MustCompile(`^(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9._-]+)(:[0-9]
 // whose cause is only the class failureOf kept: context.DeadlineExceeded for a
 // timeout, the system error of a failed network operation, or nothing. A caller
 // can still tell a timeout or a refused connection from other failures with
-// errors.Is and errors.As, and a caller that prints the chain finds no url in
-// it: the error behind it, which can quote the request url, a Location, a
-// trailer or a certificate, is not kept (go-kure/launcher#1997). Its Error never
-// includes the cause's own text.
+// errors.Is and errors.As, and a caller that prints the chain finds only this
+// error's own text, which names the url by scheme and host, and the class: the
+// error behind it, which can quote the request url, a Location, a trailer or a
+// certificate, is not kept (go-kure/launcher#1997). Its Error never includes the
+// cause's own text.
 type fetchError struct {
 	msg   string
 	cause error

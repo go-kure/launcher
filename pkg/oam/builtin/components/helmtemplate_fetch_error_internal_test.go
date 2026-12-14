@@ -13,27 +13,50 @@ import (
 	"github.com/go-kure/launcher/pkg/errors"
 )
 
-// TestChartFetchStages_EveryWrapIsReplaced pins every prefix of chartFetchStages
-// against an error shaped as kure wraps it, including "parse archive URL", which
-// no server can make kure's own render reach, so that a prefix that is listed
-// cannot stop matching unseen. The cause text carries a marker that must not
-// show.
-func TestChartFetchStages_EveryWrapIsReplaced(t *testing.T) {
+// ociChartSource is the chart every test below asks for, an OCI one, whose url and
+// version kure's pullChild wrap names.
+var ociChartSource = chartSource{Kind: "OCIRepository", URL: "oci://registry.example/charts/testchart", Version: "0.1.0"}
+
+// TestChartFetchFailure_ReplacesEveryKureWrap pins each wrap of kure v0.2.0-rc.6
+// that reports a failed fetch, written out in full as kure writes it and not built
+// from chartFetchStages, so that removing or respelling a row there goes red. It
+// holds the two wraps no test server reaches ("parse archive URL", and "pull
+// index child", which needs an image index for a root). Each carries a marker
+// that must not show.
+func TestChartFetchFailure_ReplacesEveryKureWrap(t *testing.T) {
 	const marker = "zz9marker"
-	cause := errors.Errorf("failed to fetch https://archive.example/x.tgz?sig=%s : 404 Not Found", marker)
-	for _, stage := range chartFetchStages {
-		t.Run(stage.prefix+stage.contains, func(t *testing.T) {
-			// A stage that matches by what the text contains has kure's chart
-			// before it, as pullChild writes it.
-			wrapped := stage.prefix
-			if wrapped == "" {
-				wrapped = "chart oci://registry.example/x:1" + stage.contains
-			}
+	for _, tc := range []struct{ name, kure, want string }{
+		{
+			"the index", `find chart https://charts.example/testchart@0.1.0: failed to make chart URL absolute: failed to parse http://[::1/x.tgz?sig=` + marker + ` as URL`,
+			"the chart repository index could not be read, or does not list this chart version",
+		},
+		{
+			"an archive url that does not parse", `parse archive URL "http://archive.example/x.tgz?sig=` + marker + `": parse failed`,
+			"the chart repository's index names an archive url that cannot be used",
+		},
+		{
+			"an archive no getter serves", `no getter for scheme "ftp": scheme "ftp" not supported`,
+			"the chart repository's index names an archive url that cannot be used",
+		},
+		{
+			"the archive", `download chart http://archive.example/x.tgz?sig=` + marker + `: failed to fetch http://archive.example/x.tgz?sig=` + marker + ` : 404 Not Found`,
+			"the chart archive could not be downloaded",
+		},
+		{
+			"the registry", `pull chart oci://registry.example/charts/testchart:0.1.0: failed to perform "FetchReference" on source: bearer realm "https://auth.example/token?sig=` + marker + `" uses an address`,
+			"the chart could not be pulled from the registry",
+		},
+		{
+			"an index child", `chart oci://registry.example/charts/testchart:0.1.0: pull index child sha256:aa: GET "https://registry.example/v2/x?sig=` + marker + `": unauthorized`,
+			"the chart could not be pulled from the registry",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			stub := func(string, string, map[string]any, ...helm.RenderOption) ([]byte, error) {
-				return nil, errors.Wrapf(cause, "%s%q", wrapped, "https://archive.example/x.tgz?sig="+marker)
+				return nil, errors.New(tc.kure)
 			}
-			_, err := renderChartGroups(stub, "helmtemplate", "web", chartSource{URL: "https://charts.example"}, nil)
-			want := `helmtemplate "web": rendering chart: chart fetch failed: ` + stage.sentence
+			_, err := renderChartGroups(stub, "helmtemplate", "web", ociChartSource, nil)
+			want := `helmtemplate "web": rendering chart: chart fetch failed: ` + tc.want
 			if err == nil || err.Error() != want {
 				t.Errorf("error = %v, want %q", err, want)
 			}
@@ -42,17 +65,20 @@ func TestChartFetchStages_EveryWrapIsReplaced(t *testing.T) {
 }
 
 // TestChartFetchFailure_OnlyAFetchWrapIsReplaced pins that the other errors of a
-// render pass unchanged: a template failure, a validation error of kure's, and
-// kure's pull error that is not a fetch wrap's text.
+// render pass unchanged: a template failure, a validation error of kure's, kure's
+// pull error that is not a fetch wrap's text, and a template failure that holds
+// the words of a fetch wrap, which a chart can write with fail.
 func TestChartFetchFailure_OnlyAFetchWrapIsReplaced(t *testing.T) {
 	for _, text := range []string{
 		"render templates: boom",
-		"chart oci://registry.example/x:1: pulled manifest digest sha256:aa does not match pinned digest sha256:bb",
+		"chart oci://registry.example/charts/testchart:0.1.0: pulled manifest digest sha256:aa does not match pinned digest sha256:bb",
 		"pull chart: not found",
 		"load chart archive: gzip: invalid header",
+		`render templates: template: testchart/templates/x.yaml:1:3: executing "x" at <fail "chart oci://registry.example/charts/testchart:0.1.0: pull index child sha256:aa">: error calling fail: chart oci://registry.example/charts/testchart:0.1.0: pull index child sha256:aa`,
+		"render templates: error calling fail: find chart is not what this says",
 	} {
 		err := errors.New(text)
-		if got := chartFetchFailure(err); !errors.Is(got, err) {
+		if got := chartFetchFailure(err, ociChartSource); !errors.Is(got, err) {
 			t.Errorf("%q was replaced by %q", text, got)
 		}
 	}
@@ -67,22 +93,22 @@ func TestChartFetchFailure_KeepsTheClassOnly(t *testing.T) {
 	refused := errors.Wrapf(&url.Error{Op: "Get", URL: leaky, Err: &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNREFUSED}}, "download chart %s", leaky)
 	opaque := errors.Wrapf(errors.New("anything "+leaky), "pull chart %s", leaky)
 
-	got := chartFetchFailure(timeout)
+	got := chartFetchFailure(timeout, ociChartSource)
 	if !errors.Is(got, context.DeadlineExceeded) || !strings.HasSuffix(got.Error(), ": timed out") {
 		t.Errorf("timeout became %q, want a DeadlineExceeded with the class", got)
 	}
-	got = chartFetchFailure(refused)
+	got = chartFetchFailure(refused, ociChartSource)
 	if !errors.Is(got, syscall.ECONNREFUSED) || !strings.HasSuffix(got.Error(), ": dial failed: connection refused") {
 		t.Errorf("refused connection became %q, want ECONNREFUSED with the class", got)
 	}
-	got = chartFetchFailure(opaque)
+	got = chartFetchFailure(opaque, ociChartSource)
 	var fe *fetchError
 	if !errors.As(got, &fe) || fe.Unwrap() != nil || strings.Contains(got.Error(), "zz9marker") {
 		t.Errorf("an error with no class became %q (%T), want a bare sentence with no cause", got, got)
 	}
 	var urlErr *url.Error
 	for _, e := range []error{timeout, refused, opaque} {
-		if errors.As(chartFetchFailure(e), &urlErr) {
+		if errors.As(chartFetchFailure(e, ociChartSource), &urlErr) {
 			t.Errorf("the chain of %q holds a *url.Error", e)
 		}
 	}

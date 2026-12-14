@@ -147,8 +147,8 @@ policy that does not implement it, and `NoopPolicy`, name no host, so the `kurel
 chart source on a non-public address. Not covered: a proxy set in the environment (the check sees the
 proxy's address), an internal service on a public address, a host the policy names (reached wherever its
 name resolves), the token service of an OCI registry (before the policy is asked, oras-go refuses a realm
-on a host other than the registry's that is, or resolves to, a non-public address), and a body a content
-source serves.
+on a host other than the registry's that is, or resolves to, a loopback, link-local, private, unspecified
+or carrier-grade NAT address), and a body a content source serves.
 
 `ObjectKindPolicy` says which kinds of object a build may emit and
 whether it may emit cluster-scoped ones: `AllowedObjectKinds()` (empty allows every kind),

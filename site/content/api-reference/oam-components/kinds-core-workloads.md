@@ -2487,7 +2487,8 @@ or the failing network operation and its system error, such as
 shown, since it can quote the URL, a server-sent header or trailer, or a TLS
 certificate, and the error is not kept either (go-kure/launcher#1997): its
 cause is the class and nothing else, so a caller that prints the chain finds
-no url in it. A timeout matches `context.DeadlineExceeded` and is a
+only the error's own text, which names the URL by scheme and host, and the
+class. A timeout matches `context.DeadlineExceeded` and is a
 `net.Error` that times out, and a failed network operation whose system error
 is known matches that `syscall.Errno` (`errors.Is(err, syscall.ECONNREFUSED)`);
 a failed host lookup, a network operation with no system error and a failure

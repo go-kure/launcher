@@ -886,7 +886,8 @@ loopback address is not public`). For a request of the chart
 render (`helmtemplate "web": rendering chart: connection to host 127.0.0.1 refused: loopback address is not
 public`, or `request to host 127.0.0.1:8080 refused: plain http:// is refused: use https`), where the resolved
 address and the rest of kure's own message are left out. The host is named only when it is the host of the
-author's own chart url; for any other host, the archive an index names, a redirect or a registry hop, which
+author's own chart url (and, for a plain `http://` refusal, which shows the port, only when the port is the
+author's too: another port on that host is the server's choice); for any other host, the archive an index names, a redirect or a registry hop, which
 the server chooses, the refusal reads `chart fetch refused: loopback address is not public` (or `chart fetch
 refused: plain http:// is refused: use https`). With `secretValues` set, a refusal of the render
 that has them is returned as it is (it holds nothing the chart wrote), and one that only the diagnostic
@@ -905,7 +906,8 @@ checks are not fetch failures and keep their text. With `secretValues` set the e
 them is withheld, and `secretRenderFailure` reports what a render without them says, which is that same
 sentence where that render fails the same way. An OCI registry's token service is not covered by
 `InternalSourceHosts()`: before the policy is consulted, oras-go refuses a token realm on a host other than
-the registry's that is, or resolves to, a non-public address, and a realm over plain `http://` for a
+the registry's that is, or resolves to, a loopback, link-local, private, unspecified or carrier-grade NAT
+address (a narrower set than launcher's own check refuses), and a realm over plain `http://` for a
 registry reached over `https://`, so such a pull fails closed whatever the policy names. No
 policy, `NoopPolicy` and a policy without the interface name no host.
 Not covered: a proxy set in the environment (the check sees the proxy's address), an internal service on a
