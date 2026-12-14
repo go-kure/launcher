@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/go-kure/launcher/pkg/errors"
 )
@@ -40,6 +41,28 @@ func TestAllowed_ExactAndCaseInsensitive(t *testing.T) {
 	}
 	if Allowed("anything", nil) {
 		t.Error("an empty list allowed a host")
+	}
+}
+
+// TestAllowed_NonASCIINeverMatches: Go dials the IDNA ASCII form of a name and
+// Unicode case folding equates σ and ς, which are distinct names in the DNS, so a
+// host or an entry with a byte outside ASCII never matches, and an internal host
+// with an international name is written in punycode.
+func TestAllowed_NonASCIINeverMatches(t *testing.T) {
+	for _, tc := range []struct {
+		host     string
+		internal []string
+		want     bool
+	}{
+		{"ς.example", []string{"σ.example"}, false},       // one name must not exempt another
+		{"σ.example", []string{"σ.example"}, false},       // fail closed: no exemption for the Unicode text
+		{"σ.example", []string{"xn--4xa.example"}, false}, // the url's Unicode host is not its dial form
+		{"XN--4XA.example", []string{"xn--4xa.example"}, true},
+		{"host.example", []string{"σ.example", "host.example"}, true},
+	} {
+		if got := Allowed(tc.host, tc.internal); got != tc.want {
+			t.Errorf("Allowed(%q, %q) = %t, want %t", tc.host, tc.internal, got, tc.want)
+		}
 	}
 }
 
@@ -130,11 +153,26 @@ func get(t *testing.T, rawURL string, internal []string) error {
 
 func TestTransport_RefusesBeforeConnecting(t *testing.T) {
 	realCheck(t)
-	var hits atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hits.Add(1) }))
+	// The boundary is the connection, so the server counts the TCP connections it
+	// accepts as well as the requests it serves: a regression that connected and
+	// then returned the refusal before sending anything would pass a request count.
+	var hits, conns atomic.Int32
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hits.Add(1) }))
+	srv.Config.ConnState = func(_ net.Conn, state http.ConnState) {
+		if state == http.StateNew {
+			conns.Add(1)
+		}
+	}
+	srv.Start()
 	defer srv.Close()
 
 	err := get(t, srv.URL, nil)
+	// The accept loop runs on the server's goroutine: give a connection that
+	// reached it time to be counted before reading the count.
+	time.Sleep(100 * time.Millisecond)
+	if n := conns.Load(); n != 0 {
+		t.Errorf("the server accepted %d TCP connections, want none", n)
+	}
 	var refusal *Refusal
 	if !errors.As(err, &refusal) {
 		t.Fatalf("error %v holds no *Refusal", err)
