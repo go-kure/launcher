@@ -133,9 +133,11 @@ empty allowed list still allows every host name, and a host the list names still
 address. Both also refuse a plain `http://` request: the first request of a `url` and each redirect hop, and
 every request of the render, the archive an `https://` index names included. An entry is a host name or an IP
 literal, with no port or scheme, matched exactly and without regard to ASCII case (an IPv6 literal without
-brackets); there is no wildcard and no prefix. A host with an international name is written in punycode
-(`xn--…`), the form it is dialled in: an entry or a host with a byte outside ASCII never matches, so one name
-cannot exempt another. A host it names is reached whatever it resolves to, and a
+brackets); there is no wildcard and no prefix, and an empty entry names nothing. A host with an
+international name is written in punycode (`xn--…`): the address check compares the name as it is dialled,
+always the ASCII form, and the plain `http://` check compares the url as it is written, so a url names such a
+host in punycode too; an entry or a url host with a byte outside ASCII never matches, so one name cannot
+exempt another. A host it names is reached whatever it resolves to, and a
 `url` or a chart may be fetched from it over `http://`. A refusal is a `RefusalRegistry` refusal naming the
 host and the class of the address, or the host and the plain `http://` refusal, where the host is the
 author's own: the refusal of a redirect hop of a `url` names no host, and neither does that of a host of a

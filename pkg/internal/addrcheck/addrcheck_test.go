@@ -66,6 +66,30 @@ func TestAllowed_NonASCIINeverMatches(t *testing.T) {
 	}
 }
 
+// TestAllowed_EmptyHostNeverMatches: a url with an empty host (http://:8080/) is
+// dialled as local, so a blank policy entry must not exempt it: an empty host
+// never matches and an empty entry names nothing.
+func TestAllowed_EmptyHostNeverMatches(t *testing.T) {
+	for _, internal := range [][]string{{""}, {"", "host.example"}, nil} {
+		if Allowed("", internal) {
+			t.Errorf("Allowed(\"\", %q) = true, want false", internal)
+		}
+	}
+	if Allowed("host.example", []string{""}) {
+		t.Error("a blank entry matched a host")
+	}
+	u, err := url.Parse("http://:8080/x.yaml")
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if u.Hostname() != "" {
+		t.Fatalf("test premise: Hostname() = %q, want empty", u.Hostname())
+	}
+	if CheckURL(u, []string{""}) == nil {
+		t.Error("a blank entry exempted a url with no host from the plain http refusal")
+	}
+}
+
 func TestCheck_ClassesAndOptIn(t *testing.T) {
 	realCheck(t)
 	for addr, class := range map[string]string{

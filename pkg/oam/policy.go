@@ -183,15 +183,20 @@ func ContentSourceOf(policy Policy) ContentSource {
 // the chart of a helm or helmtemplate component rendered at build time, refuses
 // to connect to an address that is not public: unspecified, loopback, private,
 // link-local, shared, multicast or reserved. The check runs after the name is
-// resolved, on the first request and on every redirect or registry hop, and the
-// refusal names the host and the class of the address. Both fetches also refuse a
-// plain http:// request, the first request of a url and each redirect hop, and
-// every request of the render. A host this method names is reached whatever
-// address it resolves to, and may be fetched over plain http://. An entry is a host name or an IP literal, without port or
-// scheme, matched exactly and without regard to ASCII case; an IPv6 literal is
-// written without brackets. There is no wildcard and no prefix. A host with an
-// international name is written in punycode (xn--...), the form it is dialled
-// in: an entry or a host with a byte outside ASCII never matches.
+// resolved, on the first request and on every redirect or registry hop. The
+// refusal names the class of the address, and the host only where it is the
+// author's own: a redirect hop of a url, and a chart's archive, redirect or
+// registry hop, name none. Both fetches also refuse a plain http:// request, the
+// first request of a url and each redirect hop, and every request of the render,
+// before a proxy is chosen. A host this method names is reached whatever address
+// it resolves to, and may be fetched over plain http://. An entry is a host name
+// or an IP literal, without port or scheme, matched exactly and without regard to
+// ASCII case; an IPv6 literal is written without brackets, and an empty entry
+// names nothing. There is no wildcard and no prefix. A host with an international
+// name is written in punycode (xn--...): the address check compares the name as it
+// is dialled, which is always the ASCII form, and the plain http:// check compares
+// the url as it is written, so a url names such a host in punycode too; an entry
+// or a url host with a byte outside ASCII never matches.
 //
 // A Policy that does not implement it names no host, and so does NoopPolicy: the
 // check refuses every non-public address. Not covered: a proxy set in the

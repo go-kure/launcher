@@ -63,13 +63,16 @@ func public(addr netip.Addr) error {
 // name, and Unicode case folding equates names that are distinct in the DNS
 // (σ and ς), so a match on the Unicode text could exempt another name or miss
 // the host's own dial. An internal host with an international name is written in
-// punycode (xn--...), which is the form the dial has.
+// punycode (xn--...), which is the form the dial has: the address check compares
+// that dialled form, and CheckURL compares the url as it is written, so a url
+// names such a host in punycode too. An empty host never matches and an empty
+// entry names nothing: a url with no host (http://:8080/) is dialled as local.
 func Allowed(host string, internal []string) bool {
-	if !isASCII(host) {
+	if host == "" || !isASCII(host) {
 		return false
 	}
 	for _, entry := range internal {
-		if isASCII(entry) && strings.EqualFold(host, entry) {
+		if entry != "" && isASCII(entry) && strings.EqualFold(host, entry) {
 			return true
 		}
 	}
