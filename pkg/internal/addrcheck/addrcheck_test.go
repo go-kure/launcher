@@ -167,7 +167,8 @@ func TestCheckURL_RefusesPlainHTTPUnlessNamed(t *testing.T) {
 
 func get(t *testing.T, rawURL string, internal []string) error {
 	t.Helper()
-	client := &http.Client{Transport: Transport(internal)}
+	transport, _ := Transport(internal)
+	client := &http.Client{Transport: transport}
 	resp, err := client.Get(rawURL)
 	if err == nil {
 		_ = resp.Body.Close()
@@ -263,5 +264,77 @@ func TestTransport_OptInReachesTheHost(t *testing.T) {
 	}
 	if err := get(t, srv.URL, []string{"localhost"}); err == nil {
 		t.Error("an entry that is not the dialled host allowed the request")
+	}
+}
+
+// TestDialRecord_ARefusalAfterTheDialSettledSetsNothing: a racer of a dial that
+// lost to a connection can reach Control after the dial returned. The refusal it
+// meets must not outlive the connection, or a later failure of the request would be
+// reported as an address refusal. The race is not provoked, the order is: the
+// dial settles as connected, then a refusal arrives.
+func TestDialRecord_ARefusalAfterTheDialSettledSetsNothing(t *testing.T) {
+	var pending atomic.Pointer[Refusal]
+	late := &Refusal{Host: "h", Cause: errors.New("private address is not public")}
+
+	record := &dialRecord{pending: &pending}
+	record.refused(late)
+	if pending.Load() != late {
+		t.Fatal("a refusal before the dial settled was not recorded")
+	}
+	record.settle(true)
+	if pending.Load() != nil {
+		t.Fatal("a dial that connected left its refusal")
+	}
+	record.refused(late)
+	if r := pending.Load(); r != nil {
+		t.Errorf("a refusal after the dial settled set %v, want none", r)
+	}
+
+	// A dial that did not connect keeps the refusal it met, and a later one
+	// does not replace it.
+	failed := &dialRecord{pending: &pending}
+	failed.refused(late)
+	failed.settle(false)
+	if pending.Load() != late {
+		t.Error("a dial that failed lost its refusal")
+	}
+	failed.refused(&Refusal{Host: "other", Cause: errors.New("x")})
+	if pending.Load() != late {
+		t.Error("a refusal after the dial settled replaced the one it kept")
+	}
+}
+
+// TestTransport_RefusedIsTheRefusalOfTheDialInProgress pins the function Transport
+// returns: it reports a refusal as soon as the dial meets it, which is what a
+// caller reads after net/http dropped the dial's own error, and a dial that
+// connects clears it. The deadline case itself, a name with a refused and a
+// stalled address, is TestGetURL_RefusalSurvivesTheDeadline in
+// pkg/oam/builtin/components.
+func TestTransport_RefusedIsTheRefusalOfTheDialInProgress(t *testing.T) {
+	realCheck(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer srv.Close()
+	transport, refused := Transport([]string{"127.0.0.1"})
+	client := &http.Client{Transport: transport}
+	defer client.CloseIdleConnections()
+
+	if r := refused(); r != nil {
+		t.Fatalf("a refusal before any dial: %v", r)
+	}
+	if resp, err := client.Get("http://10.255.255.1:81/"); err == nil {
+		_ = resp.Body.Close()
+		t.Fatal("a private address was dialled")
+	}
+	r := refused()
+	if r == nil || r.Host != "10.255.255.1" || r.Cause.Error() != "private address is not public" {
+		t.Fatalf("refused() = %v, want the private address refused", r)
+	}
+	resp, err := client.Get(srv.URL)
+	if err != nil {
+		t.Fatalf("an opted-in host was refused: %v", err)
+	}
+	_ = resp.Body.Close()
+	if r := refused(); r != nil {
+		t.Errorf("refused() = %v after a dial that connected, want none", r)
 	}
 }

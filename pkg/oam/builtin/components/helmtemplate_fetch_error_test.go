@@ -169,7 +169,10 @@ func TestHelmTemplate_FetchFailureWithSecretValuesNamesNothingTheServerChose(t *
 // TestHelmTemplate_OCIRealmErrorNamesNothingTheServerChose pins the third case: a
 // registry that sends a token realm oras-go refuses, one on a non-public address
 // and one that downgrades to plain http. oras-go refuses it before kure's own
-// checks run, and its error quotes the realm, the host and the address. A policy
+// checks run, and its error quotes what the server chose: the realm host for a
+// private address (and the address too, for a name that resolves to one), and the
+// whole realm url for the downgrade, which it rejects before it validates any
+// address. A policy
 // that names the realm host does not lift that refusal, which is made before
 // launcher's checks are asked, so the pull fails closed. (A realm oras-go accepts
 // is fetched through launcher's own checks, where the policy applies as to every
