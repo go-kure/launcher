@@ -1,6 +1,64 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## [0.2.0-beta.19] - 2026-12-14
+
+### Build
+
+- Update dependency goreleaser to v2.20.6
+- Update module golang.org/x/vuln to v1.11.0
+- Update dependency hugo to v0.172.1
+- Update dependency hugo to v0.172.2
+- Update dependency yq to v4.55.1
+- Update kure to v0.2.0-rc.6 and the modules it requires
+
+### Document Format
+
+- Refuse app.yaml quantities above int64 and empty keys in garage-key
+- Read app.yaml quantity bounds exactly, at every authored site
+- Refuse app.yaml quantities and hugepage names the upstream parser cannot take
+- Keep the parser's refusal for app.yaml text that is no quantity
+- Manifests and passthrough documents refuse a GarageKey bucketRef key that its decode drops
+- Manifests and passthrough documents refuse a second spelling inside TLSConfig, RelabelConfig and HTTPConfig
+- Declare the Flux action fields of helm and helmrelease
+- App.yaml manifests, crd, helm and helmtemplate sources refuse non-public addresses
+- App.yaml url fetches own their transport and chart refusals name the host only
+- App.yaml manifests and crd urls refuse plain http unless the host is named
+- App.yaml url redirect hops refuse without naming the redirect host
+- App.yaml chart refusals name a host only when it is the author's own
+- App.yaml internal hosts match on their ASCII form only
+- App.yaml internal hosts never match an empty host
+
+### Documentation
+
+- Say what the quantity text bound refuses
+- Name one unknown key, not the failing one
+- Say what the raw check's self-decoding walk covers
+- Correct the site page and a comment on the raw check's walk
+- Say what the raw check names for two spellings, and what its call returns
+- Narrow three sentences of the raw check's text to what the code does
+- Say what the key refusals write for a URL key, and what each label's form is
+- Cut the README passage on key texts to what the code does, and correct two test comments
+
+### Fixed
+
+- Name the cases the derived-mark sentences left out
+- Finish the derived-mark cases the review found
+- Tighten the hook-group and ingress sentences and test them
+- Keep hidden values out of enum and Garage refusals
+- Bump Go to 1.27.5 and golang.org/x/net to v0.64.0
+- Name the unknown spec key in the raw spec refusals
+- Say where an unknown key's path is not found
+- Name both spellings where a raw spec's decode fails too
+- Write a key that holds a dot in quoted brackets, and no key that is not Readable, in every path an error prints
+- Write no key that is not Readable in the refusals of the VictoriaMetrics kinds
+- Print a key below an empty map key with the empty step, as the other walks do
+
+### Testing
+
+- A raw object's unknown spec key must be named
+- Add the root rows, name the controls, and say what a trailing dot reads as
+
 ## [0.2.0-beta.18] - 2026-12-10
 
 ### Added
