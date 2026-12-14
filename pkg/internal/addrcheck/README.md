@@ -31,7 +31,15 @@ it.
   `Check` about each address; it is not cloned from `http.DefaultTransport`, which a program
   may have wrapped or given a dial hook that would connect past the check. A dial that
   reaches no address and met a refusal fails with a `*Refusal`, which `errors.As` finds
-  through the client's wrapping. The caller closes the client's idle connections when done.
+  through the client's wrapping. It returns a second value, a function that reports the
+  refusal of the dial in progress as soon as the dial meets it. A request that ends first,
+  at the client's deadline, returns the deadline error in place of the dial's own, so a
+  name with a refused address and an allowed one that never answers would end as a
+  timeout; the caller reads this function when the request fails
+  (go-kure/launcher#1998). A dial that connects clears it. The function is for a transport
+  that one fetch uses, as the `url` fetch's is: a transport shared between requests reports
+  the refusal of whichever dial last met one. The caller closes the client's idle
+  connections when done.
 - `CheckURL(u, internal)` refuses a plain `http://` request to a host `internal` does
   not name; `getURL` asks it about the first request and each redirect hop of a `url`, and
   kure asks it about every request of a chart fetch, an `http://` archive an `https://` index

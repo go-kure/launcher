@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"net/url"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -125,6 +126,37 @@ func (r *Refusal) Error() string {
 
 func (r *Refusal) Unwrap() error { return r.Cause }
 
+// dialRecord is one dial's part in the refusal Transport reports. A dial that
+// tries several addresses runs Control on several goroutines, and a racer that
+// lost to a connection can still reach Control after the dial returned, so the
+// dial is settled once, under mu, and a refusal after that sets nothing.
+type dialRecord struct {
+	pending *atomic.Pointer[Refusal]
+	mu      sync.Mutex
+	settled bool
+}
+
+// refused records r as the refusal of the dial in progress, unless the dial
+// has settled.
+func (d *dialRecord) refused(r *Refusal) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if !d.settled {
+		d.pending.Store(r)
+	}
+}
+
+// settle ends the dial: one that connected clears the refusal, and one that did
+// not leaves it.
+func (d *dialRecord) settle(connected bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.settled = true
+	if connected {
+		d.pending.Store(nil)
+	}
+}
+
 // Transport returns the transport of a client that refuses a connection Check
 // refuses. It is built here and not cloned from http.DefaultTransport, which an
 // embedding program may have wrapped or given a dial hook of its own (a
@@ -137,9 +169,18 @@ func (r *Refusal) Unwrap() error { return r.Cause }
 // allowed address is reached at the allowed one. The caller closes the idle
 // connections of the client that uses it when it is done.
 //
+// The returned function reports the refusal of a dial that met one and has not
+// reached an address: net/http stops waiting for a dial when its request ends,
+// at the client's deadline say, and returns that error in place of the dial's,
+// so a name with a refused address and an allowed one that never answers would
+// otherwise end as a timeout. A dial that connects clears it, so a failure after a
+// connection was made is never reported as a refusal. The function is for a
+// transport that one fetch uses, as getURL's is: a transport shared between
+// requests reports the refusal of whichever dial last met one.
+//
 // A proxy set in the environment is dialled in place of the target, so Check
 // sees the proxy's address; that is not covered.
-func Transport(internal []string) *http.Transport {
+func Transport(internal []string) (*http.Transport, func() *Refusal) {
 	t := &http.Transport{
 		Proxy:                 http.ProxyFromEnvironment,
 		ForceAttemptHTTP2:     true,
@@ -149,6 +190,9 @@ func Transport(internal []string) *http.Transport {
 		ExpectContinueTimeout: time.Second,
 	}
 	base := net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}
+	// pending is the refusal of the dial in progress, set where the dial is
+	// refused and not when it returns.
+	var pending atomic.Pointer[Refusal]
 	t.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
 		host, _, err := net.SplitHostPort(addr)
 		if err != nil {
@@ -157,6 +201,7 @@ func Transport(internal []string) *http.Transport {
 		// first is the first refusal of this dial; Control runs on the
 		// goroutines of a dial that tries several addresses.
 		var first atomic.Pointer[error]
+		record := &dialRecord{pending: &pending}
 		dialer := base
 		dialer.Control = func(_, address string, _ syscall.RawConn) error {
 			ap, err := netip.ParseAddrPort(address)
@@ -165,18 +210,20 @@ func Transport(internal []string) *http.Transport {
 			} else {
 				err = errors.New("the address could not be read")
 			}
-			if err != nil {
-				first.CompareAndSwap(nil, &err)
+			if err != nil && first.CompareAndSwap(nil, &err) {
+				record.refused(&Refusal{Host: host, Cause: err})
 			}
 			return err
 		}
 		conn, err := dialer.DialContext(ctx, network, addr)
-		if err != nil {
-			if p := first.Load(); p != nil {
-				return nil, &Refusal{Host: host, Cause: *p}
-			}
+		record.settle(err == nil)
+		if err == nil {
+			return conn, nil
+		}
+		if p := first.Load(); p != nil {
+			return nil, &Refusal{Host: host, Cause: *p}
 		}
 		return conn, err
 	}
-	return t
+	return t, pending.Load
 }

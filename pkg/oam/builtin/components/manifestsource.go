@@ -241,7 +241,9 @@ func storedCopyUsable(c oam.Content, allowedHosts []string, usable func([]byte) 
 // internalHosts is reached whatever it resolves to. The first request and every
 // redirect hop are also refused plain http://, unless the host is in
 // internalHosts (addrcheck.CheckURL). A refusal is a RefusalRegistry policy
-// refusal, as the redirect refusals are.
+// refusal, as the redirect refusals are, and it is reported whatever ends the
+// dial first: a name with a refused address and an allowed one that never
+// answers ends in the refusal and not in the client's timeout.
 func getURL(rawURL string, allowedHosts, internalHosts []string) ([]byte, []string, error) {
 	shown := displayURL(rawURL)
 	var hosts []string
@@ -262,9 +264,10 @@ func getURL(rawURL string, allowedHosts, internalHosts []string) ([]byte, []stri
 	// is reported as the first request's or a hop's. CheckRedirect and the
 	// failure read below run on the caller's goroutine.
 	followed := 0
+	transport, refused := addrcheck.Transport(internalHosts)
 	httpClient := &http.Client{
 		Timeout:   fetchTimeout,
-		Transport: addrcheck.Transport(internalHosts),
+		Transport: transport,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			switch target := req.URL.String(); {
 			case len(via) >= maxRedirects:
@@ -298,10 +301,11 @@ func getURL(rawURL string, allowedHosts, internalHosts []string) ([]byte, []stri
 		if redirectRefusal != nil {
 			return nil, nil, errors.Errorf("manifest source: fetch %q: %w", shown, redirectRefusal)
 		}
-		// A refused dial is the dial's own error, which the client wraps; its
-		// text is not shown, only the host and the class addrcheck named.
-		var dialRefusal *addrcheck.Refusal
-		if errors.As(err, &dialRefusal) {
+		// A refused dial is read from the transport and not from err: when the
+		// client's deadline ends the request first, err is the deadline's and the
+		// dial's own error is dropped. The text of the refusal is not shown, only
+		// the host and the class addrcheck named.
+		if dialRefusal := refused(); dialRefusal != nil {
 			return nil, nil, errors.Errorf("manifest source: fetch %q: %w", shown, addressRefusal(dialRefusal, followed))
 		}
 		return nil, nil, newFetchError("manifest source: fetch "+strconv.Quote(shown), "request failed", err)
@@ -430,8 +434,9 @@ var plainHost = regexp.MustCompile(`^(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9._-]+)(:[0-9]
 // error's own text and the class: the error behind it, which can quote the
 // request url, a Location, a trailer or a certificate, is not kept
 // (go-kure/launcher#1997). A url fetch's text names the url by scheme and host
-// (displayURL); a chart fetch's carries only the sentence for the step that failed
-// (chartFetchFailure). Its Error never includes the cause's own text.
+// (displayURL); a chart fetch's names no url, only the sentence for the step that
+// failed and the same class, which for a failed network operation includes its
+// system error (chartFetchFailure). Its Error never includes the cause's own text.
 type fetchError struct {
 	msg   string
 	cause error
