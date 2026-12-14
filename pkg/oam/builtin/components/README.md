@@ -903,11 +903,13 @@ kure's error is in the chain. The steps are told apart by the prefix of kure's o
 until kure has a typed fetch error; a template failure of the chart and kure's own digest and manifest
 checks are not fetch failures and keep their text. With `secretValues` set the error of the render that has
 them is withheld, and `secretRenderFailure` reports what a render without them says, which is that same
-sentence where that render fails the same way. An OCI registry's token service is not covered by
-`InternalSourceHosts()`: before the policy is consulted, oras-go refuses a token realm on a host other than
-the registry's that is, or resolves to, a loopback, link-local, private, unspecified or carrier-grade NAT
-address (a narrower set than launcher's own check refuses), and a realm over plain `http://` for a
-registry reached over `https://`, so such a pull fails closed whatever the policy names. No
+sentence where that render fails the same way. `InternalSourceHosts()` cannot lift one refusal of an OCI
+registry's token service: before launcher's checks are asked, oras-go refuses a token realm on a host
+other than the registry's that is, or resolves to, a loopback, link-local, private, unspecified or
+carrier-grade NAT address (a narrower set than launcher's own check refuses), and a realm over plain
+`http://` for a registry reached over `https://`, so such a pull fails closed whatever the policy names. A
+realm oras-go accepts is fetched through launcher's own checks, where the policy applies as to every other
+request. No
 policy, `NoopPolicy` and a policy without the interface name no host.
 Not covered: a proxy set in the environment (the check sees the proxy's address), an internal service on a
 public address, a host named by `InternalSourceHosts()` (reached wherever its name resolves), and a body a
