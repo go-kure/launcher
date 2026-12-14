@@ -136,8 +136,12 @@ func TestGetURL_RefusesARedirectHopToANonPublicAddress(t *testing.T) {
 		t.Fatal("a redirect to a loopback address was followed")
 	}
 	registryRefusalOf(t, err)
-	if !strings.Contains(err.Error(), "redirect to host 127.0.0.1 refused: loopback address is not public") {
-		t.Errorf("error = %q, want the hop named as a redirect, host and class", err)
+	if want := "redirect to a host refused: loopback address is not public"; !strings.Contains(err.Error(), want) {
+		t.Errorf("error = %q, want the hop refused as a redirect, with the class: %q", err, want)
+	}
+	// The hop's host is the server's, so no part of it is in the refusal.
+	if hopHost := hostOf(dest.URL); strings.Contains(err.Error(), hopHost) || strings.Contains(err.Error(), "127.0.0.1") {
+		t.Errorf("error %q carries part of the redirect target %q", err, hopHost)
 	}
 	if firstHits.Load() != 1 || destHits.Load() != 0 {
 		t.Errorf("requests: first server %d (want 1), redirect target %d (want 0)", firstHits.Load(), destHits.Load())
@@ -236,8 +240,12 @@ func TestGetURL_RefusesPlainHTTPUnlessTheHostIsNamed(t *testing.T) {
 			t.Fatal("a redirect to a plain http host that is not named was followed")
 		}
 		registryRefusalOf(t, err)
-		if want := "redirect to host localhost:"; !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), "refused: plain http:// is refused: use https") {
-			t.Errorf("error = %q, want a hop refused as plain http naming localhost", err)
+		if want := "redirect to a host refused: plain http:// is refused: use https"; !strings.Contains(err.Error(), want) {
+			t.Errorf("error = %q, want a hop refused as plain http: %q", err, want)
+		}
+		// The hop's host is the server's, so no part of it is in the refusal.
+		if strings.Contains(err.Error(), "localhost") {
+			t.Errorf("error %q carries part of the redirect target", err)
 		}
 		if hits.Load() != before {
 			t.Errorf("the redirect target saw a request")
