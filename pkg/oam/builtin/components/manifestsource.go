@@ -238,8 +238,10 @@ func storedCopyUsable(c oam.Content, allowedHosts []string, usable func([]byte) 
 // allowedHosts holds: an empty list still allows every host name, and the
 // address a name resolves to is checked apart from it. It is checked at dial
 // time, so on the first request and on every redirect hop, and a host in
-// internalHosts is reached whatever it resolves to. A refusal is a
-// RefusalRegistry policy refusal, as the redirect refusals are.
+// internalHosts is reached whatever it resolves to. The first request and every
+// redirect hop are also refused plain http://, unless the host is in
+// internalHosts (addrcheck.CheckURL). A refusal is a RefusalRegistry policy
+// refusal, as the redirect refusals are.
 func getURL(rawURL string, allowedHosts, internalHosts []string) ([]byte, []string, error) {
 	shown := displayURL(rawURL)
 	var hosts []string
@@ -271,6 +273,8 @@ func getURL(rawURL string, allowedHosts, internalHosts []string) ([]byte, []stri
 				redirectRefusal = errors.New("redirect to a url that is not http(s) refused")
 			case enforceAllowedURLHosts(target, allowedHosts) != nil:
 				redirectRefusal = oam.NewPolicyRefusal(oam.RefusalRegistry, "redirect to a host not in allowed registries refused")
+			case addrcheck.CheckURL(req.URL, internalHosts) != nil:
+				redirectRefusal = plainHTTPRefusal("redirect to host", req.URL.Host, addrcheck.CheckURL(req.URL, internalHosts))
 			default:
 				redirectRefusal = nil
 				followed++
@@ -278,6 +282,13 @@ func getURL(rawURL string, allowedHosts, internalHosts []string) ([]byte, []stri
 			}
 			return redirectRefusal
 		},
+	}
+	// The first request is held to the plain http:// refusal as each hop is, before
+	// anything is sent.
+	if u, err := url.Parse(rawURL); err == nil {
+		if refused := addrcheck.CheckURL(u, internalHosts); refused != nil {
+			return nil, nil, errors.Errorf("manifest source: fetch %q: %w", shown, plainHTTPRefusal("request to host", u.Host, refused))
+		}
 	}
 	// The client's transport is this fetch's own and no later fetch reuses it,
 	// so its idle connections close when this one is done.
@@ -321,6 +332,14 @@ func addressRefusal(r *addrcheck.Refusal, followed int) error {
 		what = "redirect to host"
 	}
 	return oam.NewPolicyRefusal(oam.RefusalRegistry, fmt.Sprintf("%s %s refused: %s", what, shownDialHost(r.Host), r.Cause))
+}
+
+// plainHTTPRefusal is the policy refusal of a plain http:// request, for the
+// first request ("request to host") or a redirect hop ("redirect to host"): the
+// host as the url names it, through displayHost, and addrcheck's reason, never
+// the rest of the url.
+func plainHTTPRefusal(what, hostPort string, reason error) error {
+	return oam.NewPolicyRefusal(oam.RefusalRegistry, fmt.Sprintf("%s %s refused: %s", what, shownHostPort(hostPort), reason))
 }
 
 // shownDialHost renders the host a dial was made to for a refusal: through

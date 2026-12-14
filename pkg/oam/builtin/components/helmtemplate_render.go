@@ -356,7 +356,9 @@ type chartRender struct {
 // src.Values, and neither render failure above is reported as it came: a
 // template error can quote the value it failed on, and a parse error the
 // rendered text around it. secretRenderFailure reports what can be said
-// without them. A refusal of a contradicted scope override, which names the
+// without them. One failure is returned as it came, with or without them: a
+// refusal by the render's own address or URL check (chartRefusal), which holds
+// a host and a class and nothing the chart wrote. A refusal of a contradicted scope override, which names the
 // object, and one by the checks each rendered object is held to
 // (checkRenderedObjects) are each withheld unless the render without them
 // (renderWithoutSecretValues) gets the same one.

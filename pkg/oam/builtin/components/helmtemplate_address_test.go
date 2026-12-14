@@ -92,11 +92,10 @@ func TestHelmTemplate_RefusalNamesTheHostNotTheAddress(t *testing.T) {
 	if refusal.Message != want {
 		t.Errorf("typed refusal = %q, want %q", refusal.Message, want)
 	}
-	if !strings.Contains(err.Error(), want) {
-		t.Errorf("error = %q, want it to contain %q", err, want)
-	}
-	if strings.Contains(err.Error(), "127.0.0.1") {
-		t.Errorf("error %q shows the resolved address", err)
+	// The whole outer error: the component context and the refusal, and nothing of
+	// kure's message around it, so no resolved address (IPv4 or IPv6) and no port.
+	if wantErr := `component "web": helmtemplate "web": rendering chart: ` + want; err.Error() != wantErr {
+		t.Errorf("error = %q, want %q", err, wantErr)
 	}
 	if n := requests.Load(); n != 0 {
 		t.Errorf("the chart server saw %d requests, want none", n)

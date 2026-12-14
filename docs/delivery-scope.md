@@ -2740,7 +2740,9 @@ list and the disposition of every item:
   which offered none when this was decided. kure's `WithURLCheck` and `WithAddressCheck`
   now are such hooks, and launcher uses them to hold every one of those requests to a check
   of what it connects to (no non-public address, no plain `http://`, go-kure/launcher#1994),
-  not to compare the archive host with the allowlist, which is still not done.
+  not to compare the archive host with the allowlist, which is still not done. A host the
+  policy names through `oam.InternalSourcePolicy` is exempt from both checks, and a proxy set
+  in the environment is dialled in place of the target, so the address check sees the proxy.
 - **Undeclared fields in a decoded document (item 7): shipped** (§5.2).
 - **A bundle trait on a component that lowers into several groups (item 8): the refusal
   is kept, and the rule is documented.** A trait that configures how a bundle is
