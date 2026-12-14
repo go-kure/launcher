@@ -2,7 +2,12 @@ package components_test
 
 import (
 	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/go-kure/launcher/pkg/internal/addrcheck"
@@ -99,6 +104,59 @@ func TestHelmTemplate_RefusalNamesTheHostNotTheAddress(t *testing.T) {
 	}
 	if n := requests.Load(); n != 0 {
 		t.Errorf("the chart server saw %d requests, want none", n)
+	}
+}
+
+// TestHelmTemplate_RefusalOfAnotherHostNamesNoHost pins that a chart refusal names
+// a host only when it is the host of the author's own chart url. Here the index,
+// reached through the host the policy names, lists its archive on another host,
+// which is the server's choice and can carry what the server was sent: that
+// refusal reads "chart fetch refused: <reason>" and holds no part of the host.
+func TestHelmTemplate_RefusalOfAnotherHostNamesNoHost(t *testing.T) {
+	var archiveRequests atomic.Int64
+	tgz := buildMinimalChartTar(t, "testchart", "0.1.0", map[string]string{
+		"testchart/templates/settings.yaml": contentChartFiles["settings.yaml"],
+	})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, port, _ := net.SplitHostPort(r.Host)
+		switch r.URL.Path {
+		case "/index.yaml":
+			// The archive is named by localhost, not by the host the author wrote.
+			fmt.Fprintf(w, "apiVersion: v1\nentries:\n  testchart:\n  - name: testchart\n    version: 0.1.0\n    urls:\n      - http://localhost:%s/testchart-0.1.0.tgz\ngenerated: \"2024-01-01T00:00:00Z\"\n", port)
+		case "/testchart-0.1.0.tgz":
+			archiveRequests.Add(1)
+			_, _ = w.Write(tgz)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	policy := internalChartPolicy{NoopPolicy: &oam.NoopPolicy{}, hosts: []string{"127.0.0.1"}}
+	for name, tc := range map[string]struct {
+		address, http bool // the allowances: which refusal the archive request meets
+		want          string
+	}{
+		"the url check":     {address: true, http: false, want: "chart fetch refused: plain http:// is refused: use https"},
+		"the address check": {address: false, http: true, want: "chart fetch refused: loopback address is not public"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			withAllowances(t, tc.address, tc.http)
+			_, err := htTransform(srv.URL, policy)
+			if err == nil {
+				t.Fatal("an archive on a host the policy does not name was fetched")
+			}
+			refusalOf(t, err)
+			if !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("error = %q, want it to contain %q", err, tc.want)
+			}
+			if strings.Contains(err.Error(), "localhost") {
+				t.Errorf("error %q carries part of the host the index named", err)
+			}
+		})
+	}
+	if n := archiveRequests.Load(); n != 0 {
+		t.Errorf("the archive was requested %d times, want none", n)
 	}
 }
 

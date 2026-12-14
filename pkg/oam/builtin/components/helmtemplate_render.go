@@ -85,19 +85,28 @@ type chartSource struct {
 // the archive an https:// index names included, so a chart cannot be fetched
 // over a connection that can be read or changed on the way. A host in
 // InternalHosts passes both. A refusal is a chartRefusal, a RefusalRegistry
-// policy refusal that names the host and the class and nothing kure adds: the
-// address the host resolved to stays out of it.
+// policy refusal that holds the reason and nothing kure adds: the address the
+// host resolved to stays out of it. It names the host only when that is the host
+// of the author's own chart url (chartSource.URL); any other host, an archive an
+// index names, a redirect or a registry hop, is the server's, and it can carry
+// what the server was sent, so that refusal reads "chart fetch refused: <reason>".
 func (s chartSource) renderOptions() []helm.RenderOption {
 	opts := []helm.RenderOption{
 		helm.WithAddressCheck(func(host string, addr netip.AddrPort) error {
 			if err := addrcheck.Check(host, addr.Addr(), s.InternalHosts); err != nil {
-				return newChartRefusal(fmt.Sprintf("connection to host %s refused: %s", shownDialHost(host), err))
+				if s.isAuthorHost(host) {
+					return newChartRefusal(fmt.Sprintf("connection to host %s refused: %s", shownDialHost(host), err))
+				}
+				return newChartRefusal(fmt.Sprintf("chart fetch refused: %s", err))
 			}
 			return nil
 		}),
 		helm.WithURLCheck(func(u *url.URL) error {
 			if err := addrcheck.CheckURL(u, s.InternalHosts); err != nil {
-				return newChartRefusal(fmt.Sprintf("request to host %s refused: %s", shownHostPort(u.Host), err))
+				if s.isAuthorHost(u.Hostname()) {
+					return newChartRefusal(fmt.Sprintf("request to host %s refused: %s", shownHostPort(u.Host), err))
+				}
+				return newChartRefusal(fmt.Sprintf("chart fetch refused: %s", err))
 			}
 			return nil
 		}),
@@ -114,13 +123,21 @@ func (s chartSource) renderOptions() []helm.RenderOption {
 	return opts
 }
 
+// isAuthorHost reports whether host is the host of the author's own chart url
+// (s.URL, the repository or oci:// url the document wrote), the one host of a
+// chart fetch that is not the server's to choose.
+func (s chartSource) isAuthorHost(host string) bool {
+	u, err := url.Parse(s.URL)
+	return err == nil && u.Hostname() != "" && strings.EqualFold(u.Hostname(), host)
+}
+
 // chartRefusal is the refusal of the chart render's own address or URL check
 // (renderOptions): a RefusalRegistry policy refusal that errors.As reaches as
 // *oam.PolicyRefusal, and that renderChartGroups returns in place of kure's
 // error around it. That error prints the resolved address and port and the
-// host as the render named it; this one holds only a host passed through
-// displayHost and the class, so it is safe to show, to return as it is where a
-// sensitive value is merged in, and to read for its class.
+// host as the render named it; this one holds only the author's own host, passed
+// through displayHost, and the reason, so it is safe to show, to return as it is
+// where a sensitive value is merged in, and to read for its class.
 type chartRefusal struct{ refusal error }
 
 func newChartRefusal(message string) error {
