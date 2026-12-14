@@ -1363,13 +1363,14 @@ steps; the transform calls it with `NoopPolicy` when no policy is passed.
   allowlist still allows every host name and a name that resolves to a private
   address is refused. The URL check also refuses an `http://` archive an
   `https://` index names. A refusal is a `RefusalRegistry` refusal that names
-  the host and port of the author's own chart url (a port the url does not
-  write is its scheme's default) and, for an address, the class
-  (`connection to host 127.0.0.1 refused: loopback address is not public`;
-  for plain http, `request to host 127.0.0.1:5000 refused: plain http:// is
-  refused: use https`), without the resolved address. Any other host or port,
-  the archive an index names, a redirect or a registry hop, is the server's
-  choice and is not named: `chart fetch refused: loopback address is not public`. A
+  a host only when the host and the port reached are the author's own chart
+  url's (a port the url does not write is its scheme's default), and for an
+  address, the class. An address refusal shows the host name alone
+  (`connection to host 127.0.0.1 refused: loopback address is not public`); a
+  plain http refusal shows the authority as the url writes it (`request to host
+  127.0.0.1:5000 refused: plain http:// is refused: use https`); neither shows
+  the resolved address. Any other host or port, the archive an index names, a
+  redirect or a registry hop, is the server's choice and is not named: `chart fetch refused: loopback address is not public`. A
   host a policy names in
   `oam.InternalSourcePolicy` is reached whatever it resolves to, and over
   `http://`. Not checked: a proxy set in the environment, an internal service
@@ -1384,13 +1385,15 @@ steps; the transform calls it with `NoopPolicy` when no policy is passed.
   refused`, `host lookup failed`). The error's cause is that class and nothing
   else: a timeout matches `context.DeadlineExceeded`, a failed network
   operation its `syscall.Errno`. A template failure of the chart, and the
-  refusals of the digest and manifest checks, keep their text. A registry's
-  token service is not covered by `oam.InternalSourcePolicy`: before the policy
-  is asked, oras-go refuses a token realm on a host other than the registry's
-  that is, or resolves to, a loopback, link-local, private, unspecified or
-  carrier-grade NAT address (a narrower set than the address check above
-  refuses), and a realm over `http://` for a registry reached over `https://`,
-  so the pull fails closed.
+  refusals of the digest and manifest checks, keep their text.
+  `oam.InternalSourcePolicy` cannot lift one refusal of a registry's token
+  service: before launcher's checks are asked, oras-go refuses a token realm on
+  a host other than the registry's that is, or resolves to, a loopback,
+  link-local, private, unspecified or carrier-grade NAT address (a narrower set
+  than the address check above refuses), and a realm over `http://` for a
+  registry reached over `https://`, so the pull fails closed. A realm oras-go
+  accepts is fetched through launcher's own checks, where the policy applies as
+  to every other request.
 - *A stored chart.* A policy that implements `ContentSourcePolicy` can serve the
   chart from a copy the caller holds instead of the network
   (go-kure/launcher#1669). The source is asked only after the host check above

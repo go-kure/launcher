@@ -170,8 +170,12 @@ func TestHelmTemplate_FetchFailureWithSecretValuesNamesNothingTheServerChose(t *
 // registry that sends a token realm oras-go refuses, one on a non-public address
 // and one that downgrades to plain http. oras-go refuses it before kure's own
 // checks run, and its error quotes the realm, the host and the address. A policy
-// that names the realm host does not lift the refusal: the opt-in is not
-// consulted for a token service, so the pull fails closed.
+// that names the realm host does not lift that refusal, which is made before
+// launcher's checks are asked, so the pull fails closed. (A realm oras-go accepts
+// is fetched through launcher's own checks, where the policy applies as to every
+// other request.) The same realm cases, with the raw error taken from the render
+// that gets launcher's options, are in
+// helmtemplate_oci_realm_internal_test.go.
 func TestHelmTemplate_OCIRealmErrorNamesNothingTheServerChose(t *testing.T) {
 	for realmName, realm := range map[string]string{
 		"a realm on a private address": "https://10.0.0.7:5000/auth?sig=" + fetchErrorMarker,

@@ -17,12 +17,13 @@ import (
 // version kure's pullChild wrap names.
 var ociChartSource = chartSource{Kind: "OCIRepository", URL: "oci://registry.example/charts/testchart", Version: "0.1.0"}
 
-// TestChartFetchFailure_ReplacesEveryKureWrap pins each wrap of kure v0.2.0-rc.6
-// that reports a failed fetch, written out in full as kure writes it and not built
-// from chartFetchStages, so that removing or respelling a row there goes red. It
-// holds the two wraps no test server reaches ("parse archive URL", and "pull
-// index child", which needs an image index for a root). Each carries a marker
-// that must not show.
+// TestChartFetchFailure_ReplacesEveryKureWrap pins the outer wrap of kure
+// v0.2.0-rc.6 for each step that reports a failed fetch, written out as kure
+// writes it and not built from chartFetchStages, so that removing or respelling a
+// row there goes red. The cause after each wrap is a representative one made up
+// for the test (the text of a real cause varies), and a marker in most of them
+// must not show. It holds the two wraps no test server reaches ("parse archive
+// URL", and "pull index child", which needs an image index for a root).
 func TestChartFetchFailure_ReplacesEveryKureWrap(t *testing.T) {
 	const marker = "zz9marker"
 	for _, tc := range []struct{ name, kure, want string }{
