@@ -1,6 +1,7 @@
 package components
 
 import (
+	"net/http"
 	"os"
 	"testing"
 
@@ -15,10 +16,23 @@ import (
 // so no test in this package that reads or sets it runs in parallel.
 func TestMain(m *testing.M) {
 	// The fetches under test use the proxy from the environment, which Go reads
-	// once: a runner with one set would send the address-class cases to the
-	// proxy and test its address instead. Clear them before any fetch.
+	// once, at the first request that asks: a runner with one set would send the
+	// address-class cases to the proxy and test its address instead. Clear the
+	// variables, make Go read them now, and put them back, so that this process
+	// fetches without a proxy and a subprocess a test starts (go list) keeps the
+	// environment it was started in.
+	inherited := map[string]string{}
 	for _, k := range []string{"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "no_proxy", "all_proxy"} {
-		_ = os.Unsetenv(k)
+		if v, ok := os.LookupEnv(k); ok {
+			inherited[k] = v
+			_ = os.Unsetenv(k)
+		}
+	}
+	if req, err := http.NewRequest(http.MethodGet, "http://10.255.255.1/", nil); err == nil {
+		_, _ = http.ProxyFromEnvironment(req)
+	}
+	for k, v := range inherited {
+		_ = os.Setenv(k, v)
 	}
 	addrcheck.SetLoopbackAllowedForTests(true)
 	addrcheck.SetLoopbackHTTPAllowedForTests(true)

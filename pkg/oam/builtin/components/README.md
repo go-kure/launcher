@@ -871,17 +871,23 @@ non-public address: unspecified, loopback, private, link-local, shared, multicas
 name is resolved, so it holds on the first request and on every redirect hop (the render hands it to kure as
 `helm.WithAddressCheck`, which also covers the archive an index names and a registry's hops). It is apart
 from the allowed registries: an empty list still allows every host name, and a host the list names still
-has to resolve to a public address. The render also refuses a plain `http://` request (`helm.WithURLCheck`),
-the archive an `https://` index names included; a `url` may still be plain `http://`. A policy that implements
+has to resolve to a public address. A plain `http://` request is refused too: the first request of a `url` and
+each of its redirect hops (`addrcheck.CheckURL`), and every request of the render (`helm.WithURLCheck`), the
+archive an `https://` index names included. A policy that implements
 `oam.InternalSourcePolicy` names the hosts reached on purpose (`InternalSourceHosts()`, exact host names or IP
-literals): such a host is reached whatever it resolves to, and a chart may be fetched from it over `http://`.
+literals): such a host is reached whatever it resolves to, and a `url` or a chart may be fetched from it over
+`http://`.
 A refusal is a `RefusalRegistry` policy refusal naming the host and the class, for a first request or a
-redirect hop of a `url` (`connection to host 127.0.0.1 refused: loopback address is not public`; the fetch error
-shows that url by scheme and host only, as every other `url` fetch error does) and for a request of the chart
+redirect hop of a `url` (`connection to host 127.0.0.1 refused: loopback address is not public`, or
+`request to host 127.0.0.1:8080 refused: plain http:// is refused: use https`, a hop reading `redirect to
+host`; the fetch error shows that url by scheme and host only, as every other `url` fetch error does) and for a request of the chart
 render (`helmtemplate "web": rendering chart: connection to host 127.0.0.1 refused: loopback address is not
 public`, or `request to host 127.0.0.1:8080 refused: plain http:// is refused: use https`), where the resolved
-address and the rest of kure's own message are left out; a chart's other fetch errors are kure's and can
-carry the repository or archive url. No policy, `NoopPolicy` and a policy without the interface name no host.
+address and the rest of kure's own message are left out, with or without `secretValues` (the refusal holds
+nothing the chart wrote, so it is returned as it is). A chart's other fetch errors are kure's and can carry
+the repository or archive url; with `secretValues` set the error of the render that has them is withheld,
+and `secretRenderFailure` reports what a render without them says, which is kure's error again where that
+render fails the same way. No policy, `NoopPolicy` and a policy without the interface name no host.
 Not covered: a proxy set in the environment (the check sees the proxy's address), an internal service on a
 public address, a host named by `InternalSourceHosts()` (reached wherever its name resolves), and a body a
 content source serves (no request is made).

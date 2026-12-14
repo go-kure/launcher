@@ -130,11 +130,12 @@ although they resolve to a non-public address (go-kure/launcher#1994). Without i
 private, link-local, shared (carrier-grade NAT), multicast or reserved. The check runs after the name is
 resolved, on the first request and on every redirect hop, and it is apart from `AllowedRegistries()`: an
 empty allowed list still allows every host name, and a host the list names still has to resolve to a public
-address. The chart render also refuses a plain `http://` request, the archive an `https://` index names
-included; a `url` may still be plain `http://`. An entry is a host name or an IP literal, with no port or
-scheme, matched exactly and without regard to case (an IPv6 literal without brackets); there is no wildcard
-and no prefix. A host it names is reached whatever it resolves to, and a chart may be fetched from it over
-`http://`. A refusal is a `RefusalRegistry` refusal naming the host and the class of the address. A policy
+address. Both also refuse a plain `http://` request: the first request of a `url` and each redirect hop, and
+every request of the render, the archive an `https://` index names included. An entry is a host name or an IP
+literal, with no port or scheme, matched exactly and without regard to case (an IPv6 literal without
+brackets); there is no wildcard and no prefix. A host it names is reached whatever it resolves to, and a
+`url` or a chart may be fetched from it over `http://`. A refusal is a `RefusalRegistry` refusal naming the
+host and the class of the address, or the host and the plain `http://` refusal. A policy
 that does not implement it, and `NoopPolicy`, name no host, so the `kurel` command refuses a url or chart
 source on a non-public address. Not covered: a proxy set in the environment (the check sees the proxy's
 address), an internal service on a public address, a host the policy names (reached wherever its name

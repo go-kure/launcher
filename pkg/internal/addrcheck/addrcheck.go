@@ -79,8 +79,8 @@ func Check(host string, addr netip.Addr, internal []string) error {
 }
 
 // CheckURL returns an error when u names a plain http:// request to a host that
-// internal does not name. A chart fetched over http can be read and changed on
-// the way; an internal source is on purpose, so it may use it.
+// internal does not name. A manifest or a chart fetched over http can be read
+// and changed on the way; an internal source is on purpose, so it may use it.
 func CheckURL(u *url.URL, internal []string) error {
 	host := u.Hostname()
 	if strings.EqualFold(u.Scheme, "http") && !Allowed(host, internal) && !(loopbackHTTPAllowed.Load() && isLoopbackHost(host)) {

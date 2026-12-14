@@ -184,9 +184,10 @@ func ContentSourceOf(policy Policy) ContentSource {
 // to connect to an address that is not public: unspecified, loopback, private,
 // link-local, shared, multicast or reserved. The check runs after the name is
 // resolved, on the first request and on every redirect or registry hop, and the
-// refusal names the host and the class of the address. A host this method names
-// is reached whatever address it resolves to, and may be fetched over plain
-// http:// by a chart. An entry is a host name or an IP literal, without port or
+// refusal names the host and the class of the address. Both fetches also refuse a
+// plain http:// request, the first request of a url and each redirect hop, and
+// every request of the render. A host this method names is reached whatever
+// address it resolves to, and may be fetched over plain http://. An entry is a host name or an IP literal, without port or
 // scheme, matched exactly and without regard to case; an IPv6 literal is written
 // without brackets. There is no wildcard and no prefix.
 //

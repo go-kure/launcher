@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/go-kure/launcher/pkg/errors"
+	"github.com/go-kure/launcher/pkg/internal/addrcheck"
 	"github.com/go-kure/launcher/pkg/oam"
 )
 
@@ -144,21 +145,24 @@ func TestGetURL_RefusesARedirectHopToANonPublicAddress(t *testing.T) {
 }
 
 // TestGetURL_RefusesEveryNonPublicClass covers the classes with no server: the
-// check runs before the connection, so nothing is dialled. The class is kure's
-// text, and an IPv4-mapped address is judged by the address it holds.
+// check runs before the connection, so nothing is dialled. The urls are https,
+// since a plain http url to these hosts is refused on its scheme first; the
+// refusal asserted below is the dial's own (host and class), which a TLS error
+// would not produce. The class is kure's text, and an IPv4-mapped address is
+// judged by the address it holds.
 func TestGetURL_RefusesEveryNonPublicClass(t *testing.T) {
 	realAddressCheck(t)
 	for _, tc := range []struct{ name, url, host, class string }{
-		{"private", "http://10.255.255.1:81/x.yaml", "10.255.255.1", "private"},
-		{"private 192.168", "http://192.168.1.1:81/x.yaml", "192.168.1.1", "private"},
-		{"link-local", "http://169.254.169.254/x.yaml", "169.254.169.254", "link-local"},
-		{"shared", "http://100.64.0.1:81/x.yaml", "100.64.0.1", "shared"},
-		{"unspecified", "http://0.0.0.0:81/x.yaml", "0.0.0.0", "unspecified"},
-		{"multicast", "http://224.0.0.1:81/x.yaml", "224.0.0.1", "multicast"},
-		{"reserved", "http://192.0.2.1:81/x.yaml", "192.0.2.1", "reserved"},
-		{"IPv6 loopback", "http://[::1]:81/x.yaml", "[::1]", "loopback"},
-		{"IPv4-mapped loopback", "http://[::ffff:127.0.0.1]:81/x.yaml", "[::ffff:127.0.0.1]", "loopback"},
-		{"IPv6 unique local", "http://[fd00::1]:81/x.yaml", "[fd00::1]", "private"},
+		{"private", "https://10.255.255.1:81/x.yaml", "10.255.255.1", "private"},
+		{"private 192.168", "https://192.168.1.1:81/x.yaml", "192.168.1.1", "private"},
+		{"link-local", "https://169.254.169.254/x.yaml", "169.254.169.254", "link-local"},
+		{"shared", "https://100.64.0.1:81/x.yaml", "100.64.0.1", "shared"},
+		{"unspecified", "https://0.0.0.0:81/x.yaml", "0.0.0.0", "unspecified"},
+		{"multicast", "https://224.0.0.1:81/x.yaml", "224.0.0.1", "multicast"},
+		{"reserved", "https://192.0.2.1:81/x.yaml", "192.0.2.1", "reserved"},
+		{"IPv6 loopback", "https://[::1]:81/x.yaml", "[::1]", "loopback"},
+		{"IPv4-mapped loopback", "https://[::ffff:127.0.0.1]:81/x.yaml", "[::ffff:127.0.0.1]", "loopback"},
+		{"IPv6 unique local", "https://[fd00::1]:81/x.yaml", "[fd00::1]", "private"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := (&manifestSource{url: tc.url}).resolve()
@@ -172,6 +176,73 @@ func TestGetURL_RefusesEveryNonPublicClass(t *testing.T) {
 			}
 		})
 	}
+}
+
+// plainHTTPCheck runs the rest of the test with the plain http:// refusal as
+// production has it: a loopback host is refused too. The address allowance stays
+// as it is, so the refusal under test is the scheme's. It restores the allowance
+// with t.Cleanup. A test that calls it does not call t.Parallel.
+func plainHTTPCheck(t *testing.T) {
+	t.Helper()
+	previous := addrcheck.SetLoopbackHTTPAllowedForTests(false)
+	t.Cleanup(func() { addrcheck.SetLoopbackHTTPAllowedForTests(previous) })
+}
+
+// TestGetURL_RefusesPlainHTTPUnlessTheHostIsNamed: a url fetch is refused plain
+// http:// on the first request and on every redirect hop, with a registry policy
+// refusal that names the host and not the rest of the url, unless the policy's
+// InternalSourceHosts names the host (go-kure/launcher#1994).
+func TestGetURL_RefusesPlainHTTPUnlessTheHostIsNamed(t *testing.T) {
+	plainHTTPCheck(t)
+	srv, hits := countingServer(t)
+
+	t.Run("first request", func(t *testing.T) {
+		withCred := strings.Replace(srv.URL, "://", "://deploy:s3cr3t@", 1) + "/download/s3cr3t/x.yaml?sig=s3cr3t"
+		_, err := (&manifestSource{url: withCred}).resolve()
+		if err == nil {
+			t.Fatal("a plain http url was fetched")
+		}
+		registryRefusalOf(t, err)
+		want := `manifest source: fetch "` + srv.URL + `": request to host ` + hostOf(srv.URL) + ` refused: plain http:// is refused: use https`
+		if err.Error() != want {
+			t.Errorf("error = %q, want %q", err, want)
+		}
+		if n := hits.Load(); n != 0 {
+			t.Errorf("the server saw %d requests, want none", n)
+		}
+	})
+
+	t.Run("a named host is reached", func(t *testing.T) {
+		s := &manifestSource{url: srv.URL}
+		s.setInternalHosts([]string{"127.0.0.1"})
+		if _, err := s.resolve(); err != nil {
+			t.Fatalf("a named host was refused: %v", err)
+		}
+		if n := hits.Load(); n != 1 {
+			t.Errorf("the server saw %d requests, want 1", n)
+		}
+	})
+
+	t.Run("redirect hop", func(t *testing.T) {
+		before := hits.Load()
+		first := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, strings.Replace(srv.URL, "127.0.0.1", "localhost", 1), http.StatusFound)
+		}))
+		defer first.Close()
+		s := &manifestSource{url: first.URL}
+		s.setInternalHosts([]string{"127.0.0.1"}) // the first host is named, the hop's is not
+		_, err := s.resolve()
+		if err == nil {
+			t.Fatal("a redirect to a plain http host that is not named was followed")
+		}
+		registryRefusalOf(t, err)
+		if want := "redirect to host localhost:"; !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), "refused: plain http:// is refused: use https") {
+			t.Errorf("error = %q, want a hop refused as plain http naming localhost", err)
+		}
+		if hits.Load() != before {
+			t.Errorf("the redirect target saw a request")
+		}
+	})
 }
 
 // TestGetURL_AddressRefusalHidesTheURL pins that the refusal names the host and

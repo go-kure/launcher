@@ -28,8 +28,9 @@ it.
   reaches no address and met a refusal fails with a `*Refusal`, which `errors.As` finds
   through the client's wrapping. The caller closes the client's idle connections when done.
 - `CheckURL(u, internal)` refuses a plain `http://` request to a host `internal` does
-  not name; kure asks it about every request of a chart fetch, an `http://` archive an
-  `https://` index names included.
+  not name; `getURL` asks it about the first request and each redirect hop of a `url`, and
+  kure asks it about every request of a chart fetch, an `http://` archive an `https://` index
+  names included.
 - `SetLoopbackAllowedForTests(allowed)` lets a test serve a fixture on `127.0.0.1`
   and returns the previous setting. Loopback is the one class it passes.
   `SetLoopbackHTTPAllowedForTests(allowed)` does the same for the plain `http://`

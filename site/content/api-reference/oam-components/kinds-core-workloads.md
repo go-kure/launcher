@@ -2465,7 +2465,9 @@ policy refusal that names the host and the class, never the rest of the url
 (`manifest source: fetch "https://registry.example": connection to host registry.example
 refused: private address is not public`; a hop reads `redirect to host … refused: …`, with the host shown only when it is a
 plain host name or address). A policy that implements `InternalSourcePolicy` names the hosts
-reached on purpose. `http://` stays allowed for a `url`. Not checked: a proxy set in the
+reached on purpose. The first request and every redirect hop are also refused plain `http://` unless the
+policy names the host (`manifest source: fetch "http://registry.example": request to host registry.example
+refused: plain http:// is refused: use https`; a hop reads `redirect to host … refused: …`). Not checked: a proxy set in the
 environment, an internal service on a public address, a host the policy names, and a body a
 `ContentSourcePolicy` serves.
 

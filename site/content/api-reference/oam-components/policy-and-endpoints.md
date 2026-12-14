@@ -171,8 +171,8 @@ The classes, what each covers and what stays unclassified are in
   does not render or whose render does not decode (an `items` array on a kind that is no
   list, for one).
 - **A redirect of a `manifests` `url` source to a host outside the allowed registries, and a
-  connection of its fetch to a non-public address** (the first request or a redirect hop) are
-  fetch failures, with the error a fetch failure has and no `oam.ViolationError`; that error
+  connection of its fetch to a non-public address, or a plain `http://` request of it** (the first
+  request or a redirect hop) are fetch failures, with the error a fetch failure has and no `oam.ViolationError`; that error
   holds the `oam.PolicyRefusal` of class `oam.RefusalRegistry`, which `errors.As` reaches. A chart
   render's connection to a non-public address, or its plain `http://` request, is refused with the
   same class (go-kure/launcher#1994; `oam.InternalSourcePolicy` names the hosts it does not apply to).
