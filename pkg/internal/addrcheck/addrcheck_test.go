@@ -1,6 +1,8 @@
 package addrcheck
 
 import (
+	"context"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -145,6 +147,43 @@ func TestTransport_RefusesBeforeConnecting(t *testing.T) {
 	}
 	if n := hits.Load(); n != 0 {
 		t.Errorf("the server saw %d requests, want none", n)
+	}
+}
+
+// wrapped is a RoundTripper that is not an *http.Transport: what a program that
+// traces or wraps http.DefaultTransport leaves there.
+type wrapped struct{ http.RoundTripper }
+
+// TestTransport_IsNotBuiltFromTheDefaultTransport pins that Transport neither
+// assumes http.DefaultTransport is an *http.Transport nor inherits a dial hook
+// from it: a DialTLSContext on the default would connect an https request past
+// the address check.
+func TestTransport_IsNotBuiltFromTheDefaultTransport(t *testing.T) {
+	realCheck(t)
+	original := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = original })
+
+	var hookDialled atomic.Int32
+	hooked := original.(*http.Transport).Clone()
+	hooked.DialTLSContext = func(context.Context, string, string) (net.Conn, error) {
+		hookDialled.Add(1)
+		return nil, errors.New("the default transport's TLS dial hook ran")
+	}
+	for name, def := range map[string]http.RoundTripper{
+		"a wrapped default":         wrapped{original},
+		"a default with a TLS hook": hooked,
+	} {
+		t.Run(name, func(t *testing.T) {
+			http.DefaultTransport = def
+			var refusal *Refusal
+			err := get(t, "https://127.0.0.1:1/", nil)
+			if !errors.As(err, &refusal) {
+				t.Fatalf("error %v holds no *Refusal", err)
+			}
+		})
+	}
+	if n := hookDialled.Load(); n != 0 {
+		t.Errorf("the default transport's TLS dial hook ran %d times", n)
 	}
 }
 

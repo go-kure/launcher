@@ -1362,13 +1362,14 @@ steps; the transform calls it with `NoopPolicy` when no policy is passed.
   registry's token service and blob hops, and every redirect, so an empty
   allowlist still allows every host name and a name that resolves to a private
   address is refused. The URL check also refuses an `http://` archive an
-  `https://` index names. A refusal names the host and, for an address, the
-  class (`connection to host 127.0.0.1 at 127.0.0.1:5000 refused: loopback
-  address is not public`) and is a `RefusalRegistry` refusal. A host a policy
-  names in `oam.InternalSourcePolicy` is reached whatever it resolves to, and
-  over `http://`. Not checked: a proxy set in the environment, an internal
-  service on a public address, a stored chart (no request is made) and an
-  `oci://` archive an HTTP index names.
+  `https://` index names. A refusal is a `RefusalRegistry` refusal that names
+  the host and, for an address, the class (`connection to host 127.0.0.1
+  refused: loopback address is not public`; for plain http,
+  `request to host 127.0.0.1:5000 refused: plain http:// is refused: use
+  https`), without the resolved address. A host a policy names in
+  `oam.InternalSourcePolicy` is reached whatever it resolves to, and over
+  `http://`. Not checked: a proxy set in the environment, an internal service
+  on a public address and a stored chart (no request is made).
 - *A stored chart.* A policy that implements `ContentSourcePolicy` can serve the
   chart from a copy the caller holds instead of the network
   (go-kure/launcher#1669). The source is asked only after the host check above

@@ -558,7 +558,8 @@ for the format, and
 for a package.
 
 **Fetches** (go-kure/launcher#1994). `kurel build` fetches the `url` of a `manifests` or `crd` component
-and the chart of a `helm` or `helmtemplate` component from the network. It refuses a connection to a
+and the chart of a `helmtemplate` component, or of a `helm` component under template delivery, from the
+network. It refuses a connection to a
 non-public address (loopback, private, link-local, shared, multicast, reserved or unspecified), and a plain
 `http://` request for a chart. `kurel` sets no policy, so no host is named as an internal source, and the
 command has no flag to name one: a build that must fetch from an internal source runs through the library,

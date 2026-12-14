@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-kure/launcher/pkg/internal/addrcheck"
 	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/builtin/components"
 )
 
 // The chart render holds its fetch to two checks, always set whatever the policy
@@ -71,6 +72,71 @@ func TestHelmTemplate_RefusesAChartOnANonPublicAddress(t *testing.T) {
 	}
 	if n := requests.Load(); n != 0 {
 		t.Errorf("the chart server saw %d requests, want none", n)
+	}
+}
+
+// TestHelmTemplate_RefusalNamesTheHostNotTheAddress pins what a chart refusal
+// shows: the host the render named and the class, and not the address the host
+// resolved to nor the port, which kure's own message prints; and that the typed
+// refusal carries the same text, so a caller that extracts it keeps the host.
+func TestHelmTemplate_RefusalNamesTheHostNotTheAddress(t *testing.T) {
+	withAllowances(t, false, true)
+	srvURL, requests := startCountingHelmChartServer(t, "testchart", "0.1.0", contentChartFiles)
+	named := strings.Replace(srvURL, "127.0.0.1", "localhost", 1)
+	_, err := htTransform(named, &oam.NoopPolicy{})
+	if err == nil {
+		t.Fatal("a chart on a loopback address was fetched")
+	}
+	refusal := refusalOf(t, err)
+	const want = "connection to host localhost refused: loopback address is not public"
+	if refusal.Message != want {
+		t.Errorf("typed refusal = %q, want %q", refusal.Message, want)
+	}
+	if !strings.Contains(err.Error(), want) {
+		t.Errorf("error = %q, want it to contain %q", err, want)
+	}
+	if strings.Contains(err.Error(), "127.0.0.1") {
+		t.Errorf("error %q shows the resolved address", err)
+	}
+	if n := requests.Load(); n != 0 {
+		t.Errorf("the chart server saw %d requests, want none", n)
+	}
+}
+
+// TestHelmTemplate_RefusalSurvivesSecretValues pins that with secretValues set
+// the refusal is returned as it is, and not through the diagnostic re-render,
+// which reports another text and would lose the class if it were answered
+// differently.
+func TestHelmTemplate_RefusalSurvivesSecretValues(t *testing.T) {
+	withAllowances(t, false, true)
+	srvURL, _ := startCountingHelmChartServer(t, "testchart", "0.1.0", contentChartFiles)
+	tr := oam.NewTransformer(map[string]oam.ComponentHandler{"helmtemplate": &components.HelmTemplateHandler{}}, nil)
+	app := &oam.Application{
+		Metadata: oam.Metadata{Name: "shop"},
+		Spec: oam.ApplicationSpec{Components: []oam.Component{{
+			Name: "web",
+			Type: "helmtemplate",
+			Properties: map[string]any{
+				"chart":        "testchart",
+				"version":      "0.1.0",
+				"source":       map[string]any{"url": srvURL},
+				"secretValues": map[string]any{"credential": "sentinel-value-1"},
+			},
+		}}},
+	}
+	_, err := tr.Transform(app, oam.TransformContext{Namespace: "demo", Policy: &oam.NoopPolicy{}})
+	if err == nil {
+		t.Fatal("a chart on a loopback address was fetched")
+	}
+	refusalOf(t, err)
+	if strings.Contains(err.Error(), "withheld") {
+		t.Errorf("error %q went through the secret-values diagnostic", err)
+	}
+	if !strings.Contains(err.Error(), "connection to host 127.0.0.1 refused: loopback address is not public") {
+		t.Errorf("error = %q, want the refusal as the check wrote it", err)
+	}
+	if strings.Contains(err.Error(), "sentinel-value-1") {
+		t.Errorf("error %q repeats a secret value", err)
 	}
 }
 

@@ -138,7 +138,7 @@ and no prefix. A host it names is reached whatever it resolves to, and a chart m
 that does not implement it, and `NoopPolicy`, name no host, so the `kurel` command refuses a url or chart
 source on a non-public address. Not covered: a proxy set in the environment (the check sees the proxy's
 address), an internal service on a public address, a host the policy names (reached wherever its name
-resolves), a body a content source serves, and an `oci://` archive an HTTP chart index names.
+resolves), and a body a content source serves.
 
 `ObjectKindPolicy` says which kinds of object a build may emit and
 whether it may emit cluster-scoped ones: `AllowedObjectKinds()` (empty allows every kind),

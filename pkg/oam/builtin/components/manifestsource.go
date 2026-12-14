@@ -279,6 +279,9 @@ func getURL(rawURL string, allowedHosts, internalHosts []string) ([]byte, []stri
 			return redirectRefusal
 		},
 	}
+	// The client's transport is this fetch's own and no later fetch reuses it,
+	// so its idle connections close when this one is done.
+	defer httpClient.CloseIdleConnections()
 	resp, err := httpClient.Get(rawURL)
 	if err != nil {
 		if redirectRefusal != nil {
@@ -313,19 +316,25 @@ func getURL(rawURL string, allowedHosts, internalHosts []string) ([]byte, []stri
 // followed is the number of redirects the client had followed when the dial was
 // made: none means the first request.
 func addressRefusal(r *addrcheck.Refusal, followed int) error {
-	host := r.Host
-	if strings.Contains(host, ":") { // an IPv6 literal, which displayHost reads in brackets
-		host = "[" + host + "]"
-	}
-	shown, _ := displayHost(host)
-	if shown == "" {
-		shown = "(not shown)"
-	}
 	what := "connection to host"
 	if followed > 0 {
 		what = "redirect to host"
 	}
-	return oam.NewPolicyRefusal(oam.RefusalRegistry, fmt.Sprintf("%s %s refused: %s", what, shown, r.Cause))
+	return oam.NewPolicyRefusal(oam.RefusalRegistry, fmt.Sprintf("%s %s refused: %s", what, shownDialHost(r.Host), r.Cause))
+}
+
+// shownDialHost renders the host a dial was made to for a refusal: through
+// displayHost, with an IPv6 literal, which the dial reports without brackets, put
+// back in them, and "(not shown)" for a host that is not a plain host name or
+// address.
+func shownDialHost(host string) string {
+	if strings.Contains(host, ":") && !strings.HasPrefix(host, "[") {
+		host = "[" + host + "]"
+	}
+	if shown, _ := displayHost(host); shown != "" {
+		return shown
+	}
+	return "(not shown)"
 }
 
 // displayURL renders a fetch URL for an error message from its scheme and host,
