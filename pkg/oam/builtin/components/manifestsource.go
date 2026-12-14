@@ -304,7 +304,7 @@ func getURL(rawURL string, allowedHosts, internalHosts []string) ([]byte, []stri
 		if errors.As(err, &dialRefusal) {
 			return nil, nil, errors.Errorf("manifest source: fetch %q: %w", shown, addressRefusal(dialRefusal, followed))
 		}
-		return nil, nil, &fetchError{msg: "manifest source: fetch " + strconv.Quote(shown) + ": " + orDefault(failureCause(err), "request failed"), cause: err}
+		return nil, nil, newFetchError("manifest source: fetch "+strconv.Quote(shown), "request failed", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
@@ -312,7 +312,7 @@ func getURL(rawURL string, allowedHosts, internalHosts []string) ([]byte, []stri
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxManifestBytes+1))
 	if err != nil {
-		return nil, nil, &fetchError{msg: "manifest source: read " + strconv.Quote(shown) + ": " + orDefault(failureCause(err), "response body could not be read"), cause: err}
+		return nil, nil, newFetchError("manifest source: read "+strconv.Quote(shown), "response body could not be read", err)
 	}
 	if int64(len(body)) > maxManifestBytes {
 		return nil, nil, errors.Errorf("manifest source: %q response exceeds max size %d bytes", shown, maxManifestBytes)
@@ -422,10 +422,14 @@ func displayHost(host string) (shown string, trimmed bool) {
 // or a bracketed IPv6 address, with an optional numeric port.
 var plainHost = regexp.MustCompile(`^(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9._-]+)(:[0-9]+)?$`)
 
-// fetchError is a fetch or read failure whose text is fixed (see failureCause)
-// but whose cause stays reachable through errors.Is and errors.As, so a caller
-// can still tell a timeout or a refused connection from other failures. Its
-// Error never includes the cause's own text.
+// fetchError is a fetch or read failure whose text is fixed (see failureOf) and
+// whose cause is only the class failureOf kept: context.DeadlineExceeded for a
+// timeout, the system error of a failed network operation, or nothing. A caller
+// can still tell a timeout or a refused connection from other failures with
+// errors.Is and errors.As, and a caller that prints the chain finds no url in
+// it: the error behind it, which can quote the request url, a Location, a
+// trailer or a certificate, is not kept (go-kure/launcher#1997). Its Error never
+// includes the cause's own text.
 type fetchError struct {
 	msg   string
 	cause error
@@ -434,32 +438,43 @@ type fetchError struct {
 func (e *fetchError) Error() string { return e.msg }
 func (e *fetchError) Unwrap() error { return e.cause }
 
-// failureCause names why a request or a response read failed using fixed text
-// only, or returns "" when it has none. An error's own text is never repeated:
-// net/http's *url.Error names the request URL with only the password masked, a
-// malformed redirect Location or response trailer is quoted whole, and a nested
-// TLS error quotes the server's certificate, any of which can carry the URL's
-// credential. Named are a timeout, a failed host lookup, and otherwise the
-// failing network operation (dial, read, proxyconnect, …) with its system error
-// (connection refused, …).
-func failureCause(err error) string {
+// newFetchError is the fetchError of err, as prefix and the text failureOf names
+// for it, or fallback when it names none.
+func newFetchError(prefix, fallback string, err error) *fetchError {
+	text, kept := failureOf(err)
+	return &fetchError{msg: prefix + ": " + orDefault(text, fallback), cause: kept}
+}
+
+// failureOf names why a request or a response read failed using fixed text
+// only, or returns "" when it has none, and returns the cause a caller may keep
+// matching on, or nil. An error's own text is never repeated: net/http's
+// *url.Error names the request URL with only the password masked, a malformed
+// redirect Location or response trailer is quoted whole, and a nested TLS error
+// quotes the server's certificate, any of which can carry the URL's credential.
+// Named are a timeout, a failed host lookup, and otherwise the failing network
+// operation (dial, read, proxyconnect, …) with its system error (connection
+// refused, …). Only a timeout and a system error are kept, as
+// context.DeadlineExceeded and the syscall.Errno: neither holds a url or an
+// address. A failed host lookup is named and keeps nothing, since its error holds
+// the name.
+func failureOf(err error) (text string, kept error) {
 	var nerr net.Error
 	if errors.As(err, &nerr) && nerr.Timeout() {
-		return "timed out"
+		return "timed out", context.DeadlineExceeded
 	}
 	var dnsErr *net.DNSError
 	if errors.As(err, &dnsErr) {
-		return "host lookup failed"
+		return "host lookup failed", nil
 	}
 	var opErr *net.OpError
 	if errors.As(err, &opErr) {
 		var errno syscall.Errno
 		if errors.As(err, &errno) {
-			return opErr.Op + " failed: " + errno.Error()
+			return opErr.Op + " failed: " + errno.Error(), errno
 		}
-		return opErr.Op + " failed"
+		return opErr.Op + " failed", nil
 	}
-	return ""
+	return "", nil
 }
 
 // orDefault returns cause, or def when cause is empty.

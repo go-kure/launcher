@@ -1,7 +1,10 @@
 package components
 
 import (
+	"crypto/x509"
+	"encoding/pem"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"testing"
 
@@ -34,9 +37,39 @@ func TestMain(m *testing.M) {
 	for k, v := range inherited {
 		_ = os.Setenv(k, v)
 	}
+	trustHTTPTestCertificate()
 	addrcheck.SetLoopbackAllowedForTests(true)
 	addrcheck.SetLoopbackHTTPAllowedForTests(true)
 	os.Exit(m.Run())
+}
+
+// trustHTTPTestCertificate makes the process trust the one certificate every
+// httptest TLS server presents, so a test can serve an OCI registry, which the
+// registry client reaches over https, with no change to the code under test. Go
+// reads the system roots once, at the first use, so the environment variable
+// that names the certificate is set for that read and then put back.
+func trustHTTPTestCertificate() {
+	srv := httptest.NewTLSServer(http.NotFoundHandler())
+	defer srv.Close()
+	pemBytes := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw})
+	f, err := os.CreateTemp("", "httptest-cert-*.pem")
+	if err != nil {
+		return
+	}
+	defer func() { _ = os.Remove(f.Name()) }()
+	_, writeErr := f.Write(pemBytes)
+	closeErr := f.Close()
+	if writeErr != nil || closeErr != nil {
+		return
+	}
+	previous, had := os.LookupEnv("SSL_CERT_FILE")
+	_ = os.Setenv("SSL_CERT_FILE", f.Name())
+	_, _ = x509.SystemCertPool()
+	if had {
+		_ = os.Setenv("SSL_CERT_FILE", previous)
+	} else {
+		_ = os.Unsetenv("SSL_CERT_FILE")
+	}
 }
 
 // realAddressCheck runs the rest of the test under the address check as

@@ -384,9 +384,104 @@ func TestResolve_FetchErrorKeepsCause(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "manifest source: read ") {
 		t.Fatalf("error = %v, want a body read failure", err)
 	}
+	// A read failure that names no class keeps no cause: the original error is a
+	// malformed-trailer error, whose text is the server's.
 	var ferr *fetchError
-	if !errors.As(err, &ferr) || ferr.Unwrap() == nil {
-		t.Errorf("error %q: read failure dropped its cause", err)
+	if !errors.As(err, &ferr) || ferr.Unwrap() != nil {
+		t.Errorf("error %q: a read failure with no class must keep no cause", err)
+	}
+}
+
+// chainTexts returns the text of every error in err's chain, joined ones included.
+func chainTexts(err error) []string {
+	var texts []string
+	var walk func(error)
+	walk = func(e error) {
+		if e == nil {
+			return
+		}
+		texts = append(texts, e.Error())
+		// The chain is walked by hand, the way errors.Is does, to read every text.
+		switch u := e.(type) { //nolint:errorlint // a chain walker looks at each link itself
+		case interface{ Unwrap() error }:
+			walk(u.Unwrap())
+		case interface{ Unwrap() []error }:
+			for _, inner := range u.Unwrap() {
+				walk(inner)
+			}
+		}
+	}
+	walk(err)
+	return texts
+}
+
+// TestResolve_FetchErrorChainHoldsNoURL pins that the cause chain of a fetch or
+// read error holds none of what the server or the url carried: no *url.Error, whose
+// text is the request url with its userinfo, path and query, and no inner error
+// that quotes a Location, a trailer or a certificate (go-kure/launcher#1997). What
+// stays is the class a caller matches on: a timeout is a context.DeadlineExceeded
+// and a net.Error that times out, and a refused connection is its syscall.Errno.
+func TestResolve_FetchErrorChainHoldsNoURL(t *testing.T) {
+	hangUp := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		conn, _, err := w.(http.Hijacker).Hijack()
+		if err == nil {
+			_ = conn.Close()
+		}
+	}))
+	defer hangUp.Close()
+	badRedirect := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Location", "https://deploy:s3cr3t@example.com/x?sig=s3cr3t#bad%zz")
+		w.WriteHeader(http.StatusFound)
+	}))
+	defer badRedirect.Close()
+	badTrailer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, buf, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		_, _ = buf.WriteString("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n0\r\n" + r.URL.RawQuery + "\r\n\r\n")
+		_ = buf.Flush()
+	}))
+	defer badTrailer.Close()
+	// A port nothing listens on: bind one, then release it.
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	closedURL := "http://" + ln.Addr().String()
+	_ = ln.Close()
+	withCred := func(base, rest string) string {
+		return strings.Replace(base, "://", "://deploy:s3cr3t@", 1) + rest
+	}
+	cases := map[string]string{
+		"a hang-up":                         withCred(hangUp.URL, "/download/s3cr3t/x.yaml?sig=s3cr3t"),
+		"a malformed redirect":              withCred(badRedirect.URL, "/download/s3cr3t/x.yaml"),
+		"a malformed trailer":               badTrailer.URL + "/x.yaml?sig=s3cr3t",
+		"a refused connection":              withCred(closedURL, "/download/s3cr3t/x.yaml?sig=s3cr3t"),
+		"a refused connection, no userinfo": closedURL + "/x.yaml",
+	}
+	for name, rawURL := range cases {
+		t.Run(name, func(t *testing.T) {
+			_, err := (&manifestSource{url: rawURL}).resolve()
+			if err == nil {
+				t.Fatal("want a failure, got nil")
+			}
+			var urlErr *url.Error
+			if errors.As(err, &urlErr) {
+				t.Errorf("the chain holds a *url.Error: %v", urlErr)
+			}
+			for _, text := range chainTexts(err) {
+				if strings.Contains(text, "s3cr3t") || strings.Contains(text, "deploy") || strings.Contains(text, "/x.yaml") || strings.Contains(text, "download") {
+					t.Errorf("the chain holds %q, which carries part of the url or of what the server sent", text)
+				}
+			}
+		})
+	}
+
+	_, err = (&manifestSource{url: withCred(closedURL, "/x.yaml")}).resolve()
+	if !errors.Is(err, syscall.ECONNREFUSED) {
+		t.Errorf("error %q: errors.Is(syscall.ECONNREFUSED) = false, want true", err)
 	}
 }
 
@@ -446,27 +541,30 @@ func TestDisplayHost(t *testing.T) {
 	}
 }
 
-// TestFailureCause pins that a failure is named by fixed text only, never by
-// the error's own text, which can quote the URL, a server-sent header or
-// trailer, or a TLS certificate.
-func TestFailureCause(t *testing.T) {
+// TestFailureOf pins that a failure is named by fixed text only, never by the
+// error's own text, which can quote the URL, a server-sent header or trailer, or
+// a TLS certificate, and that what it keeps as the cause is a timeout or a
+// system error and nothing else.
+func TestFailureOf(t *testing.T) {
 	const leaky = "https://deploy:s3cr3t@example.com/x?sig=s3cr3t"
 	addr := &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 9}
 	cases := []struct {
-		name string
-		err  error
-		want string
+		name     string
+		err      error
+		want     string
+		wantKept error
 	}{
-		{"dial refused", &url.Error{Op: "Get", URL: leaky, Err: &net.OpError{Op: "dial", Net: "tcp", Addr: addr, Err: &os.SyscallError{Syscall: "connect", Err: syscall.ECONNREFUSED}}}, "dial failed: connection refused"},
-		{"host lookup", &url.Error{Op: "Get", URL: leaky, Err: &net.OpError{Op: "dial", Net: "tcp", Err: &net.DNSError{Err: "no such host", Name: "example.com", IsNotFound: true}}}, "host lookup failed"},
-		{"proxy TLS failure quoting a certificate", &url.Error{Op: "Get", URL: leaky, Err: &net.OpError{Op: "proxyconnect", Net: "tcp", Addr: addr, Err: errors.Errorf("tls: certificate is valid for %s, not localhost", leaky)}}, "proxyconnect failed"},
-		{"timeout", &url.Error{Op: "Get", URL: leaky, Err: context.DeadlineExceeded}, "timed out"},
-		{"malformed Location", &url.Error{Op: "Get", URL: leaky, Err: errors.Errorf("failed to parse Location header %q", leaky)}, ""},
-		{"malformed trailer", errors.Errorf("malformed MIME header: missing colon: %q", "sig=s3cr3t"), ""},
+		{"dial refused", &url.Error{Op: "Get", URL: leaky, Err: &net.OpError{Op: "dial", Net: "tcp", Addr: addr, Err: &os.SyscallError{Syscall: "connect", Err: syscall.ECONNREFUSED}}}, "dial failed: connection refused", syscall.ECONNREFUSED},
+		{"host lookup", &url.Error{Op: "Get", URL: leaky, Err: &net.OpError{Op: "dial", Net: "tcp", Err: &net.DNSError{Err: "no such host", Name: "example.com", IsNotFound: true}}}, "host lookup failed", nil},
+		{"proxy TLS failure quoting a certificate", &url.Error{Op: "Get", URL: leaky, Err: &net.OpError{Op: "proxyconnect", Net: "tcp", Addr: addr, Err: errors.Errorf("tls: certificate is valid for %s, not localhost", leaky)}}, "proxyconnect failed", nil},
+		{"timeout", &url.Error{Op: "Get", URL: leaky, Err: context.DeadlineExceeded}, "timed out", context.DeadlineExceeded},
+		{"malformed Location", &url.Error{Op: "Get", URL: leaky, Err: errors.Errorf("failed to parse Location header %q", leaky)}, "", nil},
+		{"malformed trailer", errors.Errorf("malformed MIME header: missing colon: %q", "sig=s3cr3t"), "", nil},
 	}
 	for _, tc := range cases {
-		if got := failureCause(tc.err); got != tc.want {
-			t.Errorf("%s: failureCause = %q, want %q", tc.name, got, tc.want)
+		got, kept := failureOf(tc.err)
+		if got != tc.want || !errors.Is(kept, tc.wantKept) {
+			t.Errorf("%s: failureOf = %q, %v, want %q, %v", tc.name, got, kept, tc.want, tc.wantKept)
 		}
 	}
 }

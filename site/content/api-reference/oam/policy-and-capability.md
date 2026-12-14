@@ -141,11 +141,14 @@ exempt another. A host it names is reached whatever it resolves to, and a
 `url` or a chart may be fetched from it over `http://`. A refusal is a `RefusalRegistry` refusal naming the
 host and the class of the address, or the host and the plain `http://` refusal, where the host is the
 author's own: the refusal of a redirect hop of a `url` names no host, and neither does that of a host of a
-chart fetch other than the host of the author's own chart url (`chart fetch refused: …`). A policy
-that does not implement it, and `NoopPolicy`, name no host, so the `kurel` command refuses a url or chart
-source on a non-public address. Not covered: a proxy set in the environment (the check sees the proxy's
-address), an internal service on a public address, a host the policy names (reached wherever its name
-resolves), and a body a content source serves.
+chart fetch other than the host of the author's own chart url (`chart fetch refused: …`). A chart fetch
+that fails for another reason names no host at all (`chart fetch failed: …`, go-kure/launcher#1997). A
+policy that does not implement it, and `NoopPolicy`, name no host, so the `kurel` command refuses a url or
+chart source on a non-public address. Not covered: a proxy set in the environment (the check sees the
+proxy's address), an internal service on a public address, a host the policy names (reached wherever its
+name resolves), the token service of an OCI registry (before the policy is asked, oras-go refuses a realm
+on a host other than the registry's that is, or resolves to, a non-public address), and a body a content
+source serves.
 
 `ObjectKindPolicy` says which kinds of object a build may emit and
 whether it may emit cluster-scoped ones: `AllowedObjectKinds()` (empty allows every kind),

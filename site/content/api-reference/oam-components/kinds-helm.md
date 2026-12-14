@@ -1373,6 +1373,21 @@ steps; the transform calls it with `NoopPolicy` when no policy is passed.
   `oam.InternalSourcePolicy` is reached whatever it resolves to, and over
   `http://`. Not checked: a proxy set in the environment, an internal service
   on a public address and a stored chart (no request is made).
+- *A fetch that fails for another reason.* An index that cannot be read or
+  does not list the chart version, an archive that answers an HTTP error or
+  cannot be reached, a registry pull that fails: the error shows one fixed
+  sentence for the step and names no host, because the error behind it can carry
+  a url, a host or an address the server chose (go-kure/launcher#1997):
+  `chart fetch failed: the chart archive could not be downloaded`. It ends in
+  the class where the failure has one (`timed out`, `dial failed: connection
+  refused`, `host lookup failed`). The error's cause is that class and nothing
+  else: a timeout matches `context.DeadlineExceeded`, a failed network
+  operation its `syscall.Errno`. A template failure of the chart, and the
+  refusals of the digest and manifest checks, keep their text. A registry's
+  token service is not covered by `oam.InternalSourcePolicy`: before the policy
+  is asked, oras-go refuses a token realm on a host other than the registry's
+  that is, or resolves to, a non-public address, and a realm over `http://` for
+  a registry reached over `https://`, so the pull fails closed.
 - *A stored chart.* A policy that implements `ContentSourcePolicy` can serve the
   chart from a copy the caller holds instead of the network
   (go-kure/launcher#1669). The source is asked only after the host check above
