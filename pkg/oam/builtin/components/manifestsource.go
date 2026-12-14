@@ -274,7 +274,7 @@ func getURL(rawURL string, allowedHosts, internalHosts []string) ([]byte, []stri
 			case enforceAllowedURLHosts(target, allowedHosts) != nil:
 				redirectRefusal = oam.NewPolicyRefusal(oam.RefusalRegistry, "redirect to a host not in allowed registries refused")
 			case addrcheck.CheckURL(req.URL, internalHosts) != nil:
-				redirectRefusal = plainHTTPRefusal("redirect to host", req.URL.Host, addrcheck.CheckURL(req.URL, internalHosts))
+				redirectRefusal = redirectHopRefusal(addrcheck.CheckURL(req.URL, internalHosts))
 			default:
 				redirectRefusal = nil
 				followed++
@@ -287,7 +287,7 @@ func getURL(rawURL string, allowedHosts, internalHosts []string) ([]byte, []stri
 	// anything is sent.
 	if u, err := url.Parse(rawURL); err == nil {
 		if refused := addrcheck.CheckURL(u, internalHosts); refused != nil {
-			return nil, nil, errors.Errorf("manifest source: fetch %q: %w", shown, plainHTTPRefusal("request to host", u.Host, refused))
+			return nil, nil, errors.Errorf("manifest source: fetch %q: %w", shown, plainHTTPRefusal(u.Host, refused))
 		}
 	}
 	// The client's transport is this fetch's own and no later fetch reuses it,
@@ -320,26 +320,31 @@ func getURL(rawURL string, allowedHosts, internalHosts []string) ([]byte, []stri
 	return body, hosts, nil
 }
 
-// addressRefusal turns a refused dial into the policy refusal getURL reports,
-// from the host the dial was made to and the class addrcheck named, never from
-// the url: a redirect hop's target is the server's, so its host passes
-// displayHost like any other and is not shown when it is not a plain host.
-// followed is the number of redirects the client had followed when the dial was
-// made: none means the first request.
-func addressRefusal(r *addrcheck.Refusal, followed int) error {
-	what := "connection to host"
-	if followed > 0 {
-		what = "redirect to host"
-	}
-	return oam.NewPolicyRefusal(oam.RefusalRegistry, fmt.Sprintf("%s %s refused: %s", what, shownDialHost(r.Host), r.Cause))
+// redirectHopRefusal is the policy refusal of a redirect hop, whatever the reason
+// addrcheck gives: fixed text and that reason, never the hop's host. The target
+// of a redirect is the server's, and its host can carry anything the server was
+// sent, a credential reflected into it included, as the older hop refusals say.
+func redirectHopRefusal(reason error) error {
+	return oam.NewPolicyRefusal(oam.RefusalRegistry, fmt.Sprintf("redirect to a host refused: %s", reason))
 }
 
-// plainHTTPRefusal is the policy refusal of a plain http:// request, for the
-// first request ("request to host") or a redirect hop ("redirect to host"): the
-// host as the url names it, through displayHost, and addrcheck's reason, never
-// the rest of the url.
-func plainHTTPRefusal(what, hostPort string, reason error) error {
-	return oam.NewPolicyRefusal(oam.RefusalRegistry, fmt.Sprintf("%s %s refused: %s", what, shownHostPort(hostPort), reason))
+// addressRefusal turns a refused dial into the policy refusal getURL reports,
+// from the host the dial was made to and the class addrcheck named, never from
+// the url. followed is the number of redirects the client had followed when the
+// dial was made: none means the first request, whose host is the author's own and
+// is shown, through displayHost; a hop is redirectHopRefusal.
+func addressRefusal(r *addrcheck.Refusal, followed int) error {
+	if followed > 0 {
+		return redirectHopRefusal(r.Cause)
+	}
+	return oam.NewPolicyRefusal(oam.RefusalRegistry, fmt.Sprintf("connection to host %s refused: %s", shownDialHost(r.Host), r.Cause))
+}
+
+// plainHTTPRefusal is the policy refusal of a plain http:// request of the first
+// request: the host as the author's url names it, through displayHost, and
+// addrcheck's reason, never the rest of the url. A hop is redirectHopRefusal.
+func plainHTTPRefusal(hostPort string, reason error) error {
+	return oam.NewPolicyRefusal(oam.RefusalRegistry, fmt.Sprintf("request to host %s refused: %s", shownHostPort(hostPort), reason))
 }
 
 // shownDialHost renders the host a dial was made to for a refusal: through

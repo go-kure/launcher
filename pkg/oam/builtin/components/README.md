@@ -877,14 +877,17 @@ archive an `https://` index names included. A policy that implements
 `oam.InternalSourcePolicy` names the hosts reached on purpose (`InternalSourceHosts()`, exact host names or IP
 literals): such a host is reached whatever it resolves to, and a `url` or a chart may be fetched from it over
 `http://`.
-A refusal is a `RefusalRegistry` policy refusal naming the host and the class, for a first request or a
-redirect hop of a `url` (`connection to host 127.0.0.1 refused: loopback address is not public`, or
-`request to host 127.0.0.1:8080 refused: plain http:// is refused: use https`, a hop reading `redirect to
-host`; the fetch error shows that url by scheme and host only, as every other `url` fetch error does) and for a request of the chart
+A refusal is a `RefusalRegistry` policy refusal naming the host and the class. For a `url` it names the
+host of the first request (`connection to host 127.0.0.1 refused: loopback address is not public`, or
+`request to host 127.0.0.1:8080 refused: plain http:// is refused: use https`; the fetch error shows that
+url by scheme and host only, as every other `url` fetch error does), and no host for a redirect hop, whose
+host is the server's and can carry a credential reflected into it (`redirect to a host refused:
+loopback address is not public`). For a request of the chart
 render (`helmtemplate "web": rendering chart: connection to host 127.0.0.1 refused: loopback address is not
 public`, or `request to host 127.0.0.1:8080 refused: plain http:// is refused: use https`), where the resolved
-address and the rest of kure's own message are left out, with or without `secretValues` (the refusal holds
-nothing the chart wrote, so it is returned as it is). A chart's other fetch errors are kure's and can carry
+address and the rest of kure's own message are left out. With `secretValues` set, a refusal of the render
+that has them is returned as it is (it holds nothing the chart wrote), and one that only the diagnostic
+render meets, which runs after another failure, is wrapped in that diagnostic's message. A chart's other fetch errors are kure's and can carry
 the repository or archive url; with `secretValues` set the error of the render that has them is withheld,
 and `secretRenderFailure` reports what a render without them says, which is kure's error again where that
 render fails the same way. No policy, `NoopPolicy` and a policy without the interface name no host.
