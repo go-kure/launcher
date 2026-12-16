@@ -69,7 +69,7 @@ type Origin struct {
 	// namespace there would be a message-format change independent of this field's
 	// actual purpose.
 	Namespace     string
-	Component     string // authored component name; "" at document/policy position
+	Component     string // authored component name; "" at document position and for an authored policy
 	ComponentType string
 	TraitType     string // authored trait type; "" unless the origin is a trait
 	PolicyName    string // authored policy name; "" unless the origin is a policy
@@ -248,22 +248,25 @@ var loweringPositionRules = map[Position]struct{ documents, components, traits, 
 	PositionPolicy:    {policies: true},
 }
 
-func validatePositionResult(pos Position, origin Origin, result LoweringResult) error {
+// validatePositionResult refuses a rule's result that holds more than its position may
+// emit, or nothing. The error names no origin: the caller marks it with the element's
+// (atOrigin at component, trait and policy position; a document origin at document).
+func validatePositionResult(pos Position, result LoweringResult) error {
 	if result.empty() {
-		return errors.Errorf("%s: lowering rule emitted nothing (D2 does not permit deletion)", origin)
+		return errors.New("lowering rule emitted nothing (D2 does not permit deletion)")
 	}
 	allowed := loweringPositionRules[pos]
 	if len(result.Documents) > 0 && !allowed.documents {
-		return errors.Errorf("%s: a %s-position rule may not emit Documents", origin, pos)
+		return errors.Errorf("a %s-position rule may not emit Documents", pos)
 	}
 	if len(result.Components) > 0 && !allowed.components {
-		return errors.Errorf("%s: a %s-position rule may not emit Components", origin, pos)
+		return errors.Errorf("a %s-position rule may not emit Components", pos)
 	}
 	if len(result.Traits) > 0 && !allowed.traits {
-		return errors.Errorf("%s: a %s-position rule may not emit Traits", origin, pos)
+		return errors.Errorf("a %s-position rule may not emit Traits", pos)
 	}
 	if len(result.Policies) > 0 && !allowed.policies {
-		return errors.Errorf("%s: a %s-position rule may not emit Policies", origin, pos)
+		return errors.Errorf("a %s-position rule may not emit Policies", pos)
 	}
 	return nil
 }
@@ -821,6 +824,13 @@ type LoweringStep struct {
 
 // LoweringError reports a failure during expansion. Error() prints the AUTHORED
 // origin first, the synthesized cause second, then the expansion chain (D7).
+//
+// Origin is the authored location of the element the engine refused: the component
+// (Component and ComponentType), the trait (TraitType, with the component it sits on)
+// or the policy (PolicyName) a rule refused or whose output was refused, so a caller
+// reads which one from the struct and never from the message. A refusal of the
+// document as a whole, and one at the document position, carry the document only
+// (Component and ComponentType empty). Origin.Rule is not set: Chain names the rules.
 type LoweringError struct {
 	Origin Origin
 	Chain  []LoweringStep
@@ -837,6 +847,42 @@ func (e *LoweringError) Error() string {
 }
 
 func (e *LoweringError) Unwrap() error { return e.Cause }
+
+// originError carries the authored origin of the element a rule's output was refused at,
+// from the site that found the refusal to runLowering, which lifts it into
+// LoweringError.Origin (loweringError). Its text is the origin and the cause, as the
+// message the sites printed before it, for a caller of lowerDocumentOnce or
+// lowerDocumentBody that prints the error itself.
+type originError struct {
+	origin Origin
+	err    error
+}
+
+func (e *originError) Error() string { return fmt.Sprintf("%s: %v", e.origin, e.err) }
+
+func (e *originError) Unwrap() error { return e.err }
+
+// atOrigin marks err as a refusal at the element authored at origin. A nil err stays nil.
+func atOrigin(err error, origin Origin) error {
+	if err == nil {
+		return nil
+	}
+	return &originError{origin: origin, err: err}
+}
+
+// loweringError builds the LoweringError for err, the failure of the document authored at
+// docOrigin: at the element err names (atOrigin) when it names one, else at the document.
+// The carried origin's Rule is cleared: it names the rule that produced the element, which
+// depends on how far the site had got, and LoweringError.Chain is where the rules are named.
+func loweringError(docOrigin Origin, chain []LoweringStep, err error) *LoweringError {
+	var oe *originError
+	if errors.As(err, &oe) {
+		origin := oe.origin
+		origin.Rule = ""
+		return &LoweringError{Origin: origin, Chain: chain, Cause: oe.err}
+	}
+	return &LoweringError{Origin: docOrigin, Chain: chain, Cause: err}
+}
 
 // hasLoweringRules reports whether any rule registered on t can fire on the
 // IN-TRANSFORM path. t.rawDocLoweringRules is excluded on purpose: nothing on that
@@ -1207,7 +1253,7 @@ func (t *Transformer) runLowering(seed []loweringDoc, ctx TransformContext) ([]l
 			if err != nil {
 				// Attribute to the document whose expansion actually failed, never
 				// to one closure-captured root.
-				return nil, &LoweringError{Origin: d.origin, Chain: chain, Cause: err}
+				return nil, loweringError(d.origin, chain, err)
 			}
 			if docChanged {
 				if !changed {
@@ -1413,8 +1459,8 @@ func (t *Transformer) lowerDocumentOnce(doc *Application, ctx TransformContext, 
 		if err != nil {
 			return nil, false, nil, errors.Wrapf(err, "%s", origin)
 		}
-		if verr := validatePositionResult(PositionDocument, origin, result); verr != nil {
-			return nil, false, nil, verr
+		if verr := validatePositionResult(PositionDocument, result); verr != nil {
+			return nil, false, nil, errors.Wrapf(verr, "%s", origin)
 		}
 		// Rule is re-derived here, not carried over from origin's own (possibly
 		// already-set) value — see Origin.Rule's doc comment. doc.Kind is still the
@@ -1627,7 +1673,7 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 			p, declaresSchema := rule.(PropertySchemaProvider)
 			if declaresSchema && !comp.synthesized {
 				if err := enforcePlatformReserved(p.PropertySchema(), comp.Properties, comp.rendered, "properties", PropertyError{Position: "component", Component: comp.Name}); err != nil {
-					return false, steps, errors.Wrapf(err, "%s", compOrigin)
+					return false, steps, atOrigin(err, compOrigin)
 				}
 			}
 			inputChecked := declaresSchema || comp.synthesized
@@ -1653,7 +1699,7 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 				probe := probeCopy(comp)
 				var err error
 				if declared, answered, err = outputsOf(p, &probe, lctx.documentName(), namer.hook, namer, lctx.imageLevel, lctx.sourceLevel); err != nil {
-					return false, steps, errors.Wrapf(err, "%s", compOrigin)
+					return false, steps, atOrigin(err, compOrigin)
 				}
 			}
 			resolvedBefore := 0
@@ -1662,7 +1708,7 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 			}
 			result, err := rule.LowerComponent(&comp, lctx)
 			if err != nil {
-				return false, steps, errors.Wrapf(err, "%s", compOrigin)
+				return false, steps, atOrigin(err, compOrigin)
 			}
 			if declared != nil {
 				// A forwarded output is held to what the component the rule emitted answers,
@@ -1674,11 +1720,11 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 					return t.componentOutputs(c, lctx.documentName(), namer.hook, namer, true, lctx.imageLevel, lctx.sourceLevel)
 				}
 				if err := checkRuleOutputs(compName, declared, answered, namer.lowered[resolvedBefore:], result.Components, outputsOf); err != nil {
-					return false, steps, errors.Wrapf(err, "%s", compOrigin)
+					return false, steps, atOrigin(err, compOrigin)
 				}
 			}
-			if err := validatePositionResult(PositionComponent, compOrigin, result); err != nil {
-				return false, steps, err
+			if err := validatePositionResult(PositionComponent, result); err != nil {
+				return false, steps, atOrigin(err, compOrigin)
 			}
 			// Rule is re-derived here — see Origin.Rule's doc comment. compOrigin was
 			// captured into lctx.Origin (above) BEFORE this line runs, so the rule
@@ -1690,7 +1736,7 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 			// the check too, before emission validation strips a null the author wrote.
 			if !inputChecked || emitsAuthoredComponents(rule) {
 				if err := t.enforceEmittedComponentReservations(result.Components, compOrigin.Rule, nil); err != nil {
-					return false, steps, errors.Wrapf(err, "%s", compOrigin)
+					return false, steps, atOrigin(err, compOrigin)
 				}
 			}
 			// A rule whose own traits travel as authored ones is held to the
@@ -1704,7 +1750,7 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 					return trait.synthesized && isForwardedTrait(trait, originalTraits)
 				}
 				if err := t.enforceEmittedTraitReservations(result.Components, nil, compOrigin.Rule, forwardedSynthesized); err != nil {
-					return false, steps, errors.Wrapf(err, "%s", compOrigin)
+					return false, steps, atOrigin(err, compOrigin)
 				}
 			}
 			names := make([]string, len(result.Components))
@@ -1714,10 +1760,10 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 				result.Components[j].synthesized = inputChecked && !emitsAuthoredComponents(rule)
 				names[j] = result.Components[j].Name
 				if err := t.validateEmittedComponent(&result.Components[j]); err != nil {
-					return false, steps, errors.Wrapf(err, "%s", compOrigin)
+					return false, steps, atOrigin(err, compOrigin)
 				}
 				if err := t.sealEmittedNestedTraits(&result.Components[j], compOrigin, originalTraits, inputChecked, authoredTraits, ctx.Capabilities); err != nil {
-					return false, steps, errors.Wrapf(err, "%s", compOrigin)
+					return false, steps, atOrigin(err, compOrigin)
 				}
 				// A trait a non-builtin rule wrote itself is part of the output the
 				// capability check judges, under the registered name the policy lists use
@@ -1739,13 +1785,13 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 			// invocation, a trait or document rule, or an author repeats is still a
 			// duplicate (validateComponent).
 			if err := t.stampSiblingGroups(result.Components); err != nil {
-				return false, steps, errors.Wrapf(err, "%s", compOrigin)
+				return false, steps, atOrigin(err, compOrigin)
 			}
 			newComponents = append(newComponents, result.Components...)
 			for j := range result.Policies {
 				result.Policies[j].origin = &compOrigin
 				if err := t.validateEmittedPolicy(&result.Policies[j]); err != nil {
-					return false, steps, errors.Wrapf(err, "%s", compOrigin)
+					return false, steps, atOrigin(err, compOrigin)
 				}
 				// A component-position rule may also emit Policies
 				// (loweringPositionRules); include them in the step's To so the
@@ -1804,7 +1850,7 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 			// as applyTraits holds a handler's (transform.go).
 			if declaresSchema {
 				if err := checkObjectGroups(p.PropertySchema(), topGroups(p), "properties"); err != nil {
-					return false, steps, errors.Wrapf(err, "%s", traitOrigin)
+					return false, steps, atOrigin(err, traitOrigin)
 				}
 			}
 			resolvedTrait := trait
@@ -1829,7 +1875,7 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 				// applyTraits.
 				if aware, ok := rule.(CapabilityAware); ok && aware.CapabilityRequired() && !matched {
 					key := buildCapabilityKey(trait)
-					return false, steps, withCapability(key, errors.Wrapf(ErrMissingCapability, "%s: capability %q not found in ClusterProfile", traitOrigin, key))
+					return false, steps, atOrigin(withCapability(key, errors.Wrapf(ErrMissingCapability, "capability %q not found in ClusterProfile", key)), traitOrigin)
 				}
 				// For a custom (non-built-in) trait type whose capability rendering
 				// resolved in the profile, warn or (under SetStrictCapabilities) error
@@ -1842,7 +1888,7 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 					if _, hasDef := t.capabilityDefs[trait.Type]; !hasDef {
 						msg := fmt.Sprintf("no CapabilityDefinition found for custom trait %q", trait.Type)
 						if t.strictCapabilities {
-							return false, steps, errors.Errorf("%s: %s", traitOrigin, msg)
+							return false, steps, atOrigin(errors.New(msg), traitOrigin)
 						}
 						if t.warnHandler != nil {
 							t.warnHandler(msg)
@@ -1858,12 +1904,12 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 				// the trait's own record (Trait.RenderReserved) exempt.
 				if declaresSchema {
 					if err := enforcePlatformReserved(p.PropertySchema(), trait.Properties, trait.rendered, "properties", PropertyError{Position: "trait", Component: comp.Name, Trait: trait.Type}); err != nil {
-						return false, steps, errors.Wrapf(err, "%s", traitOrigin)
+						return false, steps, atOrigin(err, traitOrigin)
 					}
 					// Nested Required on the merged properties, as applyTraits checks it
 					// (go-kure/launcher#765).
 					if err := checkNestedRequired(p.PropertySchema(), topGroups(p), resolvedTrait.Properties, "properties", boundCapability(matched, matchedKey)); err != nil {
-						return false, steps, errors.Wrapf(err, "%s", traitOrigin)
+						return false, steps, atOrigin(err, traitOrigin)
 					}
 				}
 
@@ -1876,7 +1922,7 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 				// Its Properties are final, so they are checked as they stand, a value
 				// the rule recorded with Trait.RenderReserved exempt.
 				if err := enforcePlatformReserved(p.PropertySchema(), trait.Properties, trait.rendered, "properties", PropertyError{Position: "trait", Component: comp.Name, Trait: trait.Type}); err != nil {
-					return false, steps, errors.Wrapf(err, "%s", traitOrigin)
+					return false, steps, atOrigin(err, traitOrigin)
 				}
 			}
 			// This rule's output is synthesized only when its input was checked: the
@@ -1898,10 +1944,10 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 			lctx.Document, lctx.Component, lctx.Origin, lctx.Namer = doc, &comp, traitOrigin, namer
 			result, err := rule.LowerTrait(&resolvedTrait, lctx)
 			if err != nil {
-				return false, steps, errors.Wrapf(err, "%s", traitOrigin)
+				return false, steps, atOrigin(err, traitOrigin)
 			}
-			if err := validatePositionResult(PositionTrait, traitOrigin, result); err != nil {
-				return false, steps, err
+			if err := validatePositionResult(PositionTrait, result); err != nil {
+				return false, steps, atOrigin(err, traitOrigin)
 			}
 			// Rule is re-derived here — see Origin.Rule's doc comment.
 			traitOrigin.Rule = loweringRuleIdentity(string(PositionTrait), trait.Type, rule)
@@ -1909,10 +1955,10 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 			// properties map with an emitted component.
 			if !inputChecked {
 				if err := t.enforceEmittedComponentReservations(result.Components, traitOrigin.Rule, nil); err != nil {
-					return false, steps, errors.Wrapf(err, "%s", traitOrigin)
+					return false, steps, atOrigin(err, traitOrigin)
 				}
 				if err := t.enforceEmittedTraitReservations(result.Components, result.Traits, traitOrigin.Rule, nil); err != nil {
-					return false, steps, errors.Wrapf(err, "%s", traitOrigin)
+					return false, steps, atOrigin(err, traitOrigin)
 				}
 			}
 			names := make([]string, len(result.Traits))
@@ -1926,7 +1972,7 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 				result.Traits[j].authoredIndex = trait.authoredIndex
 				names[j] = result.Traits[j].Type
 				if err := t.validateEmittedTrait(&result.Traits[j]); err != nil {
-					return false, steps, errors.Wrapf(err, "%s", traitOrigin)
+					return false, steps, atOrigin(err, traitOrigin)
 				}
 			}
 			t.recordRuleTraits(namer, trait.Type, result.Traits)
@@ -1939,10 +1985,10 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 				// group member it decorates must not join that group (stampSiblingGroups).
 				result.Components[j].siblingGroup = nil
 				if err := t.validateEmittedComponent(&result.Components[j]); err != nil {
-					return false, steps, errors.Wrapf(err, "%s", traitOrigin)
+					return false, steps, atOrigin(err, traitOrigin)
 				}
 				if err := t.sealEmittedNestedTraits(&result.Components[j], traitOrigin, nil, inputChecked, false, nil); err != nil {
-					return false, steps, errors.Wrapf(err, "%s", traitOrigin)
+					return false, steps, atOrigin(err, traitOrigin)
 				}
 				t.recordRuleTraits(namer, trait.Type, result.Components[j].Traits)
 				// A trait-position rule may also emit Components (loweringPositionRules);
@@ -1955,7 +2001,7 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 			for j := range result.Policies {
 				result.Policies[j].origin = &traitOrigin
 				if err := t.validateEmittedPolicy(&result.Policies[j]); err != nil {
-					return false, steps, errors.Wrapf(err, "%s", traitOrigin)
+					return false, steps, atOrigin(err, traitOrigin)
 				}
 				names = append(names, result.Policies[j].Name)
 				pendingPolicies = append(pendingPolicies, result.Policies[j])
@@ -1999,10 +2045,10 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 		lctx.Document, lctx.Origin, lctx.Namer = doc, polOrigin, namer
 		result, err := rule.LowerPolicy(&pol, lctx)
 		if err != nil {
-			return false, steps, errors.Wrapf(err, "%s", polOrigin)
+			return false, steps, atOrigin(err, polOrigin)
 		}
-		if err := validatePositionResult(PositionPolicy, polOrigin, result); err != nil {
-			return false, steps, err
+		if err := validatePositionResult(PositionPolicy, result); err != nil {
+			return false, steps, atOrigin(err, polOrigin)
 		}
 		// Rule is re-derived here — see Origin.Rule's doc comment.
 		polOrigin.Rule = loweringRuleIdentity(string(PositionPolicy), pol.Type, rule)
@@ -2011,7 +2057,7 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 			result.Policies[j].origin = &polOrigin
 			names[j] = result.Policies[j].Name
 			if err := t.validateEmittedPolicy(&result.Policies[j]); err != nil {
-				return false, steps, errors.Wrapf(err, "%s", polOrigin)
+				return false, steps, atOrigin(err, polOrigin)
 			}
 		}
 		newPolicies = append(newPolicies, result.Policies...)
@@ -2291,7 +2337,7 @@ func (t *Transformer) enforceAuthoredReservations(doc *Application, docOrigin Or
 		}
 		if !comp.synthesized {
 			if err := t.enforceComponentReservations(comp, "properties", PropertyError{Position: "component", Component: comp.Name}); err != nil {
-				return errors.Wrapf(err, "%s", compOrigin)
+				return atOrigin(err, compOrigin)
 			}
 		}
 		// A synthesized component may still carry an authored trait a checked rule
@@ -2308,7 +2354,7 @@ func (t *Transformer) enforceAuthoredReservations(doc *Application, docOrigin Or
 					traitOrigin.TraitType = trait.Type
 					traitOrigin.Index = k
 				}
-				return errors.Wrapf(err, "%s", traitOrigin)
+				return atOrigin(err, traitOrigin)
 			}
 		}
 	}

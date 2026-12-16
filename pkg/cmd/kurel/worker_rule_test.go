@@ -77,8 +77,7 @@ func TestWorkerRule_OriginRule(t *testing.T) {
 func TestWorkerRule_ParseErrorPrefix(t *testing.T) {
 	_, err := newBuiltinTransformer().Transform(workerApp(map[string]any{"image": "UPPER CASE"}),
 		oam.TransformContext{Namespace: "ns", Domain: kurelDomain})
-	const want = `lowering document "app" in document "app" (kind "Application"): ` +
-		`component "w" (type "worker") in document "app" (kind "Application"): ` +
+	const want = `lowering component "w" (type "worker") in document "app" (kind "Application"): ` +
 		`image "UPPER CASE" rejected: could not parse reference: UPPER CASE`
 	if err == nil || err.Error() != want {
 		t.Errorf("err = %v\nwant  %s", err, want)

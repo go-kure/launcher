@@ -142,7 +142,7 @@ func capabilityRefusals() []capabilityRefusal {
 				return err
 			}},
 		{name: "capability missing, lowering rule", key: "needs-cap",
-			text:  `lowering document "myapp" in document "myapp" (kind "Application"): trait "needs-cap" on component "app" in document "myapp" (kind "Application"): capability "needs-cap" not found in ClusterProfile: oam: capability key not found in ClusterProfile`,
+			text:  `lowering trait "needs-cap" on component "app" in document "myapp" (kind "Application"): capability "needs-cap" not found in ClusterProfile: oam: capability key not found in ClusterProfile`,
 			inner: innerMissingCapability,
 			build: func(t *testing.T) error {
 				tr := NewTransformer(map[string]ComponentHandler{"webservice": &pipelineComponentHandler{typ: "webservice"}}, nil)

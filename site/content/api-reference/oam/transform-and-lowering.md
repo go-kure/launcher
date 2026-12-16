@@ -605,6 +605,18 @@ stamped once and copied verbatim onto every element expanded from it at any dept
 so a `LoweringError` always leads with the YAML the user actually wrote, then the
 synthesized cause, then the expansion chain (`LoweringStep`s) that produced it.
 
+A `LoweringError`'s `Origin` is the authored location of the element the engine
+refused, so a caller that lowers several documents reads which element it was with
+`errors.As`, never from the message. A refusal at component position (a rule's own
+error, an emitted element that fails validation, an authored reserved value) has
+`Origin.Component` and `Origin.ComponentType` set; at trait position it also has
+`Origin.TraitType`, with the component the trait sits on; at policy position it has
+`Origin.PolicyName`, and a policy a rule emitted carries the origin of the element that
+emitted it. A refusal at document position names the document only. `Origin.Rule` is
+never set on a `LoweringError`: its `Chain` names the rules. The message names the
+element once, as in `lowering component "web" (type "helm") in document "shop" (kind
+"Application"): <cause>`.
+
 `Origin.Rule` is the one field on `Origin` that is NOT copied verbatim: it identifies
 the lowering rule that most recently produced the element — `"<position>/<type>"`
 (e.g. `"trait/expose"`), suffixed with `"@<version>"` when the rule also implements

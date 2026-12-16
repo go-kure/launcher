@@ -61,7 +61,7 @@ func TestNameCollisionError_ThroughTheBuiltinHandlers(t *testing.T) {
 			name: "the Kustomizations of two oci components",
 			doc: helmNamesApp(ociNamesComponent("manifests", "manifests", "", "        kustomizationName: delivery\n") +
 				ociNamesComponent("other", "other", "", "        kustomizationName: delivery\n")),
-			want: `lowering document "shop" in document "shop" (kind "Application"): component "other" (type "oci") in document "shop" (kind "Application"): ` +
+			want: `lowering component "other" (type "oci") in document "shop" (kind "Application"): ` +
 				`oci: naming the Kustomization: name collision: ` + ociKustomizationKindName + ` "delivery" is named by ` +
 				`component "manifests" (role "oci-kustomization", set by kustomizationName) and by ` +
 				`component "other" (role "oci-kustomization", set by kustomizationName); give one of them another name`,

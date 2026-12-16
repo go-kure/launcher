@@ -352,8 +352,8 @@ func (t *Transformer) lowerRawOnce(d loweringDoc, ctx TransformContext, namer *N
 	// Emitting nothing is an error here exactly as at every other position: D2 does
 	// not permit deletion, so a claimed raw input always yields at least one output
 	// document.
-	if err := validatePositionResult(PositionDocument, d.origin, result); err != nil {
-		return nil, nil, err
+	if err := validatePositionResult(PositionDocument, result); err != nil {
+		return nil, nil, errors.Wrapf(err, "%s", d.origin)
 	}
 	// The chain names a raw step "rawdocument/<apiVersion>/<kind>": label
 	// "rawdocument", not string(PositionDocument), because d.rule is a

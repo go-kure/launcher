@@ -64,8 +64,7 @@ func TestWebserviceRule_OriginRule(t *testing.T) {
 func TestWebserviceRule_ParseErrorPrefix(t *testing.T) {
 	_, err := newBuiltinTransformer().Transform(webserviceApp(map[string]any{"image": "UPPER CASE"}),
 		oam.TransformContext{Namespace: "ns", Domain: kurelDomain})
-	const want = `lowering document "app" in document "app" (kind "Application"): ` +
-		`component "web" (type "webservice") in document "app" (kind "Application"): ` +
+	const want = `lowering component "web" (type "webservice") in document "app" (kind "Application"): ` +
 		`image "UPPER CASE" rejected: could not parse reference: UPPER CASE`
 	if err == nil || err.Error() != want {
 		t.Errorf("err = %v\nwant  %s", err, want)
@@ -73,6 +72,8 @@ func TestWebserviceRule_ParseErrorPrefix(t *testing.T) {
 	var le *oam.LoweringError
 	if !stderrors.As(err, &le) {
 		t.Errorf("err is %T, want it to carry *oam.LoweringError", err)
+	} else if le.Origin.Component != "web" || le.Origin.ComponentType != "webservice" {
+		t.Errorf("Origin = %+v, want component web of type webservice", le.Origin)
 	}
 }
 
