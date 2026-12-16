@@ -611,8 +611,8 @@ refused, so a caller that lowers several documents reads which element it was wi
 error, an emitted element that fails validation, an authored reserved value) has
 `Origin.Component` and `Origin.ComponentType` set; at trait position it also has
 `Origin.TraitType`, with the component the trait sits on; at policy position it has
-`Origin.PolicyName` for a policy the author wrote. A policy a rule emitted carries the
-origin of the element that emitted it, so its refusal names that component or trait, with
+`Origin.PolicyName` for a policy the author wrote. A policy that a component or trait
+rule emitted keeps the origin of that component or trait, so its refusal names it, with
 `Origin.PolicyName` empty. A refusal at document position names the document only, and
 so do a type-resolution failure of an emitted element and a failure of the whole-document
 check after the rules settle: those name the element in the message text only. `Origin.Rule` is
