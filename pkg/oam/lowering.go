@@ -827,8 +827,10 @@ type LoweringStep struct {
 //
 // Origin is the authored location of the element the engine refused: the component
 // (Component and ComponentType), the trait (TraitType, with the component it sits on)
-// or the policy (PolicyName) a rule refused or whose output was refused, so a caller
-// reads which one from the struct and never from the message. A refusal of the
+// or the authored policy (PolicyName) a rule refused or whose output was refused, so a
+// caller reads which one from the struct and never from the message. A policy a rule
+// emitted carries the origin of the element that emitted it, so its refusal names that
+// component or trait and leaves PolicyName empty. A refusal of the
 // document as a whole, and one at the document position, carry the document only
 // (Component and ComponentType empty). Origin.Rule is not set: Chain names the rules.
 type LoweringError struct {
