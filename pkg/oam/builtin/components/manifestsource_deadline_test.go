@@ -184,14 +184,15 @@ func shortFetchTimeout(t *testing.T) {
 
 // blockedConnects counts the sockets of this network namespace that are in
 // SYN_SENT towards 127.0.0.1:port, the state a connect to stallListener sits in
-// while its SYN is dropped. /proc/net/tcp lists the remote address as
-// "0100007F:<port in hex>" and SYN_SENT as state 02.
+// while its SYN is dropped. /proc/net/tcp lists the remote address as the IPv4
+// address in the host's byte order (0100007F for 127.0.0.1 on a little-endian
+// machine), a colon and the port in hex, and SYN_SENT as state 02.
 func blockedConnects(port int) (int, error) {
 	data, err := os.ReadFile("/proc/net/tcp")
 	if err != nil {
 		return 0, err
 	}
-	remote := fmt.Sprintf("0100007F:%04X", port)
+	remote := fmt.Sprintf("%08X:%04X", binary.NativeEndian.Uint32([]byte{127, 0, 0, 1}), port)
 	count := 0
 	for _, line := range strings.Split(string(data), "\n") {
 		if f := strings.Fields(line); len(f) > 3 && f[2] == remote && f[3] == "02" {
@@ -207,15 +208,20 @@ func blockedConnects(port int) (int, error) {
 // stall: a runner paused for the whole deadline, then an immediate refusal, ends
 // the same way without a dial ever waiting on the allowed address. So the test
 // asks the socket: the watch counts the connects blocked towards the port before
-// the fetch (the listener's own fillers) and needs one more while it runs. The
-// stop function joins the watcher before it reads the result, and t.Cleanup ends
-// the watch of a test that fails first.
+// the fetch (the listener's own fillers) and needs one more while it runs. Only a
+// sample taken before the watch's start plus stallDeadline counts: the client's
+// timer starts after the watch does, so such a sample was taken before the
+// client's deadline, and a connect that began after it, while the request was
+// already ending, is not a dial the request waited on. The stop function joins
+// the watcher before it reads the result, and t.Cleanup ends the watch of a test
+// that fails first.
 func watchStalledDial(t *testing.T, port int) (stop func()) {
 	t.Helper()
 	baseline, err := blockedConnects(port)
 	if err != nil {
 		t.Fatalf("cannot read /proc/net/tcp to see the dial stall: %v", err)
 	}
+	cutoff := time.Now().Add(stallDeadline)
 	var seen atomic.Bool
 	var readErr atomic.Pointer[error]
 	quit := make(chan struct{})
@@ -230,7 +236,7 @@ func watchStalledDial(t *testing.T, port int) (stop func()) {
 				readErr.Store(&err)
 				return
 			}
-			if n > baseline {
+			if n > baseline && time.Now().Before(cutoff) {
 				seen.Store(true)
 			}
 			select {
