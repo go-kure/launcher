@@ -11,7 +11,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"os"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -73,16 +76,49 @@ func stallListener(t *testing.T) int {
 	return port
 }
 
+// ipv6Unsupported reports whether err is a kernel saying it has no IPv6 sockets,
+// EAFNOSUPPORT, the one error that makes the probe below a skip. Any other
+// error, EMFILE and ENFILE included, is a runner problem the test must not hide
+// by skipping. This file is Linux-only, so no other platform's error applies.
+func ipv6Unsupported(err error) bool {
+	return errors.Is(err, syscall.EAFNOSUPPORT)
+}
+
+// TestIPv6ProbeSkipsOnlyOnAddressFamilyUnsupported pins what ipv6Unsupported
+// takes for "no IPv6 sockets": EAFNOSUPPORT alone.
+func TestIPv6ProbeSkipsOnlyOnAddressFamilyUnsupported(t *testing.T) {
+	for _, tc := range []struct {
+		err  error
+		skip bool
+	}{
+		{syscall.EAFNOSUPPORT, true},
+		{syscall.EMFILE, false},
+		{syscall.ENFILE, false},
+		{syscall.ENOBUFS, false},
+		{syscall.EACCES, false},
+		{syscall.EPERM, false},
+		{nil, false},
+	} {
+		if got := ipv6Unsupported(tc.err); got != tc.skip {
+			t.Errorf("ipv6Unsupported(%v) = %v, want %v", tc.err, got, tc.skip)
+		}
+	}
+}
+
 // useStallName makes stallName resolve to fd00::1 and 127.0.0.1, the two
 // addresses above, for the rest of the test. net.DefaultResolver is one variable
 // for the whole test binary, so a test that calls it does not call t.Parallel.
 // Go creates the IPv6 socket before it asks Control about the address, so the
-// test needs IPv6 sockets, though no IPv6 route; a kernel without them skips it.
+// test needs IPv6 sockets, though no IPv6 route. A kernel without them
+// (EAFNOSUPPORT) skips it; any other error from the probe fails it.
 func useStallName(t *testing.T) {
 	t.Helper()
 	probe, err := syscall.Socket(syscall.AF_INET6, syscall.SOCK_STREAM, 0)
 	if err != nil {
-		t.Skipf("no IPv6 sockets, so fd00::1 never reaches the address check: %v", err)
+		if ipv6Unsupported(err) {
+			t.Skipf("no IPv6 sockets, so fd00::1 never reaches the address check: %v", err)
+		}
+		t.Fatalf("probing for IPv6 sockets: %v", err)
 	}
 	_ = syscall.Close(probe)
 	previous := net.DefaultResolver
@@ -146,9 +182,87 @@ func shortFetchTimeout(t *testing.T) {
 	t.Cleanup(func() { fetchTimeout = previous })
 }
 
+// blockedConnects counts the sockets of this network namespace that are in
+// SYN_SENT towards 127.0.0.1:port, the state a connect to stallListener sits in
+// while its SYN is dropped. /proc/net/tcp lists the remote address as
+// "0100007F:<port in hex>" and SYN_SENT as state 02.
+func blockedConnects(port int) (int, error) {
+	data, err := os.ReadFile("/proc/net/tcp")
+	if err != nil {
+		return 0, err
+	}
+	remote := fmt.Sprintf("0100007F:%04X", port)
+	count := 0
+	for _, line := range strings.Split(string(data), "\n") {
+		if f := strings.Fields(line); len(f) > 3 && f[2] == remote && f[3] == "02" {
+			count++
+		}
+	}
+	return count, nil
+}
+
+// watchStalledDial starts watching for the dial that stalls on stallListener's
+// port and returns the function that ends the watch and fails the test when no
+// such dial was seen. A fetch that ended after its deadline did not necessarily
+// stall: a runner paused for the whole deadline, then an immediate refusal, ends
+// the same way without a dial ever waiting on the allowed address. So the test
+// asks the socket: the watch counts the connects blocked towards the port before
+// the fetch (the listener's own fillers) and needs one more while it runs. The
+// stop function joins the watcher before it reads the result, and t.Cleanup ends
+// the watch of a test that fails first.
+func watchStalledDial(t *testing.T, port int) (stop func()) {
+	t.Helper()
+	baseline, err := blockedConnects(port)
+	if err != nil {
+		t.Fatalf("cannot read /proc/net/tcp to see the dial stall: %v", err)
+	}
+	var seen atomic.Bool
+	var readErr atomic.Pointer[error]
+	quit := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		tick := time.NewTicker(5 * time.Millisecond)
+		defer tick.Stop()
+		for {
+			n, err := blockedConnects(port)
+			if err != nil {
+				readErr.Store(&err)
+				return
+			}
+			if n > baseline {
+				seen.Store(true)
+			}
+			select {
+			case <-quit:
+				return
+			case <-tick.C:
+			}
+		}
+	}()
+	var once sync.Once
+	end := func() {
+		once.Do(func() { close(quit) })
+		<-done
+	}
+	t.Cleanup(end)
+	return func() {
+		t.Helper()
+		end()
+		if p := readErr.Load(); p != nil {
+			t.Errorf("cannot read /proc/net/tcp to see the dial stall: %v", *p)
+		} else if !seen.Load() {
+			t.Error("no connect to the allowed address was ever blocked: the fetch did not stall on it")
+		}
+	}
+}
+
 // requireStalled fails the test when a fetch begun at start ended before its
 // deadline: a fetch that ended early did not stall, and the refusal it reports is
-// the dial's own error, which the old error handling reported as well.
+// the dial's own error, which the old error handling reported as well. It does
+// not show that the fetch stalled: start is taken before the client's timer
+// starts, so a pause as long as the deadline passes it too. watchStalledDial
+// shows the stall.
 func requireStalled(t *testing.T, start time.Time) {
 	t.Helper()
 	if elapsed := time.Since(start); elapsed < stallDeadline {
@@ -166,12 +280,14 @@ func TestGetURL_RefusalSurvivesTheDeadline(t *testing.T) {
 	port := stallListener(t)
 
 	rawURL := fmt.Sprintf("https://%s:%d/x.yaml", stallName, port)
+	stopWatch := watchStalledDial(t, port)
 	start := time.Now()
 	_, err := (&manifestSource{url: rawURL}).resolve()
 	if err == nil {
 		t.Fatal("the fetch of a name that stalls succeeded")
 	}
 	requireStalled(t, start)
+	stopWatch()
 	registryRefusalOf(t, err)
 	if errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("error %q is a timeout, want the address refusal", err)
@@ -194,12 +310,14 @@ func TestGetURL_RefusalSurvivesTheDeadlineOnAHop(t *testing.T) {
 	}))
 	defer first.Close()
 
+	stopWatch := watchStalledDial(t, port)
 	start := time.Now()
 	_, err := (&manifestSource{url: first.URL}).resolve()
 	if err == nil {
 		t.Fatal("the fetch of a redirect to a name that stalls succeeded")
 	}
 	requireStalled(t, start)
+	stopWatch()
 	registryRefusalOf(t, err)
 	if errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("error %q is a timeout, want the address refusal", err)

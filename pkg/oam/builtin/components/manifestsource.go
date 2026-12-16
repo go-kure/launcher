@@ -241,10 +241,16 @@ func storedCopyUsable(c oam.Content, allowedHosts []string, usable func([]byte) 
 // internalHosts is reached whatever it resolves to. The first request and every
 // redirect hop are also refused plain http://, unless the host is in
 // internalHosts (addrcheck.CheckURL). A refusal is a RefusalRegistry policy
-// refusal, as the redirect refusals are, and a dial that met one is reported
-// whatever ends the request first: a name with a refused address and an allowed
-// one that never answers ends in the refusal and not in the client's timeout,
-// when the dial reached the refused address before the deadline.
+// refusal, as the redirect refusals are. When the request fails, a refusal the
+// dial recorded is reported in place of the client's error, so a name with a
+// refused address and an allowed one that never answers ends in the refusal and
+// not in the client's timeout. The cutoff is the read of that record once the
+// request has failed, not the deadline: a dial the deadline left running can
+// record a refusal after the deadline and before the read, and it is reported; a
+// dial that had not met the refused address by then ends as the timeout. A
+// refusal of a redirect hop takes precedence over a dial's, and a dial that
+// recorded a refusal on one address can still be waiting on the other when the
+// request ends.
 func getURL(rawURL string, allowedHosts, internalHosts []string) ([]byte, []string, error) {
 	shown := displayURL(rawURL)
 	var hosts []string
@@ -432,13 +438,15 @@ var plainHost = regexp.MustCompile(`^(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9._-]+)(:[0-9]
 // timeout, the system error of a failed network operation, or nothing. A caller
 // can still tell a timeout or a refused connection from other failures with
 // errors.Is and errors.As, and a caller that prints the chain finds only this
-// error's own text and the class: the error behind it, which can quote the
-// request url, a Location, a trailer or a certificate, is not kept
+// error's own text and the class where there is one: the error behind it, which
+// can quote the request url, a Location, a trailer or a certificate, is not kept
 // (go-kure/launcher#1997). A url fetch's text names the url by scheme and host
 // (displayURL); a chart fetch's names no url, only the sentence for the step that
-// failed and the same class, which for a failed network operation includes its
-// system error (chartFetchFailure). Its Error is that fixed text and the class,
-// never the text of the error it was made from.
+// failed and the same class where there is one, which for a failed network
+// operation includes its system error (chartFetchFailure). Its Error is that fixed text, which names the
+// class where failureOf names one and is the fixed sentence alone where it names
+// none (a url fetch's fallback, or a chart fetch's step sentence), never the text
+// of the error it was made from.
 type fetchError struct {
 	msg   string
 	cause error
