@@ -237,6 +237,12 @@ when the rule wrote the type as an identity. The same holds for the platform-res
 and for the members of a same-name sibling group. A rule reads the Naming hook of the run
 through `LoweringContext.NamingHook`.
 
+A lowering refusal reports which element it refused. The origin of the lowering error names
+the component, the trait or the authored policy that a rule refused, so a caller reads it from
+the error and never from the message. A refusal at document position names the document only.
+The guide on transform and lowering lists the failures that still name the element in the
+message only.
+
 A consumer sees what a configuration-defined model emits through `TransformContext.EmitHook`.
 The model rule calls it through `LoweringContext.EmitModelComponent`, once for each component it
 emits, in part order and only after the whole render succeeded. The call carries a `ModelEmit`: the
