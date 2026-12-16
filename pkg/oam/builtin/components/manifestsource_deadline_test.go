@@ -212,7 +212,10 @@ func blockedConnects(port int) (int, error) {
 // sample taken before the watch's start plus stallDeadline counts: the client's
 // timer starts after the watch does, so such a sample was taken before the
 // client's deadline, and a connect that began after it, while the request was
-// already ending, is not a dial the request waited on. The stop function joins
+// already ending, is not a dial the request waited on. The cutoff is measured
+// from the watch's start, so a runner that pauses for most of the deadline
+// between the watch and the client's timer can fail a test that did stall: a
+// false failure is the price, never a false pass. The stop function joins
 // the watcher before it reads the result, and t.Cleanup ends the watch of a test
 // that fails first.
 func watchStalledDial(t *testing.T, port int) (stop func()) {

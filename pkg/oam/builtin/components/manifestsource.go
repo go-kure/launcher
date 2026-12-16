@@ -244,14 +244,14 @@ func storedCopyUsable(c oam.Content, allowedHosts []string, usable func([]byte) 
 // refusal, as the redirect refusals are. When the request fails, a refusal the
 // dial recorded is reported in place of the client's error, so a name with a
 // refused address and an allowed one that never answers ends in the refusal and
-// not in the client's timeout, when the dial has met the refused address by the
-// cutoff. The cutoff is the read of that record once the
-// request has failed, not the deadline: a dial the deadline left running can
-// record a refusal after the deadline and before the read, and it is reported; a
-// dial that had not met the refused address by then ends as the timeout. A
-// refusal of a redirect hop takes precedence over a dial's, and a dial that
-// recorded a refusal on one address can still be waiting on the other when the
-// request ends.
+// not in the client's timeout, when the dial has recorded its refusal by the
+// cutoff. The cutoff is the read of that record once the request has failed, not
+// the deadline: a dial the deadline left running can record a refusal after the
+// deadline and before the read, and it is reported; a dial that has recorded none
+// by then, because it has not reached the refused address or not yet stored the
+// refusal, ends as the timeout. A refusal of a redirect hop takes precedence over
+// a dial's, and a dial that recorded a refusal on one address can still be
+// waiting on the other when the request ends.
 func getURL(rawURL string, allowedHosts, internalHosts []string) ([]byte, []string, error) {
 	shown := displayURL(rawURL)
 	var hosts []string
@@ -443,13 +443,15 @@ var plainHost = regexp.MustCompile(`^(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9._-]+)(:[0-9]
 // can quote the request url, a Location, a trailer or a certificate, is not kept
 // (go-kure/launcher#1997). A url fetch's text names the url by scheme and host
 // (displayURL); a chart fetch's names no url, only the sentence for the step that
-// failed and the same class where there is one, which for a failed network
-// operation includes its system error where the operation has one
-// (chartFetchFailure). Its Error is that fixed text, which names the class where
-// failureOf names one. Where it names none the text holds the fixed sentence
-// alone: a url fetch's ends, after its scheme and host, in its fallback sentence
-// ("request failed", "response body could not be read"), and a chart fetch's is
-// its step sentence. It is never the text of the error it was made from.
+// failed and the same class where there is one (chartFetchFailure). The class
+// is "timed out" for a timeout, with no system error even where one sits behind
+// it, and for another failed network operation the operation and its system
+// error where it has one. Its Error is that fixed text. Where failureOf names no
+// class the text holds the fixed sentence alone: a url fetch's ends in its
+// fallback sentence ("request failed", "response body could not be read"),
+// after the scheme and host it names or "(url without a host)", and a chart
+// fetch's is its step sentence. It is never the text of the error it was made
+// from.
 type fetchError struct {
 	msg   string
 	cause error
