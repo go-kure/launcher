@@ -145,7 +145,7 @@ func TestNameCollision_RecognisedThroughTheTransform(t *testing.T) {
 			name:   "a lowered member named twice",
 			rule:   &twice,
 			doc:    siblingDoc(probe("web", nil)),
-			prefix: `lowering document "app" in document "app" (kind "Application"): component "web" (type "probe") in document "app" (kind "Application"): `,
+			prefix: `lowering component "web" (type "probe") in document "app" (kind "Application"): `,
 			want: func() NameCollisionError {
 				web := NameCollisionMember{
 					Component: "web", Role: NameRoleOCIKustomization,

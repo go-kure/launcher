@@ -1244,11 +1244,11 @@ func TestLower_EmittedComponentIsValidated(t *testing.T) {
 	if !stderrors.As(err, &lerr) {
 		t.Fatalf("expected a *LoweringError, got %T: %v", err, err)
 	}
-	// runLowering attributes a LoweringError to the document being expanded; the
-	// failing element's own authored origin is carried in the wrapped cause, which
-	// Error() prints right after it.
-	if lerr.Origin.Document != "myapp" || lerr.Origin.DocumentKind != "Application" {
-		t.Errorf("expected the authored document origin, got %+v", lerr.Origin)
+	// runLowering attributes a LoweringError to the element whose output was refused,
+	// the component "shop" the emitted one descends from, in the authored document.
+	if lerr.Origin.Document != "myapp" || lerr.Origin.DocumentKind != "Application" ||
+		lerr.Origin.Component != "shop" || lerr.Origin.ComponentType != "web-and-cache" {
+		t.Errorf("expected the authored origin of component shop, got %+v", lerr.Origin)
 	}
 	msg := err.Error()
 	for _, want := range []string{`component "shop" (type "web-and-cache")`, `emitted component "shop-web"`, `unsupported field "imagee"`} {

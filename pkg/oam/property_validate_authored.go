@@ -216,7 +216,7 @@ func (t *Transformer) enforceDocumentReservations(app *Application) error {
 			docOrigin = seed
 		}
 		if err := t.enforceAuthoredReservations(app, docOrigin); err != nil {
-			return &LoweringError{Origin: seed, Cause: err}
+			return loweringError(seed, nil, err)
 		}
 		return nil
 	}
