@@ -879,7 +879,7 @@ literals): such a host is reached whatever it resolves to, and a `url` or a char
 `http://`.
 A refusal is a `RefusalRegistry` policy refusal naming the host and the class. A `url` whose name has
 a refused address and an allowed one that never answers fails with that refusal and not with the
-timeout the fetch ends in (go-kure/launcher#1998). The cutoff is the read of the refusal the dial
+timeout the fetch ends in, when its dial has met the refused address by the cutoff (go-kure/launcher#1998). The cutoff is the read of the refusal the dial
 recorded, taken once the request has failed, and not the fetch's deadline: a dial the deadline left
 running can record a refusal after the deadline and before that read, and it is reported. A dial that
 has not met the refused address by then, a redirect that leaves less than Go's 300 ms fallback delay
