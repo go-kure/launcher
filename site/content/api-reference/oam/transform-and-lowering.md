@@ -611,8 +611,11 @@ refused, so a caller that lowers several documents reads which element it was wi
 error, an emitted element that fails validation, an authored reserved value) has
 `Origin.Component` and `Origin.ComponentType` set; at trait position it also has
 `Origin.TraitType`, with the component the trait sits on; at policy position it has
-`Origin.PolicyName`, and a policy a rule emitted carries the origin of the element that
-emitted it. A refusal at document position names the document only. `Origin.Rule` is
+`Origin.PolicyName` for a policy the author wrote. A policy a rule emitted carries the
+origin of the element that emitted it, so its refusal names that component or trait, with
+`Origin.PolicyName` empty. A refusal at document position names the document only, and
+so do a type-resolution failure of an emitted element and a failure of the whole-document
+check after the rules settle: those name the element in the message text only. `Origin.Rule` is
 never set on a `LoweringError`: its `Chain` names the rules. The message names the
 element once, as in `lowering component "web" (type "helm") in document "shop" (kind
 "Application"): <cause>`.

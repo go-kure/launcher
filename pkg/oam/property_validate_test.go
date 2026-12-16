@@ -1250,6 +1250,11 @@ func TestLower_EmittedComponentIsValidated(t *testing.T) {
 		lerr.Origin.Component != "shop" || lerr.Origin.ComponentType != "web-and-cache" {
 		t.Errorf("expected the authored origin of component shop, got %+v", lerr.Origin)
 	}
+	// The emitted component carries the rule that produced it in its Origin.Rule, which
+	// the engine's own origin for the refusal does not keep.
+	if lerr.Origin.Rule != "" {
+		t.Errorf("expected an empty Origin.Rule, got %q", lerr.Origin.Rule)
+	}
 	msg := err.Error()
 	for _, want := range []string{`component "shop" (type "web-and-cache")`, `emitted component "shop-web"`, `unsupported field "imagee"`} {
 		if !strings.Contains(msg, want) {

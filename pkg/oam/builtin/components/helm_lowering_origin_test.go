@@ -2,6 +2,7 @@ package components_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/go-kure/launcher/pkg/oam"
@@ -40,6 +41,10 @@ func TestHelmRule_TemplateRefusalNamesTheComponent(t *testing.T) {
 			}
 			if le.Origin.Component != "tuned" || le.Origin.ComponentType != "helm" || le.Origin.Document != "shop" {
 				t.Errorf("Origin = %+v, want component tuned of type helm in document shop", le.Origin)
+			}
+			// The refusal is the one this property draws, not another error of the component.
+			if want := "delivery: template does not support " + name + " "; !strings.Contains(le.Cause.Error(), want) {
+				t.Errorf("Cause = %q, want it to contain %q", le.Cause, want)
 			}
 		})
 	}
