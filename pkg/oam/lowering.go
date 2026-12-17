@@ -886,6 +886,86 @@ func loweringError(docOrigin Origin, chain []LoweringStep, err error) *LoweringE
 	return &LoweringError{Origin: docOrigin, Chain: chain, Cause: err}
 }
 
+// componentOriginOf is the authored origin of comp, the component at index i of the
+// document authored at docOrigin: the origin an earlier round stamped on it, else the one
+// derived from the document origin and the component's current name and type. A component
+// an earlier round-N component/trait-position rule emitted carries its stamped authored
+// origin, and consulting it first keeps a renamed component at its authored location.
+func componentOriginOf(comp *Component, docOrigin Origin, i int) Origin {
+	if origin, ok := comp.Origin(); ok {
+		return origin
+	}
+	return Origin{Document: docOrigin.Document, DocumentKind: docOrigin.DocumentKind, Namespace: docOrigin.Namespace, Component: comp.Name, ComponentType: comp.Type, Index: i}
+}
+
+// traitOriginOf is the authored origin of trait, the trait at index k of the component
+// whose origin is compOrigin: its stamped origin, else one derived from compOrigin (itself
+// resolved by componentOriginOf), not from the component's current name and type. A
+// forwarded trait (sealEmittedNestedTraits' carve-out deliberately leaves it unstamped)
+// belongs to the authored identity compOrigin holds, so a renamed component forwarding its
+// original traits unchanged keeps Origin's "authored location first" doctrine (see Origin).
+func traitOriginOf(trait *Trait, compOrigin Origin, k int) Origin {
+	if origin, ok := trait.Origin(); ok {
+		return origin
+	}
+	origin := compOrigin
+	origin.TraitType = trait.Type
+	origin.Index = k
+	// A trait a component rule forwarded behind one of its own sits at a shifted k; its
+	// slot in the slice the rule was handed is the authored one.
+	if trait.authoredIndex != nil {
+		origin.Index = *trait.authoredIndex
+	}
+	return origin
+}
+
+// policyOriginOf is the authored origin of pol, the policy at index i of the document
+// authored at docOrigin: its stamped origin (a policy emitted from a component or trait
+// position rule, then re-claimed by a policy-position rule, keeps it), else one derived
+// from the document origin and the policy's current name.
+func policyOriginOf(pol *ApplicationPolicy, docOrigin Origin, i int) Origin {
+	if origin, ok := pol.Origin(); ok {
+		return origin
+	}
+	return Origin{Document: docOrigin.Document, DocumentKind: docOrigin.DocumentKind, Namespace: docOrigin.Namespace, PolicyName: pol.Name, Index: i}
+}
+
+// elementOrigin is the authored origin of the element of doc that ref names, the document
+// authored at docOrigin. A zero ref names the document and returns docOrigin.
+func elementOrigin(doc *Application, docOrigin Origin, ref elemRef) Origin {
+	switch ref.position {
+	case PositionComponent:
+		return componentOriginOf(&doc.Spec.Components[ref.index], docOrigin, ref.index)
+	case PositionTrait:
+		comp := &doc.Spec.Components[ref.index]
+		return traitOriginOf(&comp.Traits[ref.trait], componentOriginOf(comp, docOrigin, ref.index), ref.trait)
+	case PositionPolicy:
+		return policyOriginOf(&doc.Spec.Policies[ref.index], docOrigin, ref.index)
+	case PositionDocument, "":
+		return docOrigin
+	}
+	return docOrigin
+}
+
+// originNamesElement reports whether origin, the origin of the element of doc that ref
+// names, already carries that element's own name and type: an authored element does, and an
+// element a rule emitted does not, because its origin is its authored ancestor's.
+func originNamesElement(origin Origin, doc *Application, ref elemRef) bool {
+	switch ref.position {
+	case PositionComponent:
+		c := &doc.Spec.Components[ref.index]
+		return origin.Component == c.Name && origin.ComponentType == c.Type
+	case PositionTrait:
+		c := &doc.Spec.Components[ref.index]
+		return origin.Component == c.Name && origin.TraitType == c.Traits[ref.trait].Type
+	case PositionPolicy:
+		return origin.PolicyName == doc.Spec.Policies[ref.index].Name
+	case PositionDocument, "":
+		return false
+	}
+	return false
+}
+
 // hasLoweringRules reports whether any rule registered on t can fire on the
 // IN-TRANSFORM path. t.rawDocLoweringRules is excluded on purpose: nothing on that
 // path ever consults it — lowerDocumentOnce reads t.docLoweringRules only — so
@@ -1269,9 +1349,17 @@ func (t *Transformer) runLowering(seed []loweringDoc, ctx TransformContext) ([]l
 					// round and the settled check dispatch on the registered name, so the emitted
 					// types are resolved to it here, as the authored ones are before round 0. A plain
 					// name a handler or rule is registered under stays as written.
-					resolved, err := t.resolveEmitted(doc)
+					resolved, ref, err := t.resolveEmittedAt(doc)
 					if err != nil {
-						return nil, &LoweringError{Origin: d.origin, Chain: chain, Cause: err}
+						// The refusal names the element whose type did not resolve, at the origin
+						// it was authored at. The resolver's text names the element too, so it
+						// keeps that prefix only where the origin names another element: the
+						// emitted one, whose own name the origin of its authored ancestor lacks.
+						origin := elementOrigin(doc, d.origin, ref)
+						if !originNamesElement(origin, doc, ref) {
+							err = refPrefixed(doc, ref, err)
+						}
+						return nil, loweringError(d.origin, chain, atOrigin(err, origin))
 					}
 					doc = resolved
 				}
@@ -1281,8 +1369,12 @@ func (t *Transformer) runLowering(seed []loweringDoc, ctx TransformContext) ([]l
 		cur = next
 		if !changed {
 			for _, d := range cur {
-				if err := t.validateSettled(d.doc, d.apiVersion); err != nil {
-					return nil, &LoweringError{Origin: d.origin, Chain: chain, Cause: err}
+				if ref, err := t.validateSettled(d.doc, d.apiVersion); err != nil {
+					if ref == (elemRef{}) {
+						// No element carries the failure: it is the document's.
+						return nil, &LoweringError{Origin: d.origin, Chain: chain, Cause: err}
+					}
+					return nil, loweringError(d.origin, chain, atOrigin(err, elementOrigin(d.doc, d.origin, ref)))
 				}
 			}
 			return cur, nil
@@ -1294,6 +1386,11 @@ func (t *Transformer) runLowering(seed []loweringDoc, ctx TransformContext) ([]l
 // document so the caller can attribute a failure to that document's own authored
 // origin — a batched pass over every document returns the first failure with no index
 // into them, which is adequate only while every document shares one root origin.
+//
+// A failure of one component, trait or policy also returns the element, so the caller
+// attributes it to that element's authored origin. A failure no element carries (the API
+// version, kind, name or namespace of the document, no components) returns the zero ref
+// and stays the document's.
 //
 // The check runs against a LowerableTypes carrying no *Kinds* or *TraitTypes* — a
 // document kind or component/trait type still present after the fixpoint settles is,
@@ -1309,7 +1406,7 @@ func (t *Transformer) runLowering(seed []loweringDoc, ctx TransformContext) ([]l
 // under (loweringDoc.apiVersion). runLowering serves only the in-transform path, whose
 // seed carries none, so it is "" there; LowerRaws applies the same group rule to what
 // a raw rule emits through checkLoweredAPIVersion directly.
-func (t *Transformer) validateSettled(doc *Application, allowedAPIVersion string) error {
+func (t *Transformer) validateSettled(doc *Application, allowedAPIVersion string) (elemRef, error) {
 	customTraitTypes := make(map[string]bool, len(t.capabilityDefs)+len(t.traitHandlers))
 	for name := range t.capabilityDefs {
 		customTraitTypes[name] = true
@@ -1351,14 +1448,14 @@ func (t *Transformer) validateSettled(doc *Application, allowedAPIVersion string
 	// unchanged — validateWithExtraTypes enforces SupportedAPIVersion because it also
 	// serves authored input.
 	if err := checkLoweredAPIVersion(doc, allowedAPIVersion); err != nil {
-		return err
+		return elemRef{}, err
 	}
 	if doc.APIVersion != SupportedAPIVersion {
 		normalized := *doc
 		normalized.APIVersion = SupportedAPIVersion
 		doc = &normalized
 	}
-	return validateWithExtraTypes(doc, customTraitTypes, customComponentTypes, customPolicyTypes, LowerableTypes{})
+	return validateWithExtraTypesAt(doc, customTraitTypes, customComponentTypes, customPolicyTypes, LowerableTypes{})
 }
 
 // checkLoweredAPIVersion accepts a lowered document under SupportedAPIVersion or
@@ -1639,10 +1736,7 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 		// one from the component's current (possibly already-renamed) name/type. Only
 		// a component the fixpoint has never stamped falls back to the synthesized
 		// form.
-		compOrigin, ok := comp.Origin()
-		if !ok {
-			compOrigin = Origin{Document: docOrigin.Document, DocumentKind: docOrigin.DocumentKind, Namespace: docOrigin.Namespace, Component: comp.Name, ComponentType: comp.Type, Index: i}
-		}
+		compOrigin := componentOriginOf(&comp, docOrigin, i)
 
 		if rule, ok := t.componentLoweringRules[comp.Type]; ok {
 			// Snapshot the traits attached BEFORE the rule runs: a rule that preserves
@@ -1813,27 +1907,7 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 			// Same fallback as compOrigin above: a trait already stamped by an earlier
 			// round (e.g. a sealed trait re-claimed by a second TraitLoweringRule) keeps
 			// its own authored origin instead of one re-derived from its current type.
-			traitOrigin, traitOK := trait.Origin()
-			if !traitOK {
-				// Derive from compOrigin (already resolved above, itself falling back to
-				// comp.Origin() first), not from comp.Name/comp.Type directly. Round-9
-				// Codex regression: a forwarded trait (sealEmittedNestedTraits' carve-out
-				// below deliberately leaves it unstamped) previously fell back to
-				// doc.Metadata.Name/comp.Name/comp.Type here — the CURRENT, possibly
-				// synthesized identity — instead of the already-correctly-resolved
-				// authored identity compOrigin holds, losing Origin's "authored location
-				// first" doctrine (see Origin's doc comment) for exactly the case
-				// (a renamed component forwarding its original traits unchanged) that
-				// doctrine exists to cover.
-				traitOrigin = compOrigin
-				traitOrigin.TraitType = trait.Type
-				traitOrigin.Index = k
-				// A trait a component rule forwarded behind one of its own sits at a
-				// shifted k; its slot in the slice the rule was handed is the authored one.
-				if trait.authoredIndex != nil {
-					traitOrigin.Index = *trait.authoredIndex
-				}
-			}
+			traitOrigin := traitOriginOf(&trait, compOrigin, k)
 
 			rule, ok := t.traitLoweringRules[trait.Type]
 			if !ok {
@@ -2033,10 +2107,7 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 		// Same fallback as compOrigin/traitOrigin above: a policy already stamped by an
 		// earlier round (emitted from a component/trait-position rule, then re-claimed
 		// by a policy-position rule) keeps its own authored origin.
-		polOrigin, polOK := pol.Origin()
-		if !polOK {
-			polOrigin = Origin{Document: docOrigin.Document, DocumentKind: docOrigin.DocumentKind, Namespace: docOrigin.Namespace, PolicyName: pol.Name, Index: i}
-		}
+		polOrigin := policyOriginOf(&pol, docOrigin, i)
 
 		rule, ok := t.policyLoweringRules[pol.Type]
 		if !ok {

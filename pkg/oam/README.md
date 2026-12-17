@@ -239,9 +239,11 @@ through `LoweringContext.NamingHook`.
 
 A lowering refusal reports which element it refused. The origin of the lowering error names
 the component, the trait or the authored policy that a rule refused, so a caller reads it from
-the error and never from the message. A refusal at document position names the document only.
-The guide on transform and lowering lists the failures that still name the element in the
-message only.
+the error and never from the message. This holds for a type of an emitted element that does
+not resolve and for a document that fails validation after the rules settle: each names the
+component, the trait or the policy at fault. A refusal at document position names the
+document only, and so does a failure that no element carries, such as the apiVersion, kind,
+name or namespace of the document, or a document with no components.
 
 A consumer sees what a configuration-defined model emits through `TransformContext.EmitHook`.
 The model rule calls it through `LoweringContext.EmitModelComponent`, once for each component it
