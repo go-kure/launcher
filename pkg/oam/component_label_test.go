@@ -227,15 +227,18 @@ func TestValidateComponentLabelValues(t *testing.T) {
 		}
 		return cs
 	}
-	if err := validateComponentLabelValues(names("web", long, dottedName(t, 200))); err != nil {
+	if _, err := validateComponentLabelValues(names("web", long, dottedName(t, 200))); err != nil {
 		t.Errorf("distinct label values: unexpected error %v", err)
 	}
-	if err := validateComponentLabelValues(names(long, "web", ComponentLabelValue(long))); err == nil {
+	// The later of the two colliding components is the one named.
+	if i, err := validateComponentLabelValues(names(long, "web", ComponentLabelValue(long))); err == nil {
 		t.Error("a name equal to another component's projection was accepted")
+	} else if i != 2 {
+		t.Errorf("collision named component %d, want the later one, 2", i)
 	}
 	// Two long names whose values coincide cannot be built without a 40-bit
 	// digest collision; the same long name twice stands in for that shape.
-	if err := validateComponentLabelValues(names(long, long)); err == nil {
+	if _, err := validateComponentLabelValues(names(long, long)); err == nil {
 		t.Error("two components with the same projected value were accepted")
 	}
 }

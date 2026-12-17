@@ -438,14 +438,52 @@ func (t *Transformer) resolveTypes(app *Application) (*Application, error) {
 // handler or a rule is registered under stays as written, so only an identity a rule wrote
 // changes, and a name that dispatch took before still dispatches.
 func (t *Transformer) resolveEmitted(app *Application) (*Application, error) {
-	ids := t.identities()
-	ids.keep = &keptTypes{component: t.isComponentKey, trait: t.isTraitKey, policy: t.isPolicyKey}
-	return ids.resolve(app, byKey)
+	out, ref, err := t.resolveEmittedAt(app)
+	if err != nil {
+		return nil, refPrefixed(app, ref, err)
+	}
+	return out, nil
 }
 
+// resolveEmittedAt is resolveEmitted that returns the element a failure is about and the
+// resolver's own error, with no element named in its text.
+func (t *Transformer) resolveEmittedAt(app *Application) (*Application, elemRef, error) {
+	ids := t.identities()
+	ids.keep = &keptTypes{component: t.isComponentKey, trait: t.isTraitKey, policy: t.isPolicyKey}
+	return ids.resolveAt(app, byKey)
+}
+
+// resolve is resolveAt with the failing element named in the error text, as Parse,
+// Transform and ResolveTypes return it.
 func (ids *typeIdentities) resolve(app *Application, form typeForm) (*Application, error) {
+	out, ref, err := ids.resolveAt(app, form)
+	if err != nil {
+		return nil, refPrefixed(app, ref, err)
+	}
+	return out, nil
+}
+
+// refPrefixed names in err's text the element of app that ref refers to: the component, the
+// trait of a component, or the policy. A zero ref returns err as it is.
+func refPrefixed(app *Application, ref elemRef, err error) error {
+	switch ref.position {
+	case PositionComponent:
+		return errors.Errorf("component %q: %w", app.Spec.Components[ref.index].Name, err)
+	case PositionTrait:
+		return errors.Errorf("component %q trait[%d]: %w", app.Spec.Components[ref.index].Name, ref.trait, err)
+	case PositionPolicy:
+		return errors.Errorf("policy %q: %w", app.Spec.Policies[ref.index].Name, err)
+	case PositionDocument, "":
+		return err
+	}
+	return err
+}
+
+// resolveAt resolves the type references of app. A reference that does not resolve returns
+// the resolver's error with the element it is about, and no element named in its text.
+func (ids *typeIdentities) resolveAt(app *Application, form typeForm) (*Application, elemRef, error) {
 	if ids == nil || (ids.components == nil && ids.traits == nil && ids.policies == nil) {
-		return app, nil
+		return app, elemRef{}, nil
 	}
 	resolveRef := func(ix *typeIndex, keep func(string) bool, ref string, form typeForm) (string, bool, error) {
 		if keep != nil && keep(ref) {
@@ -470,7 +508,7 @@ func (ids *typeIdentities) resolve(app *Application, form typeForm) (*Applicatio
 		c := &app.Spec.Components[i]
 		key, changed, err := resolveRef(ids.components, keepComponent, c.Type, form)
 		if err != nil {
-			return nil, errors.Errorf("component %q: %w", c.Name, err)
+			return nil, elemRef{position: PositionComponent, index: i}, err
 		}
 		if changed {
 			own()
@@ -479,7 +517,7 @@ func (ids *typeIdentities) resolve(app *Application, form typeForm) (*Applicatio
 		for j := range c.Traits {
 			key, changed, err := resolveRef(ids.traits, keepTrait, c.Traits[j].Type, form)
 			if err != nil {
-				return nil, errors.Errorf("component %q trait[%d]: %w", c.Name, j, err)
+				return nil, elemRef{position: PositionTrait, index: i, trait: j}, err
 			}
 			if changed {
 				own()
@@ -493,7 +531,7 @@ func (ids *typeIdentities) resolve(app *Application, form typeForm) (*Applicatio
 		p := &app.Spec.Policies[i]
 		key, changed, err := resolveRef(ids.policies, keepPolicy, p.Type, form)
 		if err != nil {
-			return nil, errors.Errorf("policy %q: %w", p.Name, err)
+			return nil, elemRef{position: PositionPolicy, index: i}, err
 		}
 		if changed {
 			own()
@@ -501,9 +539,9 @@ func (ids *typeIdentities) resolve(app *Application, form typeForm) (*Applicatio
 		}
 	}
 	if out == nil {
-		return app, nil
+		return app, elemRef{}, nil
 	}
-	return out, nil
+	return out, elemRef{}, nil
 }
 
 // ResolveTypes is the type resolution Transform and TransformWithPolicy run

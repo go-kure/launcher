@@ -613,12 +613,16 @@ error, an emitted element that fails validation, an authored reserved value) has
 `Origin.TraitType`, with the component the trait sits on; at policy position it has
 `Origin.PolicyName` for a policy the author wrote. A policy that a component or trait
 rule emitted keeps the origin of that component or trait, so its refusal names it, with
-`Origin.PolicyName` empty. A refusal at document position names the document only, and
-so do a type-resolution failure of an emitted element and a failure of the whole-document
-check after the rules settle: those name the element in the message text only. `Origin.Rule` is
-never set on a `LoweringError`: its `Chain` names the rules. The message names the
-element once, as in `lowering component "web" (type "helm") in document "shop" (kind
-"Application"): <cause>`.
+`Origin.PolicyName` empty. A type of an emitted element that does not resolve, and a
+document that fails the whole-document check after the rules settle, name the element at
+fault the same way. An element a rule emitted has the origin of the element it descends
+from, so the cause keeps the emitted element's own name when it differs. The check is the
+one `Parse` runs, so its cause keeps its own text and may repeat a name that the origin
+carries. A refusal at document position names the document only, and so does a failure
+that no element carries: the apiVersion, kind, `metadata.name` or `metadata.namespace` of
+the document, or a document with no components. `Origin.Rule` is never set on a
+`LoweringError`: its `Chain` names the rules. The message leads with the origin once, as in
+`lowering component "web" (type "helm") in document "shop" (kind "Application"): <cause>`.
 
 `Origin.Rule` is the one field on `Origin` that is NOT copied verbatim: it identifies
 the lowering rule that most recently produced the element — `"<position>/<type>"`

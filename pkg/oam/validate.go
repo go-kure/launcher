@@ -276,40 +276,57 @@ func validateWithCustomTraits(app *Application, customTraitTypes map[string]bool
 // in effect; it stays a separate argument so the settled-document check, which passes
 // an empty LowerableTypes, can still accept a handler-backed type.
 func validateWithExtraTypes(app *Application, customTraitTypes map[string]bool, customComponentTypes map[string]bool, customPolicyTypes map[string]bool, lowerable LowerableTypes) error {
+	_, err := validateWithExtraTypesAt(app, customTraitTypes, customComponentTypes, customPolicyTypes, lowerable)
+	return err
+}
+
+// elemRef names the component, trait or policy of a document that an error is about, by
+// index. The zero value names the document itself: the failure is no element's. It lets
+// the lowering engine put the element in LoweringError.Origin without reading the
+// element out of the error text.
+type elemRef struct {
+	position Position // "" (the document), PositionComponent, PositionTrait or PositionPolicy
+	index    int      // the component or the policy, by index in the document
+	trait    int      // the trait, by index in its component, at PositionTrait
+}
+
+// validateWithExtraTypesAt is validateWithExtraTypes that also says which element a failure
+// is about. The error is the one validateWithExtraTypes returns, unchanged.
+func validateWithExtraTypesAt(app *Application, customTraitTypes map[string]bool, customComponentTypes map[string]bool, customPolicyTypes map[string]bool, lowerable LowerableTypes) (elemRef, error) {
 	if app.APIVersion != SupportedAPIVersion {
-		return oamValidationError("apiVersion", fmt.Sprintf("unsupported apiVersion %q, expected %q",
+		return elemRef{}, oamValidationError("apiVersion", fmt.Sprintf("unsupported apiVersion %q, expected %q",
 			app.APIVersion, SupportedAPIVersion))
 	}
 
 	if app.Kind != "Application" && !slices.Contains(lowerable.Kinds, app.Kind) {
-		return oamValidationError("kind", fmt.Sprintf("expected kind Application, got %q", app.Kind))
+		return elemRef{}, oamValidationError("kind", fmt.Sprintf("expected kind Application, got %q", app.Kind))
 	}
 
 	if app.Metadata.Name == "" {
-		return oamValidationError("metadata.name", "metadata.name is required")
+		return elemRef{}, oamValidationError("metadata.name", "metadata.name is required")
 	}
 
 	if errs := validation.IsDNS1123Subdomain(app.Metadata.Name); len(errs) > 0 {
-		return oamValidationError("metadata.name", fmt.Sprintf("metadata.name %q is not a valid DNS-1123 subdomain",
+		return elemRef{}, oamValidationError("metadata.name", fmt.Sprintf("metadata.name %q is not a valid DNS-1123 subdomain",
 			app.Metadata.Name))
 	}
 
 	if app.Metadata.Namespace != "" {
 		if errs := validation.IsDNS1123Label(app.Metadata.Namespace); len(errs) > 0 {
-			return oamValidationError("metadata.namespace", fmt.Sprintf("metadata.namespace %q is not a valid DNS-1123 label (%s)",
+			return elemRef{}, oamValidationError("metadata.namespace", fmt.Sprintf("metadata.namespace %q is not a valid DNS-1123 label (%s)",
 				app.Metadata.Namespace, namespaceLabelRule))
 		}
 	}
 
 	if len(app.Spec.Components) == 0 {
-		return oamValidationError("spec.components", "spec.components must contain at least one component")
+		return elemRef{}, oamValidationError("spec.components", "spec.components must contain at least one component")
 	}
 
 	// An authored type identity is validated as the plain type it resolves to; app
 	// itself is never changed, the Transformer resolves it again on entry.
 	app, err := lowerable.identities.resolve(app, byKey)
 	if err != nil {
-		return typeValidationError(err)
+		return elemRef{}, typeValidationError(err)
 	}
 
 	lowerableComponentTypes := toTypeSet(lowerable.ComponentTypes)
@@ -317,8 +334,11 @@ func validateWithExtraTypes(app *Application, customTraitTypes map[string]bool, 
 
 	seenNames := make(map[string]componentNameClaim)
 	for i, c := range app.Spec.Components {
-		if err := validateComponent(&c, i, seenNames, allTraitTypes, lowerableComponentTypes, customComponentTypes); err != nil {
-			return err
+		if trait, err := validateComponent(&c, i, seenNames, allTraitTypes, lowerableComponentTypes, customComponentTypes); err != nil {
+			if trait >= 0 {
+				return elemRef{position: PositionTrait, index: i, trait: trait}, err
+			}
+			return elemRef{position: PositionComponent, index: i}, err
 		}
 	}
 
@@ -326,11 +346,14 @@ func validateWithExtraTypes(app *Application, customTraitTypes map[string]bool, 
 	seenPolicyNames := make(map[string]bool)
 	for i, p := range app.Spec.Policies {
 		if err := validateApplicationPolicy(&p, i, seenPolicyNames, allPolicyTypes); err != nil {
-			return err
+			return elemRef{position: PositionPolicy, index: i}, err
 		}
 	}
 
-	return validateComponentLabelValues(app.Spec.Components)
+	if i, err := validateComponentLabelValues(app.Spec.Components); err != nil {
+		return elemRef{position: PositionComponent, index: i}, err
+	}
+	return elemRef{}, nil
 }
 
 // namespaceLabelRule spells out the Kubernetes namespace rule (a DNS-1123 label) in every
@@ -389,13 +412,15 @@ type componentNameClaim struct {
 	types map[string]bool
 }
 
-func validateComponent(c *Component, index int, seenNames map[string]componentNameClaim, customTraitTypes map[string]bool, lowerableComponentTypes map[string]bool, customComponentTypes map[string]bool) error {
+// validateComponent checks one component and its traits. A refusal of a trait returns the
+// trait's index in the component; a refusal of the component itself returns -1.
+func validateComponent(c *Component, index int, seenNames map[string]componentNameClaim, customTraitTypes map[string]bool, lowerableComponentTypes map[string]bool, customComponentTypes map[string]bool) (trait int, err error) {
 	if c.Name == "" {
-		return oamValidationError("name", fmt.Sprintf("spec.components[%d].name is required", index))
+		return -1, oamValidationError("name", fmt.Sprintf("spec.components[%d].name is required", index))
 	}
 
 	if errs := validation.IsDNS1123Subdomain(c.Name); len(errs) > 0 {
-		return oamValidationError("name", fmt.Sprintf("component name %q is not a valid DNS-1123 subdomain", c.Name))
+		return -1, oamValidationError("name", fmt.Sprintf("component name %q is not a valid DNS-1123 subdomain", c.Name))
 	}
 
 	// An authored component never carries a sibling group, so an authored
@@ -403,7 +428,7 @@ func validateComponent(c *Component, index int, seenNames map[string]componentNa
 	// distinct type, may share a name.
 	if claim, seen := seenNames[c.Name]; seen {
 		if claim.group == nil || claim.group != c.siblingGroup || claim.types[c.Type] {
-			return oamValidationError("name", fmt.Sprintf("duplicate component name %q", c.Name))
+			return -1, oamValidationError("name", fmt.Sprintf("duplicate component name %q", c.Name))
 		}
 		claim.types[c.Type] = true
 	} else {
@@ -411,20 +436,20 @@ func validateComponent(c *Component, index int, seenNames map[string]componentNa
 	}
 
 	if c.Type == "" {
-		return oamValidationError("type", fmt.Sprintf("component %q missing type", c.Name))
+		return -1, oamValidationError("type", fmt.Sprintf("component %q missing type", c.Name))
 	}
 
 	if !validComponentTypes[c.Type] && !lowerableComponentTypes[c.Type] && !customComponentTypes[c.Type] {
-		return errors.NewValidationError("type", c.Type, c.Name, supportedComponentTypes())
+		return -1, errors.NewValidationError("type", c.Type, c.Name, supportedComponentTypes())
 	}
 
 	for j, t := range c.Traits {
 		if err := validateTrait(&t, c.Name, c.Type, c.Properties, j, customTraitTypes, lowerableComponentTypes[c.Type]); err != nil {
-			return err
+			return j, err
 		}
 	}
 
-	return nil
+	return -1, nil
 }
 
 // validateTrait checks a trait's type and, unless componentIsLowerable, its

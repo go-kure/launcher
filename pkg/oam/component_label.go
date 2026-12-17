@@ -67,21 +67,24 @@ func ComponentLabelValue(name string) string {
 // The members of one sibling group share their name, and so the label, by
 // design: they deploy as one component (go-kure/launcher#280), and a selector
 // picking out the group's pods is the point, not a collision.
-func validateComponentLabelValues(components []Component) error {
+//
+// A refusal also returns the index of the later of the two components, the one whose
+// name collides with a name already taken.
+func validateComponentLabelValues(components []Component) (int, error) {
 	type labelOwner struct {
 		name  string
 		group *siblingGroup
 	}
 	owner := make(map[string]labelOwner, len(components))
-	for _, c := range components {
+	for i, c := range components {
 		v := ComponentLabelValue(c.Name)
 		if other, ok := owner[v]; ok {
 			if other.group != nil && other.group == c.siblingGroup {
 				continue
 			}
-			return oamValidationError("name", fmt.Sprintf("components %q and %q share the component label value %q; rename one of them", other.name, c.Name, v))
+			return i, oamValidationError("name", fmt.Sprintf("components %q and %q share the component label value %q; rename one of them", other.name, c.Name, v))
 		}
 		owner[v] = labelOwner{name: c.Name, group: c.siblingGroup}
 	}
-	return nil
+	return -1, nil
 }
