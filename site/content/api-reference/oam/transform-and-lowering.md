@@ -611,7 +611,13 @@ refused, so a caller that lowers several documents reads which element it was wi
 error, an emitted element that fails validation, an authored reserved value) has
 `Origin.Component` and `Origin.ComponentType` set; at trait position it also has
 `Origin.TraitType`, with the component the trait sits on; at policy position it has
-`Origin.PolicyName` for a policy the author wrote. A policy that a component or trait
+`Origin.PolicyName` for a policy the author wrote. `Origin.Position` says which kind of
+element the origin names (`component`, `trait` or `policy`), and is empty at the document.
+It tells an element with no name or type apart from the document or from its component:
+an unnamed policy, or a trait with no type. `Parse` refuses both, so only a programmatic
+`Application` carries one, and `Origin.String()` then gives the element's `Origin.Index`,
+as in `policy at index 0 in document "shop" (kind "Application")`. An `Origin` built by
+hand with an empty `Position` is read by its name fields. A policy that a component or trait
 rule emitted keeps the origin of that component or trait, so its refusal names it, with
 `Origin.PolicyName` empty. A type of an emitted element that does not resolve, and a
 document that fails the whole-document check after the rules settle, name the element at

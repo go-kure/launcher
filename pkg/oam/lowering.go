@@ -75,6 +75,14 @@ type Origin struct {
 	PolicyName    string // authored policy name; "" unless the origin is a policy
 	Index         int    // index in the authored parent slice
 
+	// Position is the kind of authored element this origin names: PositionComponent,
+	// PositionTrait or PositionPolicy, set where the origin is stamped. The name fields
+	// above cannot say it, because an unnamed policy or a trait with no type leaves the
+	// field that would (PolicyName, TraitType) empty. "" means not stated: a document
+	// origin, whose element fields are all empty, and an Origin built by hand, which
+	// String reads by the name fields as it always did.
+	Position Position
+
 	// Rule identifies the lowering rule that MOST RECENTLY produced the element
 	// carrying this Origin: "<label>/<type>" (e.g. "trait/expose"), suffixed with
 	// "@<version>" when the rule also implements ContractDescriber (handler.go) and
@@ -119,20 +127,78 @@ type Origin struct {
 
 // String renders the origin for error messages, e.g.
 // `component "shop" (type "web-and-cache") in document "app" (kind "WebApplication")`.
+//
+// An element whose name or type is empty (an unnamed policy, a trait with no type, an
+// unnamed component) is rendered by its Index in the authored parent slice instead,
+// e.g. `policy at index 0 in document "app" (kind "WebApplication")`.
 func (o Origin) String() string {
 	var b strings.Builder
-	switch {
-	case o.TraitType != "":
-		fmt.Fprintf(&b, "trait %q on component %q", o.TraitType, o.Component)
-	case o.PolicyName != "":
-		fmt.Fprintf(&b, "policy %q", o.PolicyName)
-	case o.Component != "":
-		fmt.Fprintf(&b, "component %q (type %q)", o.Component, o.ComponentType)
+	switch o.elementKind() {
+	case PositionTrait:
+		if o.TraitType == "" {
+			fmt.Fprintf(&b, "trait at index %d on component %q", o.Index, o.Component)
+		} else {
+			fmt.Fprintf(&b, "trait %q on component %q", o.TraitType, o.Component)
+		}
+	case PositionPolicy:
+		if o.PolicyName == "" {
+			fmt.Fprintf(&b, "policy at index %d", o.Index)
+		} else {
+			fmt.Fprintf(&b, "policy %q", o.PolicyName)
+		}
+	case PositionComponent:
+		if o.Component == "" {
+			fmt.Fprintf(&b, "component at index %d (type %q)", o.Index, o.ComponentType)
+		} else {
+			fmt.Fprintf(&b, "component %q (type %q)", o.Component, o.ComponentType)
+		}
 	default:
 		fmt.Fprintf(&b, "document %q", o.Document)
 	}
 	fmt.Fprintf(&b, " in document %q (kind %q)", o.Document, o.DocumentKind)
 	return b.String()
+}
+
+// elementKind is the kind of element o names: its Position where one was stamped, else
+// the kind its name fields imply (an Origin built by hand, which states none), else
+// PositionDocument.
+func (o Origin) elementKind() Position {
+	if o.Position != "" {
+		return o.Position
+	}
+	switch {
+	case o.TraitType != "":
+		return PositionTrait
+	case o.PolicyName != "":
+		return PositionPolicy
+	case o.Component != "":
+		return PositionComponent
+	}
+	return PositionDocument
+}
+
+// atTrait is o, the origin of a component, moved to the trait of type typ at index k of
+// that component's Traits.
+func (o Origin) atTrait(typ string, k int) Origin {
+	o.TraitType, o.Index, o.Position = typ, k, PositionTrait
+	return o
+}
+
+// atComponentLevel is o with a trait origin shown at its component: the trait cleared. An
+// origin that names no trait is returned as it is. A trait origin holds its own index, not
+// its component's, so a component with no name is left unstated, as it always read, rather
+// than printed at the trait's slot.
+func (o Origin) atComponentLevel() Origin {
+	if o.elementKind() != PositionTrait {
+		return o
+	}
+	o.TraitType = ""
+	if o.Component == "" {
+		o.Position = ""
+	} else {
+		o.Position = PositionComponent
+	}
+	return o
 }
 
 // loweringRuleIdentity formats the identity of the lowering rule that produced an
@@ -895,7 +961,7 @@ func componentOriginOf(comp *Component, docOrigin Origin, i int) Origin {
 	if origin, ok := comp.Origin(); ok {
 		return origin
 	}
-	return Origin{Document: docOrigin.Document, DocumentKind: docOrigin.DocumentKind, Namespace: docOrigin.Namespace, Component: comp.Name, ComponentType: comp.Type, Index: i}
+	return Origin{Document: docOrigin.Document, DocumentKind: docOrigin.DocumentKind, Namespace: docOrigin.Namespace, Component: comp.Name, ComponentType: comp.Type, Index: i, Position: PositionComponent}
 }
 
 // traitOriginOf is the authored origin of trait, the trait at index k of the component
@@ -908,15 +974,12 @@ func traitOriginOf(trait *Trait, compOrigin Origin, k int) Origin {
 	if origin, ok := trait.Origin(); ok {
 		return origin
 	}
-	origin := compOrigin
-	origin.TraitType = trait.Type
-	origin.Index = k
 	// A trait a component rule forwarded behind one of its own sits at a shifted k; its
 	// slot in the slice the rule was handed is the authored one.
 	if trait.authoredIndex != nil {
-		origin.Index = *trait.authoredIndex
+		k = *trait.authoredIndex
 	}
-	return origin
+	return compOrigin.atTrait(trait.Type, k)
 }
 
 // policyOriginOf is the authored origin of pol, the policy at index i of the document
@@ -927,7 +990,7 @@ func policyOriginOf(pol *ApplicationPolicy, docOrigin Origin, i int) Origin {
 	if origin, ok := pol.Origin(); ok {
 		return origin
 	}
-	return Origin{Document: docOrigin.Document, DocumentKind: docOrigin.DocumentKind, Namespace: docOrigin.Namespace, PolicyName: pol.Name, Index: i}
+	return Origin{Document: docOrigin.Document, DocumentKind: docOrigin.DocumentKind, Namespace: docOrigin.Namespace, PolicyName: pol.Name, Index: i, Position: PositionPolicy}
 }
 
 // elementOrigin is the authored origin of the element of doc that ref names, the document
@@ -1632,7 +1695,7 @@ func (t *Transformer) lowerDocumentOnce(doc *Application, ctx TransformContext, 
 				// a forwarded component keeps whatever Rule it already carried
 				// (possibly "", if never itself the direct output of an earlier
 				// rule) instead of being misattributed to this document rule.
-				compOrigin := Origin{Document: origin.Document, DocumentKind: origin.DocumentKind, Namespace: origin.Namespace, Component: comp.Name, ComponentType: comp.Type, Index: j, Rule: origin.Rule}
+				compOrigin := Origin{Document: origin.Document, DocumentKind: origin.DocumentKind, Namespace: origin.Namespace, Component: comp.Name, ComponentType: comp.Type, Index: j, Position: PositionComponent, Rule: origin.Rule}
 				// The same check decides Component.synthesized: a forwarded component
 				// keeps whatever it already was; anything else is this rule's output
 				// and is authored. A document rule sees the whole document — trait and
@@ -1667,7 +1730,7 @@ func (t *Transformer) lowerDocumentOnce(doc *Application, ctx TransformContext, 
 				// Same Rule-attribution guard as the component loop above (isForwardedComponent):
 				// a policy this document rule only forwarded verbatim from originalPolicies keeps
 				// whatever Rule it already carried instead of being misattributed to this rule.
-				polOrigin := Origin{Document: origin.Document, DocumentKind: origin.DocumentKind, Namespace: origin.Namespace, PolicyName: pol.Name, Index: k, Rule: origin.Rule}
+				polOrigin := Origin{Document: origin.Document, DocumentKind: origin.DocumentKind, Namespace: origin.Namespace, PolicyName: pol.Name, Index: k, Position: PositionPolicy, Rule: origin.Rule}
 				if isForwardedPolicy(pol, originalPolicies) {
 					if prior, ok := pol.Origin(); ok {
 						polOrigin.Rule = prior.Rule
@@ -2246,10 +2309,9 @@ func (t *Transformer) sealNestedTraitsInDocument(comp *Component, parentOrigin O
 			if trait.origin == nil {
 				authored, ok := src.Origin()
 				if !ok {
-					authored = Origin{Document: parentOrigin.Document, DocumentKind: parentOrigin.DocumentKind, Namespace: parentOrigin.Namespace, Component: src.Name, ComponentType: src.Type, Index: i}
+					authored = Origin{Document: parentOrigin.Document, DocumentKind: parentOrigin.DocumentKind, Namespace: parentOrigin.Namespace, Component: src.Name, ComponentType: src.Type, Index: i, Position: PositionComponent}
 				}
-				authored.TraitType = trait.Type
-				authored.Index = k
+				authored = authored.atTrait(trait.Type, k)
 				authored.Rule = ""
 				trait.origin = &authored
 			}
@@ -2281,9 +2343,7 @@ func (t *Transformer) markNestedTraits(comp *Component, parentOrigin Origin, sea
 		if isForwarded(trait) {
 			continue
 		}
-		nestedOrigin := parentOrigin
-		nestedOrigin.TraitType = trait.Type
-		nestedOrigin.Index = k
+		nestedOrigin := parentOrigin.atTrait(trait.Type, k)
 		trait.origin = &nestedOrigin
 		// The rule's input held no trait at this path: a by-value copy of a trait an
 		// earlier rule emitted carries that rule's input, which says nothing of what
@@ -2408,7 +2468,7 @@ func (t *Transformer) enforceAuthoredReservations(doc *Application, docOrigin Or
 		comp := &doc.Spec.Components[i]
 		compOrigin, stamped := comp.Origin()
 		if !stamped {
-			compOrigin = Origin{Document: docOrigin.Document, DocumentKind: docOrigin.DocumentKind, Namespace: docOrigin.Namespace, Component: comp.Name, ComponentType: comp.Type, Index: i}
+			compOrigin = Origin{Document: docOrigin.Document, DocumentKind: docOrigin.DocumentKind, Namespace: docOrigin.Namespace, Component: comp.Name, ComponentType: comp.Type, Index: i, Position: PositionComponent}
 		}
 		if !comp.synthesized {
 			if err := t.enforceComponentReservations(comp, "properties", PropertyError{Position: "component", Component: comp.Name}); err != nil {
@@ -2425,9 +2485,7 @@ func (t *Transformer) enforceAuthoredReservations(doc *Application, docOrigin Or
 			if err := t.enforceTraitReservations(trait, "properties", PropertyError{Position: "trait", Component: comp.Name, Trait: trait.Type}); err != nil {
 				traitOrigin, stamped := trait.Origin()
 				if !stamped {
-					traitOrigin = compOrigin
-					traitOrigin.TraitType = trait.Type
-					traitOrigin.Index = k
+					traitOrigin = compOrigin.atTrait(trait.Type, k)
 				}
 				return atOrigin(err, traitOrigin)
 			}
