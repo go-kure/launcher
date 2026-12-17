@@ -245,6 +245,13 @@ component, the trait or the policy at fault. A refusal at document position name
 document only, and so does a failure that no element carries, such as the apiVersion, kind,
 name or namespace of the document, or a document with no components.
 
+`Origin.Position` says which kind of element an origin names: `component`, `trait` or
+`policy`. It is empty at the document, and an empty value on an `Origin` built by hand means
+not stated, so the name fields decide as they always did. A component with no name, a trait
+with no type and a policy with no name are refused by `Parse`, and a programmatic
+`Application` that carries one gets the element's index in its message, for example
+`policy at index 0 in document "app" (kind "Application")`.
+
 A consumer sees what a configuration-defined model emits through `TransformContext.EmitHook`.
 The model rule calls it through `LoweringContext.EmitModelComponent`, once for each component it
 emits, in part order and only after the whole render succeeded. The call carries a `ModelEmit`: the
