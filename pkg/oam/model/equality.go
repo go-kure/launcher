@@ -42,7 +42,8 @@ const compareBudgetName = "@compare-budget"
 // at v0.33.4 and v0.33.5, with no new caller), read in
 // common/types (Contains, behind `in`), ext (distinct) and interpreter (the == and != nodes).
 // flatten is the one list function of the pinned extension that copies nested elements under the
-// legacy cost tracker (ext/lists.go, trackListFlattenLegacy). A new cel-go version, or a new
+// legacy cost tracker (ext/lists.go, the legacy branch of listFlattenCostModel and of
+// listFlattenDepthCostModel, which charge the outer length). A new cel-go version, or a new
 // version of a pinned extension library, can add a call. TestComparisonCallSetIsReadFromCelGo
 // fails on any other version, so that someone reads the calls again when cel-go moves.
 var budgetedCalls = []string{operators.Equals, operators.NotEquals, operators.In, "distinct", "flatten", "join"}
