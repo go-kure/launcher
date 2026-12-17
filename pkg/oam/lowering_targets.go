@@ -118,9 +118,7 @@ func emittedBy(origin *Origin) string {
 	if origin == nil || origin.Rule == "" {
 		return ""
 	}
-	authored := *origin
-	authored.TraitType = ""
-	return fmt.Sprintf(", emitted by lowering rule %s for %s", origin.Rule, authored)
+	return fmt.Sprintf(", emitted by lowering rule %s for %s", origin.Rule, origin.atComponentLevel())
 }
 
 // traitLocation is where a "no handler" error places a trait: the component it
@@ -144,9 +142,7 @@ func traitLocation(component *Component, traitOrigin *Origin) string {
 		if traitOrigin.Component == component.Name {
 			return where
 		}
-		authored := *traitOrigin
-		authored.TraitType = ""
-		return fmt.Sprintf("%s, authored on %s", where, authored)
+		return fmt.Sprintf("%s, authored on %s", where, traitOrigin.atComponentLevel())
 	}
 	if o := component.origin; o != nil && o.Component != component.Name {
 		if by := emittedBy(o); by != "" {

@@ -60,7 +60,7 @@ func TestWorkerRule_OriginRule(t *testing.T) {
 	}
 	want := oam.Origin{
 		Document: "app", DocumentKind: "Application", Namespace: "ns",
-		Component: "w", ComponentType: "worker", Index: 0,
+		Component: "w", ComponentType: "worker", Index: 0, Position: oam.PositionComponent,
 		Rule: "component/worker@v1alpha1",
 	}
 	if got != want {

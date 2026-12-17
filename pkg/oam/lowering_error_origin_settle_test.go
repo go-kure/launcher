@@ -43,9 +43,16 @@ const (
 // settleOrigin is an element origin in document "shop": a component when only comp and
 // compType are set, a trait of it when trait is, a policy when policy is.
 func settleOrigin(comp, compType, trait, policy string, index int) Origin {
+	position := PositionComponent
+	switch {
+	case trait != "":
+		position = PositionTrait
+	case policy != "":
+		position = PositionPolicy
+	}
 	return Origin{
 		Document: "shop", DocumentKind: "Application", Namespace: "demo",
-		Component: comp, ComponentType: compType, TraitType: trait, PolicyName: policy, Index: index,
+		Component: comp, ComponentType: compType, TraitType: trait, PolicyName: policy, Index: index, Position: position,
 	}
 }
 

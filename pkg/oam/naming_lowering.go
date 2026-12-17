@@ -298,7 +298,7 @@ func (l LoweringContext) lowerDefault(def string, spec NameSpec, documentOwned b
 	switch {
 	case documentOwned || l.Component == nil:
 		owner.document = application
-	case l.Origin.TraitType != "":
+	case l.Origin.elementKind() == PositionTrait:
 		// A trait rule: the authored trait it lowers tells it from another rule
 		// of the same component.
 		owner.component = l.Component.Name

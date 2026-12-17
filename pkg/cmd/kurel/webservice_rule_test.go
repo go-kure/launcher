@@ -47,7 +47,7 @@ func TestWebserviceRule_OriginRule(t *testing.T) {
 	}
 	want := oam.Origin{
 		Document: "app", DocumentKind: "Application", Namespace: "ns",
-		Component: "web", ComponentType: "webservice", Index: 0,
+		Component: "web", ComponentType: "webservice", Index: 0, Position: oam.PositionComponent,
 		Rule: "component/webservice@v1alpha1",
 	}
 	if got != want {

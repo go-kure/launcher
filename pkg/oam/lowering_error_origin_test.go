@@ -111,7 +111,7 @@ func TestLoweringError_OriginNamesTheRefusedElement(t *testing.T) {
 				return tr
 			},
 			app:  func() *Application { return originProbeApp("Application", "probe-comp", "", "") },
-			want: Origin{Document: "myapp", DocumentKind: "Application", Namespace: "test", Component: "web", ComponentType: "probe-comp"},
+			want: Origin{Document: "myapp", DocumentKind: "Application", Namespace: "test", Component: "web", ComponentType: "probe-comp", Position: PositionComponent},
 			once: `component "web" (type "probe-comp")` + docTail,
 		},
 		{
@@ -122,7 +122,7 @@ func TestLoweringError_OriginNamesTheRefusedElement(t *testing.T) {
 				return tr
 			},
 			app:  func() *Application { return originProbeApp("Application", "probe-comp", "", "") },
-			want: Origin{Document: "myapp", DocumentKind: "Application", Namespace: "test", Component: "web", ComponentType: "probe-comp"},
+			want: Origin{Document: "myapp", DocumentKind: "Application", Namespace: "test", Component: "web", ComponentType: "probe-comp", Position: PositionComponent},
 			once: `component "web" (type "probe-comp")` + docTail,
 		},
 		{
@@ -133,7 +133,7 @@ func TestLoweringError_OriginNamesTheRefusedElement(t *testing.T) {
 				return tr
 			},
 			app:  func() *Application { return originProbeApp("Application", "webservice", "probe-trait", "") },
-			want: Origin{Document: "myapp", DocumentKind: "Application", Namespace: "test", Component: "web", ComponentType: "webservice", TraitType: "probe-trait"},
+			want: Origin{Document: "myapp", DocumentKind: "Application", Namespace: "test", Component: "web", ComponentType: "webservice", TraitType: "probe-trait", Position: PositionTrait},
 			once: `trait "probe-trait" on component "web"` + docTail,
 		},
 		{
@@ -144,7 +144,7 @@ func TestLoweringError_OriginNamesTheRefusedElement(t *testing.T) {
 				return tr
 			},
 			app:  func() *Application { return originProbeApp("Application", "webservice", "probe-trait", "") },
-			want: Origin{Document: "myapp", DocumentKind: "Application", Namespace: "test", Component: "web", ComponentType: "webservice", TraitType: "probe-trait"},
+			want: Origin{Document: "myapp", DocumentKind: "Application", Namespace: "test", Component: "web", ComponentType: "webservice", TraitType: "probe-trait", Position: PositionTrait},
 			once: `trait "probe-trait" on component "web"` + docTail,
 		},
 		{
@@ -155,7 +155,7 @@ func TestLoweringError_OriginNamesTheRefusedElement(t *testing.T) {
 				return tr
 			},
 			app:  func() *Application { return originProbeApp("Application", "webservice", "", "probe-policy") },
-			want: Origin{Document: "myapp", DocumentKind: "Application", Namespace: "test", PolicyName: "p1"},
+			want: Origin{Document: "myapp", DocumentKind: "Application", Namespace: "test", PolicyName: "p1", Position: PositionPolicy},
 			once: `policy "p1"` + docTail,
 		},
 		{
@@ -166,7 +166,7 @@ func TestLoweringError_OriginNamesTheRefusedElement(t *testing.T) {
 				return tr
 			},
 			app:  func() *Application { return originProbeApp("Application", "webservice", "needs-cap", "") },
-			want: Origin{Document: "myapp", DocumentKind: "Application", Namespace: "test", Component: "web", ComponentType: "webservice", TraitType: "needs-cap"},
+			want: Origin{Document: "myapp", DocumentKind: "Application", Namespace: "test", Component: "web", ComponentType: "webservice", TraitType: "needs-cap", Position: PositionTrait},
 			once: `trait "needs-cap" on component "web"` + docTail,
 		},
 		{
@@ -178,7 +178,7 @@ func TestLoweringError_OriginNamesTheRefusedElement(t *testing.T) {
 			},
 			app: func() *Application { return originProbeApp("Application", "webservice", "", "probe-policy") },
 			// An authored policy sits at no component: Component stays empty.
-			want: Origin{Document: "myapp", DocumentKind: "Application", Namespace: "test", PolicyName: "p1"},
+			want: Origin{Document: "myapp", DocumentKind: "Application", Namespace: "test", PolicyName: "p1", Position: PositionPolicy},
 			once: `policy "p1"` + docTail,
 		},
 		{
@@ -191,7 +191,7 @@ func TestLoweringError_OriginNamesTheRefusedElement(t *testing.T) {
 			app: func() *Application {
 				return singleComponentApp("Application", "reserving-component", authoredNetworkPolicy())
 			},
-			want: Origin{Document: "myapp", DocumentKind: "Application", Namespace: "test", Component: "web", ComponentType: "reserving-component"},
+			want: Origin{Document: "myapp", DocumentKind: "Application", Namespace: "test", Component: "web", ComponentType: "reserving-component", Position: PositionComponent},
 			once: `component "web" (type "reserving-component")` + docTail,
 		},
 		{
@@ -204,7 +204,7 @@ func TestLoweringError_OriginNamesTheRefusedElement(t *testing.T) {
 			app: func() *Application {
 				return reservingApp(map[string]any{"networkPolicy": map[string]any{"trafficSources": []any{}}})
 			},
-			want: Origin{Document: "myapp", DocumentKind: "Application", Component: "web", ComponentType: "webservice", TraitType: "reserving-trait"},
+			want: Origin{Document: "myapp", DocumentKind: "Application", Component: "web", ComponentType: "webservice", TraitType: "reserving-trait", Position: PositionTrait},
 			once: `trait "reserving-trait" on component "web"` + docTail,
 		},
 	}
@@ -257,7 +257,7 @@ func TestLoweringError_StrictCapabilitiesNamesTheTrait(t *testing.T) {
 	if !stderrors.As(err, &le) {
 		t.Fatalf("err = %T %v, want a *LoweringError", err, err)
 	}
-	want := Origin{Document: "myapp", DocumentKind: "Application", Namespace: "test", Component: "web", ComponentType: "webservice", TraitType: "needs-cap"}
+	want := Origin{Document: "myapp", DocumentKind: "Application", Namespace: "test", Component: "web", ComponentType: "webservice", TraitType: "needs-cap", Position: PositionTrait}
 	if le.Origin != want {
 		t.Errorf("Origin\n got: %+v\nwant: %+v", le.Origin, want)
 	}
