@@ -324,10 +324,11 @@ func validateWithExtraTypesAt(app *Application, customTraitTypes map[string]bool
 
 	// An authored type identity is validated as the plain type it resolves to; app
 	// itself is never changed, the Transformer resolves it again on entry.
-	app, err := lowerable.identities.resolve(app, byKey)
+	resolved, ref, err := lowerable.identities.resolveAt(app, byKey)
 	if err != nil {
-		return elemRef{}, typeValidationError(err)
+		return ref, typeValidationError(refPrefixed(app, ref, err))
 	}
+	app = resolved
 
 	lowerableComponentTypes := toTypeSet(lowerable.ComponentTypes)
 	allTraitTypes := mergeTypeSets(customTraitTypes, lowerable.TraitTypes)
