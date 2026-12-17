@@ -949,7 +949,8 @@ func elementOrigin(doc *Application, docOrigin Origin, ref elemRef) Origin {
 
 // originNamesElement reports whether origin, the origin of the element of doc that ref
 // names, already carries that element's own name and type: an authored element does, and an
-// element a rule emitted does not, because its origin is its authored ancestor's.
+// element a rule emitted does not, because its origin is its authored ancestor's. A policy
+// without a name is named by no origin, whatever its origin holds.
 func originNamesElement(origin Origin, doc *Application, ref elemRef) bool {
 	switch ref.position {
 	case PositionComponent:
@@ -959,7 +960,8 @@ func originNamesElement(origin Origin, doc *Application, ref elemRef) bool {
 		c := &doc.Spec.Components[ref.index]
 		return origin.Component == c.Name && origin.TraitType == c.Traits[ref.trait].Type
 	case PositionPolicy:
-		return origin.PolicyName == doc.Spec.Policies[ref.index].Name
+		name := doc.Spec.Policies[ref.index].Name
+		return name != "" && origin.PolicyName == name
 	case PositionDocument, "":
 		return false
 	}

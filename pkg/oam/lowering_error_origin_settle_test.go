@@ -89,10 +89,10 @@ type settleCase struct {
 	// want is the whole Origin; once is the text of the origin that Error() prints exactly once.
 	want Origin
 	once string
-	// has is text Error() carries beside the origin: the cause, and the failing element's own name
-	// where the Origin names its authored ancestor.
+	// has is text the cause carries: what is wrong, and the failing element's own name where the
+	// Origin names its authored ancestor.
 	has []string
-	// lacks is text Error() must not carry: a prefix that repeats the element the Origin names.
+	// lacks is text the cause must not carry: a prefix that repeats the element the Origin names.
 	lacks []string
 	// is is a sentinel the cause still answers.
 	is error
@@ -112,14 +112,16 @@ func runSettleCases(t *testing.T, cases []settleCase) {
 			if !strings.HasPrefix(err.Error(), "lowering "+tc.once+": ") {
 				t.Errorf("the message does not lead with the element's origin: %s", err.Error())
 			}
+			// The cause is read on its own: the origin already carries some of this text.
+			cause := le.Cause.Error()
 			for _, h := range tc.has {
-				if !strings.Contains(err.Error(), h) {
-					t.Errorf("the message does not carry %q: %s", h, err.Error())
+				if !strings.Contains(cause, h) {
+					t.Errorf("the cause does not carry %q: %s", h, cause)
 				}
 			}
 			for _, l := range tc.lacks {
-				if strings.Contains(err.Error(), l) {
-					t.Errorf("the message repeats %q: %s", l, err.Error())
+				if strings.Contains(cause, l) {
+					t.Errorf("the cause repeats %q: %s", l, cause)
 				}
 			}
 			if tc.is != nil && !stderrors.Is(err, tc.is) {
@@ -176,6 +178,23 @@ func TestLoweringError_OriginNamesTheElementWhoseTypeDoesNotResolve(t *testing.T
 			want: makerAt,
 			once: makerOrigin,
 			has:  []string{`policy "orders-pol"`},
+			is:   ErrTypeReferenceUnknown,
+		},
+		{
+			name: "R3b unnamed policy emitted by a component rule keeps its prefix",
+			tr: func(t *testing.T) *Transformer {
+				return makerEmitting(t, func(c *Component) LoweringResult {
+					return LoweringResult{
+						Components: []Component{settleComp(c.Name+"-part", "widget")},
+						Policies:   []ApplicationPolicy{{Type: ghostIdentity, Properties: map[string]any{}}},
+					}
+				})
+			},
+			app: settleApp([]Component{settleComp("orders", "maker")}),
+			// Neither the origin nor the policy has a name, so the origin does not name the policy.
+			want: makerAt,
+			once: makerOrigin,
+			has:  []string{`policy "": `},
 			is:   ErrTypeReferenceUnknown,
 		},
 		{
@@ -353,6 +372,41 @@ func TestLoweringError_SettledDocumentFailureNamesTheDocument(t *testing.T) {
 			le, _ := lowerForOrigin(t, settleTransformer(), tc.app)
 			if le.Origin != tc.want {
 				t.Errorf("Origin\n got: %+v\nwant: %+v", le.Origin, tc.want)
+			}
+		})
+	}
+}
+
+// A type that does not resolve while the document is validated names its element in the locator,
+// with the error the validator returned before.
+func TestValidateWithExtraTypesAt_NamesTheElementWhoseTypeDoesNotResolve(t *testing.T) {
+	tr, _ := declared(t)
+	ok := settleComp("web", "widget")
+	cases := []struct {
+		name string
+		app  *Application
+		want elemRef
+		text string
+	}{
+		{"component", settleApp([]Component{ok, settleComp("a", ghostIdentity)}),
+			elemRef{position: PositionComponent, index: 1}, `component "a": `},
+		{"trait", settleApp([]Component{settleComp("a", "widget", Trait{Type: "sticky", Properties: map[string]any{}}, Trait{Type: ghostIdentity, Properties: map[string]any{}})}),
+			elemRef{position: PositionTrait, index: 0, trait: 1}, `component "a" trait[1]: `},
+		{"policy", settleApp([]Component{ok}, ApplicationPolicy{Name: "p", Type: ghostIdentity, Properties: map[string]any{}}),
+			elemRef{position: PositionPolicy, index: 0}, `policy "p": `},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ref, err := validateWithExtraTypesAt(tc.app, nil, nil, nil, LowerableTypes{identities: tr.snapshotIdentities()})
+			if ref != tc.want {
+				t.Errorf("ref = %+v, want %+v", ref, tc.want)
+			}
+			var ve *kureerrors.ValidationError
+			if !stderrors.As(err, &ve) || !stderrors.Is(err, ErrTypeReferenceUnknown) {
+				t.Fatalf("err = %T %v, want a *ValidationError that wraps ErrTypeReferenceUnknown", err, err)
+			}
+			if !strings.HasPrefix(ve.Cause.Error(), tc.text) {
+				t.Errorf("Cause = %q, want it led by %q", ve.Cause.Error(), tc.text)
 			}
 		})
 	}
