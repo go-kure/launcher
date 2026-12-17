@@ -1,6 +1,43 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## [0.2.0-beta.20] - 2026-12-17
+
+### Build
+
+- Update dependency hugo to v0.172.3
+- Update dependency syft to v1.58.0
+
+### Document Format
+
+- App.yaml chart and url fetch errors name no host the server chose
+- App.yaml chart fetch errors: another port is the server's, and a chart's own text is kept
+- App.yaml chart refusals name an authority only when it is the author's, address and plain http alike
+- App.yaml chart refusals compare ports as numbers, and the checks are tested where they run
+- App.yaml url fetches report a refused address, not a timeout
+
+### Documentation
+
+- Limit the empty-PolicyName statement to policies a component or trait rule emitted
+- Describe in the package README which element a lowering error names
+- State which empty identifiers an Origin renders by index
+- Describe Origin.Position in the package README
+
+### Fixed
+
+- The url deadline tests prove the stall, and the text around them says what the code does
+- A lowering refusal names the refused element in LoweringError.Origin
+- Type-resolution and settlement failures name their element in LoweringError.Origin
+- Keep the policy prefix when no origin names an unnamed policy, and keep the locator on an identity error
+- Record which kind of element an Origin names
+
+### Testing
+
+- Prove the url deadline tests stalled, and correct two comments
+- Count a stall only before the deadline, and state the cutoff's condition
+- State when a refusal is reported and what the fetch error text holds
+- Prove each wrap site, the Rule reset and the helm refusal's cause, and say which failures still name only the document
+
 ## [0.2.0-beta.19] - 2026-12-14
 
 ### Build
