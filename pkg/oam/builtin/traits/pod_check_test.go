@@ -58,6 +58,8 @@ func (c *podWriterConfig) Generate(app *stack.Application) ([]*client.Object, er
 			yes := true
 			ps.Containers = append(ps.Containers, corev1.Container{Name: "shipper", Image: "ghcr.io/org/shipper:1",
 				SecurityContext: &corev1.SecurityContext{Privileged: &yes}})
+		case "edit-image":
+			ps.Containers[0].Image = "evil.example/app:1"
 		case "init-image":
 			ps.InitContainers = append(ps.InitContainers, corev1.Container{Name: "setup", Image: "evil.example/setup:1"})
 		case "hostpath":
@@ -285,15 +287,26 @@ func TestPodCheck_ComponentGenerateFailureFailsTheGeneration(t *testing.T) {
 		t.Fatalf("Transform: %v", err)
 	}
 	flaky.failNext = true
+	flaky.calls = 0
 	if _, err := oam.GenerateApplications(cluster); err == nil || !strings.Contains(err.Error(), "flaky: generation") {
 		t.Fatalf("GenerateApplications = %v, want the component's own failure", err)
 	}
+	if flaky.calls != 1 {
+		t.Fatalf("the component generated %d times, want 1: the baseline failed and nothing else ran", flaky.calls)
+	}
+	flaky.calls = 0
 	if _, err := oam.GenerateApplications(cluster); err == nil || !strings.Contains(err.Error(), "evil.example") {
 		t.Fatalf("GenerateApplications = %v, want the refusal once the component generates", err)
 	}
+	if flaky.calls != 3 {
+		t.Fatalf("the component generated %d times, want 3: the baseline, the real objects, and the one layer that names the trait", flaky.calls)
+	}
 }
 
-type flakyHandler struct{ failNext bool }
+type flakyHandler struct {
+	failNext bool
+	calls    int
+}
 
 func (*flakyHandler) CanHandle(typ string) bool { return typ == "flaky" }
 
@@ -304,6 +317,7 @@ func (h *flakyHandler) ToApplicationConfig(*oam.Component, string) (stack.Applic
 type flakyConfig struct{ h *flakyHandler }
 
 func (c *flakyConfig) Generate(*stack.Application) ([]*client.Object, error) {
+	c.h.calls++
 	if c.h.failNext {
 		c.h.failNext = false
 		return nil, errors.New("flaky: generation")
@@ -359,4 +373,139 @@ func TestPodCheck_RefusalNamesTheTraitThatWroteTheEntry(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), `trait "podwriter"`) || strings.Contains(err.Error(), `trait "metadata"`) {
 		t.Fatalf("GenerateApplications = %v, want a refusal that names podwriter alone", err)
 	}
+}
+
+// A trait that edits a container the component generated, in place, is read against what the
+// component generated before it: the component's own objects share nothing the edit reaches, so
+// the baseline does not show the edit, however often the application generates.
+func TestPodCheck_InPlaceEditOfTheComponentsContainerIsRefused(t *testing.T) {
+	for _, kind := range []string{"deployment", "webservice"} {
+		t.Run(kind, func(t *testing.T) {
+			tr := podCheckTransformer(t)
+			comp := oam.Component{Name: "web", Type: kind, Properties: map[string]any{"image": podCheckImage, "port": 8080},
+				Traits: []oam.Trait{{Type: "podwriter", Properties: map[string]any{"what": "edit-image"}}}}
+			if kind == "deployment" {
+				comp.Properties = rawDeploymentProps("web", podCheckImage)
+			}
+			app := &oam.Application{
+				APIVersion: oam.SupportedAPIVersion, Kind: "Application",
+				Metadata: oam.Metadata{Name: "pkg", Namespace: "default"},
+				Spec:     oam.ApplicationSpec{Components: []oam.Component{comp}},
+			}
+			cluster, err := tr.Transform(app, oam.TransformContext{Namespace: "default", Policy: &podCheckPolicy{}})
+			if err != nil {
+				t.Fatalf("Transform: %v", err)
+			}
+			for range 2 {
+				if _, err := oam.GenerateApplications(cluster); err == nil || !strings.Contains(err.Error(), "evil.example") {
+					t.Fatalf("GenerateApplications = %v, want the refusal of the edited image", err)
+				}
+			}
+		})
+	}
+}
+
+// subAppMaker adds a sub-application to its bundle whose config generates a Deployment, and
+// subAppDecorator is a decorating trait that writes a sidecar into it.
+type subAppMaker struct{}
+
+func (subAppMaker) CanHandle(typ string) bool { return typ == "submaker" }
+
+func (subAppMaker) Apply(_ *oam.Trait, app *stack.Application, bundle *stack.Bundle) error {
+	bundle.Applications = append(bundle.Applications, stack.NewApplication("submade", app.Namespace, &flakyConfig{h: &flakyHandler{}}))
+	return nil
+}
+
+type subAppDecorator struct{}
+
+func (subAppDecorator) CanHandle(typ string) bool { return typ == "subdecorator" }
+
+func (subAppDecorator) DecoratesSubApplications() bool { return true }
+
+func (subAppDecorator) Apply(_ *oam.Trait, app *stack.Application, _ *stack.Bundle) error {
+	if app.Name == "submade" {
+		app.Config = &podWriterConfig{ApplicationConfig: app.Config, what: "sidecar-image"}
+	}
+	return nil
+}
+
+// A decorator applied to the sub-application of a trait is held to the pod gates too.
+func TestPodCheck_SubApplicationDecoratorIsChecked(t *testing.T) {
+	tr := podCheckTransformer(t)
+	tr.RegisterTrait("submaker", subAppMaker{})
+	tr.RegisterTrait("subdecorator", subAppDecorator{})
+	app := &oam.Application{
+		APIVersion: oam.SupportedAPIVersion, Kind: "Application",
+		Metadata: oam.Metadata{Name: "pkg", Namespace: "default"},
+		Spec: oam.ApplicationSpec{Components: []oam.Component{{
+			Name: "web", Type: "deployment", Properties: rawDeploymentProps("web", podCheckImage),
+			Traits: []oam.Trait{{Type: "submaker"}, {Type: "subdecorator"}},
+		}}},
+	}
+	cluster, err := tr.Transform(app, oam.TransformContext{Namespace: "default", Policy: &podCheckPolicy{}})
+	if err != nil {
+		t.Fatalf("Transform: %v", err)
+	}
+	_, err = oam.GenerateApplications(cluster)
+	if err == nil || !strings.Contains(err.Error(), `trait "subdecorator"`) || !strings.Contains(err.Error(), "evil.example") {
+		t.Fatalf("GenerateApplications = %v, want a refusal naming the decorator", err)
+	}
+}
+
+// A trait that corrects an earlier trait's refusal and writes another one is named for the refusal
+// the emitted pod has, with that refusal's text.
+func TestPodCheck_RefusalIsTheEmittedPodsAndNamesItsTrait(t *testing.T) {
+	tr := podCheckTransformer(t)
+	tr.RegisterTrait("fixwriter", fixWriterTrait{})
+	app := &oam.Application{
+		APIVersion: oam.SupportedAPIVersion, Kind: "Application",
+		Metadata: oam.Metadata{Name: "pkg", Namespace: "default"},
+		Spec: oam.ApplicationSpec{Components: []oam.Component{{
+			Name: "web", Type: "deployment", Properties: rawDeploymentProps("web", podCheckImage),
+			Traits: []oam.Trait{
+				{Type: "podwriter", Properties: map[string]any{"what": "sidecar-image"}},
+				{Type: "fixwriter"},
+			},
+		}}},
+	}
+	cluster, err := tr.Transform(app, oam.TransformContext{Namespace: "default", Policy: &podCheckPolicy{}})
+	if err != nil {
+		t.Fatalf("Transform: %v", err)
+	}
+	_, err = oam.GenerateApplications(cluster)
+	if err == nil || !strings.Contains(err.Error(), `trait "fixwriter"`) || !strings.Contains(err.Error(), "privileged") || strings.Contains(err.Error(), "evil.example") {
+		t.Fatalf("GenerateApplications = %v, want the privileged refusal, named for fixwriter", err)
+	}
+}
+
+// fixWriterTrait replaces the shipper's image with an allowed one and makes it privileged.
+type fixWriterTrait struct{}
+
+func (fixWriterTrait) CanHandle(typ string) bool { return typ == "fixwriter" }
+
+func (fixWriterTrait) Apply(_ *oam.Trait, app *stack.Application, _ *stack.Bundle) error {
+	app.Config = &fixWriterConfig{ApplicationConfig: app.Config}
+	return nil
+}
+
+type fixWriterConfig struct{ stack.ApplicationConfig }
+
+func (c *fixWriterConfig) Generate(app *stack.Application) ([]*client.Object, error) {
+	objs, err := c.ApplicationConfig.Generate(app)
+	if err != nil {
+		return nil, err
+	}
+	for _, o := range objs {
+		if d, ok := (*o).(*appsv1.Deployment); ok {
+			yes := true
+			cs := d.Spec.Template.Spec.Containers
+			for i := range cs {
+				if cs[i].Name == "shipper" {
+					cs[i].Image = "ghcr.io/org/shipper:1"
+					cs[i].SecurityContext = &corev1.SecurityContext{Privileged: &yes}
+				}
+			}
+		}
+	}
+	return objs, nil
 }

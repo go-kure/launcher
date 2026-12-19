@@ -110,12 +110,34 @@ func (l *podLayers) verify(app *stack.Application, final stack.ApplicationConfig
 		if gerr != nil {
 			continue
 		}
-		if lerr := (*check)(baseline, got, l.policy); lerr != nil {
+		// The refusal of the emitted pod, not another one an earlier layer had and a
+		// later trait corrected.
+		if lerr := (*check)(baseline, got, l.policy); lerr != nil && lerr.Error() == err.Error() {
 			return podCheckError(&l.layers[i].component, &l.layers[i].trait, lerr)
 		}
 	}
 	last := &l.layers[len(l.layers)-1]
 	return podCheckError(&last.component, &last.trait, err)
+}
+
+// withhold returns err as it is, or, where the component's own config renders a
+// sensitive value (SensitiveRenderer), a refusal that repeats none of it: a
+// refusal quotes the object it read, and a chart derives objects from its
+// values. ownedConfig does this for an application of its own
+// (withholdGeneration); a sibling group's member is not wrapped, so the group
+// asks here.
+func (l *podLayers) withhold(err error) error {
+	if l == nil || err == nil {
+		return err
+	}
+	r, ok := l.layers[0].before.(SensitiveRenderer)
+	if !ok {
+		return err
+	}
+	if _, sensitive := r.RenderWithoutSensitiveValues(); !sensitive {
+		return err
+	}
+	return fmt.Errorf("component %q: a trait refuses the manifests rendered with secretValues; the cause is withheld because it can quote a rendered object, which can repeat a sensitive value; render with placeholder values in values to read it", l.layers[0].component.Name)
 }
 
 // copyGenerated returns a deep copy of objs, so a later change of the originals

@@ -280,6 +280,12 @@ type subAppDecoration struct {
 	bundle    *stack.Bundle
 	entries   []componentEntry
 	subApps   []*stack.Application
+	// owner, policy and pods are what the pod check needs when the decorator
+	// replaces a sub-application's config (podLayers); pods is nil when no check
+	// is registered.
+	owner  Component
+	policy Policy
+	pods   podLayerSet
 }
 
 // fluxNamespaceSettable is implemented by ApplicationConfig types that emit
@@ -2225,6 +2231,7 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 				}
 				decorators = append(decorators, subAppDecoration{
 					component: entry.component.Name, trait: resolved, handler: handler, bundle: bundle, entries: bundleEntries,
+					owner: entry.component, policy: ctx.Policy, pods: ctx.podLayers,
 				})
 			}
 		}
@@ -2261,11 +2268,15 @@ func decorateSubApplications(decorations []subAppDecoration) error {
 				prevNames[i] = a.Name
 			}
 			subAppName := subApp.Name
+			configBefore := subApp.Config
 			if err := d.handler.Apply(&d.trait, subApp, d.bundle); err != nil {
 				return &TransformError{
 					Message: fmt.Sprintf("component %q trait %q on sub-application %q", d.component, d.trait.Type, subAppName),
 					Cause:   err,
 				}
+			}
+			if d.pods != nil && configReplaced(configBefore, subApp.Config) {
+				d.pods.record(subApp, configBefore, d.owner, d.trait, d.policy)
 			}
 			if !slices.Equal(prev, d.bundle.Applications) || !slices.EqualFunc(prev, prevNames, func(a *stack.Application, name string) bool { return a.Name == name }) {
 				return &TransformError{Message: fmt.Sprintf(
