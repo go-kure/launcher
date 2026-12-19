@@ -250,7 +250,7 @@ func checkFunctions(document []byte, patterns []string, root string, now time.Ti
 }
 
 // checkWritten returns what the typed decoding lets through: a number or a boolean where a reader of the file takes
-// text, and an `internal` entry with no comment that says why.
+// text, an empty list item, which the decoding drops, and an `internal` entry with no comment that says why.
 func checkWritten(document []byte) []string {
 	var doc yaml.Node
 	if err := yaml.Unmarshal(document, &doc); err != nil {
@@ -267,7 +267,7 @@ func checkWritten(document []byte) []string {
 					continue
 				}
 				for _, entry := range node.Content[i+1].Content {
-					if entry.HeadComment == "" && entry.LineComment == "" {
+					if strings.Trim(entry.HeadComment+entry.LineComment, "# \t\n") == "" {
 						findings = append(findings, fmt.Sprintf("line %d: the `internal` entry %q has no reason: "+
 							"say why in a comment above it or behind it", entry.Line, entry.Value))
 					}
@@ -281,6 +281,9 @@ func checkWritten(document []byte) []string {
 			}
 		default:
 			for _, child := range node.Content {
+				if child.Tag == "!!null" {
+					findings = append(findings, fmt.Sprintf("line %d: an empty list item: write it or remove it", child.Line))
+				}
 				walk(child, key)
 			}
 		}
@@ -552,6 +555,9 @@ func TestTheFunctionListCheckRefuses(t *testing.T) {
 		"a sentence that is a boolean":            {old: "Does the second thing.", new: "false", want: "write \"false\" in quotes"},
 		"an internal entry without a reason":      {old: "  # Not for a person.\n", new: "", want: "has no reason"},
 		"a reason on the entry's own line":        {old: "  # Not for a person.\n  - /c/", new: "  - /c/ # Not for a person."},
+		"a comment with no words":                 {old: "  # Not for a person.\n  - /c/", new: "  - /c/ #", want: "has no reason"},
+		"an empty item in next":                   {old: "[later]", new: "[later, null]", want: "an empty list item"},
+		"an empty item in surfaces":               {old: `["/b"]`, new: `["/b", ~]`, want: "an empty list item"},
 		"a proof file that starts with _":         {old: lastFile, new: "_retired_test.go:TestReal\n    next", want: "Go leaves out"},
 		"a proof file that starts with a dot":     {old: lastFile, new: ".hidden_test.go:TestReal\n    next", want: "Go leaves out"},
 		"a proof file under testdata":             {old: lastFile, new: "testdata/t_test.go:TestReal\n    next", want: "Go leaves out"},
