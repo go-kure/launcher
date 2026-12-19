@@ -39,6 +39,7 @@
 #   pkg/oam/lowering_raw.go                the raw lowering path a downstream lowering consumer runs;
 #                                          kurel's app.yaml path does not
 #   pkg/oam/transform.go                   the transform: unknown types, missing capabilities, defaults
+#   pkg/oam/pod_check.go                   the pod check after each trait: which trait-written pods are refused
 #   pkg/oam/resolver.go                    the kurel.yaml parameters and the --values/--set values
 #   pkg/oam/typeid.go                      the name@version grammar and type-reference lookup
 #   pkg/oam/typeid_transformer.go          authored type references resolved before dispatch
@@ -140,6 +141,7 @@ ACCEPT_PATHS=(
   pkg/oam/component_label_vm.go
   pkg/oam/lowering_raw.go
   pkg/oam/transform.go
+  pkg/oam/pod_check.go
   pkg/oam/resolver.go
   pkg/oam/typeid.go
   pkg/oam/typeid_transformer.go

@@ -57,6 +57,15 @@ as the `TraitHandler`: it must not replace, remove or rename a component's appli
 bundle, nor rename a sibling group member's. The transform fails, naming the trait, its
 component and the sub-application.
 
+**The pod check after each trait** (go-kure/launcher#102). A trait gets no policy in `Apply`, and it writes a pod
+in a decorator that runs after the component's own gates, so the engine holds the pod to the policy again after
+each trait that replaced its component's config: the containers, init containers and volumes the trait added or
+changed meet the registry, privileged, capability, host namespace, volume source and resource maximum gates a
+component's own entries meet, and a container the trait added is also read for credential headers in its probes and
+hooks. The check applies no defaults. A refusal names the trait, the component and, for a trait a trait document
+asked for, that document, and keeps the refusal class of the gate. `oam.RegisterPodCheck` installs the check from
+the built-in traits package; a consumer that links the built-in traits has it.
+
 **Optional policy interfaces.** A check that not every consumer needs is asked through an
 interface a `Policy` may also implement, so adding one breaks no implementation.
 `ExplicitSecretPolicy` (`AllowExplicitSecrets() bool`) says whether a

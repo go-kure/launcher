@@ -2142,6 +2142,14 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 			if err := checkEntryApplications(bundleEntries, entryNames, bundle, entry.component.Name, trait.Type, entryAppStep{}); err != nil {
 				return nil, err
 			}
+			// A trait writes a pod in a decorator that replaces the config, so a
+			// config that did not change wrote none: the pod check reads what the
+			// trait wrote, which no gate has held yet.
+			if !sameConfig(configBefore, entry.app.Config) {
+				if err := checkTraitPods(configBefore, entry.app, ctx.Policy); err != nil {
+					return nil, podCheckError(&entry.component, &resolved, err)
+				}
+			}
 
 			added := addedApplications(prev, bundle.Applications)
 			// Which of them the Naming hook named is read now, under the names the

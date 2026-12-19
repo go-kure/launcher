@@ -737,6 +737,34 @@ workload used to build, with the property applied to nothing, and is now
 refused. `psaLevel` alone builds as before. The two mount refusals existed
 already; only their wording changed.
 
+## The pod check after each trait
+
+A trait that writes a pod does it in a decorator that replaces the component's config (`configmap`,
+`external-secret`, `metadata`, `security-context`, `topology-spread`), so the pod changes only when the
+decorator's `Generate` runs, after every policy gate of the component ran. After each trait whose config
+differs from the one before it (go-kure/launcher#102), the engine therefore generates the objects before and
+after, and holds what the trait added or changed in the pod of each typed workload (`workloadRefs`) to the
+gates the component's own entries meet: registries, privileged, capabilities, host namespaces, host paths and
+the other volume sources, and the cpu and memory maxima (`components.EnforcePodSpecGates`). Header credentials in a
+probe or lifecycle hook are read only in a container the trait added
+(`components.EnforcePodSpecHeaderCredentials`), because a chart's rendered pod is not held to that gate and a
+trait that only mounts into a chart's container did not write the probe.
+
+- **The refusal names the trait and its document.** It reads `trait "podwriter" on component "web", emitted by
+  lowering rule <rule> for <component>: <the gate's refusal>`, as a `*oam.ViolationError` of the gate's refusal
+  class. A trait the author wrote names the trait and the component alone.
+- **One registration.** `oam.RegisterPodCheck` installs the check from this package's `init`, so a consumer that
+  links the built-in traits has it, and a second registration panics. It is a gate: one a consumer had to remember
+  to install would fail open for the one that forgot.
+- **No defaults, no new gates.** The check applies none of the policy defaults a component's own containers get, so
+  a container a trait writes keeps a missing limit; a resource over the maximum is refused. The built-in traits write
+  a volume, a mount, an `envFrom`, labels, topology spread constraints and security context fields, none of which
+  a gate refuses, so no document that built before is refused now.
+- **Not covered.** A trait that edits the config it was given in place (the config is the same value, so no change is
+  seen), the pods of a definition kind or of a `passthrough` object (`workloadRefs` reads typed workloads), and a
+  config whose `Generate` fails at that point: the check is skipped and the same error reaches the caller at
+  generation.
+
 ## The security-context trait on a Windows pod
 
 `security-context` writes its profile at `Generate` time, after the component
