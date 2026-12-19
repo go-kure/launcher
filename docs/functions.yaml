@@ -17,7 +17,7 @@ functions:
     proof: pkg/cmd/kurel/build_test.go:TestBuildCommand_StdoutOutput
   - id: workloads
     name: Workloads
-    does: Describe a web service, worker, job or replicated store, in a few settings or as a full workload object.
+    does: Describe a web service, worker, job, replicated store or pod template, in a few settings or as a full object.
     read: 2026-12-19
     surfaces:
       - /component/cronjob
@@ -39,7 +39,7 @@ functions:
       - /component/worker
       - /component/workload.launcher.gokure.dev@v1.0.0
     # testdata: webservice-minimal, worker-minimal, job-minimal, statefulset-minimal
-    # also: pkg/cmd/kurel/shipped_datastore_test.go:TestShippedDatastoreMinimal (the replicated store)
+    # also: pkg/cmd/kurel/shipped_datastore_test.go:TestShippedDatastoreAllParts (the replicated store)
     proof: pkg/cmd/kurel/fixtures_test.go:TestFixtures
   - id: settings-secrets-certificates
     name: Settings, secrets and certificates
@@ -163,7 +163,7 @@ functions:
     proof: pkg/cmd/kurel/fixtures_test.go:TestFixtures
   - id: cluster-objects
     name: Cluster objects
-    does: "Describe cluster objects: namespaces, quotas, priority classes, API extensions, admission rules, node features."
+    does: Describe namespaces, quotas, priority and runtime classes, API extensions, admission rules and node features.
     read: 2026-12-19
     surfaces:
       - /component/apiservice
@@ -185,7 +185,7 @@ functions:
     proof: pkg/cmd/kurel/fixtures_test.go:TestFixtures
   - id: monitoring
     name: Monitoring
-    does: Set which metrics, logs and traces are collected and which alerts fire, for VictoriaMetrics or Prometheus.
+    does: Set how metrics, logs and traces are collected, stored, alerted on and accessed, with VictoriaMetrics or Prometheus.
     read: 2026-12-19
     surfaces:
       - /component/alertmanager
@@ -221,13 +221,12 @@ functions:
       - /component/vt-cluster
       - /component/vt-single
       - /trait/monitoring
-    # Renders every built-in kind, the vm-, vl- and vt- ones among them. testdata holds none of those.
     # testdata: servicemonitor-component, prometheusrule-component
-    # also: pkg/oam/builtin/traits/monitoring_test.go:TestMonitoring_RulesWriteAVMRule (alerts, the trait)
-    proof: pkg/cmd/kurel/component_label_invariant_test.go:TestComponentLabelInvariant_ComponentTypes
+    # also: pkg/oam/builtin/traits/monitoring_test.go:TestMonitoring_RulesWriteAVMRule (VictoriaMetrics alerts)
+    proof: pkg/cmd/kurel/fixtures_test.go:TestFixtures
   - id: charts-and-sources
     name: Helm charts and Flux sources
-    does: Describe Helm charts and Git, OCI or bucket sources, with Flux image updates and notifications.
+    does: Describe Helm charts, Flux sources and what Flux applies from them, with image updates and notifications.
     read: 2026-12-19
     surfaces:
       - /component/artifactgenerator
@@ -313,9 +312,11 @@ planned: []
 internal:
   # Prints a shell completion script.
   - /completion
-  # webservice and worker lower into it; no document may name it.
+  # The type webservice and worker lower into; an application cannot use it as a component type.
   - /component/role-deployment
   # The settings in the file `config init` writes do not change a build (go-kure/launcher#1111).
   - /config
+  # Prints the help of a command.
+  - /help
   # Prints kurel's own version.
   - /version

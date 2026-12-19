@@ -56,17 +56,19 @@ func kurelSurfaces(t *testing.T) []string {
 	for _, entry := range transformer.TypeCatalog() {
 		surfaces = append(surfaces, fmt.Sprintf("TYPE /%s/%s", entry.Position, entry.Key))
 	}
-	return append(surfaces, commandSurfaces(NewKurelCommand())...)
+	root := NewKurelCommand()
+	root.InitDefaultHelpCmd() // cobra adds `help` only when the command runs
+	return append(surfaces, commandSurfaces(root)...)
 }
 
-// commandSurfaces lists the commands below root that a person can run. It leaves out cobra's own `help` and every
-// hidden command, which a test that runs a command can add to the tree.
+// commandSurfaces lists the commands below root that a person can run. It leaves out every hidden command, which a
+// test that runs a command can add to the tree.
 func commandSurfaces(root *cobra.Command) []string {
 	var surfaces []string
 	var walk func(cmd *cobra.Command, path string)
 	walk = func(cmd *cobra.Command, path string) {
 		for _, child := range cmd.Commands() {
-			if child.Hidden || child.Name() == "help" {
+			if child.Hidden {
 				continue
 			}
 			below := path + "/" + child.Name()
@@ -219,6 +221,7 @@ func checkFunctions(document []byte, patterns []string, root string, now time.Ti
 			}
 		}
 	}
+	findings = append(findings, checkWritten(document)...)
 	for _, prefix := range doc.Internal {
 		claim("`internal`", prefix)
 	}
@@ -246,6 +249,46 @@ func checkFunctions(document []byte, patterns []string, root string, now time.Ti
 	return findings
 }
 
+// checkWritten returns what the typed decoding lets through: a number or a boolean where a reader of the file takes
+// text, and an `internal` entry with no comment that says why.
+func checkWritten(document []byte) []string {
+	var doc yaml.Node
+	if err := yaml.Unmarshal(document, &doc); err != nil {
+		return []string{fmt.Sprintf("the list cannot be read: %v", err)}
+	}
+	var findings []string
+	var walk func(node *yaml.Node, key string)
+	walk = func(node *yaml.Node, key string) {
+		switch node.Kind {
+		case yaml.MappingNode:
+			for i := 0; i+1 < len(node.Content); i += 2 {
+				walk(node.Content[i+1], node.Content[i].Value)
+				if node.Content[i].Value != "internal" {
+					continue
+				}
+				for _, entry := range node.Content[i+1].Content {
+					if entry.HeadComment == "" && entry.LineComment == "" {
+						findings = append(findings, fmt.Sprintf("line %d: the `internal` entry %q has no reason: "+
+							"say why in a comment above it or behind it", entry.Line, entry.Value))
+					}
+				}
+			}
+		case yaml.ScalarNode:
+			// `version` is a number, and `read` may be written as a YAML date.
+			if key != "version" && key != "read" && node.Tag != "!!str" && node.Tag != "!!null" {
+				findings = append(findings, fmt.Sprintf("line %d: write %q in quotes: a reader of the file does "+
+					"not take it as text", node.Line, node.Value))
+			}
+		default:
+			for _, child := range node.Content {
+				walk(child, key)
+			}
+		}
+	}
+	walk(&doc, "")
+	return findings
+}
+
 // underPrefix reports whether path is the prefix or stands below it, by whole segments and whatever the trailing
 // slash.
 func underPrefix(path, prefix string) bool {
@@ -264,6 +307,11 @@ func checkProof(root, proof string) error {
 	}
 	if !filepath.IsLocal(file) {
 		return fmt.Errorf("names %s, which is not a path inside the repository", file)
+	}
+	for _, part := range strings.Split(filepath.ToSlash(filepath.Clean(file)), "/") {
+		if part == "testdata" || strings.HasPrefix(part, "_") || strings.HasPrefix(part, ".") {
+			return fmt.Errorf("names %s, which Go leaves out of a test run", file)
+		}
 	}
 	parsed, err := parser.ParseFile(token.NewFileSet(), filepath.Join(root, filepath.FromSlash(file)), nil, parser.SkipObjectResolution)
 	if err != nil {
@@ -307,7 +355,7 @@ func testingT(file *ast.File) []string {
 // written as the file imports it, under any parameter name, and returns nothing.
 func takesTestingT(fn *ast.FuncType, testingT []string) bool {
 	params := fn.Params.List
-	return fn.TypeParams == nil && fn.Results == nil && len(params) == 1 && len(params[0].Names) <= 1 &&
+	return fn.TypeParams == nil && fn.Results.NumFields() == 0 && len(params) == 1 && len(params[0].Names) <= 1 &&
 		slices.Contains(testingT, types.ExprString(params[0].Type))
 }
 
@@ -369,7 +417,7 @@ func TestCommandSurfacesListsWhatAPersonCanRun(t *testing.T) {
 
 	got := commandSurfaces(root)
 
-	if want := []string{"COMMAND /group/leaf", "COMMAND /top"}; !slices.Equal(got, want) {
+	if want := []string{"COMMAND /group/leaf", "COMMAND /help", "COMMAND /top"}; !slices.Equal(got, want) {
 		t.Errorf("commandSurfaces = %q, want %q", got, want)
 	}
 }
@@ -411,6 +459,7 @@ functions:
 planned:
   - {id: later, name: Later, does: Will do something., issue: group/other#1}
 internal:
+  # Not for a person.
   - /c/
 `
 
@@ -440,6 +489,11 @@ func TestTheFunctionListCheckRefuses(t *testing.T) {
 		"repository/x/impostor_test.go":   "package x\n\nimport testing \"example.com/other\"\n\nfunc TestImpostor(t *testing.T) {}\n",
 		"repository/x/nothing_test.go":    "package x\n\ntype T struct{}\n\nfunc TestLocalType(t *T) {}\n",
 		"repository/x/broken/bad_test.go": "package x\n\nfunc TestBroken(\n",
+		"repository/x/_retired_test.go":   madeUpTests,
+		"repository/x/.hidden_test.go":    madeUpTests,
+		"repository/x/testdata/t_test.go": madeUpTests,
+		"repository/_old/t_test.go":       madeUpTests,
+		"repository/x/empty_test.go":      "package x\n\nimport \"testing\"\n\nfunc TestEmpty(t *testing.T) () {}\n",
 	} {
 		path := filepath.Join(dir, filepath.FromSlash(name))
 		if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
@@ -476,9 +530,9 @@ func TestTheFunctionListCheckRefuses(t *testing.T) {
 		"a surface without a function":            {more: []string{"TYPE /d"}, want: `no function covers "TYPE /d"`},
 		"a name that only starts like a prefix":   {more: []string{"TYPE /ab"}, want: `no function covers "TYPE /ab"`},
 		"a prefix of two functions":               {old: `["/b"]`, new: `["/a/", "/b"]`, want: `both claim "/a/"`},
-		"a prefix of a function and of internal":  {old: "- /c/", new: "- /c/\n  - /a", want: `both claim "/a"`},
-		"a prefix without a surface":              {old: "- /c/", new: "- /c/\n  - /nowhere", want: `"/nowhere" covers no type`},
-		"a prefix whose surfaces all go further":  {old: "- /c/", new: "- /c/\n  - /d\n  - /d/e", more: []string{"TYPE /d/e"}, want: `"/d" covers no type`},
+		"a prefix of a function and of internal":  {old: "- /c/", new: "- /c/\n  - /a # why", want: `both claim "/a"`},
+		"a prefix without a surface":              {old: "- /c/", new: "- /c/\n  - /nowhere # why", want: `"/nowhere" covers no type`},
+		"a prefix whose surfaces all go further":  {old: "- /c/", new: "- /c/\n  - /d # why\n  - /d/e # why", more: []string{"TYPE /d/e"}, want: `"/d" covers no type`},
 		"surfaces that are not sorted":            {old: `["/b"]`, new: `["/e", "/b"]`, more: []string{"TYPE /e"}, want: "not sorted"},
 		"surfaces that are sorted":                {old: `["/b"]`, new: `["/b", "/e"]`, more: []string{"TYPE /e"}},
 		"a next that names no function":           {old: "[later]", new: "[later, nowhere]", want: `names "nowhere"`},
@@ -494,6 +548,16 @@ func TestTheFunctionListCheckRefuses(t *testing.T) {
 		"a proof with testing dot-imported":       {old: lastFile, new: "dot_test.go:TestDotImported\n    next"},
 		"a proof of another package's T":          {old: lastFile, new: "impostor_test.go:TestImpostor\n    next", want: "as a test"},
 		"a proof of a local T":                    {old: lastFile, new: "nothing_test.go:TestLocalType\n    next", want: "as a test"},
+		"a number where text is read":             {old: "id: second", new: "id: 2", want: "write \"2\" in quotes"},
+		"a sentence that is a boolean":            {old: "Does the second thing.", new: "false", want: "write \"false\" in quotes"},
+		"an internal entry without a reason":      {old: "  # Not for a person.\n", new: "", want: "has no reason"},
+		"a reason on the entry's own line":        {old: "  # Not for a person.\n  - /c/", new: "  - /c/ # Not for a person."},
+		"a proof file that starts with _":         {old: lastFile, new: "_retired_test.go:TestReal\n    next", want: "Go leaves out"},
+		"a proof file that starts with a dot":     {old: lastFile, new: ".hidden_test.go:TestReal\n    next", want: "Go leaves out"},
+		"a proof file under testdata":             {old: lastFile, new: "testdata/t_test.go:TestReal\n    next", want: "Go leaves out"},
+		"a proof file in a directory with _":      {old: "x/" + lastFile, new: "_old/t_test.go:TestReal\n    next", want: "Go leaves out"},
+		"a proof path that starts with ./":        {old: "x/" + lastFile, new: "./x/made_test.go:TestReal\n    next"},
+		"a proof with an empty result list":       {old: lastFile, new: "empty_test.go:TestEmpty\n    next"},
 		"an unknown key":                          {old: "component: made-up", new: "component: made-up\nstate: done", want: "field state not found"},
 		"a part of another repository's function": {old: "id: second", new: "part_of: group/other:second\n    id: second", want: "field part_of not found"},
 		"an id twice":                             {old: "internal:", new: "  - {id: first, name: F, does: D., issue: o#2}\ninternal:", want: `the id "first" stands twice`},
@@ -507,8 +571,8 @@ func TestTheFunctionListCheckRefuses(t *testing.T) {
 		"nothing registered":                      {without: surfaces, want: "no type and no command is registered"},
 		"a planned id of spaces":                  {old: "internal:", new: "  - {id: \"  \", name: X, does: D., issue: o#2}\ninternal:", want: "give it an `id`"},
 		"a planned name of spaces":                {old: "name: Later", new: `name: "  "`, want: "give it an `id`"},
-		"a prefix that is empty":                  {old: "- /c/", new: "- /c/\n  - \"\"", want: "must start with /"},
-		"a prefix of the root":                    {old: "- /c/", new: "- /c/\n  - /", want: "must start with /"},
+		"a prefix that is empty":                  {old: "- /c/", new: "- /c/\n  - \"\" # why", want: "must start with /"},
+		"a prefix of the root":                    {old: "- /c/", new: "- /c/\n  - / # why", want: "must start with /"},
 		"a sentence of spaces":                    {old: "Does the first thing.", new: `"  "`, want: "has 0 characters"},
 		"a name of spaces":                        {old: "name: First", new: `name: "  "`, want: "no `id` or no `name`"},
 		"a second document":                       {old: "  - /c/\n", new: "  - /c/\n---\nstate: done\n", want: "second YAML document"},
