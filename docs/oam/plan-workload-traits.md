@@ -1,0 +1,324 @@
+# Plan: traits that change the component's own workload
+
+Status: decided on 2026-12-19, and not built. This page records the design for go-kure/launcher#102 after the maintainer
+narrowed it to traits that change the workload of the component they are attached to: add a container, an env var or
+a volume. It lists what is decided, with the maintainer's answers and the words they rest on, and it ends with the build
+steps, each a later pull request. The existing traits that already write into a pod follow the same rule in
+go-kure/launcher#2023. The sections keep the words they were written in, so a sentence that says what "would" be, or what
+exists "today", describes the code at `186a53d11`. A cite names a file and the function or text to find, never a line,
+because lines move.
+
+Words used on this page. A **component** is one thing in `app.yaml`, such as a `webservice`. A **trait** is a capability
+attached to a component. The **carrier** is the component a trait is attached to. A **workload** is a Deployment,
+StatefulSet, DaemonSet, ReplicaSet, ReplicationController, Job, CronJob or Pod that a component builds
+(`pkg/oam/builtin/traits/workload_target.go`, `workloadPodSpec`). A **trait document** is a `kind: Trait` document that
+an author writes in YAML, described in
+[Plan: a trait defined without Go](https://github.com/go-kure/launcher/blob/main/docs/oam/plan-config-trait.md).
+
+## What is already decided
+
+These are settled, so the page does not ask them again.
+
+- **The issue stays open, narrowed to the component's own workload.** The maintainer, on the status page at 16:59 on
+  2026-12-19, answered "B" on closing the issue: go-kure/launcher#102 stays open and covers traits that change the
+  component's own workload (add a container, an env var, a volume). The pods of a custom kind that are not shaped like a
+  `PodSpec` (a Spark driver, for example) stay a boundary: a field marker reads such a kind's image, replica count, storage
+  size, volumes and CPU and memory (`passthrough_markers.go`), and the rest of its pod settings (security context, host
+  namespaces, capabilities) are not read by the environment policy (`pkg/oam/definition/README.md`, "needs a Go type").
+- **No general patch format.** The issue comment of 2026-11-28 says: "A generic patch format is not proposed: it would
+  reopen every policy check." The design starts from a closed set of operations on the carrier, each with its own policy
+  check, and the five traits below are that set.
+- **Traits run in the order the author wrote them.** A `webservice` lowers to members whose trait lists hold the
+  synthesized traits first (`topology-spread`, then the claim traits), then the authored ones in order
+  (`pkg/oam/builtin/components/webservice.go`, `LowerComponent`). `componentEntry.traitSteps` (`pkg/oam/sibling_group.go`)
+  orders the steps and `Transformer.applyEntryTraits` (`pkg/oam/transform.go`) applies them. A trait that a trait document
+  lowers to takes the slot of the trait that lowered to it (`pkg/oam/lowering.go`, `authoredIndex`).
+- **The new traits publish the same bounds as the component.** This is the author's choice, not a maintainer answer, and it
+  can be reversed. A trait that takes one entry of `sidecars`, `initContainers` or `volumes` declares the same classes as
+  the component does for that entry, with the same `DeclareBounds` call
+  (`pkg/oam/builtin/components/bounds.go`, `workloadBounds` and `roleBounds`). The bounds of an input that a trait
+  document passes to such a trait through `carrierTraits` are not derived: that limit is documented
+  ([Trait documents](https://github.com/go-kure/launcher/blob/main/site/content/api-reference/oam/trait-documents.md),
+  "Limits"), and the pod check below still refuses what breaks the policy.
+- **A profile binding can still fill a sidecar's properties.** A trait document's inputs take a capability binding, and a
+  part of such a document is sealed against one (same page). The new traits declare no capability rendering of their own,
+  and the design adds no profile route. The engine still merges a binding that names an unsealed trait into its
+  properties (`Transformer.applyEntryTraits`, `resolveCapability`), for `sidecar` as for any other trait, so a binding
+  can supply an omitted `image`. Whatever it supplies meets the pod check of section 3.
+- **Definition kinds with `podSpecs` and model-type components stay out.** A definition kind is a passthrough object, and
+  `workloadPodSpec` (`pkg/oam/builtin/traits/workload_target.go`) does not recognise it as a workload, so the new traits
+  find no target there. What a trait then does is the caller's: the traits that write into a pod refuse the component with
+  `noWorkloadError` (`configmap`, `external-secret`), and the new traits do the same. A model-type component takes no trait
+  at all (`pkg/oam/model/traits.go`, `refuseTraits`). The component's own policy check still reads a definition kind's
+  declared pod paths and markers (`enforcePassthroughPolicy`), and this design changes none of that.
+
+## What exists today
+
+- **A trait document cannot write a container into a pod.** A trait document runs as a lowering rule, and what
+  `TraitRule.LowerTrait` returns is components and traits (`pkg/oam/model/trait_rule.go`). Only a Go trait changes a built
+  object ([the configuration trait plan](https://github.com/go-kure/launcher/blob/main/docs/oam/plan-config-trait.md),
+  section 1: "Nothing at lowering can do this"). A Go trait does so through a decorator that its `Apply` installs and whose
+  `Generate` mutates the pod: for `configmap`, `ConfigMapHandler.Apply` and `ConfigMapDecorator.Generate`
+  (`pkg/oam/builtin/traits/configmap.go`). No built-in trait adds a container or an init container.
+  - `configmap` installs the decorator only when it has a `mountPath`; the decorator adds a pod volume and a mount on the
+    first container.
+  - `external-secret` adds an `envFrom` on the first container when asked, and a pod volume and a first-container mount when
+    it has a `mountPath` (`ExternalSecretDecorator.injectInto`, `external_secret.go`).
+  - Both do this on every workload they find.
+- **An author can write these on a `webservice` or `worker`.** Both publish `env`, `envFrom`, `volumes`, `initContainers`
+  and `sidecars` (`pkg/oam/builtin/components/webservice.go` and `worker.go`, the property schema). The component's own
+  `env`, `envFrom` and each `volumes` entry's mount go to the main container only (`role_deployment.go`, `createDeployment`,
+  the input to `buildMainContainer`); a sidecar or init container carries its own `env` and names pod volumes in its own
+  `volumeMounts`. The pod is built main container first, then the sidecars (`podspec.go`, the pod-template builder).
+- **The pod gates run before any trait, in the component handler.** The registry, privileged, capability, host path and
+  header credential checks run in `RoleDeploymentConfig.ApplyPolicy` (`enforceExtraContainer` in `components/enforce.go`,
+  `enforceVolumeSourcePolicy` in `components/cnpg_common.go`, `enforceHeaderCredentials` for the probes and lifecycle hooks
+  of sidecars and init containers). `Component.AfterPolicy` registers a step that the engine runs after that policy and
+  before any trait (`pkg/oam/post_policy_step.go`), and `TraitHandler.Apply` takes the trait, the application and the
+  bundle, and no policy (`pkg/oam/handler.go`). The engine calls `ApplyPolicy` again only on the sub-applications a
+  trait adds (`pkg/oam/transform.go`). So the container, env var or volume that a trait writes into a carrier is held by
+  no pod gate today.
+- **The component's own parse also runs checks a trait does not pass through.** A container name used twice
+  (`checkPodContainerNames`), a port name used by two containers (`checkPodPortNames`), a block device or mount against the
+  declared volume mode (`checkExtraContainerVolumeModes`) and a `fileKeyRef` against its volume (`checkFileKeyRefVolumes`)
+  all run inside the component's parse (`role_deployment.go`; `common.go`; `block_volumes.go`).
+
+## 1. The five traits and what each takes
+
+Five built-in Go traits: `sidecar`, `initContainer`, `env`, `envFrom` and `volume`. Each takes **exactly one entry** of the
+matching property of `webservice` and `worker` (`sidecars`, `initContainers`, `env`, `envFrom`, `volumes`), so the trait and
+the component share one schema and one parser. The maintainer answered "A" at 18:05 on 2026-12-19. An author who wants
+several entries writes several traits.
+
+```yaml
+# on a webservice named web: its main container is named web, so each trait that writes into a container names it
+traits:
+  - type: volume
+    properties: {container: web, name: logs, type: emptyDir, mountPath: /logs}
+  - type: sidecar
+    properties:
+      name: shipper
+      image: "ghcr.io/example/shipper:1.2"
+      volumeMounts: [{name: logs, mountPath: /logs}]
+  - type: env
+    properties: {container: web, name: DB_PASSWORD, valueFrom: {secretKeyRef: {name: db, key: password}}}
+```
+
+- **A native sidecar is an `initContainer` with `restartPolicy: Always`.** It is a field of `initContainer`, not a sixth
+  trait. The component accepts `ports`, `probes` and `lifecycle` on an init container only with that policy, and so does the
+  trait.
+- **A `pvc` volume and an `env` with `fileKeyRef` are refused in a trait at first.** A `pvc` volume that leaves the claim
+  to the component needs a claim trait that the component builds from its own `volumes` (`role_members.go`, `roleClaims`;
+  a `pvc` with an authored `claimName` needs none, `generatedClaimVolume`). A `fileKeyRef` needs a declared `emptyDir`
+  volume that the component's own check reads (`checkFileKeyRefVolumes`). The decision defers every `pvc` volume, and the
+  refusal names the entry. A `sidecar` or `initContainer` entry parses its own `env` with the container
+  (`parseSidecarsAt`, `parseInitContainersAt` in `common.go`), so the refusal also covers a `fileKeyRef` inside such an
+  entry: a trait takes no `fileKeyRef` anywhere at first.
+- **The checks that run only in the component's parse run again for what a trait adds.** The structural ones are the
+  container name and port name clashes (`checkPodContainerNames`, `checkPodPortNames`) and `checkExtraContainerVolumeModes`.
+  They run in `RoleDeploymentHandler.ToApplicationConfig`, while the policy gates (registries, privileged, capabilities,
+  host paths, volume sources, header credentials) run in `RoleDeploymentConfig.ApplyPolicy`. The pod check of section 3
+  runs both kinds, over the pod as built so far, so a trait that adds a container whose name the component or another
+  trait already uses is refused.
+- **Where a volume mounts.** A `volume` trait adds the volume to the pod once and mounts it on each container it names
+  (section 4). A `sidecar` or `initContainer` that wants a volume names it in its own `volumeMounts`, as on the component.
+  A sidecar that mounts a name no entry declares stays accepted, as on the component: the mode check rejects a declared
+  block volume and lets an unknown name through (`checkContainerVolumeModes`, `block_volumes.go`).
+
+## 2. Forms: small Go traits built in, specific traits as external documents
+
+The maintainer answered "A" at 17:49 on 2026-12-19. His words, typed in the same conversation at 17:47: "basic traits,
+such as adding a volume to a pod/container, or adding a sidecar, should be supported, and implemented in go", and about a
+redis cache trait, "by a data model using the carrierTraits, thoug I would not implement it within launcher, but provide
+that as an external traid kind document (for now)".
+
+- **The five traits above are Go code, built in.** Reason: a trait document cannot write into a pod. Only a Go trait's
+  `Apply` does.
+- **A specific trait is a `kind: Trait` document over them, through `carrierTraits`.** A document may ask for another
+  trait, built in or another document's (`site/content/api-reference/oam/trait-documents.md`). A cache trait such as
+  `redis` is a document that asks for a `sidecar` on its carrier. **None ships in the binary.** The route for a shipped
+  trait exists and holds none (`pkg/oam/shipped`), and this design does not use it.
+- **The policy lists judge the trait that runs and the trait that asked.** A forbid, allow or require list judges the
+  built-in traits a document asks for. An allow list that names a document trait (`redis.example.org@v1`, the full name that
+  `Transformer.checkCapabilityEntries` requires for a trait that is only an identity) must also name `sidecar`.
+
+## 3. The pod is checked after each trait
+
+The maintainer answered "A" at 17:13 on 2026-12-19: the engine checks the pod against the environment policy right after each
+trait, and a refusal names the trait, and the trait document that asked for it if any.
+
+- **The check reads the pod as the trait left it.** It holds every container, init container and volume of the named
+  workload to the same gates the component's own entries meet: registries, privileged, capabilities, host paths, volume
+  sources, resource maxima, the default limit that policy sets for a request (`RefusalResourceDefaultLimit`, after
+  `applyContainerPolicyDefaults`) and header credentials in probes and lifecycle hooks. It covers the traits the author wrote and
+  every trait a document lowered to. The engine runs it, not each trait.
+- **A refusal names the trait and the document that asked.** The engine already records which rule produced an emitted
+  trait (`pkg/oam/lowering.go`, `traitOrigin.Rule`; `pkg/oam/types.go`, `Trait.origin`), and a lowering error carries the
+  chain of rules. The wording is for the build to settle; a refusal could read: `sidecar (asked for by redis.example.org@v1 on component web): image outside
+  the allowed registries`. Naming only `sidecar` would send the author to a trait they never wrote, and naming only
+  `redis` would hide which operation broke.
+- **Why after each trait, not once at the end.** A closed set of operations protects the policy only if no operation can
+  write what a gate refuses. A check after each trait puts the gate after every writer, so a new operation needs no
+  policy code of its own.
+
+## 4. Which workload and which container
+
+The maintainer rejected every option on 2026-12-19 at 18:56 and wrote: "a trait should be attached to something so it is
+clear to what it applies, otherwise it should not just apply to everything, or the first, ... this needs to be
+deterministic in all cases; if need be, the trait can take a name to specifiy it's target". He answered "A" at 19:26 on
+the shape below.
+
+- **A trait names its target.** `workload` is `<Kind>/<name>`, for example `Deployment/store-api`. `container` is a
+  container name. `sidecar` and `initContainer` add a container to a pod, so they take `workload`. `env`, `envFrom` and
+  `volume` write into containers, so they take both.
+- **A name may be left out only where one target is possible.** `workload` may be left out when the component builds
+  exactly one workload. `container` may be left out only where the pod has exactly one container, so a pod with a main
+  container and a sidecar needs it named (`RoleDeploymentConfig.createDeployment` and `buildPodSpec` build that pod). The
+  main container of a `webservice` or `worker` is named after the component, and no sidecar or init container may take
+  that name (`common.go`, `checkPodContainerNames`). Never by order, and never "the first".
+- **A missing or unknown name is refused, and the refusal lists the real ones.** Examples:
+  `env: workload Deployment/shop has 2 containers (app, proxy); set container to one of them`, and
+  `sidecar: component "store" has no workload Deployment/api; it has Deployment/store-api, Job/store-migrate`.
+- **Several targets.** The maintainer asked at 19:32: "can we also target multiple, if needed? Several containers in a pod
+  may need the same trait". The shape is not his answer; the author of this page chose it, and he may reverse it. Each
+  target field takes one name or a list. Every listed name must exist. There is no "all" keyword. A `volume` is added once
+  to the pod and mounted in each listed container.
+- **Through a trait document.** A document passes `workload` and `container` on as inputs (`${ inputs.x }`). It cannot read
+  the workload's name from the carrier, because `self.name` is the component's name and the Deployment may be named
+  otherwise (`trait-documents.md`). A document with `supports: [webservice]` may leave `workload` out, since a webservice
+  builds one workload; it still passes `container` on, because the author may have added a sidecar.
+
+```yaml
+# a Helm chart that renders a Deployment and a Job: both names are needed
+traits:
+  - type: sidecar
+    properties: {workload: Deployment/store-api, name: shipper, image: "ghcr.io/example/shipper:1.2"}
+  - type: env
+    properties: {workload: Deployment/store-api, container: api, name: LOG_LEVEL, value: debug}
+```
+
+## 5. An env var set twice
+
+The maintainer answered "A" at 19:29 on 2026-12-19. A trait's env var whose name the container already has, from the
+component or from another trait, is **refused, naming both writers**. Repeated volume names and mount paths are already
+refused (`decorator.go`, `checkVolumeCollision` and `checkMountPathCollision`, called by `configmap` and
+`external-secret`), but those messages name only the incoming operation and the clashing name or path, not the earlier
+writer. Naming both writers is new work: the build has to record who wrote each env var. The component's own parse accepts
+a repeated env name, so the new rule is the trait's only. It makes two `env` traits for one name order-independent: either
+order is refused. It does not make order irrelevant elsewhere: an `env` that targets a container that a `sidecar` trait
+adds is refused as an unknown container when it runs first (section 4).
+
+## 6. The existing traits
+
+The maintainer answered "A" at 19:32 on 2026-12-19. `configmap`, `external-secret`, `security-context`, `metadata` and
+`topology-spread` follow the same target rule, in go-kure/launcher#2023, after the new traits. Today they apply to every
+workload they read, and `configmap` and `external-secret` write only the first container of each
+(`pkg/oam/builtin/traits/README.md`, "Each trait applies to every workload it reads"). Per the body of that issue, all five
+take `workload`; `configmap` and `external-secret` also take `container`; `security-context` keeps "every container of the
+named pod", which is its meaning.
+
+## Consequences
+
+Once the work items below are built, an author who needs one more container, env var or volume attaches a trait instead
+of writing a custom handler. A trait names its workload and container wherever the component can have more than one, and
+it is refused with the real names when it does not. A forbidden image or a privileged sidecar is refused whoever wrote it,
+with the trait and the asking document named. A cache such as `redis` is a trait document in the author's own package. The
+list of traits and the rule for a name stay the same for the built-in and the document trait.
+
+## Work items
+
+Seven items, in build order. Each is one pull request that merges alone with its tests. Items 3, 4, 5 and 7 change the
+document format of a trait, so they take the `format` scope; items 1, 2 and 6 do not. A line marked "to settle in the
+build" is not decided here. Each item gets its own detailed plan when it is filed as an issue.
+
+1. **The pod check after each trait.** Move the gate functions out of `components/enforce.go` and `cnpg_common.go` to a
+   place the engine can call, and run them after each trait over the pods the trait wrote. The refusal names the trait and
+   the origin rule.
+   - Decision: section 3.
+   - Files: `pkg/oam/transform.go`, `pkg/oam/handler.go` or a new file beside it, `components/enforce.go`,
+     `pkg/oam/builtin/components/README.md` and the policy reference page.
+   - Proof: a stub trait that writes a sidecar with a forbidden image, a privileged one and a host path volume: each
+     refused, naming the trait; the same through a trait document: the refusal names the document too; the component's own
+     entries refused as before.
+   - Depends on nothing. Leaves out: any new trait.
+   - To settle in the build: whether the check is one engine step or an optional interface beside `TraitHandler`; how a
+     handler that is not a built-in is covered; where the engine
+     reads the pod a trait wrote, because a Go trait such as `configmap` installs a decorator in `Apply` and the pod changes
+     only when the decorator's `Generate` runs; whether the forbid and allow list refusal, which runs before any trait and
+     names only the type (`Transformer.enforceCapabilityConstraints`), should also name the asking document.
+2. **The shared target resolution.** Parse `workload` and `container` (one name or a list), apply the omit rule, find the
+   pod of each named workload, and refuse a missing or unknown name with the real ones listed. It sits beside
+   `workload_target.go`.
+   - Decision: section 4.
+   - Files: `pkg/oam/builtin/traits/workload_target.go` and a new file for the target fields, `traits/README.md`.
+   - Proof: a webservice with no names; a two-container Deployment (container needed); a chart with a Deployment and a Job
+     (workload needed); a list with one unknown name; a name used twice in a list.
+   - Depends on nothing. Leaves out: any trait that uses it.
+   - To settle in the build: how the refusal reads when a chart's workload names change between chart versions. (A
+     document input inside the `<Kind>/<name>` string, as in `Deployment/${ inputs.x }`, is already resolved before
+     the target is read: `walker.carrierTrait` and `splitTemplate` in `pkg/oam/model/eval.go`.)
+3. **The `env` and `envFrom` traits.** One entry of the component's `env` or `envFrom`, written into each named container.
+   - Decisions: sections 1, 4 and 5.
+   - Files: new files in `pkg/oam/builtin/traits`, `pkg/oam/builtin/registry/registry.go`, `traits/README.md`, the trait
+     reference page.
+   - Proof: a Secret key and a ConfigMap key entry; `fileKeyRef` refused; an env name the component already sets refused,
+     naming both; the same name from two traits refused; the bounds rows in `registry/bounded_by_test.go`.
+   - Depends on 1 and 2. Leaves out: `fileKeyRef`.
+   - To settle in the build: how the collision check reads the env of a container that a chart built.
+4. **The `volume` trait.** One entry of `volumes`: the volume added once, a mount in each named container.
+   - Decisions: sections 1 and 4.
+   - Files: as item 3.
+   - Proof: `emptyDir`, `configMap`, `secret` and `projected` sources; `hostPath` refused where the policy forbids it; `pvc`
+     refused; a repeated volume name and a repeated mount path refused; a mount in two containers of one pod.
+   - Depends on 1 and 2. Leaves out: `pvc` and claim templates.
+   - To settle in the build: the claim template check of a StatefulSet (`decorator.go`, `checkClaimTemplateCollision`);
+     how `pvc` is added later through `roleClaims`.
+5. **The `sidecar` and `initContainer` traits.** One entry of `sidecars` or `initContainers`, added to each named pod, with
+   the name, port and volume mode checks run again.
+   - Decisions: sections 1 and 4.
+   - Files: as item 3.
+   - Proof: a sidecar and a native sidecar (`restartPolicy: Always` with probes); a container name or port name already in
+     the pod refused; a block device mounted in the wrong mode refused; a `fileKeyRef` in the sidecar's own `env` refused; a
+     Job's pod named as a target.
+   - Depends on 1 and 2. Leaves out: any specific trait such as `redis`.
+   - To settle in the build: what a regular sidecar means for a Job or CronJob pod, which this page did not read.
+6. **The reference docs and one example.** A page for the five traits and one example package with an external `redis`
+   trait document over `sidecar`. Nothing ships in the binary.
+   - Decision: section 2.
+   - Files: `site/content/api-reference/oam/`, `site/docs-map.yaml`, `examples/`.
+   - Proof: a `kurel build` of the example; the same package under a forbid list for `sidecar`: refused, naming `sidecar`
+     (the list refusal names the type; see item 1); the same package with a sidecar image outside the allowed registries:
+     refused by the pod check, naming `sidecar` and the document.
+   - Depends on 3, 4 and 5. Leaves out: converting a Go trait.
+7. **The existing traits take the target rule.** This is go-kure/launcher#2023, listed here for its order.
+   - Decision: section 6.
+   - Depends on 2, and goes after 3, 4 and 5 so that the shared target code exists once.
+
+## What this page does not cover
+
+- **A custom kind's own pods.** A definition kind with `podSpecs` stays out (see "What is already decided"). Reaching a
+  CRD's pod nodes is a later design.
+- **A `pvc` volume and an `env` with `fileKeyRef` in a trait.** Refused at first (section 1); a later item adds them with
+  their claim or volume check.
+- **The bounds of an input that a trait document passes to a built-in trait.** They stay the documented limit.
+- **A specific trait shipped in the binary.** None ships (section 2).
+- **Parts not read in full for this page.** The body of `enforcePodTemplatePolicy` and the Job and CronJob checks in the
+  ownership wrapper. This page claims nothing about them. About `roleClaims` and `security-context` it claims only what
+  sections 1 and 6 cite.
+- **The effort of each work item.** The list gives order and dependencies.
+
+## Decisions
+
+All answers are the maintainer's, given on 2026-12-19, except where a line says otherwise. Two lines are the author's
+choices: item 5 here, and the bounds of the new traits in "What is already decided".
+
+1. **The pod check** (17:13, "A"): after each trait; a refusal names the trait and the document that asked.
+2. **Forms** (17:49, "A"): small Go traits built in, specific traits as external `kind: Trait` documents over them through
+   `carrierTraits`, none shipped.
+3. **Fields** (18:05, "A"): five traits, each one entry of the component's matching property, with the checks run again.
+4. **Target** (18:56, all options rejected; 19:26, "A"): a trait names its target; a name may be left out only where one
+   target is possible.
+5. **Several targets** (his question at 19:32): one name or a list, no "all". The shape was chosen by the author of this page.
+   He may reverse it.
+6. **An env var set twice** (19:29, "A"): refused, naming both writers.
+7. **The existing traits** (19:32, "A"): the same target rule, in go-kure/launcher#2023, after the new traits.
