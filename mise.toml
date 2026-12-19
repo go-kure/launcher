@@ -95,6 +95,10 @@ run = "make check-issue-refs"
 description = "Require the (format) scope on commits that change what app.yaml accepts (self-test, then commits since ISSUE_REFS_BASE)"
 run = "make check-format-scope"
 
+[tasks.gen-functions]
+description = "Write docs/functions-surfaces.txt from the registered types and commands"
+run = "make gen-functions"
+
 [tasks.vendor-k8s-defaulters]
 description = "Re-fetch the Kubernetes defaulter excerpt the components defaulted-zero tests read (mise run vendor-k8s-defaulters vX.Y.Z; never run by CI)"
 run = "bash scripts/vendor-k8s-defaulters.sh"

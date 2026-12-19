@@ -425,6 +425,10 @@ check-govulncheck-docs: ## Verify govulncheck version parity (docs/github-workfl
 sync-govulncheck-docs: ## Sync govulncheck doc mentions (docs/github-workflows.md) from ci.yml
 	sh scripts/sync-govulncheck-docs.sh
 
+.PHONY: gen-functions
+gen-functions: ## Write docs/functions-surfaces.txt from the registered types and commands
+	$(GO) test ./pkg/cmd/kurel -count=1 -run '^TestFunctionSurfacesAreCurrent$$' -update-surfaces
+
 .PHONY: verify-merge
 verify-merge: ## Build and test a PR's merge ref (refs/pull/PR/merge), the tree its CI builds (PR=<n>)
 	@test -n "$(PR)" || { echo "usage: make verify-merge PR=<pr-number>" >&2; exit 64; }

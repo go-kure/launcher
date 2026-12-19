@@ -230,6 +230,34 @@ This will:
 It builds the branch. A PR's CI builds the branch merged into `main`; to reproduce that tree
 locally, run `mise run verify-merge <n>` after pushing.
 
+## The list of functions
+
+`docs/functions.yaml` says what a person can do with launcher, one function each. Every component,
+trait and policy type that `kurel build` knows on its own, and every `kurel` command, belongs to one
+function or stands under `internal` with the reason as a comment. `docs/functions-surfaces.txt` is the
+list of those types and commands. It is generated: after you add, rename or remove one, run
+`mise run gen-functions`, edit `docs/functions.yaml` and commit both files.
+
+`pkg/cmd/kurel/functions_doc_test.go` holds the two files to the code, and runs with the other tests
+(`mise run verify`). What to do when it fails:
+
+| The message says | Do this |
+|---|---|
+| the list cannot be read, or holds a second YAML document | Correct the key or the value that the message names. Keep one document. |
+| no function covers a type or a command | Add its path to the `surfaces` of a function, or under `internal` with the reason. |
+| a prefix covers no type and no command | Remove it, or correct it. |
+| two entries claim one prefix | Leave it with one of them. |
+| `surfaces` are not sorted | Write them in order, one a line. |
+| `does` has too many characters, or none | Write one sentence of at most 120 characters that says what a person can do. |
+| `read` is wrong | Compare the sentence with the product, then write that day (YYYY-MM-DD). |
+| `proof` does not name a test | Name a test that shows the function works, as `path/file_test.go:TestName`. |
+| `next` names no id | Use the id of a function or of a planned one. |
+| an `id` or a `name` is missing, wrong or used twice | Give each entry its own `id` (a-z, 0-9, dashes) and a `name`. A planned one also has an `issue`. |
+| `docs/functions-surfaces.txt` is stale | Run `mise run gen-functions` and commit the result. |
+
+The test cannot tell that a sentence is wrong, or that a type stands under the wrong function. Read
+the sentence against the product when you change what it describes.
+
 ## CI/CD Pipeline
 
 The project uses GitHub Actions workflows:
@@ -302,6 +330,7 @@ each other, not with upstream.
 - `help` - Display help message
 - `info` - Display project information
 - `clean` - Clean build artifacts and caches
+- `gen-functions` - Write `docs/functions-surfaces.txt` (see "The list of functions")
 
 ### Dependencies
 - `deps` - Download and tidy Go modules

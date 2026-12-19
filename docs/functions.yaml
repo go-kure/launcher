@@ -1,0 +1,321 @@
+# What a person can do with launcher, one function each, and the component, trait and policy types and the commands
+# that stand behind each. `surfaces` are path prefixes of docs/functions-surfaces.txt, `proof` names a test that shows
+# the function works, and `read` is the day the sentence was last compared with the product.
+#
+# pkg/cmd/kurel/functions_doc_test.go holds this file to the code: a new type or command fails it until a function or
+# `internal` covers it. It cannot tell that a sentence is wrong. DEVELOPMENT.md, "The list of functions".
+version: 1
+component: launcher
+purpose: Turns application files into Kubernetes manifests.
+functions:
+  - id: render-manifests
+    name: Render an application
+    does: Render an application file to Kubernetes manifests, printed or written to a file or a folder.
+    read: 2026-12-19
+    surfaces:
+      - /build
+    proof: pkg/cmd/kurel/build_test.go:TestBuildCommand_StdoutOutput
+  - id: workloads
+    name: Workloads
+    does: Describe a web service, worker, job or replicated store, in a few settings or as a full workload object.
+    read: 2026-12-19
+    surfaces:
+      - /component/cronjob
+      - /component/daemonset
+      - /component/datastore.launcher.gokure.dev@v1.0.0
+      - /component/deployment
+      - /component/hardened-cronjob
+      - /component/hardened-daemonset
+      - /component/hardened-deployment
+      - /component/hardened-job
+      - /component/hardened-statefulset
+      - /component/job
+      - /component/pod
+      - /component/podtemplate
+      - /component/replicaset
+      - /component/replicationcontroller
+      - /component/statefulset
+      - /component/webservice
+      - /component/worker
+      - /component/workload.launcher.gokure.dev@v1.0.0
+    # testdata: webservice-minimal, worker-minimal, job-minimal, statefulset-minimal
+    # also: pkg/cmd/kurel/shipped_datastore_test.go:TestShippedDatastoreMinimal (the replicated store)
+    proof: pkg/cmd/kurel/fixtures_test.go:TestFixtures
+  - id: settings-secrets-certificates
+    name: Settings, secrets and certificates
+    does: "Set an application's settings, secrets and TLS certificates: in the file, from a secret store or cert-manager."
+    read: 2026-12-19
+    surfaces:
+      - /component/certificate
+      - /component/clusterexternalsecret
+      - /component/clusterissuer
+      - /component/clustersecretstore
+      - /component/configmap
+      - /component/externalsecret
+      - /component/issuer
+      - /component/secret
+      - /component/secretstore
+      - /component/tls-certificate
+      - /trait/certificate
+      - /trait/configmap
+      - /trait/external-secret
+      - /trait/secret
+    proof: pkg/cmd/kurel/secret_twin_test.go:TestSecretTwin_SameSecretBothWays
+  - id: storage-and-backup
+    name: Storage and backups
+    does: Describe disk storage, volume snapshots, and how VolSync backs up and restores an application's volumes.
+    read: 2026-12-19
+    surfaces:
+      - /component/csidriver
+      - /component/persistentvolume
+      - /component/persistentvolumeclaim
+      - /component/replicationdestination
+      - /component/replicationsource
+      - /component/storageclass
+      - /component/volume-snapshot
+      - /component/volume-snapshot-class
+      - /component/volumeattributesclass
+      - /trait/pvc
+      - /trait/volsync
+    # testdata: pvc-trait, volsync-minimal, volsync-restore
+    # also: pkg/oam/shipped/volumesnapshot_test.go:TestShippedSnapshotDefinitionsBuildOneValidDocument (snapshots)
+    proof: pkg/cmd/kurel/fixtures_test.go:TestFixtures
+  - id: application-access
+    name: Access to an application
+    does: "Set how an application is reached: through a Service, an Ingress or Gateway API routes."
+    read: 2026-12-19
+    surfaces:
+      - /component/backendtlspolicy
+      - /component/endpointslice
+      - /component/gateway
+      - /component/gatewayclass
+      - /component/grpcroute
+      - /component/httproute
+      - /component/ingress
+      - /component/ingressclass
+      - /component/listenerset
+      - /component/referencegrant
+      - /component/service
+      - /component/tcproute
+      - /component/tlsroute
+      - /component/udproute
+      - /trait/expose
+      - /trait/httproute
+      - /trait/ingress
+    # testdata: service-fronting-deployment, webservice-expose-ingress, webservice-expose-gateway
+    proof: pkg/cmd/kurel/fixtures_test.go:TestFixtures
+  - id: network-rules
+    name: Network rules
+    does: Set which network traffic is allowed, and describe Cilium, MetalLB and Service address range objects.
+    read: 2026-12-19
+    surfaces:
+      - /component/cilium-bgpadvertisement
+      - /component/cilium-bgpclusterconfig
+      - /component/cilium-bgpnodeconfigoverride
+      - /component/cilium-bgppeerconfig
+      - /component/cilium-cidrgroup
+      - /component/cilium-clusterwidenetworkpolicy
+      - /component/cilium-egressgatewaypolicy
+      - /component/cilium-loadbalancerippool
+      - /component/cilium-localredirectpolicy
+      - /component/cilium-networkpolicy
+      - /component/cilium-nodeconfig
+      - /component/metallb-bfdprofile
+      - /component/metallb-bgpadvertisement
+      - /component/metallb-bgppeer
+      - /component/metallb-community
+      - /component/metallb-ipaddresspool
+      - /component/metallb-l2advertisement
+      - /component/networkpolicy
+      - /component/servicecidr
+      - /trait/cilium-networkpolicy
+      - /trait/networkpolicy
+    # testdata: networkpolicy-minimal, cilium-bgpclusterconfig-component, metallb-ipaddresspool-component,
+    # testdata: servicecidr-component
+    proof: pkg/cmd/kurel/fixtures_test.go:TestFixtures
+  - id: scale-and-availability
+    name: Scaling and availability
+    does: Set autoscaling, how pods are spread and how many of them a node drain may take down.
+    read: 2026-12-19
+    surfaces:
+      - /component/horizontalpodautoscaler
+      - /component/poddisruptionbudget
+      - /trait/disruption
+      - /trait/scaler
+      - /trait/topology-spread
+    # testdata: scaler-minimal, poddisruptionbudget-component
+    # also: pkg/cmd/kurel/build_test.go:TestBuildCommand_TopologySpreadTrait (spread)
+    proof: pkg/cmd/kurel/fixtures_test.go:TestFixtures
+  - id: permissions-and-security
+    name: Permissions and pod security
+    does: Set the permissions an application has and the security settings of its pods.
+    read: 2026-12-19
+    surfaces:
+      - /component/clusterrole
+      - /component/clusterrolebinding
+      - /component/role
+      - /component/rolebinding
+      - /component/serviceaccount
+      - /trait/rbac
+      - /trait/security-context
+    # testdata: role-component, rolebinding-component
+    # also: pkg/cmd/kurel/build_test.go:TestBuildCommand_SecurityContextTraitKeepsAuthoredContext (pod security)
+    proof: pkg/cmd/kurel/fixtures_test.go:TestFixtures
+  - id: cluster-objects
+    name: Cluster objects
+    does: "Describe cluster objects: namespaces, quotas, priority classes, API extensions, admission rules, node features."
+    read: 2026-12-19
+    surfaces:
+      - /component/apiservice
+      - /component/limitrange
+      - /component/mutatingadmissionpolicy
+      - /component/mutatingadmissionpolicybinding
+      - /component/mutatingwebhookconfiguration
+      - /component/namespace
+      - /component/nfd-node-feature-rule
+      - /component/priorityclass
+      - /component/resourcequota
+      - /component/runtimeclass
+      - /component/validatingadmissionpolicy
+      - /component/validatingadmissionpolicybinding
+      - /component/validatingwebhookconfiguration
+    # testdata: namespace-component, resourcequota-component, priorityclass-component, apiservice-component,
+    # testdata: validatingadmissionpolicy-component
+    # also: pkg/oam/shipped/nodefeaturerule_test.go:TestNodeFeatureRuleBuilds (node features)
+    proof: pkg/cmd/kurel/fixtures_test.go:TestFixtures
+  - id: monitoring
+    name: Monitoring
+    does: Set which metrics, logs and traces are collected and which alerts fire, for VictoriaMetrics or Prometheus.
+    read: 2026-12-19
+    surfaces:
+      - /component/alertmanager
+      - /component/podmonitor
+      - /component/prometheus
+      - /component/prometheus-probe
+      - /component/prometheusrule
+      - /component/servicemonitor
+      - /component/thanosruler
+      - /component/vl-agent
+      - /component/vl-cluster
+      - /component/vl-distributed
+      - /component/vl-single
+      - /component/vm-agent
+      - /component/vm-alert
+      - /component/vm-alertmanager
+      - /component/vm-alertmanager-config
+      - /component/vm-anomaly
+      - /component/vm-auth
+      - /component/vm-cluster
+      - /component/vm-distributed
+      - /component/vm-estimator
+      - /component/vm-node-scrape
+      - /component/vm-pod-scrape
+      - /component/vm-probe
+      - /component/vm-rule
+      - /component/vm-scrape-config
+      - /component/vm-service-scrape
+      - /component/vm-single
+      - /component/vm-static-scrape
+      - /component/vm-user
+      - /component/vt-agent
+      - /component/vt-cluster
+      - /component/vt-single
+      - /trait/monitoring
+    # Renders every built-in kind, the vm-, vl- and vt- ones among them. testdata holds none of those.
+    # testdata: servicemonitor-component, prometheusrule-component
+    # also: pkg/oam/builtin/traits/monitoring_test.go:TestMonitoring_RulesWriteAVMRule (alerts, the trait)
+    proof: pkg/cmd/kurel/component_label_invariant_test.go:TestComponentLabelInvariant_ComponentTypes
+  - id: charts-and-sources
+    name: Helm charts and Flux sources
+    does: Describe Helm charts and Git, OCI or bucket sources, with Flux image updates and notifications.
+    read: 2026-12-19
+    surfaces:
+      - /component/artifactgenerator
+      - /component/bucket
+      - /component/fluxcd-alert
+      - /component/fluxcd-kustomization
+      - /component/fluxcd-provider
+      - /component/fluxcd-receiver
+      - /component/gitrepository
+      - /component/helm
+      - /component/helmchart
+      - /component/helmrelease
+      - /component/helmrepository
+      - /component/helmtemplate
+      - /component/imagepolicy
+      - /component/imagerepository
+      - /component/imageupdateautomation
+      - /component/oci
+      - /component/ocirepository
+      - /component/resourcesetinputprovider
+    proof: pkg/cmd/kurel/helm_build_test.go:TestBuildCommand_HelmSharesOneSource
+  - id: databases-and-object-storage
+    name: Databases and object storage
+    does: Describe PostgreSQL and MariaDB databases, Garage buckets and keys, and an application's S3 settings.
+    read: 2026-12-19
+    surfaces:
+      - /component/cnpg-backup
+      - /component/cnpg-cluster
+      - /component/cnpg-clusterimagecatalog
+      - /component/cnpg-database
+      - /component/cnpg-databaserole
+      - /component/cnpg-imagecatalog
+      - /component/cnpg-objectstore
+      - /component/cnpg-pooler
+      - /component/cnpg-publication
+      - /component/cnpg-scheduledbackup
+      - /component/cnpg-subscription
+      - /component/garage-bucket
+      - /component/garage-key
+      - /component/mariadb
+      - /component/mariadb-backup
+      - /component/mariadb-connection
+      - /component/mariadb-database
+      - /component/mariadb-externalmariadb
+      - /component/mariadb-grant
+      - /component/mariadb-physicalbackup
+      - /component/mariadb-pointintimerecovery
+      - /component/mariadb-restore
+      - /component/mariadb-sqljob
+      - /component/mariadb-user
+      - /component/postgresql
+      - /component/s3-access.launcher.gokure.dev@v1.0.0
+    # testdata: postgresql-basic, mariadb-component, garage-bucket-component, garage-key-component
+    # also: pkg/cmd/kurel/s3_access_test.go:TestS3AccessExample (S3 settings)
+    proof: pkg/cmd/kurel/fixtures_test.go:TestFixtures
+  - id: existing-manifests
+    name: Bring existing manifests
+    does: Include Kubernetes objects and CRDs you already have, as YAML, in an application.
+    read: 2026-12-19
+    surfaces:
+      - /component/crd
+      - /component/manifests
+      - /component/passthrough
+    proof: pkg/cmd/kurel/build_test.go:TestBuildCommand_CRDAndManifestsComponents
+  - id: object-labels
+    name: Object labels
+    does: Add your own labels and annotations to the objects of a component.
+    read: 2026-12-19
+    surfaces:
+      - /trait/metadata
+    proof: pkg/oam/builtin/traits/metadata_test.go:TestMetadata_StampsEveryObjectOfTheComponent
+  - id: delivery-order
+    name: Delivery order
+    does: Say which components go first and which objects to keep or replace; only tools built on launcher apply this.
+    read: 2026-12-19
+    surfaces:
+      - /policy/dependency
+      - /policy/placement
+      - /trait/force-replace
+      - /trait/prune-protection
+    proof: pkg/cmd/kurel/policies_build_test.go:TestBuiltinDependencyPolicy_OrdersTheGroups
+planned: []
+internal:
+  # Prints a shell completion script.
+  - /completion
+  # webservice and worker lower into it; no document may name it.
+  - /component/role-deployment
+  # The settings in the file `config init` writes do not change a build (go-kure/launcher#1111).
+  - /config
+  # Prints kurel's own version.
+  - /version
