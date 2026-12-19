@@ -29,6 +29,7 @@ component type**, in the order `sort.Strings` gives (`cilium-nodeconfig` before
 | The table of kind components under "`kurel build`" | `pkg/cmd/kurel/README.md` | `TestKindLists_InOrder` |
 | ["Per-type highlights"](/pkg/oam/builtin/components/README.md#per-type-highlights) | this file | no test, and not yet in order: a new entry goes before the first entry whose head names a type that sorts after its own |
 | The "Shipped" entries of §6.2 that ship kinds | `docs/delivery-scope.md` | no test: the same position, before the entries that are not "Shipped" |
+| The `surfaces` of one function, and the generated list of types (`mise run gen-functions`) | `docs/functions.yaml`, `docs/functions-surfaces.txt` | `TestEveryTypeAndCommandBelongsToAFunction` and `TestFunctionSurfacesAreCurrent` (`pkg/cmd/kurel`) |
 
 In the Go lists an entry names its component type by a string literal, not by a constant (a
 struct written with field names, in its `component` field or the one `kindListKeyFields` in
