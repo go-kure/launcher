@@ -2,9 +2,11 @@ package oam
 
 import (
 	"fmt"
+	"reflect"
 	"sync/atomic"
 
 	"github.com/go-kure/kure/pkg/stack"
+	apiequality "k8s.io/apimachinery/pkg/api/equality"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -38,10 +40,17 @@ func RegisterPodCheck(check PodCheck) {
 }
 
 // checkTraitPods runs the registered pod check for one trait that replaced the
-// config of app. A Generate that fails on either side is not this check's to
-// report: the same error reaches the caller at the real Generate, unchanged, so
-// the check is skipped. The objects it generates are discarded.
-func checkTraitPods(before stack.ApplicationConfig, app *stack.Application, p Policy) error {
+// config of entry's application: it generates the objects before and after the
+// trait and passes both to the check. The objects are thrown away, so a
+// component whose Generate returns objects it keeps and a trait that changes
+// them in place would make the real Generate apply the trait twice: the check
+// refuses that case, naming the trait, instead of letting the pod change under
+// it. A Generate that fails on either side skips the check, and the same error
+// reaches the caller at generation, where the ownership wrapper redacts it:
+// returning it here would move every trait's Generate error into Transform. So
+// a component whose Generate fails once and then succeeds (a URL source) is
+// not read by the check.
+func checkTraitPods(before stack.ApplicationConfig, app *stack.Application, component *Component, trait *Trait, p Policy) error {
 	check := registeredPodCheck.Load()
 	if check == nil || before == nil || app.Config == nil {
 		return nil
@@ -50,17 +59,56 @@ func checkTraitPods(before stack.ApplicationConfig, app *stack.Application, p Po
 	if !ok {
 		return nil
 	}
+	snapshot := copyGenerated(prev)
 	next, ok := generated(app.Config, app)
 	if !ok {
 		return nil
 	}
-	return (*check)(prev, next, p)
+	if !apiequality.Semantic.DeepEqual(snapshot, copyGenerated(prev)) {
+		return NewViolationError(component.Name, fmt.Errorf(
+			"trait %q %s: the component's Generate returns objects it keeps, and generating them again for the pod check changed them; return a copy from Generate",
+			trait.Type, traitLocation(component, trait.origin)))
+	}
+	if err := (*check)(snapshot, next, p); err != nil {
+		return podCheckError(component, trait, err)
+	}
+	return nil
 }
 
 // generated is what config generates for app, and whether it generated at all.
 func generated(config stack.ApplicationConfig, app *stack.Application) ([]*client.Object, bool) {
 	objs, err := config.Generate(app)
 	return objs, err == nil
+}
+
+// copyGenerated returns a deep copy of objs, so a later change of the originals
+// shows against it. A nil or typed nil object is kept as nil.
+func copyGenerated(objs []*client.Object) []*client.Object {
+	out := make([]*client.Object, len(objs))
+	for i, o := range objs {
+		if o == nil || *o == nil {
+			continue
+		}
+		if v := reflect.ValueOf(*o); v.Kind() == reflect.Pointer && v.IsNil() {
+			continue
+		}
+		c := (*o).DeepCopyObject().(client.Object)
+		out[i] = &c
+	}
+	return out
+}
+
+// configReplaced reports whether a trait put another config in place of the one
+// it was given. A comparison that cannot be made (a value type holding a map in
+// an interface field panics) counts as a replacement: this is a policy
+// decision, where sameConfig's provenance report reads the other way.
+func configReplaced(a, b stack.ApplicationConfig) (replaced bool) {
+	defer func() {
+		if recover() != nil {
+			replaced = true
+		}
+	}()
+	return reflect.TypeOf(a) != reflect.TypeOf(b) || a != b
 }
 
 // podCheckError names the trait that wrote what the policy refused, and where the

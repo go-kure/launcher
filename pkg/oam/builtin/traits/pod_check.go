@@ -30,11 +30,13 @@ func init() { oam.RegisterPodCheck(checkTraitPods) }
 func checkTraitPods(before, after []*client.Object, p oam.Policy) error {
 	prev := make(map[workloadKey]*corev1.PodSpec)
 	for _, w := range workloadRefs(before) {
-		prev[workloadKey{w.kind, w.name}] = w.podSpec
+		prev[workloadKey{w.kind, w.namespace, w.name}] = w.podSpec
 	}
-	for _, w := range workloadRefs(after) {
-		gates, added := podDelta(prev[workloadKey{w.kind, w.name}], w.podSpec)
-		label := fmt.Sprintf("%s/%s", w.kind, w.name)
+	for i, w := range workloadRefs(after) {
+		gates, added := podDelta(prev[workloadKey{w.kind, w.namespace, w.name}], w.podSpec)
+		// The label counts the workloads and does not name one: a chart can derive
+		// a workload's name from a secret value, and a refusal must not print it.
+		label := fmt.Sprintf("%s %d", w.kind, i+1)
 		if err := components.EnforcePodSpecGates(label, gates, p); err != nil {
 			return err
 		}
@@ -45,7 +47,7 @@ func checkTraitPods(before, after []*client.Object, p oam.Policy) error {
 	return nil
 }
 
-type workloadKey struct{ kind, name string }
+type workloadKey struct{ kind, namespace, name string }
 
 // podDelta returns two pods built from after, with every entry kept at its own
 // index so a refusal's `containers[1]` is the real position:
@@ -61,11 +63,22 @@ func podDelta(before, after *corev1.PodSpec) (gates, added *corev1.PodSpec) {
 	added = &corev1.PodSpec{}
 	if before == nil {
 		before = &corev1.PodSpec{}
-		gates.SecurityContext, gates.Resources = after.SecurityContext, after.Resources
-		gates.HostNetwork, gates.HostPID, gates.HostIPC = after.HostNetwork, after.HostPID, after.HostIPC
-	} else if !podLevelEqual(before, after) {
-		gates.SecurityContext, gates.Resources = after.SecurityContext, after.Resources
-		gates.HostNetwork, gates.HostPID, gates.HostIPC = after.HostNetwork, after.HostPID, after.HostIPC
+	}
+	// Each pod-level field a gate reads is carried only when the trait changed it.
+	if before.HostNetwork != after.HostNetwork {
+		gates.HostNetwork = after.HostNetwork
+	}
+	if before.HostPID != after.HostPID {
+		gates.HostPID = after.HostPID
+	}
+	if before.HostIPC != after.HostIPC {
+		gates.HostIPC = after.HostIPC
+	}
+	if !apiequality.Semantic.DeepEqual(before.SecurityContext, after.SecurityContext) {
+		gates.SecurityContext = after.SecurityContext
+	}
+	if !apiequality.Semantic.DeepEqual(before.Resources, after.Resources) {
+		gates.Resources = after.Resources
 	}
 	gates.Containers, added.Containers = deltaContainers(before.Containers, after.Containers)
 	gates.InitContainers, added.InitContainers = deltaContainers(before.InitContainers, after.InitContainers)
@@ -104,13 +117,4 @@ func deltaContainers(before, after []corev1.Container) (changed, added []corev1.
 		}
 	}
 	return changed, added
-}
-
-// podLevelEqual reports whether a and b agree on every field a gate reads that is
-// not one of the entry lists: host namespaces, the pod security context and the
-// pod resources.
-func podLevelEqual(a, b *corev1.PodSpec) bool {
-	return a.HostNetwork == b.HostNetwork && a.HostPID == b.HostPID && a.HostIPC == b.HostIPC &&
-		apiequality.Semantic.DeepEqual(a.SecurityContext, b.SecurityContext) &&
-		apiequality.Semantic.DeepEqual(a.Resources, b.Resources)
 }
