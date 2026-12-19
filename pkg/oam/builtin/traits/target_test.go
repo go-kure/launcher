@@ -91,6 +91,10 @@ spec:
         image: ghcr.io/org/migrate:v1
 `
 
+// chartComponent is a manifests source that yields the typed objects a chart would render. These
+// cases prove the resolution over such objects; they do not render a chart, which needs a fetched
+// chart. workloadRefs reads a helmtemplate render and a manifests source through the same typed
+// objects.
 func chartComponent(name, inline string, trs ...oam.Trait) oam.Component {
 	return oam.Component{Name: name, Type: "manifests", Properties: map[string]any{"inline": inline}, Traits: trs}
 }

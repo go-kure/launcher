@@ -269,7 +269,9 @@ build" is not decided here. Each item gets its own detailed plan when it is file
      (workload needed); a list with one unknown name; a name used twice in a list.
    - Depends on nothing. Leaves out: any trait that uses it.
    - Settled in the build: when a chart's workload names change between chart versions, the name the author wrote is
-     refused like any unknown name, with the names the chart version in use renders; there is no special case. (A
+     refused like any unknown name, with the names the chart version in use renders; there is no special case. (On a
+     `helmtemplate` component with `secretValues` set the engine withholds a trait's refusal, so the names are not
+     listed there.) (A
      document input inside the `<Kind>/<name>` string, as in `Deployment/${ inputs.x }`, is already resolved before
      the target is read: `walker.carrierTrait` and `splitTemplate` in `pkg/oam/model/eval.go`.)
    - Not settled by the build: the property schema cannot publish "one name or a list", because a union member must be a

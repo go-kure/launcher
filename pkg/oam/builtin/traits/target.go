@@ -165,11 +165,32 @@ func (s targetSpec) workloadsAmong(ctx targetContext, refs []workloadRef) ([]wor
 		case 1:
 			picked = append(picked, matches[0])
 		default:
-			return nil, errors.Errorf("%s: workload %s matches %d workloads of component %q in different namespaces; a name cannot tell them apart",
-				ctx.trait, name, len(matches), ctx.component)
+			return nil, errors.Errorf("%s: workload %s matches %d workloads of component %q (%s); a name cannot tell them apart",
+				ctx.trait, name, len(matches), ctx.component, matchNamespaces(matches))
 		}
 	}
 	return picked, nil
+}
+
+// matchNamespaces reads the namespaces of workloads one name matched, "namespaces default and
+// other" or "all in namespace default": the objects may share a namespace.
+func matchNamespaces(matches []workloadRef) string {
+	var spaces []string
+	seen := map[string]bool{}
+	for _, m := range matches {
+		ns := m.namespace
+		if ns == "" {
+			ns = "none set"
+		}
+		if !seen[ns] {
+			seen[ns] = true
+			spaces = append(spaces, ns)
+		}
+	}
+	if len(spaces) == 1 {
+		return "all in namespace " + spaces[0]
+	}
+	return "namespaces " + wordList(spaces)
 }
 
 func workloadNames(refs []workloadRef) []string {
@@ -188,7 +209,15 @@ func (s targetSpec) containersOf(ctx targetContext, w workloadRef) ([]*corev1.Co
 			return nil, errors.Errorf("%s: workload %s/%s has %s; set container to one of them (it may be left out only on a webservice or worker)",
 				ctx.trait, w.kind, w.name, containerCount(w.podSpec))
 		}
-		c := findContainer(w.podSpec, ctx.mainContainer)
+		// Only a regular container is the main container: an init container of that
+		// name is not, and leaving `container` out must not reach it.
+		var c *corev1.Container
+		for i := range w.podSpec.Containers {
+			if w.podSpec.Containers[i].Name == ctx.mainContainer {
+				c = &w.podSpec.Containers[i]
+				break
+			}
+		}
 		if c == nil {
 			return nil, errors.Errorf("%s: workload %s/%s has no main container %q; it has %s",
 				ctx.trait, w.kind, w.name, ctx.mainContainer, containerNames(w.podSpec))

@@ -223,7 +223,25 @@ func TestResolveTargets(t *testing.T) {
 				b.SetNamespace("other")
 				return asObjects(a, b)
 			},
-			err: `env: workload Deployment/api matches 2 workloads of component "store" in different namespaces; a name cannot tell them apart`},
+			err: `env: workload Deployment/api matches 2 workloads of component "store" (namespaces default and other); a name cannot tell them apart`},
+		{name: "one name for two objects of the same namespace",
+			spec: targetSpec{workloads: []string{"Deployment/api"}}, ctx: other,
+			objects: func() []*client.Object {
+				return asObjects(deploymentObj("api", podOf("api")), deploymentObj("api", podOf("api")))
+			},
+			err: `env: workload Deployment/api matches 2 workloads of component "store" (all in namespace default); a name cannot tell them apart`},
+		{name: "a webservice whose only container of the main name is an init container",
+			spec: targetSpec{takesContainer: true}, ctx: role,
+			objects: func() []*client.Object {
+				ps := podOf("other")
+				ps.InitContainers = []corev1.Container{{Name: "web", Image: "ghcr.io/org/setup:v1"}}
+				return asObjects(deploymentObj("web", ps))
+			},
+			err: `env: workload Deployment/web has no main container "web"; it has other, web (init)`},
+		{name: "a webservice with a sidecar before the main container",
+			spec: targetSpec{takesContainer: true}, ctx: role,
+			objects: func() []*client.Object { return asObjects(deploymentObj("web", podOf("shipper", "web"))) },
+			want:    []string{"Deployment/web:web"}},
 		{name: "a component with no workload",
 			spec: targetSpec{}, ctx: other,
 			objects: func() []*client.Object {
@@ -265,6 +283,23 @@ func TestResolveTargetsPointsIntoThePod(t *testing.T) {
 	d := (*objs[0]).(*appsv1.Deployment)
 	if len(d.Spec.Template.Spec.Containers[1].Env) != 1 || len(d.Spec.Template.Spec.Containers[0].Env) != 0 {
 		t.Fatalf("the write did not reach the named container: %+v", d.Spec.Template.Spec.Containers)
+	}
+}
+
+// An init container named explicitly is the one in the pod, not a copy.
+func TestResolveTargetsPointsIntoTheInitContainers(t *testing.T) {
+	ps := podOf("app")
+	ps.InitContainers = []corev1.Container{{Name: "setup", Image: "ghcr.io/org/setup:v1"}}
+	objs := asObjects(deploymentObj("shop", ps))
+	got, err := (targetSpec{containers: []string{"setup"}, takesContainer: true}).resolve(
+		targetContext{trait: "env", component: "shop", componentType: "manifests"}, objs)
+	if err != nil || len(got) != 1 || len(got[0].containers) != 1 {
+		t.Fatalf("resolve = %v, %v", got, err)
+	}
+	got[0].containers[0].Env = append(got[0].containers[0].Env, corev1.EnvVar{Name: "A", Value: "1"})
+	d := (*objs[0]).(*appsv1.Deployment)
+	if len(d.Spec.Template.Spec.InitContainers[0].Env) != 1 || len(d.Spec.Template.Spec.Containers[0].Env) != 0 {
+		t.Fatalf("the write did not reach the init container: %+v", d.Spec.Template.Spec)
 	}
 }
 
