@@ -234,9 +234,9 @@ locally, run `mise run verify-merge <n>` after pushing.
 
 `docs/functions.yaml` says what a person can do with launcher, one function each. Every component,
 trait and policy type that `kurel build` knows on its own, and every `kurel` command, belongs to one
-function or stands under `internal` with the reason as a comment. `docs/functions-surfaces.txt` is the
-list of those types and commands. It is generated: after you add, rename or remove one, run
-`mise run gen-functions`, edit `docs/functions.yaml` and commit both files.
+function or stands under `internal`, with a comment above or behind the entry that says why.
+`docs/functions-surfaces.txt` is the list of those types and commands. It is generated: after you add,
+rename or remove one, run `mise run gen-functions`, edit `docs/functions.yaml` and commit both files.
 
 `pkg/cmd/kurel/functions_doc_test.go` holds the two files to the code, and runs with the other tests
 (`mise run verify`). What to do when it fails:
@@ -250,9 +250,11 @@ list of those types and commands. It is generated: after you add, rename or remo
 | `surfaces` are not sorted | Write them in order, one a line. |
 | `does` has too many characters, or none | Write one sentence of at most 120 characters that says what a person can do. |
 | `read` is wrong | Compare the sentence with the product, then write that day (YYYY-MM-DD). |
-| `proof` does not name a test | Name a test that shows the function works, as `path/file_test.go:TestName`. |
+| `proof` does not name a test | Name a test that shows the function works, as `path/file_test.go:TestName`, in a file that `go test ./...` compiles. |
 | `next` names no id | Use the id of a function or of a planned one. |
-| an `id` or a `name` is missing, wrong or used twice | Give each entry its own `id` (a-z, 0-9, dashes) and a `name`. A planned one also has an `issue`. |
+| an `id` or a `name` is missing, or an `id` is malformed or used twice | Give each entry a `name` and its own `id` (a-z, 0-9, dashes). A planned one also has an `issue`. |
+| write a value in quotes | A number or a boolean stands where text is read. Quote it. |
+| an `internal` entry has no reason | Say why in a comment above the entry or behind it. |
 | `docs/functions-surfaces.txt` is stale | Run `mise run gen-functions` and commit the result. |
 
 The test cannot tell that a sentence is wrong, or that a type stands under the wrong function. Read
