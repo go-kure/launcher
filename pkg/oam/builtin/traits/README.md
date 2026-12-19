@@ -789,6 +789,30 @@ sub-application of another trait is recorded and checked the same way.
   the component's own generation-time policy, not by this check. The pods of a definition kind or of a `passthrough`
   object are not read (`workloadRefs` reads typed workloads).
 
+## Target fields: `workload` and `container`
+
+The traits that write into one workload's pod name their target with two properties
+(go-kure/launcher#102). The shared code is `target.go`: `parseTargets` reads the properties in `Apply`, and `resolve`
+finds the pods and containers in the `Generate` of the trait's decorator, after the inner config generated. It is a
+building block: no built-in trait calls it yet, and each trait that does documents its own properties.
+
+- **`workload`** is `<Kind>/<name>`, such as `Deployment/shop`. The kind is the Go type of the object (`Deployment`,
+  `StatefulSet`, `DaemonSet`, `ReplicaSet`, `ReplicationController`, `Job`, `CronJob`, `Pod`), written as it is, so
+  `deployment/shop` names nothing. It may be left out only when the component builds exactly one workload; with more,
+  the refusal lists them.
+- **`container`** is a container name. A name matches the pod's containers and its init containers together, because a
+  pod's container names are unique across both. It may be left out only on a `webservice` or a `worker`, where it means
+  the main container, the one named after the component. On every other component type it is refused when left out,
+  even where the pod has one container, and the refusal lists the pod's containers.
+- **Each is one name or a list.** A list of workloads and a list of containers mean every listed container in every
+  listed workload, in the order written; a workload that lacks one of them is refused, naming it. A name used twice in
+  one list is refused, so a typo is not read as a second target.
+- **A name that does not exist is refused with the real ones listed**, for a workload, a container and the main
+  container alike. Nothing is chosen by position: there is no "the first container" and no "the last workload".
+- **A chart that renames a workload between versions** is refused the same way, with the names the chart version in
+  use renders. Name the workload as that version renders it; a document may pass the name in as an input
+  (`Deployment/${ inputs.x }`), which is resolved before the target is read.
+
 ## The security-context trait on a Windows pod
 
 `security-context` writes its profile at `Generate` time, after the component

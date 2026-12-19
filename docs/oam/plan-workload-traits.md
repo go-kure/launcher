@@ -1,6 +1,6 @@
 # Plan: traits that change the component's own workload
 
-Status: decided on 2026-12-19. Work item 1 (the pod check after each trait) is built; items 2 to 7 are not. This page records the design for go-kure/launcher#102 after the maintainer
+Status: decided on 2026-12-19. Work items 1 (the pod check after each trait) and 2 (the shared target resolution) are built; items 3 to 7 are not. This page records the design for go-kure/launcher#102 after the maintainer
 narrowed it to traits that change the workload of the component they are attached to: add a container, an env var or
 a volume. It lists what is decided, with the maintainer's answers and the words they rest on, and it ends with the build
 steps, each a later pull request. The existing traits that already write into a pod follow the same rule in
@@ -259,17 +259,22 @@ build" is not decided here. Each item gets its own detailed plan when it is file
    - Depends on nothing. Leaves out: any new trait, and the pods of a trait that edits its config in place.
    - Not settled by the build: the forbid and allow list refusal, which runs before any trait and names only the type
      (`Transformer.enforceCapabilityConstraints`), still does not name the asking document.
-2. **The shared target resolution.** Parse `workload` and `container` (one name or a list), apply the omit rule, find the
+2. **The shared target resolution.** Built. Parse `workload` and `container` (one name or a list), apply the omit rule, find the
    pod of each named workload, and refuse a missing or unknown name with the real ones listed. It sits beside
-   `workload_target.go`.
+   `workload_target.go`. A list of workloads and a list of containers mean every listed container in every listed
+   workload, a container name also matches the pod's init containers, and a name used twice in one list is refused.
    - Decision: section 4.
-   - Files: `pkg/oam/builtin/traits/workload_target.go` and a new file for the target fields, `traits/README.md`.
+   - Files: `pkg/oam/builtin/traits/target.go` (new; `workload_target.go` is unchanged), `traits/README.md`.
    - Proof: a webservice with no names, with and without a sidecar; a two-container Deployment from a chart (container needed); a chart with a Deployment and a Job
      (workload needed); a list with one unknown name; a name used twice in a list.
    - Depends on nothing. Leaves out: any trait that uses it.
-   - To settle in the build: how the refusal reads when a chart's workload names change between chart versions. (A
+   - Settled in the build: when a chart's workload names change between chart versions, the name the author wrote is
+     refused like any unknown name, with the names the chart version in use renders; there is no special case. (A
      document input inside the `<Kind>/<name>` string, as in `Deployment/${ inputs.x }`, is already resolved before
      the target is read: `walker.carrierTrait` and `splitTemplate` in `pkg/oam/model/eval.go`.)
+   - Not settled by the build: the property schema cannot publish "one name or a list", because a union member must be a
+     scalar type (`validateUnionValue` in `pkg/oam/property_validate.go`); the plan is for item 3 to extend the union
+     vocabulary with an array member.
 3. **The `env` and `envFrom` traits.** One entry of the component's `env` or `envFrom`, written into each named container.
    - Decisions: sections 1, 4 and 5.
    - Files: new files in `pkg/oam/builtin/traits`, `pkg/oam/builtin/registry/registry.go`, `traits/README.md`, the trait

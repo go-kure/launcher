@@ -1,0 +1,246 @@
+package traits
+
+import (
+	"fmt"
+	"strings"
+
+	corev1 "k8s.io/api/core/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	"github.com/go-kure/launcher/pkg/errors"
+)
+
+// The traits that write into one workload's pod (go-kure/launcher#102) name their target
+// with two properties: `workload`, as <Kind>/<name>, and `container`, a container name.
+// Each is one name or a list. This file reads both and finds the pods and containers they
+// name; a trait calls parseTargets from Apply and resolve from the Generate of its
+// decorator, after the inner config generated.
+
+// roleWorkloadType is the component type a trait sees on a webservice or a worker: both
+// lower to one member of this type. An author cannot write the type
+// (oam.RegisterAuthoredComponent refuses a handler only a lowering rule's output may
+// name), so it means exactly those two kinds. The main container of such a pod is named
+// after the application (components.buildMainContainer), so `container` may be left out
+// there and nowhere else.
+const roleWorkloadType = "role-deployment"
+
+// targetSpec is what a trait's properties name. An empty list means the property was left
+// out.
+type targetSpec struct {
+	workloads, containers []string
+	// takesContainer is whether the trait has a container property; sidecar and
+	// initContainer add containers and take a workload only.
+	takesContainer bool
+}
+
+// targetContext is what a refusal and the omit rule need to know about the component.
+type targetContext struct {
+	trait, component string
+	// componentType is the settled type (oam.Trait.ComponentType); "" outside a
+	// transform.
+	componentType string
+	// mainContainer is the name of a webservice's or worker's main container.
+	mainContainer string
+	// what names the trait's properties that have nowhere to go on a component with no
+	// workload, for noWorkloadError.
+	what []string
+}
+
+// resolvedTarget is one workload and the containers of it the trait writes to: none for a
+// trait that takes no container. The pointers point into the pod spec, so a write through
+// one is a write to the object.
+type resolvedTarget struct {
+	workload   workloadRef
+	containers []*corev1.Container
+}
+
+// parseTargets reads workload, and container when takesContainer, from a trait's
+// properties. A property holds one name or a list; a null is a property left out.
+func parseTargets(trait string, props map[string]any, takesContainer bool) (targetSpec, error) {
+	spec := targetSpec{takesContainer: takesContainer}
+	var err error
+	if spec.workloads, err = targetNames(trait, "workload", props["workload"], validWorkloadName); err != nil {
+		return targetSpec{}, err
+	}
+	if takesContainer {
+		if spec.containers, err = targetNames(trait, "container", props["container"], nil); err != nil {
+			return targetSpec{}, err
+		}
+	}
+	return spec, nil
+}
+
+// validWorkloadName reports whether name reads <Kind>/<name>.
+func validWorkloadName(name string) bool {
+	kind, n, ok := strings.Cut(name, "/")
+	return ok && kind != "" && n != "" && !strings.Contains(n, "/")
+}
+
+// targetNames reads one property as a list of names, checking each with valid when set.
+func targetNames(trait, property string, v any, valid func(string) bool) ([]string, error) {
+	var items []any
+	switch x := v.(type) {
+	case nil:
+		return nil, nil
+	case string:
+		items = []any{x}
+	case []string:
+		for _, s := range x {
+			items = append(items, s)
+		}
+	case []any:
+		items = x
+	default:
+		return nil, errors.Errorf("%s: %s must be a name or a list of names, got %T", trait, property, v)
+	}
+	if len(items) == 0 {
+		return nil, errors.Errorf("%s: %s is an empty list; name a %s or leave it out", trait, property, property)
+	}
+	names := make([]string, 0, len(items))
+	seen := make(map[string]bool, len(items))
+	for i, item := range items {
+		name, ok := item.(string)
+		if !ok {
+			return nil, errors.Errorf("%s: %s[%d] must be a name, got %T", trait, property, i, item)
+		}
+		switch {
+		case name == "":
+			return nil, errors.Errorf("%s: %s must not hold an empty name", trait, property)
+		case valid != nil && !valid(name):
+			return nil, errors.Errorf("%s: %s %q must be <Kind>/<name>, for example Deployment/web", trait, property, name)
+		case seen[name]:
+			return nil, errors.Errorf("%s: %s lists %q twice; list each name once", trait, property, name)
+		}
+		seen[name] = true
+		names = append(names, name)
+	}
+	return names, nil
+}
+
+// resolve finds the workloads and containers the spec names among the objects a component
+// generated, in the order the author listed them. A name that does not exist is refused
+// with the real ones listed.
+func (s targetSpec) resolve(ctx targetContext, objects []*client.Object) ([]resolvedTarget, error) {
+	workloads, err := s.workloadsAmong(ctx, workloadRefs(objects))
+	if err != nil {
+		return nil, err
+	}
+	targets := make([]resolvedTarget, 0, len(workloads))
+	for _, w := range workloads {
+		t := resolvedTarget{workload: w}
+		if s.takesContainer {
+			if t.containers, err = s.containersOf(ctx, w); err != nil {
+				return nil, err
+			}
+		}
+		targets = append(targets, t)
+	}
+	return targets, nil
+}
+
+// workloadsAmong picks the named workloads, or the only one when none is named.
+func (s targetSpec) workloadsAmong(ctx targetContext, refs []workloadRef) ([]workloadRef, error) {
+	if len(refs) == 0 {
+		return nil, noWorkloadError(ctx.trait, ctx.what, ctx.component, "")
+	}
+	if len(s.workloads) == 0 {
+		if len(refs) > 1 {
+			return nil, errors.Errorf("%s: component %q builds %d workloads (%s); set workload to one of them",
+				ctx.trait, ctx.component, len(refs), strings.Join(workloadNames(refs), ", "))
+		}
+		return refs, nil
+	}
+	picked := make([]workloadRef, 0, len(s.workloads))
+	for _, name := range s.workloads {
+		var matches []workloadRef
+		for _, r := range refs {
+			if r.kind+"/"+r.name == name {
+				matches = append(matches, r)
+			}
+		}
+		switch len(matches) {
+		case 0:
+			return nil, errors.Errorf("%s: component %q has no workload %s; it has %s",
+				ctx.trait, ctx.component, name, strings.Join(workloadNames(refs), ", "))
+		case 1:
+			picked = append(picked, matches[0])
+		default:
+			return nil, errors.Errorf("%s: workload %s matches %d workloads of component %q in different namespaces; a name cannot tell them apart",
+				ctx.trait, name, len(matches), ctx.component)
+		}
+	}
+	return picked, nil
+}
+
+func workloadNames(refs []workloadRef) []string {
+	names := make([]string, len(refs))
+	for i, r := range refs {
+		names[i] = r.kind + "/" + r.name
+	}
+	return names
+}
+
+// containersOf picks the named containers of w, or the main container when none is named
+// and the component is a webservice or worker.
+func (s targetSpec) containersOf(ctx targetContext, w workloadRef) ([]*corev1.Container, error) {
+	if len(s.containers) == 0 {
+		if ctx.componentType != roleWorkloadType || ctx.mainContainer == "" {
+			return nil, errors.Errorf("%s: workload %s/%s has %s; set container to one of them (it may be left out only on a webservice or worker)",
+				ctx.trait, w.kind, w.name, containerCount(w.podSpec))
+		}
+		c := findContainer(w.podSpec, ctx.mainContainer)
+		if c == nil {
+			return nil, errors.Errorf("%s: workload %s/%s has no main container %q; it has %s",
+				ctx.trait, w.kind, w.name, ctx.mainContainer, containerNames(w.podSpec))
+		}
+		return []*corev1.Container{c}, nil
+	}
+	out := make([]*corev1.Container, 0, len(s.containers))
+	for _, name := range s.containers {
+		c := findContainer(w.podSpec, name)
+		if c == nil {
+			return nil, errors.Errorf("%s: workload %s/%s has no container %q; it has %s",
+				ctx.trait, w.kind, w.name, name, containerNames(w.podSpec))
+		}
+		out = append(out, c)
+	}
+	return out, nil
+}
+
+// findContainer returns the container of the pod called name, init containers included:
+// a pod's container names are unique across both lists.
+func findContainer(ps *corev1.PodSpec, name string) *corev1.Container {
+	for i := range ps.Containers {
+		if ps.Containers[i].Name == name {
+			return &ps.Containers[i]
+		}
+	}
+	for i := range ps.InitContainers {
+		if ps.InitContainers[i].Name == name {
+			return &ps.InitContainers[i]
+		}
+	}
+	return nil
+}
+
+// containerNames lists the pod's containers, then its init containers marked "(init)".
+func containerNames(ps *corev1.PodSpec) string {
+	var names []string
+	for _, c := range ps.Containers {
+		names = append(names, c.Name)
+	}
+	for _, c := range ps.InitContainers {
+		names = append(names, c.Name+" (init)")
+	}
+	return strings.Join(names, ", ")
+}
+
+// containerCount reads "2 containers (app, proxy)".
+func containerCount(ps *corev1.PodSpec) string {
+	n := len(ps.Containers) + len(ps.InitContainers)
+	noun := "containers"
+	if n == 1 {
+		noun = "container"
+	}
+	return fmt.Sprintf("%d %s (%s)", n, noun, containerNames(ps))
+}
