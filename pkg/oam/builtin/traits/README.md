@@ -755,7 +755,8 @@ sub-application of another trait is recorded and checked the same way.
 
 - **The pod read is the one the application emits.** A pod an earlier trait wrote and a later trait corrected is not
   deployed, so it is not refused; the refusal is the emitted pod's own, and it names the first trait after which that
-  same refusal holds.
+  same refusal holds. The check returns one refusal at a time, so where an earlier trait wrote two refusals and a
+  later one fixed only the first, the remaining one is named for the later trait.
 
 - **The refusal names the trait and its document.** The `*oam.ViolationError` of the gate's refusal class reads
   `component "web": trait "podwriter" on component "web", emitted by lowering rule <rule> for <component>: <the gate's

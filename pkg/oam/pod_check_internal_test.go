@@ -50,7 +50,7 @@ func TestPodLayersWithholdHidesARefusalOfASensitiveComponent(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			l := &podLayers{layers: []podLayer{{before: &sensitiveObjects{build: func(string) client.Object { return &corev1.ConfigMap{} }, plain: "x", sensitive: tc.sensitive}, component: Component{Name: "web"}}}}
-			got := l.withhold(refusal)
+			got := l.withhold(nil, refusal)
 			if got == nil || !strings.Contains(got.Error(), tc.want) {
 				t.Fatalf("withhold = %v, want it to contain %q", got, tc.want)
 			}
@@ -60,3 +60,25 @@ func TestPodLayersWithholdHidesARefusalOfASensitiveComponent(t *testing.T) {
 		})
 	}
 }
+
+// The member withholds as the ownership wrapper does: where the component's own config fails in the
+// refusal's words, that failure is returned, and any other error is withheld whole.
+func TestPodLayersWithholdKeepsTheComponentsOwnFailure(t *testing.T) {
+	own := errors.New("component failed with " + wrToken)
+	cfg := &failingSensitive{err: own}
+	l := &podLayers{layers: []podLayer{{before: cfg, component: Component{Name: "web"}}}}
+	if got := l.withhold(&stack.Application{}, own); !errors.Is(got, own) {
+		t.Fatalf("withhold = %v, want the component's own failure", got)
+	}
+	got := l.withhold(&stack.Application{}, errors.New("a trait refuses "+wrToken))
+	if got == nil || strings.Contains(got.Error(), wrToken) {
+		t.Fatalf("withhold = %v, want a refusal that repeats nothing", got)
+	}
+}
+
+// failingSensitive is a sensitive component config whose Generate fails.
+type failingSensitive struct{ err error }
+
+func (c *failingSensitive) Generate(*stack.Application) ([]*client.Object, error) { return nil, c.err }
+
+func (c *failingSensitive) RenderWithoutSensitiveValues() ([]client.Object, bool) { return nil, true }
