@@ -752,7 +752,8 @@ trait that only mounts into a chart's container did not write the probe.
 
 - **The refusal names the trait and its document.** The `*oam.ViolationError` of the gate's refusal class reads
   `component "web": trait "podwriter" on component "web", emitted by lowering rule <rule> for <component>: <the gate's
-  refusal>`. A trait the author wrote names the trait and the component alone. The gate's own path names the kind and
+  refusal>`. A trait the author wrote names the trait and the component alone, and one the author wrote on another component and a
+  lowering rule forwarded names that component too (`authored on …`). The gate's own path names the kind and
   the workload's place among the component's workloads (`Deployment 1`), never the object's name: a chart can derive
   that name from a secret value.
 - **One registration.** `oam.RegisterPodCheck` installs the check from this package's `init`, so a consumer that
@@ -762,16 +763,17 @@ trait that only mounts into a chart's container did not write the probe.
   trait writes keeps a missing limit; a resource over the maximum is refused.
 - **A component's `Generate` must return objects a trait can change.** The check generates the objects once before and
   once after the trait, then the build generates them again. A component that returns objects it keeps, with a trait
-  that changes them in place, would apply the trait twice; the check sees the first object change and refuses, naming
-  the trait. Return a copy from `Generate`, as the `manifests` source and a chart render do.
+  that changes them in place, would apply the trait twice; the check sees the same object in both generations and
+  refuses, naming the trait. Return a copy from `Generate`, as the `manifests` source and a chart render do.
 - **Built-in traits are not refused.** The built-in traits write a volume, a mount, an `envFrom`, labels, topology
-  spread constraints and security context fields, none of which a gate refuses, and a test builds each under a policy
-  that forbids explicit secrets, other registries, privileged containers and hostPath volumes. A document that asks a
-  consumer's own trait for a refused entry is refused now.
+  spread constraints and security context fields, none of which a gate refuses. A test transforms a component that
+  carries all five under a policy that forbids explicit secrets, other registries, privileged containers and hostPath
+  volumes. A document that asks a consumer's own trait for a refused entry is refused now.
+- **A `Generate` that fails is not read, and fails again at generation.** When the component's `Generate` fails as
+  the check reads it, the check skips that application, and the ownership wrapper returns the same error at
+  generation, so a source that fails once and then succeeds, such as a URL, builds nothing unread.
 - **Not covered.** A trait that edits the config it was given in place (the config is the same value, so no change is
-  seen); the pods of a definition kind or of a `passthrough` object (`workloadRefs` reads typed workloads); and a
-  component whose `Generate` fails when the check reads it: the check is skipped and the error reaches the caller at
-  generation, so a source that fails once and then succeeds, such as a URL, is not read.
+  seen), and the pods of a definition kind or of a `passthrough` object (`workloadRefs` reads typed workloads).
 
 ## The security-context trait on a Windows pod
 

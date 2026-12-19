@@ -295,3 +295,91 @@ func (keepingHandler) ToApplicationConfig(*oam.Component, string) (stack.Applica
 type keepingConfig struct{ objs []*client.Object }
 
 func (c *keepingConfig) Generate(*stack.Application) ([]*client.Object, error) { return c.objs, nil }
+
+// A component whose Generate fails the first time and succeeds after it (a URL source
+// does not keep a failed fetch) must not let the check skip a pod: the generation the
+// build runs returns the failure the check saw.
+func TestPodCheck_GenerateThatFailsOnceFailsAtGenerationToo(t *testing.T) {
+	tr := podCheckTransformer(t)
+	tr.RegisterComponent("flaky", &flakyHandler{})
+	app := &oam.Application{
+		APIVersion: oam.SupportedAPIVersion, Kind: "Application",
+		Metadata: oam.Metadata{Name: "pkg", Namespace: "default"},
+		Spec: oam.ApplicationSpec{Components: []oam.Component{{
+			Name: "web", Type: "flaky",
+			Traits: []oam.Trait{{Type: "podwriter", Properties: map[string]any{"what": "sidecar-image"}}},
+		}}},
+	}
+	cluster, err := tr.Transform(app, oam.TransformContext{Namespace: "default", Policy: &podCheckPolicy{}})
+	if err != nil {
+		t.Fatalf("Transform: %v", err)
+	}
+	if _, err := oam.GenerateApplications(cluster); err == nil || !strings.Contains(err.Error(), "flaky: first generation") {
+		t.Fatalf("GenerateApplications = %v, want the failure the check saw", err)
+	}
+}
+
+type flakyHandler struct{}
+
+func (*flakyHandler) CanHandle(typ string) bool { return typ == "flaky" }
+
+func (*flakyHandler) ToApplicationConfig(*oam.Component, string) (stack.ApplicationConfig, error) {
+	return &flakyConfig{}, nil
+}
+
+type flakyConfig struct{ calls int }
+
+func (c *flakyConfig) Generate(*stack.Application) ([]*client.Object, error) {
+	c.calls++
+	if c.calls == 1 {
+		return nil, errors.New("flaky: first generation")
+	}
+	return freshDeployment(), nil
+}
+
+func freshDeployment() []*client.Object {
+	var dep client.Object = &appsv1.Deployment{Spec: appsv1.DeploymentSpec{Template: corev1.PodTemplateSpec{
+		Spec: corev1.PodSpec{Containers: []corev1.Container{{Name: "app", Image: podCheckImage}}},
+	}}}
+	dep.SetName("web")
+	return []*client.Object{&dep}
+}
+
+// A generator that reuses its result slice, with a new object in it on every call, keeps
+// nothing: it is not refused for keeping its objects, and a forbidden entry a trait
+// writes in it is still refused.
+func TestPodCheck_ReusedResultSliceWithFreshObjects(t *testing.T) {
+	for what, wantErr := range map[string]bool{"ok": false, "sidecar-image": true} {
+		t.Run(what, func(t *testing.T) {
+			tr := podCheckTransformer(t)
+			tr.RegisterComponent("reuser", reuserHandler{})
+			app := &oam.Application{
+				APIVersion: oam.SupportedAPIVersion, Kind: "Application",
+				Metadata: oam.Metadata{Name: "pkg", Namespace: "default"},
+				Spec: oam.ApplicationSpec{Components: []oam.Component{{
+					Name: "web", Type: "reuser",
+					Traits: []oam.Trait{{Type: "podwriter", Properties: map[string]any{"what": what}}},
+				}}},
+			}
+			_, err := tr.Transform(app, oam.TransformContext{Namespace: "default", Policy: &podCheckPolicy{}})
+			if wantErr != (err != nil) || (err != nil && strings.Contains(err.Error(), "keeps")) {
+				t.Fatalf("Transform = %v, want an error: %v, and not the one for kept objects", err, wantErr)
+			}
+		})
+	}
+}
+
+type reuserHandler struct{}
+
+func (reuserHandler) CanHandle(typ string) bool { return typ == "reuser" }
+
+func (reuserHandler) ToApplicationConfig(*oam.Component, string) (stack.ApplicationConfig, error) {
+	return &reuserConfig{slice: make([]*client.Object, 1)}, nil
+}
+
+type reuserConfig struct{ slice []*client.Object }
+
+func (c *reuserConfig) Generate(*stack.Application) ([]*client.Object, error) {
+	c.slice[0] = freshDeployment()[0]
+	return c.slice, nil
+}
