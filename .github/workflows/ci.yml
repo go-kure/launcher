@@ -149,6 +149,12 @@ jobs:
             # able to skip `test` and that job.
             - 'scripts/check-coverage.sh'
             - 'scripts/check-coverage-test.sh'
+            # A Go test holds the list of functions to the types and commands, the
+            # shipped definitions among them: a PR touching only the list or a
+            # definition must not be able to skip `test`.
+            - 'docs/functions.yaml'
+            - 'docs/functions-surfaces.txt'
+            - 'pkg/oam/shipped/content/**'
           docs:
             - 'site/**'
             - 'docs/**'
