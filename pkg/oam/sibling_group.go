@@ -246,14 +246,14 @@ func (g *siblingGroupConfig) Generate(*stack.Application) ([]*client.Object, err
 	for i, m := range g.members {
 		base, err := g.pods[m].baseline(m)
 		if err != nil {
-			return nil, g.pods[m].withhold(err)
+			return nil, g.pods[m].withhold(m, err)
 		}
 		out, err := m.Generate()
 		if err != nil {
 			return nil, err
 		}
 		if err := g.pods[m].verify(m, m.Config, base, out); err != nil {
-			return nil, g.pods[m].withhold(err)
+			return nil, g.pods[m].withhold(m, err)
 		}
 		split := len(out)
 		for j, p := range out {

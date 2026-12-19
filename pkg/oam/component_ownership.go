@@ -248,18 +248,26 @@ func (o *ownedConfig) Generate(app *stack.Application) ([]*client.Object, error)
 // decorators over the render without the values. A typed error of a decorator's
 // is not kept either.
 func (o *ownedConfig) withholdGeneration(app *stack.Application, refusal error) error {
-	if o.sensitive == nil {
+	return withholdSensitive(o.sensitive, app, refusal, o.reportedComponent())
+}
+
+// withholdSensitive is withholdGeneration for the config sensitive, which is nil
+// where the application's own config renders none, and for the component the
+// withheld text names. A sibling group's member asks too (podLayers.withhold),
+// because the wrapper holds the group and not the member.
+func withholdSensitive(sensitive SensitiveRenderer, app *stack.Application, refusal error, component string) error {
+	if sensitive == nil {
 		return refusal
 	}
-	if _, sensitive := o.sensitive.RenderWithoutSensitiveValues(); !sensitive {
+	if _, set := sensitive.RenderWithoutSensitiveValues(); !set {
 		return refusal
 	}
-	if own, ok := o.sensitive.(stack.ApplicationConfig); ok {
+	if own, ok := sensitive.(stack.ApplicationConfig); ok {
 		if _, err := own.Generate(app); err != nil && err.Error() == refusal.Error() {
 			return err
 		}
 	}
-	return errors.Errorf("component %q: a trait refuses the manifests rendered with secretValues; the cause is withheld because it can quote a rendered object, which can repeat a sensitive value; render with placeholder values in values to read it", o.reportedComponent())
+	return errors.Errorf("component %q: a trait refuses the manifests rendered with secretValues; the cause is withheld because it can quote a rendered object, which can repeat a sensitive value; render with placeholder values in values to read it", component)
 }
 
 // reportedComponent is the component a withheld refusal names: the owning one,
