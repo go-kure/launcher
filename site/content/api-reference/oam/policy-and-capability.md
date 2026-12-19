@@ -59,11 +59,10 @@ component and the sub-application.
 
 **The pod check after each trait** (go-kure/launcher#102). A trait gets no policy in `Apply`, and it writes a pod
 in a decorator that runs after the component's own gates, so the engine holds the pod to the policy again after
-each trait that replaced its component's config: the containers, init containers and volumes the trait added or
-changed meet the registry, privileged, capability, host namespace, volume source and resource maximum gates a
+its traits replaced its component's config, each time the application generates: the containers, init containers and
+volumes the traits added or changed meet the registry, privileged, capability, host namespace, volume source and resource maximum gates a
 component's own entries meet, and a container the trait added is also read for credential headers in its probes and
-hooks. The check applies no defaults, and it refuses a component whose `Generate` returns objects it keeps when a trait
-changes them in place, naming the trait. A refusal names the trait, the component and, for a trait a trait document
+hooks. The check applies no defaults, and it is the generation's own refusal, not the transform's. A refusal names the trait, the component and, for a trait a trait document
 asked for, that document, and keeps the refusal class of the gate. `oam.RegisterPodCheck` installs the check from
 the built-in traits package; a consumer that links the built-in traits has it.
 

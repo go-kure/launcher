@@ -100,7 +100,7 @@ forbids `metadata` therefore refuses an application that reaches it through a tr
 policy that allows only some trait types must allow what the trait writes as well as the trait.
 The objects a trait adds are held to the limits of the policy and to the object kind policy, as
 any object is. A built-in or library trait that writes a container or a volume into the pod of
-the carrier is held to the pod gates of the policy right after it runs, and a refusal names that
+the carrier is held to the pod gates of the policy when the carrier generates, and a refusal names that
 trait and this document (go-kure/launcher#102). `kurel build` takes no policy flag, so the lists
 reach a build through the library only.
 

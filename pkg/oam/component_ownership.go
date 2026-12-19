@@ -99,11 +99,9 @@ type ownedConfig struct {
 	// generate through withholdGeneration, and GenerateApplications hands it to
 	// the checks that read the objects.
 	sensitive SensitiveRenderer
-	// podCheckFailure is the error the config's Generate returned when the pod
-	// check read it (pod_check.go). The check skipped the application then, so the
-	// wrapper returns that error at generation and never lets a retry through to
-	// a pod no gate has read.
-	podCheckFailure error
+	// pod holds what the traits that replaced the config wrote, to be held to the
+	// pod check on every generation (podLayers); nil when no trait did.
+	pod *podLayers
 }
 
 // wrapOwnedConfig wraps inner for the component that owns its application; an
@@ -151,14 +149,13 @@ func wrapOwnedEntryConfigGates(inner stack.ApplicationConfig, component, entry, 
 // component's own config as a SensitiveRenderer, nil when it is none
 // (go-kure/launcher#1784).
 func wrapOwnedEntryConfigSensitive(inner stack.ApplicationConfig, component, entry, labelKey string, reserved *reservedMetadataKeys, kinds *objectKindRules, target *KubernetesVersion, gates map[string]bool, sensitive SensitiveRenderer) stack.ApplicationConfig {
-	return wrapOwnedEntryConfigFailing(inner, component, entry, labelKey, reserved, kinds, target, gates, sensitive, nil)
+	return wrapOwnedEntryConfigPods(inner, component, entry, labelKey, reserved, kinds, target, gates, sensitive, nil)
 }
 
-// wrapOwnedEntryConfigFailing is wrapOwnedEntryConfigSensitive with the error the
-// config's Generate returned when the pod check read it, nil when it returned
-// none (ownedConfig.podCheckFailure).
-func wrapOwnedEntryConfigFailing(inner stack.ApplicationConfig, component, entry, labelKey string, reserved *reservedMetadataKeys, kinds *objectKindRules, target *KubernetesVersion, gates map[string]bool, sensitive SensitiveRenderer, podCheckFailure error) stack.ApplicationConfig {
-	owned := &ownedConfig{inner: inner, component: component, entry: entry, labelKey: labelKey, reserved: reserved, kinds: kinds, target: target, gates: gates, sensitive: sensitive, podCheckFailure: podCheckFailure}
+// wrapOwnedEntryConfigPods is wrapOwnedEntryConfigSensitive with what the traits
+// wrote to the pods, nil when no trait replaced the config (ownedConfig.pod).
+func wrapOwnedEntryConfigPods(inner stack.ApplicationConfig, component, entry, labelKey string, reserved *reservedMetadataKeys, kinds *objectKindRules, target *KubernetesVersion, gates map[string]bool, sensitive SensitiveRenderer, pod *podLayers) stack.ApplicationConfig {
+	owned := &ownedConfig{inner: inner, component: component, entry: entry, labelKey: labelKey, reserved: reserved, kinds: kinds, target: target, gates: gates, sensitive: sensitive, pod: pod}
 	augmenter, ok := inner.(layout.LayoutAugmenter)
 	if !ok {
 		return owned
@@ -211,11 +208,15 @@ func UnwrapConfig(cfg stack.ApplicationConfig) stack.ApplicationConfig {
 // failure of the wrapped config that can quote a sensitive value is withheld
 // (withholdGeneration).
 func (o *ownedConfig) Generate(app *stack.Application) ([]*client.Object, error) {
-	if o.podCheckFailure != nil {
-		return nil, o.withholdGeneration(app, o.podCheckFailure)
+	base, err := o.pod.baseline(app)
+	if err != nil {
+		return nil, o.withholdGeneration(app, err)
 	}
 	objs, err := o.inner.Generate(app)
 	if err != nil {
+		return nil, o.withholdGeneration(app, err)
+	}
+	if err := o.pod.verify(app, o.inner, base, objs); err != nil {
 		return nil, o.withholdGeneration(app, err)
 	}
 	if o.component == "" && o.reserved == nil && o.kinds == nil && o.target == nil {
@@ -647,7 +648,7 @@ var (
 // release the wrapper holds a Service name to (TransformContext.TargetVersion),
 // nil when the transform was given none, and gates the profile's spec.featureGates
 // (TransformContext.FeatureGates).
-func markComponentOwnership(cluster *stack.Cluster, order *componentOrder, subApps []traitSubApps, labelKey string, reserved *reservedMetadataKeys, kinds *objectKindRules, target *KubernetesVersion, gates map[string]bool, podCheckFailures map[*stack.Application]error) error {
+func markComponentOwnership(cluster *stack.Cluster, order *componentOrder, subApps []traitSubApps, labelKey string, reserved *reservedMetadataKeys, kinds *objectKindRules, target *KubernetesVersion, gates map[string]bool, pods podLayerSet) error {
 	if cluster == nil {
 		return nil
 	}
@@ -701,7 +702,10 @@ func markComponentOwnership(cluster *stack.Cluster, order *componentOrder, subAp
 				entry := synthesizedPolicyComponent(app.Config)
 				own = owner{component: byEntryName[entry], entry: entry}
 			}
-			app.Config = wrapOwnedEntryConfigFailing(app.Config, own.component, own.entry, labelKey, reserved, kinds, target, gates, own.sensitive, podCheckFailures[app])
+			if g, ok := app.Config.(*siblingGroupConfig); ok {
+				g.pods = pods
+			}
+			app.Config = wrapOwnedEntryConfigPods(app.Config, own.component, own.entry, labelKey, reserved, kinds, target, gates, own.sensitive, pods[app])
 		}
 	})
 	return nil
