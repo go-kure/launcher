@@ -162,7 +162,7 @@ trait, and a refusal names the trait, and the trait document that asked for it i
   the allowed registries`. Naming only `sidecar` would send the author to a trait they never wrote, and naming only
   `redis` would hide which operation broke.
 - **As built, the check reads the emitted pod.** The check reads the emitted pod; an intermediate pod is not read on a
-  successful generation (on a refusal the engine generates each one, to name the first trait after which that refusal
+  successful generation (on a refusal the engine generates them in order until the first trait after which that refusal
   holds). The maintainer's decision was a check after each trait, and this keeps its guarantee for every pod that is
   emitted: a pod an earlier trait wrote and a later trait corrected is not deployed, so it is not refused.
 - **Why a check that names the trait, not one at the end of the document.** A closed set of operations protects the policy only if no operation can

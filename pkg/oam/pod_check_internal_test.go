@@ -67,8 +67,10 @@ func TestPodLayersWithholdKeepsTheComponentsOwnFailure(t *testing.T) {
 	own := errors.New("component failed with " + wrToken)
 	cfg := &failingSensitive{err: own}
 	l := &podLayers{layers: []podLayer{{before: cfg, component: Component{Name: "web"}}}}
-	if got := l.withhold(&stack.Application{}, own); !errors.Is(got, own) {
-		t.Fatalf("withhold = %v, want the component's own failure", got)
+	// A refusal of another origin with the same words: only the component's own error survives.
+	same := errors.New(own.Error())
+	if got := l.withhold(&stack.Application{}, same); !errors.Is(got, own) || errors.Is(got, same) {
+		t.Fatalf("withhold = %#v, want the component's own failure and not the incoming refusal", got)
 	}
 	got := l.withhold(&stack.Application{}, errors.New("a trait refuses "+wrToken))
 	if got == nil || strings.Contains(got.Error(), wrToken) {
@@ -82,3 +84,53 @@ type failingSensitive struct{ err error }
 func (c *failingSensitive) Generate(*stack.Application) ([]*client.Object, error) { return nil, c.err }
 
 func (c *failingSensitive) RenderWithoutSensitiveValues() ([]client.Object, bool) { return nil, true }
+
+// causeA and causeB are two errors with the same words, as a replay of an earlier layer can produce.
+type causeA struct{}
+
+func (causeA) Error() string { return "refused: same words" }
+
+type causeB struct{}
+
+func (causeB) Error() string { return "refused: same words" }
+
+// listConfig generates n configmaps.
+type listConfig struct{ n int }
+
+func (c listConfig) Generate(*stack.Application) ([]*client.Object, error) {
+	out := make([]*client.Object, c.n)
+	for i := range out {
+		var o client.Object = &corev1.ConfigMap{}
+		out[i] = &o
+	}
+	return out, nil
+}
+
+// The attribution reports the emitted pod's own error: its cause, not the one a replay of the layer
+// produced with the same words.
+func TestPodLayersVerifyReturnsTheEmittedCause(t *testing.T) {
+	l := &podLayers{layers: []podLayer{{before: listConfig{n: 1}, component: Component{Name: "web"}, trait: Trait{Type: "writer"}}}}
+	calls := 0
+	check := func(_, _ []*client.Object, _ Policy) error {
+		calls++
+		if calls == 1 {
+			return causeB{}
+		}
+		return causeA{}
+	}
+	app := &stack.Application{}
+	got := l.verifyWith(check, app, listConfig{n: 2}, nil, listConfig{n: 2}.mustGenerate())
+	var b causeB
+	var a causeA
+	if !errors.As(got, &b) || errors.As(got, &a) {
+		t.Fatalf("verify = %v, want the emitted pod's cause (causeB) and not the replay's (causeA)", got)
+	}
+	if calls < 2 {
+		t.Fatalf("the check ran %d times, want the emitted pod and a replay", calls)
+	}
+}
+
+func (c listConfig) mustGenerate() []*client.Object {
+	out, _ := c.Generate(nil)
+	return out
+}

@@ -774,7 +774,7 @@ sub-application of another trait is recorded and checked the same way.
   `Generate` that fails there fails the generation with its own error, and a source that fails once and then
   succeeds never lets a pod through unread.
 - **Cost.** An application whose traits replaced its config generates its component's own objects once more on each
-  generation, and a refusal generates each layer once. An application with no such trait pays nothing.
+  generation, and a refusal generates the layers in order until the first match. An application with no such trait pays nothing.
 - **Built-in traits are not refused.** The built-in traits write a volume, a mount, an `envFrom`, labels, topology
   spread constraints and security context fields, none of which a gate refuses. A test builds a component that
   carries all five under a policy that forbids explicit secrets, other registries, privileged containers and hostPath
