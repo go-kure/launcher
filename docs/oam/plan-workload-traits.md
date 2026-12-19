@@ -161,8 +161,11 @@ trait, and a refusal names the trait, and the trait document that asked for it i
   chain of rules. The wording is for the build to settle; a refusal could read: `sidecar (asked for by redis.example.org@v1 on component web): image outside
   the allowed registries`. Naming only `sidecar` would send the author to a trait they never wrote, and naming only
   `redis` would hide which operation broke.
-- **Why after each trait, not once at the end.** A closed set of operations protects the policy only if no operation can
-  write what a gate refuses. A check after each trait puts the gate after every writer, so a new operation needs no
+- **As built, the check reads the emitted pod.** The engine holds the pod the application emits to the gates, against
+  the component's own objects, and names the first trait after which that refusal holds. A pod an earlier trait wrote
+  and a later trait corrected is not deployed and is not refused; the intermediate pods are not read.
+- **Why a check that names the trait, not one at the end of the document.** A closed set of operations protects the policy only if no operation can
+  write what a gate refuses. A check on what the traits left puts the gate after every writer, so a new operation needs no
   policy code of its own.
 
 ## 4. Which workload and which container

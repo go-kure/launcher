@@ -128,7 +128,7 @@ capabilities) over the containers, init containers and volumes the traits added 
 `EnforcePodSpecHeaderCredentials` over the containers they added. A chart's own container that a trait only mounts
 into is not read for a credential header, as a chart's rendered pod is not. The check applies no defaults, so a
 container a trait writes keeps a missing limit. The refusal names the trait and, for a trait a trait document asked
-for, that document.
+for, that document. The pod read is the one the application emits, so a pod a later trait corrected is not refused.
 
 ## Policy refusal classes
 

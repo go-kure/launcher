@@ -750,7 +750,12 @@ namespaces, host paths and the other volume sources, and the cpu and memory maxi
 trait added (`components.EnforcePodSpecHeaderCredentials`), because a chart's rendered pod is not held to that gate
 and a trait that only mounts into a chart's container did not write the probe. The check runs on the objects the
 application emits, in `ownedConfig.Generate` and, for each member, in a sibling group's `Generate`, so it sees the
-configs after every step of the transform and the refusal is the generation's.
+configs after every step of the transform and the refusal is the generation's. A decorating trait applied to the
+sub-application of another trait is recorded and checked the same way.
+
+- **The pod read is the one the application emits.** A pod an earlier trait wrote and a later trait corrected is not
+  deployed, so it is not refused; the refusal is the emitted pod's own, and it names the first trait after which that
+  same refusal holds.
 
 - **The refusal names the trait and its document.** The `*oam.ViolationError` of the gate's refusal class reads
   `component "web": trait "podwriter" on component "web", emitted by lowering rule <rule> for <component>: <the gate's
@@ -773,11 +778,15 @@ configs after every step of the transform and the refusal is the generation's.
   spread constraints and security context fields, none of which a gate refuses. A test builds a component that
   carries all five under a policy that forbids explicit secrets, other registries, privileged containers and hostPath
   volumes. A document that asks a consumer's own trait for a refused entry is refused.
-- **Not covered.** A component whose `Generate` keeps the objects it returns and lets a trait change them in place
-  shows the change in the baseline too, so the check sees none (a second `Generate` of such a component already
-  differs from the first). A source whose content, and not only its success, changes between the baseline and the
-  real generation is held by the component's own generation-time policy, not by this check. The pods of a definition
-  kind or of a `passthrough` object are not read (`workloadRefs` reads typed workloads).
+- **Not covered.** A component whose `Generate` keeps the objects it returns, with a trait that changes them in
+  place: each generation then starts from objects an earlier one, the transform's own included, may have changed, so
+  the baseline can already hold the trait's change and the check sees none. The built-in components return new
+  objects on each generation (a chart render and a manifests source copy theirs, the kinds and `passthrough` build
+  theirs), and a test edits a generated container in place under `deployment` and `webservice` and is refused on every
+  generation. A trait that changes the config it was given in place and does not replace it is not recorded. A
+  source whose content, and not only its success, changes between the baseline and the real generation is held by
+  the component's own generation-time policy, not by this check. The pods of a definition kind or of a `passthrough`
+  object are not read (`workloadRefs` reads typed workloads).
 
 ## The security-context trait on a Windows pod
 
