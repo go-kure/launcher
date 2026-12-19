@@ -239,7 +239,8 @@ function or stands under `internal`, with a comment above or behind the entry th
 rename or remove one, run `mise run gen-functions`, edit `docs/functions.yaml` and commit both files.
 
 `pkg/cmd/kurel/functions_doc_test.go` holds the two files to the code, and runs with the other tests
-(`mise run verify`). What to do when it fails:
+(`mise run verify`). The path filter in `.github/workflows/ci.yml` names the two files and the shipped
+definitions, so a pull request that changes only those runs the test too. What to do when it fails:
 
 | The message says | Do this |
 |---|---|
