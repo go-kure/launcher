@@ -1,12 +1,13 @@
 package oam
 
 import (
-	"fmt"
 	"reflect"
 	"sync/atomic"
 
 	"github.com/go-kure/kure/pkg/stack"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	"github.com/go-kure/launcher/pkg/errors"
 )
 
 // PodCheck holds the pods the traits wrote to the environment policy. before and
@@ -97,7 +98,12 @@ func (l *podLayers) verify(app *stack.Application, final stack.ApplicationConfig
 	if l == nil || check == nil {
 		return nil
 	}
-	err := (*check)(baseline, objs, l.policy)
+	return l.verifyWith(*check, app, final, baseline, objs)
+}
+
+// verifyWith is verify with the check given.
+func (l *podLayers) verifyWith(check PodCheck, app *stack.Application, final stack.ApplicationConfig, baseline, objs []*client.Object) error {
+	err := check(baseline, objs, l.policy)
 	if err == nil {
 		return nil
 	}
@@ -113,7 +119,7 @@ func (l *podLayers) verify(app *stack.Application, final stack.ApplicationConfig
 		// The first layer that has the emitted pod's refusal, not another one an
 		// earlier layer had and a later trait corrected. The error is the emitted
 		// pod's own, with its class and cause.
-		if lerr := (*check)(baseline, got, l.policy); lerr != nil && lerr.Error() == err.Error() {
+		if lerr := check(baseline, got, l.policy); lerr != nil && lerr.Error() == err.Error() {
 			return podCheckError(&l.layers[i].component, &l.layers[i].trait, err)
 		}
 	}
@@ -166,5 +172,5 @@ func configReplaced(a, b stack.ApplicationConfig) (replaced bool) {
 // podCheckError names the trait that wrote what the policy refused, and where the
 // trait came from: the lowering rule, and so the trait document, that emitted it.
 func podCheckError(component *Component, trait *Trait, cause error) error {
-	return NewViolationError(component.Name, fmt.Errorf("trait %q %s: %w", trait.Type, traitLocation(component, trait.origin), cause))
+	return NewViolationError(component.Name, errors.Wrapf(cause, "trait %q %s", trait.Type, traitLocation(component, trait.origin)))
 }
