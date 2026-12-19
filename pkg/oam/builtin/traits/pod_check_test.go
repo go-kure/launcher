@@ -231,8 +231,12 @@ func TestPodCheck_BuiltInPodWritersStayAccepted(t *testing.T) {
 				Metadata: oam.Metadata{Name: "pkg", Namespace: "default"},
 				Spec:     oam.ApplicationSpec{Components: []oam.Component{comp}},
 			}
-			if _, err := disruptionTransformer().Transform(app, oam.TransformContext{Namespace: "default", Policy: &strictPodPolicy{}}); err != nil {
-				t.Fatalf("Transform refused the built-in traits under the strictest policy: %v", err)
+			cluster, err := disruptionTransformer().Transform(app, oam.TransformContext{Namespace: "default", Policy: &strictPodPolicy{}})
+			if err != nil {
+				t.Fatalf("Transform: %v", err)
+			}
+			if _, err := oam.GenerateApplications(cluster); err != nil {
+				t.Fatalf("the generation refused the built-in traits under the strictest policy: %v", err)
 			}
 		})
 	}
@@ -260,48 +264,14 @@ func TestPodCheck_InitContainerRefusedWithTheGatesClass(t *testing.T) {
 	}
 }
 
-// A component whose Generate hands out the objects it keeps, with a trait that changes
-// them in place, would apply the trait twice once the check generated them again: the
-// check refuses it, naming the trait.
-func TestPodCheck_ComponentThatKeepsItsObjectsIsRefused(t *testing.T) {
+// The check runs on the objects the application generates, so a component whose
+// own config fails once, as a source that does not keep a failed fetch can, fails
+// the generation: the check never skips a pod it could not read, and the next
+// generation, which succeeds, is refused.
+func TestPodCheck_ComponentGenerateFailureFailsTheGeneration(t *testing.T) {
 	tr := podCheckTransformer(t)
-	tr.RegisterComponent("keeper", keepingHandler{})
-	app := &oam.Application{
-		APIVersion: oam.SupportedAPIVersion, Kind: "Application",
-		Metadata: oam.Metadata{Name: "pkg", Namespace: "default"},
-		Spec: oam.ApplicationSpec{Components: []oam.Component{{
-			Name: "web", Type: "keeper",
-			Traits: []oam.Trait{{Type: "podwriter", Properties: map[string]any{"what": "ok"}}},
-		}}},
-	}
-	_, err := tr.Transform(app, oam.TransformContext{Namespace: "default", Policy: &podCheckPolicy{}})
-	if err == nil || !strings.Contains(err.Error(), "keeps") || !strings.Contains(err.Error(), `trait "podwriter"`) {
-		t.Fatalf("Transform = %v, want a refusal that names the trait and says Generate keeps its objects", err)
-	}
-}
-
-type keepingHandler struct{}
-
-func (keepingHandler) CanHandle(typ string) bool { return typ == "keeper" }
-
-func (keepingHandler) ToApplicationConfig(*oam.Component, string) (stack.ApplicationConfig, error) {
-	var dep client.Object = &appsv1.Deployment{Spec: appsv1.DeploymentSpec{Template: corev1.PodTemplateSpec{
-		Spec: corev1.PodSpec{Containers: []corev1.Container{{Name: "app", Image: podCheckImage}}},
-	}}}
-	dep.SetName("web")
-	return &keepingConfig{objs: []*client.Object{&dep}}, nil
-}
-
-type keepingConfig struct{ objs []*client.Object }
-
-func (c *keepingConfig) Generate(*stack.Application) ([]*client.Object, error) { return c.objs, nil }
-
-// A component whose Generate fails the first time and succeeds after it (a URL source
-// does not keep a failed fetch) must not let the check skip a pod: the generation the
-// build runs returns the failure the check saw.
-func TestPodCheck_GenerateThatFailsOnceFailsAtGenerationToo(t *testing.T) {
-	tr := podCheckTransformer(t)
-	tr.RegisterComponent("flaky", &flakyHandler{})
+	flaky := &flakyHandler{}
+	tr.RegisterComponent("flaky", flaky)
 	app := &oam.Application{
 		APIVersion: oam.SupportedAPIVersion, Kind: "Application",
 		Metadata: oam.Metadata{Name: "pkg", Namespace: "default"},
@@ -314,72 +284,79 @@ func TestPodCheck_GenerateThatFailsOnceFailsAtGenerationToo(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Transform: %v", err)
 	}
-	if _, err := oam.GenerateApplications(cluster); err == nil || !strings.Contains(err.Error(), "flaky: first generation") {
-		t.Fatalf("GenerateApplications = %v, want the failure the check saw", err)
+	flaky.failNext = true
+	if _, err := oam.GenerateApplications(cluster); err == nil || !strings.Contains(err.Error(), "flaky: generation") {
+		t.Fatalf("GenerateApplications = %v, want the component's own failure", err)
+	}
+	if _, err := oam.GenerateApplications(cluster); err == nil || !strings.Contains(err.Error(), "evil.example") {
+		t.Fatalf("GenerateApplications = %v, want the refusal once the component generates", err)
 	}
 }
 
-type flakyHandler struct{}
+type flakyHandler struct{ failNext bool }
 
 func (*flakyHandler) CanHandle(typ string) bool { return typ == "flaky" }
 
-func (*flakyHandler) ToApplicationConfig(*oam.Component, string) (stack.ApplicationConfig, error) {
-	return &flakyConfig{}, nil
+func (h *flakyHandler) ToApplicationConfig(*oam.Component, string) (stack.ApplicationConfig, error) {
+	return &flakyConfig{h: h}, nil
 }
 
-type flakyConfig struct{ calls int }
+type flakyConfig struct{ h *flakyHandler }
 
 func (c *flakyConfig) Generate(*stack.Application) ([]*client.Object, error) {
-	c.calls++
-	if c.calls == 1 {
-		return nil, errors.New("flaky: first generation")
+	if c.h.failNext {
+		c.h.failNext = false
+		return nil, errors.New("flaky: generation")
 	}
-	return freshDeployment(), nil
-}
-
-func freshDeployment() []*client.Object {
 	var dep client.Object = &appsv1.Deployment{Spec: appsv1.DeploymentSpec{Template: corev1.PodTemplateSpec{
 		Spec: corev1.PodSpec{Containers: []corev1.Container{{Name: "app", Image: podCheckImage}}},
 	}}}
 	dep.SetName("web")
-	return []*client.Object{&dep}
+	return []*client.Object{&dep}, nil
 }
 
-// A generator that reuses its result slice, with a new object in it on every call, keeps
-// nothing: it is not refused for keeping its objects, and a forbidden entry a trait
-// writes in it is still refused.
-func TestPodCheck_ReusedResultSliceWithFreshObjects(t *testing.T) {
-	for what, wantErr := range map[string]bool{"ok": false, "sidecar-image": true} {
-		t.Run(what, func(t *testing.T) {
-			tr := podCheckTransformer(t)
-			tr.RegisterComponent("reuser", reuserHandler{})
-			app := &oam.Application{
-				APIVersion: oam.SupportedAPIVersion, Kind: "Application",
-				Metadata: oam.Metadata{Name: "pkg", Namespace: "default"},
-				Spec: oam.ApplicationSpec{Components: []oam.Component{{
-					Name: "web", Type: "reuser",
-					Traits: []oam.Trait{{Type: "podwriter", Properties: map[string]any{"what": what}}},
-				}}},
-			}
-			_, err := tr.Transform(app, oam.TransformContext{Namespace: "default", Policy: &podCheckPolicy{}})
-			if wantErr != (err != nil) || (err != nil && strings.Contains(err.Error(), "keeps")) {
-				t.Fatalf("Transform = %v, want an error: %v, and not the one for kept objects", err, wantErr)
-			}
-		})
+// A sibling group generates its members itself, so the check reads each member:
+// a trait on the workload member is refused, naming the trait.
+func TestPodCheck_SiblingGroupMemberIsChecked(t *testing.T) {
+	tr := podCheckTransformer(t)
+	tr.RegisterComponentLowering(ownPodsRule{ports: identityPorts, depTraits: []oam.Trait{
+		{Type: "podwriter", Properties: map[string]any{"what": "sidecar-image"}},
+	}})
+	app := &oam.Application{
+		APIVersion: oam.SupportedAPIVersion, Kind: "Application",
+		Metadata: oam.Metadata{Name: "pkg", Namespace: "default"},
+		Spec:     oam.ApplicationSpec{Components: []oam.Component{{Name: "web", Type: "own-pods"}}},
+	}
+	cluster, err := tr.Transform(app, oam.TransformContext{Namespace: "default", Policy: &podCheckPolicy{}})
+	if err != nil {
+		t.Fatalf("Transform: %v", err)
+	}
+	_, err = oam.GenerateApplications(cluster)
+	if err == nil || !strings.Contains(err.Error(), `trait "podwriter"`) || !strings.Contains(err.Error(), "evil.example") {
+		t.Fatalf("GenerateApplications = %v, want a refusal naming the trait", err)
 	}
 }
 
-type reuserHandler struct{}
-
-func (reuserHandler) CanHandle(typ string) bool { return typ == "reuser" }
-
-func (reuserHandler) ToApplicationConfig(*oam.Component, string) (stack.ApplicationConfig, error) {
-	return &reuserConfig{slice: make([]*client.Object, 1)}, nil
-}
-
-type reuserConfig struct{ slice []*client.Object }
-
-func (c *reuserConfig) Generate(*stack.Application) ([]*client.Object, error) {
-	c.slice[0] = freshDeployment()[0]
-	return c.slice, nil
+// The refusal names the trait that wrote the entry, not the one that ran after it.
+func TestPodCheck_RefusalNamesTheTraitThatWroteTheEntry(t *testing.T) {
+	tr := podCheckTransformer(t)
+	app := &oam.Application{
+		APIVersion: oam.SupportedAPIVersion, Kind: "Application",
+		Metadata: oam.Metadata{Name: "pkg", Namespace: "default"},
+		Spec: oam.ApplicationSpec{Components: []oam.Component{{
+			Name: "web", Type: "deployment", Properties: rawDeploymentProps("web", podCheckImage),
+			Traits: []oam.Trait{
+				{Type: "podwriter", Properties: map[string]any{"what": "sidecar-image"}},
+				{Type: "metadata", Properties: map[string]any{"labels": map[string]any{"team": "a"}}},
+			},
+		}}},
+	}
+	cluster, err := tr.Transform(app, oam.TransformContext{Namespace: "default", Policy: &podCheckPolicy{}})
+	if err != nil {
+		t.Fatalf("Transform: %v", err)
+	}
+	_, err = oam.GenerateApplications(cluster)
+	if err == nil || !strings.Contains(err.Error(), `trait "podwriter"`) || strings.Contains(err.Error(), `trait "metadata"`) {
+		t.Fatalf("GenerateApplications = %v, want a refusal that names podwriter alone", err)
+	}
 }

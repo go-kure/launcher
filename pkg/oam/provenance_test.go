@@ -400,7 +400,8 @@ func TestProvenance_OutputEqualityDetectsDifference(t *testing.T) {
 
 // transformWithPolicyAllocs is testing.AllocsPerRun of TransformWithPolicy on
 // provAllocApp, measured on origin/main before this change (test 15), plus the one
-// map the pod check records a failed generation in (podCheckFailures).
+// map the transform keeps for the pod check (podLayers), which this test binary
+// registers through the built-in traits its external tests link.
 const transformWithPolicyAllocs = 81
 
 func provAllocApp() *Application {

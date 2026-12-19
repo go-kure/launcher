@@ -44,7 +44,7 @@ func TestLoweringContext_CarriesEveryFieldARuleReads(t *testing.T) {
 		"subAppDecorations":        "engine state of the generation step",
 		"traitSubApps":             "engine state of the generation step",
 		"decoratorFills":           "engine state of the generation step",
-		"podCheckFailures":         "engine state of the generation step",
+		"podLayers":                "engine state of the generation step",
 		"generatedSourceReaders":   "engine state of the generation step",
 		"subAppOrigins":            "engine state of the generation step",
 	}

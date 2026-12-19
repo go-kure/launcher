@@ -238,9 +238,10 @@ non-test file the format scope counts (`AGENTS.md`) takes the `format` scope, or
 trailer when the accepted format stays as it was; item 6 is documentation and examples only and takes neither. A line marked "to settle in the
 build" is not decided here. Each item gets its own detailed plan when it is filed as an issue.
 
-1. **The pod check after each trait.** Built. After each trait that replaced its component's config, the engine
-   generates the objects before and after (a trait writes a pod in a decorator, so the pod changes only when the
-   decorator's `Generate` runs), and holds what the trait added or changed in each typed workload's pod to the gates
+1. **The pod check after each trait.** Built. When an application whose traits replaced its config generates, the
+   engine generates the objects of the component's own config as a baseline (a trait writes a pod in a decorator, so
+   the pod changes only when the decorator's `Generate` runs), and holds what the traits added or changed in each typed
+   workload's pod to the gates
    `components.EnforcePodSpecGates` runs. The gates stayed where they were; `oam.RegisterPodCheck` is the one hook, and the
    traits package registers it from `init`, so every consumer that links the built-in traits has it. The refusal names the
    trait and the origin rule.

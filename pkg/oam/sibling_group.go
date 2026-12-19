@@ -219,6 +219,9 @@ type siblingGroupConfig struct {
 	members []*stack.Application
 	// types holds each member's component type, parallel to members, for errors.
 	types []string
+	// pods holds what the traits wrote to each member's pods, set once the traits
+	// ran (markComponentOwnership), nil when none replaced a member's config.
+	pods podLayerSet
 }
 
 // Generate returns each member's first object, member by member in emission
@@ -241,8 +244,15 @@ func (g *siblingGroupConfig) Generate(*stack.Application) ([]*client.Object, err
 	var heads, tails []*client.Object
 	owner := make(map[objectIdentity]string)
 	for i, m := range g.members {
+		base, err := g.pods[m].baseline(m)
+		if err != nil {
+			return nil, err
+		}
 		out, err := m.Generate()
 		if err != nil {
+			return nil, err
+		}
+		if err := g.pods[m].verify(m, m.Config, base, out); err != nil {
 			return nil, err
 		}
 		split := len(out)

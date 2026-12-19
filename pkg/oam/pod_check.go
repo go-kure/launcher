@@ -3,21 +3,20 @@ package oam
 import (
 	"fmt"
 	"reflect"
-	"slices"
 	"sync/atomic"
 
 	"github.com/go-kure/kure/pkg/stack"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-// PodCheck holds the pods a trait wrote to the environment policy. before and
-// after are the objects a component's config generates, before and after one
-// trait applied; a PodCheck reads what the trait added or changed in each
+// PodCheck holds the pods the traits wrote to the environment policy. before and
+// after are the objects a component's own config generates, and the objects it
+// generates once its traits replaced that config (a decorator, which is how a
+// trait writes a pod: the pod changes in the decorator's Generate, after every
+// policy gate ran); a PodCheck reads what the traits added or changed in each
 // workload's pod, and returns the policy refusal for it, or nil. The engine runs
-// it after each trait that replaced its component's config (a decorator, which is
-// how a trait writes a pod: the pod changes in the decorator's Generate, after
-// every policy gate ran), and names the trait and the trait document that asked
-// for it in the refusal.
+// it each time such an application generates, and names the trait and the trait
+// document that asked for it in the refusal.
 type PodCheck func(before, after []*client.Object, p Policy) error
 
 var registeredPodCheck atomic.Pointer[PodCheck]
@@ -39,63 +38,84 @@ func RegisterPodCheck(check PodCheck) {
 	}
 }
 
-// checkTraitPods runs the registered pod check for one trait that replaced the
-// config of entry's application: it generates the objects before and after the
-// trait and passes both to the check. The objects are thrown away, so a
-// component whose Generate returns objects it keeps, with a trait that changes
-// them in place, would make the real Generate apply the trait twice: the check
-// refuses that case, naming the trait, instead of letting the pod change under
-// it. A Generate that fails on either side skips the check and is recorded in
-// failures, and the ownership wrapper returns that error at generation (it is
-// not returned here: every trait's Generate error would move into Transform). So
-// a source that fails once and then succeeds cannot let a pod through unread.
-func checkTraitPods(before stack.ApplicationConfig, app *stack.Application, component *Component, trait *Trait, p Policy, failures map[*stack.Application]error) error {
-	check := registeredPodCheck.Load()
-	if check == nil || before == nil || app.Config == nil {
-		return nil
-	}
-	fail := func(err error) error {
-		if _, seen := failures[app]; !seen && failures != nil {
-			failures[app] = err
-		}
-		return nil
-	}
-	prev, err := before.Generate(app)
-	if err != nil {
-		return fail(err)
-	}
-	kept := objectsOf(prev)
-	snapshot := copyGenerated(prev)
-	next, err := app.Config.Generate(app)
-	if err != nil {
-		return fail(err)
-	}
-	for _, o := range objectsOf(next) {
-		if slices.Contains(kept, o) {
-			return NewViolationError(component.Name, fmt.Errorf(
-				"trait %q %s: the component's Generate returns objects it keeps, so generating them again for the pod check would change what the build generates; return a copy from Generate",
-				trait.Type, traitLocation(component, trait.origin)))
-		}
-	}
-	if err := (*check)(snapshot, next, p); err != nil {
-		return podCheckError(component, trait, err)
-	}
-	return nil
+// podLayer is one trait that replaced the config of an application: the config
+// the trait was given, and the trait with the component it ran on.
+type podLayer struct {
+	before    stack.ApplicationConfig
+	component Component
+	trait     Trait
 }
 
-// objectsOf returns the pointer objects among objs, as the interface values the
-// generator handed out, so the slice it returns can be reused without losing them.
-func objectsOf(objs []*client.Object) []client.Object {
-	var out []client.Object
-	for _, o := range objs {
-		if o == nil || *o == nil {
+// podLayers is what the transform records for one application whose config a
+// trait replaced: the traits in the order they ran, and the policy they were
+// applied under. The check itself runs at generation, on the objects the
+// application emits (ownedConfig.Generate, siblingGroupConfig.Generate): that is
+// after every step that sets values on the configs, and it needs no extra
+// generation per trait on the way. The baseline is the objects of the
+// component's own config, before any trait.
+type podLayers struct {
+	policy Policy
+	layers []podLayer
+}
+
+// podLayerSet holds the podLayers of each application of a transform.
+type podLayerSet map[*stack.Application]*podLayers
+
+// record notes that a trait replaced the config of app, which it was given as before.
+func (s podLayerSet) record(app *stack.Application, before stack.ApplicationConfig, component Component, trait Trait, p Policy) {
+	if before == nil {
+		return
+	}
+	l := s[app]
+	if l == nil {
+		l = &podLayers{policy: p}
+		s[app] = l
+	}
+	l.layers = append(l.layers, podLayer{before: before, component: component, trait: trait})
+}
+
+// baseline returns a copy of the objects the component's own config generates,
+// taken before the real generation so that a trait that changes the objects it
+// is given in place shows against it. A failure is the generation's own.
+func (l *podLayers) baseline(app *stack.Application) ([]*client.Object, error) {
+	if l == nil || registeredPodCheck.Load() == nil {
+		return nil, nil
+	}
+	objs, err := l.layers[0].before.Generate(app)
+	if err != nil {
+		return nil, err
+	}
+	return copyGenerated(objs), nil
+}
+
+// verify holds objs, what final generated, to the pod check against baseline.
+// On a refusal it names the first trait after which the refusal holds, found by
+// generating each layer in order, and the trait document that asked for it; the
+// success path generates no layer.
+func (l *podLayers) verify(app *stack.Application, final stack.ApplicationConfig, baseline, objs []*client.Object) error {
+	check := registeredPodCheck.Load()
+	if l == nil || check == nil {
+		return nil
+	}
+	err := (*check)(baseline, objs, l.policy)
+	if err == nil {
+		return nil
+	}
+	for i := range l.layers {
+		cfg := final
+		if i+1 < len(l.layers) {
+			cfg = l.layers[i+1].before
+		}
+		got, gerr := cfg.Generate(app)
+		if gerr != nil {
 			continue
 		}
-		if v := reflect.ValueOf(*o); v.Kind() == reflect.Pointer && !v.IsNil() {
-			out = append(out, *o)
+		if lerr := (*check)(baseline, got, l.policy); lerr != nil {
+			return podCheckError(&l.layers[i].component, &l.layers[i].trait, lerr)
 		}
 	}
-	return out
+	last := &l.layers[len(l.layers)-1]
+	return podCheckError(&last.component, &last.trait, err)
 }
 
 // copyGenerated returns a deep copy of objs, so a later change of the originals
