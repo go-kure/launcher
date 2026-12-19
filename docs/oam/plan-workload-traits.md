@@ -91,17 +91,17 @@ the component share one schema and one parser. The maintainer answered "A" at 18
 several entries writes several traits.
 
 ```yaml
-# on a webservice named web: its main container is named web, so each trait that writes into a container names it
+# on a webservice named web: container may be left out and then means the main container, named web (naming it is allowed)
 traits:
   - type: volume
-    properties: {container: web, name: logs, type: emptyDir, mountPath: /logs}
+    properties: {name: logs, type: emptyDir, mountPath: /logs}
   - type: sidecar
     properties:
       name: shipper
       image: "ghcr.io/example/shipper:1.2"
       volumeMounts: [{name: logs, mountPath: /logs}]
   - type: env
-    properties: {container: web, name: DB_PASSWORD, valueFrom: {secretKeyRef: {name: db, key: password}}}
+    properties: {name: DB_PASSWORD, valueFrom: {secretKeyRef: {name: db, key: password}}}
 ```
 
 - **A native sidecar is an `initContainer` with `restartPolicy: Always`.** It is a field of `initContainer`, not a sixth
@@ -171,11 +171,11 @@ the shape below.
 - **A trait names its target.** `workload` is `<Kind>/<name>`, for example `Deployment/store-api`. `container` is a
   container name. `sidecar` and `initContainer` add a container to a pod, so they take `workload`. `env`, `envFrom` and
   `volume` write into containers, so they take both.
-- **A name may be left out only where one target is possible.** `workload` may be left out when the component builds
-  exactly one workload. `container` may be left out only where the pod has exactly one container, so a pod with a main
-  container and a sidecar needs it named (`RoleDeploymentConfig.createDeployment` and `buildPodSpec` build that pod). The
-  main container of a `webservice` or `worker` is named after the component, and no sidecar or init container may take
-  that name (`common.go`, `checkPodContainerNames`). Never by order, and never "the first".
+- **A name may be left out only where the component type fixes the target.** The maintainer's option read: "OMIT container:
+  only on a webservice or worker. Both fixed by the component type, never by order or position." So `container` may be
+  left out only on a `webservice` or `worker`, where it means the main container, named after the component, which no
+  sidecar or init container may take (`common.go`, `checkPodContainerNames`). On every other component it is named.
+  `workload` may be left out when the component builds exactly one workload. Never by order, and never "the first".
 - **A missing or unknown name is refused, and the refusal lists the real ones.** Examples:
   `env: workload Deployment/shop has 2 containers (app, proxy); set container to one of them`, and
   `sidecar: component "store" has no workload Deployment/api; it has Deployment/store-api, Job/store-migrate`.
@@ -185,8 +185,8 @@ the shape below.
   to the pod and mounted in each listed container.
 - **Through a trait document.** A document passes `workload` and `container` on as inputs (`${ inputs.x }`). It cannot read
   the workload's name from the carrier, because `self.name` is the component's name and the Deployment may be named
-  otherwise (`trait-documents.md`). A document with `supports: [webservice]` may leave `workload` out, since a webservice
-  builds one workload; it still passes `container` on, because the author may have added a sidecar.
+  otherwise (`trait-documents.md`). A document with `supports: [webservice]` may leave both out, since a webservice builds
+  one workload and its main container is fixed by the component type.
 
 ```yaml
 # a Helm chart that renders a Deployment and a Job: both names are needed
@@ -220,15 +220,16 @@ named pod", which is its meaning.
 ## Consequences
 
 Once the work items below are built, an author who needs one more container, env var or volume attaches a trait instead
-of writing a custom handler. A trait names its workload and container wherever the component can have more than one, and
-it is refused with the real names when it does not. A forbidden image or a privileged sidecar is refused whoever wrote it,
+of writing a custom handler. A trait names its workload and container, except that `container` may be left out on a
+`webservice` or `worker`. A trait with a missing or unknown name is refused with the real names. A forbidden image or a privileged sidecar is refused whoever wrote it,
 with the trait and the asking document named. A cache such as `redis` is a trait document in the author's own package. The
 list of traits and the rule for a name stay the same for the built-in and the document trait.
 
 ## Work items
 
-Seven items, in build order. Each is one pull request that merges alone with its tests. Items 3, 4, 5 and 7 change the
-document format of a trait, so they take the `format` scope; items 1, 2 and 6 do not. A line marked "to settle in the
+Seven items, in build order. Each is one pull request that merges alone with its tests. An item that changes a
+non-test file the format scope counts (`AGENTS.md`) takes the `format` scope, or the `Format-Scope: none (<reason>)`
+trailer when the accepted format stays as it was; item 6 is documentation and examples only and takes neither. A line marked "to settle in the
 build" is not decided here. Each item gets its own detailed plan when it is filed as an issue.
 
 1. **The pod check after each trait.** Move the gate functions out of `components/enforce.go` and `cnpg_common.go` to a
@@ -251,7 +252,7 @@ build" is not decided here. Each item gets its own detailed plan when it is file
    `workload_target.go`.
    - Decision: section 4.
    - Files: `pkg/oam/builtin/traits/workload_target.go` and a new file for the target fields, `traits/README.md`.
-   - Proof: a webservice with no names; a two-container Deployment (container needed); a chart with a Deployment and a Job
+   - Proof: a webservice with no names, with and without a sidecar; a two-container Deployment from a chart (container needed); a chart with a Deployment and a Job
      (workload needed); a list with one unknown name; a name used twice in a list.
    - Depends on nothing. Leaves out: any trait that uses it.
    - To settle in the build: how the refusal reads when a chart's workload names change between chart versions. (A
@@ -316,8 +317,8 @@ choices: item 5 here, and the bounds of the new traits in "What is already decid
 2. **Forms** (17:49, "A"): small Go traits built in, specific traits as external `kind: Trait` documents over them through
    `carrierTraits`, none shipped.
 3. **Fields** (18:05, "A"): five traits, each one entry of the component's matching property, with the checks run again.
-4. **Target** (18:56, all options rejected; 19:26, "A"): a trait names its target; a name may be left out only where one
-   target is possible.
+4. **Target** (18:56, all options rejected; 19:26, "A"): a trait names its target; a name may be left out only where the
+   component type fixes it (`container` on a `webservice` or `worker`, `workload` where the component builds one workload).
 5. **Several targets** (his question at 19:32): one name or a list, no "all". The shape was chosen by the author of this page.
    He may reverse it.
 6. **An env var set twice** (19:29, "A"): refused, naming both writers.
