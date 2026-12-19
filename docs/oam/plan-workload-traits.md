@@ -1,6 +1,6 @@
 # Plan: traits that change the component's own workload
 
-Status: decided on 2026-12-19, and not built. This page records the design for go-kure/launcher#102 after the maintainer
+Status: decided on 2026-12-19. Work item 1 (the pod check after each trait) is built; items 2 to 7 are not. This page records the design for go-kure/launcher#102 after the maintainer
 narrowed it to traits that change the workload of the component they are attached to: add a container, an env var or
 a volume. It lists what is decided, with the maintainer's answers and the words they rest on, and it ends with the build
 steps, each a later pull request. The existing traits that already write into a pod follow the same rule in
@@ -147,11 +147,14 @@ that as an external traid kind document (for now)".
 The maintainer answered "A" at 17:13 on 2026-12-19: the engine checks the pod against the environment policy right after each
 trait, and a refusal names the trait, and the trait document that asked for it if any.
 
-- **The check reads the pod as the trait left it.** It holds every container, init container and volume of the named
-  workload to the same gates the component's own entries meet: registries, privileged, capabilities, host paths, volume
-  sources, resource maxima, the default limit that policy sets for a request (`RefusalResourceDefaultLimit`, after
-  `applyContainerPolicyDefaults`) and header credentials in probes and lifecycle hooks. It covers the traits the author wrote and
+- **The check reads the pod as the trait left it.** It holds every container, init container and volume the trait added
+  or changed to the same gates the component's own entries meet: registries, privileged, capabilities, host paths, volume
+  sources, resource maxima and header credentials in probes and lifecycle hooks. It covers the traits the author wrote and
   every trait a document lowered to. The engine runs it, not each trait.
+- **The check applies no defaults.** The default limit that policy sets for a request (`RefusalResourceDefaultLimit`) is
+  raised by `checkDefaultedLimits`, which `applyContainerPolicyDefaults` calls while it fills a component's own
+  containers; the check does not run that step, so it refuses a resource over the maximum and leaves a missing limit as
+  it is.
 - **A refusal names the trait and the document that asked.** The engine already records which rule produced an emitted
   trait (`pkg/oam/lowering.go`, `traitOrigin.Rule`; `pkg/oam/types.go`, `Trait.origin`), and a lowering error carries the
   chain of rules. The wording is for the build to settle; a refusal could read: `sidecar (asked for by redis.example.org@v1 on component web): image outside
@@ -220,9 +223,11 @@ named pod", which is its meaning.
 ## Consequences
 
 Once the work items below are built, an author who needs one more container, env var or volume attaches a trait instead
-of writing a custom handler. A trait names its workload and container, except that `container` may be left out on a
-`webservice` or `worker`. A trait with a missing or unknown name is refused with the real names. A forbidden image or a privileged sidecar is refused whoever wrote it,
-with the trait and the asking document named. A cache such as `redis` is a trait document in the author's own package. The
+of writing a custom handler. A trait names its workload and container, with two omissions: `container` may be left out
+on a `webservice` or `worker`, and `workload` where the component builds one workload. `sidecar` and `initContainer` take
+no `container`, because they add one. A trait with a missing or unknown name is refused with the real names. A forbidden
+image is refused whoever wrote it, and so is a privileged sidecar unless the policy allows privileged containers
+(`AllowPrivileged`), with the trait and the asking document named. A cache such as `redis` is a trait document in the author's own package. The
 list of traits and the rule for a name stay the same for the built-in and the document trait.
 
 ## Work items
@@ -232,21 +237,22 @@ non-test file the format scope counts (`AGENTS.md`) takes the `format` scope, or
 trailer when the accepted format stays as it was; item 6 is documentation and examples only and takes neither. A line marked "to settle in the
 build" is not decided here. Each item gets its own detailed plan when it is filed as an issue.
 
-1. **The pod check after each trait.** Move the gate functions out of `components/enforce.go` and `cnpg_common.go` to a
-   place the engine can call, and run them after each trait over the pods the trait wrote. The refusal names the trait and
-   the origin rule.
+1. **The pod check after each trait.** Built. After each trait that replaced its component's config, the engine
+   generates the objects before and after (a trait writes a pod in a decorator, so the pod changes only when the
+   decorator's `Generate` runs), and holds what the trait added or changed in each typed workload's pod to the gates
+   `components.EnforcePodSpecGates` runs. The gates stayed where they were; `oam.RegisterPodCheck` is the one hook, and the
+   traits package registers it from `init`, so every consumer that links the built-in traits has it. The refusal names the
+   trait and the origin rule.
    - Decision: section 3.
-   - Files: `pkg/oam/transform.go`, `pkg/oam/handler.go` or a new file beside it, `components/enforce.go`,
-     `pkg/oam/builtin/components/README.md` and the policy reference page.
+   - Files: `pkg/oam/transform.go`, `pkg/oam/pod_check.go`, `pkg/oam/builtin/traits/pod_check.go`,
+     `pkg/oam/builtin/components/pod_policy.go`, `pkg/oam/builtin/components/README.md`,
+     `pkg/oam/builtin/traits/README.md` and the policy reference page.
    - Proof: a stub trait that writes a sidecar with a forbidden image, a privileged one and a host path volume: each
      refused, naming the trait; the same through a trait document: the refusal names the document too; the component's own
-     entries refused as before.
-   - Depends on nothing. Leaves out: any new trait.
-   - To settle in the build: whether the check is one engine step or an optional interface beside `TraitHandler`; how a
-     handler that is not a built-in is covered; where the engine
-     reads the pod a trait wrote, because a Go trait such as `configmap` installs a decorator in `Apply` and the pod changes
-     only when the decorator's `Generate` runs; whether the forbid and allow list refusal, which runs before any trait and
-     names only the type (`Transformer.enforceCapabilityConstraints`), should also name the asking document.
+     entries refused as before; the built-in pod-writing traits still accepted under the strictest policy.
+   - Depends on nothing. Leaves out: any new trait, and the pods of a trait that edits its config in place.
+   - Not settled by the build: the forbid and allow list refusal, which runs before any trait and names only the type
+     (`Transformer.enforceCapabilityConstraints`), still does not name the asking document.
 2. **The shared target resolution.** Parse `workload` and `container` (one name or a list), apply the omit rule, find the
    pod of each named workload, and refuse a missing or unknown name with the real ones listed. It sits beside
    `workload_target.go`.
@@ -266,6 +272,9 @@ build" is not decided here. Each item gets its own detailed plan when it is file
      naming both; the same name from two traits refused; the bounds rows in `registry/bounded_by_test.go`.
    - Depends on 1 and 2. Leaves out: `fileKeyRef`.
    - To settle in the build: how the collision check reads the env of a container that a chart built.
+   - To settle in the build (items 3 to 5): whether a container a trait writes gets the policy defaults the component gives
+     its own sidecars. The trait parses its entry with the component's parser (decision 3), but `Apply` gets no policy,
+     and the pod check of item 1 applies no defaults.
 4. **The `volume` trait.** One entry of `volumes`: the volume added once, a mount in each named container.
    - Decisions: sections 1 and 4.
    - Files: as item 3.
@@ -313,13 +322,17 @@ build" is not decided here. Each item gets its own detailed plan when it is file
 All answers are the maintainer's, given on 2026-12-19, except where a line says otherwise. Two lines are the author's
 choices: item 5 here, and the bounds of the new traits in "What is already decided".
 
-1. **The pod check** (17:13, "A"): after each trait; a refusal names the trait and the document that asked.
-2. **Forms** (17:49, "A"): small Go traits built in, specific traits as external `kind: Trait` documents over them through
-   `carrierTraits`, none shipped.
-3. **Fields** (18:05, "A"): five traits, each one entry of the component's matching property, with the checks run again.
-4. **Target** (18:56, all options rejected; 19:26, "A"): a trait names its target; a name may be left out only where the
-   component type fixes it (`container` on a `webservice` or `worker`, `workload` where the component builds one workload).
+1. **The pod check** (17:13, "A", the option "One check after each trait, naming it"): after each trait; a refusal names the
+   trait and the document that asked.
+2. **Forms** (17:49, "A", the option "Small Go operations only"): small Go traits built in, specific traits as external
+   `kind: Trait` documents over them through `carrierTraits`, none shipped.
+3. **Fields** (18:05, "A", the option "One entry, as on the component"): five traits, each one entry of the component's
+   matching property, with the checks run again.
+4. **Target** (18:56, all options rejected; 19:26, "A", the option "Named, except where only one can exist"): a trait names
+   its target; a name may be left out only where the component type fixes it (`container` on a `webservice` or `worker`,
+   `workload` where the component builds one workload).
 5. **Several targets** (his question at 19:32): one name or a list, no "all". The shape was chosen by the author of this page.
    He may reverse it.
-6. **An env var set twice** (19:29, "A"): refused, naming both writers.
-7. **The existing traits** (19:32, "A"): the same target rule, in go-kure/launcher#2023, after the new traits.
+6. **An env var set twice** (19:29, "A", the option "Refuse, naming both"): refused, naming both writers.
+7. **The existing traits** (19:32, "A", the option "All five follow the rule, in their own issue"): the same target rule, in
+   go-kure/launcher#2023, after the new traits.

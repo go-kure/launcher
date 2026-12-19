@@ -922,6 +922,15 @@ Not covered: a proxy set in the environment (the check sees the proxy's address)
 public address, a host named by `InternalSourceHosts()` (reached wherever its name resolves), and a body a
 content source serves (no request is made).
 
+**The gates run again after each trait** (go-kure/launcher#102). A trait that wraps a component's config
+writes a pod in the decorator's `Generate`, after every gate above has run, so the engine runs
+`EnforcePodSpecGates` (the pod gates of `enforcePodGates`: host namespaces, volume sources, registries, the cpu and
+memory maxima, privileged and capabilities) over the containers, init containers and volumes a trait added or
+changed, and `EnforcePodSpecHeaderCredentials` over the containers it added. A chart's own container that a trait only
+mounts into is not read for a credential header, as a chart's rendered pod is not. The check applies no defaults, so a
+container a trait writes keeps a missing limit. The refusal names the trait and, for a trait a trait document asked for,
+that document. The traits README, "The pod check after each trait", describes what it reads.
+
 ## Policy refusal classes
 
 See [Policy defaults, endpoints and outputs](/site/content/api-reference/oam-components/policy-and-endpoints.md#policy-refusal-classes).

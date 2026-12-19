@@ -121,6 +121,15 @@ parsed by launcher: each kind decodes the upstream spec whole (go-kure/launcher#
 `suspend` is the `JobSpec` field on `job` and the `CronJobSpec` field on `cronjob`, as
 upstream has it, and the cross-field rules of the Job API are left to the API server.
 
+**The gates run again after each trait** (go-kure/launcher#102). A trait that wraps a component's config
+writes a pod in the decorator's `Generate`, after every gate above has run, so the engine runs
+`EnforcePodSpecGates` (host namespaces, volume sources, registries, the cpu and memory maxima, privileged and
+capabilities) over the containers, init containers and volumes a trait added or changed, and
+`EnforcePodSpecHeaderCredentials` over the containers it added. A chart's own container that a trait only mounts
+into is not read for a credential header, as a chart's rendered pod is not. The check applies no defaults, so a
+container a trait writes keeps a missing limit. The refusal names the trait and, for a trait a trait document asked
+for, that document.
+
 ## Policy refusal classes
 
 Every refusal by the environment policy this package raises is an `oam.PolicyRefusal` with

@@ -99,8 +99,10 @@ built-in trait the document asks for, as they judge the traits of a model's part
 forbids `metadata` therefore refuses an application that reaches it through a trait document. A
 policy that allows only some trait types must allow what the trait writes as well as the trait.
 The objects a trait adds are held to the limits of the policy and to the object kind policy, as
-any object is. `kurel build` takes no policy flag, so the lists reach a build through the library
-only.
+any object is. A built-in or library trait that writes a container or a volume into the pod of
+the carrier is held to the pod gates of the policy right after it runs, and a refusal names that
+trait and this document (go-kure/launcher#102). `kurel build` takes no policy flag, so the lists
+reach a build through the library only.
 
 A list entry names a built-in trait by its plain name (`metadata`) or by its full identity
 (`metadata.launcher.gokure.dev@v1`): the two spellings act alike.
