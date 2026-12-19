@@ -815,7 +815,8 @@ building block: no built-in trait calls it yet, and each trait that does documen
   use renders. Name the workload as that version renders it; a document may pass the name in as an input
   (`Deployment/${ inputs.x }`), which is resolved before the target is read. On a `helmtemplate` component with
   `secretValues` set, the engine withholds a trait's refusal because it can quote a rendered object,
-  so the real names are not listed there: render with placeholder values in `values` to read them.
+  so the real names are not listed there. Render the chart with placeholder values in `values` to read its names; a chart
+  that derives a workload name from a `secretValues` entry renders a different name that way.
 
 ## The security-context trait on a Windows pod
 

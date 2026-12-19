@@ -11,7 +11,8 @@ import (
 
 // The target fields through the engine (go-kure/launcher#102, work item 2): a probe trait
 // that stands for the traits of items 3 to 5 reads `workload` and `container`, and the
-// component types and the charts below are the real ones. The omit rule keys on the type
+// webservice and worker are the real component types, and the "chart" cases use a manifests
+// source that yields the objects a chart would render. The omit rule keys on the type
 // a webservice and a worker settle to, so these cases fail if the engine's type changes.
 
 // probeTargets transforms comp with the probe trait and returns what the probe resolved.
