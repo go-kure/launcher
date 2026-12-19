@@ -149,8 +149,9 @@ trait, and a refusal names the trait, and the trait document that asked for it i
 
 - **The check reads the pod as the trait left it.** It holds every container, init container and volume the trait added
   or changed to the same gates the component's own entries meet: registries, privileged, capabilities, host paths, volume
-  sources, resource maxima and header credentials in probes and lifecycle hooks. It covers the traits the author wrote and
-  every trait a document lowered to. The engine runs it, not each trait.
+  sources and resource maxima. Header credentials in probes and lifecycle hooks are read only in a container the trait
+  added: a chart's own pod is held to the gates without them, so a container a trait only changed is not read for them. It
+  covers the traits the author wrote and every trait a document lowered to. The engine runs it, not each trait.
 - **The check applies no defaults.** The default limit that policy sets for a request (`RefusalResourceDefaultLimit`) is
   raised by `checkDefaultedLimits`, which `applyContainerPolicyDefaults` calls while it fills a component's own
   containers; the check does not run that step, so it refuses a resource over the maximum and leaves a missing limit as

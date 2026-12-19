@@ -62,7 +62,8 @@ in a decorator that runs after the component's own gates, so the engine holds th
 each trait that replaced its component's config: the containers, init containers and volumes the trait added or
 changed meet the registry, privileged, capability, host namespace, volume source and resource maximum gates a
 component's own entries meet, and a container the trait added is also read for credential headers in its probes and
-hooks. The check applies no defaults. A refusal names the trait, the component and, for a trait a trait document
+hooks. The check applies no defaults, and it refuses a component whose `Generate` returns objects it keeps when a trait
+changes them in place, naming the trait. A refusal names the trait, the component and, for a trait a trait document
 asked for, that document, and keeps the refusal class of the gate. `oam.RegisterPodCheck` installs the check from
 the built-in traits package; a consumer that links the built-in traits has it.
 

@@ -1,6 +1,7 @@
 package traits_test
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -57,6 +58,8 @@ func (c *podWriterConfig) Generate(app *stack.Application) ([]*client.Object, er
 			yes := true
 			ps.Containers = append(ps.Containers, corev1.Container{Name: "shipper", Image: "ghcr.io/org/shipper:1",
 				SecurityContext: &corev1.SecurityContext{Privileged: &yes}})
+		case "init-image":
+			ps.InitContainers = append(ps.InitContainers, corev1.Container{Name: "setup", Image: "evil.example/setup:1"})
 		case "hostpath":
 			ps.Volumes = append(ps.Volumes, corev1.Volume{Name: "host", VolumeSource: corev1.VolumeSource{
 				HostPath: &corev1.HostPathVolumeSource{Path: "/var/log"}}})
@@ -109,6 +112,14 @@ spec:
 
 func podCheckTransform(t *testing.T, tr *oam.Transformer, trait oam.Trait) error {
 	t.Helper()
+	_, err := podCheckBuild(t, tr, trait)
+	return err
+}
+
+// podCheckBuild transforms the stub component with trait and returns the objects it
+// generates.
+func podCheckBuild(t *testing.T, tr *oam.Transformer, trait oam.Trait) ([]oam.GeneratedApplication, error) {
+	t.Helper()
 	app := &oam.Application{
 		APIVersion: oam.SupportedAPIVersion,
 		Kind:       "Application",
@@ -117,8 +128,11 @@ func podCheckTransform(t *testing.T, tr *oam.Transformer, trait oam.Trait) error
 			Name: "web", Type: "deployment", Properties: rawDeploymentProps("web", podCheckImage), Traits: []oam.Trait{trait},
 		}}},
 	}
-	_, err := tr.Transform(app, oam.TransformContext{Namespace: "default", Policy: &podCheckPolicy{}})
-	return err
+	cluster, err := tr.Transform(app, oam.TransformContext{Namespace: "default", Policy: &podCheckPolicy{}})
+	if err != nil {
+		return nil, err
+	}
+	return oam.GenerateApplications(cluster)
 }
 
 func TestPodCheck_TraitWrittenEntriesAreRefusedNamingTheTrait(t *testing.T) {
@@ -166,17 +180,32 @@ func TestPodCheck_RefusalNamesTheDocumentThatAsked(t *testing.T) {
 }
 
 func TestPodCheck_AllowedEntriesBuild(t *testing.T) {
-	if err := podCheckTransform(t, podCheckTransformer(t), oam.Trait{Type: "podwriter", Properties: map[string]any{"what": "ok"}}); err != nil {
+	apps, err := podCheckBuild(t, podCheckTransformer(t), oam.Trait{Type: "podwriter", Properties: map[string]any{"what": "ok"}})
+	if err != nil {
 		t.Fatalf("Transform refused a sidecar and a volume the policy allows: %v", err)
+	}
+	// The real Generate applies the trait once: the throwaway generations of the check
+	// leave nothing behind.
+	var containers, volumes int
+	for _, a := range apps {
+		for _, o := range a.Objects {
+			if d, ok := (*o).(*appsv1.Deployment); ok {
+				containers += len(d.Spec.Template.Spec.Containers)
+				volumes += len(d.Spec.Template.Spec.Volumes)
+			}
+		}
+	}
+	if containers != 2 || volumes != 1 {
+		t.Fatalf("the Deployment has %d containers and %d volumes, want 2 and 1", containers, volumes)
 	}
 }
 
 // The pod check holds what a trait wrote, and the built-in traits that write a pod
 // write nothing a gate refuses: a ConfigMap or Secret volume, an envFrom, a mount,
 // topology spread constraints and the restricted security profile. So no document
-// the transform accepted without the check is refused with it, which is why the
-// change takes no format scope. The strictest policy the gates read is used, with
-// credential headers and explicit secrets refused too.
+// the transform accepted without the check is refused with it. The policy refuses
+// a registry other than ghcr.io, privileged containers, hostPath volumes and
+// explicit secrets; the cpu, memory and capability limits are NoopPolicy's.
 func TestPodCheck_BuiltInPodWritersStayAccepted(t *testing.T) {
 	traitsOn := []oam.Trait{
 		{Type: "configmap", Properties: map[string]any{"name": "cfg", "data": map[string]any{"k": "v"}, "mountPath": "/etc/cfg"}},
@@ -189,6 +218,7 @@ func TestPodCheck_BuiltInPodWritersStayAccepted(t *testing.T) {
 		}},
 		{Type: "security-context", Properties: map[string]any{"psaLevel": "restricted"}},
 		{Type: "metadata", Properties: map[string]any{"labels": map[string]any{"team": "a"}}},
+		{Type: "topology-spread", Properties: map[string]any{}},
 	}
 	for _, kind := range []string{"webservice", "deployment"} {
 		t.Run(kind, func(t *testing.T) {
@@ -215,3 +245,53 @@ type strictPodPolicy struct{ oam.NoopPolicy }
 
 func (*strictPodPolicy) AllowedRegistries() []string { return []string{"ghcr.io"} }
 func (*strictPodPolicy) AllowExplicitSecrets() bool  { return false }
+
+// A trait-written init container is held like a container, and the refusal keeps the
+// class of the gate that refused it.
+func TestPodCheck_InitContainerRefusedWithTheGatesClass(t *testing.T) {
+	tr := podCheckTransformer(t)
+	err := podCheckTransform(t, tr, oam.Trait{Type: "podwriter", Properties: map[string]any{"what": "init-image"}})
+	if err == nil {
+		t.Fatal("Transform accepted an init container from a forbidden registry")
+	}
+	var v *oam.ViolationError
+	if !errors.As(err, &v) || v.Class != oam.RefusalRegistry {
+		t.Fatalf("error %v is not a ViolationError of class %q: %#v", err, oam.RefusalRegistry, v)
+	}
+}
+
+// A component whose Generate hands out the objects it keeps, with a trait that changes
+// them in place, would apply the trait twice once the check generated them again: the
+// check refuses it, naming the trait.
+func TestPodCheck_ComponentThatKeepsItsObjectsIsRefused(t *testing.T) {
+	tr := podCheckTransformer(t)
+	tr.RegisterComponent("keeper", keepingHandler{})
+	app := &oam.Application{
+		APIVersion: oam.SupportedAPIVersion, Kind: "Application",
+		Metadata: oam.Metadata{Name: "pkg", Namespace: "default"},
+		Spec: oam.ApplicationSpec{Components: []oam.Component{{
+			Name: "web", Type: "keeper",
+			Traits: []oam.Trait{{Type: "podwriter", Properties: map[string]any{"what": "ok"}}},
+		}}},
+	}
+	_, err := tr.Transform(app, oam.TransformContext{Namespace: "default", Policy: &podCheckPolicy{}})
+	if err == nil || !strings.Contains(err.Error(), "keeps") || !strings.Contains(err.Error(), `trait "podwriter"`) {
+		t.Fatalf("Transform = %v, want a refusal that names the trait and says Generate keeps its objects", err)
+	}
+}
+
+type keepingHandler struct{}
+
+func (keepingHandler) CanHandle(typ string) bool { return typ == "keeper" }
+
+func (keepingHandler) ToApplicationConfig(*oam.Component, string) (stack.ApplicationConfig, error) {
+	var dep client.Object = &appsv1.Deployment{Spec: appsv1.DeploymentSpec{Template: corev1.PodTemplateSpec{
+		Spec: corev1.PodSpec{Containers: []corev1.Container{{Name: "app", Image: podCheckImage}}},
+	}}}
+	dep.SetName("web")
+	return &keepingConfig{objs: []*client.Object{&dep}}, nil
+}
+
+type keepingConfig struct{ objs []*client.Object }
+
+func (c *keepingConfig) Generate(*stack.Application) ([]*client.Object, error) { return c.objs, nil }

@@ -80,8 +80,8 @@ func workloadPodTemplate(obj client.Object) *corev1.PodTemplateSpec {
 // workloadRef is a workload's pod spec with the kind and name of the object
 // that holds it, for an error that has to say which object to change.
 type workloadRef struct {
-	podSpec    *corev1.PodSpec
-	kind, name string
+	podSpec               *corev1.PodSpec
+	kind, name, namespace string
 }
 
 // workloadRefs returns every workload among objects (workloadPodSpec), in
@@ -90,7 +90,7 @@ type workloadRef struct {
 func workloadRefs(objects []*client.Object) []workloadRef {
 	var refs []workloadRef
 	for _, objPtr := range objects {
-		if objPtr == nil {
+		if objPtr == nil || isNilObject(*objPtr) {
 			continue
 		}
 		if podSpec := workloadPodSpec(*objPtr); podSpec != nil {
@@ -99,7 +99,7 @@ func workloadRefs(objects []*client.Object) []workloadRef {
 			if t.Kind() == reflect.Pointer {
 				t = t.Elem()
 			}
-			refs = append(refs, workloadRef{podSpec: podSpec, kind: t.Name(), name: (*objPtr).GetName()})
+			refs = append(refs, workloadRef{podSpec: podSpec, kind: t.Name(), name: (*objPtr).GetName(), namespace: (*objPtr).GetNamespace()})
 		}
 	}
 	return refs

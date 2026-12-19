@@ -21,10 +21,15 @@ func (*deltaPolicy) AllowedRegistries() []string { return []string{"ghcr.io"} }
 func (*deltaPolicy) AllowExplicitSecrets() bool  { return false }
 
 func deltaDeployment(name string, containers ...corev1.Container) []*client.Object {
+	return deltaDeploymentIn("", name, containers...)
+}
+
+func deltaDeploymentIn(namespace, name string, containers ...corev1.Container) []*client.Object {
 	var obj client.Object = &appsv1.Deployment{Spec: appsv1.DeploymentSpec{Template: corev1.PodTemplateSpec{
 		Spec: corev1.PodSpec{Containers: containers},
 	}}}
 	obj.SetName(name)
+	obj.SetNamespace(namespace)
 	return []*client.Object{&obj}
 }
 
@@ -90,4 +95,38 @@ func TestCheckTraitPods(t *testing.T) {
 			t.Fatalf("checkTraitPods refused a pod-level field the trait did not write: %v", err)
 		}
 	})
+
+	t.Run("workloads of one name in two namespaces keep their own baseline", func(t *testing.T) {
+		before := append(deltaDeploymentIn("a", "web", app), deltaDeploymentIn("b", "web", app, probingShipper())...)
+		after := append(deltaDeploymentIn("a", "web", app, probing), deltaDeploymentIn("b", "web", app, probingShipper())...)
+		if err := checkTraitPods(before, after, p); err == nil {
+			t.Fatal("checkTraitPods read the shipper a trait added to a/web as one b/web already had")
+		}
+	})
+	t.Run("one pod-level field changed does not recheck the others", func(t *testing.T) {
+		before, after := deltaDeployment("web", app), deltaDeployment("web", app)
+		(*before[0]).(*appsv1.Deployment).Spec.Template.Spec.HostNetwork = true
+		(*after[0]).(*appsv1.Deployment).Spec.Template.Spec.HostNetwork = true
+		(*after[0]).(*appsv1.Deployment).Spec.Template.Spec.SecurityContext = &corev1.PodSecurityContext{}
+		if err := checkTraitPods(before, after, p); err != nil {
+			t.Fatalf("checkTraitPods refused hostNetwork the trait did not write: %v", err)
+		}
+	})
+	t.Run("a typed nil workload is skipped", func(t *testing.T) {
+		var nilDep client.Object = (*appsv1.Deployment)(nil)
+		objs := append(deltaDeployment("web", app), &nilDep)
+		if err := checkTraitPods(objs, objs, p); err != nil {
+			t.Fatalf("checkTraitPods: %v", err)
+		}
+	})
+	t.Run("a refusal does not name the workload", func(t *testing.T) {
+		err := checkTraitPods(deltaDeployment("s3cr3t-sentinel", app), deltaDeployment("s3cr3t-sentinel", app, evil), p)
+		if err == nil || strings.Contains(err.Error(), "s3cr3t-sentinel") {
+			t.Fatalf("checkTraitPods = %v, want a refusal that does not name the workload", err)
+		}
+	})
+}
+
+func probingShipper() corev1.Container {
+	return corev1.Container{Name: "shipper", Image: "ghcr.io/org/shipper:1", LivenessProbe: credentialProbe()}
 }

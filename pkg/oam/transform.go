@@ -2145,9 +2145,9 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 			// A trait writes a pod in a decorator that replaces the config, so a
 			// config that did not change wrote none: the pod check reads what the
 			// trait wrote, which no gate has held yet.
-			if !sameConfig(configBefore, entry.app.Config) {
-				if err := checkTraitPods(configBefore, entry.app, ctx.Policy); err != nil {
-					return nil, podCheckError(&entry.component, &resolved, err)
+			if configReplaced(configBefore, entry.app.Config) {
+				if err := checkTraitPods(configBefore, entry.app, &entry.component, &resolved, ctx.Policy); err != nil {
+					return nil, err
 				}
 			}
 
