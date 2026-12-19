@@ -3,10 +3,10 @@ package oam
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"sync/atomic"
 
 	"github.com/go-kure/kure/pkg/stack"
-	apiequality "k8s.io/apimachinery/pkg/api/equality"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -42,32 +42,40 @@ func RegisterPodCheck(check PodCheck) {
 // checkTraitPods runs the registered pod check for one trait that replaced the
 // config of entry's application: it generates the objects before and after the
 // trait and passes both to the check. The objects are thrown away, so a
-// component whose Generate returns objects it keeps and a trait that changes
-// them in place would make the real Generate apply the trait twice: the check
+// component whose Generate returns objects it keeps, with a trait that changes
+// them in place, would make the real Generate apply the trait twice: the check
 // refuses that case, naming the trait, instead of letting the pod change under
-// it. A Generate that fails on either side skips the check, and the same error
-// reaches the caller at generation, where the ownership wrapper redacts it:
-// returning it here would move every trait's Generate error into Transform. So
-// a component whose Generate fails once and then succeeds (a URL source) is
-// not read by the check.
-func checkTraitPods(before stack.ApplicationConfig, app *stack.Application, component *Component, trait *Trait, p Policy) error {
+// it. A Generate that fails on either side skips the check and is recorded in
+// failures, and the ownership wrapper returns that error at generation (it is
+// not returned here: every trait's Generate error would move into Transform). So
+// a source that fails once and then succeeds cannot let a pod through unread.
+func checkTraitPods(before stack.ApplicationConfig, app *stack.Application, component *Component, trait *Trait, p Policy, failures map[*stack.Application]error) error {
 	check := registeredPodCheck.Load()
 	if check == nil || before == nil || app.Config == nil {
 		return nil
 	}
-	prev, ok := generated(before, app)
-	if !ok {
+	fail := func(err error) error {
+		if _, seen := failures[app]; !seen && failures != nil {
+			failures[app] = err
+		}
 		return nil
 	}
+	prev, err := before.Generate(app)
+	if err != nil {
+		return fail(err)
+	}
+	kept := objectsOf(prev)
 	snapshot := copyGenerated(prev)
-	next, ok := generated(app.Config, app)
-	if !ok {
-		return nil
+	next, err := app.Config.Generate(app)
+	if err != nil {
+		return fail(err)
 	}
-	if !apiequality.Semantic.DeepEqual(snapshot, copyGenerated(prev)) {
-		return NewViolationError(component.Name, fmt.Errorf(
-			"trait %q %s: the component's Generate returns objects it keeps, and generating them again for the pod check changed them; return a copy from Generate",
-			trait.Type, traitLocation(component, trait.origin)))
+	for _, o := range objectsOf(next) {
+		if slices.Contains(kept, o) {
+			return NewViolationError(component.Name, fmt.Errorf(
+				"trait %q %s: the component's Generate returns objects it keeps, so generating them again for the pod check would change what the build generates; return a copy from Generate",
+				trait.Type, traitLocation(component, trait.origin)))
+		}
 	}
 	if err := (*check)(snapshot, next, p); err != nil {
 		return podCheckError(component, trait, err)
@@ -75,10 +83,19 @@ func checkTraitPods(before stack.ApplicationConfig, app *stack.Application, comp
 	return nil
 }
 
-// generated is what config generates for app, and whether it generated at all.
-func generated(config stack.ApplicationConfig, app *stack.Application) ([]*client.Object, bool) {
-	objs, err := config.Generate(app)
-	return objs, err == nil
+// objectsOf returns the pointer objects among objs, as the interface values the
+// generator handed out, so the slice it returns can be reused without losing them.
+func objectsOf(objs []*client.Object) []client.Object {
+	var out []client.Object
+	for _, o := range objs {
+		if o == nil || *o == nil {
+			continue
+		}
+		if v := reflect.ValueOf(*o); v.Kind() == reflect.Pointer && !v.IsNil() {
+			out = append(out, *o)
+		}
+	}
+	return out
 }
 
 // copyGenerated returns a deep copy of objs, so a later change of the originals

@@ -501,7 +501,7 @@ func TestMarkComponentOwnership_SensitiveRenderer(t *testing.T) {
 	order := &componentOrder{groups: [][]componentEntry{{{component: Component{Name: "web"}, app: own, sensitive: cfg}}}}
 	cluster := &stack.Cluster{Node: &stack.Node{Bundle: &stack.Bundle{Applications: []*stack.Application{own, sub}}}}
 	subApps := []traitSubApps{{owner: own, subApps: []*stack.Application{sub}}}
-	if err := markComponentOwnership(cluster, order, subApps, ownershipKey, nil, nil, nil, nil); err != nil {
+	if err := markComponentOwnership(cluster, order, subApps, ownershipKey, nil, nil, nil, nil, nil); err != nil {
 		t.Fatalf("markComponentOwnership: %v", err)
 	}
 	if got := own.Config.(*ownedConfig).sensitive; got != SensitiveRenderer(cfg) {

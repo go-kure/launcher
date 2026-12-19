@@ -253,6 +253,10 @@ type TransformContext struct {
 	// fills can depend on a trait applied after it. Internal only, nil unless a
 	// report is wanted, shared like subAppDecorations.
 	decoratorFills *[]decoratorFill
+	// podCheckFailures holds, for an application, the error its config's Generate
+	// returned when the pod check read it. markComponentOwnership hands it to the
+	// wrapper, which returns it again at generation (podCheckFailure). Internal only.
+	podCheckFailures map[*stack.Application]error
 	// generatedSourceReaders maps each Flux object a lowering rule ordered after
 	// a generated source to those sources (generatedSourceReaders), set once the
 	// order is known and read by applyEntryTraits (fluxInputReaders). Internal
@@ -1097,6 +1101,7 @@ func (t *Transformer) transform(app *Application, ctx TransformContext, hook *tr
 		ctx.decoratorFills = &[]decoratorFill{}
 	}
 	ctx.subAppOrigins = make(map[*stack.Application]subAppOrigin)
+	ctx.podCheckFailures = make(map[*stack.Application]error)
 
 	// Validate + normalize the platform domain (and the optional full-key override) once,
 	// fail-fast before building anything. ComponentLabelKey takes precedence over Domain,
@@ -1344,7 +1349,7 @@ func (t *Transformer) transform(app *Application, ctx TransformContext, hook *tr
 	// generates with its component (go-kure/launcher#788) and holds it to the
 	// consumer's reserved metadata keys (go-kure/launcher#790) and to the
 	// policy's object kinds (go-kure/launcher#922).
-	if err := markComponentOwnership(cluster, order, *ctx.traitSubApps, labelKey, reservedKeys, objectKinds, ctx.TargetVersion, ctx.FeatureGates); err != nil {
+	if err := markComponentOwnership(cluster, order, *ctx.traitSubApps, labelKey, reservedKeys, objectKinds, ctx.TargetVersion, ctx.FeatureGates, ctx.podCheckFailures); err != nil {
 		return nil, nil, err
 	}
 
@@ -2146,7 +2151,7 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 			// config that did not change wrote none: the pod check reads what the
 			// trait wrote, which no gate has held yet.
 			if configReplaced(configBefore, entry.app.Config) {
-				if err := checkTraitPods(configBefore, entry.app, &entry.component, &resolved, ctx.Policy); err != nil {
+				if err := checkTraitPods(configBefore, entry.app, &entry.component, &resolved, ctx.Policy, ctx.podCheckFailures); err != nil {
 					return nil, err
 				}
 			}

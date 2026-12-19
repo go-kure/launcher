@@ -399,8 +399,9 @@ func TestProvenance_OutputEqualityDetectsDifference(t *testing.T) {
 }
 
 // transformWithPolicyAllocs is testing.AllocsPerRun of TransformWithPolicy on
-// provAllocApp, measured on origin/main before this change (test 15).
-const transformWithPolicyAllocs = 80
+// provAllocApp, measured on origin/main before this change (test 15), plus the one
+// map the pod check records a failed generation in (podCheckFailures).
+const transformWithPolicyAllocs = 81
 
 func provAllocApp() *Application {
 	return provApp(Component{Name: "web", Type: "web", Properties: map[string]any{"image": "nginx"},
