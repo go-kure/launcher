@@ -63,7 +63,9 @@ its traits replaced its component's config, each time the application generates:
 volumes the traits added or changed meet the registry, privileged, capability, host namespace, volume source and resource maximum gates a
 component's own entries meet, and a container the trait added is also read for credential headers in its probes and
 hooks. The check applies no defaults, and it is the generation's own refusal, not the transform's. A refusal names the trait, the component and, for a trait a trait document
-asked for, that document, and keeps the refusal class of the gate. `oam.RegisterPodCheck` installs the check from
+asked for, that document, and keeps the refusal class of the gate. To name the trait, the engine generates the
+application's layers in order until the first one that has the refusal the emitted pod has; a generation that passes
+the check generates no layer for it. `oam.RegisterPodCheck` installs the check from
 the built-in traits package; a consumer that links the built-in traits has it.
 
 **Optional policy interfaces.** A check that not every consumer needs is asked through an
