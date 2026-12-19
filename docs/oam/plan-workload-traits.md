@@ -266,7 +266,8 @@ build" is not decided here. Each item gets its own detailed plan when it is file
    - Decision: section 4.
    - Files: `pkg/oam/builtin/traits/target.go` (new; `workload_target.go` is unchanged), `traits/README.md`.
    - Proof: a webservice with no names, with and without a sidecar; a two-container Deployment from a chart (container needed); a chart with a Deployment and a Job
-     (workload needed); a list with one unknown name; a name used twice in a list.
+     (workload needed); a list with one unknown name; a name used twice in a list. The chart cases use a manifests
+     source that yields the objects a chart would render; a rendered chart needs a fetched chart, and no case renders one.
    - Depends on nothing. Leaves out: any trait that uses it.
    - Settled in the build: when a chart's workload names change between chart versions, the name the author wrote is
      refused like any unknown name, with the names the chart version in use renders; there is no special case. (On a
