@@ -141,7 +141,7 @@ func newPerrTransformer() *Transformer {
 			"perr-blob":            perrBadComp("perr-blob", one(PropertySchema{Type: "blob"})),
 			"perr-enum-null":       perrBadComp("perr-enum-null", one(PropertySchema{Type: PropertyTypeString, Enum: []any{nil}})),
 			"perr-union-one":       perrBadComp("perr-union-one", one(PropertySchema{Types: []PropertyType{PropertyTypeString}})),
-			"perr-union-array":     perrBadComp("perr-union-array", one(PropertySchema{Types: []PropertyType{PropertyTypeString, PropertyTypeArray}})),
+			"perr-union-object":    perrBadComp("perr-union-object", one(PropertySchema{Types: []PropertyType{PropertyTypeString, PropertyTypeObject}})),
 			"perr-union-duplicate": perrBadComp("perr-union-duplicate", one(PropertySchema{Types: []PropertyType{PropertyTypeString, PropertyTypeString}})),
 			"perr-alo":             perrBadComp("perr-alo", map[string]PropertySchema{"o": {Type: PropertyTypeObject, Properties: ab, AtLeastOne: []AtLeastOneGroup{{Keys: []string{"a", "b"}}}}}),
 			"perr-rsv":             perrComp{typ: "perr-rsv", perrSchema: perrReservedSchema()},
@@ -270,7 +270,7 @@ func perrCases() []perrCase {
 		schema("schema unsupported type", "perr-blob", map[string]any{"t": "x"}, "t"),
 		schema("schema enum member null", "perr-enum-null", map[string]any{"t": "x"}, "t"),
 		schema("schema union of one member", "perr-union-one", map[string]any{"t": "x"}, "t"),
-		schema("schema union member not scalar", "perr-union-array", map[string]any{"t": "x"}, "t"),
+		schema("schema union member object", "perr-union-object", map[string]any{"t": "x"}, "t"),
 		schema("schema union member twice", "perr-union-duplicate", map[string]any{"t": "x"}, "t"),
 
 		// A name or a key holding the location's own separators.

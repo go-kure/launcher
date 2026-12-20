@@ -42,9 +42,12 @@ type PropertySchema struct {
 	// update's maxUnavailable or a port) or a quantity (a string or a bare number)
 	// is published (go-kure/launcher#383).
 	//
-	// Members must be at least two distinct scalar types (string, integer, number,
-	// boolean); a union with an array or object member would need to say which
-	// member's Properties/Items apply, which this vocabulary does not express.
+	// Members must be at least two distinct types, each a scalar type (string,
+	// integer, number, boolean) or array. An array member is checked as a Type:
+	// array leaf whose Items are this node's own Items, so a field that takes one
+	// name or a list of names is Types [string, array] with string Items (no Items
+	// says nothing about the elements). An object member would need to say which
+	// Properties apply, which this vocabulary does not express, so it is refused.
 	// Setting both Type and Types, or a malformed union, is a schema error that
 	// validatePropertyValue reports as soon as a value reaches the leaf.
 	//

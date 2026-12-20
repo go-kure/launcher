@@ -52,11 +52,15 @@ substituted value is checked by `ValidateAuthoredProperties` against the consumi
 like any authored property. Such a parameter cannot be embedded in a larger string, in the template
 or in another parameter's string default.
 
-`Types` is the union idiom: a leaf that accepts more than one scalar type
+`Types` is the union idiom: a leaf that accepts more than one type
 lists them, and a value is accepted when any member's single `Type` accepts it — whatever order the
 members are listed in — normalised exactly as the first member, in declared order, that accepts it
-would (below). Members are two or more distinct scalar types (string, integer,
-number, boolean); `Type` and `Types` are mutually exclusive. A schema that sets both, or a malformed
+would (below). Members are two or more distinct types, each a scalar type (string, integer,
+number, boolean) or `array`; `Type` and `Types` are mutually exclusive. An `array` member is checked
+as a `Type: array` leaf whose `Items` are the `Items` of the union node itself, so a field that takes
+one name or a list of names is `Types: [string, array]` with string `Items` (with no `Items`, the
+elements are not typed, and a null element is still refused). An `object` member is refused, because
+the node cannot say which `Properties` belong to it. A schema that sets both, or a malformed
 union, is a schema error reported as soon as a value reaches the leaf. Every Kubernetes
 `intstr.IntOrString` leaf — the rolling-update `maxUnavailable`/`maxSurge` knobs, the networkpolicy
 `port`, the `service` kind's `ports[].targetPort` — declares `integer`/`string`, and every `resource.Quantity` leaf (`cpu`, `memory`, a claim's

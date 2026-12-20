@@ -788,7 +788,7 @@ func validatePropertyValue(schema PropertySchema, value any, path string) (any, 
 	switch schema.Type {
 	case "":
 		if len(schema.Types) > 0 {
-			normalized, err := validateUnionValue(schema.Types, value, path)
+			normalized, err := validateUnionValue(schema, value, path)
 			if err != nil {
 				return value, err
 			}
@@ -983,17 +983,22 @@ func isGoValue(value any) bool {
 // reason.
 //
 // The member list itself is checked first, since it is the schema that is wrong
-// when it fails: at least two distinct scalar types. An array or object member
-// would need Items/Properties of its own, and a single member is just Type spelled
-// differently.
-func validateUnionValue(types []PropertyType, value any, path string) (any, error) {
+// when it fails: at least two distinct members, each a scalar type or array. An
+// array member is checked as a Type: array leaf whose Items are the union node's own
+// (nil Items say nothing about the elements, as for an array leaf), so a field that
+// takes one name or a list of names is `Types: [string, array]` with string Items.
+// An object member would need Properties of its own, and the node has one set of
+// them for no member in particular, so it stays refused. A single member is just
+// Type spelled differently.
+func validateUnionValue(schema PropertySchema, value any, path string) (any, error) {
+	types := schema.Types
 	if len(types) < 2 {
 		return value, propertyErrorf(PropertyErrorSchema, path, "schema declares types %v: a union needs at least two members (use type for one)", types)
 	}
 	seen := make(map[PropertyType]bool, len(types))
 	for _, typ := range types {
 		if _, ok := unionMemberMatches[typ]; !ok {
-			return value, propertyErrorf(PropertyErrorSchema, path, "schema declares types member %q, but union members must be scalar types (string, integer, number, boolean)", typ)
+			return value, propertyErrorf(PropertyErrorSchema, path, "schema declares types member %q, but a union member is a scalar type (string, integer, number, boolean) or array", typ)
 		}
 		if seen[typ] {
 			return value, propertyErrorf(PropertyErrorSchema, path, "schema declares types member %q more than once", typ)
@@ -1005,7 +1010,7 @@ func validateUnionValue(types []PropertyType, value any, path string) (any, erro
 		if !unionMemberMatches[typ](value) {
 			continue
 		}
-		normalized, err := validatePropertyValue(PropertySchema{Type: typ}, value, path)
+		normalized, err := validatePropertyValue(PropertySchema{Type: typ, Items: schema.Items}, value, path)
 		if err == nil {
 			return normalized, nil
 		}
@@ -1026,6 +1031,10 @@ var unionMemberMatches = map[PropertyType]func(any) bool{
 	PropertyTypeInteger: isIntegerValue,
 	PropertyTypeNumber:  isNumberValue,
 	PropertyTypeBoolean: isBooleanValue,
+	PropertyTypeArray: func(value any) bool {
+		_, ok := asArrayValue(value)
+		return ok
+	},
 }
 
 // joinPropertyTypes renders a union's members for a type-error message, in declared

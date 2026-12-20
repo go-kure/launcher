@@ -1,6 +1,7 @@
 package oam
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -175,6 +176,103 @@ func TestValidatePropertyValue_TypesUnionWithEnum(t *testing.T) {
 	}
 	if _, err := validatePropertyValue(schema, 2, "properties.leaf"); err == nil {
 		t.Error("2 accepted, want an Enum rejection")
+	}
+}
+
+// oneOrMany is the union the `workload` and `container` fields of a trait publish: one
+// name, or a list of names. The union's own Items types the elements of its array member.
+var oneOrMany = PropertySchema{
+	Types: []PropertyType{PropertyTypeString, PropertyTypeArray},
+	Items: &PropertySchema{Type: PropertyTypeString},
+}
+
+// TestValidatePropertyValue_TypesUnionTakesAnArrayMember: a union may list array, and
+// the node's own Items types its elements. A string stays valid through the string
+// member, and a list goes through the array member exactly as a Type: array leaf would.
+func TestValidatePropertyValue_TypesUnionTakesAnArrayMember(t *testing.T) {
+	type namedName string
+	for _, tc := range []struct {
+		name string
+		in   any
+		want any
+	}{
+		{"a string", "web", "web"},
+		{"a list of strings", []any{"web", "side"}, []any{"web", "side"}},
+		{"a typed string list", []string{"web", "side"}, []any{"web", "side"}},
+		{"a named string element is unnamed", []any{namedName("web")}, []any{"web"}},
+		{"an empty list, which the trait itself refuses", []any{}, []any{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := validatePropertyValue(oneOrMany, tc.in, "properties.container")
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("got %T(%v), want %T(%v)", got, got, tc.want, tc.want)
+			}
+		})
+	}
+}
+
+// TestValidatePropertyValue_TypesUnionArrayMemberRefusals: the array member refuses
+// what a Type: array leaf refuses, with the path of the element; a value that is
+// neither member names both members.
+func TestValidatePropertyValue_TypesUnionArrayMemberRefusals(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		in   any
+		want string
+	}{
+		{"a number element", []any{"web", 2}, "properties.container[1]: expected string"},
+		{"a null element", []any{"web", nil}, "properties.container[1]: null is not a valid array element"},
+		{"a number", 2, "expected one of string, array"},
+		{"an object", map[string]any{"name": "web"}, "expected one of string, array"},
+		{"a boolean", true, "expected one of string, array"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := validatePropertyValue(oneOrMany, tc.in, "properties.container")
+			if err == nil {
+				t.Fatalf("%T(%v) accepted, want a refusal", tc.in, tc.in)
+			}
+			if !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("error = %v, want it to contain %q", err, tc.want)
+			}
+		})
+	}
+}
+
+// TestValidatePropertyValue_TypesUnionArrayMemberWithoutItems: a union with no Items
+// says nothing about the elements of its array member, as an array leaf with no Items
+// does; a null element is still refused, since no Items type could match it.
+func TestValidatePropertyValue_TypesUnionArrayMemberWithoutItems(t *testing.T) {
+	schema := PropertySchema{Types: []PropertyType{PropertyTypeString, PropertyTypeArray}}
+	if _, err := validatePropertyValue(schema, []any{"web", 2}, "properties.leaf"); err != nil {
+		t.Errorf("a mixed list under an Items-less union: %v", err)
+	}
+	if _, err := validatePropertyValue(schema, []any{"web", nil}, "properties.leaf"); err == nil {
+		t.Error("a null element accepted, want a refusal")
+	}
+}
+
+// TestValidatePropertyValue_TypesUnionArrayMemberPathsAgree: the authored and the emitted
+// path accept and refuse the same values of an array-member union, as for a scalar one.
+func TestValidatePropertyValue_TypesUnionArrayMemberPathsAgree(t *testing.T) {
+	schema := map[string]PropertySchema{"container": oneOrMany}
+	paths := map[string]func(map[string]any) error{
+		"authored": func(p map[string]any) error { return validateAuthoredProperties(schema, p, "properties") },
+		"emitted":  func(p map[string]any) error { return validateProperties(schema, p, "properties") },
+	}
+	for name, validate := range paths {
+		for _, v := range []any{"web", []any{"web", "side"}} {
+			if err := validate(map[string]any{"container": v}); err != nil {
+				t.Errorf("%s path rejected %T(%v): %v", name, v, v, err)
+			}
+		}
+		for _, v := range []any{2, []any{2}} {
+			if err := validate(map[string]any{"container": v}); err == nil {
+				t.Errorf("%s path accepted %T(%v), want a refusal", name, v, v)
+			}
+		}
 	}
 }
 

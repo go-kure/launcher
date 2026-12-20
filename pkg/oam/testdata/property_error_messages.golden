@@ -41,7 +41,7 @@ schema both type and types	component "web" (type "perr-both"): properties.t: sch
 schema unsupported type	component "web" (type "perr-blob"): properties.t: schema declares unsupported property type "blob"
 schema enum member null	component "web" (type "perr-enum-null"): properties.t: schema declares Enum member 0 holding a null, which no validated value can match
 schema union of one member	component "web" (type "perr-union-one"): properties.t: schema declares types [string]: a union needs at least two members (use type for one)
-schema union member not scalar	component "web" (type "perr-union-array"): properties.t: schema declares types member "array", but union members must be scalar types (string, integer, number, boolean)
+schema union member object	component "web" (type "perr-union-object"): properties.t: schema declares types member "object", but a union member is a scalar type (string, integer, number, boolean) or array
 schema union member twice	component "web" (type "perr-union-duplicate"): properties.t: schema declares types member "string" more than once
 component name and key with separators	component "we.b: x" (type "perr"): properties.a.b: c: expected integer, got string (s)
 component name and nested key with separators	component "we.b: x" (type "perr"): properties.obj.i.n: k: expected integer, got string (s)
