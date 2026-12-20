@@ -566,7 +566,7 @@ func ValidateTraitProperties(handler TraitHandler, props map[string]any) (map[st
 		return nil, err
 	}
 	for key, value := range out {
-		if value == nil {
+		if isNullValue(value) {
 			delete(out, key)
 		}
 	}

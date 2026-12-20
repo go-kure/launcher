@@ -386,6 +386,21 @@ func TestVolumeTrait_ReadsANullPropertyAsAbsent(t *testing.T) {
 	}
 }
 
+// A typed nil a rendering holds is null too: the capability checks read it so.
+func TestVolumeTrait_ReadsATypedNilFromARenderingAsAbsent(t *testing.T) {
+	pods, err := generatePods(t,
+		webComponent(nil, volumeTrait(map[string]any{"name": "scratch", "type": "emptyDir"})), nil,
+		map[string]oam.CapabilityBinding{"volume": {Rendering: map[string]any{
+			"mountPath": "/scratch", "secret": map[string]any(nil), "container": []string(nil),
+		}}})
+	if err != nil {
+		t.Fatalf("transform: %v", err)
+	}
+	if got := mountsOf(t, pods["Deployment/web"], "web"); len(got) != 1 || got[0].MountPath != "/scratch" {
+		t.Errorf("mounts = %+v, want one at /scratch", got)
+	}
+}
+
 func TestVolumeTrait_RefusesAMissingMountPathByName(t *testing.T) {
 	_, err := generatePods(t, webComponent(nil, volumeTrait(map[string]any{"name": "scratch", "type": "emptyDir"})), nil, nil)
 	if err == nil || !strings.Contains(err.Error(), "mountPath") {
