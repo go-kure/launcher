@@ -3,6 +3,7 @@ package components
 import (
 	corev1 "k8s.io/api/core/v1"
 
+	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
 )
 
@@ -16,6 +17,20 @@ import (
 // component's own parser reads it. A refusal names the entry as env[0], the one entry
 // the parser was given.
 func ParseEnvEntry(entry map[string]any) (corev1.EnvVar, error) {
+	// The component's parser reads `value` as a string or as absent, because its document
+	// check has already refused any other type. A trait entry can be merged from a profile
+	// rendering, which that check never saw, so a number there would build an empty value.
+	if v, ok := entry["value"]; ok && !oam.IsNullValue(v) {
+		if _, isString := v.(string); !isString {
+			return corev1.EnvVar{}, errors.Errorf("env[0].value must be a string, got %T", v)
+		}
+	}
+	// parseEnv reads a `valueFrom` that is not an object as absent, for the same reason.
+	if v, ok := entry["valueFrom"]; ok && !oam.IsNullValue(v) {
+		if _, isObject := v.(map[string]any); !isObject {
+			return corev1.EnvVar{}, errors.Errorf("env[0].valueFrom must be an object, got %T", v)
+		}
+	}
 	vars, err := parseEnv(map[string]any{"env": []any{entry}})
 	if err != nil {
 		return corev1.EnvVar{}, err

@@ -373,7 +373,7 @@ func validateSchema(path string, s oam.PropertySchema) error {
 			return invalid(path, "type %q is not string, integer, boolean, number, array or object", t)
 		}
 	}
-	if err := validateUnion(path, s.Types); err != nil {
+	if err := validateUnion(path, s.Types, s.Items); err != nil {
 		return err
 	}
 	// The key groups of this node follow the rules of pkg/oam, which checks one
@@ -412,7 +412,7 @@ func validateSchema(path string, s oam.PropertySchema) error {
 // needs Properties of its own, which a union cannot carry. Without this check Load
 // accepts a schema that rejects every value. An empty list means the schema uses type,
 // which the caller has already checked.
-func validateUnion(path string, types []oam.PropertyType) error {
+func validateUnion(path string, types []oam.PropertyType, items *oam.PropertySchema) error {
 	if len(types) == 0 {
 		return nil
 	}
@@ -430,6 +430,11 @@ func validateUnion(path string, types []oam.PropertyType) error {
 			return invalid(path, "types lists %q twice", t)
 		}
 		seen[t] = true
+	}
+	// A union's array member lists plain values: object items would need the required,
+	// reserved and group walks that run below a single array type only.
+	if seen[oam.PropertyTypeArray] && items != nil && !oam.IsScalarItems(*items) {
+		return invalid(path, "an array member of types needs items of one scalar type (string, integer, number or boolean)")
 	}
 	return nil
 }

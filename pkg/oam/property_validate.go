@@ -1005,6 +1005,9 @@ func validateUnionValue(schema PropertySchema, value any, path string) (any, err
 		}
 		seen[typ] = true
 	}
+	if seen[PropertyTypeArray] && schema.Items != nil && !IsScalarItems(*schema.Items) {
+		return value, propertyErrorf(PropertyErrorSchema, path, "schema declares an array member of types whose items are not one scalar type (string, integer, number or boolean)")
+	}
 	var firstErr error
 	for _, typ := range types {
 		if !unionMemberMatches[typ](value) {
@@ -1022,6 +1025,18 @@ func validateUnionValue(schema PropertySchema, value any, path string) (any, err
 		return value, firstErr
 	}
 	return value, propertyErrorf(PropertyErrorType, path, "expected one of %s, got %T", joinPropertyTypes(types), value)
+}
+
+// IsScalarItems reports whether an Items schema is a plain value: one scalar Type and
+// no union of its own. A union's array member takes only such items, because the
+// required-key, reserved-field and key-group walks below an array read a single
+// array Type and so would never reach the items of a union member.
+func IsScalarItems(items PropertySchema) bool {
+	if len(items.Types) != 0 {
+		return false
+	}
+	return items.Type == PropertyTypeString || items.Type == PropertyTypeInteger ||
+		items.Type == PropertyTypeNumber || items.Type == PropertyTypeBoolean
 }
 
 // unionMemberMatches is the set of types a Types union may list, each with the kind

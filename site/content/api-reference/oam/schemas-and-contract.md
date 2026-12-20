@@ -59,7 +59,8 @@ would (below). Members are two or more distinct types, each a scalar type (strin
 number, boolean) or `array`; `Type` and `Types` are mutually exclusive. An `array` member is checked
 as a `Type: array` leaf whose `Items` are the `Items` of the union node itself, so a field that takes
 one name or a list of names is `Types: [string, array]` with string `Items` (with no `Items`, the
-elements are not typed, and a null element is still refused). An `object` member is refused, because
+elements are not typed, and a null element is still refused). Those `Items` must be one scalar type:
+object, untyped, union or array items are a schema error. An `object` member is refused, because
 the node cannot say which `Properties` belong to it. A schema that sets both, or a malformed
 union, is a schema error reported as soon as a value reaches the leaf. Every Kubernetes
 `intstr.IntOrString` leaf — the rolling-update `maxUnavailable`/`maxSurge` knobs, the networkpolicy

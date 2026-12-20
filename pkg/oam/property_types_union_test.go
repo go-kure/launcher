@@ -186,6 +186,29 @@ var oneOrMany = PropertySchema{
 	Items: &PropertySchema{Type: PropertyTypeString},
 }
 
+// TestValidatePropertyValue_ArrayMemberItemsMustBeScalar: the walks for required keys,
+// reserved fields and key groups read a single array Type, so a union's array member
+// takes plain items only. Object, untyped and union items are a schema error, whatever
+// the value is.
+func TestValidatePropertyValue_ArrayMemberItemsMustBeScalar(t *testing.T) {
+	for name, items := range map[string]*PropertySchema{
+		"object items":  {Type: PropertyTypeObject, Properties: map[string]PropertySchema{"name": {Type: PropertyTypeString}}},
+		"untyped items": {Description: "any"},
+		"union items":   {Types: []PropertyType{PropertyTypeString, PropertyTypeInteger}},
+		"array items":   {Type: PropertyTypeArray, Items: &PropertySchema{Type: PropertyTypeString}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			schema := PropertySchema{Types: []PropertyType{PropertyTypeString, PropertyTypeArray}, Items: items}
+			for _, in := range []any{"web", []any{map[string]any{"name": "x"}}} {
+				_, err := validatePropertyValue(schema, in, "properties.t")
+				if err == nil || !strings.Contains(err.Error(), "not one scalar type") {
+					t.Fatalf("%v: error = %v, want a schema error naming scalar items", in, err)
+				}
+			}
+		})
+	}
+}
+
 // TestValidatePropertyValue_TypesUnionTakesAnArrayMember: a union may list array, and
 // the node's own Items types its elements. A string stays valid through the string
 // member, and a list goes through the array member exactly as a Type: array leaf would.
