@@ -1,0 +1,255 @@
+---
+title: "Workload traits"
+weight: 10
+---
+
+Five built-in traits change the workload of the component they are attached to: `env`, `env-from`,
+`volume`, `sidecar` and `init-container`. They add an environment variable, an `envFrom` source, a
+volume with its mounts, a container, or an init container, without a custom handler. An author
+writes them in `app.yaml` under `traits:`, and a [trait document](trait-documents.md) can ask for
+them through `carrierTraits`. The set is closed on purpose: launcher has no general patch format,
+because each operation here has its own policy check.
+
+Each trait takes **one entry** of the component's own property of the same meaning: `env`,
+`envFrom`, `volumes`, `sidecars` and `initContainers` of a `webservice` or `worker`. The component
+and the trait read the entry with one parser, so a key means the same on both, and a key the entry
+does not have is refused by name. Several entries are several traits. The trait types are
+`env-from` and `init-container` with a hyphen, because a trait type is an identity label that
+takes lowercase letters, digits and hyphens only; the component's properties keep their names.
+
+## Where a trait writes
+
+A trait writes into the pod of a workload that its component builds: a Deployment, StatefulSet,
+DaemonSet, ReplicaSet, ReplicationController, Job, CronJob or Pod, whether a launcher kind built it,
+a `manifests` source yields it or a chart renders it. The pods of a custom kind that a definition
+declares, and a `passthrough` object, are not read: a trait on such a component is refused.
+
+Two properties name the target. Each takes one name or a list of names.
+
+| Property | Value | May be left out |
+|---|---|---|
+| `workload` | `<Kind>/<name>`, such as `Deployment/shop`. The kind is written as the object's Go type, so `deployment/shop` names nothing. | When the component builds exactly one workload. |
+| `container` | A container name. A name matches the pod's containers and init containers together. | Only on a `webservice` or a `worker`, where it means the main container, named after the component. |
+
+`sidecar` and `init-container` add a container, so they take `workload` and no `container`.
+Nothing is chosen by position: there is no "the first container". A name that does not exist is
+refused, and the refusal lists the real ones. A name used twice in one list is refused. A list of
+workloads and a list of containers mean every listed container in every listed workload.
+
+A chart that renders more than one workload needs the names. The names are those of the chart
+version in use, so a chart that renames a workload between versions refuses the old name:
+
+```yaml {check="snippet"}
+traits:
+  - type: env
+    properties: {workload: Deployment/store-api, container: api, name: LOG_LEVEL, value: debug}
+  - type: sidecar
+    properties: {workload: [Deployment/store-api, Deployment/store-worker], name: shipper, image: "ghcr.io/example/shipper:1.2"}
+```
+
+## env
+
+One entry of `env`: `name`, and `value` or `valueFrom` with `secretKeyRef`, `configMapKeyRef`,
+`fieldRef` or `resourceFieldRef`. The variable is appended after the container's own.
+
+```yaml {check="build" profile="examples/cluster-profiles/minimal.yaml"}
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: Application
+metadata:
+  name: shop
+spec:
+  components:
+    - name: web
+      type: webservice
+      properties: {image: "ghcr.io/example/shop:v1.0.0", port: 8080}
+      traits:
+        - type: env
+          properties:
+            name: DB_PASSWORD
+            valueFrom: {secretKeyRef: {name: db, key: password}}
+```
+
+Refused:
+
+- **A variable the container already has**, whoever wrote it: the component, a chart, or an earlier
+  `env` trait. The refusal names both writers and never a value, in either order of the traits. The
+  component's own `env` still accepts a repeated name; only the trait adds the rule.
+- **`valueFrom.fileKeyRef`.** It reads a file from a volume that the trait would have to check. Set
+  it on the component, or use a Secret or ConfigMap key.
+
+## env-from
+
+One entry of `envFrom`: an optional `prefix` and exactly one of `configMapRef` and `secretRef`,
+each with a `name`. It is appended to the container's `envFrom`.
+
+```yaml {check="build" profile="examples/cluster-profiles/minimal.yaml"}
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: Application
+metadata:
+  name: shop
+spec:
+  components:
+    - name: web
+      type: webservice
+      properties: {image: "ghcr.io/example/shop:v1.0.0", port: 8080}
+      traits:
+        - type: env-from
+          properties:
+            prefix: APP_
+            configMapRef: {name: shop-settings}
+```
+
+It makes no collision check: the keys of a ConfigMap or Secret are not known when the package is
+built, and Kubernetes lets an explicit `env` variable win over an imported key of the same name.
+
+## volume
+
+One entry of `volumes`: `name`, `type`, `mountPath` (required), the keys of the source, and the mount
+keys (`readOnly`, `subPath`, `subPathExpr`, `mountPropagation`, `recursiveReadOnly`). The volume is
+added once to each named workload's pod, and mounted in each named container, init containers
+included.
+
+```yaml {check="build" profile="examples/cluster-profiles/minimal.yaml"}
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: Application
+metadata:
+  name: shop
+spec:
+  components:
+    - name: web
+      type: webservice
+      properties: {image: "ghcr.io/example/shop:v1.0.0", port: 8080}
+      traits:
+        - type: volume
+          properties: {name: logs, type: emptyDir, mountPath: /logs}
+```
+
+Refused:
+
+- **A volume name the pod already has**, as a volume, a raw block device, a mount, or a claim
+  template of the StatefulSet the trait names; and **a mount path** a named container already uses.
+- **`type: pvc`.** It is a claim that the trait would have to create or reference. Set it on the
+  component, with `claimName` naming an existing claim.
+- **`type: image`.** The policy holds an image volume's reference to its image reference level,
+  which a trait does not see. Set it on the component.
+- **A `Bidirectional` mount in a container that is not privileged.**
+- **A `hostPath` volume** unless the environment policy allows one, and an `ephemeral` volume over
+  the policy's storage maximum: the [pod check](#what-the-policy-judges) reads both.
+
+## sidecar
+
+One entry of `sidecars`: `name` and `image` (required), and the other keys of a container
+(`command`, `args`, `env`, `envFrom`, `resources`, `securityContext`, `workingDir`, `volumeMounts`,
+`volumeDevices`, `ports`, `probes`, `lifecycle`). The container is added to the pod of each named
+workload. A volume it mounts is declared by a `volume` trait or by the component; a mount of a
+name that no entry declares is accepted, as on the component.
+
+```yaml {check="build" profile="examples/cluster-profiles/minimal.yaml"}
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: Application
+metadata:
+  name: shop
+spec:
+  components:
+    - name: web
+      type: webservice
+      properties: {image: "ghcr.io/example/shop:v1.0.0", port: 8080}
+      traits:
+        - type: sidecar
+          properties:
+            name: shipper
+            image: "ghcr.io/example/shipper:1.2"
+            ports: [{name: metrics, containerPort: 9100}]
+```
+
+Refused:
+
+- **A container name or a port name the pod already uses**, and **a volume used in the wrong mode**
+  (a Block volume mounted, or a device that names a volume that is not Block). These are the
+  component's own checks, run again against the pod of each named workload.
+- **A regular sidecar on a Job or a CronJob.** A container that never exits keeps the Job from
+  completing. The refusal names the alternative: an `init-container` with `restartPolicy: Always`.
+- **A limit written `unlimited`, and `fileKeyRef` in the container's `env`.** Set either on the
+  component.
+
+## init-container
+
+One entry of `initContainers`, as for `sidecar`, with `restartPolicy`. The container is added to the
+init containers of the pod of each named workload. Every kind of workload takes it. With
+`restartPolicy: Always` it is a native sidecar, which Kubernetes stops when the main containers
+finish: the form to use on a Job or a CronJob. Only then does it take `ports`, `probes` and
+`lifecycle`.
+
+```yaml {check="build" profile="examples/cluster-profiles/minimal.yaml"}
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: Application
+metadata:
+  name: shop
+spec:
+  components:
+    - name: web
+      type: webservice
+      properties: {image: "ghcr.io/example/shop:v1.0.0", port: 8080}
+      traits:
+        - type: init-container
+          properties:
+            name: wait-for-db
+            image: "ghcr.io/example/tools:1.0"
+            command: [sh, -c, "until nc -z db 5432; do sleep 1; done"]
+```
+
+The refusals of `sidecar` apply here too, except the one for a Job or a CronJob.
+
+## What the policy judges
+
+A forbid, allow or require list of the environment policy judges these traits as it judges any
+trait, by the plain name (`sidecar`) or the full identity (`sidecar.launcher.gokure.dev@v1`). It
+judges a trait that a trait document asks for through `carrierTraits` too. So a policy that
+forbids `sidecar` refuses an application that reaches it through a trait document, and an allow
+list that names the document's trait must name `sidecar` as well. The list refusal names the trait
+type only.
+
+After each trait, the engine reads the pod as the trait left it and holds what the trait added or
+changed to the gates a component's own container meets: the registries, privileged containers,
+capabilities, host namespaces and host paths, the other volume sources, and the cpu and memory
+maxima. Probes and lifecycle hooks of a container that a trait added are held to the credential
+header check. A container a trait adds is also held to the policy's image reference level and,
+where the policy defaults a cpu limit, must set `resources.limits.cpu`: a trait applies no policy
+default. A refusal names the trait and, when a trait document asked for it, the document. It names
+a workload by its kind and position, never by its name.
+
+## A specific trait over them
+
+A trait document builds a specific trait from these five. [`examples/redis-trait`](https://github.com/go-kure/launcher/tree/main/examples/redis-trait)
+defines a `redis` trait that asks for a `sidecar` on its carrier:
+
+```yaml {check="snippet"}
+carrierTraits:
+  - id: cache
+    type: sidecar.launcher.gokure.dev@v1
+    properties:
+      name: redis
+      image: "${ inputs.image }"
+      ports:
+        - {name: redis, containerPort: 6379}
+```
+
+The application writes `redis.example.org@v1` under `traits:`, and the Deployment gains a `redis`
+container. The document may leave out `workload` because it supports only `webservice`, which
+builds one workload. Nothing of this ships in the binary.
+
+## Not covered
+
+- **`pvc` and `image` volumes, and `fileKeyRef`, in a trait.** Refused; set them on the component.
+- **The pods of a custom kind and of a `passthrough` object.**
+- **The bounds of an input that a trait document passes to one of these traits.** They are not
+  derived, as for any carrier trait ([Trait documents](trait-documents.md#limits)); the pod check
+  still refuses what breaks the policy.
+- **A source that keeps the objects it returns and lets a trait change them in place** could hide
+  the change from the pod check. The built-in components return new objects on each generation.
+- **The other traits that write into a pod** (`configmap`, `external-secret`, `security-context`,
+  `metadata`, `topology-spread`) apply to every workload they read until they take the same target
+  properties (go-kure/launcher#2023).
+
+The full property lists, the refusal texts and the checks are in the
+[Trait Handlers](../oam-traits.md) reference.

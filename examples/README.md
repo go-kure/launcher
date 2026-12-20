@@ -92,6 +92,24 @@ A trait document adds a trait type without Go code. It goes in the same places a
 application writes the trait by its full identity: a short name is refused.
 [Trait documents](../pkg/cmd/kurel/README.md#trait-documents) describes the load order and the limits.
 
+## Redis trait example
+
+Directory: [`redis-trait/`](redis-trait/)
+
+```bash
+bin/kurel build examples/redis-trait --profile examples/cluster-profiles/minimal.yaml
+```
+
+| File | Purpose |
+|------|---------|
+| [`app.yaml`](redis-trait/app.yaml) | Application whose `webservice` carries a trait by its full identity, `redis.example.org@v1` |
+| [`models/redis.yaml`](redis-trait/models/redis.yaml) | A `kind: Trait` document that asks for a built-in `sidecar` trait on its carrier: the Deployment gains a `redis` container |
+
+A trait document cannot write into a pod, but it can ask for a built-in trait that does. The
+five built-in traits that change a workload are in
+[Workload traits](../site/content/api-reference/oam/workload-traits.md). The trait ships nothing in the
+binary: it is a file in the package, as `custom-trait` is.
+
 ## S3 access example
 
 Directory: [`s3-access/`](s3-access/)
