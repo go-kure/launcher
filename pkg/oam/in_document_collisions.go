@@ -2,6 +2,7 @@ package oam
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -42,6 +43,12 @@ type GeneratedApplication struct {
 	// only say why: they are not read when Forced is false, and a value a caller
 	// built with Forced alone names neither and is read as its bundle's force.
 	forceReplace, bundleForce bool
+	// bundleLabels and bundleAnnotations are what the application's bundle adds to
+	// its objects where missing (generateBundle). withoutSensitiveValues adds them
+	// to the objects it renders without the sensitive values, so those are the
+	// objects as generated apart from the values (go-kure/launcher#2038). Nil for
+	// a value a caller built.
+	bundleLabels, bundleAnnotations map[string]string
 	// sensitive says what the application's objects are without the sensitive
 	// values they can repeat (SensitiveRenderer), nil when they repeat none.
 	// GenerateApplications reads it from the ownership wrapper; a value a caller
@@ -54,6 +61,9 @@ type GeneratedApplication struct {
 // where it has none that way, and the components of those applications, each
 // once. components is nil when no application is such a one. Each of them is
 // rendered anew, so a check calls this only once it has something to report.
+// Those objects get the bundle's labels and annotations where missing, as the
+// objects as generated do (addBundleMetadata), so the two differ only in the
+// values.
 func withoutSensitiveValues(apps []GeneratedApplication) (plain []GeneratedApplication, components []string) {
 	plain = slices.Clone(apps)
 	for i, app := range apps {
@@ -66,7 +76,9 @@ func withoutSensitiveValues(apps []GeneratedApplication) (plain []GeneratedAppli
 		}
 		plain[i].Objects = nil
 		for j := range objects {
-			plain[i].Objects = append(plain[i].Objects, &objects[j])
+			p := &objects[j]
+			addBundleMetadata(p, app.bundleLabels, app.bundleAnnotations)
+			plain[i].Objects = append(plain[i].Objects, p)
 		}
 		if name := app.componentOrName(); !slices.Contains(components, name) {
 			components = append(components, name)
@@ -168,6 +180,7 @@ func generateBundle(bundle *stack.Bundle, out *[]GeneratedApplication) error {
 		*out = append(*out, GeneratedApplication{
 			Name: app.Name, Component: component, Objects: objs,
 			Forced: bundleForce || forceReplace, forceReplace: forceReplace, bundleForce: bundleForce,
+			bundleLabels: maps.Clone(bundle.Labels), bundleAnnotations: maps.Clone(bundle.Annotations),
 			sensitive: sensitiveRendererOf(app.Config),
 		})
 	}
@@ -176,15 +189,7 @@ func generateBundle(bundle *stack.Bundle, out *[]GeneratedApplication) error {
 	// one generated earlier.
 	for _, generated := range (*out)[start:] {
 		for _, p := range generated.Objects {
-			if p == nil || isNullValue(*p) {
-				continue
-			}
-			if len(bundle.Labels) > 0 {
-				(*p).SetLabels(withMissing((*p).GetLabels(), bundle.Labels))
-			}
-			if len(bundle.Annotations) > 0 {
-				(*p).SetAnnotations(withMissing((*p).GetAnnotations(), bundle.Annotations))
-			}
+			addBundleMetadata(p, bundle.Labels, bundle.Annotations)
 		}
 	}
 	for _, child := range bundle.Children {
@@ -193,6 +198,23 @@ func generateBundle(bundle *stack.Bundle, out *[]GeneratedApplication) error {
 		}
 	}
 	return nil
+}
+
+// addBundleMetadata adds a bundle's labels and annotations to the object p holds
+// where it lacks them, as stack.Bundle.Generate does: the object's own value wins.
+// A nil entry, a nil object and a bundle with none of either are left as they are.
+// It is the one place the rule is written, for the objects as generated and for
+// the ones rendered without the sensitive values.
+func addBundleMetadata(p *client.Object, labels, annotations map[string]string) {
+	if p == nil || isNullValue(*p) {
+		return
+	}
+	if len(labels) > 0 {
+		(*p).SetLabels(withMissing((*p).GetLabels(), labels))
+	}
+	if len(annotations) > 0 {
+		(*p).SetAnnotations(withMissing((*p).GetAnnotations(), annotations))
+	}
 }
 
 // withMissing returns m with every key of bundleValues it lacks, as
