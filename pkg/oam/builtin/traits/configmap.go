@@ -94,7 +94,7 @@ func (h *ConfigMapHandler) Apply(trait *oam.Trait, app *stack.Application, bundl
 	bundle.Applications = append(bundle.Applications, cmApp)
 
 	if mountPath != "" {
-		app.Config = newConfigMapDecorator(app.Config, name, mountPath, spec, trait.ComponentType())
+		app.Config = newConfigMapDecorator(app.Config, name, mountPath, spec, trait.ComponentType(), nil)
 	}
 
 	return nil
@@ -149,27 +149,33 @@ type ConfigMapDecorator struct {
 	MountPath     string
 	spec          targetSpec
 	componentType string
+	// specErr is a Target the constructor refused; Generate returns it.
+	specErr error
 }
 
 // NewConfigMapDecorator wraps inner so the named ConfigMap is mounted at mountPath in the
-// containers of the workloads target names. A zero target names none, which the omit rule
-// accepts only for the one workload of a component and the main container of a webservice or
-// worker (Target.ComponentType).
+// containers of the workloads target names. No target names none, which the omit rule accepts
+// only for the one workload of a component and the main container of a webservice or worker
+// (Target.ComponentType); several are read as one holding all their names. A target is held to
+// the rules of a document's properties, and refused by Generate: a name used twice, or one with
+// no mountPath to write.
 func NewConfigMapDecorator(inner stack.ApplicationConfig, configMapName, mountPath string, target ...Target) stack.ApplicationConfig {
-	var t Target
-	if len(target) > 0 {
-		t = target[0]
+	t := mergeTargets(target)
+	spec, err := t.spec("configmap", true)
+	if err == nil && mountPath == "" {
+		err = refuseIdleTarget("configmap", spec, "mountPath")
 	}
-	return newConfigMapDecorator(inner, configMapName, mountPath, t.spec(true), t.ComponentType)
+	return newConfigMapDecorator(inner, configMapName, mountPath, spec, t.ComponentType, err)
 }
 
-func newConfigMapDecorator(inner stack.ApplicationConfig, configMapName, mountPath string, spec targetSpec, componentType string) stack.ApplicationConfig {
+func newConfigMapDecorator(inner stack.ApplicationConfig, configMapName, mountPath string, spec targetSpec, componentType string, specErr error) stack.ApplicationConfig {
 	dec := &ConfigMapDecorator{
 		decoratorBase: decoratorBase{Inner: inner},
 		ConfigMapName: configMapName,
 		MountPath:     mountPath,
 		spec:          spec,
 		componentType: componentType,
+		specErr:       specErr,
 	}
 	return wrapIfAugmenter(dec, inner)
 }
@@ -179,6 +185,9 @@ func newConfigMapDecorator(inner stack.ApplicationConfig, configMapName, mountPa
 // leaves no pod half changed. A component that generates no workload is refused: the mount
 // would otherwise apply to nothing.
 func (d *ConfigMapDecorator) Generate(app *stack.Application) ([]*client.Object, error) {
+	if d.specErr != nil {
+		return nil, d.specErr
+	}
 	objects, err := d.Inner.Generate(app)
 	if err != nil {
 		return nil, err

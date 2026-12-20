@@ -24,10 +24,10 @@ handler reads from merged properties (e.g. `networkPolicy`, `allowedHostnameWild
 (`additionalProperties`) rather than modeled field-by-field, but strictness-sensitive traits are
 **closed**: the `rbac` rule object
 enumerates its fields and sets `additionalProperties: false` (unknown keys rejected), matching the
-downstream single-owner adoption of these builtins. `prune-protection`, `topology-spread` and
+downstream single-owner adoption of these builtins. `prune-protection` and
 `force-replace` accept no properties of their own and so declare an empty schema (the
-engine-owned `scope`, legal on every trait, is still accepted); for `prune-protection` and
-`force-replace` any other authored key is a build error. Every property (including nested object fields and
+engine-owned `scope`, legal on every trait, is still accepted); any other authored key is a build
+error. `topology-spread` declares `workload` alone (go-kure/launcher#2023). Every property (including nested object fields and
 array item schemas at every depth) carries a `Description`, surfaced in the downstream runtime's generated Handler
 API Reference.
 
@@ -739,13 +739,16 @@ source holding a Deployment and a Service, a chart) is not refused. Each trait
 writes the workload it names, or the component's only workload, and leaves the
 component's other objects as they are, an object it does not read included. A
 component that builds several workloads (a chart with a Deployment and a Job)
-refuses a trait that names none, and lists the real names.
+refuses a trait that asks for a pod write and names none, and lists the real names.
+A trait that asks for none (a ConfigMap or ExternalSecret with no `mountPath` or
+`envFrom`, `metadata` with object `labels` or `annotations` only) writes no pod and
+needs no name.
 
 **Pre-GA output change** (go-kure/launcher#2023): `configmap`, `external-secret`,
 `security-context`, `metadata` and `topology-spread` used to write every workload
 they found, and the two mount traits wrote the first container. A document that
-used one of them with no name on a component that builds several workloads is now
-refused, and so is `mountPath` or `envFrom` with no `container` on a component
+used one of them for a pod write with no name on a component that builds several
+workloads is now refused, and so is `mountPath` or `envFrom` with no `container` on a component
 that is not a `webservice` or a `worker`, whatever its container count; name the
 workload and the container. There is no compatibility path.
 
@@ -1065,7 +1068,7 @@ HPA's live replica count is never read. A policy default of 3 with a
 
 The trait is strict in five ways, each an error at build time:
 
-- **No properties.** Any key under the trait is refused by name, whether
+- **One property, `workload`.** Any other key under the trait is refused by name, whether
   authored or merged in from a `ClusterProfile` capability rendering. The
   exception is the engine-owned keys every trait accepts when authored — today
   `scope`, which selects the `topology-spread.<scope>` capability binding: they

@@ -54,6 +54,9 @@ These are settled, so the page does not ask them again.
 
 ## What exists today
 
+This section is the baseline before go-kure/launcher#2023 (work item 7): `configmap` and `external-secret` now take
+`workload` and `container`, and no trait writes "the first container" or "every workload" by default.
+
 - **A trait document cannot write a container into a pod.** A trait document runs as a lowering rule, and what
   `TraitRule.LowerTrait` returns is components and traits (`pkg/oam/model/trait_rule.go`). Only a Go trait changes a built
   object ([the configuration trait plan](https://github.com/go-kure/launcher/blob/main/docs/oam/plan-config-trait.md),
@@ -221,9 +224,9 @@ adds is refused as an unknown container when it runs first (section 4).
 ## 6. The existing traits
 
 The maintainer answered "A" at 19:32 on 2026-12-19. `configmap`, `external-secret`, `security-context`, `metadata` and
-`topology-spread` follow the same target rule, in go-kure/launcher#2023, after the new traits. Today they apply to every
-workload they read, and `configmap` and `external-secret` write only the first container of each
-(`pkg/oam/builtin/traits/README.md`, "Each trait applies to every workload it reads"). Per the body of that issue, all five
+`topology-spread` follow the same target rule, in go-kure/launcher#2023, after the new traits. Before that change (the
+baseline this page was written against; work item 7 built it) they applied to every workload they read, and `configmap`
+and `external-secret` wrote only the first container of each. Per the body of that issue, all five
 take `workload`; `configmap` and `external-secret` also take `container`; `security-context` keeps "every container of the
 named pod", which is its meaning.
 
