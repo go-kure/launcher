@@ -565,6 +565,11 @@ func ValidateTraitProperties(handler TraitHandler, props map[string]any) (map[st
 	if err := validateAuthoredTraitAgainst(handler, out, "properties"); err != nil {
 		return nil, err
 	}
+	for key, value := range out {
+		if value == nil {
+			delete(out, key)
+		}
+	}
 	return out, nil
 }
 
