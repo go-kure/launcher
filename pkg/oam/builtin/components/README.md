@@ -730,7 +730,10 @@ image reference level `any`, because the level is the policy's, which a trait do
 holds each added image to it. A trait's container is refused a limit written `unlimited` (the pod check reads limits
 off the built container) and a `fileKeyRef`. `CheckAddedContainerName`, `CheckAddedContainerPorts` and
 `CheckContainerVolumeModes` run the pod-wide checks of the component's own `sidecars` and `initContainers` against the
-pod a trait adds the container to, with the same text. The
+pod a trait adds the container to, with the same text, and `CheckPodWithAddedContainer` runs the checks of the assembled
+pod (the `os` fields, a resize policy under `Never`, a lifecycle sleep against the grace period, `runAsUser` 0 under
+`runAsNonRoot`) on the pod with the container added. The entry parsers also return the paths the build filled (a port
+protocol, the requests and the memory limit), for the trait to report. The
 parser assumes an entry already held to its schema: a trait gets that from `oam.ValidateTraitProperties`, which also
 covers a profile rendering merged into the entry (a `value` that is not a string, or a key beside a `valueFrom`
 selector, is refused there, not here).

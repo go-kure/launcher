@@ -914,8 +914,12 @@ trait type being an identity label (lowercase letters, digits and hyphens); the 
   earlier trait's), a port name another container declares, and a volume used in the wrong mode (a Block volume
   mounted, or a device naming a volume that is not Block or that no volume declares). The text is the component's. A
   volume's mode is read from the objects the component built: a volume a container attaches as a device, a claim it
-  generated, a StatefulSet's claim template, an ephemeral volume's template. A claim the component only references has
-  a mode this build does not see, and a mount or device naming one is not checked.
+  generated (in the namespace of the pod), an ephemeral volume's template, and last a StatefulSet's claim template,
+  which replaces a pod volume of the same name. A claim the component only references has a mode this build does not
+  see, and a mount or device naming one is not checked. The checks the component makes on its assembled pod run on the
+  pod with the container added (`components.CheckPodWithAddedContainer`): an `os` field the pod's os does not take, a
+  resize policy a `Never` pod refuses, a lifecycle sleep longer than the grace period, and a `runAsUser` of 0 under
+  `runAsNonRoot`.
 - **A Job or a CronJob refuses a regular sidecar.** A container that never exits keeps the Job from completing, and the
   trait cannot know whether the image exits. The refusal names the alternative: an `init-container` trait with
   `restartPolicy: Always`, a native sidecar, which Kubernetes stops when the pod's regular containers finish (on by
@@ -923,7 +927,8 @@ trait type being an identity label (lowercase letters, digits and hyphens); the 
   kind of workload, a regular init container and a native sidecar alike. A bare Pod takes a regular sidecar.
 - **`unlimited` and `fileKeyRef` are refused by name.** A limit written `unlimited` leaves the built container with no
   limit for the pod check to compare with a maximum, and `fileKeyRef` reads a file from a volume the trait would have to
-  check. Set either on the component.
+  check. Set either on the component. Both keys stay declared, so a document that writes one reaches that refusal, and
+  the published schema describes each as not supported in a trait.
 - **No policy defaults, and what holds the container instead.** `Apply` gets no policy, so the container takes none
   (the component's own intrinsic fills, a cpu and memory request and a memory limit, are built as for its own
   sidecars). The pod check after the trait holds it to every gate a component's container meets (registry,
@@ -931,8 +936,10 @@ trait type being an identity label (lowercase letters, digits and hyphens); the 
   a container a trait added: the image reference level of the policy, and a cpu limit where the policy defaults one. A
   container with no cpu limit under such a policy is refused with `resources.limits.cpu` named, so a trait is not a
   way to run a container without the limit the component's own would get.
-- **Fills.** A port's `protocol` the entry leaves out is `TCP`, reported as a fill at `ports[0].protocol`
-  (`BuiltinDefaults`).
+- **Fills.** A port's `protocol` the entry leaves out is `TCP`, and the build adds the cpu and memory requests and
+  the memory limit the entry leaves out; each is reported as a fill at its path in the entry (`ports[0].protocol`,
+  `resources.requests.cpu`, `resources.requests.memory`, `resources.limits.memory`), as the component reports them
+  for its own sidecars (`BuiltinDefaults`).
 - **Bounds.** The trait declares the classes the component declares for the entry (`components.ContainerEntryBounds`),
   but for the request above the policy's default limit, which a trait does not apply: the class
   `resource-default-limit` sits on `resources.limits.cpu` instead. Rows are in `registry/bounded_by_test.go`.

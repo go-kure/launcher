@@ -189,7 +189,10 @@ func (c *containerConfig) check(w workloadRef, objs []*client.Object) error {
 			checked.VolumeDevices = append(checked.VolumeDevices, d)
 		}
 	}
-	return components.CheckContainerVolumeModes(modes, &checked)
+	if err := components.CheckContainerVolumeModes(modes, &checked); err != nil {
+		return err
+	}
+	return components.CheckPodWithAddedContainer(w.podSpec, c.container, c.init, w.kind == "Pod")
 }
 
 // podVolumeModes maps each volume of the workload's pod to whether it is Block, read from
@@ -198,21 +201,18 @@ func (c *containerConfig) check(w workloadRef, objs []*client.Object) error {
 // any other source is a filesystem. unknown names a volume whose claim is not among the
 // objects, so its mode is not seen here.
 func podVolumeModes(w workloadRef, objs []*client.Object) (modes, unknown map[string]bool) {
+	// A claim is named in its namespace: two generated claims of one name in two namespaces
+	// are two claims.
 	claims := map[string]bool{}
 	for _, o := range objs {
 		if o == nil || isNilObject(*o) {
 			continue
 		}
 		if pvc, ok := (*o).(*corev1.PersistentVolumeClaim); ok {
-			claims[pvc.Name] = isBlock(pvc.Spec.VolumeMode)
+			claims[pvc.Namespace+"/"+pvc.Name] = isBlock(pvc.Spec.VolumeMode)
 		}
 	}
 	modes, unknown = map[string]bool{}, map[string]bool{}
-	if sts, ok := w.object.(*appsv1.StatefulSet); ok {
-		for _, t := range sts.Spec.VolumeClaimTemplates {
-			modes[t.Name] = isBlock(t.Spec.VolumeMode)
-		}
-	}
 	attached := map[string]bool{}
 	for _, list := range [][]corev1.Container{w.podSpec.Containers, w.podSpec.InitContainers} {
 		for _, c := range list {
@@ -226,7 +226,7 @@ func podVolumeModes(w workloadRef, objs []*client.Object) (modes, unknown map[st
 		case attached[v.Name]:
 			modes[v.Name] = true
 		case v.PersistentVolumeClaim != nil:
-			if block, generated := claims[v.PersistentVolumeClaim.ClaimName]; generated {
+			if block, generated := claims[w.namespace+"/"+v.PersistentVolumeClaim.ClaimName]; generated {
 				modes[v.Name] = block
 			} else {
 				unknown[v.Name] = true
@@ -235,6 +235,14 @@ func podVolumeModes(w workloadRef, objs []*client.Object) (modes, unknown map[st
 			modes[v.Name] = isBlock(v.Ephemeral.VolumeClaimTemplate.Spec.VolumeMode)
 		default:
 			modes[v.Name] = false
+		}
+	}
+	// A claim template of a StatefulSet replaces a pod volume of the same name, so it is read
+	// last and its mode wins.
+	if sts, ok := w.object.(*appsv1.StatefulSet); ok {
+		for _, t := range sts.Spec.VolumeClaimTemplates {
+			modes[t.Name] = isBlock(t.Spec.VolumeMode)
+			delete(unknown, t.Name)
 		}
 	}
 	return modes, unknown

@@ -177,6 +177,16 @@ func traitFillCases() []traitFillCase {
 		map[string]any{"name": "shipper", "image": boundImage, "ports": port}, nil, "UDP", "ports", "protocol")
 	add("init-container", "ports[].protocol", "ports[0].protocol",
 		map[string]any{"name": "mesh", "image": boundImage, "restartPolicy": "Always", "ports": port}, nil, "UDP", "ports", "protocol")
+	// The requests and the memory limit the build adds to a container that holds none: the
+	// component reports them for its own sidecars, and a trait's container is built the same way.
+	for typ, base := range map[string]map[string]any{
+		"sidecar":        {"name": "shipper", "image": boundImage},
+		"init-container": {"name": "setup", "image": boundImage},
+	} {
+		add(typ, "", "resources.requests.cpu", base, nil, "250m", "resources", "requests", "cpu")
+		add(typ, "", "resources.requests.memory", base, nil, "256Mi", "resources", "requests", "memory")
+		add(typ, "", "resources.limits.memory", base, nil, "512Mi", "resources", "limits", "memory")
+	}
 
 	// The values launcher computes from the component or from another property
 	// where the author wrote none: the name of a generated object, resolved under

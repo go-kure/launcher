@@ -994,8 +994,8 @@ func traitContainerRows(typ string) []boundRow {
 		}
 		r.trait = true
 		r.with = append(slices.Clone(native), r.with...)
-		// The component refuses a HostProcess container in a pod of others once the policy
-		// allows it; the trait writes no such check, and the API server refuses the pod.
+		// The component also refuses a HostProcess container in a pod of others once the policy
+		// allows it; the trait does not (see "Not covered" in the traits README).
 		r.invalidOnceAllowed = ""
 		rows = append(rows, r)
 	}
