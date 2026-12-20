@@ -142,8 +142,9 @@ member's group is applied in. The rules of this package forward by what a trait 
   go-kure/launcher#1912) goes to every member of `webservice` and `worker` and to the
   Kustomization and the own source of `oci` (`roleObjectTraits`), so the Deployment, the Service
   and the ServiceAccount of a `webservice` each carry them. Its `podMetadata` applies to the
-  members that run pods: a member that runs none (the Service, the ServiceAccount, an `oci`
-  source) receives the trait without it (`roleMemberTrait`), and is not refused; the
+  members that run pods, and so does the workload property that names its pod (go-kure/launcher#2023): a
+  member that runs none (the Service, the ServiceAccount, an `oci`
+  source) receives the trait without either (`roleMemberTrait`), and is not refused; the
   Kustomization of `oci` carries the trait as authored, so a `podMetadata` on an `oci` component
   is refused there. `postgresql`
   gives it to the Cluster only, as it gives every trait that is not a delivery intent.
