@@ -491,7 +491,9 @@ type LayoutAugmentationCoverage interface {
 // any trait wraps it, so a decorator forwards nothing. A trait's
 // sub-applications do not take it. A sibling group asks it of each member for the
 // member's own failures and for the two refusals that name an object of a member
-// (go-kure/launcher#2025).
+// (go-kure/launcher#2025), and is one itself: it renders without sensitive values
+// what its members render without them, for the ownership wrapper and the two
+// checks over an inventory (go-kure/launcher#2034).
 type SensitiveRenderer interface {
 	// RenderWithoutSensitiveValues reports whether sensitive values are part of
 	// the config's output and, if so, returns the objects it yields without

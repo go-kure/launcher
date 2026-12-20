@@ -213,6 +213,14 @@ for an object of a registered Go type, and the refusal says `object` for any oth
 wrapper's withheld refusal does. Where no member they name renders sensitive values, the refusal
 names the object as before.
 
+The group is one `SensitiveRenderer` as well (go-kure/launcher#2034): it renders without the
+sensitive values what its members render without them, each member read before any trait, and
+the objects of a member that renders none as it generates them. The ownership wrapper's own
+checks, the in-document collision check and the forced-volume warnings then withhold an object
+of such a member in the words they use for a component of its own, naming the group's
+component and not the member. Where the group cannot generate a member again, they withhold
+what they would otherwise quote.
+
 **One value besides the owner's, under the key `app` only.** `app` is the label the built-in
 kinds and traits write themselves, valued with the name of the component after lowering they
 generate for. That is the owner's, except for an entry a lowering rule emitted under a name
