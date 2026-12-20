@@ -66,7 +66,7 @@ functions:
     proof: pkg/cmd/kurel/secret_twin_test.go:TestSecretTwin_SameSecretBothWays
   - id: storage-and-backup
     name: Storage and backups
-    does: Describe disk storage, volume snapshots, and how VolSync backs up and restores an application's volumes, and mount a volume into the containers of a workload.
+    does: Describe disk storage, snapshots and VolSync backups, and mount a volume into a workload's containers.
     read: 2026-12-20
     surfaces:
       - /component/csidriver

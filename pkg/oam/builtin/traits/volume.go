@@ -48,14 +48,14 @@ var pvcOnlyVolumeKeys = map[string]oam.PropertySchema{
 }
 
 // PropertySchema declares the entry's own properties, the keys of a flat source that the
-// component's schema leaves open, and the two target fields. `mountPath` is required: the
-// only entry that has none is a block device, which is a claim. The keys of a claim are
-// declared too, as not supported.
+// component's schema leaves open, and the two target fields. `mountPath` is required, but
+// Apply checks it after the refusal of a claim and the schema does not mark it: the only
+// entry that has none is a block device, which is a claim, and it must reach that refusal.
+// The keys of a claim are declared too, as not supported.
 func (h *VolumeHandler) PropertySchema() map[string]oam.PropertySchema {
 	props := components.VolumeEntrySchema().Properties
 	mountPath := props["mountPath"]
-	mountPath.Required = true
-	mountPath.Description = "Path where the volume is mounted in each named container."
+	mountPath.Description = "Required. Path where the volume is mounted in each named container. Apply checks it, after the refusal of a claim, so a claim written with a devicePath instead is refused by that name."
 	props["mountPath"] = mountPath
 	delete(props, "devicePath")
 	delete(props, "volumeMode")
@@ -86,6 +86,9 @@ func (h *VolumeHandler) Apply(trait *oam.Trait, app *stack.Application, _ *stack
 		return errors.New("volume: type pvc is not supported in a trait, because it is a claim; set it on the component, with claimName naming an existing claim")
 	case "image":
 		return errors.New("volume: type image is not supported in a trait, because its reference is held to the policy's image reference level, which a trait does not see; set it on the component")
+	}
+	if _, ok := entry["mountPath"]; !ok {
+		return errors.New("volume: mountPath is required: it is the path the volume is mounted at in each named container")
 	}
 	volume, mount, err := components.ParseVolumeEntry(entry)
 	if err != nil {

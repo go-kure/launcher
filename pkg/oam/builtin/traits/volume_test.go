@@ -210,7 +210,7 @@ func TestVolumeTrait_RefusesAClaimAndAnImageByName(t *testing.T) {
 			"type pvc is not supported in a trait",
 		},
 		"a block device": {
-			map[string]any{"name": "data", "type": "pvc", "mountPath": "/data", "devicePath": "/dev/xvda", "volumeMode": "Block", "claimName": "existing"},
+			map[string]any{"name": "data", "type": "pvc", "devicePath": "/dev/xvda", "volumeMode": "Block", "claimName": "existing"},
 			"type pvc is not supported in a trait",
 		},
 		"an image": {
@@ -372,6 +372,27 @@ func TestVolumeTrait_TakesMountPathFromARendering(t *testing.T) {
 	}
 }
 
+// A null counts as absent, so a rendering that holds a declared key as null is not read as a
+// key the source does not take.
+func TestVolumeTrait_ReadsANullPropertyAsAbsent(t *testing.T) {
+	pods, err := generatePods(t, webComponent(nil, volumeTrait(map[string]any{
+		"name": "scratch", "type": "emptyDir", "mountPath": "/scratch", "secretName": nil, "readOnly": nil,
+	})), nil, nil)
+	if err != nil {
+		t.Fatalf("transform: %v", err)
+	}
+	if got := mountsOf(t, pods["Deployment/web"], "web"); len(got) != 1 || got[0].MountPath != "/scratch" {
+		t.Errorf("mounts = %+v, want one at /scratch", got)
+	}
+}
+
+func TestVolumeTrait_RefusesAMissingMountPathByName(t *testing.T) {
+	_, err := generatePods(t, webComponent(nil, volumeTrait(map[string]any{"name": "scratch", "type": "emptyDir"})), nil, nil)
+	if err == nil || !strings.Contains(err.Error(), "mountPath") {
+		t.Fatalf("error = %v, want the missing mountPath named", err)
+	}
+}
+
 func TestVolumeTrait_RefusesAnUnknownProperty(t *testing.T) {
 	_, err := generatePods(t, webComponent(nil, volumeTrait(map[string]any{
 		"name": "scratch", "type": "emptyDir", "mountPath": "/scratch", "mountpath": "/typo",
@@ -399,8 +420,10 @@ func TestVolumeTrait_PublishesTheEntryAndTheTargetFields(t *testing.T) {
 			t.Errorf("no %s property", key)
 		}
 	}
-	if !props["mountPath"].Required || !props["name"].Required {
-		t.Error("name and mountPath must be required")
+	// mountPath is required too, but Apply checks it after the refusal of a claim, so the
+	// schema does not mark it: a block-device claim has no mountPath and must reach its refusal.
+	if !props["name"].Required || props["mountPath"].Required {
+		t.Error("name must be required, and mountPath checked in Apply")
 	}
 	if got, want := props["type"].BoundedBy, []oam.RefusalClass{oam.RefusalHostPath}; !reflect.DeepEqual(got, want) {
 		t.Errorf("type bounds = %v, want %v", got, want)

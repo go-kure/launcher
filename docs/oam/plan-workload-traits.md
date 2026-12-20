@@ -308,11 +308,12 @@ build" is not decided here. Each item gets its own detailed plan when it is file
      synthesized `pvc` claim trait the way `roleClaims` does for a component; nothing of that is built, and the trait
      refuses `type: pvc` by name now. **`image` is refused by name too, as decided:** the policy holds an image volume's
      reference to its image reference level (`ImageReferencePolicy`), and a trait's `Apply` gets no policy, so the check
-     the component makes would be skipped; the registry allowlist still runs in the pod check, and the volume stays on
-     the component. A container a volume trait writes gets no policy defaults: it adds no container. The source check
-     (a `hostPath` volume, the storage of an `ephemeral` volume) is the pod check's, on the volume the trait added; the
-     component's own gate (`enforceVolumeSourcePolicy`) is not called by the trait. The trait declares those two bounds
-     (`type`, `ephemeral`), with rows in `registry/bounded_by_test.go`.
+     the component makes would be skipped; the registry allowlist of the volume source gate checks image volumes only, so
+     no source the trait admits meets it, and the volume stays on the component. A container a volume trait writes gets
+     no policy defaults: it adds no container. The source check (a `hostPath` volume, the storage of an `ephemeral`
+     volume) is the pod check's, on the volume the trait added: it runs the component's own gate
+     (`enforceVolumeSourcePolicy`) through `EnforcePodSpecGates`. The trait declares those two bounds (`type`,
+     `ephemeral`), with rows in `registry/bounded_by_test.go`.
 5. **The `sidecar` and `initContainer` traits.** One entry of `sidecars` or `initContainers`, added to each named pod, with
    the name, port and volume mode checks run again.
    - Decisions: sections 1 and 4.
