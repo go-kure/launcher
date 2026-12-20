@@ -368,6 +368,9 @@ func TestContainerTraits_APortNameInThePodIsRefused(t *testing.T) {
 	native := mergeProps(metrics, map[string]any{"restartPolicy": "Always", "name": "mesh"})
 	_, err = buildPods(t, webComponent(nil, sidecarTrait(metrics), initTrait(native)), nil)
 	wantRefusal(t, err, `port name "metrics" is also declared by container "shipper"`)
+	// A port an earlier init-container trait declared is read too, whichever list it sits in.
+	_, err = buildPods(t, webComponent(nil, initTrait(native), sidecarTrait(metrics)), nil)
+	wantRefusal(t, err, `port name "metrics" is also declared by container "mesh"`)
 	// A different name is fine.
 	if _, err := buildPods(t, webComponent(ownSidecar, sidecarTrait(map[string]any{"ports": []any{map[string]any{"name": "other", "containerPort": 9102}}})), nil); err != nil {
 		t.Errorf("a port name the pod does not have was refused: %v", err)
@@ -577,8 +580,57 @@ func TestContainerTraits_TheComponentsOwnContainersAreNotHeldToTheTraitRule(t *t
 	if _, err := buildPods(t, webComponent(nil), &cpuLimitPolicy{}); err != nil {
 		t.Fatalf("a webservice with no trait was refused: %v", err)
 	}
-	// A trait that does not add a container leaves the pod check silent on the others.
-	if _, err := buildPods(t, webComponent(nil, envTrait("env", map[string]any{"name": "MODE", "value": "fast"})), &cpuLimitPolicy{}); err != nil {
+	// A trait that does not add a container leaves the pod check silent on the others. The
+	// container an env trait changes is a chart's own, with no cpu limit: it is changed, not
+	// added, so the rule on a trait's container does not reach it.
+	env := envTrait("env", map[string]any{"name": "MODE", "value": "fast", "workload": "Deployment/store-api", "container": "api"})
+	if _, err := buildPods(t, chartComponent("store", deploymentAndJob, env), &cpuLimitPolicy{}); err != nil {
 		t.Fatalf("an env trait was refused for a container it did not add: %v", err)
+	}
+	// The control: a sidecar trait on the same chart, with no cpu limit, is refused.
+	_, err := buildPods(t, chartComponent("store", deploymentAndJob, sidecarTrait(map[string]any{"workload": "Deployment/store-api"})), &cpuLimitPolicy{})
+	wantClass(t, err, oam.RefusalResourceDefaultLimit)
+}
+
+// The checks the component makes on its assembled pod run again with the container added: a
+// container the kubelet cannot start, or a hook the API server refuses, is the trait's.
+func TestContainerTraits_TheAssembledPodIsChecked(t *testing.T) {
+	nonRoot := map[string]any{"podSecurityContext": map[string]any{"runAsNonRoot": true}}
+	for _, tr := range []func(map[string]any) oam.Trait{sidecarTrait, initTrait} {
+		typ := tr(nil).Type
+		t.Run(typ+" runAsUser 0 under runAsNonRoot", func(t *testing.T) {
+			_, err := buildPods(t, webComponent(nonRoot, tr(map[string]any{"securityContext": map[string]any{"runAsUser": 0}})), nil)
+			wantRefusal(t, err, typ+":", "runAsUser must not be 0 when runAsNonRoot is true")
+			if _, err := buildPods(t, webComponent(nonRoot, tr(map[string]any{"securityContext": map[string]any{"runAsUser": 1000}})), nil); err != nil {
+				t.Errorf("a non-root user was refused: %v", err)
+			}
+		})
+	}
+	sleep := func(seconds int) map[string]any {
+		return map[string]any{"lifecycle": map[string]any{"preStop": map[string]any{"sleep": map[string]any{"seconds": seconds}}}}
+	}
+	t.Run("sidecar preStop sleep over the grace period", func(t *testing.T) {
+		_, err := buildPods(t, webComponent(nil, sidecarTrait(sleep(31))), nil)
+		wantRefusal(t, err, "sidecar:", "must not exceed terminationGracePeriodSeconds (30)")
+		if _, err := buildPods(t, webComponent(nil, sidecarTrait(sleep(30))), nil); err != nil {
+			t.Errorf("a sleep equal to the grace period was refused: %v", err)
+		}
+	})
+}
+
+// A trait's published schema does not offer the two inputs it refuses.
+func TestContainerTraits_TheSchemaDoesNotOfferWhatIsRefused(t *testing.T) {
+	for name, h := range map[string]interface {
+		PropertySchema() map[string]oam.PropertySchema
+	}{"sidecar": &traits.SidecarHandler{}, "init-container": &traits.InitContainerHandler{}} {
+		props := h.PropertySchema()
+		fileKey := props["env"].Items.Properties["valueFrom"].Properties["fileKeyRef"].Description
+		if !strings.Contains(fileKey, "Not supported in a trait") {
+			t.Errorf("%s: fileKeyRef is described as %q", name, fileKey)
+		}
+		limits := props["resources"].Properties["limits"].Description
+		if !strings.Contains(limits, "`unlimited` is not supported in a trait") || strings.Contains(limits, "opts out") {
+			t.Errorf("%s: limits is described as %q", name, limits)
+		}
 	}
 }

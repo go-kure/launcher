@@ -2,6 +2,7 @@ package components
 
 import (
 	"fmt"
+	"slices"
 
 	corev1 "k8s.io/api/core/v1"
 
@@ -97,7 +98,18 @@ func ParseSidecarEntry(entry map[string]any) (container *corev1.Container, fills
 		return nil, nil, err
 	}
 	container, err = buildSidecarContainer(sc)
-	return container, sc.portFills, err
+	return container, entryFills(sc.portFills, sc.Resources), err
+}
+
+// entryFills are the paths a container entry's build filled: the port protocols the parser
+// filled, and the requests and memory limit buildResourceRequirements adds, as the component
+// reports them for its own containers.
+func entryFills(portFills []string, res ResourceRequirements) []string {
+	fills := slices.Clone(portFills)
+	for _, f := range builtinResourceFills(res) {
+		fills = append(fills, f.path())
+	}
+	return fills
 }
 
 // ParseInitContainerEntry is ParseSidecarEntry for one entry of the `initContainers`
@@ -113,7 +125,7 @@ func ParseInitContainerEntry(entry map[string]any) (container *corev1.Container,
 		return nil, nil, err
 	}
 	container, err = buildInitContainer(ic)
-	return container, ic.portFills, err
+	return container, entryFills(ic.portFills, ic.Resources), err
 }
 
 // refuseTraitContainer is the two refusals above.
@@ -132,13 +144,38 @@ func refuseTraitContainer(label string, resources ResourceRequirements, env []co
 // SidecarEntrySchema is the schema of one entry of the `sidecars` property. Each call
 // returns a new value.
 func SidecarEntrySchema() oam.PropertySchema {
-	return *schemaSidecars().Items
+	s := *schemaSidecars().Items
+	describeTraitRefusals(&s)
+	return s
 }
 
 // InitContainerEntrySchema is the schema of one entry of the `initContainers` property.
 // Each call returns a new value.
 func InitContainerEntrySchema() oam.PropertySchema {
-	return *schemaInitContainers().Items
+	s := *schemaInitContainers().Items
+	describeTraitRefusals(&s)
+	return s
+}
+
+// describeTraitRefusals rewrites the descriptions of the two inputs a trait refuses
+// (refuseTraitContainer), so the schema a trait publishes does not offer them. Both keys stay
+// declared: a document that writes one reaches the refusal that says why. s is a fresh tree,
+// and its maps are changed in place.
+func describeTraitRefusals(s *oam.PropertySchema) {
+	if env, ok := s.Properties["env"]; ok && env.Items != nil {
+		if from, ok := env.Items.Properties["valueFrom"]; ok {
+			if f, ok := from.Properties["fileKeyRef"]; ok {
+				f.Description = "Not supported in a trait, which would have to check the volume the file is read from: set it on the component, or use a Secret or ConfigMap key."
+				from.Properties["fileKeyRef"] = f
+			}
+		}
+	}
+	if res, ok := s.Properties["resources"]; ok {
+		if limits, ok := res.Properties["limits"]; ok {
+			limits.Description = "Maximum resources the container may use. Additional named resources (e.g. ephemeral-storage, nvidia.com/gpu) beyond cpu/memory are also accepted. The string `unlimited` is not supported in a trait, because the policy's maxima are read off the limits of the built container: set it on the component."
+			res.Properties["limits"] = limits
+		}
+	}
 }
 
 // ContainerEntryBounds are the bounds of one container entry the component declares on a
@@ -191,6 +228,33 @@ func CheckAddedContainerPorts(ps *corev1.PodSpec, c *corev1.Container) error {
 // is refused.
 func CheckContainerVolumeModes(modes map[string]bool, c *corev1.Container) error {
 	return checkContainerVolumeModes(modes, fmt.Sprintf("the added container %q", c.Name), c.VolumeMounts, c.VolumeDevices)
+}
+
+// CheckPodWithAddedContainer runs, on the pod as it is once c is added (to the init
+// containers when init, else to the containers), the checks the component makes on its
+// assembled pod and that no single container can answer: a Windows or Linux field the pod's
+// os does not take, a resize policy a Never pod refuses, a lifecycle sleep longer than the
+// grace period, and a runAsUser of 0 under runAsNonRoot. HostProcess in a pod of others is
+// left out: the policy bound on it is the pod check's, which runs after the trait and must be
+// the refusal a policy that forbids it gives. barePod marks a Pod object, whose negative grace
+// period reads as 1. ps is not changed.
+func CheckPodWithAddedContainer(ps *corev1.PodSpec, c *corev1.Container, init, barePod bool) error {
+	pod := ps.DeepCopy()
+	if init {
+		pod.InitContainers = append(pod.InitContainers, *c.DeepCopy())
+	} else {
+		pod.Containers = append(pod.Containers, *c.DeepCopy())
+	}
+	if err := validateContainerOSFields(pod); err != nil {
+		return err
+	}
+	if err := checkResizePolicyRestart(pod); err != nil {
+		return err
+	}
+	if err := checkLifecycleSleep("", pod, barePod); err != nil {
+		return err
+	}
+	return validateEffectiveRunAsUser(pod)
 }
 
 // EnvEntrySchema is the schema of one entry of the `env` property. Each call returns a
