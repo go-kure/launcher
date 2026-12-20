@@ -1,6 +1,7 @@
 package kurel
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -21,9 +22,9 @@ const redisExampleDir = "../../../examples/redis-trait"
 
 // redisExampleDeployments loads the example's trait document, parses its app.yaml with
 // traitProps set on the trait it writes, transforms it under policy and generates it. It returns
-// the container names of each Deployment by name. An error is the transform's or the
-// generation's, where the pod check runs.
-func redisExampleDeployments(t *testing.T, policy oam.Policy, traitProps map[string]any) (map[string][]string, error) {
+// the container names of each Deployment by name, and the transform's and the generation's
+// errors apart: the pod check runs at generation, so a test that wants it names that stage.
+func redisExampleDeployments(t *testing.T, policy oam.Policy, traitProps map[string]any) (deployments map[string][]string, transformErr, generateErr error) {
 	t.Helper()
 	tr := newBuiltinTransformer()
 	ships, err := shipped.Load(tr)
@@ -50,13 +51,13 @@ func redisExampleDeployments(t *testing.T, policy oam.Policy, traitProps map[str
 	}
 	cluster, _, err := tr.TransformWithPolicy(app, oam.TransformContext{Domain: kurelDomain, Policy: policy})
 	if err != nil {
-		return nil, err
+		return nil, err, nil
 	}
 	generated, err := oam.GenerateApplications(cluster)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	deployments := map[string][]string{}
+	deployments = map[string][]string{}
 	for _, a := range generated {
 		for _, o := range a.Objects {
 			if d, ok := (*o).(*appsv1.Deployment); ok {
@@ -66,7 +67,7 @@ func redisExampleDeployments(t *testing.T, policy oam.Policy, traitProps map[str
 			}
 		}
 	}
-	return deployments, nil
+	return deployments, nil, nil
 }
 
 // The example builds with `kurel build`: the document's sidecar is a second container of the
@@ -110,17 +111,20 @@ func TestRedisTraitExample_ForbidListRefusesNamingSidecar(t *testing.T) {
 		"forbids sidecar by its identity": {forbidden: []string{"sidecar.launcher.gokure.dev@v1"}, refused: true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			deployments, err := redisExampleDeployments(t, &builtinCapPolicy{forbidden: tc.forbidden}, nil)
+			deployments, terr, gerr := redisExampleDeployments(t, &builtinCapPolicy{forbidden: tc.forbidden}, nil)
 			if !tc.refused {
-				if err != nil {
-					t.Fatalf("unexpected refusal: %v", err)
+				if terr != nil || gerr != nil {
+					t.Fatalf("unexpected refusal: transform %v, generate %v", terr, gerr)
 				}
 				if got := deployments["web"]; !slices.Equal(got, []string{"web", "redis"}) {
 					t.Errorf("Deployment web containers = %v, want [web redis]", got)
 				}
 				return
 			}
-			requireRefused(t, err, "sidecar")
+			if gerr != nil {
+				t.Fatalf("the list refuses at the transform, got a generation error: %v", gerr)
+			}
+			requireRefused(t, terr, "sidecar")
 		})
 	}
 }
@@ -131,12 +135,21 @@ func TestRedisTraitExample_ForbidListRefusesNamingSidecar(t *testing.T) {
 func TestRedisTraitExample_ImageOutsideRegistriesRefusedByThePodCheck(t *testing.T) {
 	policy := registryPolicy{NoopPolicy: &oam.NoopPolicy{}, registries: []string{"ghcr.io"}}
 
-	_, err := redisExampleDeployments(t, policy, nil)
-	requireRefused(t, err, `trait "sidecar"`, "redis.example.org", "docker.io")
+	// The transform passes and generation refuses: the pod check, not an earlier layer, holds the
+	// image, and it does so as a registry refusal.
+	_, terr, gerr := redisExampleDeployments(t, policy, nil)
+	if terr != nil {
+		t.Fatalf("the transform refused, want the pod check at generation: %v", terr)
+	}
+	requireRefused(t, gerr, `trait "sidecar"`, "redis.example.org", "docker.io")
+	var violation *oam.ViolationError
+	if !errors.As(gerr, &violation) || violation.Class != oam.RefusalRegistry {
+		t.Errorf("the refusal is not a registry violation: %#v", gerr)
+	}
 
-	deployments, err := redisExampleDeployments(t, policy, map[string]any{"image": "ghcr.io/example/redis:7.4-alpine"})
-	if err != nil {
-		t.Fatalf("an image from an allowed registry was refused: %v", err)
+	deployments, terr, gerr := redisExampleDeployments(t, policy, map[string]any{"image": "ghcr.io/example/redis:7.4-alpine"})
+	if terr != nil || gerr != nil {
+		t.Fatalf("an image from an allowed registry was refused: transform %v, generate %v", terr, gerr)
 	}
 	if got := deployments["web"]; !slices.Equal(got, []string{"web", "redis"}) {
 		t.Errorf("Deployment web containers = %v, want [web redis]", got)
