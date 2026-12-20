@@ -18,8 +18,10 @@ import (
 // both directions, so a kind that emits a custom resource of a group it does not
 // declare fails, and so does a declaration the kind does not emit.
 //
-// Traits are out: Transformer.platformNeeds reads components only
-// (go-kure/launcher#2036 covers the trait half).
+// A trait declares its groups the same way (go-kure/launcher#2036), and
+// Transformer.platformNeeds reads the traits of each lowered component beside the
+// component's own; TestBuiltins_TraitPlatformNeedsFollowWhatTheyEmit ties them to
+// what each trait adds to its host's output, with the same base-group test.
 
 // fluxBaseGroups are the Flux API groups. A launcher package is delivered
 // through Flux, so Flux is part of the base a package assumes, like core
@@ -153,7 +155,8 @@ func TestBuiltins_ComponentPlatformNeedsFollowWhatTheyEmit(t *testing.T) {
 // TestBuiltins_RulePlatformNeedsAreTheirTargets: a lowering rule declares what
 // the kinds it lowers into declare, nothing more and nothing less, so a rule that
 // lowers into a kind needing a group needs it too (postgresql, tls-certificate).
-// A target type that is a trait is left out: traits declare nothing yet.
+// A target type that is a trait is left out here:
+// TestBuiltins_TraitRulePlatformNeedsAreTheirTargets reads the trait rules.
 func TestBuiltins_RulePlatformNeedsAreTheirTargets(t *testing.T) {
 	contracts := newBuiltinTransformer().HandlerContracts().Components
 	for _, name := range slices.Sorted(maps.Keys(builtinComponentLoweringRules())) {
@@ -178,5 +181,201 @@ func TestBuiltins_RulePlatformNeedsAreTheirTargets(t *testing.T) {
 		if got := declaredGroups(contracts[name]); !slices.Equal(got, want) {
 			t.Errorf("rule %q declares platform needs %v, the kinds it lowers into declare %v", name, got, want)
 		}
+	}
+}
+
+// TestBuiltins_TraitPlatformNeedsFollowWhatTheyEmit renders every trait fixture
+// (traitLabelFixtures, complete against the registries) on its host and on the
+// host alone, and requires the trait to declare exactly the custom groups it adds
+// to the host's output: the custom resource a trait emits is of one group it
+// declares, and a trait whose objects are of a base group declares none. A trait
+// rule declares the superset of what it may lower into
+// (TestBuiltins_TraitRulePlatformNeedsAreTheirTargets), so the one render only has
+// to stay inside it.
+func TestBuiltins_TraitPlatformNeedsFollowWhatTheyEmit(t *testing.T) {
+	contracts := newBuiltinTransformer().HandlerContracts().Traits
+	rules := builtinTraitLoweringRules()
+	for _, trait := range slices.Sorted(maps.Keys(traitLabelFixtures)) {
+		t.Run(trait, func(t *testing.T) {
+			meta, ok := contracts[trait]
+			if !ok {
+				t.Fatalf("trait type %q has a fixture and no published contract", trait)
+			}
+			got := declaredGroups(meta)
+			fx := traitLabelFixtures[trait]
+			host, hostProps := fx.host, fx.hostProps
+			if host == "" {
+				host, hostProps = webserviceHost()
+			}
+			emitted := traitAddedGroups(t, host, hostProps, trait, fx.props)
+			if _, isRule := rules[trait]; isRule {
+				for _, g := range emitted {
+					if !slices.Contains(got, g) {
+						t.Errorf("rule %s adds a %s object and declares %v", trait, g, got)
+					}
+				}
+				return
+			}
+			if !slices.Equal(got, emitted) {
+				t.Errorf("%s declares platform needs %v, its output adds custom resources of %v", trait, got, emitted)
+			}
+			for _, need := range meta.PlatformNeeds {
+				if need.When != "" {
+					t.Errorf("%s declares %q only when %q; a trait's one group is always needed", trait, need.Capability, need.When)
+				}
+			}
+		})
+	}
+}
+
+// traitAddedGroups is the custom groups the render of a trait on its host holds
+// beyond the render of the host alone.
+func traitAddedGroups(t *testing.T, host string, hostProps map[string]any, trait string, traitProps map[string]any) []string {
+	t.Helper()
+	const name = "widget"
+	alone := customGroups(renderLabelInvariant(t, labelInvariantApp(name, host, hostProps, "", nil)))
+	with := customGroups(renderLabelInvariant(t, labelInvariantApp(name, host, hostProps, trait, traitProps)))
+	return slices.DeleteFunc(with, func(g string) bool { return slices.Contains(alone, g) })
+}
+
+// TestBuiltins_TraitOptionalObjectsAreDeclared: the objects a trait writes only
+// for one property are of the group it declares for every use, so the second
+// object of volsync (a ReplicationDestination, with restore) and the rule of
+// monitoring (a VMRule, with alerts) need no group of their own.
+func TestBuiltins_TraitOptionalObjectsAreDeclared(t *testing.T) {
+	contracts := newBuiltinTransformer().HandlerContracts().Traits
+	volsync := traitLabelFixtures["volsync"]
+	restore := maps.Clone(volsync.props)
+	restore["restore"] = map[string]any{"capacity": "10Gi"}
+	webHost, webProps := webserviceHost()
+	for _, tc := range []struct {
+		trait, kind string
+		host        string
+		hostProps   map[string]any
+		props       map[string]any
+	}{
+		{"volsync", "ReplicationDestination", volsync.host, volsync.hostProps, restore},
+		{"monitoring", "VMRule", webHost, webProps, map[string]any{"rules": []any{map[string]any{
+			"name": "alerts", "rules": []any{map[string]any{"alert": "Down", "expr": "up == 0"}}}}}},
+	} {
+		t.Run(tc.trait+" "+tc.kind, func(t *testing.T) {
+			declared := declaredGroups(contracts[tc.trait])
+			docs := renderLabelInvariant(t, labelInvariantApp("widget", tc.host, tc.hostProps, tc.trait, tc.props))
+			var found bool
+			for _, d := range docs {
+				if d["kind"] != tc.kind {
+					continue
+				}
+				found = true
+				if g := objectGroup(d); !slices.Contains(declared, g) {
+					t.Errorf("%s emits a %s of group %q and declares %v", tc.trait, tc.kind, g, declared)
+				}
+			}
+			if !found {
+				t.Fatalf("the render holds no %s", tc.kind)
+			}
+		})
+	}
+}
+
+// TestBuiltins_TraitRulePlatformNeedsAreTheirTargets: a trait lowering rule
+// declares what the trait types it lowers into declare, nothing more and nothing
+// less, so `expose` needs the Gateway API group that its httproute target does,
+// though a cluster that exposes through an ingress never emits it. The report of
+// an application reads the lowered traits, so it stays exact per input.
+func TestBuiltins_TraitRulePlatformNeedsAreTheirTargets(t *testing.T) {
+	contracts := newBuiltinTransformer().HandlerContracts().Traits
+	for _, name := range slices.Sorted(maps.Keys(builtinTraitLoweringRules())) {
+		declarer, ok := builtinTraitLoweringRules()[name].(oam.LoweringTargetDeclarer)
+		if !ok {
+			t.Errorf("trait rule %q does not declare its targets", name)
+			continue
+		}
+		union := map[string]bool{}
+		for _, target := range declarer.LoweringTargets().TraitTypes {
+			meta, ok := contracts[target]
+			if !ok {
+				t.Errorf("trait rule %q lowers into %q, which publishes no contract", name, target)
+				continue
+			}
+			for _, g := range declaredGroups(meta) {
+				union[g] = true
+			}
+		}
+		want := slices.Sorted(maps.Keys(union))
+		if got := declaredGroups(contracts[name]); !slices.Equal(got, want) {
+			t.Errorf("trait rule %q declares platform needs %v, the traits it lowers into declare %v", name, got, want)
+		}
+	}
+	// The rule's need is a superset: only the gateway target emits it, and the
+	// contract says so in its When, which the trait itself leaves empty.
+	needs := contracts["expose"].PlatformNeeds
+	if len(needs) != 1 || needs[0].When != "controllerType gateway" {
+		t.Errorf("expose declares platform needs %+v, want the Gateway API group once, with When %q", needs, "controllerType gateway")
+	}
+}
+
+// TestBuiltinTransform_TraitPlatformNeeds: a real build reports the need of a
+// trait beside its component's (go-kure/launcher#2036), once where both declare
+// it, and none for a trait of a base group.
+func TestBuiltinTransform_TraitPlatformNeeds(t *testing.T) {
+	const header = `apiVersion: launcher.gokure.dev/v1alpha1
+kind: Application
+metadata:
+  name: shop
+  namespace: shop
+spec:
+  components:
+    - name: api
+      type: webservice
+      properties:
+        image: ghcr.io/example/api:v1.0.0
+        port: 9090
+`
+	const route = `        - type: httproute
+          properties:
+            parentRefs:
+              - name: gw
+            rules:
+              - backendRefs:
+                  - name: api
+                    port: 9090
+`
+	tests := []struct {
+		name string
+		app  string
+		want []string
+	}{
+		{name: "no trait", app: header, want: nil},
+		{name: "a trait of a custom group", app: header + "      traits:\n" + route, want: []string{"gateway.networking.k8s.io"}},
+		{
+			name: "a trait of a base group",
+			app:  header + "      traits:\n        - type: configmap\n          properties:\n            name: cfg\n            data:\n              K: v\n",
+			want: nil,
+		},
+		{
+			// The httproute component and the httproute trait declare one group.
+			name: "the group a component and its trait both declare",
+			app: header + "      traits:\n" + route +
+				"    - name: web-route\n      type: httproute\n      properties:\n        parentRefs:\n          - name: gw\n        rules:\n          - backendRefs:\n              - name: api\n                port: 9090\n",
+			want: []string{"gateway.networking.k8s.io"},
+		},
+		{
+			name: "a trait group beside a component group",
+			app: header + "      traits:\n" + route +
+				"    - name: db\n      type: postgresql\n      properties:\n        replicas: 1\n",
+			want: []string{"gateway.networking.k8s.io", "postgresql.cnpg.io"},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			_, result, err := transformWithBuiltins(t, tc.app)
+			if err != nil {
+				t.Fatalf("transforming: %v", err)
+			}
+			if !slices.Equal(result.PlatformNeeds, tc.want) {
+				t.Errorf("PlatformNeeds = %#v, want %#v", result.PlatformNeeds, tc.want)
+			}
+		})
 	}
 }

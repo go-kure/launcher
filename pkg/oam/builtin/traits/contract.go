@@ -3,6 +3,7 @@ package traits
 import (
 	"github.com/go-kure/launcher/pkg/oam"
 	"github.com/go-kure/launcher/pkg/oam/builtin"
+	"github.com/go-kure/launcher/pkg/oam/builtin/components"
 )
 
 // This file holds the contract metadata of every built-in trait handler and
@@ -10,6 +11,17 @@ import (
 // (oam.LoweringTargetDeclarer). The scheme is builtin.ContractVersion's: the
 // family is the type name, and a type whose CapabilityRequired is true lists
 // its own capability key.
+//
+// A trait that emits a custom resource declares the API group it needs the
+// platform to serve, as its PlatformNeeds, with the rule of the component kinds
+// (kindsByNeededGroup in package components, go-kure/launcher#2035): the group
+// comes from that package's constants, whether or not any platform provides it,
+// and a trait whose objects are of a base group (core Kubernetes, and Flux,
+// through which a launcher package is delivered) declares none. A trait that
+// writes no object of its own declares none either. The platform needs tests in
+// pkg/cmd/kurel render every trait but the expose rule on its host and require
+// the declaration to match what it adds, in both directions; the expose rule is
+// held to the union of the traits it lowers into (go-kure/launcher#2036).
 
 // contract is the metadata of the built-in trait type typ. capabilityKeys are
 // the ClusterProfile capability keys the type cannot do without.
@@ -17,16 +29,24 @@ func contract(typ string, capabilityKeys ...string) oam.ContractMetadata {
 	return oam.ContractMetadata{Family: typ, Version: builtin.ContractVersion, RequiredCapabilityKeys: capabilityKeys}
 }
 
+// needing is meta declaring the one API group its objects belong to.
+func needing(meta oam.ContractMetadata, group string) oam.ContractMetadata {
+	meta.PlatformNeeds = []oam.PlatformNeed{{Capability: group}}
+	return meta
+}
+
 // ContractMetadata implements oam.ContractDescriber.
 func (h *IngressHandler) ContractMetadata() oam.ContractMetadata { return contract("ingress") }
 
 // ContractMetadata implements oam.ContractDescriber.
-func (h *HTTPRouteHandler) ContractMetadata() oam.ContractMetadata { return contract("httproute") }
+func (h *HTTPRouteHandler) ContractMetadata() oam.ContractMetadata {
+	return needing(contract("httproute"), components.GatewayAPIGroup)
+}
 
 // ContractMetadata implements oam.ContractDescriber. The "certificate"
 // capability is required (CapabilityRequired).
 func (h *CertificateHandler) ContractMetadata() oam.ContractMetadata {
-	return contract("certificate", "certificate")
+	return needing(contract("certificate", "certificate"), components.CertManagerGroup)
 }
 
 // ContractMetadata implements oam.ContractDescriber.
@@ -38,7 +58,7 @@ func (h *PVCHandler) ContractMetadata() oam.ContractMetadata { return contract("
 // ContractMetadata implements oam.ContractDescriber. The "external-secret"
 // capability is read when present and not required (CapabilityRequired).
 func (h *ExternalSecretHandler) ContractMetadata() oam.ContractMetadata {
-	return contract("external-secret")
+	return needing(contract("external-secret"), components.ExternalSecretsGroup)
 }
 
 // ContractMetadata implements oam.ContractDescriber.
@@ -54,11 +74,13 @@ func (h *NetworkPolicyHandler) ContractMetadata() oam.ContractMetadata {
 
 // ContractMetadata implements oam.ContractDescriber.
 func (h *CiliumNetworkPolicyHandler) ContractMetadata() oam.ContractMetadata {
-	return contract("cilium-networkpolicy")
+	return needing(contract("cilium-networkpolicy"), components.CiliumGroup)
 }
 
 // ContractMetadata implements oam.ContractDescriber.
-func (h *VolSyncHandler) ContractMetadata() oam.ContractMetadata { return contract("volsync") }
+func (h *VolSyncHandler) ContractMetadata() oam.ContractMetadata {
+	return needing(contract("volsync"), components.VolsyncGroup)
+}
 
 // ContractMetadata implements oam.ContractDescriber.
 func (h *RBACHandler) ContractMetadata() oam.ContractMetadata { return contract("rbac") }
@@ -90,7 +112,7 @@ func (h *DisruptionHandler) ContractMetadata() oam.ContractMetadata {
 
 // ContractMetadata implements oam.ContractDescriber.
 func (h *MonitoringHandler) ContractMetadata() oam.ContractMetadata {
-	return contract("monitoring")
+	return needing(contract("monitoring"), components.VictoriaMetricsGroup)
 }
 
 // ContractMetadata implements oam.ContractDescriber.
@@ -116,8 +138,17 @@ func (h *InitContainerHandler) ContractMetadata() oam.ContractMetadata {
 }
 
 // ContractMetadata implements oam.ContractDescriber. The "expose" capability is
-// required (CapabilityRequired): it chooses between the two targets.
-func (ExposeRule) ContractMetadata() oam.ContractMetadata { return contract("expose", "expose") }
+// required (CapabilityRequired): it chooses between the two targets. Like a
+// component rule, it declares the superset of what it may lower into: the Gateway
+// API group of the "httproute" target, which only a gateway controller type
+// emits (the "ingress" target is of a base group). A build reports the need of
+// the trait it lowered into, so an expose that lowered into an ingress adds no
+// need of its own.
+func (ExposeRule) ContractMetadata() oam.ContractMetadata {
+	meta := contract("expose", "expose")
+	meta.PlatformNeeds = []oam.PlatformNeed{{Capability: components.GatewayAPIGroup, When: "controllerType gateway"}}
+	return meta
+}
 
 // LoweringTargets implements oam.LoweringTargetDeclarer: the trait of the
 // exposure the "expose" capability selects.

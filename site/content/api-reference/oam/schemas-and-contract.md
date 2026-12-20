@@ -796,15 +796,26 @@ kinds it lowers into: the `postgresql` rule declares `postgresql.cnpg.io` and
 `tls-certificate` rule declares `cert-manager.io`. A kind emits one object, so it
 declares one group; `pkg/cmd/kurel` renders every kind and fails when a kind emits a
 custom group it does not declare, and when it declares one it does not emit. A trait
-that emits a custom resource declares nothing yet, and `PolicyResult.PlatformNeeds`
-reads components only (go-kure/launcher#2036).
+that emits a custom resource declares its group the same way: `certificate`
+(`cert-manager.io`), `external-secret` (`external-secrets.io`), `volsync`
+(`volsync.backube`), `cilium-networkpolicy` (`cilium.io`), `httproute`
+(`gateway.networking.k8s.io`) and `monitoring` (`operator.victoriametrics.com`). The
+`expose` rule declares the superset of what it lowers into, the Gateway API group with
+When `controllerType gateway`. Every other trait declares none, as its objects are of core
+Kubernetes or it writes none, and `pkg/cmd/kurel` renders every trait but `expose` on its
+host and fails when a trait adds a custom group it does not declare, and when it declares
+one it does not add; `expose` must declare the union of the traits it lowers into
+(go-kure/launcher#2036).
 
 Two places carry a need, and they answer different questions.
 `Transformer.HandlerContracts()` publishes what each type declares: for a lowering
 rule such as `postgresql` that is the superset of what it may emit, for discovery.
 `PolicyResult.PlatformNeeds`, returned by `TransformWithPolicy`, is the sorted,
-deduplicated union of what the handlers of the components of the lowered application
-declare, so it is what that application emits. A handler that implements the optional
+deduplicated union of what the handlers of the components of the lowered application, and
+the handlers of those components' traits, declare, so it is what that application emits:
+one name where a component and its trait both declare it, and an `expose` that lowered
+into an `ingress` adds no Gateway API group, because `expose` has been replaced by the
+`ingress` trait it lowered into. A handler that implements the optional
 interface `ComponentPlatformNeeds` (`PlatformNeedsFor(component *Component)
 []PlatformNeed`) answers for each component by its properties, and that answer is used
 in place of its static list. The `cnpg-cluster` handler does so: it adds
@@ -815,8 +826,9 @@ that does neither reports `postgresql.cnpg.io` only. It follows
 `ConsumedCapabilities` (see [Transform and lowering](transform-and-lowering.md)): a
 report, nothing enforced, nil when nothing declared a need, and not produced by
 `LowerRaws`, which returns no result. The report reads the components of the lowered
-document: a component a trait lowering rule emits is in it, and a sub-application a
-trait adds after lowering is not. No CloudNativePG kind is added that way. **Library addition**: `ContractMetadata` and `PolicyResult`
+document and their traits: a component a trait lowering rule emits is in it, and a
+sub-application a trait adds after lowering is not, though the trait that added it is
+read. No CloudNativePG kind is added that way. **Library addition**: `ContractMetadata` and `PolicyResult`
 gained a field each, so an unkeyed composite literal of either no longer compiles;
 none exists in this repository.
 

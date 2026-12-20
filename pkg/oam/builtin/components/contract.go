@@ -11,20 +11,22 @@ import (
 // family is the type name. No component requires a ClusterProfile capability.
 
 // The API groups a built-in kind's output needs the platform to serve, as
-// oam.PlatformNeed.Capability names them.
+// oam.PlatformNeed.Capability names them. The six a built-in trait also emits are
+// exported, so the trait contracts (package traits) name the same constant and
+// keep no second copy of the string (go-kure/launcher#2036).
 const (
 	cnpgGroup            = "postgresql.cnpg.io"
 	barmanGroup          = "barmancloud.cnpg.io"
-	certManagerGroup     = "cert-manager.io"
-	ciliumGroup          = "cilium.io"
-	externalSecretsGroup = "external-secrets.io"
+	CertManagerGroup     = "cert-manager.io"
+	CiliumGroup          = "cilium.io"
+	ExternalSecretsGroup = "external-secrets.io"
 	garageGroup          = "garage.rajsingh.info"
-	gatewayAPIGroup      = "gateway.networking.k8s.io"
+	GatewayAPIGroup      = "gateway.networking.k8s.io"
 	mariadbGroup         = "k8s.mariadb.com"
 	metallbGroup         = "metallb.io"
 	monitoringGroup      = "monitoring.coreos.com"
-	victoriaMetricsGroup = "operator.victoriametrics.com"
-	volsyncGroup         = "volsync.backube"
+	VictoriaMetricsGroup = "operator.victoriametrics.com"
+	VolsyncGroup         = "volsync.backube"
 )
 
 // kindsByNeededGroup is the one list of the platform needs of the built-in
@@ -52,16 +54,16 @@ var kindsByNeededGroup = map[string][]string{
 		"cnpg-scheduledbackup", "cnpg-subscription",
 	},
 	barmanGroup:      {"cnpg-objectstore"},
-	certManagerGroup: {"certificate", "clusterissuer", "issuer"},
-	ciliumGroup: {
+	CertManagerGroup: {"certificate", "clusterissuer", "issuer"},
+	CiliumGroup: {
 		"cilium-bgpadvertisement", "cilium-bgpclusterconfig", "cilium-bgpnodeconfigoverride",
 		"cilium-bgppeerconfig", "cilium-cidrgroup", "cilium-clusterwidenetworkpolicy",
 		"cilium-egressgatewaypolicy", "cilium-loadbalancerippool", "cilium-localredirectpolicy",
 		"cilium-networkpolicy", "cilium-nodeconfig",
 	},
-	externalSecretsGroup: {"clusterexternalsecret", "clustersecretstore", "externalsecret", "secretstore"},
+	ExternalSecretsGroup: {"clusterexternalsecret", "clustersecretstore", "externalsecret", "secretstore"},
 	garageGroup:          {"garage-bucket", "garage-key"},
-	gatewayAPIGroup: {
+	GatewayAPIGroup: {
 		"backendtlspolicy", "gateway", "gatewayclass", "grpcroute", "httproute",
 		"listenerset", "referencegrant", "tcproute", "tlsroute", "udproute",
 	},
@@ -74,13 +76,13 @@ var kindsByNeededGroup = map[string][]string{
 		"alertmanager", "podmonitor", "prometheus", "prometheus-probe", "prometheusrule",
 		"servicemonitor", "thanosruler",
 	},
-	victoriaMetricsGroup: {
+	VictoriaMetricsGroup: {
 		"vl-agent", "vl-cluster", "vl-distributed", "vl-single",
 		"vm-agent", "vm-alert", "vm-alertmanager", "vm-alertmanager-config", "vm-anomaly",
 		"vm-auth", "vm-cluster", "vm-distributed", "vm-estimator", "vm-single",
 		"vt-agent", "vt-cluster", "vt-single",
 	},
-	volsyncGroup: {"replicationdestination", "replicationsource"},
+	VolsyncGroup: {"replicationdestination", "replicationsource"},
 }
 
 // platformNeedsByKind is kindsByNeededGroup turned to the group of each kind,

@@ -173,3 +173,97 @@ func TestPlatformNeeds_NotEnforced(t *testing.T) {
 		t.Errorf("a declared need changed the output: %+v vs %+v", withNeed, without)
 	}
 }
+
+// --- the traits of a component (go-kure/launcher#2036) ---
+
+// needyTraitHandler is a trait handler that declares platform needs.
+type needyTraitHandler struct {
+	stubTraitHandler
+	needs []PlatformNeed
+}
+
+func (h *needyTraitHandler) ContractMetadata() ContractMetadata {
+	return ContractMetadata{Family: h.typ, Version: "v1alpha1", PlatformNeeds: h.needs}
+}
+
+// needyTraitRule lowers the trait "rule-t" into the trait "emitted-t" and declares
+// a need of its own, which the report must not carry: it reports what is emitted.
+type needyTraitRule struct{}
+
+func (needyTraitRule) TraitType() string { return "rule-t" }
+func (needyTraitRule) LowerTrait(_ *Trait, _ LoweringContext) (LoweringResult, error) {
+	return LoweringResult{Traits: []Trait{{Type: "emitted-t"}}}, nil
+}
+func (needyTraitRule) ContractMetadata() ContractMetadata {
+	return ContractMetadata{Family: "rule-t", Version: "v1alpha1", PlatformNeeds: []PlatformNeed{{Capability: "rule.example.io"}}}
+}
+
+// traitNeedsTransformer has a plain component type "plain", a component type
+// "needy" declaring component.example.io and shared.example.io, and the traits
+// "t-needy" (trait.example.io and shared.example.io) and "t-plain" (none).
+func traitNeedsTransformer() *Transformer {
+	tr := NewTransformer(map[string]ComponentHandler{
+		"plain": &pipelineComponentHandler{typ: "plain"},
+		"needy": &needyComponentHandler{typ: "needy", needs: []PlatformNeed{{Capability: "component.example.io"}, {Capability: "shared.example.io"}}},
+	}, nil)
+	tr.RegisterTrait("t-needy", &needyTraitHandler{stubTraitHandler{typ: "t-needy"}, []PlatformNeed{{Capability: "trait.example.io"}, {Capability: "shared.example.io"}}})
+	tr.RegisterTrait("t-plain", &stubTraitHandler{typ: "t-plain"})
+	tr.RegisterTrait("emitted-t", &needyTraitHandler{stubTraitHandler{typ: "emitted-t"}, []PlatformNeed{{Capability: "emitted.example.io"}}})
+	tr.RegisterTraitLowering(needyTraitRule{})
+	return tr
+}
+
+// componentWithTraits is a one-component application of type typ carrying traits.
+func componentWithTraits(typ string, traits ...string) *Application {
+	app := singleComponentApp(terminalDocumentKind, typ, nil)
+	for _, trait := range traits {
+		app.Spec.Components[0].Traits = append(app.Spec.Components[0].Traits, Trait{Type: trait})
+	}
+	return app
+}
+
+// TestPlatformNeeds_ReportedForATrait: the need a trait's handler declares is in the
+// result, whether its component declares one or not, and a trait that declares none
+// adds none.
+func TestPlatformNeeds_ReportedForATrait(t *testing.T) {
+	tr := traitNeedsTransformer()
+	for _, tc := range []struct {
+		name string
+		app  *Application
+		want []string
+	}{
+		{"a trait on a plain component", componentWithTraits("plain", "t-needy"), []string{"shared.example.io", "trait.example.io"}},
+		{"a trait that declares none", componentWithTraits("plain", "t-plain"), nil},
+		{"a trait and a plain trait", componentWithTraits("plain", "t-plain", "t-needy"), []string{"shared.example.io", "trait.example.io"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := platformNeedsOf(t, tr, tc.app); !slices.Equal(got, tc.want) {
+				t.Errorf("PlatformNeeds = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestPlatformNeeds_ATraitAndItsComponentDeclareOnce: a capability the component and
+// its trait both declare is one entry, and the union is sorted.
+func TestPlatformNeeds_ATraitAndItsComponentDeclareOnce(t *testing.T) {
+	got := platformNeedsOf(t, traitNeedsTransformer(), componentWithTraits("needy", "t-needy"))
+	if want := []string{"component.example.io", "shared.example.io", "trait.example.io"}; !slices.Equal(got, want) {
+		t.Errorf("PlatformNeeds = %v, want %v", got, want)
+	}
+}
+
+// TestPlatformNeeds_ReportedThroughATraitLoweringRule: the need of the trait a rule
+// lowered into is reported and the rule's own declaration is not (the synthetic
+// rule declares a need of its own, apart from its target's, so the two cannot be
+// confused).
+func TestPlatformNeeds_ReportedThroughATraitLoweringRule(t *testing.T) {
+	tr := traitNeedsTransformer()
+	got := platformNeedsOf(t, tr, componentWithTraits("plain", "rule-t"))
+	if want := []string{"emitted.example.io"}; !slices.Equal(got, want) {
+		t.Errorf("PlatformNeeds = %v, want %v (the rule's own need rule.example.io must not appear)", got, want)
+	}
+	if published := tr.HandlerContracts().Traits["rule-t"].PlatformNeeds; len(published) != 1 || published[0].Capability != "rule.example.io" {
+		t.Errorf("HandlerContracts() publishes %+v for the rule, want its own declaration", published)
+	}
+}

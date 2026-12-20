@@ -164,7 +164,8 @@ func (s PropertySchema) groups() keyGroups {
 // into one warning per authored component or trait of that type, through the
 // Transformer's warning handler (never an error, never a change to the output); and
 // PlatformNeeds, which the transform collects from the components that exist after
-// lowering into PolicyResult.PlatformNeeds (a report, never an error); and
+// lowering, and from their traits, into PolicyResult.PlatformNeeds (a report, never an
+// error); and
 // Level, which Transformer.TypeCatalog reads into the type listing a client shows.
 // Nothing else on this struct is read or enforced by the engine.
 type ContractMetadata struct {
@@ -193,16 +194,16 @@ type ContractMetadata struct {
 	// capabilities, never an object or a Secret. Nothing enforces it: the
 	// build runs offline and fails on no unmet need. A consumer that wants what
 	// one application needs reads PolicyResult.PlatformNeeds, which reports the
-	// needs of the components that exist after lowering; this field, read
-	// through HandlerContracts, is for discovery and for a lowering rule, whose
-	// own declaration is the superset of what it may emit; a handler whose needs
-	// depend on a component's properties also implements ComponentPlatformNeeds,
-	// which the report reads in its place. nil when the
-	// contract declares none, which does not mean it needs none. A built-in
-	// kind that emits a custom resource declares its group whether or not any
-	// platform provides it; a kind of a base group declares none: core
-	// Kubernetes, and Flux, through which a launcher package is delivered
-	// (go-kure/launcher#2035).
+	// needs of the components that exist after lowering and of their traits; this
+	// field, read through HandlerContracts, is for discovery and for a lowering
+	// rule, whose own declaration is the superset of what it may emit; a
+	// component handler whose needs depend on a component's properties also
+	// implements ComponentPlatformNeeds, which the report reads in its place. nil
+	// when the contract declares none, which does not mean it needs none. A
+	// built-in kind or trait that emits a custom resource declares its group
+	// whether or not any platform provides it; one of a base group declares none:
+	// core Kubernetes, and Flux, through which a launcher package is delivered
+	// (go-kure/launcher#2035, and for traits go-kure/launcher#2036).
 	PlatformNeeds []PlatformNeed
 	// Readiness lists, for each kind of resource an entity of this contract
 	// provides, how a reader judges that the resource is ready: the status
