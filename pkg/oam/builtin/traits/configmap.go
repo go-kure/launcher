@@ -31,7 +31,8 @@ func (h *ConfigMapHandler) CanHandle(traitType string) bool {
 func (h *ConfigMapHandler) PropertySchema() map[string]oam.PropertySchema {
 	schema := maps.Clone((&components.ConfigMapHandler{}).PropertySchema())
 	schema["name"] = oam.PropertySchema{Type: oam.PropertyTypeString, Required: true, Description: "Name of the ConfigMap resource to create."}
-	schema["mountPath"] = oam.PropertySchema{Type: oam.PropertyTypeString, Description: "Path at which the ConfigMap is mounted as a volume into the component's workload; when set, the component is decorated with the volume mount."}
+	schema["mountPath"] = oam.PropertySchema{Type: oam.PropertyTypeString, Description: "Path at which the ConfigMap is mounted as a volume; when set, the named containers of the named workloads get the volume mount. workload and container say where; they apply only with mountPath, never to the ConfigMap itself."}
+	maps.Copy(schema, targetProperties(true))
 	return schema
 }
 
@@ -66,6 +67,15 @@ func (h *ConfigMapHandler) Apply(trait *oam.Trait, app *stack.Application, bundl
 	if mp, ok := props["mountPath"].(string); ok {
 		mountPath = mp
 	}
+	spec, err := parseTargets("configmap", props, true)
+	if err != nil {
+		return err
+	}
+	if mountPath == "" {
+		if err := refuseIdleTarget("configmap", spec, "mountPath"); err != nil {
+			return err
+		}
+	}
 
 	cm, err := components.ParseConfigMapProperties(props)
 	if err != nil {
@@ -84,7 +94,7 @@ func (h *ConfigMapHandler) Apply(trait *oam.Trait, app *stack.Application, bundl
 	bundle.Applications = append(bundle.Applications, cmApp)
 
 	if mountPath != "" {
-		app.Config = NewConfigMapDecorator(app.Config, name, mountPath)
+		app.Config = newConfigMapDecorator(app.Config, name, mountPath, spec, trait.ComponentType())
 	}
 
 	return nil
@@ -131,51 +141,64 @@ func (c *ConfigMapConfig) Generate(app *stack.Application) ([]*client.Object, er
 	return components.GenerateConfigMap(c.ConfigMap, name, app.Namespace, componentLabels(c.componentName))
 }
 
-// ConfigMapDecorator wraps an ApplicationConfig to add a volume and volumeMount
-// for a ConfigMap to any supported workload in the generated resources.
+// ConfigMapDecorator wraps an ApplicationConfig to add a volume to the workloads its target names
+// and a volumeMount to the containers it names.
 type ConfigMapDecorator struct {
 	decoratorBase
 	ConfigMapName string
 	MountPath     string
+	spec          targetSpec
+	componentType string
 }
 
-// NewConfigMapDecorator wraps inner so the named ConfigMap is mounted at mountPath.
-func NewConfigMapDecorator(inner stack.ApplicationConfig, configMapName, mountPath string) stack.ApplicationConfig {
+// NewConfigMapDecorator wraps inner so the named ConfigMap is mounted at mountPath in the
+// containers of the workloads target names. A zero target names none, which the omit rule
+// accepts only for the one workload of a component and the main container of a webservice or
+// worker (Target.ComponentType).
+func NewConfigMapDecorator(inner stack.ApplicationConfig, configMapName, mountPath string, target ...Target) stack.ApplicationConfig {
+	var t Target
+	if len(target) > 0 {
+		t = target[0]
+	}
+	return newConfigMapDecorator(inner, configMapName, mountPath, t.spec(true), t.ComponentType)
+}
+
+func newConfigMapDecorator(inner stack.ApplicationConfig, configMapName, mountPath string, spec targetSpec, componentType string) stack.ApplicationConfig {
 	dec := &ConfigMapDecorator{
 		decoratorBase: decoratorBase{Inner: inner},
 		ConfigMapName: configMapName,
 		MountPath:     mountPath,
+		spec:          spec,
+		componentType: componentType,
 	}
 	return wrapIfAugmenter(dec, inner)
 }
 
-// Generate calls the inner config's Generate and mounts the ConfigMap into
-// every workload among its objects (workloadPodSpecs). A component that
-// generates none is refused: the mount would otherwise apply to nothing.
+// Generate calls the inner config's Generate, resolves the workloads and containers the
+// target names among its objects, checks every one of them, and only then writes: a refusal
+// leaves no pod half changed. A component that generates no workload is refused: the mount
+// would otherwise apply to nothing.
 func (d *ConfigMapDecorator) Generate(app *stack.Application) ([]*client.Object, error) {
 	objects, err := d.Inner.Generate(app)
 	if err != nil {
 		return nil, err
 	}
 
-	podSpecs := workloadPodSpecs(objects)
-	if len(podSpecs) == 0 {
-		return nil, noWorkloadError("configmap", []string{"mountPath"}, decoratedComponent(d.decoratorBase, app), "")
+	ctx := targetContext{
+		trait: "configmap", component: decoratedComponent(d.decoratorBase, app), componentType: d.componentType,
+		mainContainer: app.Name, what: []string{"mountPath"},
 	}
-	if err := checkClaimTemplateCollision(objects, d.ConfigMapName,
-		"configmap mountPath", "rename the configmap via the 'name' property"); err != nil {
+	targets, err := d.spec.resolve(ctx, objects)
+	if err != nil {
 		return nil, err
 	}
-	for _, podSpec := range podSpecs {
-		if err := checkVolumeCollision(podSpec, d.ConfigMapName,
-			"configmap mountPath", "rename the configmap via the 'name' property"); err != nil {
+	for _, t := range targets {
+		if err := d.check(t); err != nil {
 			return nil, err
 		}
-		if err := checkMountPathCollision(podSpec, d.MountPath,
-			"configmap mountPath", "change the mountPath or the colliding volume's mount"); err != nil {
-			return nil, err
-		}
-		podSpec.Volumes = append(podSpec.Volumes, corev1.Volume{
+	}
+	for _, t := range targets {
+		t.workload.podSpec.Volumes = append(t.workload.podSpec.Volumes, corev1.Volume{
 			Name: d.ConfigMapName,
 			VolumeSource: corev1.VolumeSource{
 				ConfigMap: &corev1.ConfigMapVolumeSource{
@@ -183,11 +206,30 @@ func (d *ConfigMapDecorator) Generate(app *stack.Application) ([]*client.Object,
 				},
 			},
 		})
-		if len(podSpec.Containers) > 0 {
-			podSpec.Containers[0].VolumeMounts = append(podSpec.Containers[0].VolumeMounts,
+		for _, container := range t.containers {
+			container.VolumeMounts = append(container.VolumeMounts,
 				corev1.VolumeMount{Name: d.ConfigMapName, MountPath: d.MountPath})
 		}
 	}
 
 	return objects, nil
+}
+
+// check refuses what would make the pod invalid or the volume silently not the one written,
+// for one workload and the containers of it the mount goes to.
+func (d *ConfigMapDecorator) check(t resolvedTarget) error {
+	hint := "rename the configmap via the 'name' property"
+	if err := checkStatefulSetClaimTemplate(t.workload.object, d.ConfigMapName, "configmap mountPath", hint); err != nil {
+		return err
+	}
+	if err := checkVolumeCollision(t.workload.podSpec, d.ConfigMapName, "configmap mountPath", hint); err != nil {
+		return err
+	}
+	for _, container := range t.containers {
+		if err := checkContainerMountPath(container, d.MountPath,
+			"configmap mountPath", "change the mountPath or the colliding volume's mount"); err != nil {
+			return errors.Errorf("%w (container %q of %s/%s)", err, container.Name, t.workload.kind, t.workload.name)
+		}
+	}
+	return nil
 }

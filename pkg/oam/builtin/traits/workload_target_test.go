@@ -311,7 +311,7 @@ func TestPodSpecTraits_MixedOutput_ApplyToTheWorkload(t *testing.T) {
 			name: "configmap mountPath",
 			apply: func(app *stack.Application) error {
 				return (&traits.ConfigMapHandler{}).Apply(&oam.Trait{Type: "configmap", Properties: map[string]any{
-					"name": "cfg", "mountPath": "/etc/cfg", "data": map[string]any{"k": "v"},
+					"name": "cfg", "mountPath": "/etc/cfg", "container": "app", "data": map[string]any{"k": "v"},
 				}}, app, newBundle())
 			},
 			check: func(t *testing.T, spec corev1.PodSpec) {
@@ -325,7 +325,7 @@ func TestPodSpecTraits_MixedOutput_ApplyToTheWorkload(t *testing.T) {
 			apply: func(app *stack.Application) error {
 				return (&traits.ExternalSecretHandler{}).Apply(&oam.Trait{Type: "external-secret", Properties: map[string]any{
 					"secretName": "creds", "provider": "vault-backend", "envFrom": true, "mountPath": "/etc/creds",
-					"data": []any{map[string]any{"secretKey": "DB_PASSWORD"}},
+					"container": "app", "data": []any{map[string]any{"secretKey": "DB_PASSWORD"}},
 				}}, app, newBundle())
 			},
 			check: func(t *testing.T, spec corev1.PodSpec) {

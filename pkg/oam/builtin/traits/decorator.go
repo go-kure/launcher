@@ -280,29 +280,13 @@ func checkVolumeCollision(podSpec *corev1.PodSpec, name, source, hint string) er
 	return nil
 }
 
-// checkClaimTemplateCollision returns an error if a StatefulSet among objects
-// has a claim template named name (go-kure/launcher#385). A claim template
-// (spec.volumeClaimTemplates) has no entry in the pod's volumes, so
-// checkVolumeCollision cannot see it, and the StatefulSet controller replaces
-// a pod volume named like a claim template with the claim: the trait's
-// ConfigMap or Secret would never be mounted, whichever container mounts the
-// claim and even when none does.
-func checkClaimTemplateCollision(objects []*client.Object, name, source, hint string) error {
-	for _, objPtr := range objects {
-		if objPtr == nil {
-			continue
-		}
-		if err := checkStatefulSetClaimTemplate(*objPtr, name, source, hint); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// checkStatefulSetClaimTemplate is checkClaimTemplateCollision for one object: it refuses when
-// obj is a StatefulSet with a claim template named name, and passes any other object. A trait
-// that writes one workload's pod asks it about that workload alone, so a StatefulSet it does
-// not target never blocks it.
+// checkStatefulSetClaimTemplate returns an error if obj is a StatefulSet with a claim template
+// named name (go-kure/launcher#385), and passes any other object. A claim template
+// (spec.volumeClaimTemplates) has no entry in the pod's volumes, so checkVolumeCollision cannot
+// see it, and the StatefulSet controller replaces a pod volume named like a claim template with
+// the claim: the trait's ConfigMap or Secret would never be mounted, whichever container mounts
+// the claim and even when none does. A trait that writes one workload's pod asks it about that
+// workload alone, so a StatefulSet it does not target never blocks it.
 func checkStatefulSetClaimTemplate(obj client.Object, name, source, hint string) error {
 	sts, ok := obj.(*appsv1.StatefulSet)
 	if !ok {
@@ -443,24 +427,14 @@ func wrapIfAugmenter(outer decoratedConfig, inner stack.ApplicationConfig) stack
 	return wrapped
 }
 
-// checkMountPathCollision returns an error if podSpec's first container already
-// has a VolumeMount at mountPath. Two decorators can mount DIFFERENTLY NAMED
-// volumes at the same path — checkVolumeCollision (which compares Volume.Name)
-// does not catch that — yet Kubernetes requires every VolumeMount.MountPath in a
-// container to be unique and rejects the PodSpec otherwise. A raw block
-// device's devicePath is checked too (go-kure/launcher#385):
-// ValidateVolumeDevices refuses a devicePath that is also a mountPath in the
-// same container. hint names the property the caller can change to resolve
-// the collision.
-func checkMountPathCollision(podSpec *corev1.PodSpec, mountPath, source, hint string) error {
-	if len(podSpec.Containers) == 0 {
-		return nil
-	}
-	return checkContainerMountPath(&podSpec.Containers[0], mountPath, source, hint)
-}
-
-// checkContainerMountPath is checkMountPathCollision for one named container: a trait that
-// mounts into the containers its properties name checks each of them, not the first.
+// checkContainerMountPath returns an error if the container already has a VolumeMount at
+// mountPath. Two decorators can mount DIFFERENTLY NAMED volumes at the same path —
+// checkVolumeCollision (which compares Volume.Name) does not catch that — yet Kubernetes requires
+// every VolumeMount.MountPath in a container to be unique and rejects the PodSpec otherwise. A raw
+// block device's devicePath is checked too (go-kure/launcher#385): ValidateVolumeDevices refuses a
+// devicePath that is also a mountPath in the same container. hint names the property the caller
+// can change to resolve the collision. A trait that mounts into the containers its properties
+// name checks each of them.
 func checkContainerMountPath(c *corev1.Container, mountPath, source, hint string) error {
 	for _, vm := range c.VolumeMounts {
 		if vm.MountPath == mountPath {

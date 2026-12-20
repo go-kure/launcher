@@ -34,6 +34,42 @@ type targetSpec struct {
 	takesContainer bool
 }
 
+// Target names where a decorator built outside a transform writes: the exported form of what
+// parseTargets reads from a trait's properties. Workloads are <Kind>/<name>, Containers are container
+// names; an empty list means the property was left out, as in a document. ComponentType is the settled
+// component type (oam.Trait.ComponentType), which the omit rule reads: `container` may be left out only
+// on a webservice or a worker.
+type Target struct {
+	Workloads, Containers []string
+	ComponentType         string
+}
+
+// spec is the target as a trait that takes a container (or not) reads it.
+func (t Target) spec(takesContainer bool) targetSpec {
+	return targetSpec{workloads: t.Workloads, containers: t.Containers, takesContainer: takesContainer}
+}
+
+// refuseIdleTarget refuses a target that names a workload or a container for a trait that has
+// nothing to write there: what the author named would otherwise apply to nothing. writes names the
+// properties that make the trait write into a pod.
+func refuseIdleTarget(trait string, spec targetSpec, writes string) error {
+	var named []string
+	if len(spec.workloads) > 0 {
+		named = append(named, "workload")
+	}
+	if len(spec.containers) > 0 {
+		named = append(named, "container")
+	}
+	if len(named) == 0 {
+		return nil
+	}
+	verb := "applies"
+	if len(named) > 1 {
+		verb = "apply"
+	}
+	return errors.Errorf("%s: %s %s to nothing without %s, which is what writes into a pod", trait, wordList(named), verb, writes)
+}
+
 // targetContext is what a refusal and the omit rule need to know about the component.
 type targetContext struct {
 	trait, component string
@@ -90,6 +126,16 @@ func targetProperties(takesContainer bool) map[string]oam.PropertySchema {
 			Description: "The container to write into, init containers included, or a list of names. May be left out only on a webservice or a worker, where it means the main container.",
 		}
 	}
+	return props
+}
+
+// targetPropertiesFor is targetProperties for a trait whose workload property needs its own
+// words: what the trait writes there, and what it does not.
+func targetPropertiesFor(takesContainer bool, workloadDescription string) map[string]oam.PropertySchema {
+	props := targetProperties(takesContainer)
+	w := props["workload"]
+	w.Description = workloadDescription
+	props["workload"] = w
 	return props
 }
 

@@ -96,9 +96,15 @@ func (h *ExternalSecretHandler) Apply(trait *oam.Trait, app *stack.Application, 
 	)
 	bundle.Applications = append(bundle.Applications, esApp)
 
+	spec, err := parseTargets("external-secret", trait.Properties, true)
+	if err != nil {
+		return err
+	}
 	if config.envFrom || config.mountPath != "" {
-		app.Config = NewExternalSecretDecorator(
-			app.Config, config.TargetSecretName, config.mountPath, config.envFrom)
+		app.Config = newExternalSecretDecorator(
+			app.Config, config.TargetSecretName, config.mountPath, config.envFrom, spec, trait.ComponentType())
+	} else if err := refuseIdleTarget("external-secret", spec, "envFrom or mountPath"); err != nil {
+		return err
 	}
 	return nil
 }
@@ -140,7 +146,7 @@ func (h *ExternalSecretHandler) PropertySchema() map[string]oam.PropertySchema {
 			"decodingStrategy": {Type: oam.PropertyTypeString, Description: "How the fetched value is decoded (e.g. Base64, None)."},
 		},
 	}
-	return oam.DeclareDerived(map[string]oam.PropertySchema{
+	schema := map[string]oam.PropertySchema{
 		"secretName": {Type: oam.PropertyTypeString, Required: true, Description: "Name of the generated ExternalSecret and the default target Secret."},
 		"secretStoreRef": {
 			Type:        oam.PropertyTypeObject,
@@ -153,8 +159,8 @@ func (h *ExternalSecretHandler) PropertySchema() map[string]oam.PropertySchema {
 		"provider":         {Type: oam.PropertyTypeString, Description: "Shorthand naming a ClusterSecretStore, used when secretStoreRef is not set."},
 		"refreshInterval":  {Type: oam.PropertyTypeString, Default: "1h", Description: "How often the secret is re-fetched from the store (e.g. 1h)."},
 		"targetSecretName": {Type: oam.PropertyTypeString, Description: "Overrides the name of the produced Kubernetes Secret (defaults to secretName)."},
-		"envFrom":          {Type: oam.PropertyTypeBoolean, Description: "When true, the produced Secret is injected wholesale into the component's first container via envFrom.secretRef."},
-		"mountPath":        {Type: oam.PropertyTypeString, Description: "Path at which the produced Secret is mounted as a volume into the component's workload; when set, the component is decorated with the volume mount."},
+		"envFrom":          {Type: oam.PropertyTypeBoolean, Description: "When true, the produced Secret is injected wholesale into the named containers via envFrom.secretRef. workload and container say which; they apply only with envFrom or mountPath."},
+		"mountPath":        {Type: oam.PropertyTypeString, Description: "Path at which the produced Secret is mounted as a volume; when set, the named containers of the named workloads get the volume mount. workload and container say which."},
 		"target": {
 			Type:        oam.PropertyTypeObject,
 			Description: "Configuration for the Kubernetes Secret this ExternalSecret produces.",
@@ -189,7 +195,9 @@ func (h *ExternalSecretHandler) PropertySchema() map[string]oam.PropertySchema {
 			Items:       &oam.PropertySchema{Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: "A single extract or find query pulling multiple keys."},
 		},
 		"remoteRef": remoteRef,
-	}, externalSecretDerivedNames, externalSecretDerivedValues)
+	}
+	maps.Copy(schema, targetProperties(true))
+	return oam.DeclareDerived(schema, externalSecretDerivedNames, externalSecretDerivedValues)
 }
 
 func (h *ExternalSecretHandler) parseProperties(props map[string]any, app *stack.Application) (*ExternalSecretConfig, error) {
@@ -707,86 +715,117 @@ func (c *ExternalSecretConfig) Generate(app *stack.Application) ([]*client.Objec
 // as a mounted volume.
 type ExternalSecretDecorator struct {
 	decoratorBase
-	SecretName string
-	MountPath  string
-	EnvFrom    bool
+	SecretName    string
+	MountPath     string
+	EnvFrom       bool
+	spec          targetSpec
+	componentType string
 }
 
-// NewExternalSecretDecorator wraps inner so the named Secret reaches the workload.
-func NewExternalSecretDecorator(inner stack.ApplicationConfig, secretName, mountPath string, envFrom bool) stack.ApplicationConfig {
+// NewExternalSecretDecorator wraps inner so the named Secret reaches the containers of the
+// workloads target names. A zero target names none, which the omit rule accepts only for the
+// one workload of a component and the main container of a webservice or worker
+// (Target.ComponentType).
+func NewExternalSecretDecorator(inner stack.ApplicationConfig, secretName, mountPath string, envFrom bool, target ...Target) stack.ApplicationConfig {
+	var t Target
+	if len(target) > 0 {
+		t = target[0]
+	}
+	return newExternalSecretDecorator(inner, secretName, mountPath, envFrom, t.spec(true), t.ComponentType)
+}
+
+func newExternalSecretDecorator(inner stack.ApplicationConfig, secretName, mountPath string, envFrom bool, spec targetSpec, componentType string) stack.ApplicationConfig {
 	dec := &ExternalSecretDecorator{
 		decoratorBase: decoratorBase{Inner: inner},
 		SecretName:    secretName,
 		MountPath:     mountPath,
 		EnvFrom:       envFrom,
+		spec:          spec,
+		componentType: componentType,
 	}
 	return wrapIfAugmenter(dec, inner)
 }
 
-// Generate calls the inner config's Generate and injects the Secret into
-// every workload among its objects (workloadPodSpecs). A component that
-// generates none is refused, naming the properties that asked for the
-// injection: it would otherwise apply to nothing.
+// Generate calls the inner config's Generate, resolves the workloads and containers the
+// target names among its objects, checks every one of them, and only then writes: a refusal
+// leaves no pod half changed. A component that generates no workload is refused, naming the
+// properties that asked for the injection: it would otherwise apply to nothing.
 func (d *ExternalSecretDecorator) Generate(app *stack.Application) ([]*client.Object, error) {
 	objects, err := d.Inner.Generate(app)
 	if err != nil {
 		return nil, err
 	}
 
-	podSpecs := workloadPodSpecs(objects)
-	if len(podSpecs) == 0 {
-		var props []string
-		if d.EnvFrom {
-			props = append(props, "envFrom")
-		}
-		if d.MountPath != "" {
-			props = append(props, "mountPath")
-		}
-		return nil, noWorkloadError("external-secret", props, decoratedComponent(d.decoratorBase, app), "")
+	var props []string
+	if d.EnvFrom {
+		props = append(props, "envFrom")
 	}
 	if d.MountPath != "" {
-		if err := checkClaimTemplateCollision(objects, d.SecretName,
-			"external-secret mountPath", "rename the secret via targetSecretName"); err != nil {
-			return nil, err
+		props = append(props, "mountPath")
+	}
+	ctx := targetContext{
+		trait: "external-secret", component: decoratedComponent(d.decoratorBase, app), componentType: d.componentType,
+		mainContainer: app.Name, what: props,
+	}
+	targets, err := d.spec.resolve(ctx, objects)
+	if err != nil {
+		return nil, err
+	}
+	if d.MountPath != "" {
+		for _, t := range targets {
+			if err := d.check(t); err != nil {
+				return nil, err
+			}
 		}
 	}
-	for _, podSpec := range podSpecs {
-		if err := d.injectInto(podSpec); err != nil {
-			return nil, err
-		}
+	for _, t := range targets {
+		d.injectInto(t)
 	}
 	return objects, nil
 }
 
-// injectInto applies the configured envFrom and/or volume mount to one PodSpec.
-func (d *ExternalSecretDecorator) injectInto(podSpec *corev1.PodSpec) error {
-	if d.EnvFrom && len(podSpec.Containers) > 0 {
-		podSpec.Containers[0].EnvFrom = append(podSpec.Containers[0].EnvFrom, corev1.EnvFromSource{
-			SecretRef: &corev1.SecretEnvSource{
-				LocalObjectReference: corev1.LocalObjectReference{Name: d.SecretName},
-			},
-		})
+// check refuses what would make the pod invalid or the volume silently not the one written,
+// for one workload and the containers of it the mount goes to.
+func (d *ExternalSecretDecorator) check(t resolvedTarget) error {
+	hint := "rename the secret via targetSecretName"
+	if err := checkStatefulSetClaimTemplate(t.workload.object, d.SecretName, "external-secret mountPath", hint); err != nil {
+		return err
+	}
+	if err := checkVolumeCollision(t.workload.podSpec, d.SecretName, "external-secret mountPath", hint); err != nil {
+		return err
+	}
+	for _, container := range t.containers {
+		if err := checkContainerMountPath(container, d.MountPath,
+			"external-secret mountPath", "change the mountPath or the colliding volume's mount"); err != nil {
+			return errors.Errorf("%w (container %q of %s/%s)", err, container.Name, t.workload.kind, t.workload.name)
+		}
+	}
+	return nil
+}
+
+// injectInto writes the configured envFrom into each named container, and the volume once into
+// the pod with its mount in each named container.
+func (d *ExternalSecretDecorator) injectInto(t resolvedTarget) {
+	if d.EnvFrom {
+		for _, container := range t.containers {
+			container.EnvFrom = append(container.EnvFrom, corev1.EnvFromSource{
+				SecretRef: &corev1.SecretEnvSource{
+					LocalObjectReference: corev1.LocalObjectReference{Name: d.SecretName},
+				},
+			})
+		}
 	}
 	if d.MountPath == "" {
-		return nil
+		return
 	}
-	if err := checkVolumeCollision(podSpec, d.SecretName,
-		"external-secret mountPath", "rename the secret via targetSecretName"); err != nil {
-		return err
-	}
-	if err := checkMountPathCollision(podSpec, d.MountPath,
-		"external-secret mountPath", "change the mountPath or the colliding volume's mount"); err != nil {
-		return err
-	}
-	podSpec.Volumes = append(podSpec.Volumes, corev1.Volume{
+	t.workload.podSpec.Volumes = append(t.workload.podSpec.Volumes, corev1.Volume{
 		Name: d.SecretName,
 		VolumeSource: corev1.VolumeSource{
 			Secret: &corev1.SecretVolumeSource{SecretName: d.SecretName},
 		},
 	})
-	if len(podSpec.Containers) > 0 {
-		podSpec.Containers[0].VolumeMounts = append(podSpec.Containers[0].VolumeMounts,
+	for _, container := range t.containers {
+		container.VolumeMounts = append(container.VolumeMounts,
 			corev1.VolumeMount{Name: d.SecretName, MountPath: d.MountPath})
 	}
-	return nil
 }

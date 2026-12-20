@@ -19,14 +19,16 @@ import (
 //
 // The trait applies launcher's default topology-spread opinion — the one the
 // webservice and worker kinds apply from their `topologySpread` property,
-// components.BuildTopologySpreadConstraints — to every typed Deployment the
-// component generates (built by a launcher kind, decoded from a manifests
-// source or rendered from a helmtemplate chart; a Deployment passed through as
-// raw, unstructured output is not inspected). It makes that opinion available
-// on a kind that carries
-// none of its own (`deployment`), so a document or a lowering rule can ask for
-// it explicitly. The trait takes no properties of its own; the engine-owned
-// ones every trait accepts (`scope`) are let through.
+// components.BuildTopologySpreadConstraints — to the typed Deployment its
+// `workload` property names, or to the only workload the component generates
+// (built by a launcher kind, decoded from a manifests source or rendered from a
+// helmtemplate chart; a Deployment passed through as raw, unstructured output is
+// not inspected). A component that builds several workloads needs `workload`,
+// and one that names a workload that is not a Deployment is refused. It makes
+// that opinion available on a kind that carries none of its own (`deployment`),
+// so a document or a lowering rule can ask for it explicitly. `workload` is the
+// trait's only property; the engine-owned ones every trait accepts (`scope`) are
+// let through.
 //
 // Without a matching scaler, the replica count is read from the generated
 // Deployment's spec.replicas, so it is the count after the environment policy
@@ -50,10 +52,10 @@ func (h *TopologySpreadHandler) CanHandle(traitType string) bool {
 	return traitType == "topology-spread"
 }
 
-// PropertySchema declares the topology-spread trait's properties. It accepts
-// none (it is a pure decorator), so the schema is empty.
+// PropertySchema declares the topology-spread trait's properties: only the
+// workload it writes (the constraints themselves are launcher's own opinion).
 func (h *TopologySpreadHandler) PropertySchema() map[string]oam.PropertySchema {
-	return map[string]oam.PropertySchema{}
+	return targetPropertiesFor(false, "The Deployment to spread, as Deployment/<name>, or a list of them. May be left out when the component builds exactly one workload. The trait writes Deployments only: naming another kind is refused.")
 }
 
 // ValidateAndApplyDefaults rejects any key in a ClusterProfile capability
@@ -81,16 +83,22 @@ func (h *TopologySpreadHandler) ValidateAndApplyDefaults(rendering map[string]an
 // authored `scope` from one merged in from a rendering; a rendered one is
 // refused earlier, by ValidateAndApplyDefaults at profile evaluation.
 func (h *TopologySpreadHandler) Apply(trait *oam.Trait, app *stack.Application, bundle *stack.Bundle) error {
+	var props map[string]any
 	if trait != nil {
+		props = trait.Properties
 		// Sorted, so a trait with several keys always names the same one.
-		for _, key := range slices.Sorted(maps.Keys(trait.Properties)) {
-			if !oam.IsEngineTraitProperty(key) {
-				return errors.Errorf("topology-spread: unknown property %q; the trait takes no properties", key)
+		for _, key := range slices.Sorted(maps.Keys(props)) {
+			if key != "workload" && !oam.IsEngineTraitProperty(key) {
+				return errors.Errorf("topology-spread: unknown property %q; the trait takes workload only", key)
 			}
 		}
 	}
+	target, err := parseTargets("topology-spread", props, false)
+	if err != nil {
+		return err
+	}
 	app.Config = wrapIfAugmenter(
-		&topologySpreadConfig{decoratorBase: decoratorBase{Inner: app.Config}, bundle: bundle, app: app},
+		&topologySpreadConfig{decoratorBase: decoratorBase{Inner: app.Config}, bundle: bundle, app: app, target: target},
 		app.Config)
 	return nil
 }
@@ -106,6 +114,32 @@ type topologySpreadConfig struct {
 	// app is the application the trait decorates: BuiltinDefaults generates the
 	// inner config's objects for it, as Generate does.
 	app *stack.Application
+	// target names the Deployments the trait writes.
+	target targetSpec
+}
+
+// deployments resolves the target among the generated objects and returns the Deployments it
+// names. found is false when the component generates no workload at all, which Generate
+// refuses with its own words. A named or only workload that is not a Deployment is refused: the
+// trait reads a Deployment's replicas and scaler, and writes nothing else.
+func (c *topologySpreadConfig) deployments(app *stack.Application, objects []*client.Object) (deps []*appsv1.Deployment, found bool, err error) {
+	if len(workloadRefs(objects)) == 0 {
+		return nil, false, nil
+	}
+	ctx := targetContext{trait: "topology-spread", component: decoratedComponent(c.decoratorBase, app), what: []string{"topology-spread"}}
+	targets, err := c.target.resolve(ctx, objects)
+	if err != nil {
+		return nil, true, err
+	}
+	for _, t := range targets {
+		dep, ok := t.workload.object.(*appsv1.Deployment)
+		if !ok || dep == nil {
+			return nil, true, errors.Errorf("topology-spread: %s/%s is not a Deployment; the trait writes Deployments only, so name a Deployment with workload",
+				t.workload.kind, t.workload.name)
+		}
+		deps = append(deps, dep)
+	}
+	return deps, true, nil
 }
 
 // scaledMinReplicas returns the effective minReplicas of the scaler that
@@ -145,36 +179,35 @@ func (c *topologySpreadConfig) scaledMinReplicas(app *stack.Application, dep *ap
 	return 0, false
 }
 
-// Generate delegates to the inner config, then applies the constraints to each
-// generated typed *appsv1.Deployment — one a launcher kind builds, or one a
-// manifests source or a helmtemplate chart render decodes. A Deployment emitted
+// Generate delegates to the inner config, then applies the constraints to the
+// typed *appsv1.Deployment the target names — one a launcher kind builds, or one
+// a manifests source or a helmtemplate chart render decodes. A Deployment emitted
 // as unstructured output (passthrough) is not inspected, like every other
-// Deployment-decorating trait. A component with no typed Deployment is an
+// Deployment-decorating trait. A component with no typed workload is an
 // error: the trait would otherwise be accepted and do nothing.
 func (c *topologySpreadConfig) Generate(app *stack.Application) ([]*client.Object, error) {
 	objects, err := c.Inner.Generate(app)
 	if err != nil {
 		return nil, err
 	}
-	found := false
-	for _, objPtr := range objects {
-		if objPtr == nil {
-			continue
-		}
-		dep, ok := (*objPtr).(*appsv1.Deployment)
-		if !ok || dep == nil {
-			continue
-		}
-		found = true
-		scaled, underScaler := c.scaledMinReplicas(app, dep)
-		constraints, err := topologySpreadFor(dep, scaled, underScaler)
-		if err != nil {
-			return nil, err
-		}
-		dep.Spec.Template.Spec.TopologySpreadConstraints = constraints
+	deps, found, err := c.deployments(app, objects)
+	if err != nil {
+		return nil, err
 	}
 	if !found {
 		return nil, errors.Errorf("topology-spread: component %q generates no Deployment the trait can act on; it needs a Deployment built by a launcher kind, decoded from a manifests source or rendered from a helmtemplate chart, and a Deployment passed through as raw, unstructured output (passthrough) is not inspected", app.Name)
+	}
+	// Every constraint is worked out before any is written, so a refused Deployment
+	// leaves no other one half changed.
+	all := make([][]corev1.TopologySpreadConstraint, len(deps))
+	for i, dep := range deps {
+		scaled, underScaler := c.scaledMinReplicas(app, dep)
+		if all[i], err = topologySpreadFor(dep, scaled, underScaler); err != nil {
+			return nil, err
+		}
+	}
+	for i, dep := range deps {
+		dep.Spec.Template.Spec.TopologySpreadConstraints = all[i]
 	}
 	return objects, nil
 }
@@ -243,15 +276,13 @@ func (c *topologySpreadConfig) BuiltinDefaults() []oam.BuiltinDefault {
 	if err != nil {
 		return nil
 	}
+	deps, _, err := c.deployments(c.app, objects)
+	if err != nil {
+		// Generate raises the refusal itself.
+		return nil
+	}
 	filled := false
-	for _, objPtr := range objects {
-		if objPtr == nil {
-			continue
-		}
-		dep, ok := (*objPtr).(*appsv1.Deployment)
-		if !ok || dep == nil {
-			continue
-		}
+	for _, dep := range deps {
 		scaled, underScaler := c.scaledMinReplicas(c.app, dep)
 		constraints, err := topologySpreadFor(dep, scaled, underScaler)
 		if err != nil {

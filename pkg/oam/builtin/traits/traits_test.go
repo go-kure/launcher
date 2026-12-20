@@ -1463,7 +1463,7 @@ func (s *stubDaemonSetConfig) Generate(_ *stack.Application) ([]*client.Object, 
 }
 
 func TestConfigMapDecorator_StatefulSet_MountsVolume(t *testing.T) {
-	dec := traits.NewConfigMapDecorator(&stubStatefulSetConfig{}, "my-config", "/etc/config")
+	dec := traits.NewConfigMapDecorator(&stubStatefulSetConfig{}, "my-config", "/etc/config", inContainers("db"))
 	app := newApp("db", "default")
 	objects, err := dec.Generate(app)
 	if err != nil {
@@ -1488,7 +1488,7 @@ func TestConfigMapDecorator_StatefulSet_MountsVolume(t *testing.T) {
 }
 
 func TestConfigMapDecorator_DaemonSet_MountsVolume(t *testing.T) {
-	dec := traits.NewConfigMapDecorator(&stubDaemonSetConfig{}, "agent-config", "/etc/agent")
+	dec := traits.NewConfigMapDecorator(&stubDaemonSetConfig{}, "agent-config", "/etc/agent", inContainers("agent"))
 	objects, err := dec.Generate(newApp("agent", "default"))
 	if err != nil {
 		t.Fatalf("Generate: %v", err)

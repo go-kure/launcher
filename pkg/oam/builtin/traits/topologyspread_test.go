@@ -646,8 +646,8 @@ func TestTopologySpread_OtherWorkloadKindsAreRefused(t *testing.T) {
 				if err == nil {
 					t.Fatalf("topology-spread on a %s must be refused, got no error", tc.kind)
 				}
-				if !strings.Contains(err.Error(), "generates no Deployment") {
-					t.Errorf("error = %v, want it to say the component generates no Deployment", err)
+				if !strings.Contains(err.Error(), "api is not a Deployment") {
+					t.Errorf("error = %v, want it to say the workload is not a Deployment", err)
 				}
 			})
 		}

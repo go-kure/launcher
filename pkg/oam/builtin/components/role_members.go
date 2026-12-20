@@ -19,10 +19,11 @@ var roleObjectTraits = map[string]bool{"prune-protection": true, "force-replace"
 // roleMemberTrait is t as a member of a role component receives it. Every trait
 // of roleObjectTraits goes to every member as written, except `metadata` on a
 // member that runs no pods (the Service, the ServiceAccount, an oci source): it
-// gets the trait without `podMetadata`, which applies to the members that run
-// pods only, so the trait stamps the member's object and is never refused for a
-// pod template the member does not have. t is not changed; a trait with no
-// `podMetadata` is returned as it is.
+// gets the trait without `podMetadata` and the `workload` that chooses its pod
+// (go-kure/launcher#2023), which apply to the members that run pods only, so the
+// trait stamps the member's object and is never refused for a pod template the
+// member does not have. t is not changed; a trait with no `podMetadata` is
+// returned as it is.
 func roleMemberTrait(t oam.Trait, runsPods bool) oam.Trait {
 	if runsPods || t.Type != "metadata" {
 		return t
@@ -32,6 +33,7 @@ func roleMemberTrait(t oam.Trait, runsPods bool) oam.Trait {
 	}
 	props := maps.Clone(t.Properties)
 	delete(props, "podMetadata")
+	delete(props, "workload")
 	t.Properties = props
 	return t
 }

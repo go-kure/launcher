@@ -31,9 +31,10 @@ import (
 //   - `labels` and `annotations` go on the metadata of every object the
 //     component's own application generates, typed or unstructured. They are the
 //     `labels` and `annotations` of a kind component (oam.ParseObjectMetadata).
-//   - `podMetadata` (`labels` and `annotations`) goes on the pod template of every
-//     typed workload the component generates, and on nothing else
-//     (components.ParsePodMetadata). A component with no such workload refuses it.
+//   - `podMetadata` (`labels` and `annotations`) goes on the pod template of the
+//     typed workload `workload` names, or of the only one the component generates,
+//     and on nothing else (components.ParsePodMetadata). A component with no such
+//     workload refuses it, and so does one with several and no `workload`.
 //
 // Not stamped: the objects another trait of the component generates (its own
 // application), a pod template of an object passed through as raw, unstructured
@@ -56,6 +57,8 @@ func (h *MetadataHandler) CanHandle(traitType string) bool {
 
 const (
 	metadataPodProperty = "podMetadata"
+	// metadataWorkloadProperty names the workload podMetadata goes on (targetProperties).
+	metadataWorkloadProperty = "workload"
 	// metadataAppLabel is the label launcher writes on what it generates for the
 	// component. The trait refuses it whatever its value.
 	metadataAppLabel = "app"
@@ -72,18 +75,20 @@ func (h *MetadataHandler) PropertySchema() map[string]oam.PropertySchema {
 	podLabels.Description = "Labels for the pod template, as a map of strings."
 	podAnnotations := stringMap
 	podAnnotations.Description = "Annotations for the pod template, as a map of strings."
-	return map[string]oam.PropertySchema{
+	schema := targetPropertiesFor(false, "The workload whose pod template podMetadata goes on, as <Kind>/<name> (for example Deployment/web), or a list of them. It applies to podMetadata only: labels and annotations still go on every object. May be left out when the component builds exactly one workload.")
+	maps.Copy(schema, map[string]oam.PropertySchema{
 		oam.ObjectLabelsProperty:      labels,
 		oam.ObjectAnnotationsProperty: annotations,
 		metadataPodProperty: {
 			Type:        oam.PropertyTypeObject,
-			Description: "Labels and annotations of the pod template of every typed workload the component generates. Pod template only, never a selector. The controller's update strategy decides whether a change reaches existing pods (a CronJob affects only later Jobs; a Job refuses it unless suspended). Refused: a component with no such workload, and a workload whose selector would no longer match its pod template.",
+			Description: "Labels and annotations of the pod template of the named workloads (workload). Pod template only, never a selector. The controller's update strategy decides whether a change reaches existing pods. Refused: a component with no such workload, a Pod (it has no template), and a workload whose selector would no longer match its pod template.",
 			Properties: map[string]oam.PropertySchema{
 				"labels":      podLabels,
 				"annotations": podAnnotations,
 			},
 		},
-	}
+	})
+	return schema
 }
 
 // ValidateAndApplyDefaults rejects any key in a ClusterProfile capability
@@ -106,12 +111,16 @@ func (h *MetadataHandler) Apply(trait *oam.Trait, app *stack.Application, _ *sta
 	}
 	for _, key := range slices.Sorted(maps.Keys(props)) {
 		switch key {
-		case oam.ObjectLabelsProperty, oam.ObjectAnnotationsProperty, metadataPodProperty:
+		case oam.ObjectLabelsProperty, oam.ObjectAnnotationsProperty, metadataPodProperty, metadataWorkloadProperty:
 		default:
 			if !oam.IsEngineTraitProperty(key) {
-				return errors.Errorf("metadata: unknown property %q; the trait takes labels, annotations and podMetadata", key)
+				return errors.Errorf("metadata: unknown property %q; the trait takes labels, annotations, podMetadata and workload", key)
 			}
 		}
+	}
+	target, err := parseTargets("metadata", props, false)
+	if err != nil {
+		return err
 	}
 	object, err := oam.ParseObjectMetadata(props[oam.ObjectLabelsProperty], props[oam.ObjectAnnotationsProperty])
 	if err != nil {
@@ -127,9 +136,13 @@ func (h *MetadataHandler) Apply(trait *oam.Trait, app *stack.Application, _ *sta
 	if _, set := pod.Labels[metadataAppLabel]; set {
 		return errors.Errorf("metadata: %s.labels[%q] may not be set: launcher writes the %q label on the component's pods and selectors, whatever the value", metadataPodProperty, metadataAppLabel, metadataAppLabel)
 	}
-	app.Config = wrapIfAugmenter(
-		&metadataConfig{decoratorBase: decoratorBase{Inner: app.Config}, object: object, pod: pod},
-		app.Config)
+	cfg := &metadataConfig{decoratorBase: decoratorBase{Inner: app.Config}, object: object, pod: pod, target: target}
+	if !cfg.hasPod() {
+		if err := refuseIdleTarget("metadata", target, metadataPodProperty); err != nil {
+			return err
+		}
+	}
+	app.Config = wrapIfAugmenter(cfg, app.Config)
 	return nil
 }
 
@@ -139,6 +152,9 @@ type metadataConfig struct {
 	decoratorBase
 	object oam.ObjectMetadata
 	pod    components.PodMetadata
+	// target names the workloads whose pod template podMetadata goes on. It reaches
+	// podMetadata only: labels and annotations go on every object.
+	target targetSpec
 }
 
 // hasPod reports whether the trait carries pod template metadata.
@@ -155,37 +171,40 @@ func (c *metadataConfig) Generate(app *stack.Application) ([]*client.Object, err
 	if err != nil {
 		return nil, err
 	}
-	stampedPod := false
 	for _, objPtr := range objects {
 		if objPtr == nil || isNilObject(*objPtr) {
 			continue
 		}
-		obj := *objPtr
 		// An unstructured list envelope stands for its members when Flux applies it,
 		// so each member is stamped beside the envelope (the ownership wrapper labels
 		// them the same way).
-		for _, applied := range oam.AppliedSelfAndMembers(obj) {
+		for _, applied := range oam.AppliedSelfAndMembers(*objPtr) {
 			if err := c.object.ApplyTo(applied); err != nil {
 				return nil, errors.Wrapf(err, "metadata: %s", describeObject(applied))
 			}
 		}
-		if !c.hasPod() {
-			continue
-		}
+	}
+	if !c.hasPod() {
+		return objects, nil
+	}
+	// The pod template part is the only one the target reaches.
+	ctx := targetContext{trait: "metadata", component: decoratedComponent(c.decoratorBase, app), what: []string{metadataPodProperty}}
+	targets, err := c.target.resolve(ctx, objects)
+	if err != nil {
+		return nil, err
+	}
+	for _, t := range targets {
+		obj := t.workload.object
 		tmpl := workloadPodTemplate(obj)
 		if tmpl == nil {
-			continue
+			return nil, errors.Errorf("metadata: %s %q has no pod template, so %s applies to nothing there; a Pod's own metadata is its object metadata, which labels and annotations set", t.workload.kind, t.workload.name, metadataPodProperty)
 		}
-		stampedPod = true
 		if err := c.pod.ApplyTo(tmpl); err != nil {
 			return nil, errors.Wrapf(err, "metadata: %s", describeObject(obj))
 		}
 		if err := checkSelectorMatchesTemplate(obj, tmpl); err != nil {
 			return nil, err
 		}
-	}
-	if c.hasPod() && !stampedPod {
-		return nil, errors.Errorf("metadata: component %q generates no workload with a pod template the trait can act on, so %s applies to nothing; the trait writes to the pod template of a Deployment, StatefulSet, DaemonSet, ReplicaSet, ReplicationController, Job or CronJob that a launcher kind builds, a manifests source yields or a helmtemplate chart renders, and an object passed through as raw, unstructured output (passthrough) is not inspected; labels and annotations alone are accepted on any component", decoratedComponent(c.decoratorBase, app), metadataPodProperty)
 	}
 	return objects, nil
 }

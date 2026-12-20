@@ -80,10 +80,10 @@ func hscGenerate(t *testing.T, comps ...oam.Component) (*oam.Transformer, []oam.
 
 func TestHelmTemplate_TraitRefusalWithholdsSecretValues(t *testing.T) {
 	const withheld = `component "web": a trait refuses the manifests rendered with secretValues; the cause is withheld because it can quote a rendered object, which can repeat a sensitive value; render with placeholder values in values to read it`
-	configMap := oam.Trait{Type: "configmap", Properties: map[string]any{"name": "cfg", "data": map[string]any{"k": "v"}, "mountPath": "/etc/cfg"}}
+	configMap := oam.Trait{Type: "configmap", Properties: map[string]any{"name": "cfg", "data": map[string]any{"k": "v"}, "mountPath": "/etc/cfg", "container": "app"}}
 	externalSecret := oam.Trait{Type: "external-secret", Properties: map[string]any{
 		"secretName": "creds", "secretStoreRef": map[string]any{"name": "store"},
-		"data": []any{map[string]any{"secretKey": "k"}}, "mountPath": "/etc/cfg",
+		"data": []any{map[string]any{"secretKey": "k"}}, "mountPath": "/etc/cfg", "container": "app",
 	}}
 	securityContext := oam.Trait{Type: "security-context", Properties: map[string]any{"psaLevel": "baseline", "runAsUser": 1000}}
 	mounted := hscContainer + "          volumeMounts:\n            - name: " + hscValue + "\n              mountPath: /etc/cfg\n" +

@@ -1,6 +1,6 @@
 # Plan: traits that change the component's own workload
 
-Status: decided on 2026-12-19. Work items 1 (the pod check after each trait), 2 (the shared target resolution), 3 (the `env` and `env-from` traits), 4 (the `volume` trait) and 5 (the `sidecar` and `init-container` traits) and 6 (the reference page and the `redis` example) are built; item 7 is not. This page records the design for go-kure/launcher#102 after the maintainer
+Status: decided on 2026-12-19. Work items 1 (the pod check after each trait), 2 (the shared target resolution), 3 (the `env` and `env-from` traits), 4 (the `volume` trait) and 5 (the `sidecar` and `init-container` traits) and 6 (the reference page and the `redis` example) are built, and so is item 7 (go-kure/launcher#2023). This page records the design for go-kure/launcher#102 after the maintainer
 narrowed it to traits that change the workload of the component they are attached to: add a container, an env var or
 a volume. It lists what is decided, with the maintainer's answers and the words they rest on, and it ends with the build
 steps, each a later pull request. The existing traits that already write into a pod follow the same rule in
@@ -345,9 +345,12 @@ build" is not decided here. Each item gets its own detailed plan when it is file
      (the list refusal names the type; see item 1); the same package with a sidecar image outside the allowed registries:
      refused by the pod check, naming `sidecar` and the document.
    - Depends on 3, 4 and 5. Leaves out: converting a Go trait.
-7. **The existing traits take the target rule.** This is go-kure/launcher#2023, listed here for its order.
+7. **The existing traits take the target rule.** This is go-kure/launcher#2023, listed here for its order. Built.
    - Decision: section 6.
    - Depends on 2, and goes after 3, 4 and 5 so that the shared target code exists once.
+   - Built as decided: the five traits call `parseTargets` and `resolve`; each keeps its own decorator. A target on a
+     trait that would write no pod is refused. The multi-workload and no-`container` cases that used to build are now
+     refused, with no compatibility path (pre-GA).
 
 ## What this page does not cover
 

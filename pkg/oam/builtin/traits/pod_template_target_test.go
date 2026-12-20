@@ -138,7 +138,7 @@ func TestPodTemplateKinds_ConfigMapMounts(t *testing.T) {
 			app := newPodTemplateApp(t, k, "web")
 			if err := (&traits.ConfigMapHandler{}).Apply(
 				&oam.Trait{Type: "configmap", Properties: map[string]any{
-					"name": "cfg", "mountPath": "/etc/cfg", "data": map[string]any{"k": "v"},
+					"name": "cfg", "mountPath": "/etc/cfg", "container": "app", "data": map[string]any{"k": "v"},
 				}}, app, newBundle()); err != nil {
 				t.Fatalf("Apply: %v", err)
 			}
@@ -167,6 +167,7 @@ func TestPodTemplateKinds_ExternalSecretInjects(t *testing.T) {
 					"provider":   "vault-backend",
 					"envFrom":    true,
 					"mountPath":  "/etc/creds",
+					"container":  "app",
 					"data":       []any{map[string]any{"secretKey": "DB_PASSWORD"}},
 				}}, app, newBundle()); err != nil {
 				t.Fatalf("Apply: %v", err)
@@ -242,7 +243,7 @@ func TestPodTemplateComponent_IsNoPodSpecTraitTarget(t *testing.T) {
 		"configmap mountPath": {
 			apply: func(app *stack.Application) error {
 				return (&traits.ConfigMapHandler{}).Apply(&oam.Trait{Type: "configmap", Properties: map[string]any{
-					"name": "cfg", "mountPath": "/etc/cfg", "data": map[string]any{"k": "v"},
+					"name": "cfg", "mountPath": "/etc/cfg", "container": "app", "data": map[string]any{"k": "v"},
 				}}, app, newBundle())
 			},
 			want: noWorkloadMessage("configmap", "batch", "mountPath applies"),
