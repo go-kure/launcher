@@ -8,6 +8,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/go-kure/launcher/pkg/errors"
+	"github.com/go-kure/launcher/pkg/oam"
 )
 
 // The traits that write into one workload's pod (go-kure/launcher#102) name their target
@@ -68,6 +69,28 @@ func parseTargets(trait string, props map[string]any, takesContainer bool) (targ
 		}
 	}
 	return spec, nil
+}
+
+// targetProperties is the schema of the properties parseTargets reads: workload, and
+// container when takesContainer. Each is one name or a list of names, published as a union
+// of string and array with string items (the union vocabulary of go-kure/launcher#102).
+func targetProperties(takesContainer bool) map[string]oam.PropertySchema {
+	names := []oam.PropertyType{oam.PropertyTypeString, oam.PropertyTypeArray}
+	props := map[string]oam.PropertySchema{
+		"workload": {
+			Types:       names,
+			Items:       &oam.PropertySchema{Type: oam.PropertyTypeString, Description: "One workload, as <Kind>/<name>."},
+			Description: "The workload to write into, as <Kind>/<name> (for example Deployment/web), or a list of them. May be left out when the component builds exactly one workload.",
+		},
+	}
+	if takesContainer {
+		props["container"] = oam.PropertySchema{
+			Types:       names,
+			Items:       &oam.PropertySchema{Type: oam.PropertyTypeString, Description: "One container name."},
+			Description: "The container to write into, init containers included, or a list of names. May be left out only on a webservice or a worker, where it means the main container.",
+		}
+	}
+	return props
 }
 
 // validWorkloadName reports whether name reads <Kind>/<name>.

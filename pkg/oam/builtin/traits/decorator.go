@@ -50,8 +50,10 @@ type identityPortMapper interface {
 // N-deep wrap chain never hides an interface from a later trait or a post-build
 // phase.
 //
-// The twelve forwarded interfaces are exactly those type-asserted on app.Config
-// AFTER traits run: stack.Validator (kure stack.Application.Generate),
+// Thirteen interfaces are forwarded. The first twelve are exactly those type-asserted on
+// app.Config AFTER traits run; the thirteenth, envWriterReporter, is asserted by the Generate
+// of a later env or envFrom trait on the config it wraps, to name who wrote a variable
+// first (env.go). The twelve: stack.Validator (kure stack.Application.Generate),
 // fluxNamespaceSettable (oam/transform.go postProcessFluxNamespace),
 // fluxNamespaceReader (oam/flux_namespace_inputs.go moveFluxNamespaceInputs),
 // servicePortProvider and serviceBackendNamer
@@ -69,12 +71,12 @@ type identityPortMapper interface {
 // backendRefTargetCollector): they are trait sub-application contracts, and
 // forwarding them would make every decorated component a router. One more,
 // kure's layout.LayoutAugmenter, is forwarded separately — see wrapIfAugmenter
-// below — because unlike these twelve it must NOT be present unconditionally;
+// below — because unlike these it must NOT be present unconditionally;
 // so is its extension layout.LayoutIntentAugmenter, for the same reason.
 //
 // Every method is defined unconditionally, so an embedding decorator ALWAYS
-// satisfies all twelve. Call sites must therefore test the returned VALUE, not the
-// interface's presence. Seven already do this correctly and must stay that way:
+// satisfies all thirteen. Call sites must therefore test the returned VALUE, not the
+// interface's presence. Eight already do this correctly and must stay that way:
 // resolveServiceName (ingress.go) checks for a non-empty name,
 // checkImplicitPortName (ingress.go) checks the known flag, rbac.go's
 // binding subject reads the runsPods flag beside the name, the scaler treats
@@ -83,7 +85,7 @@ type identityPortMapper interface {
 // selector as "not a routing targeter", a sibling group's ServiceRoutingTarget
 // treats nil pod template labels as "runs no pods" and false as "remaps a port",
 // and generateBundle falls back to the application name on an empty component
-// name.
+// name, and an env trait reads an empty writer list as "no earlier env trait".
 type decoratorBase struct {
 	Inner stack.ApplicationConfig
 }
@@ -218,6 +220,16 @@ func (d decoratorBase) ComponentName() string {
 	return ""
 }
 
+// EnvWriters forwards the env variables the env traits wrapped inside this config
+// write (envWriterReporter), or none when the inner config carries no env trait. An env
+// trait adds its own entry on top of what this returns.
+func (d decoratorBase) EnvWriters() []envWriter {
+	if r, ok := d.Inner.(envWriterReporter); ok {
+		return r.EnvWriters()
+	}
+	return nil
+}
+
 // checkVolumeCollision returns an error if podSpec already has a Volume named
 // name. Both ExternalSecretDecorator and ConfigMapDecorator add a Volume named
 // after their target resource (the Secret or ConfigMap), and decorators can
@@ -296,15 +308,16 @@ func checkClaimTemplateCollision(objects []*client.Object, name, source, hint st
 }
 
 // decoratedConfig is the method set every decoratorBase-embedding decorator
-// satisfies unconditionally: Generate, plus decoratorBase's twelve forwards
+// satisfies unconditionally: Generate, plus decoratorBase's thirteen forwards
 // (Validate, SetFluxNamespace, FluxNamespaceReads, ServicePort,
 // BackendServiceName, ServicePortName, ServiceAccountName, NonRWXClaim,
-// ServiceRoutingTarget, PodTemplateLabels, IdentityTargetPorts, ComponentName).
+// ServiceRoutingTarget, PodTemplateLabels, IdentityTargetPorts, ComponentName,
+// EnvWriters).
 // augmentingDecorator embeds this — not the narrower
 // stack.ApplicationConfig — because embedding an interface-typed field
 // promotes only that interface's own declared method set, not the full
 // method set of the dynamic value stored in it: a field typed as plain
-// stack.ApplicationConfig would silently drop the twelve decoratorBase forwards
+// stack.ApplicationConfig would silently drop the thirteen decoratorBase forwards
 // the moment wrapIfAugmenter actually wraps, reintroducing Task 1's bug for
 // every future component whose inner config implements LayoutAugmenter.
 type decoratedConfig interface {
@@ -321,6 +334,7 @@ type decoratedConfig interface {
 	podTemplateLabeler
 	identityPortMapper
 	oam.ComponentNamed
+	envWriterReporter
 }
 
 // augmentingDecorator adds AugmentLayout to an outer decorator only when the

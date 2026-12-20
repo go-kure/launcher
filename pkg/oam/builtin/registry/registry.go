@@ -250,6 +250,8 @@ func TraitHandlers() map[string]oam.TraitHandler {
 		"disruption":           &traits.DisruptionHandler{},
 		"monitoring":           &traits.MonitoringHandler{},
 		"metadata":             &traits.MetadataHandler{},
+		"env":                  &traits.EnvHandler{},
+		"env-from":             &traits.EnvFromHandler{},
 	}
 }
 

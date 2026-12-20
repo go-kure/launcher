@@ -154,6 +154,8 @@ trait certificate *traits.CertificateHandler
 trait cilium-networkpolicy *traits.CiliumNetworkPolicyHandler
 trait configmap *traits.ConfigMapHandler
 trait disruption *traits.DisruptionHandler
+trait env *traits.EnvHandler
+trait env-from *traits.EnvFromHandler
 trait external-secret *traits.ExternalSecretHandler
 trait force-replace *traits.ForceReplaceHandler
 trait httproute *traits.HTTPRouteHandler

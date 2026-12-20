@@ -1,6 +1,6 @@
 # Plan: traits that change the component's own workload
 
-Status: decided on 2026-12-19. Work items 1 (the pod check after each trait) and 2 (the shared target resolution) are built; items 3 to 7 are not. This page records the design for go-kure/launcher#102 after the maintainer
+Status: decided on 2026-12-19. Work items 1 (the pod check after each trait), 2 (the shared target resolution) and 3 (the `env` and `env-from` traits) are built; items 4 to 7 are not. This page records the design for go-kure/launcher#102 after the maintainer
 narrowed it to traits that change the workload of the component they are attached to: add a container, an env var or
 a volume. It lists what is decided, with the maintainer's answers and the words they rest on, and it ends with the build
 steps, each a later pull request. The existing traits that already write into a pod follow the same rule in
@@ -85,7 +85,9 @@ These are settled, so the page does not ask them again.
 
 ## 1. The five traits and what each takes
 
-Five built-in Go traits: `sidecar`, `initContainer`, `env`, `envFrom` and `volume`. Each takes **exactly one entry** of the
+Five built-in Go traits: `sidecar`, `initContainer`, `env`, `env-from` and `volume`. (The trait type is `env-from`: a type
+is its own identity label, which allows lowercase letters, digits and hyphens only, so `envFrom` cannot be registered; the
+component's property stays `envFrom`.) Each takes **exactly one entry** of the
 matching property of `webservice` and `worker` (`sidecars`, `initContainers`, `env`, `envFrom`, `volumes`), so the trait and
 the component share one schema and one parser. The maintainer answered "A" at 18:05 on 2026-12-19. An author who wants
 several entries writes several traits.
@@ -177,7 +179,7 @@ deterministic in all cases; if need be, the trait can take a name to specifiy it
 the shape below.
 
 - **A trait names its target.** `workload` is `<Kind>/<name>`, for example `Deployment/store-api`. `container` is a
-  container name. `sidecar` and `initContainer` add a container to a pod, so they take `workload`. `env`, `envFrom` and
+  container name. `sidecar` and `initContainer` add a container to a pod, so they take `workload`. `env`, `env-from` and
   `volume` write into containers, so they take both.
 - **A name may be left out only where the component type fixes the target.** The maintainer's option read: "OMIT container:
   only on a webservice or worker. Both fixed by the component type, never by order or position." So `container` may be
@@ -278,17 +280,21 @@ build" is not decided here. Each item gets its own detailed plan when it is file
    - Settled by item 3: the property schema publishes "one name or a list" as a union of `string` and `array` with string
      items. `validateUnionValue` in `pkg/oam/property_validate.go` takes an array member (checked with the items of the
      union node) and still refuses an object member; the model loader (`pkg/oam/model/load.go`) takes the same members.
-3. **The `env` and `envFrom` traits.** One entry of the component's `env` or `envFrom`, written into each named container.
+3. **The `env` and `env-from` traits** (built). One entry of the component's `env` or `envFrom`, written into each named container.
    - Decisions: sections 1, 4 and 5.
    - Files: new files in `pkg/oam/builtin/traits`, `pkg/oam/builtin/registry/registry.go`, `traits/README.md`, the trait
      reference page.
    - Proof: a Secret key and a ConfigMap key entry; `fileKeyRef` refused; an env name the component already sets refused,
-     naming both; the same name from two traits refused; the bounds rows in `registry/bounded_by_test.go`.
+     naming both; the same name from two traits refused. The bounds rows in `registry/bounded_by_test.go` do not exist:
+     the environment policy reads no env value, so neither trait declares a bound, and a test pins that.
    - Depends on 1 and 2. Leaves out: `fileKeyRef`.
-   - To settle in the build: how the collision check reads the env of a container that a chart built.
-   - To settle in the build (items 3 to 5): whether a container a trait writes gets the policy defaults the component gives
-     its own sidecars. The trait parses its entry with the component's parser (decision 3), but `Apply` gets no policy,
-     and the pod check of item 1 applies no defaults.
+   - Settled in the build: the collision check reads the names of the typed `env` of each container, so a container a chart
+     built is the same case as a component's. `envFrom` entries are not compared (the keys are unknown at build). The
+     first writer is named by a record each `env` trait keeps (`EnvWriters`, forwarded by `decoratorBase`): an earlier
+     `env` trait that targets the container, else the component.
+   - Settled for item 3 only (items 4 and 5 settle their own): a container a trait writes gets no policy defaults. `env` and
+     `env-from` add no container, `Apply` gets no policy, and the pod check of item 1 applies no defaults.
+   - The trait type is `env-from`, not `envFrom`: a trait type is an identity label (lowercase letters, digits and hyphens).
 4. **The `volume` trait.** One entry of `volumes`: the volume added once, a mount in each named container.
    - Decisions: sections 1 and 4.
    - Files: as item 3.

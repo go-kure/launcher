@@ -17,8 +17,8 @@ functions:
     proof: pkg/cmd/kurel/build_test.go:TestBuildCommand_StdoutOutput
   - id: workloads
     name: Workloads
-    does: Describe a web service, worker, job, replicated store or pod template, in a few settings or as a full object.
-    read: 2026-12-19
+    does: Describe a web service, worker, job, replicated store or pod template, and add environment variables to it.
+    read: 2026-12-20
     surfaces:
       - /component/cronjob
       - /component/daemonset
@@ -38,8 +38,11 @@ functions:
       - /component/webservice
       - /component/worker
       - /component/workload.launcher.gokure.dev@v1.0.0
+      - /trait/env
+      - /trait/env-from
     # testdata: webservice-minimal, worker-minimal, job-minimal, statefulset-minimal
     # also: pkg/cmd/kurel/shipped_datastore_test.go:TestShippedDatastoreAllParts (the replicated store)
+    # also: pkg/oam/builtin/traits/env_test.go:TestEnvTrait_WritesASecretKeyAndAConfigMapKey (the env and env-from traits)
     proof: pkg/cmd/kurel/fixtures_test.go:TestFixtures
   - id: settings-secrets-certificates
     name: Settings, secrets and certificates
