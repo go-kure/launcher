@@ -934,7 +934,8 @@ trait type being an identity label (lowercase letters, digits and hyphens); the 
   sidecars). The pod check after the trait holds it to every gate a component's container meets (registry,
   privileged, capabilities, the cpu and memory maxima, a credential header in a probe) and to the two rules above for
   a container a trait added: the image reference level of the policy, and a cpu limit where the policy defaults one. A
-  container with no cpu limit under such a policy is refused with `resources.limits.cpu` named, so a trait is not a
+  container with no cpu limit, or a zero one (which the kubelet turns into no cap), under such a policy is refused
+  with `resources.limits.cpu` named, so a trait is not a
   way to run a container without the limit the component's own would get.
 - **Fills.** A port's `protocol` the entry leaves out is `TCP`, and the build adds the cpu and memory requests and
   the memory limit the entry leaves out; each is reported as a fill at its path in the entry (`ports[0].protocol`,
