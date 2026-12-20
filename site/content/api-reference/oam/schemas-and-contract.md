@@ -780,14 +780,24 @@ ways: a need is a name a consumer can match instead of free text, it lists only
 capabilities (never a bucket or a Secret), and the engine reads it. Nothing is
 enforced: no build fails because a need is unmet, and the `ClusterProfile` is not
 consulted. A nil list means none is declared, not that none is needed. Of the
-built-ins, the eleven CloudNativePG family kinds (`cnpg-cluster`, `cnpg-database`,
-`cnpg-objectstore`, `cnpg-pooler`, `cnpg-backup`, `cnpg-clusterimagecatalog`,
-`cnpg-databaserole`, `cnpg-imagecatalog`, `cnpg-publication`, `cnpg-scheduledbackup`
-and `cnpg-subscription`) each declare one (`barmancloud.cnpg.io` for
-`cnpg-objectstore`, `postgresql.cnpg.io` for the other ten), and the `postgresql` rule
-declares both, the second with When `backup or recovery set`. The other kinds that
-need an API (cert-manager, external-secrets, the Prometheus operator, Flux, Gateway
-and the rest) do not declare one yet.
+built-ins, every kind that emits a custom resource declares the API group of that
+resource, whether or not any platform provides it: the CloudNativePG family kinds
+(`barmancloud.cnpg.io` for `cnpg-objectstore`, `postgresql.cnpg.io` for the other ten),
+cert-manager (`certificate`, `issuer`, `clusterissuer`), external-secrets, VolSync,
+Cilium, Gateway API, the Prometheus operator, MetalLB, Garage, mariadb-operator and the
+VictoriaMetrics operator kinds. A kind whose object belongs to a base group declares
+none: core Kubernetes, and Flux, because a launcher package is delivered through Flux, so
+Flux is part of the base a package assumes (the source, helm, kustomize, notification
+and image toolkit groups, `source.extensions.fluxcd.io` and `fluxcd.controlplane.io`).
+A kind whose emitted object depends on its input (`helmtemplate`, `manifests`, `crd`
+and `passthrough`) declares none either. A lowering rule declares the groups of the
+kinds it lowers into: the `postgresql` rule declares `postgresql.cnpg.io` and
+`barmancloud.cnpg.io`, the second with When `backup or recovery set`, and the
+`tls-certificate` rule declares `cert-manager.io`. A kind emits one object, so it
+declares one group; `pkg/cmd/kurel` renders every kind and fails when a kind emits a
+custom group it does not declare, and when it declares one it does not emit. A trait
+that emits a custom resource declares nothing yet, and `PolicyResult.PlatformNeeds`
+reads components only (go-kure/launcher#2036).
 
 Two places carry a need, and they answer different questions.
 `Transformer.HandlerContracts()` publishes what each type declares: for a lowering

@@ -37,35 +37,6 @@ func builtinsByPosition() map[string]map[string]any {
 // requires that it does.
 var builtinsDeclaringReadiness = map[string]bool{"component/postgresql": true}
 
-// platformNeedsOfKind is the API group each CloudNativePG family kind needs the
-// platform to serve (go-kure/launcher#1611): ten kinds project postgresql.cnpg.io
-// objects and the object store projects a barmancloud.cnpg.io one.
-var platformNeedsOfKind = map[string]string{
-	"cnpg-backup":              "postgresql.cnpg.io",
-	"cnpg-cluster":             "postgresql.cnpg.io",
-	"cnpg-clusterimagecatalog": "postgresql.cnpg.io",
-	"cnpg-database":            "postgresql.cnpg.io",
-	"cnpg-databaserole":        "postgresql.cnpg.io",
-	"cnpg-imagecatalog":        "postgresql.cnpg.io",
-	"cnpg-objectstore":         "barmancloud.cnpg.io",
-	"cnpg-pooler":              "postgresql.cnpg.io",
-	"cnpg-publication":         "postgresql.cnpg.io",
-	"cnpg-scheduledbackup":     "postgresql.cnpg.io",
-	"cnpg-subscription":        "postgresql.cnpg.io",
-}
-
-// builtinsDeclaringPlatformNeeds lists the built-ins allowed to set
-// ContractMetadata.PlatformNeeds, as "<position>/<type>": the CloudNativePG family
-// kinds and the postgresql rule that lowers into them. A built-in that starts or
-// stops declaring a need is a deliberate edit of this list.
-func builtinsDeclaringPlatformNeeds() map[string]bool {
-	allowed := map[string]bool{"component/postgresql": true}
-	for kind := range platformNeedsOfKind {
-		allowed["component/"+kind] = true
-	}
-	return allowed
-}
-
 // TestBuiltins_EveryOneDescribesItsContract: every built-in implements
 // oam.ContractDescriber under the one scheme: the family is the type it is
 // registered under, the version is builtin.ContractVersion, and the required
@@ -101,11 +72,11 @@ func TestBuiltins_EveryOneDescribesItsContract(t *testing.T) {
 			if allowed := builtinsDeclaringReadiness[position+"/"+name]; declares != allowed {
 				t.Errorf("%s %q: declares readiness = %t (%+v), want %t (builtinsDeclaringReadiness)", position, name, declares, meta.Readiness, allowed)
 			}
-			// Likewise, in the same position: the need lists are exact in the tests
-			// below, and a built-in outside the list declares none.
-			declaresNeeds := len(meta.PlatformNeeds) > 0
-			if allowed := builtinsDeclaringPlatformNeeds()[position+"/"+name]; declaresNeeds != allowed {
-				t.Errorf("%s %q: declares platform needs = %t (%+v), want %t (builtinsDeclaringPlatformNeeds)", position, name, declaresNeeds, meta.PlatformNeeds, allowed)
+			// A trait and a policy declare no platform need yet
+			// (go-kure/launcher#2036); a component's are pinned by
+			// platform_needs_test.go.
+			if position != "component" && len(meta.PlatformNeeds) > 0 {
+				t.Errorf("%s %q declares platform needs %+v; only components do", position, name, meta.PlatformNeeds)
 			}
 			if position == "component" && name == "postgresql" {
 				continue // TestNewBuiltinTransformer_PublishesPostgresqlPrerequisites
@@ -251,18 +222,6 @@ spec:
 				t.Errorf("PlatformNeeds = %#v, want %#v", result.PlatformNeeds, tc.want)
 			}
 		})
-	}
-}
-
-// TestBuiltins_PlatformNeedsOfTheCloudNativePGKinds: each of the eleven kinds
-// publishes exactly one need, the API group its output belongs to, with no When.
-func TestBuiltins_PlatformNeedsOfTheCloudNativePGKinds(t *testing.T) {
-	contracts := newBuiltinTransformer().HandlerContracts().Components
-	for kind, group := range platformNeedsOfKind {
-		want := []oam.PlatformNeed{{Capability: group}}
-		if got := contracts[kind].PlatformNeeds; !slices.Equal(got, want) {
-			t.Errorf("component %q: PlatformNeeds = %+v, want %+v", kind, got, want)
-		}
 	}
 }
 

@@ -207,9 +207,14 @@ func (r DerivedDefaultsRule) LoweringTargets() oam.LoweringTargets {
 	return oam.LoweringTargets{ComponentTypes: []string{r.t.kind}}
 }
 
-// ContractMetadata implements oam.ContractDescriber.
+// ContractMetadata implements oam.ContractDescriber. The rule declares the
+// platform need of the kind it lowers into (tls-certificate: cert-manager.io).
 func (r DerivedDefaultsRule) ContractMetadata() oam.ContractMetadata {
-	return oam.ContractMetadata{Family: r.t.role, Version: builtin.ContractVersion, Level: oam.LevelHigherLevelModel}
+	meta := oam.ContractMetadata{Family: r.t.role, Version: builtin.ContractVersion, Level: oam.LevelHigherLevelModel}
+	if group, ok := platformNeedsByKind[r.t.kind]; ok {
+		meta.PlatformNeeds = []oam.PlatformNeed{{Capability: group}}
+	}
+	return meta
 }
 
 // asJSON returns v as the JSON the kind's decode reads it as (decodeKindSpec), so the
