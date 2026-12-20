@@ -174,6 +174,26 @@ func TestSiblingGroup_WithholdsTheNameOfADoubleGeneratedObject(t *testing.T) {
 	}
 }
 
+// The kind and the API group of an untyped object are whatever was rendered, so a
+// refusal that leaves the name out names neither.
+func TestSiblingGroup_DoubleGeneratedUntypedObjectNamesNoKind(t *testing.T) {
+	build := func(v string) client.Object {
+		return &unstructured.Unstructured{Object: map[string]any{
+			"apiVersion": v + ".example/v1", "kind": "K" + v,
+			"metadata": map[string]any{"name": "x"},
+		}}
+	}
+	g := &siblingGroupConfig{
+		members: []*stack.Application{sensitiveMember(build, true), sensitiveMember(build, true)},
+		types:   []string{"a", "b"},
+	}
+	_, err := g.Generate(nil)
+	want := `sibling group "web": members "a" and "b" both generate the same object (name withheld: a member renders sensitive values); exactly one member may`
+	if err == nil || err.Error() != want {
+		t.Fatalf("err = %v, want %q", err, want)
+	}
+}
+
 // A member whose own config a trait replaced is read through the config before the
 // trait, as the pod check reads it.
 func TestSiblingGroup_ReadsASensitiveMemberBehindADecorator(t *testing.T) {
