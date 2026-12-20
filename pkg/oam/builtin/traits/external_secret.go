@@ -740,9 +740,6 @@ type ExternalSecretDecorator struct {
 func NewExternalSecretDecorator(inner stack.ApplicationConfig, secretName, mountPath string, envFrom bool, target ...Target) stack.ApplicationConfig {
 	t := mergeTargets(target)
 	spec, err := t.spec("external-secret", true)
-	if err == nil && mountPath == "" && !envFrom {
-		err = refuseIdleTarget("external-secret", spec, "envFrom or mountPath")
-	}
 	return newExternalSecretDecorator(inner, secretName, mountPath, envFrom, spec, t.ComponentType, err)
 }
 
@@ -766,6 +763,12 @@ func newExternalSecretDecorator(inner stack.ApplicationConfig, secretName, mount
 func (d *ExternalSecretDecorator) Generate(app *stack.Application) ([]*client.Object, error) {
 	if d.specErr != nil {
 		return nil, d.specErr
+	}
+	// Read now, not at construction: MountPath and EnvFrom are public fields.
+	if d.MountPath == "" && !d.EnvFrom {
+		if err := refuseIdleTarget("external-secret", d.spec, "envFrom or mountPath"); err != nil {
+			return nil, err
+		}
 	}
 	objects, err := d.Inner.Generate(app)
 	if err != nil {

@@ -116,6 +116,17 @@ func TestMountDecorators_ATargetIsHeldToTheDocumentRules(t *testing.T) {
 		_, err := cfg.Generate(newApp("web", "default"))
 		wantTargetRefusal(t, err, "external-secret", "envFrom or mountPath")
 	})
+	t.Run("a mount set after construction is written", func(t *testing.T) {
+		dec := traits.NewConfigMapDecorator(twoDeployments(nil), "cfg", "", traits.Target{Workloads: []string{"Deployment/one"}, Containers: []string{"app"}})
+		cm, ok := dec.(*traits.ConfigMapDecorator)
+		if !ok {
+			t.Skipf("%T wraps the decorator", dec)
+		}
+		cm.MountPath = "/etc/cfg"
+		if _, err := cm.Generate(newApp("web", "default")); err != nil {
+			t.Fatalf("Generate: %v", err)
+		}
+	})
 	t.Run("several targets are all read", func(t *testing.T) {
 		inner := twoDeployments(nil)
 		cfg := traits.NewConfigMapDecorator(inner, "cfg", "/etc/cfg",
