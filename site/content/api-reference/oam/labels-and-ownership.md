@@ -202,13 +202,16 @@ in-document collision check and the forced-volume warnings compare as the wrappe
 **A sibling group's members** are not wrapped, so the group withholds for them
 (go-kure/launcher#2025). A member's failure to generate gets the text above, naming the
 member's component, where a trait replaced the member's config and the config before the trait
-renders sensitive values; a member no trait decorated reports its own config's error, which that
-config withholds itself. The group's refusal of an object with no kind, and of one that two
+renders sensitive values, except that the member's own config's error is returned where it reads
+the same as the decorator's. A member no trait decorated reports its own config's error, which
+that config withholds itself. The group's refusal of an object with no kind, and of one that two
 members both generate, name the members and leave the object's name out when a member they name
 renders sensitive values: `member "<type>" generates an object with no kind (its name is
 withheld: the member renders sensitive values)` and `members "<a>" and "<b>" both generate the
-same <kind> object (name withheld: a member renders sensitive values)`. Where no member they name
-does, the refusal names the object as before.
+same <kind> object (name withheld: a member renders sensitive values)`. The kind is named only
+for an object of a registered Go type, and the refusal says `object` for any other, as the
+wrapper's withheld refusal does. Where no member they name renders sensitive values, the refusal
+names the object as before.
 
 **One value besides the owner's, under the key `app` only.** `app` is the label the built-in
 kinds and traits write themselves, valued with the name of the component after lowering they

@@ -8,6 +8,7 @@ import (
 	"github.com/go-kure/kure/pkg/stack"
 	"github.com/go-kure/kure/pkg/stack/layout"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/util/intstr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -282,8 +283,8 @@ func (g *siblingGroupConfig) Generate(*stack.Application) ([]*client.Object, err
 				id := objectIdentity{group: gvk.Group, kind: gvk.Kind, namespace: obj.GetNamespace(), name: obj.GetName()}
 				if prev, dup := owner[id]; dup && g.types[prev] != g.types[i] {
 					if g.rendersSensitive(g.members[prev]) || g.rendersSensitive(m) {
-						return nil, errors.Errorf("sibling group %q: members %q and %q both generate the same %s object (name withheld: a member renders sensitive values); exactly one member may",
-							m.Name, g.types[prev], g.types[i], id.kindName())
+						return nil, errors.Errorf("sibling group %q: members %q and %q both generate the same %s (name withheld: a member renders sensitive values); exactly one member may",
+							m.Name, g.types[prev], g.types[i], withheldKindOf(obj))
 					}
 					return nil, errors.Errorf("sibling group %q: members %q and %q both generate %s; exactly one member may",
 						m.Name, g.types[prev], g.types[i], id)
@@ -313,6 +314,19 @@ func (g *siblingGroupConfig) rendersSensitive(m *stack.Application) bool {
 	}
 	_, set := s.RenderWithoutSensitiveValues()
 	return set
+}
+
+// withheldKindOf names obj for a refusal that leaves its name out: "<Kind> object"
+// for an object of a registered Go type, "object" for any other. The kind and the
+// API group of an untyped object are whatever was rendered, and a typed one's are
+// fields a decorator can write, so only the Go type is read (withheldRefusal).
+func withheldKindOf(obj client.Object) string {
+	if _, untyped := obj.(runtime.Unstructured); !untyped {
+		if gvk, ok := registeredKind(obj); ok {
+			return gvk.Kind + " object"
+		}
+	}
+	return "object"
 }
 
 // SetFluxNamespace sets the per-request Flux namespace on every member that takes one.
