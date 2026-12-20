@@ -275,9 +275,9 @@ build" is not decided here. Each item gets its own detailed plan when it is file
      listed there.) (A
      document input inside the `<Kind>/<name>` string, as in `Deployment/${ inputs.x }`, is already resolved before
      the target is read: `walker.carrierTrait` and `splitTemplate` in `pkg/oam/model/eval.go`.)
-   - Not settled by the build: the property schema cannot publish "one name or a list", because a union member must be a
-     scalar type (`validateUnionValue` in `pkg/oam/property_validate.go`); the plan is for item 3 to extend the union
-     vocabulary with an array member.
+   - Settled by item 3: the property schema publishes "one name or a list" as a union of `string` and `array` with string
+     items. `validateUnionValue` in `pkg/oam/property_validate.go` takes an array member (checked with the items of the
+     union node) and still refuses an object member; the model loader (`pkg/oam/model/load.go`) takes the same members.
 3. **The `env` and `envFrom` traits.** One entry of the component's `env` or `envFrom`, written into each named container.
    - Decisions: sections 1, 4 and 5.
    - Files: new files in `pkg/oam/builtin/traits`, `pkg/oam/builtin/registry/registry.go`, `traits/README.md`, the trait

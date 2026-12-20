@@ -6,9 +6,10 @@ import (
 	"testing"
 )
 
-// A union needs at least two distinct scalar members. The shared validator in pkg/oam
-// refuses any other list as soon as a value reaches it, so such a schema accepts no
-// value at all. Load refuses it as a schema-shape error and names the schema.
+// A union needs at least two distinct members, each a scalar type or array. The shared
+// validator in pkg/oam refuses any other list as soon as a value reaches it, so such a
+// schema accepts no value at all. Load refuses it as a schema-shape error and names the
+// schema.
 func TestLoad_RefusesMalformedUnions(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -18,7 +19,7 @@ func TestLoad_RefusesMalformedUnions(t *testing.T) {
 		{"one member", "  inputs:\n    image:\n      types: [string]\n", "spec.inputs.image"},
 		{"repeated member", "  inputs:\n    image:\n      types: [string, string]\n", "spec.inputs.image"},
 		{"object member", "  inputs:\n    image:\n      types: [string, object]\n", "spec.inputs.image"},
-		{"array member", "  inputs:\n    image:\n      types: [integer, array]\n", "spec.inputs.image"},
+		{"array member twice", "  inputs:\n    image:\n      types: [array, string, array]\n", "spec.inputs.image"},
 		{"nested property", "  inputs:\n    image:\n      type: object\n      properties:\n        port:\n          types: [string]\n", "spec.inputs.image.properties.port"},
 		{"array items", "  inputs:\n    image:\n      type: array\n      items:\n        types: [string, string]\n", "spec.inputs.image.items"},
 	}
@@ -35,15 +36,18 @@ func TestLoad_RefusesMalformedUnions(t *testing.T) {
 	}
 }
 
-// A union of two distinct scalar types is valid, at the top and under properties or
-// items. It passes before and after the change, so it is a pin of accepted behavior and
-// discriminates nothing against the unfixed code.
+// A union of two distinct types is valid, at the top and under properties or items.
+// The first four pass before and after the array member was admitted, so they are pins
+// of accepted behavior; the last two (an array member, with and without items of its own)
+// discriminate against the code before it.
 func TestLoad_KeepsValidUnion(t *testing.T) {
 	blocks := []string{
 		"  inputs:\n    image:\n      types: [string, integer]\n",
 		"  inputs:\n    image:\n      types: [boolean, number, string, integer]\n",
 		"  inputs:\n    image:\n      type: object\n      properties:\n        port:\n          types: [integer, string]\n",
 		"  inputs:\n    image:\n      type: array\n      items:\n        types: [string, number]\n",
+		"  inputs:\n    image:\n      types: [string, array]\n      items:\n        type: string\n",
+		"  inputs:\n    image:\n      types: [integer, array]\n",
 	}
 	for _, block := range blocks {
 		if _, err := loadNoPanic(withInputs(t, block)); err != nil {

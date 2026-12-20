@@ -407,10 +407,11 @@ func validateSchema(path string, s oam.PropertySchema) error {
 }
 
 // validateUnion checks the shape of a types list the way pkg/oam does when a value
-// reaches the schema: at least two members, no member twice, and only scalar members.
-// An array or object member needs Properties or Items of its own, which a union cannot
-// carry. Without this check Load accepts a schema that rejects every value. An empty
-// list means the schema uses type, which the caller has already checked.
+// reaches the schema: at least two members, no member twice, and only scalar or array
+// members. An array member takes the Items of the node that lists it. An object member
+// needs Properties of its own, which a union cannot carry. Without this check Load
+// accepts a schema that rejects every value. An empty list means the schema uses type,
+// which the caller has already checked.
 func validateUnion(path string, types []oam.PropertyType) error {
 	if len(types) == 0 {
 		return nil
@@ -421,9 +422,9 @@ func validateUnion(path string, types []oam.PropertyType) error {
 	seen := make(map[oam.PropertyType]bool, len(types))
 	for _, t := range types {
 		switch t {
-		case oam.PropertyTypeString, oam.PropertyTypeInteger, oam.PropertyTypeNumber, oam.PropertyTypeBoolean:
+		case oam.PropertyTypeString, oam.PropertyTypeInteger, oam.PropertyTypeNumber, oam.PropertyTypeBoolean, oam.PropertyTypeArray:
 		default:
-			return invalid(path, "types member %q is not a scalar type (string, integer, number or boolean)", t)
+			return invalid(path, "types member %q is not a scalar type (string, integer, number or boolean) or array", t)
 		}
 		if seen[t] {
 			return invalid(path, "types lists %q twice", t)
