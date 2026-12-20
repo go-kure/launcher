@@ -22,6 +22,13 @@ import (
 // generate the document's applications.
 func groupInventory(t *testing.T, kinds *objectKindRules, pods podLayerSet, members ...*stack.Application) ([]GeneratedApplication, error) {
 	t.Helper()
+	return groupInventoryIn(t, nil, nil, kinds, pods, members...)
+}
+
+// groupInventoryIn is groupInventory for a group in a bundle that carries labels
+// and annotations.
+func groupInventoryIn(t *testing.T, labels, annotations map[string]string, kinds *objectKindRules, pods podLayerSet, members ...*stack.Application) ([]GeneratedApplication, error) {
+	t.Helper()
 	group := &siblingGroup{name: "web"}
 	entries := make([]componentEntry, len(members))
 	for i, m := range members {
@@ -32,7 +39,7 @@ func groupInventory(t *testing.T, kinds *objectKindRules, pods podLayerSet, memb
 		t.Fatalf("collapseSiblingGroups: %v", err)
 	}
 	order := &componentOrder{groups: [][]componentEntry{collapsed}}
-	cluster := &stack.Cluster{Node: &stack.Node{Bundle: &stack.Bundle{Applications: []*stack.Application{collapsed[0].app}}}}
+	cluster := &stack.Cluster{Node: &stack.Node{Bundle: &stack.Bundle{Labels: labels, Annotations: annotations, Applications: []*stack.Application{collapsed[0].app}}}}
 	if err := markComponentOwnership(cluster, order, nil, ownershipKey, nil, kinds, nil, nil, pods); err != nil {
 		t.Fatalf("markComponentOwnership: %v", err)
 	}
@@ -312,6 +319,91 @@ func TestMarkComponentOwnership_SiblingGroupWithholdsTheWrappersRefusal(t *testi
 			}
 			if tc.sensitive && strings.Contains(err.Error(), wrToken) {
 				t.Errorf("the refusal repeats the value: %v", err)
+			}
+		})
+	}
+}
+
+// A bundle's labels and annotations are added to a group's objects where missing,
+// and to what the group renders without the sensitive values by the same merge
+// (go-kure/launcher#2038), so a claim the bundle forces is the same claim in both.
+func TestWarnForcedVolumes_SiblingGroupGetsTheBundleMetadataWithoutSensitiveValues(t *testing.T) {
+	claimFrom := func(v string) client.Object { return *claimObject("shop", "data-"+v, nil) }
+	const withheld = `a PersistentVolumeClaim of component "web" is force-applied or to be: an update to an immutable field can delete and recreate it and lose its data; its name is withheld because it can repeat a sensitive value`
+	asItCame := (&forcedVolume{kind: "PersistentVolumeClaim", name: "shop/data", producer: `component "web"`, annotated: true}).warning()
+	forceKey := map[string]string{fluxForceAnnotation: "enabled"}
+	// freshClaim is a member that renders no sensitive value and builds its claim anew at
+	// every generation, as a config that caches nothing does: a member handing out the
+	// objects it generated before would carry the bundle's keys into the render without
+	// the values by itself.
+	freshClaim := func(own string) *stack.Application {
+		return sensitiveMember(func(string) client.Object {
+			var annotations map[string]string
+			if own != "" {
+				annotations = forceAnnotated(own)
+			}
+			return *claimObject("shop", "data", annotations)
+		}, false)
+	}
+	for _, tc := range []struct {
+		name                string
+		labels, annotations map[string]string
+		members             func() []*stack.Application
+		want                []string
+	}{
+		{"a plain member's claim, forced by the bundle's annotation", nil, forceKey, func() []*stack.Application {
+			return []*stack.Application{sensitiveMember(configMapNamedFrom, true), freshClaim("")}
+		}, []string{asItCame}},
+		{"a plain member's claim, forced by the bundle's label", forceKey, nil, func() []*stack.Application {
+			return []*stack.Application{sensitiveMember(configMapNamedFrom, true), freshClaim("")}
+		}, []string{asItCame}},
+		{"a claim the sensitive member names from the value stays withheld", nil, forceKey, func() []*stack.Application {
+			return []*stack.Application{sensitiveMember(claimFrom, true), plainMember(wrService("api"))}
+		}, []string{withheld}},
+		{"the claim's own value wins over the bundle's", nil, forceKey, func() []*stack.Application {
+			return []*stack.Application{sensitiveMember(configMapNamedFrom, true), freshClaim("disabled")}
+		}, nil},
+		{"a bundle with neither adds nothing", nil, nil, func() []*stack.Application {
+			return []*stack.Application{sensitiveMember(configMapNamedFrom, true), freshClaim("enabled")}
+		}, []string{asItCame}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			apps, err := groupInventoryIn(t, tc.labels, tc.annotations, nil, nil, tc.members()...)
+			if err != nil {
+				t.Fatalf("GenerateApplications: %v", err)
+			}
+			var got []string
+			tr := NewTransformer(nil, nil)
+			tr.SetWarningHandler(func(w string) { got = append(got, w) })
+			tr.WarnForcedVolumes(apps)
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("warnings = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// The collision check keys an object by its identity, which labels and annotations
+// are no part of: a group's refusal reads the same in a bundle that carries them.
+func TestCheckInDocumentCollisions_BundleMetadataLeavesASiblingGroupsTextAlone(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		other client.Object
+		want  string
+	}{
+		{"a name built from the value", wrConfigMap("cm-"+wrToken, nil), "generated-object collision: " + wiWithheldLine(`component "web"`) + groupCollisionTail},
+		{"a member that renders none", wrService("api"), `generated-object collision: Service "api" is generated by both component "web" and component "other"` + groupCollisionTail},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, meta := range []map[string]string{nil, {"bundle": "set"}} {
+				apps, err := groupInventoryIn(t, meta, meta, nil, nil, sensitiveMember(configMapNamedFrom, true), plainMember(wrService("api")))
+				if err != nil {
+					t.Fatalf("GenerateApplications: %v", err)
+				}
+				err = CheckInDocumentCollisions(append(apps, producerOf("other", tc.other)))
+				if err == nil || err.Error() != tc.want {
+					t.Errorf("bundle meta %v: err = %v, want %q", meta, err, tc.want)
+				}
 			}
 		})
 	}
