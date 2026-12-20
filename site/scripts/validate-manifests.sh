@@ -7,7 +7,8 @@
 # Scope: 14 of the 15 numbered examples/*.yaml + examples/cluster-profiles/*.yaml
 # pairs (go-kure/launcher#292), examples/custom-model, whose app.yaml uses the
 # component models beside it, examples/custom-trait, whose app.yaml uses the trait
-# document beside it, and examples/s3-access and examples/workload-model, which
+# document beside it, examples/redis-trait, whose app.yaml uses the trait document
+# beside it, and examples/s3-access and examples/workload-model, which
 # use the models that ship in the binary. Two are deliberately excluded, each echoed below:
 #   - 12-daemonset.yaml: mounts a hostPath volume, which is default-deny. `kurel
 #     build` supplies no Policy, transform normalizes that to NoopPolicy
@@ -69,6 +70,7 @@ declare -A APP_PROFILE=(
   [15-passthrough-minimal.yaml]=minimal
   [custom-model/app.yaml]=minimal
   [custom-trait/app.yaml]=minimal
+  [redis-trait/app.yaml]=minimal
   [s3-access/app.yaml]=minimal
   [workload-model/app.yaml]=minimal
 )

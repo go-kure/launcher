@@ -1,6 +1,6 @@
 # Plan: traits that change the component's own workload
 
-Status: decided on 2026-12-19. Work items 1 (the pod check after each trait), 2 (the shared target resolution), 3 (the `env` and `env-from` traits), 4 (the `volume` trait) and 5 (the `sidecar` and `init-container` traits) are built; items 6 and 7 are not. This page records the design for go-kure/launcher#102 after the maintainer
+Status: decided on 2026-12-19. Work items 1 (the pod check after each trait), 2 (the shared target resolution), 3 (the `env` and `env-from` traits), 4 (the `volume` trait) and 5 (the `sidecar` and `init-container` traits) and 6 (the reference page and the `redis` example) are built; item 7 is not. This page records the design for go-kure/launcher#102 after the maintainer
 narrowed it to traits that change the workload of the component they are attached to: add a container, an env var or
 a volume. It lists what is decided, with the maintainer's answers and the words they rest on, and it ends with the build
 steps, each a later pull request. The existing traits that already write into a pod follow the same rule in
@@ -336,8 +336,9 @@ build" is not decided here. Each item gets its own detailed plan when it is file
    - Settled in the build: the name, port and volume mode checks are the component's own, run against the pod of each
      named workload (`CheckAddedContainerName`, `CheckAddedContainerPorts`, `CheckContainerVolumeModes`). A claim the
      component only references has a mode the build does not see, so a mount naming one is not checked.
-6. **The reference docs and one example.** A page for the five traits and one example package with an external `redis`
-   trait document over `sidecar`. Nothing ships in the binary.
+6. **The reference docs and one example.** Built. A page for the five traits (`site/content/api-reference/oam/workload-traits.md`)
+   and one example package with an external `redis` trait document over `sidecar` (`examples/redis-trait`). Nothing
+   ships in the binary.
    - Decision: section 2.
    - Files: `site/content/api-reference/oam/`, `site/docs-map.yaml`, `examples/`.
    - Proof: a `kurel build` of the example; the same package under a forbid list for `sidecar`: refused, naming `sidecar`

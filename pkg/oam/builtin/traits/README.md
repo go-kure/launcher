@@ -802,6 +802,11 @@ sub-application of another trait is recorded and checked the same way.
 
 ## Target fields: `workload` and `container`
 
+The author's reference for the five traits that change a component's own workload (`env`, `env-from`, `volume`,
+`sidecar`, `init-container`) is `site/content/api-reference/oam/workload-traits.md`, with one example of each and
+`examples/redis-trait` for a trait document that asks for a `sidecar`. This README holds the properties and the
+checks.
+
 The traits that write into one workload's pod name their target with two properties
 (go-kure/launcher#102). The shared code is `target.go`: `parseTargets` reads the properties in `Apply`, and `resolve`
 finds the pods and containers in the `Generate` of the trait's decorator, after the inner config generated. It is a
