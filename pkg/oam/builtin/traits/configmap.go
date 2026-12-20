@@ -162,9 +162,6 @@ type ConfigMapDecorator struct {
 func NewConfigMapDecorator(inner stack.ApplicationConfig, configMapName, mountPath string, target ...Target) stack.ApplicationConfig {
 	t := mergeTargets(target)
 	spec, err := t.spec("configmap", true)
-	if err == nil && mountPath == "" {
-		err = refuseIdleTarget("configmap", spec, "mountPath")
-	}
 	return newConfigMapDecorator(inner, configMapName, mountPath, spec, t.ComponentType, err)
 }
 
@@ -187,6 +184,12 @@ func newConfigMapDecorator(inner stack.ApplicationConfig, configMapName, mountPa
 func (d *ConfigMapDecorator) Generate(app *stack.Application) ([]*client.Object, error) {
 	if d.specErr != nil {
 		return nil, d.specErr
+	}
+	// Read now, not at construction: MountPath is a public field.
+	if d.MountPath == "" {
+		if err := refuseIdleTarget("configmap", d.spec, "mountPath"); err != nil {
+			return nil, err
+		}
 	}
 	objects, err := d.Inner.Generate(app)
 	if err != nil {
