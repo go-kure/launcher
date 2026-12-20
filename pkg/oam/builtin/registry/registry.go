@@ -253,6 +253,8 @@ func TraitHandlers() map[string]oam.TraitHandler {
 		"env":                  &traits.EnvHandler{},
 		"env-from":             &traits.EnvFromHandler{},
 		"volume":               &traits.VolumeHandler{},
+		"sidecar":              &traits.SidecarHandler{},
+		"init-container":       &traits.InitContainerHandler{},
 	}
 }
 

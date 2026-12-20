@@ -724,7 +724,13 @@ See [Common config](/site/content/api-reference/oam-components/common-config.md#
 entry of `env` and `envFrom` that the `env` and `env-from` traits carry, and `ParseVolumeEntry` and `VolumeEntrySchema`
 the one entry of `volumes` that the `volume` trait carries (it refuses a claim or a block device): the parser and the
 schema are the component's own, so an entry means the same in a trait. A refusal names the entry as `env[0]` or
-`envFrom[0]`. The
+`envFrom[0]`. `ParseSidecarEntry`, `ParseInitContainerEntry`, `SidecarEntrySchema` and `InitContainerEntrySchema` are
+the one entry of `sidecars` and `initContainers` that the `sidecar` and `init-container` traits carry. The parse is at
+image reference level `any`, because the level is the policy's, which a trait does not see, and the trait's pod check
+holds each added image to it. A trait's container is refused a limit written `unlimited` (the pod check reads limits
+off the built container) and a `fileKeyRef`. `CheckAddedContainerName`, `CheckAddedContainerPorts` and
+`CheckContainerVolumeModes` run the pod-wide checks of the component's own `sidecars` and `initContainers` against the
+pod a trait adds the container to, with the same text. The
 parser assumes an entry already held to its schema: a trait gets that from `oam.ValidateTraitProperties`, which also
 covers a profile rendering merged into the entry (a `value` that is not a string, or a key beside a `valueFrom`
 selector, is refused there, not here).

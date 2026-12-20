@@ -3426,27 +3426,32 @@ func checkPodPortNames(mainPorts []corev1.ContainerPort, initContainers []InitCo
 			declaredBy[p.Name] = "the main container"
 		}
 	}
-	claim := func(container string, ports []corev1.ContainerPort) error {
-		for j, p := range ports {
-			if p.Name == "" {
-				continue
-			}
-			if other, taken := declaredBy[p.Name]; taken {
-				return errors.Errorf("%s: ports[%d].name: port name %q is also declared by %s; a port name must be unique within the pod, or a Service selecting it by name reaches only the first container that declares it", container, j, p.Name, other)
-			}
-			declaredBy[p.Name] = container
-		}
-		return nil
-	}
 	for i, ic := range initContainers {
-		if err := claim(fmt.Sprintf("initContainers[%d] %q", i, ic.Name), ic.Ports); err != nil {
+		if err := claimPortNames(declaredBy, fmt.Sprintf("initContainers[%d] %q", i, ic.Name), ic.Ports); err != nil {
 			return err
 		}
 	}
 	for i, sc := range sidecars {
-		if err := claim(fmt.Sprintf("sidecars[%d] %q", i, sc.Name), sc.Ports); err != nil {
+		if err := claimPortNames(declaredBy, fmt.Sprintf("sidecars[%d] %q", i, sc.Name), sc.Ports); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// claimPortNames records each named port of container in declaredBy, or refuses
+// one an earlier container already declares. It is the one text both the
+// component's own check and the traits that add a container (go-kure/launcher#102)
+// refuse with.
+func claimPortNames(declaredBy map[string]string, container string, ports []corev1.ContainerPort) error {
+	for j, p := range ports {
+		if p.Name == "" {
+			continue
+		}
+		if other, taken := declaredBy[p.Name]; taken {
+			return errors.Errorf("%s: ports[%d].name: port name %q is also declared by %s; a port name must be unique within the pod, or a Service selecting it by name reaches only the first container that declares it", container, j, p.Name, other)
+		}
+		declaredBy[p.Name] = container
 	}
 	return nil
 }

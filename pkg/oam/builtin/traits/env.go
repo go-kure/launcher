@@ -51,7 +51,7 @@ func (h *EnvHandler) PropertySchema() map[string]oam.PropertySchema {
 // Apply reads the target and the entry and wraps app.Config with a decorator that writes
 // the entry into the named containers at Generate.
 func (h *EnvHandler) Apply(trait *oam.Trait, app *stack.Application, _ *stack.Bundle) error {
-	spec, entry, err := readEntryTrait("env", h, trait)
+	spec, entry, err := readEntryTrait("env", h, trait, true)
 	if err != nil {
 		return err
 	}
@@ -100,7 +100,7 @@ func (h *EnvFromHandler) ExclusiveProperties() []oam.ExclusiveGroup {
 // Apply reads the target and the entry and wraps app.Config with a decorator that appends
 // the entry to the named containers at Generate.
 func (h *EnvFromHandler) Apply(trait *oam.Trait, app *stack.Application, _ *stack.Bundle) error {
-	spec, entry, err := readEntryTrait("env-from", h, trait)
+	spec, entry, err := readEntryTrait("env-from", h, trait, true)
 	if err != nil {
 		return err
 	}
@@ -132,7 +132,11 @@ type entryTraitHandler interface {
 // read from its normalised copy. They are the document's merged with a profile rendering,
 // which the document check never saw, so a key the rendering put beside a selector would
 // otherwise be dropped by the entry's parser (go-kure/launcher#102).
-func readEntryTrait(name string, handler entryTraitHandler, trait *oam.Trait) (targetSpec, map[string]any, error) {
+//
+// takesContainer is whether the trait has a `container` property. A trait that adds a
+// container (sidecar, init-container) takes a `workload` only, so `container` reaches the
+// unknown-property refusal on it.
+func readEntryTrait(name string, handler entryTraitHandler, trait *oam.Trait, takesContainer bool) (targetSpec, map[string]any, error) {
 	known := handler.PropertySchema()
 	for _, key := range slices.Sorted(maps.Keys(trait.Properties)) {
 		if _, ok := known[key]; !ok && !oam.IsEngineTraitProperty(key) {
@@ -143,7 +147,7 @@ func readEntryTrait(name string, handler entryTraitHandler, trait *oam.Trait) (t
 	if err != nil {
 		return targetSpec{}, nil, errors.Errorf("%s: %w", name, err)
 	}
-	spec, err := parseTargets(name, props, true)
+	spec, err := parseTargets(name, props, takesContainer)
 	if err != nil {
 		return targetSpec{}, nil, err
 	}

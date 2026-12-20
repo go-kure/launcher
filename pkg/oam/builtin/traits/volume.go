@@ -77,7 +77,7 @@ func (h *VolumeHandler) PropertySchema() map[string]oam.PropertySchema {
 // Apply reads the target and the entry and wraps app.Config with a decorator that adds the
 // volume and its mounts at Generate.
 func (h *VolumeHandler) Apply(trait *oam.Trait, app *stack.Application, _ *stack.Bundle) error {
-	spec, entry, err := readEntryTrait("volume", h, trait)
+	spec, entry, err := readEntryTrait("volume", h, trait, true)
 	if err != nil {
 		return err
 	}
