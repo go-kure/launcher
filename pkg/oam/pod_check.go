@@ -130,7 +130,8 @@ func (l *podLayers) verifyWith(check PodCheck, app *stack.Application, final sta
 // withhold returns err as withholdGeneration would for the application's own
 // config: a refusal quotes the object it read, and a chart derives objects from
 // its values. A sibling group's member is not wrapped by ownedConfig, so the group
-// asks here, with the member's own config before any trait.
+// asks here for every failure of the member's generation (its baseline, the
+// generation and the pod check), with the member's own config before any trait.
 func (l *podLayers) withhold(app *stack.Application, err error) error {
 	if l == nil || err == nil {
 		return err

@@ -240,9 +240,15 @@ type siblingGroupConfig struct {
 // cannot be compared and is refused, as CheckCrossDocumentCollisions refuses
 // one: a generated object whatever it holds, and a member of a list unless it is
 // a List's member that holds items of its own and is read by them, one level.
+//
+// A member is not wrapped by the ownership wrapper, so the group withholds for it
+// what the wrapper does for an application of its own (go-kure/launcher#2025): a
+// failure of the member's generation that can quote a sensitive value
+// (podLayers.withhold), and, with the object's name left out, the two refusals
+// above that name an object of a member that renders sensitive values.
 func (g *siblingGroupConfig) Generate(*stack.Application) ([]*client.Object, error) {
 	var heads, tails []*client.Object
-	owner := make(map[objectIdentity]string)
+	owner := make(map[objectIdentity]int)
 	for i, m := range g.members {
 		base, err := g.pods[m].baseline(m)
 		if err != nil {
@@ -250,7 +256,7 @@ func (g *siblingGroupConfig) Generate(*stack.Application) ([]*client.Object, err
 		}
 		out, err := m.Generate()
 		if err != nil {
-			return nil, err
+			return nil, g.pods[m].withhold(m, err)
 		}
 		if err := g.pods[m].verify(m, m.Config, base, out); err != nil {
 			return nil, g.pods[m].withhold(m, err)
@@ -266,21 +272,47 @@ func (g *siblingGroupConfig) Generate(*stack.Application) ([]*client.Object, err
 			for _, obj := range keyedObjects(*p) {
 				gvk := obj.GetObjectKind().GroupVersionKind()
 				if gvk.Kind == "" {
+					if g.rendersSensitive(m) {
+						return nil, errors.Errorf("sibling group %q: member %q generates an object with no kind (its name is withheld: the member renders sensitive values); set its apiVersion and kind so the group can compare its members' objects",
+							m.Name, g.types[i])
+					}
 					return nil, errors.Errorf("sibling group %q: member %q generates object %q with no kind; set its apiVersion and kind so the group can compare its members' objects",
 						m.Name, g.types[i], qualifiedName(obj.GetNamespace(), obj.GetName()))
 				}
 				id := objectIdentity{group: gvk.Group, kind: gvk.Kind, namespace: obj.GetNamespace(), name: obj.GetName()}
-				if prev, dup := owner[id]; dup && prev != g.types[i] {
+				if prev, dup := owner[id]; dup && g.types[prev] != g.types[i] {
+					if g.rendersSensitive(g.members[prev]) || g.rendersSensitive(m) {
+						return nil, errors.Errorf("sibling group %q: members %q and %q both generate the same %s object (name withheld: a member renders sensitive values); exactly one member may",
+							m.Name, g.types[prev], g.types[i], id.kindName())
+					}
 					return nil, errors.Errorf("sibling group %q: members %q and %q both generate %s; exactly one member may",
-						m.Name, prev, g.types[i], id)
+						m.Name, g.types[prev], g.types[i], id)
 				}
-				owner[id] = g.types[i]
+				owner[id] = i
 			}
 		}
 		heads = append(heads, out[:split]...)
 		tails = append(tails, out[split:]...)
 	}
 	return append(heads, tails...), nil
+}
+
+// rendersSensitive reports whether member m renders sensitive values
+// (SensitiveRenderer, go-kure/launcher#1784): its own config before any trait,
+// which the group asks the way the ownership wrapper does for an application of
+// its own. The refusals of the group that name an object of such a member leave
+// the object's name out, as that name can repeat a value.
+func (g *siblingGroupConfig) rendersSensitive(m *stack.Application) bool {
+	cfg := m.Config
+	if l := g.pods[m]; l != nil {
+		cfg = l.layers[0].before
+	}
+	s, ok := cfg.(SensitiveRenderer)
+	if !ok {
+		return false
+	}
+	_, set := s.RenderWithoutSensitiveValues()
+	return set
 }
 
 // SetFluxNamespace sets the per-request Flux namespace on every member that takes one.

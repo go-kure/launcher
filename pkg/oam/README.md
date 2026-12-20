@@ -48,7 +48,9 @@ A component config whose objects can repeat a sensitive value implements `Sensit
 a check of the ownership wrapper that refuses one of them withholds the object's name and the
 cause unless the render without those values is refused in the same words, and so do
 `CheckInDocumentCollisions` and `WarnForcedVolumes` over a `GenerateApplications` inventory.
-A trait decorator's refusal is withheld without that comparison (go-kure/launcher#1784).
+A trait decorator's refusal is withheld without that comparison (go-kure/launcher#1784). A
+sibling group does the same for its members: it withholds a member's failure to generate, and
+leaves the object's name out of its two refusals that name one (go-kure/launcher#2025).
 
 Full text: [Component label and ownership](/site/content/api-reference/oam/labels-and-ownership.md#component-label-and-ownership).
 
