@@ -288,8 +288,9 @@ pod: `configmap` without `mountPath`, `external-secret` with neither `envFrom` n
 
 This changes output before GA, with no compatibility path. These traits used to write every
 workload they found, and the two mount traits wrote the first container. A component that builds
-several workloads, or a mount with no `container` on a type that is not a `webservice` or a `worker`,
-is now refused until the target is named.
+several workloads and asks one of them for a pod write, or a mount with no `container` on a type that
+is not a `webservice` or a `worker`, is now refused until the target is named. A trait that asks for no
+pod write (an emit-only ConfigMap or ExternalSecret, `metadata` with object `labels` only) needs none.
 
 The full property lists, the refusal texts and the checks are in the
 [Trait Handlers](../oam-traits.md) reference.

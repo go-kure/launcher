@@ -294,12 +294,19 @@ func (c *securityContextConfig) Generate(app *stack.Application) ([]*client.Obje
 	if err != nil {
 		return nil, err
 	}
-	for _, t := range targets {
+	// Each pod is merged on a copy and the copies are written once every target has passed,
+	// so a refusal on the second workload leaves the first as it was.
+	merged := make([]*corev1.PodSpec, len(targets))
+	for i, t := range targets {
 		w := t.workload
 		where := fmt.Sprintf("component %q, %s %q", component, w.kind, w.name)
-		if err := c.spec.applyToPodSpec(w.podSpec, where); err != nil {
+		merged[i] = w.podSpec.DeepCopy()
+		if err := c.spec.applyToPodSpec(merged[i], where); err != nil {
 			return nil, err
 		}
+	}
+	for i, t := range targets {
+		*t.workload.podSpec = *merged[i]
 	}
 	return objects, nil
 }

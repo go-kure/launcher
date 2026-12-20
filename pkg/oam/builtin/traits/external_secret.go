@@ -85,6 +85,19 @@ func (h *ExternalSecretHandler) Apply(trait *oam.Trait, app *stack.Application, 
 		return err
 	}
 
+	// The target is read and held to the trait's properties before the ExternalSecret is
+	// registered, so a refused trait leaves the bundle as it was.
+	spec, err := parseTargets("external-secret", trait.Properties, true)
+	if err != nil {
+		return err
+	}
+	pod := config.envFrom || config.mountPath != ""
+	if !pod {
+		if err := refuseIdleTarget("external-secret", spec, "envFrom or mountPath"); err != nil {
+			return err
+		}
+	}
+
 	subAppName, err := resolveSubApplicationName(trait, app.Name+"-external-secret-"+config.SecretName)
 	if err != nil {
 		return err
@@ -96,15 +109,9 @@ func (h *ExternalSecretHandler) Apply(trait *oam.Trait, app *stack.Application, 
 	)
 	bundle.Applications = append(bundle.Applications, esApp)
 
-	spec, err := parseTargets("external-secret", trait.Properties, true)
-	if err != nil {
-		return err
-	}
-	if config.envFrom || config.mountPath != "" {
+	if pod {
 		app.Config = newExternalSecretDecorator(
-			app.Config, config.TargetSecretName, config.mountPath, config.envFrom, spec, trait.ComponentType())
-	} else if err := refuseIdleTarget("external-secret", spec, "envFrom or mountPath"); err != nil {
-		return err
+			app.Config, config.TargetSecretName, config.mountPath, config.envFrom, spec, trait.ComponentType(), nil)
 	}
 	return nil
 }
@@ -720,21 +727,26 @@ type ExternalSecretDecorator struct {
 	EnvFrom       bool
 	spec          targetSpec
 	componentType string
+	// specErr is a Target the constructor refused; Generate returns it.
+	specErr error
 }
 
 // NewExternalSecretDecorator wraps inner so the named Secret reaches the containers of the
-// workloads target names. A zero target names none, which the omit rule accepts only for the
-// one workload of a component and the main container of a webservice or worker
-// (Target.ComponentType).
+// workloads target names. No target names none, which the omit rule accepts only for the one
+// workload of a component and the main container of a webservice or worker
+// (Target.ComponentType); several are read as one holding all their names. A target is held to
+// the rules of a document's properties, and refused by Generate: a name used twice, or one with
+// neither envFrom nor mountPath to write.
 func NewExternalSecretDecorator(inner stack.ApplicationConfig, secretName, mountPath string, envFrom bool, target ...Target) stack.ApplicationConfig {
-	var t Target
-	if len(target) > 0 {
-		t = target[0]
+	t := mergeTargets(target)
+	spec, err := t.spec("external-secret", true)
+	if err == nil && mountPath == "" && !envFrom {
+		err = refuseIdleTarget("external-secret", spec, "envFrom or mountPath")
 	}
-	return newExternalSecretDecorator(inner, secretName, mountPath, envFrom, t.spec(true), t.ComponentType)
+	return newExternalSecretDecorator(inner, secretName, mountPath, envFrom, spec, t.ComponentType, err)
 }
 
-func newExternalSecretDecorator(inner stack.ApplicationConfig, secretName, mountPath string, envFrom bool, spec targetSpec, componentType string) stack.ApplicationConfig {
+func newExternalSecretDecorator(inner stack.ApplicationConfig, secretName, mountPath string, envFrom bool, spec targetSpec, componentType string, specErr error) stack.ApplicationConfig {
 	dec := &ExternalSecretDecorator{
 		decoratorBase: decoratorBase{Inner: inner},
 		SecretName:    secretName,
@@ -742,6 +754,7 @@ func newExternalSecretDecorator(inner stack.ApplicationConfig, secretName, mount
 		EnvFrom:       envFrom,
 		spec:          spec,
 		componentType: componentType,
+		specErr:       specErr,
 	}
 	return wrapIfAugmenter(dec, inner)
 }
@@ -751,6 +764,9 @@ func newExternalSecretDecorator(inner stack.ApplicationConfig, secretName, mount
 // leaves no pod half changed. A component that generates no workload is refused, naming the
 // properties that asked for the injection: it would otherwise apply to nothing.
 func (d *ExternalSecretDecorator) Generate(app *stack.Application) ([]*client.Object, error) {
+	if d.specErr != nil {
+		return nil, d.specErr
+	}
 	objects, err := d.Inner.Generate(app)
 	if err != nil {
 		return nil, err

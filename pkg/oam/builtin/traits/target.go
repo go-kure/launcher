@@ -44,9 +44,31 @@ type Target struct {
 	ComponentType         string
 }
 
-// spec is the target as a trait that takes a container (or not) reads it.
-func (t Target) spec(takesContainer bool) targetSpec {
-	return targetSpec{workloads: t.Workloads, containers: t.Containers, takesContainer: takesContainer}
+// mergeTargets reads the optional trailing Target of a constructor: none is the zero Target, and
+// several name the union of their workloads and containers, so none is silently dropped.
+func mergeTargets(ts []Target) Target {
+	var out Target
+	for _, t := range ts {
+		out.Workloads = append(out.Workloads, t.Workloads...)
+		out.Containers = append(out.Containers, t.Containers...)
+		if out.ComponentType == "" {
+			out.ComponentType = t.ComponentType
+		}
+	}
+	return out
+}
+
+// spec is the target as the trait reads it, held to the rules a document's properties meet: a
+// name used twice, an empty name or a workload that is not <Kind>/<name> is refused.
+func (t Target) spec(trait string, takesContainer bool) (targetSpec, error) {
+	props := map[string]any{}
+	if len(t.Workloads) > 0 {
+		props["workload"] = t.Workloads
+	}
+	if len(t.Containers) > 0 {
+		props["container"] = t.Containers
+	}
+	return parseTargets(trait, props, takesContainer)
 }
 
 // refuseIdleTarget refuses a target that names a workload or a container for a trait that has

@@ -171,6 +171,33 @@ func (c *metadataConfig) Generate(app *stack.Application) ([]*client.Object, err
 	if err != nil {
 		return nil, err
 	}
+	// The pod template part is the only one the target reaches. Every template is worked
+	// out on a copy and checked before anything is written, so a refused target (an unknown
+	// workload, a Pod, a selector the labels would break) leaves every object as it was.
+	type stamped struct{ tmpl, copy *corev1.PodTemplateSpec }
+	var pods []stamped
+	if c.hasPod() {
+		ctx := targetContext{trait: "metadata", component: decoratedComponent(c.decoratorBase, app), what: []string{metadataPodProperty}}
+		targets, err := c.target.resolve(ctx, objects)
+		if err != nil {
+			return nil, err
+		}
+		for _, t := range targets {
+			obj := t.workload.object
+			tmpl := workloadPodTemplate(obj)
+			if tmpl == nil {
+				return nil, errors.Errorf("metadata: %s %q has no pod template, so %s applies to nothing there; a Pod's own metadata is its object metadata, which labels and annotations set", t.workload.kind, t.workload.name, metadataPodProperty)
+			}
+			cp := tmpl.DeepCopy()
+			if err := c.pod.ApplyTo(cp); err != nil {
+				return nil, errors.Wrapf(err, "metadata: %s", describeObject(obj))
+			}
+			if err := checkSelectorMatchesTemplate(obj, cp); err != nil {
+				return nil, err
+			}
+			pods = append(pods, stamped{tmpl, cp})
+		}
+	}
 	for _, objPtr := range objects {
 		if objPtr == nil || isNilObject(*objPtr) {
 			continue
@@ -184,27 +211,8 @@ func (c *metadataConfig) Generate(app *stack.Application) ([]*client.Object, err
 			}
 		}
 	}
-	if !c.hasPod() {
-		return objects, nil
-	}
-	// The pod template part is the only one the target reaches.
-	ctx := targetContext{trait: "metadata", component: decoratedComponent(c.decoratorBase, app), what: []string{metadataPodProperty}}
-	targets, err := c.target.resolve(ctx, objects)
-	if err != nil {
-		return nil, err
-	}
-	for _, t := range targets {
-		obj := t.workload.object
-		tmpl := workloadPodTemplate(obj)
-		if tmpl == nil {
-			return nil, errors.Errorf("metadata: %s %q has no pod template, so %s applies to nothing there; a Pod's own metadata is its object metadata, which labels and annotations set", t.workload.kind, t.workload.name, metadataPodProperty)
-		}
-		if err := c.pod.ApplyTo(tmpl); err != nil {
-			return nil, errors.Wrapf(err, "metadata: %s", describeObject(obj))
-		}
-		if err := checkSelectorMatchesTemplate(obj, tmpl); err != nil {
-			return nil, err
-		}
+	for _, p := range pods {
+		p.tmpl.ObjectMeta = p.copy.ObjectMeta
 	}
 	return objects, nil
 }
