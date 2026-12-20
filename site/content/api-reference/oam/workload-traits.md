@@ -13,9 +13,9 @@ because each operation here has its own policy check.
 Each trait takes **one entry** of the component's own property of the same meaning: `env`,
 `envFrom`, `volumes`, `sidecars` and `initContainers` of a `webservice` or `worker`. The component
 and the trait read the entry with one parser, so a key means the same on both, and a key the entry
-does not have is refused by name. Several entries are several traits. The trait types are
-`env-from` and `init-container` with a hyphen, because a trait type is an identity label that
-takes lowercase letters, digits and hyphens only; the component's properties keep their names.
+does not have is refused by name. Several entries are several traits. The trait types of two of
+them are written with a hyphen, `env-from` and `init-container`; the component's properties are
+`envFrom` and `initContainers`.
 
 ## Where a trait writes
 
@@ -28,12 +28,13 @@ Two properties name the target. Each takes one name or a list of names.
 
 | Property | Value | May be left out |
 |---|---|---|
-| `workload` | `<Kind>/<name>`, such as `Deployment/shop`. The kind is written as the object's Go type, so `deployment/shop` names nothing. | When the component builds exactly one workload. |
+| `workload` | `<Kind>/<name>`, such as `Deployment/shop`. The kind is matched exactly, so `deployment/shop` names nothing. A name that matches more than one workload (the same name in two namespaces) is refused. | When the component builds exactly one workload. |
 | `container` | A container name. A name matches the pod's containers and init containers together. | Only on a `webservice` or a `worker`, where it means the main container, named after the component. |
 
 `sidecar` and `init-container` add a container, so they take `workload` and no `container`.
 Nothing is chosen by position: there is no "the first container". A name that does not exist is
-refused, and the refusal lists the real ones. A name used twice in one list is refused. A list of
+refused, and the refusal lists the real ones (not for a chart rendered with `secretValues`, see
+[below](#what-the-policy-judges)). A name used twice in one list is refused. A list of
 workloads and a list of containers mean every listed container in every listed workload.
 
 A chart that renders more than one workload needs the names. The names are those of the chart
@@ -49,8 +50,10 @@ traits:
 
 ## env
 
-One entry of `env`: `name`, and `value` or `valueFrom` with `secretKeyRef`, `configMapKeyRef`,
-`fieldRef` or `resourceFieldRef`. The variable is appended after the container's own.
+One entry of `env`: `name` (required), and `value` or `valueFrom` with `secretKeyRef`,
+`configMapKeyRef`, `fieldRef` or `resourceFieldRef`. An entry with neither sets an empty value, and
+a non-empty `value` beside `valueFrom` is refused. The variable is appended after the container's
+own.
 
 ```yaml {check="build" profile="examples/cluster-profiles/minimal.yaml"}
 apiVersion: launcher.gokure.dev/v1alpha1
@@ -71,9 +74,11 @@ spec:
 
 Refused:
 
-- **A variable the container already has**, whoever wrote it: the component, a chart, or an earlier
-  `env` trait. The refusal names both writers and never a value, in either order of the traits. The
-  component's own `env` still accepts a repeated name; only the trait adds the rule.
+- **A variable the container already has**, whoever wrote it. The refusal names the earlier writer
+  as "an earlier env trait" where one set it, and as "the component" otherwise (the component's own
+  config, a chart, a manifests source, or a container that a `sidecar` or `init-container` trait
+  added). It names the variable and never a value. The component's own `env` still accepts a
+  repeated name; only the trait adds the rule.
 - **`valueFrom.fileKeyRef`.** It reads a file from a volume that the trait would have to check. Set
   it on the component, or use a Secret or ConfigMap key.
 
@@ -126,8 +131,11 @@ spec:
 
 Refused:
 
-- **A volume name the pod already has**, as a volume, a raw block device, a mount, or a claim
-  template of the StatefulSet the trait names; and **a mount path** a named container already uses.
+- **A volume name the pod already has**, as a volume, a raw block device in any container, a mount
+  in the pod's first container, or a claim template of the StatefulSet the trait names; and **a
+  mount path** a named container already uses. A mount of that name in a later container or an init
+  container is not seen: the name stays accepted there, because a sidecar may mount a volume that a
+  trait adds.
 - **`type: pvc`.** It is a claim that the trait would have to create or reference. Set it on the
   component, with `claimName` naming an existing claim.
 - **`type: image`.** The policy holds an image volume's reference to its image reference level,
@@ -140,7 +148,8 @@ Refused:
 
 One entry of `sidecars`: `name` and `image` (required), and the other keys of a container
 (`command`, `args`, `env`, `envFrom`, `resources`, `securityContext`, `workingDir`, `volumeMounts`,
-`volumeDevices`, `ports`, `probes`, `lifecycle`). The container is added to the pod of each named
+`volumeDevices`, `ports`, `probes`, `lifecycle`, `imagePullPolicy`, `terminationMessagePath`,
+`terminationMessagePolicy`, `stdin`, `stdinOnce`, `tty`, `resizePolicy`). The container is added to the pod of each named
 workload. A volume it mounts is declared by a `volume` trait or by the component; a mount of a
 name that no entry declares is accepted, as on the component.
 
@@ -166,7 +175,9 @@ Refused:
 
 - **A container name or a port name the pod already uses**, and **a volume used in the wrong mode**
   (a Block volume mounted, or a device that names a volume that is not Block). These are the
-  component's own checks, run again against the pod of each named workload.
+  component's own checks, run again against the pod of each named workload. The mode of a claim
+  that the component only references is not known to the build, so a mount or a device that names
+  such a volume is left out of the mode check.
 - **A regular sidecar on a Job or a CronJob.** A container that never exits keeps the Job from
   completing. The refusal names the alternative: an `init-container` with `restartPolicy: Always`.
 - **A limit written `unlimited`, and `fileKeyRef` in the container's `env`.** Set either on the
@@ -174,7 +185,8 @@ Refused:
 
 ## init-container
 
-One entry of `initContainers`, as for `sidecar`, with `restartPolicy`. The container is added to the
+One entry of `initContainers`, as for `sidecar`, with `restartPolicy` and `restartPolicyRules` (the
+rules are not accepted with `restartPolicy: Always`). The container is added to the
 init containers of the pod of each named workload. Every kind of workload takes it. With
 `restartPolicy: Always` it is a native sidecar, which Kubernetes stops when the main containers
 finish: the form to use on a Job or a CronJob. Only then does it take `ports`, `probes` and
@@ -209,14 +221,22 @@ forbids `sidecar` refuses an application that reaches it through a trait documen
 list that names the document's trait must name `sidecar` as well. The list refusal names the trait
 type only.
 
-After each trait, the engine reads the pod as the trait left it and holds what the trait added or
-changed to the gates a component's own container meets: the registries, privileged containers,
-capabilities, host namespaces and host paths, the other volume sources, and the cpu and memory
-maxima. Probes and lifecycle hooks of a container that a trait added are held to the credential
+When the objects are generated, the engine compares the pod with the one the component's own
+config builds, and holds what the traits added or changed to the gates a component's own container
+meets: the registries, privileged containers, capabilities, host namespaces and host paths, the
+other volume sources, and the cpu and memory maxima. It judges the final pod: a violation that a
+later trait corrects is not refused. On a refusal it replays the traits in order and names the
+first one after which the refusal holds. Probes and lifecycle hooks of a container that a trait added are held to the credential
 header check. A container a trait adds is also held to the policy's image reference level and,
 where the policy defaults a cpu limit, must set `resources.limits.cpu`: a trait applies no policy
 default. A refusal names the trait and, when a trait document asked for it, the document. It names
 a workload by its kind and position, never by its name.
+
+A component of a chart that is rendered with `secretValues` is the exception. The text of a
+refusal by a trait or by the pod check can quote a rendered object, which can repeat a secret, so
+the report names only the component and says the cause is withheld. Render with placeholder values
+in `values` to read it. The target lists, the writers of a collision and the document are not in
+that report.
 
 ## A specific trait over them
 
@@ -245,8 +265,6 @@ builds one workload. Nothing of this ships in the binary.
 - **The bounds of an input that a trait document passes to one of these traits.** They are not
   derived, as for any carrier trait ([Trait documents](trait-documents.md#limits)); the pod check
   still refuses what breaks the policy.
-- **A source that keeps the objects it returns and lets a trait change them in place** could hide
-  the change from the pod check. The built-in components return new objects on each generation.
 - **The other traits that write into a pod** (`configmap`, `external-secret`, `security-context`,
   `metadata`, `topology-spread`) apply to every workload they read until they take the same target
   properties (go-kure/launcher#2023).
