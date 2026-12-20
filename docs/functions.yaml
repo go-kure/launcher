@@ -66,8 +66,8 @@ functions:
     proof: pkg/cmd/kurel/secret_twin_test.go:TestSecretTwin_SameSecretBothWays
   - id: storage-and-backup
     name: Storage and backups
-    does: Describe disk storage, volume snapshots, and how VolSync backs up and restores an application's volumes.
-    read: 2026-12-19
+    does: Describe disk storage, volume snapshots, and how VolSync backs up and restores an application's volumes, and mount a volume into the containers of a workload.
+    read: 2026-12-20
     surfaces:
       - /component/csidriver
       - /component/persistentvolume
@@ -80,7 +80,9 @@ functions:
       - /component/volumeattributesclass
       - /trait/pvc
       - /trait/volsync
+      - /trait/volume
     # testdata: pvc-trait, volsync-minimal, volsync-restore
+    # also: pkg/oam/builtin/traits/volume_test.go:TestVolumeTrait_AddsEachSourceOnceWithItsMount (the volume trait)
     # also: pkg/oam/shipped/volumesnapshot_test.go:TestShippedSnapshotDefinitionsBuildOneValidDocument (snapshots)
     proof: pkg/cmd/kurel/fixtures_test.go:TestFixtures
   - id: application-access

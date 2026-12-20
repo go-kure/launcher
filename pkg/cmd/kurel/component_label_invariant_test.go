@@ -1008,6 +1008,7 @@ var traitLabelFixtures = map[string]traitLabelFixture{
 	// workload host (no longHost), and they emit no object of their own.
 	"env":             {props: map[string]any{"name": "MODE", "value": "fast"}},
 	"env-from":        {props: map[string]any{"configMapRef": map[string]any{"name": "app-config"}}},
+	"volume":          {props: map[string]any{"name": "scratch", "type": "emptyDir", "mountPath": "/scratch"}},
 	"topology-spread": {host: "deployment", hostProps: rawDeploymentPropsWith(map[string]any{"replicas": 3}), selectors: 3},
 	"disruption":      {props: map[string]any{"minAvailable": 1}, selectors: 3},
 	// podMetadata needs a workload host, so no passthrough ConfigMap host (longHost).

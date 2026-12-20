@@ -86,6 +86,7 @@ preflight reject every valid use of the trait.
 | `configmap` | ConfigMap (+ optional volume mount) | The `configmap` kind's twin: `data`, `binaryData` and `immutable` are parsed and the ConfigMap built by the kind's own code, so both build the same ConfigMap and refuse the same input; the trait adds only the ConfigMap's `name`, the owner's `app` label, namespace and bundle, and the mount (go-kure/launcher#741). `name`, `mountPath` (mounts into a Deployment, StatefulSet, DaemonSet, ReplicaSet, ReplicationController, Job, CronJob, or a `pod` component's Pod; a component that generates none of them is refused at generation, see [Pod-spec traits on a component without a workload](#pod-spec-traits-on-a-component-without-a-workload)), `data` (string values only), `binaryData` (base64; a key may not also appear in `data`), `immutable`. The `data` values and decoded `binaryData` values may total at most 1,048,576 bytes, the API server's ConfigMap limit; more is refused at build time. Keys must be valid ConfigMap keys (alphanumerics, `-`, `_`, `.`, at most 253 characters, not `.` or `..` or starting with `..`); an invalid key is refused at build time, the first in sorted order. **Pre-GA tightening** (go-kure/launcher#741): a number or boolean `data` value used to be stringified and is now refused, as the kind refuses it; quote it. |
 | `env` | (modifies the containers it names) | One entry of the component's `env`: `name` (required), and `value` or `valueFrom` (`secretKeyRef`, `configMapKeyRef`, `fieldRef`, `resourceFieldRef`; `fileKeyRef` is refused), read by the component's own parser. `workload` and `container` choose where it is written, see [Target fields](#target-fields-workload-and-container). A variable the container already has is refused, naming both writers: see [The env and env-from traits](#the-env-and-env-from-traits) (go-kure/launcher#102). |
 | `env-from` | (modifies the containers it names) | One entry of the component's `envFrom`: `prefix` (optional) and exactly one of `configMapRef` and `secretRef`, read by the component's own parser, with `workload` and `container` as for `env`. No collision check: see [The env and env-from traits](#the-env-and-env-from-traits) (go-kure/launcher#102). |
+| `volume` | (modifies the pods and containers it names) | One entry of the component's `volumes`: `name`, `type` and `mountPath` (all required), the keys of the source (`emptyDir`, `configMap`, `secret`, `hostPath` flat or in the object of the same name; `csi`, `downwardAPI`, `ephemeral` and `projected` in it), and the mount keys (`readOnly`, `subPath`, `subPathExpr`, `mountPropagation`, `recursiveReadOnly`), read by the component's own parser. `workload` and `container` choose where it goes. The volume is added once to each named workload's pod and mounted in each named container. `pvc` and `image` are refused by name: see [The volume trait](#the-volume-trait) (go-kure/launcher#102). |
 | `topology-spread` | (modifies the Deployment's PodSpec) | (no properties; an authored engine-owned `scope` is accepted; a capability rendering carries no keys). Stamps launcher's default topology spread constraints — the ones `webservice` and `worker` apply from `topologySpread` — onto every typed Deployment the component generates (one a launcher kind builds, or one decoded from a `manifests` source or a `helmtemplate` chart render), from its post-policy `spec.replicas`, or from the `minReplicas` of the `scaler` that scales the Deployment, wherever in the bundle that `scaler` sits (a launcher-built Deployment under a `scaler` has no `spec.replicas`; an adopted one keeps its own, which is then ignored): none at 1 replica, a hostname spread from 2, a zone spread added from 3. Refuses a Deployment that already carries constraints or whose selector is not `matchLabels` alone, and a component with no typed Deployment (a `pod` component, for one: the trait is Deployment-only); a Deployment passed through as raw, unstructured output (`passthrough`) is not inspected (see below). |
 | `scaler` | HorizontalPodAutoscaler (+ optional PDB) | `minReplicas`, `maxReplicas` (both optional; policy defaults `scalerMinReplicas`/`scalerMaxReplicas`, each reported to the provenance report as a `policy` entry at `minReplicas`/`maxReplicas`; policy cap `maxReplicas`), `cpuUtilization`, `memoryUtilization`, `enablePDB`, `hpaName` and `pdbName` (optional; the objects' names, default `<component>-hpa` and `<component>-pdb`; `pdbName` without `enablePDB: true` names no object and is refused; a `null` value of `minReplicas`, `maxReplicas`, `cpuUtilization` or `memoryUtilization` reads as the key left out, so a model can write `${ inputs.x }` for a property whose input is not set, go-kure/launcher#1759). Admitted on `webservice`, `worker`, `deployment` and `statefulset` only; the HPA's `scaleTargetRef` takes its kind from the component's settled type (`Deployment`, or `StatefulSet` for a `statefulset`). On a `webservice` or `worker` with a non-RWX claim (the claims that cap the component at one replica, see the components README's "Non-RWX volumes"), an effective `maxReplicas` above 1 fails the build, naming the trait and the claim: the HPA would otherwise scale the Deployment past the one pod the claim allows. The raw `deployment` has none either: it has no `pvc` volume type and reports no claim. A `statefulset` has no such check: its `volumeClaimTemplates` give one claim per pod, and a claim shared through `template.spec.volumes` stays as unguarded under a `scaler` as it is under authored replicas. The HPA owns the replica count, so the Deployment or StatefulSet it scales is built without `spec.replicas`, and a component that authors `replicas` beside a `scaler` is refused (go-kure/launcher#1179); see the components README's "Replicas under a `scaler`". |
 | `metadata` | (modifies the metadata of the component's objects and of its pod templates) | `labels` and `annotations` (maps of strings) go on the metadata of every object the component generates, typed or unstructured; `podMetadata` (`labels` and `annotations`) goes on the pod template of every typed workload it generates, and applies to the members that run pods. An authored engine-owned `scope` is accepted; a capability rendering carries no keys. The same rules the kind components' `labels`, `annotations` and `podMetadata` follow, written once: see "The metadata trait" below (go-kure/launcher#1912). |
@@ -796,7 +797,7 @@ sub-application of another trait is recorded and checked the same way.
 The traits that write into one workload's pod name their target with two properties
 (go-kure/launcher#102). The shared code is `target.go`: `parseTargets` reads the properties in `Apply`, and `resolve`
 finds the pods and containers in the `Generate` of the trait's decorator, after the inner config generated. It is a
-building block: the `env` and `env-from` traits call it today (see [The env and env-from traits](#the-env-and-env-from-traits)), and each trait that does documents its own properties.
+building block: the `env`, `env-from` and `volume` traits call it today (see [The env and env-from traits](#the-env-and-env-from-traits) and [The volume trait](#the-volume-trait)), and each trait that does documents its own properties.
 
 - **`workload`** is `<Kind>/<name>`, such as `Deployment/shop`. The kind is the Go type of the object (`Deployment`,
   `StatefulSet`, `DaemonSet`, `ReplicaSet`, `ReplicationController`, `Job`, `CronJob`, `Pod`), written as it is, so
@@ -853,6 +854,40 @@ multi-word trait type, while the component's property stays `envFrom`.
 - **Not covered.** A source whose `Generate` keeps the objects it returns would show a trait its own earlier write on
   the second generation and refuse it, as the pod check's "Not covered" says; the built-in components return new
   objects. A document with a bad entry fails in `Apply`, before any object exists.
+
+## The volume trait
+
+The trait carries one entry of the component's own `volumes` property and adds it to each workload its `workload`
+property names (go-kure/launcher#102; the target rules are in the section above): the volume once to the pod, and a
+mount of it in each container its `container` property names, init containers included. Several volumes are several
+traits. The entry is read by the component's own parser, so the keys of a source mean what they mean on a component,
+and a typo in a key is refused by name. Its properties are held to the trait's published schema in `Apply`, a profile
+rendering merged into them included (`oam.ValidateTraitProperties`); `mountPath` is required, and may come from a
+rendering. The keys of a flat source that the component's schema leaves open (`path`, `sizeLimit`, `configMapName`,
+`secretName`) are declared by the trait.
+
+- **A volume is added once.** A name the pod already has is refused, whether a volume, a raw block device, a mount in the
+  first container or, on a StatefulSet, a claim template of that StatefulSet; a claim template of a StatefulSet the trait
+  does not name never blocks it. A mount path a named container already uses is refused, checked in each named container
+  and not only the first. Both refusals name the property to change. A `Bidirectional` mount in a container that is not
+  `privileged` is refused at that container.
+- **`pvc` is refused by name.** The entry would be a claim the trait has to generate or reference; set it on the
+  component, with `claimName` naming an existing claim. The keys of a claim (`size`, `storageClass`, `accessModes`,
+  `claimName`, `claimObjectName`, `devicePath`, `volumeMode`) are declared, as not supported, so a document that writes
+  one reaches that refusal. A later change adds `pvc` through the claim route `roleClaims` uses for a component: either
+  `claimName` of an existing claim, or the synthesized `pvc` trait; nothing of it is built.
+- **`image` is refused by name, and that is decided, not missed.** The policy holds an image volume's reference to its
+  image reference level (`oam.ImageReferencePolicy`), and a trait's `Apply` gets no policy, so the check the component
+  makes would be skipped. Set an `image` volume on the component. The registry allowlist still runs on the volume the
+  trait adds, in the pod check.
+- **The source is held to the policy by the pod check.** A `hostPath` volume is refused unless the policy allows it, and
+  the storage of an `ephemeral` volume is held to the storage maximum, both by the check after the trait on the volume
+  it added (`pod_check.go`). The trait declares those two bounds, `type` (hostPath) and `ephemeral` (storage maximum),
+  with rows in `registry/bounded_by_test.go`. The component's own gate (`enforceVolumeSourcePolicy`) is not called here.
+- **No policy defaults.** A volume adds no container, `Apply` gets no policy, and the pod check applies none.
+- **Not covered.** The workload kinds are those of `workloadPodSpec`; a pod of a custom kind or a `passthrough` object is
+  not read. A document with a bad entry fails in `Apply`, before any object exists, and a collision at `Generate`,
+  before the pod is changed.
 
 ## The security-context trait on a Windows pod
 

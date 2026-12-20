@@ -198,4 +198,5 @@ TYPE /trait/secret
 TYPE /trait/security-context
 TYPE /trait/topology-spread
 TYPE /trait/volsync
+TYPE /trait/volume
 COMMAND /version

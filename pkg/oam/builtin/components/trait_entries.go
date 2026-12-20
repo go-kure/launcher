@@ -3,6 +3,7 @@ package components
 import (
 	corev1 "k8s.io/api/core/v1"
 
+	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
 )
 
@@ -37,6 +38,32 @@ func ParseEnvFromEntry(entry map[string]any) (corev1.EnvFromSource, error) {
 		return corev1.EnvFromSource{}, err
 	}
 	return sources[0], nil
+}
+
+// ParseVolumeEntry parses one entry of the `volumes` property as the component's own parser
+// reads it: the pod volume and the mount of it, with the keys of its source type. A refusal
+// names the volume. A `pvc` entry (a claim, generated or referenced) and a `devicePath` entry
+// (a raw block device) are not an entry a trait carries, so they are refused whole here too;
+// the trait refuses them first, by name, with the route to the claim.
+//
+// The entry must already have been held to the schema of the trait that carries it
+// (oam.ValidateTraitProperties), as ParseEnvEntry's is.
+func ParseVolumeEntry(entry map[string]any) (corev1.Volume, corev1.VolumeMount, error) {
+	parsed, err := parseVolumesAt(map[string]any{"volumes": []any{entry}}, oam.ImageLevelTagged)
+	if err != nil {
+		return corev1.Volume{}, corev1.VolumeMount{}, err
+	}
+	if len(parsed.Volumes) != 1 || len(parsed.Mounts) != 1 || len(parsed.PVCs) != 0 || len(parsed.Devices) != 0 {
+		return corev1.Volume{}, corev1.VolumeMount{}, errors.New("volumes[0]: a claim or a raw block device is not an entry a trait carries")
+	}
+	return parsed.Volumes[0], parsed.Mounts[0], nil
+}
+
+// VolumeEntrySchema is the schema of one entry of the `volumes` property. It leaves the keys
+// of a flat source open (path, sizeLimit, configMapName, secretName), as the component's
+// does. Each call returns a new value.
+func VolumeEntrySchema() oam.PropertySchema {
+	return *schemaVolumes().Items
 }
 
 // EnvEntrySchema is the schema of one entry of the `env` property. Each call returns a

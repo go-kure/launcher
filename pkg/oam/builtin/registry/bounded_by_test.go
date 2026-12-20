@@ -1024,6 +1024,12 @@ func boundRows() []boundRow {
 		// The trait's storage request is authored as size only.
 		boundRow{trait: true, typ: "pvc", path: "size", class: oam.RefusalStorageMaximum,
 			change: []set{{at: "size", value: "1Ti"}}, relax: anyStorage},
+		// The volume trait carries one entry of a component's `volumes`: a hostPath source is
+		// refused by its type, and the claim of an ephemeral source by its storage request.
+		boundRow{trait: true, typ: "volume", path: "type", class: oam.RefusalHostPath,
+			change: []set{{at: "type", value: "hostPath"}, {at: "path", value: "/etc"}}, relax: allowHostPath},
+		boundRow{trait: true, typ: "volume", path: "ephemeral", class: oam.RefusalStorageMaximum,
+			change: []set{{at: "ephemeral", value: overSizedClaim()}, {at: "type", value: "ephemeral"}}, relax: anyStorage},
 		// The restore's capacity sizes the volume the operator provisions.
 		boundRow{trait: true, typ: "volsync", path: "restore.capacity", class: oam.RefusalStorageMaximum,
 			change: []set{{at: "restore.capacity", value: "1Ti"}}, relax: anyStorage},
@@ -1051,6 +1057,7 @@ func boundDocument(t *testing.T, trait bool, typ string) (oam.Component, map[str
 			"scaler":  {"minReplicas": 1, "maxReplicas": 2},
 			"pvc":     {"name": "data", "size": "1Gi"},
 			"volsync": {"sourcePVC": "data", "schedule": "@daily", "restore": map[string]any{"capacity": "1Gi"}},
+			"volume":  {"name": "scratch", "type": "emptyDir", "mountPath": "/scratch", "container": "app"},
 		}[typ]
 		if props == nil {
 			t.Fatalf("no passing document for trait %q", typ)

@@ -30,8 +30,9 @@ the PodDisruptionBudget trait (admitted on `webservice`, `worker`, `deployment` 
 `monitoring`, the VictoriaMetrics scrape and rule trait (admitted on `webservice` and `worker`),
 and `metadata`, the trait that stamps an author's labels and annotations on a component's objects
 (admitted on every component type; `podMetadata` needs a typed workload), and `env` and
-`env-from`, which write one `env` or `envFrom` entry into the containers a document names. A
-trait type is its own identity label (`TraitTypeIDs()`), so it is written in lowercase letters,
+`env-from`, which write one `env` or `envFrom` entry into the containers a document names, and
+`volume`, which adds one `volumes` entry to the pods a document names and mounts it in the containers it
+names. A trait type is its own identity label (`TraitTypeIDs()`), so it is written in lowercase letters,
 digits and hyphens: the second is `env-from`, never `envFrom`, which `DeclareTypes` refuses.
 
 A type that is a lowering rule is never also a handler of the same position, and

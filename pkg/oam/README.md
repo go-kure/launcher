@@ -359,7 +359,7 @@ Full text: [Property schemas and contract metadata](/site/content/api-reference/
 document check does, and returns the normalised copy (a string type of its own becomes a string, a null is absent, an
 undeclared key is refused by name); `props` is never changed. A trait handler that parses an entry of its own calls it
 in `Apply`: the properties it gets there are the document's merged with a profile rendering, which the document check
-never saw (go-kure/launcher#102). The `env` and `env-from` traits use it.
+never saw (go-kure/launcher#102). The `env`, `env-from` and `volume` traits use it.
 
 ### What an explicit `null` means on the emitted path
 
