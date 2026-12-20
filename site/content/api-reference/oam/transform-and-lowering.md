@@ -377,7 +377,9 @@ the check meets them only in a cluster built some other way. A repeat within one
 
 **Sensitive values.** `GenerateApplications` records, for a component whose config implements
 `SensitiveRenderer`, what its objects are without the sensitive values
-(go-kure/launcher#1784). Where such a value is set, `CheckInDocumentCollisions` runs again on
+(go-kure/launcher#1784). Those objects get the bundle's labels and annotations where they lack
+them, as the objects as generated do, so a volume the bundle's force annotation applies to is
+the same volume in both (go-kure/launcher#2038). Where such a value is set, `CheckInDocumentCollisions` runs again on
 those objects, and a collision it does not report there in the same words keeps its place in
 the refusal with no identity and no producer: `a generated object is generated more than once;
 its name and producers are withheld because they can repeat a sensitive value of component
