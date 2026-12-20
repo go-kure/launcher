@@ -177,7 +177,8 @@ Refused:
   (a Block volume mounted, or a device that names a volume that is not Block). These are the
   component's own checks, run again against the pod of each named workload. The mode of a claim
   that the component only references is not known to the build, so a mount or a device that names
-  such a volume is left out of the mode check.
+  such a volume is left out of the mode check, unless a container of the pod already attaches the
+  volume as a device: it then counts as Block, and a mount of it is refused.
 - **A regular sidecar on a Job or a CronJob.** A container that never exits keeps the Job from
   completing. The refusal names the alternative: an `init-container` with `restartPolicy: Always`.
 - **A limit written `unlimited`, and `fileKeyRef` in the container's `env`.** Set either on the
@@ -232,11 +233,13 @@ where the policy defaults a cpu limit, must set `resources.limits.cpu`: a trait 
 default. A refusal names the trait and, when a trait document asked for it, the document. It names
 a workload by its kind and position, never by its name.
 
-A component of a chart that is rendered with `secretValues` is the exception. The text of a
-refusal by a trait or by the pod check can quote a rendered object, which can repeat a secret, so
+A component of a chart that is rendered with `secretValues` is the exception, for a refusal at
+generation: one that reads the rendered objects, such as an unknown workload or container, a
+collision, or the pod check. Its text can quote a rendered object, which can repeat a secret, so
 the report names only the component and says the cause is withheld. Render with placeholder values
 in `values` to read it. The target lists, the writers of a collision and the document are not in
-that report.
+that report. A refusal that reads only the trait's own properties, such as an unsupported `pvc`
+volume, is reported as usual.
 
 ## A specific trait over them
 
