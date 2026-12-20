@@ -720,6 +720,10 @@ Full text: [Common config](/site/content/api-reference/oam-components/common-con
 
 See [Common config](/site/content/api-reference/oam-components/common-config.md#container-fields).
 
+`ParseEnvEntry`, `ParseEnvFromEntry`, `EnvEntrySchema` and `EnvFromEntrySchema` (`trait_entries.go`) are the one
+entry of `env` and `envFrom` that the `env` and `env-from` traits carry: the parser and the schema are the
+component's own, so an entry means the same in a trait. A refusal names the entry as `env[0]` or `envFrom[0]`.
+
 ### Referencing an existing claim (`pvc.claimName`)
 
 See [Common config](/site/content/api-reference/oam-components/common-config.md#referencing-an-existing-claim-pvcclaimname).

@@ -180,6 +180,8 @@ TYPE /trait/certificate
 TYPE /trait/cilium-networkpolicy
 TYPE /trait/configmap
 TYPE /trait/disruption
+TYPE /trait/env
+TYPE /trait/env-from
 TYPE /trait/expose
 TYPE /trait/external-secret
 TYPE /trait/force-replace

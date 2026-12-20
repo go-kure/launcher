@@ -199,6 +199,8 @@ var validTraitTypes = map[string]bool{
 	"disruption":           true,
 	"monitoring":           true,
 	"metadata":             true,
+	"env":                  true,
+	"env-from":             true,
 }
 
 // validPolicyTypes is the set of policy types a document may name without any caller
