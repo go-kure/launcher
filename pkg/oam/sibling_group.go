@@ -95,7 +95,7 @@ func collapseSiblingGroups(entries []componentEntry, namespace string) ([]compon
 		}
 		out[i].members = append(out[i].members, e)
 	}
-	for _, e := range out {
+	for i, e := range out {
 		if len(e.members) == 0 {
 			continue
 		}
@@ -104,6 +104,10 @@ func collapseSiblingGroups(entries []componentEntry, namespace string) ([]compon
 			cfg.members = append(cfg.members, m.app)
 			cfg.types = append(cfg.types, m.component.Type)
 		}
+		// The group answers for its members as an application of its own does
+		// for its config, to the ownership wrapper and to the inventory checks
+		// (go-kure/launcher#2034).
+		out[i].sensitive = cfg
 	}
 	return out, nil
 }
@@ -197,6 +201,9 @@ func (e componentEntry) traitSteps(app *Application) []traitStep {
 //     trait objects for another member's read.
 //   - ComponentNamed (for consumers attributing objects to their component):
 //     the group's name, which every member shares.
+//   - SensitiveRenderer: the group's objects without the sensitive values its
+//     members render (RenderWithoutSensitiveValues), for the checks that read an
+//     application's objects against them (go-kure/launcher#2034).
 //   - servicePortProvider, serviceBackendNamer, serviceRoutingTargeter
 //     (netpol_synthesis.go componentServiceName and the routing registry),
 //     ServiceAccountNamer, and the servicePortNamer and nonRWXClaimer contracts
@@ -262,13 +269,10 @@ func (g *siblingGroupConfig) Generate(*stack.Application) ([]*client.Object, err
 		if err := g.pods[m].verify(m, m.Config, base, out); err != nil {
 			return nil, g.pods[m].withhold(m, err)
 		}
-		split := len(out)
-		for j, p := range out {
+		split := afterFirstObject(out)
+		for _, p := range out {
 			if p == nil || isNullValue(*p) {
 				continue
-			}
-			if split == len(out) {
-				split = j + 1
 			}
 			for _, obj := range keyedObjects(*p) {
 				gvk := obj.GetObjectKind().GroupVersionKind()
@@ -298,22 +302,88 @@ func (g *siblingGroupConfig) Generate(*stack.Application) ([]*client.Object, err
 	return append(heads, tails...), nil
 }
 
-// rendersSensitive reports whether member m renders sensitive values
-// (SensitiveRenderer, go-kure/launcher#1784): its own config before any trait,
-// which the group asks the way the ownership wrapper does for an application of
-// its own. The refusals of the group that name an object of such a member leave
-// the object's name out, as that name can repeat a value.
-func (g *siblingGroupConfig) rendersSensitive(m *stack.Application) bool {
+// afterFirstObject returns the place after the first object of out that is not
+// null, len(out) where there is none: the objects before it are the member's
+// primary one, the rest are its own to follow.
+func afterFirstObject(out []*client.Object) int {
+	for j, p := range out {
+		if p != nil && !isNullValue(*p) {
+			return j + 1
+		}
+	}
+	return len(out)
+}
+
+// withoutSensitiveValues is member m's objects as its own config renders them
+// without the sensitive values they can repeat (SensitiveRenderer,
+// go-kure/launcher#1784), and whether it renders any: its own config before any
+// trait, which the group asks the way the ownership wrapper does for an
+// application of its own.
+func (g *siblingGroupConfig) withoutSensitiveValues(m *stack.Application) (objects []client.Object, set bool) {
 	cfg := m.Config
 	if l := g.pods[m]; l != nil {
 		cfg = l.layers[0].before
 	}
 	s, ok := cfg.(SensitiveRenderer)
 	if !ok {
-		return false
+		return nil, false
 	}
-	_, set := s.RenderWithoutSensitiveValues()
+	return s.RenderWithoutSensitiveValues()
+}
+
+// rendersSensitive reports whether member m renders sensitive values. The
+// refusals of the group that name an object of such a member leave the object's
+// name out, as that name can repeat a value.
+func (g *siblingGroupConfig) rendersSensitive(m *stack.Application) bool {
+	_, set := g.withoutSensitiveValues(m)
 	return set
+}
+
+// RenderWithoutSensitiveValues is the group's objects without the sensitive
+// values they can repeat (SensitiveRenderer), in the order Generate returns
+// them, and whether any member renders such a value. The checks over an
+// inventory of a document's applications read it for the group's application
+// (go-kure/launcher#2034). A member that renders sensitive values contributes
+// what its own config renders without them, and any other member the objects it
+// generates. Where one of those fails to generate, no object is returned and a
+// value is still set, so a check reports nothing as it came. A group with no
+// such member renders nothing.
+func (g *siblingGroupConfig) RenderWithoutSensitiveValues() ([]client.Object, bool) {
+	plain := make([][]client.Object, len(g.members))
+	renders := make([]bool, len(g.members))
+	sensitive := false
+	for i, m := range g.members {
+		plain[i], renders[i] = g.withoutSensitiveValues(m)
+		sensitive = sensitive || renders[i]
+	}
+	if !sensitive {
+		return nil, false
+	}
+	var heads, tails []*client.Object
+	for i, m := range g.members {
+		var out []*client.Object
+		if renders[i] {
+			for j := range plain[i] {
+				out = append(out, &plain[i][j])
+			}
+		} else {
+			generated, err := m.Generate()
+			if err != nil {
+				return nil, true
+			}
+			out = copyGenerated(generated)
+		}
+		split := afterFirstObject(out)
+		heads = append(heads, out[:split]...)
+		tails = append(tails, out[split:]...)
+	}
+	var objects []client.Object
+	for _, p := range append(heads, tails...) {
+		if p != nil && !isNullValue(*p) {
+			objects = append(objects, *p)
+		}
+	}
+	return objects, true
 }
 
 // withheldKindOf names obj for a refusal that leaves its name out: "<Kind> object"

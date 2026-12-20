@@ -1035,7 +1035,8 @@ type componentEntry struct {
 	// the first member's, and app is the group's one application.
 	members []componentEntry
 	// sensitive is the config the component's handler returned, when it is a
-	// SensitiveRenderer; nil otherwise, and on a collapsed sibling group.
+	// SensitiveRenderer; nil otherwise. On a collapsed sibling group it is the
+	// group's config, which asks its members (go-kure/launcher#2034).
 	sensitive SensitiveRenderer
 }
 

@@ -384,7 +384,9 @@ its name and producers are withheld because they can repeat a sensitive value of
 "<name>" (render with placeholder values in values to read them)`. A forced-volume warning
 (below) is compared the same way and, withheld, names only the volume's kind and producer. An
 inventory a caller built itself carries no such record, and `CheckCrossDocumentCollisions`
-takes none: both quote the objects as they are.
+takes none: both quote the objects as they are. A sibling group is such a component through its
+members: it renders what a member that renders sensitive values gives without them, and its other
+members' objects as they are (go-kure/launcher#2034).
 
 Both checks also hold an object a controller generates for a generated object as generated: for a HelmRelease with a chart template
 (`spec.chart`), helm-controller generates a source of the template's kind named
