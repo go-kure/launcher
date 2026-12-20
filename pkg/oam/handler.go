@@ -485,7 +485,9 @@ type LayoutAugmentationCoverage interface {
 //
 // The transform reads it on the config the component's handler returns, before
 // any trait wraps it, so a decorator forwards nothing. A trait's
-// sub-applications do not take it, and neither does a sibling group.
+// sub-applications do not take it. A sibling group asks it of each member for the
+// member's own failures and for the two refusals that name an object of a member
+// (go-kure/launcher#2025).
 type SensitiveRenderer interface {
 	// RenderWithoutSensitiveValues reports whether sensitive values are part of
 	// the config's output and, if so, returns the objects it yields without

@@ -39,11 +39,15 @@ type objectIdentity struct {
 }
 
 func (o objectIdentity) String() string {
-	kind := o.kind
-	if o.group != "" {
-		kind += "." + o.group
+	return fmt.Sprintf("%s %q", o.kindName(), qualifiedName(o.namespace, o.name))
+}
+
+// kindName is the kind with its API group, without the object's name.
+func (o objectIdentity) kindName() string {
+	if o.group == "" {
+		return o.kind
 	}
-	return fmt.Sprintf("%s %q", kind, qualifiedName(o.namespace, o.name))
+	return o.kind + "." + o.group
 }
 
 // localConfigAnnotation is the annotation kustomize's build reads to leave an
