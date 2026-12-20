@@ -51,7 +51,7 @@ func (h *EnvHandler) PropertySchema() map[string]oam.PropertySchema {
 // Apply reads the target and the entry and wraps app.Config with a decorator that writes
 // the entry into the named containers at Generate.
 func (h *EnvHandler) Apply(trait *oam.Trait, app *stack.Application, _ *stack.Bundle) error {
-	spec, entry, err := readEntryTrait("env", trait, h.PropertySchema())
+	spec, entry, err := readEntryTrait("env", h, trait)
 	if err != nil {
 		return err
 	}
@@ -100,7 +100,7 @@ func (h *EnvFromHandler) ExclusiveProperties() []oam.ExclusiveGroup {
 // Apply reads the target and the entry and wraps app.Config with a decorator that appends
 // the entry to the named containers at Generate.
 func (h *EnvFromHandler) Apply(trait *oam.Trait, app *stack.Application, _ *stack.Bundle) error {
-	spec, entry, err := readEntryTrait("env-from", trait, h.PropertySchema())
+	spec, entry, err := readEntryTrait("env-from", h, trait)
 	if err != nil {
 		return err
 	}
@@ -116,22 +116,39 @@ func (h *EnvFromHandler) Apply(trait *oam.Trait, app *stack.Application, _ *stac
 	return nil
 }
 
+// entryTraitHandler is a handler of a trait that carries one entry: it publishes the
+// schema of the trait's properties, which readEntryTrait holds them to.
+type entryTraitHandler interface {
+	oam.TraitHandler
+	PropertySchema() map[string]oam.PropertySchema
+}
+
 // readEntryTrait reads the target of a trait that carries one entry, and the entry: the
 // properties that are not the target fields. A key that is neither a property of the trait
 // nor engine-owned (oam.IsEngineTraitProperty) is refused by name, so a typo is not read as
 // an entry with the field left out.
-func readEntryTrait(name string, trait *oam.Trait, known map[string]oam.PropertySchema) (targetSpec, map[string]any, error) {
+//
+// The properties are then held to the handler's schema (oam.ValidateTraitProperties) and
+// read from its normalised copy. They are the document's merged with a profile rendering,
+// which the document check never saw, so a key the rendering put beside a selector would
+// otherwise be dropped by the entry's parser (go-kure/launcher#102).
+func readEntryTrait(name string, handler entryTraitHandler, trait *oam.Trait) (targetSpec, map[string]any, error) {
+	known := handler.PropertySchema()
 	for _, key := range slices.Sorted(maps.Keys(trait.Properties)) {
 		if _, ok := known[key]; !ok && !oam.IsEngineTraitProperty(key) {
 			return targetSpec{}, nil, errors.Errorf("%s: unknown property %q", name, key)
 		}
 	}
-	spec, err := parseTargets(name, trait.Properties, true)
+	props, err := oam.ValidateTraitProperties(handler, trait.Properties)
+	if err != nil {
+		return targetSpec{}, nil, errors.Errorf("%s: %w", name, err)
+	}
+	spec, err := parseTargets(name, props, true)
 	if err != nil {
 		return targetSpec{}, nil, err
 	}
-	entry := make(map[string]any, len(trait.Properties))
-	for key, value := range trait.Properties {
+	entry := make(map[string]any, len(props))
+	for key, value := range props {
 		if key != "workload" && key != "container" && !oam.IsEngineTraitProperty(key) {
 			entry[key] = value
 		}
