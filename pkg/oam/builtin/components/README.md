@@ -721,8 +721,10 @@ Full text: [Common config](/site/content/api-reference/oam-components/common-con
 See [Common config](/site/content/api-reference/oam-components/common-config.md#container-fields).
 
 `ParseEnvEntry`, `ParseEnvFromEntry`, `EnvEntrySchema` and `EnvFromEntrySchema` (`trait_entries.go`) are the one
-entry of `env` and `envFrom` that the `env` and `env-from` traits carry: the parser and the schema are the
-component's own, so an entry means the same in a trait. A refusal names the entry as `env[0]` or `envFrom[0]`. The
+entry of `env` and `envFrom` that the `env` and `env-from` traits carry, and `ParseVolumeEntry` and `VolumeEntrySchema`
+the one entry of `volumes` that the `volume` trait carries (it refuses a claim or a block device): the parser and the
+schema are the component's own, so an entry means the same in a trait. A refusal names the entry as `env[0]` or
+`envFrom[0]`. The
 parser assumes an entry already held to its schema: a trait gets that from `oam.ValidateTraitProperties`, which also
 covers a profile rendering merged into the entry (a `value` that is not a string, or a key beside a `valueFrom`
 selector, is refused there, not here).

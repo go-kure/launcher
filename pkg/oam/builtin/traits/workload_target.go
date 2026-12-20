@@ -82,6 +82,9 @@ func workloadPodTemplate(obj client.Object) *corev1.PodTemplateSpec {
 type workloadRef struct {
 	podSpec               *corev1.PodSpec
 	kind, name, namespace string
+	// object is the workload itself, for a check on what the pod spec does not hold (the
+	// claim templates of a StatefulSet).
+	object client.Object
 }
 
 // workloadRefs returns every workload among objects (workloadPodSpec), in
@@ -99,7 +102,7 @@ func workloadRefs(objects []*client.Object) []workloadRef {
 			if t.Kind() == reflect.Pointer {
 				t = t.Elem()
 			}
-			refs = append(refs, workloadRef{podSpec: podSpec, kind: t.Name(), name: (*objPtr).GetName(), namespace: (*objPtr).GetNamespace()})
+			refs = append(refs, workloadRef{podSpec: podSpec, kind: t.Name(), name: (*objPtr).GetName(), namespace: (*objPtr).GetNamespace(), object: *objPtr})
 		}
 	}
 	return refs

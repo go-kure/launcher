@@ -104,6 +104,9 @@ func (h *EnvHandler) ContractMetadata() oam.ContractMetadata { return contract("
 // ContractMetadata implements oam.ContractDescriber.
 func (h *EnvFromHandler) ContractMetadata() oam.ContractMetadata { return contract("env-from") }
 
+// ContractMetadata implements oam.ContractDescriber.
+func (h *VolumeHandler) ContractMetadata() oam.ContractMetadata { return contract("volume") }
+
 // ContractMetadata implements oam.ContractDescriber. The "expose" capability is
 // required (CapabilityRequired): it chooses between the two targets.
 func (ExposeRule) ContractMetadata() oam.ContractMetadata { return contract("expose", "expose") }

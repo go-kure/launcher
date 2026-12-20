@@ -171,4 +171,5 @@ trait secret *traits.SecretHandler
 trait security-context *traits.SecurityContextHandler
 trait topology-spread *traits.TopologySpreadHandler
 trait volsync *traits.VolSyncHandler
+trait volume *traits.VolumeHandler
 trait-lowering expose traits.ExposeRule

@@ -252,6 +252,7 @@ func TraitHandlers() map[string]oam.TraitHandler {
 		"metadata":             &traits.MetadataHandler{},
 		"env":                  &traits.EnvHandler{},
 		"env-from":             &traits.EnvFromHandler{},
+		"volume":               &traits.VolumeHandler{},
 	}
 }
 

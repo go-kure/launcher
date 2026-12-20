@@ -292,16 +292,27 @@ func checkClaimTemplateCollision(objects []*client.Object, name, source, hint st
 		if objPtr == nil {
 			continue
 		}
-		sts, ok := (*objPtr).(*appsv1.StatefulSet)
-		if !ok {
-			continue
+		if err := checkStatefulSetClaimTemplate(*objPtr, name, source, hint); err != nil {
+			return err
 		}
-		for _, vct := range sts.Spec.VolumeClaimTemplates {
-			if vct.Name == name {
-				return errors.Errorf(
-					"%s: volume %q already exists on the workload as a claim template of StatefulSet %q; %s",
-					source, name, sts.Name, hint)
-			}
+	}
+	return nil
+}
+
+// checkStatefulSetClaimTemplate is checkClaimTemplateCollision for one object: it refuses when
+// obj is a StatefulSet with a claim template named name, and passes any other object. A trait
+// that writes one workload's pod asks it about that workload alone, so a StatefulSet it does
+// not target never blocks it.
+func checkStatefulSetClaimTemplate(obj client.Object, name, source, hint string) error {
+	sts, ok := obj.(*appsv1.StatefulSet)
+	if !ok {
+		return nil
+	}
+	for _, vct := range sts.Spec.VolumeClaimTemplates {
+		if vct.Name == name {
+			return errors.Errorf(
+				"%s: volume %q already exists on the workload as a claim template of StatefulSet %q; %s",
+				source, name, sts.Name, hint)
 		}
 	}
 	return nil
@@ -445,14 +456,20 @@ func checkMountPathCollision(podSpec *corev1.PodSpec, mountPath, source, hint st
 	if len(podSpec.Containers) == 0 {
 		return nil
 	}
-	for _, vm := range podSpec.Containers[0].VolumeMounts {
+	return checkContainerMountPath(&podSpec.Containers[0], mountPath, source, hint)
+}
+
+// checkContainerMountPath is checkMountPathCollision for one named container: a trait that
+// mounts into the containers its properties name checks each of them, not the first.
+func checkContainerMountPath(c *corev1.Container, mountPath, source, hint string) error {
+	for _, vm := range c.VolumeMounts {
 		if vm.MountPath == mountPath {
 			return errors.Errorf(
 				"%s: mountPath %q is already used by volume %q on the workload; %s",
 				source, mountPath, vm.Name, hint)
 		}
 	}
-	for _, vd := range podSpec.Containers[0].VolumeDevices {
+	for _, vd := range c.VolumeDevices {
 		if vd.DevicePath == mountPath {
 			return errors.Errorf(
 				"%s: mountPath %q is already the devicePath of block volume %q on the workload; %s",

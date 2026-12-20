@@ -1,6 +1,6 @@
 # Plan: traits that change the component's own workload
 
-Status: decided on 2026-12-19. Work items 1 (the pod check after each trait), 2 (the shared target resolution) and 3 (the `env` and `env-from` traits) are built; items 4 to 7 are not. This page records the design for go-kure/launcher#102 after the maintainer
+Status: decided on 2026-12-19. Work items 1 (the pod check after each trait), 2 (the shared target resolution), 3 (the `env` and `env-from` traits) and 4 (the `volume` trait) are built; items 5 to 7 are not. This page records the design for go-kure/launcher#102 after the maintainer
 narrowed it to traits that change the workload of the component they are attached to: add a container, an env var or
 a volume. It lists what is decided, with the maintainer's answers and the words they rest on, and it ends with the build
 steps, each a later pull request. The existing traits that already write into a pod follow the same rule in
@@ -301,8 +301,18 @@ build" is not decided here. Each item gets its own detailed plan when it is file
    - Proof: `emptyDir`, `configMap`, `secret` and `projected` sources; `hostPath` refused where the policy forbids it; `pvc`
      refused; a repeated volume name and a repeated mount path refused; a mount in two containers of one pod.
    - Depends on 1 and 2. Leaves out: `pvc` and claim templates.
-   - To settle in the build: the claim template check of a StatefulSet (`decorator.go`, `checkClaimTemplateCollision`);
-     how `pvc` is added later through `roleClaims`.
+   - Settled in the build: the claim template check reads the StatefulSet the trait writes to and no other
+     (`decorator.go`, `checkStatefulSetClaimTemplate`; `workloadRef` holds the object for it), so a claim template of a
+     StatefulSet the trait does not name never blocks it. `pvc` is added later through `roleClaims`: the trait either
+     requires `claimName`, an existing claim that `parseClaimReference` already reads as a reference, or emits the
+     synthesized `pvc` claim trait the way `roleClaims` does for a component; nothing of that is built, and the trait
+     refuses `type: pvc` by name now. **`image` is refused by name too, as decided:** the policy holds an image volume's
+     reference to its image reference level (`ImageReferencePolicy`), and a trait's `Apply` gets no policy, so the check
+     the component makes would be skipped; the registry allowlist still runs in the pod check, and the volume stays on
+     the component. A container a volume trait writes gets no policy defaults: it adds no container. The source check
+     (a `hostPath` volume, the storage of an `ephemeral` volume) is the pod check's, on the volume the trait added; the
+     component's own gate (`enforceVolumeSourcePolicy`) is not called by the trait. The trait declares those two bounds
+     (`type`, `ephemeral`), with rows in `registry/bounded_by_test.go`.
 5. **The `sidecar` and `initContainer` traits.** One entry of `sidecars` or `initContainers`, added to each named pod, with
    the name, port and volume mode checks run again.
    - Decisions: sections 1 and 4.
