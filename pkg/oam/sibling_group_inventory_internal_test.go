@@ -76,6 +76,17 @@ func (c *failsAfterFirst) Generate(app *stack.Application) ([]*client.Object, er
 	return c.countedConfig.Generate(app)
 }
 
+// failsFirst fails its first generation and generates after it.
+type failsFirst struct{ countedConfig }
+
+func (c *failsFirst) Generate(app *stack.Application) ([]*client.Object, error) {
+	if c.calls == 0 {
+		c.calls++
+		return nil, errors.New("the first generation fails")
+	}
+	return c.countedConfig.Generate(app)
+}
+
 const groupCollisionTail = "; rename one so that each object has one producer"
 
 func TestCheckInDocumentCollisions_SiblingGroupWithholdsASensitiveMembersName(t *testing.T) {
@@ -138,6 +149,12 @@ func TestCheckInDocumentCollisions_SiblingGroupFailsClosed(t *testing.T) {
 			cfg := &sensitiveObjects{build: configMapNamedFrom, token: wrToken, sensitive: true, fails: true}
 			return []*stack.Application{stack.NewApplication("web", "shop", cfg), plainMember(wrService("api"))}
 		}, wrConfigMap("cm-"+wrToken, nil)},
+		// The group has no inventory to compare, so the collision on a sibling's
+		// object is withheld too.
+		{"the render without the values yields nothing, and a sibling's object collides", func() []*stack.Application {
+			cfg := &sensitiveObjects{build: configMapNamedFrom, token: wrToken, sensitive: true, fails: true}
+			return []*stack.Application{stack.NewApplication("web", "shop", cfg), plainMember(wrService("api"))}
+		}, wrService("api")},
 		{"a member that renders none fails to generate again", func() []*stack.Application {
 			again := &failsAfterFirst{countedConfig{objects: []client.Object{wrService("api")}}}
 			return []*stack.Application{sensitiveMember(configMapNamedFrom, true), stack.NewApplication("web", "shop", again)}
@@ -153,6 +170,17 @@ func TestCheckInDocumentCollisions_SiblingGroupFailsClosed(t *testing.T) {
 				t.Fatalf("err = %v, want %q", err, withheld)
 			}
 		})
+	}
+}
+
+// The group's own failure to generate reaches the caller as it came: the group has
+// withheld what its members refuse itself, and the wrapper does not read an error
+// it cannot reproduce as a trait's refusal.
+func TestGenerateApplications_SiblingGroupKeepsItsOwnGenerationError(t *testing.T) {
+	flaky := &failsFirst{countedConfig{objects: []client.Object{wrService("api")}}}
+	_, err := groupInventory(t, nil, nil, sensitiveMember(configMapNamedFrom, true), stack.NewApplication("web", "shop", flaky))
+	if want := "the first generation fails"; err == nil || err.Error() != want {
+		t.Fatalf("err = %v, want %q", err, want)
 	}
 }
 

@@ -218,8 +218,9 @@ sensitive values what its members render without them, each member read before a
 the objects of a member that renders none as it generates them. The ownership wrapper's own
 checks, the in-document collision check and the forced-volume warnings then withhold an object
 of such a member in the words they use for a component of its own, naming the group's
-component and not the member. Where the group cannot generate a member again, they withhold
-what they would otherwise quote.
+component and not the member. Where the group cannot generate a member again, or a member that
+renders sensitive values yields no objects without them, the group renders none and they withhold
+what they would otherwise quote. A group's own failure to generate reaches the caller as it came.
 
 **One value besides the owner's, under the key `app` only.** `app` is the label the built-in
 kinds and traits write themselves, valued with the name of the component after lowering they
