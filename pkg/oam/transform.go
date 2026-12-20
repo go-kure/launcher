@@ -1376,26 +1376,37 @@ func (t *Transformer) transform(app *Application, ctx TransformContext, hook *tr
 }
 
 // platformNeeds returns the sorted, deduped capability names that the handlers
-// of the lowered application's components declare: what ComponentPlatformNeeds
-// answers for the component when the handler implements it, else the handler's
-// ContractMetadata.PlatformNeeds. It is what the application emits, not what a
-// lowering rule may emit. nil when
-// nothing is declared. A component whose type has no handler or no contract
-// declares none (createApplications has refused an unknown type by now).
+// of the lowered application's components and of those components' traits
+// declare: what ComponentPlatformNeeds answers for the component when the handler
+// implements it, else the handler's ContractMetadata.PlatformNeeds, and for each
+// trait the trait handler's ContractMetadata.PlatformNeeds
+// (go-kure/launcher#2036). It is what the application emits, not what a
+// lowering rule may emit: a trait lowering rule's own declaration is not read,
+// as the trait it lowered into is the one on the component by now. A need that a
+// component and its trait both declare is one name. nil when nothing is declared.
+// A component whose type has no handler or no contract, and a trait with none,
+// declares none (createApplications has refused an unknown component type, and
+// applyEntryTraits an unknown trait type, by now).
 func (t *Transformer) platformNeeds(app *Application) []string {
 	set := make(map[string]struct{})
-	for i := range app.Spec.Components {
-		component := &app.Spec.Components[i]
-		var needs []PlatformNeed
-		switch handler := t.findComponentHandler(component.Type).(type) {
-		case ComponentPlatformNeeds:
-			needs = handler.PlatformNeedsFor(component)
-		case ContractDescriber:
-			needs = handler.ContractMetadata().PlatformNeeds
-		}
+	add := func(needs []PlatformNeed) {
 		for _, need := range needs {
 			if need.Capability != "" {
 				set[need.Capability] = struct{}{}
+			}
+		}
+	}
+	for i := range app.Spec.Components {
+		component := &app.Spec.Components[i]
+		switch handler := t.findComponentHandler(component.Type).(type) {
+		case ComponentPlatformNeeds:
+			add(handler.PlatformNeedsFor(component))
+		case ContractDescriber:
+			add(handler.ContractMetadata().PlatformNeeds)
+		}
+		for j := range component.Traits {
+			if handler, ok := t.findTraitHandler(component.Traits[j].Type).(ContractDescriber); ok {
+				add(handler.ContractMetadata().PlatformNeeds)
 			}
 		}
 	}

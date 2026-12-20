@@ -69,6 +69,7 @@ Text in square brackets is added here to say what a moved sentence refers to.
   - go-kure/launcher#1144 (`postgresql` declares readiness, one entry for each kind it lowers into).
   - go-kure/launcher#1611 (`PlatformNeeds` lists the capabilities the platform must serve for the output to work, as names; `PolicyResult.PlatformNeeds` reports those of the components the lowered application emits; a handler may answer per component through the optional `ComponentPlatformNeeds`; the CloudNativePG family kinds and `postgresql` declare theirs).
   - go-kure/launcher#2035 (every built-in kind that emits a custom resource declares its API group, one list, and a test renders every kind and requires the list to match what it emits in both directions; Flux and core Kubernetes are the base a package assumes and are not declared; a lowering rule declares the groups of its targets).
+  - go-kure/launcher#2036 (every built-in trait that emits a custom resource declares its API group, from the same constants, and `PolicyResult.PlatformNeeds` also reads the traits of each lowered component; `expose` declares the superset of its targets, the Gateway API group; a test renders every trait but `expose` on its host and requires the declaration to match what the trait adds, in both directions, and holds `expose` to the union of its targets).
 
 ### Lowering targets and `Seal`
 

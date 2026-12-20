@@ -1798,8 +1798,11 @@ toolkit groups, `source.extensions.fluxcd.io` and `fluxcd.controlplane.io`). A k
 emitted object depends on its input (`helmtemplate`, `manifests`, `crd`, `passthrough`)
 declares none. A new kind of a custom group takes its row in that list in the same change:
 `pkg/cmd/kurel/platform_needs_test.go` renders every kind and fails on a custom group a kind
-emits and does not declare, and on one it declares and does not emit. Traits declare nothing
-yet (go-kure/launcher#2036).
+emits and does not declare, and on one it declares and does not emit. The traits that emit a
+custom resource declare their group the same way, from the six exported constants of
+`contract.go` (`CertManagerGroup`, `CiliumGroup`, `ExternalSecretsGroup`, `GatewayAPIGroup`,
+`VictoriaMetricsGroup`, `VolsyncGroup`), so a kind and a trait of one group name one constant
+(go-kure/launcher#2036; `pkg/oam/builtin/traits/README.md`, "The API group a trait declares").
 
 ### The `app` label
 

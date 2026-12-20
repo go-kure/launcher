@@ -33,14 +33,17 @@ type PolicyResult struct {
 	// nil-until-populated convention).
 	ConsumedCapabilities []string
 	// PlatformNeeds is the sorted, deduped capability names that the handlers of
-	// the components this app has after lowering declare in
-	// ContractMetadata.PlatformNeeds: what the platform must serve for the
-	// output to work. It reports what was emitted, so a lowering rule that emits a
-	// component only for some properties adds its need only then, and a handler
-	// that implements ComponentPlatformNeeds answers for each component by its
-	// properties. A component a
-	// trait lowering rule emits is among them; a sub-application a trait adds
-	// after lowering is not, as it is no component of the lowered document.
+	// the components this app has after lowering, and of those components'
+	// traits, declare in ContractMetadata.PlatformNeeds: what the platform must
+	// serve for the output to work. It reports what was emitted, so a lowering
+	// rule that emits a component or a trait only for some properties adds its
+	// need only then (a trait rule's own declaration is not read, the trait it
+	// lowered into is), and a component handler that implements
+	// ComponentPlatformNeeds answers for each component by its properties. A
+	// capability a component and its trait both declare is one name. A component
+	// a trait lowering rule emits is among them; a sub-application a trait adds
+	// after lowering is not, as it is no component of the lowered document, but
+	// the trait that added it is read.
 	// Nothing is enforced: no build fails
 	// because a need is unmet, and the ClusterProfile is not consulted. Nil when
 	// nothing declared a need, which does not mean the application needs none. A

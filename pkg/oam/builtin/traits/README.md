@@ -1874,6 +1874,45 @@ like any other, so it is not refused; the same key with a value is.
 included, `TestBuild_NullStringMapValueIsAbsent` in the output of `kurel build`, and
 `TestReservedMetadataKeys_NullEntryIsAbsent` the reserved key.
 
+## The API group a trait declares
+
+A trait that emits a custom resource declares the API group it needs the platform to serve,
+as its `ContractMetadata.PlatformNeeds`, whether or not any platform provides it
+(go-kure/launcher#2036), by the rule the component kinds follow
+(`pkg/oam/builtin/components/README.md`, "Conventions"). The group is one of the exported
+constants of `pkg/oam/builtin/components` (`contract.go`), so a kind and a trait that emit
+objects of one group name one constant. `PolicyResult.PlatformNeeds` reports the needs of
+the traits of each lowered component beside the component's own, one name where both
+declare it.
+
+| Trait | Group it declares | Emits |
+|---|---|---|
+| `certificate` | `cert-manager.io` | `Certificate` |
+| `external-secret` | `external-secrets.io` | `ExternalSecret` |
+| `volsync` | `volsync.backube` | `ReplicationSource`, and `ReplicationDestination` with `restore` |
+| `cilium-networkpolicy` | `cilium.io` | `CiliumNetworkPolicy` |
+| `httproute` | `gateway.networking.k8s.io` | `HTTPRoute` |
+| `monitoring` | `operator.victoriametrics.com` | `VMServiceScrape` or `VMPodScrape`, and `VMRule` with `rules` |
+| `expose` | `gateway.networking.k8s.io`, with When `controllerType gateway` | nothing itself: it lowers into `ingress` or `httproute` |
+
+Every other trait declares none: its objects are of core Kubernetes (`ingress`,
+`networkpolicy`, `scaler`, `pvc`, `configmap`, `secret`, `rbac`, `disruption`) or it writes
+no object of its own. The `ingress` trait with `managedTLS`, or the cert-manager issuer
+annotation `expose` sets, emits an Ingress and no Certificate (cert-manager's ingress
+shim creates it in the cluster), so it declares nothing.
+
+`expose` is a lowering rule, so it declares the superset of what it may lower into, as
+`postgresql` does. The report reads the traits left on the component after lowering, so an
+`expose` that lowered into an `ingress` adds no need, and one that lowered into an
+`httproute` adds the Gateway API group (the needs of the application's other components
+and traits are reported as they are).
+
+A new trait that emits a custom resource declares its group in `contract.go` in the same
+change: `pkg/cmd/kurel/platform_needs_test.go` renders every trait but the `expose` rule on
+its host and fails on a custom group the trait adds and does not declare, and on one it
+declares and does not add. The `expose` rule is checked against the traits it lowers into
+instead: its declaration must be the union of theirs, with the `When` text above.
+
 ## Conventions
 
 Handlers use `k8s.io/api` constants for well-known Kubernetes enum values (access

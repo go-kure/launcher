@@ -73,8 +73,8 @@ candidate-key derivation with the authoritative one launcher's own resolution al
 computes internally.
 
 `PolicyResult.PlatformNeeds` is the sorted, deduped set of the capability names that the
-handlers of the components of the lowered application declare in
-`ContractMetadata.PlatformNeeds` (see [Contract
+handlers of the components of the lowered application, and of those components' traits,
+declare in `ContractMetadata.PlatformNeeds` (see [Contract
 metadata](schemas-and-contract.md#contract-metadata)): what the platform must serve for
 the application's output to work, as names such as an API group, never an installation.
 It reports what the application emits, so a lowering rule that emits a component only for
@@ -84,8 +84,9 @@ properties, in place of its static list. It
 is a report like `ConsumedCapabilities`: nothing is enforced, the `ClusterProfile` is not
 consulted, and it is populated only by `TransformWithPolicy`, nil when nothing declared a
 need and not produced under `LowerRaws`. It reads the components of the lowered
-document: a component a trait lowering rule emits is among them, and a sub-application a
-trait adds after lowering is not.
+document and the traits left on them: a component a trait lowering rule emits is among
+them, a trait rule's own declaration is not read, as the trait it lowered into is, and a
+sub-application a trait adds after lowering is not, though the trait that added it is.
 
 A lowering rule reads a capability only through `lctx.Capability(key)`, which returns
 the binding and whether the profile has one, and records a key it finds. The

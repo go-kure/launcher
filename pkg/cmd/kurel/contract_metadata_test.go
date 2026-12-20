@@ -72,11 +72,11 @@ func TestBuiltins_EveryOneDescribesItsContract(t *testing.T) {
 			if allowed := builtinsDeclaringReadiness[position+"/"+name]; declares != allowed {
 				t.Errorf("%s %q: declares readiness = %t (%+v), want %t (builtinsDeclaringReadiness)", position, name, declares, meta.Readiness, allowed)
 			}
-			// A trait and a policy declare no platform need yet
-			// (go-kure/launcher#2036); a component's are pinned by
-			// platform_needs_test.go.
-			if position != "component" && len(meta.PlatformNeeds) > 0 {
-				t.Errorf("%s %q declares platform needs %+v; only components do", position, name, meta.PlatformNeeds)
+			// A policy declares no platform need; a component's and a trait's are
+			// pinned by platform_needs_test.go (go-kure/launcher#2035,
+			// go-kure/launcher#2036).
+			if position == "policy" && len(meta.PlatformNeeds) > 0 {
+				t.Errorf("%s %q declares platform needs %+v; only components and traits do", position, name, meta.PlatformNeeds)
 			}
 			if position == "component" && name == "postgresql" {
 				continue // TestNewBuiltinTransformer_PublishesPostgresqlPrerequisites
