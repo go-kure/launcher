@@ -75,9 +75,10 @@ func checkAddedContainers(label string, added *corev1.PodSpec, p oam.Policy) err
 			if err := oam.CheckImageReference(c.Image, level); err != nil {
 				return errors.Errorf("%s: %s[%d] %q: %w", label, list.field, i, c.Name, err)
 			}
-			if _, ok := c.Resources.Limits[corev1.ResourceCPU]; cpuLimit && !ok {
+			// A zero limit is no cap: the kubelet turns it into no CFS quota.
+			if q, ok := c.Resources.Limits[corev1.ResourceCPU]; cpuLimit && (!ok || q.IsZero()) {
 				return oam.NewPolicyRefusal(oam.RefusalResourceDefaultLimit, fmt.Sprintf(
-					"%s: %s[%d] %q has no cpu limit, and the policy defaults one that a trait does not apply: set resources.limits.cpu",
+					"%s: %s[%d] %q has no cpu limit, or a zero one, and the policy defaults one that a trait does not apply: set resources.limits.cpu to a positive quantity",
 					label, list.field, i, c.Name))
 			}
 		}

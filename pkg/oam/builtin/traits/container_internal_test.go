@@ -60,11 +60,17 @@ func TestPodVolumeModes_AClaimTemplateWinsOverAPodVolume(t *testing.T) {
 	w := workloadRef{kind: "StatefulSet", name: "db", namespace: "default", object: sts,
 		podSpec: &corev1.PodSpec{Volumes: []corev1.Volume{claimVolume("data", "data"), claimVolume("other", "elsewhere")}}}
 	modes, unknown := podVolumeModes(w, []*client.Object{claim("default", "data", blockMode())})
-	if modes["data"] || unknown["data"] {
-		t.Errorf("modes = %v, unknown = %v, want data as the filesystem claim template", modes, unknown)
+	if block, present := modes["data"]; !present || block || unknown["data"] {
+		t.Errorf("modes = %v, unknown = %v, want data present as the filesystem claim template", modes, unknown)
 	}
 	if !unknown["other"] {
 		t.Errorf("unknown = %v, want a claim that is not generated left unread", unknown)
+	}
+	// A template also settles a name whose claim is not among the objects: the pod volume is
+	// the template's, so there is nothing unread.
+	modes, unknown = podVolumeModes(w, nil)
+	if block, present := modes["data"]; !present || block || unknown["data"] {
+		t.Errorf("with no claim generated: modes = %v, unknown = %v, want data present as the filesystem claim template and not unknown", modes, unknown)
 	}
 }
 

@@ -566,6 +566,11 @@ func TestContainerTraits_APolicyThatDefaultsACPULimitNeedsOneWritten(t *testing.
 				t.Errorf("the container was not added: %#v", pods["Deployment/web"])
 			}
 		})
+		t.Run(typ+" with a zero limit", func(t *testing.T) {
+			_, err := buildPods(t, webComponent(nil, tr(map[string]any{"resources": map[string]any{"limits": map[string]any{"cpu": "0"}}})), &cpuLimitPolicy{})
+			wantRefusal(t, err, `trait "`+typ+`"`, "set resources.limits.cpu to a positive quantity")
+			wantClass(t, err, oam.RefusalResourceDefaultLimit)
+		})
 		t.Run(typ+" under a policy with no default", func(t *testing.T) {
 			if _, err := buildPods(t, webComponent(nil, tr(nil)), nil); err != nil {
 				t.Fatalf("refused a container with no cpu limit where the policy defaults none: %v", err)
