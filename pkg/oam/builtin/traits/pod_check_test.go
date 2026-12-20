@@ -2,6 +2,7 @@ package traits_test
 
 import (
 	"errors"
+	"maps"
 	"strings"
 	"testing"
 
@@ -227,6 +228,15 @@ func TestPodCheck_BuiltInPodWritersStayAccepted(t *testing.T) {
 			comp := oam.Component{Name: "web", Type: kind, Properties: map[string]any{"image": podCheckImage, "port": 8080}, Traits: traitsOn}
 			if kind == "deployment" {
 				comp.Properties = rawDeploymentProps("web", podCheckImage)
+				// A raw deployment has no main container: the two mount traits name one.
+				comp.Traits = nil
+				for _, tr := range traitsOn {
+					if tr.Type == "configmap" || tr.Type == "external-secret" {
+						tr.Properties = maps.Clone(tr.Properties)
+						tr.Properties["container"] = "app"
+					}
+					comp.Traits = append(comp.Traits, tr)
+				}
 			}
 			app := &oam.Application{
 				APIVersion: oam.SupportedAPIVersion, Kind: "Application",

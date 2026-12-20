@@ -323,14 +323,15 @@ func TestScalerStatefulSet_TopologySpreadIgnoresASameNameStatefulSetScaler(t *te
 
 // TestScalerStatefulSet_TopologySpreadOnAStatefulSetIsRefused is the control:
 // topology-spread acts on Deployments only, so on a statefulset without a scaler
-// it is refused at Generate, as it was before the scaler was admitted.
+// it is refused at Generate, as it was before the scaler was admitted: the one
+// workload is not a Deployment.
 func TestScalerStatefulSet_TopologySpreadOnAStatefulSetIsRefused(t *testing.T) {
 	comp := sssComponent("db", "statefulset", nil, sssSpreadTrait())
 	cluster, err := disruptionTransformer().Transform(sssApp(comp), oam.TransformContext{})
 	if err == nil {
 		err = generateAll(cluster)
 	}
-	wantRefused(t, err, "generates no Deployment")
+	wantRefused(t, err, "StatefulSet/db is not a Deployment")
 }
 
 // TestScalerStatefulSet_TopologySpreadRefusedOnAScaledStatefulSet: with the
@@ -341,7 +342,7 @@ func TestScalerStatefulSet_TopologySpreadRefusedOnAScaledStatefulSet(t *testing.
 	if err == nil {
 		err = generateAll(cluster)
 	}
-	wantRefused(t, err, "generates no Deployment")
+	wantRefused(t, err, "StatefulSet/db is not a Deployment")
 }
 
 // generateAll runs Generate on every application of the cluster and returns the

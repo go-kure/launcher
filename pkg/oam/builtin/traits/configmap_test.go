@@ -369,7 +369,7 @@ func TestConfigMapDecorator_MountsIntoJobPodKinds(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			dec := traits.NewConfigMapDecorator(tc.inner, "cfg", "/etc/cfg")
+			dec := traits.NewConfigMapDecorator(tc.inner, "cfg", "/etc/cfg", inContainers("main"))
 			objs, err := dec.Generate(newApp(tc.name, "default"))
 			if err != nil {
 				t.Fatalf("Generate() error = %v, want the configmap mounted", err)

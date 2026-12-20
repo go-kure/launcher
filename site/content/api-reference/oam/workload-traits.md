@@ -268,9 +268,28 @@ builds one workload. Nothing of this ships in the binary.
 - **The bounds of an input that a trait document passes to one of these traits.** They are not
   derived, as for any carrier trait ([Trait documents](trait-documents.md#limits)); the pod check
   still refuses what breaks the policy.
-- **The other traits that write into a pod** (`configmap`, `external-secret`, `security-context`,
-  `metadata`, `topology-spread`) apply to every workload they read until they take the same target
-  properties (go-kure/launcher#2023).
+
+## The other traits that write into a pod
+
+Five older traits write into a pod too, and take the same target properties (go-kure/launcher#2023):
+
+| Trait | Takes | Writes |
+|---|---|---|
+| `configmap`, with `mountPath` | `workload`, `container` | The volume once in each named pod, the mount in each named container. |
+| `external-secret`, with `envFrom` or `mountPath` | `workload`, `container` | The `envFrom` and the mount in each named container, the volume once in each named pod. |
+| `security-context` | `workload` | The security contexts of the named pod, every container and init container of it. |
+| `metadata`, with `podMetadata` | `workload` | The pod template metadata of the named workload. `labels` and `annotations` still go on every object. |
+| `topology-spread` | `workload` | The spread constraints of the named Deployment. A workload that is not a Deployment is refused. |
+
+The same rules hold: `workload` may be left out only when the component builds one workload, and
+`container` only on a `webservice` or a `worker`. A target is refused where the trait would write no
+pod: `configmap` without `mountPath`, `external-secret` with neither `envFrom` nor `mountPath`,
+`metadata` without `podMetadata`. The ConfigMap and the ExternalSecret are built as before.
+
+This changes output before GA, with no compatibility path. These traits used to write every
+workload they found, and the two mount traits wrote the first container. A component that builds
+several workloads, or a mount with no `container` on a type that is not a `webservice` or a `worker`,
+is now refused until the target is named.
 
 The full property lists, the refusal texts and the checks are in the
 [Trait Handlers](../oam-traits.md) reference.

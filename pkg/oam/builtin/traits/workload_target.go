@@ -108,18 +108,8 @@ func workloadRefs(objects []*client.Object) []workloadRef {
 	return refs
 }
 
-// workloadPodSpecs returns the pod spec of every workload among objects
-// (workloadRefs).
-func workloadPodSpecs(objects []*client.Object) []*corev1.PodSpec {
-	var specs []*corev1.PodSpec
-	for _, w := range workloadRefs(objects) {
-		specs = append(specs, w.podSpec)
-	}
-	return specs
-}
-
 // noWorkloadError is the refusal of a pod-spec trait on a component that
-// generates no workload (workloadPodSpecs found none): what the author asked
+// generates no workload (workloadRefs found none): what the author asked
 // for would otherwise be accepted and applied to nothing. trait names the
 // trait and properties the properties that have nowhere to go; hint, when not
 // empty, says what the author can do instead.

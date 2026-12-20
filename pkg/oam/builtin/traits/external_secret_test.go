@@ -539,6 +539,7 @@ func TestExternalSecret_EnvFrom_AddsSecretRefToDeployment(t *testing.T) {
 		"secretName": "worker-creds",
 		"provider":   "vault-backend",
 		"envFrom":    true,
+		"container":  "worker",
 		"data": []any{
 			map[string]any{"secretKey": "DB_PASSWORD"},
 		},
@@ -564,13 +565,14 @@ func TestExternalSecret_EnvFrom_AddsSecretRefToDeployment(t *testing.T) {
 // exact injected objects on the PodSpec each kind exposes.
 func TestExternalSecretDecorator_WorkloadKinds_Matrix(t *testing.T) {
 	kinds := []struct {
-		name  string
-		inner stack.ApplicationConfig
+		name      string
+		container string
+		inner     stack.ApplicationConfig
 	}{
-		{"Deployment", newWorkerStubConfig(t)},
-		{"StatefulSet", &stubStatefulSetConfig{}},
-		{"DaemonSet", &stubDaemonSetConfig{}},
-		{"ReplicaSet", &components.ReplicaSetConfig{Spec: appsv1.ReplicaSetSpec{
+		{"Deployment", "app", newWorkerStubConfig(t)},
+		{"StatefulSet", "db", &stubStatefulSetConfig{}},
+		{"DaemonSet", "agent", &stubDaemonSetConfig{}},
+		{"ReplicaSet", "app", &components.ReplicaSetConfig{Spec: appsv1.ReplicaSetSpec{
 			Selector: &metav1.LabelSelector{MatchLabels: map[string]string{"tier": "web"}},
 			Template: corev1.PodTemplateSpec{
 				ObjectMeta: metav1.ObjectMeta{Labels: map[string]string{"tier": "web"}},
@@ -579,7 +581,7 @@ func TestExternalSecretDecorator_WorkloadKinds_Matrix(t *testing.T) {
 				},
 			},
 		}}},
-		{"ReplicationController", &components.ReplicationControllerConfig{Spec: corev1.ReplicationControllerSpec{
+		{"ReplicationController", "app", &components.ReplicationControllerConfig{Spec: corev1.ReplicationControllerSpec{
 			Template: &corev1.PodTemplateSpec{
 				ObjectMeta: metav1.ObjectMeta{Labels: map[string]string{"tier": "web"}},
 				Spec: corev1.PodSpec{
@@ -587,9 +589,9 @@ func TestExternalSecretDecorator_WorkloadKinds_Matrix(t *testing.T) {
 				},
 			},
 		}}},
-		{"Job", newJobStubConfig(t)},
-		{"CronJob", newCronJobStubConfig(t)},
-		{"Pod", &components.PodConfig{Spec: corev1.PodSpec{
+		{"Job", "main", newJobStubConfig(t)},
+		{"CronJob", "main", newCronJobStubConfig(t)},
+		{"Pod", "app", &components.PodConfig{Spec: corev1.PodSpec{
 			Containers: []corev1.Container{{Name: "app", Image: "registry.example/team/app:1.2.3"}},
 		}}},
 	}
@@ -606,7 +608,7 @@ func TestExternalSecretDecorator_WorkloadKinds_Matrix(t *testing.T) {
 	for _, kind := range kinds {
 		for _, mode := range modes {
 			t.Run(kind.name+"_"+mode.name, func(t *testing.T) {
-				dec := traits.NewExternalSecretDecorator(kind.inner, "my-secret", mode.mountPath, mode.envFrom)
+				dec := traits.NewExternalSecretDecorator(kind.inner, "my-secret", mode.mountPath, mode.envFrom, inContainers(kind.container))
 				objs, err := dec.Generate(newApp("app", "default"))
 				if err != nil {
 					t.Fatalf("Generate: %v", err)
@@ -677,6 +679,7 @@ func TestExternalSecret_TargetSecretNameOverride_UsedInEnvFrom(t *testing.T) {
 		"targetSecretName": "worker-creds-target",
 		"provider":         "vault-backend",
 		"envFrom":          true,
+		"container":        "worker",
 		"data": []any{
 			map[string]any{"secretKey": "DB_PASSWORD"},
 		},
@@ -695,22 +698,19 @@ func TestExternalSecret_TargetSecretNameOverride_UsedInEnvFrom(t *testing.T) {
 	}
 }
 
-// zero-container workload: envFrom is a no-op, no panic.
-func TestExternalSecret_ZeroContainers_DoesNotPanic(t *testing.T) {
-	dec := traits.NewExternalSecretDecorator(&stubZeroContainerConfig{}, "my-secret", "", true)
-	objs, err := dec.Generate(newApp("zero", "default"))
-	if err != nil {
-		t.Fatalf("Generate: %v", err)
-	}
-	dep := findDeployment(t, objs)
-	if len(dep.Spec.Template.Spec.Containers) != 0 {
-		t.Fatalf("expected zero containers, got %d", len(dep.Spec.Template.Spec.Containers))
+// zero-container workload: there is no container to name, so the trait is refused
+// with the count, and nothing panics.
+func TestExternalSecret_ZeroContainers_IsRefusedWithoutPanic(t *testing.T) {
+	dec := traits.NewExternalSecretDecorator(&stubZeroContainerConfig{}, "my-secret", "", true, appContainer)
+	_, err := dec.Generate(newApp("zero", "default"))
+	if err == nil || !strings.Contains(err.Error(), "has no container") && !strings.Contains(err.Error(), "0 containers") {
+		t.Fatalf("Generate error = %v, want a refusal naming the workload's 0 containers", err)
 	}
 }
 
 // volume name already taken: clear error, not a duplicate volume.
 func TestExternalSecret_MountPath_VolumeNameCollision_Errors(t *testing.T) {
-	dec := traits.NewExternalSecretDecorator(&stubVolumeCollisionConfig{volumeName: "my-secret"}, "my-secret", "/etc/secret", false)
+	dec := traits.NewExternalSecretDecorator(&stubVolumeCollisionConfig{volumeName: "my-secret"}, "my-secret", "/etc/secret", false, appContainer)
 	_, err := dec.Generate(newApp("app", "default"))
 	if err == nil {
 		t.Fatal("expected error for volume name collision")
@@ -885,14 +885,14 @@ func TestExternalSecret_NestedWithConfigMap_BothOrders(t *testing.T) {
 		{
 			name: "external-secret-then-configmap",
 			dec: traits.NewConfigMapDecorator(
-				traits.NewExternalSecretDecorator(newBase(), "creds", "/etc/creds", true),
-				"app-config", "/etc/config"),
+				traits.NewExternalSecretDecorator(newBase(), "creds", "/etc/creds", true, appContainer),
+				"app-config", "/etc/config", appContainer),
 		},
 		{
 			name: "configmap-then-external-secret",
 			dec: traits.NewExternalSecretDecorator(
-				traits.NewConfigMapDecorator(newBase(), "app-config", "/etc/config"),
-				"creds", "/etc/creds", true),
+				traits.NewConfigMapDecorator(newBase(), "app-config", "/etc/config", appContainer),
+				"creds", "/etc/creds", true, appContainer),
 		},
 	}
 
@@ -953,14 +953,14 @@ func TestExternalSecret_NestedWithConfigMap_SameName_CollidesBothOrders(t *testi
 		{
 			name: "external-secret-then-configmap",
 			dec: traits.NewConfigMapDecorator(
-				traits.NewExternalSecretDecorator(newBase(), "shared-name", "/etc/creds", false),
-				"shared-name", "/etc/config"),
+				traits.NewExternalSecretDecorator(newBase(), "shared-name", "/etc/creds", false, appContainer),
+				"shared-name", "/etc/config", appContainer),
 		},
 		{
 			name: "configmap-then-external-secret",
 			dec: traits.NewExternalSecretDecorator(
-				traits.NewConfigMapDecorator(newBase(), "shared-name", "/etc/config"),
-				"shared-name", "/etc/creds", false),
+				traits.NewConfigMapDecorator(newBase(), "shared-name", "/etc/config", appContainer),
+				"shared-name", "/etc/creds", false, appContainer),
 		},
 	}
 
@@ -993,14 +993,14 @@ func TestExternalSecret_NestedWithConfigMap_SameMountPath_DifferentNames_Collide
 		{
 			name: "external-secret-then-configmap",
 			dec: traits.NewConfigMapDecorator(
-				traits.NewExternalSecretDecorator(newBase(), "creds", "/etc/shared", false),
-				"cfg", "/etc/shared"),
+				traits.NewExternalSecretDecorator(newBase(), "creds", "/etc/shared", false, appContainer),
+				"cfg", "/etc/shared", appContainer),
 		},
 		{
 			name: "configmap-then-external-secret",
 			dec: traits.NewExternalSecretDecorator(
-				traits.NewConfigMapDecorator(newBase(), "cfg", "/etc/shared"),
-				"creds", "/etc/shared", false),
+				traits.NewConfigMapDecorator(newBase(), "cfg", "/etc/shared", appContainer),
+				"creds", "/etc/shared", false, appContainer),
 		},
 	}
 

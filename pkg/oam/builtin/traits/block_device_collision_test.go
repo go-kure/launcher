@@ -36,11 +36,11 @@ func TestMountDecorators_RefuseAPathTakenByABlockDevice(t *testing.T) {
 	}
 	cases := map[string]func() error{
 		"configmap": func() error {
-			_, err := traits.NewConfigMapDecorator(cfg, "cfg", "/dev/xvda").Generate(newApp("app", "default"))
+			_, err := traits.NewConfigMapDecorator(cfg, "cfg", "/dev/xvda", appContainer).Generate(newApp("app", "default"))
 			return err
 		},
 		"external-secret": func() error {
-			_, err := traits.NewExternalSecretDecorator(cfg, "creds", "/dev/xvda", false).Generate(newApp("app", "default"))
+			_, err := traits.NewExternalSecretDecorator(cfg, "creds", "/dev/xvda", false, appContainer).Generate(newApp("app", "default"))
 			return err
 		},
 	}
@@ -88,11 +88,11 @@ func TestMountDecorators_RefuseANameTakenByAnUnbackedBlockDevice(t *testing.T) {
 		}
 		decorators := map[string]func() error{
 			"configmap": func() error {
-				_, err := traits.NewConfigMapDecorator(cfg, "disk", "/etc/cfg").Generate(newApp("app", "default"))
+				_, err := traits.NewConfigMapDecorator(cfg, "disk", "/etc/cfg", appContainer).Generate(newApp("app", "default"))
 				return err
 			},
 			"external-secret": func() error {
-				_, err := traits.NewExternalSecretDecorator(cfg, "disk", "/etc/creds", false).Generate(newApp("app", "default"))
+				_, err := traits.NewExternalSecretDecorator(cfg, "disk", "/etc/creds", false, appContainer).Generate(newApp("app", "default"))
 				return err
 			},
 		}
@@ -181,11 +181,11 @@ func TestMountDecorators_RefuseANameTakenByABlockDevice(t *testing.T) {
 		}
 		decorators := map[string]func() error{
 			"configmap": func() error {
-				_, err := traits.NewConfigMapDecorator(cfg, "disk", "/etc/cfg").Generate(newApp("app", "default"))
+				_, err := traits.NewConfigMapDecorator(cfg, "disk", "/etc/cfg", appContainer).Generate(newApp("app", "default"))
 				return err
 			},
 			"external-secret": func() error {
-				_, err := traits.NewExternalSecretDecorator(cfg, "disk", "/etc/creds", false).Generate(newApp("app", "default"))
+				_, err := traits.NewExternalSecretDecorator(cfg, "disk", "/etc/creds", false, appContainer).Generate(newApp("app", "default"))
 				return err
 			},
 		}

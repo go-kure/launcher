@@ -2,6 +2,7 @@ package traits
 
 import (
 	"fmt"
+	"maps"
 	"math"
 
 	corev1 "k8s.io/api/core/v1"
@@ -37,7 +38,8 @@ func (h *SecurityContextHandler) CanHandle(traitType string) bool {
 
 // PropertySchema declares the security-context trait's user-facing properties.
 func (h *SecurityContextHandler) PropertySchema() map[string]oam.PropertySchema {
-	return map[string]oam.PropertySchema{
+	schema := targetPropertiesFor(false, "The workload whose pod gets the security context, as <Kind>/<name> (for example Deployment/web), or a list of them: every container and init container of it. May be left out when the component builds exactly one workload.")
+	maps.Copy(schema, map[string]oam.PropertySchema{
 		"psaLevel":                 {Type: oam.PropertyTypeString, Required: true, Enum: []any{"restricted", "baseline", "privileged"}, Description: "Pod Security Admission level the workload requires (restricted, baseline, or privileged)."},
 		"runAsNonRoot":             {Type: oam.PropertyTypeBoolean, Description: "Whether containers must run as a non-root user."},
 		"allowPrivilegeEscalation": {Type: oam.PropertyTypeBoolean, Description: "Whether a container process may gain more privileges than its parent."},
@@ -45,7 +47,8 @@ func (h *SecurityContextHandler) PropertySchema() map[string]oam.PropertySchema 
 		"runAsUser":                {Type: oam.PropertyTypeInteger, Description: "UID to run the container process as."},
 		"runAsGroup":               {Type: oam.PropertyTypeInteger, Description: "GID to run the container process as."},
 		"fsGroup":                  {Type: oam.PropertyTypeInteger, Description: "Supplemental group applied to ownership of mounted volumes."},
-	}
+	})
+	return schema
 }
 
 // Apply wraps app.Config so that Generate() produces securityContext values
@@ -56,8 +59,12 @@ func (h *SecurityContextHandler) Apply(trait *oam.Trait, app *stack.Application,
 	if err != nil {
 		return err
 	}
+	target, err := parseTargets("security-context", trait.Properties, false)
+	if err != nil {
+		return err
+	}
 	app.Config = wrapIfAugmenter(
-		&securityContextConfig{decoratorBase: decoratorBase{Inner: app.Config}, spec: spec, app: app},
+		&securityContextConfig{decoratorBase: decoratorBase{Inner: app.Config}, spec: spec, target: target, app: app},
 		app.Config)
 	return nil
 }
@@ -163,6 +170,8 @@ func validateSecurityContextSpec(spec securityContextSpec) error {
 type securityContextConfig struct {
 	decoratorBase
 	spec securityContextSpec
+	// target names the workloads whose pods the trait writes; every container of each.
+	target targetSpec
 	// app is the application the trait decorates: BuiltinDefaults generates the
 	// inner config's objects for it, as Generate does.
 	app *stack.Application
@@ -190,8 +199,14 @@ func (c *securityContextConfig) BuiltinDefaults() []oam.BuiltinDefault {
 	if err != nil {
 		return nil
 	}
+	targets, err := c.target.resolve(c.targetContext(c.app), objects)
+	if err != nil {
+		// Generate raises the refusal itself.
+		return nil
+	}
 	var nonRoot, escalation, readOnly bool
-	for _, w := range workloadRefs(objects) {
+	for _, t := range targets {
+		w := t.workload
 		windows := w.podSpec.OS != nil && w.podSpec.OS.Name == corev1.Windows
 		if c.spec.RunAsNonRoot == nil {
 			nonRoot = nonRoot || podRunAsNonRootUnset(w.podSpec)
@@ -268,20 +283,35 @@ func (c *securityContextConfig) Generate(app *stack.Application) ([]*client.Obje
 		return nil, err
 	}
 	component := decoratedComponent(c.decoratorBase, app)
-	workloads := workloadRefs(objects)
-	if len(workloads) == 0 {
+	if len(workloadRefs(objects)) == 0 && len(c.target.workloads) == 0 {
 		if props := c.spec.podSpecProperties(); len(props) > 0 {
 			return nil, noWorkloadError("security-context", props, component,
 				"psaLevel alone is accepted on such a component, as a declaration of the level it requires")
 		}
+		return objects, nil
 	}
-	for _, w := range workloads {
+	targets, err := c.target.resolve(c.targetContext(app), objects)
+	if err != nil {
+		return nil, err
+	}
+	for _, t := range targets {
+		w := t.workload
 		where := fmt.Sprintf("component %q, %s %q", component, w.kind, w.name)
 		if err := c.spec.applyToPodSpec(w.podSpec, where); err != nil {
 			return nil, err
 		}
 	}
 	return objects, nil
+}
+
+// targetContext is what a refusal of the target needs to say. The properties it names are the
+// pod-spec ones the trait carries, or psaLevel when it carries none.
+func (c *securityContextConfig) targetContext(app *stack.Application) targetContext {
+	what := c.spec.podSpecProperties()
+	if len(what) == 0 {
+		what = []string{"psaLevel"}
+	}
+	return targetContext{trait: "security-context", component: decoratedComponent(c.decoratorBase, app), what: what}
 }
 
 // podSpecProperties names the properties the trait carries that are written to

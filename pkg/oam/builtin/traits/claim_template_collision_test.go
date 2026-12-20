@@ -47,11 +47,11 @@ func TestMountDecorators_RefuseANameTakenByAClaimTemplate(t *testing.T) {
 			}
 			cases := map[string]func() error{
 				"configmap": func() error {
-					_, err := traits.NewConfigMapDecorator(cfg, "data", "/etc/cfg").Generate(newApp("app", "default"))
+					_, err := traits.NewConfigMapDecorator(cfg, "data", "/etc/cfg", appContainer).Generate(newApp("app", "default"))
 					return err
 				},
 				"external-secret": func() error {
-					_, err := traits.NewExternalSecretDecorator(cfg, "data", "/etc/creds", false).Generate(newApp("app", "default"))
+					_, err := traits.NewExternalSecretDecorator(cfg, "data", "/etc/creds", false, appContainer).Generate(newApp("app", "default"))
 					return err
 				},
 			}
