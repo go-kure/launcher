@@ -363,6 +363,11 @@ func (g *siblingGroupConfig) RenderWithoutSensitiveValues() ([]client.Object, bo
 	for i, m := range g.members {
 		var out []*client.Object
 		if renders[i] {
+			if len(plain[i]) == 0 {
+				// The member's render without the values failed: the group has no
+				// inventory to compare, whatever its other members generate.
+				return nil, true
+			}
 			for j := range plain[i] {
 				out = append(out, &plain[i][j])
 			}

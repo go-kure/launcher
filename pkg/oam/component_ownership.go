@@ -248,6 +248,11 @@ func (o *ownedConfig) Generate(app *stack.Application) ([]*client.Object, error)
 // decorators over the render without the values. A typed error of a decorator's
 // is not kept either.
 func (o *ownedConfig) withholdGeneration(app *stack.Application, refusal error) error {
+	if _, group := o.inner.(*siblingGroupConfig); group {
+		// No trait wraps a group, and it has withheld what its members refuse
+		// itself (podLayers.withhold): its error is the one that came.
+		return refusal
+	}
 	return withholdSensitive(o.sensitive, app, refusal, o.reportedComponent())
 }
 
