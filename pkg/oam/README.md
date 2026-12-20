@@ -306,6 +306,17 @@ meaningful only for handler properties: the two flat call sites (kurel
 parameters, capability rendering) reject them at decode time, so unifying the type does not widen
 their accepted behavior.
 
+`Types` declares a union, a property that takes more than one type (a Kubernetes int-or-string field, or
+a name or a list of names). It lists at least two distinct members, each a scalar type (`string`,
+`integer`, `number`, `boolean`) or `array`, and is used instead of `Type`, which stays empty; setting
+both is a schema error. A value is accepted when any one member accepts it as a single `Type` would.
+An `array` member is checked with the `Items` of the node that lists it, so `Types: [string, array]`
+with string `Items` is one name or a list of names, the shape the `workload` and `container`
+properties of the `env` and `env-from` traits publish. Those `Items` must be one scalar type
+(object, untyped, union and array `Items` are a schema error), because the walks for required keys,
+reserved fields and key groups read a single array `Type` and would not reach the items of a union
+member. An `object` member is refused: the node has one set of `Properties` for no member in particular.
+
 A value outside an `Enum` is refused with `value <v> not in allowed set [...]`. `<v>` is written only for
 a number, a bool or a string of ASCII letters, digits, `.`, `-` and `_`; anything else is
 `[a value that could not be shown]`, since a value pasted into the wrong field may be a credential
