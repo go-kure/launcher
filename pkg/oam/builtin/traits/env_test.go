@@ -147,6 +147,28 @@ func TestEnvTrait_RefusesFileKeyRef(t *testing.T) {
 	}
 }
 
+// A profile rendering is merged into the trait after the document check, so a value of
+// the wrong type reaches the parser: it is refused, never built as an empty variable.
+func TestEnvTrait_RefusesAWronglyTypedValueFromARendering(t *testing.T) {
+	for key, want := range map[string]string{"value": "value must be a string", "valueFrom": "valueFrom must be an object"} {
+		app := &oam.Application{
+			APIVersion: oam.SupportedAPIVersion,
+			Kind:       "Application",
+			Metadata:   oam.Metadata{Name: "pkg", Namespace: "default"},
+			Spec: oam.ApplicationSpec{Components: []oam.Component{
+				webComponent(nil, envTrait("env", map[string]any{"name": "MODE"})),
+			}},
+		}
+		ctx := oam.TransformContext{Namespace: "default", Capabilities: map[string]oam.CapabilityBinding{
+			"env": {Rendering: map[string]any{key: 42}},
+		}}
+		_, err := disruptionTransformer().Transform(app, ctx)
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("%s: error = %v, want %q", key, err, want)
+		}
+	}
+}
+
 func TestEnvTrait_RefusesAVariableTheComponentSets(t *testing.T) {
 	_, err := generateEnv(t, webComponent(
 		map[string]any{"env": []any{map[string]any{"name": "TOKEN", "value": "s3cret-component"}}},

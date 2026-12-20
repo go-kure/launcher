@@ -89,8 +89,8 @@ YAML parser, with its own error and no line. Each entry of
 `types` must be a known type name, so `types: [""]` is refused. A union needs at least two
 different types, each a scalar type (`string`, `integer`, `number` or `boolean`) or `array`, at every
 depth of a schema. An `array` member takes the `items` of the node that lists it. So
-`types: [string, array]` with `items: {type: string}` is a name or a list of names, while
-`types: [string]`, `types: [string, string]` and `types: [string, object]` are refused. These
+`types: [string, array]` with `items: {type: string}` is a name or a list of names (the `items` must be
+one scalar type, so an object `items` there is refused), while `types: [string]`, `types: [string, string]` and `types: [string, object]` are refused. These
 are the union rules of the shared validator in `pkg/oam`. A malformed exclusive group on any node of an
 input schema is refused too, with the path of that node: a group of fewer than two keys, a key the
 node does not declare, a key in two groups, a `Required` key, or groups on a node that is not an

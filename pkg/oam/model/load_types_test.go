@@ -20,6 +20,8 @@ func TestLoad_RefusesMalformedUnions(t *testing.T) {
 		{"repeated member", "  inputs:\n    image:\n      types: [string, string]\n", "spec.inputs.image"},
 		{"object member", "  inputs:\n    image:\n      types: [string, object]\n", "spec.inputs.image"},
 		{"array member twice", "  inputs:\n    image:\n      types: [array, string, array]\n", "spec.inputs.image"},
+		{"array member with object items", "  inputs:\n    image:\n      types: [string, array]\n      items:\n        type: object\n        properties:\n          name:\n            type: string\n", "spec.inputs.image"},
+		{"array member with untyped items", "  inputs:\n    image:\n      types: [string, array]\n      items:\n        description: any\n", "spec.inputs.image"},
 		{"nested property", "  inputs:\n    image:\n      type: object\n      properties:\n        port:\n          types: [string]\n", "spec.inputs.image.properties.port"},
 		{"array items", "  inputs:\n    image:\n      type: array\n      items:\n        types: [string, string]\n", "spec.inputs.image.items"},
 	}

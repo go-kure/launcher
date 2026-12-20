@@ -46,7 +46,9 @@ type PropertySchema struct {
 	// integer, number, boolean) or array. An array member is checked as a Type:
 	// array leaf whose Items are this node's own Items, so a field that takes one
 	// name or a list of names is Types [string, array] with string Items (no Items
-	// says nothing about the elements). An object member would need to say which
+	// says nothing about the elements). Those Items must be one scalar type, because the
+	// required-key, reserved-field and key-group walks read a single array Type and would
+	// never reach the items of a union member. An object member would need to say which
 	// Properties apply, which this vocabulary does not express, so it is refused.
 	// Setting both Type and Types, or a malformed union, is a schema error that
 	// validatePropertyValue reports as soon as a value reaches the leaf.
