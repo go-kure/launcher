@@ -42,7 +42,7 @@ var pvcOnlyVolumeKeys = map[string]oam.PropertySchema{
 	"volumeMode":      {Type: oam.PropertyTypeString, Description: "Not supported in a trait: it belongs to a claim, which this trait does not add."},
 	"size":            {Type: oam.PropertyTypeString, Description: "Not supported in a trait: it sizes a claim, which this trait does not add."},
 	"storageClass":    {Type: oam.PropertyTypeString, Description: "Not supported in a trait: it belongs to a claim, which this trait does not add."},
-	"accessModes":     {Type: oam.PropertyTypeArray, Items: &oam.PropertySchema{Type: oam.PropertyTypeString}, Description: "Not supported in a trait: it belongs to a claim, which this trait does not add."},
+	"accessModes":     {Type: oam.PropertyTypeArray, Items: &oam.PropertySchema{Type: oam.PropertyTypeString, Description: "An access mode of a claim."}, Description: "Not supported in a trait: it belongs to a claim, which this trait does not add."},
 	"claimName":       {Type: oam.PropertyTypeString, Description: "Not supported in a trait: it references a claim, which this trait does not add."},
 	"claimObjectName": {Type: oam.PropertyTypeString, Description: "Not supported in a trait: it names a claim, which this trait does not add."},
 }
