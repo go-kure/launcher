@@ -187,6 +187,7 @@ TYPE /trait/external-secret
 TYPE /trait/force-replace
 TYPE /trait/httproute
 TYPE /trait/ingress
+TYPE /trait/init-container
 TYPE /trait/metadata
 TYPE /trait/monitoring
 TYPE /trait/networkpolicy
@@ -196,6 +197,7 @@ TYPE /trait/rbac
 TYPE /trait/scaler
 TYPE /trait/secret
 TYPE /trait/security-context
+TYPE /trait/sidecar
 TYPE /trait/topology-spread
 TYPE /trait/volsync
 TYPE /trait/volume

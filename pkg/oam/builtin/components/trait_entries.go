@@ -1,6 +1,8 @@
 package components
 
 import (
+	"fmt"
+
 	corev1 "k8s.io/api/core/v1"
 
 	"github.com/go-kure/launcher/pkg/errors"
@@ -64,6 +66,131 @@ func ParseVolumeEntry(entry map[string]any) (corev1.Volume, corev1.VolumeMount, 
 // does. Each call returns a new value.
 func VolumeEntrySchema() oam.PropertySchema {
 	return *schemaVolumes().Items
+}
+
+// The sidecar and init-container traits carry one entry of the component's own `sidecars`
+// or `initContainers` property and add the container it builds to a pod. The entry is
+// parsed and built with the component's parser and builder, at the reference level
+// `any`: the level is the policy's, which a trait does not see, so the pod check holds
+// each added image to it (pkg/oam/builtin/traits/pod_check.go).
+
+// ParseSidecarEntry parses one entry of the `sidecars` property as the component's own
+// parser reads it, and builds the container. A refusal names the entry as sidecars[0],
+// the one entry the parser was given.
+//
+// A trait's container is refused two things the component's would take: a limit written
+// `unlimited`, because the pod check reads limits off the built container and an
+// unlimited one has none to compare with a maximum, and a `fileKeyRef`, which reads a
+// file from a volume the trait would have to check.
+//
+// The entry must already have been held to SidecarEntrySchema, as ParseEnvEntry's is.
+//
+// fills are the paths of the entry the parser filled with a default the author left out
+// (`ports[0].protocol`), for the trait to report.
+func ParseSidecarEntry(entry map[string]any) (container *corev1.Container, fills []string, err error) {
+	parsed, err := parseSidecarsAt(map[string]any{"sidecars": []any{entry}}, oam.ImageLevelAny)
+	if err != nil {
+		return nil, nil, err
+	}
+	sc := parsed[0]
+	if err := refuseTraitContainer("sidecars[0]", sc.Resources, sc.Env); err != nil {
+		return nil, nil, err
+	}
+	container, err = buildSidecarContainer(sc)
+	return container, sc.portFills, err
+}
+
+// ParseInitContainerEntry is ParseSidecarEntry for one entry of the `initContainers`
+// property. An entry with `restartPolicy: Always` is a native sidecar, and only then does
+// it take ports, probes and lifecycle hooks.
+func ParseInitContainerEntry(entry map[string]any) (container *corev1.Container, fills []string, err error) {
+	parsed, err := parseInitContainersAt(map[string]any{"initContainers": []any{entry}}, oam.ImageLevelAny)
+	if err != nil {
+		return nil, nil, err
+	}
+	ic := parsed[0]
+	if err := refuseTraitContainer("initContainers[0]", ic.Resources, ic.Env); err != nil {
+		return nil, nil, err
+	}
+	container, err = buildInitContainer(ic)
+	return container, ic.portFills, err
+}
+
+// refuseTraitContainer is the two refusals above.
+func refuseTraitContainer(label string, resources ResourceRequirements, env []corev1.EnvVar) error {
+	if resources.NoCPULimit || resources.NoMemoryLimit {
+		return errors.Errorf("%s: resources.limits: %q is not supported in a trait, because the policy's maxima are read off the limits of the built container; set it on the component", label, unlimitedLimit)
+	}
+	for _, ev := range env {
+		if ev.ValueFrom != nil && ev.ValueFrom.FileKeyRef != nil {
+			return errors.Errorf("%s: env %q: valueFrom.fileKeyRef is not supported in a trait, because the trait would have to check the volume the file is read from; set it on the component, or use a Secret or ConfigMap key", label, ev.Name)
+		}
+	}
+	return nil
+}
+
+// SidecarEntrySchema is the schema of one entry of the `sidecars` property. Each call
+// returns a new value.
+func SidecarEntrySchema() oam.PropertySchema {
+	return *schemaSidecars().Items
+}
+
+// InitContainerEntrySchema is the schema of one entry of the `initContainers` property.
+// Each call returns a new value.
+func InitContainerEntrySchema() oam.PropertySchema {
+	return *schemaInitContainers().Items
+}
+
+// ContainerEntryBounds are the bounds of one container entry the component declares on a
+// `sidecars` item (containerBounds), with two differences, both from a trait applying no
+// policy default. A request is never refused for being above the limit the policy
+// defaults, since no limit is defaulted; instead a container with no cpu limit is refused
+// under a policy that defaults one, so the class sits on the limit. The paths have no
+// prefix.
+func ContainerEntryBounds() map[string][]oam.RefusalClass {
+	b := containerBounds("")
+	maximum := []oam.RefusalClass{oam.RefusalResourceMaximum}
+	b["resources.requests.cpu"] = maximum
+	b["resources.requests.memory"] = maximum
+	b["resources.limits.cpu"] = []oam.RefusalClass{oam.RefusalResourceMaximum, oam.RefusalResourceDefaultLimit}
+	return b
+}
+
+// CheckAddedContainerName refuses the name of c when a container or init container of ps
+// already has it, with the text the component's own check refuses with.
+func CheckAddedContainerName(ps *corev1.PodSpec, c *corev1.Container) error {
+	usedBy := map[string]string{}
+	for i, other := range ps.Containers {
+		usedBy[other.Name] = fmt.Sprintf("containers[%d] %q", i, other.Name)
+	}
+	for i, other := range ps.InitContainers {
+		usedBy[other.Name] = fmt.Sprintf("initContainers[%d] %q", i, other.Name)
+	}
+	return claimContainerName(usedBy, fmt.Sprintf("the added container %q", c.Name), c.Name)
+}
+
+// CheckAddedContainerPorts refuses a port name of c that a container or init container of
+// ps already declares, with the text the component's own check refuses with.
+func CheckAddedContainerPorts(ps *corev1.PodSpec, c *corev1.Container) error {
+	declaredBy := map[string]string{}
+	for _, list := range [][]corev1.Container{ps.Containers, ps.InitContainers} {
+		for _, other := range list {
+			for _, p := range other.Ports {
+				if p.Name != "" {
+					declaredBy[p.Name] = fmt.Sprintf("container %q", other.Name)
+				}
+			}
+		}
+	}
+	return claimPortNames(declaredBy, fmt.Sprintf("the added container %q", c.Name), c.Ports)
+}
+
+// CheckContainerVolumeModes refuses a mount of a Block volume and a device that is not
+// one, in the volumeMounts and volumeDevices of c, as the component's own check does.
+// modes maps a pod volume to whether it is Block, and a device naming a volume not in it
+// is refused.
+func CheckContainerVolumeModes(modes map[string]bool, c *corev1.Container) error {
+	return checkContainerVolumeModes(modes, fmt.Sprintf("the added container %q", c.Name), c.VolumeMounts, c.VolumeDevices)
 }
 
 // EnvEntrySchema is the schema of one entry of the `env` property. Each call returns a

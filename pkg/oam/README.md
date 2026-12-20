@@ -312,7 +312,7 @@ a name or a list of names). It lists at least two distinct members, each a scala
 both is a schema error. A value is accepted when any one member accepts it as a single `Type` would.
 An `array` member is checked with the `Items` of the node that lists it, so `Types: [string, array]`
 with string `Items` is one name or a list of names, the shape the `workload` and `container`
-properties of the `env` and `env-from` traits publish. Those `Items` must be one scalar type
+properties of the `env`, `env-from` and `volume` traits publish (the `sidecar` and `init-container` traits take `workload` only). Those `Items` must be one scalar type
 (object, untyped, union and array `Items` are a schema error), because the walks for required keys,
 reserved fields and key groups read a single array `Type` and would not reach the items of a union
 member. An `object` member is refused: the node has one set of `Properties` for no member in particular.
@@ -359,7 +359,7 @@ Full text: [Property schemas and contract metadata](/site/content/api-reference/
 document check does, and returns the normalised copy (a string type of its own becomes a string, a null is absent, an
 undeclared key is refused by name); `props` is never changed. A trait handler that parses an entry of its own calls it
 in `Apply`: the properties it gets there are the document's merged with a profile rendering, which the document check
-never saw (go-kure/launcher#102). The `env`, `env-from` and `volume` traits use it.
+never saw (go-kure/launcher#102). The `env`, `env-from`, `volume`, `sidecar` and `init-container` traits use it.
 
 ### What an explicit `null` means on the emitted path
 

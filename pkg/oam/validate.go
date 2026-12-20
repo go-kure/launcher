@@ -202,6 +202,8 @@ var validTraitTypes = map[string]bool{
 	"env":                  true,
 	"env-from":             true,
 	"volume":               true,
+	"sidecar":              true,
+	"init-container":       true,
 }
 
 // validPolicyTypes is the set of policy types a document may name without any caller

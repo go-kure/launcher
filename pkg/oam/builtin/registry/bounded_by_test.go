@@ -976,6 +976,34 @@ func volsyncKindRows() []boundRow {
 	return rows
 }
 
+// traitContainerRows are the bounds of the sidecar and init-container traits, which carry
+// one container entry: those of a component's container (containerRows), but for the
+// request above the policy's default limit, which a trait does not apply. In its place the
+// trait refuses a container with no cpu limit under a policy that defaults one, so the
+// class is on the limit, and the row writes a limit and drops it. An init container is a
+// native sidecar here, the only form that takes the probes and hooks the rows write.
+func traitContainerRows(typ string) []boundRow {
+	var native []set
+	if typ == "init-container" {
+		native = []set{{at: "restartPolicy", value: "Always"}}
+	}
+	var rows []boundRow
+	for _, r := range containerRows(typ, "") {
+		if r.class == oam.RefusalResourceDefaultLimit {
+			continue
+		}
+		r.trait = true
+		r.with = append(slices.Clone(native), r.with...)
+		// The component refuses a HostProcess container in a pod of others once the policy
+		// allows it; the trait writes no such check, and the API server refuses the pod.
+		r.invalidOnceAllowed = ""
+		rows = append(rows, r)
+	}
+	return append(rows, boundRow{trait: true, typ: typ, path: "resources.limits.cpu", class: oam.RefusalResourceDefaultLimit,
+		with:   append(slices.Clone(native), set{at: "resources.limits.cpu", value: "500m"}),
+		change: []set{{at: "resources.limits.cpu", drop: true}}, strict: withCPULimit, relax: noCPULimit})
+}
+
 // boundRows lists every tested bound. TestBoundedBy_DeclaredAndTested holds it
 // to what the registered schemas declare, both ways.
 func boundRows() []boundRow {
@@ -1016,6 +1044,8 @@ func boundRows() []boundRow {
 	rows = append(rows, providerKindRows()...)
 	rows = append(rows, monitoringKindRows()...)
 	rows = append(rows, volsyncKindRows()...)
+	rows = append(rows, traitContainerRows("sidecar")...)
+	rows = append(rows, traitContainerRows("init-container")...)
 	rows = append(rows, mariadbRows()...)
 	rows = append(rows, vmRows()...)
 	rows = append(rows,
@@ -1058,6 +1088,10 @@ func boundDocument(t *testing.T, trait bool, typ string) (oam.Component, map[str
 			"pvc":     {"name": "data", "size": "1Gi"},
 			"volsync": {"sourcePVC": "data", "schedule": "@daily", "restore": map[string]any{"capacity": "1Gi"}},
 			"volume":  {"name": "scratch", "type": "emptyDir", "mountPath": "/scratch", "container": "app"},
+			"sidecar": {"name": "shipper", "image": boundImage},
+			// A regular init container takes neither probes nor ports, so a row that writes them
+			// starts from a native sidecar (traitContainerRows).
+			"init-container": {"name": "setup", "image": boundImage},
 		}[typ]
 		if props == nil {
 			t.Fatalf("no passing document for trait %q", typ)

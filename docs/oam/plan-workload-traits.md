@@ -1,6 +1,6 @@
 # Plan: traits that change the component's own workload
 
-Status: decided on 2026-12-19. Work items 1 (the pod check after each trait), 2 (the shared target resolution), 3 (the `env` and `env-from` traits) and 4 (the `volume` trait) are built; items 5 to 7 are not. This page records the design for go-kure/launcher#102 after the maintainer
+Status: decided on 2026-12-19. Work items 1 (the pod check after each trait), 2 (the shared target resolution), 3 (the `env` and `env-from` traits), 4 (the `volume` trait) and 5 (the `sidecar` and `init-container` traits) are built; items 6 and 7 are not. This page records the design for go-kure/launcher#102 after the maintainer
 narrowed it to traits that change the workload of the component they are attached to: add a container, an env var or
 a volume. It lists what is decided, with the maintainer's answers and the words they rest on, and it ends with the build
 steps, each a later pull request. The existing traits that already write into a pod follow the same rule in
@@ -85,9 +85,9 @@ These are settled, so the page does not ask them again.
 
 ## 1. The five traits and what each takes
 
-Five built-in Go traits: `sidecar`, `initContainer`, `env`, `env-from` and `volume`. (The trait type is `env-from`: a type
+Five built-in Go traits: `sidecar`, `init-container`, `env`, `env-from` and `volume`. (The trait type is `env-from`: a type
 is its own identity label, which allows lowercase letters, digits and hyphens only, so `envFrom` cannot be registered; the
-component's property stays `envFrom`.) Each takes **exactly one entry** of the
+component's property stays `envFrom`. The same holds for `init-container` and `initContainers`.) Each takes **exactly one entry** of the
 matching property of `webservice` and `worker` (`sidecars`, `initContainers`, `env`, `envFrom`, `volumes`), so the trait and
 the component share one schema and one parser. The maintainer answered "A" at 18:05 on 2026-12-19. An author who wants
 several entries writes several traits.
@@ -106,14 +106,14 @@ traits:
     properties: {name: DB_PASSWORD, valueFrom: {secretKeyRef: {name: db, key: password}}}
 ```
 
-- **A native sidecar is an `initContainer` with `restartPolicy: Always`.** It is a field of `initContainer`, not a sixth
+- **A native sidecar is an `init-container` with `restartPolicy: Always`.** It is a field of `init-container`, not a sixth
   trait. The component accepts `ports`, `probes` and `lifecycle` on an init container only with that policy, and so does the
   trait.
 - **A `pvc` volume and an `env` with `fileKeyRef` are refused in a trait at first.** A `pvc` volume that leaves the claim
   to the component needs a claim trait that the component builds from its own `volumes` (`role_members.go`, `roleClaims`;
   a `pvc` with an authored `claimName` needs none, `generatedClaimVolume`). A `fileKeyRef` needs a declared `emptyDir`
   volume that the component's own check reads (`checkFileKeyRefVolumes`). The decision defers every `pvc` volume, and the
-  refusal names the entry. A `sidecar` or `initContainer` entry parses its own `env` with the container
+  refusal names the entry. A `sidecar` or `init-container` entry parses its own `env` with the container
   (`parseSidecarsAt`, `parseInitContainersAt` in `common.go`), so the refusal also covers a `fileKeyRef` inside such an
   entry: a trait takes no `fileKeyRef` anywhere at first.
 - **The checks that run only in the component's parse run again for what a trait adds.** The structural ones are the
@@ -123,7 +123,7 @@ traits:
   runs both kinds, over the pod as built so far, so a trait that adds a container whose name the component or another
   trait already uses is refused.
 - **Where a volume mounts.** A `volume` trait adds the volume to the pod once and mounts it on each container it names
-  (section 4). A `sidecar` or `initContainer` that wants a volume names it in its own `volumeMounts`, as on the component.
+  (section 4). A `sidecar` or `init-container` that wants a volume names it in its own `volumeMounts`, as on the component.
   A sidecar that mounts a name no entry declares stays accepted, as on the component: the mode check rejects a declared
   block volume and lets an unknown name through (`checkContainerVolumeModes`, `block_volumes.go`).
 
@@ -179,7 +179,7 @@ deterministic in all cases; if need be, the trait can take a name to specifiy it
 the shape below.
 
 - **A trait names its target.** `workload` is `<Kind>/<name>`, for example `Deployment/store-api`. `container` is a
-  container name. `sidecar` and `initContainer` add a container to a pod, so they take `workload`. `env`, `env-from` and
+  container name. `sidecar` and `init-container` add a container to a pod, so they take `workload`. `env`, `env-from` and
   `volume` write into containers, so they take both.
 - **A name may be left out only where the component type fixes the target.** The maintainer's option read: "OMIT container:
   only on a webservice or worker. Both fixed by the component type, never by order or position." So `container` may be
@@ -231,7 +231,7 @@ named pod", which is its meaning.
 
 Once the work items below are built, an author who needs one more container, env var or volume attaches a trait instead
 of writing a custom handler. A trait names its workload and container, with two omissions: `container` may be left out
-on a `webservice` or `worker`, and `workload` where the component builds one workload. `sidecar` and `initContainer` take
+on a `webservice` or `worker`, and `workload` where the component builds one workload. `sidecar` and `init-container` take
 no `container`, because they add one. A trait with a missing or unknown name is refused with the real names. A forbidden
 image is refused whoever wrote it, and so is a privileged sidecar unless the policy allows privileged containers
 (`AllowPrivileged`), with the trait and the asking document named. A cache such as `redis` is a trait document in the author's own package. The
@@ -314,15 +314,28 @@ build" is not decided here. Each item gets its own detailed plan when it is file
      volume) is the pod check's, on the volume the trait added: it runs the component's own gate
      (`enforceVolumeSourcePolicy`) through `EnforcePodSpecGates`. The trait declares those two bounds (`type`,
      `ephemeral`), with rows in `registry/bounded_by_test.go`.
-5. **The `sidecar` and `initContainer` traits.** One entry of `sidecars` or `initContainers`, added to each named pod, with
-   the name, port and volume mode checks run again.
+5. **The `sidecar` and `init-container` traits.** One entry of `sidecars` or `initContainers`, added to each named pod, with
+   the name, port and volume mode checks run again. They take `workload` only. The trait type is `init-container`, a
+   trait type being an identity label; the component's property keeps the name `initContainers`.
    - Decisions: sections 1 and 4.
    - Files: as item 3.
    - Proof: a sidecar and a native sidecar (`restartPolicy: Always` with probes); a container name or port name already in
      the pod refused; a block device mounted in the wrong mode refused; a `fileKeyRef` in the sidecar's own `env` refused; a
      Job's pod named as a target.
    - Depends on 1 and 2. Leaves out: any specific trait such as `redis`.
-   - To settle in the build: what a regular sidecar means for a Job or CronJob pod, which this page did not read.
+   - Settled in the build: a regular `sidecar` on a Job or CronJob is refused, because a container that never exits keeps
+     the Job from completing; the refusal names the `init-container` trait with `restartPolicy: Always`, a native sidecar
+     that Kubernetes stops when the main containers finish (on by default since Kubernetes 1.29; the component's parser
+     applies no version gate to it). `init-container` takes every kind of workload.
+   - Settled in the build: a container a trait adds gets no policy defaults, because `Apply` gets no policy. The pod check
+     holds it to what the component's parse and defaults would have held: the image to the policy's reference level
+     (`CheckImageReference`; the entry is parsed at level `any`), and a cpu limit where the policy defaults one, refused
+     as `RefusalResourceDefaultLimit` with "set resources.limits.cpu" and no defaulting machinery. The memory limit needs
+     no such rule: the component's build always writes one, and the trait refuses `unlimited`, which would remove it, as
+     it refuses `fileKeyRef`.
+   - Settled in the build: the name, port and volume mode checks are the component's own, run against the pod of each
+     named workload (`CheckAddedContainerName`, `CheckAddedContainerPorts`, `CheckContainerVolumeModes`). A claim the
+     component only references has a mode the build does not see, so a mount naming one is not checked.
 6. **The reference docs and one example.** A page for the five traits and one example package with an external `redis`
    trait document over `sidecar`. Nothing ships in the binary.
    - Decision: section 2.

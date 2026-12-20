@@ -7,6 +7,7 @@ import (
 	apiequality "k8s.io/apimachinery/pkg/api/equality"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
 	"github.com/go-kure/launcher/pkg/oam/builtin/components"
 )
@@ -42,6 +43,43 @@ func checkTraitPods(before, after []*client.Object, p oam.Policy) error {
 		}
 		if err := components.EnforcePodSpecHeaderCredentials(label, added, p); err != nil {
 			return err
+		}
+		if err := checkAddedContainers(label, added, p); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// checkAddedContainers holds each container a trait added, which no component parse saw,
+// to two rules the component's own containers meet at parse and default time:
+//
+//   - the image reference level of the policy (oam.CheckImageReference), which a trait
+//     parses at level any because Apply does not see the policy;
+//   - a cpu limit, where the policy defaults one: a trait applies no default, so a container
+//     it adds with none would run without the limit the component's own containers get
+//     (go-kure/launcher#102).
+//
+// added holds only containers the trait added, the rest blanked to a name with no image.
+func checkAddedContainers(label string, added *corev1.PodSpec, p oam.Policy) error {
+	level := oam.ImageReferenceLevelOf(p)
+	cpuLimit := p != nil && p.DefaultCPULimit() != ""
+	for _, list := range []struct {
+		field      string
+		containers []corev1.Container
+	}{{"containers", added.Containers}, {"initContainers", added.InitContainers}} {
+		for i, c := range list.containers {
+			if c.Image == "" {
+				continue
+			}
+			if err := oam.CheckImageReference(c.Image, level); err != nil {
+				return errors.Errorf("%s: %s[%d] %q: %w", label, list.field, i, c.Name, err)
+			}
+			if _, ok := c.Resources.Limits[corev1.ResourceCPU]; cpuLimit && !ok {
+				return oam.NewPolicyRefusal(oam.RefusalResourceDefaultLimit, fmt.Sprintf(
+					"%s: %s[%d] %q has no cpu limit, and the policy defaults one that a trait does not apply: set resources.limits.cpu",
+					label, list.field, i, c.Name))
+			}
 		}
 	}
 	return nil

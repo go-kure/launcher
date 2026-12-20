@@ -169,6 +169,15 @@ func traitFillCases() []traitFillCase {
 
 	add("pvc", "accessModes", "accessModes", map[string]any{"name": "data", "size": "1Gi"}, nil, []any{"ReadWriteMany"}, "accessModes")
 
+	// The sidecar and init-container traits carry one entry of the component's own
+	// container, so its port protocol is a fill as the component's is. An init container
+	// takes ports only as a native sidecar.
+	port := []any{map[string]any{"name": "metrics", "containerPort": 9100}}
+	add("sidecar", "ports[].protocol", "ports[0].protocol",
+		map[string]any{"name": "shipper", "image": boundImage, "ports": port}, nil, "UDP", "ports", "protocol")
+	add("init-container", "ports[].protocol", "ports[0].protocol",
+		map[string]any{"name": "mesh", "image": boundImage, "restartPolicy": "Always", "ports": port}, nil, "UDP", "ports", "protocol")
+
 	// The values launcher computes from the component or from another property
 	// where the author wrote none: the name of a generated object, resolved under
 	// a name role, and the reference to a backend, a Secret or a remote key.
