@@ -1788,6 +1788,19 @@ name of an object it creates, else `value`) (go-kure/launcher#1956, see
 A constant is a `Default`, not a mark. A new derivation takes its mark and its row in
 `TestDerived_Rows` (`pkg/oam/builtin/registry`) in the same change.
 
+A kind that emits a custom resource declares the API group it needs the platform to serve, as
+its `ContractMetadata.PlatformNeeds`, whether or not any platform provides it
+(go-kure/launcher#2035). The one list is `kindsByNeededGroup` in `contract.go`; a lowering rule
+declares the groups of the kinds it lowers into (`postgresql` its two, `tls-certificate`
+`cert-manager.io`). A kind of a base group declares none: core Kubernetes, and Flux, through
+which a launcher package is delivered (the source, helm, kustomize, notification and image
+toolkit groups, `source.extensions.fluxcd.io` and `fluxcd.controlplane.io`). A kind whose
+emitted object depends on its input (`helmtemplate`, `manifests`, `crd`, `passthrough`)
+declares none. A new kind of a custom group takes its row in that list in the same change:
+`pkg/cmd/kurel/platform_needs_test.go` renders every kind and fails on a custom group a kind
+emits and does not declare, and on one it declares and does not emit. Traits declare nothing
+yet (go-kure/launcher#2036).
+
 ### The `app` label
 
 See [Conventions](/site/content/api-reference/oam-components/conventions.md#the-app-label).

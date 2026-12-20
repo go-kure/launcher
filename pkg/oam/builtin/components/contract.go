@@ -13,27 +13,87 @@ import (
 // The API groups a built-in kind's output needs the platform to serve, as
 // oam.PlatformNeed.Capability names them.
 const (
-	cnpgGroup   = "postgresql.cnpg.io"
-	barmanGroup = "barmancloud.cnpg.io"
+	cnpgGroup            = "postgresql.cnpg.io"
+	barmanGroup          = "barmancloud.cnpg.io"
+	certManagerGroup     = "cert-manager.io"
+	ciliumGroup          = "cilium.io"
+	externalSecretsGroup = "external-secrets.io"
+	garageGroup          = "garage.rajsingh.info"
+	gatewayAPIGroup      = "gateway.networking.k8s.io"
+	mariadbGroup         = "k8s.mariadb.com"
+	metallbGroup         = "metallb.io"
+	monitoringGroup      = "monitoring.coreos.com"
+	victoriaMetricsGroup = "operator.victoriametrics.com"
+	volsyncGroup         = "volsync.backube"
 )
 
-// platformNeedsByKind is the platform need of each built-in kind that projects
-// custom resources, keyed by type: the API group of what the kind emits. A
-// kind not listed declares none. The other API-backed kinds
-// (kindRequiredAPI) are not listed yet.
-var platformNeedsByKind = map[string]string{
-	"cnpg-backup":              cnpgGroup,
-	"cnpg-cluster":             cnpgGroup,
-	"cnpg-clusterimagecatalog": cnpgGroup,
-	"cnpg-database":            cnpgGroup,
-	"cnpg-databaserole":        cnpgGroup,
-	"cnpg-imagecatalog":        cnpgGroup,
-	"cnpg-objectstore":         barmanGroup,
-	"cnpg-pooler":              cnpgGroup,
-	"cnpg-publication":         cnpgGroup,
-	"cnpg-scheduledbackup":     cnpgGroup,
-	"cnpg-subscription":        cnpgGroup,
+// kindsByNeededGroup is the one list of the platform needs of the built-in
+// component kinds (go-kure/launcher#2035): the API group each kind's custom
+// resource belongs to, so a kind that emits a custom resource declares the group
+// it needs the platform to serve, whether or not any platform provides it. A kind
+// not listed declares none, for one of two reasons:
+//   - It emits an object of a base group. A launcher package is delivered through
+//     Flux, so Flux is part of the base it assumes, like core Kubernetes: the
+//     source, helm, kustomize, notification and image toolkit groups,
+//     source.extensions.fluxcd.io (artifactgenerator) and fluxcd.controlplane.io
+//     (resourcesetinputprovider) are not declared.
+//   - The object it emits depends on its input (helmtemplate, manifests, crd and
+//     passthrough emit what their author or chart gives them), so no group can be
+//     declared for it.
+//
+// pkg/cmd/kurel's platform needs tests render every kind and require this list to
+// match what it emits, in both directions. A lowering rule declares the groups of
+// the kinds it lowers into (the postgresql rule below, a derived-defaults rule
+// from its kind).
+var kindsByNeededGroup = map[string][]string{
+	cnpgGroup: {
+		"cnpg-backup", "cnpg-cluster", "cnpg-clusterimagecatalog", "cnpg-database",
+		"cnpg-databaserole", "cnpg-imagecatalog", "cnpg-pooler", "cnpg-publication",
+		"cnpg-scheduledbackup", "cnpg-subscription",
+	},
+	barmanGroup:      {"cnpg-objectstore"},
+	certManagerGroup: {"certificate", "clusterissuer", "issuer"},
+	ciliumGroup: {
+		"cilium-bgpadvertisement", "cilium-bgpclusterconfig", "cilium-bgpnodeconfigoverride",
+		"cilium-bgppeerconfig", "cilium-cidrgroup", "cilium-clusterwidenetworkpolicy",
+		"cilium-egressgatewaypolicy", "cilium-loadbalancerippool", "cilium-localredirectpolicy",
+		"cilium-networkpolicy", "cilium-nodeconfig",
+	},
+	externalSecretsGroup: {"clusterexternalsecret", "clustersecretstore", "externalsecret", "secretstore"},
+	garageGroup:          {"garage-bucket", "garage-key"},
+	gatewayAPIGroup: {
+		"backendtlspolicy", "gateway", "gatewayclass", "grpcroute", "httproute",
+		"listenerset", "referencegrant", "tcproute", "tlsroute", "udproute",
+	},
+	mariadbGroup: {"mariadb", "mariadb-backup", "mariadb-physicalbackup", "mariadb-restore", "mariadb-sqljob"},
+	metallbGroup: {
+		"metallb-bfdprofile", "metallb-bgpadvertisement", "metallb-bgppeer",
+		"metallb-community", "metallb-ipaddresspool", "metallb-l2advertisement",
+	},
+	monitoringGroup: {
+		"alertmanager", "podmonitor", "prometheus", "prometheus-probe", "prometheusrule",
+		"servicemonitor", "thanosruler",
+	},
+	victoriaMetricsGroup: {
+		"vl-agent", "vl-cluster", "vl-distributed", "vl-single",
+		"vm-agent", "vm-alert", "vm-alertmanager", "vm-alertmanager-config", "vm-anomaly",
+		"vm-auth", "vm-cluster", "vm-distributed", "vm-estimator", "vm-single",
+		"vt-agent", "vt-cluster", "vt-single",
+	},
+	volsyncGroup: {"replicationdestination", "replicationsource"},
 }
+
+// platformNeedsByKind is kindsByNeededGroup turned to the group of each kind,
+// keyed by type.
+var platformNeedsByKind = func() map[string]string {
+	byKind := map[string]string{}
+	for group, kinds := range kindsByNeededGroup {
+		for _, kind := range kinds {
+			byKind[kind] = group
+		}
+	}
+	return byKind
+}()
 
 // contract is the metadata of the built-in component type typ, a handler: a
 // base kind (oam.LevelBaseKind), which its handler builds directly, composing

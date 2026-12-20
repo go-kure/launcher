@@ -198,7 +198,11 @@ type ContractMetadata struct {
 	// own declaration is the superset of what it may emit; a handler whose needs
 	// depend on a component's properties also implements ComponentPlatformNeeds,
 	// which the report reads in its place. nil when the
-	// contract declares none, which does not mean it needs none.
+	// contract declares none, which does not mean it needs none. A built-in
+	// kind that emits a custom resource declares its group whether or not any
+	// platform provides it; a kind of a base group declares none: core
+	// Kubernetes, and Flux, through which a launcher package is delivered
+	// (go-kure/launcher#2035).
 	PlatformNeeds []PlatformNeed
 	// Readiness lists, for each kind of resource an entity of this contract
 	// provides, how a reader judges that the resource is ready: the status
