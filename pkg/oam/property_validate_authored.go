@@ -549,6 +549,25 @@ func validateAuthoredTraitAgainst(handler any, props map[string]any, path string
 	return validateAuthoredTopLevel(withEngineTraitProperties(p.PropertySchema()), topGroups(handler), props, path)
 }
 
+// ValidateTraitProperties holds props to the schema handler publishes for a trait, as the
+// document check does, and returns the normalised copy: a named string type becomes a string,
+// a null is absent, and a key the schema does not declare is refused by name. props is never
+// changed.
+//
+// A trait handler that parses an entry of its own calls it in Apply, on the properties it is
+// given. Those are the document's properties merged with the profile's rendering
+// (resolveCapability), and the document check ran on the document alone, so a key the
+// rendering added beside a selector would otherwise reach the parser unchecked and be dropped
+// by it (go-kure/launcher#102). A handler that declares no schema is checked for the engine's
+// own keys only, as in a document. Required is enforced, since the merge is already done.
+func ValidateTraitProperties(handler TraitHandler, props map[string]any) (map[string]any, error) {
+	out := copyPropertyMap(props)
+	if err := validateAuthoredTraitAgainst(handler, out, "properties"); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // validateEngineTraitProperties checks only the engineTraitProperties keys present
 // in props, for a trait whose handler declares no schema. Any other key is left
 // alone. Values are written back exactly as validateAuthoredProperties writes them

@@ -829,8 +829,11 @@ here as it is there, and a typo in a key is refused by name. The trait type is `
 multi-word trait type, while the component's property stays `envFrom`.
 
 - **`env`** takes `name` (required) and `value` or `valueFrom`, with the sources `secretKeyRef`, `configMapKeyRef`,
-  `fieldRef` and `resourceFieldRef`. `value` must be a string and `valueFrom` an object, also when a profile
-  rendering supplies them (a number there is refused, never built as an empty variable). `valueFrom.fileKeyRef` is refused at every Kubernetes version, because the trait
+  `fieldRef` and `resourceFieldRef`. Each trait holds its properties to its published schema in `Apply`
+  (`oam.ValidateTraitProperties`), also when a profile rendering supplies some of them, because the document
+  check never saw the rendering: a value of the wrong type, or a key the schema does not declare (such as `optional`
+  beside `secretKeyRef`), is refused by name and never dropped or built as an empty variable, and a string type of
+  its own is read as a string. `valueFrom.fileKeyRef` is refused at every Kubernetes version, because the trait
   would have to check the volume the file is read from; set it on the component. The entry is appended after the
   container's own variables.
 - **A variable is set once.** A name the container already has is refused, whether a launcher kind, a `manifests`
