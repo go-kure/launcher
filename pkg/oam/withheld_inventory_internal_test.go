@@ -1,6 +1,7 @@
 package oam
 
 import (
+	"maps"
 	"reflect"
 	"slices"
 	"testing"
@@ -372,4 +373,133 @@ func TestWarnForcedVolumes_WithholdsSensitiveNames(t *testing.T) {
 			t.Errorf("%d render(s), want none", cfg.renders)
 		}
 	})
+}
+
+// A bundle's labels and annotations are added to its applications' objects where
+// missing (generateBundle), and to the render without the sensitive values by the
+// same merge (go-kure/launcher#2038), so a check compares the same objects.
+
+// bundleInventory generates the one application "web", an application of its own
+// that renders sensitive values through cfg, in a bundle that carries labels and
+// annotations.
+func bundleInventory(t *testing.T, labels, annotations map[string]string, cfg *sensitiveObjects) []GeneratedApplication {
+	t.Helper()
+	owned := wrapOwnedEntryConfigSensitive(cfg, "web", "web", ownershipKey, nil, nil, nil, nil, cfg)
+	cluster := &stack.Cluster{Node: &stack.Node{Bundle: &stack.Bundle{
+		Labels: labels, Annotations: annotations,
+		Applications: []*stack.Application{stack.NewApplication("web", "shop", owned)},
+	}}}
+	apps, err := GenerateApplications(cluster)
+	if err != nil {
+		t.Fatalf("GenerateApplications: %v", err)
+	}
+	return apps
+}
+
+func TestWarnForcedVolumes_BundleMetadataIsInTheRenderWithoutSensitiveValues(t *testing.T) {
+	forceKey := map[string]string{fluxForceAnnotation: "enabled"}
+	claim := func(name func(string) string, own string) func(string) client.Object {
+		return func(v string) client.Object {
+			var annotations map[string]string
+			if own != "" {
+				annotations = forceAnnotated(own)
+			}
+			return *claimObject("shop", name(v), annotations)
+		}
+	}
+	token := func(v string) string { return "data-" + v }
+	fixed := func(string) string { return "data" }
+	const withheld = `a PersistentVolumeClaim of component "web" is force-applied or to be: an update to an immutable field can delete and recreate it and lose its data; its name is withheld because it can repeat a sensitive value`
+	asItCame := (&forcedVolume{kind: "PersistentVolumeClaim", name: "shop/data", producer: `component "web"`, annotated: true}).warning()
+	for _, tc := range []struct {
+		name                string
+		labels, annotations map[string]string
+		build               func(string) client.Object
+		want                []string
+	}{
+		{"a bundle's force annotation", nil, forceKey, claim(fixed, ""), []string{asItCame}},
+		{"a bundle's force label", forceKey, nil, claim(fixed, ""), []string{asItCame}},
+		{"a name built from the value stays withheld", nil, forceKey, claim(token, ""), []string{withheld}},
+		{"the object's own value wins over the bundle's", nil, forceKey, claim(fixed, "disabled"), nil},
+		{"a bundle with neither adds nothing", nil, nil, claim(fixed, "enabled"), []string{asItCame}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := &sensitiveObjects{build: tc.build, token: wrToken, plain: "plain", sensitive: true}
+			var got []string
+			tr := NewTransformer(nil, nil)
+			tr.SetWarningHandler(func(w string) { got = append(got, w) })
+			tr.WarnForcedVolumes(bundleInventory(t, tc.labels, tc.annotations, cfg))
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("warnings = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// The render without the values carries the bundle's keys the object lacks, and the
+// object's own value wins, as it does for the objects as generated; a bundle with
+// none leaves the object's maps as they were.
+func TestWithoutSensitiveValues_AddsTheBundleMetadataWhereMissing(t *testing.T) {
+	build := func(v string) client.Object {
+		return wrConfigMap("cm-"+v, map[string]string{"a": "own"})
+	}
+	for _, tc := range []struct {
+		name                string
+		labels, annotations map[string]string
+		wantLabels          map[string]string
+		wantAnnotations     map[string]string
+	}{
+		{"a bundle's labels and annotations", map[string]string{"a": "bundle", "b": "bundle"}, map[string]string{"x": "bundle"}, map[string]string{"a": "own", "b": "bundle"}, map[string]string{"x": "bundle"}},
+		{"a bundle with neither", nil, nil, map[string]string{"a": "own"}, nil},
+		{"a bundle with empty maps", map[string]string{}, map[string]string{}, map[string]string{"a": "own"}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := &sensitiveObjects{build: build, token: wrToken, plain: "plain", sensitive: true}
+			apps := bundleInventory(t, tc.labels, tc.annotations, cfg)
+			plain, components := withoutSensitiveValues(apps)
+			if want := []string{"web"}; !slices.Equal(components, want) || len(plain[0].Objects) != 1 {
+				t.Fatalf("components = %v with %d object(s), want %v with one", components, len(plain[0].Objects), want)
+			}
+			obj := *plain[0].Objects[0]
+			if got := obj.GetLabels(); !maps.Equal(got, tc.wantLabels) {
+				t.Errorf("labels = %v, want %v", got, tc.wantLabels)
+			}
+			if got := obj.GetAnnotations(); !maps.Equal(got, tc.wantAnnotations) || (tc.wantAnnotations == nil && got != nil) {
+				t.Errorf("annotations = %v, want %v", got, tc.wantAnnotations)
+			}
+			// The objects as generated carry the same keys.
+			for k, v := range tc.wantLabels {
+				if got := (*apps[0].Objects[0]).GetLabels()[k]; got != v {
+					t.Errorf("generated label %s = %q, want %q", k, got, v)
+				}
+			}
+		})
+	}
+}
+
+// The collision check keys an object by its identity, which labels and annotations
+// are no part of: its refusal reads the same in a bundle that carries them.
+func TestCheckInDocumentCollisions_BundleMetadataLeavesTheWithheldTextAlone(t *testing.T) {
+	const tail = "; rename one so that each object has one producer"
+	token := func(v string) client.Object { return wrConfigMap("cm-"+v, nil) }
+	fixed := func(string) client.Object { return wrConfigMap("shared", nil) }
+	for _, tc := range []struct {
+		name  string
+		build func(string) client.Object
+		other client.Object
+		want  string
+	}{
+		{"a name built from the value", token, wrConfigMap("cm-"+wrToken, nil), "generated-object collision: " + wiWithheldLine(`component "web"`) + tail},
+		{"the same collision without the value", fixed, wrConfigMap("shared", nil), `generated-object collision: ConfigMap "shared" is generated by both component "web" and component "api"` + tail},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, meta := range []map[string]string{nil, {"bundle": "set"}} {
+				cfg := &sensitiveObjects{build: tc.build, token: wrToken, plain: "plain", sensitive: true}
+				err := CheckInDocumentCollisions(append(bundleInventory(t, meta, meta, cfg), producerOf("api", tc.other)))
+				if err == nil || err.Error() != tc.want {
+					t.Errorf("bundle meta %v: err = %v, want %q", meta, err, tc.want)
+				}
+			}
+		})
+	}
 }
