@@ -207,12 +207,8 @@ func TestConfigMapTwin_SameRefusalsBothWays(t *testing.T) {
 // output, which this change leaves untouched.
 func TestConfigMapTwin_HelmValuesConfigMapUnchanged(t *testing.T) {
 	dir := filepath.Join("testdata", "helm-values-configmap")
-	cmd := NewKurelCommand()
 	var out, errOut bytes.Buffer
-	cmd.SetOut(&out)
-	cmd.SetErr(&errOut)
-	cmd.SetArgs([]string{"build", filepath.Join(dir, "app.yaml"), "--profile", filepath.Join(dir, "cluster.yaml")})
-	if err := cmd.Execute(); err != nil {
+	if err := buildInto(&out, &errOut, filepath.Join(dir, "app.yaml"), filepath.Join(dir, "cluster.yaml"), ""); err != nil {
 		t.Fatalf("build: %v\n%s", err, errOut.String())
 	}
 	expected, err := os.ReadFile(filepath.Join(dir, "expected.yaml"))

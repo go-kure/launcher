@@ -14,7 +14,7 @@ import (
 // --release-notes set, GoReleaser makes no changelog of its own, so the step costs
 // nothing and must stay enabled.
 func TestGoreleaserConfig_KeepsTheChangelogStepForReleaseNotes(t *testing.T) {
-	data, err := os.ReadFile("../../../.goreleaser.yml")
+	data, err := os.ReadFile("../../.goreleaser.yml")
 	if err != nil {
 		t.Fatalf("read .goreleaser.yml: %v", err)
 	}

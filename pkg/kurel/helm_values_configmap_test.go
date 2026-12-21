@@ -44,7 +44,7 @@ func helmValuesTransform(t *testing.T, fluxNS string, comp oam.Component) ([]cli
 		Metadata:   oam.Metadata{Name: "app", Namespace: "default"},
 		Spec:       oam.ApplicationSpec{Components: []oam.Component{comp}},
 	}
-	cluster, err := newBuiltinTransformer().Transform(app, oam.TransformContext{FluxNamespace: fluxNS, Domain: kurelDomain})
+	cluster, err := NewBuiltinTransformer().Transform(app, oam.TransformContext{FluxNamespace: fluxNS, Domain: kurelDomain})
 	if err != nil {
 		return nil, err
 	}

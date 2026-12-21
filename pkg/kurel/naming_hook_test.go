@@ -98,7 +98,7 @@ func namingContext(hook func(oam.NameRequest) (string, bool)) oam.TransformConte
 // namingTransform transforms appYAML under ctx and generates the result.
 func namingTransform(t *testing.T, appYAML string, ctx oam.TransformContext) (*stack.Cluster, []oam.GeneratedApplication) {
 	t.Helper()
-	transformer := newBuiltinTransformer()
+	transformer := NewBuiltinTransformer()
 	app, err := oam.ParseWithExtraTypes([]byte(appYAML), nil, transformer.LowerableTypes())
 	if err != nil {
 		t.Fatalf("parsing: %v", err)
@@ -704,7 +704,7 @@ func TestTwoTraitsOfOneType_RefusedByTransform(t *testing.T) {
 // component named db, as a consumer holds it when it asks for endpoints.
 func postgresqlComponent(t *testing.T, appYAML string) (*oam.Transformer, *oam.Component) {
 	t.Helper()
-	transformer := newBuiltinTransformer()
+	transformer := NewBuiltinTransformer()
 	app, err := oam.ParseWithExtraTypes([]byte(appYAML), nil, transformer.LowerableTypes())
 	if err != nil {
 		t.Fatalf("parsing: %v", err)

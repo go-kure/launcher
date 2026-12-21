@@ -53,3 +53,23 @@ func transformWithBuiltins(t *testing.T, appYAML string) (*stack.Cluster, *oam.P
 	}
 	return transformer.TransformWithPolicy(validated, oam.TransformContext{Domain: kurelDomain})
 }
+
+const policyAppHeader = `apiVersion: launcher.gokure.dev/v1alpha1
+kind: Application
+metadata:
+  name: shop
+  namespace: default
+spec:
+  components:
+    - name: api
+      type: webservice
+      properties:
+        image: ghcr.io/example/api:v1.0.0
+        port: 8080
+    - name: web
+      type: webservice
+      properties:
+        image: ghcr.io/example/web:v1.0.0
+        port: 8080
+  policies:
+`
