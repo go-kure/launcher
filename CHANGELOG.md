@@ -1,6 +1,84 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## [0.2.0-beta.21] - 2026-12-21
+
+### Added
+
+- Resolve the workload and container a trait names
+- Declare the API group of every built-in trait that emits a custom resource
+
+### Build
+
+- Update dependency cosign to v3.1.7
+- Update dependency hugo to v0.172.4
+- Update module golang.org/x/mod to v0.44.0
+- Run the Go tests when only the list of functions changes
+
+### Document Format
+
+- Hold a trait's pod to the pod gates after the trait runs
+- Isolate the pod check's generations and read each workload apart
+- Return a generation failure the pod check saw, and detect kept objects by identity
+- Hold a trait's pod to the gates when the application generates
+- Check a decorated sub-application, name the emitted pod's refusal and keep a sensitive chart's redaction
+- Share the withholding of a sibling member's refusal and report the emitted pod's own error
+- Wrap the pod check's refusal with the repository's error package and pin two refusal paths
+- A union property may list an array member
+- The env and env-from traits write one entry into named containers
+- A union array member takes scalar items only, and an env value is a string
+- Refuse a stray key in a cluster.yaml rendering of an env or env-from trait
+- Add the volume trait, one volumes entry added to the named pods and containers of app.yaml
+- The volume trait refuses a block-device claim by name, and a null property counts as absent
+- A typed nil in a rendering counts as absent in a trait's properties
+- Describe the items of the volume trait's accessModes property
+- Add the sidecar and init-container traits, one container entry added to the named pods of app.yaml
+- The sidecar and init-container traits check the assembled pod, read claims in their namespace, and report the build's fills
+- A zero cpu limit does not meet the default-limit rule for a container a trait adds
+- **Breaking:** Name the target of configmap, external-secret, security-context, metadata and topology-spread in app.yaml
+- Leave a refused target unwritten and hold a Go-built target to the document rules
+- Read the idle-target rule from the decorator's fields when it generates
+- Say the metadata trait's workload follows podMetadata to the members that run pods
+- Declare the API group of every built-in kind that emits a custom resource
+- Follow prometheus-operator v0.96.0 in the monitoring kinds
+- Hold a renamed Thanos ruler web port to its readers
+
+### Documentation
+
+- A tested list of what a user can do with launcher
+- Correct the function sentences and tighten the list check
+- Refuse empty list items and wordless reasons in the list check
+- Plan the traits that change a component's own workload
+- Record the maintainer's rule for leaving out a container name
+- Name pkg/oam/pod_check.go in the format-scope list of AGENTS.md
+- Say in the policy guide how a pod check refusal finds its trait
+- Say the target tests use a manifests source and qualify the placeholder-values advice
+- Describe the array member of a union in the property schema overview
+- Add the workload traits reference and a redis trait example
+- Correct the workload traits page after review
+- Qualify the claim exception and the secretValues withholding
+
+### Fixed
+
+- Read cel-go v0.33.5 against the comparison guard and take the bump
+- Name the cel-go flatten cost models that exist
+- Drop a cost clause that fits one flatten model only
+- Leave an omitted container to the regular main container and state what the target docs promise
+- Withhold a sibling group member's refusals that can repeat a sensitive value
+- Name no kind of an untyped object in a sibling group's withheld refusal
+- Withhold a sibling group member's object name in the collision check and forced-volume warnings
+- Withhold a sibling group's whole inventory when a member's render fails
+- Give the render without sensitive values the bundle's labels and annotations
+- Drop clusterRef.kubeConfigSecretRef from the Garage kinds
+
+### Testing
+
+- Cover the bundle's labels and annotations in the render without sensitive values
+- Re-vendor the prometheus-operator excerpts at v0.96.0
+- Follow cert-manager v1.22.0 in the issuer and certificate kinds
+- Follow cloudnative-pg v1.31.0 in the cnpg kinds
+- Follow cilium v1.20.6 in the Cilium policy kinds
+
 ## [0.2.0-beta.20] - 2026-12-17
 
 ### Build
