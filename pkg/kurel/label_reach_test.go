@@ -572,7 +572,7 @@ func labelReachBuild(t *testing.T, object map[string]any) error {
 	if err != nil {
 		t.Fatal(err)
 	}
-	transformer := newBuiltinTransformer()
+	transformer := NewBuiltinTransformer()
 	app, err := oam.ParseWithExtraTypes(doc, nil, transformer.LowerableTypes())
 	if err != nil {
 		t.Fatalf("parsing: %v\n%s", err, doc)

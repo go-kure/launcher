@@ -27,12 +27,8 @@ func buildWithProfile(t *testing.T, appYAML, profile string) ([]map[string]any, 
 	appPath := writeTempFile(t, dir, "app.yaml", appYAML)
 	profilePath := writeTempFile(t, dir, "cluster.yaml", profile)
 
-	cmd := NewKurelCommand()
 	var out, errOut bytes.Buffer
-	cmd.SetOut(&out)
-	cmd.SetErr(&errOut)
-	cmd.SetArgs([]string{"build", appPath, "--profile", profilePath})
-	if err := cmd.Execute(); err != nil {
+	if err := buildInto(&out, &errOut, appPath, profilePath, ""); err != nil {
 		return nil, err
 	}
 	var docs []map[string]any

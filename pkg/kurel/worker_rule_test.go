@@ -43,7 +43,7 @@ func (r originProbeRule) LowerTrait(_ *oam.Trait, lctx oam.LoweringContext) (oam
 // by the rule, so on the next round it sees the emitted component.
 func TestWorkerRule_OriginRule(t *testing.T) {
 	var seen oam.Component
-	tr := newBuiltinTransformer()
+	tr := NewBuiltinTransformer()
 	tr.RegisterTraitLowering(originProbeRule{seen: &seen})
 
 	_, err := tr.Transform(workerApp(map[string]any{"image": "nginx:1"}, oam.Trait{Type: "origin-probe"}),
@@ -75,7 +75,7 @@ func TestWorkerRule_OriginRule(t *testing.T) {
 //
 //	component "w": image "UPPER CASE" rejected: could not parse reference: UPPER CASE
 func TestWorkerRule_ParseErrorPrefix(t *testing.T) {
-	_, err := newBuiltinTransformer().Transform(workerApp(map[string]any{"image": "UPPER CASE"}),
+	_, err := NewBuiltinTransformer().Transform(workerApp(map[string]any{"image": "UPPER CASE"}),
 		oam.TransformContext{Namespace: "ns", Domain: kurelDomain})
 	const want = `lowering component "w" (type "worker") in document "app" (kind "Application"): ` +
 		`image "UPPER CASE" rejected: could not parse reference: UPPER CASE`
@@ -97,7 +97,7 @@ func TestWorkerRule_ParseErrorPrefix(t *testing.T) {
 func TestWorkerRule_ForwardedTraitKeepsCapabilityEnforcement(t *testing.T) {
 	app := workerApp(map[string]any{"image": "nginx:1"},
 		oam.Trait{Type: "expose", Properties: map[string]any{"hostnames": []any{"w.example.com"}}})
-	_, err := newBuiltinTransformer().Transform(app, oam.TransformContext{Namespace: "ns", Domain: kurelDomain})
+	_, err := NewBuiltinTransformer().Transform(app, oam.TransformContext{Namespace: "ns", Domain: kurelDomain})
 	if !stderrors.Is(err, oam.ErrMissingCapability) {
 		t.Errorf("expected ErrMissingCapability for expose on a worker with no capability, got: %v", err)
 	}

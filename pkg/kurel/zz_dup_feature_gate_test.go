@@ -3,6 +3,9 @@ package kurel
 import (
 	"fmt"
 	"sort"
+	"testing"
+
+	"github.com/go-kure/launcher/pkg/oam"
 )
 
 func gateAppYAML(kind, props string) string {
@@ -41,4 +44,17 @@ func gateBase(kind string) string {
 		return "\n        ports:\n          - port: 80"
 	}
 	return "\n        image: ghcr.io/example/web:v1.0.0"
+}
+
+// validateForTarget runs the authored-property validation of appYAML for target
+// (nil: no version stated), as `kurel build` does.
+func validateForTarget(t *testing.T, appYAML string, target *oam.KubernetesVersion) error {
+	t.Helper()
+	transformer := NewBuiltinTransformer()
+	app, err := oam.ParseWithExtraTypes([]byte(appYAML), nil, transformer.LowerableTypes())
+	if err != nil {
+		t.Fatalf("parsing: %v", err)
+	}
+	_, err = transformer.ValidateAuthoredPropertiesForTarget(app, nil, target)
+	return err
 }

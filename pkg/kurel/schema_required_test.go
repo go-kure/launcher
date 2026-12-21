@@ -156,7 +156,7 @@ func TestComponentSchemas_RequiredIsWhatTheTypeRefusesAbsent(t *testing.T) {
 	}
 	build := func(t *testing.T, typ string, props map[string]any, policy oam.Policy) error {
 		t.Helper()
-		transformer := newBuiltinTransformer()
+		transformer := NewBuiltinTransformer()
 		evaluated, err := transformer.EvaluateProfile(profile)
 		if err != nil {
 			t.Fatalf("evaluating the profile: %v", err)
