@@ -171,6 +171,9 @@ var certificateKind = &policyHeldKind[certv1.CertificateSpec]{
 		upstream: "cert-manager.io/v1 CertificateSpec",
 		required: generatedKindRequired("certificate"),
 		validate: func(spec *certv1.CertificateSpec) error {
+			if spec.PrivateKey != nil && spec.PrivateKey.Algorithm == certv1.MLDSAKeyAlgorithm {
+				return refuseNotOffered("privateKey.algorithm: MLDSA", "cert-manager v1.22.0")
+			}
 			if spec.Renewal == nil {
 				return nil
 			}

@@ -220,8 +220,9 @@ func TestCrdRefusesZero(t *testing.T) {
 // for the kinds of cert-manager's API, whose types publish no field
 // description to read a default from: no field these kinds decode may be a
 // number, a boolean or a string that is omitted when zero and that the CRD defaults to
-// something else, since none of these kinds sets a defaulted-zero list
-// (policyFreeKind.defaultedZeros).
+// something else, unless the kind lists it with that default in its
+// defaulted-zero list (policyFreeKind.defaultedZeros): the two issuer kinds list
+// issuerDefaultedZeros, the certificate kind sets none.
 //
 // This test checks the CRD's defaults only. A default the controller applies
 // when it reads the object (a key size, a rotation policy) is outside it: the
@@ -229,7 +230,7 @@ func TestCrdRefusesZero(t *testing.T) {
 // value, so an authored 0 there takes the controller's default whatever
 // launcher writes.
 //
-// At v1.21.2 the Certificate CRD holds no default and the two issuer CRDs four,
+// At v1.22.0 the Certificate CRD holds no default and the two issuer CRDs five,
 // all strings.
 func TestCertManagerKinds_NoDefaultedZeros(t *testing.T) {
 	for _, kind := range certManagerKinds {
@@ -260,9 +261,18 @@ func TestCertManagerKinds_NoDefaultedZeros(t *testing.T) {
 					t.Fatalf("%s has the default %s, want \"gateway.networking.k8s.io\"; the CRD's defaults are not being read", group, def)
 				}
 			}
+			listed := map[string]string{}
+			if kind.component != "certificate" {
+				listed = issuerDefaultedZeros.fields
+			}
 			for path, def := range crdSpecScalarDefaults(t, file, "integer", "number", "boolean", "string") {
-				if omitted[path] && !crdDefaultIsZero(def) {
-					t.Errorf("%s is omitted when zero and defaults to %s: an authored zero would be replaced; the kind needs the field in its defaulted-zero list (policyFreeKind.defaultedZeros), which it does not set", path, def)
+				if omitted[path] && !crdDefaultIsZero(def) && listed[path] != def {
+					t.Errorf("%s is omitted when zero and defaults to %s: an authored zero would be replaced; the kind needs the field in its defaulted-zero list (policyFreeKind.defaultedZeros) with that default", path, def)
+				}
+			}
+			for path := range listed {
+				if _, ok := crdSpecScalarDefaults(t, file, "string")[path]; !ok {
+					t.Errorf("%s is in the defaulted-zero list, and the CRD gives it no default", path)
 				}
 			}
 		})

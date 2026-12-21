@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	volsyncv1alpha1 "github.com/backube/volsync/api/v1alpha1"
+	cmacme "github.com/cert-manager/cert-manager/pkg/apis/acme/v1"
 	certv1 "github.com/cert-manager/cert-manager/pkg/apis/certmanager/v1"
 	ciliumv2 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2"
 	barmanapi "github.com/cloudnative-pg/barman-cloud/pkg/api"
@@ -72,6 +73,7 @@ var typeSets = map[reflect.Type][]any{
 	reflect.TypeFor[vmv1alpha1.VMDistributedBackendType]():    enumValues(orEmpty([]vmv1alpha1.VMDistributedBackendType{vmv1alpha1.VMDistributedBackendTypeVMCluster, vmv1alpha1.VMDistributedBackendTypeVMSingle})),
 	reflect.TypeFor[vmv1alpha1.VLDistributedTrafficMode]():    enumValues(orEmpty([]vmv1alpha1.VLDistributedTrafficMode{vmv1alpha1.VLDistributedTrafficModeReadWrite, vmv1alpha1.VLDistributedTrafficModeReadOnly, vmv1alpha1.VLDistributedTrafficModeWriteOnly, vmv1alpha1.VLDistributedTrafficModeMaintenance})),
 	reflect.TypeFor[vmv1alpha1.VMDistributedTrafficMode]():    enumValues(orEmpty([]vmv1alpha1.VMDistributedTrafficMode{vmv1alpha1.VMDistributedTrafficModeReadWrite, vmv1alpha1.VMDistributedTrafficModeReadOnly, vmv1alpha1.VMDistributedTrafficModeWriteOnly, vmv1alpha1.VMDistributedTrafficModeMaintenance})),
+	reflect.TypeFor[cmacme.ACMERenewalInformationSource]():    enumValues(orEmpty([]string{"ARI", "None"})),
 	reflect.TypeFor[certv1.CertificateOutputFormatType]():     enumValues(orEmpty([]string{"CombinedPEM", "DER"})),
 	reflect.TypeFor[certv1.PrivateKeyAlgorithm]():             enumValues(orEmpty([]string{"ECDSA", "Ed25519", "RSA"})),
 	reflect.TypeFor[certv1.PrivateKeyEncoding]():              enumValues(orEmpty([]string{"PKCS1", "PKCS8"})),
@@ -175,6 +177,7 @@ var nestedEnumKinds = map[string]reflect.Type{
 	"bucket":                           reflect.TypeFor[sourcev1.BucketSpec](),
 	"certificate":                      reflect.TypeFor[certv1.CertificateSpec](),
 	"cilium-bgppeerconfig":             reflect.TypeFor[ciliumv2.CiliumBGPPeerConfigSpec](),
+	"clusterissuer":                    reflect.TypeFor[certv1.IssuerSpec](),
 	"clusterexternalsecret":            reflect.TypeFor[esv1.ClusterExternalSecretSpec](),
 	"cnpg-cluster":                     reflect.TypeFor[cnpgv1.ClusterSpec](),
 	"cnpg-database":                    reflect.TypeFor[cnpgv1.DatabaseSpec](),
@@ -188,6 +191,7 @@ var nestedEnumKinds = map[string]reflect.Type{
 	"helmrelease":                      reflect.TypeFor[helmv2.HelmReleaseSpec](),
 	"horizontalpodautoscaler":          reflect.TypeFor[autoscalingv2.HorizontalPodAutoscalerSpec](),
 	"imageupdateautomation":            reflect.TypeFor[imageautov1.ImageUpdateAutomationSpec](),
+	"issuer":                           reflect.TypeFor[certv1.IssuerSpec](),
 	"mariadb":                          reflect.TypeFor[mdbv1.MariaDBSpec](),
 	"mariadb-backup":                   reflect.TypeFor[mdbv1.BackupSpec](),
 	"mariadb-physicalbackup":           reflect.TypeFor[mdbv1.PhysicalBackupSpec](),

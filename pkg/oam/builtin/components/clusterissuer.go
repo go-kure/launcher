@@ -39,8 +39,9 @@ func (h *ClusterIssuerHandler) PropertySchema() map[string]oam.PropertySchema {
 // cluster-scoped object.
 var clusterIssuerKind = &policyHeldKind[certv1.IssuerSpec]{
 	policyFreeKind: policyFreeKind[certv1.IssuerSpec]{
-		upstream: "cert-manager.io/v1 IssuerSpec",
-		required: generatedKindRequired("clusterissuer"),
+		upstream:       "cert-manager.io/v1 IssuerSpec",
+		required:       generatedKindRequired("clusterissuer"),
+		defaultedZeros: issuerDefaultedZeros,
 		build: func(name, _ string, spec *certv1.IssuerSpec) client.Object {
 			issuer := certmanager.CreateClusterIssuer(name)
 			spec.DeepCopyInto(&issuer.Spec)
