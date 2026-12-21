@@ -502,6 +502,85 @@ func refuseProbedPortAtOtherNumber(containers []corev1.Container, container stri
 		i, container, portName, ports[at].port.ContainerPort, webPort, list, noun, nameVerb, portName, list, noun)
 }
 
+// servicePort is a port of the governing Service the operator creates unless
+// serviceName names one of the author's: the name of the container port it
+// targets, the protocol of the Service port, the number the operator gives
+// that container port, and the container that carries it.
+type servicePort struct {
+	name      string
+	protocol  corev1.Protocol
+	number    int32
+	container string
+}
+
+// refuseUnresolvedServicePorts refuses a workload whose pods give the target
+// port name of a port of the operator's governing Service, as the endpoint
+// controller resolves it (servicePodPort), no port or a number other than the
+// operator's: the Service then has no endpoint port for that name, or one on
+// the wrong port. Where serviceName names a Service of the author's there is
+// none to judge.
+func refuseUnresolvedServicePorts(w monitoringWorkload, ports []servicePort) error {
+	if w.serviceName != nil {
+		return nil
+	}
+	for _, p := range ports {
+		got, ok := servicePodPort(w, p.name, p.protocol)
+		if ok && got == p.number {
+			continue
+		}
+		found := fmt.Sprintf("no %s port of the pod has that name, so it reaches no endpoint", p.protocol)
+		if ok {
+			found = fmt.Sprintf("the first %s port of the pod with that name is at %d, so it reaches the wrong port", p.protocol, got)
+		}
+		return errors.Errorf("containers: the governing Service the Prometheus operator creates targets the port %q by name as the %s port %d, and %s; keep that name on the %s port %d of the %s container, or set serviceName to a Service of your own",
+			p.name, p.protocol, p.number, found, p.protocol, p.number, p.container)
+	}
+	return nil
+}
+
+// servicePodPort is the number the endpoint controller resolves the target
+// port name of a Service port of protocol to: the first port named name of
+// that protocol (unset is TCP) in each container of the pods in turn, then in
+// the init containers that restart, which alone count (FindPort,
+// staging/src/k8s.io/endpointslice/utils.go at kubernetes v1.37). The pods'
+// containers are the ones the operator generates, in its order, as the patches
+// of the spec leave them, then the ones the spec lists
+// (MergePatchContainers, pkg/k8s/merge.go:65-70 at prometheus-operator
+// v0.94.1). A generated container with no ports takes the patch's list whole.
+func servicePodPort(w monitoringWorkload, name string, protocol corev1.Protocol) (int32, bool) {
+	var pod []corev1.ContainerPort
+	for _, container := range w.generated["containers"] {
+		var listed []corev1.ContainerPort
+		if i := patchOf(w.pod.Containers, container); i >= 0 {
+			listed = w.pod.Containers[i].Ports
+		}
+		generated := w.generatedPorts[container]
+		for _, p := range runPorts(len(generated) > 0, generated, listed) {
+			pod = append(pod, p.port)
+		}
+	}
+	for _, c := range w.pod.Containers {
+		if !slices.Contains(w.generated["containers"], c.Name) {
+			pod = append(pod, c.Ports...)
+		}
+	}
+	for _, c := range w.pod.InitContainers {
+		if c.RestartPolicy != nil && *c.RestartPolicy == corev1.ContainerRestartPolicyAlways {
+			pod = append(pod, c.Ports...)
+		}
+	}
+	for _, p := range pod {
+		got := p.Protocol
+		if got == "" {
+			got = corev1.ProtocolTCP
+		}
+		if p.Name == name && got == protocol {
+			return p.ContainerPort, true
+		}
+	}
+	return 0, false
+}
+
 // probesNaming returns those of probes (startup, liveness, readiness) that name
 // portName on the container once the patch c is merged: the operator's own,
 // where the patch sets no handler on the probe, or one of the patch's whose

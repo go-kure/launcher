@@ -181,7 +181,7 @@ func (h *PrometheusHandler) PropertySchema() map[string]oam.PropertySchema {
 		"additionalScrapeConfigs":     object("additionalScrapeConfigs: the Secret key that holds further scrape configurations, appended to the ones the operator generates as they are." + secretKey),
 		"apiserverConfig":             object("apiserverConfig: the Kubernetes API server Prometheus discovers targets from, and how it authenticates. Unset, the cluster Prometheus runs in, with the pod's service account. The deprecated bearerToken is refused under an EnvironmentPolicy that forbids explicit secrets; every other credential is the key of a Secret or the path of a file in the container." + decoded + "APIServerConfig in its API reference."),
 		"priorityClassName":           text("priorityClassName: the priority class of the pods."),
-		"portName":                    text("portName: the name of the web port on the pods and the governing Service. Unset, the API fills web; an empty one is refused, since the API server would replace it. A containers patch of prometheus that renames the web port at 9090 is refused while a probe the operator writes there still names portName, and so is one that leaves that name on a port of another number, which the probe then reaches in place of the web port."),
+		"portName":                    text("portName: the name of the web port on the pods and the governing Service. Unset, the API fills web; an empty one is refused, since the API server would replace it. A containers patch of prometheus that renames the web port at 9090 is refused while a probe the operator writes there still names portName, and so is one that leaves that name on a port of another number, which the probe then reaches in place of the web port. Unless serviceName is set, the Service the operator creates targets portName and, where thanos is set, grpc by name: a patch that leaves one of those names on no TCP port of the pod, or on a port of another number than the operator's, is refused."),
 		"arbitraryFSAccessThroughSMs": object("arbitraryFSAccessThroughSMs: deny, true to forbid ServiceMonitor, PodMonitor and Probe objects to name files of the prometheus container, such as its service account token." + decoded + "ArbitraryFSAccessThroughSMsConfig in its API reference."),
 		"overrideHonorLabels":         flag("overrideHonorLabels: true renames the scraped labels that conflict with the target's to exported_<name>, for every ServiceMonitor, PodMonitor and ScrapeConfig object, whatever its honorLabels."),
 		"overrideHonorTimestamps":     flag("overrideHonorTimestamps: true ignores the scraped timestamps for every ServiceMonitor and PodMonitor object, whatever its honorTimestamps."),
@@ -475,7 +475,8 @@ func validatePrometheusAt(spec *monitoringv1.PrometheusSpec, level oam.ImageRefe
 	if err := validateThanosSidecarMounts(spec.Thanos); err != nil {
 		return err
 	}
-	if err := validateMonitoringWorkloadAt(prometheusWorkload(spec), level); err != nil {
+	workload := prometheusWorkload(spec)
+	if err := validateMonitoringWorkloadAt(workload, level); err != nil {
 		return err
 	}
 	// The operator writes a startup, a liveness and a readiness probe on the
@@ -489,6 +490,9 @@ func validatePrometheusAt(spec *monitoringv1.PrometheusSpec, level oam.ImageRefe
 		return err
 	}
 	if err := refuseProbedPortAtOtherNumber(spec.Containers, "prometheus", 9090, spec.PortName, ports, probed); err != nil {
+		return err
+	}
+	if err := refuseUnresolvedServicePorts(workload, prometheusServicePorts(spec)); err != nil {
 		return err
 	}
 	return validatePrometheusVersion(spec)
@@ -1449,6 +1453,29 @@ func prometheusGeneratedPorts(spec *monitoringv1.PrometheusSpec) map[string][]co
 	}
 	if spec.Thanos != nil {
 		ports["thanos-sidecar"] = []corev1.ContainerPort{port("http", 10902, ""), port("grpc", 10901, "")}
+	}
+	return ports
+}
+
+// prometheusServicePorts are the ports of the governing Service the operator
+// creates unless serviceName names one of the author's, each a target port by
+// name (MakeStatefulSetService, pkg/prometheus/common.go:597-629, and
+// pkg/prometheus/server/operator.go:1015-1043 at prometheus-operator
+// v0.96.0): portName at 9090/TCP and, where thanos is set, grpc at 10901/TCP.
+// The Service has the grpc port whatever listenLocal says; its web port is the
+// author's setting under listenLocal, which gives the pods no web port, and
+// is not judged.
+func prometheusServicePorts(spec *monitoringv1.PrometheusSpec) []servicePort {
+	var ports []servicePort
+	if !spec.ListenLocal {
+		web := spec.PortName
+		if web == "" {
+			web = "web"
+		}
+		ports = append(ports, servicePort{web, corev1.ProtocolTCP, 9090, "prometheus"})
+	}
+	if spec.Thanos != nil {
+		ports = append(ports, servicePort{"grpc", corev1.ProtocolTCP, 10901, "thanos-sidecar"})
 	}
 	return ports
 }

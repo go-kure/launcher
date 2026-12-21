@@ -450,7 +450,19 @@ handler; one that sets any gives the patch's handler (`MergePatchContainers` and
 probe a handler that does not name `portName` builds, and so does one that gives
 it a `tcpSocket` naming `portName`, on a port of another number, as that
 probe is the author's own choice of port; only the operator's `httpGet`, which
-a patch's `httpGet` naming `portName` still is, is held to the web port. Two `volumes` of one name are refused, as the API refuses the pods
+a patch's `httpGet` naming `portName` still is, is held to the web port. Where
+`serviceName` is unset the governing Service the operator creates, also under
+`listenLocal`, targets `portName` (9093), `mesh-tcp` (9094/TCP, as `tcp-mesh`)
+and `mesh-udp` (9094/UDP, as `udp-mesh`), each by name. The endpoint controller
+resolves a name over every container of the pod in order (`alertmanager`,
+`config-reloader`, the listed containers, then the init containers with
+`restartPolicy: Always`) and takes the first port of that name and protocol, so
+a patch that leaves a name on no port of the Service port's protocol of the pod
+(`mesh-tcp` renamed, or the web port made UDP while keeping its name), or on a
+port of another number, is refused (`containers: the governing Service the
+Prometheus operator creates targets the port "mesh-tcp" by name as the TCP port
+9094, and no TCP port of the pod has that name, …`); under `listenLocal`, which
+gives the pods no web port, only the two mesh ports are judged. Two `volumes` of one name are refused, as the API refuses the pods
 (`volumes[1] "scratch": the name is listed already at volumes[0], …`), and so is
 a `serviceName` that is not a DNS-1123 label, the rule of every Service name in
 this package: the API refuses a Service of another name, and the operator fails
@@ -1112,7 +1124,19 @@ at 9000, not at the web port 9090, …`); a `tcpSocket` of the patch's naming
 `portName` is the author's own choice of port and builds. The
 operator's probes name `portName` unless `listenLocal` is set, under which each
 is an exec and no web port is given (`BuildProbes` and `buildProbeHandler`,
-`pkg/prometheus/promcfg.go:1398-1451` at prometheus-operator v0.94.1). Two
+`pkg/prometheus/promcfg.go:1398-1451` at prometheus-operator v0.94.1). Where
+`serviceName` is unset the governing Service the operator creates targets
+`portName` (9090) and, where `thanos` is set, `grpc` (10901) by name, the
+`grpc` port also under `listenLocal`. The endpoint controller resolves a name
+over every container of the pod in order (`prometheus`, `config-reloader`,
+`thanos-sidecar`, the listed containers, then the init containers with
+`restartPolicy: Always`) and takes the first TCP port of that name, so a patch
+that leaves the name on no TCP port of the pod (the sidecar's `grpc` renamed,
+or made UDP while keeping its name), or on another number (a `grpc` port at
+9000 on `prometheus` or `config-reloader`, which come before the sidecar), is
+refused (`containers: the governing Service the Prometheus operator creates
+targets the port "grpc" by name as the TCP port 10901, and …`); under
+`listenLocal`, which gives the pods no web port, only `grpc` is judged. Two
 `volumes` of one name are refused, and so is a `serviceName` that is not a
 DNS-1123 label (a leading digit is refused when `spec.kubernetesVersion` is
 below 1.36, RelaxedServiceNameValidation, unless `spec.featureGates` sets that

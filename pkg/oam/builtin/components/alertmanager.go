@@ -143,7 +143,7 @@ func (h *AlertmanagerHandler) PropertySchema() map[string]oam.PropertySchema {
 		"clusterPushpullInterval":             text("clusterPushpullInterval: the interval between push-pull attempts, as a Go duration. Not 0 or less, which the operator ignores."),
 		"clusterPeerTimeout":                  text("clusterPeerTimeout: the timeout of cluster peering, as a Go duration. Not 0 or less, which the operator ignores."),
 		"clusterPeerName":                     text("clusterPeerName: the name this instance advertises to its peers; may refer to environment variables of the alertmanager container, as $(POD_NAME). Unset, the pod's name. Refused where version is under v0.30.0, which the operator does not pass it to. Not empty."),
-		"portName":                            text("portName: the name of the web port on the pods and the governing Service. Unset, the API fills web; an empty one is refused, since the API server would replace it. A name the API refuses for a port (not an IANA service name: at most 15 characters, lower-case letters, digits and -) is refused where the operator writes it; so are mesh-tcp and mesh-udp, the container ports the operator adds beside it, unless listenLocal is set, and tcp-mesh and udp-mesh, the ports of the governing Service, unless serviceName is set. A containers patch of alertmanager that renames the web port at 9093 is refused while a probe the operator writes there still names portName, and so is one that leaves that name on a port of another number, which the probe then reaches in place of the web port."),
+		"portName":                            text("portName: the name of the web port on the pods and the governing Service. Unset, the API fills web; an empty one is refused, since the API server would replace it. A name the API refuses for a port (not an IANA service name: at most 15 characters, lower-case letters, digits and -) is refused where the operator writes it; so are mesh-tcp and mesh-udp, the container ports the operator adds beside it, unless listenLocal is set, and tcp-mesh and udp-mesh, the ports of the governing Service, unless serviceName is set. A containers patch of alertmanager that renames the web port at 9093 is refused while a probe the operator writes there still names portName, and so is one that leaves that name on a port of another number, which the probe then reaches in place of the web port. Unless serviceName is set, the Service the operator creates targets portName, mesh-tcp and mesh-udp by name: a patch that leaves one of those names on no port of the pod of the Service port's protocol, or on a port of another number than the operator's, is refused."),
 		"forceEnableClusterMode":              flag("forceEnableClusterMode: true keeps the cluster mode on with a single replica, for a cluster that spans several Kubernetes clusters."),
 		"alertmanagerConfigSelector":          object("alertmanagerConfigSelector: the AlertmanagerConfig objects merged into this Alertmanager's configuration, by their labels. A Kubernetes label selector: matchLabels and matchExpressions."),
 		"alertmanagerConfigNamespaceSelector": object("alertmanagerConfigNamespaceSelector: the namespaces AlertmanagerConfig objects are read from, by their labels. Unset, the Alertmanager's own namespace only. A Kubernetes label selector: matchLabels and matchExpressions."),
@@ -363,7 +363,8 @@ func validateAlertmanagerAt(spec *monitoringv1.AlertmanagerSpec, level oam.Image
 	if err := validateAlertmanagerTLS(spec); err != nil {
 		return err
 	}
-	if err := validateMonitoringWorkloadAt(alertmanagerWorkload(spec), level); err != nil {
+	workload := alertmanagerWorkload(spec)
+	if err := validateMonitoringWorkloadAt(workload, level); err != nil {
 		return err
 	}
 	// The operator writes a liveness and a readiness probe on the
@@ -376,6 +377,9 @@ func validateAlertmanagerAt(spec *monitoringv1.AlertmanagerSpec, level oam.Image
 		return err
 	}
 	if err := refuseProbedPortAtOtherNumber(spec.Containers, "alertmanager", 9093, spec.PortName, ports, probed); err != nil {
+		return err
+	}
+	if err := refuseUnresolvedServicePorts(workload, alertmanagerServicePorts(spec)); err != nil {
 		return err
 	}
 	return validateAlertmanagerVersion(spec)
@@ -634,6 +638,29 @@ func alertmanagerGeneratedPorts(spec *monitoringv1.AlertmanagerSpec) map[string]
 		}
 		ports["alertmanager"] = append([]corev1.ContainerPort{port(web, 9093, corev1.ProtocolTCP)}, ports["alertmanager"]...)
 		ports["config-reloader"] = []corev1.ContainerPort{port("reloader-web", 8080, corev1.ProtocolTCP)}
+	}
+	return ports
+}
+
+// alertmanagerServicePorts are the ports of the governing Service the operator
+// creates unless serviceName names one of the author's, each a target port by
+// name (makeStatefulSetService, pkg/alertmanager/statefulset.go:223-256, and
+// operator.go:700-711 at prometheus-operator v0.96.0): portName at 9093/TCP,
+// tcp-mesh at 9094/TCP targeting mesh-tcp and udp-mesh at 9094/UDP targeting
+// mesh-udp. The Service has the mesh ports whatever listenLocal says; its web
+// port is the author's setting under listenLocal, which gives the pods no web
+// port, and is not judged.
+func alertmanagerServicePorts(spec *monitoringv1.AlertmanagerSpec) []servicePort {
+	ports := []servicePort{
+		{"mesh-tcp", corev1.ProtocolTCP, 9094, "alertmanager"},
+		{"mesh-udp", corev1.ProtocolUDP, 9094, "alertmanager"},
+	}
+	if !spec.ListenLocal {
+		web := spec.PortName
+		if web == "" {
+			web = "web"
+		}
+		ports = append([]servicePort{{web, corev1.ProtocolTCP, 9093, "alertmanager"}}, ports...)
 	}
 	return ports
 }
