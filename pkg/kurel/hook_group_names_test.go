@@ -131,7 +131,7 @@ func integrateHookGroupTree(root *layout.ManifestLayout, cluster *stack.Cluster)
 // applications a source, for the Flux integration.
 func hookGroupCluster(t *testing.T, doc string, ctx oam.TransformContext) (*stack.Cluster, error) {
 	t.Helper()
-	transformer := newBuiltinTransformer()
+	transformer := NewBuiltinTransformer()
 	app, err := oam.ParseWithExtraTypes([]byte(doc), nil, transformer.LowerableTypes())
 	if err != nil {
 		t.Fatalf("parsing: %v", err)

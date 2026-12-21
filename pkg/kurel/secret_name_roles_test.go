@@ -61,7 +61,7 @@ func withManagedTLS(ctx oam.TransformContext) oam.TransformContext {
 // does, and returns the first error.
 func secretRolesErr(t *testing.T, appYAML string, ctx oam.TransformContext) error {
 	t.Helper()
-	transformer := newBuiltinTransformer()
+	transformer := NewBuiltinTransformer()
 	app, err := oam.ParseWithExtraTypes([]byte(appYAML), nil, transformer.LowerableTypes())
 	if err != nil {
 		return err
@@ -224,7 +224,7 @@ func TestSecretRoles_ManagedTLSNotPassedThroughExpose(t *testing.T) {
               hosts: [injected.example.com]
               secretName: injected
 `
-	transformer := newBuiltinTransformer()
+	transformer := NewBuiltinTransformer()
 	app, err := oam.ParseWithExtraTypes([]byte(namingApp(trait, "")), nil, transformer.LowerableTypes())
 	if err != nil {
 		t.Fatalf("parse: %v", err)

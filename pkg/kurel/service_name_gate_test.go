@@ -189,7 +189,7 @@ func serviceNameHookDoc(t *testing.T) string {
 // first error of either step.
 func generateForTarget(t *testing.T, appYAML string, ctx oam.TransformContext) error {
 	t.Helper()
-	transformer := newBuiltinTransformer()
+	transformer := NewBuiltinTransformer()
 	app, err := oam.ParseWithExtraTypes([]byte(appYAML), nil, transformer.LowerableTypes())
 	if err != nil {
 		t.Fatalf("parsing: %v", err)

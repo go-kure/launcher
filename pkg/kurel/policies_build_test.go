@@ -54,7 +54,7 @@ const allBuiltinPoliciesYAML = policyAppHeader + `    - name: order
 // tree and policy result that `kurel build`'s flat manifest output does not show.
 func transformWithBuiltins(t *testing.T, appYAML string) (*stack.Cluster, *oam.PolicyResult, error) {
 	t.Helper()
-	transformer := newBuiltinTransformer()
+	transformer := NewBuiltinTransformer()
 	app, err := oam.ParseWithExtraTypes([]byte(appYAML), nil, transformer.LowerableTypes())
 	if err != nil {
 		t.Fatalf("parsing: %v", err)
