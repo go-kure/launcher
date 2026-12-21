@@ -78,7 +78,7 @@ func (h *GarageKeyHandler) ComponentObject() (schema.GroupKind, oam.ObjectScope)
 }
 
 // garageClusterRefText is what both kinds say of clusterRef.
-const garageClusterRefText = "the GarageCluster the object belongs to: name (required) and namespace (unset, the object's own; another namespace needs a GarageReferenceGrant there). kubeConfigSecretRef is refused by the operator. The API refuses a change once the object exists."
+const garageClusterRefText = "the GarageCluster the object belongs to: name (required) and namespace (unset, the object's own; another namespace needs a GarageReferenceGrant there). The API refuses a change once the object exists, and refuses adding or dropping the namespace then."
 
 // PropertySchema declares every top-level garagev1beta1.GarageBucketSpec field
 // by its json name. Structured fields are open objects whose content is checked
@@ -258,23 +258,9 @@ var garageKeyKind = &policyHeldKind[garagev1beta1.GarageKeySpec]{
 	enforce: enforceGarageKeyPolicy,
 }
 
-// refuseGarageKubeConfigRef refuses clusterRef.kubeConfigSecretRef, which the
-// CRD declares and the operator does not read. The operator's validation
-// refuses it too; it is refused here to name the field first.
-func refuseGarageKubeConfigRef(ref garagev1beta1.ClusterReference) error {
-	if ref.KubeConfigSecretRef != nil {
-		return errors.New("clusterRef.kubeConfigSecretRef: not supported by the Garage operator, which reaches a GarageCluster through its own client only; leave it out")
-	}
-	return nil
-}
-
-// validateGarageBucket refuses kubeConfigSecretRef, and an expirationDate of
-// the zero time, which metav1.Time writes as null: the rule would lose its
-// action.
+// validateGarageBucket refuses an expirationDate of the zero time, which
+// metav1.Time writes as null: the rule would lose its action.
 func validateGarageBucket(spec *garagev1beta1.GarageBucketSpec) error {
-	if err := refuseGarageKubeConfigRef(spec.ClusterRef); err != nil {
-		return err
-	}
 	if spec.Lifecycle == nil {
 		return nil
 	}
@@ -286,13 +272,9 @@ func validateGarageBucket(spec *garagev1beta1.GarageBucketSpec) error {
 	return nil
 }
 
-// validateGarageKey refuses kubeConfigSecretRef, and an expiresAt of the zero
-// time, which metav1.Time writes as null: the object would carry no expiry
-// value.
+// validateGarageKey refuses an expiresAt of the zero time, which metav1.Time
+// writes as null: the object would carry no expiry value.
 func validateGarageKey(spec *garagev1beta1.GarageKeySpec) error {
-	if err := refuseGarageKubeConfigRef(spec.ClusterRef); err != nil {
-		return err
-	}
 	if spec.ExpiresAt != nil && spec.ExpiresAt.IsZero() {
 		return errors.New("expiresAt: the zero time cannot be carried by the Garage operator API types, which write it as no value")
 	}

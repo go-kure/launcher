@@ -912,7 +912,6 @@ serves the API.
   beside `neverExpires: true`), by the operator's own validation, run on the
   built object. Its message is the operator's; a value it quotes that is a
   secret by its field, or is not readable, is replaced;
-- `clusterRef.kubeConfigSecretRef`, which the operator does not read;
 - on a key, the operator's COSI marks with which it writes no Secret for a
   new one: the annotation `garage.rajsingh.info/cosi-provisioning-state:
   pending`, a non-empty `garage.rajsingh.info/cosi-account-id` annotation, and
@@ -929,7 +928,10 @@ serves the API.
 
 **Left to the cluster:** what the webhook decides by reading it (a
 GarageReferenceGrant for a reference into another namespace, a `bucketId`
-another object claims, the scope of a grant) and the rules on an update.
+another object claims, the scope of a grant) and the rules on an update (the
+API refuses a change of `clusterRef` once the object exists, and of
+`clusterRef.namespace` from unset to set or back, as it does from one value to
+another).
 
 **Policy.**
 - Under a policy that forbids explicit secrets, `garage-key` refuses an inline
