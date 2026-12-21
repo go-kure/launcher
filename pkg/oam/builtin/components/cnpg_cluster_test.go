@@ -210,23 +210,13 @@ func TestCnpgClusterHandler_StrictDecode(t *testing.T) {
 	}
 }
 
-// TestCnpgClusterHandler_RefusesFieldsNotOfferedYet: the two ClusterSpec
-// fields cloudnative-pg v1.31.0 added are excluded from the schema
-// (cnpgClusterExcludedFields), and the component refuses them.
-func TestCnpgClusterHandler_RefusesFieldsNotOfferedYet(t *testing.T) {
-	for _, tt := range []struct {
-		name    string
-		props   map[string]any
-		wantErr string
-	}{
-		{"immediateShutdownTimeout", map[string]any{"immediateShutdownTimeout": 60}, "immediateShutdownTimeout: not offered yet: added in cloudnative-pg v1.31.0"},
-		{"resourcesUpdateStrategy", map[string]any{"resourcesUpdateStrategy": "inPlace"}, "resourcesUpdateStrategy: not offered yet: added in cloudnative-pg v1.31.0"},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			if err := cnpgClusterErr(t, tt.props); err == nil || err.Error() != tt.wantErr {
-				t.Errorf("err = %v, want %q", err, tt.wantErr)
-			}
-		})
+// TestCnpgClusterHandler_WritesShutdownAndResourcesUpdate: the two ClusterSpec
+// fields of cloudnative-pg v1.31.0 are written on the Cluster as authored.
+func TestCnpgClusterHandler_WritesShutdownAndResourcesUpdate(t *testing.T) {
+	c := newCnpgCluster(t, map[string]any{"immediateShutdownTimeout": 60, "resourcesUpdateStrategy": "inPlace"})
+	s := generateCnpgCluster(t, c).Spec
+	if s.ImmediateShutdownTimeout != 60 || s.ResourcesUpdateStrategy != cnpgv1.ResourcesUpdateStrategyInPlace {
+		t.Errorf("immediateShutdownTimeout/resourcesUpdateStrategy = %d/%q, want 60/inPlace", s.ImmediateShutdownTimeout, s.ResourcesUpdateStrategy)
 	}
 }
 
@@ -254,6 +244,7 @@ func TestCnpgClusterHandler_RefusesUncarriedValues(t *testing.T) {
 			"Managed.Roles[0].connectionLimit: 0" + why("-1")},
 		{"postgresUID", map[string]any{"postgresUID": 0}, "postgresUID: 0" + why("26")},
 		{"stopDelay", map[string]any{"stopDelay": 0}, "stopDelay: 0" + why("1800")},
+		{"immediateShutdownTimeout", map[string]any{"immediateShutdownTimeout": 0}, "immediateShutdownTimeout: 0" + why("30")},
 		{"negative zero", map[string]any{"stopDelay": json.Number("-0")}, "stopDelay: -0" + why("1800")},
 		{"nested field", map[string]any{"replicationSlots": map[string]any{"updateInterval": 0}},
 			"replicationSlots.updateInterval: 0" + why("30")},

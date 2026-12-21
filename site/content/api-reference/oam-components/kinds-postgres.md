@@ -38,6 +38,10 @@ image, an extension, a plugin configuration, a target's object).
   configuration the type embeds: `name`, `comment`, `ensure`, `passwordSecret`,
   `disablePassword`, `connectionLimit`, `validUntil`, `inRoles`, `inherit`,
   `superuser`, `createdb`, `createrole`, `login`, `replication` and `bypassrls`.
+  The type's `password` is not offered and is refused (`password: not offered
+  yet: added in cloudnative-pg v1.31.0`). `clientCertificate` takes `enabled`,
+  `duration` and `renewBefore`; the two times are written as Go prints a
+  duration (`2160h` as `2160h0m0s`).
 - `cnpg-publication` (`PublicationSpec`): `cluster`, `name`, `dbname`,
   `parameters`, `target` (`allTables`, or `objects`, each a `tablesInSchema` or
   a `table` with its `name`, `schema`, `only` and `columns`) and
@@ -83,8 +87,8 @@ names.
 CloudNativePG CRDs are not installed the component builds. Whoever may author a
 component may author these, and with them the images the Clusters of a namespace
 or of the whole cluster may run, a role with any attribute PostgreSQL has
-(`superuser`, `bypassrls`, `replication`), and what a database publishes or
-subscribes to. A policy can keep the kinds out of a build through the object
+(`superuser`, `bypassrls`, `replication`), who may connect to, create in or use
+a database, and what a database publishes or subscribes to. A policy can keep the kinds out of a build through the object
 kind policy (`oam.ObjectKindPolicy`).
 
 - **A role's `connectionLimit: 0` is refused** (`connectionLimit: 0 cannot be
@@ -150,16 +154,16 @@ and `cnpg-database`; a role's `name: ""` breaks a rule of its CRD (below); and a
 catalog's `image: ""`, on an image or a component image, is no image reference
 and is refused by the tag rule (below).
 
-**The CRDs' expression rules.** The seven CRDs declare 26. The build checks the
-15 that read one document, each a comparison of authored fields with each other
-or with a string the CRD itself states, so a document that breaks one could
+**The CRDs' expression rules.** The seven CRDs declare 46. The build checks 21
+of those that read one document, each a comparison of authored fields with each
+other or with a value the CRD itself states, so a document that breaks one could
 never be admitted:
 - a catalog (two rules, on each of the two CRDs): no two images of one `major`
   (`images[1].major: 17 is also the major version of images[0]; the API takes
   each major version once`), and no two component images of one `key`. The
   component images are a list keyed on `key`, so the API server refuses a key
   held twice by its schema as well as by the rule;
-- a role (eight): a `name` that is empty, `postgres` or `streaming_replica`, or
+- a role (fourteen): a `name` that is empty, `postgres` or `streaming_replica`, or
   that starts with `pg_` or `cnpg_` (`name "postgres": reserved, the
   DatabaseRole CRD refuses it`); `ensure: absent`, which the API does not take
   on a DatabaseRole (a role is removed by deleting the object with
@@ -171,7 +175,11 @@ never be admitted:
   without asking whether it is there: an enabled certificate with no `login`
   authored is refused by the API server as a rule it cannot evaluate (`no such
   key: login`), and one beside `login: false` by the rule's own message. The
-  build gives both the one refusal;
+  build gives both the one refusal. Six more are those of a certificate's two
+  times: a `duration` under `1m`; a `renewBefore` under `30s`, over half of
+  `duration`, or without one; and either written in other than Go's units. The
+  build reads each time as the object will hold it, so a negative one is refused
+  as under its minimum, and a day (`90d`) does not decode;
 - a publication (three): a `target` that publishes neither or both of
   `allTables: true` and `objects` (`target: one of allTables: true and objects
   is required`); an object that is neither or both of `tablesInSchema` and
@@ -186,13 +194,14 @@ never be admitted:
   accepted as authored and refused by the build, since the object written holds
   neither.
 
-The other eleven refuse a change of the stored object, which a build does not
-have, and stay the API server's: a Backup's whole `spec`; the `cluster` of a
+Of the other 25, 13 read a role's `password`, which the kind refuses. The
+remaining 12 refuse a change of the stored object, which a build does not have,
+and stay the API server's: a Backup's whole `spec`; the `cluster` of a
 ScheduledBackup, a DatabaseRole, a Publication and a Subscription; the `name` of
-a role; the `name` and the `dbname` of a publication and of a subscription; and
-a publication's `target.allTables`, from one authored value to another. Such a
-change builds here and is refused at apply, until the object is deleted and
-created again. The rule on `allTables` sits on that optional field, and the API
+a role, and the removal of its `password`; the `name` and the `dbname` of a
+publication and of a subscription; and a publication's `target.allTables`, from
+one authored value to another. Such a change builds here and is refused at
+apply, until the object is deleted and created again. The rule on `allTables` sits on that optional field, and the API
 server does not evaluate it where the field is absent from the stored object or
 from the new one: a target moved from `allTables` to `objects`, or back, is not
 refused by it.
@@ -947,6 +956,17 @@ map, where every spelling the decoder accepts is consulted, so such a key still
 counts as authored and is not overwritten by a default — including an empty
 `storage.size`, which the decoded spec cannot tell from absence.
 
+**Fields of CloudNativePG 1.31.** `immediateShutdownTimeout` (seconds; an
+authored `0` is refused, since the type omits it and the CRD's default `30` would
+apply) and `resourcesUpdateStrategy` (`recreate` or `inPlace`; `inPlace` needs
+Kubernetes 1.33 or later, which the build does not check), and on the other kinds
+`permissions` and `schemas[].permissions` of a `cnpg-database` and
+`clientCertificate.duration` and `.renewBefore` of a `cnpg-databaserole`, are
+read by CloudNativePG 1.31 or later. The build cannot see the cluster: **an older
+CRD prunes such a field without an error**, so publishing it here is no guarantee
+that the operator applies it. Check the installed version, and read the applied
+object back.
+
 ### Outputs
 
 It carries **no launcher opinions**: `Generate` emits the Cluster named after
@@ -1338,7 +1358,14 @@ schema, extension, fdw and server has no `omitempty` but a CRD default of
 server would have; a test derives that list from the CRD too. An authored
 `ensure: ""` there is refused by its path (`schemas[0].ensure: "" is refused by
 the Database CRD, …`) rather than written as `present`, since the CRD's enum
-refuses it as written; an explicit null is absence and takes the default. A
+refuses it as written; an explicit null is absence and takes the default.
+`permissions` (on the database: `all`, `connect`, `create`, `temporary`) and
+`schemas[].permissions` (`usage`, `create`) are lists of `name` and `type`
+(`grant`, the default, or `revoke`; an authored `type: ""` is refused). The role
+`public` is PostgreSQL's `PUBLIC`, and removing an entry does not undo what it
+granted or revoked. A role listed twice for one privilege, or both granted and
+revoked it, is the operator webhook's to refuse, and an authored `name: ""` the
+API server's (see **Fields of CloudNativePG 1.31** for the version they need). A
 Database runs nothing, so it has no policy and no endpoint. `cnpg-objectstore`
 caps the cpu and memory requests and limits of the plugin sidecar it adds to
 every instance pod (`instanceSidecarConfiguration.resources`) at the policy

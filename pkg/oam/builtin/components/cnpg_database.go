@@ -1,7 +1,6 @@
 package components
 
 import (
-	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -77,6 +76,7 @@ func (h *CnpgDatabaseHandler) declaredSchema() map[string]oam.PropertySchema {
 		"allowConnections":      boolean("Whether the database accepts connections."),
 		"connectionLimit":       {Type: oam.PropertyTypeInteger, Description: "Maximum concurrent connections to the database; -1 is unlimited."},
 		"tablespace":            str("Default tablespace of the database."),
+		"permissions":           {Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: "Privileges on the database: all, connect, create and temporary, each a list of {name: <role or public>, type: grant or revoke}. Removing an entry does not undo it. CloudNativePG 1.31 or later reads it." + ref},
 		"databaseReclaimPolicy": withEnum(str("What happens to the database when the Database object is deleted: retain or delete. The operator's default (retain) applies when omitted."), cnpgDatabaseReclaims...),
 		"schemas":               arr("Schemas managed in the database.", "A single schema."),
 		"extensions":            arr("Extensions managed in the database.", "A single extension."),
@@ -184,14 +184,6 @@ func (h *CnpgDatabaseHandler) ToApplicationConfig(component *oam.Component, name
 	spec, props, err := decodeKindSpec[cnpgv1.DatabaseSpec](component.Properties, "postgresql.cnpg.io/v1 DatabaseSpec")
 	if err != nil {
 		return nil, err
-	}
-	if spec.Permissions != nil {
-		return nil, refuseNotOffered("permissions", cnpgSince131)
-	}
-	for i := range spec.Schemas {
-		if spec.Schemas[i].Permissions != nil {
-			return nil, refuseNotOffered(fmt.Sprintf("schemas[%d].permissions", i), cnpgSince131)
-		}
 	}
 	if err := refuseUncarriedSpecValues(props, spec, cnpgDefaultedZeros(cnpgDatabaseDefaultedZeroFields)); err != nil {
 		return nil, err

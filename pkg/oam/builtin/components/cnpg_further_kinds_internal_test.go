@@ -43,10 +43,18 @@ func cnpgFurtherRefused(want string, breaks ...map[string]any) []cnpgFurtherRefu
 // cnpgFurtherTransitionRule is why a rule that reads oldSelf is left to the
 // API server: it compares the object with the stored one, and a build has
 // none.
-const (
-	cnpgFurtherCertificateTimes   = "the API server checks it: it reads duration or renewBefore of the client certificate, which the kind refuses: added in cloudnative-pg v1.31.0, not offered yet"
-	cnpgFurtherPasswordNotOffered = "it reads password, which the kind refuses: added in cloudnative-pg v1.31.0, not offered yet"
-)
+const cnpgFurtherPasswordNotOffered = "it reads password, which the kind refuses: added in cloudnative-pg v1.31.0, not offered yet"
+
+// cnpgFurtherCertificate is the properties of a cnpg-databaserole with a
+// login and a client certificate that authors the given fields, as name and
+// value in turn.
+func cnpgFurtherCertificate(fields ...string) map[string]any {
+	certificate := map[string]any{}
+	for i := 0; i+1 < len(fields); i += 2 {
+		certificate[fields[i]] = fields[i+1]
+	}
+	return cnpgFurtherRole("clientCertificate", certificate, "login", true)
+}
 
 const cnpgFurtherTransitionRule = "a transition rule: it compares a field with its value on the stored object, which a build does not have"
 
@@ -172,18 +180,64 @@ var cnpgFurtherKinds = []struct {
 					cnpgFurtherRole(),
 				},
 			},
+			// The six rules of the block `clientCertificate` on its duration
+			// and renewBefore. The two unit rules are broken by a negative
+			// time, which the kind refuses as below its minimum, and by a day,
+			// which the type does not decode.
+			"spec.clientCertificate: !has(self.duration) || !self.duration.matches('^([0-9]+([.][0-9]+)?(ns|us|ms|s|m|h))+$') || duration(self.duration) >= duration('1m')": {
+				cnpgFurtherRefused("clientCertificate.duration: must be at least 1m",
+					cnpgFurtherCertificate("duration", "59s"),
+					cnpgFurtherCertificate("duration", "0s"),
+				),
+				[]map[string]any{
+					cnpgFurtherCertificate("duration", "1m"),
+					cnpgFurtherCertificate("duration", "2160h"),
+					cnpgFurtherCertificate(),
+				},
+			},
+			"spec.clientCertificate: !has(self.duration) || self.duration.matches('^([0-9]+([.][0-9]+)?(ns|us|ms|s|m|h))+$')": {
+				[]cnpgFurtherRefusal{
+					{want: "clientCertificate.duration: must be at least 1m", breaks: []map[string]any{cnpgFurtherCertificate("duration", "-1h")}},
+					{want: `unknown unit "d"`, breaks: []map[string]any{cnpgFurtherCertificate("duration", "90d")}},
+				},
+				[]map[string]any{
+					cnpgFurtherCertificate("duration", "1h30m"),
+					cnpgFurtherCertificate("duration", "90.5s"),
+				},
+			},
+			"spec.clientCertificate: !has(self.renewBefore) || !has(self.duration) || !self.renewBefore.matches('^([0-9]+([.][0-9]+)?(ns|us|ms|s|m|h))+$') || !self.duration.matches('^([0-9]+([.][0-9]+)?(ns|us|ms|s|m|h))+$') || duration(self.renewBefore) + duration(self.renewBefore) <= duration(self.duration)": {
+				cnpgFurtherRefused("clientCertificate.renewBefore: must be at most half of duration",
+					cnpgFurtherCertificate("duration", "1h", "renewBefore", "31m"),
+				),
+				[]map[string]any{cnpgFurtherCertificate("duration", "1h", "renewBefore", "30m")},
+			},
+			"spec.clientCertificate: !has(self.renewBefore) || !self.renewBefore.matches('^([0-9]+([.][0-9]+)?(ns|us|ms|s|m|h))+$') || duration(self.renewBefore) >= duration('30s')": {
+				cnpgFurtherRefused("clientCertificate.renewBefore: must be at least 30s",
+					cnpgFurtherCertificate("duration", "1h", "renewBefore", "29s"),
+					cnpgFurtherCertificate("duration", "1h", "renewBefore", "0s"),
+				),
+				[]map[string]any{cnpgFurtherCertificate("duration", "1h", "renewBefore", "30s")},
+			},
+			"spec.clientCertificate: !has(self.renewBefore) || has(self.duration)": {
+				cnpgFurtherRefused("clientCertificate.renewBefore: requires clientCertificate.duration",
+					cnpgFurtherCertificate("renewBefore", "1h"),
+				),
+				[]map[string]any{
+					cnpgFurtherCertificate("duration", "24h", "renewBefore", "1h"),
+					cnpgFurtherCertificate("duration", "24h"),
+				},
+			},
+			"spec.clientCertificate: !has(self.renewBefore) || self.renewBefore.matches('^([0-9]+([.][0-9]+)?(ns|us|ms|s|m|h))+$')": {
+				[]cnpgFurtherRefusal{
+					{want: "clientCertificate.renewBefore: must be at least 30s", breaks: []map[string]any{cnpgFurtherCertificate("duration", "24h", "renewBefore", "-1h")}},
+					{want: `unknown unit "d"`, breaks: []map[string]any{cnpgFurtherCertificate("duration", "24h", "renewBefore", "7d")}},
+				},
+				[]map[string]any{cnpgFurtherCertificate("duration", "336h", "renewBefore", "168h")},
+			},
 		},
 		left: map[string]string{
 			"spec.cluster: self == oldSelf":   cnpgFurtherTransitionRule,
 			"spec: self.name == oldSelf.name": cnpgFurtherTransitionRule,
-			// The rules of the block `clientCertificate` on its duration and
-			// renewBefore, fields of cloudnative-pg v1.31.0.
-			"spec.clientCertificate: !has(self.duration) || !self.duration.matches('^([0-9]+([.][0-9]+)?(ns|us|ms|s|m|h))+$') || duration(self.duration) >= duration('1m')":                                                                                                                                            cnpgFurtherCertificateTimes,
-			"spec.clientCertificate: !has(self.duration) || self.duration.matches('^([0-9]+([.][0-9]+)?(ns|us|ms|s|m|h))+$')":                                                                                                                                                                                          cnpgFurtherCertificateTimes,
-			"spec.clientCertificate: !has(self.renewBefore) || !has(self.duration) || !self.renewBefore.matches('^([0-9]+([.][0-9]+)?(ns|us|ms|s|m|h))+$') || !self.duration.matches('^([0-9]+([.][0-9]+)?(ns|us|ms|s|m|h))+$') || duration(self.renewBefore) + duration(self.renewBefore) <= duration(self.duration)": cnpgFurtherCertificateTimes,
-			"spec.clientCertificate: !has(self.renewBefore) || !self.renewBefore.matches('^([0-9]+([.][0-9]+)?(ns|us|ms|s|m|h))+$') || duration(self.renewBefore) >= duration('30s')":                                                                                                                                  cnpgFurtherCertificateTimes,
-			"spec.clientCertificate: !has(self.renewBefore) || has(self.duration)":                                                  cnpgFurtherCertificateTimes,
-			"spec.clientCertificate: !has(self.renewBefore) || self.renewBefore.matches('^([0-9]+([.][0-9]+)?(ns|us|ms|s|m|h))+$')": cnpgFurtherCertificateTimes,
 			// The rules that read `password`, which the kind refuses.
 			"spec.password.criteria: (has(self.allowRepeat) && self.allowRepeat) || !has(self.digits) || self.digits <= 10":                                                                                                                                                     cnpgFurtherPasswordNotOffered,
 			"spec.password.criteria: (has(self.allowRepeat) && self.allowRepeat) || !has(self.symbols) || self.symbols <= (has(self.symbolCharacters) ? size(self.symbolCharacters) : 30)":                                                                                      cnpgFurtherPasswordNotOffered,
@@ -609,8 +663,8 @@ func TestCnpgFurtherKinds_ExpressionRules(t *testing.T) {
 		})
 	}
 	// Vacuity guard: the walk reads the rules of all seven CRDs.
-	if total != 46 || checked != 15 {
-		t.Errorf("the seven CRDs declare %d expression rules and the kinds check %d, want 46 and 15", total, checked)
+	if total != 46 || checked != 21 {
+		t.Errorf("the seven CRDs declare %d expression rules and the kinds check %d, want 46 and 21", total, checked)
 	}
 }
 

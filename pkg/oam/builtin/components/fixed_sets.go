@@ -232,6 +232,7 @@ var (
 	cnpgPrimaryUpdateMethods  = []cnpgv1.PrimaryUpdateMethod{cnpgv1.PrimaryUpdateMethodSwitchover, cnpgv1.PrimaryUpdateMethodRestart}
 	cnpgPrimaryUpdates        = []cnpgv1.PrimaryUpdateStrategy{cnpgv1.PrimaryUpdateStrategySupervised, cnpgv1.PrimaryUpdateStrategyUnsupervised}
 	cnpgPublicationReclaims   = []cnpgv1.PublicationReclaimPolicy{cnpgv1.PublicationReclaimDelete, cnpgv1.PublicationReclaimRetain}
+	cnpgResourcesUpdates      = []cnpgv1.ResourcesUpdateStrategy{cnpgv1.ResourcesUpdateStrategyRecreate, cnpgv1.ResourcesUpdateStrategyInPlace}
 	cnpgSubscriptionReclaims  = []cnpgv1.SubscriptionReclaimPolicy{cnpgv1.SubscriptionReclaimDelete, cnpgv1.SubscriptionReclaimRetain}
 	secretRefreshPolicies     = []esv1.ExternalSecretRefreshPolicy{esv1.RefreshPolicyCreatedOnce, esv1.RefreshPolicyPeriodic, esv1.RefreshPolicyOnChange}
 	gatewayDefaultScopes      = []gatewayv1.GatewayDefaultScope{gatewayv1.GatewayDefaultScopeAll, gatewayv1.GatewayDefaultScopeNone}

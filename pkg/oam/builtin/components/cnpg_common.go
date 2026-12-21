@@ -3,7 +3,6 @@ package components
 import (
 	"fmt"
 
-	cnpgv1 "github.com/cloudnative-pg/cloudnative-pg/api/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/util/validation"
 
@@ -22,23 +21,9 @@ func cnpgDefaultedZeros(fields map[string]string) defaultedZeroFields {
 	return defaultedZeroFields{api: "CloudNativePG", defaulter: "operator", fields: fields}
 }
 
-// cnpgSince131 is the module version that added the fields refuseNotOffered
-// names on the CloudNativePG kinds.
+// cnpgSince131 is the module version that added a field refuseNotOffered
+// names on a CloudNativePG kind: the password of a DatabaseRole.
 const cnpgSince131 = "cloudnative-pg v1.31.0"
-
-// refuseNotOfferedClusterFields refuses the two ClusterSpec fields
-// cloudnative-pg v1.31.0 added and cnpg-cluster does not publish yet
-// (cnpgClusterExcludedFields). An authored zero or "" is the same object as
-// none.
-func refuseNotOfferedClusterFields(spec *cnpgv1.ClusterSpec) error {
-	if spec.ImmediateShutdownTimeout != 0 {
-		return refuseNotOffered("immediateShutdownTimeout", cnpgSince131)
-	}
-	if spec.ResourcesUpdateStrategy != "" {
-		return refuseNotOffered("resourcesUpdateStrategy", cnpgSince131)
-	}
-	return nil
-}
 
 // refuseCnpgOperatorImage refuses, under a non-empty registry allowlist, an
 // image the document leaves to the CloudNativePG operator: the build never sees

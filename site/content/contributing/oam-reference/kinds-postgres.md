@@ -42,17 +42,17 @@ names.
     false` and an empty `objects`, `tablesInSchema` or `columns`, which the
     reference page gives, and the test is in
     `cnpg_further_kinds_internal_test.go`.]
-  - `TestCnpgFurtherKinds_ExpressionRules` lists all 26 with what is done with
-    each, and fails on a rule that is added, dropped or reworded. ["All 26" are
-    the 26 expression rules of the seven CRDs, which the reference page counts,
+  - `TestCnpgFurtherKinds_ExpressionRules` lists all 46 with what is done with
+    each, and fails on a rule that is added, dropped or reworded. ["All 46" are
+    the 46 expression rules of the seven CRDs, which the reference page counts,
     and the test is in `cnpg_further_kinds_internal_test.go`.]
-  - It holds each of the 15 to the API server's own expression validator, run
+  - It holds each of the 21 to the API server's own expression validator, run
     over the linked CRD after the defaults the API server fills: with every
     other rule set aside, the validator refuses the properties that break the
     rule, and with every rule it accepts the ones next to them and the object
     the build writes for them; the build answers the same on both. ["It" is
     `TestCnpgFurtherKinds_ExpressionRules`, which the previous entry names, "the
-    15" are the 15 rules that read one document, which the reference page names,
+    21" are the 21 rules the build checks, which the reference page names,
     and the test is in `cnpg_further_kinds_internal_test.go`.]
   - `TestImageTagRule_CnpgImageCatalogs` holds the three, on both kinds. ["The
     three" are the three fields of a catalog that name an image, which the
@@ -160,9 +160,7 @@ names.
 - **Tests:**
   - `TestCnpgClusterSchema_CoversClusterSpec` pins the schema to `ClusterSpec`
     by reflection: each json field is published with its type or listed with a
-    reason in `cnpgClusterExcludedFields` (two fields today, which the kind refuses:
-    `immediateShutdownTimeout` and `resourcesUpdateStrategy`, added in
-    cloudnative-pg v1.31.0), and a schema key with
+    reason in `cnpgClusterExcludedFields` (empty at present), and a schema key with
     no field or a stale exclusion also fails, so a CNPG bump that adds, removes
     or retypes a field names it. ["The schema" is the `cnpg-cluster` property
     schema, which the reference page describes, "a CNPG bump" is a new version
