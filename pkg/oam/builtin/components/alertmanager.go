@@ -89,7 +89,7 @@ func (h *AlertmanagerHandler) PropertySchema() map[string]oam.PropertySchema {
 		"podMetadata":     object("podMetadata: the labels and annotations the operator copies onto the Alertmanager pods. A key the consumer reserves is refused here as on a workload's pod template. Nothing is added: the pods carry the component label only if it is written here with the component's own value, and without it the NetworkPolicies generated for the component do not select them. The operator sets five labels and one annotation of its own; a value authored here replaces its app.kubernetes.io/version label, and not the other four labels or the annotation." + decoded + "EmbeddedObjectMetadata in its API reference."),
 		"image":           text("image: the full image reference of the alertmanager container, with a tag other than latest or a digest. Held to the EnvironmentPolicy's allowed registries. An image an entry of containers named alertmanager names replaces it: that one runs and is held, and this one is not. Unset or empty, the image is the one an entry of containers named alertmanager names, and where none does the operator chooses the one that runs: refused under a policy with allowed registries, which cannot hold that choice, and built under one without. Where this or an entry of containers named alertmanager names the image, version is required: the operator chooses the container's flags by it."),
 		"imagePullPolicy": withEnum(text("imagePullPolicy: when the images of the alertmanager, config-reloader and init-config-reloader containers are pulled: Always, Never or IfNotPresent."), pullPolicies...),
-		"version":         text("version: the Alertmanager version the operator configures for, such as v0.28.1: it chooses the alertmanager container's flags by it, and by its own default where it is unset. Required where image, or an entry of containers named alertmanager, names the image; name the version that image runs. A version the operator cannot parse, one under 0.15.0 and one of a major version above 0 are refused: the operator fails to build the pods for them. A field the operator reads only from a later version than this one, or than its default v0.34.2 where this is unset, is refused, naming the version it needs: below it the operator drops the field, or refuses the object. Several such fields are refused together, each named with its version, and no consequence is claimed; the components README lists them."),
+		"version":         text("version: the Alertmanager version the operator configures for, such as v0.28.1: it chooses the alertmanager container's flags by it, and by its own default where it is unset. Required where image, or an entry of containers named alertmanager, names the image; name the version that image runs. A version the operator cannot parse, one under 0.15.0 and one of a major version above 0 are refused: the operator fails to build the pods for them. A field the operator reads only from a later version than this one, or than its default v0.35.1 where this is unset, is refused, naming the version it needs: below it the operator drops the field, or refuses the object. Several such fields are refused together, each named with its version, and no consequence is claimed; the components README lists them."),
 		"imagePullSecrets": objects("imagePullSecrets: the Secrets of the Alertmanager's namespace that hold the credentials the images are pulled with.",
 			"One reference: name."),
 		"secrets": texts("secrets: the Secrets of the Alertmanager's namespace mounted into the alertmanager container, each under /etc/alertmanager/secrets/<name>. An entry whose volume name, secret-<name> cut to 63 characters, ends in - is refused: the operator fails to build the pods.",
@@ -160,7 +160,7 @@ func (h *AlertmanagerHandler) PropertySchema() map[string]oam.PropertySchema {
 		// is refused, as the description says.
 		"alertmanagerConfigFileSystemMode": withEnum(text("alertmanagerConfigFileSystemMode: whether an AlertmanagerConfig object may reference files of the alertmanager container's filesystem, such as the botTokenFile of the Telegram receiver, which would let its author read the files of the container. DenyAll refuses every such object; FromAlertmanagerConfigMatcherStrategy, the operator's default, decides by alertmanagerConfigMatcherStrategy. AllowAll is refused: it lets every AlertmanagerConfig read the container's files, which loosens the operator's default."), orEmpty(monitoringConfigFileSystemModes)...),
 		"automountServiceAccountToken":     flag("automountServiceAccountToken: whether a service account token is mounted into the pods."),
-		"enableFeatures": texts("enableFeatures: the Alertmanager feature flags to enable. Refused where version is under v0.27.0, which the operator does not pass them to. The operator joins them with \",\" and Alertmanager exits on an element it does not take, an empty one included, and on classic-mode with utf8-strict-mode: such a list is refused at version, unset the operator's default v0.34.2; above 0.34 no name is refused. A list of one empty element, which the operator passes as a flag without a value, is refused at any version. An element that refers to an environment variable, as $(AM_FEATURE), is left alone, as the kubelet expands it first; the other elements are judged, and classic-mode with utf8-strict-mode is refused where neither refers to one. A reference runs from $( to the first ) after it, and one whose name no variable can have, an empty one or one with =, a character beyond ASCII or one not printable, as $(), is read as written, as are $( without its closing parenthesis and $$, read as $, as the kubelet passes them.",
+		"enableFeatures": texts("enableFeatures: the Alertmanager feature flags to enable. Refused where version is under v0.27.0, which the operator does not pass them to. The operator joins them with \",\" and Alertmanager exits on an element it does not take, an empty one included, and on classic-mode with utf8-strict-mode: such a list is refused at version, unset the operator's default v0.35.1; above 0.35 no name is refused. A list of one empty element, which the operator passes as a flag without a value, is refused at any version. An element that refers to an environment variable, as $(AM_FEATURE), is left alone, as the kubelet expands it first; the other elements are judged, and classic-mode with utf8-strict-mode is refused where neither refers to one. A reference runs from $( to the first ) after it, and one whose name no variable can have, an empty one or one with =, a character beyond ASCII or one not printable, as $(), is read as written, as are $( without its closing parenthesis and $$, read as $, as the kubelet passes them.",
 			"The name of one feature flag."),
 		"additionalArgs": objects("additionalArgs: further command-line arguments of the alertmanager container, passed as they are. An argument naming a flag the operator generates for the spec and version, or its negation with no-, is refused: the operator then fails to build the pods. Without a version, the flags of the operator's default version are held, which is every such flag. Beyond that name launcher does not read them: an argument can change what the fields above configure.",
 			"One argument: name (required) and value."),
@@ -272,6 +272,11 @@ var alertmanagerRequiredText = requiredFields(map[string]string{ //nolint:gosec 
 var alertmanagerRulesLeft = map[string]string{
 	"updateStrategy": "!(self.type != 'RollingUpdate' && has(self.rollingUpdate)) (rollingUpdate requires type to be RollingUpdate)",
 
+	// The rules of two fields the kind refuses as not offered yet
+	// (validateAlertmanagerAt), which the walk of the type still reaches.
+	"autoGomemlimit": "!has(self.ratio) || (quantity(string(self.ratio)).compareTo(quantity('0')) > 0 && quantity(string(self.ratio)).compareTo(quantity('1')) <= 0) (ratio must be greater than 0 and less than or equal to 1)",
+	"web.corsOrigin": "''.matches('^(?:'+self+')$') || !''.matches('^(?:'+self+')$') (corsOrigin must be a valid regular expression)",
+
 	"alertmanagerConfiguration.global.telegram": "!has(self.botToken) || !has(self.botTokenFile) (botToken and botTokenFile are mutually exclusive.)",
 }
 
@@ -306,6 +311,12 @@ func validateAlertmanagerAt(spec *monitoringv1.AlertmanagerSpec, level oam.Image
 		if field.value != "" {
 			return errors.Errorf("%s: not authorable: the Prometheus operator deprecates the field, and composes the image it yields outside what the object states; use image", field.path)
 		}
+	}
+	if spec.AutoGomemlimit != nil {
+		return refuseNotOffered("autoGomemlimit", promOpSince096)
+	}
+	if spec.Web != nil && spec.Web.CORSOrigin != nil {
+		return refuseNotOffered("web.corsOrigin", promOpSince096)
 	}
 	if mode := spec.AlertmanagerConfigFileSystemMode; mode != nil && *mode == monitoringv1.AllowAllAlertmanagerConfigFileSystemMode {
 		return errors.New("alertmanagerConfigFileSystemMode: AllowAll is not authorable: it lets every AlertmanagerConfig object read the files of the alertmanager container, which loosens the operator's default (FromAlertmanagerConfigMatcherStrategy); use DenyAll or FromAlertmanagerConfigMatcherStrategy, or leave it unset (go-kure/launcher#1300)")
@@ -401,7 +412,7 @@ func alertmanagerURLSchemes(spec *monitoringv1.AlertmanagerSpec) []string {
 // the one it compares (alertmanagerVersionGates). That is version where set.
 // Unset, which version may be where no image is named, it is judged against
 // the default of the operator release launcher vendors, as the deployed
-// operator's is unknown at build time; at that default (v0.34.2) no gate
+// operator's is unknown at build time; at that default (v0.35.1) no gate
 // refuses. At the same version it refuses an enableFeatures Alertmanager exits
 // on (refuseUnusableAlertmanagerFeatures).
 func validateAlertmanagerVersion(spec *monitoringv1.AlertmanagerSpec) error {

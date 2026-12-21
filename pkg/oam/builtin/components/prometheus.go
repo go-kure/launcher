@@ -114,7 +114,7 @@ func (h *PrometheusHandler) PropertySchema() map[string]oam.PropertySchema {
 		"probeNamespaceSelector":          object("probeNamespaceSelector: the namespaces Probe objects are read from, by their labels. Unset, the Prometheus's own namespace only; an empty selector, all." + selector),
 		"scrapeConfigSelector":            object("scrapeConfigSelector: the ScrapeConfig objects scraped, by their labels. Unset, none; an empty selector, all. ScrapeConfig is an alpha API upstream." + unmanaged + selector),
 		"scrapeConfigNamespaceSelector":   object("scrapeConfigNamespaceSelector: the namespaces ScrapeConfig objects are read from, by their labels. Unset, the Prometheus's own namespace only; an empty selector, all." + selector),
-		"version":                         text("version: the Prometheus version the operator configures for, such as v3.5.0. Unset, the latest the operator knows of, v3.14.0 at the operator release the kind is built against. A version of a major other than 2 or 3 is refused; one the operator cannot parse is left to it. A field the operator reads only from a later version than this one, or than v3.14.0 where this is unset, is refused, naming the version it needs and what the operator does below it: drops the field, refuses the object, fails to serve it, or panics; so are the three fields it reads only below some version. Several such fields are refused together, each named with its version, and no consequence is claimed, since the operator may reach any first. The components README lists them."),
+		"version":                         text("version: the Prometheus version the operator configures for, such as v3.5.0. Unset, the latest the operator knows of, v3.17.0 at the operator release the kind is built against. A version of a major other than 2 or 3 is refused; one the operator cannot parse is left to it. A field the operator reads only from a later version than this one, or than v3.17.0 where this is unset, is refused, naming the version it needs and what the operator does below it: drops the field, refuses the object, fails to serve it, or panics; so are the three fields it reads only below some version. Several such fields are refused together, each named with its version, and no consequence is claimed, since the operator may reach any first. The components README lists them."),
 		"paused":                          flag("paused: true stops the operator from acting on the objects it manages for this Prometheus, deletion excepted."),
 		"image":                           text("image: the full image reference of the prometheus container, with a tag other than latest or a digest. Held to the EnvironmentPolicy's allowed registries. Unset or empty, the image is the one an entry of containers named prometheus names, and where none does the operator chooses the one that runs: refused under a policy with allowed registries, which cannot hold that choice, and built under one without. version is still needed for the operator to know which Prometheus it configures."),
 		"imagePullPolicy":                 withEnum(text("imagePullPolicy: when the images of the prometheus, config-reloader, init-config-reloader and thanos-sidecar containers are pulled: Always, Never or IfNotPresent."), pullPolicies...),
@@ -257,7 +257,7 @@ func (h *PrometheusHandler) PropertySchema() map[string]oam.PropertySchema {
 		// description, which consumers publish.
 		"thanos":                 object("thanos: the Thanos sidecar the operator adds to the pods. Its image is held to the EnvironmentPolicy's allowed registries, with a tag other than latest or a digest, and its resources to the cpu and memory maxima, as the prometheus container's are; its deprecated baseImage, tag and sha are refused whenever set, the empty string included; a null one sets none. Unset or empty image, the sidecar's image is the one an entry of containers named thanos-sidecar names, and where none does the operator chooses it: refused under a policy with allowed registries, built under one without. Its objectStorageConfig and tracingConfig are keys of a Secret. An entry of its volumeMounts is refused at /prometheus where object storage is configured, at /etc/thanos/config, where the operator mounts its own from Thanos v0.24.0, whatever version names, and at the path of an earlier entry written alike, as the API refuses a container with two mounts at one path; a path written otherwise than another entry's, or than a path the operator mounts at, relative or with a trailing /, is admitted: both mounts are made, and one may hide the other, the operator's included; where the kubelet makes the two paths equal (a relative path and its absolute form), CRI-O makes only one of them; the operator copies only an entry's name and mountPath, so any other field of one is refused. An empty blockSize is refused, since the API server would replace it with 2h; so is a blockSize other than that 2h where object storage is configured, disableCompaction is not set, and both version and the Thanos version are at least v3.9.0 and v0.42.0 (unset, the operator's defaults), where the operator keeps compaction on in step with the sidecar and passes no block duration. A field the operator passes to the sidecar only from a later Thanos version than its version, or than the operator's default v0.42.5 where that is unset, is refused, naming the version it needs; a version the operator cannot parse is left to it." + decoded + "ThanosSpec in its API reference."),
 		"queryLogFile":           text("queryLogFile: the file PromQL queries are logged to. A name alone is a file of an emptyDir the operator mounts at /var/log/prometheus, which it does not mount beside a scrapeFailureLogFile with a directory. A relative path with a directory, which Prometheus joins to the directory of the configuration, /etc/prometheus/config_out, an emptyDir an initContainer may fill with a link to a writable volume, from v2.21.0 and reads from its working directory before, is not judged; nor is a path with a reference $(NAME), which the config reloader expands, or an absolute path with a .. element before its last, which follows a link on the way before it goes up. A path at a directory above a mount of the prometheus container, as /etc/prometheus or /var/log beside the operator's mounts, is refused: the container runtime mounts the deeper mount through it, so it is a directory. Any other file a mount covers is refused unless the mount that covers it most closely, at the file itself, at its directory or above, is writable: the data volume at /prometheus, the emptyDir at /var/log/prometheus and /etc/prometheus/config_out are; the operator's certificate, secret, configMap, rule ConfigMap, web configuration and web TLS mounts (the last two from Prometheus v2.24.0) are not; nor is a mount of a configMap, secret, downwardAPI or projected volume, which the kubelet writes and mounts read-only, or of one of the operator's own Secret, ConfigMap or projected volumes: config, tls-assets, web-config, thanos-prometheus-http-client-file, a rule ConfigMap's, secret-<name> and configmap-<name>. Any other mount is writable, readOnly set or not, as of an emptyDir, hostPath, image, persistentVolumeClaim or CSI volume, or of the operator's config-out, data or log-file volume: its content may hold a link to a writable volume, which Prometheus follows; but a mount of a hostPath volume of type File or FileOrCreate binds a regular file, under which no file can be created, and set readOnly is read-only for the file at its own path. A file at the path of a directory mounted in the prometheus container is refused, as Prometheus cannot open a directory as a file: any mount of the operator's but the web configuration file, as /prometheus, /etc/prometheus/config_out or /var/log/prometheus, and a mount of the author's or a patch's without subPath or subPathExpr of an emptyDir, including a volume with no source, configMap, secret, downwardAPI, projected, gitRepo, nfs, iscsi or fc volume, of a hostPath volume of type Directory or DirectoryOrCreate, or of one of the operator's volumes of those types but the data volume, whose type storage decides, and the web TLS credentials' volumes, whose names are hashed, which are not judged; a patch mount keeps the subPath of the mount it merges over where it sets none. A mount of any other volume, as a persistentVolumeClaim, ephemeral, CSI, flexVolume or image volume or a hostPath of another type, or one with a subPath, is not judged a directory: what is at its path is the claim's, the driver's, the runtime's or an init container's. An absolute path that ends in a slash, /. or /.., / included, is refused too, judged as written before it is cleaned, as Prometheus opens it as written, whatever it expands to or links through. Mount paths are compared cleaned, a relative one taken from /. Of mounts at one path written differently, one writable makes it writable, and they are a directory only where every one is. A file no mount covers is on the image's root filesystem, whose content is not judged: the stock image builds on busybox:latest, unpinned, and an authored image's content is not derivable. No mount the container runtime or the kubelet adds is modelled, as /dev, /proc, /sys, the service account token, /etc/hosts or /etc/resolv.conf, so a path there, as a standard stream such as /dev/stdout, is judged by the pod's mounts alone."),
-		"allowOverlappingBlocks": flag("allowOverlappingBlocks: true turns vertical compaction on. Deprecated upstream: no effect from Prometheus v2.39.0, where it is on. The operator passes it only from v2.11.0 and below v2.39.0, so it is refused at any other version, the operator's default v3.14.0 included where version is unset."),
+		"allowOverlappingBlocks": flag("allowOverlappingBlocks: true turns vertical compaction on. Deprecated upstream: no effect from Prometheus v2.39.0, where it is on. The operator passes it only from v2.11.0 and below v2.39.0, so it is refused at any other version, the operator's default v3.17.0 included where version is unset."),
 		"exemplars":              object("exemplars: the exemplar storage: maxSize. Needs the exemplar-storage feature flag." + decoded + "Exemplars in its API reference."),
 		"evaluationInterval":     text("evaluationInterval: the interval between two evaluations of the rules. Unset, the API fills 30s; an empty one is refused, since the API server would replace it." + duration),
 		"ruleQueryOffset":        text("ruleQueryOffset: how far into the past the evaluation timestamp of a rule group is moved. Requires Prometheus v2.53.0 or later." + duration),
@@ -399,8 +399,12 @@ var prometheusRequiredText = requiredFields(map[string]string{ //nolint:gosec //
 // server. TestMonitoringWorkloadKinds_RulesListed derives the
 // list from the markers of the module's source.
 var prometheusRulesLeft = map[string]string{
-	"":                               "!has(self.shardingStrategy) || !has(self.shardingStrategy.mode) || self.shardingStrategy.mode != 'Topology' || !has(self.shardingStrategy.topology) || !has(self.shardingStrategy.topology.values) || self.shardingStrategy.topology.values.size() == 0 || (has(self.shards) ? self.shards : 1) >= self.shardingStrategy.topology.values.size() (shards must be greater than or equal to the number of topology values when sharding strategy mode is Topology)",
+	"": "!has(self.shardingStrategy) || !has(self.shardingStrategy.mode) || self.shardingStrategy.mode != 'Topology' || !has(self.shardingStrategy.topology) || !has(self.shardingStrategy.topology.values) || self.shardingStrategy.topology.values.size() == 0 || (has(self.shards) ? self.shards : 1) >= self.shardingStrategy.topology.values.size() (shards must be greater than or equal to the number of topology values when sharding strategy mode is Topology); " +
+		"!has(self.remoteWrite) || !self.remoteWrite.exists(rw, has(rw.mode) && (rw.mode == 'Stateless' || rw.mode == 'StatelessST')) || (has(self.enableFeatures) && ('metadata-wal-records' in self.enableFeatures || 'type-and-unit-labels' in self.enableFeatures)) (remoteWrite mode 'Stateless' or 'StatelessST' requires enabling 'metadata-wal-records' or 'type-and-unit-labels' in enableFeatures); " +
+		"!has(self.remoteWrite) || !self.remoteWrite.exists(rw, has(rw.mode) && rw.mode == 'StatelessST') || (has(self.enableFeatures) && 'st-storage' in self.enableFeatures) (remoteWrite mode 'StatelessST' requires enabling 'st-storage' in enableFeatures)",
 	"alerting.alertmanagers[].sigv4": "!has(self.externalId) || has(self.roleArn) (externalId can only be used when roleArn is specified)",
+	"remoteWrite[]":                  remoteWriteModeRules,
+	"remoteWrite[].queueConfig":      remoteWriteQueueRules,
 	"remoteWrite[].sigv4":            "!has(self.externalId) || has(self.roleArn) (externalId can only be used when roleArn is specified)",
 	"shardingStrategy":               "!has(self.topology) || (has(self.mode) && self.mode == 'Topology') (topology can only be defined when mode is set to 'Topology')",
 	"updateStrategy":                 "!(self.type != 'RollingUpdate' && has(self.rollingUpdate)) (rollingUpdate requires type to be RollingUpdate)",
@@ -440,6 +444,9 @@ func validatePrometheusAt(spec *monitoringv1.PrometheusSpec, level oam.ImageRefe
 		if *field.value != "" {
 			return refused(field)
 		}
+	}
+	if err := refuseNotOfferedPrometheus(spec); err != nil {
+		return err
 	}
 	if t := spec.Thanos; t != nil {
 		for _, field := range []part{{"thanos.baseImage", "thanos.image", t.BaseImage}, {"thanos.sha", "thanos.image", t.SHA}, {"thanos.tag", "thanos.image", t.Tag}} {
@@ -505,6 +512,51 @@ func refuseAzureADWithoutMethod(entries []monitoringv1.RemoteWriteSpec, set stri
 		}
 	}
 	return nil
+}
+
+// promOpSince096 is the module version that added the monitoring fields the
+// kinds refuse as not offered yet (refuseNotOffered): the coverage tests list
+// each as excluded with the same reason.
+const promOpSince096 = "prometheus-operator v0.96.0"
+
+// refuseNotOfferedRemoteWrite refuses the fields of a remote write entry that
+// prometheus-operator v0.96.0 added and the prometheus and thanosruler kinds
+// do not publish yet: googleIAM, mode, queueConfig.shardByLabels and
+// sigv4.serviceName. Each kind calls it ahead of its version gates.
+func refuseNotOfferedRemoteWrite(entries []monitoringv1.RemoteWriteSpec) error {
+	for i := range entries {
+		e := &entries[i]
+		at := fmt.Sprintf("remoteWrite[%d].", i)
+		switch {
+		case e.GoogleIAM != nil:
+			return refuseNotOffered(at+"googleIAM", promOpSince096)
+		case e.Mode != nil:
+			return refuseNotOffered(at+"mode", promOpSince096)
+		case e.QueueConfig != nil && e.QueueConfig.ShardByLabels != nil:
+			return refuseNotOffered(at+"queueConfig.shardByLabels", promOpSince096)
+		case e.Sigv4 != nil && e.Sigv4.ServiceName != "":
+			return refuseNotOffered(at+"sigv4.serviceName", promOpSince096)
+		}
+	}
+	return nil
+}
+
+// refuseNotOfferedPrometheus refuses the fields of the prometheus kind that
+// prometheus-operator v0.96.0 added and the kind does not publish yet:
+// ruleConfigMapsMinimumCount, an Alertmanager endpoint's sigv4.serviceName,
+// and the remote write fields refuseNotOfferedRemoteWrite lists.
+func refuseNotOfferedPrometheus(spec *monitoringv1.PrometheusSpec) error {
+	if spec.RuleConfigMapsMinimumCount != nil {
+		return refuseNotOffered("ruleConfigMapsMinimumCount", promOpSince096)
+	}
+	if spec.Alerting != nil {
+		for i, am := range spec.Alerting.Alertmanagers {
+			if am.Sigv4 != nil && am.Sigv4.ServiceName != "" {
+				return refuseNotOffered(fmt.Sprintf("alerting.alertmanagers[%d].sigv4.serviceName", i), promOpSince096)
+			}
+		}
+	}
+	return refuseNotOfferedRemoteWrite(spec.RemoteWrite)
 }
 
 // refusePrometheusExternalURL refuses a nonempty externalUrl Prometheus exits

@@ -18,7 +18,7 @@ import (
 // pkg/alertmanager in the excerpt, which
 // scripts/vendor-prometheus-operator-gates.sh vendors whole, its tests aside.
 // The test walks each one, so a comparison in any file of the package is
-// classified or fails. At v0.95.1 the pods (statefulset.go), the
+// classified or fails. At v0.96.0 the pods (statefulset.go), the
 // configuration the operator generates (amcfg.go) and the reconcile
 // (operator.go) compare the version; collector.go and types.go do not.
 func alertmanagerGateFiles(t *testing.T, src *vendoredPromOp) []string {
@@ -54,6 +54,7 @@ var alertmanagerGateRows = func() []gateRow {
 		// The two strategies that enforce a namespace choose the syntax of
 		// the matcher they add by the version.
 		enforcerSyntax = "chooses the syntax of the matchers the operator adds for alertmanagerConfigMatcherStrategy; every strategy is read at every version"
+		notOffered     = "a field the kind refuses until it publishes it, so the object never authors it"
 	)
 	gate := func(file, fn, cond string, paths ...string) gateRow {
 		return gateRow{file: file, fn: fn, cond: cond, paths: paths}
@@ -79,6 +80,11 @@ var alertmanagerGateRows = func() []gateRow {
 		gate(sts, pods, `version.GTE(semver.MustParse("0.24.0"))`, "clusterTLS"),
 		{file: sts, fn: pods, cond: `version.GTE(semver.MustParse("0.30.0"))`, ordinal: 2,
 			not: "the POD_NAME variable of the alertmanager container, which the default peer name of the clusterPeerName gate reads; no field"},
+		// Two fields prometheus-operator v0.96.0 added, which the kind refuses
+		// as not offered yet (validateAlertmanagerAt), so no authored object
+		// reaches these gates.
+		not(sts, pods, `version.GTE(semver.MustParse("0.34.2")) && web != nil && web.CORSOrigin != nil`, notOffered+" (web.corsOrigin)"),
+		not(sts, pods, `version.GTE(semver.MustParse("0.35.0")) && autoGomemlimit != nil`, notOffered+" (autoGomemlimit)"),
 
 		// getEnforcer reads alertmanagerConfigMatcherStrategy, so each of its
 		// comparisons is classified on its own: a new one fails the test.
@@ -147,6 +153,8 @@ var alertmanagerGateFuncs = func() map[string]string {
 		amcfg + "(*alertmanagerConfig).sanitize":     "the mute and time intervals of the configuration, which come from the configSecret Secret or an AlertmanagerConfig object, not from this kind",
 		amcfg + "(*ConfigBuilder).convertMatchersV2": "chooses the syntax of an AlertmanagerConfig object's matchers",
 		amcfg + "(*ConfigBuilder).convertSnsConfig":  config,
+		// A receiver's Telegram settings: the bot token it needs below 0.26.0.
+		amcfg + "(*ConfigBuilder).convertTelegramConfig": config,
 	}
 	for _, fn := range []string{
 		"discordConfig", "emailConfig", "incidentioConfig", "jiraConfig", "mattermostConfig", "msTeamsConfig", "msTeamsV2Config",
@@ -158,7 +166,7 @@ var alertmanagerGateFuncs = func() map[string]string {
 	for _, fn := range []string{
 		"checkRoute", "checkHTTPConfig", "checkOpsGenieResponder", "checkDiscordConfigs", "checkRocketChatConfigs", "checkSlackConfigs",
 		"checkWebhookConfigs", "checkWebexConfigs", "checkEmailConfigs", "checkSnsConfigs", "checkTelegramConfigs", "checkMSTeamsConfigs",
-		"checkMSTeamsV2Configs", "checkInhibitRules", "checkPushoverConfigs",
+		"checkMSTeamsV2Configs", "checkInhibitRules", "checkPushoverConfigs", "checkSlackBotTokenOption",
 	} {
 		funcs[op+fn] = object
 	}

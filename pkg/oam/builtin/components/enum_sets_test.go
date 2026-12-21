@@ -73,6 +73,12 @@ var enumOpenSets = map[string]string{
 	"k8s.io/api/core/v1.LimitType":                                  "a limit type may be a fully qualified name",
 }
 
+// enumNotOffered names the types of a field a kind refuses as not offered
+// yet: no published schema holds the field, so none holds its set.
+var enumNotOffered = map[string]string{
+	"github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring/v1.RemoteWriteMode": "a remote write's mode, added in prometheus-operator v0.96.0 (refuseNotOfferedRemoteWrite)",
+}
+
 // enumOverrides lists, per "<component>.<path>", a field that accepts fewer values
 // than its type has constants: the values it accepts, and who refuses the others.
 var enumOverrides = map[string]struct {
@@ -167,6 +173,11 @@ func TestKindEnums_DeclareEveryFixedSet(t *testing.T) {
 	for _, name := range slices.Sorted(maps.Keys(enumOpenSets)) {
 		if !used[name] {
 			t.Errorf("enumOpenSets names %s, which no published field has", name)
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(enumNotOffered)) {
+		if !used[name] {
+			t.Errorf("enumNotOffered names %s, which the walk did not reach", name)
 		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(enumOverrides)) {
@@ -482,6 +493,13 @@ func (w *enumWalk) set(path string, owner reflect.Type, field string, typ reflec
 		w.used[typeName] = true
 		if len(enum) > 0 {
 			w.defects = append(w.defects, fmt.Sprintf("%s: declares an enum, but %s is an open set", path, typeName))
+		}
+		return
+	}
+	if _, refused := enumNotOffered[typeName]; refused {
+		w.used[typeName] = true
+		if len(enum) > 0 {
+			w.defects = append(w.defects, fmt.Sprintf("%s: declares an enum, but the kind refuses the field as not offered yet", path))
 		}
 		return
 	}

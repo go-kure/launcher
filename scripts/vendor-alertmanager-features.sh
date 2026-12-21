@@ -18,7 +18,7 @@
 # CI never runs it. Pass the first and the last minor, then run the components
 # tests: a name that was added or dropped fails there, naming the version.
 #
-# Usage: ./scripts/vendor-alertmanager-features.sh 0.27 0.34
+# Usage: ./scripts/vendor-alertmanager-features.sh 0.27 0.35
 
 set -euo pipefail
 

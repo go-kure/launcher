@@ -28,6 +28,8 @@ var prometheusUnfixtured = map[string]string{
 	"tag":         "refused when not empty; an empty one writes nothing (TestPrometheus_DeprecatedImageFields)",
 	"sha":         "refused when not empty; an empty one writes nothing (TestPrometheus_DeprecatedImageFields)",
 	"hostNetwork": "true is refused under the policy the fixture is built under, and the type omits false (TestPrometheus_HostNetwork)",
+
+	"ruleConfigMapsMinimumCount": "not in the schema; refused as not offered yet, added in prometheus-operator v0.96.0 (TestMonitoringKinds_NotOfferedYet)",
 	"allowOverlappingBlocks": "true is refused from version 2.39.0, below the version the fixture's other fields need, and the type omits false " +
 		"(TestPrometheusVersionGates_Refused)",
 }

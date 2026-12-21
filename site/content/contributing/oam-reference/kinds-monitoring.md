@@ -55,7 +55,7 @@ names.
     is in `monitoring_workload_internal_test.go`.]
   - `TestAlertmanagerVersionGates_MatchVendoredSource` parses every version
     comparison of the operator's package `pkg/alertmanager` (every Go file of
-    it, its tests aside; at v0.95.1 the comparisons are in `statefulset.go`,
+    it, its tests aside; at v0.96.0 the comparisons are in `statefulset.go`,
     `amcfg.go` and `operator.go`) and holds each to this list, or to the reason
     it gates no field of this kind (the configuration of a receiver, a route or
     a configSecret Secret); the files, with the operator's
@@ -70,7 +70,7 @@ names.
     `NewFlags` statement by statement, to `featurecontrol.go` of each minor's
     latest release, vendored unmodified under `testdata/upstream/alertmanager`
     with the project's LICENSE, each release's NOTICE and a SOURCE file naming
-    each file's git blob id; `mise run vendor-alertmanager-features 0.27 0.34`
+    each file's git blob id; `mise run vendor-alertmanager-features 0.27 0.35`
     re-fetches them. ["The names" are the feature flag names the reference page
     lists, and the test is in `alertmanager_features_internal_test.go`.]
   - `TestMonitoringWorkloadKinds_CredentialsHeldOrListed` derives the fields of
@@ -128,11 +128,6 @@ names.
     version on, which the reference page gives, "as for `alertmanager`" refers
     to the vendoring of the test of the `alertmanager` entry above, and the test
     is in `thanosruler_version_gates_internal_test.go`.]
-  - `TestThanosRulerRemoteWriteTexts_MatchVendoredSource` holds the list to
-    every field `createOrUpdateRulerConfigSecret` ignores with minimum version
-    `none`. ["The list" is the list of remote write fields the operator drops at
-    every Thanos version, which the reference page gives, and the test is in
-    `thanosruler_version_gates_internal_test.go`.]
   - `TestMonitoringExcludedGroup_MatchesMarkers` holds the written value to the
     default and the enum of the linked module's source. ["The written value" is
     `monitoring.coreos.com`, written for the group of an excluded object, and

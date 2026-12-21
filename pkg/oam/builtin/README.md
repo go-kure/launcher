@@ -128,6 +128,11 @@ an upstream field added under a name launcher already owns fails the test instea
 becoming unreachable. The `cilium-networkpolicy` trait decodes its raw rules this way and then
 runs `UnknownCiliumKeyPath` on them.
 
+A field or enum value that a module bump adds upstream, and that launcher does not publish yet,
+is listed as excluded with the reason `added in <module> <version>, not offered yet`, and the
+kind refuses it (`refuseNotOffered`: `<path>: not offered yet: added in <module> <version>`), so
+a bump adds no behaviour; publishing one is go-kure/launcher#2044.
+
 `VolSyncRendering` and `PVCRendering` carry platform-supplied storage-class defaults
 (`storageClassName`, plus `volumeSnapshotClassName` for volsync) that a ClusterProfile capability
 can inject; both are overridable by the matching inline trait property and strict-decoded, so an

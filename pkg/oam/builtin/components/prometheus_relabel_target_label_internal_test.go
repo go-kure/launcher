@@ -116,6 +116,7 @@ func TestPrometheusRelabelTargetLabels_MatchVendoredSource(t *testing.T) {
 		"am.AlertRelabelConfigs":        "alerting.alertmanagers[].alertRelabelings",
 		"scrapeClass.Relabelings":       "scrapeClasses[].relabelings",
 		"scrapeClass.MetricRelabelings": "scrapeClasses[].metricRelabelings",
+		"spec.WriteRelabelConfigs":      "remoteWrite[].writeRelabelConfigs",
 	}
 	const sel = "pkg/prometheus/resource_selector.go"
 	var validated []string
@@ -177,6 +178,10 @@ func TestPrometheusRelabelTargetLabels_Refused(t *testing.T) {
 		},
 		"scrapeClasses[].metricRelabelings": func(r []any) m {
 			return m{"scrapeClasses": []any{m{"name": "first"}, m{"name": "second", "metricRelabelings": r}}}
+		},
+		"remoteWrite[].writeRelabelConfigs": func(r []any) m {
+			write := m{"url": "https://metrics.example.com/api/v1/write"}
+			return m{"remoteWrite": []any{write, with(write, "writeRelabelConfigs", r)}}
 		},
 	}
 	for _, l := range promRelabelLists {
@@ -350,6 +355,10 @@ func TestPrometheusRelabelLabelmapReplacement_Refused(t *testing.T) {
 		},
 		"scrapeClasses[].metricRelabelings": func(r []any) m {
 			return m{"scrapeClasses": []any{m{"name": "first"}, m{"name": "second", "metricRelabelings": r}}}
+		},
+		"remoteWrite[].writeRelabelConfigs": func(r []any) m {
+			write := m{"url": "https://metrics.example.com/api/v1/write"}
+			return m{"remoteWrite": []any{write, with(write, "writeRelabelConfigs", r)}}
 		},
 	}
 	for _, l := range promRelabelLists {
