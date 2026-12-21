@@ -15,14 +15,14 @@ import (
 // calls transformer.Transform (not TransformAll, which does not exist on this
 // branch): ExposeRule is a trait-position lowering rule, so it can only ever settle
 // the single authored Application into itself — no document-position rule is
-// registered anywhere in newBuiltinTransformer, so a 1->N fan-out never occurs here.
+// registered anywhere in NewBuiltinTransformer, so a 1->N fan-out never occurs here.
 func buildFixtureYAML(t *testing.T, appPath string, profileData []byte) []byte {
 	t.Helper()
 	appData, err := os.ReadFile(appPath)
 	if err != nil {
 		t.Fatalf("reading %q: %v", appPath, err)
 	}
-	transformer := newBuiltinTransformer()
+	transformer := NewBuiltinTransformer()
 	app, err := oam.ParseWithExtraTypes(appData, nil, transformer.LowerableTypes())
 	if err != nil {
 		t.Fatalf("parsing %q: %v", appPath, err)
