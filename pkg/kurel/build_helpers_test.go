@@ -14,21 +14,11 @@ import (
 	"github.com/go-kure/launcher/pkg/oam/shipped"
 )
 
-// buildFiles renders the application and profile files and returns what the
-// build prints to stdout and to stderr: the manifests, and the "warning: ..."
-// lines. It does what `kurel build <app> --profile <profile>` does with a file
-// pair and nothing else: no flag, no package-local definitions or models
-// directory.
-func buildFiles(t *testing.T, appPath, profilePath string) (stdout, stderr string, err error) {
-	t.Helper()
-	var out, errOut bytes.Buffer
-	err = buildInto(&out, &errOut, appPath, profilePath, "")
-	return out.String(), errOut.String(), err
-}
-
-// buildBytes is buildFiles for a build that must succeed, returning stdout and
-// stderr as one string. A values file, when given, resolves the package's
-// parameters.
+// buildBytes renders the application and profile files like `kurel build <app>
+// --profile <profile>` with a file pair and nothing else (no flag, no
+// package-local definitions or models directory). The build must succeed; it
+// returns stdout and stderr as one string. A values file, when given, resolves
+// the package's parameters.
 func buildBytes(t *testing.T, appPath, profilePath string, valuesPath ...string) string {
 	t.Helper()
 	var out bytes.Buffer
