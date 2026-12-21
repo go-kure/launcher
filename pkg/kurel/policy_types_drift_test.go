@@ -26,7 +26,7 @@ func TestPolicyTypes_EveryRegisteredHandlerParses(t *testing.T) {
 		if _, err := oam.Parse(doc); err != nil {
 			t.Errorf("a document naming the registered policy type %q does not parse: %v", typ, err)
 		}
-		if _, err := oam.ParseWithExtraTypes(doc, nil, newBuiltinTransformer().LowerableTypes()); err != nil {
+		if _, err := oam.ParseWithExtraTypes(doc, nil, NewBuiltinTransformer().LowerableTypes()); err != nil {
 			t.Errorf("a document naming the registered policy type %q does not parse with the builtin transformer's types: %v", typ, err)
 		}
 	}

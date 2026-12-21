@@ -301,7 +301,7 @@ spec:
 	hook := renameBy(map[string]string{string(oam.NameRolePostgresqlObjectStore) + " old": "renamed-store"})
 	transform := func(t *testing.T, appYAML string, naming func(oam.NameRequest) (string, bool)) error {
 		t.Helper()
-		transformer := newBuiltinTransformer()
+		transformer := NewBuiltinTransformer()
 		app, err := oam.ParseWithExtraTypes([]byte(appYAML), nil, transformer.LowerableTypes())
 		if err != nil {
 			t.Fatalf("parsing: %v", err)

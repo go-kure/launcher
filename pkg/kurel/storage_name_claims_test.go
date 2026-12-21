@@ -25,7 +25,7 @@ func fluxNSTransformErr(comps ...oam.Component) error {
 		Metadata:   oam.Metadata{Name: "app", Namespace: "default"},
 		Spec:       oam.ApplicationSpec{Components: comps},
 	}
-	_, err := newBuiltinTransformer().Transform(app, oam.TransformContext{FluxNamespace: fluxNSTarget, Domain: kurelDomain})
+	_, err := NewBuiltinTransformer().Transform(app, oam.TransformContext{FluxNamespace: fluxNSTarget, Domain: kurelDomain})
 	return err
 }
 
@@ -96,7 +96,7 @@ func certificateRuleTransformErr(secretName, fluxNamespace string, comps ...oam.
 		Metadata:   oam.Metadata{Name: "app", Namespace: "default"},
 		Spec:       oam.ApplicationSpec{Components: comps},
 	}
-	tr := newBuiltinTransformer()
+	tr := NewBuiltinTransformer()
 	tr.RegisterTraitLowering(certificateRule{secretName: secretName})
 	_, err := tr.Transform(app, oam.TransformContext{FluxNamespace: fluxNamespace, Domain: kurelDomain})
 	return err

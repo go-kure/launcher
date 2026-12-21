@@ -314,7 +314,7 @@ func TestFeatureGates_OpenSchemasChangeNoOutput(t *testing.T) {
 				doc, _ := openGateDoc(kind, c.spec)
 				on, _ := oam.FeatureGateOnByDefault(c.gate)
 				above := oam.KubernetesVersion{Major: on.Major, Minor: on.Minor + 5}
-				transformer := newBuiltinTransformer()
+				transformer := NewBuiltinTransformer()
 				parse := func() *oam.Application {
 					app, err := oam.ParseWithExtraTypes([]byte(doc), nil, transformer.LowerableTypes())
 					if err != nil {
@@ -352,7 +352,7 @@ func TestFeatureGates_GoBuiltPodSpecRefusedBelow(t *testing.T) {
 	below := oam.KubernetesVersion{Major: on.Major, Minor: on.Minor - 1}
 	for _, kind := range podTemplateGateKinds {
 		t.Run(kind, func(t *testing.T) {
-			transformer := newBuiltinTransformer()
+			transformer := NewBuiltinTransformer()
 			doc, _ := openGateDoc(kind, "containers:\n  - name: app\n    image: ghcr.io/example/app:v1.0.0\n")
 			build := func() *oam.Application {
 				app, err := oam.ParseWithExtraTypes([]byte(doc), nil, transformer.LowerableTypes())
@@ -540,7 +540,7 @@ func TestFeatureGates_CnpgPoolerFragmentsBuild(t *testing.T) {
 		}
 		t.Run(c.name, func(t *testing.T) {
 			doc, _ := openGateDoc("cnpg-pooler", c.spec)
-			transformer := newBuiltinTransformer()
+			transformer := NewBuiltinTransformer()
 			app, err := oam.ParseWithExtraTypes([]byte(doc), nil, transformer.LowerableTypes())
 			if err != nil {
 				t.Fatalf("parsing: %v", err)
