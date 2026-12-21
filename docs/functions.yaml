@@ -46,7 +46,7 @@ functions:
     # also: pkg/cmd/kurel/shipped_datastore_test.go:TestShippedDatastoreAllParts (the replicated store)
     # also: pkg/oam/builtin/traits/env_test.go:TestEnvTrait_WritesASecretKeyAndAConfigMapKey (the env and env-from traits)
     # also: pkg/oam/builtin/traits/container_test.go:TestSidecar_IsAddedToTheOnlyWorkload (the sidecar and init-container traits)
-    proof: pkg/cmd/kurel/fixtures_test.go:TestFixtures
+    proof: pkg/kurel/fixtures_test.go:TestFixtures
   - id: settings-secrets-certificates
     name: Settings, secrets and certificates
     does: "Set an application's settings, secrets and TLS certificates: in the file, from a secret store or cert-manager."
@@ -66,7 +66,7 @@ functions:
       - /trait/configmap
       - /trait/external-secret
       - /trait/secret
-    proof: pkg/cmd/kurel/secret_twin_test.go:TestSecretTwin_SameSecretBothWays
+    proof: pkg/kurel/secret_twin_test.go:TestSecretTwin_SameSecretBothWays
   - id: storage-and-backup
     name: Storage and backups
     does: Describe disk storage, snapshots and VolSync backups, and mount a volume into a workload's containers.
@@ -87,7 +87,7 @@ functions:
     # testdata: pvc-trait, volsync-minimal, volsync-restore
     # also: pkg/oam/builtin/traits/volume_test.go:TestVolumeTrait_AddsEachSourceOnceWithItsMount (the volume trait)
     # also: pkg/oam/shipped/volumesnapshot_test.go:TestShippedSnapshotDefinitionsBuildOneValidDocument (snapshots)
-    proof: pkg/cmd/kurel/fixtures_test.go:TestFixtures
+    proof: pkg/kurel/fixtures_test.go:TestFixtures
   - id: application-access
     name: Access to an application
     does: "Set how an application is reached: through a Service, an Ingress or Gateway API routes."
@@ -111,7 +111,7 @@ functions:
       - /trait/httproute
       - /trait/ingress
     # testdata: service-fronting-deployment, webservice-expose-ingress, webservice-expose-gateway
-    proof: pkg/cmd/kurel/fixtures_test.go:TestFixtures
+    proof: pkg/kurel/fixtures_test.go:TestFixtures
   - id: network-rules
     name: Network rules
     does: Set which network traffic is allowed, and describe Cilium, MetalLB and Service address range objects.
@@ -140,7 +140,7 @@ functions:
       - /trait/networkpolicy
     # testdata: networkpolicy-minimal, cilium-bgpclusterconfig-component, metallb-ipaddresspool-component,
     # testdata: servicecidr-component
-    proof: pkg/cmd/kurel/fixtures_test.go:TestFixtures
+    proof: pkg/kurel/fixtures_test.go:TestFixtures
   - id: scale-and-availability
     name: Scaling and availability
     does: Set autoscaling, how pods are spread and how many of them a node drain may take down.
@@ -153,7 +153,7 @@ functions:
       - /trait/topology-spread
     # testdata: scaler-minimal, poddisruptionbudget-component
     # also: pkg/cmd/kurel/build_test.go:TestBuildCommand_TopologySpreadTrait (spread)
-    proof: pkg/cmd/kurel/fixtures_test.go:TestFixtures
+    proof: pkg/kurel/fixtures_test.go:TestFixtures
   - id: permissions-and-security
     name: Permissions and pod security
     does: Set the permissions an application has and the security settings of its pods.
@@ -168,7 +168,7 @@ functions:
       - /trait/security-context
     # testdata: role-component, rolebinding-component
     # also: pkg/cmd/kurel/build_test.go:TestBuildCommand_SecurityContextTraitKeepsAuthoredContext (pod security)
-    proof: pkg/cmd/kurel/fixtures_test.go:TestFixtures
+    proof: pkg/kurel/fixtures_test.go:TestFixtures
   - id: cluster-objects
     name: Cluster objects
     does: Describe namespaces, quotas, priority and runtime classes, API extensions, admission rules and node features.
@@ -190,7 +190,7 @@ functions:
     # testdata: namespace-component, resourcequota-component, priorityclass-component, apiservice-component,
     # testdata: validatingadmissionpolicy-component
     # also: pkg/oam/shipped/nodefeaturerule_test.go:TestNodeFeatureRuleBuilds (node features)
-    proof: pkg/cmd/kurel/fixtures_test.go:TestFixtures
+    proof: pkg/kurel/fixtures_test.go:TestFixtures
   - id: monitoring
     name: Monitoring
     does: Set how metrics, logs and traces are collected, stored, alerted on and accessed, with VictoriaMetrics or Prometheus.
@@ -231,7 +231,7 @@ functions:
       - /trait/monitoring
     # testdata: servicemonitor-component, prometheusrule-component
     # also: pkg/oam/builtin/traits/monitoring_test.go:TestMonitoring_RulesWriteAVMRule (VictoriaMetrics alerts)
-    proof: pkg/cmd/kurel/fixtures_test.go:TestFixtures
+    proof: pkg/kurel/fixtures_test.go:TestFixtures
   - id: charts-and-sources
     name: Helm charts and Flux sources
     does: Describe Helm charts, Flux sources and what Flux applies from them, with image updates and notifications.
@@ -289,7 +289,7 @@ functions:
       - /component/s3-access.launcher.gokure.dev@v1.0.0
     # testdata: postgresql-basic, mariadb-component, garage-bucket-component, garage-key-component
     # also: pkg/cmd/kurel/s3_access_test.go:TestS3AccessExample (S3 settings)
-    proof: pkg/cmd/kurel/fixtures_test.go:TestFixtures
+    proof: pkg/kurel/fixtures_test.go:TestFixtures
   - id: existing-manifests
     name: Bring existing manifests
     does: Include Kubernetes objects and CRDs you already have, as YAML, in an application.

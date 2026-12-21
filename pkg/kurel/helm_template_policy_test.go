@@ -77,7 +77,7 @@ spec:
 
 	transform := func(t *testing.T, registries ...string) ([]client.Object, error) {
 		t.Helper()
-		transformer := newBuiltinTransformer()
+		transformer := NewBuiltinTransformer()
 		app, err := oam.ParseWithExtraTypes([]byte(appYAML), nil, transformer.LowerableTypes())
 		if err != nil {
 			t.Fatalf("parsing: %v", err)

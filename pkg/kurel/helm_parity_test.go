@@ -83,12 +83,8 @@ func TestHelmParity(t *testing.T) {
 // buildManifests runs kurel build and returns its stdout.
 func buildManifests(t *testing.T, appPath, profilePath string) string {
 	t.Helper()
-	cmd := NewKurelCommand()
 	var out, stderr bytes.Buffer
-	cmd.SetOut(&out)
-	cmd.SetErr(&stderr)
-	cmd.SetArgs([]string{"build", appPath, "--profile", profilePath})
-	if err := cmd.Execute(); err != nil {
+	if err := buildInto(&out, &stderr, appPath, profilePath, ""); err != nil {
 		t.Fatalf("kurel build %s: %v\nstderr: %s", appPath, err, stderr.String())
 	}
 	return out.String()

@@ -30,7 +30,7 @@ func webserviceApp(props map[string]any, traits ...oam.Trait) *oam.Application {
 // is forwarded to the deployment member — the default for an extension's trait.
 func TestWebserviceRule_OriginRule(t *testing.T) {
 	var seen oam.Component
-	tr := newBuiltinTransformer()
+	tr := NewBuiltinTransformer()
 	tr.RegisterTraitLowering(originProbeRule{seen: &seen})
 
 	_, err := tr.Transform(webserviceApp(map[string]any{"image": "nginx:1"}, oam.Trait{Type: "origin-probe"}),
@@ -62,7 +62,7 @@ func TestWebserviceRule_OriginRule(t *testing.T) {
 //
 //	component "web": image "UPPER CASE" rejected: could not parse reference: UPPER CASE
 func TestWebserviceRule_ParseErrorPrefix(t *testing.T) {
-	_, err := newBuiltinTransformer().Transform(webserviceApp(map[string]any{"image": "UPPER CASE"}),
+	_, err := NewBuiltinTransformer().Transform(webserviceApp(map[string]any{"image": "UPPER CASE"}),
 		oam.TransformContext{Namespace: "ns", Domain: kurelDomain})
 	const want = `lowering component "web" (type "webservice") in document "app" (kind "Application"): ` +
 		`image "UPPER CASE" rejected: could not parse reference: UPPER CASE`
@@ -83,7 +83,7 @@ func TestWebserviceRule_ParseErrorPrefix(t *testing.T) {
 func TestWebserviceRule_ForwardedTraitKeepsCapabilityEnforcement(t *testing.T) {
 	app := webserviceApp(map[string]any{"image": "nginx:1"},
 		oam.Trait{Type: "expose", Properties: map[string]any{"hostnames": []any{"web.example.com"}}})
-	_, err := newBuiltinTransformer().Transform(app, oam.TransformContext{Namespace: "ns", Domain: kurelDomain})
+	_, err := NewBuiltinTransformer().Transform(app, oam.TransformContext{Namespace: "ns", Domain: kurelDomain})
 	if !stderrors.Is(err, oam.ErrMissingCapability) {
 		t.Errorf("expected ErrMissingCapability for expose on a webservice with no capability, got: %v", err)
 	}
@@ -94,11 +94,11 @@ func TestWebserviceRule_ForwardedTraitKeepsCapabilityEnforcement(t *testing.T) {
 // against the schema the former WebserviceHandler published
 // (pkg/oam/builtin/components/testdata/webservice-property-schema.json).
 func TestNewBuiltinTransformer_PublishesWebserviceSchemaUnchanged(t *testing.T) {
-	want, err := os.ReadFile("../../oam/builtin/components/testdata/webservice-property-schema.json")
+	want, err := os.ReadFile("../oam/builtin/components/testdata/webservice-property-schema.json")
 	if err != nil {
 		t.Fatalf("reading the captured schema: %v", err)
 	}
-	published, ok := newBuiltinTransformer().HandlerSchemas().Components["webservice"]
+	published, ok := NewBuiltinTransformer().HandlerSchemas().Components["webservice"]
 	if !ok {
 		t.Fatal("HandlerSchemas() publishes no schema for webservice")
 	}
