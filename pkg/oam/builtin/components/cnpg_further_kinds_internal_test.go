@@ -43,6 +43,11 @@ func cnpgFurtherRefused(want string, breaks ...map[string]any) []cnpgFurtherRefu
 // cnpgFurtherTransitionRule is why a rule that reads oldSelf is left to the
 // API server: it compares the object with the stored one, and a build has
 // none.
+const (
+	cnpgFurtherCertificateTimes   = "the API server checks it: it reads duration or renewBefore of the client certificate, which the kind refuses: added in cloudnative-pg v1.31.0, not offered yet"
+	cnpgFurtherPasswordNotOffered = "it reads password, which the kind refuses: added in cloudnative-pg v1.31.0, not offered yet"
+)
+
 const cnpgFurtherTransitionRule = "a transition rule: it compares a field with its value on the stored object, which a build does not have"
 
 // cnpgFurtherKinds lists seven kind components of the CloudNativePG API
@@ -171,6 +176,29 @@ var cnpgFurtherKinds = []struct {
 		left: map[string]string{
 			"spec.cluster: self == oldSelf":   cnpgFurtherTransitionRule,
 			"spec: self.name == oldSelf.name": cnpgFurtherTransitionRule,
+			// The rules of the block `clientCertificate` on its duration and
+			// renewBefore, fields of cloudnative-pg v1.31.0.
+			"spec.clientCertificate: !has(self.duration) || !self.duration.matches('^([0-9]+([.][0-9]+)?(ns|us|ms|s|m|h))+$') || duration(self.duration) >= duration('1m')":                                                                                                                                            cnpgFurtherCertificateTimes,
+			"spec.clientCertificate: !has(self.duration) || self.duration.matches('^([0-9]+([.][0-9]+)?(ns|us|ms|s|m|h))+$')":                                                                                                                                                                                          cnpgFurtherCertificateTimes,
+			"spec.clientCertificate: !has(self.renewBefore) || !has(self.duration) || !self.renewBefore.matches('^([0-9]+([.][0-9]+)?(ns|us|ms|s|m|h))+$') || !self.duration.matches('^([0-9]+([.][0-9]+)?(ns|us|ms|s|m|h))+$') || duration(self.renewBefore) + duration(self.renewBefore) <= duration(self.duration)": cnpgFurtherCertificateTimes,
+			"spec.clientCertificate: !has(self.renewBefore) || !self.renewBefore.matches('^([0-9]+([.][0-9]+)?(ns|us|ms|s|m|h))+$') || duration(self.renewBefore) >= duration('30s')":                                                                                                                                  cnpgFurtherCertificateTimes,
+			"spec.clientCertificate: !has(self.renewBefore) || has(self.duration)":                                                  cnpgFurtherCertificateTimes,
+			"spec.clientCertificate: !has(self.renewBefore) || self.renewBefore.matches('^([0-9]+([.][0-9]+)?(ns|us|ms|s|m|h))+$')": cnpgFurtherCertificateTimes,
+			// The rules that read `password`, which the kind refuses.
+			"spec.password.criteria: (has(self.allowRepeat) && self.allowRepeat) || !has(self.digits) || self.digits <= 10":                                                                                                                                                     cnpgFurtherPasswordNotOffered,
+			"spec.password.criteria: (has(self.allowRepeat) && self.allowRepeat) || !has(self.symbols) || self.symbols <= (has(self.symbolCharacters) ? size(self.symbolCharacters) : 30)":                                                                                      cnpgFurtherPasswordNotOffered,
+			"spec.password.criteria: (has(self.allowRepeat) && self.allowRepeat) || self.length - (has(self.digits) ? self.digits : (self.length / 4 > 10 ? 10 : self.length / 4)) - (has(self.symbols) ? self.symbols : 0) <= ((has(self.noUpper) && self.noUpper) ? 26 : 52)": cnpgFurtherPasswordNotOffered,
+			"spec.password.criteria: (has(self.digits) ? self.digits : (self.length / 4 > 10 ? 10 : self.length / 4)) + (has(self.symbols) ? self.symbols : 0) <= self.length":                                                                                                  cnpgFurtherPasswordNotOffered,
+			"spec.password: !has(self.duration) || duration(self.duration) >= duration('1m')":                                                                                                                                                                                   cnpgFurtherPasswordNotOffered,
+			"spec.password: !has(self.renewBefore) || (has(self.duration) && duration(self.renewBefore).getSeconds() * 2 <= duration(self.duration).getSeconds())":                                                                                                              cnpgFurtherPasswordNotOffered,
+			"spec.password: self.mode != 'secret' || has(self.secret)":                                                               cnpgFurtherPasswordNotOffered,
+			"spec.password: self.mode == 'generate' || !has(self.criteria)":                                                          cnpgFurtherPasswordNotOffered,
+			"spec.password: self.mode == 'generate' || (!has(self.duration) && !has(self.renewBefore))":                              cnpgFurtherPasswordNotOffered,
+			"spec.password: self.mode == 'generate' || self.mode == 'secret' || !has(self.secret)":                                   cnpgFurtherPasswordNotOffered,
+			"spec: !has(oldSelf.password) || has(self.password)":                                                                     cnpgFurtherTransitionRule,
+			"spec: !has(self.password) || !has(self.disablePassword) || !self.disablePassword":                                       cnpgFurtherPasswordNotOffered,
+			"spec: !has(self.password) || !has(self.passwordSecret)":                                                                 cnpgFurtherPasswordNotOffered,
+			"spec: !has(self.validUntil) || !has(self.password) || self.password.mode != 'generate' || !has(self.password.duration)": cnpgFurtherPasswordNotOffered,
 		},
 	},
 	{
@@ -473,6 +501,11 @@ func TestCnpgFurtherKinds_RequiredMatchCRD(t *testing.T) {
 			}
 			var listed []string
 			for _, path := range crdRequired {
+				// A field under a path the kind refuses whatever is authored
+				// there cannot be written unauthored (requiredWrittenUnauthorable).
+				if _, refused := unauthorableAncestor(kind.component, path); refused {
+					continue
+				}
 				f, ok := fields[path]
 				switch {
 				case !ok:
@@ -576,8 +609,8 @@ func TestCnpgFurtherKinds_ExpressionRules(t *testing.T) {
 		})
 	}
 	// Vacuity guard: the walk reads the rules of all seven CRDs.
-	if total != 26 || checked != 15 {
-		t.Errorf("the seven CRDs declare %d expression rules and the kinds check %d, want 26 and 15", total, checked)
+	if total != 46 || checked != 15 {
+		t.Errorf("the seven CRDs declare %d expression rules and the kinds check %d, want 46 and 15", total, checked)
 	}
 }
 

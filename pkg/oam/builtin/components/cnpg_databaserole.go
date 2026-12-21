@@ -89,7 +89,7 @@ func (h *CnpgDatabaseRoleHandler) declaredSchema() map[string]oam.PropertySchema
 		"databaseRoleReclaimPolicy": withEnum(str("databaseRoleReclaimPolicy: what happens to the role when the DatabaseRole object is deleted: retain or delete. Unset, the API's default applies: retain."), cnpgDatabaseRoleReclaims...),
 		"clientCertificate": {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true,
-			Description: spec + "clientCertificate: has the operator issue and renew a TLS client certificate for the role, in the Secret <object name>-client-cert: enabled (unset, the API's default applies: true). An enabled certificate requires login: true.",
+			Description: spec + "clientCertificate: has the operator issue and renew a TLS client certificate for the role, in the Secret <object name>-client-cert: enabled (unset, the API's default applies: true). An enabled certificate requires login: true. Its duration and renewBefore are not offered yet.",
 		},
 	}
 }
@@ -103,6 +103,7 @@ var cnpgDatabaseRoleDefaultedZeroFields = map[string]string{
 	"connectionLimit":           "-1",
 	"databaseRoleReclaimPolicy": `"retain"`,
 	"ensure":                    `"present"`,
+	"password.criteria.length":  "24",
 }
 
 // cnpgDatabaseRoleRequiredText is what the generated required paths of the
@@ -166,8 +167,17 @@ func validateCnpgDatabaseRole(spec *cnpgv1.DatabaseRoleSpec) error {
 	if spec.Ensure == cnpgv1.EnsureAbsent {
 		return errors.New("ensure: absent is not supported for a DatabaseRole, the CRD refuses it; delete the object with databaseRoleReclaimPolicy: delete instead")
 	}
+	if spec.Password != nil {
+		return refuseNotOffered("password", cnpgSince131)
+	}
 	if spec.PasswordSecret != nil && spec.DisablePassword {
 		return errors.New("passwordSecret and disablePassword: true are both set; the API takes at most one")
+	}
+	if cert := spec.ClientCertificate; cert != nil && cert.Duration != nil {
+		return refuseNotOffered("clientCertificate.duration", cnpgSince131)
+	}
+	if cert := spec.ClientCertificate; cert != nil && cert.RenewBefore != nil {
+		return refuseNotOffered("clientCertificate.renewBefore", cnpgSince131)
 	}
 	if cert := spec.ClientCertificate; cert != nil && (cert.Enabled == nil || *cert.Enabled) && !spec.Login {
 		return errors.New("clientCertificate: an enabled client certificate requires login: true (enabled is true unless it is authored false)")

@@ -160,7 +160,9 @@ names.
 - **Tests:**
   - `TestCnpgClusterSchema_CoversClusterSpec` pins the schema to `ClusterSpec`
     by reflection: each json field is published with its type or listed with a
-    reason in `cnpgClusterExcludedFields` (empty today), and a schema key with
+    reason in `cnpgClusterExcludedFields` (two fields today, which the kind refuses:
+    `immediateShutdownTimeout` and `resourcesUpdateStrategy`, added in
+    cloudnative-pg v1.31.0), and a schema key with
     no field or a stale exclusion also fails, so a CNPG bump that adds, removes
     or retypes a field names it. ["The schema" is the `cnpg-cluster` property
     schema, which the reference page describes, "a CNPG bump" is a new version

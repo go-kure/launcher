@@ -434,6 +434,9 @@ var policyFreeKinds = []policyFreeKind{
 		typ: reflect.TypeFor[cnpgv1.DatabaseRoleSpec](), namespaced: true,
 		minimal: cnpgDatabaseRoleMinimal(),
 		full:    cnpgDatabaseRoleFull(),
+		unfixtured: map[string]string{
+			"password": "refused: added in cloudnative-pg v1.31.0, not offered yet (cnpgFurtherKindRefusals)",
+		},
 	},
 	{
 		component: "cnpg-imagecatalog", handler: &components.CnpgImageCatalogHandler{},

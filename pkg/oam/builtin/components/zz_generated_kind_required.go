@@ -1014,6 +1014,8 @@ var kindRequiredPaths = map[string][]string{
 		"bootstrap.initdb.secret.name",
 		"bootstrap.pg_basebackup.secret.name",
 		"bootstrap.pg_basebackup.source",
+		"bootstrap.pg_basebackup.tablespaceMapping[].name",
+		"bootstrap.pg_basebackup.tablespaceMapping[].sourceLocation",
 		"bootstrap.recovery.backup.endpointCA.key",
 		"bootstrap.recovery.backup.endpointCA.name",
 		"bootstrap.recovery.backup.name",

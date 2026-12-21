@@ -210,6 +210,26 @@ func TestCnpgClusterHandler_StrictDecode(t *testing.T) {
 	}
 }
 
+// TestCnpgClusterHandler_RefusesFieldsNotOfferedYet: the two ClusterSpec
+// fields cloudnative-pg v1.31.0 added are excluded from the schema
+// (cnpgClusterExcludedFields), and the component refuses them.
+func TestCnpgClusterHandler_RefusesFieldsNotOfferedYet(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		props   map[string]any
+		wantErr string
+	}{
+		{"immediateShutdownTimeout", map[string]any{"immediateShutdownTimeout": 60}, "immediateShutdownTimeout: not offered yet: added in cloudnative-pg v1.31.0"},
+		{"resourcesUpdateStrategy", map[string]any{"resourcesUpdateStrategy": "inPlace"}, "resourcesUpdateStrategy: not offered yet: added in cloudnative-pg v1.31.0"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := cnpgClusterErr(t, tt.props); err == nil || err.Error() != tt.wantErr {
+				t.Errorf("err = %v, want %q", err, tt.wantErr)
+			}
+		})
+	}
+}
+
 // TestCnpgClusterHandler_RefusesUncarriedValues: an authored 0, false or ""
 // that the typed spec decodes but omits when encoded (omitempty on a
 // non-pointer field) reaches the API server as absent. Where the CRD default
