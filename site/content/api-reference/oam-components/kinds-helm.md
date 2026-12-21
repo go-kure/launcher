@@ -419,7 +419,7 @@ component name when another rule emits it in the same lowering round.
 
 ### Example
 
-The component in `pkg/cmd/kurel/testdata/helm-repository/app.yaml`, built
+The component in `pkg/kurel/testdata/helm-repository/app.yaml`, built
 against the `cluster.yaml` beside it, gives the `expected.yaml` beside it. The
 fixture test compares the two.
 
@@ -481,7 +481,7 @@ the error adds a pointer to `helm`; any other unknown key gets the plain error.
 
 ### Example
 
-The component in `pkg/cmd/kurel/testdata/flux-sources/app.yaml`, built against
+The component in `pkg/kurel/testdata/flux-sources/app.yaml`, built against
 the `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture
 test compares the two.
 
@@ -771,7 +771,7 @@ own templates set, and `postRenderers`.
 ### Example
 
 The component in
-`pkg/cmd/kurel/testdata/helmrelease-oci-chart-component/app.yaml`, built against
+`pkg/kurel/testdata/helmrelease-oci-chart-component/app.yaml`, built against
 the `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture
 test compares the two.
 
@@ -1763,6 +1763,6 @@ for `helmrelease`: see its Defaults paragraph.
 
 ### Example
 
-The component in `pkg/cmd/kurel/testdata/oci/app.yaml`, built against the
+The component in `pkg/kurel/testdata/oci/app.yaml`, built against the
 `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture test
 compares the two.

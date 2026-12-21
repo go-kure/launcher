@@ -86,7 +86,7 @@ the library writes leaves an empty status out.
 
 ### Example
 
-The component in `pkg/cmd/kurel/testdata/metallb-bfdprofile-component/app.yaml`,
+The component in `pkg/kurel/testdata/metallb-bfdprofile-component/app.yaml`,
 built against the `cluster.yaml` beside it, gives the `expected.yaml` beside it.
 The fixture test compares the two.
 
@@ -215,7 +215,7 @@ writes leaves an empty status out.
 
 ### Example
 
-The component in `pkg/cmd/kurel/testdata/metallb-bgpadvertisement-component/app.yaml`,
+The component in `pkg/kurel/testdata/metallb-bgpadvertisement-component/app.yaml`,
 built against the `cluster.yaml` beside it, gives the `expected.yaml` beside it.
 The fixture test compares the two.
 
@@ -364,7 +364,7 @@ the library writes leaves an empty status out.
 
 ### Example
 
-The component in `pkg/cmd/kurel/testdata/metallb-bgppeer-component/app.yaml`,
+The component in `pkg/kurel/testdata/metallb-bgppeer-component/app.yaml`,
 built against the `cluster.yaml` beside it, gives the `expected.yaml` beside it.
 The fixture test compares the two.
 
@@ -446,7 +446,7 @@ leaves an empty status out.
 
 ### Example
 
-The component in `pkg/cmd/kurel/testdata/metallb-community-component/app.yaml`,
+The component in `pkg/kurel/testdata/metallb-community-component/app.yaml`,
 built against the `cluster.yaml` beside it, gives the `expected.yaml` beside it.
 The fixture test compares the two.
 
@@ -553,7 +553,7 @@ a status that holds nothing else out.
 
 ### Example
 
-The component in `pkg/cmd/kurel/testdata/metallb-ipaddresspool-component/app.yaml`,
+The component in `pkg/kurel/testdata/metallb-ipaddresspool-component/app.yaml`,
 built against the `cluster.yaml` beside it, gives the `expected.yaml` beside it.
 The fixture test compares the two.
 
@@ -653,6 +653,6 @@ leaves an empty status out.
 
 ### Example
 
-The component in `pkg/cmd/kurel/testdata/metallb-l2advertisement-component/app.yaml`,
+The component in `pkg/kurel/testdata/metallb-l2advertisement-component/app.yaml`,
 built against the `cluster.yaml` beside it, gives the `expected.yaml` beside it.
 The fixture test compares the two.

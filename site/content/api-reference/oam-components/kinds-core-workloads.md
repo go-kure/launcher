@@ -195,7 +195,7 @@ and that addresses it by any other `portName` is refused at build time
 
 ### Example
 
-- `worker`: The component in `pkg/cmd/kurel/testdata/worker-minimal/app.yaml`, built against
+- `worker`: The component in `pkg/kurel/testdata/worker-minimal/app.yaml`, built against
   the `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture test compares
   the two.
 - `webservice`: No example yet.
@@ -323,7 +323,7 @@ filled is not bounded where the author omits it, as on `pod`.
 
 ### Example
 
-The component in `pkg/cmd/kurel/testdata/deployment-ports/app.yaml` authors
+The component in `pkg/kurel/testdata/deployment-ports/app.yaml` authors
 the spec as the API shapes it:
 
 ```yaml
@@ -626,13 +626,13 @@ which the API server mirrors into it. The long `resources` spelling of
 ### Example
 
 - `serviceaccount`: The component in
-  `pkg/cmd/kurel/testdata/serviceaccount-component/app.yaml`, built against the `cluster.yaml`
+  `pkg/kurel/testdata/serviceaccount-component/app.yaml`, built against the `cluster.yaml`
   beside it, gives the `expected.yaml` beside it. The fixture test compares the two.
 - `persistentvolumeclaim`: The component in
-  `pkg/cmd/kurel/testdata/persistentvolumeclaim-component/app.yaml`, built against the
+  `pkg/kurel/testdata/persistentvolumeclaim-component/app.yaml`, built against the
   `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture test compares the
   two.
-- `configmap`: The component in `pkg/cmd/kurel/testdata/configmap-component/app.yaml`, built
+- `configmap`: The component in `pkg/kurel/testdata/configmap-component/app.yaml`, built
   against the `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture test
   compares the two.
 
@@ -769,13 +769,13 @@ runs a pod or requests storage, so `ApplyPolicy` is a no-op.
 
 ### Example
 
-- `namespace`: The component in `pkg/cmd/kurel/testdata/namespace-component/app.yaml`, built
+- `namespace`: The component in `pkg/kurel/testdata/namespace-component/app.yaml`, built
   against the `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture test
   compares the two.
-- `limitrange`: The component in `pkg/cmd/kurel/testdata/limitrange-component/app.yaml`, built
+- `limitrange`: The component in `pkg/kurel/testdata/limitrange-component/app.yaml`, built
   against the `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture test
   compares the two.
-- `resourcequota`: The component in `pkg/cmd/kurel/testdata/resourcequota-component/app.yaml`,
+- `resourcequota`: The component in `pkg/kurel/testdata/resourcequota-component/app.yaml`,
   built against the `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture
   test compares the two.
 
@@ -845,7 +845,7 @@ component.
 
 ### Example
 
-The component in `pkg/cmd/kurel/testdata/persistentvolume-component/app.yaml`, built against
+The component in `pkg/kurel/testdata/persistentvolume-component/app.yaml`, built against
 the `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture test compares
 the two.
 
@@ -1046,7 +1046,7 @@ an untagged or `:latest` image, an image volume's included.
 
 ### Example
 
-The component in `pkg/cmd/kurel/testdata/pod-component/app.yaml`, built against the
+The component in `pkg/kurel/testdata/pod-component/app.yaml`, built against the
 `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture test compares the
 two.
 
@@ -1147,7 +1147,7 @@ untagged or `:latest` image, an image volume's included.
 
 ### Example
 
-The component in `pkg/cmd/kurel/testdata/replicaset-component/app.yaml`, built against the
+The component in `pkg/kurel/testdata/replicaset-component/app.yaml`, built against the
 `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture test compares the
 two.
 
@@ -1191,7 +1191,7 @@ As for `replicaset`, with the refusals among the differences listed under Proper
 
 ### Example
 
-The component in `pkg/cmd/kurel/testdata/replicationcontroller-component/app.yaml`, built
+The component in `pkg/kurel/testdata/replicationcontroller-component/app.yaml`, built
 against the `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture test
 compares the two.
 
@@ -1258,7 +1258,7 @@ carried as authored and takes neither.
 
 ### Example
 
-The component in `pkg/cmd/kurel/testdata/podtemplate-component/app.yaml`, built against the
+The component in `pkg/kurel/testdata/podtemplate-component/app.yaml`, built against the
 `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture test compares the
 two.
 
@@ -1382,23 +1382,23 @@ transform then refuses the component (`no handler for component type …`).
 
 ### Example
 
-- `storageclass`: The component in `pkg/cmd/kurel/testdata/storageclass-component/app.yaml`,
+- `storageclass`: The component in `pkg/kurel/testdata/storageclass-component/app.yaml`,
   built against the `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture
   test compares the two.
 - `volumeattributesclass`: The component in
-  `pkg/cmd/kurel/testdata/volumeattributesclass-component/app.yaml`, built against the
+  `pkg/kurel/testdata/volumeattributesclass-component/app.yaml`, built against the
   `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture test compares the
   two.
-- `priorityclass`: The component in `pkg/cmd/kurel/testdata/priorityclass-component/app.yaml`,
+- `priorityclass`: The component in `pkg/kurel/testdata/priorityclass-component/app.yaml`,
   built against the `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture
   test compares the two.
-- `runtimeclass`: The component in `pkg/cmd/kurel/testdata/runtimeclass-component/app.yaml`,
+- `runtimeclass`: The component in `pkg/kurel/testdata/runtimeclass-component/app.yaml`,
   built against the `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture
   test compares the two.
-- `ingressclass`: The component in `pkg/cmd/kurel/testdata/ingressclass-component/app.yaml`,
+- `ingressclass`: The component in `pkg/kurel/testdata/ingressclass-component/app.yaml`,
   built against the `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture
   test compares the two.
-- `csidriver`: The component in `pkg/cmd/kurel/testdata/csidriver-component/app.yaml`, built
+- `csidriver`: The component in `pkg/kurel/testdata/csidriver-component/app.yaml`, built
   against the `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture test
   compares the two.
 
@@ -1481,7 +1481,7 @@ object's status is the controller's and is not written.
 
 ### Example
 
-The component in `pkg/cmd/kurel/testdata/horizontalpodautoscaler-component/app.yaml`, built
+The component in `pkg/kurel/testdata/horizontalpodautoscaler-component/app.yaml`, built
 against the `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture test
 compares the two.
 
@@ -1652,7 +1652,7 @@ would have filled is not bounded where the author omits it, as on `pod`.
 
 ### Example
 
-The component in `pkg/cmd/kurel/testdata/statefulset-ports/app.yaml` authors
+The component in `pkg/kurel/testdata/statefulset-ports/app.yaml` authors
 the spec as the API shapes it:
 
 ```yaml
@@ -1808,7 +1808,7 @@ bounded where the author omits it, as on `pod`.
 
 ### Example
 
-The component in `pkg/cmd/kurel/testdata/daemonset-ports/app.yaml` authors
+The component in `pkg/kurel/testdata/daemonset-ports/app.yaml` authors
 the spec as the API shapes it:
 
 ```yaml
@@ -1961,7 +1961,7 @@ replica maximum applies, and no policy default is filled.
                 image: ghcr.io/example/cleanup:v1.0.0
 ```
 
-The component in `pkg/cmd/kurel/testdata/cronjob-full/app.yaml`, built against
+The component in `pkg/kurel/testdata/cronjob-full/app.yaml`, built against
 the `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture
 test compares the two.
 
@@ -2085,7 +2085,7 @@ moves those refusals from build time to apply time.
 
 ### Example
 
-The component in `pkg/cmd/kurel/testdata/job-full/app.yaml`, built against the `cluster.yaml`
+The component in `pkg/kurel/testdata/job-full/app.yaml`, built against the `cluster.yaml`
 beside it, gives the `expected.yaml` beside it. The fixture test compares the two.
 
 ## passthrough

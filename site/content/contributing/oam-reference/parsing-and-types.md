@@ -25,7 +25,7 @@ Text in square brackets is added here to say what a moved sentence refers to.
   - `pkg/oam/authored_component_test.go` holds the reference's paragraph on a library caller's
     own component type: such a type parses and transforms, one registered with
     `RegisterComponent` alone is refused, and a `scaler` on an authored one is refused at parse.
-  - `pkg/cmd/kurel`'s `TestBuiltinComponentHandlers_AcceptedByParser` is the guard: it
+  - `pkg/kurel`'s `TestBuiltinComponentHandlers_AcceptedByParser` is the guard: it
     parses a minimal document for every registered built-in type through
     `ParseWithExtraTypes`, the same entry point `kurel build` uses. ["the guard" is the guard
     of the reference's rule that a component type is validated against this package's own
@@ -35,7 +35,7 @@ Text in square brackets is added here to say what a moved sentence refers to.
 ## Component type allowlist
 
 - **Tests:**
-  - `pkg/cmd/kurel`'s `TestKindLists_Complete` fails on a type of the list with no row here and
+  - `pkg/kurel`'s `TestKindLists_Complete` (`pkg/kurel`) fails on a type of the list with no row here and
     on a row of no type of the list, and `TestKindLists_InOrder` on a row out of place.
     ["the list" is `validComponentTypes`, "here" is the table of the reference's
     "Component type allowlist"; this sentence continued the reference's "A change that adds

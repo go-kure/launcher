@@ -49,7 +49,7 @@ func renderedIdentity(t *testing.T, cfg stack.ApplicationConfig) (name, namespac
 
 // buildMinimalChartTar packages a minimal Helm chart (Chart.yaml plus the
 // given extra files) as a gzipped tar. Duplicated locally from
-// pkg/cmd/kurel/build_test.go's identically-named helper: different package,
+// pkg/kurel/helpers_test.go's identically-named helper: different package,
 // no shared test-helper package to import it from.
 func buildMinimalChartTar(t *testing.T, name, version string, extraFiles map[string]string) []byte {
 	t.Helper()

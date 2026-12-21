@@ -1568,7 +1568,7 @@ added to an existing kind, because the authored path did not enforce the
 Parser Strictness that section promises. `docs/oam/design-gvk.md` § Parser
 Strictness states that an unrecognised key is a build error, which was true of
 the document envelope and not of a component's `properties` map. **It is true of both:** `kurel build` now calls
-`ValidateAuthoredProperties` (`pkg/cmd/kurel/build.go:149`, after parameter
+`ValidateAuthoredProperties` (`Render` in `pkg/kurel/render.go`, after parameter
 resolution so a package-mode `${...}` placeholder is not checked against its
 own bare-string type), which walks declared keys and shapes on the authored
 document itself. An authored `strategy` malformed enough to fail that check now

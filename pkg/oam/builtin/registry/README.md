@@ -5,7 +5,7 @@
 Package `registry` exports every built-in handler and lowering rule launcher implements,
 keyed by the type each one registers under, so a consumer registers the builtins from the
 library instead of keeping its own list. `kurel build` registers exactly these
-(`pkg/cmd/kurel`, `newBuiltinTransformer`).
+(`pkg/kurel`, `NewBuiltinTransformer`).
 
 | Function | Holds | Register with |
 |---|---|---|

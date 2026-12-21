@@ -141,7 +141,7 @@ What the code does now (`pkg/oam/ordering.go`, `buildCluster` in `pkg/oam/transf
    - `generateBundle` (`pkg/oam/in_document_collisions.go`) generates a bundle's own
      applications, then its children, so `GenerateApplications` returns them for `kurel`
      output, the collision check and the volume warnings;
-   - `rejectLayoutAugmentersInBundle` (`pkg/cmd/kurel/build.go`) follows the same
+   - `rejectLayoutAugmentersInBundle` (`pkg/kurel/render.go`) follows the same
      traversal;
    - `walkLeafBundles` still skips them, on purpose: the NetworkPolicy synthesis that uses
      it reads workloads, and an ordered application's own bundle holds only sources.
@@ -768,7 +768,7 @@ Explicit values are written into a Secret by `secretValues` under Flux delivery 
 | PersistentVolume (a `hostPath` or `local` source, `capacity.storage`) | No | Yes, since the `persistentvolume` kind (go-kure/launcher#790): a rendered PersistentVolume is held to what the kind holds its own to (`enforcePersistentVolumePolicy`, `enforce.go`). |
 | Namespace | HelmRelease and source in the Flux namespace | **Shipped (go-kure/launcher#794, item 4):** a namespaced object the chart rendered without `metadata.namespace` is given the application namespace, where a Helm install would create it (`stampRenderedNamespaces`, `helmtemplate_render.go`). A namespace the chart wrote is kept, and it is not checked. A cluster-scoped object is left as rendered. So is an object whose scope is unknown (a kind kure does not register, with no CustomResourceDefinition for it among the rendered objects; a chart's `crds/` directory is not rendered): it stays without a namespace, unless `scopeOverrides`, on the `helmtemplate` component or on `helm` under `delivery: template`, states the kind's scope (§7, item 11). |
 
-`kurel` sets no `Policy` (`runBuild`, `pkg/cmd/kurel/build.go`), so `NoopPolicy` applies
+`kurel` sets no `Policy` (`runBuild`, `pkg/cmd/kurel/build.go`, and `Render` in `pkg/kurel/render.go`), so `NoopPolicy` applies
 (`Transformer.TransformWithPolicy`, `pkg/oam/transform.go`): the registry allowlist is
 empty on every path, and the five security flags are denied. Only a library consumer that
 passes a `Policy` sets either.

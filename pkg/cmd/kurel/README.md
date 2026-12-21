@@ -30,9 +30,9 @@ containing `app.yaml` and optionally `kurel.yaml`) plus a platform `ClusterProfi
 Output goes to stdout by default, to one file with the global `-f/--output-file`, or to a
 directory with `--output`.
 
-All built-in component and trait handlers are registered automatically (via
-`builtinComponentHandlers()` / `builtinTraitHandlers()`, which return the library's
-exported sets from `pkg/oam/builtin/registry`, unfiltered; `testdata/builtin-registries.txt`
+All built-in component and trait handlers are registered automatically (by `NewBuiltinTransformer` in
+`pkg/kurel`, through `builtinComponentHandlers()` / `builtinTraitHandlers()`, which return the library's
+exported sets from `pkg/oam/builtin/registry`, unfiltered; `pkg/kurel/testdata/builtin-registries.txt`
 pins the set, `TestBuiltinRegistries_TypesUnchanged`), alongside the built-in lowering rules: the trait-position ones
 (`builtinTraitLoweringRules()` — currently just `expose`, registered via
 `RegisterBuiltinTraitLowering` rather than `RegisterBuiltinTrait`) and the
@@ -58,7 +58,7 @@ pair deployed as one component, or, when several `oci` components in the documen
 use the same artifact, version and interval with the same registry access, one
 shared `ocirepository` they all reference. So `builtinComponentHandlers()` must register `ocirepository` and
 `fluxcd-kustomization`, the kind-named projection of the Flux `Kustomization`,
-authorable on its own; the `oci` fixture under `testdata/` builds the pair. The built-in application policy
+authorable on its own; the `oci` fixture under `pkg/kurel/testdata/` builds the pair. The built-in application policy
 handlers are registered too (`builtinPolicyHandlers()` — `dependency` and `placement`,
 registered via `RegisterPolicy`). Every registered handler and rule
 declares a `PropertySchema` for its user-facing properties, so every authored
@@ -96,7 +96,7 @@ with and without it. The kind-named Flux source components — `helmrepository`,
 `ocirepository`, `gitrepository` and `bucket` (go-kure/launcher#347), and
 `helmchart` (go-kure/launcher#351), each emitting exactly one source CR — are
 registered in both `builtinComponentHandlers()` and `pkg/oam`'s component
-allowlist; the `flux-sources` fixture under `testdata/` builds all five. The `cnpg-cluster` component — the full-fidelity,
+allowlist; the `flux-sources` fixture under `pkg/kurel/testdata/` builds all five. The `cnpg-cluster` component — the full-fidelity,
 opinion-free projection of a CloudNativePG `Cluster` — is registered in
 `builtinComponentHandlers()` and `pkg/oam`'s component allowlist; the
 `cnpg-cluster-minimal` and `cnpg-cluster-full` fixtures build it. Its siblings
@@ -175,7 +175,7 @@ at its position.
 | `issuer` | An Issuer in the build namespace. No capability is required of the cluster profile to build it. |
 | `limitrange` | |
 | `listenerset` | A ListenerSet in the build namespace. No capability is required of the cluster profile to build it. |
-| `mariadb` | A three-replica Galera MariaDB (`k8s.mariadb.com/v1alpha1`) with an image, storage, resources and the images of the Galera agent and init container, in the build namespace (`testdata/mariadb-component`). No capability is required to build it. |
+| `mariadb` | A three-replica Galera MariaDB (`k8s.mariadb.com/v1alpha1`) with an image, storage, resources and the images of the Galera agent and init container, in the build namespace (`pkg/kurel/testdata/mariadb-component`). No capability is required to build it. |
 | `mariadb-backup` | A scheduled mariadb-operator Backup that names its MariaDB and a claim to write to, in the build namespace. No capability is required to build it. |
 | `mariadb-physicalbackup` | A mariadb-operator PhysicalBackup that names its MariaDB and a claim to write to. No capability is required to build it. |
 | `mariadb-restore` | A mariadb-operator Restore from a named Backup. No capability is required to build it. |
@@ -262,7 +262,7 @@ it is one of them, and so does a listed field no kind has any more. A field whos
 test lists those by hand.
 
 Because a lowering rule may claim types the parser would otherwise reject, `build`
-constructs the transformer BEFORE parsing the Application: `newBuiltinTransformer()`
+constructs the transformer BEFORE parsing the Application: `kurel.NewBuiltinTransformer()`
 runs first, and its `LowerableTypes()` (the kinds/component-types/trait-types claimed
 by its registered lowering rules — `worker`, `webservice`, `postgresql`, `helm`, `oci` and
 `expose` today) is passed into

@@ -58,12 +58,12 @@ file.
   - go-kure/launcher#785 (row 20 of the migration table: every HelmRelease
     carries `spec.releaseName`).
 - **Tests:**
-  - `TestHelmParity` (`pkg/cmd/kurel`) pins it on three fixture pairs: the last
+  - `TestHelmParity` (`pkg/kurel`) pins it on three fixture pairs: the last
     `helmchart` output of each input, frozen before the removal, is diffed
     against the `helm` build, and the diffs are in
-    `pkg/cmd/kurel/testdata/helm-parity/`. ("it" is the reference's "The output
+    `pkg/kurel/testdata/helm-parity/`. ("it" is the reference's "The output
     then changes only as this table says"; the test is in
-    `pkg/cmd/kurel/helm_parity_test.go`.)
+    `pkg/kurel/helm_parity_test.go`.)
 
 ## helmrelease
 
@@ -162,7 +162,7 @@ file.
     entry from `values`, and a dependency's ordinary key, where it is the
     dependency's default; the test is
     `TestHelmSecretValues_AllowedShapesPrintNoValue` in
-    `pkg/cmd/kurel/helm_secret_values_test.go`.)
+    `pkg/kurel/helm_secret_values_test.go`.)
   - A test holds the two components to the same answer for the same objects and
     overrides. ("the two components" are `helmtemplate` and `manifests`; the
     test is `TestScopeOverrides_ManifestsAndTemplateDeliveryResolveAlike` in

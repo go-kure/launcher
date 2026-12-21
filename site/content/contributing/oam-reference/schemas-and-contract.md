@@ -35,9 +35,9 @@ Text in square brackets is added here to say what a moved sentence refers to.
   - go-kure/launcher#765 (nested `Required`, inside an object the author did write, is enforced).
   - go-kure/launcher#750 (for a trait a binding matches, the check reads the trait's properties as the rendering merges into them, recursively, so a required key the rendering supplies is not refused).
 - **Tests:**
-  - A completeness test (`pkg/cmd/kurel`) enforces that every built-in
+  - A completeness test (`pkg/kurel`) enforces that every built-in
     schema node declares exactly one of `Type` and `Types`.
-  - A completeness test (`pkg/cmd/kurel`) enforces that no built-in
+  - A completeness test (`pkg/kurel`) enforces that no built-in
     schema node is left without a description.
   - `TestPropertySchemaFields_FlatSiteDecisions` (`pkg/oam`) and
     `TestLoad_InputSchemaFieldDecisions` (`pkg/oam/model`) read the fields of
@@ -56,7 +56,7 @@ Text in square brackets is added here to say what a moved sentence refers to.
 - **Tests:**
   - What is
     asserted is the rule above: `TestBuiltinHandlerSchemaEnumMembersHoldNoNull`
-    (`pkg/cmd/kurel`) walks every schema that ships for a member holding a null,
+    (`pkg/kurel`) walks every schema that ships for a member holding a null,
     because the runtime arm only fires once a document validates against the property
     carrying the `Enum`. [The rule is that no `Enum` member holds a null.]
 

@@ -794,7 +794,7 @@ and `passthrough`) declares none either. A lowering rule declares the groups of 
 kinds it lowers into: the `postgresql` rule declares `postgresql.cnpg.io` and
 `barmancloud.cnpg.io`, the second with When `backup or recovery set`, and the
 `tls-certificate` rule declares `cert-manager.io`. A kind emits one object, so it
-declares one group; `pkg/cmd/kurel` renders every kind and fails when a kind emits a
+declares one group; `pkg/kurel` renders every kind and fails when a kind emits a
 custom group it does not declare, and when it declares one it does not emit. A trait
 that emits a custom resource declares its group the same way: `certificate`
 (`cert-manager.io`), `external-secret` (`external-secrets.io`), `volsync`
@@ -802,7 +802,7 @@ that emits a custom resource declares its group the same way: `certificate`
 (`gateway.networking.k8s.io`) and `monitoring` (`operator.victoriametrics.com`). The
 `expose` rule declares the superset of what it lowers into, the Gateway API group with
 When `controllerType gateway`. Every other trait declares none, as its objects are of core
-Kubernetes or it writes none, and `pkg/cmd/kurel` renders every trait but `expose` on its
+Kubernetes or it writes none, and `pkg/kurel` renders every trait but `expose` on its
 host and fails when a trait adds a custom group it does not declare, and when it declares
 one it does not add; `expose` must declare the union of the traits it lowers into
 (go-kure/launcher#2036).

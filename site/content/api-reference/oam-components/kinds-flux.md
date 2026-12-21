@@ -691,28 +691,28 @@ at apply. The object's status is the controller's and is not written.
 
 ### Example
 
-- `fluxcd-alert`: The component in `pkg/cmd/kurel/testdata/fluxcd-alert-component/app.yaml`,
+- `fluxcd-alert`: The component in `pkg/kurel/testdata/fluxcd-alert-component/app.yaml`,
   built against the `cluster.yaml` beside it, gives the `expected.yaml` beside it.
   The fixture test compares the two.
-- `fluxcd-provider`: The component in `pkg/cmd/kurel/testdata/fluxcd-provider-component/app.yaml`,
+- `fluxcd-provider`: The component in `pkg/kurel/testdata/fluxcd-provider-component/app.yaml`,
   built against the `cluster.yaml` beside it, gives the `expected.yaml` beside it.
   The fixture test compares the two.
-- `fluxcd-receiver`: The component in `pkg/cmd/kurel/testdata/fluxcd-receiver-component/app.yaml`,
+- `fluxcd-receiver`: The component in `pkg/kurel/testdata/fluxcd-receiver-component/app.yaml`,
   built against the `cluster.yaml` beside it, gives the `expected.yaml` beside it.
   The fixture test compares the two.
-- `imagepolicy`: The component in `pkg/cmd/kurel/testdata/imagepolicy-component/app.yaml`,
+- `imagepolicy`: The component in `pkg/kurel/testdata/imagepolicy-component/app.yaml`,
   built against the `cluster.yaml` beside it, gives the `expected.yaml` beside it.
   The fixture test compares the two.
-- `imagerepository`: The component in `pkg/cmd/kurel/testdata/imagerepository-component/app.yaml`,
+- `imagerepository`: The component in `pkg/kurel/testdata/imagerepository-component/app.yaml`,
   built against the `cluster.yaml` beside it, gives the `expected.yaml` beside it.
   The fixture test compares the two.
-- `imageupdateautomation`: The component in `pkg/cmd/kurel/testdata/imageupdateautomation-component/app.yaml`,
+- `imageupdateautomation`: The component in `pkg/kurel/testdata/imageupdateautomation-component/app.yaml`,
   built against the `cluster.yaml` beside it, gives the `expected.yaml` beside it.
   The fixture test compares the two.
-- `artifactgenerator`: The component in `pkg/cmd/kurel/testdata/artifactgenerator-component/app.yaml`,
+- `artifactgenerator`: The component in `pkg/kurel/testdata/artifactgenerator-component/app.yaml`,
   built against the `cluster.yaml` beside it, gives the `expected.yaml` beside it.
   The fixture test compares the two.
-- `resourcesetinputprovider`: The component in `pkg/cmd/kurel/testdata/resourcesetinputprovider-component/app.yaml`,
+- `resourcesetinputprovider`: The component in `pkg/kurel/testdata/resourcesetinputprovider-component/app.yaml`,
   built against the `cluster.yaml` beside it, gives the `expected.yaml` beside it.
   The fixture test compares the two.
 
@@ -966,18 +966,18 @@ or which scheme it uses, not which host it fetches from.
 
 ### Example
 
-- `helmrepository`: The component in `pkg/cmd/kurel/testdata/flux-sources/app.yaml`,
+- `helmrepository`: The component in `pkg/kurel/testdata/flux-sources/app.yaml`,
   built against the `cluster.yaml` beside it, gives the `expected.yaml` beside it.
   The fixture test compares the two.
-- `ocirepository`: The component in `pkg/cmd/kurel/testdata/flux-sources/app.yaml`,
+- `ocirepository`: The component in `pkg/kurel/testdata/flux-sources/app.yaml`,
   built against the `cluster.yaml` beside it, gives the `expected.yaml` beside it.
   The fixture test compares the two.
-- `gitrepository`: The component in `pkg/cmd/kurel/testdata/flux-sources/app.yaml`,
+- `gitrepository`: The component in `pkg/kurel/testdata/flux-sources/app.yaml`,
   built against the `cluster.yaml` beside it, gives the `expected.yaml` beside it.
   The fixture test compares the two.
-- `bucket`: The component in `pkg/cmd/kurel/testdata/flux-sources/app.yaml`,
+- `bucket`: The component in `pkg/kurel/testdata/flux-sources/app.yaml`,
   built against the `cluster.yaml` beside it, gives the `expected.yaml` beside it.
   The fixture test compares the two.
-- `helmchart`: The component in `pkg/cmd/kurel/testdata/flux-sources/app.yaml`,
+- `helmchart`: The component in `pkg/kurel/testdata/flux-sources/app.yaml`,
   built against the `cluster.yaml` beside it, gives the `expected.yaml` beside it.
   The fixture test compares the two.

@@ -66,7 +66,7 @@ its path.
 
 ### Example
 
-The component in `pkg/cmd/kurel/testdata/ingress-component/app.yaml`, built
+The component in `pkg/kurel/testdata/ingress-component/app.yaml`, built
 against the `cluster.yaml` beside it, gives the `expected.yaml` beside it. The
 fixture test compares the two.
 
@@ -153,7 +153,7 @@ its path.
 
 ### Example
 
-The component in `pkg/cmd/kurel/testdata/httproute-component/app.yaml`, built
+The component in `pkg/kurel/testdata/httproute-component/app.yaml`, built
 against the `cluster.yaml` beside it, gives the `expected.yaml` beside it. The
 fixture test compares the two.
 
@@ -201,7 +201,7 @@ A null list element is refused by its path.
 
 ### Example
 
-The component in `pkg/cmd/kurel/testdata/grpcroute-component/app.yaml`, built
+The component in `pkg/kurel/testdata/grpcroute-component/app.yaml`, built
 against the `cluster.yaml` beside it, gives the `expected.yaml` beside it. The
 fixture test compares the two.
 
@@ -280,7 +280,7 @@ CIDR, a label key's syntax) are left to the API server.
 
 ### Example
 
-The component in `pkg/cmd/kurel/testdata/networkpolicy-component/app.yaml`,
+The component in `pkg/kurel/testdata/networkpolicy-component/app.yaml`,
 built against the `cluster.yaml` beside it, gives the `expected.yaml` beside it.
 The fixture test compares the two.
 
@@ -423,7 +423,7 @@ refers to a Secret by name and keeps the value out of the document.
 ### Example
 
 The component in
-`pkg/cmd/kurel/testdata/cilium-networkpolicy-component/app.yaml`, built against
+`pkg/kurel/testdata/cilium-networkpolicy-component/app.yaml`, built against
 the `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture
 test compares the two.
 
@@ -460,7 +460,7 @@ and under none.
 
 ### Example
 
-The component in `pkg/cmd/kurel/testdata/servicecidr-component/app.yaml`, built
+The component in `pkg/kurel/testdata/servicecidr-component/app.yaml`, built
 against the `cluster.yaml` beside it, gives the `expected.yaml` beside it. The
 fixture test compares the two.
 
@@ -515,7 +515,7 @@ object as namespaced, so the object name is claimed in the object's namespace.
 ### Example
 
 The component in
-`pkg/cmd/kurel/testdata/poddisruptionbudget-component/app.yaml`, built against
+`pkg/kurel/testdata/poddisruptionbudget-component/app.yaml`, built against
 the `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture
 test compares the two.
 
@@ -586,7 +586,7 @@ object as namespaced, so the object name is claimed in the object's namespace.
 
 ### Example
 
-The component in `pkg/cmd/kurel/testdata/endpointslice-component/app.yaml`,
+The component in `pkg/kurel/testdata/endpointslice-component/app.yaml`,
 built against the `cluster.yaml` beside it, gives the `expected.yaml` beside it.
 The fixture test compares the two.
 
@@ -757,19 +757,19 @@ Cilium runs its BGP control plane. A `cilium-bgpclusterconfig`'s and a
 ### Example
 
 - `cilium-bgpadvertisement`: The component in
-  `pkg/cmd/kurel/testdata/cilium-bgpadvertisement-component/app.yaml`, built
+  `pkg/kurel/testdata/cilium-bgpadvertisement-component/app.yaml`, built
   against the `cluster.yaml` beside it, gives the `expected.yaml` beside it. The
   fixture test compares the two.
 - `cilium-bgpclusterconfig`: The component in
-  `pkg/cmd/kurel/testdata/cilium-bgpclusterconfig-component/app.yaml`, built
+  `pkg/kurel/testdata/cilium-bgpclusterconfig-component/app.yaml`, built
   against the `cluster.yaml` beside it, gives the `expected.yaml` beside it. The
   fixture test compares the two.
 - `cilium-bgpnodeconfigoverride`: The component in
-  `pkg/cmd/kurel/testdata/cilium-bgpnodeconfigoverride-component/app.yaml`,
+  `pkg/kurel/testdata/cilium-bgpnodeconfigoverride-component/app.yaml`,
   built against the `cluster.yaml` beside it, gives the `expected.yaml` beside
   it. The fixture test compares the two.
 - `cilium-bgppeerconfig`: The component in
-  `pkg/cmd/kurel/testdata/cilium-bgppeerconfig-component/app.yaml`, built
+  `pkg/kurel/testdata/cilium-bgppeerconfig-component/app.yaml`, built
   against the `cluster.yaml` beside it, gives the `expected.yaml` beside it. The
   fixture test compares the two.
 
@@ -918,23 +918,23 @@ pool's and a redirect policy's status is the operator's and is not written.
 ### Example
 
 - `cilium-cidrgroup`: The component in
-  `pkg/cmd/kurel/testdata/cilium-cidrgroup-component/app.yaml`, built against
+  `pkg/kurel/testdata/cilium-cidrgroup-component/app.yaml`, built against
   the `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture
   test compares the two.
 - `cilium-loadbalancerippool`: The component in
-  `pkg/cmd/kurel/testdata/cilium-loadbalancerippool-component/app.yaml`, built
+  `pkg/kurel/testdata/cilium-loadbalancerippool-component/app.yaml`, built
   against the `cluster.yaml` beside it, gives the `expected.yaml` beside it. The
   fixture test compares the two.
 - `cilium-egressgatewaypolicy`: The component in
-  `pkg/cmd/kurel/testdata/cilium-egressgatewaypolicy-component/app.yaml`, built
+  `pkg/kurel/testdata/cilium-egressgatewaypolicy-component/app.yaml`, built
   against the `cluster.yaml` beside it, gives the `expected.yaml` beside it. The
   fixture test compares the two.
 - `cilium-localredirectpolicy`: The component in
-  `pkg/cmd/kurel/testdata/cilium-localredirectpolicy-component/app.yaml`, built
+  `pkg/kurel/testdata/cilium-localredirectpolicy-component/app.yaml`, built
   against the `cluster.yaml` beside it, gives the `expected.yaml` beside it. The
   fixture test compares the two.
 - `cilium-nodeconfig`: The component in
-  `pkg/cmd/kurel/testdata/cilium-nodeconfig-component/app.yaml`, built against
+  `pkg/kurel/testdata/cilium-nodeconfig-component/app.yaml`, built against
   the `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture
   test compares the two.
 
@@ -1050,7 +1050,7 @@ Cilium agent writes.
 ### Example
 
 The component in
-`pkg/cmd/kurel/testdata/cilium-clusterwidenetworkpolicy-component/app.yaml`,
+`pkg/kurel/testdata/cilium-clusterwidenetworkpolicy-component/app.yaml`,
 built against the `cluster.yaml` beside it, gives the `expected.yaml` beside it.
 The fixture test compares the two.
 
@@ -1267,23 +1267,23 @@ written.
 ### Example
 
 - `gatewayclass`: The component in
-  `pkg/cmd/kurel/testdata/gatewayclass-component/app.yaml`, built against the
+  `pkg/kurel/testdata/gatewayclass-component/app.yaml`, built against the
   `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture
   test compares the two.
 - `gateway`: The component in
-  `pkg/cmd/kurel/testdata/gateway-component/app.yaml`, built against the
+  `pkg/kurel/testdata/gateway-component/app.yaml`, built against the
   `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture
   test compares the two.
 - `listenerset`: The component in
-  `pkg/cmd/kurel/testdata/listenerset-component/app.yaml`, built against the
+  `pkg/kurel/testdata/listenerset-component/app.yaml`, built against the
   `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture
   test compares the two.
 - `referencegrant`: The component in
-  `pkg/cmd/kurel/testdata/referencegrant-component/app.yaml`, built against the
+  `pkg/kurel/testdata/referencegrant-component/app.yaml`, built against the
   `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture
   test compares the two.
 - `backendtlspolicy`: The component in
-  `pkg/cmd/kurel/testdata/backendtlspolicy-component/app.yaml`, built against
+  `pkg/kurel/testdata/backendtlspolicy-component/app.yaml`, built against
   the `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture
   test compares the two.
 
@@ -1409,14 +1409,14 @@ kind, and the object's `status`, which the controller writes.
 ### Example
 
 - `tcproute`: The component in
-  `pkg/cmd/kurel/testdata/tcproute-component/app.yaml`, built against the
+  `pkg/kurel/testdata/tcproute-component/app.yaml`, built against the
   `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture
   test compares the two.
 - `udproute`: The component in
-  `pkg/cmd/kurel/testdata/udproute-component/app.yaml`, built against the
+  `pkg/kurel/testdata/udproute-component/app.yaml`, built against the
   `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture
   test compares the two.
 - `tlsroute`: The component in
-  `pkg/cmd/kurel/testdata/tlsroute-component/app.yaml`, built against the
+  `pkg/kurel/testdata/tlsroute-component/app.yaml`, built against the
   `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture
   test compares the two.

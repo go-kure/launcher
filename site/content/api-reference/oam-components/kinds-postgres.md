@@ -265,31 +265,31 @@ name>-client-cert`), are the operator's too.
 ### Example
 
 - `cnpg-imagecatalog`: The component in
-  `pkg/cmd/kurel/testdata/cnpg-imagecatalog-component/app.yaml`, built against
+  `pkg/kurel/testdata/cnpg-imagecatalog-component/app.yaml`, built against
   the `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture
   test compares the two.
 - `cnpg-clusterimagecatalog`: The component in
-  `pkg/cmd/kurel/testdata/cnpg-clusterimagecatalog-component/app.yaml`, built
+  `pkg/kurel/testdata/cnpg-clusterimagecatalog-component/app.yaml`, built
   against the `cluster.yaml` beside it, gives the `expected.yaml` beside it. The
   fixture test compares the two.
 - `cnpg-backup`: The component in
-  `pkg/cmd/kurel/testdata/cnpg-backup-component/app.yaml`, built against the
+  `pkg/kurel/testdata/cnpg-backup-component/app.yaml`, built against the
   `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture
   test compares the two.
 - `cnpg-scheduledbackup`: The component in
-  `pkg/cmd/kurel/testdata/cnpg-scheduledbackup-component/app.yaml`, built
+  `pkg/kurel/testdata/cnpg-scheduledbackup-component/app.yaml`, built
   against the `cluster.yaml` beside it, gives the `expected.yaml` beside it. The
   fixture test compares the two.
 - `cnpg-databaserole`: The component in
-  `pkg/cmd/kurel/testdata/cnpg-databaserole-component/app.yaml`, built against
+  `pkg/kurel/testdata/cnpg-databaserole-component/app.yaml`, built against
   the `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture
   test compares the two.
 - `cnpg-publication`: The component in
-  `pkg/cmd/kurel/testdata/cnpg-publication-component/app.yaml`, built against
+  `pkg/kurel/testdata/cnpg-publication-component/app.yaml`, built against
   the `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture
   test compares the two.
 - `cnpg-subscription`: The component in
-  `pkg/cmd/kurel/testdata/cnpg-subscription-component/app.yaml`, built against
+  `pkg/kurel/testdata/cnpg-subscription-component/app.yaml`, built against
   the `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture
   test compares the two.
 
@@ -913,7 +913,7 @@ writes these keys into it (cloudnative-pg v1.30.1, `pkg/specs/secrets.go`):
 
 ### Example
 
-The component in `pkg/cmd/kurel/testdata/postgresql-full/app.yaml`, built
+The component in `pkg/kurel/testdata/postgresql-full/app.yaml`, built
 against the `cluster.yaml` beside it, gives the `expected.yaml` beside it. The
 fixture test compares the two.
 
@@ -1177,7 +1177,7 @@ applied is not repeated there.
 
 ### Example
 
-The component in `pkg/cmd/kurel/testdata/cnpg-cluster-full/app.yaml`, built
+The component in `pkg/kurel/testdata/cnpg-cluster-full/app.yaml`, built
 against the `cluster.yaml` beside it, gives the `expected.yaml` beside it. The
 fixture test compares the two.
 
@@ -1351,14 +1351,14 @@ name is a plugin parameter of the Cluster that uses the store.
 ### Example
 
 - `cnpg-pooler`: The component in
-  `pkg/cmd/kurel/testdata/cnpg-pooler-full/app.yaml`, built against the
+  `pkg/kurel/testdata/cnpg-pooler-full/app.yaml`, built against the
   `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture
   test compares the two.
 - `cnpg-database`: The component in
-  `pkg/cmd/kurel/testdata/cnpg-database-full/app.yaml`, built against the
+  `pkg/kurel/testdata/cnpg-database-full/app.yaml`, built against the
   `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture
   test compares the two.
 - `cnpg-objectstore`: The component in
-  `pkg/cmd/kurel/testdata/cnpg-objectstore-full/app.yaml`, built against the
+  `pkg/kurel/testdata/cnpg-objectstore-full/app.yaml`, built against the
   `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture
   test compares the two.
