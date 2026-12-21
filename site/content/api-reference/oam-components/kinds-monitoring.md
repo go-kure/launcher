@@ -183,8 +183,8 @@ fail late and out of sight. Each is refused, under any policy and none, at
 - a field the operator reads only from some Alertmanager version on, where
   `version` is below that version. An unset `version` (which is required only
   where the image is named) is judged against the operator release launcher
-  vendors (v0.95.1, default v0.34.2): the deployed operator's default is unknown
-  at build time, and at v0.34.2 no field below is refused. Below its version the
+  vendors (v0.96.0, default v0.35.1): the deployed operator's default is unknown
+  at build time, and at v0.35.1 no field below is refused. Below its version the
   operator leaves the flag off the container, the TLS or HTTP configuration out
   of the web server, the gossip TLS configuration off the cluster, or the field
   out of the global configuration, or refuses the AlertmanagerConfig object
@@ -208,7 +208,7 @@ fail late and out of sight. Each is refused, under any policy and none, at
   `telegram.botToken` and `telegram.botTokenFile` (0.31.0); `mattermost`
   (0.32.0).
 - an `enableFeatures` Alertmanager exits on at startup, at `version` (unset, the
-  operator's default v0.34.2). The operator passes the list from 0.27.0 on,
+  operator's default v0.35.1). The operator passes the list from 0.27.0 on,
   joined with `,`, as `--enable-feature` (statefulset.go:311-315), and
   Alertmanager splits it on `,` and exits on an element that is not a feature
   flag of its version (`featurecontrol/featurecontrol.go:135-180`,
@@ -232,10 +232,11 @@ fail late and out of sight. Each is refused, under any policy and none, at
   as such. The names, by minor: `classic-mode`, `receiver-name-in-metrics` and
   `utf8-strict-mode` from 0.27; `auto-gomaxprocs` and `auto-gomemlimit` from
   0.28; `alert-names-in-metrics` from 0.31; `event-recorder` and
-  `group-key-in-metrics` from 0.33, which drops `auto-gomaxprocs`
+  `group-key-in-metrics` from 0.33, which drops `auto-gomaxprocs`; and
+  `muted-alerts-in-nflog` from 0.35
   (`enableFeatures: not a feature flag of Alertmanager 0.33, at version v0.33.0:
   …; it takes alert-names-in-metrics, …`). A prerelease is judged at its minor.
-  Above 0.34 the names are not known, and none is refused.
+  Above 0.35 the names are not known, and none is refused.
 - a `portName` the API refuses where the operator writes it: not an IANA service
   name (at most 15 characters, lower-case letters, digits and `-`); unless
   `listenLocal` is set, `mesh-tcp`/`mesh-udp`, the container ports the operator
@@ -339,7 +340,7 @@ fail late and out of sight. Each is refused, under any policy and none, at
   `cluster.tls-config` 0.24.0, `web.config.file` 0.22.0, `web.get-concurrency`
   and `web.timeout` 0.17.0, `log.format` 0.16.0, the `limits` flags 0.28.0), and
   always where `version` is unset: the operator then runs its default version,
-  v0.34.2 (`DefaultAlertmanagerVersion`, pkg/operator/defaults.go:25), above
+  v0.35.1 (`DefaultAlertmanagerVersion`, pkg/operator/defaults.go:25), above
   every one of them, and no flag is generated only up to a version. Not
   `dispatch.start-delay`: the operator leaves its own out where an argument
   names it.
@@ -369,10 +370,13 @@ fail late and out of sight. Each is refused, under any policy and none, at
   component, or `objectName` where that set the name.
 
 **The API's expression rules are not checked.** The types the spec reaches state
-one: an `updateStrategy` with a `rollingUpdate` must have the type
-`RollingUpdate`. The build reads no CRD (the linked module ships none; the
-operator's CRD vendored for the tests is test data), so the rule is not checked
-at build: it is listed (`alertmanagerRulesLeft`) and left to the API server,
+four: an `updateStrategy` with a `rollingUpdate` must have the type
+`RollingUpdate`; the ratio of `autoGomemlimit` and the regular expression of
+`web.corsOrigin`, both fields the kind refuses as not offered yet; and the
+Telegram `botToken` and `botTokenFile` of the global configuration exclude each
+other. The build reads no CRD (the linked module ships none; the
+operator's CRD vendored for the tests is test data), so the rules are not checked
+at build: they are listed (`alertmanagerRulesLeft`) and left to the API server,
 which refuses the object at apply, and `TestMonitoringWorkloadKinds_RulesListed`
 fails when a dependency bump adds, drops or rewords a rule on a reached type.
 The API's other value rules (formats, minima, the enumerations the schema does
@@ -848,42 +852,50 @@ it**, as on `alertmanager`, under any policy and none, at
   where that set the name.
 - a field the operator reads only from some Thanos version on, where `version`
   is below that version. An unset `version` is judged against the operator
-  release launcher vendors (v0.95.1, default v0.42.5), at which no field below
+  release launcher vendors (v0.96.0, default v0.42.5), at which no field below
   is refused; one the operator cannot parse is left to it, as below. Below its
   version the operator leaves the flag off the thanos-ruler container, serves
   the web endpoint over plain HTTP without the web configuration, or refuses the
-  object at reconcile. Of a remote write entry it logs every such field as
-  ignored and drops it from the configuration: `tlsConfig.minVersion`,
-  `tlsConfig.maxVersion`, `queueConfig.sampleAgeLimit`, the entry's own fields
-  (`sendNativeHistograms`, `noProxy`, `proxyFromEnvironment`,
-  `proxyConnectHeader`, `messageVersion`, `roundRobinDNS`), `azureAd` as a
-  whole, and its methods `sdk` and `oauth`. (Up to v0.94.1 the operator reset a
-  copy of the entry, and wrote the entry's own fields all the same.) An
-  `azureAd` left with no method by a dropped `sdk` or `oauth` is refused at
-  reconcile, and the refusal names it (`ruleQueryOffset: read by the Prometheus
-  operator only for Thanos 0.38.0 and later; at version v0.37.0 it does not pass
-  it to Thanos Ruler, and the ruler runs without it; raise version to 0.38.0 or
-  later, or leave ruleQueryOffset unset`). Several such fields, refused at
-  reconcile or dropped, are refused together ahead of the checks below, each
-  named with its version and no consequence claimed for any, as on `prometheus`.
+  object at reconcile (`ruleQueryOffset: read by the Prometheus operator only
+  for Thanos 0.38.0 and later; at version v0.37.0 it does not pass it to Thanos
+  Ruler, and the ruler runs without it; raise version to 0.38.0 or later, or
+  leave ruleQueryOffset unset`). Several such fields, refused at reconcile or
+  dropped, are refused together ahead of the checks below, each named with its
+  version and no consequence claimed for any, as on `prometheus`.
   Flags (`makeStatefulSetSpec`): `web.tlsConfig` and `web.httpConfig` (0.21.0),
   `ruleOutageTolerance` and `ruleGracePeriod` (0.30.0), `ruleConcurrentEval`
   above 0 and `grpcServerTlsConfig.minVersion` (0.37.0), `ruleQueryOffset`
   (0.38.0), `enableFeatures` (0.39.0), `grpcServerTlsConfig.cipherSuites` and
-  `curves` (0.42.0). Remote write (`createOrUpdateRulerConfigSecret`):
-  `remoteWrite` itself (0.24.0, refused at reconcile); of an entry,
-  `tlsConfig.minVersion` (0.28.0), `tlsConfig.maxVersion` and
-  `sendNativeHistograms` (0.30.0), `azureAd` and `azureAd.oauth` (0.31.0),
-  `queueConfig.sampleAgeLimit`, `noProxy`, `proxyFromEnvironment` and
-  `proxyConnectHeader` (0.32.0), `azureAd.sdk` (0.36.0), `messageVersion`
-  (0.37.0), `roundRobinDNS` (0.38.0), and an `azureAd.managedIdentity` without
-  `clientId` (0.40.0, refused at reconcile).
+  `curves` (0.42.0). Remote write: `remoteWrite` itself (0.24.0, refused at
+  reconcile). From prometheus-operator v0.96.0 the operator generates an
+  entry's configuration with the code of the `prometheus` kind, at the
+  Prometheus version equivalent to the Thanos one
+  (`PrometheusVersionForThanos`: 0.24.0 is 2.32.0, 0.28.0 is 2.38.0, 0.30.0 is
+  2.40.7, 0.31.0 is 2.42.0, 0.32.0 is 2.48.0, 0.36.0 is 2.52.2, 0.37.0 is
+  2.55.1, 0.38.0 is 3.1.0 and 0.40.0 is 3.5.1). So an entry's field is read
+  from the least Thanos version whose equivalent reaches the Prometheus
+  minimum the `prometheus` kind states for the same field: `enableHTTP2`,
+  `tlsConfig.minVersion` and the `lowercase` and `uppercase` actions of
+  `writeRelabelConfigs` (0.28.0), `sendNativeHistograms` (0.30.0),
+  `tlsConfig.maxVersion` and the `keepequal` and `dropequal` actions (0.31.0),
+  `noProxy`, `proxyFromEnvironment`, `proxyConnectHeader`, `azureAd`,
+  `azureAd.oauth` and the proxy and TLS settings of `oauth2` (0.32.0),
+  `queueConfig.sampleAgeLimit` and `azureAd.sdk` (0.36.0), `messageVersion` and
+  `sigv4.useFIPSSTSEndpoint` (0.37.0), `roundRobinDNS` (0.38.0), and an
+  `azureAd.managedIdentity` without `clientId` (0.40.0). The operator refuses
+  an `azureAd` method below its version at reconcile (`oauth`, `sdk`, a
+  managed identity without `clientId`), and a `writeRelabelConfigs` action
+  (`lowercase`, `uppercase`, `keepequal`, `dropequal`) below its version, or a
+  `targetLabel` or `replacement` outside the legacy label-name scheme at an
+  equivalent Prometheus version below 3.0.0 (Thanos below 0.38.0); it drops
+  the other fields from the configuration. Before v0.96.0 it reset the entry's fields below the Thanos
+  version that read them.
 - a remote write entry's `azureAd` authored with no authentication method (none
   of `managedIdentity`, `oauth`, `sdk` and `workloadIdentity`), as on
-  `prometheus`: the operator refuses it at reconcile whatever it drops
+  `prometheus`: the operator refuses it at reconcile at every version
   (`validateRemoteWriteSpec`, which it applies to the ruler's entries too). The
   gates above of `remoteWrite` and of `azureAd`, which refuse any `azureAd`
-  below 0.31.0, are refused ahead of it, as are several gated fields together;
+  below 0.32.0, are refused ahead of it, as are several gated fields together;
   it is refused ahead of a single other gate and of the fields below, naming the
   methods the operator passes to Thanos at the version: from 0.40.0 on
   `remoteWrite[0].azureAd: no authentication method: … at every version,
@@ -891,22 +903,21 @@ it**, as on `alertmanager`, under any policy and none, at
   oauth or sdk (the operator does not pass workloadIdentity to Thanos), or leave
   azureAd unset`, below it a `managedIdentity with a clientId`, and below 0.36.0
   no `sdk`.
-- a remote write entry's `azureAd.workloadIdentity`, `azureAd.scope`, or
-  `sigv4.externalId` with a `roleArn`, at every `version` the operator can
-  parse, after the gates above of `remoteWrite` and of `azureAd`, whose miss
-  leads the operator to refuse the object or may (`remoteWrite` below 0.24.0, a
-  managed identity without a `clientId` below 0.40.0, a method it drops), and
-  ahead of the other gates, so that a `workloadIdentity` whose drop leaves no
-  method, and the object refused, is not refused as a flag the ruler runs
-  without. An `externalId` without a `roleArn` is left to the API server, which
-  refuses it (below). The operator passes them to Thanos at no version: it logs
-  each as ignored, with minimum version `none`, and drops it from the remote
-  write configuration, so the ruler writes without it. An `azureAd` whose only
-  method was `workloadIdentity` is left with none, and the operator refuses the
-  object at reconcile (`remoteWrite[].azureAd.scope: the Prometheus operator
-  does not pass it to Thanos at any version: it drops it from the remote write
-  configuration, and the ruler writes without it; leave
-  remoteWrite[].azureAd.scope unset`).
+- a remote write entry's `azureAd.workloadIdentity`, `azureAd.scope`,
+  `queueConfig.maxRetries` or `sigv4.externalId` with a `roleArn`, at every
+  `version` the operator can parse, after the gates above of `remoteWrite` and
+  of `azureAd`, whose miss leads the operator to refuse the object or may
+  (`remoteWrite` below 0.24.0, a managed identity without a `clientId` below
+  0.40.0, a method it refuses), and ahead of the other gates. The Prometheus
+  version equivalent to the newest Thanos version is 3.5.1: the operator
+  refuses a `workloadIdentity` there (it needs 3.7.0), and `scope` (3.9.0) and
+  `externalId` (3.11.0) are not written, while `maxRetries` is written only
+  below Prometheus 2.11.0, under every equivalent, so the ruler writes without
+  them. The refusal reads `remoteWrite[].azureAd.scope: the Prometheus
+  operator does not pass it to Thanos at any version: it drops it from the
+  remote write configuration, and the ruler writes without it; leave
+  remoteWrite[].azureAd.scope unset`. An `externalId` without a `roleArn` is
+  left to the API server, which refuses it (below).
 
 **Not checked of what the operator refuses:** a ThanosRuler with neither
 `queryConfig` nor `queryEndpoints` (:141-143), a `version` it cannot parse
@@ -920,12 +931,15 @@ being absent: two of `basicAuth`, `oauth2`, `authorization`, `sigv4` and
 Where one applies, a refusal above that says the ruler runs or writes without a
 field is given all the same.
 
-**The API's expression rules are not checked.** Two are listed
+**The API's expression rules are not checked.** Five are listed
 (`thanosRulerRulesLeft`) and left to the API server: an `updateStrategy` with a
-`rollingUpdate` must have the type `RollingUpdate`, and the `externalId` of a
-remote write entry's `sigv4` needs a `roleArn`. The kind refuses an `externalId`
-only with a `roleArn`, as one the operator passes to Thanos at no version, so
-the second rule still decides one without.
+`rollingUpdate` must have the type `RollingUpdate`; the `externalId` of a
+remote write entry's `sigv4` needs a `roleArn`; of a remote write entry's
+`queueConfig`, `minShards` must not exceed `maxShards` (50 where it is unset or
+zero); and two rules on a `mode` other than `None`, which the kind refuses as
+not offered yet. The kind refuses an `externalId` only with a `roleArn`, as one
+the operator passes to Thanos at no version, so the second rule still decides
+one without.
 
 **Policy.** Refused, with a workload kind's classes: `image`, where no patch of
 `thanos-ruler` names one in its place, the image of a listed container or init
@@ -1421,7 +1435,7 @@ under any policy and none, at `pkg/prometheus/common.go` and
   leave azureAd unset`).
 - a field the operator reads only from some Prometheus version on, where
   `version` is below that version. An unset `version` is judged against the
-  operator release launcher vendors (v0.95.1, default v3.14.0), at which no
+  operator release launcher vendors (v0.96.0, default v3.17.0), at which no
   field below is refused; an unparsable one is left to the operator. Below its
   version the operator leaves the flag off the container, the setting out of the
   configuration or of the scrape configurations of the monitor objects, serves
@@ -1516,8 +1530,9 @@ under any policy and none, at `pkg/prometheus/common.go` and
     entry), and an `oauth2`'s `proxyUrl`, its proxy settings and its `tlsConfig`
     (2.43.0); a relabeling `action` of `lowercase` or `uppercase` (2.36.0) or of
     `keepequal` or `dropequal` (2.41.0), refused at reconcile, in a scrape
-    class's `relabelings` and `metricRelabelings` and an Alertmanager endpoint's
-    `relabelings` and `alertRelabelings`.
+    class's `relabelings` and `metricRelabelings`, an Alertmanager endpoint's
+    `relabelings` and `alertRelabelings` and a remote write entry's
+    `writeRelabelConfigs`.
 
   The operator reads three fields only below some version, refused at it and
   above, and so with `version` unset: an Alertmanager endpoint's `apiVersion:
@@ -1531,14 +1546,15 @@ under any policy and none, at `pkg/prometheus/common.go` and
   `pkg/operator/validations.go`): it refuses the object at reconcile. The
   operator checks the `targetLabel` of the actions `replace` (an empty action
   included), `hashmod`, `lowercase`, `uppercase`, `keepequal` and `dropequal`,
-  in the four lists whose actions are gated above. Unset, `version` is the
-  operator's default v3.14.0, at which none is refused; an unparsable `version`
+  in the five lists whose actions are gated above (a remote write entry's
+  `writeRelabelConfigs` too, from prometheus-operator v0.96.0). Unset, `version` is the
+  operator's default v3.17.0, at which none is refused; an unparsable `version`
   is left to the operator, and an action refused below its version is refused
   first.
 - a `labelmap` rule's `replacement`, where set, that is not a legacy label name
   in which `$var` and `${var}` references may stand for any part
   (`relabelTargetLegacy`, `pkg/prometheus/validation/validator.go`), such as
-  `service.$1`, below Prometheus 3.0.0, in the same four lists and on the same
+  `service.$1`, below Prometheus 3.0.0, in the same five lists and on the same
   terms: the operator judges it by the UTF-8 scheme from 3.0.0, and refuses the
   object at reconcile below it. An empty `replacement` is left to the operator,
   which refuses it at every version. Like the refusals of fields above, a
@@ -1584,12 +1600,16 @@ under any policy and none, at `pkg/prometheus/common.go` and
   eleventh, `rulefiles-10`, depends on the cluster's rules and is not checked.
   The refusal names the component, or `objectName` where that set the name.
 
-**The API's expression rules are not checked.** Five are listed
+**The API's expression rules are not checked.** They are listed
 (`prometheusRulesLeft`) and left to the API server: with the sharding strategy
 mode `Topology`, `shards` must be at least the number of topology values, and
 `topology` needs that mode; an `updateStrategy` with a `rollingUpdate` must have
 the type `RollingUpdate`; and the `externalId` of a `sigv4`, a remote write
-entry's or an Alertmanager endpoint's, needs a `roleArn`.
+entry's or an Alertmanager endpoint's, needs a `roleArn`. The rules of a remote
+write entry's `queueConfig` (`minShards` must not exceed `maxShards`, 50 where it
+is unset or zero) and of its `mode` (which the kind refuses as not offered yet)
+are listed too, with the two rules that tie `mode` to `enableFeatures` on the
+spec itself.
 
 **Topology sharding below the node metadata versions is not refused**. With
 `shardingStrategy.mode: Topology`, the operator assigns each target to the

@@ -19,7 +19,7 @@ import (
 // monitoringv1.PrometheusSpec the Prometheus operator reads only from some
 // Prometheus version on, or only below one, and the fields of its Thanos
 // sidecar it reads only from some Thanos version on, at prometheus-operator
-// v0.95.1.
+// v0.96.0.
 //
 // TestPrometheusVersionGates_MatchVendoredSource holds the tables to the
 // operator's source: every comparison of a version in the operator's packages
@@ -39,11 +39,11 @@ import (
 const (
 	// prometheusDefaultVersion is the version the operator configures for
 	// where version is unset (DefaultPrometheusVersion, the last entry of
-	// PrometheusCompatibilityMatrix, pkg/operator/defaults.go at v0.95.1).
-	prometheusDefaultVersion = "v3.14.0"
+	// PrometheusCompatibilityMatrix, pkg/operator/defaults.go at v0.96.0).
+	prometheusDefaultVersion = "v3.17.0"
 	// prometheusThanosDefaultVersion is the version the operator configures
 	// the Thanos sidecar for where thanos.version is unset
-	// (DefaultThanosVersion, pkg/operator/defaults.go at v0.95.1).
+	// (DefaultThanosVersion, pkg/operator/defaults.go at v0.96.0).
 	prometheusThanosDefaultVersion = "v0.42.5"
 	// prometheusMajor2xMaximum is the least version of major 3: 3.0.0-0, as
 	// 3.0.0-rc.0 is already of major 3 for a check of the major alone.
@@ -199,8 +199,9 @@ var promProxyConfigs = []struct {
 
 // promRelabelLists are the relabeling lists of the spec that the operator
 // validates (validation.LabelConfigValidator): an alerting endpoint's
-// (pkg/prometheus/server/operator.go) and a scrape class's
-// (pkg/prometheus/promcfg.go).
+// (pkg/prometheus/server/operator.go), a scrape class's
+// (pkg/prometheus/promcfg.go) and a remote write's, from prometheus-operator
+// v0.96.0 (validateRemoteWriteSpec, pkg/prometheus/operator.go).
 var promRelabelLists = []struct {
 	path string
 	of   func(s *monitoringv1.PrometheusSpec) [][]monitoringv1.RelabelConfig
@@ -230,6 +231,13 @@ var promRelabelLists = []struct {
 		var out [][]monitoringv1.RelabelConfig
 		for _, c := range s.ScrapeClasses {
 			out = append(out, c.MetricRelabelings)
+		}
+		return out
+	}},
+	{"remoteWrite[].writeRelabelConfigs", func(s *monitoringv1.PrometheusSpec) [][]monitoringv1.RelabelConfig {
+		var out [][]monitoringv1.RelabelConfig
+		for _, r := range s.RemoteWrite {
+			out = append(out, r.WriteRelabelConfigs)
 		}
 		return out
 	}},

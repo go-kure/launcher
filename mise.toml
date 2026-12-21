@@ -116,7 +116,7 @@ description = "Re-fetch the External Secrets Operator's CRDs the components requ
 run = "bash scripts/vendor-external-secrets-crds.sh"
 
 [tasks.vendor-alertmanager-features]
-description = "Re-fetch the Alertmanager featurecontrol.go copies the components feature-flag test reads (mise run vendor-alertmanager-features 0.27 0.34; never run by CI)"
+description = "Re-fetch the Alertmanager featurecontrol.go copies the components feature-flag test reads (mise run vendor-alertmanager-features 0.27 0.35; never run by CI)"
 run = "bash scripts/vendor-alertmanager-features.sh"
 
 [tasks.verify]

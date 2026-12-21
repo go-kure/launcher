@@ -26,6 +26,8 @@ var alertmanagerUnfixtured = map[string]string{
 	"tag":         "not in the schema; refused when not empty, and an empty one writes nothing (TestAlertmanager_DeprecatedImageFields)",
 	"sha":         "not in the schema; refused when not empty, and an empty one writes nothing (TestAlertmanager_DeprecatedImageFields)",
 	"hostNetwork": "true is refused under the policy the fixture is built under, and the type omits false (TestAlertmanager_HostNetwork)",
+
+	"autoGomemlimit": "not in the schema; refused as not offered yet, added in prometheus-operator v0.96.0 (TestMonitoringKinds_NotOfferedYet)",
 }
 
 // alertmanagerFull sets every other top-level field of the spec, inside
@@ -459,14 +461,14 @@ func alertmanagerRefusals(notA string) []struct {
 		// a value, and classic-mode with utf8-strict-mode.
 		{"one empty feature flag", map[string]any{"enableFeatures": []any{""}},
 			`enableFeatures: one empty element: the Prometheus operator passes it as --enable-feature without a value, and Alertmanager exits at startup on a flag without its value; leave enableFeatures unset to enable no feature`},
-		{"one empty feature flag after the table's versions", map[string]any{"version": "v0.35.0", "enableFeatures": []any{""}},
+		{"one empty feature flag after the table's versions", map[string]any{"version": "v0.36.0", "enableFeatures": []any{""}},
 			`enableFeatures: one empty element`},
 		// Below 0.27.0 the operator drops the list, the empty element too: the
 		// version gate refuses it, and its refusal alone is returned.
 		{"one empty feature flag before the operator passes them", map[string]any{"version": "v0.26.0", "enableFeatures": []any{""}},
 			`enableFeatures: read by the Prometheus operator only for Alertmanager 0.27.0 and later; at version v0.26.0`},
 		{"a feature flag no version takes", map[string]any{"enableFeatures": []any{"no-such-feature"}},
-			`enableFeatures: not a feature flag of Alertmanager 0.34, at the operator's default version v0.34.2: the Prometheus operator passes the list joined with "," as --enable-feature, and Alertmanager exits at startup on an element it does not take, an empty one included; it takes alert-names-in-metrics, auto-gomemlimit, classic-mode, event-recorder, group-key-in-metrics, receiver-name-in-metrics, utf8-strict-mode`},
+			`enableFeatures: not a feature flag of Alertmanager 0.35, at the operator's default version v0.35.1: the Prometheus operator passes the list joined with "," as --enable-feature, and Alertmanager exits at startup on an element it does not take, an empty one included; it takes alert-names-in-metrics, auto-gomemlimit, classic-mode, event-recorder, group-key-in-metrics, muted-alerts-in-nflog, receiver-name-in-metrics, utf8-strict-mode`},
 		{"a feature flag dropped at 0.33", map[string]any{"version": "v0.33.0", "enableFeatures": []any{"auto-gomaxprocs"}},
 			`enableFeatures: not a feature flag of Alertmanager 0.33, at version v0.33.0`},
 		{"a feature flag added after the version", map[string]any{"version": "v0.32.3", "enableFeatures": []any{"event-recorder"}},
@@ -474,11 +476,11 @@ func alertmanagerRefusals(notA string) []struct {
 		{"a feature flag added after a prerelease's minor", map[string]any{"version": "v0.28.0-rc.0", "enableFeatures": []any{"alert-names-in-metrics"}},
 			`enableFeatures: not a feature flag of Alertmanager 0.28, at version v0.28.0-rc.0`},
 		{"an empty feature flag beside one", map[string]any{"enableFeatures": []any{"classic-mode", ""}},
-			`enableFeatures: not a feature flag of Alertmanager 0.34`},
+			`enableFeatures: not a feature flag of Alertmanager 0.35`},
 		{"two empty feature flags", map[string]any{"enableFeatures": []any{"", ""}},
-			`enableFeatures: not a feature flag of Alertmanager 0.34`},
+			`enableFeatures: not a feature flag of Alertmanager 0.35`},
 		{"an unknown feature flag after a comma", map[string]any{"enableFeatures": []any{"classic-mode,no-such-feature"}},
-			`enableFeatures: not a feature flag of Alertmanager 0.34`},
+			`enableFeatures: not a feature flag of Alertmanager 0.35`},
 		{"both matcher modes", map[string]any{"enableFeatures": []any{"classic-mode", "utf8-strict-mode"}},
 			`enableFeatures: classic-mode with utf8-strict-mode: Alertmanager exits at startup on both; name one of them`},
 		{"both matcher modes in one element at 0.27", map[string]any{"version": "v0.27.0", "enableFeatures": []any{"utf8-strict-mode,classic-mode"}},
@@ -486,36 +488,36 @@ func alertmanagerRefusals(notA string) []struct {
 		// The kubelet passes $$ as $, so an escaped reference is a name as
 		// written, which no version takes.
 		{"a feature flag of an escaped reference", map[string]any{"enableFeatures": []any{"$$(AM_FEATURE)"}},
-			`enableFeatures: not a feature flag of Alertmanager 0.34`},
+			`enableFeatures: not a feature flag of Alertmanager 0.35`},
 		{"an escaped reference beside a feature flag", map[string]any{"enableFeatures": []any{"$$(AM_FEATURE)", "classic-mode"}},
-			`enableFeatures: not a feature flag of Alertmanager 0.34`},
+			`enableFeatures: not a feature flag of Alertmanager 0.35`},
 		// Alertmanager exits on an element no reference lies in whatever the
 		// kubelet expands a reference in another element to.
 		{"an unknown feature flag beside a reference", map[string]any{"enableFeatures": []any{"no-such-feature", "$(AM_FEATURE)"}},
-			`enableFeatures: not a feature flag of Alertmanager 0.34, at the operator's default version v0.34.2`},
+			`enableFeatures: not a feature flag of Alertmanager 0.35, at the operator's default version v0.35.1`},
 		{"an unknown feature flag after a reference of a name with a comma", map[string]any{"enableFeatures": []any{"$(A,B)", "no-such-feature"}},
-			`enableFeatures: not a feature flag of Alertmanager 0.34`},
+			`enableFeatures: not a feature flag of Alertmanager 0.35`},
 		{"an empty feature flag beside a reference", map[string]any{"enableFeatures": []any{"", "$(AM_FEATURE)"}},
-			`enableFeatures: not a feature flag of Alertmanager 0.34`},
+			`enableFeatures: not a feature flag of Alertmanager 0.35`},
 		{"an empty feature flag in an element before a reference", map[string]any{"enableFeatures": []any{"classic-mode,,$(X)"}},
-			`enableFeatures: not a feature flag of Alertmanager 0.34`},
+			`enableFeatures: not a feature flag of Alertmanager 0.35`},
 		{"an empty feature flag after a reference", map[string]any{"enableFeatures": []any{"$(X)", ""}},
-			`enableFeatures: not a feature flag of Alertmanager 0.34`},
+			`enableFeatures: not a feature flag of Alertmanager 0.35`},
 		{"both matcher modes beside a reference", map[string]any{"enableFeatures": []any{"classic-mode", "utf8-strict-mode", "$(X)"}},
 			`enableFeatures: classic-mode with utf8-strict-mode`},
 		// No variable has an empty name or one with '=', so the kubelet passes
 		// such a reference as written.
 		{"an empty reference", map[string]any{"enableFeatures": []any{"$()"}},
-			`enableFeatures: not a feature flag of Alertmanager 0.34`},
+			`enableFeatures: not a feature flag of Alertmanager 0.35`},
 		{"an empty reference beside a feature flag", map[string]any{"enableFeatures": []any{"$()", "classic-mode"}},
-			`enableFeatures: not a feature flag of Alertmanager 0.34`},
+			`enableFeatures: not a feature flag of Alertmanager 0.35`},
 		{"a reference of a name with =", map[string]any{"enableFeatures": []any{"$(a=b)"}},
-			`enableFeatures: not a feature flag of Alertmanager 0.34`},
+			`enableFeatures: not a feature flag of Alertmanager 0.35`},
 		// The first ')' closes the name "a=b,$(X", which no variable has.
 		{"a reference in a reference of a name with =", map[string]any{"enableFeatures": []any{"$(a=b,$(X))"}},
-			`enableFeatures: not a feature flag of Alertmanager 0.34`},
+			`enableFeatures: not a feature flag of Alertmanager 0.35`},
 		{"an escaped reference beside a reference", map[string]any{"enableFeatures": []any{"$$(X),$(Y)"}},
-			`enableFeatures: not a feature flag of Alertmanager 0.34`},
+			`enableFeatures: not a feature flag of Alertmanager 0.35`},
 		// The API requires the names of a pod's init containers and containers
 		// to be unique together.
 		{"a container named as the generated init container", container(map[string]any{"name": "init-config-reloader", "image": "registry.example/team/proxy:1.2.3"}),
@@ -1257,7 +1259,7 @@ func TestAlertmanager_OperatorRunsIt(t *testing.T) {
 		"the Service's port name with a Service of its own": {"portName": "tcp-mesh", "serviceName": "alerts"},
 		"an invalid port name written nowhere":              {"portName": "alertmanager-web", "listenLocal": true, "serviceName": "alerts"},
 		// Feature flags of the version Alertmanager runs (go-kure/launcher#950),
-		// unversioned the operator's default v0.34.2; the operator joins the
+		// unversioned the operator's default v0.35.1; the operator joins the
 		// list with "," and Alertmanager splits it. Above the table's last
 		// minor no name is refused.
 		"feature flags of the operator's default":   {"enableFeatures": []any{"event-recorder", "group-key-in-metrics"}},
@@ -1265,7 +1267,7 @@ func TestAlertmanager_OperatorRunsIt(t *testing.T) {
 		"the feature flags of 0.27":                 {"version": "v0.27.0", "enableFeatures": []any{"classic-mode", "receiver-name-in-metrics"}},
 		"two feature flags in one element":          {"enableFeatures": []any{"classic-mode,receiver-name-in-metrics"}},
 		"no feature flag":                           {"enableFeatures": []any{}},
-		"a feature flag after the table's versions": {"version": "v0.35.0", "enableFeatures": []any{"a-later-feature"}},
+		"a feature flag after the table's versions": {"version": "v0.36.0", "enableFeatures": []any{"a-later-feature"}},
 		// The kubelet expands a reference to a variable before Alertmanager
 		// reads the list; the kind cannot see the value.
 		"a feature flag of an environment variable": {"enableFeatures": []any{"$(AM_FEATURE)"}},

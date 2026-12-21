@@ -84,10 +84,11 @@ func prometheusGateRows(t *testing.T, src *vendoredPromOp) []gateRow {
 		val = "pkg/prometheus/validation/validator.go"
 		cg  = "(*ConfigGenerator)."
 
-		monitor   = "a field of a ServiceMonitor, PodMonitor or Probe object, which this kind does not author"
-		scrape    = "a field of a ScrapeConfig object, which this kind does not author"
-		spelling  = "chooses how the operator spells a flag or a setting it passes at every version; no field of this kind is dropped"
-		retention = "chooses whether retention and retentionSize are passed as flags or written to the configuration; read at every version"
+		notOffered = "a field the kind refuses until it publishes it (added in prometheus-operator v0.96.0), so the object never authors it"
+		monitor    = "a field of a ServiceMonitor, PodMonitor or Probe object, which this kind does not author"
+		scrape     = "a field of a ScrapeConfig object, which this kind does not author"
+		spelling   = "chooses how the operator spells a flag or a setting it passes at every version; no field of this kind is dropped"
+		retention  = "chooses whether retention and retentionSize are passed as flags or written to the configuration; read at every version"
 	)
 	gate := func(file, fn, cond string, paths ...string) gateRow {
 		return gateRow{file: file, fn: fn, cond: cond, paths: paths}
@@ -193,6 +194,7 @@ func prometheusGateRows(t *testing.T, src *vendoredPromOp) []gateRow {
 		gate(cfg, cg+"appendStorageSettingsConfig", `cg.WithMinimumVersion("3.11.0")`, "retentionPercentage"),
 
 		not(cfg, cg+"BuildCommonPrometheusArgs", `cg.version.Major == 2`, spelling),
+		not(cfg, cg+"buildProbeHandler", `cg.WithMinimumVersion("2.44.0").IsCompatible()`, "chooses the command of the readiness and liveness probe of a pod listening locally (promtool from 2.44.0, a shell action before); no field of this kind is dropped"),
 		gate(cfg, cg+"BuildCommonPrometheusArgs", `cg.WithMinimumVersion("2.6.0").AppendCommandlineArgument(promArgs, monitoringv1.Argument{Name: "web.page-title", Value: *cpf.Web.PageTitle})`, "web.pageTitle"),
 		gate(cfg, cg+"BuildCommonPrometheusArgs", `cg.WithMinimumVersion("2.33.0").AppendCommandlineArgument(promArgs, monitoringv1.Argument{Name: "web.enable-remote-write-receiver"})`, "enableRemoteWriteReceiver"),
 		gate(cfg, cg+"BuildCommonPrometheusArgs", `cg.WithMinimumVersion("2.54.0").AppendCommandlineArgument( promArgs, monitoringv1.Argument{ Name: "web.remote-write-receiver.accepted-protobuf-messages", Value: strings.Join(versions, ","), }, )`,
@@ -239,27 +241,35 @@ func prometheusGateRows(t *testing.T, src *vendoredPromOp) []gateRow {
 		gate(cfg, cg+"addOAuth2ToYaml", `cg.WithMinimumVersion("2.43.0").addSafeTLStoYaml(oauth2Cfg, store, oauth2.TLSConfig)`, "remoteRead[].oauth2.tlsConfig", "remoteWrite[].oauth2.tlsConfig"),
 		gate(cfg, cg+"addOAuth2ToYaml", `return cg.WithMinimumVersion("2.27.0").AppendMapItem(cfg, "oauth2", oauth2Cfg)`, "remoteRead[].oauth2", "remoteWrite[].oauth2"),
 
-		rw("GenerateRemoteWriteConfig", `cg.WithMinimumVersion("2.15.0").AppendMapItem(cfg, "headers", stringMapToMapSlice(spec.Headers))`, "headers"),
-		rw("GenerateRemoteWriteConfig", `cg.WithMinimumVersion("2.15.0").AppendMapItem(cfg, "name", *spec.Name)`, "name"),
-		rw("GenerateRemoteWriteConfig", `cg.WithMinimumVersion("2.54.0").AppendMapItem(cfg, "protobuf_message", toProtobufMessageVersion(*spec.MessageVersion))`, "messageVersion"),
-		rw("GenerateRemoteWriteConfig", `cg.WithMinimumVersion("2.27.0").AppendMapItem(cfg, "send_exemplars", spec.SendExemplars)`, "sendExemplars"),
-		rw("GenerateRemoteWriteConfig", `cg.WithMinimumVersion("2.40.0").AppendMapItem(cfg, "send_native_histograms", spec.SendNativeHistograms)`, "sendNativeHistograms"),
-		rw("GenerateRemoteWriteConfig", `cg.WithMinimumVersion("2.26.0").addSigv4ToYaml(cfg, fmt.Sprintf("remoteWrite/%d", i), s, spec.Sigv4)`, "sigv4"),
-		rw("GenerateRemoteWriteConfig", `cg.WithMinimumVersion("2.48.0").AppendMapItem(azureAd, "oauth", yaml.MapSlice{ {Key: "client_id", Value: spec.AzureAD.OAuth.ClientID}, {Key: "client_secret", Value: string(b)}, {Key: "tenant_id", Value: spec.AzureAD.OAuth.TenantID}, })`,
+		rw("generateRemoteWriteConfig", `cg.WithMinimumVersion("2.15.0").AppendMapItem(cfg, "headers", stringMapToMapSlice(spec.Headers))`, "headers"),
+		rw("generateRemoteWriteConfig", `cg.WithMinimumVersion("2.15.0").AppendMapItem(cfg, "name", *spec.Name)`, "name"),
+		rw("generateRemoteWriteConfig", `cg.WithMinimumVersion("2.54.0").AppendMapItem(cfg, "protobuf_message", toProtobufMessageVersion(*spec.MessageVersion))`, "messageVersion"),
+		rw("generateRemoteWriteConfig", `cg.WithMinimumVersion("2.27.0").AppendMapItem(cfg, "send_exemplars", spec.SendExemplars)`, "sendExemplars"),
+		rw("generateRemoteWriteConfig", `cg.WithMinimumVersion("2.40.0").AppendMapItem(cfg, "send_native_histograms", spec.SendNativeHistograms)`, "sendNativeHistograms"),
+		rw("generateRemoteWriteConfig", `cg.WithMinimumVersion("2.26.0").addSigv4ToYaml(cfg, "remoteWrite", s, spec.Sigv4)`, "sigv4"),
+		rw("generateRemoteWriteConfig", `cg.WithMinimumVersion("2.48.0").AppendMapItem(azureAd, "oauth", yaml.MapSlice{ {Key: "client_id", Value: spec.AzureAD.OAuth.ClientID}, {Key: "client_secret", Value: string(b)}, {Key: "tenant_id", Value: spec.AzureAD.OAuth.TenantID}, })`,
 			"azureAd.oauth"),
-		rw("GenerateRemoteWriteConfig", `cg.WithMinimumVersion("2.52.0").AppendMapItem( azureAd, "sdk", yaml.MapSlice{ {Key: "tenant_id", Value: ptr.Deref(spec.AzureAD.SDK.TenantID, "")}, })`, "azureAd.sdk"),
-		rw("GenerateRemoteWriteConfig", `cg.WithMinimumVersion("3.7.0").AppendMapItem(azureAd, "workload_identity", workloadIdentityConfig)`, "azureAd.workloadIdentity"),
-		rw("GenerateRemoteWriteConfig", `cg.WithMinimumVersion("3.9.0").AppendMapItem(azureAd, "scope", scope)`, "azureAd.scope"),
-		rw("GenerateRemoteWriteConfig", `cg.WithMinimumVersion("2.45.0").AppendMapItem(cfg, "azuread", azureAd)`, "azureAd"),
-		rw("GenerateRemoteWriteConfig", `cg.WithMinimumVersion("2.26.0").AppendMapItem(cfg, "follow_redirects", spec.FollowRedirects)`, "followRedirects"),
-		rw("GenerateRemoteWriteConfig", `cg.WithMinimumVersion("2.35.0").AppendMapItem(cfg, "enable_http2", *spec.EnableHttp2)`, "enableHTTP2"),
-		rw("GenerateRemoteWriteConfig", `cg.WithMinimumVersion("2.6.0").AppendMapItem(queueConfig, "min_shards", spec.QueueConfig.MinShards)`, "queueConfig.minShards"),
-		rw("GenerateRemoteWriteConfig", `cg.WithMaximumVersion("2.11.0").AppendMapItem(queueConfig, "max_retries", spec.QueueConfig.MaxRetries)`, "queueConfig.maxRetries"),
-		rw("GenerateRemoteWriteConfig", `cg.WithMinimumVersion("2.26.0").AppendMapItem(queueConfig, "retry_on_http_429", spec.QueueConfig.RetryOnRateLimit)`, "queueConfig.retryOnRateLimit"),
-		rw("GenerateRemoteWriteConfig", `cg.WithMinimumVersion("2.50.0").AppendMapItem(queueConfig, "sample_age_limit", string(*spec.QueueConfig.SampleAgeLimit))`, "queueConfig.sampleAgeLimit"),
-		rw("GenerateRemoteWriteConfig", `cg.WithMinimumVersion("2.29.0").AppendMapItem(metadataConfig, "max_samples_per_send", *spec.MetadataConfig.MaxSamplesPerSend)`, "metadataConfig.maxSamplesPerSend"),
-		rw("GenerateRemoteWriteConfig", `cg.WithMinimumVersion("2.23.0").AppendMapItem(cfg, "metadata_config", metadataConfig)`, "metadataConfig"),
-		rw("GenerateRemoteWriteConfig", `cg.WithMinimumVersion("3.1.0").AppendMapItem(cfg, "round_robin_dns", spec.RoundRobinDNS)`, "roundRobinDNS"),
+		rw("generateRemoteWriteConfig", `cg.WithMinimumVersion("2.52.0").AppendMapItem( azureAd, "sdk", yaml.MapSlice{ {Key: "tenant_id", Value: ptr.Deref(spec.AzureAD.SDK.TenantID, "")}, })`, "azureAd.sdk"),
+		rw("generateRemoteWriteConfig", `cg.WithMinimumVersion("3.7.0").AppendMapItem(azureAd, "workload_identity", workloadIdentityConfig)`, "azureAd.workloadIdentity"),
+		rw("generateRemoteWriteConfig", `cg.WithMinimumVersion("3.9.0").AppendMapItem(azureAd, "scope", scope)`, "azureAd.scope"),
+		rw("generateRemoteWriteConfig", `cg.WithMinimumVersion("2.45.0").AppendMapItem(cfg, "azuread", azureAd)`, "azureAd"),
+		rw("generateRemoteWriteConfig", `cg.WithMinimumVersion("2.26.0").AppendMapItem(cfg, "follow_redirects", spec.FollowRedirects)`, "followRedirects"),
+		rw("generateRemoteWriteConfig", `cg.WithMinimumVersion("2.35.0").AppendMapItem(cfg, "enable_http2", *spec.EnableHttp2)`, "enableHTTP2"),
+		rw("generateRemoteWriteConfig", `cg.WithMinimumVersion("2.6.0").AppendMapItem(queueConfig, "min_shards", minShards)`, "queueConfig.minShards"),
+		rw("generateRemoteWriteConfig", `cg.WithMaximumVersion("2.11.0").AppendMapItem(queueConfig, "max_retries", spec.QueueConfig.MaxRetries)`, "queueConfig.maxRetries"),
+		rw("generateRemoteWriteConfig", `cg.WithMinimumVersion("2.26.0").AppendMapItem(queueConfig, "retry_on_http_429", spec.QueueConfig.RetryOnRateLimit)`, "queueConfig.retryOnRateLimit"),
+		rw("generateRemoteWriteConfig", `cg.WithMinimumVersion("2.50.0").AppendMapItem(queueConfig, "sample_age_limit", string(*spec.QueueConfig.SampleAgeLimit))`, "queueConfig.sampleAgeLimit"),
+		rw("generateRemoteWriteConfig", `cg.WithMinimumVersion("2.29.0").AppendMapItem(metadataConfig, "max_samples_per_send", *spec.MetadataConfig.MaxSamplesPerSend)`, "metadataConfig.maxSamplesPerSend"),
+		rw("generateRemoteWriteConfig", `cg.WithMinimumVersion("2.23.0").AppendMapItem(cfg, "metadata_config", metadataConfig)`, "metadataConfig"),
+		rw("generateRemoteWriteConfig", `cg.WithMinimumVersion("3.1.0").AppendMapItem(cfg, "round_robin_dns", spec.RoundRobinDNS)`, "roundRobinDNS"),
+		not(cfg, cg+"generateRemoteWriteConfig", `cg.WithMinimumVersion("3.17.0").AppendMapItem(cfg, "mode", toRemoteWriteMode(*spec.Mode))`, notOffered+" (remoteWrite[].mode)"),
+		not(cfg, cg+"generateRemoteWriteConfig", `cg.WithMinimumVersion("3.17.0").AppendMapItem(queueConfig, "shard_by_labels", spec.QueueConfig.ShardByLabels)`,
+			notOffered+" (remoteWrite[].queueConfig.shardByLabels)"),
+		not(cfg, cg+"generateRemoteWriteConfig", `cg.WithMinimumVersion(GoogleIAMMinVersion).AppendMapItem(cfg, "google_iam", googleIAM)`, notOffered+" (remoteWrite[].googleIAM)"),
+		not(cfg, cg+"addSigv4ToYaml", `cg.WithMinimumVersion("3.5.0").AppendMapItem(sigv4Cfg, "service_name", sigv4.ServiceName)`,
+			notOffered+" (sigv4.serviceName of an alerting endpoint and of a remote write)"),
+		not(op, cg+"validateRemoteWriteSpec", `spec.GoogleIAM != nil && !cg.WithMinimumVersion(GoogleIAMMinVersion).IsCompatible()`, notOffered+" (remoteWrite[].googleIAM)"),
+		not(sts, "makeStatefulSetSpec", `cg.WithMinimumVersion(prompkg.GoogleIAMMinVersion).IsCompatible()`, notOffered+" (remoteWrite[].googleIAM)"),
 
 		// Below 2.53.0 the operator passes runtime.goGC, the one field of
 		// runtime, as the GOGC variable of the container instead
@@ -687,6 +697,7 @@ func prometheusGateFixtures() map[string]promGateFixture {
 		"alerting.alertmanagers[].alertRelabelings": func(l []any) m { return am(m{"alertRelabelings": l}) },
 		"scrapeClasses[].relabelings":               func(l []any) m { return sc(m{"relabelings": l}) },
 		"scrapeClasses[].metricRelabelings":         func(l []any) m { return sc(m{"metricRelabelings": l}) },
+		"remoteWrite[].writeRelabelConfigs":         func(l []any) m { return rw(m{"writeRelabelConfigs": l}) },
 	}
 	for list, author := range relabelings {
 		parent, bound := "", ""
@@ -874,7 +885,7 @@ func TestPrometheusVersionGates_Cases(t *testing.T) {
 		{"unparsable version admits a gated field", m{"retentionPercentage": 80}, "version", "latest", ""},
 		{"unparsable thanos.version admits a gated field", m{"thanos": m{"getConfigTimeout": "30s"}}, "thanos.version", "main", ""},
 		{"unset thanos.version is the default", m{"thanos": m{"grpcServerTlsConfig": m{"curves": []any{"X25519"}}}}, "thanos.version", "", ""},
-		{"unset version names the default", m{"allowOverlappingBlocks": true}, "version", "", "at the operator's default version v3.14.0 it "},
+		{"unset version names the default", m{"allowOverlappingBlocks": true}, "version", "", "at the operator's default version v3.17.0 it "},
 		{"apiVersion v1 at v2.55.1", am("v1"), "version", "v2.55.1", ""},
 		{"apiVersion v1 at v3.0.0-rc.0", am("v1"), "version", "v3.0.0-rc.0", "only for Prometheus 2.x; at version v3.0.0-rc.0 it "},
 		{"apiVersion v1 at v3.0.0", am("v1"), "version", "v3.0.0", "only for Prometheus 2.x; at version v3.0.0 it "},
@@ -887,7 +898,7 @@ func TestPrometheusVersionGates_Cases(t *testing.T) {
 		{"sampleLimit of 0 is written at no version", m{"sampleLimit": 0}, "version", "v2.44.0", ""},
 		{"keepDroppedTargets of 0 is written at no version", m{"keepDroppedTargets": 0}, "version", "v2.46.0", ""},
 		{"blockSize with object storage at the defaults", blockSize(m{}), "version", "",
-			"thanos.blockSize: read by the Prometheus operator only where it disables local compaction: with disableCompaction, or with Prometheus below 3.9.0 or Thanos below 0.42.0; at the operator's default version v3.14.0 and the operator's default Thanos version v0.42.5, with object storage set, it "},
+			"thanos.blockSize: read by the Prometheus operator only where it disables local compaction: with disableCompaction, or with Prometheus below 3.9.0 or Thanos below 0.42.0; at the operator's default version v3.17.0 and the operator's default Thanos version v0.42.5, with object storage set, it "},
 		{"blockSize with object storage at v3.9.0 and v0.42.0", blockSize(m{"version": "v0.42.0"}), "version", "v3.9.0", "at version v3.9.0 and thanos.version v0.42.0, with object storage set"},
 		{"blockSize with object storage below v3.9.0", blockSize(m{}), "version", "v3.8.1", ""},
 		{"blockSize with object storage below Thanos v0.42.0", blockSize(m{"version": "v0.41.0"}), "version", "v3.14.0", ""},

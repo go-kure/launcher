@@ -1920,9 +1920,10 @@ and by scope, whatever component or trait emits it.
     otherwise the NetworkPolicies generated for the component do not select them.
   - **The module ships no CRD.** The required fields are held to the markers of its
     source. The build reads no CRD (the one vendored for the tests, go-kure/launcher#883,
-    is test data), so the one expression rule the spec reaches (an `updateStrategy` with
-    a `rollingUpdate` must be of type `RollingUpdate`) is not checked at build: it is
-    listed and left to the API server, which refuses the object at apply. On a listed container, init container or volume, and on a patch of one of
+    is test data), so the expression rules the spec reaches (an `updateStrategy` with
+    a `rollingUpdate` must be of type `RollingUpdate`, and those of the fields the kind
+    refuses as not offered yet) are not checked at build: they are listed
+    (`alertmanagerRulesLeft`) and left to the API server, which refuses the object at apply. On a listed container, init container or volume, and on a patch of one of
     the operator's own containers too, the kind refuses what the pod kinds refuse: an
     authored `0` on a probe timing, an empty string the API server defaults, and a
     `hostPort` of `0` under `hostNetwork`. It also refuses an empty `portName`,
@@ -1976,8 +1977,8 @@ and by scope, whatever component or trait emits it.
     `alertmanagerConfiguration.global`) is refused where `version` is below that
     version, which the refusal names; the operator's version comparisons are vendored
     and each is held to the list. An unset `version` is judged against the operator
-    release launcher vendors (v0.95.1, default v0.34.2), as the deployed operator's
-    default is unknown at build time; at v0.34.2 no field is refused.
+    release launcher vendors (v0.96.0, default v0.35.1), as the deployed operator's
+    default is unknown at build time; at v0.35.1 no field is refused.
 - **Shipped: `thanosruler`, the ThanosRuler of the same API** (`thanosruler.go`, on
   what `monitoring_workload.go` shares): the strict projection of `ThanosRulerSpec`, built
   on `policyHeldKind`, namespaced, declaring its object and taking `objectName`. Launcher
@@ -2025,12 +2026,15 @@ and by scope, whatever component or trait emits it.
     first rule ConfigMap volume is not a DNS-1123 label (no dot, at most 38 characters)
     are each refused. So is a field the operator reads only from some Thanos version on,
     where `version` is below it, or the operator's default v0.42.5 where it is unset
-    (go-kure/launcher#976); `web-config` stays reserved whatever `version` names. Where
-    the gates admit `azureAd` (0.31.0 on), an entry's `azureAd` with no authentication
-    method, which the operator refuses whatever it drops, is refused, naming the methods
-    it passes to Thanos there. At every `version` the operator can parse, an entry's
-    `azureAd.workloadIdentity`, `azureAd.scope` and a `sigv4.externalId` with a
-    `roleArn`, which it passes to Thanos at no version, are refused
+    (go-kure/launcher#976); `web-config` stays reserved whatever `version` names. A remote
+    write field is read from the least Thanos version whose equivalent Prometheus version
+    (the operator's own table, from v0.96.0) reaches the minimum the `prometheus` kind
+    states for it. Where the gates admit `azureAd` (0.32.0 on), an entry's `azureAd` with
+    no authentication method, which the operator refuses whatever it drops, is refused,
+    naming the methods it passes to Thanos there. At every `version` the operator can
+    parse, an entry's `azureAd.workloadIdentity`, `azureAd.scope`,
+    `queueConfig.maxRetries` and a `sigv4.externalId` with a `roleArn`, which it passes
+    to Thanos at no version (it refuses the first), are refused
     (go-kure/launcher#1020), unless the missing method or a gate of `remoteWrite` or of
     `azureAd` is refused first. Left to
     the operator, which fails the reconcile on each: neither
@@ -2049,16 +2053,17 @@ and by scope, whatever component or trait emits it.
     repaired, and a test holds the written value to the module's default and enum.
   - **The module ships no CRD.** The required fields are held to the markers of its
     source. The build reads no CRD (the one vendored for the tests, go-kure/launcher#883,
-    is test data), so the two expression rules the spec reaches (a `remoteWrite[].sigv4`
+    is test data), so the expression rules the spec reaches (a `remoteWrite[].sigv4`
     `externalId` needs a `roleArn`; an `updateStrategy` with a `rollingUpdate` must be of
-    type `RollingUpdate`) are not checked at build: they are listed and left to the API
+    type `RollingUpdate`; those of a remote write entry's `queueConfig` and `mode`) are not
+    checked at build: they are listed (`thanosRulerRulesLeft`) and left to the API
     server, which refuses the object at apply.
 - **Shipped: `prometheus`, the Prometheus of the same API** (`prometheus.go`, on what
   `monitoring_workload.go` shares): the strict projection of `PrometheusSpec`, built on
   `policyHeldKind`, namespaced, declaring its object and taking `objectName`. Launcher
   emits the Prometheus and nothing else; the operator runs the pods, one StatefulSet per
   shard. A field the operator reads only from some Prometheus version on is refused where
-  `version` is below it, or the operator's default v3.14.0 where it is unset, and a field
+  `version` is below it, or the operator's default v3.17.0 where it is unset, and a field
   of `thanos` likewise at `thanos.version`; so is a `version` of a major other than 2 or 3.
   A remote write entry's `azureAd` with no authentication method, which the operator
   refuses at reconcile at every version of major 2 or 3 wherever it generates the
@@ -2193,10 +2198,11 @@ and by scope, whatever component or trait emits it.
     one group, which it defaults where the field is absent.
   - **The module ships no CRD.** The required fields are held to the markers of its
     source. The build reads no CRD (the one vendored for the tests, go-kure/launcher#883,
-    is test data), so the five expression rules the spec reaches (two on the Topology
-    sharding strategy, the `updateStrategy` type, and a `sigv4` `externalId` without a
-    `roleArn` on a remote write entry and an Alertmanager endpoint) are not checked at
-    build: they are listed and left to the API server, which refuses the object at apply.
+    is test data), so the expression rules the spec reaches (those on the Topology
+    sharding strategy, the `updateStrategy` type, a `sigv4` `externalId` without a
+    `roleArn` on a remote write entry and an Alertmanager endpoint, and those of a remote
+    write entry's `queueConfig` and `mode`) are not checked at build: they are listed
+    (`prometheusRulesLeft`) and left to the API server, which refuses the object at apply.
   - **A test-derivation limit:** the check that every pod-shaping field is held or listed
     derives top-level fields only. `shards`, `thanos.image` and `thanos.resources` are
     held by tests of their own; the other fields of the sidecar (its volume mounts,

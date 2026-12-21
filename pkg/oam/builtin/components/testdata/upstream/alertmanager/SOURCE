@@ -25,6 +25,9 @@ file v0.32.3/featurecontrol/featurecontrol.go e613704566e56e85914b5102f4837383fc
 tag v0.33.1 baca8cf2c61f50a448ddbf5a04dc4feb9b3d6d26
 notice v0.33.1/NOTICE e0dd624377b5689eb65bb46fe18617f9ead14d18
 file v0.33.1/featurecontrol/featurecontrol.go 3b5e65680dcad080bddfd50d54cb0536cb261680
-tag v0.34.1 35aab4b30bd2c50bc058d58fcb9fe817893f9ea5
-notice v0.34.1/NOTICE e0dd624377b5689eb65bb46fe18617f9ead14d18
-file v0.34.1/featurecontrol/featurecontrol.go 3b5e65680dcad080bddfd50d54cb0536cb261680
+tag v0.34.2 828ea7d5a1b84ea3b41733c2a50d03a3b38d8257
+notice v0.34.2/NOTICE e0dd624377b5689eb65bb46fe18617f9ead14d18
+file v0.34.2/featurecontrol/featurecontrol.go 3b5e65680dcad080bddfd50d54cb0536cb261680
+tag v0.35.1 9d97f1f0d99992514c9f7e9bb6e790facde88550
+notice v0.35.1/NOTICE e0dd624377b5689eb65bb46fe18617f9ead14d18
+file v0.35.1/featurecontrol/featurecontrol.go 649dee637f5dfaa40cc4a5f6dc104b9b9f200401

@@ -19,7 +19,7 @@ type alertmanagerFeatureFlagsOfMinor struct {
 }
 
 // alertmanagerFeatureFlags are those names, by minor, from 0.27, the first the
-// operator passes enableFeatures to (alertmanagerVersionGates), to 0.34.
+// operator passes enableFeatures to (alertmanagerVersionGates), to 0.35.
 //
 // TestAlertmanagerFeatureFlags_MatchVendoredSource holds the table to
 // Alertmanager's source: for each row, the names NewFlags takes in
@@ -35,6 +35,7 @@ var alertmanagerFeatureFlags = []alertmanagerFeatureFlagsOfMinor{
 	{32, []string{"alert-names-in-metrics", "auto-gomaxprocs", "auto-gomemlimit", "classic-mode", "receiver-name-in-metrics", "utf8-strict-mode"}},
 	{33, []string{"alert-names-in-metrics", "auto-gomemlimit", "classic-mode", "event-recorder", "group-key-in-metrics", "receiver-name-in-metrics", "utf8-strict-mode"}},
 	{34, []string{"alert-names-in-metrics", "auto-gomemlimit", "classic-mode", "event-recorder", "group-key-in-metrics", "receiver-name-in-metrics", "utf8-strict-mode"}},
+	{35, []string{"alert-names-in-metrics", "auto-gomemlimit", "classic-mode", "event-recorder", "group-key-in-metrics", "muted-alerts-in-nflog", "receiver-name-in-metrics", "utf8-strict-mode"}},
 }
 
 // refuseUnusableAlertmanagerFeatures refuses an enableFeatures Alertmanager

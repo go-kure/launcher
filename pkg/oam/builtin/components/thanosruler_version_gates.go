@@ -1,6 +1,7 @@
 package components
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/blang/semver/v4"
@@ -12,7 +13,7 @@ import (
 // The version gates of the thanosruler kind (go-kure/launcher#976; the class
 // is described in monitoring_version_gates.go): the fields of
 // monitoringv1.ThanosRulerSpec the Prometheus operator reads only from some
-// Thanos version on, at prometheus-operator v0.95.1.
+// Thanos version on, at prometheus-operator v0.96.0.
 //
 // TestThanosRulerVersionGates_MatchVendoredSource holds the table to the
 // operator's source: every comparison of a version in the operator's package
@@ -20,6 +21,14 @@ import (
 // is judged at the operator's default, prometheusThanosDefaultVersion, which
 // the prometheus kind's sidecar shares (DefaultThanosVersion,
 // pkg/operator/defaults.go).
+//
+// From v0.96.0 the operator generates the remote write configuration of a
+// Thanos ruler with the Prometheus code, at the Prometheus version equivalent
+// to the Thanos one (PrometheusVersionForThanos, pkg/operator/validations.go),
+// so a remote write field is read from the Thanos version whose equivalent
+// reaches the Prometheus minimum of the prometheus kind's gate
+// (thanosRulerRemoteWriteGates), and a field whose minimum lies beyond every
+// equivalent is read at no version (thanosRulerNeverReadFields).
 
 // thanosRulerMinRemoteWrite is the Thanos version below which the operator
 // refuses a remoteWrite at reconcile (minRemoteWriteVersion,
@@ -29,10 +38,13 @@ const thanosRulerMinRemoteWrite = "0.24.0"
 // The kind's texts of what the operator does with a field below its minimum,
 // completing "at <version> it ...".
 const (
-	thanosRulerFlagDropped        = "does not pass it to Thanos Ruler, and the ruler runs without it"
-	thanosRulerRefused            = "refuses the object at reconcile, and the ThanosRuler is not updated"
+	thanosRulerFlagDropped = "does not pass it to Thanos Ruler, and the ruler runs without it"
+	thanosRulerRefused     = "refuses the object at reconcile, and the ThanosRuler is not updated"
+	// thanosRulerAzureADBelow is what the operator does with an azureAd below
+	// the Thanos version that reads it: it drops the block, or refuses the
+	// object where the block names no authentication method.
+	thanosRulerAzureADBelow       = "drops it from the remote write configuration, or refuses the object at reconcile where it names no authentication method"
 	thanosRulerRemoteWriteDropped = "drops it from the remote write configuration, and the ruler writes without it"
-	thanosRulerRemoteWriteNoAuth  = "drops it, and where that leaves azureAd with no authentication method refuses the object at reconcile"
 	thanosRulerWebPlainHTTP       = "mounts no web configuration, and the web endpoint serves plain HTTP without the authored settings"
 )
 
@@ -48,12 +60,8 @@ func thanosRulerGate(id, path, minimum, below string, authored func(s *monitorin
 // ruleConcurrentEval of 0, is passed at no version.
 var thanosRulerVersionGates = func() []idGate[monitoringv1.ThanosRulerSpec] {
 	type spec = monitoringv1.ThanosRulerSpec
-	type rw = monitoringv1.RemoteWriteSpec
 	g := func(path, minimum, below string, authored func(s *spec) bool) idGate[spec] {
 		return thanosRulerGate("", path, minimum, below, authored)
-	}
-	remoteWrite := func(field, minimum, below string, authored func(r *rw) bool) idGate[spec] {
-		return g("remoteWrite[]."+field, minimum, below, func(s *spec) bool { return anyOf(s.RemoteWrite, authored) })
 	}
 	duration := func(d *monitoringv1.Duration) bool { return d != nil && *d != "" }
 	tls := func(s *spec) *monitoringv1.GRPCServerTLSConfig { return s.GRPCServerTLSConfig }
@@ -71,47 +79,113 @@ var thanosRulerVersionGates = func() []idGate[monitoringv1.ThanosRulerSpec] {
 		g("web.tlsConfig", "0.21.0", thanosRulerWebPlainHTTP, func(s *spec) bool { return s.Web != nil && s.Web.TLSConfig != nil }),
 		g("web.httpConfig", "0.21.0", thanosRulerWebPlainHTTP, func(s *spec) bool { return s.Web != nil && s.Web.HTTPConfig != nil }),
 
-		// The remote write endpoints, refused at reconcile below
-		// minRemoteWriteVersion, and the fields of an endpoint the operator
-		// resets below the Thanos version that reads them, or, for a managed
-		// identity without a client id, refuses (pkg/thanos/operator.go).
-		// The reset acts on the entry itself (the loop takes a pointer to
-		// each entry of tr.Spec.RemoteWrite, as it has since v0.95.0; at
-		// v0.94.1 it ranged over copies, and a reset of a field of the entry
-		// itself was logged and written all the same), so every field is
-		// dropped from the configuration, azureAd as a whole included.
-		//
-		// The first gate missed is the one refused, so the gates of azureAd's
-		// methods precede azureAd's own, in the order the operator acts on
-		// them: a managed identity without a client id refused, then sdk and
-		// oauth dropped, which leaves the object refused where no method
-		// remains, and azureAd itself dropped below 0.31.0. These gates, of
-		// remoteWrite and of azureAd, are
-		// held ahead of every other (refuseThanosRulerAtVersion), and a
-		// workloadIdentity, which the operator drops at every version, after
-		// them and ahead of the others (thanosRulerNeverReadFields).
+		// The remote write endpoints are refused at reconcile below
+		// minRemoteWriteVersion (pkg/thanos/operator.go); their fields are
+		// thanosRulerRemoteWriteGates.
 		g("remoteWrite", thanosRulerMinRemoteWrite, thanosRulerRefused, func(s *spec) bool { return len(s.RemoteWrite) > 0 }),
-		thanosRulerGate(`remoteWrite[].azureAd.managedIdentity.clientId=""`, "remoteWrite[].azureAd.managedIdentity", "0.40.0",
-			"refuses one without a clientId at reconcile, and the ThanosRuler is not updated", func(s *spec) bool {
-				return anyOf(s.RemoteWrite, func(r *rw) bool {
-					return r.AzureAD != nil && r.AzureAD.ManagedIdentity != nil &&
-						(r.AzureAD.ManagedIdentity.ClientID == nil || *r.AzureAD.ManagedIdentity.ClientID == "")
-				})
-			}),
-		remoteWrite("azureAd.sdk", "0.36.0", thanosRulerRemoteWriteNoAuth, func(r *rw) bool { return r.AzureAD != nil && r.AzureAD.SDK != nil }),
-		remoteWrite("azureAd.oauth", "0.31.0", thanosRulerRemoteWriteNoAuth, func(r *rw) bool { return r.AzureAD != nil && r.AzureAD.OAuth != nil }),
-		remoteWrite("azureAd", "0.31.0", thanosRulerRemoteWriteDropped, func(r *rw) bool { return r.AzureAD != nil }),
-		remoteWrite("tlsConfig.minVersion", "0.28.0", thanosRulerRemoteWriteDropped, func(r *rw) bool { return r.TLSConfig != nil && r.TLSConfig.MinVersion != nil }),
-		remoteWrite("tlsConfig.maxVersion", "0.30.0", thanosRulerRemoteWriteDropped, func(r *rw) bool { return r.TLSConfig != nil && r.TLSConfig.MaxVersion != nil }),
-		remoteWrite("sendNativeHistograms", "0.30.0", thanosRulerRemoteWriteDropped, func(r *rw) bool { return r.SendNativeHistograms != nil }),
-		remoteWrite("queueConfig.sampleAgeLimit", "0.32.0", thanosRulerRemoteWriteDropped, func(r *rw) bool { return r.QueueConfig != nil && r.QueueConfig.SampleAgeLimit != nil }),
-		remoteWrite("noProxy", "0.32.0", thanosRulerRemoteWriteDropped, func(r *rw) bool { return r.NoProxy != nil }),
-		remoteWrite("proxyFromEnvironment", "0.32.0", thanosRulerRemoteWriteDropped, func(r *rw) bool { return r.ProxyFromEnvironment != nil }),
-		remoteWrite("proxyConnectHeader", "0.32.0", thanosRulerRemoteWriteDropped, func(r *rw) bool { return r.ProxyConnectHeader != nil }),
-		remoteWrite("messageVersion", "0.37.0", thanosRulerRemoteWriteDropped, func(r *rw) bool { return r.MessageVersion != nil }),
-		remoteWrite("roundRobinDNS", "0.38.0", thanosRulerRemoteWriteDropped, func(r *rw) bool { return r.RoundRobinDNS != nil }),
 	}
 }()
+
+// thanosRulerPrometheusEquivalents are the Prometheus versions the operator
+// reads a remote write at, by Thanos version, ascending
+// (thanosPrometheusEquivalents, pkg/operator/validations.go): a Thanos
+// version takes the entry of the greatest Thanos version at or below it, and
+// one below the first takes the first (PrometheusVersionForThanos).
+// TestThanosRulerPrometheusEquivalents_MatchVendoredSource holds it to the
+// operator's source.
+var thanosRulerPrometheusEquivalents = []struct{ thanos, prometheus string }{
+	{"0.24.0", "2.32.0"},
+	{"0.28.0", "2.38.0"},
+	{"0.30.0", "2.40.7"},
+	{"0.31.0", "2.42.0"},
+	{"0.32.0", "2.48.0"},
+	{"0.36.0", "2.52.2"},
+	{"0.37.0", "2.55.1"},
+	{"0.38.0", "3.1.0"},
+	{"0.40.0", "3.5.1"},
+}
+
+// thanosRulerPrometheusAt is the Prometheus version the operator reads a
+// remote write at for the Thanos version v (PrometheusVersionForThanos).
+func thanosRulerPrometheusAt(v semver.Version) semver.Version {
+	equivalent := semver.MustParse(thanosRulerPrometheusEquivalents[0].prometheus)
+	for _, e := range thanosRulerPrometheusEquivalents {
+		if v.GTE(semver.MustParse(e.thanos)) {
+			equivalent = semver.MustParse(e.prometheus)
+		}
+	}
+	return equivalent
+}
+
+// refuseThanosRulerRelabelLabelNames refuses, at a Thanos version whose
+// equivalent Prometheus version is below prometheusUTF8LabelNamesMinimum, a
+// label name of a remote write's writeRelabelConfigs outside the legacy
+// scheme (promNonLegacyLabelName): the operator validates the list at the
+// equivalent version and refuses the object at reconcile.
+func refuseThanosRulerRelabelLabelNames(spec *monitoringv1.ThanosRulerSpec, v semver.Version, at string) error {
+	if thanosRulerPrometheusAt(v).GTE(semver.MustParse(prometheusUTF8LabelNamesMinimum)) {
+		return nil
+	}
+	refused, name := promNonLegacyLabelName(&monitoringv1.PrometheusSpec{CommonPrometheusFields: monitoringv1.CommonPrometheusFields{RemoteWrite: spec.RemoteWrite}})
+	if refused == "" {
+		return nil
+	}
+	return errors.Errorf("%s; at %s it %s; %s", refused, at, thanosRulerRefused, name)
+}
+
+// thanosRulerReadsFrom is the least Thanos version at which a remote write
+// field the prometheus kind reads from Prometheus prom is read: the first
+// whose equivalent reaches prom. It is "" where that is every version a
+// remote write is accepted at (read, a gate would never be missed), and
+// where none does (read false: the operator reads it at no Thanos version).
+func thanosRulerReadsFrom(prom string) (thanos string, read bool) {
+	for i, e := range thanosRulerPrometheusEquivalents {
+		if semver.MustParse(e.prometheus).GTE(semver.MustParse(prom)) {
+			if i == 0 {
+				return "", true
+			}
+			return e.thanos, true
+		}
+	}
+	return "", false
+}
+
+// thanosRulerRemoteWriteGates are the remote write fields the operator reads
+// only from some Thanos version on, by the id of the prometheus kind's gate
+// of the same field: every gate of the prometheus kind on a remote write
+// field (path remoteWrite[]...), moved from its Prometheus minimum to the
+// least Thanos version whose equivalent reaches it. A field the operator
+// reads at no Thanos version is thanosRulerNeverReadFields.
+// TestThanosRulerRemoteWriteGates_FollowPrometheus holds the table to the
+// prometheus kind's.
+var thanosRulerRemoteWriteGates = func() []idGate[monitoringv1.ThanosRulerSpec] {
+	var gates []idGate[monitoringv1.ThanosRulerSpec]
+	for _, g := range prometheusVersionGates {
+		if !strings.HasPrefix(g.gate.path, "remoteWrite[]") {
+			continue
+		}
+		minimum, read := thanosRulerReadsFrom(g.gate.minimum)
+		if minimum == "" || !read {
+			continue
+		}
+		authored := g.gate.authored
+		below := thanosRulerRemoteWriteDropped
+		if g.gate.below != promKeyDropped {
+			below = strings.ReplaceAll(g.gate.below, "Prometheus", "ThanosRuler")
+		}
+		if g.gate.path == "remoteWrite[].azureAd" {
+			below = thanosRulerAzureADBelow
+		}
+		gates = append(gates, thanosRulerGate(g.id, g.gate.path, minimum, below, func(s *monitoringv1.ThanosRulerSpec) bool {
+			return authored(&monitoringv1.PrometheusSpec{CommonPrometheusFields: monitoringv1.CommonPrometheusFields{RemoteWrite: s.RemoteWrite}})
+		}))
+	}
+	return gates
+}()
+
+// thanosRulerAllVersionGates is thanosRulerVersionGates with
+// thanosRulerRemoteWriteGates after them.
+var thanosRulerAllVersionGates = append(slices.Clone(thanosRulerVersionGates), thanosRulerRemoteWriteGates...)
 
 // thanosRulerNeverRead is one remote write field the operator passes to
 // Thanos at no version: below is what it does with the field instead,
@@ -122,18 +196,18 @@ type thanosRulerNeverRead struct {
 	authored func(r *monitoringv1.RemoteWriteSpec) bool
 }
 
-// thanosRulerNeverReadFields are the remote write fields the operator drops
-// at every Thanos version (go-kure/launcher#1020): it logs each as ignored,
-// with minimum version "none", and clears it through one of the entry's
-// pointers (createOrUpdateRulerConfigSecret, pkg/thanos/operator.go). No
-// version gate holds them. A workloadIdentity dropped leaves an azureAd with
-// no other method refused at reconcile, as a dropped oauth or sdk does.
+// thanosRulerNeverReadFields are the remote write fields the operator reads
+// at no Thanos version (go-kure/launcher#1020): each is a gate of the
+// prometheus kind whose Prometheus minimum lies beyond every equivalent of a
+// Thanos version. The operator refuses a workloadIdentity at reconcile
+// (validateRemoteWriteSpec, below 3.7.0), and drops the others.
 //
-// TestThanosRulerRemoteWriteTexts_MatchVendoredSource holds the list to the
-// operator's source: every field it logs with minimum version "none" is a
-// row here.
+// TestThanosRulerRemoteWriteGates_FollowPrometheus holds the list to the
+// prometheus kind's table: every gate of a remote write field it holds at a
+// minimum no equivalent reaches is a row here, with the text of what the
+// operator does.
 var thanosRulerNeverReadFields = []thanosRulerNeverRead{
-	{"remoteWrite[].azureAd.workloadIdentity", thanosRulerRemoteWriteNoAuth, func(r *monitoringv1.RemoteWriteSpec) bool {
+	{"remoteWrite[].azureAd.workloadIdentity", thanosRulerRefused, func(r *monitoringv1.RemoteWriteSpec) bool {
 		return r.AzureAD != nil && r.AzureAD.WorkloadIdentity != nil
 	}},
 	{"remoteWrite[].azureAd.scope", thanosRulerRemoteWriteDropped, func(r *monitoringv1.RemoteWriteSpec) bool {
@@ -143,6 +217,11 @@ var thanosRulerNeverReadFields = []thanosRulerNeverRead{
 	// (thanosRulerRulesLeft), and the operator never reads it.
 	{"remoteWrite[].sigv4.externalId", thanosRulerRemoteWriteDropped, func(r *monitoringv1.RemoteWriteSpec) bool {
 		return r.Sigv4 != nil && r.Sigv4.ExternalID != "" && r.Sigv4.RoleArn != ""
+	}},
+	// The prometheus kind reads maxRetries only below Prometheus 2.11.0
+	// (prometheusVersionCeilings), under every equivalent of a Thanos version.
+	{"remoteWrite[].queueConfig.maxRetries", thanosRulerRemoteWriteDropped, func(r *monitoringv1.RemoteWriteSpec) bool {
+		return r.QueueConfig != nil && r.QueueConfig.MaxRetries != 0
 	}},
 }
 
@@ -177,7 +256,9 @@ func validateThanosRulerVersion(spec *monitoringv1.ThanosRulerSpec) error {
 // a text saying the ruler runs or writes without a field. The other entries
 // validateRemoteWriteSpec refuses (combined credentials or azureAd methods,
 // an oauth clientId not a UUID) are not held, and get such a text all the
-// same (the components README lists them). First the gates whose miss leads
+// same (the components README lists them). First a non-legacy relabel label
+// name below the equivalent of Prometheus 3.0.0 and an azureAd with no method
+// but workloadIdentity, which no version clears. Then the gates whose miss leads
 // the operator to refuse the object at reconcile, or may
 // (thanosRulerRefusingGate): below thanosRulerMinRemoteWrite remoteWrite
 // itself, and of azureAd a managed identity without a client id and the
@@ -191,11 +272,21 @@ func validateThanosRulerVersion(spec *monitoringv1.ThanosRulerSpec) error {
 // rest, with no consequence claimed for any (refuseVersionMisses): that order
 // is the kind's, not the operator's.
 func refuseThanosRulerAtVersion(spec *monitoringv1.ThanosRulerSpec, v semver.Version, at string) error {
-	if misses := gateMisses(spec, v, at, "Thanos", gatesOf(thanosRulerVersionGates)); len(misses) > 1 {
-		return refuseVersionMisses(misses, authoredRange(spec, gatesOf(thanosRulerVersionGates), nil), at, "version")
+	// A label name the operator refuses at the equivalent Prometheus version,
+	// and an azureAd whose only method is the workloadIdentity it never
+	// passes, are refused at every Thanos version, so a version a later text
+	// names cannot clear them: they come before any text that names one.
+	if err := refuseThanosRulerRelabelLabelNames(spec, v, at); err != nil {
+		return err
+	}
+	if anyOf(spec.RemoteWrite, thanosRulerWorkloadIdentityOnly) {
+		return refuseThanosRulerNeverRead(spec)
+	}
+	if misses := gateMisses(spec, v, at, "Thanos", gatesOf(thanosRulerAllVersionGates)); len(misses) > 1 {
+		return refuseVersionMisses(misses, authoredRange(spec, gatesOf(thanosRulerAllVersionGates), nil), at, "version")
 	}
 	var refusing, dropping []versionGate[monitoringv1.ThanosRulerSpec]
-	for _, g := range gatesOf(thanosRulerVersionGates) {
+	for _, g := range gatesOf(thanosRulerAllVersionGates) {
 		if thanosRulerRefusingGate(g.path) {
 			refusing = append(refusing, g)
 		} else {
@@ -214,17 +305,26 @@ func refuseThanosRulerAtVersion(spec *monitoringv1.ThanosRulerSpec, v semver.Ver
 	return refuseVersionGates(spec, v, at, "Thanos", dropping)
 }
 
+// thanosRulerWorkloadIdentityOnly reports whether an entry's azureAd names
+// workloadIdentity and no other authentication method: the operator does not
+// pass workloadIdentity to Thanos, so it refuses the entry at every version.
+func thanosRulerWorkloadIdentityOnly(r *monitoringv1.RemoteWriteSpec) bool {
+	a := r.AzureAD
+	return a != nil && a.WorkloadIdentity != nil && a.ManagedIdentity == nil && a.OAuth == nil && a.SDK == nil
+}
+
 // thanosRulerRefusingGate reports whether the gate of path is one whose miss
 // leads the operator to refuse the object at reconcile, or may: remoteWrite
-// itself, and every gate of an entry's azureAd.
+// itself, every gate of an entry's azureAd and every relabeling action the
+// operator's validator refuses below its version.
 func thanosRulerRefusingGate(path string) bool {
-	return path == "remoteWrite" || strings.HasPrefix(path, "remoteWrite[].azureAd")
+	return path == "remoteWrite" || strings.HasPrefix(path, "remoteWrite[].azureAd") || strings.HasPrefix(path, "remoteWrite[].writeRelabelConfigs[].action")
 }
 
 // thanosRulerAzureADMethodsAt names the authentication methods of azureAd the
-// operator passes to Thanos at v, from 0.31.0 on, where the gate of azureAd
+// operator passes to Thanos at v, from 0.32.0 on, where the gate of azureAd
 // admits one: a managed identity, needing a client id below 0.40.0, oauth,
-// and sdk from 0.36.0 on (thanosRulerVersionGates).
+// and sdk from 0.36.0 on (thanosRulerRemoteWriteGates).
 func thanosRulerAzureADMethodsAt(v semver.Version) string {
 	managed := "managedIdentity"
 	if v.LT(semver.MustParse("0.40.0")) {

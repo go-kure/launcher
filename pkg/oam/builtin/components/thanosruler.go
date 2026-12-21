@@ -167,7 +167,7 @@ func (h *ThanosRulerHandler) PropertySchema() map[string]oam.PropertySchema {
 		"additionalArgs": objects("additionalArgs: further command-line arguments of the thanos-ruler container, passed as they are; launcher does not read them. Upstream documents that an argument the operator already sets, or an invalid one, fails the reconciliation.",
 			"One argument: name (required) and value."),
 		"web": object("web: the web server's settings: tlsConfig and httpConfig." + decoded + "ThanosRulerWebSpec in its API reference."),
-		"remoteWrite": objects("remoteWrite: the remote write endpoints the ruler sends its series to; with one, the ruler keeps no data of its own. Refused below Thanos v0.24.0, where the operator refuses the object at reconcile; a field of an entry is refused below the Thanos version the operator reads it from. At every version the operator can parse, an entry's azureAd with no authentication method is refused, as the operator refuses it at reconcile, and so are three fields of an entry the operator passes to Thanos at no version: azureAd.workloadIdentity, azureAd.scope and a sigv4.externalId with a roleArn. The deprecated bearerToken of an entry is refused under an EnvironmentPolicy that forbids explicit secrets; every other credential of an entry is the key of a Secret or the path of a file in the container. Launcher does not read a credential written into a header or a URL.",
+		"remoteWrite": objects("remoteWrite: the remote write endpoints the ruler sends its series to; with one, the ruler keeps no data of its own. Refused below Thanos v0.24.0, where the operator refuses the object at reconcile; a field of an entry is refused below the Thanos version the operator reads it from. At every version the operator can parse, an entry's azureAd with no authentication method is refused, as the operator refuses it at reconcile, and so are four fields of an entry the operator passes to Thanos at no version: azureAd.workloadIdentity, azureAd.scope, queueConfig.maxRetries and a sigv4.externalId with a roleArn. The deprecated bearerToken of an entry is refused under an EnvironmentPolicy that forbids explicit secrets; every other credential of an entry is the key of a Secret or the path of a file in the container. Launcher does not read a credential written into a header or a URL.",
 			"One endpoint: url, required. An empty action of a writeRelabelConfigs rule is refused, since the API server would replace it with replace."+decoded+"RemoteWriteSpec in its API reference."),
 		"terminationGracePeriodSeconds": number("terminationGracePeriodSeconds: how many seconds the pods are given to stop. Unset, the operator's default of 120. At least 0."),
 		"enableFeatures": texts("enableFeatures: the Thanos Ruler feature flags to enable. Refused below Thanos v0.39.0, where the operator drops it.",
@@ -279,9 +279,21 @@ var thanosRulerRequiredText = requiredFields(map[string]string{ //nolint:gosec /
 // to the API server. TestMonitoringWorkloadKinds_RulesListed
 // derives the list from the markers of the module's source.
 var thanosRulerRulesLeft = map[string]string{
-	"remoteWrite[].sigv4": "!has(self.externalId) || has(self.roleArn) (externalId can only be used when roleArn is specified)",
-	"updateStrategy":      "!(self.type != 'RollingUpdate' && has(self.rollingUpdate)) (rollingUpdate requires type to be RollingUpdate)",
+	"remoteWrite[]":             remoteWriteModeRules,
+	"remoteWrite[].queueConfig": remoteWriteQueueRules,
+	"remoteWrite[].sigv4":       "!has(self.externalId) || has(self.roleArn) (externalId can only be used when roleArn is specified)",
+	"updateStrategy":            "!(self.type != 'RollingUpdate' && has(self.rollingUpdate)) (rollingUpdate requires type to be RollingUpdate)",
 }
+
+// remoteWriteModeRules and remoteWriteQueueRules are the expression rules the
+// API states on a remote write entry and its queue configuration, which the
+// prometheus and thanosruler kinds share. The first two concern mode, which
+// both kinds refuse as not offered yet (refuseNotOfferedRemoteWrite).
+const (
+	remoteWriteModeRules = "!has(self.mode) || self.mode == 'None' || (has(self.messageVersion) && self.messageVersion == 'V2.0') (mode 'Stateless' or 'StatelessST' requires messageVersion to be 'V2.0'); " +
+		"!has(self.mode) || self.mode == 'None' || !has(self.sendNativeHistograms) || self.sendNativeHistograms (sendNativeHistograms cannot be false when mode is 'Stateless' or 'StatelessST')"
+	remoteWriteQueueRules = "has(self.minShards) ? self.minShards <= (has(self.maxShards) && self.maxShards != 0 ? self.maxShards : 50) : true (minShards must be less than or equal to maxShards (50 if unset or zero))"
+)
 
 // What a ThanosRuler whose spec leaves the field unset runs with. The operator
 // fills the memory request before it builds the StatefulSet (makeStatefulSet,
@@ -329,6 +341,9 @@ func validateThanosRuler(spec *monitoringv1.ThanosRulerSpec) error {
 // validateThanosRulerAt is validateThanosRuler holding every image to the given
 // level (go-kure/launcher#1644).
 func validateThanosRulerAt(spec *monitoringv1.ThanosRulerSpec, level oam.ImageReferenceLevel) error {
+	if err := refuseNotOfferedRemoteWrite(spec.RemoteWrite); err != nil {
+		return err
+	}
 	if err := refuseNegativeReplicas(spec.Replicas, "the Prometheus operator copies it into the StatefulSet, which the API refuses with fewer than 0; write 0 or more"); err != nil {
 		return err
 	}
