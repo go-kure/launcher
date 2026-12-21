@@ -61,3 +61,12 @@ func requireOCIObjects(t *testing.T, got map[string]ociObject, want ...string) {
 // ociObject is where a generated object landed and the component that owns
 // it ("" for one the document as a whole owns).
 type ociObject struct{ namespace, component string }
+
+// ociBuild transforms comps and policies with fluxNS as the Flux namespace
+// ("" for none), as kurel build does, checks the generated objects for
+// in-document collisions, and returns every object keyed "Kind ns/name", as
+// fluxNSBuild keys them.
+func ociBuild(t *testing.T, fluxNS string, policies []oam.ApplicationPolicy, comps ...oam.Component) (map[string]ociObject, error) {
+	t.Helper()
+	return ociBuildWaiting(t, fluxNS, false, policies, comps...)
+}
