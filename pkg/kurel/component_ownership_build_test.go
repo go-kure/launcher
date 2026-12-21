@@ -27,7 +27,7 @@ func ownershipFixtureApps(t *testing.T, fixture string) func() []oam.GeneratedAp
 	if err != nil {
 		t.Fatalf("reading the fixture: %v", err)
 	}
-	transformer := newBuiltinTransformer()
+	transformer := NewBuiltinTransformer()
 	app, err := oam.ParseWithExtraTypes(data, nil, transformer.LowerableTypes())
 	if err != nil {
 		t.Fatalf("parsing: %v", err)

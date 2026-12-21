@@ -76,7 +76,7 @@ func generateHelmValues(t *testing.T, comp oam.Component) error {
 		Metadata:   oam.Metadata{Name: "shop", Namespace: "default"},
 		Spec:       oam.ApplicationSpec{Components: []oam.Component{comp}},
 	}
-	cluster, err := newBuiltinTransformer().Transform(app, oam.TransformContext{
+	cluster, err := NewBuiltinTransformer().Transform(app, oam.TransformContext{
 		Domain:               kurelDomain,
 		ReservedMetadataKeys: []string{"platform.example/"},
 	})

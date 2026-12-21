@@ -13,7 +13,7 @@ import (
 // "Resource not accessible by integration" and turns the required build check
 // red. The step must run only when the head repository is this repository.
 func TestCIWorkflow_CoverageCommentSkipsForkPRs(t *testing.T) {
-	data, err := os.ReadFile("../../../.github/workflows/ci.yml")
+	data, err := os.ReadFile("../../.github/workflows/ci.yml")
 	if err != nil {
 		t.Fatalf("read ci.yml: %v", err)
 	}
