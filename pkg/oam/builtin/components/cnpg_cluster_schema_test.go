@@ -16,10 +16,14 @@ import (
 
 // cnpgClusterExcludedFields lists the cnpgv1.ClusterSpec json fields the
 // cnpg-cluster component deliberately does not publish, each with a one-line
-// reason. It is empty: every field of the linked ClusterSpec is authorable. A
-// field added here needs a reason a reviewer can check against the upstream
-// type, and it must still exist upstream (the test refuses stale entries).
-var cnpgClusterExcludedFields = map[string]string{}
+// reason. Every other field of the linked ClusterSpec is authorable. A field
+// added here needs a reason a reviewer can check against the upstream type, and
+// it must still exist upstream (the test refuses stale entries); the component
+// refuses it (refuseNotOfferedClusterFields).
+var cnpgClusterExcludedFields = map[string]string{
+	"immediateShutdownTimeout": "added in cloudnative-pg v1.31.0, not offered yet",
+	"resourcesUpdateStrategy":  "added in cloudnative-pg v1.31.0, not offered yet",
+}
 
 // clusterSpecJSONFields returns the json name and Go type of every field of
 // cnpgv1.ClusterSpec, as encoding/json sees them. An embedded field would

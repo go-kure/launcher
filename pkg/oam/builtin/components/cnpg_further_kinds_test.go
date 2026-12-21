@@ -291,6 +291,10 @@ func cnpgFurtherKindRefusals() map[string][]cnpgRefusal {
 			{"no name", cnpgWithout(role, "name"), "name: required"},
 			{"null name", cnpgWith(role, "name", nil), "name: required"},
 			{"password secret without a name", cnpgWith(role, "passwordSecret", map[string]any{}), "passwordSecret.name: required"},
+			{"password, added in v1.31.0", cnpgWith(role, "password", map[string]any{"mode": "generate"}), "password: not offered yet: added in cloudnative-pg v1.31.0"},
+			{"a client certificate duration, added in v1.31.0", cnpgWith(cnpgWith(role, "login", true), "clientCertificate", map[string]any{"duration": "24h"}), "clientCertificate.duration: not offered yet: added in cloudnative-pg v1.31.0"},
+			{"a client certificate renewBefore, added in v1.31.0", cnpgWith(cnpgWith(role, "login", true), "clientCertificate", map[string]any{"renewBefore": "1h"}), "clientCertificate.renewBefore: not offered yet: added in cloudnative-pg v1.31.0"},
+			{"password without a mode", cnpgWith(role, "password", map[string]any{}), "password: not offered yet: added in cloudnative-pg v1.31.0"},
 			// The eight rules of the CRD that read one document.
 			{"an empty name", cnpgWith(role, "name", ""), "name: empty, the DatabaseRole CRD refuses a role with no name"},
 			{"the superuser's name", cnpgWith(role, "name", "postgres"), `name "postgres": reserved, the DatabaseRole CRD refuses it`},

@@ -109,6 +109,14 @@ func withUnknownKeyHint(props map[string]any, err error, hint func(key string) s
 	return errors.Errorf("%w%s", err, h)
 }
 
+// refuseNotOffered is the refusal of a field the linked upstream module added
+// and the kind does not publish yet: since names the module and its version
+// ("cloudnative-pg v1.31.0"). The coverage test of the kind lists the field as
+// excluded with the same reason.
+func refuseNotOffered(path, since string) error {
+	return errors.Errorf("%s: not offered yet: added in %s", path, since)
+}
+
 // defaultedZeroFields lists the fields of one upstream spec type on which an
 // authored 0, false, "" or empty list [] cannot be carried: the type's
 // encoding omits a zero or an empty list there, and the object's defaulter

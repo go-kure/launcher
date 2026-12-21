@@ -296,6 +296,9 @@ func (h *CnpgClusterHandler) ToApplicationConfig(component *oam.Component, names
 	if err := refuseOmittedClusterFields(spec); err != nil {
 		return nil, err
 	}
+	if err := refuseNotOfferedClusterFields(spec); err != nil {
+		return nil, err
+	}
 	// Checked here, on the spec as decoded, because it is final for every
 	// authored value: ApplyPolicy only fills values the document left unset.
 	if err := refuseUncarriedSpecValues(props, spec, cnpgDefaultedZeros(cnpgClusterDefaultedZeroFields)); err != nil {
@@ -389,17 +392,19 @@ var cnpgClusterRequired = generatedKindRequired("cnpg-cluster")
 // expression in each label selector of the spec (cnpgClusterLabelSelectors).
 var cnpgClusterRequiredText = requiredFields(
 	map[string]string{
-		"backup.barmanObjectStore.destinationPath":             "the object store path backups and WAL are written to",
-		"bootstrap.initdb.import.type":                         "how the databases are imported: microservice or monolith",
-		"bootstrap.pg_basebackup.source":                       "the name of the external cluster the base backup is taken from",
-		"externalClusters[].barmanObjectStore.destinationPath": "the object store path the cluster's backups and WAL are read from",
-		"managed.services.additional[].selectorType":           "the instances the service selects: rw, r or ro",
-		"podSelectorRefs[].name":                               "the name pg_hba rules refer to the selector by",
-		"postgresql.extensions[].env[].name":                   "the name of the environment variable",
-		"postgresql.extensions[].env[].value":                  "the value of the environment variable",
-		"postgresql.extensions[].name":                         "the name of the extension",
-		"postgresql.synchronous.method":                        "how the synchronous standbys are chosen: any or first",
-		"replica.source":                                       "the name of the external cluster this one replicates",
+		"backup.barmanObjectStore.destinationPath":                   "the object store path backups and WAL are written to",
+		"bootstrap.initdb.import.type":                               "how the databases are imported: microservice or monolith",
+		"bootstrap.pg_basebackup.source":                             "the name of the external cluster the base backup is taken from",
+		"bootstrap.pg_basebackup.tablespaceMapping[].name":           "the name of the tablespace, as declared in tablespaces",
+		"bootstrap.pg_basebackup.tablespaceMapping[].sourceLocation": "the absolute path of the tablespace in the source instance",
+		"externalClusters[].barmanObjectStore.destinationPath":       "the object store path the cluster's backups and WAL are read from",
+		"managed.services.additional[].selectorType":                 "the instances the service selects: rw, r or ro",
+		"podSelectorRefs[].name":                                     "the name pg_hba rules refer to the selector by",
+		"postgresql.extensions[].env[].name":                         "the name of the environment variable",
+		"postgresql.extensions[].env[].value":                        "the value of the environment variable",
+		"postgresql.extensions[].name":                               "the name of the extension",
+		"postgresql.synchronous.method":                              "how the synchronous standbys are chosen: any or first",
+		"replica.source":                                             "the name of the external cluster this one replicates",
 		// The two refuseOmittedClusterFields refuses as well, written null.
 		"affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms": nodeSelectorTermsText,
 		"bootstrap.initdb.import.databases": cnpgImportDatabasesText,
@@ -450,9 +455,10 @@ var cnpgClusterLabelSelectors = slices.Concat(
 var cnpgClusterDefaultedZeroFields = map[string]string{
 	"backup.target": `"prefer-standby"`,
 	"backup.volumeSnapshot.snapshotOwnerReference": `"none"`,
-	"logLevel":                        `"info"`,
-	"managed.roles[].connectionLimit": "-1",
-	"managed.roles[].ensure":          `"present"`,
+	"immediateShutdownTimeout":                     "30",
+	"logLevel":                                     `"info"`,
+	"managed.roles[].connectionLimit":              "-1",
+	"managed.roles[].ensure":                       `"present"`,
 	"managed.services.additional[].serviceTemplate.spec.ports[].protocol": `"TCP"`,
 	"managed.services.additional[].updateStrategy":                        `"patch"`,
 	"monitoring.podMonitorMetricRelabelings[].action":                     `"replace"`,

@@ -1,6 +1,7 @@
 package components
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -89,12 +90,18 @@ func (h *CnpgDatabaseHandler) declaredSchema() map[string]oam.PropertySchema {
 // cnpgClusterDefaultedZeroFields is. TestCnpgKindsDefaultedZeroFields_MatchCRD
 // derives it from the linked CloudNativePG module.
 var cnpgDatabaseDefaultedZeroFields = map[string]string{
-	"databaseReclaimPolicy":      `"retain"`,
-	"ensure":                     `"present"`,
-	"fdws[].options[].ensure":    `"present"`,
-	"fdws[].usage[].type":        `"grant"`,
-	"servers[].options[].ensure": `"present"`,
-	"servers[].usage[].type":     `"grant"`,
+	"databaseReclaimPolicy":               `"retain"`,
+	"ensure":                              `"present"`,
+	"fdws[].options[].ensure":             `"present"`,
+	"fdws[].usage[].type":                 `"grant"`,
+	"permissions.all[].type":              `"grant"`,
+	"permissions.connect[].type":          `"grant"`,
+	"permissions.create[].type":           `"grant"`,
+	"permissions.temporary[].type":        `"grant"`,
+	"schemas[].permissions.create[].type": `"grant"`,
+	"schemas[].permissions.usage[].type":  `"grant"`,
+	"servers[].options[].ensure":          `"present"`,
+	"servers[].usage[].type":              `"grant"`,
 }
 
 // cnpgDatabaseAlwaysEncodedDefaults lists the DatabaseSpec fields the Go type
@@ -177,6 +184,14 @@ func (h *CnpgDatabaseHandler) ToApplicationConfig(component *oam.Component, name
 	spec, props, err := decodeKindSpec[cnpgv1.DatabaseSpec](component.Properties, "postgresql.cnpg.io/v1 DatabaseSpec")
 	if err != nil {
 		return nil, err
+	}
+	if spec.Permissions != nil {
+		return nil, refuseNotOffered("permissions", cnpgSince131)
+	}
+	for i := range spec.Schemas {
+		if spec.Schemas[i].Permissions != nil {
+			return nil, refuseNotOffered(fmt.Sprintf("schemas[%d].permissions", i), cnpgSince131)
+		}
 	}
 	if err := refuseUncarriedSpecValues(props, spec, cnpgDefaultedZeros(cnpgDatabaseDefaultedZeroFields)); err != nil {
 		return nil, err

@@ -16,18 +16,22 @@ import (
 )
 
 // cnpgKindSchemas lists the cnpg-pooler, cnpg-database and cnpg-objectstore
-// schemas with the upstream spec type each projects. Every field of each
-// linked spec type is authorable, so none has an exclusion list.
+// schemas with the upstream spec type each projects. excluded names the json
+// fields of the type the component refuses, each with its reason; every other
+// field is authorable.
 var cnpgKindSchemas = []struct {
 	component string
 	typ       reflect.Type
 	handler   interface {
 		PropertySchema() map[string]oam.PropertySchema
 	}
+	excluded map[string]string
 }{
-	{"cnpg-pooler", reflect.TypeFor[cnpgv1.PoolerSpec](), &components.CnpgPoolerHandler{}},
-	{"cnpg-database", reflect.TypeFor[cnpgv1.DatabaseSpec](), &components.CnpgDatabaseHandler{}},
-	{"cnpg-objectstore", reflect.TypeFor[barmanv1.ObjectStoreSpec](), &components.CnpgObjectStoreHandler{}},
+	{"cnpg-pooler", reflect.TypeFor[cnpgv1.PoolerSpec](), &components.CnpgPoolerHandler{}, nil},
+	{"cnpg-database", reflect.TypeFor[cnpgv1.DatabaseSpec](), &components.CnpgDatabaseHandler{}, map[string]string{
+		"permissions": "added in cloudnative-pg v1.31.0, not offered yet",
+	}},
+	{"cnpg-objectstore", reflect.TypeFor[barmanv1.ObjectStoreSpec](), &components.CnpgObjectStoreHandler{}, nil},
 }
 
 // specJSONFields is clusterSpecJSONFields for any spec type. It also walks an
@@ -92,9 +96,15 @@ func TestCnpgKindSchemas_CoverSpec(t *testing.T) {
 			fields := specJSONFields(t, tt.typ)
 			schema := tt.handler.PropertySchema()
 			for _, name := range slices.Sorted(maps.Keys(fields)) {
+				reason, excluded := tt.excluded[name]
 				prop, ok := schema[name]
+				if ok && excluded {
+					t.Errorf("%s field %q is both published in the %s schema and excluded (%q); pick one", tt.typ, name, tt.component, reason)
+				}
 				if !ok {
-					t.Errorf("%s field %q is not published in the %s schema", tt.typ, name, tt.component)
+					if !excluded {
+						t.Errorf("%s field %q is neither published in the %s schema nor excluded with a reason", tt.typ, name, tt.component)
+					}
 					continue
 				}
 				if want := schemaTypeForGo(fields[name]); prop.Type != want {
@@ -110,6 +120,14 @@ func TestCnpgKindSchemas_CoverSpec(t *testing.T) {
 			for _, key := range slices.Sorted(maps.Keys(schema)) {
 				if _, ok := fields[key]; !ok {
 					t.Errorf("schema key %q has no %s json field; the strict decode would refuse every value", key, tt.typ)
+				}
+			}
+			for _, name := range slices.Sorted(maps.Keys(tt.excluded)) {
+				if _, ok := fields[name]; !ok {
+					t.Errorf("excluded field %q is stale: %s has no such field", name, tt.typ)
+				}
+				if strings.TrimSpace(tt.excluded[name]) == "" {
+					t.Errorf("excluded field %q has no reason", name)
 				}
 			}
 		})

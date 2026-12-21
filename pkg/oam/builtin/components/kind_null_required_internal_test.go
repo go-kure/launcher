@@ -501,6 +501,20 @@ var nullRequiredKinds = []nullRequiredKind{
 				reason:  "the name of the external cluster the base backup is taken from", authored: "origin", writesZero: true,
 			},
 			{
+				path: "bootstrap.pg_basebackup.tablespaceMapping[].name", at: "bootstrap.pg_basebackup.tablespaceMapping[0].name",
+				omitted: clusterWith(map[string]any{"bootstrap": map[string]any{"pg_basebackup": map[string]any{
+					"source": "origin", "tablespaceMapping": []any{map[string]any{"sourceLocation": "/data/fast"}},
+				}}}),
+				reason: "the name of the tablespace, as declared in tablespaces", authored: "fast", writesZero: true,
+			},
+			{
+				path: "bootstrap.pg_basebackup.tablespaceMapping[].sourceLocation", at: "bootstrap.pg_basebackup.tablespaceMapping[0].sourceLocation",
+				omitted: clusterWith(map[string]any{"bootstrap": map[string]any{"pg_basebackup": map[string]any{
+					"source": "origin", "tablespaceMapping": []any{map[string]any{"name": "fast"}},
+				}}}),
+				reason: "the absolute path of the tablespace in the source instance", authored: "/data/fast", writesZero: true,
+			},
+			{
 				path: "externalClusters[].barmanObjectStore.destinationPath", at: "externalClusters[0].barmanObjectStore.destinationPath",
 				omitted: clusterWith(map[string]any{"externalClusters": []any{map[string]any{"name": "origin", "barmanObjectStore": map[string]any{}}}}),
 				reason:  "the object store path the cluster's backups and WAL are read from", authored: "s3://backups/origin", writesZero: true,
