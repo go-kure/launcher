@@ -1937,7 +1937,9 @@ and by scope, whatever component or trait emits it.
     parse or does not support; a `portName` the API refuses on the container or on the
     governing Service, where the operator writes it there; a `containers` patch that
     renames the web port while a probe the operator writes still names `portName`, which
-    then names a port the container does not have (go-kure/launcher#963); a negative
+    then names a port the container does not have (go-kure/launcher#963), or names one at
+    another number than the web port, which the probe then reaches in its place
+    (go-kure/launcher#2044); a negative
     `replicas`, which the operator runs as 0; a claim template beside `storage.emptyDir` or
     `storage.ephemeral` named otherwise than the operator's data volume, which leaves the
     data mount dangling; a storage arm in use whose claim has no storage request or one
@@ -2113,7 +2115,9 @@ and by scope, whatever component or trait emits it.
   - **What the operator builds from the spec is checked as on the Alertmanager,** by the
     same shared checks: a `portName` the API refuses on the container or the governing
     Service (`grpc` where `thanos` is set and `serviceName` is not); a `containers` patch
-    that renames the web port while a probe the operator writes still names `portName`; a negative
+    that renames the web port while a probe the operator writes still names `portName`, and
+    one that leaves that name on a port of another number
+    (go-kure/launcher#2044); a negative
     `replicas`, which the operator runs as 1, and a `shards` below 1, for which it runs
     1 shard; the storage arms; an entry of `volumes`
     named as a volume the operator adds (`config`, `tls-assets`, `config-out`,
