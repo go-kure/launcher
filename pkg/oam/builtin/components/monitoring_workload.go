@@ -472,10 +472,10 @@ func refuseRenamedProbedPort(containers []corev1.Container, container string, we
 // takes the first port of that name, so the probe reaches that port and never
 // the web port. A patch that renames the web port and adds a port of the freed
 // name at another number is the case; so is one that gives the name to a port
-// listed before the web port. Only a probe the operator writes counts: one of
-// the operator's own, or an httpGet of the patch's that names portName, as the
-// operator's does. A probe of the patch's that names portName by tcpSocket, or
-// names another port, is the author's, who chose the port (refuseRenamedProbedPort
+// listed before the web port. Only a probe the operator writes counts, one the
+// patch leaves without a handler: a handler of the patch's, httpGet or tcpSocket,
+// names its port itself, and the kubelet reaches the port it names, so it is the
+// author's choice of port even where it names portName (refuseRenamedProbedPort
 // holds the one that finds no port of the name at all). A port of that name on
 // the web port itself, UDP or not, is the web port. probes and generated are
 // as refuseRenamedProbedPort has them.
@@ -564,8 +564,21 @@ func servicePodPort(w monitoringWorkload, name string, protocol corev1.Protocol)
 			pod = append(pod, c.Ports...)
 		}
 	}
+	// The init containers go the same way: the generated one, which restarts
+	// only where its patch says restartPolicy Always, then the listed ones.
+	restarts := func(c corev1.Container) bool {
+		return c.RestartPolicy != nil && *c.RestartPolicy == corev1.ContainerRestartPolicyAlways
+	}
+	for _, container := range w.generated["initContainers"] {
+		if i := patchOf(w.pod.InitContainers, container); i >= 0 && restarts(w.pod.InitContainers[i]) {
+			generated := w.generatedPorts[container]
+			for _, p := range runPorts(len(generated) > 0, generated, w.pod.InitContainers[i].Ports) {
+				pod = append(pod, p.port)
+			}
+		}
+	}
 	for _, c := range w.pod.InitContainers {
-		if c.RestartPolicy != nil && *c.RestartPolicy == corev1.ContainerRestartPolicyAlways {
+		if !slices.Contains(w.generated["initContainers"], c.Name) && restarts(c) {
 			pod = append(pod, c.Ports...)
 		}
 	}
@@ -583,12 +596,12 @@ func servicePodPort(w monitoringWorkload, name string, protocol corev1.Protocol)
 
 // probesNaming returns those of probes (startup, liveness, readiness) that name
 // portName on the container once the patch c is merged: the operator's own,
-// where the patch sets no handler on the probe, or one of the patch's whose
-// handler is an httpGet naming it, and where tcpSocket is set one whose handler
-// is a tcpSocket naming it. A probe of the patch with any other handler is the
-// author's: the operator keeps the patch's handler whole (MergePatchContainers
-// and sanitizeProbeHandlers, pkg/k8s/merge.go:27-121).
-func probesNaming(c corev1.Container, probes []string, portName string, tcpSocket bool) []string {
+// where the patch sets no handler on the probe, and where explicit is set one
+// of the patch's whose handler is an httpGet or a tcpSocket naming it. A probe
+// of the patch with any other handler is the author's: the operator keeps the
+// patch's handler whole (MergePatchContainers and sanitizeProbeHandlers,
+// pkg/k8s/merge.go:27-121).
+func probesNaming(c corev1.Container, probes []string, portName string, explicit bool) []string {
 	names := func(port intstr.IntOrString) bool { return port.Type == intstr.String && port.StrVal == portName }
 	var named []string
 	for _, probe := range probes {
@@ -604,7 +617,7 @@ func probesNaming(c corev1.Container, probes []string, portName string, tcpSocke
 		if patched != nil {
 			h := patched.ProbeHandler
 			if h.HTTPGet != nil || h.TCPSocket != nil || h.Exec != nil || h.GRPC != nil {
-				if !(h.HTTPGet != nil && names(h.HTTPGet.Port) || tcpSocket && h.TCPSocket != nil && names(h.TCPSocket.Port)) {
+				if !(explicit && (h.HTTPGet != nil && names(h.HTTPGet.Port) || h.TCPSocket != nil && names(h.TCPSocket.Port))) {
 					continue
 				}
 			}

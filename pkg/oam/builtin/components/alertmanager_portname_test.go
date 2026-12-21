@@ -212,9 +212,15 @@ func TestAlertmanager_PortNameDefects2044(t *testing.T) {
 			`the port "amweb" is at 9000, not at the web port 9093`},
 		{"the same, the readiness probe the author's: the liveness probe still reaches 9000",
 			map[string]any{"serviceName": "alerts", "containers": []any{patch(map[string]any{"readinessProbe": httpGet("ui")}, port("ui", 9093, ""), port("web", 9000, ""))}},
-			"liveness probe"},
+			`is at 9000, not at the web port 9093, and the Prometheus operator's liveness probe names portName "web"`},
 		{"the same, both probes the author's",
 			map[string]any{"serviceName": "alerts", "containers": []any{patch(own, port("ui", 9093, ""), port("web", 9000, ""))}},
+			""},
+		{"the same, the author's httpGet probes name web, which the author put at 9000",
+			map[string]any{"serviceName": "alerts", "containers": []any{patch(map[string]any{
+				"readinessProbe": httpGet("web"),
+				"livenessProbe":  httpGet("web"),
+			}, port("ui", 9093, ""), port("web", 9000, ""))}},
 			""},
 		{"the same under listenLocal, where the operator writes no httpGet probe",
 			map[string]any{"serviceName": "alerts", "listenLocal": true, "containers": []any{patch(nil, port("ui", 9093, ""), port("web", 9000, ""))}},
@@ -238,7 +244,7 @@ func TestAlertmanager_PortNameDefects2044(t *testing.T) {
 			"no TCP port of the pod has that name"},
 		{"the web port made UDP, keeping its name: the TCP Service cannot resolve it",
 			map[string]any{"containers": []any{patch(nil, port("web", 9093, "UDP"))}},
-			`targets the port "web" by name as the TCP port 9093`},
+			`targets the port "web" by name as the TCP port 9093, and no TCP port of the pod has that name`},
 		{"mesh-tcp renamed with a Service of the author's",
 			map[string]any{"serviceName": "alerts", "containers": []any{patch(nil, port("gossip", 9094, ""))}}, ""},
 		{"the web port renamed under listenLocal: the Service's web port is the author's setting",
@@ -260,6 +266,21 @@ func TestAlertmanager_PortNameDefects2044(t *testing.T) {
 			map[string]any{"containers": []any{patch(nil, port("gossip", 9094, ""))},
 				"initContainers": []any{map[string]any{"name": "side", "image": image, "ports": []any{port("mesh-tcp", 9094, "")}}}},
 			"no TCP port of the pod has that name, so it reaches no endpoint"},
+		// The operator's init-config-reloader comes before the listed init
+		// containers, and restarts where its patch says so.
+		{"mesh-tcp renamed, the patched init-config-reloader restarts with mesh-tcp at 9000, an added one after it at 9094",
+			map[string]any{"containers": []any{patch(nil, port("gossip", 9094, ""))},
+				"initContainers": []any{
+					map[string]any{"name": "side", "image": image, "restartPolicy": "Always", "ports": []any{port("mesh-tcp", 9094, "")}},
+					map[string]any{"name": "init-config-reloader", "restartPolicy": "Always", "ports": []any{port("mesh-tcp", 9000, "")}},
+				}},
+			"the first TCP port of the pod with that name is at 9000, so it reaches the wrong port"},
+		{"mesh-tcp renamed, the patched init-config-reloader restarts with mesh-tcp at 9094, an added one after it at 9000",
+			map[string]any{"containers": []any{patch(nil, port("gossip", 9094, ""))},
+				"initContainers": []any{
+					map[string]any{"name": "side", "image": image, "restartPolicy": "Always", "ports": []any{port("mesh-tcp", 9000, "")}},
+					map[string]any{"name": "init-config-reloader", "restartPolicy": "Always", "ports": []any{port("mesh-tcp", 9094, "")}},
+				}}, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			err := coreKindErr(h, "alertmanager", "main", c.props)

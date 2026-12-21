@@ -448,9 +448,12 @@ v0.94.1). A probe of the patch that sets no handler type keeps the operator's
 handler; one that sets any gives the patch's handler (`MergePatchContainers` and
 `sanitizeProbeHandlers`, `pkg/k8s/merge.go:27-121`), so a patch that gives each
 probe a handler that does not name `portName` builds, and so does one that gives
-it a `tcpSocket` naming `portName`, on a port of another number, as that
-probe is the author's own choice of port; only the operator's `httpGet`, which
-a patch's `httpGet` naming `portName` still is, is held to the web port. Where
+it an `httpGet` or a `tcpSocket` naming `portName` on a port of another number,
+as that probe is the author's own choice of port and the kubelet reaches the
+port it names; only the operator's own probe, which the patch leaves without a
+handler, is held to the web port. A handler of the patch's naming `portName`
+where the container has no port of that name is still refused, as the probe
+fails. Where
 `serviceName` is unset the governing Service the operator creates, also under
 `listenLocal`, targets `portName` (9093), `mesh-tcp` (9094/TCP, as `tcp-mesh`)
 and `mesh-udp` (9094/UDP, as `udp-mesh`), each by name. The endpoint controller
@@ -1120,8 +1123,9 @@ ports[0] "http" at 9090/TCP renames the web port, whose name portName "web" the
 Prometheus operator's startup, liveness and readiness probes name; …`), and so
 is one that leaves that name on a port of another number, which the probes then
 reach in place of the web port (`containers[0] "prometheus": the port "web" is
-at 9000, not at the web port 9090, …`); a `tcpSocket` of the patch's naming
-`portName` is the author's own choice of port and builds. The
+at 9000, not at the web port 9090, …`); an `httpGet` or a `tcpSocket` of the
+patch's naming `portName` is the author's own choice of port and builds, as on
+`alertmanager`. The
 operator's probes name `portName` unless `listenLocal` is set, under which each
 is an exec and no web port is given (`BuildProbes` and `buildProbeHandler`,
 `pkg/prometheus/promcfg.go:1398-1451` at prometheus-operator v0.94.1). Where

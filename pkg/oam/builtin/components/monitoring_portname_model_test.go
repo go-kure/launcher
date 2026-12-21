@@ -76,8 +76,9 @@ func (p pnProbe) into(container map[string]any, web string, operators []string) 
 // probe of the operator's, or one the patch writes that names portName, needs a
 // port of that name in the container, and the operator's own httpGet needs it
 // at the web port, webNumber. A patch's probe that names another port is the
-// author's and judged by nothing here, and neither is a tcpSocket that names
-// portName, where it finds the port at another number.
+// author's and judged by nothing here, and neither is a handler of the patch's
+// that names portName, httpGet or tcpSocket, where it finds the port at another
+// number: the kubelet reaches the port the author named.
 func (p pnProbe) refusals(ports []trPort, web string, webNumber int, operators []string) []string {
 	var out []string
 	first := slices.IndexFunc(ports, func(q trPort) bool { return q.name == web })
@@ -90,7 +91,7 @@ func (p pnProbe) refusals(ports []trPort, web string, webNumber int, operators [
 		case !names:
 		case first < 0:
 			out = append(out, fmt.Sprintf("the %s probe names %q, which no port of the container has", which, web))
-		case kind != "tcpSocket" && ports[first].number != webNumber:
+		case kind == "" && ports[first].number != webNumber:
 			out = append(out, fmt.Sprintf("the operator's %s probe names %q, which is at %d", which, web, ports[first].number))
 		}
 	}
