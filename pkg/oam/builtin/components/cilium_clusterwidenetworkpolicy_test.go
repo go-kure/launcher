@@ -241,7 +241,6 @@ func TestCiliumClusterwideNetworkPolicyHandler_RefusesUnknownSelectorKey(t *test
 		"fromNodes":         {map[string]any{"spec": node("ingress", []any{map[string]any{"fromNodes": []any{misspelt}}})}, "spec.ingress[0].fromNodes[0].matchLabel"},
 		"cidrGroupSelector": {map[string]any{"spec": node("egress", []any{map[string]any{"toCIDRSet": []any{map[string]any{"cidrGroupSelector": misspelt}}}})}, "spec.egress[0].toCIDRSet[0].cidrGroupSelector.matchLabel"},
 		"specs":             {map[string]any{"specs": []any{ciliumRule("db"), node("nodeSelector", misspelt)}}, "specs[1].nodeSelector.matchLabel"},
-		"icmps field":       {map[string]any{"spec": node("egress", []any{map[string]any{"icmps": []any{map[string]any{"fields": []any{map[string]any{"type": 8, "code": 0}}}}}})}, "spec.egress[0].icmps[0].fields[0].code"},
 		"rule label":        {map[string]any{"spec": node("labels", []any{map[string]any{"key": "team", "sources": "k8s"}})}, "spec.labels[0].sources"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -363,10 +362,9 @@ func ciliumRuleRequiredFieldsRefused(t *testing.T, errOf func(props map[string]a
 		"listener's name":                {[]any{"egress", 0, "toPorts", 0, "listener"}, "name", "egress[0].toPorts[0].listener.name"},
 		"listener's Envoy configuration": {[]any{"ingress", 0, "toPorts", 0, "listener"}, "envoyConfig", "ingress[0].toPorts[0].listener.envoyConfig"},
 		"Envoy configuration's name":     {[]any{"ingress", 0, "toPorts", 0, "listener", "envoyConfig"}, "name", "ingress[0].toPorts[0].listener.envoyConfig.name"},
-		// Optional to the API; the type would write them as "" and 0, which the
-		// API refuses.
+		// Optional to the API; the type would write it as "", which the API
+		// refuses.
 		"Envoy configuration's kind":    {[]any{"egress", 0, "toPorts", 0, "listener", "envoyConfig"}, "kind", "egress[0].toPorts[0].listener.envoyConfig.kind"},
-		"listener's priority":           {[]any{"ingress", 0, "toPorts", 0, "listener"}, "priority", "ingress[0].toPorts[0].listener.priority"},
 		"header match's name":           {[]any{"egress", 0, "toPorts", 0, "rules", "http", 0, "headerMatches", 0}, "name", "egress[0].toPorts[0].rules.http[0].headerMatches[0].name"},
 		"header match's secret name":    {[]any{"ingress", 0, "toPorts", 0, "rules", "http", 0, "headerMatches", 0, "secret"}, "name", "ingress[0].toPorts[0].rules.http[0].headerMatches[0].secret.name"},
 		"Service selector":              {[]any{"egressDeny", 0, "toServices", 0, "k8sServiceSelector"}, "selector", "egressDeny[0].toServices[0].k8sServiceSelector.selector"},
@@ -393,11 +391,12 @@ func ciliumRuleRequiredFieldsRefused(t *testing.T, errOf func(props map[string]a
 	}
 }
 
-// TestCiliumClusterwideNetworkPolicyHandler_RefusedByCiliumsDecoding: two
-// fields the API requires never reach the required list, because Cilium's own
-// decoding refuses the object first: an ICMP field without its `type`, whose
-// decoding dereferences a nil pointer (the build does not crash), and a rule
-// label in its object form without its `key`.
+// TestCiliumClusterwideNetworkPolicyHandler_RefusedByCiliumsDecoding: a rule
+// label in its object form without its `key` never reaches the required list,
+// because Cilium's own decoding of the label refuses the object first, and an
+// ICMP field with a key it does not declare is refused by the strict decode.
+// An ICMP field without its `type` is a required field like any other: the
+// required list names it (Cilium's decoding of it panicked until v1.20.6).
 func TestCiliumClusterwideNetworkPolicyHandler_RefusedByCiliumsDecoding(t *testing.T) {
 	with := func(key string, value any) map[string]any {
 		rule := ciliumNodeRule("edge")
@@ -408,15 +407,25 @@ func TestCiliumClusterwideNetworkPolicyHandler_RefusedByCiliumsDecoding(t *testi
 		return []any{map[string]any{"icmps": []any{map[string]any{"fields": []any{field}}}}}
 	}
 	for name, props := range map[string]map[string]any{
-		"ICMP field without type":       {"spec": with("egress", icmp(map[string]any{"family": "IPv4"}))},
-		"ICMP field with a null type":   {"spec": with("ingressDeny", icmp(map[string]any{"family": "IPv6", "type": nil}))},
-		"ICMP field without type, list": {"specs": []any{ciliumRule("db"), with("egressDeny", icmp(map[string]any{}))}},
-		"label without key":             {"spec": with("labels", []any{map[string]any{"value": "db", "source": "k8s"}})},
+		"label without key":                         {"spec": with("labels", []any{map[string]any{"value": "db", "source": "k8s"}})},
+		"ICMP field with a key it does not declare": {"spec": with("egress", icmp(map[string]any{"family": "IPv4", "type": 8, "code": 0}))},
 	} {
 		t.Run(name, func(t *testing.T) {
 			err := clusterwideErr(props)
 			if err == nil || !strings.Contains(err.Error(), "properties do not decode into a cilium.io/v2 CiliumClusterwideNetworkPolicy") {
 				t.Fatalf("err = %v, want the decode refusal", err)
+			}
+		})
+	}
+	for name, props := range map[string]map[string]any{
+		"ICMP field without type":       {"spec": with("egress", icmp(map[string]any{"family": "IPv4"}))},
+		"ICMP field with a null type":   {"spec": with("ingressDeny", icmp(map[string]any{"family": "IPv6", "type": nil}))},
+		"ICMP field without type, list": {"specs": []any{ciliumRule("db"), with("egressDeny", icmp(map[string]any{}))}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := clusterwideErr(props)
+			if err == nil || !strings.Contains(err.Error(), "fields[0].type: required") {
+				t.Fatalf("err = %v, want the ICMP type required", err)
 			}
 		})
 	}

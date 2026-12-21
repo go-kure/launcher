@@ -1,35 +1,91 @@
 package components
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/yaml"
+
+	"github.com/go-kure/kure/pkg/kubernetes"
 
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
 )
 
-// panickingPolicy is a document of the given Cilium kind whose one ICMP field
-// writes FIELD where its `type` belongs. With nothing there, or a null, Cilium's
-// (*ICMPField).UnmarshalJSON dereferences a nil pointer: a panic inside the
-// decode of a registered kind, which no code of launcher writes or checks.
-func panickingPolicy(kind, field string) string {
-	return "apiVersion: cilium.io/v2\nkind: " + kind + "\nmetadata:\n  name: p\n  namespace: demo\n" +
-		"spec:\n  endpointSelector: {}\n  egress:\n    - icmps:\n        - fields:\n            - family: IPv4\n" + field
+// The tests here need a registered kind whose decoder panics. Launcher owns that
+// trigger: a test of the recovery that leans on a bug of an upstream type stops
+// proving anything the day upstream fixes it (a CiliumNetworkPolicy ICMP field
+// without a type panicked until cilium v1.20.6). The kinds are registered in
+// kure's scheme under a group of their own, which no other test names, and exist
+// only in this package's test binary.
+const tripwireAPIVersion = "decoderpanic.launcher.test/v1"
+
+// tripwire is a Kubernetes object whose UnmarshalJSON panics with a nil pointer
+// dereference when its spec says trip.
+type tripwire struct {
+	metav1.TypeMeta   `json:",inline"`
+	metav1.ObjectMeta `json:"metadata,omitempty"`
+	Spec              struct {
+		Trip bool `json:"trip,omitempty"`
+	} `json:"spec"`
+
+	// next is never set: reading it is the panic.
+	next *tripwire
+}
+
+func (w *tripwire) UnmarshalJSON(data []byte) error {
+	// plain has no UnmarshalJSON, so decoding into it does not come back here.
+	type plain tripwire
+	if err := json.Unmarshal(data, (*plain)(w)); err != nil {
+		return err
+	}
+	if w.Spec.Trip {
+		w.Spec.Trip = w.next.Spec.Trip
+	}
+	return nil
+}
+
+func (w *tripwire) DeepCopyObject() runtime.Object { c := *w; return &c }
+
+// tripwireList is the typed list of tripwires.
+type tripwireList struct {
+	metav1.TypeMeta `json:",inline"`
+	metav1.ListMeta `json:"metadata,omitempty"`
+	Items           []tripwire `json:"items"`
+}
+
+func (l *tripwireList) DeepCopyObject() runtime.Object { c := *l; return &c }
+
+// The scheme is read by tests that run in parallel, so the kinds are added
+// before any test starts.
+func init() {
+	gv := schema.GroupVersion{Group: "decoderpanic.launcher.test", Version: "v1"}
+	kubernetes.Scheme.AddKnownTypeWithName(gv.WithKind("Tripwire"), &tripwire{})
+	kubernetes.Scheme.AddKnownTypeWithName(gv.WithKind("TripwireList"), &tripwireList{})
+}
+
+// panickingPolicy is a document of the given tripwire kind whose spec is SPEC.
+// With tripOn, the kind's UnmarshalJSON dereferences a nil pointer: a panic
+// inside the decode of a registered kind, which no code of launcher writes or
+// checks.
+func panickingPolicy(kind, spec string) string {
+	return "apiVersion: " + tripwireAPIVersion + "\nkind: " + kind + "\nmetadata:\n  name: p\n  namespace: demo\nspec:\n" + spec
 }
 
 const (
-	icmpTypeAbsent = ""
-	icmpTypeNull   = "              type: null\n"
-	icmpTypeSet    = "              type: 8\n"
+	tripOn  = "  trip: true\n"
+	tripOff = "  trip: false\n"
 )
 
-var ciliumPolicyKinds = []string{"CiliumNetworkPolicy", "CiliumClusterwideNetworkPolicy"}
+var tripwireKinds = []string{"Tripwire"}
 
 // wantDecoderPanicReported fails unless err is the parser's report of a decoder
 // panic (go-kure/kure#1009) and holds each of wants.
@@ -47,20 +103,18 @@ func wantDecoderPanicReported(t *testing.T, err error, wants ...string) {
 
 // TestDecodeManifestDocuments_DecoderPanicIsAnError: a document the decoder of
 // its kind panics on is a build error that names the object by its kind and
-// name, for both Cilium kinds, and the same document with the field written
+// name, and the same document that does not trip
 // decodes.
 func TestDecodeManifestDocuments_DecoderPanicIsAnError(t *testing.T) {
-	for _, kind := range ciliumPolicyKinds {
-		for name, field := range map[string]string{"absent": icmpTypeAbsent, "null": icmpTypeNull} {
-			t.Run(kind+"/"+name, func(t *testing.T) {
-				_, err := decodeManifestDocuments([]byte(panickingPolicy(kind, field)))
-				wantDecoderPanicReported(t, err, kind+` "demo/p"`)
-			})
-		}
+	for _, kind := range tripwireKinds {
+		t.Run(kind+"/panics", func(t *testing.T) {
+			_, err := decodeManifestDocuments([]byte(panickingPolicy(kind, tripOn)))
+			wantDecoderPanicReported(t, err, kind+` "demo/p"`)
+		})
 		t.Run(kind+"/control", func(t *testing.T) {
-			objs, err := decodeManifestDocuments([]byte(panickingPolicy(kind, icmpTypeSet)))
+			objs, err := decodeManifestDocuments([]byte(panickingPolicy(kind, tripOff)))
 			if err != nil {
-				t.Fatalf("the policy with its ICMP type written does not decode: %v", err)
+				t.Fatalf("the object that does not trip does not decode: %v", err)
 			}
 			if len(objs) != 1 || objs[0].GetObjectKind().GroupVersionKind().Kind != kind {
 				t.Fatalf("decoded %v, want one %s", objs, kind)
@@ -74,16 +128,16 @@ func TestDecodeManifestDocuments_DecoderPanicIsAnError(t *testing.T) {
 // in the list as well.
 func TestDecodeManifestDocuments_DecoderPanicNamesTheObject(t *testing.T) {
 	configMap := "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: c\n"
-	policy := panickingPolicy("CiliumNetworkPolicy", icmpTypeAbsent)
+	policy := panickingPolicy("Tripwire", tripOn)
 	item := "  - " + strings.ReplaceAll(strings.TrimSuffix(policy, "\n"), "\n", "\n    ") + "\n"
-	const object = `CiliumNetworkPolicy "demo/p"`
+	const object = `Tripwire "demo/p"`
 	cases := map[string]struct {
 		raw   string
 		wants []string
 	}{
 		"second document":      {configMap + "---\n" + policy, []string{object}},
 		"item of a List":       {"apiVersion: v1\nkind: List\nitems:\n" + item, []string{"item 0 of List", object}},
-		"item of a typed list": {"apiVersion: cilium.io/v2\nkind: CiliumNetworkPolicyList\nitems:\n" + item, []string{"item 0 of CiliumNetworkPolicyList", object}},
+		"item of a typed list": {"apiVersion: " + tripwireAPIVersion + "\nkind: TripwireList\nitems:\n" + item, []string{"item 0 of TripwireList", object}},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -98,14 +152,14 @@ func TestDecodeManifestDocuments_DecoderPanicNamesTheObject(t *testing.T) {
 // document's own, in the order of the input, whichever comes first.
 func TestDecodeManifestDocuments_DecoderPanicBesideOtherErrors(t *testing.T) {
 	bad := "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: d\nspec:\n  replicas: many\n"
-	policy := panickingPolicy("CiliumNetworkPolicy", icmpTypeAbsent)
+	policy := panickingPolicy("Tripwire", tripOn)
 	for name, raw := range map[string]string{
 		"a document that does not decode first": bad + "---\n" + policy,
 		"the panicking document first":          policy + "---\n" + bad,
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := decodeManifestDocuments([]byte(raw))
-			wantDecoderPanicReported(t, err, "replicas", `CiliumNetworkPolicy "demo/p"`)
+			wantDecoderPanicReported(t, err, "replicas", `Tripwire "demo/p"`)
 		})
 	}
 }
@@ -120,7 +174,7 @@ func TestDecodeManifestDocuments_FailureAheadOfMalformedYAML(t *testing.T) {
 	const yamlError = "error converting YAML to JSON"
 	bad := "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: d\nspec:\n  replicas: many\n"
 	configMap := "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: c\n"
-	policy := panickingPolicy("CiliumNetworkPolicy", icmpTypeAbsent)
+	policy := panickingPolicy("Tripwire", tripOn)
 
 	// The control the cases stand on: the tail alone is not YAML to the splitter.
 	if docs, err := splitManifestDocuments([]byte(configMap + malformed)); err == nil || len(docs) != 1 {
@@ -129,11 +183,11 @@ func TestDecodeManifestDocuments_FailureAheadOfMalformedYAML(t *testing.T) {
 
 	t.Run("a panicking document", func(t *testing.T) {
 		_, err := decodeManifestDocuments([]byte(configMap + "---\n" + policy + malformed))
-		wantDecoderPanicReported(t, err, `CiliumNetworkPolicy "demo/p"`, yamlError)
+		wantDecoderPanicReported(t, err, `Tripwire "demo/p"`, yamlError)
 	})
 	t.Run("a document that does not decode, then a panicking one", func(t *testing.T) {
 		_, err := decodeManifestDocuments([]byte(bad + "---\n" + policy + malformed))
-		wantDecoderPanicReported(t, err, "replicas", `CiliumNetworkPolicy "demo/p"`, yamlError)
+		wantDecoderPanicReported(t, err, "replicas", `Tripwire "demo/p"`, yamlError)
 	})
 	t.Run("malformed YAML alone", func(t *testing.T) {
 		_, err := decodeManifestDocuments([]byte(configMap + malformed))
@@ -194,8 +248,8 @@ func TestDecodeManifestDocuments_MalformedJSONIsAnError(t *testing.T) {
 // crd component, which decodes its source before it asks for its kind, and a
 // source fetched from a url.
 func TestRenderedAndAuthoredManifests_DecoderPanicIsAnError(t *testing.T) {
-	for _, kind := range ciliumPolicyKinds {
-		doc := panickingPolicy(kind, icmpTypeAbsent)
+	for _, kind := range tripwireKinds {
+		doc := panickingPolicy(kind, tripOn)
 		const source = "manifest source: parse manifests: "
 		object := kind + ` "demo/p"`
 		t.Run(kind+"/rendered chart", func(t *testing.T) {
@@ -227,10 +281,10 @@ func TestRenderedAndAuthoredManifests_DecoderPanicIsAnError(t *testing.T) {
 // an object of a registered kind with the same parser, and reports its panic as
 // an object that cannot be read.
 func TestPolicyObject_DecoderPanicIsAnError(t *testing.T) {
-	for _, kind := range ciliumPolicyKinds {
+	for _, kind := range tripwireKinds {
 		t.Run(kind, func(t *testing.T) {
 			var object map[string]any
-			if err := yaml.Unmarshal([]byte(panickingPolicy(kind, icmpTypeAbsent)), &object); err != nil {
+			if err := yaml.Unmarshal([]byte(panickingPolicy(kind, tripOn)), &object); err != nil {
 				t.Fatal(err)
 			}
 			_, err := policyObject(&unstructured.Unstructured{Object: object})
@@ -245,9 +299,9 @@ func TestPolicyObject_DecoderPanicIsAnError(t *testing.T) {
 // reader parses a document first, so a build shows the parser's error for it;
 // this is the strict decode asked directly.
 func TestUndeclaredFields_DecoderPanicIsAnError(t *testing.T) {
-	for _, kind := range ciliumPolicyKinds {
+	for _, kind := range tripwireKinds {
 		t.Run(kind, func(t *testing.T) {
-			doc, err := yaml.YAMLToJSON([]byte(panickingPolicy(kind, icmpTypeAbsent)))
+			doc, err := yaml.YAMLToJSON([]byte(panickingPolicy(kind, tripOn)))
 			if err != nil {
 				t.Fatal(err)
 			}

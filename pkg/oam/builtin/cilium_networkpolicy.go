@@ -6,19 +6,11 @@ import (
 	slimmetav1 "github.com/cilium/cilium/pkg/k8s/slim/k8s/apis/meta/v1"
 	ciliumlabels "github.com/cilium/cilium/pkg/labels"
 	ciliumapi "github.com/cilium/cilium/pkg/policy/api"
-	"k8s.io/apimachinery/pkg/util/intstr"
 )
 
 // CiliumNetworkPolicyRendering holds no rendering keys; ValidateAndApplyDefaults rejects
 // any key the operator accidentally provides (design-capability-schema.md §2.4).
 type CiliumNetworkPolicyRendering struct{}
-
-// ciliumICMPFieldShape is what ciliumapi.ICMPField's UnmarshalJSON reads a
-// value into: the type's own two fields.
-type ciliumICMPFieldShape struct {
-	Family string              `json:"family,omitempty"`
-	Type   *intstr.IntOrString `json:"type"`
-}
 
 // ciliumLabelShape is what ciliumlabels.Label's UnmarshalJSON reads the object
 // form of a label into. The short form is a string and holds no key.
@@ -34,8 +26,9 @@ type ciliumLabelShape struct {
 // only key is the empty one, which matches every endpoint.
 //
 // Cilium v1.20 sources: (*EndpointSelector).UnmarshalJSON in
-// pkg/policy/api/selector.go, (*ICMPField).UnmarshalJSON in
-// pkg/policy/api/icmp.go, (*Label).UnmarshalJSON in pkg/labels/labels.go.
+// pkg/policy/api/selector.go and (*Label).UnmarshalJSON in
+// pkg/labels/labels.go. ICMPField decoded itself until v1.20.5 and is a plain
+// struct since v1.20.6, which the strict decode checks like any other.
 //
 // The positions of these types in a rule are not listed anywhere:
 // UnknownCiliumKeyPath finds them by type. On a Cilium bump,
@@ -44,7 +37,6 @@ type ciliumLabelShape struct {
 // longer matches its type.
 var ciliumSelfDecodedShapes = SelfDecodedShapes{
 	reflect.TypeFor[ciliumapi.EndpointSelector](): reflect.TypeFor[slimmetav1.LabelSelector](),
-	reflect.TypeFor[ciliumapi.ICMPField]():        reflect.TypeFor[ciliumICMPFieldShape](),
 	reflect.TypeFor[ciliumlabels.Label]():         reflect.TypeFor[ciliumLabelShape](),
 }
 
@@ -59,8 +51,8 @@ func CiliumSelfDecodedShapes() SelfDecodedShapes {
 }
 
 // UnknownCiliumKeyPath returns the path of the first key of src that sits
-// inside a Cilium type that decodes itself (an endpoint selector, an ICMP field
-// or a rule label, wherever T holds one) and that the type does not declare, or
+// inside a Cilium type that decodes itself (an endpoint selector or a rule
+// label, wherever T holds one) and that the type does not declare, or
 // "" when there is none. T is the Cilium type src decodes into, or one that holds it.
 //
 // DecodeStrictJSON[T] cannot refuse such a key: encoding/json hands the value

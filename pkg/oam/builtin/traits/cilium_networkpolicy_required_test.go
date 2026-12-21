@@ -170,10 +170,10 @@ func TestCiliumNetworkPolicyTrait_CompleteTraitIsEmittedAsWritten(t *testing.T) 
 }
 
 // TestCiliumNetworkPolicyTrait_RefusesTheReproducingTrait: the trait that
-// showed the defect. It built, and its policy carried five values the document
-// does not hold: `operator: ""`, `mode: ""`, `secret: null`, `kind: ""` and
-// `priority: 0`. The whole trait is refused at the first of them in path
-// order, and each is refused alone, by its path, when the others are authored.
+// showed the defect. It built, and its policy carried four values the document
+// does not hold: `operator: ""`, `mode: ""`, `secret: null` and `kind: ""`. The
+// whole trait is refused at the first of them in path order, and each is
+// refused alone, by its path, when the others are authored.
 func TestCiliumNetworkPolicyTrait_RefusesTheReproducingTrait(t *testing.T) {
 	reproducing := func() map[string]any {
 		return map[string]any{
@@ -207,10 +207,9 @@ func TestCiliumNetworkPolicyTrait_RefusesTheReproducingTrait(t *testing.T) {
 		{"ingress[0].authentication.mode", []any{"ingress", 0, "authentication"}, "mode", "required"},
 		{"ingress[0].toPorts[0].terminatingTLS.secret", []any{"ingress", 0, "toPorts", 0, "terminatingTLS"}, "secret", map[string]any{"name": "api-edge-tls"}},
 		{"ingress[0].toPorts[0].listener.envoyConfig.kind", []any{"ingress", 0, "toPorts", 0, "listener", "envoyConfig"}, "kind", "CiliumEnvoyConfig"},
-		{"ingress[0].toPorts[0].listener.priority", []any{"ingress", 0, "toPorts", 0, "listener"}, "priority", 1},
 	} {
 		t.Run(tc.path, func(t *testing.T) {
-			// Author the four others, so this one is the only field left out.
+			// Author the three others, so this one is the only field left out.
 			props := reproducing()
 			for _, other := range []struct {
 				parent []any
@@ -221,12 +220,11 @@ func TestCiliumNetworkPolicyTrait_RefusesTheReproducingTrait(t *testing.T) {
 				{[]any{"ingress", 0, "authentication"}, "mode", "required"},
 				{[]any{"ingress", 0, "toPorts", 0, "terminatingTLS"}, "secret", map[string]any{"name": "api-edge-tls"}},
 				{[]any{"ingress", 0, "toPorts", 0, "listener", "envoyConfig"}, "kind", "CiliumEnvoyConfig"},
-				{[]any{"ingress", 0, "toPorts", 0, "listener"}, "priority", 1},
 			} {
 				ciliumTraitAt(t, props, other.parent...)[other.field] = other.value
 			}
 			if _, err := buildCiliumTrait(props); err != nil {
-				t.Fatalf("the trait with all five authored is refused: %v", err)
+				t.Fatalf("the trait with all four authored is refused: %v", err)
 			}
 			delete(ciliumTraitAt(t, props, tc.parent...), tc.field)
 			_, err := buildCiliumTrait(props)
@@ -255,7 +253,6 @@ func TestCiliumNetworkPolicyTrait_RefusesUnauthoredRequired(t *testing.T) {
 		"header match's name":               {[]any{"ingress", 0, "toPorts", 0, "rules", "http", 0, "headerMatches", 0}, "name", "ingress[0].toPorts[0].rules.http[0].headerMatches[0].name"},
 		"header match's secret name":        {[]any{"ingress", 0, "toPorts", 0, "rules", "http", 0, "headerMatches", 0, "secret"}, "name", "ingress[0].toPorts[0].rules.http[0].headerMatches[0].secret.name"},
 		"listener's name":                   {[]any{"ingress", 0, "toPorts", 1, "listener"}, "name", "ingress[0].toPorts[1].listener.name"},
-		"listener's priority":               {[]any{"ingress", 0, "toPorts", 1, "listener"}, "priority", "ingress[0].toPorts[1].listener.priority"},
 		"listener's Envoy configuration":    {[]any{"ingress", 0, "toPorts", 1, "listener"}, "envoyConfig", "ingress[0].toPorts[1].listener.envoyConfig"},
 		"Envoy configuration's kind":        {[]any{"ingress", 0, "toPorts", 1, "listener", "envoyConfig"}, "kind", "ingress[0].toPorts[1].listener.envoyConfig.kind"},
 		"Envoy configuration's name":        {[]any{"ingress", 0, "toPorts", 1, "listener", "envoyConfig"}, "name", "ingress[0].toPorts[1].listener.envoyConfig.name"},
@@ -294,7 +291,6 @@ func TestCiliumNetworkPolicyTrait_NullIsUnauthored(t *testing.T) {
 		"null operator":         {[]any{"endpointSelector", "matchExpressions", 0}, "operator", nil, "endpointSelector.matchExpressions[0].operator"},
 		"null mode":             {[]any{"egress", 0, "authentication"}, "mode", nil, "egress[0].authentication.mode"},
 		"null secret":           {[]any{"ingress", 0, "toPorts", 0, "terminatingTLS"}, "secret", nil, "ingress[0].toPorts[0].terminatingTLS.secret"},
-		"null priority":         {[]any{"ingress", 0, "toPorts", 1, "listener"}, "priority", nil, "ingress[0].toPorts[1].listener.priority"},
 		"null match expression": {[]any{"endpointSelector"}, "matchExpressions", []any{nil}, "endpointSelector.matchExpressions[0].key"},
 		"null header match":     {[]any{"ingress", 0, "toPorts", 0, "rules", "http", 0}, "headerMatches", []any{nil}, "ingress[0].toPorts[0].rules.http[0].headerMatches[0].name"},
 		"null peer after a complete one": {[]any{"egress", 0}, "toEndpoints", []any{ciliumTraitExpression("role"), map[string]any{"matchExpressions": []any{nil}}},

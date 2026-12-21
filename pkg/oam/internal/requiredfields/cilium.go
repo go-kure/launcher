@@ -15,16 +15,16 @@ import (
 // (TestCiliumNetworkPolicy_RequiredMatchCRD,
 // TestCiliumClusterwideNetworkPolicy_RequiredMatchCRD).
 //
-// Two more are optional to the API and listed all the same, a listener's
-// `priority` and the `kind` of its Envoy configuration: the type writes each
-// when it is not authored, as 0 and as the empty string, and the API refuses
-// both values (a priority is 1 to 100, a kind one of two names). A listener
-// that leaves one out cannot be emitted, so it is refused here.
+// One more is optional to the API and listed all the same, the `kind` of a
+// listener's Envoy configuration: the type writes it when it is not authored,
+// as the empty string, and the API refuses that value (a kind is one of two
+// names). A listener that leaves it out cannot be emitted, so it is refused
+// here. A listener's `priority` is not listed: the type leaves it out when it
+// is not authored (since Cilium v1.20.6).
 //
-// Two of the required ones never reach this list: Cilium's own decoding
-// refuses an `icmps` field without its `type` and a label without its `key`
-// before the list is read. They are listed all the same, so that the list is
-// the CRD's and stays so if that decoding changes.
+// One of the required ones never reaches this list: Cilium's own decoding
+// refuses a label without its `key` before the list is read. It is listed all
+// the same, so that the list is the CRD's and stays so if that decoding changes.
 func CiliumRule(at string) map[string]string {
 	const (
 		icmpType = "the ICMP type, a number or a name Cilium knows"
@@ -66,7 +66,6 @@ func CiliumRule(at string) map[string]string {
 			ports + ".listener.envoyConfig.kind":  "CiliumEnvoyConfig or CiliumClusterwideEnvoyConfig; the API does not require it, but an unauthored one is written empty, which the API refuses",
 			ports + ".listener.envoyConfig.name":  "the name of that Envoy configuration",
 			ports + ".listener.name":              "the listener's name in that Envoy configuration",
-			ports + ".listener.priority":          "1 to 100; the API does not require it, but an unauthored one is written as 0, which the API refuses",
 			ports + ".originatingTLS.secret":      secret,
 			ports + ".originatingTLS.secret.name": name,
 			ports + ".terminatingTLS.secret":      secret,

@@ -655,35 +655,31 @@ func TestPassthrough_UnserializableObjectIsRefused(t *testing.T) {
 
 // TestPassthrough_ObjectTheDecoderPanicsOnIsRefused: the policy check decodes an
 // object of a registered kind into its API type, and that type's own decoding
-// may panic on what was written. Cilium's ICMP field does, on a field that
-// leaves its `type` out. The build reports that as an object that cannot be
-// read, naming the component and the object, and does not crash, under a strict
-// policy and under the one the transform applies when the environment sets none.
-// The same object with the type written builds, and a config no policy was
-// applied to does not decode the object at all and emits it as authored.
+// may panic on what was written. The test kind of decoder_panic_internal_test.go
+// does, on a spec that trips it. The build reports that as an object that cannot
+// be read, naming the component and the object, and does not crash, under a
+// strict policy and under the one the transform applies when the environment
+// sets none. The same object that does not trip builds, and a config no policy
+// was applied to does not decode the object at all and emits it as authored.
 func TestPassthrough_ObjectTheDecoderPanicsOnIsRefused(t *testing.T) {
-	policy := func(kind, icmpType string) string {
-		return "apiVersion: cilium.io/v2\nkind: " + kind + "\nmetadata:\n  name: thing\n" +
-			"spec:\n  endpointSelector: {}\n  egress:\n    - icmps:\n        - fields:\n            - family: IPv4\n" + icmpType
+	policy := func(kind, spec string) string {
+		// The kind is registered by decoder_panic_internal_test.go.
+		return "apiVersion: decoderpanic.launcher.test/v1\nkind: " + kind + "\nmetadata:\n  name: thing\nspec:\n" + spec
 	}
 	for kind, ref := range map[string]string{
-		"CiliumNetworkPolicy":            `passthrough: object CiliumNetworkPolicy "demo/thing"`,
-		"CiliumClusterwideNetworkPolicy": `passthrough: object CiliumClusterwideNetworkPolicy "thing"`,
+		"Tripwire": `passthrough: object Tripwire "demo/thing"`,
 	} {
 		t.Run(kind, func(t *testing.T) {
-			properties := func(icmpType string) map[string]any {
-				p := map[string]any{"object": ptObject(t, policy(kind, icmpType))}
-				if kind == "CiliumClusterwideNetworkPolicy" {
-					p["clusterScoped"] = true
-				}
-				return p
+			properties := func(spec string) map[string]any {
+				return map[string]any{"object": ptObject(t, policy(kind, spec))}
 			}
-			transform := func(icmpType string, p oam.Policy) ([]client.Object, error) {
+			const trips, quiet = "  trip: true\n", "  trip: false\n"
+			transform := func(spec string, p oam.Policy) ([]client.Object, error) {
 				tr := oam.NewTransformer(map[string]oam.ComponentHandler{"passthrough": &components.PassthroughHandler{}}, nil)
 				cluster, err := tr.Transform(&oam.Application{
 					Metadata: oam.Metadata{Name: "shop"},
 					Spec: oam.ApplicationSpec{Components: []oam.Component{{
-						Name: "web", Type: "passthrough", Properties: properties(icmpType),
+						Name: "web", Type: "passthrough", Properties: properties(spec),
 					}}},
 				}, oam.TransformContext{Namespace: "demo", Policy: p})
 				if err != nil {
@@ -702,20 +698,20 @@ func TestPassthrough_ObjectTheDecoderPanicsOnIsRefused(t *testing.T) {
 				return out, nil
 			}
 
-			_, err := transform("", ptStrictPolicy())
+			_, err := transform(trips, ptStrictPolicy())
 			htWantViolation(t, err, ref, "cannot be read", "the decoder panicked on "+kind, "nil pointer dereference")
-			_, err = transform("", nil)
+			_, err = transform(trips, nil)
 			htWantViolation(t, err, ref, "cannot be read", "the decoder panicked on "+kind, "nil pointer dereference")
 
-			objs, err := transform("              type: 8\n", ptStrictPolicy())
+			objs, err := transform(quiet, ptStrictPolicy())
 			if err != nil {
-				t.Fatalf("control: the policy with its ICMP type written does not build: %v", err)
+				t.Fatalf("control: the object that does not trip does not build: %v", err)
 			}
 			if len(objs) != 1 {
 				t.Fatalf("control: generated %d objects, want 1", len(objs))
 			}
 
-			cfg, err := (&components.PassthroughHandler{}).ToApplicationConfig(passthroughComponent(properties("")), "demo")
+			cfg, err := (&components.PassthroughHandler{}).ToApplicationConfig(passthroughComponent(properties(trips)), "demo")
 			if err != nil {
 				t.Fatalf("ToApplicationConfig: %v", err)
 			}

@@ -356,9 +356,9 @@ func TestDecodeError_PanicValues(t *testing.T) {
 		wantNoValue(t, err, decodeSentinel, `the decoder panicked on ConfigMap "c": `+withheldDecodeText)
 	})
 	t.Run("a runtime error beside a value in the document", func(t *testing.T) {
-		doc := strings.Replace(panickingPolicy("CiliumNetworkPolicy", icmpTypeAbsent), "  name: p\n", "  name: p\n  labels:\n    a: S3NTINEL\n", 1)
+		doc := strings.Replace(panickingPolicy("Tripwire", tripOn), "  name: p\n", "  name: p\n  labels:\n    a: S3NTINEL\n", 1)
 		_, err := decodeManifestDocuments([]byte(doc))
-		wantNoValue(t, err, decodeSentinel, `the decoder panicked on CiliumNetworkPolicy "demo/p": runtime error: `)
+		wantNoValue(t, err, decodeSentinel, `the decoder panicked on Tripwire "demo/p": runtime error: `)
 	})
 	t.Run("the strict decode", func(t *testing.T) {
 		_, err := strictDecode(panickingDecoder{"bad input S3NTINEL"}, []byte(`{}`), nil)
