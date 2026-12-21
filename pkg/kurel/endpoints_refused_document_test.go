@@ -28,7 +28,7 @@ func (a endpointAnswer) String() string {
 // that refuses it and the refusal. A document the build accepts fails the test.
 func buildRefusal(t *testing.T, appYAML string, hook func(oam.NameRequest) (string, bool)) (string, error) {
 	t.Helper()
-	transformer := newBuiltinTransformer()
+	transformer := NewBuiltinTransformer()
 	app, err := oam.ParseWithExtraTypes([]byte(appYAML), nil, transformer.LowerableTypes())
 	if err != nil {
 		t.Fatalf("parsing: %v", err)

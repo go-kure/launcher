@@ -23,7 +23,7 @@ import (
 // for another reason, fails the test with the key's path. The test also fails when
 // the keys seen and the documents exercised differ, so a silent skip cannot pass.
 func TestBuiltinTopLevelRequiredKeysAreRefusedWhenAbsent(t *testing.T) {
-	tr := newBuiltinTransformer()
+	tr := NewBuiltinTransformer()
 	carrier := requiredWalkCarrier(t)
 
 	type entry struct {

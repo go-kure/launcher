@@ -62,12 +62,8 @@ spec:
 			appPath := writeTempFile(t, dir, "app.yaml", appYAML)
 			profilePath := writeTempFile(t, dir, "cluster.yaml", testClusterYAML)
 
-			cmd := NewKurelCommand()
 			var out bytes.Buffer
-			cmd.SetOut(&out)
-			cmd.SetErr(&out)
-			cmd.SetArgs([]string{"build", appPath, "--profile", profilePath})
-			err := cmd.Execute()
+			err := buildInto(&out, &out, appPath, profilePath, "")
 			if err == nil {
 				t.Fatalf("%s: %s built successfully; want a type error\noutput:\n%s", tc.key, tc.yamlVal, out.String())
 			}
@@ -83,14 +79,14 @@ spec:
 // the issue asks for, done against the schemas rather than the handlers: every
 // top-level property that any built-in component handler, trait handler or trait
 // lowering rule declares as a string is rejected by ValidateAuthoredProperties when
-// authored as an integer. It iterates the same registration maps newBuiltinTransformer
+// authored as an integer. It iterates the same registration maps NewBuiltinTransformer
 // registers from, so a handler added later is covered without editing this test.
 //
 // Each case is paired with a control on the same key holding a real string, which
 // must not produce the type error — otherwise a check that rejected every value
 // would pass the sweep by construction.
 func TestBuiltinStringProperties_RejectNonStringOnAuthoredPath(t *testing.T) {
-	transformer := newBuiltinTransformer()
+	transformer := NewBuiltinTransformer()
 	checked := 0
 
 	check := func(t *testing.T, where string, build func(props map[string]any) *oam.Application, schema map[string]oam.PropertySchema) {

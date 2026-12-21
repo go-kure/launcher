@@ -65,7 +65,7 @@ spec:
 		"forbidden configmap and secret": {forbidden: []string{"configmap", "secret"}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			tr := newBuiltinTransformer()
+			tr := NewBuiltinTransformer()
 			app, err := oam.ParseWithExtraTypes([]byte(doc), nil, tr.LowerableTypes())
 			if err != nil {
 				t.Fatalf("parsing: %v", err)
