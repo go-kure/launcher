@@ -1,7 +1,6 @@
 package kurel
 
 import (
-	"bytes"
 	"fmt"
 	"maps"
 	"math"
@@ -443,7 +442,7 @@ func parsePurityInput(t *testing.T, name, typ string, props map[string]any, trai
 	if err != nil {
 		t.Fatalf("marshaling %s: %v", typ, err)
 	}
-	doc, err := oam.ParseWithExtraTypes(data, nil, newBuiltinTransformer().LowerableTypes())
+	doc, err := oam.ParseWithExtraTypes(data, nil, NewBuiltinTransformer().LowerableTypes())
 	if err != nil {
 		t.Fatalf("parsing %s fixture: %v", typ, err)
 	}
@@ -498,7 +497,7 @@ func profileCapabilities(t *testing.T) map[string]oam.CapabilityBinding {
 	if err != nil {
 		t.Fatalf("parsing the test profile: %v", err)
 	}
-	evaluated, err := newBuiltinTransformer().EvaluateProfile(profile)
+	evaluated, err := NewBuiltinTransformer().EvaluateProfile(profile)
 	if err != nil {
 		t.Fatalf("evaluating the test profile: %v", err)
 	}
@@ -658,10 +657,10 @@ func TestLoweringPurity_RulesAreDeterministic(t *testing.T) {
 // not run, and when a registered component or trait rule has no fixture to run
 // it on. A raw-document rule cannot be seen from here: LowerableTypes leaves
 // those out by design and no accessor lists them, so none is registered by
-// newBuiltinTransformer today (build.go) and a future one has to join this check
+// NewBuiltinTransformer today (build.go) and a future one has to join this check
 // by hand.
 func TestLoweringPurity_CoversEveryRule(t *testing.T) {
-	lt := newBuiltinTransformer().LowerableTypes()
+	lt := NewBuiltinTransformer().LowerableTypes()
 	if len(lt.Kinds) != 0 || len(lt.PolicyTypes) != 0 {
 		t.Errorf("document kinds %v or policy types %v are lowered by a built-in rule: add them to the purity check", lt.Kinds, lt.PolicyTypes)
 	}
@@ -1184,20 +1183,6 @@ func TestLoweringPurity_PureRulePasses(t *testing.T) {
 	}
 }
 
-// buildBytes runs `kurel build` in process and returns what it prints.
-func buildBytes(t *testing.T, args ...string) string {
-	t.Helper()
-	cmd := NewKurelCommand()
-	var out bytes.Buffer
-	cmd.SetOut(&out)
-	cmd.SetErr(&out)
-	cmd.SetArgs(append([]string{"build"}, args...))
-	if err := cmd.Execute(); err != nil {
-		t.Fatalf("kurel build %v failed: %v\n%s", args, err, out.String())
-	}
-	return out.String()
-}
-
 // TestLoweringPurity_BuildIsRepeatable builds every testdata scenario twice in
 // one process and requires byte-identical output: the fixpoint loop, the
 // shared NameAllocator and the ordering across rules all sit on this path.
@@ -1209,12 +1194,12 @@ func TestLoweringPurity_BuildIsRepeatable(t *testing.T) {
 	for _, appPath := range scenarios {
 		dir := filepath.Dir(appPath)
 		t.Run(filepath.Base(dir), func(t *testing.T) {
-			args := []string{appPath, "--profile", filepath.Join(dir, "cluster.yaml")}
+			args := []string{filepath.Join(dir, "cluster.yaml")}
 			if vp := filepath.Join(dir, "values.yaml"); fileExists(vp) {
-				args = append(args, "--values", vp)
+				args = append(args, vp)
 			}
-			first := buildBytes(t, args...)
-			second := buildBytes(t, args...)
+			first := buildBytes(t, appPath, args[0], args[1:]...)
+			second := buildBytes(t, appPath, args[0], args[1:]...)
 			if first != second {
 				t.Errorf("two builds of %s differ\nfirst:\n%s\nsecond:\n%s", dir, first, second)
 			}
@@ -1232,7 +1217,7 @@ func TestLoweringPurity_FixtureBuildsAreRepeatable(t *testing.T) {
 		if err != nil {
 			t.Fatalf("marshaling %s: %v", file, err)
 		}
-		return buildBytes(t, writeTempFile(t, dir, file, string(data)), "--profile", profile)
+		return buildBytes(t, writeTempFile(t, dir, file, string(data)), profile)
 	}
 	check := func(t *testing.T, app map[string]any) {
 		t.Helper()

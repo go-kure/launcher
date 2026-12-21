@@ -25,12 +25,8 @@ spec:
       image: ghcr.io/example/web:v1
 `)
 	profile := writeTempFile(t, dir, "cluster.yaml", testClusterYAML)
-	cmd := NewKurelCommand()
 	var out bytes.Buffer
-	cmd.SetOut(&out)
-	cmd.SetErr(&out)
-	cmd.SetArgs([]string{"build", app, "--profile", profile})
-	err := cmd.Execute()
+	err := buildInto(&out, &out, app, profile, "")
 	if err == nil {
 		t.Fatalf("a document naming type role-deployment built:\n%s", out.String())
 	}

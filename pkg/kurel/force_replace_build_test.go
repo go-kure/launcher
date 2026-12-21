@@ -44,12 +44,8 @@ func buildDocs(t *testing.T, appYAML string) ([]map[string]any, string, error) {
 	appPath := writeTempFile(t, dir, "app.yaml", appYAML)
 	profilePath := writeTempFile(t, dir, "cluster.yaml", testClusterYAML)
 
-	cmd := NewKurelCommand()
 	var out bytes.Buffer
-	cmd.SetOut(&out)
-	cmd.SetErr(&out)
-	cmd.SetArgs([]string{"build", appPath, "--profile", profilePath})
-	if err := cmd.Execute(); err != nil {
+	if err := buildInto(&out, &out, appPath, profilePath, ""); err != nil {
 		return nil, out.String(), err
 	}
 

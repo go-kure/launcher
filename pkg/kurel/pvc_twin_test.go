@@ -75,12 +75,8 @@ func buildPVCDocsWithProfile(t *testing.T, appYAML, profileYAML string) ([]map[s
 	appPath := writeTempFile(t, dir, "app.yaml", appYAML)
 	profilePath := writeTempFile(t, dir, "cluster.yaml", profileYAML)
 
-	cmd := NewKurelCommand()
 	var out, errOut bytes.Buffer
-	cmd.SetOut(&out)
-	cmd.SetErr(&errOut)
-	cmd.SetArgs([]string{"build", appPath, "--profile", profilePath})
-	if err := cmd.Execute(); err != nil {
+	if err := buildInto(&out, &errOut, appPath, profilePath, ""); err != nil {
 		return nil, errOut.String(), err
 	}
 	var docs []map[string]any
