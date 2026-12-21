@@ -67,6 +67,7 @@ var trRulerPatches = []struct {
 	{"no ruler patch", nil},
 	{"web renamed", func(string) []trPort { return []trPort{{"ruler-ui", 10902, false}} }},
 	{"web renamed to web", func(string) []trPort { return []trPort{{"web", 10902, false}} }},
+	{"web renamed, its name added at 9000", func(web string) []trPort { return []trPort{{"ruler-ui", 10902, false}, {web, 9000, false}} }},
 	{"grpc renamed", func(string) []trPort { return []trPort{{"grpc-api", 10901, false}} }},
 	{"both renamed", func(string) []trPort { return []trPort{{"ruler-ui", 10902, false}, {"grpc-api", 10901, false}} }},
 	{"web UDP keeping its name", func(web string) []trPort { return []trPort{{web, 10902, true}} }},
@@ -200,15 +201,15 @@ func (s trShape) refusals() []string {
 	}
 
 	// The readiness probe, unless listenLocal makes it an exec probe. One that
-	// names portName by httpGet or tcpSocket needs a port of that name in the
-	// container; the operator's own httpGet, which the patch's httpGet of that
-	// name still is, needs it at the web port.
+	// names portName needs a port of that name in the container; the
+	// operator's own, which a patch that sets no handler leaves, needs it at
+	// the web port. A handler of the patch's names its port itself.
 	if p := trProbes[s.probe]; !s.listenLocal && (p.kind == "" || p.names == "portName") {
 		first := slices.IndexFunc(ruler, func(q trPort) bool { return q.name == web })
 		switch {
 		case first < 0:
 			out = append(out, fmt.Sprintf("the probe names %q, which no port of thanos-ruler has", web))
-		case p.kind != "tcpSocket" && ruler[first].number != 10902:
+		case p.kind == "" && ruler[first].number != 10902:
 			out = append(out, fmt.Sprintf("the operator's probe names %q, which is at %d", web, ruler[first].number))
 		}
 	}
