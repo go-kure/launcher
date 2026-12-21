@@ -9,6 +9,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	libkurel "github.com/go-kure/launcher/pkg/kurel"
 	"github.com/go-kure/launcher/pkg/oam"
 	"github.com/go-kure/launcher/pkg/oam/shipped"
 )
@@ -168,7 +169,7 @@ func TestTraitDocumentPackage_ForbiddenBuiltinTraitRefused(t *testing.T) {
 		"forbids the built-in by its identity": {policy: &builtinCapPolicy{forbidden: []string{metadataIdentity}}, refused: true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			tr := newBuiltinTransformer()
+			tr := libkurel.NewBuiltinTransformer()
 			ships, err := shipped.Load(tr)
 			if err != nil {
 				t.Fatal(err)
@@ -309,7 +310,7 @@ func TestLoadModels_ModelAndTraitOfOneIdentityAreNotOneName(t *testing.T) {
 		"models/b-model.yaml": model("b.example.org", "configmap@v1"),
 		"models/b-trait.yaml": trait,
 	})
-	tr := newBuiltinTransformer()
+	tr := libkurel.NewBuiltinTransformer()
 	ships, err := shipped.Load(tr)
 	if err != nil {
 		t.Fatal(err)
@@ -331,7 +332,7 @@ func TestLoadModels_KindOfAMalformedDocumentIsReadWithoutAPanic(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := modelPackage(t, traitApp(stampType), map[string]string{"models/bad.yaml": doc})
-			tr := newBuiltinTransformer()
+			tr := libkurel.NewBuiltinTransformer()
 			ships, err := shipped.Load(tr)
 			if err != nil {
 				t.Fatal(err)
@@ -365,7 +366,7 @@ func TestBuildCommand_ModelsDirectoryRefusesAnUnknownKind(t *testing.T) {
 // A trait of a shipped identity is refused, as a model of one is, naming both.
 func TestLoadModels_TraitOfAShippedIdentityRefused(t *testing.T) {
 	dir := modelPackage(t, traitApp(stampType), map[string]string{"models/stamp.yaml": stampTraitDoc("[webservice]")})
-	tr := newBuiltinTransformer()
+	tr := libkurel.NewBuiltinTransformer()
 	ships, err := shipped.LoadFS(tr, fstest.MapFS{}, fstest.MapFS{}, fstest.MapFS{"stamp.yaml": {Data: []byte(stampTraitDoc(`["*"]`))}})
 	if err != nil {
 		t.Fatal(err)

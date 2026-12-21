@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -63,4 +64,49 @@ func helmIndexYAML(name, version, url string) string {
 		"apiVersion: v1\nentries:\n  %s:\n  - name: %s\n    version: %s\n    urls:\n      - %s\ngenerated: \"2024-01-01T00:00:00Z\"\n",
 		name, name, version, url,
 	)
+}
+
+func requireRefused(t *testing.T, err error, want ...string) {
+	t.Helper()
+	if err == nil {
+		t.Fatal("expected the build to be refused")
+	}
+	for _, w := range want {
+		if !strings.Contains(err.Error(), w) {
+			t.Errorf("the refusal does not hold %q: %v", w, err)
+		}
+	}
+}
+
+// testModelAppYAML is an application of one component; %TYPE% and %PROPS% are
+// its type and properties.
+const testModelAppYAML = `apiVersion: launcher.gokure.dev/v1alpha1
+kind: Application
+metadata:
+  name: shop
+  namespace: default
+spec:
+  components:
+    - name: orders
+      type: %TYPE%
+      properties: %PROPS%
+`
+
+func modelApp(typ, props string) string {
+	return strings.NewReplacer("%TYPE%", typ, "%PROPS%", props).Replace(testModelAppYAML)
+}
+
+// emptyProfilePath is a ClusterProfile with no capability binding.
+const emptyProfilePath = "testdata/empty-profile.yaml"
+
+func requireBuilt(t *testing.T, out string, err error, want ...string) {
+	t.Helper()
+	if err != nil {
+		t.Fatalf("build: %v", err)
+	}
+	for _, w := range want {
+		if !strings.Contains(out, w) {
+			t.Errorf("output does not hold %q:\n%s", w, out)
+		}
+	}
 }

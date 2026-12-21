@@ -40,5 +40,9 @@ The end-to-end tests of the library live here and call `NewBuiltinTransformer` a
 helpers in `build_helpers_test.go`), not the command. `TestFixtures` builds every directory under
 `testdata/` that holds an `app.yaml` and compares the output with its `expected.yaml`
 (`UPDATE_GOLDEN=1 go test ./pkg/kurel -run TestFixtures` rewrites them). The architecture-rule tests (type
-identity, naming, object ownership, the kind lists) sit here too. The tests of flags, files,
-exit codes and output destinations stay in `pkg/cmd/kurel`.
+identity, naming, object ownership, the kind lists) sit here too, and so do the tests of the shipped
+workload, datastore and s3-access models that build one application document. The tests of flags, files,
+exit codes and output destinations stay in `pkg/cmd/kurel`. So do the tests that read a package
+directory (a `models/` or `definitions/` directory, an environment, the trait documents, the example
+directories): the directory is read by the command today, so they move when the library has an entry
+point that loads one.

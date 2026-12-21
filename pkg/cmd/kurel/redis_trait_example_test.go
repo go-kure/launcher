@@ -9,6 +9,7 @@ import (
 
 	appsv1 "k8s.io/api/apps/v1"
 
+	libkurel "github.com/go-kure/launcher/pkg/kurel"
 	"github.com/go-kure/launcher/pkg/oam"
 	"github.com/go-kure/launcher/pkg/oam/shipped"
 )
@@ -18,6 +19,10 @@ import (
 // example from disk, so the package and its proofs stay one. kurel build takes no policy flag,
 // so the two refusals go through the loader and a transformer that holds a Policy.
 
+// kurelDomain is the domain pkg/kurel stamps into every transform; a test that runs the
+// transformer itself passes the same one.
+const kurelDomain = "launcher.gokure.dev"
+
 const redisExampleDir = "../../../examples/redis-trait"
 
 // redisExampleDeployments loads the example's trait document, parses its app.yaml with
@@ -26,7 +31,7 @@ const redisExampleDir = "../../../examples/redis-trait"
 // errors apart: the pod check runs at generation, so a test that wants it names that stage.
 func redisExampleDeployments(t *testing.T, policy oam.Policy, traitProps map[string]any) (deployments map[string][]string, transformErr, generateErr error) {
 	t.Helper()
-	tr := newBuiltinTransformer()
+	tr := libkurel.NewBuiltinTransformer()
 	ships, err := shipped.Load(tr)
 	if err != nil {
 		t.Fatal(err)
