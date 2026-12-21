@@ -33,13 +33,6 @@ spec:
 %s%s`, application, components, tail)
 }
 
-// fluxObjectKeyPrefix is the prefix of the keys kustomize-controller reads on
-// an object, written out literally. kurel's output carries none for the
-// prune-protection and force-replace traits: they set a delivery intent on the
-// application, which kurel's flat output has no place for
-// (go-kure/launcher#782).
-const fluxObjectKeyPrefix = "kustomize.toolkit.fluxcd.io/"
-
 // registryPolicy is NoopPolicy with a registry allowlist.
 type registryPolicy struct {
 	*oam.NoopPolicy
@@ -47,11 +40,6 @@ type registryPolicy struct {
 }
 
 func (p registryPolicy) AllowedRegistries() []string { return p.registries }
-
-// noExplicitSecrets is NoopPolicy forbidding explicit secrets.
-type noExplicitSecrets struct{ *oam.NoopPolicy }
-
-func (noExplicitSecrets) AllowExplicitSecrets() bool { return false }
 
 // builtinCapPolicy is a Policy whose capability lists are set per test.
 type builtinCapPolicy struct {

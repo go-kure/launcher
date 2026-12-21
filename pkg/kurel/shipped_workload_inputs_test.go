@@ -65,7 +65,7 @@ func inputProps(mode string, extra ...string) string {
 func plainContainer(t *testing.T, typ, kind string) map[string]any {
 	t.Helper()
 	app := workloadAppHead + "    - name: orders\n      type: " + typ + "\n      properties:\n        image: reg/orders:1\n"
-	out, err := runKurel(t, "build", modelPackage(t, app, nil), "--profile", workloadProfile)
+	out, err := buildApp(t, app)
 	if err != nil {
 		t.Fatalf("the plain %s build: %v", typ, err)
 	}
@@ -284,7 +284,7 @@ func TestShippedWorkloadObjectNames(t *testing.T) {
 	}
 	t.Run("plain webservice", func(t *testing.T) {
 		app := workloadAppHead + "    - name: shop\n      type: webservice\n      properties:\n        image: reg/orders:1\n"
-		out, err := runKurel(t, "build", modelPackage(t, app, nil), "--profile", workloadProfile)
+		out, err := buildApp(t, app)
 		if err != nil {
 			t.Fatal(err)
 		}

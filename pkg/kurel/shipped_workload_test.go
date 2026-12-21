@@ -35,12 +35,21 @@ func workloadComponent(name, props string) string {
 	return "    - name: " + name + "\n      type: workload@v1\n      properties:\n" + props
 }
 
+// buildApp writes the application document to app.yaml in a directory of its own and builds it
+// against workloadProfile. It returns what the build prints to stdout.
+func buildApp(t *testing.T, app string) (string, error) {
+	t.Helper()
+	appPath := writeTempFile(t, t.TempDir(), "app.yaml", app)
+	var out bytes.Buffer
+	err := buildInto(&out, io.Discard, appPath, workloadProfile, "")
+	return out.String(), err
+}
+
 // buildWorkload builds an application of the given components with no models/ directory and
 // returns its objects.
 func buildWorkload(t *testing.T, components ...string) ([]map[string]any, error) {
 	t.Helper()
-	dir := modelPackage(t, workloadAppHead+strings.Join(components, ""), nil)
-	out, err := runKurel(t, "build", dir, "--profile", workloadProfile)
+	out, err := buildApp(t, workloadAppHead+strings.Join(components, ""))
 	if err != nil {
 		return nil, err
 	}
@@ -342,7 +351,7 @@ func TestShippedWorkloadMonitoringMatchesTheTrait(t *testing.T) {
         - type: monitoring
           properties: {path: /metrics, interval: 30s}
 `
-	traitOut, err := runKurel(t, "build", modelPackage(t, trait, nil), "--profile", workloadProfile)
+	traitOut, err := buildApp(t, trait)
 	if err != nil {
 		t.Fatalf("the trait build: %v", err)
 	}
@@ -372,33 +381,4 @@ func TestShippedWorkloadMonitoringMatchesTheTrait(t *testing.T) {
 			t.Errorf("the model's defaults are /metrics and 30s, the values set above:\nmodel: %s\ntrait: %s", asText(t, got[0]["spec"]), asText(t, want))
 		}
 	})
-}
-
-// TestShippedWorkloadExample builds examples/workload-model, which has no models/ directory.
-func TestShippedWorkloadExample(t *testing.T) {
-	out, err := runKurel(t, "build", "../../../examples/workload-model", "--profile", "../../../examples/cluster-profiles/minimal.yaml")
-	requireBuilt(t, out, err, "kind: Deployment", "kind: Job", "kind: Ingress", "kind: Cluster", "kind: ScheduledBackup",
-		"kind: ReplicationSource", "kind: VMServiceScrape", "kind: VMPodScrape", "kind: VMRule", "kind: PersistentVolumeClaim")
-}
-
-// TestShippedWorkloadIsNotReplaced: an application's model of the shipped identity is refused,
-// naming the shipped file.
-func TestShippedWorkloadIsNotReplaced(t *testing.T) {
-	model := `apiVersion: launcher.gokure.dev/v1alpha1
-kind: Model
-metadata:
-  name: workload.launcher.gokure.dev
-  version: v1
-spec:
-  celEnv: "1"
-  outputs: {}
-  parts:
-    - id: cm
-      type: configmap@v1
-      properties:
-        data: {k: v}
-`
-	dir := modelPackage(t, workloadAppHead+workloadComponent("orders", "        image: reg/orders:1\n"), map[string]string{"models/workload.yaml": model})
-	_, err := runKurel(t, "build", dir, "--profile", workloadProfile)
-	requireRefused(t, err, "workload.launcher.gokure.dev@v1.0.0", "shipped", "model workload.yaml")
 }

@@ -1,9 +1,11 @@
 package kurel
 
 import (
+	"bytes"
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io"
 	"reflect"
 	"strings"
 	"testing"
@@ -51,11 +53,20 @@ func s3Objects(t *testing.T, out string) map[string]map[string]any {
 	return objects
 }
 
+// buildModelApp writes the application document to app.yaml in a directory of its own and
+// builds it against the empty profile. It returns what the build prints to stdout.
+func buildModelApp(t *testing.T, app string) (string, error) {
+	t.Helper()
+	appPath := writeTempFile(t, t.TempDir(), "app.yaml", app)
+	var out bytes.Buffer
+	err := buildInto(&out, io.Discard, appPath, emptyProfilePath, "")
+	return out.String(), err
+}
+
 // s3Build builds an application of one s3-access component and returns its objects.
 func s3Build(t *testing.T, props string) map[string]map[string]any {
 	t.Helper()
-	dir := modelPackage(t, modelApp(s3Type, props), nil)
-	out, err := buildModelPackage(t, dir)
+	out, err := buildModelApp(t, modelApp(s3Type, props))
 	if err != nil {
 		t.Fatalf("build: %v", err)
 	}
@@ -275,8 +286,7 @@ func TestS3AccessRefusals(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			dir := modelPackage(t, modelApp(s3Type, s3Props(tt.credentials)), nil)
-			_, err := buildModelPackage(t, dir)
+			_, err := buildModelApp(t, modelApp(s3Type, s3Props(tt.credentials)))
 			requireRefused(t, err, tt.want...)
 		})
 	}
@@ -285,7 +295,7 @@ func TestS3AccessRefusals(t *testing.T) {
 // s3Transform runs the shipped model through the built-in pipeline under a policy.
 func s3Transform(t *testing.T, policy oam.Policy, credentials string) error {
 	t.Helper()
-	tr := newBuiltinTransformer()
+	tr := NewBuiltinTransformer()
 	if _, err := shipped.Load(tr); err != nil {
 		t.Fatal(err)
 	}
@@ -326,34 +336,6 @@ func TestS3AccessExplicitSecretPolicy(t *testing.T) {
 	}
 }
 
-// TestS3AccessShippedIdentityIsRefused: an application's model of the shipped identity is
-// refused, naming both files, and a model of another version is another type.
-func TestS3AccessShippedIdentityIsRefused(t *testing.T) {
-	model := func(version string) string {
-		return `apiVersion: launcher.gokure.dev/v1alpha1
-kind: Model
-metadata:
-  name: s3-access.launcher.gokure.dev
-  version: ` + version + `
-spec:
-  celEnv: "1"
-  outputs: {}
-  parts:
-    - id: cm
-      type: configmap@v1
-      properties:
-        data: {k: v}
-`
-	}
-	dir := modelPackage(t, modelApp(s3Type, "{}"), map[string]string{"models/mine.yaml": model("v1")})
-	_, err := buildModelPackage(t, dir)
-	requireRefused(t, err, "mine.yaml", "shipped", "s3-access.launcher.gokure.dev@v1.0.0", "model s3-access.yaml")
-
-	dir = modelPackage(t, modelApp("s3-access.launcher.gokure.dev@v2", "{}"), map[string]string{"models/mine.yaml": model("v2")})
-	out, err := buildModelPackage(t, dir)
-	requireBuilt(t, out, err, "kind: ConfigMap")
-}
-
 // TestS3AccessOverAGarageKey: a bucket and a key of the Garage kinds, and the
 // model over the Secret the operator writes for the key, which the key names
 // with the keys of the `plain` format (go-kure/launcher#1781).
@@ -378,7 +360,7 @@ spec:
       type: ` + s3Type + `
       properties: ` + s3Props(`{existingSecret: backups-s3}`) + `
 `
-	out, err := buildModelPackage(t, modelPackage(t, app, nil))
+	out, err := buildModelApp(t, app)
 	if err != nil {
 		t.Fatalf("build: %v", err)
 	}
@@ -393,11 +375,4 @@ spec:
 	if got := s3Strings(t, cm, "data", false)["credentials-secret"]; got != "backups-s3" {
 		t.Errorf("credentials-secret = %q, want the key's Secret", got)
 	}
-}
-
-// TestS3AccessExample builds the example application: the external-secret route.
-func TestS3AccessExample(t *testing.T) {
-	out, err := runKurel(t, "build", "../../../examples/s3-access",
-		"--profile", "../../../examples/cluster-profiles/minimal.yaml")
-	requireBuilt(t, out, err, "kind: ConfigMap", "kind: ExternalSecret")
 }

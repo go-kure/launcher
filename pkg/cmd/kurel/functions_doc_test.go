@@ -23,6 +23,7 @@ import (
 	"github.com/spf13/cobra"
 	"gopkg.in/yaml.v3"
 
+	libkurel "github.com/go-kure/launcher/pkg/kurel"
 	"github.com/go-kure/launcher/pkg/oam/shipped"
 )
 
@@ -48,7 +49,7 @@ const (
 // application: the built-in handlers and lowering rules, and the definitions and models the binary ships.
 func kurelSurfaces(t *testing.T) []string {
 	t.Helper()
-	transformer := newBuiltinTransformer()
+	transformer := libkurel.NewBuiltinTransformer()
 	if _, err := shipped.Load(transformer); err != nil {
 		t.Fatal(err)
 	}
