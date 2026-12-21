@@ -778,11 +778,19 @@ it**, as on `alertmanager`, under any policy and none, at
   thanos-ruler container unless `listenLocal` is set, and on the governing
   Service it creates unless `serviceName` names one of the author's (:216-232,
   :545-583; `portName: "grpc" is the name of a port the Prometheus operator adds
-  to the thanos-ruler container, …`). The operator writes `portName` nowhere
-  else, as it gives the ruler no probe, so on the container it is judged as the
+  to the thanos-ruler container, …`). The operator writes `portName` into one more
+  place from v0.96.0, the readiness probe of the `thanos-ruler` container (an exec
+  probe where `listenLocal` is set), so a patch that renames the web port, or
+  that leaves `portName` naming a port other than the web port (`grpc`, once the
+  patch renames the web port and frees that name), is refused unless it gives a
+  readiness probe of its own, as on `alertmanager`; and
+  on the container it is judged as the
   pods run the web port: a `thanos-ruler` patch that names port 10902 otherwise
   leaves it out of the container, and one that renames `grpc` frees that name.
-  The Service's half is held whatever a patch says. A patch of `thanos-ruler` or
+  The Service's half is held whatever a patch says, and where `serviceName` is
+  unset the Service the operator creates targets `portName` and `grpc` by name,
+  so a patch that moves either name off its port (the web port's at 10902, the
+  gRPC port's at 10901) is refused: that Service would reach no endpoint. A patch of `thanos-ruler` or
   `config-reloader` is merged by port number into the ports the operator gives
   them (`grpc` at 10901/TCP, the web port at 10902/TCP and `reloader-web` at
   8080/TCP, the last two unless `listenLocal` is set), and a port name that

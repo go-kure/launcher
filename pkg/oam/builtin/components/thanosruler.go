@@ -12,6 +12,7 @@ import (
 	monitoringv1 "github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/util/intstr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/go-kure/launcher/pkg/errors"
@@ -350,6 +351,17 @@ func validateThanosRulerAt(spec *monitoringv1.ThanosRulerSpec, level oam.ImageRe
 	if err := validateThanosRulerPortName(spec); err != nil {
 		return err
 	}
+	// From prometheus-operator v0.96.0 the operator writes a readiness probe
+	// on the thanos-ruler container that names portName, unless listenLocal
+	// is set, where it is an exec probe (pkg/thanos/statefulset.go:512,
+	// :662-690): as on alertmanager, a patch that renames the web port leaves
+	// it naming a port the container no longer has.
+	if err := refuseRenamedProbedPort(spec.Containers, "thanos-ruler", thanosRulerWebPort, spec.PortName, thanosRulerPorts(spec)["thanos-ruler"], []string{"readiness"}); err != nil {
+		return err
+	}
+	if err := refuseThanosRulerWebPortName(spec); err != nil {
+		return err
+	}
 	if err := validateOperatorStorage(spec.Storage); err != nil {
 		return err
 	}
@@ -357,6 +369,74 @@ func validateThanosRulerAt(spec *monitoringv1.ThanosRulerSpec, level oam.ImageRe
 		return err
 	}
 	return validateThanosRulerVersion(spec)
+}
+
+// refuseThanosRulerWebPortName holds a thanos-ruler patch of the container's
+// ports to the two readers of portName that prometheus-operator v0.96.0
+// gives the pods, once the patch's ports are merged by number (runPorts):
+//
+//   - the readiness probe of the container, which names portName unless
+//     listenLocal is set (an exec probe then, naming no port), reaches the web
+//     port, 10902, only where the name stays on that port. A patch that
+//     renames the web port, and so frees its name for another port (grpc, on
+//     10901), leaves the probe on that port or on none, unless the patch's
+//     own readiness probe sets a handler that names another port
+//     (refuseRenamedProbedPort holds the name missing from every port);
+//   - the governing Service the operator creates unless serviceName is set
+//     (makeStatefulSetService, pkg/thanos/statefulset.go:573-600) targets
+//     portName and grpc by name, so the web port keeps its name on 10902 and
+//     grpc stays on 10901, or the Service reaches no endpoint.
+//
+// A name on several ports is the shared port check's
+// (refuseDuplicatePortNames). Where listenLocal is set the operator gives no
+// web port, and a Service of its own beside it is the author's setting.
+func refuseThanosRulerWebPortName(spec *monitoringv1.ThanosRulerSpec) error {
+	i := patchOf(spec.Containers, "thanos-ruler")
+	if spec.ListenLocal || i < 0 {
+		return nil
+	}
+	name := spec.PortName
+	if name == "" {
+		name = "web"
+	}
+	ports := runPorts(true, thanosRulerPorts(spec)["thanos-ruler"], spec.Containers[i].Ports)
+	numbers := func(name string) []int32 {
+		var at []int32
+		for _, p := range ports {
+			if p.port.Name == name {
+				at = append(at, p.port.ContainerPort)
+			}
+		}
+		return at
+	}
+	// elsewhere is whether the name is on one port, and not at number: on none
+	// is refuseRenamedProbedPort's for the probe, and on several the shared
+	// port check's.
+	elsewhere := func(at []int32, number int32) bool { return len(at) == 1 && at[0] != number }
+	own := false
+	if p := spec.Containers[i].ReadinessProbe; p != nil {
+		h := p.ProbeHandler
+		names := func(port intstr.IntOrString) bool { return port.Type == intstr.String && port.StrVal == name }
+		own = (h.HTTPGet != nil || h.TCPSocket != nil || h.Exec != nil || h.GRPC != nil) &&
+			!(h.HTTPGet != nil && names(h.HTTPGet.Port) || h.TCPSocket != nil && names(h.TCPSocket.Port))
+	}
+	web := numbers(name)
+	if !own && elsewhere(web, thanosRulerWebPort) {
+		return errors.Errorf("containers[%d] %q: the port %q is at %d, not at the web port %d, and the Prometheus operator's readiness probe names portName %q, so the probe reaches that port and the pod stays unready; set portName to the name the web port keeps, or give the patch a readiness probe of its own",
+			i, "thanos-ruler", name, web[0], thanosRulerWebPort, name)
+	}
+	if spec.ServiceName != nil {
+		return nil
+	}
+	if len(web) == 0 || elsewhere(web, thanosRulerWebPort) {
+		return errors.Errorf("containers[%d] %q: no port named %q is at the web port %d, which the governing Service the Prometheus operator creates targets as portName, so it reaches no endpoint; keep the name portName gives the web port, or set serviceName to a Service of your own",
+			i, "thanos-ruler", name, thanosRulerWebPort)
+	}
+	if grpc := numbers("grpc"); len(grpc) == 0 || elsewhere(grpc, thanosRulerGRPCPort) {
+		return errors.Errorf("containers[%d] %q: no port named `grpc` is at %d, which the governing Service the Prometheus operator creates targets by name, so it reaches no endpoint; keep the name of that port, or set serviceName to a Service of your own",
+			i, "thanos-ruler", thanosRulerGRPCPort)
+	}
+	return nil
 }
 
 // validateThanosRulerPortName refuses a portName the API refuses where the
@@ -367,9 +447,10 @@ func validateThanosRulerAt(spec *monitoringv1.ThanosRulerSpec, level oam.ImageRe
 // author's, as the name and target port of the governing Service's web port,
 // beside the port grpc (makeStatefulSetService, :545-583; operator.go:567-574).
 //
-// The operator writes portName nowhere else: it gives the ruler no probe
-// (:216-232 and :545-583 are its only reads). So the container's web port is
-// judged as the pods run it, after a thanos-ruler patch's ports are merged
+// The operator writes portName into one more place from v0.96.0: the readiness
+// probe of the thanos-ruler container (pkg/thanos/statefulset.go:512, :662-690;
+// refuseRenamedProbedPort holds it, as the pods run the ports). So the
+// container's web port is judged as the pods run it, after a thanos-ruler patch's ports are merged
 // into the operator's by number (:494, runPorts): a patch that names port
 // 10902 otherwise leaves portName out of the container, and one that renames
 // the grpc port frees that name. Where the patch renames neither, a portName
@@ -412,7 +493,7 @@ func thanosRulerPorts(spec *monitoringv1.ThanosRulerSpec) map[string][]corev1.Co
 	port := func(name string, number int32) corev1.ContainerPort {
 		return corev1.ContainerPort{Name: name, ContainerPort: number, Protocol: corev1.ProtocolTCP}
 	}
-	ports := map[string][]corev1.ContainerPort{"thanos-ruler": {port("grpc", 10901)}}
+	ports := map[string][]corev1.ContainerPort{"thanos-ruler": {port("grpc", thanosRulerGRPCPort)}}
 	if !spec.ListenLocal {
 		web := spec.PortName
 		if web == "" {
@@ -423,6 +504,9 @@ func thanosRulerPorts(spec *monitoringv1.ThanosRulerSpec) map[string][]corev1.Co
 	}
 	return ports
 }
+
+// thanosRulerGRPCPort is the number of the thanos-ruler container's gRPC port.
+const thanosRulerGRPCPort = 10901
 
 // thanosRulerWebPort is the number of the thanos-ruler container's web port,
 // the one portName names (:223-232).

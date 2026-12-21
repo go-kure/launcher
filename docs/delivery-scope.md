@@ -2011,8 +2011,10 @@ and by scope, whatever component or trait emits it.
   - **What the operator builds from the spec is checked where the API would break it,**
     on the line drawn for `alertmanager`: a `portName` the API refuses where the operator
     writes it, `grpc` included, beside which it adds it (on the container, as the pods
-    run the web port after a `thanos-ruler` patch's ports are merged, since the operator
-    writes it into no probe); a patched port that leaves two
+    run the web port after a `thanos-ruler` patch's ports are merged, and a patch that
+    renames the web port, or leaves portName naming another port, is refused unless it
+    gives its own readiness probe, which the operator's names portName from v0.96.0, and, beside the
+    Service the operator creates, one that moves portName or `grpc` off the web or gRPC port); a patched port that leaves two
     ports of one name, merged by number; a `serviceName` that is not a DNS-1123 label (§3.5); a
     negative `replicas`, which the operator copies into the StatefulSet; the storage
     rules of `alertmanager`, under `thanos-ruler-<name>-data`; an entry of `volumes`

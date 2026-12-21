@@ -1,6 +1,7 @@
 package components_test
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -834,6 +835,171 @@ func TestThanosRuler_PatchedImage(t *testing.T) {
 
 // trWebPortRenamed is an entry of containers that names the thanos-ruler
 // container's web port, 10902, web.
+// trWebPortRenamedProbed is trWebPortRenamed with a readiness probe that names
+// the port probePort.
+func trWebPortRenamedProbed(probePort string) map[string]any {
+	c := trWebPortRenamed()
+	c["readinessProbe"] = map[string]any{"httpGet": map[string]any{"path": "/-/ready", "port": probePort}}
+	return c
+}
+
+// TestThanosRuler_RenamedWebPortReadinessProbe: from prometheus-operator
+// v0.96.0 the operator's readiness probe on the thanos-ruler container names
+// portName, so a patch that renames the web port is refused unless it gives a
+// readiness probe of its own, or listenLocal makes the probe an exec one.
+func TestThanosRuler_RenamedWebPortReadinessProbe(t *testing.T) {
+	h := &components.ThanosRulerHandler{}
+	renamed := map[string]any{"name": "thanos-ruler", "ports": []any{map[string]any{"name": "ruler-ui", "containerPort": 10902}}}
+	withProbe := map[string]any{"name": "thanos-ruler", "ports": renamed["ports"],
+		"readinessProbe": map[string]any{"httpGet": map[string]any{"path": "/-/ready", "port": "ruler-ui"}}}
+	for _, c := range []struct {
+		name  string
+		props map[string]any
+		want  string // "" builds
+	}{
+		{"a patch renaming the web port", map[string]any{"serviceName": "rules", "containers": []any{renamed}},
+			`renames the web port, whose name portName "web" the Prometheus operator's readiness probe names`},
+		{"a patch renaming the web port of a named portName", map[string]any{"portName": "rulerweb", "serviceName": "rules", "containers": []any{renamed}},
+			`portName "rulerweb"`},
+		{"portName grpc, a patch renaming the web port", map[string]any{"portName": "grpc", "serviceName": "rules", "containers": []any{trWebPortRenamed()}},
+			`the port "grpc" is at 10901, not at the web port 10902`},
+		{"portName grpc, a patch renaming the web port with a probe of its own", map[string]any{"portName": "grpc", "serviceName": "rules", "containers": []any{trWebPortRenamedProbed("web")}}, ""},
+		{"a patch renaming the web port with a probe of its own", map[string]any{"serviceName": "rules", "containers": []any{withProbe}}, ""},
+		{"a patch renaming the web port, listening locally", map[string]any{"listenLocal": true, "serviceName": "rules", "containers": []any{renamed}}, ""},
+		{"a patch keeping the web port's name", map[string]any{"serviceName": "rules", "containers": []any{trWebPortRenamed()}}, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			err := coreKindErr(h, "thanosruler", "fast", c.props)
+			switch {
+			case c.want == "" && err != nil:
+				t.Errorf("err = %v, want it built", err)
+			case c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)):
+				t.Errorf("err = %v, want one mentioning %q", err, c.want)
+			}
+		})
+	}
+}
+
+// TestThanosRuler_PortNameMatrix closes the class behind the two readers of
+// portName that prometheus-operator v0.96.0 gives the pods: the readiness
+// probe of the thanos-ruler container (unless listenLocal is set, where it is
+// an exec probe) and the governing Service the operator creates unless
+// serviceName is set, whose ports target portName and "grpc" by name. Every
+// combination of listenLocal, serviceName, portName and a patch of the
+// container's ports or readiness probe is judged against a model of the pod:
+// the ports by number as the strategic merge leaves them, and what each reader
+// needs of them. The kind refuses exactly where the model says a reader
+// reaches no port, or the wrong one.
+func TestThanosRuler_PortNameMatrix(t *testing.T) {
+	h := &components.ThanosRulerHandler{}
+	type patch struct {
+		name  string
+		web   string // the name a patch port of 10902 gives, "" for no patch port
+		grpc  string // the name a patch port of 10901 gives, "" for none
+		probe string // "own": a readiness probe of the patch's own naming the port web gives; "same": one naming portName; "": none
+	}
+	patches := []patch{
+		{name: "no patch"},
+		{name: "web renamed", web: "ruler-ui"},
+		{name: "web renamed, probe of its own", web: "ruler-ui", probe: "own"},
+		{name: "web renamed, probe naming portName", web: "ruler-ui", probe: "same"},
+		{name: "grpc renamed", grpc: "grpc-api"},
+		{name: "both renamed", web: "ruler-ui", grpc: "grpc-api"},
+		{name: "both renamed, probe of its own", web: "ruler-ui", grpc: "grpc-api", probe: "own"},
+	}
+	for _, listenLocal := range []bool{false, true} {
+		for _, ownService := range []bool{false, true} {
+			for _, portName := range []string{"", "rulerweb", "grpc"} {
+				for _, pt := range patches {
+					name := fmt.Sprintf("listenLocal=%t serviceName=%t portName=%q %s", listenLocal, ownService, portName, pt.name)
+					t.Run(name, func(t *testing.T) {
+						web := portName
+						if web == "" {
+							web = "web"
+						}
+						probePort := web
+						if pt.probe == "own" {
+							probePort = pt.web
+						}
+						props := map[string]any{}
+						if listenLocal {
+							props["listenLocal"] = true
+						}
+						if ownService {
+							props["serviceName"] = "rules"
+						}
+						if portName != "" {
+							props["portName"] = portName
+						}
+						if pt.web != "" || pt.grpc != "" || pt.probe != "" {
+							c := map[string]any{"name": "thanos-ruler"}
+							var ports []any
+							if pt.web != "" {
+								ports = append(ports, map[string]any{"name": pt.web, "containerPort": 10902})
+							}
+							if pt.grpc != "" {
+								ports = append(ports, map[string]any{"name": pt.grpc, "containerPort": 10901})
+							}
+							if ports != nil {
+								c["ports"] = ports
+							}
+							if pt.probe != "" {
+								c["readinessProbe"] = map[string]any{"httpGet": map[string]any{"path": "/-/ready", "port": probePort}}
+							}
+							props["containers"] = []any{c}
+						}
+						// The model: the ports by number, as the pods run them.
+						ports := map[int]string{10901: "grpc"}
+						if !listenLocal {
+							ports[10902] = web
+						}
+						if pt.web != "" {
+							ports[10902] = pt.web
+						}
+						if pt.grpc != "" {
+							ports[10901] = pt.grpc
+						}
+						numbers := func(name string) (n []int) {
+							for num, have := range ports {
+								if have == name {
+									n = append(n, num)
+								}
+							}
+							return n
+						}
+						onlyAt := func(name string, number int) bool {
+							n := numbers(name)
+							return len(n) == 1 && n[0] == number
+						}
+						wantErr := false
+						// The probe names portName unless the patch's own names another port.
+						if !listenLocal && (pt.probe == "" || pt.probe == "same") && !onlyAt(web, 10902) {
+							wantErr = true
+						}
+						// The Service the operator creates targets portName and grpc by name.
+						if !ownService && !listenLocal && (!onlyAt(web, 10902) || !onlyAt("grpc", 10901)) {
+							wantErr = true
+						}
+						// listenLocal beside a Service of the operator's targets a web
+						// port the pods never have, whatever a patch does: the author's
+						// own setting, as before v0.96.0.
+						if web == "grpc" && !ownService {
+							wantErr = true // the Service would carry grpc twice, refused by the port name rule
+						}
+						err := coreKindErr(h, "thanosruler", "fast", props)
+						if wantErr && err == nil {
+							t.Errorf("built; the model says a reader of portName reaches no port or the wrong one (ports %v)", ports)
+						}
+						if !wantErr && err != nil {
+							t.Errorf("err = %v; the model says every reader reaches the web port (ports %v)", err, ports)
+						}
+					})
+				}
+			}
+		}
+	}
+}
+
 func trWebPortRenamed() map[string]any {
 	return map[string]any{"name": "thanos-ruler", "ports": []any{map[string]any{"name": "web", "containerPort": 10902}}}
 }
@@ -1041,16 +1207,19 @@ func TestThanosRuler_OperatorRunsIt(t *testing.T) {
 		// A DNS-1123 label, the package's Service-name rule
 		// (go-kure/launcher#959).
 		"a serviceName starting with a digit": {"serviceName": "1rules"},
-		// The operator writes portName into no probe, so a patch that names
-		// the web port otherwise leaves it out of the pods, and one that
-		// renames the gRPC port frees that name.
-		"the gRPC port name, the patch renaming the web port":   {"portName": "grpc", "serviceName": "rules", "containers": []any{trWebPortRenamed()}},
-		"an invalid port name, the patch renaming the web port": {"portName": "thanos-ruler-web", "serviceName": "rules", "containers": []any{trWebPortRenamed()}},
+		// A patch that names the web port otherwise leaves portName out of the
+		// pods, and one that renames the gRPC port frees that name. The
+		// readiness probe the operator writes from v0.96.0 names portName, so
+		// a patch that renames the web port also gives its own readiness probe
+		// (TestThanosRuler_RenamedWebPortReadinessProbe).
+		"the gRPC port name, the patch renaming the web port":   {"portName": "grpc", "serviceName": "rules", "containers": []any{trWebPortRenamedProbed("web")}},
+		"an invalid port name, the patch renaming the web port": {"portName": "thanos-ruler-web", "serviceName": "rules", "containers": []any{trWebPortRenamedProbed("web")}},
 		"the gRPC port name, the patch renaming the gRPC port": {"portName": "grpc", "serviceName": "rules", "containers": []any{
 			map[string]any{"name": "thanos-ruler", "ports": []any{map[string]any{"name": "grpc-api", "containerPort": 10901}}},
 		}},
 		"a valid port name, the patch's web port unnamed": {"portName": "rulerweb", "serviceName": "rules",
-			"containers": []any{map[string]any{"name": "thanos-ruler", "ports": []any{map[string]any{"containerPort": 10902}}}}},
+			"containers": []any{map[string]any{"name": "thanos-ruler", "ports": []any{map[string]any{"containerPort": 10902}},
+				"readinessProbe": map[string]any{"httpGet": map[string]any{"path": "/-/ready", "port": 10902}}}}},
 		"a patched port of the web port's name and number": {"containers": []any{map[string]any{"name": "thanos-ruler", "ports": []any{map[string]any{"name": "web", "containerPort": 10902}}}}},
 		// A request a patch of the thanos-ruler container names replaces the
 		// 200Mi the operator fills, and is held with the spec's limit.
