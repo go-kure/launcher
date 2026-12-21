@@ -535,6 +535,11 @@ func thanosRulerDerivedFixture(g idGate[monitoringv1.ThanosRulerSpec], pf promGa
 			fx.below = "v" + thanosRulerPrometheusEquivalents[i-1].thanos
 		}
 	}
+	// No Thanos version of the table is under the gate's minimum (it is the
+	// first entry, or none): there is nothing to author the fixture at.
+	if fx.below == "" {
+		return promGateFixture{}, false
+	}
 	if pf.bound != "" {
 		fx.bound, _ = thanosRulerReadsFrom(pf.bound)
 	}
@@ -550,7 +555,24 @@ func thanosRulerDerivedFixture(g idGate[monitoringv1.ThanosRulerSpec], pf promGa
 			}
 		}
 	}
-	return fx, fx.below != ""
+	return fx, true
+}
+
+// TestThanosRulerDerivedFixture_NoVersionBelow: a gate whose minimum is the
+// table's first entry, or none of its entries, has no Thanos version under it
+// to author the fixture at, so the helper reports no fixture (and
+// TestThanosRulerVersionGates_Refused names the id) where it parsed the empty
+// version and panicked (go-kure/launcher#2044).
+func TestThanosRulerDerivedFixture_NoVersionBelow(t *testing.T) {
+	pf := promGateFixture{props: map[string]any{"remoteWrite": []any{}}}
+	for _, minimum := range []string{thanosRulerPrometheusEquivalents[0].thanos, "0.99.0"} {
+		t.Run(minimum, func(t *testing.T) {
+			g := idGate[monitoringv1.ThanosRulerSpec]{id: "remoteWrite@" + minimum, gate: versionGate[monitoringv1.ThanosRulerSpec]{path: "remoteWrite[].field", minimum: minimum}}
+			if fx, ok := thanosRulerDerivedFixture(g, pf, true); ok {
+				t.Errorf("fixture %+v, want none: no version of the table is under %s", fx, minimum)
+			}
+		})
+	}
 }
 
 // TestThanosRulerVersionGates_Refused: each id of thanosRulerAllVersionGates,
