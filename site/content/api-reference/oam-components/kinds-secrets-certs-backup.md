@@ -247,15 +247,15 @@ cert-manager's and is not written.
 
 ### Example
 
-The component in `pkg/cmd/kurel/testdata/issuer-component/app.yaml`,
+The component in `pkg/kurel/testdata/issuer-component/app.yaml`,
 built against the `cluster.yaml` beside it, gives the `expected.yaml` beside it.
 The fixture test compares the two.
 
-The component in `pkg/cmd/kurel/testdata/clusterissuer-component/app.yaml`,
+The component in `pkg/kurel/testdata/clusterissuer-component/app.yaml`,
 built against the `cluster.yaml` beside it, gives the `expected.yaml` beside it.
 The fixture test compares the two.
 
-The component in `pkg/cmd/kurel/testdata/certificate-component/app.yaml`,
+The component in `pkg/kurel/testdata/certificate-component/app.yaml`,
 built against the `cluster.yaml` beside it, gives the `expected.yaml` beside it.
 The fixture test compares the two.
 
@@ -567,19 +567,19 @@ operator's and is not written.
 
 ### Example
 
-The component in `pkg/cmd/kurel/testdata/secretstore-component/app.yaml`,
+The component in `pkg/kurel/testdata/secretstore-component/app.yaml`,
 built against the `cluster.yaml` beside it, gives the `expected.yaml` beside it.
 The fixture test compares the two.
 
-The component in `pkg/cmd/kurel/testdata/clustersecretstore-component/app.yaml`,
+The component in `pkg/kurel/testdata/clustersecretstore-component/app.yaml`,
 built against the `cluster.yaml` beside it, gives the `expected.yaml` beside it.
 The fixture test compares the two.
 
-The component in `pkg/cmd/kurel/testdata/externalsecret-component/app.yaml`,
+The component in `pkg/kurel/testdata/externalsecret-component/app.yaml`,
 built against the `cluster.yaml` beside it, gives the `expected.yaml` beside it.
 The fixture test compares the two.
 
-The component in `pkg/cmd/kurel/testdata/clusterexternalsecret-component/app.yaml`,
+The component in `pkg/kurel/testdata/clusterexternalsecret-component/app.yaml`,
 built against the `cluster.yaml` beside it, gives the `expected.yaml` beside it.
 The fixture test compares the two.
 
@@ -816,11 +816,11 @@ operator's and is not written.
 
 ### Example
 
-The component in `pkg/cmd/kurel/testdata/replicationsource-component/app.yaml`,
+The component in `pkg/kurel/testdata/replicationsource-component/app.yaml`,
 built against the `cluster.yaml` beside it, gives the `expected.yaml` beside it.
 The fixture test compares the two.
 
-The component in `pkg/cmd/kurel/testdata/replicationdestination-component/app.yaml`,
+The component in `pkg/kurel/testdata/replicationdestination-component/app.yaml`,
 built against the `cluster.yaml` beside it, gives the `expected.yaml` beside it.
 The fixture test compares the two.
 

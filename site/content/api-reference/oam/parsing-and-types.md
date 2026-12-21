@@ -55,7 +55,7 @@ lowering. The message names the value, e.g.
 **Component `type` is validated against this package's own allowlist, not against
 the caller's handler registry.** The two are independent lists that happen to agree:
 parsing rejects an unknown component type before any handler is consulted, so
-registering a `ComponentHandler` in `pkg/cmd/kurel` does *not* by itself make its type
+registering a `ComponentHandler` in `pkg/kurel` does *not* by itself make its type
 name authorable — the name must also be added here. A type registered on one side only
 is registered-but-unusable (every document naming it fails to parse) or
 parseable-but-undispatchable, and in both cases a handler-level test suite stays green.

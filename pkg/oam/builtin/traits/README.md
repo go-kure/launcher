@@ -1307,7 +1307,7 @@ traits:
         capacity: 10Gi
 ```
 
-`pkg/cmd/kurel/testdata/volsync-restore` builds this document, with the workload that mounts the
+`pkg/kurel/testdata/volsync-restore` builds this document, with the workload that mounts the
 claim. The workload must mount it: with a `WaitForFirstConsumer` StorageClass VolSync waits for a
 pod that uses the claim before it fills it, and with immediate binding nothing reads the restored
 data otherwise. The `apiGroup` is required: the `pvc` trait refuses a `dataSourceRef` with no group
@@ -1906,7 +1906,7 @@ shim creates it in the cluster), so it declares nothing.
 and traits are reported as they are).
 
 A new trait that emits a custom resource declares its group in `contract.go` in the same
-change: `pkg/cmd/kurel/platform_needs_test.go` renders every trait but the `expose` rule on
+change: `pkg/kurel/platform_needs_test.go` renders every trait but the `expose` rule on
 its host and fails on a custom group the trait adds and does not declare, and on one it
 declares and does not add. The `expose` rule is checked against the traits it lowers into
 instead: its declaration must be the union of theirs, with the `When` text above.

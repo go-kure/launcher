@@ -69,7 +69,7 @@ Text in square brackets is added here to say what a moved sentence refers to.
     launcher's ownership wrapper, and "list" is `configContracts` in
     `pkg/oam/component_ownership_test.go`, which names each contract the wrapper forwards and,
     for each one it does not, why not.]
-  - `labelReachReservedOnly` in `pkg/cmd/kurel/label_reach_test.go` names each such field
+  - `labelReachReservedOnly` in `pkg/kurel/label_reach_test.go` names each such field
     with what it reaches, and `labelReachNotRead` each field neither check reads.
     `TestLabelReach_EveryFieldIsHeldOrListed` derives these fields from the API types of the
     registered kind components, so a field a dependency adds fails the test until it is held or
@@ -94,6 +94,6 @@ Text in square brackets is added here to say what a moved sentence refers to.
     `PlatformAnnotations()` on the `ingress` trait's config; breaking for documents: an
     `expose` trait whose authored annotation contradicts a value the trait writes is refused).
 - **Tests:**
-  - `labelReachNotRead` in `pkg/cmd/kurel/label_reach_test.go` is
+  - `labelReachNotRead` in `pkg/kurel/label_reach_test.go` is
     the full list of fields of the kinds' API types that hand metadata on and are not read.
     ["not read" is not read by either check.]

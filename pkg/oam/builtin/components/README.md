@@ -5,7 +5,7 @@
 Package `components` implements `oam.ComponentHandler` for the built-in component
 types. Each handler parses a typed config from a component's `properties` and
 produces the corresponding Kubernetes resources via kure's builders. Handlers are
-registered with the transformer in `pkg/cmd/kurel` (`newBuiltinTransformer`), each
+registered with the transformer in `pkg/kurel` (`NewBuiltinTransformer`), each
 mapping a component `type` string to a handler implementing `CanHandle` +
 `ToApplicationConfig`. Every built-in component handler also implements
 `oam.PropertySchemaProvider` (`PropertySchema()`), declaring a constrained schema for its
@@ -1797,7 +1797,7 @@ which a launcher package is delivered (the source, helm, kustomize, notification
 toolkit groups, `source.extensions.fluxcd.io` and `fluxcd.controlplane.io`). A kind whose
 emitted object depends on its input (`helmtemplate`, `manifests`, `crd`, `passthrough`)
 declares none. A new kind of a custom group takes its row in that list in the same change:
-`pkg/cmd/kurel/platform_needs_test.go` renders every kind and fails on a custom group a kind
+`pkg/kurel/platform_needs_test.go` renders every kind and fails on a custom group a kind
 emits and does not declare, and on one it declares and does not emit. The traits that emit a
 custom resource declare their group the same way, from the six exported constants of
 `contract.go` (`CertManagerGroup`, `CiliumGroup`, `ExternalSecretsGroup`, `GatewayAPIGroup`,

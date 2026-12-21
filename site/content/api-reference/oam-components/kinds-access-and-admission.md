@@ -76,15 +76,15 @@ configuration with no webhook.
 
 ### Example
 
-- `apiservice`: The component in `pkg/cmd/kurel/testdata/apiservice-component/app.yaml`, built
+- `apiservice`: The component in `pkg/kurel/testdata/apiservice-component/app.yaml`, built
   against the `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture test
   compares the two.
 - `validatingwebhookconfiguration`: The component in
-  `pkg/cmd/kurel/testdata/validatingwebhookconfiguration-component/app.yaml`, built against
+  `pkg/kurel/testdata/validatingwebhookconfiguration-component/app.yaml`, built against
   the `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture test compares
   the two.
 - `mutatingwebhookconfiguration`: The component in
-  `pkg/cmd/kurel/testdata/mutatingwebhookconfiguration-component/app.yaml`, built against the
+  `pkg/kurel/testdata/mutatingwebhookconfiguration-component/app.yaml`, built against the
   `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture test compares the
   two.
 
@@ -153,19 +153,19 @@ checked need not hold of what is stored.
 ### Example
 
 - `validatingadmissionpolicy`: The component in
-  `pkg/cmd/kurel/testdata/validatingadmissionpolicy-component/app.yaml`, built against the
+  `pkg/kurel/testdata/validatingadmissionpolicy-component/app.yaml`, built against the
   `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture test compares the
   two.
 - `validatingadmissionpolicybinding`: The component in
-  `pkg/cmd/kurel/testdata/validatingadmissionpolicybinding-component/app.yaml`, built against
+  `pkg/kurel/testdata/validatingadmissionpolicybinding-component/app.yaml`, built against
   the `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture test compares
   the two.
 - `mutatingadmissionpolicy`: The component in
-  `pkg/cmd/kurel/testdata/mutatingadmissionpolicy-component/app.yaml`, built against the
+  `pkg/kurel/testdata/mutatingadmissionpolicy-component/app.yaml`, built against the
   `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture test compares the
   two.
 - `mutatingadmissionpolicybinding`: The component in
-  `pkg/cmd/kurel/testdata/mutatingadmissionpolicybinding-component/app.yaml`, built against
+  `pkg/kurel/testdata/mutatingadmissionpolicybinding-component/app.yaml`, built against
   the `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture test compares
   the two.
 
@@ -261,17 +261,17 @@ is its own.
 
 ### Example
 
-- `role`: The component in `pkg/cmd/kurel/testdata/role-component/app.yaml`, built against the
+- `role`: The component in `pkg/kurel/testdata/role-component/app.yaml`, built against the
   `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture test compares the
   two.
-- `rolebinding`: The component in `pkg/cmd/kurel/testdata/rolebinding-component/app.yaml`,
+- `rolebinding`: The component in `pkg/kurel/testdata/rolebinding-component/app.yaml`,
   built against the `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture
   test compares the two.
-- `clusterrole`: The component in `pkg/cmd/kurel/testdata/clusterrole-component/app.yaml`,
+- `clusterrole`: The component in `pkg/kurel/testdata/clusterrole-component/app.yaml`,
   built against the `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture
   test compares the two.
 - `clusterrolebinding`: The component in
-  `pkg/cmd/kurel/testdata/clusterrolebinding-component/app.yaml`, built against the
+  `pkg/kurel/testdata/clusterrolebinding-component/app.yaml`, built against the
   `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture test compares the
   two.
 

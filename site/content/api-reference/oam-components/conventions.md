@@ -135,7 +135,7 @@ See "Component label and ownership" in the
 Every kind component takes `objectName`, which names its one object in place of the component
 name: every component type with a handler
 (`builtinComponentHandlers`) but four, as `TestObjectName_EveryComponentTypeChooses`
-(`pkg/cmd/kurel`) holds; a type that is lowered to others has none. `helmtemplate`,
+(`pkg/kurel`) holds; a type that is lowered to others has none. `helmtemplate`,
 `manifests`, `crd` and `passthrough` generate no
 single object named after the component and refuse it. The rules for the name, the `Naming`
 hook's role `object` and the references that follow it are under "`objectName`: the object of

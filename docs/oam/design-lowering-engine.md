@@ -273,12 +273,12 @@ capability-processing block for a sealed trait (`transform.go`, `if !trait.seale
 component rule writes by hand is sealed likewise, because it is launcher's own output, except
 for an `AuthoredTraitEmitter` rule, whose hand-written traits stay authored.
 `TestExposeRule_SealedGuard_ExtraIngressCapabilityIgnored`
-(`pkg/cmd/kurel/expose_sealed_test.go`) proves the guard does something: it fails when
+(`pkg/kurel/expose_sealed_test.go`) proves the guard does something: it fails when
 the guard is removed (verified by hand) and passes with it in place, confirming a
 profile defining *both* `expose` and `ingress` capabilities produces byte-identical
 output to one defining `expose` alone.
 
-**Purity is checked two ways.** `pkg/cmd/kurel/lowering_purity_test.go` runs each
+**Purity is checked two ways.** `pkg/kurel/lowering_purity_test.go` runs each
 built-in rule eight times on identical inputs (with another rule run in between) and
 builds every `testdata` scenario and every component and trait fixture twice, and
 requires identical results. It catches state kept between calls, the clock, randomness
@@ -355,8 +355,8 @@ The C1 no-op guarantee — zero lowering rules registered, `Transform`/
 `TransformWithPolicy` behave exactly as before — was verified twice:
 `TestLower_EmptyRegistry_ReturnsSamePointer` (`pkg/oam/lowering_test.go`) asserts
 pointer identity on the returned document when no rule is registered, and
-`UPDATE_GOLDEN=1 go test ./pkg/cmd/kurel -run TestFixtures` followed by
-`git diff --exit-code pkg/cmd/kurel/testdata` produces **zero diff** across every
+`UPDATE_GOLDEN=1 go test ./pkg/kurel -run TestFixtures` followed by
+`git diff --exit-code pkg/kurel/testdata` produces **zero diff** across every
 existing golden. The cost of the engine's presence, with zero rules registered, is
 one extra pointer-identity check per `Transform` call — not a measurable runtime cost,
 and not a single behavioral difference. The expose-as-a-rule migration re-ran the
@@ -618,7 +618,7 @@ it too, through the handler's `ComponentCapabilityFiller` (go-kure/launcher#761)
 the `spec.storageClassName` of a claim template that authors none (the entry is a raw
 PersistentVolumeClaim since go-kure/launcher#1629).
 
-`pkg/cmd/kurel/pvc_twin_test.go` builds each intent both ways. It requires identical
+`pkg/kurel/pvc_twin_test.go` builds each intent both ways. It requires identical
 claims apart from the `app` label, the same capability default on both paths, on
 a role kind's `pvc` volume and on a claim template, the
 same refusals for malformed properties on both paths, and a delivery trait on the owner
@@ -642,7 +642,7 @@ refuses a number or boolean it used to stringify. `helm`'s synthesized values
 `configmap` trait (go-kure/launcher#759) passes the values as one string and is
 unaffected.
 
-`pkg/cmd/kurel/configmap_twin_test.go` builds each intent both ways. It requires
+`pkg/kurel/configmap_twin_test.go` builds each intent both ways. It requires
 identical ConfigMaps apart from the `app` label, the same refusals for malformed
 properties on both paths, a decorator on the owner that reaches the trait's
 ConfigMap, and an unchanged `helm` values ConfigMap.

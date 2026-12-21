@@ -632,7 +632,7 @@ object's status is the operator's and is not written.
 
 ### Example
 
-The component in `pkg/cmd/kurel/testdata/alertmanager-component/app.yaml`, built
+The component in `pkg/kurel/testdata/alertmanager-component/app.yaml`, built
 against the `cluster.yaml` beside it, gives the `expected.yaml` beside it. The
 fixture test compares the two.
 
@@ -1032,7 +1032,7 @@ object. The object's status is the operator's and is not written.
 
 ### Example
 
-The component in `pkg/cmd/kurel/testdata/thanosruler-component/app.yaml`, built
+The component in `pkg/kurel/testdata/thanosruler-component/app.yaml`, built
 against the `cluster.yaml` beside it, gives the `expected.yaml` beside it. The
 fixture test compares the two.
 
@@ -1711,7 +1711,7 @@ the pod count only. The object's status is the operator's and is not written.
 
 ### Example
 
-The component in `pkg/cmd/kurel/testdata/prometheus-component/app.yaml`, built
+The component in `pkg/kurel/testdata/prometheus-component/app.yaml`, built
 against the `cluster.yaml` beside it, gives the `expected.yaml` beside it. The
 fixture test compares the two.
 
@@ -1883,18 +1883,18 @@ written.
 ### Example
 
 - `servicemonitor`: The component in
-  `pkg/cmd/kurel/testdata/servicemonitor-component/app.yaml`, built against the
+  `pkg/kurel/testdata/servicemonitor-component/app.yaml`, built against the
   `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture
   test compares the two.
 - `podmonitor`: The component in
-  `pkg/cmd/kurel/testdata/podmonitor-component/app.yaml`, built against the
+  `pkg/kurel/testdata/podmonitor-component/app.yaml`, built against the
   `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture
   test compares the two.
 - `prometheus-probe`: The component in
-  `pkg/cmd/kurel/testdata/prometheus-probe-component/app.yaml`, built against
+  `pkg/kurel/testdata/prometheus-probe-component/app.yaml`, built against
   the `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture
   test compares the two.
 - `prometheusrule`: The component in
-  `pkg/cmd/kurel/testdata/prometheusrule-component/app.yaml`, built against the
+  `pkg/kurel/testdata/prometheusrule-component/app.yaml`, built against the
   `cluster.yaml` beside it, gives the `expected.yaml` beside it. The fixture
   test compares the two.

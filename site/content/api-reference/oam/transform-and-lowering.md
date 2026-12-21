@@ -210,7 +210,7 @@ statement about the generated objects: entries key property paths.
 [`pkg/oam/builtin/registry`](https://pkg.go.dev/github.com/go-kure/launcher/pkg/oam/builtin/registry)
 returns every built-in handler and lowering rule launcher implements, one map per
 registration call, keyed by type. Registering all five, then declaring the type identities
-with `DeclareTypes`, gives the transformer `kurel build` uses (`pkg/cmd/kurel/build.go`
+with `DeclareTypes`, gives the transformer `kurel build` uses (`NewBuiltinTransformer` in `pkg/kurel`
 registers the same set and declares the types last). `DeclareTypes` declares the versioned identities a document may author
 for the registered types, such as `deployment.apps@v1` or `webservice@v1` (see
 [Type identity](parsing-and-types.md#type-identity)), so it runs after the registration:
