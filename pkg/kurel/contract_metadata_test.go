@@ -94,7 +94,7 @@ func TestBuiltins_EveryOneDescribesItsContract(t *testing.T) {
 // is, when it applies, and the operator and plugin carry the versions
 // docs/postgresql-backup-recovery.md gives them.
 func TestNewBuiltinTransformer_PublishesPostgresqlPrerequisites(t *testing.T) {
-	got := newBuiltinTransformer().HandlerContracts().Components["postgresql"].Prerequisites
+	got := NewBuiltinTransformer().HandlerContracts().Components["postgresql"].Prerequisites
 	const backup = "backup or recovery set"
 	want := []oam.ContractPrerequisite{
 		{Name: "CloudNativePG operator", Version: "1.26 or later; the objects follow the 1.30.1 API", When: backup},
@@ -117,7 +117,7 @@ want
 // exactly these, in this order: the CloudNativePG API always, and the Barman
 // Cloud API for backup and recovery, whose When says so.
 func TestNewBuiltinTransformer_PublishesPostgresqlPlatformNeeds(t *testing.T) {
-	got := newBuiltinTransformer().HandlerContracts().Components["postgresql"].PlatformNeeds
+	got := NewBuiltinTransformer().HandlerContracts().Components["postgresql"].PlatformNeeds
 	want := []oam.PlatformNeed{
 		{Capability: "postgresql.cnpg.io"},
 		{Capability: "barmancloud.cnpg.io", When: "backup or recovery set"},
@@ -231,7 +231,7 @@ spec:
 // targets. Each signal is read from the status type of the CloudNativePG and
 // Barman Cloud versions go.mod pins.
 func TestNewBuiltinTransformer_PublishesPostgresqlReadiness(t *testing.T) {
-	got := newBuiltinTransformer().HandlerContracts().Components["postgresql"].Readiness
+	got := NewBuiltinTransformer().HandlerContracts().Components["postgresql"].Readiness
 	const cnpg, barman = "postgresql.cnpg.io", "barmancloud.cnpg.io"
 	want := []oam.ContractReadiness{
 		{Group: cnpg, Kind: "Cluster", NamePattern: "the component name, or clusterObjectName", Condition: "Ready", Generic: oam.GenericJudges},
@@ -281,7 +281,7 @@ func TestBuiltins_ReadinessFollowsTheDeclarationRules(t *testing.T) {
 // HandlerContracts publishes for kurel's transformer is exactly the registered
 // built-ins, each position in its own map.
 func TestNewBuiltinTransformer_HandlerContractsListsEveryBuiltin(t *testing.T) {
-	set := newBuiltinTransformer().HandlerContracts()
+	set := NewBuiltinTransformer().HandlerContracts()
 	want := builtinsByPosition()
 	for position, got := range map[string]map[string]oam.ContractMetadata{
 		"component": set.Components, "trait": set.Traits, "policy": set.Policies,
@@ -307,7 +307,7 @@ func TestNewBuiltinTransformer_IsComplete(t *testing.T) {
 			t.Errorf("trait rule %q (%T) does not implement oam.LoweringTargetDeclarer", name, r)
 		}
 	}
-	if err := newBuiltinTransformer().Seal(); err != nil {
+	if err := NewBuiltinTransformer().Seal(); err != nil {
 		t.Errorf("Seal() on kurel's transformer: %v", err)
 	}
 }

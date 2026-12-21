@@ -111,7 +111,7 @@ func ociBuildWaiting(t *testing.T, fluxNS string, wait bool, policies []oam.Appl
 	capabilities := map[string]oam.CapabilityBinding{
 		"certificate": {Rendering: map[string]any{"issuerRef": map[string]any{"name": "letsencrypt-prod", "kind": "ClusterIssuer"}}},
 	}
-	cluster, err := newBuiltinTransformer().Transform(app, oam.TransformContext{FluxNamespace: fluxNS, GroupsWaitForFluxObjects: wait, Domain: kurelDomain, Capabilities: capabilities})
+	cluster, err := NewBuiltinTransformer().Transform(app, oam.TransformContext{FluxNamespace: fluxNS, GroupsWaitForFluxObjects: wait, Domain: kurelDomain, Capabilities: capabilities})
 	if err != nil {
 		return nil, err
 	}
@@ -518,7 +518,7 @@ func (r fluxPairRule) LowerComponent(c *oam.Component, _ oam.LoweringContext) (o
 // the sibling group's Kustomization reads moves to the Flux namespace with it,
 // though the trait that makes it is on the group's other Flux member.
 func TestFluxNamespace_GroupMemberTraitSecretAnotherFluxMemberReads(t *testing.T) {
-	tr := newBuiltinTransformer()
+	tr := NewBuiltinTransformer()
 	tr.RegisterComponentLowering(fluxPairRule{t})
 	app := &oam.Application{
 		APIVersion: oam.SupportedAPIVersion,

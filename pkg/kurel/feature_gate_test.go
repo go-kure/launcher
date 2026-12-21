@@ -275,7 +275,7 @@ func gateBase(kind string) string {
 // (nil: no version stated), as `kurel build` does.
 func validateForTarget(t *testing.T, appYAML string, target *oam.KubernetesVersion) error {
 	t.Helper()
-	transformer := newBuiltinTransformer()
+	transformer := NewBuiltinTransformer()
 	app, err := oam.ParseWithExtraTypes([]byte(appYAML), nil, transformer.LowerableTypes())
 	if err != nil {
 		t.Fatalf("parsing: %v", err)

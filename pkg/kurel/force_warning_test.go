@@ -64,7 +64,7 @@ var forceReplacedClaims = strings.Replace(forcedClaimsHeader, "      traits:\n",
 // generates it and returns the force warnings, as runBuild produces them.
 func forcedVolumeWarnings(t *testing.T, appYAML string) []string {
 	t.Helper()
-	transformer := newBuiltinTransformer()
+	transformer := NewBuiltinTransformer()
 	var got []string
 	transformer.SetWarningHandler(func(msg string) { got = append(got, msg) })
 	app, err := oam.ParseWithExtraTypes([]byte(appYAML), nil, transformer.LowerableTypes())
@@ -188,12 +188,8 @@ func TestBuild_ForcedClaimWarnsOnStderr(t *testing.T) {
 	}
 	build := func(appPath string) (string, string) {
 		t.Helper()
-		cmd := NewKurelCommand()
 		var stdout, stderr bytes.Buffer
-		cmd.SetOut(&stdout)
-		cmd.SetErr(&stderr)
-		cmd.SetArgs([]string{"build", appPath, "--profile", profile})
-		if err := cmd.Execute(); err != nil {
+		if err := buildInto(&stdout, &stderr, appPath, profile, ""); err != nil {
 			t.Fatalf("build %s: %v\nstderr: %s", appPath, err, stderr.String())
 		}
 		return stdout.String(), stderr.String()
