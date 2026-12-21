@@ -112,11 +112,12 @@ func TestBuildCommand_HelmtemplateComponent(t *testing.T) {
 	}
 	chartBuf := buildMinimalChartTar(t, "testchart", "0.1.0", chartFiles)
 
-	var srvURL string
+	// The chart URL is derived from the request (r.Host): the handler runs on the server's
+	// goroutines, and a variable assigned after NewServer returns would be read unsynchronized.
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/index.yaml":
-			fmt.Fprint(w, helmIndexYAML("testchart", "0.1.0", srvURL+"/testchart-0.1.0.tgz"))
+			fmt.Fprint(w, helmIndexYAML("testchart", "0.1.0", "http://"+r.Host+"/testchart-0.1.0.tgz"))
 		case "/testchart-0.1.0.tgz":
 			w.Write(chartBuf)
 		default:
@@ -124,7 +125,6 @@ func TestBuildCommand_HelmtemplateComponent(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	srvURL = srv.URL
 
 	appYAML := fmt.Sprintf(`apiVersion: launcher.gokure.dev/v1alpha1
 kind: Application
@@ -145,7 +145,7 @@ spec:
           properties:
             psaLevel: baseline
         - type: prune-protection
-`, srvURL)
+`, srv.URL)
 
 	dir := t.TempDir()
 	appPath := writeTempFile(t, dir, "app.yaml", appYAML)
