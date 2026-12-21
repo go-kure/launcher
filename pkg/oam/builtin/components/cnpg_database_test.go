@@ -102,6 +102,31 @@ func TestCnpgDatabaseHandler_DecodesDeepBlocks(t *testing.T) {
 	}
 }
 
+// TestCnpgDatabaseHandler_WritesPermissions: the privileges on the database and
+// on a schema are written on the Database as authored.
+func TestCnpgDatabaseHandler_WritesPermissions(t *testing.T) {
+	p := minimalDatabase()
+	p["permissions"] = map[string]any{
+		"connect": []any{map[string]any{"name": "app"}},
+		"create":  []any{map[string]any{"name": "public", "type": "revoke"}},
+	}
+	p["schemas"] = []any{map[string]any{"name": "app", "owner": "app", "permissions": map[string]any{
+		"usage": []any{map[string]any{"name": "reader", "type": "grant"}},
+	}}}
+	s := generateCnpgDatabase(t, newCnpgDatabase(t, p)).Spec
+	want := &cnpgv1.DatabasePermissionsSpec{
+		Connect: []cnpgv1.UsageSpec{{Name: "app"}},
+		Create:  []cnpgv1.UsageSpec{{Name: "public", Type: "revoke"}},
+	}
+	if !reflect.DeepEqual(s.Permissions, want) {
+		t.Errorf("permissions = %+v, want %+v", s.Permissions, want)
+	}
+	wantSchema := &cnpgv1.SchemaPermissionsSpec{Usage: []cnpgv1.UsageSpec{{Name: "reader", Type: "grant"}}}
+	if len(s.Schemas) != 1 || !reflect.DeepEqual(s.Schemas[0].Permissions, wantSchema) {
+		t.Errorf("schemas = %+v, want one with permissions %+v", s.Schemas, wantSchema)
+	}
+}
+
 // TestCnpgDatabaseHandler_Refusals: the fields the Database CRD requires must
 // be authored and non-empty, the reserved names are refused, and the strict
 // decode refuses what the type does not declare.
@@ -130,10 +155,10 @@ func TestCnpgDatabaseHandler_Refusals(t *testing.T) {
 		{"reserved name template0", with("name", "template0"), `name "template0": reserved by PostgreSQL, the Database CRD refuses it`},
 		{"reserved name template1", with("name", "template1"), `name "template1": reserved by PostgreSQL, the Database CRD refuses it`},
 		{"no owner", without("owner"), "owner: required (the role that owns the database)"},
-		{"permissions, added in v1.31.0", with("permissions", map[string]any{"all": []any{map[string]any{"name": "app"}}}),
-			"permissions: not offered yet: added in cloudnative-pg v1.31.0"},
-		{"schema permissions, added in v1.31.0", with("schemas", []any{map[string]any{"name": "app", "owner": "app", "permissions": map[string]any{"usage": []any{map[string]any{"name": "reader"}}}}}),
-			"schemas[0].permissions: not offered yet: added in cloudnative-pg v1.31.0"},
+		{"empty permission type", with("permissions", map[string]any{"all": []any{map[string]any{"name": "app", "type": ""}}}),
+			`permissions.all[0].type: "" cannot be carried by the CloudNativePG API types (the field is omitted when zero, so the operator would apply its default "grant")`},
+		{"empty schema permission type", with("schemas", []any{map[string]any{"name": "app", "owner": "app", "permissions": map[string]any{"usage": []any{map[string]any{"name": "reader", "type": ""}}}}}),
+			`schemas[0].permissions.usage[0].type: "" cannot be carried by the CloudNativePG API types (the field is omitted when zero, so the operator would apply its default "grant")`},
 		{"empty reclaim policy", with("databaseReclaimPolicy", ""),
 			`databaseReclaimPolicy: "" cannot be carried by the CloudNativePG API types (the field is omitted when zero, so the operator would apply its default "retain")`},
 		{"empty fdw option ensure", with("fdws", []any{map[string]any{"name": "f", "options": []any{map[string]any{"name": "o", "value": "v", "ensure": ""}}}}),

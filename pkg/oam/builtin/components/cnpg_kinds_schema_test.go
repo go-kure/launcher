@@ -28,9 +28,7 @@ var cnpgKindSchemas = []struct {
 	excluded map[string]string
 }{
 	{"cnpg-pooler", reflect.TypeFor[cnpgv1.PoolerSpec](), &components.CnpgPoolerHandler{}, nil},
-	{"cnpg-database", reflect.TypeFor[cnpgv1.DatabaseSpec](), &components.CnpgDatabaseHandler{}, map[string]string{
-		"permissions": "added in cloudnative-pg v1.31.0, not offered yet",
-	}},
+	{"cnpg-database", reflect.TypeFor[cnpgv1.DatabaseSpec](), &components.CnpgDatabaseHandler{}, nil},
 	{"cnpg-objectstore", reflect.TypeFor[barmanv1.ObjectStoreSpec](), &components.CnpgObjectStoreHandler{}, nil},
 }
 

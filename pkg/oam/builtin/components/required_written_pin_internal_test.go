@@ -117,8 +117,6 @@ var requiredWrittenUnauthorable = map[string]string{
 	"cilium-networkpolicy spec.nodeSelector":                                 "a node selector belongs to a CiliumClusterwideNetworkPolicy",
 	"cilium-networkpolicy specs[].nodeSelector":                              "a node selector belongs to a CiliumClusterwideNetworkPolicy",
 	"cnpg-pooler template.spec.ephemeralContainers":                          "ephemeral containers cannot be declared on a pod template",
-	"cnpg-database permissions":                                              "refused: added in cloudnative-pg v1.31.0, not offered yet",
-	"cnpg-database schemas[].permissions":                                    "refused: added in cloudnative-pg v1.31.0, not offered yet",
 	"cnpg-databaserole password":                                             "refused: added in cloudnative-pg v1.31.0, not offered yet",
 	"prometheus remoteWrite[].googleIAM":                                     "refused: added in prometheus-operator v0.96.0, not offered yet",
 	"thanosruler remoteWrite[].googleIAM":                                    "refused: added in prometheus-operator v0.96.0, not offered yet",

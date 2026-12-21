@@ -202,6 +202,8 @@ func (h *CnpgClusterHandler) PropertySchema() map[string]oam.PropertySchema {
 		"startDelay":                integer("Seconds an instance is allowed to start up."),
 		"stopDelay":                 integer("Seconds an instance is allowed to shut down gracefully."),
 		"smartShutdownTimeout":      integer("Seconds reserved for a smart shutdown to complete."),
+		"immediateShutdownTimeout":  integer("Seconds after an immediate shutdown before an instance is considered unresponsive. CloudNativePG 1.31 or later reads it."),
+		"resourcesUpdateStrategy":   withEnum(str("How a change to resources reaches running instances: recreate or inPlace (Kubernetes 1.33 or later). CloudNativePG 1.31 or later reads it."), orEmpty(cnpgResourcesUpdates)...),
 		"switchoverDelay":           integer("Seconds a primary is allowed to shut down during a switchover."),
 		"failoverDelay":             integer("Seconds to wait before triggering a failover after the primary is detected unhealthy."),
 		"livenessProbeTimeout":      integer("Seconds an instance is allowed to respond to the liveness probe."),
@@ -294,9 +296,6 @@ func (h *CnpgClusterHandler) ToApplicationConfig(component *oam.Component, names
 		return nil, err
 	}
 	if err := refuseOmittedClusterFields(spec); err != nil {
-		return nil, err
-	}
-	if err := refuseNotOfferedClusterFields(spec); err != nil {
 		return nil, err
 	}
 	// Checked here, on the spec as decoded, because it is final for every

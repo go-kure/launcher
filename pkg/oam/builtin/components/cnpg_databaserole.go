@@ -89,7 +89,7 @@ func (h *CnpgDatabaseRoleHandler) declaredSchema() map[string]oam.PropertySchema
 		"databaseRoleReclaimPolicy": withEnum(str("databaseRoleReclaimPolicy: what happens to the role when the DatabaseRole object is deleted: retain or delete. Unset, the API's default applies: retain."), cnpgDatabaseRoleReclaims...),
 		"clientCertificate": {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true,
-			Description: spec + "clientCertificate: has the operator issue and renew a TLS client certificate for the role, in the Secret <object name>-client-cert: enabled (unset, the API's default applies: true). An enabled certificate requires login: true. Its duration and renewBefore are not offered yet.",
+			Description: spec + "clientCertificate: has the operator issue and renew a TLS client certificate for the role, in the Secret <object name>-client-cert: enabled (unset, true; an enabled one requires login: true), duration (at least 1m) and renewBefore (at least 30s, at most half of duration, only with it), in Go's units: 90 days is 2160h.",
 		},
 	}
 }
@@ -119,10 +119,10 @@ var cnpgDatabaseRoleRequiredText = requiredFields(
 
 // cnpgDatabaseRoleKind is the cnpg-databaserole kind: see policyFreeKind. A
 // DatabaseRole runs no pod and names no image, and its password is a
-// reference to a Secret, never a value. The CRD's two expression rules that
+// reference to a Secret, never a value. The CRD's expression rules that
 // compare a field with its value on the stored object say nothing of a new
-// one; they and the API's value rules are left to the API server. Its other
-// eight are validate's.
+// one; they and the API's value rules are left to the API server. Its rules on
+// `password` are not reached: the field is refused. The others are validate's.
 var cnpgDatabaseRoleKind = &policyFreeKind[cnpgv1.DatabaseRoleSpec]{
 	upstream:       "postgresql.cnpg.io/v1 DatabaseRoleSpec",
 	required:       generatedKindRequired("cnpg-databaserole"),
@@ -136,12 +136,14 @@ var cnpgDatabaseRoleKind = &policyFreeKind[cnpgv1.DatabaseRoleSpec]{
 }
 
 // validateCnpgDatabaseRole refuses a spec the DatabaseRole CRD refuses on
-// creation: each of its eight expression rules that read one document only.
-// They are comparisons of authored fields with fixed strings the CRD itself
-// states, and a document that breaks one can never be admitted, so the build
-// says so, as cnpg-database does for its reserved names. A client certificate
-// is enabled where its block is authored and `enabled` is not false: the API
-// fills true into an omitted one before it evaluates the rule.
+// creation: each of its expression rules that read one document only and no
+// `password`. They are comparisons of authored fields with each other or with
+// values the CRD itself states, and a document that breaks one can never be
+// admitted, so the build says so, as cnpg-database does for its reserved names.
+// A client certificate is enabled where its block is authored and `enabled` is
+// not false: the API fills true into an omitted one before it evaluates the
+// rule. Its two times are checked as the object will hold them, in Go's
+// spelling (validateCnpgCertificateTimes).
 //
 // It also refuses a validUntil the object would not carry as authored
 // (refuseCnpgValidUntilWritten): the zero instant, which metav1.Time writes as
@@ -173,17 +175,45 @@ func validateCnpgDatabaseRole(spec *cnpgv1.DatabaseRoleSpec) error {
 	if spec.PasswordSecret != nil && spec.DisablePassword {
 		return errors.New("passwordSecret and disablePassword: true are both set; the API takes at most one")
 	}
-	if cert := spec.ClientCertificate; cert != nil && cert.Duration != nil {
-		return refuseNotOffered("clientCertificate.duration", cnpgSince131)
-	}
-	if cert := spec.ClientCertificate; cert != nil && cert.RenewBefore != nil {
-		return refuseNotOffered("clientCertificate.renewBefore", cnpgSince131)
-	}
-	if cert := spec.ClientCertificate; cert != nil && (cert.Enabled == nil || *cert.Enabled) && !spec.Login {
-		return errors.New("clientCertificate: an enabled client certificate requires login: true (enabled is true unless it is authored false)")
+	if cert := spec.ClientCertificate; cert != nil {
+		if (cert.Enabled == nil || *cert.Enabled) && !spec.Login {
+			return errors.New("clientCertificate: an enabled client certificate requires login: true (enabled is true unless it is authored false)")
+		}
+		if err := validateCnpgCertificateTimes(cert); err != nil {
+			return err
+		}
 	}
 	if spec.ValidUntil != nil {
 		return refuseCnpgValidUntilWritten(spec.ValidUntil)
+	}
+	return nil
+}
+
+// The DatabaseRole CRD's minima of a client certificate's two times.
+const (
+	cnpgMinCertificateDuration    = time.Minute
+	cnpgMinCertificateRenewBefore = 30 * time.Second
+)
+
+// validateCnpgCertificateTimes holds a client certificate's duration and
+// renewBefore to the DatabaseRole CRD's rules. The CRD states as well that both
+// are written in Go's units with no sign: the object holds each as
+// time.Duration prints it, which is that for every value at or over its
+// minimum.
+func validateCnpgCertificateTimes(cert *cnpgv1.ClientCertificateConfiguration) error {
+	if d := cert.Duration; d != nil && d.Duration < cnpgMinCertificateDuration {
+		return errors.Errorf("clientCertificate.duration: must be at least 1m (a rule of the DatabaseRole CRD), got %s", d.Duration)
+	}
+	renew := cert.RenewBefore
+	switch {
+	case renew == nil:
+		return nil
+	case cert.Duration == nil:
+		return errors.New("clientCertificate.renewBefore: requires clientCertificate.duration (a rule of the DatabaseRole CRD)")
+	case renew.Duration < cnpgMinCertificateRenewBefore:
+		return errors.Errorf("clientCertificate.renewBefore: must be at least 30s (a rule of the DatabaseRole CRD), got %s", renew.Duration)
+	case renew.Duration > cert.Duration.Duration-renew.Duration:
+		return errors.Errorf("clientCertificate.renewBefore: must be at most half of duration (a rule of the DatabaseRole CRD), got %s of %s", renew.Duration, cert.Duration.Duration)
 	}
 	return nil
 }

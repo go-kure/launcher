@@ -112,7 +112,8 @@ func cnpgDatabaseRoleFull() map[string]any {
 		"replication":               true,
 		"bypassrls":                 true,
 		"databaseRoleReclaimPolicy": "delete",
-		"clientCertificate":         map[string]any{"enabled": true},
+		// The two times are in Go's spelling, which the object holds.
+		"clientCertificate": map[string]any{"enabled": true, "duration": "2160h0m0s", "renewBefore": "168h0m0s"},
 	}
 }
 
@@ -292,10 +293,12 @@ func cnpgFurtherKindRefusals() map[string][]cnpgRefusal {
 			{"null name", cnpgWith(role, "name", nil), "name: required"},
 			{"password secret without a name", cnpgWith(role, "passwordSecret", map[string]any{}), "passwordSecret.name: required"},
 			{"password, added in v1.31.0", cnpgWith(role, "password", map[string]any{"mode": "generate"}), "password: not offered yet: added in cloudnative-pg v1.31.0"},
-			{"a client certificate duration, added in v1.31.0", cnpgWith(cnpgWith(role, "login", true), "clientCertificate", map[string]any{"duration": "24h"}), "clientCertificate.duration: not offered yet: added in cloudnative-pg v1.31.0"},
-			{"a client certificate renewBefore, added in v1.31.0", cnpgWith(cnpgWith(role, "login", true), "clientCertificate", map[string]any{"renewBefore": "1h"}), "clientCertificate.renewBefore: not offered yet: added in cloudnative-pg v1.31.0"},
+			{"a client certificate shorter than a minute", cnpgWith(cnpgWith(role, "login", true), "clientCertificate", map[string]any{"duration": "59s"}), "clientCertificate.duration: must be at least 1m (a rule of the DatabaseRole CRD), got 59s"},
+			{"a renewBefore with no duration", cnpgWith(cnpgWith(role, "login", true), "clientCertificate", map[string]any{"renewBefore": "1h"}), "clientCertificate.renewBefore: requires clientCertificate.duration (a rule of the DatabaseRole CRD)"},
+			{"a renewBefore under thirty seconds", cnpgWith(cnpgWith(role, "login", true), "clientCertificate", map[string]any{"duration": "1h", "renewBefore": "29s"}), "clientCertificate.renewBefore: must be at least 30s (a rule of the DatabaseRole CRD), got 29s"},
+			{"a renewBefore past half the duration", cnpgWith(cnpgWith(role, "login", true), "clientCertificate", map[string]any{"duration": "1h", "renewBefore": "31m"}), "clientCertificate.renewBefore: must be at most half of duration (a rule of the DatabaseRole CRD), got 31m0s of 1h0m0s"},
 			{"password without a mode", cnpgWith(role, "password", map[string]any{}), "password: not offered yet: added in cloudnative-pg v1.31.0"},
-			// The eight rules of the CRD that read one document.
+			// The other rules of the CRD that read one document.
 			{"an empty name", cnpgWith(role, "name", ""), "name: empty, the DatabaseRole CRD refuses a role with no name"},
 			{"the superuser's name", cnpgWith(role, "name", "postgres"), `name "postgres": reserved, the DatabaseRole CRD refuses it`},
 			{"the replication user's name", cnpgWith(role, "name", "streaming_replica"), `name "streaming_replica": reserved`},
