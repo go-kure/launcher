@@ -2013,8 +2013,11 @@ and by scope, whatever component or trait emits it.
     writes it, `grpc` included, beside which it adds it (on the container, as the pods
     run the web port after a `thanos-ruler` patch's ports are merged, and a patch that
     renames the web port, or leaves portName naming another port, is refused unless it
-    gives its own readiness probe, which the operator's names portName from v0.96.0, and, beside the
-    Service the operator creates, one that moves portName or `grpc` off the web or gRPC port); a patched port that leaves two
+    gives its own readiness probe, which the operator's names portName from v0.96.0 (only an
+    `httpGet` naming it stands for the operator's; a `tcpSocket` naming it is the author's own),
+    and, beside the Service the operator creates (also under `listenLocal`, for `grpc`), one
+    whose portName or `grpc` the endpoint controller resolves, over the pod's containers in
+    order and TCP ports only, to a number other than the web or gRPC port's); a patched port that leaves two
     ports of one name, merged by number; a `serviceName` that is not a DNS-1123 label (§3.5); a
     negative `replicas`, which the operator copies into the StatefulSet; the storage
     rules of `alertmanager`, under `thanos-ruler-<name>-data`; an entry of `volumes`
