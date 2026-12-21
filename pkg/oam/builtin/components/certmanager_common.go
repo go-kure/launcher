@@ -2,6 +2,7 @@ package components
 
 import (
 	"fmt"
+	"strings"
 
 	cmacme "github.com/cert-manager/cert-manager/pkg/apis/acme/v1"
 	certv1 "github.com/cert-manager/cert-manager/pkg/apis/certmanager/v1"
@@ -34,13 +35,20 @@ import (
 // or a DNS provider's API, a CRL or OCSP endpoint. None is held to the
 // environment policy's allowed registries.
 
+// issuerDefaultedZeros is the defaulted-zero list of the issuer and
+// clusterissuer kinds: the one field of certv1.IssuerSpec on which the CRD
+// defaults an omitted string to a value other than "" (cert-manager v1.22.0).
+var issuerDefaultedZeros = defaultedZeroFields{api: "cert-manager", defaulter: "API server", fields: map[string]string{
+	"acme.renewalInformationSource": `"ARI"`,
+}}
+
 // issuerSchema returns the properties of the issuer and clusterissuer kinds:
 // the top-level fields of certv1.IssuerSpec, which the two objects share. kind
 // names the object in each description ("Issuer").
 func issuerSchema(kind string) map[string]oam.PropertySchema {
 	spec := kind + " spec."
 	const decoded = " Decoded strictly into cert-manager's API type: see "
-	return map[string]oam.PropertySchema{
+	return withNestedEnums(strings.ToLower(kind), map[string]oam.PropertySchema{
 		"acme": {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true,
 			Description: spec + "acme: issue from an ACME server such as Let's Encrypt. server (the directory URL) and privateKeySecretRef (the Secret the account key is kept in) are required; email, preferredChain, profile, caBundle, skipTLSVerify, externalAccountBinding, disableAccountKeyGeneration, enableDurationFeature and the solvers (selector, http01, dns01) are optional. The cpu and memory of an http01 solver's podTemplate are held to the EnvironmentPolicy maxima." + decoded + "ACMEIssuer in its API reference.",
@@ -61,7 +69,7 @@ func issuerSchema(kind string) map[string]oam.PropertySchema {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true,
 			Description: spec + "venafi: issue from a CyberArk (Venafi) certificate platform. zone is required, and exactly one of tpp, cloud and ngts." + decoded + "VenafiIssuer in its API reference.",
 		},
-	}
+	})
 }
 
 // issuerRequiredText is what the generated required paths of the issuer and

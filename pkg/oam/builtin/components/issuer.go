@@ -41,8 +41,9 @@ func (h *IssuerHandler) PropertySchema() map[string]oam.PropertySchema {
 // HTTP01 solver (enforceIssuerPolicy).
 var issuerKind = &policyHeldKind[certv1.IssuerSpec]{
 	policyFreeKind: policyFreeKind[certv1.IssuerSpec]{
-		upstream: "cert-manager.io/v1 IssuerSpec",
-		required: generatedKindRequired("issuer"),
+		upstream:       "cert-manager.io/v1 IssuerSpec",
+		required:       generatedKindRequired("issuer"),
+		defaultedZeros: issuerDefaultedZeros,
 		build: func(name, namespace string, spec *certv1.IssuerSpec) client.Object {
 			issuer := certmanager.CreateIssuer(name, namespace)
 			spec.DeepCopyInto(&issuer.Spec)
