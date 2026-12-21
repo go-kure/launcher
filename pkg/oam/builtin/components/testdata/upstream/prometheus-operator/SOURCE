@@ -2,38 +2,38 @@
 # Licensed under the Apache License, Version 2.0 (each Go file carries its header; each CRD is generated from the project's types);
 # LICENSE is the project's copy of the licence and NOTICE its notice file, at the same tag.
 # The components tests check each file against its git blob id below.
-tag v0.95.2
-tag-object 54f4845dbfe34deda0395ebc90c07d8d54a436b8
+tag v0.96.0
+tag-object 8668c1db30c83f949d8306e10681a539d3bf6255
 licence LICENSE 74e6ec6963979ae506d5a6b1d59adb7f3bdaf045
 notice NOTICE e520005cdda30b725b5534ce120ee905fd40b55a
-file pkg/alertmanager/amcfg.go 9c671771ddf65232f3843abd2b2a7ab8c388c467
+file pkg/alertmanager/amcfg.go a7468982a7e2b06ce2130d92aff579072ca76cf4
 file pkg/alertmanager/collector.go 281c6e9634631ed1bb13cff343901aeb36ca41f9
-file pkg/alertmanager/operator.go 9e499e388d07612c08ea218471f77946248a7fde
-file pkg/alertmanager/statefulset.go cac343e548224c5c55f6a0a8fa99d9a34296636e
-file pkg/alertmanager/types.go fe3b6405de4813853f5c08ec44822e3313016f1e
+file pkg/alertmanager/operator.go fc6a57e8a3483bb9c206aab287d340640bd82103
+file pkg/alertmanager/statefulset.go 7a739d4e8d02d2299b143a5ad8af709f9a372167
+file pkg/alertmanager/types.go 3b083d2ac6da4790fad46a68ccfee8710794ab6f
 file pkg/prometheus/applyconfiguration.go 5d9dd11b79f0e3e415d88b7a4d36a323eed9f5d5
 file pkg/prometheus/collector.go 58f8b979e3222168099c42ebc815bb72770343cb
-file pkg/prometheus/common.go b08739fb5cc8850391d0199112ddb582ca118db0
-file pkg/prometheus/operator.go 22a2af060c66175b41eeaededacb9643965376a5
-file pkg/prometheus/promcfg.go 7d3b2d6606064cba7e0ddf902f71dd6c88eae36c
-file pkg/prometheus/resource_selector.go 5721225febcb1db5df74b13c8781337c5edfabbb
-file pkg/prometheus/store.go 530dbd02f8a08ac9b6e22ac4e92a55ba07e79471
+file pkg/prometheus/common.go 20ee51bfa8b82f22229a08f85faf324f8a5718c3
+file pkg/prometheus/operator.go f686335e14d2829527d25a97aa92edb3b9867f59
+file pkg/prometheus/promcfg.go f2138e7118b71f7db23a01daa1753904f411ed5c
+file pkg/prometheus/resource_selector.go d6f367c7676a7e882e6de71284668dd5ec38599f
+file pkg/prometheus/store.go 80eab067dcefbce483b333aeddcc91e28a279364
 file pkg/prometheus/test_utils.go d01f133473f602a252c79ac1636f3eec59508363
-file pkg/prometheus/server/operator.go 5fd945a03507e6ee45034d2adc8e4b5a21efa2ff
-file pkg/prometheus/server/rules.go d8e72e478fd02fc9a51c83400dfe0e98b27fd2cb
-file pkg/prometheus/server/statefulset.go 3db33231f19b5c3e4b335231984125002f37db5e
+file pkg/prometheus/server/operator.go f7a434050fbefb9449ef1337ddb1740f87ecebf9
+file pkg/prometheus/server/rules.go 7eced792ed08ca027451085fcf0b7a3e2af5f111
+file pkg/prometheus/server/statefulset.go 42cf26910233174fa5712e8374c7684f8256c96b
 file pkg/prometheus/server/thanos_sidecar_config.go e5e971d9d89f53277fc868bc693ca7a0e8c3d2ae
-file pkg/prometheus/validation/validator.go 1ba146d433875baf7be6ba6b365690b0b2600d3a
+file pkg/prometheus/validation/validator.go 49af1c282e3591521de4acf4dd985ccd7a635b65
 file pkg/thanos/collector.go 4b55a3df4edbd47c39ff67b7426a7c0af3708686
-file pkg/thanos/operator.go 77c4e94248ed111b6e20c2eaa71d49ad707efe60
+file pkg/thanos/operator.go 3baefcff5e036709b14d51f92163129b40edb679
 file pkg/thanos/rules.go f7e29b44f089e3c2b3fadde2adcf2f25a4f8ef82
-file pkg/thanos/statefulset.go 4466c6a93034a9a54f5c934a058b2fefae1ef778
-file pkg/operator/defaults.go f6162d09bbabbe68aac05fd7c2d27d4efeac1973
-file pkg/operator/validations.go 7811b1a21bdb283ec265a5ffe7f40fe571e6b93b
-file example/prometheus-operator-crd/monitoring.coreos.com_alertmanagers.yaml be7820f184dc1d3cde50a9295aef0298a26fdf0c
-file example/prometheus-operator-crd/monitoring.coreos.com_podmonitors.yaml 63c90e502137e24b7ac270c72e6ab3d00abaaeae
-file example/prometheus-operator-crd/monitoring.coreos.com_probes.yaml 22440891afb95e8735f4438a4d0894dd8db3b6a2
-file example/prometheus-operator-crd/monitoring.coreos.com_prometheuses.yaml 335999154e8f4f7d8b9ed05df0472becad6d19e5
-file example/prometheus-operator-crd/monitoring.coreos.com_prometheusrules.yaml 3fb6904cbd5dcb90e4eb3efdfaa439ea40e6a3bf
-file example/prometheus-operator-crd/monitoring.coreos.com_servicemonitors.yaml abfcfac25c2ccf141194bf89eb80432fde010c64
-file example/prometheus-operator-crd/monitoring.coreos.com_thanosrulers.yaml 0c2968f8847b309e29c9a6f26ebcafb12621d451
+file pkg/thanos/statefulset.go fb3c01a6f54859918aaa2e869d1ceed997b9e9a6
+file pkg/operator/defaults.go e4cc741f3b0a531bdf98373786a3a1ec7242d6f0
+file pkg/operator/validations.go 9c283ee4047cee1a186e4e53377207506233bd9c
+file example/prometheus-operator-crd/monitoring.coreos.com_alertmanagers.yaml be98b898ee5fb3653ffbc017c5b228ba576f1aca
+file example/prometheus-operator-crd/monitoring.coreos.com_podmonitors.yaml eff6b87c7b626d906f2aad0ca11245a2f2a66046
+file example/prometheus-operator-crd/monitoring.coreos.com_probes.yaml 5264a70c73da32aca90a15537b2907e35e7f8843
+file example/prometheus-operator-crd/monitoring.coreos.com_prometheuses.yaml 8c465810369d69c599b45bb28baa8148eff816e7
+file example/prometheus-operator-crd/monitoring.coreos.com_prometheusrules.yaml ba2ba26bf97f6a2acc92a339bdd020dbe9e78b51
+file example/prometheus-operator-crd/monitoring.coreos.com_servicemonitors.yaml e844ace24fdbc7142c67a6170bc8d35555c00dbb
+file example/prometheus-operator-crd/monitoring.coreos.com_thanosrulers.yaml 6ef0f5ace7069ac667db36eeb3c45de990500921
