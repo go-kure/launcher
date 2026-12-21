@@ -436,15 +436,21 @@ into one an earlier port added. A patch that renames the web port (a port at
 probe the operator writes still names `portName`: the probe then names a port
 the container does not have, and fails (`containers[0] "alertmanager": ports[0]
 "http" at 9093/TCP renames the web port, whose name portName "web" the
-Prometheus operator's liveness and readiness probes name; …`). The operator
-writes both probes only where `listenLocal` is unset
-(`pkg/alertmanager/statefulset.go:409-444` at prometheus-operator v0.94.1). A
-probe of the patch that sets no handler type keeps the operator's handler; one
-that sets any gives the patch's handler (`MergePatchContainers` and
+Prometheus operator's liveness and readiness probes name; …`). So is a patch
+that leaves that name on a port of another number (the web port renamed and a
+port of `portName`'s name added at 9000, say): the kubelet resolves a probe's
+port name among the ports of the probed container by name alone and takes the
+first port of the name, so the operator's probes reach that port and never the
+web port (`containers[0] "alertmanager": the port "web" is at 9000, not at the
+web port 9093, …`). The operator writes both probes only where `listenLocal` is
+unset (`pkg/alertmanager/statefulset.go:409-444` at prometheus-operator
+v0.94.1). A probe of the patch that sets no handler type keeps the operator's
+handler; one that sets any gives the patch's handler (`MergePatchContainers` and
 `sanitizeProbeHandlers`, `pkg/k8s/merge.go:27-121`), so a patch that gives each
-probe a handler that does not name `portName` builds, and so does one that adds
-a port of `portName`'s name at another number, as a probe names its port by
-name. Two `volumes` of one name are refused, as the API refuses the pods
+probe a handler that does not name `portName` builds, and so does one that gives
+it a `tcpSocket` naming `portName`, on a port of another number, as that
+probe is the author's own choice of port; only the operator's `httpGet`, which
+a patch's `httpGet` naming `portName` still is, is held to the web port. Two `volumes` of one name are refused, as the API refuses the pods
 (`volumes[1] "scratch": the name is listed already at volumes[0], …`), and so is
 a `serviceName` that is not a DNS-1123 label, the rule of every Service name in
 this package: the API refuses a Service of another name, and the operator fails
@@ -1099,7 +1105,11 @@ patch that renames the web port (a port at 9090 of another name than `portName`)
 is refused while a startup, liveness or readiness probe the operator writes
 still names `portName`, as on `alertmanager` (`containers[0] "prometheus":
 ports[0] "http" at 9090/TCP renames the web port, whose name portName "web" the
-Prometheus operator's startup, liveness and readiness probes name; …`). The
+Prometheus operator's startup, liveness and readiness probes name; …`), and so
+is one that leaves that name on a port of another number, which the probes then
+reach in place of the web port (`containers[0] "prometheus": the port "web" is
+at 9000, not at the web port 9090, …`); a `tcpSocket` of the patch's naming
+`portName` is the author's own choice of port and builds. The
 operator's probes name `portName` unless `listenLocal` is set, under which each
 is an exec and no web port is given (`BuildProbes` and `buildProbeHandler`,
 `pkg/prometheus/promcfg.go:1398-1451` at prometheus-operator v0.94.1). Two

@@ -429,7 +429,8 @@ func portAt(p corev1.ContainerPort) string {
 // handler whole (MergePatchContainers and sanitizeProbeHandlers,
 // pkg/k8s/merge.go:27-121). probes names the probes the operator writes on
 // the container: startup, liveness, readiness. Where generated holds no port
-// of number webPort (listenLocal), there is none to rename.
+// of number webPort (listenLocal), there is none to rename. A port of
+// portName's name at another number is refuseProbedPortAtOtherNumber's.
 func refuseRenamedProbedPort(containers []corev1.Container, container string, webPort int32, portName string, generated []corev1.ContainerPort, probes []string) error {
 	i := patchOf(containers, container)
 	if i < 0 || !slices.ContainsFunc(generated, func(p corev1.ContainerPort) bool { return p.ContainerPort == webPort }) {
@@ -439,60 +440,111 @@ func refuseRenamedProbedPort(containers []corev1.Container, container string, we
 		portName = "web"
 	}
 	ports := runPorts(true, generated, containers[i].Ports)
-	// A probe names a port by name, not by number: one of portName's name at
-	// any number, the web port's kept name or a port the patch adds, serves it.
 	if slices.ContainsFunc(ports, func(p runPort) bool { return p.port.Name == portName }) {
 		return nil
 	}
 	web := ports[slices.IndexFunc(ports, func(p runPort) bool { return p.port.ContainerPort == webPort })]
+	named := probesNaming(containers[i], probes, portName, true)
+	if len(named) == 0 {
+		return nil
+	}
+	list, noun, nameVerb, those := describeProbes(named)
+	fails := "names a port the container does not have and fails"
+	if len(named) > 1 {
+		fails = "name a port the container does not have and fail"
+	}
+	var effects []string
+	if slices.ContainsFunc(named, func(probe string) bool { return probe != "readiness" }) {
+		effects = append(effects, "restarts the container")
+	}
+	if slices.Contains(named, "readiness") {
+		effects = append(effects, "keeps the pod unready")
+	}
+	return errors.Errorf("containers[%d] %q: %s %q at %s renames the web port, whose name portName %q the Prometheus operator's %s %s %s; %s then %s, which %s; keep the name portName gives the port, set portName to it, or give the patch %s",
+		i, container, web.from, web.port.Name, portAt(web.port), portName, list, noun, nameVerb, those, fails, strings.Join(effects, " and "), those)
+}
+
+// refuseProbedPortAtOtherNumber refuses a patch of the generated container
+// named container that frees the name portName from the web port, the port of
+// number webPort, and gives it to a port of another number, where a probe the
+// operator writes on that container still names portName: the kubelet resolves
+// a probe's port name among the ports of the probed container by name alone and
+// takes the first port of that name, so the probe reaches that port and never
+// the web port. A patch that renames the web port and adds a port of the freed
+// name at another number is the case; so is one that gives the name to a port
+// listed before the web port. Only a probe the operator writes counts: one of
+// the operator's own, or an httpGet of the patch's that names portName, as the
+// operator's does. A probe of the patch's that names portName by tcpSocket, or
+// names another port, is the author's, who chose the port (refuseRenamedProbedPort
+// holds the one that finds no port of the name at all). A port of that name on
+// the web port itself, UDP or not, is the web port. probes and generated are
+// as refuseRenamedProbedPort has them.
+func refuseProbedPortAtOtherNumber(containers []corev1.Container, container string, webPort int32, portName string, generated []corev1.ContainerPort, probes []string) error {
+	i := patchOf(containers, container)
+	if i < 0 || !slices.ContainsFunc(generated, func(p corev1.ContainerPort) bool { return p.ContainerPort == webPort }) {
+		return nil
+	}
+	if portName == "" {
+		portName = "web"
+	}
+	ports := runPorts(true, generated, containers[i].Ports)
+	// A name on no port is refuseRenamedProbedPort's.
+	at := slices.IndexFunc(ports, func(p runPort) bool { return p.port.Name == portName })
+	if at < 0 || ports[at].port.ContainerPort == webPort {
+		return nil
+	}
+	named := probesNaming(containers[i], probes, portName, false)
+	if len(named) == 0 {
+		return nil
+	}
+	list, noun, nameVerb, _ := describeProbes(named)
+	return errors.Errorf("containers[%d] %q: the port %q is at %d, not at the web port %d, and the Prometheus operator's %s %s %s portName %q, so the kubelet resolves the name to that port and the web port is never probed; set portName to the name the web port keeps, or give the patch a handler of its own for the %s %s",
+		i, container, portName, ports[at].port.ContainerPort, webPort, list, noun, nameVerb, portName, list, noun)
+}
+
+// probesNaming returns those of probes (startup, liveness, readiness) that name
+// portName on the container once the patch c is merged: the operator's own,
+// where the patch sets no handler on the probe, or one of the patch's whose
+// handler is an httpGet naming it, and where tcpSocket is set one whose handler
+// is a tcpSocket naming it. A probe of the patch with any other handler is the
+// author's: the operator keeps the patch's handler whole (MergePatchContainers
+// and sanitizeProbeHandlers, pkg/k8s/merge.go:27-121).
+func probesNaming(c corev1.Container, probes []string, portName string, tcpSocket bool) []string {
 	names := func(port intstr.IntOrString) bool { return port.Type == intstr.String && port.StrVal == portName }
 	var named []string
-	restarts, unready := false, false
 	for _, probe := range probes {
 		var patched *corev1.Probe
 		switch probe {
 		case "startup":
-			patched = containers[i].StartupProbe
+			patched = c.StartupProbe
 		case "liveness":
-			patched = containers[i].LivenessProbe
+			patched = c.LivenessProbe
 		case "readiness":
-			patched = containers[i].ReadinessProbe
+			patched = c.ReadinessProbe
 		}
 		if patched != nil {
 			h := patched.ProbeHandler
 			if h.HTTPGet != nil || h.TCPSocket != nil || h.Exec != nil || h.GRPC != nil {
-				if !(h.HTTPGet != nil && names(h.HTTPGet.Port) || h.TCPSocket != nil && names(h.TCPSocket.Port)) {
+				if !(h.HTTPGet != nil && names(h.HTTPGet.Port) || tcpSocket && h.TCPSocket != nil && names(h.TCPSocket.Port)) {
 					continue
 				}
 			}
 		}
 		named = append(named, probe)
-		if probe == "readiness" {
-			unready = true
-		} else {
-			restarts = true
-		}
 	}
-	if len(named) == 0 {
-		return nil
+	return named
+}
+
+// describeProbes words a list of probe names for a message: "liveness",
+// "startup and liveness", or "startup, liveness and readiness", with the noun
+// and the verb that agree with it, and the pronoun that points back.
+func describeProbes(named []string) (list, noun, nameVerb, those string) {
+	list = named[len(named)-1]
+	if len(named) == 1 {
+		return list, "probe", "names", "that probe"
 	}
-	list := named[len(named)-1]
-	if len(named) > 1 {
-		list = strings.Join(named[:len(named)-1], ", ") + " and " + list
-	}
-	noun, nameVerb, those, fails := "probe", "names", "that probe", "names a port the container does not have and fails"
-	if len(named) > 1 {
-		noun, nameVerb, those, fails = "probes", "name", "those probes", "name a port the container does not have and fail"
-	}
-	var effects []string
-	if restarts {
-		effects = append(effects, "restarts the container")
-	}
-	if unready {
-		effects = append(effects, "keeps the pod unready")
-	}
-	return errors.Errorf("containers[%d] %q: %s %q at %s renames the web port, whose name portName %q the Prometheus operator's %s %s %s; %s then %s, which %s; keep the name portName gives the port, set portName to it, or give the patch %s",
-		i, container, web.from, web.port.Name, portAt(web.port), portName, list, noun, nameVerb, those, fails, strings.Join(effects, " and "), those)
+	list = strings.Join(named[:len(named)-1], ", ") + " and " + list
+	return list, "probes", "name", "those probes"
 }
 
 // refuseSharedContainerNames refuses a name shared by an init container and a
