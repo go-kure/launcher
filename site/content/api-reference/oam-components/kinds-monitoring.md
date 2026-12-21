@@ -804,9 +804,9 @@ it**, as on `alertmanager`, under any policy and none, at
   probe where `listenLocal` is set), so a patch that renames the web port, or
   that leaves `portName` naming a port other than the web port (`grpc`, once the
   patch renames the web port and frees that name), is refused unless it gives a
-  readiness probe of its own, as on `alertmanager` (only an `httpGet` naming
-  `portName` stands for the operator's probe: a `tcpSocket` naming it, on the
-  `grpc` port say, is the author's own and builds); and
+  readiness probe of its own, as on `alertmanager` (a handler of the patch's,
+  an `httpGet` or a `tcpSocket` naming `portName` on the `grpc` port say, is the
+  author's own choice of port and builds); and
   on the container it is judged as the
   pods run the web port: a `thanos-ruler` patch that names port 10902 otherwise
   leaves it out of the container, and one that renames `grpc` frees that name.

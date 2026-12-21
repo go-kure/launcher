@@ -2019,8 +2019,8 @@ and by scope, whatever component or trait emits it.
     writes it, `grpc` included, beside which it adds it (on the container, as the pods
     run the web port after a `thanos-ruler` patch's ports are merged, and a patch that
     renames the web port, or leaves portName naming another port, is refused unless it
-    gives its own readiness probe, which the operator's names portName from v0.96.0 (only an
-    `httpGet` naming it stands for the operator's; a `tcpSocket` naming it is the author's own),
+    gives its own readiness probe, which the operator's names portName from v0.96.0 (a
+    handler of the patch's, naming portName or not, is the author's own),
     and, beside the Service the operator creates (also under `listenLocal`, for `grpc`), one
     whose portName or `grpc` the endpoint controller resolves, over the pod's containers in
     order and TCP ports only, to no port or to a number other than the web or gRPC port's); a patched port that leaves two

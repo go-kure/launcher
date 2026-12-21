@@ -851,6 +851,11 @@ func TestThanosRuler_RenamedWebPortReadinessProbe(t *testing.T) {
 	renamed := map[string]any{"name": "thanos-ruler", "ports": []any{map[string]any{"name": "ruler-ui", "containerPort": 10902}}}
 	withProbe := map[string]any{"name": "thanos-ruler", "ports": renamed["ports"],
 		"readinessProbe": map[string]any{"httpGet": map[string]any{"path": "/-/ready", "port": "ruler-ui"}}}
+	// The web port renamed, its name added at 9000, and a handler of the
+	// patch's own naming it: the author's choice of port.
+	webAt9000 := map[string]any{"name": "thanos-ruler", "ports": []any{
+		map[string]any{"name": "ruler-ui", "containerPort": 10902}, map[string]any{"name": "web", "containerPort": 9000}},
+		"readinessProbe": map[string]any{"httpGet": map[string]any{"path": "/-/ready", "port": "web"}}}
 	for _, c := range []struct {
 		name  string
 		props map[string]any
@@ -866,6 +871,10 @@ func TestThanosRuler_RenamedWebPortReadinessProbe(t *testing.T) {
 		{"a patch renaming the web port with a probe of its own", map[string]any{"serviceName": "rules", "containers": []any{withProbe}}, ""},
 		{"a patch renaming the web port, listening locally", map[string]any{"listenLocal": true, "serviceName": "rules", "containers": []any{renamed}}, ""},
 		{"a patch keeping the web port's name", map[string]any{"serviceName": "rules", "containers": []any{trWebPortRenamed()}}, ""},
+		{"portName grpc, a patch renaming the web port with an httpGet of its own on grpc", map[string]any{"portName": "grpc", "serviceName": "rules", "containers": []any{trWebPortRenamedProbed("grpc")}}, ""},
+		{"the web name added at 9000 with an httpGet of its own on it", map[string]any{"serviceName": "rules", "containers": []any{webAt9000}}, ""},
+		{"the web name added at 9000 with an httpGet of its own on it, no serviceName", map[string]any{"containers": []any{webAt9000}},
+			"the first TCP port of the pod with that name is at 9000, so it reaches the wrong port"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			err := coreKindErr(h, "thanosruler", "fast", c.props)
