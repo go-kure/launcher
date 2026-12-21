@@ -24,3 +24,14 @@ func docsOfKind(docs []map[string]any, kind string, group string) []string {
 	slices.Sort(names)
 	return names
 }
+
+// noObjectNameTypes are the registered component types that take no
+// `objectName`, each with the reason: the type generates no single object named
+// after the component. Every other registered type is a kind component and
+// declares its object (oam.ComponentObjectProvider).
+var noObjectNameTypes = map[string]string{
+	"helmtemplate": "renders a chart's objects under the names the chart gives them",
+	"manifests":    "emits the authored objects under the names they carry",
+	"crd":          "emits the authored CustomResourceDefinitions under the names they carry",
+	"passthrough":  "emits one authored object of any kind, which the handler cannot declare",
+}

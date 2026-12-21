@@ -474,7 +474,7 @@ func TestReservedMetadataKeys_EveryCarrier(t *testing.T) {
 		t.Helper()
 		doc := "apiVersion: launcher.gokure.dev/v1alpha1\nkind: Application\nmetadata:\n  name: shop\n  namespace: default\nspec:\n  components:\n" +
 			fmt.Sprintf(component, key, srv.URL)
-		transformer := newBuiltinTransformer()
+		transformer := NewBuiltinTransformer()
 		app, err := oam.ParseWithExtraTypes([]byte(doc), nil, transformer.LowerableTypes())
 		if err != nil {
 			t.Fatalf("parsing: %v\n%s", err, doc)
@@ -599,7 +599,7 @@ func TestReservedMetadataKeys_NullEntryIsAbsent(t *testing.T) {
 		doc := "apiVersion: launcher.gokure.dev/v1alpha1\nkind: Application\nmetadata:\n  name: shop\n  namespace: default\nspec:\n  components:\n" +
 			"    - name: carrier\n      type: webservice\n      properties:\n        image: ghcr.io/example/web:v1.0.0\n        port: 8080\n      traits:\n" +
 			fmt.Sprintf(trait, value)
-		transformer := newBuiltinTransformer()
+		transformer := NewBuiltinTransformer()
 		app, err := oam.ParseWithExtraTypes([]byte(doc), nil, transformer.LowerableTypes())
 		if err != nil {
 			t.Fatalf("parsing: %v\n%s", err, doc)

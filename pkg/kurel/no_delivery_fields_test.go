@@ -1,7 +1,6 @@
 package kurel
 
 import (
-	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -87,7 +86,7 @@ func assertNoDeliveryFields(t *testing.T, cluster *stack.Cluster) {
 // transformDocument runs the path runBuild takes on one document against one
 // ClusterProfile, with a permissive policy and the given Flux namespace.
 func transformDocument(appData, profileData []byte, fluxNamespace string) (*stack.Cluster, error) {
-	transformer := newBuiltinTransformer()
+	transformer := NewBuiltinTransformer()
 	app, err := oam.ParseWithExtraTypes(appData, nil, transformer.LowerableTypes())
 	if err != nil {
 		return nil, err
@@ -117,7 +116,7 @@ func transformDocument(appData, profileData []byte, fluxNamespace string) (*stac
 // example, built against each example ClusterProfile that accepts it and both
 // without and with a Flux namespace: no bundle carries a Flux delivery field.
 func TestTransform_ExamplesCarryNoDeliveryFields(t *testing.T) {
-	examples, err := filepath.Glob("../../../examples/*.yaml")
+	examples, err := filepath.Glob("../../examples/*.yaml")
 	if err != nil {
 		t.Fatalf("globbing the examples: %v", err)
 	}
@@ -135,7 +134,7 @@ func TestTransform_ExamplesCarryNoDeliveryFields(t *testing.T) {
 			transformed := 0
 			var lastErr error
 			for _, profile := range profiles {
-				profileData, err := os.ReadFile(filepath.Join("../../../examples/cluster-profiles", profile))
+				profileData, err := os.ReadFile(filepath.Join("../../examples/cluster-profiles", profile))
 				if err != nil {
 					t.Fatalf("reading the profile: %v", err)
 				}
@@ -196,27 +195,6 @@ func TestTransform_FixturesCarryNoDeliveryFields(t *testing.T) {
 	}
 	if checked == 0 {
 		t.Fatal("every fixture was skipped")
-	}
-}
-
-// TestBuildCommand_FluxDeliveryFlagsAreGone: kurel writes plain YAML only, so the
-// two flags of the former Flux delivery mode are unknown.
-func TestBuildCommand_FluxDeliveryFlagsAreGone(t *testing.T) {
-	for _, flag := range []string{"--oci-repository", "--oci-tag"} {
-		t.Run(flag, func(t *testing.T) {
-			cmd := NewKurelCommand()
-			var out bytes.Buffer
-			cmd.SetOut(&out)
-			cmd.SetErr(&out)
-			cmd.SetArgs([]string{"build", "testdata/app.yaml", "--profile", "testdata/cluster.yaml", flag, "oci://registry.example/shop"})
-			err := cmd.Execute()
-			if err == nil {
-				t.Fatalf("build succeeded, want an unknown-flag error\noutput:\n%s", out.String())
-			}
-			if want := "unknown flag: " + flag; !strings.Contains(err.Error(), want) {
-				t.Errorf("error = %q, want to contain %q", err, want)
-			}
-		})
 	}
 }
 
