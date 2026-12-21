@@ -104,7 +104,7 @@ func TestBuiltins_BaseGroupsAreRead(t *testing.T) {
 // (TestBuiltins_RulePlatformNeedsAreTheirTargets). The four types whose emitted
 // object depends on their input declare none, by name.
 func TestBuiltins_ComponentPlatformNeedsFollowWhatTheyEmit(t *testing.T) {
-	contracts := newBuiltinTransformer().HandlerContracts().Components
+	contracts := NewBuiltinTransformer().HandlerContracts().Components
 	rules := builtinComponentLoweringRules()
 	for _, typ := range slices.Sorted(maps.Keys(componentLabelFixtures)) {
 		t.Run(typ, func(t *testing.T) {
@@ -158,7 +158,7 @@ func TestBuiltins_ComponentPlatformNeedsFollowWhatTheyEmit(t *testing.T) {
 // A target type that is a trait is left out here:
 // TestBuiltins_TraitRulePlatformNeedsAreTheirTargets reads the trait rules.
 func TestBuiltins_RulePlatformNeedsAreTheirTargets(t *testing.T) {
-	contracts := newBuiltinTransformer().HandlerContracts().Components
+	contracts := NewBuiltinTransformer().HandlerContracts().Components
 	for _, name := range slices.Sorted(maps.Keys(builtinComponentLoweringRules())) {
 		rule := builtinComponentLoweringRules()[name]
 		declarer, ok := rule.(oam.LoweringTargetDeclarer)
@@ -193,7 +193,7 @@ func TestBuiltins_RulePlatformNeedsAreTheirTargets(t *testing.T) {
 // (TestBuiltins_TraitRulePlatformNeedsAreTheirTargets), so the one render only has
 // to stay inside it.
 func TestBuiltins_TraitPlatformNeedsFollowWhatTheyEmit(t *testing.T) {
-	contracts := newBuiltinTransformer().HandlerContracts().Traits
+	contracts := NewBuiltinTransformer().HandlerContracts().Traits
 	rules := builtinTraitLoweringRules()
 	for _, trait := range slices.Sorted(maps.Keys(traitLabelFixtures)) {
 		t.Run(trait, func(t *testing.T) {
@@ -243,7 +243,7 @@ func traitAddedGroups(t *testing.T, host string, hostProps map[string]any, trait
 // object of volsync (a ReplicationDestination, with restore) and the rule of
 // monitoring (a VMRule, with alerts) need no group of their own.
 func TestBuiltins_TraitOptionalObjectsAreDeclared(t *testing.T) {
-	contracts := newBuiltinTransformer().HandlerContracts().Traits
+	contracts := NewBuiltinTransformer().HandlerContracts().Traits
 	volsync := traitLabelFixtures["volsync"]
 	restore := maps.Clone(volsync.props)
 	restore["restore"] = map[string]any{"capacity": "10Gi"}
@@ -284,7 +284,7 @@ func TestBuiltins_TraitOptionalObjectsAreDeclared(t *testing.T) {
 // though a cluster that exposes through an ingress never emits it. The report of
 // an application reads the lowered traits, so it stays exact per input.
 func TestBuiltins_TraitRulePlatformNeedsAreTheirTargets(t *testing.T) {
-	contracts := newBuiltinTransformer().HandlerContracts().Traits
+	contracts := NewBuiltinTransformer().HandlerContracts().Traits
 	for _, name := range slices.Sorted(maps.Keys(builtinTraitLoweringRules())) {
 		declarer, ok := builtinTraitLoweringRules()[name].(oam.LoweringTargetDeclarer)
 		if !ok {

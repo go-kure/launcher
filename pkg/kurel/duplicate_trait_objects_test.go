@@ -17,7 +17,7 @@ import (
 // reaches it.
 func collisionCheck(t *testing.T, appYAML string) ([]oam.GeneratedApplication, error) {
 	t.Helper()
-	transformer := newBuiltinTransformer()
+	transformer := NewBuiltinTransformer()
 	app, err := oam.ParseWithExtraTypes([]byte(appYAML), nil, transformer.LowerableTypes())
 	if err != nil {
 		t.Fatalf("parsing: %v", err)
@@ -42,7 +42,7 @@ func collisionCheck(t *testing.T, appYAML string) ([]oam.GeneratedApplication, e
 // there (go-kure/launcher#787), before the in-document collision check.
 func transformRefusal(t *testing.T, appYAML string) error {
 	t.Helper()
-	transformer := newBuiltinTransformer()
+	transformer := NewBuiltinTransformer()
 	app, err := oam.ParseWithExtraTypes([]byte(appYAML), nil, transformer.LowerableTypes())
 	if err != nil {
 		t.Fatalf("parsing: %v", err)

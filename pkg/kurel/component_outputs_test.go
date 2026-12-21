@@ -15,7 +15,7 @@ import (
 // (go-kure/launcher#1643). A new kind cannot join the registry and publish
 // nothing.
 func TestOutputs_EveryObjectTypePublishesItsRecord(t *testing.T) {
-	tr := newBuiltinTransformer()
+	tr := NewBuiltinTransformer()
 	handlers := builtinComponentHandlers()
 
 	// The control: the types this test checks are every registered type that is

@@ -422,7 +422,7 @@ spec:
         component: lib-src
         tier: infra
 `
-	transformer := newBuiltinTransformer()
+	transformer := NewBuiltinTransformer()
 	transformer.RegisterComponentLowering(unorderedSourceRule{})
 	parsed, err := oam.ParseWithExtraTypes([]byte(app), nil, transformer.LowerableTypes())
 	if err != nil {
@@ -491,7 +491,7 @@ func TestBuiltinHelm_ValuesFromKindRefused(t *testing.T) {
 // and the releases land in it, a release's sourceRef (no namespace) resolves to
 // the source there, and the release targets the application namespace.
 func TestBuiltinHelm_FluxNamespace(t *testing.T) {
-	transformer := newBuiltinTransformer()
+	transformer := NewBuiltinTransformer()
 	app, err := oam.ParseWithExtraTypes([]byte(helmAppHeader), nil, transformer.LowerableTypes())
 	if err != nil {
 		t.Fatalf("parsing: %v", err)
@@ -617,7 +617,7 @@ spec:
 		},
 	} {
 		t.Run(tc.rule.typ, func(t *testing.T) {
-			transformer := newBuiltinTransformer()
+			transformer := NewBuiltinTransformer()
 			transformer.RegisterComponentLowering(tc.rule)
 			parsed, err := oam.ParseWithExtraTypes([]byte(header+tc.rule.typ+"\n"), nil, transformer.LowerableTypes())
 			if err != nil {

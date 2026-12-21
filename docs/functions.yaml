@@ -255,7 +255,7 @@ functions:
       - /component/oci
       - /component/ocirepository
       - /component/resourcesetinputprovider
-    proof: pkg/cmd/kurel/helm_build_test.go:TestBuildCommand_HelmSharesOneSource
+    proof: pkg/kurel/helm_build_test.go:TestBuildCommand_HelmSharesOneSource
   - id: databases-and-object-storage
     name: Databases and object storage
     does: Describe PostgreSQL and MariaDB databases, Garage buckets and keys, and an application's S3 settings.
@@ -315,7 +315,7 @@ functions:
       - /policy/placement
       - /trait/force-replace
       - /trait/prune-protection
-    proof: pkg/cmd/kurel/policies_build_test.go:TestBuiltinDependencyPolicy_OrdersTheGroups
+    proof: pkg/kurel/policies_build_test.go:TestBuiltinDependencyPolicy_OrdersTheGroups
 planned: []
 internal:
   # Prints a shell completion script.
