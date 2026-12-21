@@ -14,7 +14,7 @@ func TestBuiltinTransformer_AuthoredTypeIdentity(t *testing.T) {
 	for _, ref := range []string{"webservice", "webservice@v1", "webservice.launcher.gokure.dev", "webservice.launcher.gokure.dev@v1"} {
 		t.Run(ref, func(t *testing.T) {
 			var seen oam.Component
-			tr := newBuiltinTransformer()
+			tr := NewBuiltinTransformer()
 			tr.RegisterTraitLowering(originProbeRule{seen: &seen})
 
 			app := webserviceApp(map[string]any{"image": "nginx:1"}, oam.Trait{Type: "origin-probe"})
@@ -53,11 +53,11 @@ spec:
 	if _, err := oam.Parse([]byte(doc)); err == nil {
 		t.Error("Parse, which knows no identity, accepted it")
 	}
-	if _, err := oam.ParseWithExtraTypes([]byte(doc), nil, newBuiltinTransformer().LowerableTypes()); err != nil {
+	if _, err := oam.ParseWithExtraTypes([]byte(doc), nil, NewBuiltinTransformer().LowerableTypes()); err != nil {
 		t.Errorf("ParseWithExtraTypes with the builtin transformer: %v", err)
 	}
 	refused := strings.Replace(doc, "webservice@v1", "webservice@v9", 1)
-	_, err := oam.ParseWithExtraTypes([]byte(refused), nil, newBuiltinTransformer().LowerableTypes())
+	_, err := oam.ParseWithExtraTypes([]byte(refused), nil, NewBuiltinTransformer().LowerableTypes())
 	if err == nil || !strings.Contains(err.Error(), "v1") {
 		t.Errorf("webservice@v9: error %v, want a refusal naming the registered version v1", err)
 	}
@@ -71,7 +71,7 @@ func TestBuiltinTransformer_AuthoredPropertiesAreCheckedUnderAnIdentity(t *testi
 		t.Run(ref, func(t *testing.T) {
 			app := webserviceApp(map[string]any{"data": map[string]any{"a": "b"}, "bogus": 1})
 			app.Spec.Components[0].Type = ref
-			tr := newBuiltinTransformer()
+			tr := NewBuiltinTransformer()
 			for name, validate := range map[string]func() error{
 				"ValidateAuthoredProperties": func() error { _, err := tr.ValidateAuthoredProperties(app); return err },
 				"ForTarget":                  func() error { _, err := tr.ValidateAuthoredPropertiesForTarget(app, nil, nil); return err },
@@ -91,7 +91,7 @@ func TestBuiltinTransformer_AuthoredPropertiesAreCheckedUnderAnIdentity(t *testi
 // An identity that does not resolve is refused by the authored-property check
 // with the resolver's error as the cause, on both entry points.
 func TestBuiltinTransformer_AuthoredPropertiesRefuseAnUnresolvedIdentity(t *testing.T) {
-	tr := newBuiltinTransformer()
+	tr := NewBuiltinTransformer()
 	app := webserviceApp(map[string]any{"image": "nginx:1"})
 	app.Spec.Components[0].Type = "webservice@v9"
 	for name, validate := range map[string]func() error{
@@ -107,7 +107,7 @@ func TestBuiltinTransformer_AuthoredPropertiesRefuseAnUnresolvedIdentity(t *test
 // Every built-in resolves by its identity to the type it is registered under,
 // in all three positions.
 func TestBuiltinTransformer_EveryTypeResolvesByItsIdentity(t *testing.T) {
-	tr := newBuiltinTransformer()
+	tr := NewBuiltinTransformer()
 	for name := range builtinComponentHandlers() {
 		id, err := tr.ResolveComponentType(name)
 		if err != nil {

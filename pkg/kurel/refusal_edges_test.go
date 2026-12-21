@@ -27,7 +27,7 @@ spec:
 // generation, and returns the first refusal.
 func edgeBuildErr(t *testing.T, appYAML string) error {
 	t.Helper()
-	transformer := newBuiltinTransformer()
+	transformer := NewBuiltinTransformer()
 	app, err := oam.ParseWithExtraTypes([]byte(appYAML), nil, transformer.LowerableTypes())
 	if err != nil {
 		return err

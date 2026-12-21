@@ -66,7 +66,7 @@ func generateSecretApp(fluxNS string, policy oam.Policy, comp oam.Component) ([]
 		Metadata:   oam.Metadata{Name: "app", Namespace: "default"},
 		Spec:       oam.ApplicationSpec{Components: []oam.Component{comp}},
 	}
-	cluster, _, err := newBuiltinTransformer().TransformWithPolicy(app, oam.TransformContext{FluxNamespace: fluxNS, Domain: kurelDomain, Policy: policy})
+	cluster, _, err := NewBuiltinTransformer().TransformWithPolicy(app, oam.TransformContext{FluxNamespace: fluxNS, Domain: kurelDomain, Policy: policy})
 	if err != nil {
 		return nil, err
 	}
@@ -416,7 +416,7 @@ spec:
             stringData:
               token: ` + secretSentinel + `
 `
-	transformer := newBuiltinTransformer()
+	transformer := NewBuiltinTransformer()
 	app, err := oam.ParseWithExtraTypes([]byte(fmt.Sprintf(doc, "{auth: {password: "+secretSentinel+"}}")), nil, transformer.LowerableTypes())
 	if err != nil {
 		t.Fatalf("parsing: %v", err)
