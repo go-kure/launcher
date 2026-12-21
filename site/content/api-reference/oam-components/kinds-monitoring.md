@@ -791,14 +791,17 @@ it**, as on `alertmanager`, under any policy and none, at
   leaves it out of the container, and one that renames `grpc` frees that name.
   The Service's half is held whatever a patch says, and where `serviceName` is
   unset the Service the operator creates, also where `listenLocal` is set,
-  targets `grpc` and, unless `listenLocal` gives the pods no web port,
-  `portName`, each by name. The endpoint controller resolves a name over every
-  container of the pod in order (`thanos-ruler`, `config-reloader`, then the
-  listed containers) and takes the first TCP port of that name, so a patch that
-  leaves the name on no TCP port of the pod, or first on another number than
-  its port's (the web port's 10902, the gRPC port's 10901), is refused: that
-  Service would reach no endpoint. A port the patch makes UDP does not resolve, a
-  `config-reloader` port of the web port's name at 10902 does. A patch of `thanos-ruler` or
+  targets `portName` and `grpc`, each by name; where `listenLocal` gives the pods
+  no web port, the Service's `portName` is the author's setting and only `grpc`
+  is judged. The endpoint controller resolves a name over every container of the
+  pod in order (`thanos-ruler`, `config-reloader`, the listed containers, then
+  the init containers with `restartPolicy: Always`) and takes the first TCP port
+  of that name, so a patch that leaves the name on no TCP port of the pod (that
+  Service reaches no endpoint), or first on another number than its port's (the
+  web port's 10902, the gRPC port's 10901: it reaches the wrong port), is
+  refused. A port the patch makes UDP does not resolve; a `config-reloader` port
+  of the web port's name at 10902 does, where no earlier container has one. A
+  patch of `thanos-ruler` or
   `config-reloader` is merged by port number into the ports the operator gives
   them (`grpc` at 10901/TCP, the web port at 10902/TCP and `reloader-web` at
   8080/TCP, the last two unless `listenLocal` is set), and a port name that
