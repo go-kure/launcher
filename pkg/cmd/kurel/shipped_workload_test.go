@@ -18,7 +18,7 @@ import (
 // input is set.
 
 // workloadProfile is a ClusterProfile with the expose capability, which the exposure part needs.
-const workloadProfile = "testdata/webservice-expose-ingress/cluster.yaml"
+const workloadProfile = "testdata/workload-cluster.yaml"
 
 const workloadAppHead = `apiVersion: launcher.gokure.dev/v1alpha1
 kind: Application
