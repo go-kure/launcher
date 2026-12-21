@@ -910,11 +910,11 @@ func TestPrometheus_PatchedPorts(t *testing.T) {
 		// handler of its own (go-kure/launcher#963).
 		"a patch that renames the web port listening locally":            {"listenLocal": true, "containers": renamedWebPortPatch("prometheus", 9090, nil)},
 		"a patch that names the web port as portName does":               {"portName": "http", "containers": renamedWebPortPatch("prometheus", 9090, nil)},
-		"a patch that renames the web port and probes it by number":      {"containers": renamedWebPortPatch("prometheus", 9090, probeOn("httpGet", 9090), "startup", "liveness", "readiness")},
-		"a patch that renames the web port and probes it by its name":    {"containers": renamedWebPortPatch("prometheus", 9090, probeOn("httpGet", "http"), "startup", "liveness", "readiness")},
-		"a patch that renames the web port and probes it over TCP":       {"containers": renamedWebPortPatch("prometheus", 9090, probeOn("tcpSocket", 9090), "startup", "liveness", "readiness")},
-		"a patch that renames the web port and probes it with a command": {"containers": renamedWebPortPatch("prometheus", 9090, probeOn("exec", nil), "startup", "liveness", "readiness")},
-		"a patch that renames the web port and probes it over gRPC":      {"containers": renamedWebPortPatch("prometheus", 9090, probeOn("grpc", 9090), "startup", "liveness", "readiness")},
+		"a patch that renames the web port and probes it by number":      {"serviceName": "metrics", "containers": renamedWebPortPatch("prometheus", 9090, probeOn("httpGet", 9090), "startup", "liveness", "readiness")},
+		"a patch that renames the web port and probes it by its name":    {"serviceName": "metrics", "containers": renamedWebPortPatch("prometheus", 9090, probeOn("httpGet", "http"), "startup", "liveness", "readiness")},
+		"a patch that renames the web port and probes it over TCP":       {"serviceName": "metrics", "containers": renamedWebPortPatch("prometheus", 9090, probeOn("tcpSocket", 9090), "startup", "liveness", "readiness")},
+		"a patch that renames the web port and probes it with a command": {"serviceName": "metrics", "containers": renamedWebPortPatch("prometheus", 9090, probeOn("exec", nil), "startup", "liveness", "readiness")},
+		"a patch that renames the web port and probes it over gRPC":      {"serviceName": "metrics", "containers": renamedWebPortPatch("prometheus", 9090, probeOn("grpc", 9090), "startup", "liveness", "readiness")},
 		"the web port's name listening locally":                          {"listenLocal": true, "containers": patch("prometheus", map[string]any{"name": "web", "containerPort": 8080})},
 		"the reloader's name listening locally":                          {"listenLocal": true, "containers": patch("config-reloader", map[string]any{"name": "reloader-web", "containerPort": 9000})},
 		// The merge by number renames the generated port at 10902 to

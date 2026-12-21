@@ -1219,11 +1219,11 @@ func TestAlertmanager_OperatorRunsIt(t *testing.T) {
 		// (go-kure/launcher#963).
 		"a patch that renames the web port on a pod listening locally":   {"listenLocal": true, "containers": renamedWebPortPatch("alertmanager", 9093, nil)},
 		"a patch that names the web port as portName does":               {"portName": "http", "containers": renamedWebPortPatch("alertmanager", 9093, nil)},
-		"a patch that renames the web port and probes it by number":      {"containers": renamedWebPortPatch("alertmanager", 9093, probeOn("httpGet", 9093), "liveness", "readiness")},
-		"a patch that renames the web port and probes it by its name":    {"containers": renamedWebPortPatch("alertmanager", 9093, probeOn("httpGet", "http"), "liveness", "readiness")},
-		"a patch that renames the web port and probes it over TCP":       {"containers": renamedWebPortPatch("alertmanager", 9093, probeOn("tcpSocket", 9093), "liveness", "readiness")},
-		"a patch that renames the web port and probes it with a command": {"containers": renamedWebPortPatch("alertmanager", 9093, probeOn("exec", nil), "liveness", "readiness")},
-		"a patch that renames the web port and probes it over gRPC":      {"containers": renamedWebPortPatch("alertmanager", 9093, probeOn("grpc", 9093), "liveness", "readiness")},
+		"a patch that renames the web port and probes it by number":      {"serviceName": "metrics", "containers": renamedWebPortPatch("alertmanager", 9093, probeOn("httpGet", 9093), "liveness", "readiness")},
+		"a patch that renames the web port and probes it by its name":    {"serviceName": "metrics", "containers": renamedWebPortPatch("alertmanager", 9093, probeOn("httpGet", "http"), "liveness", "readiness")},
+		"a patch that renames the web port and probes it over TCP":       {"serviceName": "metrics", "containers": renamedWebPortPatch("alertmanager", 9093, probeOn("tcpSocket", 9093), "liveness", "readiness")},
+		"a patch that renames the web port and probes it with a command": {"serviceName": "metrics", "containers": renamedWebPortPatch("alertmanager", 9093, probeOn("exec", nil), "liveness", "readiness")},
+		"a patch that renames the web port and probes it over gRPC":      {"serviceName": "metrics", "containers": renamedWebPortPatch("alertmanager", 9093, probeOn("grpc", 9093), "liveness", "readiness")},
 		"a patched port of the web port's name on a pod listening locally": {"listenLocal": true, "containers": []any{map[string]any{
 			"name": "alertmanager", "ports": []any{map[string]any{"name": "web", "containerPort": 8080}},
 		}}},

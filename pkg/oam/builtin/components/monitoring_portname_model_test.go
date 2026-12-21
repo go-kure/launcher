@@ -97,6 +97,50 @@ func (p pnProbe) refusals(ports []trPort, web string, webNumber int, operators [
 	return out
 }
 
+// pnServicePort is a port of the governing Service the operator creates unless
+// serviceName is set, as the model reads it: the name of its target port, the
+// protocol of the Service port (TCP unless udp) and the number the operator
+// gives that target.
+type pnServicePort struct {
+	name   string
+	udp    bool
+	number int
+}
+
+// pnPorts is a patch of the ports of a container the matrices try, as the
+// patch lists them, where web is the name portName gives the web port.
+type pnPorts struct {
+	name  string
+	ports func(web string) []trPort
+}
+
+// pnServiceRefusals is what the model says is wrong with the Service's ports
+// over the pod, which is the ports of its containers in order: the endpoint
+// controller resolves a target port name to the first port of that name and of
+// the Service port's protocol, and a name that resolves to no port, or to a
+// number other than the operator's, leaves the Service without that endpoint
+// port or on the wrong one.
+func pnServiceRefusals(pod []trPort, ports []pnServicePort) []string {
+	var out []string
+	for _, sp := range ports {
+		i := slices.IndexFunc(pod, func(q trPort) bool { return q.name == sp.name && q.udp == sp.udp })
+		switch {
+		case i < 0:
+			out = append(out, fmt.Sprintf("the Service's %s port %q resolves to no port", pnProtocol(sp.udp), sp.name))
+		case pod[i].number != sp.number:
+			out = append(out, fmt.Sprintf("the Service's %s port %q resolves to %d, not %d", pnProtocol(sp.udp), sp.name, pod[i].number, sp.number))
+		}
+	}
+	return out
+}
+
+func pnProtocol(udp bool) string {
+	if udp {
+		return "UDP"
+	}
+	return "TCP"
+}
+
 // pnDuplicateNames is the API's rule that the ports of a container name no two
 // alike.
 func pnDuplicateNames(container string, ports []trPort) []string {

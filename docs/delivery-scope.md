@@ -1939,6 +1939,10 @@ and by scope, whatever component or trait emits it.
     renames the web port while a probe the operator writes still names `portName`, which
     then names a port the container does not have (go-kure/launcher#963), or names one at
     another number than the web port, which the probe then reaches in its place
+    (go-kure/launcher#2044); a `containers` patch that leaves a target port name of
+    the governing Service the operator creates (`portName`, `mesh-tcp`, `mesh-udp`) on no
+    port of the Service port's protocol, or on a port of another number, the
+    endpoint controller's first match over the pod's containers in order
     (go-kure/launcher#2044); a negative
     `replicas`, which the operator runs as 0; a claim template beside `storage.emptyDir` or
     `storage.ephemeral` named otherwise than the operator's data volume, which leaves the
@@ -2117,6 +2121,9 @@ and by scope, whatever component or trait emits it.
     Service (`grpc` where `thanos` is set and `serviceName` is not); a `containers` patch
     that renames the web port while a probe the operator writes still names `portName`, and
     one that leaves that name on a port of another number
+    (go-kure/launcher#2044); one that leaves the name of a target port of the governing
+    Service the operator creates (`portName`, and `grpc` where `thanos` is set) on no TCP
+    port of the pod or on a port of another number, as the endpoint controller resolves it
     (go-kure/launcher#2044); a negative
     `replicas`, which the operator runs as 1, and a `shards` below 1, for which it runs
     1 shard; the storage arms; an entry of `volumes`
