@@ -289,8 +289,8 @@ func TestCnpgClusterHandler_RefusesUncarriedValues(t *testing.T) {
 		})
 		s := generateCnpgCluster(t, c).Spec
 		// Monitoring compared whole: enablePodMonitor is deprecated upstream.
-		if s.MinSyncReplicas != 0 || s.FailoverDelay != 0 || !reflect.DeepEqual(s.Monitoring, &cnpgv1.MonitoringConfiguration{}) {
-			t.Errorf("minSyncReplicas/failoverDelay/monitoring = %d/%d/%+v, want the authored zeros", s.MinSyncReplicas, s.FailoverDelay, s.Monitoring)
+		if s.MinSyncReplicas != 0 || s.FailoverDelay != 0 || !reflect.DeepEqual(s.Monitoring, &cnpgv1.MonitoringConfiguration{}) { //nolint:staticcheck // SA1019: CloudNativePG v1.31.0 deprecates minSyncReplicas, and the kind still writes it as authored.
+			t.Errorf("minSyncReplicas/failoverDelay/monitoring = %d/%d/%+v, want the authored zeros", s.MinSyncReplicas, s.FailoverDelay, s.Monitoring) //nolint:staticcheck // SA1019: as above.
 		}
 		if roles := s.Managed.Roles; len(roles) != 1 || roles[0].Login || roles[0].Superuser {
 			t.Errorf("roles = %+v, want login and superuser false", roles)

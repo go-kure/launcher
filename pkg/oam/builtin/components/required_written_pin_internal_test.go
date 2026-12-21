@@ -118,8 +118,6 @@ var requiredWrittenUnauthorable = map[string]string{
 	"cilium-networkpolicy specs[].nodeSelector":                              "a node selector belongs to a CiliumClusterwideNetworkPolicy",
 	"cnpg-pooler template.spec.ephemeralContainers":                          "ephemeral containers cannot be declared on a pod template",
 	"artifactgenerator managedNamespaces":                                    "refused: it hands the controller the lifecycle of cluster-scoped Namespaces",
-	"garage-bucket clusterRef.kubeConfigSecretRef":                           "the operator's validation refuses it: it reaches a GarageCluster through its own client only",
-	"garage-key clusterRef.kubeConfigSecretRef":                              "the operator's validation refuses it: it reaches a GarageCluster through its own client only",
 	"externalsecret data[].sourceRef.generatorRef":                           "the object always carries a storeRef there, and the API takes exactly one",
 	"clusterexternalsecret externalSecretSpec.data[].sourceRef.generatorRef": "the object always carries a storeRef there, and the API takes exactly one",
 	"thanosruler remoteWrite[].azureAd.workloadIdentity":                     "the operator passes it to Thanos at no version, and the kind refuses it at every version it can parse",

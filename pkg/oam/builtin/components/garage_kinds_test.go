@@ -77,8 +77,12 @@ func TestGarageKinds_OperatorValidation(t *testing.T) {
 			"websiteExposure requires spec.website.enabled: true"},
 		"bucket: a lifecycle rule with no action": {"garage-bucket", bucket, garageProps("lifecycle", map[string]any{"rules": []any{map[string]any{"id": "old"}}}),
 			"at least one of expirationDays"},
+		// The operator's API types no longer carry clusterRef.kubeConfigSecretRef
+		// (v0.10.0), so the strict decode refuses it and names the field.
 		"bucket: a kubeConfigSecretRef": {"garage-bucket", bucket, map[string]any{"clusterRef": map[string]any{"name": "garage", "kubeConfigSecretRef": map[string]any{"name": "remote", "key": "config"}}},
-			"clusterRef.kubeConfigSecretRef: not supported"},
+			`json: unknown field "kubeConfigSecretRef"`},
+		"key: a kubeConfigSecretRef": {"garage-key", key, map[string]any{"clusterRef": map[string]any{"name": "garage", "kubeConfigSecretRef": map[string]any{"name": "remote", "key": "config"}}},
+			`json: unknown field "kubeConfigSecretRef"`},
 		"bucket: an ingress to a cluster of the build namespace, named": {"garage-bucket", bucket, map[string]any{
 			"clusterRef":      map[string]any{"name": "garage", "namespace": "demo"},
 			"website":         map[string]any{"enabled": true},
