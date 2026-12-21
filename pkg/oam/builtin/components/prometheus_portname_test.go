@@ -238,7 +238,14 @@ func TestPrometheus_PortNameDefects2044(t *testing.T) {
 			`the port "promweb" is at 9000, not at the web port 9090`},
 		{"the same, the readiness probe the author's: the startup and liveness probes still reach 9000",
 			map[string]any{"serviceName": "metrics", "containers": []any{patch(map[string]any{"readinessProbe": httpGet("ui")}, port("ui", 9090, ""), port("web", 9000, ""))}},
-			"startup and liveness probes"},
+			`is at 9000, not at the web port 9090, and the Prometheus operator's startup and liveness probes name portName "web"`},
+		{"the same, the author's httpGet probes name web, which the author put at 9000",
+			map[string]any{"serviceName": "metrics", "containers": []any{patch(map[string]any{
+				"startupProbe":   httpGet("web"),
+				"readinessProbe": httpGet("web"),
+				"livenessProbe":  httpGet("web"),
+			}, port("ui", 9090, ""), port("web", 9000, ""))}},
+			""},
 		{"the same, the three probes the author's",
 			map[string]any{"serviceName": "metrics", "containers": []any{patch(own, port("ui", 9090, ""), port("web", 9000, ""))}},
 			""},
@@ -259,7 +266,7 @@ func TestPrometheus_PortNameDefects2044(t *testing.T) {
 			"no TCP port of the pod has that name, so it reaches no endpoint"},
 		{"the sidecar's grpc port made UDP, keeping its name",
 			map[string]any{"thanos": thanos, "containers": []any{container("thanos-sidecar", nil, port("grpc", 10901, "UDP"))}},
-			`targets the port "grpc" by name as the TCP port 10901`},
+			`targets the port "grpc" by name as the TCP port 10901, and no TCP port of the pod has that name`},
 		{"the prometheus container has a port grpc at 9000 before the sidecar's",
 			map[string]any{"thanos": thanos, "containers": []any{patch(nil, port("grpc", 9000, ""))}},
 			"the first TCP port of the pod with that name is at 9000, so it reaches the wrong port"},
@@ -275,7 +282,7 @@ func TestPrometheus_PortNameDefects2044(t *testing.T) {
 			map[string]any{"containers": []any{patch(nil, port("grpc", 9000, ""))}}, ""},
 		{"the web port made UDP, keeping its name: the TCP Service cannot resolve it",
 			map[string]any{"containers": []any{patch(nil, port("web", 9090, "UDP"))}},
-			`targets the port "web" by name as the TCP port 9090`},
+			`targets the port "web" by name as the TCP port 9090, and no TCP port of the pod has that name`},
 		{"the web port renamed under listenLocal: the Service's web port is the author's setting",
 			map[string]any{"listenLocal": true, "containers": []any{patch(own, port("ui", 9090, ""))}}, ""},
 		{"web renamed, config-reloader has web at 9090: the Service resolves it there",
@@ -295,6 +302,21 @@ func TestPrometheus_PortNameDefects2044(t *testing.T) {
 			map[string]any{"thanos": thanos, "containers": []any{container("thanos-sidecar", nil, port("grpc-api", 10901, ""))},
 				"initContainers": []any{map[string]any{"name": "side", "image": image, "ports": []any{port("grpc", 10901, "")}}}},
 			"no TCP port of the pod has that name"},
+		// The operator's init-config-reloader comes before the listed init
+		// containers, and restarts where its patch says so.
+		{"the sidecar's grpc renamed, the patched init-config-reloader restarts with grpc at 9000, an added one after it at 10901",
+			map[string]any{"thanos": thanos, "containers": []any{container("thanos-sidecar", nil, port("grpc-api", 10901, ""))},
+				"initContainers": []any{
+					map[string]any{"name": "side", "image": image, "restartPolicy": "Always", "ports": []any{port("grpc", 10901, "")}},
+					map[string]any{"name": "init-config-reloader", "restartPolicy": "Always", "ports": []any{port("grpc", 9000, "")}},
+				}},
+			"the first TCP port of the pod with that name is at 9000, so it reaches the wrong port"},
+		{"the sidecar's grpc renamed, the patched init-config-reloader restarts with grpc at 10901, an added one after it at 9000",
+			map[string]any{"thanos": thanos, "containers": []any{container("thanos-sidecar", nil, port("grpc-api", 10901, ""))},
+				"initContainers": []any{
+					map[string]any{"name": "side", "image": image, "restartPolicy": "Always", "ports": []any{port("grpc", 9000, "")}},
+					map[string]any{"name": "init-config-reloader", "restartPolicy": "Always", "ports": []any{port("grpc", 10901, "")}},
+				}}, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			err := coreKindErr(h, "prometheus", "main", c.props)
