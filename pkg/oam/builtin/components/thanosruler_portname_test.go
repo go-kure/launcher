@@ -36,6 +36,11 @@ type trPort struct {
 // container's: by number, each patch port replacing the name, and the protocol
 // where it sets one, of the port of its number, or added where none has it.
 func trMergeByNumber(have, patch []trPort) []trPort {
+	if len(have) == 0 {
+		// The merge takes the patch's list whole where the generated
+		// container has no ports.
+		return slices.Clone(patch)
+	}
 	out := slices.Clone(have)
 	for _, p := range patch {
 		i := slices.IndexFunc(out, func(q trPort) bool { return q.number == p.number })
@@ -305,6 +310,64 @@ func TestThanosRuler_PortNameDefects2044(t *testing.T) {
 				withProbe(rulerPorts(port("ruler-ui", 10902, "")), map[string]any{"httpGet": map[string]any{"path": "/-/ready", "port": "ruler-ui"}}),
 				map[string]any{"name": "config-reloader", "ports": []any{port("web", 10902, "")}}}},
 			""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			err := coreKindErr(h, "thanosruler", "fast", c.props)
+			switch {
+			case c.want == "" && err != nil:
+				t.Errorf("err = %v, want it built", err)
+			case c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)):
+				t.Errorf("err = %v, want one mentioning %q", err, c.want)
+			}
+		})
+	}
+}
+
+// TestThanosRuler_ServicePortOverThePod holds what the matrix's model, which
+// has the two generated containers only, leaves out: the Service resolves a
+// port name over the containers the spec lists, in order, then over the init
+// containers that restart, and a generated container with no ports takes the
+// patch's list whole.
+func TestThanosRuler_ServicePortOverThePod(t *testing.T) {
+	h := &components.ThanosRulerHandler{}
+	const image = "registry.example/side/side:1.0"
+	port := func(name string, number int, protocol string) map[string]any {
+		p := map[string]any{"name": name, "containerPort": number}
+		if protocol != "" {
+			p["protocol"] = protocol
+		}
+		return p
+	}
+	// The thanos-ruler web port renamed, with a probe of the author's own on
+	// the new name, so the Service's web half alone is judged.
+	renamed := map[string]any{
+		"name": "thanos-ruler", "ports": []any{port("ruler-ui", 10902, "")},
+		"readinessProbe": map[string]any{"httpGet": map[string]any{"path": "/-/ready", "port": "ruler-ui"}},
+	}
+	listed := func(name string, ports ...any) map[string]any {
+		return map[string]any{"name": name, "image": image, "ports": ports}
+	}
+	grpcRenamed := map[string]any{"name": "thanos-ruler", "ports": []any{port("grpc-api", 10901, "")}}
+	for _, c := range []struct {
+		name  string
+		props map[string]any
+		want  string // "" builds
+	}{
+		{"the first listed container with web is at 10902",
+			map[string]any{"containers": []any{renamed, listed("first", port("web", 10902, "")), listed("second", port("web", 9000, ""))}}, ""},
+		{"the first listed container with web is at 9000",
+			map[string]any{"containers": []any{renamed, listed("first", port("web", 9000, "")), listed("second", port("web", 10902, ""))}},
+			"the first TCP port of the pod with that name is at 9000, so it reaches the wrong port"},
+		{"grpc on a restartable init container",
+			map[string]any{"listenLocal": true, "containers": []any{grpcRenamed},
+				"initContainers": []any{map[string]any{"name": "side", "image": image, "restartPolicy": "Always", "ports": []any{port("grpc", 10901, "")}}}}, ""},
+		{"grpc on an init container that does not restart",
+			map[string]any{"listenLocal": true, "containers": []any{grpcRenamed},
+				"initContainers": []any{map[string]any{"name": "side", "image": image, "ports": []any{port("grpc", 10901, "")}}}},
+			"no TCP port of the pod has that name, so it reaches no endpoint"},
+		{"grpc on a config-reloader with no generated ports, a UDP port of its number after it",
+			map[string]any{"listenLocal": true, "containers": []any{grpcRenamed,
+				map[string]any{"name": "config-reloader", "ports": []any{port("grpc", 10901, ""), port("metrics", 10901, "UDP")}}}}, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			err := coreKindErr(h, "thanosruler", "fast", c.props)
