@@ -132,8 +132,8 @@ func undeclaredFieldsAs(doc []byte, itemKind *schema.GroupVersionKind) (readAs s
 //
 // A document of a registered kind is decoded into the API type of that kind,
 // and such a type may decode itself with code that does not handle what the
-// document wrote. Cilium's ICMPField is one: it dereferences the `type` an
-// `icmps` field left out. The document is not launcher's, so the crash would be
+// document wrote. Cilium's ICMPField was one until v1.20.6: it dereferenced the
+// `type` an `icmps` field left out. The document is not launcher's, so the crash would be
 // a chart's or a manifest source's to cause, and it is reported instead.
 //
 // Kure's parser reports such a panic itself, as the parse error of that

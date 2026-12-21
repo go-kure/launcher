@@ -139,9 +139,6 @@ func ciliumPolicyDecodeRefused() map[string]string {
 	for _, component := range []string{"cilium-networkpolicy", "cilium-clusterwidenetworkpolicy"} {
 		for _, prefix := range []string{"spec.", "specs[]."} {
 			refused[component+" "+prefix+"labels[].key"] = "Cilium's label type decodes itself and refuses a label without a key"
-			for _, rule := range []string{"ingress", "ingressDeny", "egress", "egressDeny"} {
-				refused[component+" "+prefix+rule+"[].icmps[].fields[].type"] = "Cilium's ICMP field type decodes itself and fails on an omitted type, which the kind's decode refuses"
-			}
 		}
 	}
 	return refused

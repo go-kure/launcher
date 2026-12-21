@@ -193,7 +193,6 @@ func TestCiliumNetworkPolicyConfig_Generate_RefusesUnknownSelectorKey(t *testing
 		{name: "toNodes", selector: selector, egress: []any{map[string]any{"toNodes": []any{typo}}}, want: "egress[0].toNodes[0].matchLabel"},
 		{name: "cidrGroupSelector", selector: selector, egress: []any{map[string]any{"toCIDRSet": []any{map[string]any{"cidrGroupSelector": typo}}}}, want: "egress[0].toCIDRSet[0].cidrGroupSelector.matchLabel"},
 		{name: "matchExpressions element", selector: selector, egress: []any{map[string]any{"toEndpoints": []any{map[string]any{"matchExpressions": []any{map[string]any{"key": "app", "operator": "Exists", "value": "x"}}}}}}, want: "egress[0].toEndpoints[0].matchExpressions[0].value"},
-		{name: "icmps field", selector: selector, egress: []any{map[string]any{"icmps": []any{map[string]any{"fields": []any{map[string]any{"family": "IPv4", "type": 8, "code": 0}}}}}}, want: "egress[0].icmps[0].fields[0].code"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -209,9 +208,9 @@ func TestCiliumNetworkPolicyConfig_Generate_RefusesUnknownSelectorKey(t *testing
 	}
 }
 
-// TestCiliumNetworkPolicyConfig_Generate_ICMPFieldWithoutType: Cilium's own
-// decoding of an ICMP field dereferences a nil pointer when `type` is absent or
-// null. The build must refuse the document, not crash on it.
+// TestCiliumNetworkPolicyConfig_Generate_ICMPFieldWithoutType: an ICMP field
+// whose `type` is absent or null is refused as a required field, by its path
+// (Cilium's own decoding of it panicked until v1.20.6).
 func TestCiliumNetworkPolicyConfig_Generate_ICMPFieldWithoutType(t *testing.T) {
 	for name, field := range map[string]map[string]any{
 		"absent": {"family": "IPv4"},
@@ -228,12 +227,27 @@ func TestCiliumNetworkPolicyConfig_Generate_ICMPFieldWithoutType(t *testing.T) {
 			if err == nil {
 				t.Fatal("Generate succeeded, want the ICMP field without a type refused")
 			}
-			for _, want := range []string{`cilium-networkpolicy "p"`, "api.Rule", "panicked"} {
+			for _, want := range []string{`cilium-networkpolicy "p"`, "egress[0].icmps[0].fields[0].type: required"} {
 				if !strings.Contains(err.Error(), want) {
 					t.Errorf("error = %v, want it to contain %q", err, want)
 				}
 			}
 		})
+	}
+}
+
+// TestCiliumNetworkPolicyConfig_Generate_ICMPFieldUnknownKey: a key the ICMP
+// field does not declare is refused by the strict decode, as in any plain type
+// of the rule.
+func TestCiliumNetworkPolicyConfig_Generate_ICMPFieldUnknownKey(t *testing.T) {
+	cfg := &traits.CiliumNetworkPolicyConfig{
+		Name:             "p",
+		EndpointSelector: map[string]any{},
+		Egress:           []any{map[string]any{"icmps": []any{map[string]any{"fields": []any{map[string]any{"family": "IPv4", "type": 8, "code": 0}}}}}},
+	}
+	_, err := cfg.Generate(stack.NewApplication("myapp", "production", nil))
+	if err == nil || !strings.Contains(err.Error(), `unknown field "code"`) {
+		t.Fatalf("error = %v, want the unknown field code refused", err)
 	}
 }
 

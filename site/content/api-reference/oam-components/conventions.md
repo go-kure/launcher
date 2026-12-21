@@ -531,11 +531,11 @@ for a parent left out.
 **Kept by hand.** The `cilium-networkpolicy` and `cilium-clusterwidenetworkpolicy` kinds keep
 their hand-kept list: it is one rule's list (`requiredfields.CiliumRule`), shared with the
 `cilium-networkpolicy` trait in another package; it is read under the `spec` and `specs`
-prefixes, which the generated lists' API server harness does not take; two of its fields
-(`labels[].key`, `icmps[].fields[].type`) the decode refuses first, which that harness's
-both-ways rows do not handle, though the derivation lists both; and it holds fields no
-generated list has a place for (a listener's `priority` and Envoy configuration `kind`, which
-the API does not require and refuses written). Both refuse
+prefixes, which the generated lists' API server harness does not take; one of its fields
+(`labels[].key`) the decode refuses first, which that harness's both-ways rows do not
+handle, though the derivation lists it; and it holds a field no generated list has a place
+for (an Envoy configuration's `kind`, which the API does not require and refuses written).
+Both refuse
 every field the derivation finds, and `TestCiliumNetworkPolicy_RequiredMatchCRD` and
 `TestCiliumClusterwideNetworkPolicy_RequiredMatchCRD` hold the list to their CRDs.
 
@@ -603,7 +603,7 @@ with their reason: a `cilium-networkpolicy`'s `nodeSelector`, a `cnpg-pooler`'s
 `template.spec.ephemeralContainers`, and the `generatorRef` of an `externalsecret`'s or a
 `clusterexternalsecret`'s `data[].sourceRef`. A refused omission counts only where the error
 names the field or one under it, by its full path; the two Cilium policy kinds refuse a label's
-`key` and an ICMP field's `type` in their decode instead, with an error naming no field, and the
+`key` in their decode instead, with an error naming no field, and the
 test names those with their reason. Any other field that cannot be measured fails the test. The
 required lists are those of the CRDs of the linked modules. The Prometheus operator, Flux and
 External Secrets kinds are read through the schema markers of their linked sources, by the same

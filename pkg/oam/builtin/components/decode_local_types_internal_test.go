@@ -17,7 +17,9 @@ import (
 // UnmarshalYAML of a package a kind of the scheme reaches, that no error of a
 // decode names as its struct: each with the reason. A type here is not admitted
 // to a refusal (decoderLocalTypes is).
-var localTypesNotDecoded = map[string]string{}
+var localTypesNotDecoded = map[string]string{
+	"plain": "helmGitRef's own UnmarshalJSON in this package, which a kind of the scheme reaches only because the tests register the Tripwire kind here (decoder_panic_internal_test.go); no kind's schema holds helmGitRef",
+}
 
 // decodeMethods are the methods whose body is where a decoder reads into a type
 // of its own, and so where an UnmarshalTypeError can name one.

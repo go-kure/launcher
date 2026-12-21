@@ -1130,8 +1130,9 @@ server does:
   `manifests` source reports it as its parse error, without one;
 - a document the decoder of its kind panics on is a build error, not a crash.
   The API type of a registered kind may decode itself and not handle what was
-  written: Cilium's ICMP field dereferences the `type` an `icmps` field of a
-  `CiliumNetworkPolicy` or a `CiliumClusterwideNetworkPolicy` left out. Since
+  written: Cilium's ICMP field dereferenced the `type` an `icmps` field of a
+  `CiliumNetworkPolicy` or a `CiliumClusterwideNetworkPolicy` left out, until
+  Cilium v1.20.6. Since
   go-kure/kure#1009 kure's parser reports the panic itself, as that document's
   parse error. The error names the object by its kind and its name and holds the
   panic (`decoding rendered manifests: document 1 (CiliumNetworkPolicy

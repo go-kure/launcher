@@ -218,9 +218,10 @@ func repeatedJSONKeyIn(dec *json.Decoder, stack *[]repeatSegment) (bool, error) 
 // decodeJSONRecovering is dec.Decode(out) with a panic turned into an error
 // that names T and the panic's value. T is an external API type, and a type
 // under it may decode itself with code that does not expect every value an
-// author can write: Cilium's ICMPField.UnmarshalJSON dereferences a nil pointer
-// when `type` is absent. An authored document must end as a build error, not as
-// a crash, for that decoder and for the next one a dependency bump brings.
+// author can write: Cilium's ICMPField.UnmarshalJSON dereferenced a nil pointer
+// when `type` was absent, until v1.20.6. An authored document must end as a
+// build error, not as a crash, for any such decoder and for the next one a
+// dependency bump brings.
 //
 // Only the decode call is covered, and with it every UnmarshalJSON the decode
 // reaches: encoding/json's, an external type's, and a launcher type's own (the

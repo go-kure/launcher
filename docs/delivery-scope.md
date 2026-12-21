@@ -1429,10 +1429,10 @@ and by scope, whatever component or trait emits it.
     checked or left, and another holds the refusal of an object with no rule to the API
     server's own expression validator.
   - The required list of a rule is read from the CRD and held to it by a test: 59
-    fields the Cilium type writes whether or not they were authored. Two optional
-    fields are required as well, a listener's `priority` and the `kind` of its Envoy
-    configuration, because the type writes an unauthored one as `0` and as the empty
-    string, and the API refuses both. The list is kept by hand, not generated
+    fields the Cilium type writes whether or not they were authored. One optional
+    field is required as well, the `kind` of a listener's Envoy configuration, because
+    the type writes an unauthored one as the empty string, and the API refuses it (a
+    listener's `priority` is optional since Cilium v1.20.6: the type leaves it out). The list is kept by hand, not generated
     (go-kure/launcher#883): it is one rule's list, shared with the trait and read under
     `spec` and `specs`, and it refuses every field the derivation finds.
   - **Hosts are not checked:** the names a rule holds (`toFQDNs`, DNS rules, an HTTP
@@ -1451,9 +1451,8 @@ and by scope, whatever component or trait emits it.
   - It refuses a required field that was not authored, by its path: the fields the
     CiliumNetworkPolicy CRD requires inside a rule that the Cilium type writes whether
     or not they were authored (a match expression's `key` and `operator`, an
-    `authentication`'s `mode`, a TLS context's `secret`), and a listener's `priority`
-    and the `kind` of its `envoyConfig`, which the type writes with a value the API
-    refuses. Such a document was emitted before, with the empty value in place of the
+    `authentication`'s `mode`, a TLS context's `secret`), and the `kind` of a
+    listener's `envoyConfig`, which the type writes with a value the API refuses. Such a document was emitted before, with the empty value in place of the
     field. A test holds the list to the CRD of the linked module.
   - The `cilium-networkpolicy` trait refuses the same, under the three fields of a rule
     it publishes (`endpointSelector`, `ingress`, `egress`): it decodes into the same
@@ -2648,7 +2647,8 @@ list and the disposition of every item:
     PersistentVolume in an API version the scheme does not register. An object the decoder
     of its kind panics on is refused the same way, as is such a document in a `manifests`
     source or a rendered chart, named by its kind and name (a Cilium policy whose
-    `icmps` field leaves its `type` out is the known case): a build error, not a crash.
+    `icmps` field left its `type` out was the known case until Cilium v1.20.6): a build
+    error, not a crash.
     Kure's parser reports that panic as the document's parse error (go-kure/kure#1009).
   - `manifests` and `crd` (`manifestConfig.ApplyPolicy`, `enforceManifestPolicy`,
     `manifestsource.go`): the objects of an `inline` source are checked at the policy

@@ -1717,21 +1717,19 @@ namespace. The trait therefore refuses an unknown key inside a selector by its p
 example `unknown field "ingress[0].fromEndpoints[1].matchLabel"`, at every position of the
 three properties the trait takes (`endpointSelector`, `ingress`, `egress`) that holds one:
 `endpointSelector`, `fromEndpoints`, `toEndpoints`, `fromNodes`, `toNodes` and a CIDR
-entry's `cidrGroupSelector`. The same check covers the one other such type those properties
-reach, an ICMP field (`icmps[].fields[]`, which declares `family` and `type`). The
-positions are found from the Cilium types by `builtin.UnknownCiliumKeyPath`, which knows
-every type under a Cilium rule that decodes itself, a rule label and the deny rules
-included; the trait takes neither. A test fails when a Cilium bump adds such a type and it
-is not checked.
+entry's `cidrGroupSelector`. The positions are found from the Cilium types by
+`builtin.UnknownCiliumKeyPath`, which knows every type under a Cilium rule that decodes
+itself, a rule label and the deny rules included; the trait takes neither. A test fails
+when a Cilium bump adds such a type and it is not checked. An ICMP field (`icmps[].fields[]`, which declares
+`family` and `type`) decodes like any plain type since Cilium v1.20.6, so a key it does not
+declare, such as `code`, is refused by the strict decode: `json: unknown field "code"`.
 
 **Breaking**: a `cilium-networkpolicy` trait whose selector holds an unknown key built
 before, with a selector wider than written, and is now refused.
 
-**An ICMP field needs its `type`.** Cilium's own decoding of `icmps[].fields[]` panics when
-`type` is absent or null. The build refuses such a rule with an error that names the Cilium
-rule type and the panic (`the decoder of api.Rule panicked on this value: …`); it does not
-name the field's position, so look for an `icmps` field without a `type`. Before this the
-build crashed on that document.
+**An ICMP field needs its `type`.** The build refuses an `icmps[].fields[]` entry whose
+`type` is absent or null, by its path (`egress[0].icmps[0].fields[0].type: required (…)`).
+Cilium's own decoding of such an entry panicked until v1.20.6.
 
 **Required fields.** Cilium's rule type writes some fields the CiliumNetworkPolicy CRD
 requires whether or not they were authored, so a rule that left one out built, and its
@@ -1752,10 +1750,10 @@ required (…)`), under the three properties it takes:
   `name`;
 - an HTTP header match's `name`, and the `name` of its `secret` where one is authored.
 
-Two more are optional to the API and required here, a listener's `priority` and the
-`kind` of its `envoyConfig`: the type writes an unauthored one as `0` and as the empty
-string, and the API refuses both (a priority is 1 to 100, a kind is `CiliumEnvoyConfig`
-or `CiliumClusterwideEnvoyConfig`).
+One more is optional to the API and required here, the `kind` of a listener's
+`envoyConfig`: the type writes an unauthored one as the empty string, and the API refuses
+it (a kind is `CiliumEnvoyConfig` or `CiliumClusterwideEnvoyConfig`). A listener's
+`priority` is optional: since Cilium v1.20.6 the type leaves an unauthored one out.
 
 A field is required only where its parent is authored: a rule with no `authentication`
 needs no `mode`. A null is absence, so `operator:` with no value is a field left out, and

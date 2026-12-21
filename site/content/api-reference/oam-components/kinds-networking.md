@@ -320,27 +320,27 @@ authored, by its path (`spec.ingress[0].authentication.mode: required (…)`):
   port's `terminatingTLS` and `originatingTLS` and that Secret's `name`; an HTTP
   header match's `name`, and the `name` of its `secret` where one is authored.
 
-Two more are optional to the API and required here: a listener's `priority` and
-the `kind` of its `envoyConfig`. The type writes an unauthored one as `0` and as
-the empty string, and the API refuses both (a priority is 1 to 100, a kind is
-`CiliumEnvoyConfig` or `CiliumClusterwideEnvoyConfig`), so a listener that
-leaves one out cannot be emitted. The CRD names a `nodeSelector`'s match
+One more is optional to the API and required here: the `kind` of a listener's
+`envoyConfig`. The type writes an unauthored one as the empty string, and the
+API refuses it (a kind is `CiliumEnvoyConfig` or
+`CiliumClusterwideEnvoyConfig`), so a listener that leaves it out cannot be
+emitted. A listener's `priority` is optional: since Cilium v1.20.6 the type
+leaves an unauthored one out. The CRD names a `nodeSelector`'s match
 expressions as well, and so does the list: an incomplete one is refused by this
 rule, a complete one by the rule below, in Validation (a rule with a
 `nodeSelector`). A rule label without its `key` is
-refused earlier, by Cilium's own decoding, as an `icmps` field without its
-`type` is (below). An authored empty value in a required field is not checked:
-it is the API server's to refuse.
+refused earlier, by Cilium's own decoding. An authored empty value in a
+required field is not checked: it is the API server's to refuse.
 
 **The list is kept by hand, not generated**, as the
 `cilium-clusterwidenetworkpolicy` kind's is, while the other Cilium kinds' lists
 are generated: it is one rule's list, shared with the trait; it is read under
 two prefixes, `spec` and `specs`, which the generated lists' API server harness
-does not take; two of its fields (`labels[].key`, `icmps[].fields[].type`) the
-decode refuses first, which that harness's both-ways rows do not handle, though
-the derivation lists both; and it holds fields no generated list has a place for
-(the listener's `priority` and Envoy configuration `kind`, which the API does
-not require). It refuses every field the derivation finds all the same: neither
+does not take; one of its fields (`labels[].key`) the decode refuses first,
+which that harness's both-ways rows do not handle, though the derivation lists
+it; and it holds a field no generated list has a place for (the Envoy
+configuration `kind`, which the API does not require). It refuses every field
+the derivation finds all the same: neither
 kind has a field in the pin (see ["Required fields a kind writes unauthored and
 does not
 refuse"](conventions.md#required-fields-a-kind-writes-unauthored-and-does-not-refuse)).
@@ -396,14 +396,17 @@ empty selector, which selects every endpoint of the namespace, and a peer
 misspelt the same way would match every endpoint. The check covers every
 position that holds a selector (`endpointSelector`, `fromEndpoints`,
 `toEndpoints`, `fromNodes`, `toNodes`, a CIDR entry's `cidrGroupSelector`, under
-the deny lists too) and the two other types under a rule that unmarshal
-themselves: an `icmps` field (`family`, `type`) and an entry of `labels` in its
-object form (`key`, `value`, `source`).
+the deny lists too) and the one other type under a rule that unmarshals
+itself: an entry of `labels` in its object form (`key`, `value`, `source`). An
+`icmps` field (`family`, `type`) decodes like any plain type since Cilium
+v1.20.6, so a key it does not declare, such as `code`, is refused by the strict
+decode (`json: unknown field "code"`).
 
-**An `icmps` field needs its `type`.** Cilium's own decoding of the field panics
-when `type` is absent or null; the component is refused with an error that names
-the panic (`… the decoder of … panicked on this value: …`) and not the field's
-position, so look for an `icmps` field without a `type`.
+**An `icmps` field needs its `type`.** A field whose `type` is absent or null is
+refused by its path (`spec.egress[0].icmps[0].fields[0].type: required (…)`).
+Cilium's own decoding of such a field panicked until v1.20.6. A `type` that is
+no ICMP type name or number is left to the API server, whose CRD checks it
+against a pattern; Cilium's own decoding refused it until v1.20.6.
 
 **No environment policy applies:** `ApplyPolicy` is a no-op, and the policy's
 capability lists gate trait types, so a policy that forbids the
@@ -972,15 +975,13 @@ omission. Each is refused where its parent is authored, by its path
   port's `terminatingTLS` and `originatingTLS` and that Secret's `name`; an HTTP
   header match's `name`, and the `name` of its `secret` where one is authored.
 
-Two more are optional to the API and required here: a listener's `priority` and
-the `kind` of its `envoyConfig`. The type writes an unauthored one as `0` and as
-the empty string, and the API refuses both (a priority is 1 to 100, a kind is
-`CiliumEnvoyConfig` or `CiliumClusterwideEnvoyConfig`), so a listener that
-leaves one out cannot be emitted. An `icmps` field without its `type` and a rule
-label without its `key` are refused earlier, by Cilium's own decoding, with the
-decode error (for the `type`, one that names a panic and not the field's
-position). The list is kept by hand, not generated, for the reasons the
-`cilium-networkpolicy` kind gives.
+One more is optional to the API and required here: the `kind` of a listener's
+`envoyConfig`. The type writes an unauthored one as the empty string, and the
+API refuses it (a kind is `CiliumEnvoyConfig` or
+`CiliumClusterwideEnvoyConfig`), so a listener that leaves it out cannot be
+emitted. A rule label without its `key` is refused earlier, by Cilium's own
+decoding, with the decode error. The list is kept by hand, not generated, for
+the reasons the `cilium-networkpolicy` kind gives.
 
 ### Outputs
 

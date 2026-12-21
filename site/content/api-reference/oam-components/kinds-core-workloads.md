@@ -2269,11 +2269,10 @@ HorizontalPodAutoscaler in such a
 version whose `maxReplicas` is not an integer, and an object that does not serialize
 (a float or bool mapping key; an integer key is a string name, so `80: http` on a
 custom resource is checked and emitted).
-So is an object the decoder of its kind panics on, which crashed the build before: a
-`CiliumNetworkPolicy` or `CiliumClusterwideNetworkPolicy` whose `icmps` field leaves its
-`type` out, for one (`passthrough: object CiliumNetworkPolicy "demo/p": the object cannot
-be read, …: the decoder panicked on CiliumNetworkPolicy "demo/p": …`, the parse error kure
-gives such an object). The refusal quotes no value of the object
+So is an object the decoder of its kind panics on, which crashed the build before (a
+`CiliumNetworkPolicy` whose `icmps` field left its `type` out did, until Cilium v1.20.6; the
+refusal reads `passthrough: object <Kind> "demo/p": the object cannot be read, …: the decoder
+panicked on <Kind> "demo/p": …`, the parse error kure gives such an object). The refusal quotes no value of the object
 (go-kure/launcher#1862): it gives the field and its Go type where the JSON decoder names
 them, and otherwise the kind of failure alone (`a value is no duration`), so a duration, a
 timestamp, a quantity or base64 data that does not parse is not located by field. The same
@@ -2371,8 +2370,8 @@ claim no longer builds, and the output of other kinds gains the fields that had 
 dropped. The same known limit applies (a key inside a type that unmarshals itself, a
 CRD's `items` schema for one, is still dropped). A document the decoder of its kind
 panics on is a build error naming the object, as it is there (`manifest source: parse
-manifests: document 1 (CiliumNetworkPolicy "demo/p"): parse error in Kubernetes
-object: failed to decode object: the decoder panicked on CiliumNetworkPolicy
+manifests: document 1 (<Kind> "demo/p"): parse error in Kubernetes
+object: failed to decode object: the decoder panicked on <Kind>
 "demo/p": …`), and so is malformed JSON the decoder
 cannot read past. A refusal of what does not decode names each document and quotes
 none of its values, as under `helmtemplate`'s *Rendered objects*

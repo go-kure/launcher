@@ -116,9 +116,7 @@ func ciliumRuleRequiredFromCRD(t *testing.T, schema apiextensionsv1.JSONSchemaPr
 	// Optional, written unauthored, and the written value refused by the CRD.
 	wantRefusedZero := []string{
 		"egress[].toPorts[].listener.envoyConfig.kind",
-		"egress[].toPorts[].listener.priority",
 		"ingress[].toPorts[].listener.envoyConfig.kind",
-		"ingress[].toPorts[].listener.priority",
 	}
 	// Optional, written unauthored, and admitted: a label without a source
 	// carries `source: ""`, which Cilium reads as any source.

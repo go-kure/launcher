@@ -146,9 +146,9 @@ func TestCiliumNetworkPolicyHandler_SelectAllIsAuthored(t *testing.T) {
 // selector unmarshals itself, so the strict decode does not reach inside it, and
 // a misspelt key would leave the empty selector, which selects everything. The
 // kind refuses the key by its path at every position that holds a selector, in
-// `spec` and in `specs`, and inside an ICMP field and a rule label, the other
-// types under a rule that unmarshal themselves. The positions are held to the
-// Cilium types by the tests of builtin.UnknownCiliumKeyPath.
+// `spec` and in `specs`, and inside a rule label, the other type under a rule
+// that unmarshals itself. The positions are held to the Cilium types by the
+// tests of builtin.UnknownCiliumKeyPath.
 func TestCiliumNetworkPolicyHandler_RefusesUnknownSelectorKey(t *testing.T) {
 	misspelt := map[string]any{"matchLabel": map[string]any{"role": "db"}}
 	with := func(key string, value any) map[string]any {
@@ -171,7 +171,6 @@ func TestCiliumNetworkPolicyHandler_RefusesUnknownSelectorKey(t *testing.T) {
 		"deny list":            {map[string]any{"spec": with("ingressDeny", []any{map[string]any{"fromEndpoints": []any{misspelt}}})}, "spec.ingressDeny[0].fromEndpoints[0].matchLabel"},
 		"expression":           {map[string]any{"spec": with("endpointSelector", map[string]any{"matchExpressions": []any{map[string]any{"key": "role", "operator": "Exists", "value": "x"}}})}, "spec.endpointSelector.matchExpressions[0].value"},
 		"specs":                {map[string]any{"specs": []any{ciliumRule("db"), with("ingress", []any{map[string]any{"fromEndpoints": []any{misspelt}}})}}, "specs[1].ingress[0].fromEndpoints[0].matchLabel"},
-		"icmps field":          {map[string]any{"spec": with("egress", []any{map[string]any{"icmps": []any{map[string]any{"fields": []any{map[string]any{"family": "IPv4", "type": 8, "code": 0}}}}}})}, "spec.egress[0].icmps[0].fields[0].code"},
 		"rule label":           {map[string]any{"spec": with("labels", []any{map[string]any{"key": "team", "value": "db", "sources": "k8s"}})}, "spec.labels[0].sources"},
 		"node selector's key":  {map[string]any{"spec": with("nodeSelector", misspelt)}, "spec.nodeSelector"},
 		"selector under Spec":  {map[string]any{"Spec": with("endpointSelector", misspelt)}, "Spec.endpointSelector.matchLabel"},
@@ -186,29 +185,44 @@ func TestCiliumNetworkPolicyHandler_RefusesUnknownSelectorKey(t *testing.T) {
 	}
 }
 
-// TestCiliumNetworkPolicyHandler_ICMPFieldWithoutType: Cilium's own decoding of
-// an ICMP field dereferences a nil pointer when `type` is absent or null. The
-// component is refused, in `spec` and in `specs`; the build does not crash.
+// ciliumICMPRule is a rule whose one egress ICMP field is field.
+func ciliumICMPRule(field map[string]any) map[string]any {
+	r := ciliumRule("db")
+	r["egress"] = []any{map[string]any{"icmps": []any{map[string]any{"fields": []any{field}}}}}
+	return r
+}
+
+// TestCiliumNetworkPolicyHandler_ICMPFieldWithoutType: an ICMP field without its
+// `type`, absent or null, is refused in `spec` and in `specs` as a field the API
+// requires (Cilium's own decoding of it panicked until v1.20.6).
 func TestCiliumNetworkPolicyHandler_ICMPFieldWithoutType(t *testing.T) {
-	rule := func(field map[string]any) map[string]any {
-		r := ciliumRule("db")
-		r["egress"] = []any{map[string]any{"icmps": []any{map[string]any{"fields": []any{field}}}}}
-		return r
-	}
 	for name, props := range map[string]map[string]any{
-		"absent":    {"spec": rule(map[string]any{"family": "IPv4"})},
-		"null":      {"spec": rule(map[string]any{"family": "IPv4", "type": nil})},
-		"empty":     {"spec": rule(map[string]any{})},
-		"in specs":  {"specs": []any{ciliumRule("db"), rule(map[string]any{"family": "IPv6"})}},
-		"with typo": {"spec": rule(map[string]any{"family": "IPv4", "typ": 8})},
+		"absent":   {"spec": ciliumICMPRule(map[string]any{"family": "IPv4"})},
+		"null":     {"spec": ciliumICMPRule(map[string]any{"family": "IPv4", "type": nil})},
+		"empty":    {"spec": ciliumICMPRule(map[string]any{})},
+		"in specs": {"specs": []any{ciliumRule("db"), ciliumICMPRule(map[string]any{"family": "IPv6"})}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			err := coreKindErr(&components.CiliumNetworkPolicyHandler{}, "cilium-networkpolicy", "db-allow", props)
-			if err == nil {
-				t.Fatal("the component was accepted, want the ICMP field without a type refused")
+			if err == nil || !strings.Contains(err.Error(), "fields[0].type: required") {
+				t.Fatalf("err = %v, want the ICMP type required", err)
 			}
-			for _, want := range []string{"properties do not decode into a cilium.io/v2 CiliumNetworkPolicy", "panicked"} {
-				if !strings.Contains(err.Error(), want) {
+		})
+	}
+}
+
+// TestCiliumNetworkPolicyHandler_ICMPFieldUnknownKey: a key the ICMP field does
+// not declare is refused by the strict decode, as in any plain type of the
+// rule. `code` is one: Cilium's ICMP field has `family` and `type` only.
+func TestCiliumNetworkPolicyHandler_ICMPFieldUnknownKey(t *testing.T) {
+	for name, field := range map[string]map[string]any{
+		"code":        {"family": "IPv4", "type": 8, "code": 0},
+		"typo's type": {"family": "IPv4", "typ": 8},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := coreKindErr(&components.CiliumNetworkPolicyHandler{}, "cilium-networkpolicy", "db-allow", map[string]any{"spec": ciliumICMPRule(field)})
+			for _, want := range []string{"properties do not decode into a cilium.io/v2 CiliumNetworkPolicy", "unknown field"} {
+				if err == nil || !strings.Contains(err.Error(), want) {
 					t.Errorf("err = %v, want it to contain %q", err, want)
 				}
 			}
@@ -453,12 +467,6 @@ func TestCiliumNetworkPolicyHandler_RequiredFields(t *testing.T) {
 				"matchExpressions": []any{map[string]any{"key": "tier", "values": []any{"data"}}},
 			})}},
 			"specs[1].endpointSelector.matchExpressions[0].operator: required (",
-		},
-		"listener without priority": {
-			map[string]any{"spec": with("egress", port("listener", map[string]any{
-				"name": "edge", "envoyConfig": map[string]any{"kind": "CiliumEnvoyConfig", "name": "edge-listener"},
-			}))},
-			"spec.egress[0].toPorts[0].listener.priority: required (",
 		},
 		"incomplete node selector": {
 			map[string]any{"spec": with("nodeSelector", map[string]any{

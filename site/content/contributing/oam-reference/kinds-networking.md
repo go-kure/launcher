@@ -48,7 +48,7 @@ named here is in `pkg/oam/builtin/components/`, in the file the note beside it n
     CiliumNetworkPolicy CRD of the linked module, its own file and not the
     cluster-wide policy's, and to the rule type, under `spec` and under `specs`,
     so a dependency bump that adds, drops or moves one fails there. ("the whole
-    list" is the reference's "Required" list, the 59 fields and the two more it
+    list" is the reference's "Required" list, the 59 fields and the one more it
     names, and "one" is a field of that list; the test is in
     `cilium_networkpolicy_internal_test.go`.)
   - The positions are found from the Cilium types, and a test fails when a
@@ -155,7 +155,7 @@ named here is in `pkg/oam/builtin/components/`, in the file the note beside it n
     to the CRD of the linked module and to the rule type, under `spec` and under
     `specs`, so a dependency bump that adds, drops or moves one fails there.
     ("the whole list" is the reference's "Required" list, the 59 fields and the
-    two more it names, and "one" is a field of that list; the test is in
+    one more it names, and "one" is a field of that list; the test is in
     `cilium_clusterwidenetworkpolicy_internal_test.go`.)
   - `TestCiliumClusterwideNetworkPolicy_SchemaChoices` lists every choice and
     expression rule of the linked CRD as checked or left, and fails on one that

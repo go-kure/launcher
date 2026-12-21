@@ -211,7 +211,6 @@ func TestCiliumSelfDecodedShapes_MatchTheTypes(t *testing.T) {
 	// One document per type that sets every key the type keeps.
 	examples := map[reflect.Type]string{
 		reflect.TypeFor[ciliumapi.EndpointSelector](): `{"matchLabels":{"role":"db"},"matchExpressions":[{"key":"tier","operator":"In","values":["a"]}]}`,
-		reflect.TypeFor[ciliumapi.ICMPField]():        `{"family":"IPv6","type":128}`,
 		reflect.TypeFor[ciliumlabels.Label]():         `{"key":"role","value":"db","source":"k8s"}`,
 	}
 	normal := func(t *testing.T, v any) any {
@@ -267,23 +266,23 @@ func TestCiliumSelfDecodedShapes_MatchTheTypes(t *testing.T) {
 	}
 }
 
-// TestUnknownCiliumKeyPath_ValueTypedICMPField: a caller's own type may hold an
-// ICMP field by value. Cilium's decoder panics on the null the walk probes the
-// key with; the key is declared all the same, and its value is walked.
-func TestUnknownCiliumKeyPath_ValueTypedICMPField(t *testing.T) {
+// TestUnknownCiliumKeyPath_ValueTypedEndpointSelector: a caller's own type may
+// hold a self-decoding Cilium type by value; the key is declared all the same,
+// and its value is walked.
+func TestUnknownCiliumKeyPath_ValueTypedEndpointSelector(t *testing.T) {
 	type holder struct {
-		ICMP ciliumapi.ICMPField `json:"icmp"`
+		Selector ciliumapi.EndpointSelector `json:"selector"`
 	}
-	valid := map[string]any{"icmp": map[string]any{"family": "IPv4", "type": 8}}
+	valid := map[string]any{"selector": map[string]any{"matchLabels": map[string]any{"role": "db"}}}
 	if _, _, err := builtin.DecodeStrictJSON[holder](valid); err != nil {
 		t.Fatalf("DecodeStrictJSON refused the valid document: %v", err)
 	}
 	if got := builtin.UnknownCiliumKeyPath[holder](valid); got != "" {
 		t.Errorf("UnknownCiliumKeyPath = %q for a valid field, want nothing", got)
 	}
-	typo := map[string]any{"icmp": map[string]any{"family": "IPv4", "type": 8, "zzUnknown": true}}
-	if got := builtin.UnknownCiliumKeyPath[holder](typo); got != "icmp.zzUnknown" {
-		t.Errorf("UnknownCiliumKeyPath = %q, want icmp.zzUnknown", got)
+	typo := map[string]any{"selector": map[string]any{"matchLabels": map[string]any{"role": "db"}, "zzUnknown": true}}
+	if got := builtin.UnknownCiliumKeyPath[holder](typo); got != "selector.zzUnknown" {
+		t.Errorf("UnknownCiliumKeyPath = %q, want selector.zzUnknown", got)
 	}
 }
 
@@ -319,12 +318,10 @@ func TestUnknownCiliumKeyPath_EveryPosition(t *testing.T) {
 		"ingress[0].fromEndpoints[0]",
 		"ingress[0].fromNodes[0]",
 		"ingress[0].fromCIDRSet[0].cidrGroupSelector",
-		"ingress[0].icmps[0].fields[0]",
 		"ingressDeny[0].fromEndpoints[0]",
 		"egress[0].toEndpoints[0]",
 		"egress[0].toNodes[0]",
 		"egress[0].toCIDRSet[0].cidrGroupSelector",
-		"egress[0].icmps[0].fields[0]",
 		"egressDeny[0].toEndpoints[0]",
 		"labels[0]",
 	} {

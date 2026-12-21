@@ -48,9 +48,9 @@ what was authored.
 - `CiliumRule(at)` is the required list of one Cilium policy rule under `at`
   (`spec`, `specs[]`, or `""` for paths from the rule itself): every field the
   CiliumNetworkPolicy and CiliumClusterwideNetworkPolicy CRDs require inside a
-  rule that the rule type writes unauthored, and two optional ones it writes with
-  a value the API refuses (a listener's `priority` as 0, the `kind` of its Envoy
-  configuration as the empty string).
+  rule that the rule type writes unauthored, and one optional one it writes with
+  a value the API refuses (the `kind` of a listener's Envoy configuration, as the
+  empty string).
 - `CiliumTraitFields()` names the rule fields the `cilium-networkpolicy` trait
   publishes (`endpointSelector`, `ingress`, `egress`), and `CiliumTraitRule()` is
   `CiliumRule("")` cut to the paths under them.
