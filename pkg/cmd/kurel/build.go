@@ -8,22 +8,12 @@ import (
 
 	"github.com/spf13/cobra"
 	"gopkg.in/yaml.v3"
-	"sigs.k8s.io/controller-runtime/pkg/client"
-
-	kio "github.com/go-kure/kure/pkg/io"
-	"github.com/go-kure/kure/pkg/stack"
-	"github.com/go-kure/kure/pkg/stack/layout"
 
 	"github.com/go-kure/launcher/pkg/errors"
+	libkurel "github.com/go-kure/launcher/pkg/kurel"
 	"github.com/go-kure/launcher/pkg/oam"
-	"github.com/go-kure/launcher/pkg/oam/builtin/registry"
 	"github.com/go-kure/launcher/pkg/oam/shipped"
 )
-
-// kurelDomain is the label/annotation domain the kurel CLI stamps into every transform.
-// The library default is oam.DefaultDomain ("gokure.dev"); kurel uses its own subdomain so
-// kurel-rendered manifests are self-describing. Embedders override via TransformContext.Domain.
-const kurelDomain = "launcher.gokure.dev"
 
 type buildOptions struct {
 	profilePath        string
@@ -152,7 +142,7 @@ func runBuild(cmd *cobra.Command, arg string, opts *buildOptions) error {
 		customTraitTypes = append(customTraitTypes, name)
 	}
 
-	transformer := newBuiltinTransformer()
+	transformer := libkurel.NewBuiltinTransformer()
 	// What launcher ships in the binary (go-kure/launcher#1735) registers first, so an
 	// application's own definition or model that names a shipped type is refused.
 	ships, err := shipped.Load(transformer)
@@ -184,80 +174,26 @@ func runBuild(cmd *cobra.Command, arg string, opts *buildOptions) error {
 		return errors.Wrapf(err, "parsing profile file %q", opts.profilePath)
 	}
 
-	transformer.SetCapabilityDefs(capDefs)
-	transformer.SetStrictCapabilities(opts.strictCapabilities)
-	transformer.SetWarningHandler(func(msg string) {
-		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "warning:", msg)
+	// The pipeline from here on, profile evaluation to encoded manifests, is the
+	// library's: the order its steps run in is documented where it lives.
+	res, err := libkurel.Render(transformer, libkurel.RenderInput{
+		Application:        app,
+		ApplicationSource:  appPath,
+		Profile:            profile,
+		ProfileSource:      opts.profilePath,
+		ClusterID:          opts.clusterID,
+		Namespace:          opts.namespace,
+		CapabilityDefs:     capDefs,
+		StrictCapabilities: opts.strictCapabilities,
+		Warn: func(msg string) {
+			_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "warning:", msg)
+		},
 	})
-
-	evaluatedProfile, err := transformer.EvaluateProfile(profile)
 	if err != nil {
-		return errors.Wrapf(err, "evaluating profile %q", opts.profilePath)
-	}
-
-	// Strictness stops at the envelope without this: ParseWithExtraTypes decodes with
-	// KnownFields(true), but every Properties field is map[string]any, so a component
-	// or trait property no handler declares was accepted and silently dropped
-	// (go-kure/launcher#408).
-	//
-	// It runs HERE, and the order is load-bearing twice over. It follows
-	// ResolveParameters above: a package-mode document authors `${...}` placeholders
-	// that are still bare strings until parameters are substituted, so checking before
-	// that point would fail an integer- or boolean-typed property on the placeholder's
-	// own type. And it follows EvaluateProfile: a trait a capability binding matches is
-	// checked for nested Required on the properties the rendering merges into, so the
-	// evaluated bindings must exist (go-kure/launcher#765).
-	//
-	// The profile's kubernetesVersion, when it states one, makes the same pass refuse
-	// an authored field whose Kubernetes feature gate is off by default at that release
-	// (go-kure/launcher#1183), unless its spec.featureGates sets that gate on, or sets
-	// a gate off that the release would enable (go-kure/launcher#1231). A profile
-	// without a version is judged as before.
-	var target *oam.KubernetesVersion
-	if v, ok := evaluatedProfile.Spec.TargetVersion(); ok {
-		target = &v
-	}
-	//
-	// The validator returns the document it validated, with the nested nulls stripped
-	// and the values normalized, and leaves app alone: Transform takes that copy, since
-	// it does not strip or normalize authored properties itself (go-kure/launcher#1282).
-	validated, err := transformer.ValidateAuthoredPropertiesForTargetWithGates(app, evaluatedProfile.Spec.Capabilities, target, evaluatedProfile.Spec.FeatureGates)
-	if err != nil {
-		return errors.Wrapf(err, "validating application file %q", appPath)
-	}
-
-	ctx := oam.TransformContext{
-		ClusterID:    opts.clusterID,
-		Namespace:    opts.namespace,
-		Capabilities: evaluatedProfile.Spec.Capabilities,
-		Domain:       kurelDomain,
-		// The same release the gate pass judged the authored properties by: the
-		// objects generated from them are held to it too (go-kure/launcher#1230).
-		TargetVersion: target,
-		// The profile's spec.featureGates ride with it (go-kure/launcher#1231).
-		FeatureGates: evaluatedProfile.Spec.FeatureGates,
-	}
-
-	cluster, err := transformer.Transform(validated, ctx)
-	if err != nil {
-		return errors.Wrap(err, "transforming application")
-	}
-
-	if err := rejectLayoutAugmenters(cluster.Node); err != nil {
 		return err
 	}
 
-	apps, err := oam.GenerateApplications(cluster)
-	if err != nil {
-		return errors.Wrap(err, "generating manifests")
-	}
-	if err := oam.CheckInDocumentCollisions(apps); err != nil {
-		return errors.Wrapf(err, "application %q", app.Metadata.Name)
-	}
-	transformer.WarnForcedVolumes(apps)
-	objects := generatedObjects(apps)
-
-	if len(objects) == 0 {
+	if len(res.Objects) == 0 {
 		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "warning: no resources generated")
 		if outputFile != "" {
 			// The named file holds the (empty) stream, never an earlier build's.
@@ -266,18 +202,13 @@ func runBuild(cmd *cobra.Command, arg string, opts *buildOptions) error {
 		return nil
 	}
 
-	yamlBytes, err := kio.EncodeObjectsToYAML(objects)
-	if err != nil {
-		return errors.Wrap(err, "encoding YAML output")
-	}
-
 	switch {
 	case outputFile != "":
-		return writeOutputFile(outputFile, yamlBytes)
+		return writeOutputFile(outputFile, res.YAML)
 	case opts.outputDir != "":
-		return writeOutputDir(opts.outputDir, app.Metadata.Name, yamlBytes)
+		return writeOutputDir(opts.outputDir, app.Metadata.Name, res.YAML)
 	default:
-		_, err = cmd.OutOrStdout().Write(yamlBytes)
+		_, err = cmd.OutOrStdout().Write(res.YAML)
 		return errors.Wrap(err, "writing to stdout")
 	}
 }
@@ -317,159 +248,6 @@ func loadSuppliedValues(opts *buildOptions) (map[string]any, error) {
 	}
 
 	return supplied, nil
-}
-
-// The five functions below are kurel's registration: newBuiltinTransformer and
-// the handler-schema tests read them. Each returns the library's exported set
-// (pkg/oam/builtin/registry), which holds every built-in launcher implements,
-// unfiltered: launcher has no handler for a type kurel leaves out. So
-// app-dependency, which orders one application after others while a
-// single-application build has nothing to order it against, keeps failing with
-// "no handler for policy type"; so do reconciliation and health-checks, and the
-// fluxcd-patches and fluxcd-postbuild traits: they configure delivery, which
-// kurel does not do (go-kure/launcher#781), and the error says so.
-
-// builtinComponentHandlers returns the built-in component handlers keyed by type.
-func builtinComponentHandlers() map[string]oam.ComponentHandler {
-	return registry.ComponentHandlers()
-}
-
-// builtinTraitHandlers returns the built-in trait handlers keyed by type.
-func builtinTraitHandlers() map[string]oam.TraitHandler {
-	return registry.TraitHandlers()
-}
-
-// builtinTraitLoweringRules returns the built-in trait-position lowering rules
-// (oam.TraitLoweringRule, D5) keyed by the trait type they claim.
-func builtinTraitLoweringRules() map[string]oam.TraitLoweringRule {
-	return registry.TraitLoweringRules()
-}
-
-// builtinComponentLoweringRules returns the built-in component-position lowering
-// rules (oam.ComponentLoweringRule, D1) keyed by the component type they claim.
-func builtinComponentLoweringRules() map[string]oam.ComponentLoweringRule {
-	return registry.ComponentLoweringRules()
-}
-
-// builtinPolicyHandlers returns the built-in application policy handlers keyed
-// by policy type.
-func builtinPolicyHandlers() map[string]oam.PolicyHandler {
-	return registry.PolicyHandlers()
-}
-
-// newBuiltinTransformer creates a Transformer pre-loaded with all supported
-// built-in component, trait and policy handlers and lowering rules.
-func newBuiltinTransformer() *oam.Transformer {
-	t := oam.NewTransformer(builtinComponentHandlers(), nil)
-	// "worker" is a component-position lowering rule, not a dispatchable handler:
-	// it lowers into a terminal "role-deployment" component (plus a synthesized
-	// "topology-spread" trait) for RoleDeploymentHandler/TopologySpreadHandler to
-	// dispatch on the next fixpoint round. "webservice" lowers into a same-name
-	// "role-deployment" and "service" pair, with the same synthesized trait on the
-	// "role-deployment". "helm" likewise lowers into the
-	// "helmrelease" or "helmtemplate" terminal, plus a generated Flux source for
-	// an inline URL, and "postgresql" into the CNPG kinds ("cnpg-cluster" with a
-	// post-policy step for its policy-dependent defaults, "cnpg-objectstore",
-	// "cnpg-pooler", "cnpg-database", "cnpg-scheduledbackup"), and "oci" into a same-name "ocirepository"
-	// and "fluxcd-kustomization" pair, or into the "fluxcd-kustomization" alone
-	// beside a generated "ocirepository" that several "oci" components share.
-	// None may also appear in
-	// builtinComponentHandlers — RegisterBuiltinComponentLowering panics on that
-	// collision.
-	for _, r := range builtinComponentLoweringRules() {
-		t.RegisterBuiltinComponentLowering(r)
-	}
-	for name, h := range builtinTraitHandlers() {
-		t.RegisterBuiltinTrait(name, h)
-	}
-	for name, h := range builtinPolicyHandlers() {
-		t.RegisterPolicy(name, h)
-	}
-	// "expose" is a trait-position lowering rule (D5), not a dispatchable handler:
-	// it lowers into a terminal "ingress" or "httproute" trait for IngressHandler/
-	// HTTPRouteHandler (registered above) to dispatch on the next fixpoint round.
-	// It must not also appear in builtinTraitHandlers — RegisterTraitLowering
-	// panics on that collision, which is the guard doing its job.
-	// RegisterBuiltinTraitLowering (not RegisterTraitLowering) so EvaluateProfile
-	// exempts "expose" from CapabilityDefinition schema application exactly like a
-	// built-in TraitHandler is exempt.
-	for _, r := range builtinTraitLoweringRules() {
-		t.RegisterBuiltinTraitLowering(r)
-	}
-	// Every registered type is also known by its identity (`deployment.apps@v1`,
-	// `webservice@v1`); a failure here is a defect in the built-in declarations,
-	// which TestTypeIDs_* hold to.
-	if err := registry.DeclareTypes(t); err != nil {
-		panic(fmt.Sprintf("kurel: declaring the built-in type identities: %v", err))
-	}
-	return t
-}
-
-// rejectLayoutAugmenters walks the transform result and fails loudly if any
-// component's config implements layout.LayoutAugmenter without also
-// implementing oam.LayoutAugmentationCoverage returning true, i.e. one whose
-// AugmentLayout adds resources its Generate output does not contain. The
-// build's generation (oam.GenerateApplications) never constructs or walks a
-// layout.ManifestLayout, so such resources would otherwise be silently
-// dropped, leaving any reference to them in the generated objects dangling.
-// No built-in component needs this today: the only built-in augmenter,
-// helmtemplate, reports coverage. The guard stays fail-closed for a
-// registered handler that does: a LayoutAugmenter that does not also
-// implement LayoutAugmentationCoverage, or implements it but returns false, is
-// rejected — only an explicit true (asserting that Generate's own output
-// already covers everything AugmentLayout would add, as helmtemplate's hook
-// partition does) is let through.
-func rejectLayoutAugmenters(node *stack.Node) error {
-	if node == nil {
-		return nil
-	}
-	if node.Bundle != nil {
-		if err := rejectLayoutAugmentersInBundle(node.Bundle); err != nil {
-			return err
-		}
-	}
-	for _, child := range node.Children {
-		if err := rejectLayoutAugmenters(child); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// rejectLayoutAugmentersInBundle mirrors oam.GenerateApplications' traversal (a
-// bundle's own applications, then its children) so every Application this build
-// would actually generate is checked.
-func rejectLayoutAugmentersInBundle(bundle *stack.Bundle) error {
-	if bundle == nil {
-		return nil
-	}
-	for _, app := range bundle.Applications {
-		if _, ok := app.Config.(layout.LayoutAugmenter); !ok {
-			continue
-		}
-		if cov, ok := app.Config.(oam.LayoutAugmentationCoverage); ok && cov.GenerateCoversAugmentLayout() {
-			continue
-		}
-		return errors.Errorf(
-			"kurel build: component %q needs layout-level resources that this build path cannot generate — kurel build does not walk a layout.ManifestLayout, so those resources would be silently missing from the output; switch the component to a mode that does not need one",
-			app.Name)
-	}
-	for _, child := range bundle.Children {
-		if err := rejectLayoutAugmentersInBundle(child); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// generatedObjects flattens the generated applications into the build's output
-// order.
-func generatedObjects(apps []oam.GeneratedApplication) []*client.Object {
-	var objects []*client.Object
-	for _, app := range apps {
-		objects = append(objects, app.Objects...)
-	}
-	return objects
 }
 
 // outputFileFlag returns the global -f/--output-file, or "" when it was not

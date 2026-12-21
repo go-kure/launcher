@@ -35,19 +35,19 @@ import (
 var kindLists = []struct {
 	file, name string
 }{
-	{"../../oam/builtin/registry/registry.go", "ComponentHandlers.return"},
-	{"build_test.go", "TestBuiltinComponentHandlers_RegisteredTypes.wantHandlers"},
+	{"../oam/builtin/registry/registry.go", "ComponentHandlers.return"},
+	{"builtin_test.go", "TestBuiltinComponentHandlers_RegisteredTypes.wantHandlers"},
 	{"component_label_invariant_test.go", "componentLabelFixtures"},
 	{"kind_trait_object_claim_test.go", "kindTraitPairs"},
-	{"../../oam/builtin/components/core_kinds_test.go", "coreKindSchemas"},
-	{"../../oam/builtin/components/image_fields_internal_test.go", "imageFieldTypes"},
-	{"../../oam/builtin/components/kind_api_sets_internal_test.go", "apiSetKinds"},
-	{"../../oam/builtin/components/kind_policy_free_test.go", "policyFreeKinds"},
-	{"../../oam/builtin/components/kind_policy_free_test.go", "TestPolicyFreeKinds_GenerateCopies.reaches"},
-	{"../../oam/builtin/components/kind_policy_free_test.go", "TestPolicyFreeKinds_Refusals.cases"},
-	{"../../oam/builtin/components/monitoring_kinds_internal_test.go", "monitoringKinds"},
-	{"../../oam/builtin/components/required_written_pin_internal_test.go", "requiredWrittenKinds"},
-	{"../../oam/validate.go", "validComponentTypes"},
+	{"../oam/builtin/components/core_kinds_test.go", "coreKindSchemas"},
+	{"../oam/builtin/components/image_fields_internal_test.go", "imageFieldTypes"},
+	{"../oam/builtin/components/kind_api_sets_internal_test.go", "apiSetKinds"},
+	{"../oam/builtin/components/kind_policy_free_test.go", "policyFreeKinds"},
+	{"../oam/builtin/components/kind_policy_free_test.go", "TestPolicyFreeKinds_GenerateCopies.reaches"},
+	{"../oam/builtin/components/kind_policy_free_test.go", "TestPolicyFreeKinds_Refusals.cases"},
+	{"../oam/builtin/components/monitoring_kinds_internal_test.go", "monitoringKinds"},
+	{"../oam/builtin/components/required_written_pin_internal_test.go", "requiredWrittenKinds"},
+	{"../oam/validate.go", "validComponentTypes"},
 }
 
 // kindListKeyFields names, for a list of kindLists whose entries are structs
@@ -68,10 +68,10 @@ var kindListKeyFields = map[string]string{
 var kindTables = []struct {
 	file, heading string
 }{
-	{"README.md", "## `kurel build`"},
+	{"../cmd/kurel/README.md", "## `kurel build`"},
 	{allowlistTable.file, allowlistTable.heading},
-	{"../../oam/builtin/components/README.md", "## Component types"},
-	{"../../../docs/oam/design-kurel-package.md", "### 4.2 Supported component types (Phase 1)"},
+	{"../oam/builtin/components/README.md", "## Component types"},
+	{"../../docs/oam/design-kurel-package.md", "### 4.2 Supported component types (Phase 1)"},
 }
 
 // allowlistTable is the table of the "Parsing and type identity" part of the OAM
@@ -81,7 +81,7 @@ var kindTables = []struct {
 // (webservice, helm, postgresql).
 var allowlistTable = struct {
 	file, heading, list string
-}{"../../../site/content/api-reference/oam/parsing-and-types.md", "### Component type allowlist", "../../oam/validate.go"}
+}{"../../site/content/api-reference/oam/parsing-and-types.md", "### Component type allowlist", "../oam/validate.go"}
 
 // The reasons more than one component type gives for having no row.
 const (
@@ -205,7 +205,7 @@ func TestKindLists_Complete(t *testing.T) {
 // properties TestHandParsedKinds_CoverEveryUpstreamField holds to every field
 // of their upstream type. It is not a list of kindLists: its rows stand in no
 // order of their types, and it names only the hand-parsed kinds.
-const parityKindsFile = "../../oam/builtin/components/hand_parsed_parity_internal_test.go"
+const parityKindsFile = "../oam/builtin/components/hand_parsed_parity_internal_test.go"
 
 // TestKindLists_OwnPropertiesHaveParityRows fails where the types
 // kindListExceptions excepts with ownProperties and the rows of parityKinds

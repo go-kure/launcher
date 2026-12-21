@@ -1,6 +1,8 @@
 package launcher
 
 import (
+	"go/parser"
+	"go/token"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -143,4 +145,47 @@ func goDirs(t *testing.T) map[string]bool {
 		}
 	}
 	return dirs
+}
+
+const modulePath = "github.com/go-kure/launcher/"
+
+// TestKurelLibraryImportRule keeps pkg/kurel a library: it may import pkg/oam,
+// the built-in handlers under it and pkg/errors, and no file of it, test files
+// included, may import pkg/cmd, where the command line lives.
+func TestKurelLibraryImportRule(t *testing.T) {
+	files, err := filepath.Glob("pkg/kurel/*.go")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no Go files found in pkg/kurel (err %v)", err)
+	}
+	for _, f := range files {
+		for _, imp := range moduleImports(t, f) {
+			if imp == "pkg/cmd" || strings.HasPrefix(imp, "pkg/cmd/") {
+				t.Errorf("%s imports %s: the library must not import the command line", f, imp)
+			}
+			if strings.HasSuffix(f, "_test.go") {
+				continue
+			}
+			if imp != "pkg/errors" && imp != "pkg/oam" && !strings.HasPrefix(imp, "pkg/oam/") {
+				t.Errorf("%s imports %s: the library may import pkg/oam, its built-ins and pkg/errors only", f, imp)
+			}
+		}
+	}
+}
+
+// moduleImports returns the import paths of a Go file that name a package of
+// this module, relative to the module root.
+func moduleImports(t *testing.T, path string) []string {
+	t.Helper()
+	file, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.ImportsOnly)
+	if err != nil {
+		t.Fatalf("parse %s: %v", path, err)
+	}
+	var out []string
+	for _, spec := range file.Imports {
+		p := strings.Trim(spec.Path.Value, `"`)
+		if strings.HasPrefix(p, modulePath) {
+			out = append(out, strings.TrimPrefix(p, modulePath))
+		}
+	}
+	return out
 }
