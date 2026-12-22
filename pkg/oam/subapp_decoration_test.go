@@ -315,7 +315,7 @@ type policyOpConfig struct {
 	bundle     *stack.Bundle
 }
 
-func (c *policyOpConfig) ApplyPolicy(Policy) error {
+func (c *policyOpConfig) ApplyPolicy(EnvironmentPolicy) error {
 	// By pointer: a sibling group member's application is not in the bundle.
 	target := c.own
 	if c.target != "" {

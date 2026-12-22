@@ -216,7 +216,7 @@ func refNamesRequired(kind string, at ...string) map[string]string {
 // not held to the limit either: cert-manager lays the authored block over the
 // controller's own defaults key by key, so the pair that reaches the pod is
 // not the authored one.
-func enforceIssuerPolicy(spec *certv1.IssuerSpec, p oam.Policy) error {
+func enforceIssuerPolicy(spec *certv1.IssuerSpec, p oam.EnvironmentPolicy) error {
 	if spec.ACME == nil {
 		return nil
 	}
@@ -240,7 +240,7 @@ func enforceIssuerPolicy(spec *certv1.IssuerSpec, p oam.Policy) error {
 
 // enforceSolverPodResources holds the resources of one solver pod template,
 // under the path at, to the policy's cpu and memory maxima.
-func enforceSolverPodResources(at string, tmpl *cmacme.ACMEChallengeSolverHTTP01IngressPodTemplate, p oam.Policy) error {
+func enforceSolverPodResources(at string, tmpl *cmacme.ACMEChallengeSolverHTTP01IngressPodTemplate, p oam.EnvironmentPolicy) error {
 	if tmpl == nil || tmpl.Spec.Resources == nil {
 		return nil
 	}
@@ -256,7 +256,7 @@ func enforceSolverPodResources(at string, tmpl *cmacme.ACMEChallengeSolverHTTP01
 // keystore password written into the object is refused, since the object, and
 // with it the password, is in the build's output. The message quotes nothing
 // of the value. A policy that does not implement that interface allows it.
-func enforceCertificatePolicy(spec *certv1.CertificateSpec, p oam.Policy) error {
+func enforceCertificatePolicy(spec *certv1.CertificateSpec, p oam.EnvironmentPolicy) error {
 	if oam.ExplicitSecretsAllowed(p) || spec.Keystores == nil {
 		return nil
 	}

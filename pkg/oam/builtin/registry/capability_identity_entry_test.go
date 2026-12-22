@@ -21,7 +21,7 @@ func (p *capabilityListsPolicy) RequiredCapabilities() []string  { return p.requ
 // transformWithMetadataTrait transforms one webservice that carries the built-in metadata trait,
 // written as written (the plain name or the full identity), on a transformer whose built-ins
 // declare their identities.
-func transformWithMetadataTrait(t *testing.T, written string, policy oam.Policy) error {
+func transformWithMetadataTrait(t *testing.T, written string, policy oam.EnvironmentPolicy) error {
 	t.Helper()
 	tr := newTransformer()
 	if err := registry.DeclareTypes(tr); err != nil {

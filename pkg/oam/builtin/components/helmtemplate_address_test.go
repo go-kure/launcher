@@ -58,7 +58,7 @@ func refusalOf(t *testing.T, err error) *oam.PolicyRefusal {
 func TestHelmTemplate_RefusesAChartOnANonPublicAddress(t *testing.T) {
 	withAllowances(t, false, true)
 	srvURL, requests := startCountingHelmChartServer(t, "testchart", "0.1.0", contentChartFiles)
-	for name, policy := range map[string]oam.Policy{
+	for name, policy := range map[string]oam.EnvironmentPolicy{
 		"NoopPolicy":                   &oam.NoopPolicy{},
 		"a policy naming another host": internalChartPolicy{NoopPolicy: &oam.NoopPolicy{}, hosts: []string{"charts.example"}},
 	} {

@@ -163,7 +163,7 @@ func generateKindWithPolicy(t *testing.T, kind struct {
 	name    string
 	handler oam.ComponentHandler
 	props   map[string]any
-}, props map[string]any, p oam.Policy) (corev1.PodSpec, error) {
+}, props map[string]any, p oam.EnvironmentPolicy) (corev1.PodSpec, error) {
 	t.Helper()
 	cfg := objects2Config(t, kind.handler, kind.name, props)
 	if err := cfg.(oam.Enforceable).ApplyPolicy(p); err != nil {

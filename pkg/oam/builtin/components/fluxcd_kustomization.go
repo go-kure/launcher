@@ -196,7 +196,7 @@ type FluxcdKustomizationConfig struct {
 // ApplyPolicy is a no-op: a Kustomization pulls nothing itself. sourceRef is a
 // reference to a source, and the allowed-registries policy is enforced on the
 // source component that names the registry.
-func (c *FluxcdKustomizationConfig) ApplyPolicy(_ oam.Policy) error { return nil }
+func (c *FluxcdKustomizationConfig) ApplyPolicy(_ oam.EnvironmentPolicy) error { return nil }
 
 // SetFluxNamespace moves the Kustomization to ns. Satisfies
 // pkg/oam.fluxNamespaceSettable.

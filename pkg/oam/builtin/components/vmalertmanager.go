@@ -70,7 +70,7 @@ func vmAlertmanagerImages(spec *vmv1beta1.VMAlertmanagerSpec) []vmImage {
 }
 
 // enforceVMAlertmanager holds a VMAlertmanager to the policy.
-func enforceVMAlertmanager(spec *vmv1beta1.VMAlertmanagerSpec, p oam.Policy) error {
+func enforceVMAlertmanager(spec *vmv1beta1.VMAlertmanagerSpec, p oam.EnvironmentPolicy) error {
 	if err := enforceMaxReplicas(vmReplicaCount(spec.ReplicaCount), p.MaxReplicas()); err != nil {
 		return errors.Wrap(err, "replicaCount")
 	}

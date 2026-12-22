@@ -59,7 +59,7 @@ func helmSecretComponent(password string, mutate func(props map[string]any)) oam
 
 // generateSecretApp transforms one component under policy and fluxNS and
 // generates every application once.
-func generateSecretApp(fluxNS string, policy oam.Policy, comp oam.Component) ([]oam.GeneratedApplication, error) {
+func generateSecretApp(fluxNS string, policy oam.EnvironmentPolicy, comp oam.Component) ([]oam.GeneratedApplication, error) {
 	app := &oam.Application{
 		APIVersion: oam.SupportedAPIVersion,
 		Kind:       "Application",

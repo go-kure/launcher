@@ -93,7 +93,7 @@ func rsPlain(podSpec string) string {
 
 // rsGenerate generates a replicaset component under the given policies and
 // returns the ReplicaSet.
-func rsGenerate(t *testing.T, name string, props map[string]any, policies ...oam.Policy) *appsv1.ReplicaSet {
+func rsGenerate(t *testing.T, name string, props map[string]any, policies ...oam.EnvironmentPolicy) *appsv1.ReplicaSet {
 	t.Helper()
 	return generateCoreKindUnder(t, &components.ReplicaSetHandler{}, "replicaset", name, props, policies...).(*appsv1.ReplicaSet)
 }

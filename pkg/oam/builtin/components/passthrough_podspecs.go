@@ -283,7 +283,7 @@ func refusePodSpecNodes(u *unstructured.Unstructured, paths []string) error {
 // unreadable object. Under a policy that forbids explicit secrets a credential
 // header in a probe or lifecycle hook is refused too, as on a Pod the document
 // carries (enforceExplicitSecretObject).
-func enforcePodSpecPolicy(u *unstructured.Unstructured, paths []string, p oam.Policy, view func(map[string]any)) error {
+func enforcePodSpecPolicy(u *unstructured.Unstructured, paths []string, p oam.EnvironmentPolicy, view func(map[string]any)) error {
 	parsed, err := parsePodSpecPaths(paths)
 	if err != nil {
 		return err

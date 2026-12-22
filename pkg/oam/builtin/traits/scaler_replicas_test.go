@@ -178,7 +178,7 @@ func TestScaler_OutputIsIdenticalInBothOrdersWithTopologySpread(t *testing.T) {
 	spread := oam.Trait{Type: "topology-spread", Properties: map[string]any{}}
 	three := int32(3)
 	for _, kind := range []string{"deployment", "webservice", "worker"} {
-		for policyName, policy := range map[string]oam.Policy{
+		for policyName, policy := range map[string]oam.EnvironmentPolicy{
 			"no policy":        nil,
 			"policy default 3": &replicasPolicy{defaultReplicas: &three},
 		} {

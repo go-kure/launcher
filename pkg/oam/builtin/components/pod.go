@@ -414,7 +414,7 @@ func (c *PodConfig) ServiceAccountName() (string, bool) {
 // and regular container the registry allowlist, the cpu and memory maxima and
 // the privileged, hostProcess and capability gates. It fills no default: a
 // container without resources stays without. A nil policy checks nothing.
-func (c *PodConfig) ApplyPolicy(p oam.Policy) error {
+func (c *PodConfig) ApplyPolicy(p oam.EnvironmentPolicy) error {
 	if p == nil {
 		return nil
 	}

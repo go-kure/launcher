@@ -507,7 +507,7 @@ object as namespaced, so the object name is claimed in the object's namespace.
 
 ### Validation
 
-- **Policy.** No field of the spec is one an `oam.Policy` method speaks to, so
+- **Policy.** No field of the spec is one an `oam.EnvironmentPolicy` method speaks to, so
   `ApplyPolicy` enforces nothing and fills nothing.
 - **Not covered.** Whether the selector matches any pod. The object's status is
   the disruption controller's and is not written.
@@ -575,7 +575,7 @@ object as namespaced, so the object name is claimed in the object's namespace.
 - **Not artifact sources.** The addresses of an endpoint, FQDNs included, are
   where traffic goes, not an artifact source, and none is held to the policy's
   allowed registries.
-- **Policy.** No field of the object is one an `oam.Policy` method speaks to, so
+- **Policy.** No field of the object is one an `oam.EnvironmentPolicy` method speaks to, so
   `ApplyPolicy` enforces nothing and fills nothing.
 - **Not covered.** Every rule on the form of a value is left to the API server:
   that an address is of the slice's `addressType`, the limits the type documents
@@ -734,7 +734,7 @@ reworded. **Checked:**
   name unique in its list and a peer name unique in its instance;
 - what Cilium itself decides of an object the API server has admitted.
 
-**Policy.** No field of these specs is one an `oam.Policy` method speaks to, so
+**Policy.** No field of these specs is one an `oam.EnvironmentPolicy` method speaks to, so
 `ApplyPolicy` enforces nothing and fills nothing, and each builds the same under
 every policy and under none.
 - **Hosts are not checked.** An address these objects name is a BGP peer's or
@@ -898,7 +898,7 @@ that is added or reworded.
   says must match, and two pools whose blocks overlap, which the Cilium operator
   reports in the pool's status.
 
-**Policy.** No field of these specs is one an `oam.Policy` method speaks to, so
+**Policy.** No field of these specs is one an `oam.EnvironmentPolicy` method speaks to, so
 `ApplyPolicy` enforces nothing and fills nothing, and each builds the same under
 every policy and under none.
 - **Hosts are not checked.** No field names a host. An address or a CIDR these

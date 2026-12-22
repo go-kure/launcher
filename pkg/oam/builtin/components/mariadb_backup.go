@@ -49,7 +49,7 @@ var mariadbBackupKind = &policyHeldKind[mdbv1.BackupSpec]{
 			return obj
 		},
 	},
-	enforce: func(spec *mdbv1.BackupSpec, p oam.Policy) error { return enforceMariadbWalk(spec, p) },
+	enforce: func(spec *mdbv1.BackupSpec, p oam.EnvironmentPolicy) error { return enforceMariadbWalk(spec, p) },
 }
 
 // ToApplicationConfig decodes an OAM mariadb-backup component into its config.

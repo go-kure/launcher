@@ -49,7 +49,7 @@ func TestHookGroupNameError_Text(t *testing.T) {
 // policy it was handed, and refuses with refusal.
 type hookGroupCheckedConfig struct {
 	calls   []string
-	policy  Policy
+	policy  EnvironmentPolicy
 	refusal error
 }
 
@@ -57,7 +57,7 @@ func (c *hookGroupCheckedConfig) Generate(*stack.Application) ([]*client.Object,
 	return nil, nil
 }
 
-func (c *hookGroupCheckedConfig) ApplyPolicy(p Policy) error {
+func (c *hookGroupCheckedConfig) ApplyPolicy(p EnvironmentPolicy) error {
 	c.calls, c.policy = append(c.calls, "policy"), p
 	return nil
 }

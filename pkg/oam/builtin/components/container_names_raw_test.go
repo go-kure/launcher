@@ -121,7 +121,7 @@ func TestRawContainerNames_ManifestsOnEveryWorkloadKind(t *testing.T) {
 		for _, c := range cnrCases {
 			t.Run(w.kind+"/"+c.name, func(t *testing.T) {
 				doc := ptWorkload(w.kind, w.apiVersion, w.path, cnrBase(w.podSpec, c.spec()))
-				for _, policy := range []oam.Policy{nil, rcStrict()} {
+				for _, policy := range []oam.EnvironmentPolicy{nil, rcStrict()} {
 					_, err := mfTransform("manifests", mfInline(doc), policy)
 					trWant(t, err, "manifest source: object "+w.kind, c.want(w.path))
 				}

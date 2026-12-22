@@ -328,7 +328,7 @@ func TestImageTagRule_CnpgImageCatalogs(t *testing.T) {
 			return componentImages("registry.example/team/first:1.0.0", reference)
 		}},
 	}
-	policies := map[string]oam.Policy{"under a policy": rcStrict(), "with no policy passed": nil}
+	policies := map[string]oam.EnvironmentPolicy{"under a policy": rcStrict(), "with no policy passed": nil}
 	for _, component := range []string{"cnpg-imagecatalog", "cnpg-clusterimagecatalog"} {
 		kind := cnpgFurtherKind(t, component)
 		for name, policy := range policies {

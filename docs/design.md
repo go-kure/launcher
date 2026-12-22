@@ -254,10 +254,10 @@ PR go-kure/launcher#58 closed issues go-kure/launcher#36 (package spec), go-kure
 
 ## 10. Policy Interface
 
-The `Policy` interface is launcher's primary extension point for downstream consumers to enforce environment-specific constraints without modifying launcher's built-in handlers.
+The `EnvironmentPolicy` interface is launcher's primary extension point for downstream consumers to enforce environment-specific constraints without modifying launcher's built-in handlers.
 
 ```go
-type Policy interface {
+type EnvironmentPolicy interface {
     // Enforced limits — nil or empty string means no limit.
     MaxReplicas() *int32
     MaxCPU() string
@@ -293,7 +293,7 @@ type Policy interface {
 }
 ```
 
-`NoopPolicy` is the default when no policy document is supplied: no enforced limits, no defaults applied, security-sensitive boolean flags default-deny (false) — except the two container-capability accessors, which are default-allow (nil means unconstrained, go-kure/launcher#305). Downstream consumers implement `Policy` (typically via their own `EnvironmentPolicy` type) to add enforcement. See `docs/oam/options-policy-interface.md` for the full design rationale.
+`NoopPolicy` is the default when no policy document is supplied: no enforced limits, no defaults applied, security-sensitive boolean flags default-deny (false) — except the two container-capability accessors, which are default-allow (nil means unconstrained, go-kure/launcher#305). Downstream consumers implement `oam.EnvironmentPolicy` on a policy type of their own to add enforcement. See `docs/oam/options-policy-interface.md` for the full design rationale.
 
 ---
 
@@ -304,7 +304,7 @@ type Policy interface {
 | Delivery of an application: the objects that apply it (Flux `Kustomization`s and their sources), health checks, reconciliation settings, patches | the consumer that delivers it; see [Launcher delivery scope](delivery-scope.md) |
 | Multi-OCI artifact splitting (per-app, per-layer) | a downstream delivery runtime (multi-layer Flux hierarchy) |
 | Platform component catalog | a downstream platform runtime + component registry |
-| Environment-specific enforcement (registry allowlist, replica limits) | a downstream policy consumer (`EnvironmentPolicy implements Policy`) |
+| Environment-specific enforcement (registry allowlist, replica limits) | a downstream policy consumer (its own type implements `oam.EnvironmentPolicy`) |
 | Cluster provisioning and lifecycle | a downstream cluster-lifecycle tool |
 | GitOps engine (running in cluster) | FluxCD (external) |
 
@@ -347,7 +347,7 @@ type Policy interface {
 - `kurel build` — OAM mode (app.yaml + --profile cluster.yaml → manifests) (go-kure/launcher#51)
 
 **Phase 4: Downstream integration** (go-kure/launcher#34) — deferred
-- a downstream runtime becomes a launcher consumer; EnvironmentPolicy, handler migration
+- a downstream runtime becomes a launcher consumer; its policy type, handler migration
 
 **Phase 5: OCI distribution** (go-kure/launcher#35) — gate met, not yet started
 - OCI-based package publishing and pulling

@@ -97,7 +97,7 @@ type IngressConfig struct {
 // Its capability lists gate trait types, so a policy that forbids the `ingress`
 // trait does not refuse this component; a consumer that restricts routing
 // restricts the component types it registers.
-func (c *IngressConfig) ApplyPolicy(oam.Policy) error {
+func (c *IngressConfig) ApplyPolicy(oam.EnvironmentPolicy) error {
 	return nil
 }
 

@@ -15,7 +15,7 @@ import (
 type refusingConfig struct{ err error }
 
 func (c *refusingConfig) Generate(_ *stack.Application) ([]*client.Object, error) { return nil, nil }
-func (c *refusingConfig) ApplyPolicy(_ Policy) error                              { return c.err }
+func (c *refusingConfig) ApplyPolicy(_ EnvironmentPolicy) error                   { return c.err }
 
 // refusingHandler builds a refusingConfig for the component type widget.
 type refusingHandler struct{ err error }

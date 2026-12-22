@@ -6,7 +6,7 @@ import (
 	"github.com/go-kure/launcher/pkg/oam"
 )
 
-// builtinCapPolicy is a Policy whose capability lists are set per test.
+// builtinCapPolicy is an EnvironmentPolicy whose capability lists are set per test.
 type builtinCapPolicy struct {
 	oam.NoopPolicy
 	forbidden, allowed, required []string

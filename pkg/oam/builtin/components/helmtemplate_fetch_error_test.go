@@ -202,7 +202,7 @@ func TestHelmTemplate_OCIRealmErrorNamesNothingTheServerChose(t *testing.T) {
 			t.Fatalf("%s: kure's own render fails with %v, want oras-go's refusal of the realm", realmName, rawErr)
 		}
 
-		for policyName, policy := range map[string]oam.Policy{
+		for policyName, policy := range map[string]oam.EnvironmentPolicy{
 			"no policy":                         &oam.NoopPolicy{},
 			"a policy naming the token service": internalChartPolicy{NoopPolicy: &oam.NoopPolicy{}, hosts: []string{"10.0.0.7", "auth.example"}},
 		} {

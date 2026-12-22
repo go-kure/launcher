@@ -111,7 +111,7 @@ func (c listConfig) Generate(*stack.Application) ([]*client.Object, error) {
 func TestPodLayersVerifyReturnsTheEmittedCause(t *testing.T) {
 	l := &podLayers{layers: []podLayer{{before: listConfig{n: 1}, component: Component{Name: "web"}, trait: Trait{Type: "writer"}}}}
 	calls := 0
-	check := func(_, _ []*client.Object, _ Policy) error {
+	check := func(_, _ []*client.Object, _ EnvironmentPolicy) error {
 		calls++
 		if calls == 1 {
 			return causeB{}

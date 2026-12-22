@@ -614,7 +614,7 @@ func TestFluxSourceHandlers_ApplyPolicy(t *testing.T) {
 func TestHelmChart_ApplyPolicyChecksNothing(t *testing.T) {
 	k := fluxSourceKinds()[4]
 	cfg := fluxSrcConfig(t, k, fluxSrcProps(t, k.minimal)).(oam.Enforceable)
-	for _, p := range []oam.Policy{nil, fakeOCIPolicy{}, fakeOCIPolicy{allowed: []string{"ghcr.io"}}} {
+	for _, p := range []oam.EnvironmentPolicy{nil, fakeOCIPolicy{}, fakeOCIPolicy{allowed: []string{"ghcr.io"}}} {
 		if err := cfg.ApplyPolicy(p); err != nil {
 			t.Errorf("policy %v: %v", p, err)
 		}
@@ -919,10 +919,10 @@ func TestFluxSourceConfigs_GenerateValidatesDirectConfig(t *testing.T) {
 	}
 }
 
-// fluxSrcPolicy is a complete oam.Policy whose only restriction is its allowed
+// fluxSrcPolicy is a complete oam.EnvironmentPolicy whose only restriction is its allowed
 // registries.
 type fluxSrcPolicy struct {
-	oam.Policy
+	oam.EnvironmentPolicy
 	allowed []string
 }
 
@@ -984,7 +984,7 @@ func TestTransform_FluxSources(t *testing.T) {
 	}
 
 	// The transform reads the whole Policy, so the rest comes from NoopPolicy.
-	policy := fluxSrcPolicy{Policy: &oam.NoopPolicy{}, allowed: []string{"charts.example.com", "ghcr.io", "github.com"}} // not the bucket endpoint
+	policy := fluxSrcPolicy{EnvironmentPolicy: &oam.NoopPolicy{}, allowed: []string{"charts.example.com", "ghcr.io", "github.com"}} // not the bucket endpoint
 	_, err = oam.NewTransformer(handlers, nil).Transform(app(), oam.TransformContext{Policy: policy})
 	if err == nil || !strings.Contains(err.Error(), `component "bucket": bucket: endpoint: `) || !strings.Contains(err.Error(), "minio.example.com:9000") {
 		t.Fatalf("Transform under a policy missing the bucket endpoint: error = %v", err)

@@ -121,7 +121,7 @@ func (c *SecretConfig) IsFluxNamespaceInputObject() bool { return true }
 // (oam.ExplicitSecretPolicy). A policy that does not implement that interface
 // allows it. The transform reports the refusal as a violation naming the
 // component.
-func (c *SecretConfig) ApplyPolicy(policy oam.Policy) error {
+func (c *SecretConfig) ApplyPolicy(policy oam.EnvironmentPolicy) error {
 	if !oam.ExplicitSecretsAllowed(policy) {
 		return oam.NewPolicyRefusal(oam.RefusalExplicitSecret, fmt.Sprintf("secret %q: the environment policy forbids explicit secrets; reference a Secret created out of band instead", c.Name))
 	}

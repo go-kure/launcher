@@ -121,7 +121,7 @@ func (c *OCIRepositoryConfig) validate() error {
 // registries. Under a non-empty allowlist the url must name its registry
 // explicitly and a repository after it (enforceFluxSourceOCIHost): Flux reads
 // oci://ghcr.io, or oci://registry/app, as a Docker Hub repository.
-func (c *OCIRepositoryConfig) ApplyPolicy(p oam.Policy) error {
+func (c *OCIRepositoryConfig) ApplyPolicy(p oam.EnvironmentPolicy) error {
 	return enforceFluxSourceOCIHost("ocirepository", "url", c.Spec.URL, true, p)
 }
 

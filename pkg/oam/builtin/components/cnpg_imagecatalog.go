@@ -197,7 +197,7 @@ func cnpgImageCatalogImageReferences(spec *cnpgv1.ImageCatalogSpec) []oam.ImageR
 // image, a component image, and the reference of an extension's image volume.
 // An extension that names no reference names no image, and nothing is checked
 // for it.
-func enforceCnpgImageCatalogPolicy(spec *cnpgv1.ImageCatalogSpec, p oam.Policy) error {
+func enforceCnpgImageCatalogPolicy(spec *cnpgv1.ImageCatalogSpec, p oam.EnvironmentPolicy) error {
 	allowed := p.AllowedRegistries()
 	for i, image := range spec.Images {
 		if err := enforceAllowedRegistries(image.Image, allowed); err != nil {

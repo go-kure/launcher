@@ -65,7 +65,7 @@ func requireCnpgClusterRef(name string) error {
 // enforcePodTemplatePolicy and the controller kinds' ApplyPolicy call it, so a
 // source is held the same wherever it is authored (go-kure/launcher#1177).
 // label prefixes each error as in enforcePodTemplatePolicy.
-func enforceVolumeSourcePolicy(label string, volumes []corev1.Volume, p oam.Policy) error {
+func enforceVolumeSourcePolicy(label string, volumes []corev1.Volume, p oam.EnvironmentPolicy) error {
 	at := func(err error) error {
 		if label == "" {
 			return err
@@ -124,7 +124,7 @@ func enforceVolumeSourcePolicy(label string, volumes []corev1.Volume, p oam.Poli
 // of a container that sends a credential header is refused
 // (enforcePodSpecHeaderCredentials, go-kure/launcher#1860). The gates before it
 // are enforcePodGates, which a chart's rendered objects are held to alone.
-func enforcePodTemplatePolicy(label string, ps *corev1.PodSpec, p oam.Policy) error {
+func enforcePodTemplatePolicy(label string, ps *corev1.PodSpec, p oam.EnvironmentPolicy) error {
 	if err := enforcePodGates(label, ps, p); err != nil {
 		return err
 	}
@@ -134,7 +134,7 @@ func enforcePodTemplatePolicy(label string, ps *corev1.PodSpec, p oam.Policy) er
 // enforcePodGates is enforcePodTemplatePolicy without the credential header
 // check: what a chart's rendered pod is held to (enforceRenderedObjectPolicy),
 // whose content comes from the chart rather than from the document.
-func enforcePodGates(label string, ps *corev1.PodSpec, p oam.Policy) error {
+func enforcePodGates(label string, ps *corev1.PodSpec, p oam.EnvironmentPolicy) error {
 	if ps == nil {
 		return nil
 	}
@@ -252,7 +252,7 @@ func validatePodTemplateResources(label string, ps *corev1.PodSpec) error {
 // enforceMaxContainerResources caps the cpu and memory requests and limits of
 // a corev1.ResourceRequirements as written, the direct form cnpg-cluster uses:
 // the operator copies the block unchanged, so there is no default tier.
-func enforceMaxContainerResources(res corev1.ResourceRequirements, p oam.Policy) error {
+func enforceMaxContainerResources(res corev1.ResourceRequirements, p oam.EnvironmentPolicy) error {
 	for _, chk := range []struct {
 		list  corev1.ResourceList
 		name  corev1.ResourceName

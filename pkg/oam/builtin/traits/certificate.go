@@ -282,7 +282,7 @@ func (c *CertificateConfig) FluxNamespaceInput() (kind, name string) { return "S
 func (c *CertificateConfig) ProducesFluxNamespaceInput() bool { return true }
 
 // ApplyPolicy is a no-op: certificates have no enforceable policy fields.
-func (c *CertificateConfig) ApplyPolicy(_ oam.Policy) error { return nil }
+func (c *CertificateConfig) ApplyPolicy(_ oam.EnvironmentPolicy) error { return nil }
 
 // Generate creates a cert-manager Certificate resource.
 func (c *CertificateConfig) Generate(app *stack.Application) ([]*client.Object, error) {

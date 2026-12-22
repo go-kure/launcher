@@ -69,7 +69,7 @@ Text in square brackets is added here to say what a moved sentence refers to.
     application that omitted `spec.resources` entirely could ship a Deployment
     whose 100m CPU / 128Mi memory intrinsic defaults exceeded the enforced
     maximum.
-    ["the enforcement check" is the check of `oam.Policy.MaxCPU()`/`MaxMemory()` described in the reference's paragraph on the effective value.]
+    ["the enforcement check" is the check of `oam.EnvironmentPolicy.MaxCPU()`/`MaxMemory()` described in the reference's paragraph on the effective value.]
   - go-kure/launcher#312
     ["`ApplyPolicy` enforces them too", in the reference's paragraph on init containers and sidecars.]
   - go-kure/launcher#344

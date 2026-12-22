@@ -44,7 +44,7 @@ var mariadbRestoreKind = &policyHeldKind[mdbv1.RestoreSpec]{
 			return obj
 		},
 	},
-	enforce: func(spec *mdbv1.RestoreSpec, p oam.Policy) error { return enforceMariadbWalk(spec, p) },
+	enforce: func(spec *mdbv1.RestoreSpec, p oam.EnvironmentPolicy) error { return enforceMariadbWalk(spec, p) },
 }
 
 // ToApplicationConfig decodes an OAM mariadb-restore component into its config.

@@ -41,7 +41,7 @@ func (h *VMAlertmanagerConfigHandler) PropertySchema() map[string]oam.PropertySc
 }
 
 // enforceVMAlertmanagerConfig holds a VMAlertmanagerConfig to the policy.
-func enforceVMAlertmanagerConfig(spec *vmv1beta1.VMAlertmanagerConfigSpec, p oam.Policy) error {
+func enforceVMAlertmanagerConfig(spec *vmv1beta1.VMAlertmanagerConfigSpec, p oam.EnvironmentPolicy) error {
 	return enforceVMWalk(spec, p)
 }
 

@@ -21,7 +21,7 @@ type schemaRequiredWitness struct {
 	// props returns the witness's properties, from the first document's.
 	props func(t *testing.T, first map[string]any) map[string]any
 	// policy is the environment policy the witness builds under, nil for none.
-	policy oam.Policy
+	policy oam.EnvironmentPolicy
 	// parseOnly, when set, is the reason the witness is shown on the handler's
 	// parse (ToApplicationConfig) and is not built.
 	parseOnly string
@@ -154,7 +154,7 @@ func TestComponentSchemas_RequiredIsWhatTheTypeRefusesAbsent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parsing the profile: %v", err)
 	}
-	build := func(t *testing.T, typ string, props map[string]any, policy oam.Policy) error {
+	build := func(t *testing.T, typ string, props map[string]any, policy oam.EnvironmentPolicy) error {
 		t.Helper()
 		transformer := NewBuiltinTransformer()
 		evaluated, err := transformer.EvaluateProfile(profile)

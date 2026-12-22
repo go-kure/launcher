@@ -71,7 +71,7 @@ func hpaPlain(maxReplicas int) map[string]any {
 
 // hpaGenerate generates a horizontalpodautoscaler component under the given
 // policies and returns the HorizontalPodAutoscaler.
-func hpaGenerate(t *testing.T, name string, props map[string]any, policies ...oam.Policy) *autoscalingv2.HorizontalPodAutoscaler {
+func hpaGenerate(t *testing.T, name string, props map[string]any, policies ...oam.EnvironmentPolicy) *autoscalingv2.HorizontalPodAutoscaler {
 	t.Helper()
 	return generateCoreKindUnder(t, &components.HorizontalPodAutoscalerHandler{}, "horizontalpodautoscaler", name, props, policies...).(*autoscalingv2.HorizontalPodAutoscaler)
 }

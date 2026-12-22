@@ -46,7 +46,7 @@ func apiServiceProps(fields map[string]any) map[string]any {
 // given type and properties, under policy and the Naming hook naming (nil for
 // none), with that type's handler alone registered, and returns every
 // generated object.
-func clusterWideTransform(typ string, h oam.ComponentHandler, props map[string]any, policy oam.Policy, naming func(oam.NameRequest) (string, bool)) ([]client.Object, error) {
+func clusterWideTransform(typ string, h oam.ComponentHandler, props map[string]any, policy oam.EnvironmentPolicy, naming func(oam.NameRequest) (string, bool)) ([]client.Object, error) {
 	app := &oam.Application{Metadata: oam.Metadata{Name: "shop"}, Spec: oam.ApplicationSpec{Components: []oam.Component{{
 		Name: "web", Type: typ, Properties: props,
 	}}}}
@@ -231,7 +231,7 @@ func TestAPIService_ObjectKindPolicy(t *testing.T) {
 // with no object kind rules (the restrictive stub), build it.
 func clusterWideObjectKindPolicy(t *testing.T, typ string, h oam.ComponentHandler, props map[string]any, gk schema.GroupKind, object string) {
 	t.Helper()
-	build := func(policy oam.Policy) error {
+	build := func(policy oam.EnvironmentPolicy) error {
 		_, err := clusterWideTransform(typ, h, props, policy, nil)
 		return err
 	}

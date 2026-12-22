@@ -297,7 +297,7 @@ type HelmReleaseConfig struct {
 // (enforceFluxSourceOCIHost): it is the repository helm-controller generates an
 // OCIRepository for. Nothing else of a HelmRelease names a host: a chartRef and
 // the sourceRef of a chart template of kind HelmChart name existing sources.
-func (c *HelmReleaseConfig) ApplyPolicy(p oam.Policy) error {
+func (c *HelmReleaseConfig) ApplyPolicy(p oam.EnvironmentPolicy) error {
 	if ch := c.Spec.Chart; ch != nil && ch.Kind == sourcev1.OCIRepositoryKind {
 		return enforceFluxSourceOCIHost("helmrelease", "chart.spec.url", ch.Spec.URL, true, p)
 	}

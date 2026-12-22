@@ -313,7 +313,7 @@ func refuseGarageExpiryFraction(props map[string]any) error {
 // imported secret access key written into the object is refused, and so is a
 // non-empty value of secretTemplate.additionalData, which the operator copies
 // into the Secret. Neither message quotes a value or a key.
-func enforceGarageKeyPolicy(spec *garagev1beta1.GarageKeySpec, p oam.Policy) error {
+func enforceGarageKeyPolicy(spec *garagev1beta1.GarageKeySpec, p oam.EnvironmentPolicy) error {
 	if oam.ExplicitSecretsAllowed(p) {
 		return nil
 	}

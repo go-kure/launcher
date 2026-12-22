@@ -299,7 +299,7 @@ func secretServerValue(p *esv1.SecretStoreProvider, field func(*esv1.SecretServe
 // entry of the `fake` provider's data, which is nothing but values. The
 // message quotes nothing of the value. A policy that does not implement that
 // interface allows both.
-func enforceSecretStorePolicy(spec *esv1.SecretStoreSpec, p oam.Policy) error {
+func enforceSecretStorePolicy(spec *esv1.SecretStoreSpec, p oam.EnvironmentPolicy) error {
 	if oam.ExplicitSecretsAllowed(p) || spec.Provider == nil {
 		return nil
 	}
@@ -522,13 +522,13 @@ func refuseDataGeneratorRef(spec *esv1.ExternalSecretSpec, at string) error {
 
 // enforceExternalSecretPolicy holds an ExternalSecret's spec to the
 // environment policy: see enforceTargetManifest.
-func enforceExternalSecretPolicy(spec *esv1.ExternalSecretSpec, p oam.Policy) error {
+func enforceExternalSecretPolicy(spec *esv1.ExternalSecretSpec, p oam.EnvironmentPolicy) error {
 	return enforceTargetManifest(spec, "", p)
 }
 
 // enforceClusterExternalSecretPolicy is enforceExternalSecretPolicy for the
 // spec of the ExternalSecrets a ClusterExternalSecret creates.
-func enforceClusterExternalSecretPolicy(spec *esv1.ClusterExternalSecretSpec, p oam.Policy) error {
+func enforceClusterExternalSecretPolicy(spec *esv1.ClusterExternalSecretSpec, p oam.EnvironmentPolicy) error {
 	return enforceTargetManifest(&spec.ExternalSecretSpec, "externalSecretSpec.", p)
 }
 
@@ -554,7 +554,7 @@ func enforceClusterExternalSecretPolicy(spec *esv1.ClusterExternalSecretSpec, p 
 //
 // Whether the operator writes such an object at all is the cluster's: its
 // generic-target setting and the access it was given. at prefixes the path.
-func enforceTargetManifest(spec *esv1.ExternalSecretSpec, at string, p oam.Policy) error {
+func enforceTargetManifest(spec *esv1.ExternalSecretSpec, at string, p oam.EnvironmentPolicy) error {
 	manifest := spec.Target.Manifest
 	if manifest == nil {
 		return nil

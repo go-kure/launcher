@@ -6,7 +6,7 @@ import (
 	"github.com/go-kure/launcher/pkg/oam"
 )
 
-// ilSourcePolicy is a Policy that names the OCI source level and nothing else.
+// ilSourcePolicy is an EnvironmentPolicy that names the OCI source level and nothing else.
 type ilSourcePolicy struct {
 	*oam.NoopPolicy
 	level oam.ImageReferenceLevel
@@ -19,16 +19,18 @@ func (p ilSourcePolicy) SourceReferenceLevel() oam.ImageReferenceLevel { return 
 // names only an image level changes nothing for a source (go-kure/launcher#1644).
 func TestImageLevel_OCISourceVersion(t *testing.T) {
 	const digest = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-	build := func(version string, policy oam.Policy) error {
+	build := func(version string, policy oam.EnvironmentPolicy) error {
 		return ilBuild("oci", map[string]any{
 			"source":  map[string]any{"url": "oci://registry.example.com/manifests"},
 			"version": version,
 		}, policy)
 	}
-	at := func(level oam.ImageReferenceLevel) oam.Policy { return ilSourcePolicy{&oam.NoopPolicy{}, level} }
+	at := func(level oam.ImageReferenceLevel) oam.EnvironmentPolicy {
+		return ilSourcePolicy{&oam.NoopPolicy{}, level}
+	}
 	for _, tc := range []struct {
 		name     string
-		policy   oam.Policy
+		policy   oam.EnvironmentPolicy
 		version  string
 		accepted bool
 	}{

@@ -215,7 +215,7 @@ func (c *policyFreeKindConfig[T]) ImageReferences() []oam.ImageReference {
 }
 
 // ApplyPolicy is a no-op, for any policy: see the top of this file.
-func (c *policyFreeKindConfig[T]) ApplyPolicy(oam.Policy) error {
+func (c *policyFreeKindConfig[T]) ApplyPolicy(oam.EnvironmentPolicy) error {
 	return nil
 }
 

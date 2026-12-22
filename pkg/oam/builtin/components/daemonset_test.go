@@ -85,7 +85,7 @@ func dsPlain(podSpec string) string {
 
 // dsGenerate generates a daemonset component under the given policies and
 // returns the DaemonSet.
-func dsGenerate(t *testing.T, name string, props map[string]any, policies ...oam.Policy) *appsv1.DaemonSet {
+func dsGenerate(t *testing.T, name string, props map[string]any, policies ...oam.EnvironmentPolicy) *appsv1.DaemonSet {
 	t.Helper()
 	return generateCoreKindUnder(t, &components.DaemonsetHandler{}, "daemonset", name, props, policies...).(*appsv1.DaemonSet)
 }

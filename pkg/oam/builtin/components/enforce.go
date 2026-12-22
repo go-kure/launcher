@@ -117,7 +117,7 @@ func enforceMaxStorageSize(current, max string) error {
 
 // enforcePrivileged rejects an authored `securityContext.privileged: true` when
 // the environment policy does not allow it. This is the one securityContext
-// field with a matching pre-existing Policy hook (oam.Policy.AllowPrivileged,
+// field with a matching pre-existing EnvironmentPolicy hook (oam.EnvironmentPolicy.AllowPrivileged,
 // declared but previously uncallable from this package since no property could
 // ever produce a non-nil SecurityContext) — reusing it here, rather than adding
 // a new mechanism, closes the gap the new `securityContext` property would
@@ -129,7 +129,7 @@ func enforceMaxStorageSize(current, max string) error {
 // intentionally never checked against policy — dropping a capability is
 // strictly hardening and can never violate one.
 //
-// NOTE on a naming collision: oam.Policy already declares AllowedCapabilities/
+// NOTE on a naming collision: oam.EnvironmentPolicy already declares AllowedCapabilities/
 // ForbiddenCapabilities/RequiredCapabilities, but those gate OAM trait-type
 // usage (e.g. "ingress", "autoscaling"), not corev1 Linux capability strings
 // (e.g. "NET_ADMIN") — their only call site is
@@ -184,7 +184,7 @@ func enforcePodHostProcess(cfg PodSpecConfig, allowed bool) error {
 
 // enforceHostPathVolumes rejects an authored hostPath volume when the
 // environment policy does not allow it. Same shape and same reused-not-new-
-// mechanism rationale as enforcePrivileged above: oam.Policy.AllowHostPathVolumes
+// mechanism rationale as enforcePrivileged above: oam.EnvironmentPolicy.AllowHostPathVolumes
 // is a pre-existing method (default-deny even for NoopPolicy, see pkg/oam/policy.go)
 // that had nothing to call it — parseVolumes could not produce a hostPath source
 // before the shared pod/container schema landed. A hostPath volume mounts an
@@ -221,7 +221,7 @@ func enforceHostPathVolumes(volumes []corev1.Volume, allowed bool) error {
 // (item 12 of go-kure/launcher#794). The other sources of
 // corev1.PersistentVolumeSource each name a remote endpoint or disk, not a path
 // on the node.
-func enforcePersistentVolumePolicy(prefix string, spec *corev1.PersistentVolumeSpec, p oam.Policy) error {
+func enforcePersistentVolumePolicy(prefix string, spec *corev1.PersistentVolumeSpec, p oam.EnvironmentPolicy) error {
 	if !p.AllowHostPathVolumes() {
 		if spec.HostPath != nil {
 			return oam.NewPolicyRefusal(oam.RefusalHostPath, fmt.Sprintf("%shostPath: hostPath volumes are not allowed by environment policy", prefix))
@@ -255,7 +255,7 @@ func enforcePersistentVolumePolicy(prefix string, spec *corev1.PersistentVolumeS
 // comes from the chart and its values, not from the document, and the
 // document's own sensitive values are refused where they are set (secretValues).
 // The same holds for a credential header in a pod a chart renders.
-func enforceExplicitSecretObject(obj client.Object, p oam.Policy) error {
+func enforceExplicitSecretObject(obj client.Object, p oam.EnvironmentPolicy) error {
 	if oam.ExplicitSecretsAllowed(p) {
 		return nil
 	}
@@ -311,7 +311,7 @@ type httpHandler struct {
 // credential (credentialHeader): the kubelet sends its value from the pod spec,
 // which holds it in the clear. The refusal names the header's path and its name,
 // never its value. A handler with no httpGet passes.
-func enforceHeaderCredentials(p oam.Policy, handlers ...httpHandler) error {
+func enforceHeaderCredentials(p oam.EnvironmentPolicy, handlers ...httpHandler) error {
 	if oam.ExplicitSecretsAllowed(p) {
 		return nil
 	}
@@ -385,7 +385,7 @@ func roleHandlers(prefix string, probes ProbeConfig, l *corev1.Lifecycle) []http
 // init and regular container of ps to enforceHeaderCredentials. label prefixes
 // the path as enforcePodTemplatePolicy's errors are prefixed; each container is
 // named by its list, position and name, as there.
-func enforcePodSpecHeaderCredentials(label string, ps *corev1.PodSpec, p oam.Policy) error {
+func enforcePodSpecHeaderCredentials(label string, ps *corev1.PodSpec, p oam.EnvironmentPolicy) error {
 	if ps == nil || oam.ExplicitSecretsAllowed(p) {
 		return nil
 	}
@@ -414,7 +414,7 @@ func enforcePodSpecHeaderCredentials(label string, ps *corev1.PodSpec, p oam.Pol
 // Errors are prefixed with the authored list position and name so the
 // failing entry is identifiable.
 func enforceExtraContainer(kind string, i int, name, image string,
-	res ResourceRequirements, sc *corev1.SecurityContext, p oam.Policy) error {
+	res ResourceRequirements, sc *corev1.SecurityContext, p oam.EnvironmentPolicy) error {
 	if err := enforceMaxResources(res, p.MaxCPU(), p.MaxMemory()); err != nil {
 		return errors.Wrapf(err, "%s[%d] %q", kind, i, name)
 	}
@@ -523,7 +523,7 @@ func applyReportedReplicas(log *oam.PolicyDefaultLog, path string, current int32
 }
 
 // applyReportedQuantity is applyDefaultQuantity that also reports the default to
-// log, as the value at path from the Policy accessor, when it fills the entry.
+// log, as the value at path from the EnvironmentPolicy accessor, when it fills the entry.
 func applyReportedQuantity(log *oam.PolicyDefaultLog, path, accessor string, rl *corev1.ResourceList, name corev1.ResourceName, dflt string) error {
 	_, authored := (*rl)[name]
 	if err := applyDefaultQuantity(rl, name, dflt); err != nil {
@@ -615,7 +615,7 @@ func enforceMaxResources(res ResourceRequirements, maxCPU, maxMemory string) err
 // opt-out also stops buildResourceRequirements' memory-limit mirror. Each limit it
 // fills is reported to log under the property path the author would have written:
 // prefix, then "resources.limits.<name>".
-func (r *ResourceRequirements) applyPolicyLimitDefaults(p oam.Policy, log *oam.PolicyDefaultLog, prefix string) error {
+func (r *ResourceRequirements) applyPolicyLimitDefaults(p oam.EnvironmentPolicy, log *oam.PolicyDefaultLog, prefix string) error {
 	if !r.NoCPULimit {
 		if err := applyReportedQuantity(log, prefix+"resources.limits.cpu", "DefaultCPULimit", &r.Limits, corev1.ResourceCPU, p.DefaultCPULimit()); err != nil {
 			return err
@@ -633,7 +633,7 @@ func (r *ResourceRequirements) applyPolicyLimitDefaults(p oam.Policy, log *oam.P
 // to the requests the author left unmentioned: first capPolicyRequestDefaults, then
 // the defaults themselves. Each value it sets is reported to log under prefix, then
 // "resources.requests.<name>".
-func (r *ResourceRequirements) applyPolicyRequestDefaults(p oam.Policy, log *oam.PolicyDefaultLog, prefix string) error {
+func (r *ResourceRequirements) applyPolicyRequestDefaults(p oam.EnvironmentPolicy, log *oam.PolicyDefaultLog, prefix string) error {
 	r.capPolicyRequestDefaults(p, log, prefix)
 	if err := applyReportedQuantity(log, prefix+"resources.requests.cpu", "DefaultCPURequest", &r.Requests, corev1.ResourceCPU, p.DefaultCPURequest()); err != nil {
 		return err
@@ -650,7 +650,7 @@ func (r *ResourceRequirements) applyPolicyRequestDefaults(p oam.Policy, log *oam
 //
 // A default limit that lands under the container's request is refused
 // (go-kure/launcher#1582): see checkDefaultedLimits.
-func applyContainerPolicyDefaults(p oam.Policy, log *oam.PolicyDefaultLog, main *ResourceRequirements,
+func applyContainerPolicyDefaults(p oam.EnvironmentPolicy, log *oam.PolicyDefaultLog, main *ResourceRequirements,
 	inits []InitContainerConfig, sidecars []SidecarContainerConfig) error {
 	apply := func(r *ResourceRequirements, prefix string) error {
 		if err := r.applyPolicyRequestDefaults(p, log, prefix); err != nil {
@@ -749,7 +749,7 @@ func applyDefaultQuantity(rl *corev1.ResourceList, name corev1.ResourceName, dfl
 // enforceHostNamespaces rejects an authored hostNetwork / hostPID / hostIPC when
 // the environment policy does not allow that host namespace. Same reused-not-new
 // rationale as enforcePrivileged and enforceHostPathVolumes above: the three
-// oam.Policy accessors pre-date the shared pod-level schema (go-kure/launcher#342)
+// oam.EnvironmentPolicy accessors pre-date the shared pod-level schema (go-kure/launcher#342)
 // and had nothing to call them because no component could author those fields.
 // Each is default-deny, including under NoopPolicy. Sharing the node's network,
 // PID or IPC namespace is a container-isolation bypass, so an unenforced denial
@@ -785,7 +785,7 @@ func enforcePodResources(cfg PodSpecConfig, maxCPU, maxMemory string) error {
 	return nil
 }
 
-func enforceHostNamespaces(cfg PodSpecConfig, p oam.Policy) error {
+func enforceHostNamespaces(cfg PodSpecConfig, p oam.EnvironmentPolicy) error {
 	if cfg.HostNetwork && !p.AllowHostNetwork() {
 		return oam.NewPolicyRefusal(oam.RefusalHostNamespace, "hostNetwork is not allowed by environment policy")
 	}

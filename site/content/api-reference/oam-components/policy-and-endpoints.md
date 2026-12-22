@@ -23,7 +23,7 @@ tiers, in precedence order:
    absence, not an opt-out. A policy sub-option to accept `unlimited` as a
    policy default is not provided.
 2. **Policy default** — `ApplyPolicy` fills any request/limit the author left
-   unset from `oam.Policy.DefaultCPURequest()`/`DefaultMemoryRequest()`/
+   unset from `oam.EnvironmentPolicy.DefaultCPURequest()`/`DefaultMemoryRequest()`/
    `DefaultCPULimit()`/`DefaultMemoryLimit()`. A negative policy default fails the build, as a
    negative authored quantity does, since Kubernetes would refuse it at apply;
    zero is accepted. The defaults reach every container of the reshaped kinds
@@ -79,7 +79,7 @@ tiers, in precedence order:
    `automountServiceAccountToken`. A value the author wrote or a policy default
    filled is never a `builtin` entry.
 
-`oam.Policy.MaxCPU()`/`MaxMemory()` are enforced against the *effective*
+`oam.EnvironmentPolicy.MaxCPU()`/`MaxMemory()` are enforced against the *effective*
 value — what `Generate()` will actually emit, after all three tiers — not
 just the authored/policy-defaulted `resources` field. When a value
 came from the intrinsic tier specifically (absent from the authored/policy-

@@ -153,7 +153,7 @@ func (c *DaemonsetConfig) ServiceAccountName() (string, bool) {
 // (enforcePodTemplatePolicy), as the rendered-object check holds one a chart
 // renders. A DaemonSet has no replica count, and no default is filled. A nil
 // policy checks nothing.
-func (c *DaemonsetConfig) ApplyPolicy(p oam.Policy) error {
+func (c *DaemonsetConfig) ApplyPolicy(p oam.EnvironmentPolicy) error {
 	if p == nil {
 		return nil
 	}

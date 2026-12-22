@@ -61,7 +61,7 @@ type ociViaRuleConfig struct {
 	kustomization *components.FluxcdKustomizationConfig
 }
 
-func (c *ociViaRuleConfig) ApplyPolicy(p oam.Policy) error {
+func (c *ociViaRuleConfig) ApplyPolicy(p oam.EnvironmentPolicy) error {
 	if err := c.source.ApplyPolicy(p); err != nil {
 		return err
 	}

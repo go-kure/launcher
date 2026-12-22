@@ -454,7 +454,7 @@ type mariadbPlace struct {
 // the policy holds, with its path and a function that holds it. A nil value
 // walks the type alone (the places it can reach), for the bounds and the
 // inventory test.
-func mariadbWalk(p oam.Policy, t reflect.Type, v reflect.Value, path string, place func(p mariadbPlace, hold func() error) error) error {
+func mariadbWalk(p oam.EnvironmentPolicy, t reflect.Type, v reflect.Value, path string, place func(p mariadbPlace, hold func() error) error) error {
 	switch t.Kind() {
 	case reflect.Pointer:
 		if v.IsValid() {
@@ -538,7 +538,7 @@ func mariadbWalk(p oam.Policy, t reflect.Type, v reflect.Value, path string, pla
 
 // enforceMariadbWalk holds every place of spec (a pointer to a spec type) to
 // p, in the order of the type's fields, and returns the first refusal.
-func enforceMariadbWalk(spec any, p oam.Policy) error {
+func enforceMariadbWalk(spec any, p oam.EnvironmentPolicy) error {
 	v := reflect.ValueOf(spec)
 	return mariadbWalk(p, v.Type(), v, "", func(pl mariadbPlace, hold func() error) error {
 		if err := hold(); err != nil {
@@ -715,7 +715,7 @@ func refuseMariadbOperatorImage(path string, allowed []string) error {
 // names none (mariadbGaleraConfigClaim). The walk sees only a claim the
 // document writes, and the default is the operator's, applied after the build;
 // it is checked from a constant, so the emitted spec is not changed.
-func enforceMariadbGaleraConfigClaim(spec *mdbv1.MariaDBSpec, p oam.Policy) error {
+func enforceMariadbGaleraConfigClaim(spec *mdbv1.MariaDBSpec, p oam.EnvironmentPolicy) error {
 	g := spec.Galera
 	if g == nil || !g.Enabled || g.Config.VolumeClaimTemplate != nil || (g.Config.ReuseStorageVolume != nil && *g.Config.ReuseStorageVolume) {
 		return nil
@@ -726,7 +726,7 @@ func enforceMariadbGaleraConfigClaim(spec *mdbv1.MariaDBSpec, p oam.Policy) erro
 
 // enforceMariadb holds a MariaDB to the policy: its replica count, its images
 // and every place of the walk.
-func enforceMariadb(spec *mdbv1.MariaDBSpec, p oam.Policy) error {
+func enforceMariadb(spec *mdbv1.MariaDBSpec, p oam.EnvironmentPolicy) error {
 	// A left-out count is the operator's default of 1 (an authored 0 is refused
 	// at the decode, mariadbInstanceZeros), which the maximum is held against.
 	replicas := spec.Replicas

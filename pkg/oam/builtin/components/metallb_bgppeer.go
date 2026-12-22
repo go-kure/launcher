@@ -175,7 +175,7 @@ func validateMetalLBBGPPeer(spec *metallbv1beta2.BGPPeerSpec) error {
 // and with it the password, is in the build's output. The message quotes
 // nothing of the value. A policy that does not implement that interface allows
 // it. An empty password is none: the type leaves it out of the object.
-func enforceMetalLBBGPPeerPolicy(spec *metallbv1beta2.BGPPeerSpec, p oam.Policy) error {
+func enforceMetalLBBGPPeerPolicy(spec *metallbv1beta2.BGPPeerSpec, p oam.EnvironmentPolicy) error {
 	if oam.ExplicitSecretsAllowed(p) || spec.Password == "" {
 		return nil
 	}

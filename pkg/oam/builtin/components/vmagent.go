@@ -71,7 +71,7 @@ func vmAgentImages(spec *vmv1beta1.VMAgentSpec) []vmImage {
 // enforceVMHPA holds the autoscaler the operator creates from an `hpa` section to
 // the policy's replica maximum: it scales the pods after admission, between its
 // two bounds.
-func enforceVMHPA(hpa *vmv1beta1.EmbeddedHPA, p oam.Policy) error {
+func enforceVMHPA(hpa *vmv1beta1.EmbeddedHPA, p oam.EnvironmentPolicy) error {
 	if hpa == nil {
 		return nil
 	}
@@ -87,7 +87,7 @@ func enforceVMHPA(hpa *vmv1beta1.EmbeddedHPA, p oam.Policy) error {
 }
 
 // enforceVMAgent holds a VMAgent to the policy.
-func enforceVMAgent(spec *vmv1beta1.VMAgentSpec, p oam.Policy) error {
+func enforceVMAgent(spec *vmv1beta1.VMAgentSpec, p oam.EnvironmentPolicy) error {
 	if err := enforceMaxReplicas(vmReplicaCount(spec.ReplicaCount), p.MaxReplicas()); err != nil {
 		return errors.Wrap(err, "replicaCount")
 	}

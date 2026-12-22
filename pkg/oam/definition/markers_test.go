@@ -123,7 +123,7 @@ type markerPolicy struct {
 // ImageReferenceLevel makes the policy an oam.ImageReferencePolicy: unset, the default level.
 func (p *markerPolicy) ImageReferenceLevel() oam.ImageReferenceLevel { return p.level }
 
-func newMarkerPolicy(set func(*markerPolicy)) oam.Policy {
+func newMarkerPolicy(set func(*markerPolicy)) oam.EnvironmentPolicy {
 	p := &markerPolicy{NoopPolicy: &oam.NoopPolicy{}}
 	if set != nil {
 		set(p)

@@ -279,7 +279,7 @@ their config is an exported value a caller can change after the read; nothing
 but the read can make a catalog's config.
 
 **Policy.** The two catalogs are held to the environment policy; the other five
-have no field an `oam.Policy` method speaks to, and build the same under every
+have no field an `oam.EnvironmentPolicy` method speaks to, and build the same under every
 policy and under none.
 - **Every image a catalog names is held to the allowed registries.** A catalog
   runs no pod, but an image a Cluster takes from it is one the operator runs.

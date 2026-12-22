@@ -145,7 +145,7 @@ type PersistentVolumeConfig struct {
 // (enforcePersistentVolumePolicy): a hostPath or local source needs the
 // policy to allow hostPath volumes, and capacity.storage is held to the storage
 // maximum. A nil policy checks nothing.
-func (c *PersistentVolumeConfig) ApplyPolicy(p oam.Policy) error {
+func (c *PersistentVolumeConfig) ApplyPolicy(p oam.EnvironmentPolicy) error {
 	if p == nil {
 		return nil
 	}

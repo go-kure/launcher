@@ -968,7 +968,7 @@ func pmHeld(props map[string]any) map[string]any {
 
 // prometheusOf builds the Prometheus of props under the given policies, in
 // turn (generateCoreKindUnder).
-func prometheusOf(t *testing.T, props map[string]any, policies ...oam.Policy) *monitoringv1.Prometheus {
+func prometheusOf(t *testing.T, props map[string]any, policies ...oam.EnvironmentPolicy) *monitoringv1.Prometheus {
 	t.Helper()
 	obj := generateCoreKindUnder(t, &components.PrometheusHandler{}, "prometheus", "main", props, policies...)
 	p, ok := obj.(*monitoringv1.Prometheus)

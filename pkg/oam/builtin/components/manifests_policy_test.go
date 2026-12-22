@@ -40,7 +40,7 @@ func mfTransformer() *oam.Transformer {
 
 // mfTransform runs a one-component Application through the transform under
 // policy in namespace demo, and generates every application of the result.
-func mfTransform(componentType string, props map[string]any, policy oam.Policy) ([]client.Object, error) {
+func mfTransform(componentType string, props map[string]any, policy oam.EnvironmentPolicy) ([]client.Object, error) {
 	cluster, err := mfTransformer().Transform(mfApp(componentType, props), oam.TransformContext{Namespace: "demo", Policy: policy})
 	if err != nil {
 		return nil, err
@@ -378,7 +378,7 @@ func TestManifests_ItemsOnAKindThatIsNoListIsRefusedWithOrWithoutPolicy(t *testi
 		"a Pod the policy would allow":  "  - apiVersion: v1\n    kind: Pod\n    metadata:\n      name: inner\n    spec:\n" + htIndent(htPlainPod, "      "),
 		"values that are no objects":    "  - blue\n  - green\n",
 	}
-	policies := map[string]oam.Policy{"no policy": nil, "the strict policy": ptStrictPolicy()}
+	policies := map[string]oam.EnvironmentPolicy{"no policy": nil, "the strict policy": ptStrictPolicy()}
 	for entry, items := range entries {
 		for name, policy := range policies {
 			t.Run(entry+"/"+name, func(t *testing.T) {

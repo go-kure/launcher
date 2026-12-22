@@ -318,7 +318,7 @@ func TestSecretStoreKinds_InlineCredential(t *testing.T) {
 			"auth": auth, "server": map[string]any{"apiUrl": "https://beyondtrust.example.com", "verifyCA": true},
 		})
 	}
-	policies := map[string]oam.Policy{
+	policies := map[string]oam.EnvironmentPolicy{
 		"forbidding":       esForbidding(),
 		"allowing":         esPolicy{stubPolicy: &stubPolicy{}, allow: true},
 		"no answer":        &stubPolicy{},
@@ -386,7 +386,7 @@ func TestSecretStoreKinds_FakeData(t *testing.T) {
 				if err := coreKindErr(kind.handler, kind.component, "web", props); err == nil || !strings.Contains(err.Error(), required) {
 					t.Errorf("%s: err = %v, want one mentioning %q", name, err, required)
 				}
-				for _, policy := range []oam.Policy{esForbidding(), nil} {
+				for _, policy := range []oam.EnvironmentPolicy{esForbidding(), nil} {
 					if _, err := pvTransform(kind.component, kind.handler, props, policy); err == nil || !strings.Contains(err.Error(), required) {
 						t.Errorf("%s under %v: err = %v, want one mentioning %q", name, policy, err, required)
 					}
@@ -403,7 +403,7 @@ func TestSecretStoreKinds_FakeData(t *testing.T) {
 			if strings.Contains(err.Error(), esSentinel) {
 				t.Errorf("the refusal carries a value: %v", err)
 			}
-			for name, policy := range map[string]oam.Policy{
+			for name, policy := range map[string]oam.EnvironmentPolicy{
 				"allowing": esPolicy{stubPolicy: &stubPolicy{}, allow: true}, "no answer": &stubPolicy{}, "no policy passed": nil,
 			} {
 				if objs, err := pvTransform(kind.component, kind.handler, withEntries, policy); err != nil || len(objs) != 1 {
@@ -434,7 +434,7 @@ func TestExternalSecretKinds_TargetManifest(t *testing.T) {
 			"manifest": map[string]any{"apiVersion": apiVersion, "kind": kind},
 		}})
 	}
-	policies := map[string]oam.Policy{
+	policies := map[string]oam.EnvironmentPolicy{
 		"strict":           ptStrictPolicy(),
 		"forbidding":       esForbidding(),
 		"allowing":         esPolicy{stubPolicy: &stubPolicy{}, allow: true},
@@ -456,7 +456,7 @@ func TestExternalSecretKinds_TargetManifest(t *testing.T) {
 	const secretRefusal = "target.manifest: the object is a Secret, and the environment policy forbids explicit secrets; " +
 		"reference a Secret created out of band instead"
 	// onPassthrough is what `passthrough` makes of a bare object of the kind.
-	onPassthrough := func(apiVersion, kind string, policy oam.Policy) error {
+	onPassthrough := func(apiVersion, kind string, policy oam.EnvironmentPolicy) error {
 		_, err := ptTransform(map[string]any{"apiVersion": apiVersion, "kind": kind, "metadata": map[string]any{"name": "written"}}, policy)
 		return err
 	}

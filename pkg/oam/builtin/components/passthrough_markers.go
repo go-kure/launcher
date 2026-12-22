@@ -98,7 +98,7 @@ func MarkerBounds(c MarkerClass) []oam.RefusalClass {
 // "a policy that bounds a class", written once. A policy bounds the image class unless it
 // holds the level any and lists no registry, and the hostPath class unless it allows
 // hostPath volumes, so NoopPolicy bounds those two.
-func (c MarkerClass) boundedBy(p oam.Policy) bool {
+func (c MarkerClass) boundedBy(p oam.EnvironmentPolicy) bool {
 	switch c {
 	case MarkerSecret:
 		return !oam.ExplicitSecretsAllowed(p)
@@ -162,7 +162,7 @@ func (m *FieldMarkers) parse() ([][]PodSpecStep, error) {
 // a bounded class meets the check of its class. A node the object does not reach (an
 // optional field left out, an empty array) has nothing to check, and a value of the wrong
 // kind is refused as an unreadable object. A class the policy leaves free is not read.
-func enforceFieldMarkers(u *unstructured.Unstructured, markers *FieldMarkers, p oam.Policy, view func(map[string]any)) error {
+func enforceFieldMarkers(u *unstructured.Unstructured, markers *FieldMarkers, p oam.EnvironmentPolicy, view func(map[string]any)) error {
 	if markers == nil {
 		return nil
 	}
@@ -201,7 +201,7 @@ func enforceFieldMarkers(u *unstructured.Unstructured, markers *FieldMarkers, p 
 
 // enforceMarkedValue is the check of one class on the value at path. The value is the JSON
 // the object is emitted as, so a number is an int64 or a float64.
-func enforceMarkedValue(class MarkerClass, path string, value any, kind string, p oam.Policy, unreadable unreadableFunc) error {
+func enforceMarkedValue(class MarkerClass, path string, value any, kind string, p oam.EnvironmentPolicy, unreadable unreadableFunc) error {
 	switch class {
 	case MarkerSecret:
 		s, ok := value.(string)

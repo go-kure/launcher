@@ -603,7 +603,7 @@ func TestBuildPodSpec_ContainerOSFields(t *testing.T) {
 }
 
 type hostNSPolicy struct {
-	oam.Policy
+	oam.EnvironmentPolicy
 	network, pid, ipc bool
 }
 

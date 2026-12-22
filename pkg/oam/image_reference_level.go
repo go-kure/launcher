@@ -50,15 +50,15 @@ func (c Component) WithImageLevel(level ImageReferenceLevel) Component {
 	return c
 }
 
-// ImageReferencePolicy is an optional interface of a Policy: the level the
+// ImageReferencePolicy is an optional interface of an EnvironmentPolicy: the level the
 // image references of a document are held to (go-kure/launcher#1644), on
 // containers, init containers, image volumes, rendered charts and the image
 // fields of the operator components.
 //
-// A Policy that does not implement it, a Policy that returns "", and
+// An EnvironmentPolicy that does not implement it, an EnvironmentPolicy that returns "", and
 // NoopPolicy are held to ImageLevelTagged, the rule as it was: the interface
 // exists so that adding the level changes nothing for a consumer that has not
-// asked for it. Only a Policy that names a level changes it.
+// asked for it. Only an EnvironmentPolicy that names a level changes it.
 type ImageReferencePolicy interface {
 	ImageReferenceLevel() ImageReferenceLevel
 }
@@ -66,7 +66,7 @@ type ImageReferencePolicy interface {
 // ImageReferenceLevelOf is the level policy holds an image reference to:
 // ImageLevelTagged for a nil policy, one that does not implement
 // ImageReferencePolicy, and one that names no level.
-func ImageReferenceLevelOf(policy Policy) ImageReferenceLevel {
+func ImageReferenceLevelOf(policy EnvironmentPolicy) ImageReferenceLevel {
 	if p, ok := policy.(ImageReferencePolicy); ok {
 		if l := p.ImageReferenceLevel(); l != "" {
 			return l
@@ -75,12 +75,12 @@ func ImageReferenceLevelOf(policy Policy) ImageReferenceLevel {
 	return ImageLevelTagged
 }
 
-// SourceReferencePolicy is an optional interface of a Policy: the level the
+// SourceReferencePolicy is an optional interface of an EnvironmentPolicy: the level the
 // reference of an OCI source component (its version) is held to. It is a level
 // of its own, because a source that tracks a moving tag is a different thing
 // from a workload that runs one.
 //
-// A Policy that does not implement it, one that returns "", and NoopPolicy
+// An EnvironmentPolicy that does not implement it, one that returns "", and NoopPolicy
 // hold the reference to ImageLevelAny: nothing was checked before, so nothing
 // changes until a consumer asks.
 type SourceReferencePolicy interface {
@@ -90,7 +90,7 @@ type SourceReferencePolicy interface {
 // SourceReferenceLevelOf is the level policy holds an OCI source reference to:
 // ImageLevelAny for a nil policy, one that does not implement
 // SourceReferencePolicy, and one that names no level.
-func SourceReferenceLevelOf(policy Policy) ImageReferenceLevel {
+func SourceReferenceLevelOf(policy EnvironmentPolicy) ImageReferenceLevel {
 	if p, ok := policy.(SourceReferencePolicy); ok {
 		if l := p.SourceReferenceLevel(); l != "" {
 			return l

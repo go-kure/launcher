@@ -15,7 +15,7 @@ import (
 
 // buildShipped runs one component of a shipped type through the transform and generates what comes
 // out, under policy.
-func buildShipped(t *testing.T, typ string, props map[string]any, policy oam.Policy) error {
+func buildShipped(t *testing.T, typ string, props map[string]any, policy oam.EnvironmentPolicy) error {
 	t.Helper()
 	tr := scopeTransformer(t)
 	if _, err := shipped.Load(tr); err != nil {

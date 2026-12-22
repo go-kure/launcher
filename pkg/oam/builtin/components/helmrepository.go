@@ -126,7 +126,7 @@ func (c *HelmRepositoryConfig) validate() error {
 // registries. An oci:// url, whatever the type, must also name its registry
 // explicitly under a non-empty allowlist (enforceFluxSourceOCIHost); it may stop
 // at the registry, since Flux appends the chart name.
-func (c *HelmRepositoryConfig) ApplyPolicy(p oam.Policy) error {
+func (c *HelmRepositoryConfig) ApplyPolicy(p oam.EnvironmentPolicy) error {
 	if strings.HasPrefix(c.Spec.URL, "oci://") {
 		return enforceFluxSourceOCIHost("helmrepository", "url", c.Spec.URL, false, p)
 	}

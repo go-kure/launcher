@@ -32,8 +32,8 @@ func TestProbes_ProbePolicySetsEveryDefault(t *testing.T) {
 }
 
 // zeroed is the probe policy with one accessor returning nothing, which is what
-// a Default* accessor added to oam.Policy and not to the probe policy looks like.
-type zeroed struct{ oam.Policy }
+// a Default* accessor added to oam.EnvironmentPolicy and not to the probe policy looks like.
+type zeroed struct{ oam.EnvironmentPolicy }
 
 func (zeroed) DefaultStorageSize() string { return "" }
 

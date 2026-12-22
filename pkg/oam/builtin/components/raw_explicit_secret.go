@@ -36,7 +36,7 @@ type rawExplicitSecretCheck struct {
 	kind string
 	// check holds the spec of a raw object of the kind to the typed kind's
 	// explicit-secret check under p: see rawCheck.
-	check func(spec map[string]any, p oam.Policy) error
+	check func(spec map[string]any, p oam.EnvironmentPolicy) error
 }
 
 // rawCheck is the row of the kind of a typed component: the strict decode the
@@ -57,12 +57,12 @@ type rawExplicitSecretCheck struct {
 // go-kure/launcher#1977). A null beside a set spelling reads as absent, and is
 // no pair. Where such a refusal names an unknown key or a pair, it names the path
 // under `spec` as builtin.AppendPathKey writes it (go-kure/launcher#1974).
-func rawCheck[T any](component, kind string, free *policyFreeKind[T], enforce func(*T, oam.Policy) error) rawExplicitSecretCheck {
+func rawCheck[T any](component, kind string, free *policyFreeKind[T], enforce func(*T, oam.EnvironmentPolicy) error) rawExplicitSecretCheck {
 	version, err := schema.ParseGroupVersion(strings.Fields(free.upstream)[0])
 	if err != nil {
 		panic(fmt.Sprintf("internal: the %s kind's upstream %q names no API version: %v", component, free.upstream, err))
 	}
-	return rawExplicitSecretCheck{component: component, version: version, kind: kind, check: func(spec map[string]any, p oam.Policy) error {
+	return rawExplicitSecretCheck{component: component, version: version, kind: kind, check: func(spec map[string]any, p oam.EnvironmentPolicy) error {
 		unreadable := func(why, hint string) error {
 			return oam.NewPolicyRefusal(oam.RefusalUnreadableObject, fmt.Sprintf("spec: does not decode as the %s component reads it%s, so the credentials it may hold cannot be checked, and the environment policy forbids explicit secrets%s", component, why, hint))
 		}
@@ -223,7 +223,7 @@ func rawChecksByKind(rows ...rawExplicitSecretCheck) map[schema.GroupKind]rawExp
 // passthrough object states it. The spec is read in its JSON form, whatever Go
 // value holds it, as the object is emitted. No refusal quotes a value of the
 // spec: a decode error can, so its text is not carried.
-func enforceTypedExplicitSecret(obj client.Object, p oam.Policy) error {
+func enforceTypedExplicitSecret(obj client.Object, p oam.EnvironmentPolicy) error {
 	if oam.ExplicitSecretsAllowed(p) {
 		return nil
 	}
@@ -259,16 +259,16 @@ type rawOperatorCheck struct {
 	version   schema.GroupVersion
 	// mounts says the operator can mount a directory of the node for the kind.
 	mounts bool
-	check  func(spec map[string]any, p oam.Policy) error
+	check  func(spec map[string]any, p oam.EnvironmentPolicy) error
 }
 
 // rawOperatorRow is the row of a kind whose operator adds something the policy
 // bounds for some of its specs: the typed component's strict decode and its own
 // refusals, each of which passes where the policy allows what it refuses
 // (go-kure/launcher#1820).
-func rawOperatorRow[T any](component, kind string, free *policyFreeKind[T], mounts bool, refuse ...func(*T, oam.Policy) error) (schema.GroupKind, rawOperatorCheck) {
+func rawOperatorRow[T any](component, kind string, free *policyFreeKind[T], mounts bool, refuse ...func(*T, oam.EnvironmentPolicy) error) (schema.GroupKind, rawOperatorCheck) {
 	version := schema.FromAPIVersionAndKind(strings.Fields(free.upstream)[0], kind).GroupVersion()
-	return schema.GroupKind{Group: version.Group, Kind: kind}, rawOperatorCheck{component: component, version: version, mounts: mounts, check: func(spec map[string]any, p oam.Policy) error {
+	return schema.GroupKind{Group: version.Group, Kind: kind}, rawOperatorCheck{component: component, version: version, mounts: mounts, check: func(spec map[string]any, p oam.EnvironmentPolicy) error {
 		// The component's strict decode says whether the spec can be read at all.
 		// The refusals then read it as the API server does: it matches field names
 		// exactly and drops a name in another case, which that decode accepts.
@@ -301,11 +301,11 @@ var rawOperatorChecks = func() map[schema.GroupKind]rawOperatorCheck {
 	add(rawOperatorRow("vl-agent", "VLAgent", &vlAgentKindValue.policyFreeKind, true,
 		refuseVLAgentHostPaths, refuseVLAgentClusterRBAC))
 	add(rawOperatorRow("vm-agent", "VMAgent", &vmAgentKindValue.policyFreeKind, false,
-		func(spec *vmv1beta1.VMAgentSpec, p oam.Policy) error {
+		func(spec *vmv1beta1.VMAgentSpec, p oam.EnvironmentPolicy) error {
 			return refuseVMClusterRBAC(spec.CreatesClusterRBAC(), p)
 		}))
 	add(rawOperatorRow("vm-single", "VMSingle", &vmSingleKindValue.policyFreeKind, false,
-		func(spec *vmv1beta1.VMSingleSpec, p oam.Policy) error {
+		func(spec *vmv1beta1.VMSingleSpec, p oam.EnvironmentPolicy) error {
 			return refuseVMClusterRBAC(spec.CreatesClusterRBAC(), p)
 		}))
 	return out
@@ -318,7 +318,7 @@ var rawOperatorChecks = func() map[schema.GroupKind]rawOperatorCheck {
 // no host path volume. As in enforceTypedExplicitSecret, an object the typed
 // decode cannot read is refused, not passed. Both callers yield objects that
 // state their apiVersion and kind.
-func enforceTypedOperatorAdditions(obj client.Object, p oam.Policy) error {
+func enforceTypedOperatorAdditions(obj client.Object, p oam.EnvironmentPolicy) error {
 	gvk := obj.GetObjectKind().GroupVersionKind()
 	row, ok := rawOperatorChecks[gvk.GroupKind()]
 	if !ok {
@@ -376,7 +376,7 @@ func rawObjectSpec(obj client.Object) (map[string]any, bool) {
 // secret, whatever else the policy bounds.
 type explicitSecretsOnly struct {
 	oam.NoopPolicy
-	policy oam.Policy
+	policy oam.EnvironmentPolicy
 }
 
 func (*explicitSecretsOnly) AllowHostNetwork() bool     { return true }

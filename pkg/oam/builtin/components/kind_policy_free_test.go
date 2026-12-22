@@ -3829,7 +3829,7 @@ func TestPolicyFreeKinds_AuthoredValuesArriveTyped(t *testing.T) {
 // the transform sets the component label on it and nothing else.
 func TestPolicyFreeKinds_ThroughTheTransform(t *testing.T) {
 	for _, kind := range policyFreeKinds {
-		for name, policy := range map[string]oam.Policy{"strict policy": ptStrictPolicy(), "no policy passed": nil} {
+		for name, policy := range map[string]oam.EnvironmentPolicy{"strict policy": ptStrictPolicy(), "no policy passed": nil} {
 			t.Run(kind.component+"/"+name, func(t *testing.T) {
 				objs, err := pvTransform(kind.component, kind.handler, kind.full, policy)
 				if err != nil {

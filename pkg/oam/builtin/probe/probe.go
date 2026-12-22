@@ -78,12 +78,12 @@ type Probe struct {
 // Run transforms comps as one application under p and returns the provenance
 // report and the generated objects, marshalled. It is the pipeline a consumer
 // runs: validate the authored properties, transform with provenance, generate.
-func Run(tr *oam.Transformer, comps []oam.Component, p oam.Policy) (*oam.Provenance, []byte, error) {
+func Run(tr *oam.Transformer, comps []oam.Component, p oam.EnvironmentPolicy) (*oam.Provenance, []byte, error) {
 	return RunWith(tr, comps, p, nil)
 }
 
 // RunWith is Run with the capability bindings the transform runs with.
-func RunWith(tr *oam.Transformer, comps []oam.Component, p oam.Policy, caps map[string]oam.CapabilityBinding) (*oam.Provenance, []byte, error) {
+func RunWith(tr *oam.Transformer, comps []oam.Component, p oam.EnvironmentPolicy, caps map[string]oam.CapabilityBinding) (*oam.Provenance, []byte, error) {
 	app := &oam.Application{
 		APIVersion: oam.SupportedAPIVersion,
 		Kind:       "Application",

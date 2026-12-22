@@ -107,7 +107,7 @@ type GRPCRouteConfig struct {
 // ApplyPolicy is a no-op: the environment policy holds no rule for a
 // GRPCRoute, as for an HTTPRoute. Its capability lists gate trait types; a
 // consumer that restricts routing restricts the component types it registers.
-func (c *GRPCRouteConfig) ApplyPolicy(oam.Policy) error {
+func (c *GRPCRouteConfig) ApplyPolicy(oam.EnvironmentPolicy) error {
 	return nil
 }
 

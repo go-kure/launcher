@@ -355,7 +355,7 @@ func (c *ScalerConfig) PolicyDefaults() []oam.PolicyDefault {
 // trait omitted them, validates the effective values, and enforces the policy
 // replica ceiling. Precedence: authored > policy default > (error, no handler
 // default for scaler bounds). A nil policy means no defaults and no caps.
-func (c *ScalerConfig) ApplyPolicy(p oam.Policy) error {
+func (c *ScalerConfig) ApplyPolicy(p oam.EnvironmentPolicy) error {
 	if p != nil {
 		c.minFromPolicy = !c.explicitMinReplicas && p.DefaultScalerMinReplicas() != nil
 		c.maxFromPolicy = !c.explicitMaxReplicas && p.DefaultScalerMaxReplicas() != nil

@@ -109,7 +109,7 @@ type HTTPRouteConfig struct {
 // HTTPRoute. Its capability lists gate trait types, so a policy that forbids
 // the `httproute` trait does not refuse this component; a consumer that
 // restricts routing restricts the component types it registers.
-func (c *HTTPRouteConfig) ApplyPolicy(oam.Policy) error {
+func (c *HTTPRouteConfig) ApplyPolicy(oam.EnvironmentPolicy) error {
 	return nil
 }
 

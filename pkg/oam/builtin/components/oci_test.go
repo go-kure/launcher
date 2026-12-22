@@ -13,10 +13,10 @@ import (
 	"github.com/go-kure/launcher/pkg/oam/builtin/components"
 )
 
-// fakeOCIPolicy implements oam.Policy via an embedded (nil) interface and
+// fakeOCIPolicy implements oam.EnvironmentPolicy via an embedded (nil) interface and
 // overrides only AllowedRegistries — enough to exercise ApplyPolicy's host check.
 type fakeOCIPolicy struct {
-	oam.Policy
+	oam.EnvironmentPolicy
 	allowed []string
 }
 

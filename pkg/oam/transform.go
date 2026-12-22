@@ -50,7 +50,7 @@ type TransformContext struct {
 	// never converge (go-kure/launcher#1039). Unset: launcher assumes default
 	// delivery and does not refuse.
 	GroupsWaitForFluxObjects bool
-	Policy                   Policy
+	Policy                   EnvironmentPolicy
 	Capabilities             map[string]CapabilityBinding
 	// TargetVersion is the Kubernetes release of the cluster the objects are for,
 	// the ClusterProfile's spec.kubernetesVersion (go-kure/launcher#1230). When it
@@ -284,7 +284,7 @@ type subAppDecoration struct {
 	// replaces a sub-application's config (podLayers); pods is nil when no check
 	// is registered.
 	owner  Component
-	policy Policy
+	policy EnvironmentPolicy
 	pods   podLayerSet
 }
 
@@ -1062,7 +1062,7 @@ func (t *Transformer) Transform(app *Application, ctx TransformContext) (*stack.
 
 // TransformWithPolicy converts an OAM Application to a kure Cluster and
 // returns the accumulated PolicyResult. ctx.Policy is normalized to NoopPolicy
-// if nil so that all pipeline stages always receive a non-nil Policy value.
+// if nil so that all pipeline stages always receive a non-nil EnvironmentPolicy value.
 // What the caller hands over, and may not change until it has used the result,
 // is as for Transform.
 func (t *Transformer) TransformWithPolicy(app *Application, ctx TransformContext) (*stack.Cluster, *PolicyResult, error) {
@@ -1160,11 +1160,11 @@ func (t *Transformer) transform(app *Application, ctx TransformContext, hook *tr
 		return nil, nil, err
 	}
 
-	// authoredTraitTypes is captured BEFORE t.lower() runs (F7): a Policy that
+	// authoredTraitTypes is captured BEFORE t.lower() runs (F7): an EnvironmentPolicy that
 	// constrains trait types (e.g. "expose must not be used") must see what the
 	// human wrote, not what a lowering rule renamed it to. ExposeRule lowers an
 	// authored "expose" trait into a terminal "ingress"/"httproute" trait, so
-	// collecting trait types AFTER lowering would silently evaluate the Policy
+	// collecting trait types AFTER lowering would silently evaluate the EnvironmentPolicy
 	// against the wrong input — a policy control deciding on synthesized detail
 	// instead of the authored line it is meant to police.
 	authoredTraitTypes := collectTraitTypes(app)
@@ -1234,7 +1234,7 @@ func (t *Transformer) transform(app *Application, ctx TransformContext, hook *tr
 		return nil, nil, err
 	}
 
-	// Phase 1.5: validate capability constraints declared by the Policy. Uses
+	// Phase 1.5: validate capability constraints declared by the EnvironmentPolicy. Uses
 	// authoredTraitTypes (captured before t.lower() ran), not a fresh
 	// collectTraitTypes(app) call here — see the comment at that capture site.
 	// The traits a component-position rule wrote onto its emitted parts count as
@@ -2810,7 +2810,7 @@ func capabilityEntryVersionIsValid(entry string) bool {
 // key and is never refused here for being ambiguous, and neither is one whose version is no
 // version. An unknown name is left to
 // enforceCapabilityConstraints as it was.
-func (t *Transformer) checkCapabilityEntries(policy Policy) error {
+func (t *Transformer) checkCapabilityEntries(policy EnvironmentPolicy) error {
 	if !t.traitTypes.declares() {
 		return nil
 	}
@@ -2840,7 +2840,7 @@ func (t *Transformer) checkCapabilityEntries(policy Policy) error {
 }
 
 // enforceCapabilityConstraints checks that the application's trait types satisfy the
-// capability constraints from the active Policy. The types are the authored ones plus
+// capability constraints from the active EnvironmentPolicy. The types are the authored ones plus
 // those a trait or component-position rule that is not built in wrote
 // (withEmittedTraitTypes), so an emitted trait is forbidden, outside the allowed list, or counts toward
 // required exactly as an authored one does. A list entry and a trait type are compared as the
@@ -2849,7 +2849,7 @@ func (t *Transformer) checkCapabilityEntries(policy Policy) error {
 // name, and a forbid entry x@v1 acts on a trait keyed x@v1.0.0. An entry that resolves to
 // nothing stays as written. A message names the string as it was written. Returns nil when all
 // constraint slices are empty (which is always true for NoopPolicy).
-func (t *Transformer) enforceCapabilityConstraints(traitTypes []string, policy Policy) error {
+func (t *Transformer) enforceCapabilityConstraints(traitTypes []string, policy EnvironmentPolicy) error {
 	forbidden := policy.ForbiddenCapabilities()
 	allowed := policy.AllowedCapabilities()
 	required := policy.RequiredCapabilities()

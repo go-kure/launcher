@@ -149,7 +149,7 @@ const providerWebhookRemedy = "omit address, set secretRef, and put the URL unde
 // holds a shared access key. The message names the type and quotes nothing of
 // the value. A policy that does not implement that interface allows it, and so
 // does an empty address, which the type leaves out of the object.
-func enforceProviderPolicy(spec *notificationv1.ProviderSpec, p oam.Policy) error {
+func enforceProviderPolicy(spec *notificationv1.ProviderSpec, p oam.EnvironmentPolicy) error {
 	if oam.ExplicitSecretsAllowed(p) || spec.Address == "" {
 		return nil
 	}

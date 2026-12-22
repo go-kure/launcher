@@ -25,7 +25,7 @@ func (h *imagedHandler) ToApplicationConfig(_ *Component, _ string) (stack.Appli
 	return &imagedConfig{refs: h.refs}, nil
 }
 
-// levelPolicy is a Policy that names an image reference level.
+// levelPolicy is an EnvironmentPolicy that names an image reference level.
 type levelPolicy struct {
 	*NoopPolicy
 	level ImageReferenceLevel
@@ -42,7 +42,7 @@ func TestTransform_ImageReferencesAreCheckedAtThePolicyLevel(t *testing.T) {
 	const digest = "@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	cases := []struct {
 		name      string
-		policy    Policy
+		policy    EnvironmentPolicy
 		reference string
 		wantErr   string // "" accepts
 	}{
@@ -110,7 +110,7 @@ func (h *levelHandler) ToApplicationConfig(c *Component, _ string) (stack.Applic
 func TestTransform_HandlerIsGivenThePolicyLevel(t *testing.T) {
 	cases := []struct {
 		name    string
-		policy  Policy
+		policy  EnvironmentPolicy
 		want    ImageReferenceLevel
 		refused bool
 	}{
@@ -163,7 +163,7 @@ func (w wrapperHandler) ToApplicationConfig(c *Component, ns string) (stack.Appl
 func TestTransform_EmbeddingWrapperRunsItsOverrideAtEveryLevel(t *testing.T) {
 	cases := []struct {
 		name        string
-		policy      Policy
+		policy      EnvironmentPolicy
 		copies      bool
 		wantLevel   ImageReferenceLevel
 		wantRefused bool

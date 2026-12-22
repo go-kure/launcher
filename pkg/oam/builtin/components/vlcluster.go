@@ -76,7 +76,7 @@ func vlClusterImages(spec *vmv1.VLClusterSpec) []vmImage {
 }
 
 // enforceVLCluster holds a VLCluster to the policy.
-func enforceVLCluster(spec *vmv1.VLClusterSpec, p oam.Policy) error {
+func enforceVLCluster(spec *vmv1.VLClusterSpec, p oam.EnvironmentPolicy) error {
 	if err := enforceVMSections(vlClusterSections(spec), p); err != nil {
 		return err
 	}

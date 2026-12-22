@@ -69,7 +69,7 @@ func vmAuthImages(spec *vmv1beta1.VMAuthSpec) []vmImage {
 }
 
 // enforceVMAuth holds a VMAuth to the policy.
-func enforceVMAuth(spec *vmv1beta1.VMAuthSpec, p oam.Policy) error {
+func enforceVMAuth(spec *vmv1beta1.VMAuthSpec, p oam.EnvironmentPolicy) error {
 	if err := enforceMaxReplicas(vmReplicaCount(spec.ReplicaCount), p.MaxReplicas()); err != nil {
 		return errors.Wrap(err, "replicaCount")
 	}

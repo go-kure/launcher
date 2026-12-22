@@ -152,7 +152,7 @@ func (c *JobConfig) ServiceAccountName() (string, bool) {
 // ApplyPolicy holds the Job's pod template to the environment policy
 // (enforcePodTemplatePolicy). A Job has no replicas, so no replica maximum
 // applies, and it fills no default. A nil policy checks nothing.
-func (c *JobConfig) ApplyPolicy(p oam.Policy) error {
+func (c *JobConfig) ApplyPolicy(p oam.EnvironmentPolicy) error {
 	if p == nil {
 		return nil
 	}

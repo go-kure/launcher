@@ -95,7 +95,7 @@ type imageFieldType struct {
 	// registries: the check the build runs on a value of the type whose field
 	// at that path names reference. For a field that is an image volume source
 	// the path is the source's and the image is its reference.
-	held map[string]func(reference string, p oam.Policy) error
+	held map[string]func(reference string, p oam.EnvironmentPolicy) error
 	// tagged is, for each held field, the check the build runs with or without
 	// a policy on a value of the type whose field at that path names reference:
 	// the tag rule (ValidateImageRef).
@@ -161,17 +161,17 @@ var imageFieldTypes = []imageFieldType{
 		// checks of the other fields name them from the allowed registry.
 		name: "alertmanager spec",
 		typ:  reflect.TypeFor[monitoringv1.AlertmanagerSpec](),
-		held: map[string]func(string, oam.Policy) error{
-			"image": func(reference string, p oam.Policy) error {
+		held: map[string]func(string, oam.EnvironmentPolicy) error{
+			"image": func(reference string, p oam.EnvironmentPolicy) error {
 				return alertmanagerKind.enforce(amPatched(monitoringv1.AlertmanagerSpec{Image: &reference}), p)
 			},
-			"containers[].image": func(reference string, p oam.Policy) error {
+			"containers[].image": func(reference string, p oam.EnvironmentPolicy) error {
 				return alertmanagerKind.enforce(amPatched(monitoringv1.AlertmanagerSpec{Image: amListedImage(), Containers: []corev1.Container{{Name: "sidecar", Image: reference}}}), p)
 			},
-			"initContainers[].image": func(reference string, p oam.Policy) error {
+			"initContainers[].image": func(reference string, p oam.EnvironmentPolicy) error {
 				return alertmanagerKind.enforce(amPatched(monitoringv1.AlertmanagerSpec{Image: amListedImage(), InitContainers: []corev1.Container{{Name: "init", Image: reference}}}), p)
 			},
-			"volumes[].image": func(reference string, p oam.Policy) error {
+			"volumes[].image": func(reference string, p oam.EnvironmentPolicy) error {
 				return alertmanagerKind.enforce(amPatched(monitoringv1.AlertmanagerSpec{Image: amListedImage(), Volumes: []corev1.Volume{{
 					Name:         "ext",
 					VolumeSource: corev1.VolumeSource{Image: &corev1.ImageVolumeSource{Reference: reference}},
@@ -209,11 +209,11 @@ var imageFieldTypes = []imageFieldType{
 		// spec and the check. Major is set so the catalog is one the API would take.
 		name: "cnpg image catalog spec",
 		typ:  reflect.TypeFor[cnpgv1.ImageCatalogSpec](),
-		held: map[string]func(string, oam.Policy) error{
-			"images[].image": func(reference string, p oam.Policy) error {
+		held: map[string]func(string, oam.EnvironmentPolicy) error{
+			"images[].image": func(reference string, p oam.EnvironmentPolicy) error {
 				return enforceCnpgImageCatalogPolicy(&cnpgv1.ImageCatalogSpec{Images: []cnpgv1.CatalogImage{{Image: reference, Major: 18}}}, p)
 			},
-			"images[].extensions[].image": func(reference string, p oam.Policy) error {
+			"images[].extensions[].image": func(reference string, p oam.EnvironmentPolicy) error {
 				return enforceCnpgImageCatalogPolicy(&cnpgv1.ImageCatalogSpec{Images: []cnpgv1.CatalogImage{{
 					Image: "registry.example/team/postgresql:18",
 					Major: 18,
@@ -223,7 +223,7 @@ var imageFieldTypes = []imageFieldType{
 					}},
 				}}}, p)
 			},
-			"componentImages[].image": func(reference string, p oam.Policy) error {
+			"componentImages[].image": func(reference string, p oam.EnvironmentPolicy) error {
 				return enforceCnpgImageCatalogPolicy(&cnpgv1.ImageCatalogSpec{ComponentImages: []cnpgv1.CatalogComponentImage{{Key: "pgbouncer", Image: reference}}}, p)
 			},
 		},
@@ -267,15 +267,15 @@ var imageFieldTypes = []imageFieldType{
 		// (the CRD admits one of the two), so that it holds its one field: a
 		// Cluster naming neither is refused under a list by a rule of its own
 		// (TestCnpgClusterConfig_ApplyPolicy_AllowedRegistries).
-		held: map[string]func(string, oam.Policy) error{
-			"imageName": func(reference string, p oam.Policy) error {
+		held: map[string]func(string, oam.EnvironmentPolicy) error{
+			"imageName": func(reference string, p oam.EnvironmentPolicy) error {
 				spec := cnpgv1.ClusterSpec{Instances: 1, ImageName: reference}
 				if reference == "" {
 					spec.ImageCatalogRef = testCnpgImageCatalogRef()
 				}
 				return (&CnpgClusterConfig{Name: "db", Spec: spec}).ApplyPolicy(p)
 			},
-			"postgresql.extensions[].image": func(reference string, p oam.Policy) error {
+			"postgresql.extensions[].image": func(reference string, p oam.EnvironmentPolicy) error {
 				spec := cnpgv1.ClusterSpec{Instances: 1, ImageCatalogRef: testCnpgImageCatalogRef()}
 				spec.PostgresConfiguration.Extensions = []cnpgv1.ExtensionConfiguration{{
 					Name:              "ext",
@@ -311,21 +311,21 @@ var imageFieldTypes = []imageFieldType{
 		// Each check names the PgBouncer image, as the Cluster's checks name the
 		// Cluster's: a Pooler naming none is refused under a list by a rule of
 		// its own (TestCnpgPoolerConfig_ApplyPolicy).
-		held: map[string]func(string, oam.Policy) error{
-			"pgbouncer.image": func(reference string, p oam.Policy) error {
+		held: map[string]func(string, oam.EnvironmentPolicy) error{
+			"pgbouncer.image": func(reference string, p oam.EnvironmentPolicy) error {
 				pgb := &cnpgv1.PgBouncerSpec{Image: reference}
 				if reference == "" {
 					pgb.ImageCatalogRef = testPgBouncerImageCatalogRef()
 				}
 				return (&CnpgPoolerConfig{Name: "pool", Spec: cnpgv1.PoolerSpec{PgBouncer: pgb}}).ApplyPolicy(p)
 			},
-			"template.spec.containers[].image": func(reference string, p oam.Policy) error {
+			"template.spec.containers[].image": func(reference string, p oam.EnvironmentPolicy) error {
 				return poolerTemplatePolicy(corev1.PodSpec{Containers: []corev1.Container{{Name: "pgbouncer", Image: reference}}}, p)
 			},
-			"template.spec.initContainers[].image": func(reference string, p oam.Policy) error {
+			"template.spec.initContainers[].image": func(reference string, p oam.EnvironmentPolicy) error {
 				return poolerTemplatePolicy(corev1.PodSpec{InitContainers: []corev1.Container{{Name: "init", Image: reference}}}, p)
 			},
-			"template.spec.volumes[].image": func(reference string, p oam.Policy) error {
+			"template.spec.volumes[].image": func(reference string, p oam.EnvironmentPolicy) error {
 				return poolerTemplatePolicy(corev1.PodSpec{Volumes: []corev1.Volume{{
 					Name:         "ext",
 					VolumeSource: corev1.VolumeSource{Image: &corev1.ImageVolumeSource{Reference: reference}},
@@ -367,29 +367,29 @@ var imageFieldTypes = []imageFieldType{
 		// section and names the image of its sibling from the allowed registry.
 		name: "mariadb spec",
 		typ:  reflect.TypeFor[mdbv1.MariaDBSpec](),
-		held: map[string]func(string, oam.Policy) error{
-			"image": func(reference string, p oam.Policy) error {
+		held: map[string]func(string, oam.EnvironmentPolicy) error{
+			"image": func(reference string, p oam.EnvironmentPolicy) error {
 				return enforceMariadb(&mdbv1.MariaDBSpec{Image: reference}, p)
 			},
-			"initContainers[].image": func(reference string, p oam.Policy) error {
+			"initContainers[].image": func(reference string, p oam.EnvironmentPolicy) error {
 				return enforceMariadb(&mdbv1.MariaDBSpec{Image: mdbListedImage, InitContainers: []mdbv1.Container{{Name: "init", Image: reference}}}, p)
 			},
-			"sidecarContainers[].image": func(reference string, p oam.Policy) error {
+			"sidecarContainers[].image": func(reference string, p oam.EnvironmentPolicy) error {
 				return enforceMariadb(&mdbv1.MariaDBSpec{Image: mdbListedImage, SidecarContainers: []mdbv1.Container{{Name: "side", Image: reference}}}, p)
 			},
-			"metrics.exporter.image": func(reference string, p oam.Policy) error {
+			"metrics.exporter.image": func(reference string, p oam.EnvironmentPolicy) error {
 				return enforceMariadb(&mdbv1.MariaDBSpec{Image: mdbListedImage, Metrics: &mdbv1.MariadbMetrics{Enabled: true, Exporter: mdbv1.Exporter{Image: reference}}}, p)
 			},
-			"replication.agent.image": func(reference string, p oam.Policy) error {
+			"replication.agent.image": func(reference string, p oam.EnvironmentPolicy) error {
 				return enforceMariadb(mdbReplicated(mdbv1.Agent{Image: reference}, mdbv1.InitContainer{Image: mdbListedImage}), p)
 			},
-			"replication.initContainer.image": func(reference string, p oam.Policy) error {
+			"replication.initContainer.image": func(reference string, p oam.EnvironmentPolicy) error {
 				return enforceMariadb(mdbReplicated(mdbv1.Agent{Image: mdbListedImage}, mdbv1.InitContainer{Image: reference}), p)
 			},
-			"galera.agent.image": func(reference string, p oam.Policy) error {
+			"galera.agent.image": func(reference string, p oam.EnvironmentPolicy) error {
 				return enforceMariadb(mdbGalera(mdbv1.Agent{Image: reference}, mdbv1.InitContainer{Image: mdbListedImage}), p)
 			},
-			"galera.initContainer.image": func(reference string, p oam.Policy) error {
+			"galera.initContainer.image": func(reference string, p oam.EnvironmentPolicy) error {
 				return enforceMariadb(mdbGalera(mdbv1.Agent{Image: mdbListedImage}, mdbv1.InitContainer{Image: reference}), p)
 			},
 		},
@@ -439,14 +439,14 @@ var imageFieldTypes = []imageFieldType{
 		// passthrough or a manifests source carries.
 		name: "pod spec",
 		typ:  reflect.TypeFor[corev1.PodSpec](),
-		held: map[string]func(string, oam.Policy) error{
-			"containers[].image": func(reference string, p oam.Policy) error {
+		held: map[string]func(string, oam.EnvironmentPolicy) error{
+			"containers[].image": func(reference string, p oam.EnvironmentPolicy) error {
 				return enforcePodTemplatePolicy("", &corev1.PodSpec{Containers: []corev1.Container{{Name: "app", Image: reference}}}, p)
 			},
-			"initContainers[].image": func(reference string, p oam.Policy) error {
+			"initContainers[].image": func(reference string, p oam.EnvironmentPolicy) error {
 				return enforcePodTemplatePolicy("", &corev1.PodSpec{InitContainers: []corev1.Container{{Name: "init", Image: reference}}}, p)
 			},
-			"volumes[].image": func(reference string, p oam.Policy) error {
+			"volumes[].image": func(reference string, p oam.EnvironmentPolicy) error {
 				return enforcePodTemplatePolicy("", &corev1.PodSpec{Volumes: []corev1.Volume{{
 					Name:         "ext",
 					VolumeSource: corev1.VolumeSource{Image: &corev1.ImageVolumeSource{Reference: reference}},
@@ -488,20 +488,20 @@ var imageFieldTypes = []imageFieldType{
 		// thanos-sidecar container only where thanos is set.
 		name: "prometheus spec",
 		typ:  reflect.TypeFor[monitoringv1.PrometheusSpec](),
-		held: map[string]func(string, oam.Policy) error{
-			"image": func(reference string, p oam.Policy) error {
+		held: map[string]func(string, oam.EnvironmentPolicy) error{
+			"image": func(reference string, p oam.EnvironmentPolicy) error {
 				return prometheusKind.enforce(pmPatched(monitoringv1.PrometheusSpec{CommonPrometheusFields: monitoringv1.CommonPrometheusFields{Image: &reference}}), p)
 			},
-			"thanos.image": func(reference string, p oam.Policy) error {
+			"thanos.image": func(reference string, p oam.EnvironmentPolicy) error {
 				return prometheusKind.enforce(pmPatched(monitoringv1.PrometheusSpec{CommonPrometheusFields: monitoringv1.CommonPrometheusFields{Image: pmListedImage()}, Thanos: &monitoringv1.ThanosSpec{Image: &reference}}), p)
 			},
-			"containers[].image": func(reference string, p oam.Policy) error {
+			"containers[].image": func(reference string, p oam.EnvironmentPolicy) error {
 				return prometheusKind.enforce(pmPatched(monitoringv1.PrometheusSpec{CommonPrometheusFields: monitoringv1.CommonPrometheusFields{Image: pmListedImage(), Containers: []corev1.Container{{Name: "sidecar", Image: reference}}}}), p)
 			},
-			"initContainers[].image": func(reference string, p oam.Policy) error {
+			"initContainers[].image": func(reference string, p oam.EnvironmentPolicy) error {
 				return prometheusKind.enforce(pmPatched(monitoringv1.PrometheusSpec{CommonPrometheusFields: monitoringv1.CommonPrometheusFields{Image: pmListedImage(), InitContainers: []corev1.Container{{Name: "init", Image: reference}}}}), p)
 			},
-			"volumes[].image": func(reference string, p oam.Policy) error {
+			"volumes[].image": func(reference string, p oam.EnvironmentPolicy) error {
 				return prometheusKind.enforce(pmPatched(monitoringv1.PrometheusSpec{CommonPrometheusFields: monitoringv1.CommonPrometheusFields{Image: pmListedImage(), Volumes: []corev1.Volume{{
 					Name:         "ext",
 					VolumeSource: corev1.VolumeSource{Image: &corev1.ImageVolumeSource{Reference: reference}},
@@ -544,17 +544,17 @@ var imageFieldTypes = []imageFieldType{
 		// container of the operator's own.
 		name: "thanosruler spec",
 		typ:  reflect.TypeFor[monitoringv1.ThanosRulerSpec](),
-		held: map[string]func(string, oam.Policy) error{
-			"image": func(reference string, p oam.Policy) error {
+		held: map[string]func(string, oam.EnvironmentPolicy) error{
+			"image": func(reference string, p oam.EnvironmentPolicy) error {
 				return thanosRulerKind.enforce(trPatched(monitoringv1.ThanosRulerSpec{Image: reference}), p)
 			},
-			"containers[].image": func(reference string, p oam.Policy) error {
+			"containers[].image": func(reference string, p oam.EnvironmentPolicy) error {
 				return thanosRulerKind.enforce(trPatched(monitoringv1.ThanosRulerSpec{Image: trListedImage, Containers: []corev1.Container{{Name: "sidecar", Image: reference}}}), p)
 			},
-			"initContainers[].image": func(reference string, p oam.Policy) error {
+			"initContainers[].image": func(reference string, p oam.EnvironmentPolicy) error {
 				return thanosRulerKind.enforce(trPatched(monitoringv1.ThanosRulerSpec{Image: trListedImage, InitContainers: []corev1.Container{{Name: "init", Image: reference}}}), p)
 			},
-			"volumes[].image": func(reference string, p oam.Policy) error {
+			"volumes[].image": func(reference string, p oam.EnvironmentPolicy) error {
 				return thanosRulerKind.enforce(trPatched(monitoringv1.ThanosRulerSpec{Image: trListedImage, Volumes: []corev1.Volume{{
 					Name:         "ext",
 					VolumeSource: corev1.VolumeSource{Image: &corev1.ImageVolumeSource{Reference: reference}},
@@ -591,7 +591,7 @@ var imageFieldTypes = []imageFieldType{
 // poolerTemplatePolicy is the cnpg-pooler kind's policy step on a Pooler whose
 // pod template has the given spec and whose PgBouncer image comes from a
 // catalog.
-func poolerTemplatePolicy(ps corev1.PodSpec, p oam.Policy) error {
+func poolerTemplatePolicy(ps corev1.PodSpec, p oam.EnvironmentPolicy) error {
 	return (&CnpgPoolerConfig{Name: "pool", Spec: cnpgv1.PoolerSpec{
 		PgBouncer: &cnpgv1.PgBouncerSpec{ImageCatalogRef: testPgBouncerImageCatalogRef()},
 		Template:  &cnpgv1.PodTemplateSpec{Spec: ps},

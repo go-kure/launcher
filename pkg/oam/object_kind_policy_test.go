@@ -18,7 +18,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-// kindPolicy is a Policy that implements ObjectKindPolicy.
+// kindPolicy is an EnvironmentPolicy that implements ObjectKindPolicy.
 type kindPolicy struct {
 	NoopPolicy
 	allowed, forbidden []schema.GroupKind
@@ -32,7 +32,7 @@ func (p *kindPolicy) AllowClusterScopedObjects() bool          { return p.allowC
 var _ ObjectKindPolicy = (*kindPolicy)(nil)
 
 // mustKindRules is p as the check reads it.
-func mustKindRules(t *testing.T, p Policy) *objectKindRules {
+func mustKindRules(t *testing.T, p EnvironmentPolicy) *objectKindRules {
 	t.Helper()
 	rules, err := objectKindRulesOf(p)
 	if err != nil {
@@ -57,7 +57,7 @@ func kindObject(apiVersion, kind, namespace string) *unstructured.Unstructured {
 
 // generateUnderKinds generates an application whose config emits objs, wrapped
 // for component under p's object kind rules.
-func generateUnderKinds(t *testing.T, p Policy, component string, objs ...client.Object) error {
+func generateUnderKinds(t *testing.T, p EnvironmentPolicy, component string, objs ...client.Object) error {
 	t.Helper()
 	cfg := wrapOwnedEntryConfigKinds(&ownershipObjectsConfig{objects: objs}, component, component, ownershipKey, nil, mustKindRules(t, p))
 	_, err := stack.NewApplication("web", "ns", cfg).Generate()
@@ -471,13 +471,13 @@ func TestObjectKindPolicy_NamespacedCRDInTheBuild(t *testing.T) {
 	wantKindRefusal(t, err, "web", `Widget "thing" (example.io/Widget)`, "does not know the kind's scope")
 }
 
-// TestObjectKindPolicy_WithoutTheInterface: a Policy that does not implement
+// TestObjectKindPolicy_WithoutTheInterface: an EnvironmentPolicy that does not implement
 // ObjectKindPolicy gives no rules, NoopPolicy included, and the wrapper then
 // never reaches the check: an object of a kind whose scope is unknown, with no
 // namespace, which the check would take as cluster-scoped, is generated as it
 // was, by a component's wrapper and by a document-owned one.
 func TestObjectKindPolicy_WithoutTheInterface(t *testing.T) {
-	for _, p := range []Policy{&NoopPolicy{}, nil, (*kindPolicy)(nil)} {
+	for _, p := range []EnvironmentPolicy{&NoopPolicy{}, nil, (*kindPolicy)(nil)} {
 		if rules, err := objectKindRulesOf(p); rules != nil || err != nil {
 			t.Errorf("objectKindRulesOf(%T) = %v, %v, want no rules", p, rules, err)
 		}

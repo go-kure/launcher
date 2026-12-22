@@ -209,7 +209,7 @@ var thanosRulerKind = &policyHeldKind[monitoringv1.ThanosRulerSpec]{
 			return ruler
 		},
 	},
-	enforce: func(spec *monitoringv1.ThanosRulerSpec, p oam.Policy) error {
+	enforce: func(spec *monitoringv1.ThanosRulerSpec, p oam.EnvironmentPolicy) error {
 		return enforceMonitoringWorkloadPolicy(thanosRulerWorkload(spec), p)
 	},
 }

@@ -84,7 +84,7 @@ func vmEstimatorImages(spec *vmv1.VMEstimatorSpec) []vmImage {
 }
 
 // enforceVMEstimator holds a VMEstimator to the policy.
-func enforceVMEstimator(spec *vmv1.VMEstimatorSpec, p oam.Policy) error {
+func enforceVMEstimator(spec *vmv1.VMEstimatorSpec, p oam.EnvironmentPolicy) error {
 	if err := enforceVMSections(vmEstimatorSections(spec), p); err != nil {
 		return err
 	}

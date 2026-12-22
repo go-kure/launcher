@@ -126,7 +126,7 @@ func (c *PVCTraitConfig) ComponentName() string { return c.componentName }
 // ApplyPolicy applies the kind's storage policy: an unauthored size takes the
 // policy default, and the effective size must be positive and within the
 // policy maximum. A nil policy means no default and no cap.
-func (c *PVCTraitConfig) ApplyPolicy(p oam.Policy) error {
+func (c *PVCTraitConfig) ApplyPolicy(p oam.EnvironmentPolicy) error {
 	if err := components.ApplyReportedClaimPolicy(&c.Claim, p, &c.PolicyDefaultLog); err != nil {
 		return errors.Wrapf(err, "PVC %q", c.Name)
 	}

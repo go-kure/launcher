@@ -284,7 +284,7 @@ func (p internalPolicy) InternalSourceHosts() []string { return p.hosts }
 func TestApplyPolicy_InternalSourcePolicyOptsAUrlIn(t *testing.T) {
 	realAddressCheck(t)
 	srv, hits := countingServer(t)
-	generate := func(p oam.Policy) error {
+	generate := func(p oam.EnvironmentPolicy) error {
 		c := &manifestConfig{src: &manifestSource{url: srv.URL}}
 		if err := c.ApplyPolicy(p); err != nil {
 			return err
@@ -292,7 +292,7 @@ func TestApplyPolicy_InternalSourcePolicyOptsAUrlIn(t *testing.T) {
 		_, err := c.Generate(nil)
 		return err
 	}
-	for name, p := range map[string]oam.Policy{
+	for name, p := range map[string]oam.EnvironmentPolicy{
 		"NoopPolicy":                   &oam.NoopPolicy{},
 		"a policy naming no host":      internalPolicy{NoopPolicy: &oam.NoopPolicy{}},
 		"a policy naming another host": internalPolicy{NoopPolicy: &oam.NoopPolicy{}, hosts: []string{"registry.example"}},

@@ -1917,8 +1917,8 @@ Handlers use `k8s.io/api` constants for well-known Kubernetes enum values (acces
 modes, restart policies, etc.) rather than string literals — never re-define values
 that already exist upstream.
 
-A refusal by the environment policy that a trait's sub-application raises in `ApplyPolicy`
-is an `oam.PolicyRefusal` with a class, which a consumer reads from
+A refusal by the environment policy that a trait's sub-application raises in `ApplyPolicy`,
+which takes the `oam.EnvironmentPolicy`, is an `oam.PolicyRefusal` with a class, which a consumer reads from
 `oam.ViolationError.Class` (go-kure/launcher#849; `site/content/api-reference/oam/policy-and-capability.md`, "Refusal classes"):
 `oam.RefusalExplicitSecret` for the `secret` trait, `oam.RefusalReplicaMaximum` for a
 `scaler` over the policy's `maxReplicas`, and `oam.RefusalStorageMaximum` for a `pvc` over

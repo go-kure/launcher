@@ -17,7 +17,7 @@ import (
 // These tests pin examples/redis-trait (go-kure/launcher#102, work item 6): a trait document of
 // the author's own package asks for the built-in `sidecar` trait on its carrier. They read the
 // example from disk, so the package and its proofs stay one. kurel build takes no policy flag,
-// so the two refusals go through the loader and a transformer that holds a Policy.
+// so the two refusals go through the loader and a transformer that holds an EnvironmentPolicy.
 
 // kurelDomain is the domain pkg/kurel stamps into every transform; a test that runs the
 // transformer itself passes the same one.
@@ -29,7 +29,7 @@ const redisExampleDir = "../../../examples/redis-trait"
 // traitProps set on the trait it writes, transforms it under policy and generates it. It returns
 // the container names of each Deployment by name, and the transform's and the generation's
 // errors apart: the pod check runs at generation, so a test that wants it names that stage.
-func redisExampleDeployments(t *testing.T, policy oam.Policy, traitProps map[string]any) (deployments map[string][]string, transformErr, generateErr error) {
+func redisExampleDeployments(t *testing.T, policy oam.EnvironmentPolicy, traitProps map[string]any) (deployments map[string][]string, transformErr, generateErr error) {
 	t.Helper()
 	tr := libkurel.NewBuiltinTransformer()
 	ships, err := shipped.Load(tr)

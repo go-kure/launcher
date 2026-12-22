@@ -92,7 +92,7 @@ func TestRawCheck_EnforceErrorThatIsNoRefusal(t *testing.T) {
 		"a refusal of another class":         {err: oam.NewPolicyRefusal(oam.RefusalPrivileged, "privileged")},
 		"no error":                           {},
 	} {
-		row := rawCheck("secretstore", "SecretStore", &secretStoreKind.policyFreeKind, func(*esv1.SecretStoreSpec, oam.Policy) error { return tc.err })
+		row := rawCheck("secretstore", "SecretStore", &secretStoreKind.policyFreeKind, func(*esv1.SecretStoreSpec, oam.EnvironmentPolicy) error { return tc.err })
 		err := row.check(spec, &rawForbidding{})
 		if tc.wantClass == "" {
 			if err != nil {

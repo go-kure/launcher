@@ -739,7 +739,7 @@ func validateNonNegativeResources(holder string, r corev1.ResourceRequirements) 
 // The size limit of an emptyDir is not held, here or on any kind. No replica,
 // resource or storage default of the policy is applied, and nothing is
 // written: the operator's own values are held, not filled in.
-func enforceMonitoringWorkloadPolicy(w monitoringWorkload, p oam.Policy) error {
+func enforceMonitoringWorkloadPolicy(w monitoringWorkload, p oam.EnvironmentPolicy) error {
 	if len(w.literals) > 0 && !oam.ExplicitSecretsAllowed(p) {
 		return oam.NewPolicyRefusal(oam.RefusalExplicitSecret, fmt.Sprintf("%s: holds a credential in the object, and the environment policy forbids explicit secrets; name the key of a Secret created out of band instead", w.literals[0]))
 	}

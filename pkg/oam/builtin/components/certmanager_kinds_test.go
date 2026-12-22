@@ -245,7 +245,7 @@ func TestIssuerKinds_SolverPodResources(t *testing.T) {
 	for _, kind := range certManagerIssuers {
 		for name, tc := range map[string]struct {
 			props  map[string]any
-			policy oam.Policy
+			policy oam.EnvironmentPolicy
 			want   string // "" when the component builds
 		}{
 			"ingress, cpu limit": {acmeIssuer(http01Solver("ingress", limits("cpu", "4"))), ptStrictPolicy(),
@@ -307,7 +307,7 @@ func TestIssuerKinds_PolicyFillsNoDefault(t *testing.T) {
 	}
 	for _, kind := range certManagerIssuers {
 		t.Run(kind.component, func(t *testing.T) {
-			build := func(policy oam.Policy) map[string]any {
+			build := func(policy oam.EnvironmentPolicy) map[string]any {
 				props := acmeIssuer(
 					http01Solver("ingress", map[string]any{"limits": map[string]any{"cpu": "100m"}}),
 					map[string]any{"http01": map[string]any{"gatewayHTTPRoute": map[string]any{"podTemplate": map[string]any{}}}},
@@ -338,7 +338,7 @@ func TestCertificateKind_KeystorePassword(t *testing.T) {
 	}
 	literal := map[string]any{"create": true, "password": esSentinel}
 	fromSecret := map[string]any{"create": true, "passwordSecretRef": secretKey("keystore", "password")}
-	policies := map[string]oam.Policy{
+	policies := map[string]oam.EnvironmentPolicy{
 		"forbidding":       esForbidding(),
 		"allowing":         esPolicy{stubPolicy: &stubPolicy{}, allow: true},
 		"no answer":        &stubPolicy{},

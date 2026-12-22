@@ -113,7 +113,7 @@ func (c *PodTemplateConfig) validate() error {
 // passthrough component holds or a manifests source yields
 // (enforcePodTemplatePolicy). It fills no default. A nil policy checks
 // nothing.
-func (c *PodTemplateConfig) ApplyPolicy(p oam.Policy) error {
+func (c *PodTemplateConfig) ApplyPolicy(p oam.EnvironmentPolicy) error {
 	if p == nil {
 		return nil
 	}

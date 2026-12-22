@@ -599,7 +599,7 @@ func TestHookGroupNames_TooLongIsRefusedByTheTransform(t *testing.T) {
 		{name: "the author's prefix on a helm component under delivery: template",
 			components: hookComponent("db", "helm", url, "        delivery: template\n"+authored)},
 	} {
-		for policyName, policy := range map[string]oam.Policy{"no policy": nil, "a policy": permissivePolicy{&oam.NoopPolicy{}}} {
+		for policyName, policy := range map[string]oam.EnvironmentPolicy{"no policy": nil, "a policy": permissivePolicy{&oam.NoopPolicy{}}} {
 			t.Run(tc.name+", "+policyName, func(t *testing.T) {
 				ctx := oam.TransformContext{Policy: policy, Naming: func(req oam.NameRequest) (string, bool) {
 					return tc.answer, tc.answer != "" && req.Role == oam.NameRoleHookGroup

@@ -74,7 +74,7 @@ func vmAnomalyImages(spec *vmv1.VMAnomalySpec) []vmImage {
 // enforceVMAnomaly holds a VMAnomaly to the policy. The operator runs one
 // StatefulSet of replicaCount pods for each shard (factory/vmanomaly), so the
 // maximum holds each shard, as it does a VMAgent's.
-func enforceVMAnomaly(spec *vmv1.VMAnomalySpec, p oam.Policy) error {
+func enforceVMAnomaly(spec *vmv1.VMAnomalySpec, p oam.EnvironmentPolicy) error {
 	if err := enforceMaxReplicas(vmReplicaCount(spec.ReplicaCount), p.MaxReplicas()); err != nil {
 		return errors.Wrap(err, "replicaCount")
 	}

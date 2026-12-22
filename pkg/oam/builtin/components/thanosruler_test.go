@@ -451,7 +451,7 @@ func trReloaders(props map[string]any) map[string]any {
 
 // thanosRulerOf builds the ThanosRuler of props under the given policies, in
 // turn (generateCoreKindUnder).
-func thanosRulerOf(t *testing.T, props map[string]any, policies ...oam.Policy) *monitoringv1.ThanosRuler {
+func thanosRulerOf(t *testing.T, props map[string]any, policies ...oam.EnvironmentPolicy) *monitoringv1.ThanosRuler {
 	t.Helper()
 	obj := generateCoreKindUnder(t, &components.ThanosRulerHandler{}, "thanosruler", "main", props, policies...)
 	tr, ok := obj.(*monitoringv1.ThanosRuler)

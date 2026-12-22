@@ -329,7 +329,7 @@ func validateVolsyncMovers(movers []volsyncMover) error {
 //     refused unless the policy allows privileged workloads.
 //
 // See the top of this file for what is not held.
-func enforceVolsyncMovers(movers []volsyncMover, p oam.Policy) error {
+func enforceVolsyncMovers(movers []volsyncMover, p oam.EnvironmentPolicy) error {
 	for _, mover := range movers {
 		for _, capacity := range mover.capacities {
 			if capacity.quantity == nil {

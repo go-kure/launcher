@@ -716,7 +716,7 @@ Explicit values are written into a Secret by `secretValues` under Flux delivery 
   (`pkg/oam/builtin/components/secret.go`), which the `secret` kind of go-kure/launcher#790
   (§6.2) runs too.
 - **Policy:** `oam.ExplicitSecretPolicy` (`AllowExplicitSecrets() bool`,
-  `pkg/oam/policy.go`) is an interface a `Policy` may also implement. Where it answers
+  `pkg/oam/policy.go`) is an interface an `EnvironmentPolicy` may also implement. Where it answers
   false these are refused: the `secret` trait, the `secret` kind, `secretValues` on `helm` and on
   `helmtemplate`, and a core Secret a `passthrough` or `manifests` component carries
   (`enforceExplicitSecretObject`, `enforce.go`; told by group and kind, whatever it holds).
@@ -764,14 +764,14 @@ Explicit values are written into a Secret by `secretValues` under Flux delivery 
 |---|---|---|
 | Registry allowlist | Chart source host, on the generated or authored Flux source (`HelmRepositoryConfig.ApplyPolicy`, `pkg/oam/builtin/components/helmrepository.go`, and the other source kinds). Chart images: not checked (`HelmReleaseConfig.ApplyPolicy` is a no-op). | Chart source host, before any fetch, and every image of a rendered workload (`HelmTemplateConfig.ApplyPolicy`, `helmtemplate_policy.go`). |
 | Image reference check (`ValidateImageRef`, `common.go`) | No | Yes, on every init and regular container and every image volume of a rendered workload, at the level the policy names (`ImageReferencePolicy`; `tagged` when it names none). |
-| Pod security (privileged, host namespaces, hostPath, capabilities; the `Policy` flags, `pkg/oam/policy.go`, read by `enforcePodTemplatePolicy`, `cnpg_common.go`) | No | Yes, on every rendered workload (`enforceRenderedObjectPolicy`, `helmtemplate_policy.go`). A chart rendering a privileged pod is refused unless the policy allows it. |
+| Pod security (privileged, host namespaces, hostPath, capabilities; the `EnvironmentPolicy` flags, `pkg/oam/policy.go`, read by `enforcePodTemplatePolicy`, `cnpg_common.go`) | No | Yes, on every rendered workload (`enforceRenderedObjectPolicy`, `helmtemplate_policy.go`). A chart rendering a privileged pod is refused unless the policy allows it. |
 | PersistentVolume (a `hostPath` or `local` source, `capacity.storage`) | No | Yes, since the `persistentvolume` kind (go-kure/launcher#790): a rendered PersistentVolume is held to what the kind holds its own to (`enforcePersistentVolumePolicy`, `enforce.go`). |
 | Namespace | HelmRelease and source in the Flux namespace | **Shipped (go-kure/launcher#794, item 4):** a namespaced object the chart rendered without `metadata.namespace` is given the application namespace, where a Helm install would create it (`stampRenderedNamespaces`, `helmtemplate_render.go`). A namespace the chart wrote is kept, and it is not checked. A cluster-scoped object is left as rendered. So is an object whose scope is unknown (a kind kure does not register, with no CustomResourceDefinition for it among the rendered objects; a chart's `crds/` directory is not rendered): it stays without a namespace, unless `scopeOverrides`, on the `helmtemplate` component or on `helm` under `delivery: template`, states the kind's scope (§7, item 11). |
 
-`kurel` sets no `Policy` (`runBuild`, `pkg/cmd/kurel/build.go`, and `Render` in `pkg/kurel/render.go`), so `NoopPolicy` applies
+`kurel` sets no `EnvironmentPolicy` (`runBuild`, `pkg/cmd/kurel/build.go`, and `Render` in `pkg/kurel/render.go`), so `NoopPolicy` applies
 (`Transformer.TransformWithPolicy`, `pkg/oam/transform.go`): the registry allowlist is
 empty on every path, and the five security flags are denied. Only a library consumer that
-passes a `Policy` sets either.
+passes an `EnvironmentPolicy` sets either.
 
 A chart delivered as a `HelmRelease` is rendered on the cluster, so the Flux column cannot
 be closed at build time.
@@ -809,7 +809,7 @@ be closed at build time.
      as a launcher-built one is.
    - **Decided:** with no policy passed, `NoopPolicy` denies a chart that renders a
      privileged container, a host namespace or a hostPath volume, as it does an authored
-     workload. The `Policy` flags `AllowPrivileged`, `AllowHostNetwork`, `AllowHostPID`,
+     workload. The `EnvironmentPolicy` flags `AllowPrivileged`, `AllowHostNetwork`, `AllowHostPID`,
      `AllowHostIPC` and `AllowHostPathVolumes` allow one.
    - **Limits:** a workload, claim or PersistentVolume that cannot be decoded typed (an API
      version kure's scheme does not register) is refused, inside a list as outside one; a
@@ -904,7 +904,7 @@ its text:
 The decision of go-kure/launcher#922: a consumer restricts what a build may emit by kind
 and by scope, whatever component or trait emits it.
 
-- **Interface:** `oam.ObjectKindPolicy`, optional on a `Policy` (`pkg/oam/policy.go`):
+- **Interface:** `oam.ObjectKindPolicy`, optional on an `EnvironmentPolicy` (`pkg/oam/policy.go`):
   `AllowedObjectKinds()` (empty allows every kind), `ForbiddenObjectKinds()` (a kind on
   both lists is forbidden) and `AllowClusterScopedObjects()`. A kind is an API group and
   kind, matched in any version; a `Kind` of `*` matches every kind of its group, and an
@@ -935,7 +935,7 @@ and by scope, whatever component or trait emits it.
 - **Refusal:** a `ViolationError` of the owning component (for a document-owned
   application, its entry) with class `object-kind`, naming the object and its group and
   kind. The refusal comes at generation, not at the transform.
-- **Unchanged output:** a `Policy` that does not implement the interface, `NoopPolicy`
+- **Unchanged output:** an `EnvironmentPolicy` that does not implement the interface, `NoopPolicy`
   included, holds the build to nothing; the check never runs and no golden moved. A policy
   that implements it and lets every object through builds the same objects.
 - **Not covered:** what a chart Flux installs renders on the cluster (only its HelmRelease
@@ -1134,7 +1134,7 @@ and by scope, whatever component or trait emits it.
     an ArtifactGenerator, which copies that source's content into its artifacts, are
     written as authored, as the references and the accounts of a `helmrelease` and a
     `fluxcd-kustomization` are. No environment policy applies to these fields and no
-    `Policy` method is added.
+    `EnvironmentPolicy` method is added.
   - **In the Flux namespace such an object shares its namespace with every other
     application's Flux objects,** so a reference without a namespace and a selector over
     the object's namespace reach them with no `namespace` written: an
@@ -1214,7 +1214,7 @@ and by scope, whatever component or trait emits it.
   `gateway_common.go`), each the strict projection of its spec type, declaring its object
   and taking `objectName`. A GatewayClass is cluster-scoped, the other four namespaced.
   All five are built on `policyFreeKind`, unchanged: no environment policy applies, no
-  default is filled and no `Policy` method is added.
+  default is filled and no `EnvironmentPolicy` method is added.
   - **No capability is required and none gates them,** a GatewayClass and a
     ReferenceGrant (which lets another namespace refer into the build namespace)
     included: on a cluster without the Gateway API's CRDs the component builds and the
@@ -1258,7 +1258,7 @@ and by scope, whatever component or trait emits it.
   `udproute.go`, `tlsroute.go`, with what the routes share in
   `gateway_route_common.go`), each the strict projection of its spec type, declaring
   its object and taking `objectName`. All three are built on `policyFreeKind`,
-  unchanged: no environment policy applies, no default is filled and no `Policy` method
+  unchanged: no environment policy applies, no default is filled and no `EnvironmentPolicy` method
   is added, as for the `httproute` kind.
   - **No capability is required and none gates them,** on the terms of the
     infrastructure kinds above. **A reference across namespaces is not gated either:**
@@ -1322,7 +1322,7 @@ and by scope, whatever component or trait emits it.
     held to the policy's maxima, and nothing else of it is (it names no image and no
     security context of a container). A Certificate's keystore password written into the
     object is refused under a policy that forbids explicit secrets. No default is filled
-    and no `Policy` method is added.
+    and no `EnvironmentPolicy` method is added.
   - Required fields follow the rule of the Prometheus operator's kinds: a field the API
     requires that the Go type writes whether or not it was authored must be authored.
     The lists are generated from the CRDs the linked module ships (138 paths for an
@@ -2242,7 +2242,7 @@ and by scope, whatever component or trait emits it.
   `replicationsource` and `replicationdestination` (`replicationsource.go`,
   `replicationdestination.go`, with what they share in `volsync_common.go`), each the
   strict projection of its spec type, declaring its namespaced object and taking
-  `objectName`. Both are built on `policyHeldKind`; no `Policy` method is added.
+  `objectName`. Both are built on `policyHeldKind`; no `EnvironmentPolicy` method is added.
   - **No capability is required and none gates them:** on a cluster without VolSync's
     CRDs the component builds and the object is refused at apply. The kinds read nothing
     of the cluster profile.
@@ -2314,7 +2314,7 @@ and by scope, whatever component or trait emits it.
   `mariadb_restore.go`, `mariadb_sqljob.go`, with what they share in `mariadb_common.go`),
   operator release 26.10.2 (go-kure/launcher#1819), each the strict projection of its spec
   type, declaring its namespaced object and taking `objectName`. All are built on
-  `policyHeldKind`; no `Policy` method is added, and no capability is required.
+  `policyHeldKind`; no `EnvironmentPolicy` method is added, and no capability is required.
   - **The environment policy is applied by one walk of the decoded type, not by a list of
     paths:** every resource block gets the cpu and memory maxima, every security context
     the `privileged` and capability checks, every host path volume the host-path check,

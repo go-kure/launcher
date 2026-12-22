@@ -166,7 +166,7 @@ func validateVMDistributed(spec *vmv1alpha1.VMDistributedSpec, level oam.ImageRe
 // remote writes of the zones, so launcher does not apply the cluster-wide
 // permission test of a standalone VMAgent (enforceVMDistributed holds that for
 // the whole object).
-func enforceVMZoneAgent(spec *vmv1alpha1.VMDistributedZoneAgentSpec, p oam.Policy) error {
+func enforceVMZoneAgent(spec *vmv1alpha1.VMDistributedZoneAgentSpec, p oam.EnvironmentPolicy) error {
 	if err := enforceMaxReplicas(vmReplicaCount(spec.ReplicaCount), p.MaxReplicas()); err != nil {
 		return errors.Wrap(err, "replicaCount")
 	}
@@ -196,7 +196,7 @@ func distributedAuthBuilt(enabled *bool, zones int) bool {
 // operator builds it (the built spec, which carries the licence it is given). One
 // the operator does not build (distributedAuthBuilt) is held by the walk of the
 // written spec for its credentials and nothing more is asked of it.
-func enforceDistributedAuth(enabled *bool, auth *vmv1beta1.VMAuthSpec, zones int, p oam.Policy) error {
+func enforceDistributedAuth(enabled *bool, auth *vmv1beta1.VMAuthSpec, zones int, p oam.EnvironmentPolicy) error {
 	if !distributedAuthBuilt(enabled, zones) {
 		return nil
 	}
@@ -207,7 +207,7 @@ func enforceDistributedAuth(enabled *bool, auth *vmv1beta1.VMAuthSpec, zones int
 // written, at the place it is written (the walk), and everything else as the
 // operator builds it (buildVMDistributed): the cluster-wide permission rule, the
 // VMAuth, and for each zone its database, its agent and its remote write.
-func enforceVMDistributed(spec *vmv1alpha1.VMDistributedSpec, p oam.Policy) error {
+func enforceVMDistributed(spec *vmv1alpha1.VMDistributedSpec, p oam.EnvironmentPolicy) error {
 	built, err := buildVMDistributed(spec)
 	if err != nil {
 		return err
@@ -255,7 +255,7 @@ func enforceVMDistributed(spec *vmv1alpha1.VMDistributedSpec, p oam.Policy) erro
 // It chooses the reloader's image and its default resources, and a zone's agent
 // spec has no field to name either: this is a limit of the kind, not a field the
 // author can set.
-func refuseVMZoneReloader(useDefaultResources *bool, p oam.Policy) error {
+func refuseVMZoneReloader(useDefaultResources *bool, p oam.EnvironmentPolicy) error {
 	if allowed := p.AllowedRegistries(); len(allowed) > 0 {
 		return oam.NewPolicyRefusal(oam.RefusalRegistry, fmt.Sprintf("a remote write names a Secret, so the VictoriaMetrics operator runs a config reloader beside each zone's agent and chooses its image, which the allowed registries %v cannot hold, and a zone's agent spec has no field to name it; remove the Secret references from remoteWrite, or lift the registry allowlist", allowed))
 	}
@@ -272,7 +272,7 @@ func refuseVMZoneReloader(useDefaultResources *bool, p oam.Policy) error {
 
 // enforceVMZone holds what the operator builds for one zone, named at: its
 // database (a VMSingle under backendType VMSingle, else a VMCluster) and its agent.
-func enforceVMZone(z vmZoneBuilt, at string, reloaderStarts bool, p oam.Policy) error {
+func enforceVMZone(z vmZoneBuilt, at string, reloaderStarts bool, p oam.EnvironmentPolicy) error {
 	if z.single != nil {
 		if err := enforceVMSingle(z.single, p); err != nil {
 			return errors.Wrap(err, at+".vmsingle.spec")

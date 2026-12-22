@@ -63,7 +63,7 @@ func vlAgentImages(spec *vmv1.VLAgentSpec) []vmImage {
 }
 
 // enforceVLAgent holds a VLAgent to the policy.
-func enforceVLAgent(spec *vmv1.VLAgentSpec, p oam.Policy) error {
+func enforceVLAgent(spec *vmv1.VLAgentSpec, p oam.EnvironmentPolicy) error {
 	if err := enforceMaxReplicas(vmReplicaCount(spec.ReplicaCount), p.MaxReplicas()); err != nil {
 		return errors.Wrap(err, "replicaCount")
 	}
@@ -162,7 +162,7 @@ const vlAgentDefaultLogsPath = "/var/log/containers"
 // logs, where the policy forbids host path volumes and the operator mounts one:
 // the node's log directories at the default logs path, and a node directory for
 // its buffer where tmpDataPath is unset.
-func refuseVLAgentHostPaths(spec *vmv1.VLAgentSpec, p oam.Policy) error {
+func refuseVLAgentHostPaths(spec *vmv1.VLAgentSpec, p oam.EnvironmentPolicy) error {
 	c := spec.K8sCollector
 	if !c.Enabled || p.AllowHostPathVolumes() {
 		return nil
@@ -179,7 +179,7 @@ func refuseVLAgentHostPaths(spec *vmv1.VLAgentSpec, p oam.Policy) error {
 // refuseVLAgentClusterRBAC refuses a spec for which the operator creates a
 // ClusterRole and a ClusterRoleBinding under a policy that forbids
 // cluster-scoped objects: the build never sees those objects.
-func refuseVLAgentClusterRBAC(spec *vmv1.VLAgentSpec, p oam.Policy) error {
+func refuseVLAgentClusterRBAC(spec *vmv1.VLAgentSpec, p oam.EnvironmentPolicy) error {
 	kp, ok := p.(oam.ObjectKindPolicy)
 	if !spec.CreatesClusterRBAC() || !ok || kp.AllowClusterScopedObjects() {
 		return nil

@@ -76,7 +76,7 @@ func TestCRDHandler_URLHostPolicyDenied(t *testing.T) {
 		t.Fatalf("ToApplicationConfig (url, no eager fetch): %v", err)
 	}
 	ap, ok := cfg.(interface {
-		ApplyPolicy(oam.Policy) error
+		ApplyPolicy(oam.EnvironmentPolicy) error
 	})
 	if !ok {
 		t.Fatal("config must implement ApplyPolicy")

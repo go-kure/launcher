@@ -33,7 +33,7 @@ func phContainer(extra map[string]any) map[string]any {
 }
 
 // phApply runs a component's ToApplicationConfig and then ApplyPolicy under p.
-func phApply(t *testing.T, h oam.ComponentHandler, typ string, props map[string]any, p oam.Policy) error {
+func phApply(t *testing.T, h oam.ComponentHandler, typ string, props map[string]any, p oam.EnvironmentPolicy) error {
 	t.Helper()
 	cfg, err := h.ToApplicationConfig(&oam.Component{Name: "web", Type: typ, Properties: props}, "demo")
 	if err != nil {
@@ -75,7 +75,7 @@ func phAllowing() esPolicy { return esPolicy{stubPolicy: &stubPolicy{}, allow: t
 // answer the question and no change of name.
 type phCase struct {
 	name      string
-	apply     func(t *testing.T, header string, p oam.Policy) error
+	apply     func(t *testing.T, header string, p oam.EnvironmentPolicy) error
 	fragments []string
 }
 
@@ -91,14 +91,14 @@ func phDeploymentProps(field string, value any) map[string]any {
 var phCases = []phCase{
 	{
 		name: "deployment readinessProbe",
-		apply: func(t *testing.T, header string, p oam.Policy) error {
+		apply: func(t *testing.T, header string, p oam.EnvironmentPolicy) error {
 			return phApply(t, &components.DeploymentHandler{}, "deployment", phDeploymentProps("readinessProbe", phHeader(header)), p)
 		},
 		fragments: []string{`template.spec.containers[0] "app"`, "readinessProbe.httpGet.httpHeaders[0]"},
 	},
 	{
 		name: "deployment lifecycle preStop",
-		apply: func(t *testing.T, header string, p oam.Policy) error {
+		apply: func(t *testing.T, header string, p oam.EnvironmentPolicy) error {
 			return phApply(t, &components.DeploymentHandler{}, "deployment",
 				phDeploymentProps("lifecycle", map[string]any{"preStop": phHeader(header)}), p)
 		},
@@ -106,7 +106,7 @@ var phCases = []phCase{
 	},
 	{
 		name: "webservice lifecycle preStop",
-		apply: func(t *testing.T, header string, p oam.Policy) error {
+		apply: func(t *testing.T, header string, p oam.EnvironmentPolicy) error {
 			return phApply(t, webserviceViaRule{}, "webservice", map[string]any{
 				"image": "registry.example/team/app:1.2.3", "port": 8080,
 				"lifecycle": map[string]any{"preStop": phHeader(header)},
@@ -116,7 +116,7 @@ var phCases = []phCase{
 	},
 	{
 		name: "webservice sidecar liveness probe",
-		apply: func(t *testing.T, header string, p oam.Policy) error {
+		apply: func(t *testing.T, header string, p oam.EnvironmentPolicy) error {
 			return phApply(t, webserviceViaRule{}, "webservice", map[string]any{
 				"image": "registry.example/team/app:1.2.3", "port": 8080,
 				"sidecars": []any{map[string]any{
@@ -129,14 +129,14 @@ var phCases = []phCase{
 	},
 	{
 		name: "vm-single readinessProbe",
-		apply: func(t *testing.T, header string, p oam.Policy) error {
+		apply: func(t *testing.T, header string, p oam.EnvironmentPolicy) error {
 			return phApply(t, &components.VMSingleHandler{}, "vm-single", map[string]any{"readinessProbe": phHeader(header)}, p)
 		},
 		fragments: []string{"readinessProbe: httpGet.httpHeaders[0]"},
 	},
 	{
 		name: "vm-single container startupProbe",
-		apply: func(t *testing.T, header string, p oam.Policy) error {
+		apply: func(t *testing.T, header string, p oam.EnvironmentPolicy) error {
 			return phApply(t, &components.VMSingleHandler{}, "vm-single", map[string]any{
 				"containers": []any{phContainer(map[string]any{"startupProbe": phHeader(header)})},
 			}, p)
@@ -145,7 +145,7 @@ var phCases = []phCase{
 	},
 	{
 		name: "passthrough Pod",
-		apply: func(t *testing.T, header string, p oam.Policy) error {
+		apply: func(t *testing.T, header string, p oam.EnvironmentPolicy) error {
 			_, err := ptTransform(ptObject(t, phPodDoc(header)), p)
 			return err
 		},
@@ -153,7 +153,7 @@ var phCases = []phCase{
 	},
 	{
 		name: "manifests Pod",
-		apply: func(t *testing.T, header string, p oam.Policy) error {
+		apply: func(t *testing.T, header string, p oam.EnvironmentPolicy) error {
 			_, err := mfTransform("manifests", mfInline(phPodDoc(header)), p)
 			return err
 		},

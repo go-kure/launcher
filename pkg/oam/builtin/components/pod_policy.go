@@ -14,7 +14,7 @@ import (
 // capabilities. label prefixes each refusal with the pod's path. The pod check
 // after each trait (pkg/oam, RegisterPodCheck) calls it, so a container or a
 // volume a trait wrote is held as one the component wrote.
-func EnforcePodSpecGates(label string, ps *corev1.PodSpec, p oam.Policy) error {
+func EnforcePodSpecGates(label string, ps *corev1.PodSpec, p oam.EnvironmentPolicy) error {
 	return enforcePodGates(label, ps, p)
 }
 
@@ -23,6 +23,6 @@ func EnforcePodSpecGates(label string, ps *corev1.PodSpec, p oam.Policy) error {
 // (go-kure/launcher#1860). It is the one gate EnforcePodSpecGates leaves out: a
 // chart's rendered pod is held to the gates alone, so the pod check holds a
 // credential header only in a container a trait added.
-func EnforcePodSpecHeaderCredentials(label string, ps *corev1.PodSpec, p oam.Policy) error {
+func EnforcePodSpecHeaderCredentials(label string, ps *corev1.PodSpec, p oam.EnvironmentPolicy) error {
 	return enforcePodSpecHeaderCredentials(label, ps, p)
 }

@@ -499,7 +499,7 @@ func generateCoreKind(t *testing.T, h oam.ComponentHandler, typ, name string, pr
 
 // generateCoreKindUnder is generateCoreKind under the given policies, for a
 // kind the environment policy does constrain.
-func generateCoreKindUnder(t *testing.T, h oam.ComponentHandler, typ, name string, props map[string]any, policies ...oam.Policy) client.Object {
+func generateCoreKindUnder(t *testing.T, h oam.ComponentHandler, typ, name string, props map[string]any, policies ...oam.EnvironmentPolicy) client.Object {
 	t.Helper()
 	cfg, err := h.ToApplicationConfig(&oam.Component{Name: name, Type: typ, Properties: props}, coreKindNamespace)
 	if err != nil {

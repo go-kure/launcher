@@ -130,7 +130,7 @@ func (c *GitRepositoryConfig) validate() error {
 
 // ApplyPolicy rejects a url whose host is not in the policy's allowed
 // registries. For an ssh:// URL the user (git@) is not part of the host.
-func (c *GitRepositoryConfig) ApplyPolicy(p oam.Policy) error {
+func (c *GitRepositoryConfig) ApplyPolicy(p oam.EnvironmentPolicy) error {
 	return enforceFluxSourceHost("gitrepository", "url", c.Spec.URL, p)
 }
 

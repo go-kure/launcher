@@ -702,7 +702,7 @@ func TestScalerHandler_Apply_OK(t *testing.T) {
 // applyScalerPolicy applies the trait then runs ApplyPolicy, returning the
 // ApplyPolicy error. minReplicas/maxReplicas are optional at parse time (a policy
 // default may supply them), so effective-value violations surface here, not in Apply.
-func applyScalerPolicy(t *testing.T, trait *oam.Trait, p oam.Policy) error {
+func applyScalerPolicy(t *testing.T, trait *oam.Trait, p oam.EnvironmentPolicy) error {
 	t.Helper()
 	h := &traits.ScalerHandler{}
 	bundle := newBundle()
@@ -1068,7 +1068,7 @@ func TestPVCTraitConfig_ApplyPolicy_WithinMax(t *testing.T) {
 
 // pvcSizeAfterPolicy applies the pvc trait, runs ApplyPolicy, and returns the
 // effective size rendered onto the generated PersistentVolumeClaim.
-func pvcSizeAfterPolicy(t *testing.T, props map[string]any, p oam.Policy) string {
+func pvcSizeAfterPolicy(t *testing.T, props map[string]any, p oam.EnvironmentPolicy) string {
 	t.Helper()
 	h := &traits.PVCHandler{}
 	trait := &oam.Trait{Type: "pvc", Properties: props}
@@ -1213,7 +1213,7 @@ func TestPVCTraitConfig_ApplyPolicy_DefaultStorageSize(t *testing.T) {
 	}
 }
 
-// stubPVCPolicy implements oam.Policy for PVC trait tests.
+// stubPVCPolicy implements oam.EnvironmentPolicy for PVC trait tests.
 type stubPVCPolicy struct {
 	maxStorageSize     string
 	defaultStorageSize string
@@ -1243,7 +1243,7 @@ func (p *stubPVCPolicy) RequiredCapabilities() []string           { return nil }
 func (p *stubPVCPolicy) AllowedContainerCapabilities() []string   { return nil }
 func (p *stubPVCPolicy) ForbiddenContainerCapabilities() []string { return nil }
 
-// stubScalerPolicy implements oam.Policy for scaler trait tests, embedding
+// stubScalerPolicy implements oam.EnvironmentPolicy for scaler trait tests, embedding
 // NoopPolicy so only the scaler-relevant accessors need overriding.
 type stubScalerPolicy struct {
 	oam.NoopPolicy

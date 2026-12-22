@@ -278,7 +278,7 @@ type forbidding struct {
 
 func (p *forbidding) ForbiddenCapabilities() []string { return p.types }
 
-func transformUnder(t *testing.T, tr *oam.Transformer, comps []oam.Component, policy oam.Policy) error {
+func transformUnder(t *testing.T, tr *oam.Transformer, comps []oam.Component, policy oam.EnvironmentPolicy) error {
 	t.Helper()
 	app := &oam.Application{
 		APIVersion: oam.SupportedAPIVersion, Kind: "Application",

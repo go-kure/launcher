@@ -78,7 +78,7 @@ type ResourceQuotaConfig struct {
 // ApplyPolicy is a no-op: a ResourceQuota runs no pod and requests nothing. It
 // bounds what its namespace may hold in total, and the environment policy is
 // applied to each pod and claim where it is authored.
-func (c *ResourceQuotaConfig) ApplyPolicy(oam.Policy) error {
+func (c *ResourceQuotaConfig) ApplyPolicy(oam.EnvironmentPolicy) error {
 	return nil
 }
 

@@ -19,7 +19,7 @@ func TestPolicyRefusalClass_TraitSubApplication(t *testing.T) {
 	cases := []struct {
 		name   string
 		trait  oam.Trait
-		policy oam.Policy
+		policy oam.EnvironmentPolicy
 		class  oam.RefusalClass
 		text   string
 	}{

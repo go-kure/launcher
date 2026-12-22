@@ -25,7 +25,7 @@ Every directory under `pkg/` and `cmd/` that holds Go source has one row. A test
 | `pkg/errors` | Structured error types and wrapping helpers. | | [README](pkg/errors/README.md) |
 | `pkg/internal/addrcheck` | The check that refuses a build's own fetch (a `manifests` or `crd` url, a chart render) a connection to a non-public address. | Be imported outside `pkg`. | [README](pkg/internal/addrcheck/README.md) |
 | `pkg/kurel` | The build `kurel build` runs, as a library: `NewBuiltinTransformer` registers every built-in on a `Transformer`, and `Render` takes parsed documents and returns the objects and their YAML. It is the one place that registers the built-in handlers. Its tests are the end-to-end tests of the library: every fixture under `testdata/` is an `Application` document with its expected output. | Import `pkg/cmd`; read flags, environment or files, print, or exit. | [README](pkg/kurel/README.md) |
-| `pkg/oam` | The core: data model, parser, validator, lowering engine, `Transformer`, `Policy`. | Import the built-in handlers; write to stdout or stderr; exit. | [README](pkg/oam/README.md) |
+| `pkg/oam` | The core: data model, parser, validator, lowering engine, `Transformer`, `EnvironmentPolicy`. | Import the built-in handlers; write to stdout or stderr; exit. | [README](pkg/oam/README.md) |
 | `pkg/oam/model` | Component models defined in YAML and CEL: load, compile, expand. `kurel build` loads them from a package's `models/` directory and from `--model` files, after the shipped ones. | | [README](pkg/oam/model/README.md) |
 | `pkg/oam/definition` | Component types declared by a ComponentDefinition document and a CRD file it pins by digest: load, check against the CRD's structural schema, register. `kurel build` loads them from `definitions/`, after the shipped ones. The scope its CRD pins is the one the object kind check reads for the kind it emits (`oam.KindScopeDeclarer`), for a shipped definition, and for an author's only where the policy names the kind (`oam.TrustedScopePolicy`). The paths it lists reach the environment policy through the passthrough config: `podSpecs` for the pods, and `markers` with `markerClasses` for the secret, image, URL, replica, storage, volume, resource-requirement and claim-spec fields (go-kure/launcher#1818, go-kure/launcher#1833). `Handler.Hints` lists what the CRD shows and the definition does not cover (no check changes); `kurel build` prints them to stderr. | Evaluate CEL rules, apply defaults, fetch a CRD: it reads one from a local file or the file system it is given. | [README](pkg/oam/definition/README.md) |
 | `pkg/oam/shipped` | The definitions and models that launcher ships in the binary (embedded, with their pinned CRDs): register them on a `Transformer`, and refuse an application's type that names one. `kurel build` loads them before an application's own. | Hold the loaders (they are `pkg/oam/definition` and `pkg/oam/model`); replace a shipped type. | [README](pkg/oam/shipped/README.md) |
@@ -69,7 +69,7 @@ files and flags, and `Render` in `pkg/kurel/render.go`, which takes the parsed d
 1. Call the `registry` functions. Each returns a fresh map, so the caller may add, replace or delete entries.
 2. Build a `Transformer` as `NewBuiltinTransformer` does, and register extra handlers
    (`RegisterComponent`, `RegisterTrait`, `RegisterPolicy`) or lowering rules.
-3. Put the consumer's own `oam.Policy` in `TransformContext`.
+3. Put the consumer's own `oam.EnvironmentPolicy` in `TransformContext`.
 4. Call `TransformWithPolicy` for the cluster and the `PolicyResult`, or `TransformWithProvenance` for the
    fill report too.
 5. Call `GenerateApplications` and `CheckInDocumentCollisions` on the result. `Transform` does not compare
@@ -119,7 +119,7 @@ files and flags, and `Render` in `pkg/kurel/render.go`, which takes the parsed d
   it through `pkg/cmd/kurel/models.go`). The binary also ships definitions and models of its own
   (`pkg/oam/shipped`), registered before an application's.
 - **What a consumer extends.** `ComponentHandler` and `TraitHandler` (`pkg/oam/handler.go`),
-  `PolicyHandler` (`pkg/oam/pipeline.go`), the lowering rule interfaces (`pkg/oam/lowering.go`), the `Policy`
+  `PolicyHandler` (`pkg/oam/pipeline.go`), the lowering rule interfaces (`pkg/oam/lowering.go`), the `EnvironmentPolicy`
   interface (`pkg/oam/policy.go`) and `PolicyResult.Extensions`.
 - **Output.** One YAML stream. No OCI artifact, and launcher wraps the application in no delivery object of its
   own. A Flux object an author writes as a component is generated like any other component

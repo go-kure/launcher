@@ -13,7 +13,7 @@ import (
 // state is one switch position of the policy source.
 type state struct {
 	name   string
-	policy func() oam.Policy
+	policy func() oam.EnvironmentPolicy
 }
 
 var states = []state{
@@ -203,11 +203,11 @@ func sortedKeys(m map[entryKey]oam.SourceKind) []entryKey {
 }
 
 // CheckProbePolicyCoversEveryDefault reports each Default* accessor of
-// oam.Policy that p leaves at its zero value. A policy default no probe switches
+// oam.EnvironmentPolicy that p leaves at its zero value. A policy default no probe switches
 // on is a default the probes cannot observe.
-func CheckProbePolicyCoversEveryDefault(p oam.Policy) []string {
+func CheckProbePolicyCoversEveryDefault(p oam.EnvironmentPolicy) []string {
 	var findings []string
-	pt := reflect.TypeOf((*oam.Policy)(nil)).Elem()
+	pt := reflect.TypeOf((*oam.EnvironmentPolicy)(nil)).Elem()
 	pv := reflect.ValueOf(p)
 	for i := 0; i < pt.NumMethod(); i++ {
 		name := pt.Method(i).Name

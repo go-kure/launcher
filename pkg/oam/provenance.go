@@ -29,7 +29,7 @@ const (
 	// did not hold at that path: the rule built it. Source.Ref is the rule's identity.
 	SourceRendered SourceKind = "rendered"
 	// SourcePolicy is a value the environment policy supplied because the properties
-	// held none: a Default* accessor of Policy that a handler applied. Source.Ref is
+	// held none: a Default* accessor of EnvironmentPolicy that a handler applied. Source.Ref is
 	// the accessor's name (DefaultReplicas, DefaultCPURequest, ...); the policy has no
 	// identity of its own to name. The path is the one the author would have written,
 	// so it is not in the properties the handler received.
@@ -47,7 +47,7 @@ const (
 type Source struct {
 	Kind SourceKind `json:"kind" yaml:"kind"`
 	// Ref names the lowering rule of a SourceCopied or SourceRendered value, the
-	// capability key that supplied a SourceCapability value, and the Policy accessor
+	// capability key that supplied a SourceCapability value, and the EnvironmentPolicy accessor
 	// that supplied a SourcePolicy value, and the fill that produced a SourceBuiltin
 	// value. For a
 	// value a component's nested filler supplied it is the capability the filler

@@ -17,7 +17,7 @@ func TestDecodeError_PassthroughQuotesNoValue(t *testing.T) {
 	// A policy that forbids explicit secrets refuses it first, for the
 	// provider's own check, whose refusal prints no decoder text.
 	for name, tc := range map[string]struct {
-		policy oam.Policy
+		policy oam.EnvironmentPolicy
 		want   string
 	}{
 		"none":                {nil, "a value is no duration"},

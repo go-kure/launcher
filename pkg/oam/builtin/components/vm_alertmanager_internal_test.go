@@ -164,7 +164,7 @@ func TestVMAlertmanager_Bounds(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		props  map[string]any
-		policy oam.Policy
+		policy oam.EnvironmentPolicy
 		want   string
 	}{
 		{"replicas", map[string]any{"replicaCount": 5}, &vmBoundPolicy{}, "replicaCount"},

@@ -129,7 +129,7 @@ func (c *HorizontalPodAutoscalerConfig) validate() error {
 // as the scaler trait holds its own and the rendered-object check holds a
 // HorizontalPodAutoscaler a chart renders, a passthrough component holds or a
 // manifests source yields. It fills no default. A nil policy checks nothing.
-func (c *HorizontalPodAutoscalerConfig) ApplyPolicy(p oam.Policy) error {
+func (c *HorizontalPodAutoscalerConfig) ApplyPolicy(p oam.EnvironmentPolicy) error {
 	if p == nil {
 		return nil
 	}

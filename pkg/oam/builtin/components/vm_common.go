@@ -183,7 +183,7 @@ var (
 // refuseVMLiteralCredential refuses a credential written in the object where the
 // environment policy forbids explicit secrets, without quoting it. field names the
 // literal and ref the field that refers to a Secret instead.
-func refuseVMLiteralCredential(field, ref string, p oam.Policy) error {
+func refuseVMLiteralCredential(field, ref string, p oam.EnvironmentPolicy) error {
 	if oam.ExplicitSecretsAllowed(p) {
 		return nil
 	}
@@ -205,7 +205,7 @@ type vmPlace struct {
 // container, whose resources and security context it holds, and no further: a
 // pod field of another Kubernetes type names no resource, image, storage or
 // privilege.
-func vmWalk(p oam.Policy, t reflect.Type, v reflect.Value, path string, place func(vmPlace, func() error) error) error {
+func vmWalk(p oam.EnvironmentPolicy, t reflect.Type, v reflect.Value, path string, place func(vmPlace, func() error) error) error {
 	switch t.Kind() {
 	case reflect.Pointer:
 		if v.IsValid() {
@@ -542,7 +542,7 @@ func vmCredentialName(name string) bool {
 // percent-encoded one can name a credential), at the field label returns for it;
 // unread says the name could not be read, and the label then does not write it.
 // It never quotes the value. ref names where a credential goes instead.
-func refuseVMNamedValue(name string, label func(unread bool) string, ref string, p oam.Policy) error {
+func refuseVMNamedValue(name string, label func(unread bool) string, ref string, p oam.EnvironmentPolicy) error {
 	if !vmNameReadable(name) {
 		if oam.ExplicitSecretsAllowed(p) {
 			return nil
@@ -583,7 +583,7 @@ func vmQueryArgLabel(path string, i int, name string) func(unread bool) string {
 // password in its user info (go-kure/launcher#1877), at at[i].value. A variable's
 // name says nothing launcher can rely on, so only the value is read, and a value
 // taken from a Secret (valueFrom) passes.
-func enforceVMEnv(env []corev1.EnvVar, at string, p oam.Policy) error {
+func enforceVMEnv(env []corev1.EnvVar, at string, p oam.EnvironmentPolicy) error {
 	for i, e := range env {
 		if seen := vmURLSee(reflect.ValueOf(e.Value)); seen != vmSeenNothing {
 			return errors.Wrap(vmURLRefusalFor(seen, "valueFrom.secretKeyRef", p), fmt.Sprintf("%s[%d].value", at, i))
@@ -598,7 +598,7 @@ func enforceVMEnv(env []corev1.EnvVar, at string, p oam.Policy) error {
 // as every path writes a key (builtin.AppendPathKey): as it is where it is
 // Readable, quoted in brackets where it holds a dot, and not at all where it is
 // not Readable (go-kure/launcher#1878, go-kure/launcher#1974).
-func enforceVMHeaderMap(headers map[string]vmv1beta1.HTTPHeaderConfig, p oam.Policy) error {
+func enforceVMHeaderMap(headers map[string]vmv1beta1.HTTPHeaderConfig, p oam.EnvironmentPolicy) error {
 	for _, name := range slices.Sorted(maps.Keys(headers)) {
 		if seen := vmURLSee(reflect.ValueOf(name)); seen != vmSeenNothing {
 			return errors.Wrap(vmURLRefusal(seen, p), "http_headers"+vmKeyLabel(seen))
@@ -742,7 +742,7 @@ var vmRemovesEmptyHeaders = map[reflect.Type]bool{
 // URL with a password in its user info, whatever the field is named (a ...File
 // field can name a URL VictoriaMetrics fetches). name is the field's json name, t
 // its type; removal says a header with no value is not read as a credential.
-func vmTextCredential(p oam.Policy, name string, t reflect.Type, v reflect.Value, path string, removal bool, place func(vmPlace, func() error) error) error {
+func vmTextCredential(p oam.EnvironmentPolicy, name string, t reflect.Type, v reflect.Value, path string, removal bool, place func(vmPlace, func() error) error) error {
 	switch {
 	case name == "url_prefix" && t == reflect.TypeFor[vmv1beta1.StringOrArray]():
 		// A vmauth backend URL. The type is that of a relabel pattern too, so
@@ -873,7 +873,7 @@ func vmTextCredential(p oam.Policy, name string, t reflect.Type, v reflect.Value
 
 // vmURLLeaves refuses a URL with a password in the string leaves of v
 // (vmURLPasswordIn), at path and the index or key where it sits.
-func vmURLLeaves(v reflect.Value, path string, p oam.Policy) error {
+func vmURLLeaves(v reflect.Value, path string, p oam.EnvironmentPolicy) error {
 	if at, seen := vmURLPasswordIn(v); seen != vmSeenNothing {
 		return errors.Wrap(vmURLRefusal(seen, p), path+at)
 	}
@@ -896,13 +896,13 @@ const (
 // vmURLRefusal refuses what the check saw where the policy forbids explicit
 // secrets, in words that say what it saw: a password, or user info it could
 // not read that may hold one. It never quotes the value.
-func vmURLRefusal(seen vmURLSeen, p oam.Policy) error {
+func vmURLRefusal(seen vmURLSeen, p oam.EnvironmentPolicy) error {
 	return vmURLRefusalFor(seen, "the Secret fields of the same block", p)
 }
 
 // vmURLRefusalFor is vmURLRefusal naming ref as the field that refers to a
 // Secret instead.
-func vmURLRefusalFor(seen vmURLSeen, ref string, p oam.Policy) error {
+func vmURLRefusalFor(seen vmURLSeen, ref string, p oam.EnvironmentPolicy) error {
 	if seen != vmSeenUnparsed {
 		return refuseVMLiteralCredential("password in the user info", ref, p)
 	}
@@ -1011,7 +1011,7 @@ var vmURLPrefix = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*://`)
 // ClusterRole and a ClusterRoleBinding (creates: the kind's own predicate)
 // under a policy that forbids cluster-scoped objects: the build never sees
 // those objects, so no object kind check holds them.
-func refuseVMClusterRBAC(creates bool, p oam.Policy) error {
+func refuseVMClusterRBAC(creates bool, p oam.EnvironmentPolicy) error {
 	kp, ok := p.(oam.ObjectKindPolicy)
 	if !creates || !ok || kp.AllowClusterScopedObjects() {
 		return nil
@@ -1037,7 +1037,7 @@ func vmJoin(path, name string) string {
 
 // enforceVMWalk holds every place of spec (a pointer to a spec type) to p, in
 // the order of the type's fields, and returns the first refusal.
-func enforceVMWalk(spec any, p oam.Policy) error {
+func enforceVMWalk(spec any, p oam.EnvironmentPolicy) error {
 	v := reflect.ValueOf(spec)
 	return vmWalk(p, v.Type(), v, "", func(pl vmPlace, hold func() error) error {
 		if err := hold(); err != nil {
@@ -1204,7 +1204,7 @@ func validateVMImages(images []vmImage, level oam.ImageReferenceLevel) error {
 // a non-empty list, refuses an image the document leaves to the operator where
 // the document has a field to name it (the operator's own choice is one the
 // build never sees, so no allowlist can hold it).
-func enforceVMImages(images []vmImage, p oam.Policy) error {
+func enforceVMImages(images []vmImage, p oam.EnvironmentPolicy) error {
 	allowed := p.AllowedRegistries()
 	for _, im := range images {
 		switch {
@@ -1225,7 +1225,7 @@ func enforceVMImages(images []vmImage, p oam.Policy) error {
 // operator makes a VerticalPodAutoscaler of it, which changes the pods'
 // resources after admission, past any maximum. Without such a bound the
 // section passes as authored (it is held as the JSON written, vmv1beta1.EmbeddedVPA).
-func refuseVMVPA(vpa *vmv1beta1.EmbeddedVPA, p oam.Policy) error {
+func refuseVMVPA(vpa *vmv1beta1.EmbeddedVPA, p oam.EnvironmentPolicy) error {
 	if vpa == nil || (p.MaxCPU() == "" && p.MaxMemory() == "") {
 		return nil
 	}
@@ -1268,7 +1268,7 @@ func vmBackupResources(out []vmResources, field string, b *vmv1beta1.VMBackup, u
 // request and limit of that resource (build/container.go Resources, per
 // resource name), whose values its own configuration chooses, so no maximum can
 // hold them (go-kure/launcher#1883).
-func refuseVMDefaultResources(blocks []vmResources, p oam.Policy) error {
+func refuseVMDefaultResources(blocks []vmResources, p oam.EnvironmentPolicy) error {
 	for _, b := range blocks {
 		if b.useDefault != nil && !*b.useDefault {
 			continue

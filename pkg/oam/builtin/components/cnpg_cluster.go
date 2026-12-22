@@ -763,7 +763,7 @@ func (c *CnpgClusterConfig) ImageReferences() []oam.ImageReference {
 // postgresql-shaped Cluster whose image comes from a registry outside the list.
 // It applies as well to the image of each postgresql.extensions entry, the one
 // other image a Cluster names; postgresql writes no such entry.
-func (c *CnpgClusterConfig) ApplyPolicy(p oam.Policy) error {
+func (c *CnpgClusterConfig) ApplyPolicy(p oam.EnvironmentPolicy) error {
 	if p == nil {
 		return nil
 	}
