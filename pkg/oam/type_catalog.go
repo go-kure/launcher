@@ -23,8 +23,9 @@ type TypeCatalogEntry struct {
 	// ShortName is the leading label of the identity, which an author may write
 	// where it names exactly one type.
 	ShortName string `json:"shortName"`
-	// Level is ContractMetadata.Level: "base" or "composite" for a
-	// component type that states it, and empty for any other.
+	// Level is ContractMetadata.Level: "base" or "composite" where the
+	// registered component or trait type states one, and empty for any other,
+	// every policy type and built-in trait included.
 	Level TypeLevel `json:"level,omitempty"`
 }
 

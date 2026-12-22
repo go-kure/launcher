@@ -218,7 +218,8 @@ type ContractMetadata struct {
 	// directly, or a composite type, one a lowering rule builds from
 	// components of other types (LevelBase, LevelComposite). Transformer.TypeCatalog
 	// publishes it beside the type's qualified name, so a client can show both.
-	// Empty for a trait and a policy, and for a type that does not say.
+	// Empty for a policy and for a built-in trait (a registered trait may state
+	// one), and for a type that does not say.
 	Level TypeLevel
 	// Deprecated marks the contract as deprecated.
 	Deprecated bool

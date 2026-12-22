@@ -702,7 +702,7 @@ component handler builds directly, composing no other component type (every hand
 `helmtemplate` and a component definition's included). It is `composite` for a type a
 lowering rule builds, which turns the component into components of other types and may set values
 of its own on them (a rule such as `webservice`, `postgresql` or `tls-certificate`, and every
-configuration model), and empty for a trait and a policy; `Transformer.TypeCatalog()` reads it (below). A configuration model reports its identity
+configuration model), and empty for a policy and for a built-in trait (a registered trait may state one); `Transformer.TypeCatalog()` reads it (below). A configuration model reports its identity
 as `Family` and `Version`, the version in the canonical form of its key (`v1.0.0`), and a
 component definition reports its identity's (go-kure/launcher#1871). A lowering rule's `Version`
 composes the `"@<version>"` suffix on `Origin.Rule` (see below), once: a model, whose key already
