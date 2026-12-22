@@ -34,7 +34,7 @@ func TestBuildBudget_LimitEdges(t *testing.T) {
 	if err := b.chargeComponents(MaxBuildComponents); err != nil {
 		t.Fatal(err)
 	}
-	wantLimit(t, b.chargeComponents(1), "more than 500 components")
+	wantLimit(t, b.chargeComponents(1), "more than 500 components and carrier traits")
 
 	if err := newBuildBudget(0).chargeCost(MaxBuildCost); err != nil {
 		t.Errorf("%d cost: %v", MaxBuildCost, err)

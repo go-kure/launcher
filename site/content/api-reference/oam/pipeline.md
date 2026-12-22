@@ -502,8 +502,8 @@ each a **separate** additive resource (the authored `networkpolicy` /
   so a multi-endpoint component's resource ids are unique and `kustomize build` accepts them.
   The peers are keyed by the component the platform knows, as for egress: for a component model
   (go-kure/launcher#1829), whose component forwards the endpoints of the components it emits, the key of the
-  authored component is read when no emitted part has peers under its own name, and the policies
-  go on the first emitted part by name.
+  authored component is read when no emitted component has peers under its own name, and the policies
+  go on the first emitted component by name.
   **Endpoint names and protocols.** An `Endpoint` carries an optional `Name`, empty or a valid IANA
   service name (the rule a container port name obeys: at most 15 characters, `[a-z0-9-]`, at least
   one letter, no leading, trailing or doubled hyphen), and a `Protocol` (empty meaning TCP, `TCP`,

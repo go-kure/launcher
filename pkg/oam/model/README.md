@@ -374,8 +374,8 @@ so a read of it fails as an undeclared key. `Eval` takes the same records in `Sc
 refuses a key that is not there with the same error. `Expand` reads the inputs and `self` from the
 scope and sets the other fields itself. `componentName` turns the name of an entry into the name of
 its component. The lowering rule passes the name allocator here. A nil `componentName` keeps the
-name. More than 50 components in one call fail with `model.ErrLimit`. The count comes after `when` and
-`forEach`. `Expand` checks no trait against a capability and runs no transform.
+name. More than 50 components and carrier traits together in one call fail with `model.ErrLimit`. The
+count comes after `when` and `forEach`. `Expand` checks no trait against a capability and runs no transform.
 
 **Manifest inlines.** `Compiled.ManifestInlines(tr, scope, naming, componentName, timeout)` evaluates the
 `inline` property of every `manifests` component and returns the text for each, as `ManifestInline`
@@ -383,7 +383,7 @@ name. More than 50 components in one call fail with `model.ErrLimit`. The count 
 and it judges nothing: what to make of the text is the caller's. It runs the expansion of `Expand`
 with the `when` of every entry treated as true, so an entry whose `when` is false is evaluated and
 returned, and a later entry that reads it finds it bound. It runs under the limits of one build,
-from a budget of its own: 500 components, 10,000,000 cost units, 1 MiB of properties and a deadline of
+from a budget of its own: 500 components and carrier traits, 10,000,000 cost units, 1 MiB of properties and a deadline of
 `timeout` (`BuildTimeout`, one second, where `timeout` is zero; a negative one is refused). Those
 limits stop it whatever `scope.Ctx` holds, and `scope.Ctx`, where set, stops it too. An entry with no
 `inline` (one that sets a `url`) gives no entry, and an `inline` that is not a string is refused. A
@@ -549,7 +549,7 @@ A table in the model that routes each kind of trait to a component of its own, a
 a component, are possible future extensions. Neither is built.
 
 The rule enforces the limits of a render and of a build, and `Register` enforces the nesting depth. One
-render gives at most 50 components, and the models nest at most 4 deep.
+render gives at most 50 components and carrier traits together, and the models nest at most 4 deep.
 
 **Limits of a whole build.** A build is one `Transform`. Every model render in it spends from one budget
 that the run keeps, so two builds on one rule never share it. A limit that is broken fails the build with
@@ -557,7 +557,7 @@ that the run keeps, so two builds on one rule never share it. A limit that is br
 
 | Limit | Value | What counts | Where it is checked |
 |---|---|---|---|
-| `MaxBuildComponents` | 500 | Components that all renders of the build give, after `when` and `forEach` | Before the components of a `forEach` are built |
+| `MaxBuildComponents` | 500 | Components and carrier traits that all renders of the build give, after `when` and `forEach` | Before the components of a `forEach` are built, and before each carrier trait |
 | `MaxBuildCost` | 10,000,000 | Actual CEL cost units that all expressions of the build spent | After each expression |
 | `MaxBuildPropertyBytes` | 1 MiB | The size as JSON of the properties of the components and of their traits that the build emitted | After each render |
 | `BuildTimeout` | 1 s, or `TransformContext.ModelBuildTimeout` where the caller sets it | Time from the first model render of the build | Before and after each expression, and inside a long comprehension |

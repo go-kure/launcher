@@ -484,7 +484,7 @@ section) before `build` ever reaches the write step, so the filename can't carry
 ### Component models
 
 A component model is a YAML document of `kind: Model` that adds a component type: it
-declares inputs, computes values with CEL and lists the components and traits it expands
+declares inputs, computes locals with CEL and lists the components and traits it expands
 to. [Component Models](https://pkg.go.dev/github.com/go-kure/launcher/pkg/oam/model)
 describes the format. `build` loads models from two places (go-kure/launcher#1570):
 

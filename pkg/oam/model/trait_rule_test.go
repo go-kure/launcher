@@ -409,6 +409,24 @@ func TestTraitRule_OnlyCarrierTraits(t *testing.T) {
 	}
 }
 
+// A carrier trait counts against the limit of one render as a component does, and the refusal
+// says so: a document of 51 carrier traits emits no component at all.
+func TestTraitRule_CarrierTraitsCountTowardTheRenderLimit(t *testing.T) {
+	var doc strings.Builder
+	doc.WriteString(traitHeader + "  components: []\n  carrierTraits:\n")
+	for i := 0; i <= model.MaxComponents; i++ {
+		doc.WriteString("    - id: c" + strconv.Itoa(i) + "\n      type: metadata.launcher.gokure.dev@v1\n      properties:\n        labels: {x: y}\n")
+	}
+	tr, _ := registeredTrait(t, doc.String())
+	_, err := objects(t, tr, stamped("orders", nil), nil)
+	if !errors.Is(err, model.ErrLimit) {
+		t.Fatalf("51 carrier traits: want ErrLimit, got %v", err)
+	}
+	if want := "more than 50 components and carrier traits in one render"; !strings.Contains(err.Error(), want) {
+		t.Fatalf("error %q does not say %q", err, want)
+	}
+}
+
 // The properties of carrier traits count toward the byte limit of the build, as those of the
 // components do: a document of carrier traits alone is held to it too.
 func TestTraitRule_CarrierTraitBytesCountTowardTheLimit(t *testing.T) {

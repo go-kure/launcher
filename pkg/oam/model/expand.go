@@ -247,8 +247,8 @@ func declaredFields(m map[string]any) string {
 // componentName turns the name of a component (its evaluated name, or the entry's id) into the
 // name the component takes. A lowering rule passes the allocator here, so that a collision fails
 // the build and the name a later entry reads is the one the build uses. A nil componentName keeps
-// the name as it is. More than MaxComponents components fail with ErrLimit, counted after when and
-// forEach.
+// the name as it is. More than MaxComponents components and carrier traits together fail with
+// ErrLimit, counted after when and forEach.
 //
 // It does not run the transform and does not check the traits against a capability: the
 // components are the input of a later step. A failure returns no component.
@@ -347,7 +347,7 @@ func (c *Compiled) buildCarrierTrait(base string, ct CarrierTrait, sc Scope, hav
 		}
 	}
 	if have+1 > MaxComponents {
-		return nil, errors.Errorf("%w: %s gives more than %d components in one render", ErrLimit, base, MaxComponents)
+		return nil, errors.Errorf("%w: %s gives more than %d components and carrier traits in one render", ErrLimit, base, MaxComponents)
 	}
 	if err := sc.budget.chargeComponents(1); err != nil {
 		return nil, errors.Wrapf(err, "model: %s", base)
@@ -404,7 +404,7 @@ func (c *Compiled) expandComponent(tr *oam.Transformer, base string, p Component
 		instances = list
 	}
 	if have+len(instances) > MaxComponents {
-		return nil, errors.Errorf("%w: %s gives more than %d components in one render", ErrLimit, base, MaxComponents)
+		return nil, errors.Errorf("%w: %s gives more than %d components and carrier traits in one render", ErrLimit, base, MaxComponents)
 	}
 	if err := sc.budget.chargeComponents(len(instances)); err != nil {
 		return nil, errors.Wrapf(err, "model: %s", base)

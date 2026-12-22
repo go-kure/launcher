@@ -954,7 +954,8 @@ build makes. The Secret is of type `kubernetes.io/basic-auth`. CloudNativePG
 writes these keys into it (cloudnative-pg v1.30.1, `pkg/specs/secrets.go`):
 `username`, `user`, `password`, `dbname`, `host`, `port`, `pgpass`, `uri`,
 `jdbc-uri`, `fqdn-uri` and `fqdn-jdbc-uri`. A consumer reads one of these as the
-`key` of a `secretKeyRef`. Only a later entry of the model's `spec.components` reads the output.
+`key` of a `secretKeyRef`. A later entry of `spec.components` reads the output, and so does a `kind: Trait`
+document's `spec.carrierTraits`; a model's `spec.outputs` can forward its name.
 
 ### Example
 

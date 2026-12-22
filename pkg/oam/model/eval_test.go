@@ -543,7 +543,7 @@ func TestResultConversion(t *testing.T) {
 		wantCompileRefusal(t, propModel(t, "${{1: 'a'}}"), propSite, "map keys must be strings")
 	})
 	// The same rule holds at the strict sites, because Eval returns Go data for them too: a value goes
-	// back in Scope.Values and a forEach.in list gives the loop variable.
+	// back in Scope.Locals and a forEach.in list gives the loop variable.
 	t.Run("a value with a map key that is not a string is refused", func(t *testing.T) {
 		m := evalBase(t)
 		m.Spec.Locals = []Local{{Name: "m", Expr: "${{1: 'a'}}"}}
