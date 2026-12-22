@@ -441,7 +441,7 @@ Then `Register` registers the rule and declares the type of the model. The Trans
 declaration first (`Transformer.CheckComponentTypes`), so a refused model leaves nothing registered.
 
 The rule states its contract (`oam.ContractDescriber`, go-kure/launcher#1871): level
-`higher-level-model`, because a model composes other types and may add values of its own, and the
+`composite`, because a model composes other types and may add values of its own, and the
 identity of its metadata as family and version, the version in the canonical form of its key
 (`webapp.acme.example`, `v1.0.0`). `Transformer.TypeCatalog` lists the model at that level and
 `Transformer.HandlerContracts` returns the contract. The rule's identity in `Origin.Rule` and in a
@@ -756,7 +756,7 @@ identity names one definition: a changed model under the same identity must use 
 | `(*Registry).RegisterLazy(m, source)` | `Register` for a model that ships with the program: every check but the compile is made now, and the expressions compile once, at the first build that uses the model (`sync.Once`, safe for concurrent first use). A model that does not compile fails that build, and every later one, with `source` in the error. The caller proves the model compiles, as `pkg/oam/shipped` does with a test that compiles each embedded model. |
 | `(*Registry).Rule(key)` | Returns the rule registered under a `Key()`, or nil. |
 | `(*Rule).LowerComponent(comp, lctx)` | Lowers a component of the model type into the components of its `spec.components`. |
-| `(*Rule).ContractMetadata()` | The model's contract (`oam.ContractDescriber`): its identity as family and canonical version, level `higher-level-model`. |
+| `(*Rule).ContractMetadata()` | The model's contract (`oam.ContractDescriber`): its identity as family and canonical version, level `composite`. |
 | `(*Rule).Outputs(comp, lctx)` | Answers the records of `spec.outputs` as forwarded outputs (`oam.OutputProvider`). |
 | `(*Rule).EndpointsNamed(comp, lctx)` | Answers the endpoints of the emitted components, in the order of `spec.components`, as the endpoints of the model component (`oam.NamedEndpointProvider`). |
 | `model.Load(data)` | Decodes one document and checks it. A failure of a decoded document wraps `model.ErrInvalid` and names the field, for example `spec.components[1].id`. A YAML, `apiVersion` or `kind` failure does not wrap it. A YAML type error, such as a list where a string belongs, names the line of the field and not its path. An explicit tag that does not fit its value, such as `!!bool notabool`, names its line too, when one tagged value is at fault; with two or more, the error has no line. |

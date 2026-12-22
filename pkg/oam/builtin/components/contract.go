@@ -98,21 +98,21 @@ var platformNeedsByKind = func() map[string]string {
 }()
 
 // contract is the metadata of the built-in component type typ, a handler: a
-// base kind (oam.LevelBaseKind), which its handler builds directly, composing
+// base type (oam.LevelBase), which its handler builds directly, composing
 // no other component type.
 func contract(typ string) oam.ContractMetadata {
-	meta := oam.ContractMetadata{Family: typ, Version: builtin.ContractVersion, Level: oam.LevelBaseKind}
+	meta := oam.ContractMetadata{Family: typ, Version: builtin.ContractVersion, Level: oam.LevelBase}
 	if group, ok := platformNeedsByKind[typ]; ok {
 		meta.PlatformNeeds = []oam.PlatformNeed{{Capability: group}}
 	}
 	return meta
 }
 
-// higherLevel marks the metadata of a built-in component type that is a lowering
-// rule as a higher-level model, one that adds an opinion on a kind or builds
-// several objects from one component (oam.LevelHigherLevelModel).
-func higherLevel(meta oam.ContractMetadata) oam.ContractMetadata {
-	meta.Level = oam.LevelHigherLevelModel
+// composite marks the metadata of a built-in component type that is a lowering
+// rule as a composite type, one that adds an opinion on a kind or builds
+// several objects from one component (oam.LevelComposite).
+func composite(meta oam.ContractMetadata) oam.ContractMetadata {
+	meta.Level = oam.LevelComposite
 	return meta
 }
 
@@ -486,7 +486,7 @@ func (h *TLSRouteHandler) ContractMetadata() oam.ContractMetadata {
 
 // ContractMetadata implements oam.ContractDescriber.
 func (WebserviceRule) ContractMetadata() oam.ContractMetadata {
-	return higherLevel(contract("webservice"))
+	return composite(contract("webservice"))
 }
 
 // LoweringTargets implements oam.LoweringTargetDeclarer: the members under the
@@ -501,7 +501,7 @@ func (WebserviceRule) LoweringTargets() oam.LoweringTargets {
 }
 
 // ContractMetadata implements oam.ContractDescriber.
-func (WorkerRule) ContractMetadata() oam.ContractMetadata { return higherLevel(contract("worker")) }
+func (WorkerRule) ContractMetadata() oam.ContractMetadata { return composite(contract("worker")) }
 
 // LoweringTargets implements oam.LoweringTargetDeclarer: the members under the
 // component's name (a "role-deployment" and the component's own "serviceaccount"),
@@ -515,7 +515,7 @@ func (WorkerRule) LoweringTargets() oam.LoweringTargets {
 }
 
 // ContractMetadata implements oam.ContractDescriber.
-func (HelmRule) ContractMetadata() oam.ContractMetadata { return higherLevel(contract(helmType)) }
+func (HelmRule) ContractMetadata() oam.ContractMetadata { return composite(contract(helmType)) }
 
 // LoweringTargets implements oam.LoweringTargetDeclarer: the release
 // ("helmrelease") or the rendered chart ("helmtemplate"), the Flux source the
@@ -533,7 +533,7 @@ func (HelmRule) LoweringTargets() oam.LoweringTargets {
 }
 
 // ContractMetadata implements oam.ContractDescriber.
-func (OCIRule) ContractMetadata() oam.ContractMetadata { return higherLevel(contract(ociType)) }
+func (OCIRule) ContractMetadata() oam.ContractMetadata { return composite(contract(ociType)) }
 
 // LoweringTargets implements oam.LoweringTargetDeclarer: the source of the
 // artifact ("ocirepository") and the Kustomization that reconciles it.
@@ -549,7 +549,7 @@ func (OCIRule) LoweringTargets() oam.LoweringTargets {
 // recommends it for its own TLS, and those certificates can be supplied by
 // other means, so nothing launcher writes depends on it.
 func (PostgresqlRule) ContractMetadata() oam.ContractMetadata {
-	meta := higherLevel(contract("postgresql"))
+	meta := composite(contract("postgresql"))
 	meta.Prerequisites = postgresqlBackupPrerequisites()
 	meta.PlatformNeeds = []oam.PlatformNeed{
 		{Capability: cnpgGroup},

@@ -83,10 +83,10 @@ to the raw `deployment` kind.
 A higher-level type over a kind takes a role name, so `tls-certificate` is
 `tls-certificate.launcher.gokure.dev@v1` and the kind keeps `certificate.cert-manager.io@v1` and
 its short name `certificate`. After `DeclareTypes`, `Transformer.TypeCatalog()` lists every type with
-its qualified name (`qualifiedName`) and, for a component type, its `level`: `base-kind` for a
-handler and `higher-level-model` for a lowering rule (`oam.ContractMetadata.Level`). The shipped
+its qualified name (`qualifiedName`) and, for a component type, its `level`: `base` for a
+handler and `composite` for a lowering rule (`oam.ContractMetadata.Level`). The shipped
 models and component definitions, once loaded (`pkg/oam/shipped`), are listed the same way: a
-model at `higher-level-model`, a definition at `base-kind`. A client shows both, so two types that
+model at `composite`, a definition at `base`. A client shows both, so two types that
 read alike are told apart.
 
 `DeclareTypes(t)` declares all three maps on a transformer. Call it after the registration

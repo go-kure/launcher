@@ -507,7 +507,7 @@ Cluster's, unless the document orders or places a generated member on its own
 
 **Backup**. `backup` takes backups and archives WAL to an S3-compatible object
 store through the Barman Cloud plugin, the one path CloudNativePG keeps once its
-in-tree Barman support is removed. It lowers into the base kinds and adds
+in-tree Barman support is removed. It lowers into the base types and adds
 nothing to them:
 - `backup.objectStore` (required) is the configuration of a barman-cloud
   `ObjectStore` the component emits, named after the component (or by
@@ -592,7 +592,7 @@ emitted or the emitted Cluster archives WAL or recovers through the plugin).
 **Recovery**. `recovery` bootstraps a new Cluster from the base backups and WAL
 another cluster wrote to an object store through the Barman Cloud plugin, to the
 end of the WAL or to a target (point-in-time recovery). It lowers into the base
-kinds and adds nothing to them. A bootstrap is read only when the Cluster is
+types and adds nothing to them. A bootstrap is read only when the Cluster is
 created: recover into a new component beside the source one; set on a component
 whose Cluster exists already, it changes nothing. Recovering by renaming the
 source component's Cluster instead (`clusterObjectName`) creates a new Cluster
