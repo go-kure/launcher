@@ -30,7 +30,7 @@ func TestSearchIsRefusedBeforeItRuns(t *testing.T) {
 				}
 				done := make(chan result, 1)
 				go func() {
-					got, _, err := c.Eval("spec.values[0].expr", s)
+					got, _, err := c.Eval("spec.locals[0].expr", s)
 					done <- result{got, err}
 				}()
 				select {
@@ -61,7 +61,7 @@ func TestSearchBoundIsTheCostLimit(t *testing.T) {
 			s := stdScope()
 			s.Inputs["image"] = strings.Repeat("x", tc.size)
 			c := mustCompile(t, oneValue(t, "${inputs.image.indexOf("+nick+")}"))
-			got, _, err := c.Eval("spec.values[0].expr", s)
+			got, _, err := c.Eval("spec.locals[0].expr", s)
 			if tc.fails {
 				wantCostLimit(t, got, err)
 				return
@@ -142,7 +142,7 @@ func TestMatchesIsRefusedBeforeItRuns(t *testing.T) {
 			}
 			done := make(chan result, 1)
 			go func() {
-				got, _, err := c.Eval("spec.values[0].expr", s)
+				got, _, err := c.Eval("spec.locals[0].expr", s)
 				done <- result{got, err}
 			}()
 			select {
@@ -172,7 +172,7 @@ func TestMatchesBoundIsTheCostLimit(t *testing.T) {
 			s.Inputs["image"] = strings.Repeat("x", 1000)
 			s.Inputs["labels"] = map[string]any{"k": strings.Repeat("x?", tc.pairs) + "y"}
 			c := mustCompile(t, oneValue(t, "${inputs.image.matches(inputs.labels.k)}"))
-			got, _, err := c.Eval("spec.values[0].expr", s)
+			got, _, err := c.Eval("spec.locals[0].expr", s)
 			if tc.fails {
 				wantCostLimit(t, got, err)
 				return

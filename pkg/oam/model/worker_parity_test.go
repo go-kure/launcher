@@ -30,7 +30,7 @@ import (
 // that authors no resources.
 //
 // The model writes the ServiceAccount name as `${self.name}-sa`: a kind part such as
-// `serviceaccount@v1` declares no output, so `parts.sa.<key>` cannot read it.
+// `serviceaccount@v1` declares no output, so `components.sa.<key>` cannot read it.
 
 const workerModel = `apiVersion: launcher.gokure.dev/v1alpha1
 kind: Model
@@ -69,7 +69,7 @@ spec:
           properties:
             cpu: {type: string}
             memory: {type: string}
-  parts:
+  components:
     - id: sa
       type: serviceaccount@v1
       properties:

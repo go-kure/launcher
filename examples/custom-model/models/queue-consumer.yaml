@@ -12,7 +12,7 @@ spec:
     queue: {type: string, required: true}
     replicas: {type: integer, default: 1}
   outputs: {}
-  parts:
+  components:
     - id: settings
       type: configmap@v1
       properties:
@@ -27,6 +27,6 @@ spec:
           - name: QUEUE
             valueFrom:
               configMapKeyRef:
-                # The name the build gives the ConfigMap of the part above.
-                name: "${parts.settings.name}"
+                # The name the build gives the ConfigMap of the entry above.
+                name: "${components.settings.name}"
                 key: queue

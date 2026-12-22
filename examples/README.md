@@ -137,7 +137,7 @@ bin/kurel build examples/workload-model --profile examples/cluster-profiles/mini
 |------|---------|
 | [`app.yaml`](workload-model/app.yaml) | Three components of the model that ships in the binary, `workload@v1`: a service with every optional part, a worker and a job |
 
-The package has no `models/` directory: the model is part of the binary. The inputs and the parts
+The package has no `models/` directory: the model is part of the binary. Its inputs and components
 are in [Shipped definitions and models](../pkg/oam/shipped/README.md#the-workload-model).
 
 ## Custom component example

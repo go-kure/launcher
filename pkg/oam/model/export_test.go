@@ -16,8 +16,8 @@ func QueryOutputsWith(sc Scope, q func(*oam.Component, func(oam.NameRequest) (st
 	return sc
 }
 
-// ExpandedParts expands c and returns what a document may read (the bound outputs of each part)
-// and the ids of the parts whose outputs the build published.
+// ExpandedParts expands c and returns what a document may read (the bound outputs of each entry of
+// spec.components) and the ids of the entries whose outputs the build published.
 func ExpandedParts(c *Compiled, tr *oam.Transformer, sc Scope) (map[string]map[string]any, map[string]bool, error) {
 	exp, err := c.expand(tr, sc, nil, nil)
 	if err != nil {
@@ -27,7 +27,7 @@ func ExpandedParts(c *Compiled, tr *oam.Transformer, sc Scope) (map[string]map[s
 	for id := range exp.published {
 		published[id] = true
 	}
-	return exp.parts, published, nil
+	return exp.components, published, nil
 }
 
 // SetBuildClock replaces the time source of the build deadline and returns the undo.

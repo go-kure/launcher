@@ -11,7 +11,7 @@ import (
 	"github.com/go-kure/launcher/pkg/oam/model"
 )
 
-// These tests pin the binding of `parts.<part>.<key>` (go-kure/launcher#1261, step 3a):
+// These tests pin the binding of `components.<part>.<key>` (go-kure/launcher#1261, step 3a):
 // Expand asks the Transformer for the outputs of each part it builds, in document order,
 // and a later part reads the object name that answer gives.
 
@@ -19,13 +19,13 @@ const (
 	pgType       = "postgresql.launcher.gokure.dev@v1"
 	secretType   = "secret@v1"
 	webType      = "webservice.launcher.gokure.dev@v1"
-	modelHeader  = "apiVersion: launcher.gokure.dev/v1alpha1\nkind: Model\nmetadata:\n  name: webapp.acme.example\n  version: v1\nspec:\n  celEnv: \"1\"\n  outputs: {}\n  parts:\n"
+	modelHeader  = "apiVersion: launcher.gokure.dev/v1alpha1\nkind: Model\nmetadata:\n  name: webapp.acme.example\n  version: v1\nspec:\n  celEnv: \"1\"\n  outputs: {}\n  components:\n"
 	secretEnvRef = `
         env:
           - name: DB_PASSWORD
             valueFrom:
               secretKeyRef:
-                name: "${ parts.db.app_secret.name }"
+                name: "${ components.db.app_secret.name }"
                 key: password`
 )
 
@@ -179,7 +179,7 @@ func TestExpand_RoleReadsASecretPart(t *testing.T) {
         managedRoles:
           - name: app
             login: true
-            passwordSecret: "${ parts.roleSecret.name }"
+            passwordSecret: "${ components.roleSecret.name }"
 `)
 	comps := expandOK(t, c, nil)
 	if got := prop(t, comps[1].Properties, "managedRoles", 0, "passwordSecret"); got != "creds" {
@@ -205,7 +205,7 @@ func TestExpand_AuthoredClusterNameMovesTheBinding(t *testing.T) {
 // The binding is read after the part's own expressions are evaluated: a name the author writes as
 // an expression moves the bound name by the value the expression gives.
 func TestExpand_BindsAfterThePropertiesAreEvaluated(t *testing.T) {
-	m, err := model.Load([]byte(strings.Replace(modelHeader, "  parts:\n", "  inputs:\n    dbname:\n      type: string\n      required: true\n  parts:\n", 1) +
+	m, err := model.Load([]byte(strings.Replace(modelHeader, "  components:\n", "  inputs:\n    dbname:\n      type: string\n      required: true\n  components:\n", 1) +
 		strings.Replace(dbThenWorker, "properties: {}", "properties:\n        clusterObjectName: \"${ inputs.dbname }\"", 1)))
 	if err != nil {
 		t.Fatalf("Load: %v", err)
@@ -228,12 +228,12 @@ func TestExpand_BindsAfterThePropertiesAreEvaluated(t *testing.T) {
 // Case 4: a key the part does not declare fails the build and names the site, the part and the
 // key. It never reads as an empty string.
 func TestExpand_UndeclaredKeyFailsTheBuild(t *testing.T) {
-	c := compileParts(t, strings.Replace(dbThenWorker, "parts.db.app_secret.name", "parts.db.nope.name", 1))
+	c := compileParts(t, strings.Replace(dbThenWorker, "components.db.app_secret.name", "components.db.nope.name", 1))
 	comps, err := c.Expand(expandTransformer(t), expandScope, nil, nil)
 	if err == nil {
 		t.Fatalf("Expand accepted a read of an undeclared key: %v", comps)
 	}
-	for _, want := range []string{"spec.parts[1].properties.env[0].valueFrom.secretKeyRef.name", "parts.db", "nope"} {
+	for _, want := range []string{"spec.components[1].properties.env[0].valueFrom.secretKeyRef.name", "components.db", "nope"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error %q does not name %q", err, want)
 		}
@@ -248,7 +248,7 @@ func TestExpand_UndeclaredKeyFailsTheBuild(t *testing.T) {
 func TestCompile_RefusesAPartThatIsNotReadable(t *testing.T) {
 	ref := `
         data:
-          x: "${ parts.%s.name }"`
+          x: "${ components.%s.name }"`
 	for _, tc := range []struct {
 		name  string
 		parts string
@@ -264,12 +264,12 @@ func TestCompile_RefusesAPartThatIsNotReadable(t *testing.T) {
       name: second
       type: configmap@v1
       properties: {}
-`, "spec.parts[0].properties.data.x", "second"},
+`, "spec.components[0].properties.data.x", "second"},
 		{"its own part", `
     - id: first
       name: first
       type: configmap@v1
-      properties:` + strings.Replace(ref, "%s", "first", 1) + "\n", "spec.parts[0].properties.data.x", "first"},
+      properties:` + strings.Replace(ref, "%s", "first", 1) + "\n", "spec.components[0].properties.data.x", "first"},
 		{"part with when", `
     - id: opt
       name: opt
@@ -279,7 +279,7 @@ func TestCompile_RefusesAPartThatIsNotReadable(t *testing.T) {
     - id: user
       name: user
       type: configmap@v1
-      properties:` + strings.Replace(ref, "%s", "opt", 1) + "\n", "spec.parts[1].properties.data.x", "opt"},
+      properties:` + strings.Replace(ref, "%s", "opt", 1) + "\n", "spec.components[1].properties.data.x", "opt"},
 		{"part with forEach", `
     - id: many
       name: "${ item }"
@@ -291,7 +291,7 @@ func TestCompile_RefusesAPartThatIsNotReadable(t *testing.T) {
     - id: user
       name: user
       type: configmap@v1
-      properties:` + strings.Replace(ref, "%s", "many", 1) + "\n", "spec.parts[1].properties.data.x", "many"},
+      properties:` + strings.Replace(ref, "%s", "many", 1) + "\n", "spec.components[1].properties.data.x", "many"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m, err := model.Load([]byte(modelHeader + tc.parts))
@@ -305,7 +305,7 @@ func TestCompile_RefusesAPartThatIsNotReadable(t *testing.T) {
 			if !errors.Is(err, model.ErrInvalid) {
 				t.Errorf("error %q does not wrap ErrInvalid", err)
 			}
-			for _, want := range []string{tc.site, "parts." + tc.part} {
+			for _, want := range []string{tc.site, "components." + tc.part} {
 				if !strings.Contains(err.Error(), want) {
 					t.Errorf("error %q does not name %q", err, want)
 				}
@@ -330,7 +330,7 @@ func TestExpand_KindPartObjectNameFollowsTheHook(t *testing.T) {
       type: configmap@v1
       properties:
         data:
-          secret: "${ parts.creds.name }"
+          secret: "${ components.creds.name }"
 `)
 	naming := hookedNaming(oam.NameRoleObject)
 	comps := expandOK(t, c, naming)
@@ -366,7 +366,7 @@ func TestExpand_InvalidPartFailsWithItsOwnError(t *testing.T) {
 	if !strings.Contains(err.Error(), "passwordSecret") {
 		t.Errorf("error %q is not the component's own", err)
 	}
-	if strings.Contains(err.Error(), "spec.parts[1]") {
+	if strings.Contains(err.Error(), "spec.components[1]") {
 		t.Errorf("error %q is about the reader, so the invalid part did not fail first", err)
 	}
 	if comps != nil {
@@ -404,8 +404,8 @@ func TestExpand_WhenAndForEach(t *testing.T) {
 // short-circuit would hide the failed read.
 func TestExpand_UndeclaredIndexedKeyFailsTheBuild(t *testing.T) {
 	for name, expr := range map[string]string{
-		"plain":      `${ parts.db['nope'].name }`,
-		"suppressed": `${ (parts.db['nope'].name == '' || true) ? '' : 'unused' }`,
+		"plain":      `${ components.db['nope'].name }`,
+		"suppressed": `${ (components.db['nope'].name == '' || true) ? '' : 'unused' }`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			c := compileParts(t, `
@@ -424,7 +424,7 @@ func TestExpand_UndeclaredIndexedKeyFailsTheBuild(t *testing.T) {
 			if err == nil {
 				t.Fatalf("Expand accepted an indexed read of an undeclared key: %v", comps)
 			}
-			for _, want := range []string{"spec.parts[1].properties.data.x", "parts.db", "nope"} {
+			for _, want := range []string{"spec.components[1].properties.data.x", "components.db", "nope"} {
 				if !strings.Contains(err.Error(), want) {
 					t.Errorf("error %q does not name %q", err, want)
 				}

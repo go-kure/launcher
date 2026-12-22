@@ -9,58 +9,62 @@ import (
 	"cel.dev/cel-go/common/types"
 )
 
-// A part that has a when is emitted only when the when is true, so a read of it is safe only where
-// the when is known to hold. Two places know it: the true branch of a conditional whose test holds
-// every top-level && term of the when, and any site of a part whose own when holds them. The check
-// is made when the model compiles, so a model that registers is safe for every input set.
+// An entry of spec.components that has a when is emitted only when the when is true, so a read of
+// it is safe only where the when is known to hold. Two places know it: the true branch of a
+// conditional whose test holds every top-level && term of the when, and any site of an entry whose
+// own when holds them. The check is made when the model compiles, so a model that registers is safe
+// for every input set.
 
-// condPart is an earlier part with a when and no forEach, as the walker records it.
-type condPart struct {
+// condComponent is an earlier entry with a when and no forEach, as the walker records it.
+type condComponent struct {
 	terms    []celast.Expr // the top-level && terms of its when
 	nullable bool          // its when can give null: an optional input read as it is
 	pure     bool          // its terms read only the variables of the model (pureTerms)
 }
 
-// formScope is what the form scan knows about the parts: the names that are not readable yet, the
-// parts that have a when, and the ones whose when the reading part's own when already holds.
+// formScope is what the form scan knows about the entries of spec.components: the names that are not
+// readable yet, the entries that have a when, and the ones whose when the reading entry's own when
+// already holds.
 type formScope struct {
 	notYet  map[string]bool
-	conds   map[string]condPart
+	conds   map[string]condComponent
 	allowed map[string]bool
 }
 
-// scanState is the position of the scan: hidesValues and hidesParts are true inside the scope of a
-// local variable of that name, which hides the model's own, inComp inside a comprehension or a bind,
-// where a local variable can hide a name of a test, and guarded holds the parts whose when holds here.
+// scanState is the position of the scan: hidesLocals and hidesComponents are true inside the scope
+// of a loop or bind variable of that name, which hides the model's own, inComp inside a
+// comprehension or a bind, where such a variable can hide a name of a test, and guarded holds the
+// entries whose when holds here.
 type scanState struct {
-	hidesValues bool
-	hidesParts  bool
-	inComp      bool
-	guarded     map[string]bool
+	hidesLocals     bool
+	hidesComponents bool
+	inComp          bool
+	guarded         map[string]bool
 }
 
-// refusePartRead says why a read of parts.<id> is refused at st, or returns the empty string.
-func (f *formScope) refusePartRead(id string, st scanState) string {
-	if f.notYet["parts."+id] {
-		return "parts." + id + " is not readable here: a part reads only an earlier part, and never one with forEach"
+// refuseComponentRead says why a read of components.<id> is refused at st, or returns the empty
+// string.
+func (f *formScope) refuseComponentRead(id string, st scanState) string {
+	if f.notYet["components."+id] {
+		return "components." + id + " is not readable here: a component reads only an earlier component, and never one with forEach"
 	}
 	c, ok := f.conds[id]
 	if !ok {
 		return ""
 	}
 	if !c.pure {
-		return "parts." + id + " is not readable here: its when reads a name other than inputs, self, values and parts, so no test can be shown to be the same condition"
+		return "components." + id + " is not readable here: its when reads a name other than inputs, self, locals and components, so no test can be shown to be the same condition"
 	}
 	if !st.guarded[id] && !f.allowed[id] {
-		return "parts." + id + " is not readable here: it has a when, so read it only in the true branch of a conditional whose test holds that when, or in a part whose own when holds it: for a whole value write (cond ? parts." + id + ".name : null), and for text around a hole write (cond ? parts." + id + ".name : 'none'), which gives 'none' when the part is skipped, because null in text is an error"
+		return "components." + id + " is not readable here: it has a when, so read it only in the true branch of a conditional whose test holds that when, or in a component whose own when holds it: for a whole value write (cond ? components." + id + ".name : null), and for text around a hole write (cond ? components." + id + ".name : 'none'), which gives 'none' when the component is skipped, because null in text is an error"
 	}
 	if c.nullable {
-		return "parts." + id + " has a when that can be null (an optional input): write it as a comparison, such as inputs.x == true, so the test is true or false"
+		return "components." + id + " has a when that can be null (an optional input): write it as a comparison, such as inputs.x == true, so the test is true or false"
 	}
 	return ""
 }
 
-// guardedBy returns guarded with every part added whose when the test holds.
+// guardedBy returns guarded with every entry added whose when the test holds.
 func (f *formScope) guardedBy(guarded map[string]bool, test celast.Expr) map[string]bool {
 	have := andTerms(test)
 	out := guarded
@@ -79,8 +83,8 @@ func (f *formScope) guardedBy(guarded map[string]bool, test celast.Expr) map[str
 	return out
 }
 
-// allowedBy returns the parts whose when the terms of a reading part's own when hold: the reading
-// part is emitted only when they are.
+// allowedBy returns the entries whose when the terms of a reading entry's own when hold: the reading
+// entry is emitted only when they are.
 func (f *formScope) allowedBy(have []celast.Expr) map[string]bool {
 	var out map[string]bool
 	for id, c := range f.conds {
@@ -180,16 +184,16 @@ func sameExprs(a, b []celast.Expr) bool {
 }
 
 // nullScope is what mayBeNull knows of the names an expression reads: the declared type of each
-// variable, and for a value of the model whether its own expression can give null. The checker types
-// `inputs.db ? true : inputs.opt` as a plain bool, so the type of a value says nothing about null.
+// variable, and for a local of the model whether its own expression can give null. The checker types
+// `inputs.db ? true : inputs.opt` as a plain bool, so the type of a local says nothing about null.
 type nullScope struct {
 	declared map[string]*cel.Type
-	values   map[string]bool
+	locals   map[string]bool
 }
 
 // mayBeNull tells whether the value of e can be null, which a build reads as false for a when and
 // a conditional cannot read at all. It fails closed: only a bool literal, a required or defaulted
-// input of a declared non-null type, a value whose expression is not null, a conditional of such,
+// input of a declared non-null type, a local whose expression is not null, a conditional of such,
 // and an operator or a string test that always gives a bool are known not to be null. A comparison
 // with null is such an operator.
 func (n nullScope) mayBeNull(e celast.Expr) bool {
@@ -198,7 +202,7 @@ func (n nullScope) mayBeNull(e celast.Expr) bool {
 		return e.AsLiteral() == types.NullValue
 	case celast.IdentKind, celast.SelectKind:
 		name, ok := qualifiedName(e)
-		if null, isValue := n.values[name]; isValue {
+		if null, isLocal := n.locals[name]; isLocal {
 			return null
 		}
 		t := n.declared[name]
@@ -251,10 +255,10 @@ func holeRoot(env *cel.Env, src string) (celast.Expr, error) {
 	return parsed.NativeRep().Expr(), nil
 }
 
-// pureTerms tells whether every name the terms read is a variable of the model: inputs, self, values
-// or parts, which a loop variable may not hide. A term that reads any other name, such as `bool`, which
-// CEL reads as the type unless a loop variable of that name hides it, may mean one thing in the part
-// that owns the when and another in a reader, so no test can be shown to be the same condition.
+// pureTerms tells whether every name the terms read is a variable of the model: inputs, self, locals
+// or components, which a loop variable may not hide. A term that reads any other name, such as `bool`,
+// which CEL reads as the type unless a loop variable of that name hides it, may mean one thing in the
+// entry that owns the when and another in a reader, so no test can be shown to be the same condition.
 func pureTerms(terms []celast.Expr) bool {
 	pure := true
 	for _, t := range terms {

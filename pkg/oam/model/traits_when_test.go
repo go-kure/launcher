@@ -10,12 +10,12 @@ import (
 	"github.com/go-kure/launcher/pkg/oam/model"
 )
 
-// These tests pin `traits[].when` (go-kure/launcher#1759): a trait of a part is emitted only
-// when its when is true, with the grammar, the compile checks and the scope of `parts[].when`.
+// These tests pin `traits[].when` (go-kure/launcher#1759): a trait of a component is emitted only
+// when its when is true, with the grammar, the compile checks and the scope of `components[].when`.
 
 // traitWhenDoc is a model document with the given spec.inputs block and parts.
 func traitWhenDoc(inputs, parts string) string {
-	return strings.Replace(modelHeader, "  parts:\n", inputs+"  parts:\n", 1) + parts
+	return strings.Replace(modelHeader, "  components:\n", inputs+"  components:\n", 1) + parts
 }
 
 const traitWhenInputs = `  inputs:
@@ -178,7 +178,7 @@ func TestTraitWhen_CompileRefusals(t *testing.T) {
           when: "${ inputs.nope }"
           properties: {}
 `,
-			[]string{"spec.parts[0].traits[0].when"},
+			[]string{"spec.components[0].traits[0].when"},
 		},
 		{
 			"not a bool",
@@ -194,7 +194,7 @@ func TestTraitWhen_CompileRefusals(t *testing.T) {
           when: "${ inputs.count }"
           properties: {}
 `,
-			[]string{"spec.parts[0].traits[1].when", "must give a bool"},
+			[]string{"spec.components[0].traits[1].when", "must give a bool"},
 		},
 		{
 			"loop variable",
@@ -209,7 +209,7 @@ func TestTraitWhen_CompileRefusals(t *testing.T) {
           when: "${ item == 'a' }"
           properties: {}
 `,
-			[]string{"spec.parts[0].traits[0].when"},
+			[]string{"spec.components[0].traits[0].when"},
 		},
 		{
 			"two holes",
@@ -223,7 +223,7 @@ func TestTraitWhen_CompileRefusals(t *testing.T) {
           when: "${ inputs.scale } and ${ inputs.scale }"
           properties: {}
 `,
-			[]string{"spec.parts[0].traits[0].when"},
+			[]string{"spec.components[0].traits[0].when"},
 		},
 	}
 	for _, tc := range cases {
@@ -264,7 +264,7 @@ func TestTraitWhen_ReadsAConditionalPartOnlyWhereItsWhenHolds(t *testing.T) {
       properties: {}
       traits:
         - type: first.acme.example@v1
-          when: "${ parts.db.name == 'db' }"
+          when: "${ components.db.name == 'db' }"
           properties: {}
 `
 	m, err := model.Load([]byte(traitWhenDoc(inputs, unguarded)))
@@ -275,7 +275,7 @@ func TestTraitWhen_ReadsAConditionalPartOnlyWhereItsWhenHolds(t *testing.T) {
 	if err == nil {
 		t.Fatal("Compile accepted an unguarded read of a part that has a when")
 	}
-	for _, w := range []string{"spec.parts[1].traits[0].when", "parts.db is not readable here"} {
+	for _, w := range []string{"spec.components[1].traits[0].when", "components.db is not readable here"} {
 		if !strings.Contains(err.Error(), w) {
 			t.Errorf("error %q does not contain %q", err, w)
 		}

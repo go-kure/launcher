@@ -11,7 +11,7 @@ spec:
     tier:
       type: string
       default: web
-  parts:
+  components:
     # An object added next to the component that carries the trait. `self` is that component.
     - id: info
       name: info

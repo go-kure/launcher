@@ -868,7 +868,7 @@ func (h *Handler) applyDefaults(object map[string]any) {
 }
 
 // Register makes the definition's type authorable on t and declares its identity, so
-// that a model can name the type as a part. It refuses a type name t already holds, and an
+// that a model can name the type in spec.components. It refuses a type name t already holds, and an
 // identity whose short or qualified name is a handler or a lowering rule registered under it
 // that no declared type claims.
 func Register(t *oam.Transformer, h *Handler) (err error) {

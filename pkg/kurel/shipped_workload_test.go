@@ -330,9 +330,9 @@ func TestShippedWorkloadMonitoringNeedsAPortOutsideServiceMode(t *testing.T) {
 	for _, mode := range []string{"worker", "job"} {
 		t.Run(mode, func(t *testing.T) {
 			_, err := buildWorkload(t, workloadComponent("orders", "        mode: "+mode+"\n        image: reg/orders:1\n        monitoring: {path: /metrics}\n"))
-			// The part index moves when a part is added before the scrape: the test then names the
-			// new index, which is the point of pinning the whole text.
-			requireRefused(t, err, "model: evaluate spec.parts[8].properties.podMetricsEndpoints[0]: no such key: port")
+			// The index moves when an entry is added to spec.components before the scrape: the test
+			// then names the new index, which is the point of pinning the whole text.
+			requireRefused(t, err, "model: evaluate spec.components[8].properties.podMetricsEndpoints[0]: no such key: port")
 		})
 	}
 }

@@ -25,7 +25,7 @@ A document still writes the key `type:` to name a kind.
 |---|---|---|---|
 | OAM Component Kind | What a component's `type:` names. | `type: webservice` on a component | `oam.ComponentHandler` or `oam.ComponentLoweringRule` |
 | Go Component | A Component Kind defined by Go code, such as `webservice`. | no document defines it | one of those two interfaces |
-| Component Model | A Component Kind written as data: inputs, computed values and the components it expands to. | `kind: Model` | `model.Model`, run by `model.Rule`, an `oam.ComponentLoweringRule` |
+| Component Model | A Component Kind written as data: inputs, locals and the components it expands to. | `kind: Model` | `model.Model`, run by `model.Rule`, an `oam.ComponentLoweringRule` |
 | Component Definition | A base Component Kind declared as data: it names one custom resource kind and pins its CRD. | `kind: ComponentDefinition` | `definition.Handler`, an `oam.ComponentHandler` |
 | Base Component | A Component Kind a handler builds directly, composing no other Component Kind: usually one Kubernetes kind or CRD with its full spec (`manifests` and `helmtemplate` emit any number of Kubernetes kinds). | today: the level `base-kind` in the type catalog | `oam.LevelBaseKind` |
 | Composite Component | A Component Kind built from components of other Component Kinds. | today: the level `higher-level-model` | `oam.LevelHigherLevelModel` |
@@ -46,5 +46,5 @@ separate question: see
 | Term | What it is | Today | Implemented by |
 |---|---|---|---|
 | EnvironmentPolicy | Limits and defaults one environment puts on components and traits. It is not an OAM Policy, and not an `EnvironmentSet` (`environments.yaml`), the document that names the profile and values files `kurel build --environment` selects between. | the code calls it `Policy`. No document holds it: a program passes it in, and `kurel build` passes none. | `oam.Policy` |
-| Components (of a model) | The components a Component Model or Trait Model expands to. | written `spec.parts` | `model.Part` |
-| Locals (of a model) | Named values a model computes from its inputs. | written `spec.values` | `model.Value` |
+| Components (of a model) | The components a Component Model or Trait Model expands to. | written `spec.components` | `model.Component` |
+| Locals (of a model) | Named values a model computes from its inputs. | written `spec.locals` | `model.Local` |

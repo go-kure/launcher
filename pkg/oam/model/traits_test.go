@@ -21,7 +21,7 @@ metadata:
 spec:
   celEnv: "1"
   outputs: {}
-  parts:
+  components:
     - id: web
       type: deployment.apps@v1
       properties:
@@ -42,7 +42,7 @@ metadata:
 spec:
   celEnv: "1"
   outputs: {}
-  parts:
+  components:
     - id: app
       type: inner.acme.example@v1
       properties: {}

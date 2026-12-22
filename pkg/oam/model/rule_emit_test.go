@@ -68,7 +68,7 @@ func TestRule_EmitHookSeesEachEmittedComponent(t *testing.T) {
 	type row struct{ Model, Part, Type, Name string }
 	var rows []row
 	for _, e := range got {
-		rows = append(rows, row{e.Model, e.Part, e.Type, e.Name})
+		rows = append(rows, row{e.Model, e.ComponentID, e.Type, e.Name})
 	}
 	m := "webapp.acme.example@v1.0.0"
 	want := []row{
@@ -240,7 +240,7 @@ func TestRule_EmitHookErrorFailsTheBuild(t *testing.T) {
 	tr, _ := registered(t, modelHeader+emitModelParts)
 	refused := errors.New("secret property refused")
 	err := transformWith(tr, orders(), func(e oam.ModelEmit) error {
-		if e.Part == "many" {
+		if e.ComponentID == "many" {
 			return refused
 		}
 		return nil
@@ -251,7 +251,7 @@ func TestRule_EmitHookErrorFailsTheBuild(t *testing.T) {
 	if !errors.Is(err, refused) {
 		t.Errorf("error %q does not wrap the hook's error", err)
 	}
-	for _, s := range []string{"webapp.acme.example", `part "many"`} {
+	for _, s := range []string{"webapp.acme.example", `spec.components entry "many"`} {
 		if !strings.Contains(err.Error(), s) {
 			t.Errorf("error %q does not name %s", err, s)
 		}
@@ -265,7 +265,7 @@ func TestRule_EmitHookIsForModelPartsOnly(t *testing.T) {
 		oam.Component{Name: "plain", Type: "configmap@v1", Properties: map[string]any{"data": map[string]any{"k": "v"}}})
 	var parts []string
 	if err := transformWith(tr, comps, func(e oam.ModelEmit) error {
-		parts = append(parts, e.Part)
+		parts = append(parts, e.ComponentID)
 		return nil
 	}); err != nil {
 		t.Fatalf("Transform: %v", err)

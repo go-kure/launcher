@@ -43,7 +43,7 @@ func TestRule_AModelPublishesTheRoleObjectOfARulePartUnderTheHook(t *testing.T) 
 	}
 	reg := model.NewRegistry(tr)
 	for _, doc := range []string{
-		outputsDoc("webapp.acme.example", "  outputs:\n    s: \"${ parts.x.s.name }\"\n", `
+		outputsDoc("webapp.acme.example", "  outputs:\n    s: \"${ components.x.s.name }\"\n", `
     - id: x
       type: hookeddb@v1
       properties: {}
@@ -51,7 +51,7 @@ func TestRule_AModelPublishesTheRoleObjectOfARulePartUnderTheHook(t *testing.T) 
       type: configmap@v1
       properties:
         data:
-          s: "${ parts.x.s.name }"
+          s: "${ components.x.s.name }"
 `),
 	} {
 		m, err := model.Load([]byte(doc))

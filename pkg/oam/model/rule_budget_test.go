@@ -39,7 +39,7 @@ const (
           k: "${ string(lists.range(100).map(i, i).size()) }"
 `
 	blobModel = "apiVersion: launcher.gokure.dev/v1alpha1\nkind: Model\nmetadata:\n  name: webapp.acme.example\n  version: v1\nspec:\n  celEnv: \"1\"\n  outputs: {}\n" +
-		"  inputs:\n    blob:\n      type: string\n      required: true\n  parts:\n" + `
+		"  inputs:\n    blob:\n      type: string\n      required: true\n  components:\n" + `
     - id: cfg
       type: configmap@v1
       properties:
@@ -78,7 +78,7 @@ func TestRule_BuildPartsLimit(t *testing.T) {
 		t.Fatalf("500 parts: %v", err)
 	}
 	err := transformWith(tr, append(copies(10), oam.Component{Name: "one-more", Type: webappType}), nil)
-	wantBuildLimit(t, err, "more than 500 parts")
+	wantBuildLimit(t, err, "more than 500 components")
 }
 
 // Case C2: the cost of every expression of the build is summed. The limit is lowered to 5,000 units
@@ -100,8 +100,8 @@ func TestRule_BuildCostLimit(t *testing.T) {
 
 // The limits are the ones go-kure/launcher#1261 names.
 func TestBuildLimitValues(t *testing.T) {
-	if model.MaxBuildParts != 500 || model.MaxBuildCost != 10_000_000 || model.MaxBuildPropertyBytes != 1<<20 || model.BuildTimeout != time.Second {
-		t.Errorf("limits are %d parts, %d cost, %d bytes, %s", model.MaxBuildParts, model.MaxBuildCost, model.MaxBuildPropertyBytes, model.BuildTimeout)
+	if model.MaxBuildComponents != 500 || model.MaxBuildCost != 10_000_000 || model.MaxBuildPropertyBytes != 1<<20 || model.BuildTimeout != time.Second {
+		t.Errorf("limits are %d components, %d cost, %d bytes, %s", model.MaxBuildComponents, model.MaxBuildCost, model.MaxBuildPropertyBytes, model.BuildTimeout)
 	}
 }
 

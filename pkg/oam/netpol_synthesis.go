@@ -900,8 +900,8 @@ func synthesizeEgressNetworkPolicies(cluster *stack.Cluster, componentMap map[st
 				continue
 			}
 			// An entry with no peers under its own name reads those of the component it was
-			// authored as (go-kure/launcher#1829): the platform keys the peers of a model's
-			// parts by the model's component. Each part gets its own policy, which selects its
+			// authored as (go-kure/launcher#1829): the platform keys the peers of the components
+			// a model emits by the model component. Each gets its own policy, which selects its
 			// own pods (componentPodSelector), whatever the component label key.
 			key := app.Name
 			if len(egressPeers[key]) == 0 {
@@ -956,8 +956,8 @@ func checkPeerKeys(componentMap map[string]componentEntry, keys []string) error 
 
 // authoredPeerFallbacks finds the component a platform-supplied endpoint-ingress peer list is
 // read for when it is keyed by the authored component and the lowering emitted that component
-// under other names (the parts of a model, go-kure/launcher#1829). Peers are keyed by the
-// component the platform knows, so the list of "shop" belongs to the parts "shop-app" and
+// under other names (the components a model emits, go-kure/launcher#1829). Peers are keyed by the
+// component the platform knows, so the list of "shop" belongs to the emitted "shop-app" and
 // "shop-worker". The list names its endpoints by their own selectors, so one policy set serves
 // the whole component.
 //

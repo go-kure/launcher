@@ -531,7 +531,7 @@ type NameAllocator struct {
 	// generates.
 	hook func(NameRequest) (string, bool)
 	// emit is TransformContext.EmitHook on the allocator of a transform, nil on any
-	// other: LoweringContext.EmitModelComponent calls it for a model's component.
+	// other: LoweringContext.EmitModelComponent calls it for a component a model emits.
 	emit func(ModelEmit) error
 	// modelBuildTimeout is TransformContext.ModelBuildTimeout on the allocator of a
 	// run, zero on any other: LoweringContext.ModelBuildTimeout reads it. It sits

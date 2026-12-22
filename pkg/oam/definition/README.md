@@ -28,7 +28,7 @@ already holds (the error names the declared type that holds it), and an identity
 over a registered type, a handler or a lowering rule: its short name or its qualified name is the
 plain name of one, and no declared type claims that name. A name a declared type claims is not
 refused here: it resolves to that type, or is reported ambiguous where a document uses it. A declared
-type of the same qualified name is another version, which is accepted. It then declares the type's identity, `<kind>.<group>@<version>`, so a model can name it. It uses `Transformer.RegisterAuthoredComponent`, so a document may author the type.
+type of the same qualified name is another version, which is accepted. It then declares the type's identity, `<kind>.<group>@<version>`, so a model can name it in `spec.components`. It uses `Transformer.RegisterAuthoredComponent`, so a document may author the type.
 
 The handler states its contract (`oam.ContractDescriber`, go-kure/launcher#1871): level `base-kind`,
 because the handler builds one object of the emitted kind from the authored properties and composes

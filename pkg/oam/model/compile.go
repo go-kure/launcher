@@ -14,25 +14,26 @@ import (
 // compiledModel is the result of compiling the expressions of one model. In 2a it
 // records the CEL types the expressions give. Evaluation comes later.
 type compiledModel struct {
-	// valueTypes maps a value name to the type of its expression.
-	valueTypes map[string]*cel.Type
-	// elemTypes maps a part id to the element type of its forEach.in list.
+	// localTypes maps a local name to the type of its expression.
+	localTypes map[string]*cel.Type
+	// elemTypes maps the id of an entry of spec.components to the element type of its
+	// forEach.in list.
 	elemTypes map[string]*cel.Type
 }
 
-// valueType returns the CEL type of a compiled value, as text. It is empty for an
-// unknown value.
-func (c *compiledModel) valueType(name string) string {
-	if t := c.valueTypes[name]; t != nil {
+// localType returns the CEL type of a compiled local, as text. It is empty for an
+// unknown local.
+func (c *compiledModel) localType(name string) string {
+	if t := c.localTypes[name]; t != nil {
 		return t.String()
 	}
 	return ""
 }
 
-// elemType returns the CEL element type of a part's forEach.in, as text. It is empty
-// for a part without forEach.
-func (c *compiledModel) elemType(partID string) string {
-	if t := c.elemTypes[partID]; t != nil {
+// elemType returns the CEL element type of an entry's forEach.in, as text. It is empty
+// for an entry without forEach.
+func (c *compiledModel) elemType(componentID string) string {
+	if t := c.elemTypes[componentID]; t != nil {
 		return t.String()
 	}
 	return ""
@@ -43,36 +44,36 @@ func (c *compiledModel) elemType(partID string) string {
 // evaluate anything.
 //
 // The scope of an expression is the inputs, `self.name` and `self.application`, and the
-// values that come before the expression in the document. The fields `when` and
-// `forEach.in` see every value. They do not see a loop variable.
+// locals that come before the expression in the document. The fields `when` and
+// `forEach.in` see every local. They do not see a loop variable.
 func compileModel(m *Model) (*compiledModel, error) {
 	env, err := newEnv(scopeVariables(m)...)
 	if err != nil {
 		return nil, err
 	}
-	cm := &compiledModel{valueTypes: map[string]*cel.Type{}, elemTypes: map[string]*cel.Type{}}
+	cm := &compiledModel{localTypes: map[string]*cel.Type{}, elemTypes: map[string]*cel.Type{}}
 
 	declared := scopeTypes(m)
-	notYet := make(map[string]bool, len(m.Spec.Values))
-	for _, v := range m.Spec.Values {
+	notYet := make(map[string]bool, len(m.Spec.Locals))
+	for _, v := range m.Spec.Locals {
 		notYet[v.Name] = true
 	}
-	for i, v := range m.Spec.Values {
-		path := "spec.values[" + strconv.Itoa(i) + "].expr"
+	for i, v := range m.Spec.Locals {
+		path := "spec.locals[" + strconv.Itoa(i) + "].expr"
 		out, err := compileHole(env, path, v.Expr, notYet, declared)
 		if err != nil {
 			return nil, err
 		}
-		cm.valueTypes[v.Name] = out
-		declared["values."+v.Name] = out
+		cm.localTypes[v.Name] = out
+		declared["locals."+v.Name] = out
 		delete(notYet, v.Name)
-		if env, err = env.Extend(cel.Variable("values."+v.Name, out)); err != nil {
-			return nil, errors.Wrapf(err, "model: declare value %q", v.Name)
+		if env, err = env.Extend(cel.Variable("locals."+v.Name, out)); err != nil {
+			return nil, errors.Wrapf(err, "model: declare local %q", v.Name)
 		}
 	}
 
-	for i, p := range m.Spec.Parts {
-		base := "spec.parts[" + strconv.Itoa(i) + "]"
+	for i, p := range m.Spec.Components {
+		base := "spec.components[" + strconv.Itoa(i) + "]"
 		if p.When != "" {
 			out, err := compileHole(env, base+".when", p.When, nil, declared)
 			if err != nil {
@@ -147,7 +148,7 @@ func variables(declared map[string]*cel.Type) []cel.EnvOption {
 }
 
 // compileHole compiles the one `${ }` hole in src and returns the type it gives.
-// notYet holds the names of the values that are not computed at this site. declared
+// notYet holds the names of the locals that are not computed at this site. declared
 // maps each variable name to its declared type.
 //
 // The checker rebuilds a list or map type without its nullable wrapper, so the output
@@ -192,13 +193,14 @@ func checkHole(env *cel.Env, path, inner string, forms *formScope, declared map[
 // nothing to test. A model tests an optional input with `== null`, and a key of an object
 // input with `'key' in inputs.obj`.
 //
-// A read of a value that is not computed yet (a later value, or the value itself) would
-// otherwise fail as an undeclared `values`, which hides the cause. The walk follows the
-// scope of a bind or comprehension variable named `values`, which hides the model's
-// values the way the checker does: the range and the initializer of a comprehension are
+// A read of a local that is not computed yet (a later local, or the local itself) would
+// otherwise fail as an undeclared `locals`, which hides the cause. The walk follows the
+// scope of a bind or comprehension variable named `locals`, which hides the model's
+// locals the way the checker does: the range and the initializer of a comprehension are
 // outside it, the condition, the step and (for the accumulator) the result are inside.
 //
-// A read of an earlier part that has a when is refused unless the when holds there (guard.go).
+// A read of an earlier entry of spec.components that has a when is refused unless the when
+// holds there (guard.go).
 func refuseForm(parsed *cel.Ast, forms *formScope) string {
 	return scanForm(parsed.NativeRep().Expr(), scanState{}, forms)
 }
@@ -223,12 +225,12 @@ func scanForm(e celast.Expr, st scanState, forms *formScope) string {
 			return "has() is not available in celEnv 1: compare an optional input with null (inputs.x == null), and test a key of an object input with 'key' in inputs.obj"
 		}
 		op := sel.Operand()
-		if !st.hidesValues && op.Kind() == celast.IdentKind && op.AsIdent() == "values" && forms.notYet[sel.FieldName()] {
-			return "values." + sel.FieldName() + " is not computed yet: a value reads inputs and earlier values only"
+		if !st.hidesLocals && op.Kind() == celast.IdentKind && op.AsIdent() == "locals" && forms.notYet[sel.FieldName()] {
+			return "locals." + sel.FieldName() + " is not computed yet: a local reads inputs and earlier locals only"
 		}
-		// A leading dot names the global even where a local variable hides it.
-		if op.Kind() == celast.IdentKind && (op.AsIdent() == ".parts" || !st.hidesParts && op.AsIdent() == "parts") {
-			if msg := forms.refusePartRead(sel.FieldName(), st); msg != "" {
+		// A leading dot names the global even where a loop or bind variable hides it.
+		if op.Kind() == celast.IdentKind && (op.AsIdent() == ".components" || !st.hidesComponents && op.AsIdent() == "components") {
+			if msg := forms.refuseComponentRead(sel.FieldName(), st); msg != "" {
 				return msg
 			}
 		}
@@ -241,9 +243,9 @@ func scanForm(e celast.Expr, st scanState, forms *formScope) string {
 			}
 		}
 		if args := call.Args(); call.FunctionName() == "_?_:_" && len(args) == 3 {
-			// The true branch runs only when the test is true, so it may read every part whose
+			// The true branch runs only when the test is true, so it may read every component whose
 			// when the test holds. A test inside the body of a comprehension or a bind grants
-			// none: a local variable there can hide a name the test reads. The range and the initial
+			// none: a loop or bind variable there can hide a name the test reads. The range and the initial
 			// value (a bind's initializer) run outside that scope and grant as usual.
 			yes := st
 			if !st.inComp {
@@ -281,8 +283,8 @@ func scanForm(e celast.Expr, st scanState, forms *formScope) string {
 			return msg
 		}
 		hides := func(name string) bool { return c.IterVar() == name || c.IterVar2() == name || c.AccuVar() == name }
-		inLoop := scanState{hidesValues: st.hidesValues || hides("values"), hidesParts: st.hidesParts || hides("parts"), inComp: true, guarded: st.guarded}
-		inResult := scanState{hidesValues: st.hidesValues || c.AccuVar() == "values", hidesParts: st.hidesParts || c.AccuVar() == "parts", inComp: true, guarded: st.guarded}
+		inLoop := scanState{hidesLocals: st.hidesLocals || hides("locals"), hidesComponents: st.hidesComponents || hides("components"), inComp: true, guarded: st.guarded}
+		inResult := scanState{hidesLocals: st.hidesLocals || c.AccuVar() == "locals", hidesComponents: st.hidesComponents || c.AccuVar() == "components", inComp: true, guarded: st.guarded}
 		if msg := scanForm(c.LoopCondition(), inLoop, forms); msg != "" {
 			return msg
 		}

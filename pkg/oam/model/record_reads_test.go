@@ -6,8 +6,8 @@ import (
 )
 
 // These tests pin the record form of a read (go-kure/launcher#1643): a part's output is a
-// record, and a document reads a field of it. The part's own object is `parts.<id>.name`,
-// and every other output is `parts.<id>.<key>.name`.
+// record, and a document reads a field of it. The part's own object is `components.<id>.name`,
+// and every other output is `components.<id>.<key>.name`.
 
 const recordReadHeader = `
     - id: creds
@@ -36,15 +36,15 @@ func recordReader(expr string) string { return recordReadHeader + expr + "\"\n" 
 // outputs, with an indexed key, and inside text, each gives the name the build gives.
 func TestRecordRead_ReadsTheNameOfARecord(t *testing.T) {
 	for name, tc := range map[string]struct{ expr, want string }{
-		"own object":          {`${ parts.creds.name }`, "creds"},
-		"other output":        {`${ parts.app.service.name }`, "app"},
-		"literal index":       {`${ parts.app['service'].name }`, "app"},
-		"derived output":      {`${ parts.db.app_secret.name }`, "db-app"},
-		"read-write Service":  {`${ parts.db.rw_service.name }`, "db-rw"},
-		"the Service in text": {`host-${ parts.db.rw_service.name }`, "host-db-rw"},
-		"inside text":         {`secret-${ parts.creds.name }`, "secret-creds"},
-		"in an expression":    {`${ parts.creds.name + '-x' }`, "creds-x"},
-		"the name of a name":  {`${ parts.app.deployment.name }`, "app"},
+		"own object":          {`${ components.creds.name }`, "creds"},
+		"other output":        {`${ components.app.service.name }`, "app"},
+		"literal index":       {`${ components.app['service'].name }`, "app"},
+		"derived output":      {`${ components.db.app_secret.name }`, "db-app"},
+		"read-write Service":  {`${ components.db.rw_service.name }`, "db-rw"},
+		"the Service in text": {`host-${ components.db.rw_service.name }`, "host-db-rw"},
+		"inside text":         {`secret-${ components.creds.name }`, "secret-creds"},
+		"in an expression":    {`${ components.creds.name + '-x' }`, "creds-x"},
+		"the name of a name":  {`${ components.app.deployment.name }`, "app"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			comps := expandOK(t, compileParts(t, recordReader(tc.expr)), nil)
@@ -58,29 +58,29 @@ func TestRecordRead_ReadsTheNameOfARecord(t *testing.T) {
 // TestRecordRead_RefusesAReadThatIsNotARecordName: each failing read names the site, the part
 // and what to read instead, and the old string form of a read is one of them.
 func TestRecordRead_RefusesAReadThatIsNotARecordName(t *testing.T) {
-	const site = "spec.parts[3].properties.data.x"
+	const site = "spec.components[3].properties.data.x"
 	for name, tc := range map[string]struct {
 		expr  string
 		wants []string
 	}{
-		"an undeclared key": {`${ parts.app.nope.name }`,
-			[]string{site, "parts.app", "nope", "deployment", "service", "serviceaccount"}},
-		"a read that stops at a record": {`${ parts.app.service }`,
-			[]string{site, "parts.app.service", "record", ".name"}},
-		"a read that stops at the part": {`${ parts.app }`,
-			[]string{site, "parts.app", "outputs"}},
-		"a field the record does not hold": {`${ parts.app.service.kind }`,
-			[]string{site, "parts.app.service", "kind", "name"}},
-		"the old string form of an output": {`${ parts.db.app_secret + '' }`,
-			[]string{site, "parts.db.app_secret", "record", ".name"}},
-		"the old key of a one-object part": {`${ parts.creds.object }`,
-			[]string{site, "parts.creds", "object", "name"}},
-		"a name of a part with no object": {`${ parts.db.name }`,
-			[]string{site, "parts.db", "name", "app_secret", "cluster"}},
-		"a read below the name": {`${ parts.creds.name.more }`,
-			[]string{site, "parts.creds.name", "more"}},
-		"an indexed undeclared key": {`${ parts.app['nope'].name }`,
-			[]string{site, "parts.app", "nope"}},
+		"an undeclared key": {`${ components.app.nope.name }`,
+			[]string{site, "components.app", "nope", "deployment", "service", "serviceaccount"}},
+		"a read that stops at a record": {`${ components.app.service }`,
+			[]string{site, "components.app.service", "record", ".name"}},
+		"a read that stops at the part": {`${ components.app }`,
+			[]string{site, "components.app", "outputs"}},
+		"a field the record does not hold": {`${ components.app.service.kind }`,
+			[]string{site, "components.app.service", "kind", "name"}},
+		"the old string form of an output": {`${ components.db.app_secret + '' }`,
+			[]string{site, "components.db.app_secret", "record", ".name"}},
+		"the old key of a one-object part": {`${ components.creds.object }`,
+			[]string{site, "components.creds", "object", "name"}},
+		"a name of a part with no object": {`${ components.db.name }`,
+			[]string{site, "components.db", "name", "app_secret", "cluster"}},
+		"a read below the name": {`${ components.creds.name.more }`,
+			[]string{site, "components.creds.name", "more"}},
+		"an indexed undeclared key": {`${ components.app['nope'].name }`,
+			[]string{site, "components.app", "nope"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			c := compileParts(t, recordReader(tc.expr))

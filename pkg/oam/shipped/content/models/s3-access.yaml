@@ -86,7 +86,7 @@ spec:
               properties:
                 accessKeyId: {type: string, required: true}
                 secretAccessKey: {type: string, required: true}
-  values:
+  locals:
     - name: route
       expr: "${ 'existingSecret' in inputs.credentials ? 'existing' : 'values' in inputs.credentials ? 'secret' : 'external' }"
     - name: format
@@ -99,40 +99,40 @@ spec:
     # What each credential is in the Secret's text: the value itself on the secret route, and the
     # template token of the ExternalSecret's data entry on the other.
     - name: akid
-      expr: "${ values.route == 'secret' ? inputs.credentials.values.accessKeyId : '{{ .accessKeyId }}' }"
+      expr: "${ locals.route == 'secret' ? inputs.credentials.values.accessKeyId : '{{ .accessKeyId }}' }"
     - name: sak
-      expr: "${ values.route == 'secret' ? inputs.credentials.values.secretAccessKey : '{{ .secretAccessKey }}' }"
+      expr: "${ locals.route == 'secret' ? inputs.credentials.values.secretAccessKey : '{{ .secretAccessKey }}' }"
     - name: password
-      expr: "${ values.format != 'restic' ? '' : values.route == 'secret' ? inputs.credentials.values.resticPassword : '{{ .resticPassword }}' }"
+      expr: "${ locals.format != 'restic' ? '' : locals.route == 'secret' ? inputs.credentials.values.resticPassword : '{{ .resticPassword }}' }"
     - name: location
       expr: "${ 's3:' + inputs.endpoint + '/' + inputs.bucket + (inputs.prefix == '' ? '' : '/' + inputs.prefix) }"
     - name: entries
       expr: |-
-        ${ values.format == 'aws-env'
-             ? {'AWS_ACCESS_KEY_ID': values.akid, 'AWS_SECRET_ACCESS_KEY': values.sak,
+        ${ locals.format == 'aws-env'
+             ? {'AWS_ACCESS_KEY_ID': locals.akid, 'AWS_SECRET_ACCESS_KEY': locals.sak,
                 'AWS_REGION': inputs.region, 'AWS_ENDPOINT_URL_S3': inputs.endpoint}
-           : values.format == 'credentials-file'
-             ? {'credentials': '[default]\naws_access_key_id = ' + values.akid + '\naws_secret_access_key = ' + values.sak + '\n'}
-           : values.format == 'restic'
-             ? {'RESTIC_REPOSITORY': values.location, 'RESTIC_PASSWORD': values.password,
-                'AWS_ACCESS_KEY_ID': values.akid, 'AWS_SECRET_ACCESS_KEY': values.sak}
-           : values.format == 'barman'
-             ? {'ACCESS_KEY_ID': values.akid, 'ACCESS_SECRET_KEY': values.sak}
-           : values.format == 'custom'
-             ? {string(values.route == 'secret' ? inputs.credentials.values.keys.accessKeyId : inputs.credentials.externalSecret.keys.accessKeyId): values.akid,
-                string(values.route == 'secret' ? inputs.credentials.values.keys.secretAccessKey : inputs.credentials.externalSecret.keys.secretAccessKey): values.sak}
-           : {'access-key-id': values.akid, 'secret-access-key': values.sak,
+           : locals.format == 'credentials-file'
+             ? {'credentials': '[default]\naws_access_key_id = ' + locals.akid + '\naws_secret_access_key = ' + locals.sak + '\n'}
+           : locals.format == 'restic'
+             ? {'RESTIC_REPOSITORY': locals.location, 'RESTIC_PASSWORD': locals.password,
+                'AWS_ACCESS_KEY_ID': locals.akid, 'AWS_SECRET_ACCESS_KEY': locals.sak}
+           : locals.format == 'barman'
+             ? {'ACCESS_KEY_ID': locals.akid, 'ACCESS_SECRET_KEY': locals.sak}
+           : locals.format == 'custom'
+             ? {string(locals.route == 'secret' ? inputs.credentials.values.keys.accessKeyId : inputs.credentials.externalSecret.keys.accessKeyId): locals.akid,
+                string(locals.route == 'secret' ? inputs.credentials.values.keys.secretAccessKey : inputs.credentials.externalSecret.keys.secretAccessKey): locals.sak}
+           : {'access-key-id': locals.akid, 'secret-access-key': locals.sak,
               'endpoint': inputs.endpoint, 'bucket-name': inputs.bucket} }
   outputs:
-    settings: "${parts.settings.name}"
-  parts:
+    settings: "${components.settings.name}"
+  components:
     - id: explicit
-      when: "${ values.route == 'secret' }"
+      when: "${ locals.route == 'secret' }"
       type: secret@v1
       properties:
-        stringData: "${values.entries}"
+        stringData: "${locals.entries}"
     - id: external
-      when: "${ values.route == 'external' }"
+      when: "${ locals.route == 'external' }"
       type: externalsecret.external-secrets.io@v1
       properties:
         secretStoreRef:
@@ -141,11 +141,11 @@ spec:
         target:
           template:
             engineVersion: v2
-            data: "${values.entries}"
+            data: "${locals.entries}"
         data: |-
           ${ [{'secretKey': 'accessKeyId', 'remoteRef': inputs.credentials.externalSecret.accessKeyId},
               {'secretKey': 'secretAccessKey', 'remoteRef': inputs.credentials.externalSecret.secretAccessKey}]
-             + (values.format == 'restic'
+             + (locals.format == 'restic'
                   ? [{'secretKey': 'resticPassword', 'remoteRef': inputs.credentials.externalSecret.resticPassword}]
                   : []) }
     - id: settings
@@ -160,7 +160,7 @@ spec:
           ca-secret-name: "${inputs.caSecret == null ? '' : inputs.caSecret.name}"
           ca-secret-key: "${inputs.caSecret == null ? '' : ('key' in inputs.caSecret ? inputs.caSecret.key : 'ca.crt')}"
           credentials-secret: |-
-            ${ values.route == 'existing' ? inputs.credentials.existingSecret
-               : values.route == 'secret' ? parts.explicit.name
-               : values.route == 'external' ? parts.external.name
+            ${ locals.route == 'existing' ? inputs.credentials.existingSecret
+               : locals.route == 'secret' ? components.explicit.name
+               : locals.route == 'external' ? components.external.name
                : '' }

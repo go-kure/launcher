@@ -46,7 +46,7 @@ func TestBudgetStopsTheThreeCalls(t *testing.T) {
 			c := mustCompile(t, oneValue(t, "${"+tc.expr+"}"))
 			var got any
 			var err error
-			mb := allocMB(func() { got, _, err = c.Eval("spec.values[0].expr", s) })
+			mb := allocMB(func() { got, _, err = c.Eval("spec.locals[0].expr", s) })
 			t.Logf("allocated %d MB in total", mb)
 			wantCostLimit(t, got, err)
 			if !raceEnabled && mb > tc.maxMB {
@@ -133,7 +133,7 @@ func TestBudgetCoversEveryCallThatTakesAList(t *testing.T) {
 				c := mustCompile(t, oneValue(t, "${"+expr+"}"))
 				var got any
 				var err error
-				mb := allocMB(func() { got, _, err = c.Eval("spec.values[0].expr", stdScope()) })
+				mb := allocMB(func() { got, _, err = c.Eval("spec.locals[0].expr", stdScope()) })
 				if tc.stopped {
 					wantCostLimit(t, got, err)
 				} else if err != nil || got != true {

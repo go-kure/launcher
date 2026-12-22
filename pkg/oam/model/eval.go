@@ -38,11 +38,12 @@ type Self struct {
 	AppLabel    string
 }
 
-// Scope is what one evaluation reads: the inputs, `self`, the values computed so far,
-// the loop variable of a forEach part and the outputs of the parts built so far. An input
-// that is absent from Inputs is null. Parts maps a part id to what a document reads of its
-// outputs: `name` for the part's own object (`parts.<id>.name`), and for every other output
-// a record under its key (`parts.<id>.<key>.name`); Expand fills it.
+// Scope is what one evaluation reads: the inputs, `self`, the locals computed so far,
+// the loop variable of a forEach entry and the outputs of the components built so far. An input
+// that is absent from Inputs is null. Components maps the id of an entry of spec.components to
+// what a document reads of its outputs: `name` for the component's own object
+// (`components.<id>.name`), and for every other output a record under its key
+// (`components.<id>.<key>.name`); Expand fills it.
 //
 // Ctx stops a long comprehension: an evaluation under a context that is done fails with
 // ErrLimit between two steps of the comprehension. A nil Ctx reads as context.Background().
@@ -50,16 +51,17 @@ type Self struct {
 type Scope struct {
 	Inputs map[string]any
 	Self   Self
-	Values map[string]any
+	Locals map[string]any
 	Loop   any
-	Parts  map[string]map[string]any
-	Ctx    context.Context
+	// Components holds the outputs of the entries built so far, by entry id.
+	Components map[string]map[string]any
+	Ctx        context.Context
 
-	// published is what Expand keeps beside Parts: for each part that was read, its component
-	// and the outputs the Transformer answered, so the model can publish them.
-	published map[string]publishedPart
+	// published is what Expand keeps beside Components: for each entry that was read, its
+	// component and the outputs the Transformer answered, so the model can publish them.
+	published map[string]publishedComponent
 
-	// queryOutputs asks for the outputs of a part's component. A rule sets it so that the query
+	// queryOutputs asks for the outputs of an entry's component. A rule sets it so that the query
 	// shares the run of the build (oam.Transformer.ComponentOutputsWithin); a direct Expand asks
 	// the Transformer on a run of its own.
 	queryOutputs func(comp *oam.Component, naming func(oam.NameRequest) (string, bool)) ([]oam.Output, error)
@@ -68,7 +70,7 @@ type Scope struct {
 	// direct Eval or Expand has none.
 	budget *buildBudget
 
-	// ignoreWhen makes an expansion treat the when of every part as true. Only ManifestInlines
+	// ignoreWhen makes an expansion treat the when of every entry as true. Only ManifestInlines
 	// sets it: an emit never does.
 	ignoreWhen bool
 }
@@ -86,7 +88,7 @@ type site struct {
 	single bool
 	loop   string    // the loop variable the site reads, or empty
 	out    *cel.Type // the type of the result
-	reads  []partRead
+	reads  []componentRead
 	// inputReads names the input of every read of `inputs.<name>` in the site's expressions,
 	// once per read, and wholeInput the input the site is exactly one read of, or empty
 	// (inputReadsOf, wholeInputOf). RegisterTrait derives the bounds of an input from them.
@@ -99,8 +101,9 @@ type site struct {
 type Compiled struct {
 	inputs []string // the declared input names, sorted
 	sites  map[string]*site
-	values []Value // the values of the model, in document order, for Expand
-	parts  []Part  // the parts of the model, in document order, for Expand
+	locals []Local // the locals of the model, in document order, for Expand
+	// components are the entries of spec.components, in document order, for Expand.
+	components []Component
 	// carriers are the carrier traits of a trait document, in document order, for Expand.
 	carriers []CarrierTrait
 	// outputs are the records the model publishes, in the order of their keys.
@@ -147,46 +150,46 @@ func Compile(m *Model) (*Compiled, error) { return CreateCache().Compile(m) }
 
 // Compile compiles every expression site of m, reusing the sites already in the cache.
 // It reports the first failure, which wraps ErrInvalid and names the site. The order is
-// the values, then for each part: when, forEach.in, name, the properties (keys sorted at
-// every level), for each trait its when and then its properties, and the annotations.
+// the locals, then for each entry of spec.components: when, forEach.in, name, the properties (keys
+// sorted at every level), for each trait its when and then its properties, and the annotations.
 func (c *Cache) Compile(m *Model) (*Compiled, error) {
-	w := &walker{cache: c, key: m.Key(), declared: scopeTypes(m), notYet: map[string]bool{}, conds: map[string]condPart{}, nulls: map[string]bool{}, sites: map[string]*site{}}
-	for _, v := range m.Spec.Values {
+	w := &walker{cache: c, key: m.Key(), declared: scopeTypes(m), notYet: map[string]bool{}, conds: map[string]condComponent{}, nulls: map[string]bool{}, sites: map[string]*site{}}
+	for _, v := range m.Spec.Locals {
 		w.notYet[v.Name] = true
 	}
-	for i, v := range m.Spec.Values {
-		s, err := w.site("spec.values["+strconv.Itoa(i)+"].expr", v.Expr, siteSpec{strict: true})
+	for i, v := range m.Spec.Locals {
+		s, err := w.site("spec.locals["+strconv.Itoa(i)+"].expr", v.Expr, siteSpec{strict: true})
 		if err != nil {
 			return nil, err
 		}
 		delete(w.notYet, v.Name)
-		if err := w.declare("values."+v.Name, s.out); err != nil {
-			return nil, errors.Wrapf(err, "model: declare value %q", v.Name)
+		if err := w.declare("locals."+v.Name, s.out); err != nil {
+			return nil, errors.Wrapf(err, "model: declare local %q", v.Name)
 		}
-		if err := w.recordValue("spec.values["+strconv.Itoa(i)+"].expr", v); err != nil {
+		if err := w.recordLocal("spec.locals["+strconv.Itoa(i)+"].expr", v); err != nil {
 			return nil, err
 		}
 	}
-	// A part reads the outputs of an earlier part that has no forEach: a repeated part has no one
-	// answer. An earlier part with a when is read only where its when holds (guard.go), because a
-	// skipped part has no outputs. Every other part is refused by name.
-	for _, p := range m.Spec.Parts {
-		w.notYet["parts."+p.ID] = true
+	// An entry reads the outputs of an earlier entry that has no forEach: a repeated entry has no one
+	// answer. An earlier entry with a when is read only where its when holds (guard.go), because a
+	// skipped component has no outputs. Every other entry is refused by name.
+	for _, p := range m.Spec.Components {
+		w.notYet["components."+p.ID] = true
 	}
-	for i, p := range m.Spec.Parts {
-		base := "spec.parts[" + strconv.Itoa(i) + "]"
-		if err := w.part(base, p); err != nil {
+	for i, p := range m.Spec.Components {
+		base := "spec.components[" + strconv.Itoa(i) + "]"
+		if err := w.component(base, p); err != nil {
 			return nil, err
 		}
 		if p.ForEach != nil {
 			continue
 		}
-		delete(w.notYet, "parts."+p.ID)
-		// The shape of a part's outputs is known only at Expand, so the checker types a read
-		// below a part as dyn and Expand refuses a read that is not the name of a record the
-		// part declares (checkPartReads).
-		if err := w.declare("parts."+p.ID, cel.DynType); err != nil {
-			return nil, errors.Wrapf(err, "model: declare part %q", p.ID)
+		delete(w.notYet, "components."+p.ID)
+		// The shape of a component's outputs is known only at Expand, so the checker types a read
+		// below an entry as dyn and Expand refuses a read that is not the name of a record the
+		// component declares (checkComponentReads).
+		if err := w.declare("components."+p.ID, cel.DynType); err != nil {
+			return nil, errors.Wrapf(err, "model: declare spec.components entry %q", p.ID)
 		}
 		if p.When != "" {
 			if err := w.recordWhen(base, p); err != nil {
@@ -194,8 +197,8 @@ func (c *Cache) Compile(m *Model) (*Compiled, error) {
 			}
 		}
 	}
-	// A carrier trait of a trait document is walked after the parts: it reads the outputs of the
-	// parts that can be read at its site, as a part reads those of an earlier part.
+	// A carrier trait of a trait document is walked after the components: it reads the outputs of
+	// the entries that can be read at its site, as an entry reads those of an earlier entry.
 	for i, c := range m.Spec.carrierTraits {
 		if err := w.carrierTrait("spec.carrierTraits["+strconv.Itoa(i)+"]", c); err != nil {
 			return nil, err
@@ -210,12 +213,12 @@ func (c *Cache) Compile(m *Model) (*Compiled, error) {
 		inputs = append(inputs, name)
 	}
 	sort.Strings(inputs)
-	return &Compiled{inputs: inputs, sites: w.sites, values: m.Spec.Values, parts: m.Spec.Parts, carriers: m.Spec.carrierTraits, outputs: outputs}, nil
+	return &Compiled{inputs: inputs, sites: w.sites, locals: m.Spec.Locals, components: m.Spec.Components, carriers: m.Spec.carrierTraits, outputs: outputs}, nil
 }
 
 // carrierTrait compiles the sites of one carrier trait: its when, and its properties.
 func (w *walker) carrierTrait(base string, c CarrierTrait) error {
-	// The sites below a when run only where it is true, as the sites of a part do.
+	// The sites below a when run only where it is true, as the sites of a component do.
 	w.allowed = nil
 	defer func() { w.allowed = nil }()
 	if c.When != "" {
@@ -237,20 +240,21 @@ func (w *walker) carrierTrait(base string, c CarrierTrait) error {
 	return w.walkMap(base+".properties", c.Properties, siteSpec{})
 }
 
-// outputSite is one output of a model: the key it is published under, and the one record of
-// a part it forwards. Field is the output key of the part (oam.ObjectOutputKey for the part's
-// own object), and keys is the read as the document wrote it, below `parts.<part>`.
+// outputSite is one output of a model: the key it is published under, and the one record of an
+// entry of spec.components it forwards: componentID is the id of the entry, field is the output key
+// of its component (oam.ObjectOutputKey for the component's own object), and keys is the read as the
+// document wrote it, below `components.<id>`.
 type outputSite struct {
-	key, part, field string
-	keys             []string
+	key, componentID, field string
+	keys                    []string
 }
 
 // outputForms names the two reads an output may be, for the message of a refusal.
-const outputForms = "exactly one read of the name of a record of a part that has no when and no forEach: ${ parts.<id>.name } for its own object, or ${ parts.<id>.<key>.name } for another of its outputs"
+const outputForms = "exactly one read of the name of a record of a spec.components entry that has no when and no forEach: ${ components.<id>.name } for its own object, or ${ components.<id>.<key>.name } for another of its outputs"
 
 // outputs compiles spec.outputs in the order of the keys. A string carries no provenance, so
 // an output that is anything but one read of a record's name could not be held to the object
-// it names: the build checks a forwarded record against the part that publishes it.
+// it names: the build checks a forwarded record against the component that publishes it.
 func (w *walker) outputs(outputs map[string]string) ([]outputSite, error) {
 	keys := make([]string, 0, len(outputs))
 	for k := range outputs {
@@ -272,7 +276,7 @@ func (w *walker) outputs(outputs map[string]string) ([]outputSite, error) {
 		if err != nil {
 			return nil, err
 		}
-		part, chain, ok := partChain(ast.NativeRep().Expr())
+		componentID, chain, ok := componentChain(ast.NativeRep().Expr())
 		if !ok || !isRecordNameRead(ast) {
 			return nil, invalid(path, "must be %s", outputForms)
 		}
@@ -280,12 +284,12 @@ func (w *walker) outputs(outputs map[string]string) ([]outputSite, error) {
 		if len(chain) == 2 {
 			field = chain[0]
 		}
-		sites = append(sites, outputSite{key: k, part: part, field: field, keys: chain})
+		sites = append(sites, outputSite{key: k, componentID: componentID, field: field, keys: chain})
 	}
 	return sites, nil
 }
 
-// siteSpec says how one site is read: strict is the exactly-one-hole form of values,
+// siteSpec says how one site is read: strict is the exactly-one-hole form of locals,
 // when and forEach.in, loop and loopType declare the loop variable, and check tests the
 // type of a new site before it is cached.
 type siteSpec struct {
@@ -296,16 +300,16 @@ type siteSpec struct {
 }
 
 // walker compiles the sites of one model. The CEL environment is built on the first site that is
-// not in the cache, and by whatever reads the text of an expression again: a value, a when
-// (recordValue, whenTerms) and an output, so a cached model that has one of them builds it too.
+// not in the cache, and by whatever reads the text of an expression again: a local, a when
+// (recordLocal, whenTerms) and an output, so a cached model that has one of them builds it too.
 type walker struct {
 	cache    *Cache
 	key      string
-	declared map[string]*cel.Type // the scope variables and the values so far
-	notYet   map[string]bool      // the values that are not computed at this point
-	conds    map[string]condPart  // the earlier parts that have a when and no forEach
-	nulls    map[string]bool      // for each value: whether its own expression can give null
-	allowed  map[string]bool      // the parts whose when the when of the part being walked holds
+	declared map[string]*cel.Type     // the scope variables and the locals so far
+	notYet   map[string]bool          // the locals and entries that are not readable at this point
+	conds    map[string]condComponent // the earlier entries that have a when and no forEach
+	nulls    map[string]bool          // for each local: whether its own expression can give null
+	allowed  map[string]bool          // the entries whose when the when of the entry being walked holds
 	env      *cel.Env
 	sites    map[string]*site
 }
@@ -317,25 +321,25 @@ func (w *walker) forms() *formScope {
 
 // nullScope is what mayBeNull needs at this point of the walk.
 func (w *walker) nullScope() nullScope {
-	return nullScope{declared: w.declared, values: w.nulls}
+	return nullScope{declared: w.declared, locals: w.nulls}
 }
 
-// recordWhen notes the when of an earlier part, which a later part reads only where it holds.
+// recordWhen notes the when of an earlier entry, which a later entry reads only where it holds.
 // A when that can give null (nullScope.mayBeNull: an optional input read as it is, in a conditional
-// or a value, or not) is skipped by the build as false, and the same value as a conditional test
+// or a local, or not) is skipped by the build as false, and the same value as a conditional test
 // cannot be read at all.
-func (w *walker) recordWhen(base string, p Part) error {
+func (w *walker) recordWhen(base string, p Component) error {
 	terms, err := w.whenTerms(base+".when", p.When)
 	if err != nil {
 		return err
 	}
 	// A chain of && gives a bool or fails, so only a when that is one term can give null.
-	w.conds[p.ID] = condPart{terms: terms, nullable: len(terms) == 1 && w.nullScope().mayBeNull(terms[0]), pure: pureTerms(terms)}
+	w.conds[p.ID] = condComponent{terms: terms, nullable: len(terms) == 1 && w.nullScope().mayBeNull(terms[0]), pure: pureTerms(terms)}
 	return nil
 }
 
-// recordValue notes whether the expression of a value can give null, which its checked type does not say.
-func (w *walker) recordValue(path string, v Value) error {
+// recordLocal notes whether the expression of a local can give null, which its checked type does not say.
+func (w *walker) recordLocal(path string, v Local) error {
 	env, err := w.baseEnv()
 	if err != nil {
 		return err
@@ -344,7 +348,7 @@ func (w *walker) recordValue(path string, v Value) error {
 	if err != nil {
 		return invalid(path, "%s", err)
 	}
-	w.nulls["values."+v.Name] = w.nullScope().mayBeNull(root)
+	w.nulls["locals."+v.Name] = w.nullScope().mayBeNull(root)
 	return nil
 }
 
@@ -457,7 +461,7 @@ func (w *walker) build(path, text string, spec siteSpec) (*site, error) {
 			s.out = out
 			s.wholeInput = wholeInputOf(ast)
 		}
-		s.reads = appendPartReads(s.reads, ast, w.conds)
+		s.reads = appendComponentReads(s.reads, ast, w.conds)
 		s.inputReads = append(s.inputReads, inputReadsOf(ast)...)
 		prog, err := env.Program(ast, cel.CostLimit(maxExpressionCost), cel.CustomDecorator(compareDecorator), cel.CustomDecorator(chargeDecorator), cel.InterruptCheckFrequency(interruptCheckFrequency))
 		if err != nil {
@@ -473,9 +477,9 @@ func (w *walker) build(path, text string, spec siteSpec) (*site, error) {
 	return s, nil
 }
 
-// part compiles the sites of one part.
-func (w *walker) part(base string, p Part) error {
-	// The part's own when reads no part by its own guard: the sites below it run only when it is true.
+// component compiles the sites of one entry of spec.components.
+func (w *walker) component(base string, p Component) error {
+	// The entry's own when reads nothing by its own guard: the sites below it run only when it is true.
 	w.allowed = nil
 	defer func() { w.allowed = nil }()
 	if p.When != "" {
@@ -518,7 +522,7 @@ func (w *walker) part(base string, p Part) error {
 	for j, t := range p.Traits {
 		tbase := base + ".traits[" + strconv.Itoa(j) + "]"
 		if t.When != "" {
-			// A trait's when has the scope of a part's: no loop variable (spec is not passed).
+			// A trait's when has the scope of an entry's: no loop variable (spec is not passed).
 			_, err := w.site(tbase+".when", t.When, siteSpec{strict: true, check: func(out *cel.Type) error {
 				if out.Kind() != types.BoolKind {
 					return invalid(tbase+".when", "must give a bool, got %s", out)
@@ -685,21 +689,21 @@ func (c *Compiled) Eval(path string, sc Scope) (any, int64, error) {
 	if s == nil {
 		return nil, 0, errors.Errorf("model: %s is not an expression site", path)
 	}
-	if err := s.checkPartReads(path, sc.Parts); err != nil {
+	if err := s.checkComponentReads(path, sc.Components); err != nil {
 		return nil, 0, err
 	}
-	act := make(map[string]any, len(c.inputs)+len(sc.Values)+len(sc.Parts)+4)
+	act := make(map[string]any, len(c.inputs)+len(sc.Locals)+len(sc.Components)+4)
 	for _, n := range c.inputs {
 		act["inputs."+n] = sc.Inputs[n]
 	}
 	act["self.name"] = sc.Self.Name
 	act["self.application"] = sc.Self.Application
 	act["self.appLabel"] = sc.Self.AppLabel
-	for n, v := range sc.Values {
-		act["values."+n] = v
+	for n, v := range sc.Locals {
+		act["locals."+n] = v
 	}
-	for id, outs := range sc.Parts {
-		act["parts."+id] = outs
+	for id, outs := range sc.Components {
+		act["components."+id] = outs
 	}
 	if s.loop != "" {
 		act[s.loop] = sc.Loop

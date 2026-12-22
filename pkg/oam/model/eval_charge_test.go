@@ -44,7 +44,7 @@ func wantCostLimit(t *testing.T, got any, err error) {
 	if err == nil {
 		t.Fatalf("the evaluation gave %v, want a refusal", got)
 	}
-	if !errors.Is(err, ErrCostLimit) || !strings.Contains(err.Error(), "spec.values[0].expr") {
+	if !errors.Is(err, ErrCostLimit) || !strings.Contains(err.Error(), "spec.locals[0].expr") {
 		t.Errorf("error %q must wrap ErrCostLimit and name the site", err)
 	}
 }
@@ -137,7 +137,7 @@ func TestChargeStopIsAnErrorFromEval(t *testing.T) {
 		}
 	}()
 	c := mustCompile(t, oneValue(t, "${cel.bind(s, "+long100k+", lists.range(100000).all(i, s.size() == 100000))}"))
-	_, cost, err := c.Eval("spec.values[0].expr", stdScope())
+	_, cost, err := c.Eval("spec.locals[0].expr", stdScope())
 	wantCostLimit(t, nil, err)
 	t.Logf("cost at the stop: %d", cost)
 	if cost > 600000 {
@@ -381,7 +381,7 @@ func TestMapComparisonDoesNotDependOnKeyOrder(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			c := mustCompile(t, oneValue(t, "${"+expr+"}"))
 			for i := 0; i < 8; i++ {
-				got, _, err := c.Eval("spec.values[0].expr", stdScope())
+				got, _, err := c.Eval("spec.locals[0].expr", stdScope())
 				if !errors.Is(err, ErrCostLimit) {
 					t.Fatalf("run %d gave %v, %v: every run must wrap ErrCostLimit", i, got, err)
 				}
@@ -412,7 +412,7 @@ func TestNestedInputStringIsCapped(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s := stdScope()
 			s.Inputs["tags"] = tc.input
-			_, _, err := mustCompile(t, oneValue(t, "${"+tc.expr+"}")).Eval("spec.values[0].expr", s)
+			_, _, err := mustCompile(t, oneValue(t, "${"+tc.expr+"}")).Eval("spec.locals[0].expr", s)
 			if tc.refuse != errors.Is(err, ErrCostLimit) || (!tc.refuse && err != nil) {
 				t.Errorf("gave %v, refuse = %v", err, tc.refuse)
 			}
@@ -432,7 +432,7 @@ func TestMapComparisonSpendsForAMissingKey(t *testing.T) {
 	s := stdScope()
 	s.Inputs["labels"], s.Inputs["config"] = a, b
 	c := mustCompile(t, oneValue(t, "${lists.range(1000).all(i, {'x': inputs.labels} != {'x': inputs.config})}"))
-	got, _, err := c.Eval("spec.values[0].expr", s)
+	got, _, err := c.Eval("spec.locals[0].expr", s)
 	if !errors.Is(err, ErrCostLimit) {
 		t.Fatalf("gave %v, %v: the comparisons read 10,000,000 entries and must wrap ErrCostLimit", got, err)
 	}
@@ -449,7 +449,7 @@ func TestChargeFailedSortSpendsForItsCompares(t *testing.T) {
 	for _, body := range []string{"xs.sort() == []", "xs.sortBy(x, x) == []"} {
 		t.Run(body, func(t *testing.T) {
 			expr := "cel.bind(xs, [inputs.image, inputs.nick, 0], lists.range(15000).all(i, (" + body + ") || true))"
-			got, _, err := mustCompile(t, oneValue(t, "${"+expr+"}")).Eval("spec.values[0].expr", s)
+			got, _, err := mustCompile(t, oneValue(t, "${"+expr+"}")).Eval("spec.locals[0].expr", s)
 			if !errors.Is(err, ErrCostLimit) {
 				t.Fatalf("gave %v, %v: 15,000 failed sorts compare 30 GB and must wrap ErrCostLimit", got, err)
 			}
@@ -510,7 +510,7 @@ func TestChargeFailAfterWorkSweep(t *testing.T) {
 			c := mustCompile(t, oneValue(t, "${"+expr+"}"))
 			var got any
 			var err error
-			mb := allocMB(func() { got, _, err = c.Eval("spec.values[0].expr", s) })
+			mb := allocMB(func() { got, _, err = c.Eval("spec.locals[0].expr", s) })
 			if tc.touches {
 				if !errors.Is(err, ErrCostLimit) {
 					t.Fatalf("gave %v, %v: the failed calls touch more than the budget pays for and must wrap ErrCostLimit", got, err)
@@ -569,10 +569,10 @@ func TestResultCopyChargesTheBytesOfMapKeys(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s := stdScope()
 			s.Inputs["labels"] = tc.labels
-			_, _, err := mustCompile(t, oneValue(t, "${"+tc.expr+"}")).Eval("spec.values[0].expr", s)
+			_, _, err := mustCompile(t, oneValue(t, "${"+tc.expr+"}")).Eval("spec.locals[0].expr", s)
 			if tc.refuse {
 				// the result is never printed: it holds gigabytes of key text
-				if !errors.Is(err, ErrCostLimit) || !strings.Contains(err.Error(), "spec.values[0].expr") {
+				if !errors.Is(err, ErrCostLimit) || !strings.Contains(err.Error(), "spec.locals[0].expr") {
 					t.Fatalf("error %v must wrap ErrCostLimit and name the site", err)
 				}
 				return

@@ -17,7 +17,7 @@ err = set.Clash(h.TypeName(), h.Identity()) // refuses an application's type tha
 The transformer must have registered the built-ins and declared their identities
 (`registry.DeclareTypes`, as `kurel build` does) before `Load`. On one that has not, `Load` refuses and names
 a shipped model file and a type reference it cannot resolve, in the form
-`shipped model "<file>": model: spec.parts[<n>].type: unknown type reference "<kind>@v1": no registered type is named "<kind>"`.
+`shipped model "<file>": model: spec.components[<n>].type: unknown type reference "<kind>@v1": no registered type is named "<kind>"`.
 The models load in file name order, so the file and the kind it names change when a model is added.
 `Load` does not declare them itself: the caller owns what its transformer registers.
 
@@ -278,7 +278,7 @@ components:
 | `database` | `{storageSize, version, backup, databases, managedRoles}` | Writes a `postgresql` component. `version` is the major version, a string such as `"17"`, and defaults to the component's `16`; an empty string is refused. `backup` has the shape of that component's `backup` property (an S3 `objectStore`, `retentionPolicy`, `schedules`) and writes its object store and one ScheduledBackup for each schedule. `databases` and `managedRoles` are that component's properties of the same names, with the keys it reads: each `databases` entry writes one more `Database` object in the same Cluster, and each `managedRoles` entry one role of it (see "A second database" below). |
 | `monitoring` | `{port, path, interval, rules, scrapeName, ruleName}` | The property shape of the `monitoring` trait. Writes a `VMServiceScrape` in `service` mode, a `VMPodScrape` in `worker` and `job` mode, and a `VMRule` when `rules` is set. |
 
-Each optional input is a part of the model that is emitted only when the input is set; a build
+Each optional input adds to what the model emits only when the input is set; a build
 with `image` alone writes the workload and nothing else. `port` of `monitoring` is a port name or
 a number: in `service` mode it defaults to the Service's `http` port, a number is written as
 `targetPort`, which names a port of the pod, and the model declares only `port` on the pod, so use
@@ -299,18 +299,19 @@ existing role, so a wrong owner fails in the operator, not in the build. The mod
 objects and the references; whether the operator reconciles the role and the database on a live
 cluster is not proven here.
 
-**Traits on a workload component.** The model names its four workload parts in `spec.traitsTo`, and
+**Traits on a workload component.** The model names its four workload entries of `spec.components` in `spec.traitsTo`, and
 the mode emits one of them, so a trait such as `env`, `sidecar` or `rbac` on the component acts on
 the workload as it would on a plain `webservice`, `worker` or `job`. `metadata`, `prune-protection`
-and `force-replace` go to every part. In `job` mode a trait that edits a container, such as `env`,
+and `force-replace` go to every component. In `job` mode a trait that edits a container, such as `env`,
 needs `container: app`, as on a plain `job`.
 
 In `service` and `worker` mode, for an autoscaler use the `scaling` input, not a `scaler` trait:
-the trait is refused, because the model writes `replicas` on the workload part. It is refused also
+the trait is refused, because the model writes `replicas` on the workload component. It is refused also
 where you gave no `replicas`, since the model then writes 1, so the message asks you to remove a
 `replicas` you never wrote. A Job takes neither.
 
-**Moving from a plain `webservice`, `worker` or `job`.** A part is named `<component>-<part name>`,
+**Moving from a plain `webservice`, `worker` or `job`.** An emitted component is named `<component>-<entry name>`
+(the `name` of its `spec.components` entry, or the `id` where it sets none),
 so a component `shop` of this model writes objects named `shop-app` (the Deployment, the Service,
 the ServiceAccount, or the Job), where a plain `webservice` named `shop` writes `shop`. A caller that
 moves to the model renames its objects, and anything that names one of them (a Service address, a
@@ -323,28 +324,28 @@ parse) and refuses them with its own text.
 **What the model format cannot express, and what the model does instead.**
 
 - The model format can make a trait conditional (`traits[].when`), and this model uses it for the
-  `scaler` trait, which sits on each workload part under `when: ${ inputs.scaling != null }`. The two
-  older workarounds stay for now. The volume backup is still the `volsync` trait on a part of its own,
+  `scaler` trait, which sits on each workload entry under `when: ${ inputs.scaling != null }`. The two
+  older workarounds stay for now. The volume backup is still the `volsync` trait on a component of its own,
   a `serviceaccount` that exists to carry it, so a volume backup writes one extra ServiceAccount,
   `<component>-backup`. The `expose` trait must sit on the component that owns the Service, so the
-  `service` mode has two parts with one property list, one with the trait and one without. A later
+  `service` mode has two entries with one property list, one with the trait and one without. A later
   change can fold both.
-- A part's type cannot depend on an input, so each mode is a part, and a read of a part's outputs
-  repeats that part's condition. The `DATABASE_URI` environment entry is written in each of the
-  workload parts, because a model value cannot read a part.
+- A component's type cannot depend on an input, so each mode is an entry of `spec.components`, and a
+  read of that entry's outputs repeats its condition. The `DATABASE_URI` environment entry is written in each of the
+  workload entries, because a local cannot read a component.
 - An input object must declare every key it takes. `env`, `envFrom`, `resources`, `monitoring.rules`
   and `database.backup`, `database.databases` and `database.managedRoles` declare theirs, and a key they do not declare is refused.
 - A `null` is written to a generic-route object, and the CRD refuses it. So `path` and `interval`
   are written as `/metrics` and `30s` when unset. The `monitoring` trait leaves both out and lets
   VictoriaMetrics' defaults apply.
-- A part is named `<component>-<part name>`, and `objectName` is refused on it. So `scrapeName` and
+- An emitted component is named `<component>-<entry name>`, and `objectName` is refused on it. So `scrapeName` and
   `ruleName` are the suffix of the object name (defaults `<component>-scrape` and
   `<component>-rules`), where the trait uses them as the whole name.
 - The model format can refuse two inputs set together (`spec.exclusive`), and this model declares one
   group, `replicas` and `scaling`. `exposure` and `port` are read in `service` mode only and are not
   read in another.
   `monitoring.port` is required in `worker` and `job` mode; without it the build fails with
-  `no such key: port` and names the part.
+  `no such key: port` and names the entry of `spec.components`.
 - The scrape selects the `app` label of the workload by the name of its Deployment (the Job's name in
   `job` mode). A `Naming` hook that renames the Deployment and not the label breaks the match.
 
@@ -390,7 +391,7 @@ components:
 | `disruption` | `{maxUnavailable}` | Writes a PodDisruptionBudget. `maxUnavailable` is a count or a percentage, and is required inside `disruption`. |
 | `restartToken` | string | Written as the pod template annotation `launcher.gokure.dev/restart-token`. Changing it rolls the pods. |
 
-**What it writes.** Parts are always named `<component>-<part>`, so a component `orders` writes:
+**What it writes.** Emitted components are always named `<component>-<entry name>`, so a component `orders` writes:
 
 | Object | Name | Written when |
 |---|---|---|
@@ -402,18 +403,18 @@ components:
 
 The pods carry the label `app.kubernetes.io/instance: <component>`, and the StatefulSet selector, both
 Services and the budget select on it. The model writes no `app` label (launcher adds its own) and sets
-`automountServiceAccountToken: false` on the pods. The budget and the ConfigMap are kind parts of their own,
+`automountServiceAccountToken: false` on the pods. The budget and the ConfigMap are components of their own, each of a kind type,
 each switched by a `when` on `disruption` and `config`: this model's choice, because each is an object of its
 own and not a trait of the StatefulSet.
 
 **Output.** The model publishes one output, `client`: the name of the client Service. A model that nests
-`datastore@v1` as a part reads it as `parts.<id>.client.name`
+`datastore@v1` as a component reads it as `components.<id>.client.name`
 (go-kure/launcher#1766; `TestShippedDatastoreClientIsReadByANestingModel`), so a caller does not repeat the
 `<component>-client` convention. Another engine goes beside the workload as a datastore component: the
 workload reads its address from `client` and takes its credentials by `env`.
 
 **Limits.** A model input cannot declare `boundedBy`, so the replica count, the storage size and the image
-publish no bound on the model. The refusal comes from the StatefulSet part at build, under the environment
+publish no bound on the model. The refusal comes from the StatefulSet component at build, under the environment
 policy, as for the workload model (`datastore_policy_test.go`).
 
 **Not covered.** A hash of the config: a change to the text in `config.data` does not roll the pods, so bump

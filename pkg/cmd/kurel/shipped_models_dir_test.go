@@ -34,7 +34,7 @@ metadata:
 spec:
   celEnv: "1"
   outputs: {}
-  parts:
+  components:
     - id: cm
       type: configmap@v1
       properties:
@@ -56,7 +56,7 @@ metadata:
 spec:
   celEnv: "1"
   outputs: {}
-  parts:
+  components:
     - id: cm
       type: configmap@v1
       properties:
@@ -68,7 +68,7 @@ spec:
 }
 
 // TestShippedDatastoreClientIsReadByANestingModel: an application's model that nests datastore@v1
-// as a part reads the client Service's name as parts.<id>.client.name (go-kure/launcher#1766), and
+// as a part reads the client Service's name as components.<id>.client.name (go-kure/launcher#1766), and
 // the name it reads is the name of the Service the build wrote, not a convention the caller repeats.
 func TestShippedDatastoreClientIsReadByANestingModel(t *testing.T) {
 	model := `apiVersion: launcher.gokure.dev/v1alpha1
@@ -79,8 +79,8 @@ metadata:
 spec:
   celEnv: "1"
   outputs:
-    address: "${ parts.db.client.name }"
-  parts:
+    address: "${ components.db.client.name }"
+  components:
     - id: db
       type: datastore@v1
       properties:
@@ -90,7 +90,7 @@ spec:
       type: configmap@v1
       properties:
         data:
-          address: "${ parts.db.client.name }"
+          address: "${ components.db.client.name }"
 `
 	dir := modelPackage(t, workloadAppHead+"    - name: orders\n      type: stack.acme.example@v1\n      properties: {}\n",
 		map[string]string{"models/stack.yaml": model})

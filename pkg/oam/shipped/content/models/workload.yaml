@@ -1,6 +1,6 @@
 # Shipped by launcher (go-kure/launcher#1737): one workload, in the mode `service`, `worker` or `job`,
-# with optional parts switched on by inputs. The inputs, the parts and the limits of the model
-# format that shape this file are in ../../../README.md ("The workload model").
+# with optional components switched on by inputs. The inputs, the components and the limits of the
+# model format that shape this file are in ../../../README.md ("The workload model").
 apiVersion: launcher.gokure.dev/v1alpha1
 kind: Model
 metadata:
@@ -170,10 +170,10 @@ spec:
   exclusive:
     - keys: [replicas, scaling]
   outputs: {}
-  # A trait on a workload component goes to the workload part its mode emits (the four exclude each
-  # other by `when`); an object-wide trait goes to every part.
+  # A trait on a workload component goes to the workload entry of spec.components its mode emits (the
+  # four exclude each other by `when`); an object-wide trait goes to every component the model emits.
   traitsTo: [svc, svcx, wrk, job]
-  parts:
+  components:
     - id: claim
       name: data
       type: persistentvolumeclaim@v1
@@ -191,11 +191,11 @@ spec:
         databases: "${ 'databases' in inputs.database ? inputs.database.databases : null }"
         managedRoles: "${ 'managedRoles' in inputs.database ? inputs.database.managedRoles : null }"
 
-    # The four workload parts share one property list. A part cannot choose its type from an
-    # input, so the mode picks a part, and so does the exposure: `svcx` is `svc` with the `expose`
+    # The four workload entries share one property list. An entry cannot choose its type from an
+    # input, so the mode picks an entry, and so does the exposure: `svcx` is `svc` with the `expose`
     # trait, a copy that a conditional trait would let a later change fold. The `scaler` trait is
-    # conditional on `scaling`, and it also sits on the `job` part, where the build refuses it
-    # (a Job has nothing to scale). A part that sets `scaling` writes a null `replicas`, and the
+    # conditional on `scaling`, and it also sits on the `job` entry, where the build refuses it
+    # (a Job has nothing to scale). An entry that sets `scaling` writes a null `replicas`, and the
     # scaler builds the workload with no count; otherwise `replicas` is written, 1 when unset.
     - id: svc
       name: app
@@ -211,10 +211,10 @@ spec:
         envFrom: "${ inputs.envFrom }"
         env: >-
           ${ (inputs.env == null ? [] : inputs.env) + (inputs.database != null ?
-          [{'name': 'DATABASE_URI', 'valueFrom': {'secretKeyRef': {'name': parts.db.app_secret.name, 'key': 'uri'}}}] : []) }
+          [{'name': 'DATABASE_URI', 'valueFrom': {'secretKeyRef': {'name': components.db.app_secret.name, 'key': 'uri'}}}] : []) }
         volumes: >-
           ${ inputs.volume != null ?
-          [{'name': 'data', 'type': 'pvc', 'mountPath': inputs.volume.mountPath, 'claimName': parts.claim.name}] : [] }
+          [{'name': 'data', 'type': 'pvc', 'mountPath': inputs.volume.mountPath, 'claimName': components.claim.name}] : [] }
       traits:
         - type: scaler.launcher.gokure.dev@v1
           when: ${ inputs.scaling != null }
@@ -238,10 +238,10 @@ spec:
         envFrom: "${ inputs.envFrom }"
         env: >-
           ${ (inputs.env == null ? [] : inputs.env) + (inputs.database != null ?
-          [{'name': 'DATABASE_URI', 'valueFrom': {'secretKeyRef': {'name': parts.db.app_secret.name, 'key': 'uri'}}}] : []) }
+          [{'name': 'DATABASE_URI', 'valueFrom': {'secretKeyRef': {'name': components.db.app_secret.name, 'key': 'uri'}}}] : []) }
         volumes: >-
           ${ inputs.volume != null ?
-          [{'name': 'data', 'type': 'pvc', 'mountPath': inputs.volume.mountPath, 'claimName': parts.claim.name}] : [] }
+          [{'name': 'data', 'type': 'pvc', 'mountPath': inputs.volume.mountPath, 'claimName': components.claim.name}] : [] }
       traits:
         - type: expose.launcher.gokure.dev@v1
           properties:
@@ -267,10 +267,10 @@ spec:
         envFrom: "${ inputs.envFrom }"
         env: >-
           ${ (inputs.env == null ? [] : inputs.env) + (inputs.database != null ?
-          [{'name': 'DATABASE_URI', 'valueFrom': {'secretKeyRef': {'name': parts.db.app_secret.name, 'key': 'uri'}}}] : []) }
+          [{'name': 'DATABASE_URI', 'valueFrom': {'secretKeyRef': {'name': components.db.app_secret.name, 'key': 'uri'}}}] : []) }
         volumes: >-
           ${ inputs.volume != null ?
-          [{'name': 'data', 'type': 'pvc', 'mountPath': inputs.volume.mountPath, 'claimName': parts.claim.name}] : [] }
+          [{'name': 'data', 'type': 'pvc', 'mountPath': inputs.volume.mountPath, 'claimName': components.claim.name}] : [] }
       traits:
         - type: scaler.launcher.gokure.dev@v1
           when: ${ inputs.scaling != null }
@@ -297,12 +297,12 @@ spec:
                 envFrom: "${ inputs.envFrom }"
                 env: >-
                   ${ (inputs.env == null ? [] : inputs.env) + (inputs.database != null ?
-                  [{'name': 'DATABASE_URI', 'valueFrom': {'secretKeyRef': {'name': parts.db.app_secret.name, 'key': 'uri'}}}] : []) }
+                  [{'name': 'DATABASE_URI', 'valueFrom': {'secretKeyRef': {'name': components.db.app_secret.name, 'key': 'uri'}}}] : []) }
                 volumeMounts: >-
                   ${ inputs.volume != null ? [{'name': 'data', 'mountPath': inputs.volume.mountPath}] : [] }
             volumes: >-
               ${ inputs.volume != null ?
-              [{'name': 'data', 'persistentVolumeClaim': {'claimName': parts.claim.name}}] : [] }
+              [{'name': 'data', 'persistentVolumeClaim': {'claimName': components.claim.name}}] : [] }
       traits:
         - type: scaler.launcher.gokure.dev@v1
           when: ${ inputs.scaling != null }
@@ -312,7 +312,7 @@ spec:
             cpuUtilization: "${ 'cpuUtilization' in inputs.scaling ? inputs.scaling.cpuUtilization : null }"
             memoryUtilization: "${ 'memoryUtilization' in inputs.scaling ? inputs.scaling.memoryUtilization : null }"
 
-    # The volume backup is the `volsync` trait. A part of its own carries it, from before a trait
+    # The volume backup is the `volsync` trait. An entry of its own carries it, from before a trait
     # could be conditional, and a later change can fold it. The carrier is a ServiceAccount, which
     # the build writes beside the trait's ReplicationSource. The restic repository Secret is
     # referenced and never built.
@@ -322,12 +322,12 @@ spec:
       traits:
         - type: volsync.launcher.gokure.dev@v1
           properties:
-            sourcePVC: "${ inputs.volume != null ? parts.claim.name : null }"
+            sourcePVC: "${ inputs.volume != null ? components.claim.name : null }"
             schedule: "${ inputs.volume.backup.schedule }"
             repository: "${ inputs.volume.backup.repository }"
 
-    # Monitoring follows the property shape of the `monitoring` trait. A model part is always
-    # named <component>-<part name>, so scrapeName and ruleName are suffixes.
+    # Monitoring follows the property shape of the `monitoring` trait. A component the model emits is
+    # always named <component>-<name of its entry>, so scrapeName and ruleName are suffixes.
     - id: scrape
       name: "${ 'scrapeName' in inputs.monitoring ? inputs.monitoring.scrapeName : 'scrape' }"
       type: vmservicescrape.operator.victoriametrics.com@v1beta1
@@ -336,8 +336,8 @@ spec:
         selector:
           matchLabels:
             app: >-
-              ${ inputs.mode == 'service' && inputs.exposure == null ? parts.svc.deployment.name :
-              (inputs.mode == 'service' && inputs.exposure != null ? parts.svcx.deployment.name : null) }
+              ${ inputs.mode == 'service' && inputs.exposure == null ? components.svc.deployment.name :
+              (inputs.mode == 'service' && inputs.exposure != null ? components.svcx.deployment.name : null) }
         endpoints:
           - >-
             ${ 'port' in inputs.monitoring && type(inputs.monitoring.port) == int ?
@@ -356,8 +356,8 @@ spec:
         selector:
           matchLabels:
             app: >-
-              ${ inputs.mode == 'worker' ? parts.wrk.deployment.name :
-              (inputs.mode == 'job' ? parts.job.name : null) }
+              ${ inputs.mode == 'worker' ? components.wrk.deployment.name :
+              (inputs.mode == 'job' ? components.job.name : null) }
         podMetricsEndpoints:
           - >-
             ${ type(inputs.monitoring.port) == int ?

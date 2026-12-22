@@ -113,8 +113,8 @@ func TestHostileExpr_CostOfOneHole(t *testing.T) {
 // template with a hole fails the control.
 func TestHostileExpr_SizeOfOneResult(t *testing.T) {
 	blob := func(field string) string {
-		return modelHeader[:strings.Index(modelHeader, "  parts:")] +
-			"  inputs:\n    blob:\n      type: string\n      required: true\n  parts:\n" + `
+		return modelHeader[:strings.Index(modelHeader, "  components:")] +
+			"  inputs:\n    blob:\n      type: string\n      required: true\n  components:\n" + `
     - id: cfg
       type: configmap@v1
       properties:

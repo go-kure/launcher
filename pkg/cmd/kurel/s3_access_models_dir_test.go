@@ -20,7 +20,7 @@ metadata:
 spec:
   celEnv: "1"
   outputs: {}
-  parts:
+  components:
     - id: cm
       type: configmap@v1
       properties:

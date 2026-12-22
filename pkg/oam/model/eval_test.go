@@ -30,11 +30,11 @@ func evalBase(t *testing.T) *Model {
 func propModel(t *testing.T, tmpl string) *Model {
 	t.Helper()
 	m := evalBase(t)
-	m.Spec.Parts[0].Properties = map[string]any{"p": tmpl}
+	m.Spec.Components[0].Properties = map[string]any{"p": tmpl}
 	return m
 }
 
-const propSite = "spec.parts[0].properties.p"
+const propSite = "spec.components[0].properties.p"
 
 // stdScope is a scope that fills every input of evalBase except the optional ones.
 func stdScope() Scope {
@@ -159,28 +159,28 @@ func TestTemplateRefusals(t *testing.T) {
 func TestSitePaths(t *testing.T) {
 	good := "ok-${inputs.image}"
 	bad := "bad-${inputs.nope}"
-	build := func(t *testing.T, tmpl string, set func(p *Part, tmpl string)) *Model {
+	build := func(t *testing.T, tmpl string, set func(p *Component, tmpl string)) *Model {
 		m := evalBase(t)
-		set(&m.Spec.Parts[0], tmpl)
+		set(&m.Spec.Components[0], tmpl)
 		return m
 	}
 	rows := []struct {
 		name string
 		path string
-		set  func(p *Part, tmpl string)
+		set  func(p *Component, tmpl string)
 	}{
-		{"name", "spec.parts[0].name", func(p *Part, s string) { p.Name = s }},
-		{"property", "spec.parts[0].properties.q", func(p *Part, s string) { p.Properties = map[string]any{"q": s} }},
-		{"nested property", "spec.parts[0].properties.q.r", func(p *Part, s string) {
+		{"name", "spec.components[0].name", func(p *Component, s string) { p.Name = s }},
+		{"property", "spec.components[0].properties.q", func(p *Component, s string) { p.Properties = map[string]any{"q": s} }},
+		{"nested property", "spec.components[0].properties.q.r", func(p *Component, s string) {
 			p.Properties = map[string]any{"q": map[string]any{"r": s}}
 		}},
-		{"list property", "spec.parts[0].properties.q[1]", func(p *Part, s string) {
+		{"list property", "spec.components[0].properties.q[1]", func(p *Component, s string) {
 			p.Properties = map[string]any{"q": []any{"fixed", s}}
 		}},
-		{"trait property", "spec.parts[0].traits[0].properties.q", func(p *Part, s string) {
-			p.Traits = []PartTrait{{Type: "expose.launcher.gokure.dev@v1", Properties: map[string]any{"q": s}}}
+		{"trait property", "spec.components[0].traits[0].properties.q", func(p *Component, s string) {
+			p.Traits = []ComponentTrait{{Type: "expose.launcher.gokure.dev@v1", Properties: map[string]any{"q": s}}}
 		}},
-		{"annotation", "spec.parts[0].annotations.q", func(p *Part, s string) { p.Annotations = map[string]string{"q": s} }},
+		{"annotation", "spec.components[0].annotations.q", func(p *Component, s string) { p.Annotations = map[string]string{"q": s} }},
 	}
 	for _, tc := range rows {
 		t.Run(tc.name, func(t *testing.T) {
@@ -194,7 +194,7 @@ func TestSitePaths(t *testing.T) {
 	}
 	t.Run("an unknown site is an error", func(t *testing.T) {
 		c := mustCompile(t, build(t, good, rows[0].set))
-		if _, _, err := c.Eval("spec.parts[0].properties.nope", stdScope()); err == nil {
+		if _, _, err := c.Eval("spec.components[0].properties.nope", stdScope()); err == nil {
 			t.Error("Eval of a site that does not exist returned no error")
 		}
 	})
@@ -209,26 +209,26 @@ func TestTemplateInMapKeyIsRefused(t *testing.T) {
 		name, path string
 		model      *Model
 	} {
-		mk := func(set func(p *Part)) *Model {
+		mk := func(set func(p *Component)) *Model {
 			m := evalBase(t)
-			set(&m.Spec.Parts[0])
+			set(&m.Spec.Components[0])
 			return m
 		}
 		return []struct {
 			name, path string
 			model      *Model
 		}{
-			{"a property key", "spec.parts[0].properties." + key, mk(func(p *Part) { p.Properties = map[string]any{key: "v"} })},
-			{"a nested property key", "spec.parts[0].properties.q." + key, mk(func(p *Part) {
+			{"a property key", "spec.components[0].properties." + key, mk(func(p *Component) { p.Properties = map[string]any{key: "v"} })},
+			{"a nested property key", "spec.components[0].properties.q." + key, mk(func(p *Component) {
 				p.Properties = map[string]any{"q": map[string]any{key: "v"}}
 			})},
-			{"a key in a list of maps", "spec.parts[0].properties.q[0]." + key, mk(func(p *Part) {
+			{"a key in a list of maps", "spec.components[0].properties.q[0]." + key, mk(func(p *Component) {
 				p.Properties = map[string]any{"q": []any{map[string]any{key: "v"}}}
 			})},
-			{"a trait property key", "spec.parts[0].traits[0].properties." + key, mk(func(p *Part) {
-				p.Traits = []PartTrait{{Type: "expose.launcher.gokure.dev@v1", Properties: map[string]any{key: "v"}}}
+			{"a trait property key", "spec.components[0].traits[0].properties." + key, mk(func(p *Component) {
+				p.Traits = []ComponentTrait{{Type: "expose.launcher.gokure.dev@v1", Properties: map[string]any{key: "v"}}}
 			})},
-			{"an annotation key", "spec.parts[0].annotations." + key, mk(func(p *Part) { p.Annotations = map[string]string{key: "v"} })},
+			{"an annotation key", "spec.components[0].annotations." + key, mk(func(p *Component) { p.Annotations = map[string]string{key: "v"} })},
 		}
 	}
 	for _, key := range []string{"a${inputs.image}", "$${literal}"} {
@@ -252,38 +252,38 @@ func TestCompileFirstFailureOrder(t *testing.T) {
 	bad := "${inputs.nope}"
 	t.Run("a bad name comes before a bad property", func(t *testing.T) {
 		m := evalBase(t)
-		m.Spec.Parts[0].Name = bad
-		m.Spec.Parts[0].Properties = map[string]any{"a": bad}
-		wantCompileRefusal(t, m, "spec.parts[0].name", "undeclared reference")
+		m.Spec.Components[0].Name = bad
+		m.Spec.Components[0].Properties = map[string]any{"a": bad}
+		wantCompileRefusal(t, m, "spec.components[0].name", "undeclared reference")
 	})
 	t.Run("a bad when comes before a bad property", func(t *testing.T) {
 		m := evalBase(t)
-		m.Spec.Parts[0].When = "${inputs.nope}"
-		m.Spec.Parts[0].Properties = map[string]any{"a": bad}
-		wantCompileRefusal(t, m, "spec.parts[0].when", "undeclared reference")
+		m.Spec.Components[0].When = "${inputs.nope}"
+		m.Spec.Components[0].Properties = map[string]any{"a": bad}
+		wantCompileRefusal(t, m, "spec.components[0].when", "undeclared reference")
 	})
 	t.Run("property keys are read in sorted order", func(t *testing.T) {
 		m := evalBase(t)
-		m.Spec.Parts[0].Properties = map[string]any{"b": bad, "a": bad}
-		wantCompileRefusal(t, m, "spec.parts[0].properties.a", "undeclared reference")
+		m.Spec.Components[0].Properties = map[string]any{"b": bad, "a": bad}
+		wantCompileRefusal(t, m, "spec.components[0].properties.a", "undeclared reference")
 	})
 	t.Run("a bad property comes before a bad trait", func(t *testing.T) {
 		m := evalBase(t)
-		m.Spec.Parts[0].Properties = map[string]any{"a": bad}
-		m.Spec.Parts[0].Traits = []PartTrait{{Type: "expose.launcher.gokure.dev@v1", Properties: map[string]any{"a": bad}}}
-		wantCompileRefusal(t, m, "spec.parts[0].properties.a", "undeclared reference")
+		m.Spec.Components[0].Properties = map[string]any{"a": bad}
+		m.Spec.Components[0].Traits = []ComponentTrait{{Type: "expose.launcher.gokure.dev@v1", Properties: map[string]any{"a": bad}}}
+		wantCompileRefusal(t, m, "spec.components[0].properties.a", "undeclared reference")
 	})
 	t.Run("a bad trait comes before a bad annotation", func(t *testing.T) {
 		m := evalBase(t)
-		m.Spec.Parts[0].Traits = []PartTrait{{Type: "expose.launcher.gokure.dev@v1", Properties: map[string]any{"a": bad}}}
-		m.Spec.Parts[0].Annotations = map[string]string{"a": bad}
-		wantCompileRefusal(t, m, "spec.parts[0].traits[0].properties.a", "undeclared reference")
+		m.Spec.Components[0].Traits = []ComponentTrait{{Type: "expose.launcher.gokure.dev@v1", Properties: map[string]any{"a": bad}}}
+		m.Spec.Components[0].Annotations = map[string]string{"a": bad}
+		wantCompileRefusal(t, m, "spec.components[0].traits[0].properties.a", "undeclared reference")
 	})
 	t.Run("a bad value comes before a bad part", func(t *testing.T) {
 		m := evalBase(t)
-		m.Spec.Values = []Value{{Name: "v", Expr: bad}}
-		m.Spec.Parts[0].Name = bad
-		wantCompileRefusal(t, m, "spec.values[0].expr", "undeclared reference")
+		m.Spec.Locals = []Local{{Name: "v", Expr: bad}}
+		m.Spec.Components[0].Name = bad
+		wantCompileRefusal(t, m, "spec.locals[0].expr", "undeclared reference")
 	})
 }
 
@@ -341,8 +341,8 @@ func TestNullInTemplates(t *testing.T) {
 func TestLoopVariable(t *testing.T) {
 	forEachModel := func(t *testing.T, in, prop string) *Model {
 		m := evalBase(t)
-		m.Spec.Parts[0].ForEach = &ForEach{As: "n", In: in}
-		m.Spec.Parts[0].Properties = map[string]any{"p": prop}
+		m.Spec.Components[0].ForEach = &ForEach{As: "n", In: in}
+		m.Spec.Components[0].Properties = map[string]any{"p": prop}
 		return m
 	}
 	t.Run("an int element", func(t *testing.T) {
@@ -368,15 +368,15 @@ func TestLoopVariable(t *testing.T) {
 	})
 	t.Run("the loop variable in the name and an annotation", func(t *testing.T) {
 		m := forEachModel(t, "${inputs.tags}", "x")
-		m.Spec.Parts[0].Name = "web-${n}"
-		m.Spec.Parts[0].Annotations = map[string]string{"k": "${n}"}
+		m.Spec.Components[0].Name = "web-${n}"
+		m.Spec.Components[0].Annotations = map[string]string{"k": "${n}"}
 		c := mustCompile(t, m)
 		sc := stdScope()
 		sc.Loop = "a"
-		if got, _ := mustEval(t, c, "spec.parts[0].name", sc); got != "web-a" {
+		if got, _ := mustEval(t, c, "spec.components[0].name", sc); got != "web-a" {
 			t.Errorf("name gave %#v, want web-a", got)
 		}
-		if got, _ := mustEval(t, c, "spec.parts[0].annotations.k", sc); got != "a" {
+		if got, _ := mustEval(t, c, "spec.components[0].annotations.k", sc); got != "a" {
 			t.Errorf("annotation gave %#v, want a", got)
 		}
 	})
@@ -385,11 +385,11 @@ func TestLoopVariable(t *testing.T) {
 	})
 	t.Run("when does not see the loop variable", func(t *testing.T) {
 		m := forEachModel(t, "${inputs.sizes}", "x")
-		m.Spec.Parts[0].When = "${n > 1}"
-		wantCompileRefusal(t, m, "spec.parts[0].when", "undeclared reference")
+		m.Spec.Components[0].When = "${n > 1}"
+		wantCompileRefusal(t, m, "spec.components[0].when", "undeclared reference")
 	})
 	t.Run("forEach.in does not see the loop variable", func(t *testing.T) {
-		wantCompileRefusal(t, forEachModel(t, "${[n]}", "x"), "spec.parts[0].forEach.in", "undeclared reference")
+		wantCompileRefusal(t, forEachModel(t, "${[n]}", "x"), "spec.components[0].forEach.in", "undeclared reference")
 	})
 }
 
@@ -398,7 +398,7 @@ func TestLoopVariable(t *testing.T) {
 // the program of the first.
 func TestProgramCachePartPath(t *testing.T) {
 	m := evalBase(t)
-	m.Spec.Parts = []Part{
+	m.Spec.Components = []Component{
 		{ID: "ints", Type: "deployment.apps@v1", ForEach: &ForEach{As: "n", In: "${inputs.sizes}"}, Properties: map[string]any{"p": "${string(n)}"}},
 		{ID: "dbls", Type: "deployment.apps@v1", ForEach: &ForEach{As: "n", In: "${inputs.weights}"}, Properties: map[string]any{"p": "${string(n)}"}},
 	}
@@ -408,11 +408,11 @@ func TestProgramCachePartPath(t *testing.T) {
 	c := mustCompile(t, m)
 	sc := stdScope()
 	sc.Loop = int64(7)
-	if got, _ := mustEval(t, c, "spec.parts[0].properties.p", sc); got != "7" {
+	if got, _ := mustEval(t, c, "spec.components[0].properties.p", sc); got != "7" {
 		t.Errorf("int part gave %#v, want \"7\"", got)
 	}
 	sc.Loop = 1.5
-	if got, _ := mustEval(t, c, "spec.parts[1].properties.p", sc); got != "1.5" {
+	if got, _ := mustEval(t, c, "spec.components[1].properties.p", sc); got != "1.5" {
 		t.Errorf("double part gave %#v, want \"1.5\"", got)
 	}
 }
@@ -425,8 +425,8 @@ func TestProgramCacheKey(t *testing.T) {
 		m := celBase(t)
 		m.Metadata.Name = name
 		m.Spec.Inputs = map[string]oam.PropertySchema{"v": in}
-		m.Spec.Values = []Value{{Name: "w", Expr: "${inputs.v + inputs.v}"}}
-		m.Spec.Parts[0].Properties = map[string]any{"p": "${inputs.v + inputs.v}"}
+		m.Spec.Locals = []Local{{Name: "w", Expr: "${inputs.v + inputs.v}"}}
+		m.Spec.Components[0].Properties = map[string]any{"p": "${inputs.v + inputs.v}"}
 		if err := validate(m); err != nil {
 			t.Fatalf("test bug: %v", err)
 		}
@@ -456,10 +456,10 @@ func TestProgramCacheKey(t *testing.T) {
 	if got := cache.Len(); got != 4 {
 		t.Errorf("a second compile of one model changed the cache to %d programs, want 4", got)
 	}
-	if got, _ := mustEval(t, ca, "spec.values[0].expr", Scope{Inputs: map[string]any{"v": "x"}}); got != "xx" {
+	if got, _ := mustEval(t, ca, "spec.locals[0].expr", Scope{Inputs: map[string]any{"v": "x"}}); got != "xx" {
 		t.Errorf("string model gave %#v, want \"xx\"", got)
 	}
-	if got, _ := mustEval(t, cb, "spec.values[0].expr", Scope{Inputs: map[string]any{"v": int64(7)}}); got != int64(14) {
+	if got, _ := mustEval(t, cb, "spec.locals[0].expr", Scope{Inputs: map[string]any{"v": int64(7)}}); got != int64(14) {
 		t.Errorf("int model gave %#v, want int64(14)", got)
 	}
 }
@@ -546,13 +546,13 @@ func TestResultConversion(t *testing.T) {
 	// back in Scope.Values and a forEach.in list gives the loop variable.
 	t.Run("a value with a map key that is not a string is refused", func(t *testing.T) {
 		m := evalBase(t)
-		m.Spec.Values = []Value{{Name: "m", Expr: "${{1: 'a'}}"}}
-		wantCompileRefusal(t, m, "spec.values[0].expr", "map keys must be strings")
+		m.Spec.Locals = []Local{{Name: "m", Expr: "${{1: 'a'}}"}}
+		wantCompileRefusal(t, m, "spec.locals[0].expr", "map keys must be strings")
 	})
 	t.Run("a forEach.in list of maps with a key that is not a string is refused", func(t *testing.T) {
 		m := evalBase(t)
-		m.Spec.Parts[0].ForEach = &ForEach{As: "n", In: "${[{1: 'a'}]}"}
-		wantCompileRefusal(t, m, "spec.parts[0].forEach.in", "map keys must be strings")
+		m.Spec.Components[0].ForEach = &ForEach{As: "n", In: "${[{1: 'a'}]}"}
+		wantCompileRefusal(t, m, "spec.components[0].forEach.in", "map keys must be strings")
 	})
 	// JSON cannot encode NaN or an infinity, so such a double is refused at the site and not later in
 	// the writer. The error wraps ErrNonFinite and names the site. The same holds inside a list and

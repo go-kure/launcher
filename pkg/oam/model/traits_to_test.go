@@ -27,8 +27,8 @@ const (
 func traitsToDoc(name, traitsTo, parts string) string {
 	head := "apiVersion: launcher.gokure.dev/v1alpha1\nkind: Model\nmetadata:\n  name: " + name + "\n  version: v1\nspec:\n  celEnv: \"1\"\n"
 	inputs := "  inputs:\n    off: {type: boolean, default: false}\n    alt: {type: boolean, default: false}\n    side: {type: boolean, default: false}\n"
-	outputs := "  outputs:\n    claim: \"${ parts.data.name }\"\n"
-	return head + inputs + outputs + traitsTo + "  parts:\n" + parts
+	outputs := "  outputs:\n    claim: \"${ components.data.name }\"\n"
+	return head + inputs + outputs + traitsTo + "  components:\n" + parts
 }
 
 // traitsToParts has a claim, two parts that can be the target and one more that runs pods.
@@ -279,7 +279,7 @@ func TestTraitsTo_AWorkloadChoiceIsRefusedWithoutATarget(t *testing.T) {
 // An outputs query answers names and is no validation: a model that publishes nothing answers
 // none, while its build and its endpoints query refuse.
 func TestTraitsTo_AnOutputsQueryOfAModelThatPublishesNothingChecksNoTarget(t *testing.T) {
-	doc := strings.Replace(targetedDoc(), "  outputs:\n    claim: \"${ parts.data.name }\"\n", "  outputs: {}\n", 1)
+	doc := strings.Replace(targetedDoc(), "  outputs:\n    claim: \"${ components.data.name }\"\n", "  outputs: {}\n", 1)
 	tr, _ := registered(t, doc)
 	c := webapp(map[string]any{"alt": true})[0]
 	outs, err := tr.ComponentOutputs(&c)
@@ -297,7 +297,7 @@ func TestTraitsTo_AnOutputsQueryOfAModelThatPublishesNothingChecksNoTarget(t *te
 func TestTraitsTo_TwoTargetsOfOneNameAreRefusedByTheName(t *testing.T) {
 	doc := strings.Replace(targetedDoc(), "    - id: alt\n", "    - id: alt\n      name: app\n", 1)
 	tr, _ := registered(t, doc)
-	wants := []string{`part "alt"`, "orders-app"}
+	wants := []string{`spec.components entry "alt"`, "orders-app"}
 	_, err := objects(t, tr, webapp(map[string]any{"alt": true}), nil)
 	requireError(t, err, nil, wants...)
 	c := webapp(map[string]any{"alt": true})[0]
@@ -448,7 +448,7 @@ func TestTraitsTo_NothingEmittedNamesTheList(t *testing.T) {
       properties: {image: nginx:1.27}
 `
 	doc := strings.Replace(traitsToDoc("webapp.acme.example", "  traitsTo: [app]\n", parts),
-		"  outputs:\n    claim: \"${ parts.data.name }\"\n", "  outputs: {}\n", 1)
+		"  outputs:\n    claim: \"${ components.data.name }\"\n", "  outputs: {}\n", 1)
 	tr, _ := registered(t, doc)
 	wants := []string{`"orders"`, webappType, `"app"`, "traitsTo"}
 	_, err := objects(t, tr, webapp(map[string]any{"off": true}), nil)
@@ -667,7 +667,7 @@ func TestTraitsTo_TheHookSeesTheModelsTraitsOnly(t *testing.T) {
 	seen := map[string][]string{}
 	_, err := objectsWith(t, tr, webapp(nil, teamLabel("metadata"), envTrait("MODE", "blue")), nil, func(e oam.ModelEmit) error {
 		for _, trait := range e.Traits {
-			seen[e.Part] = append(seen[e.Part], trait.Type)
+			seen[e.ComponentID] = append(seen[e.ComponentID], trait.Type)
 		}
 		return nil
 	})

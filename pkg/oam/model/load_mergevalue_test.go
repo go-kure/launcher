@@ -20,13 +20,13 @@ func TestLoad_AcceptsMergeSpellingAsValue(t *testing.T) {
 		{
 			"part property value",
 			replace(t, `        replicas: "${inputs.replicas}"`, "        replicas: \"${inputs.replicas}\"\n        marker: <<"),
-			func(m *Model) any { return m.Spec.Parts[0].Properties["marker"] },
+			func(m *Model) any { return m.Spec.Components[0].Properties["marker"] },
 			"<<",
 		},
 		{
 			"list element",
 			replace(t, `        replicas: "${inputs.replicas}"`, "        replicas: \"${inputs.replicas}\"\n        marker: [<<, x]"),
-			func(m *Model) any { return m.Spec.Parts[0].Properties["marker"] },
+			func(m *Model) any { return m.Spec.Components[0].Properties["marker"] },
 			[]any{"<<", "x"},
 		},
 		{
@@ -38,7 +38,7 @@ func TestLoad_AcceptsMergeSpellingAsValue(t *testing.T) {
 		{
 			"quoted spelling",
 			replace(t, `        replicas: "${inputs.replicas}"`, "        replicas: \"${inputs.replicas}\"\n        marker: \"<<\""),
-			func(m *Model) any { return m.Spec.Parts[0].Properties["marker"] },
+			func(m *Model) any { return m.Spec.Components[0].Properties["marker"] },
 			"<<",
 		},
 	}

@@ -24,8 +24,8 @@ var orderFaults = []orderFault{
 	{"metadata", "name: webapp.acme.example", "name: webapp", "metadata.name"},
 	{"celEnv", "celEnv: \"1\"", "celEnv: \"2\"", "spec.celEnv"},
 	{"input", "    replicas:\n      type: integer\n", "    replicas:\n      type: bogus\n", "spec.inputs.replicas"},
-	{"value", "    - name: full\n", "    - name: 1full\n", "spec.values[0]"},
-	{"part", "    - id: app\n", "    - id: 1app\n", "spec.parts[0]"},
+	{"value", "    - name: full\n", "    - name: 1full\n", "spec.locals[0]"},
+	{"part", "    - id: app\n", "    - id: 1app\n", "spec.components[0]"},
 }
 
 func withFaults(t *testing.T, faults ...orderFault) []byte {

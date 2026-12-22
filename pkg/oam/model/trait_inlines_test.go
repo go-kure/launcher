@@ -24,7 +24,7 @@ const inlineTraitParts = `  inputs:
       default: dflt
     other:
       type: string
-  parts:
+  components:
     - id: db
       name: db
       type: secret@v1
@@ -52,7 +52,7 @@ const inlineTraitParts = `  inputs:
           metadata:
             name: "${ self.name }-two"
           data:
-            first: "${ parts.db.name }"
+            first: "${ components.db.name }"
 `
 
 // compileTraitDoc loads the trait of doc and compiles it through CompileTrait.
@@ -87,8 +87,8 @@ func TestTraitInlines_ReadsAnInputAndSelf(t *testing.T) {
 		t.Fatalf("ManifestInlines: %v", err)
 	}
 	want := []model.ManifestInline{
-		{Part: "cm", Index: 0, Inline: wantTraitCM("orders-x", "orders", "shop")},
-		{Part: "second", Index: 0, Inline: "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: \"orders-two\"\ndata:\n  first: \"orders-db\"\n"},
+		{ComponentID: "cm", Index: 0, Inline: wantTraitCM("orders-x", "orders", "shop")},
+		{ComponentID: "second", Index: 0, Inline: "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: \"orders-two\"\ndata:\n  first: \"orders-db\"\n"},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("ManifestInlines = %+v\nwant %+v", got, want)
@@ -156,7 +156,7 @@ func TestTraitScope_DefaultsAndNulls(t *testing.T) {
 }
 
 func TestTraitInlines_PartWithAURLGivesNoEntry(t *testing.T) {
-	tt, c := compileTraitDoc(t, traitHeader+`  parts:
+	tt, c := compileTraitDoc(t, traitHeader+`  components:
     - id: remote
       name: remote
       type: manifests.launcher.gokure.dev@v1
@@ -172,14 +172,14 @@ func TestTraitInlines_PartWithAURLGivesNoEntry(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ManifestInlines: %v", err)
 	}
-	want := []model.ManifestInline{{Part: "live", Index: 0, Inline: "kind: ConfigMap"}}
+	want := []model.ManifestInline{{ComponentID: "live", Index: 0, Inline: "kind: ConfigMap"}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("ManifestInlines = %+v, want %+v (the url part gives none, the inline part does)", got, want)
 	}
 }
 
 func TestTraitInlines_NonStringInlineIsRefused(t *testing.T) {
-	tt, c := compileTraitDoc(t, traitHeader+`  parts:
+	tt, c := compileTraitDoc(t, traitHeader+`  components:
     - id: num
       name: num
       type: manifests.launcher.gokure.dev@v1
@@ -187,7 +187,7 @@ func TestTraitInlines_NonStringInlineIsRefused(t *testing.T) {
         inline: 5
 `)
 	got, err := c.ManifestInlines(expandTransformer(t), model.TraitScope(tt, nil, "orders", "shop"), nil, carrierPart("orders"), 0)
-	if err == nil || !strings.Contains(err.Error(), "spec.parts[0].properties.inline") {
+	if err == nil || !strings.Contains(err.Error(), "spec.components[0].properties.inline") {
 		t.Fatalf("ManifestInlines = %+v, %v, want an error naming the site", got, err)
 	}
 	if got != nil {
@@ -204,12 +204,12 @@ func TestTraitInlines_MatchTheEmittedInline(t *testing.T) {
 	var emitted []model.ManifestInline
 	seen := map[string]int{}
 	_, err := objectsWith(t, tr, stamped("orders", map[string]any{"n": "x"}), nil, func(e oam.ModelEmit) error {
-		if e.Part != "cm" && e.Part != "second" {
+		if e.ComponentID != "cm" && e.ComponentID != "second" {
 			return nil
 		}
 		s, _ := e.Properties["inline"].(string)
-		emitted = append(emitted, model.ManifestInline{Part: e.Part, Index: seen[e.Part], Inline: s})
-		seen[e.Part]++
+		emitted = append(emitted, model.ManifestInline{ComponentID: e.ComponentID, Index: seen[e.ComponentID], Inline: s})
+		seen[e.ComponentID]++
 		return nil
 	})
 	if err != nil {
@@ -227,14 +227,14 @@ func TestTraitInlines_MatchTheEmittedInline(t *testing.T) {
 		t.Fatalf("ManifestInlines = %+v\nemitted        = %+v", got, emitted)
 	}
 	if !strings.Contains(got[1].Inline, `first: "orders-db"`) {
-		t.Errorf("the read of parts.db.name did not bind: %q", got[1].Inline)
+		t.Errorf("the read of components.db.name did not bind: %q", got[1].Inline)
 	}
 }
 
 // A carrier trait whose when is false does not stop the call, and a trait of carrier traits alone
 // gives no entry and no error.
 func TestTraitInlines_CarrierTraits(t *testing.T) {
-	tt, c := compileTraitDoc(t, traitHeader+`  parts: []
+	tt, c := compileTraitDoc(t, traitHeader+`  components: []
   carrierTraits:
     - id: stamp
       type: metadata.launcher.gokure.dev@v1
@@ -250,7 +250,7 @@ func TestTraitInlines_CarrierTraits(t *testing.T) {
 
 // The limits of a build apply: a cost limit stops the call and it gives no output.
 func TestTraitInlines_StoppedByTheBuildBudget(t *testing.T) {
-	tt, c := compileTraitDoc(t, traitHeader+`  parts:
+	tt, c := compileTraitDoc(t, traitHeader+`  components:
     - id: costly
       name: costly
       type: manifests.launcher.gokure.dev@v1
@@ -277,7 +277,7 @@ func TestTraitInlines_StoppedByTheBuildBudget(t *testing.T) {
 // CompileTrait refuses what RegisterTrait refuses at compile: an expression that reads an input the
 // trait does not declare.
 func TestCompileTrait_RefusesAnUnknownInput(t *testing.T) {
-	tt, err := model.LoadTrait([]byte(traitHeader + `  parts:
+	tt, err := model.LoadTrait([]byte(traitHeader + `  components:
     - id: cm
       name: cm
       type: manifests.launcher.gokure.dev@v1

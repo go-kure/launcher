@@ -478,7 +478,7 @@ each a **separate** additive resource (the authored `networkpolicy` /
   would otherwise emit a namespace-wide egress allow. A peer with **no ports** is the documented
   escape hatch and is silently skipped (the destination stays authored). The peers are keyed by
   the name of the component the platform knows. Where a lowering rule emitted that component
-  under other names (the parts of a component model), a key that names an emitted component is
+  under other names (the components of a component model), a key that names an emitted component is
   read for it, and else the key of the authored component is: each emitted component gets its own
   policy, which selects its own pods. A key that is the emitted name of one component and the
   authored name of another **fails the transform**, because it would give one component's peers to
@@ -501,7 +501,7 @@ each a **separate** additive resource (the authored `networkpolicy` /
   suffix names the emitted **NetworkPolicy resource** itself (not just the internal layout entry),
   so a multi-endpoint component's resource ids are unique and `kustomize build` accepts them.
   The peers are keyed by the component the platform knows, as for egress: for a component model
-  (go-kure/launcher#1829), whose component forwards the endpoints of its parts, the key of the
+  (go-kure/launcher#1829), whose component forwards the endpoints of the components it emits, the key of the
   authored component is read when no emitted part has peers under its own name, and the policies
   go on the first emitted part by name.
   **Endpoint names and protocols.** An `Endpoint` carries an optional `Name`, empty or a valid IANA

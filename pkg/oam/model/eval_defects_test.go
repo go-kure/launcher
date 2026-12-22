@@ -16,11 +16,11 @@ import (
 func propsModel(t *testing.T, props map[string]any) *Model {
 	t.Helper()
 	m := evalBase(t)
-	m.Spec.Parts[0].Properties = props
+	m.Spec.Components[0].Properties = props
 	return m
 }
 
-const propsBase = "spec.parts[0].properties."
+const propsBase = "spec.components[0].properties."
 
 // Defect 1: the conversion of a result to Go data has no budget. The review input shares one list
 // across the elements of another, so cost stays small and the copy grows with the product of the

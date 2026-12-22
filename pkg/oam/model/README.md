@@ -3,8 +3,8 @@
 [![Go Reference](https://pkg.go.dev/badge/github.com/go-kure/launcher/pkg/oam/model.svg)](https://pkg.go.dev/github.com/go-kure/launcher/pkg/oam/model)
 
 Package `model` defines the document format of a configuration-defined component model
-(go-kure/launcher#1261). A model is a YAML document. It declares inputs, computes values with
-CEL, and lists the parts (components and traits) that a component of the model type expands to.
+(go-kure/launcher#1261). A model is a YAML document. It declares inputs, computes locals with
+CEL, and lists the components (with their traits) that a component of the model type expands to.
 The [terms page](https://github.com/go-kure/launcher/blob/main/docs/terms.md) defines Component
 Model and Trait Model.
 A user can add a component type without writing Go. `kurel build` loads models from a
@@ -19,10 +19,10 @@ This release step covers the format, the CEL environment and the evaluation of o
 `model.LoadTrait` does the same for a `kind: Trait` document, which `kurel build` reads from `models/` and
 `--model` files (go-kure/launcher#1923).
 `model.Compile` compiles every expression of a loaded model against the environment below, and
-`Compiled.Eval` runs one of them. `Compiled.Expand` builds the components of the parts and binds the
-outputs that a later part reads. `model.Registry` registers a model as a component type, and its rule
-lowers a component of that type into the parts. The emit hook and the limits of a whole build are
-in. A trait a model writes on a part is resolved like an authored one: `Rule` implements
+`Compiled.Eval` runs one of them. `Compiled.Expand` builds the components of `spec.components` and binds
+the outputs that a later entry reads. `model.Registry` registers a model as a component type, and its rule
+lowers a component of that type into those components. The emit hook and the limits of a whole build are
+in. A trait a model writes on an entry of `spec.components` is resolved like an authored one: `Rule` implements
 `oam.AuthoredTraitEmitter`, so the engine merges the capability rendering into it, refuses a
 missing binding and a platform-reserved value, and records the consumed capability. The hostile
 corpus is in too: `rule_hostile_expr_test.go` for the limits of one expression and
@@ -41,12 +41,12 @@ spec:
   inputs:
     image: {type: string, required: true}
     replicas: {type: integer, default: 2}
-  values:
+  locals:
     - name: full
       expr: "${inputs.image + ':latest'}"
   outputs:
-    deployment: "${parts.app.name}"   # the record the model publishes under `deployment`
-  parts:
+    deployment: "${components.app.name}"   # the record the model publishes under `deployment`
+  components:
     - id: app
       type: deployment.apps@v1
       properties:
@@ -63,23 +63,23 @@ spec:
 | `metadata.version` | `v<major>`, `v<major>.<minor>` or `v<major>.<minor>.<patch>`. A short version is exact: `v2` is `v2.0.0`. |
 | `spec.celEnv` | Required. It must be `"1"`. The value names a fixed set of CEL functions, so a model means the same later. |
 | `spec.inputs` | Map of input name to `oam.PropertySchema`. Each name is a CEL identifier. Each schema has a `type` or `types`. A schema may set `additionalPropertiesSchema`, the schema of the values of an object's open keys, on an object only; the loader checks it as it checks `properties` and `items`. A schema may not set `boundedBy`, at any depth, `additionalPropertiesSchema` included, an empty list included: a bound is published where a test holds it, and nothing holds one a model states (go-kure/launcher#1580). It may not set `derived` or `derivedKind` either (go-kure/launcher#1956). |
-| `spec.values` | Ordered list of `{name, expr}`. A value reads inputs and earlier values only. Each name is a CEL identifier and is unique. |
-| `spec.outputs` | Required: the key must be there, and a model with no `outputs` (left out, or `null`) is refused when it is registered, naming the model. `outputs: {}` says the model publishes nothing. Otherwise a map of output key to exactly one `${ }` hole that is one read of the name of a record of a part, `${ parts.<id>.name }` or `${ parts.<id>.<key>.name }` (see `parts[].id`); text around the hole, a computed name, a read of a record itself and a part with `when` or `forEach` are refused when the model compiles, and the error names `spec.outputs.<key>` and the two forms. A key is a CEL identifier and is neither `name` nor `kind`. The model publishes each as an output of its own component, with the kind and the name its part publishes: a model part in another model reads it as `parts.<id>.<key>.name`. The build holds each against the component the part emitted. Computed outputs are not supported: a string carries no provenance, so the build could not tell two objects of one name apart. |
-| `spec.exclusive` | Optional list of groups `{keys: [a, b]}` of top-level input names, of which a component sets at most one. The shape and the rules are those of an exclusive group of an input's `properties` (`oam.ExclusiveGroup`): at least two keys, each a declared input, no key in two groups, no key `required`. A group's own `required` is refused at load, naming `spec.exclusive[i].required`: the engine enforces at most one at the top level of a component and does not enforce "exactly one". The model publishes the groups (`oam.ExclusivePropertiesProvider`), so the engine refuses a component that sets two keys of a group, naming both: `ValidateAuthoredProperties` (which `kurel build` runs) refuses an authored component before any part is evaluated, and the lowering refuses a component another model emits before it lowers it. `Transform` alone does not run the authored check, for a model or for any handler. Where the emitted model publishes `outputs` and the part that emits it has no `forEach`, the outer model's expansion asks for them first, and that query renders the model, so a part that fails when it is evaluated is reported before the group is refused; the group is refused all the same. A part with `forEach` is not queried, so the group is refused before the model is rendered. A group is checked on what the author wrote, so an input that only has a default does not count as set, and a `null` counts as not set. `HandlerSchemas().Exclusive` lists the groups. |
-| `spec.parts` | At least one part. A model that expands to nothing is an error. |
-| `spec.traitsTo` | Optional list of part ids: the parts that take the traits of the model's component. Exactly one of them is emitted in a build, and it receives every trait that is not object-wide (see "Traits on a model component"). Left out, or `null`, the model takes the object-wide traits only. An empty list, an id of no part, an id listed twice and a part with `forEach` are refused at load, naming the entry. A `kind: Trait` document has no such field. |
-| `parts[].id` | A CEL identifier, unique in the model. A later part reads the outputs of the part as records. The part's own object is `parts.<id>.name`, and every other output the part declares is a record under its key, `parts.<id>.<key>.name`: for a `postgresql` part, `parts.<id>.cluster.name`, `parts.<id>.app_secret.name` and `parts.<id>.rw_service.name`. Only the name of a record can be read: `parts.<id>`, a record without `.name`, and any other field fail when `Expand` runs, and the error names the site, the read and what the part declares. A part reads only an earlier part, and never a part with `forEach`. An earlier part with a `when` is read only where its `when` holds (see `parts[].when`). A read of any other part, or of the part itself, fails when the model compiles, and the error names the site and the part. A key the part does not declare fails when `Expand` runs, and the error names the site, the part and the key. |
-| `parts[].type`, `traits[].type` | A full identity, `name@version`. A short name and a missing version are refused. |
-| `parts[].when` | Optional. Exactly one `${ }` hole that gives a bool. The part is emitted only when it is true. It does not see the loop variable. A later part reads this part only where the `when` holds, and `Compile` checks it, so a model that registers is safe for every input set. Two places qualify: the true branch of a conditional whose test holds every top-level `&&` term of the `when` (for `when: ${ inputs.db }`, a whole value is `${ inputs.db ? parts.db.name : null }`, and text around a hole is `host-${ inputs.db ? parts.db.name : 'none' }`, which gives `host-none` when the part is skipped, because null in text is an error, see "Null" below; `inputs.db && inputs.x` also holds it), and any site of a part whose own `when` holds them, except that `when` itself. Terms are compared as CEL text, ignoring parentheses and order: a `when` built from a comprehension holds nothing, and a conditional inside the body of a comprehension or a `cel.bind` grants nothing (its range and its initializer are outside that scope, so a conditional there grants as usual). Any other read is refused when the model compiles, and so is a read of a part whose `when` can give null: an optional input read as it is, in a conditional or not, or a value that holds one. Write `inputs.x == true`. The check reads the text of the `when` and fails closed: a chain of `&&`, a comparison, `||`, `!`, `in`, a string test, a bool literal, a required or defaulted bool input, and a conditional or a value built only of those are known not to give null; anything else is refused as a read. A `when` that reads a name other than `inputs`, `self`, `values` and `parts` (the type name `bool`, which a loop variable of that name hides) is no guard either, because the same text could mean another condition in the reader. A skipped part has no outputs, so the branch that reads it is never evaluated, and a key the part does not declare fails only in a build that emits the part. |
-| `parts[].traits[].when` | Optional. The same form as `parts[].when`: exactly one `${ }` hole that gives a bool, compiled with the same checks and with the same scope, so it does not see the loop variable and reads an earlier part that has a `when` only where that part's own `when` holds. The trait is emitted on the component only when it is true; a trait whose `when` is false is left out, its properties are not evaluated, and the component is emitted either way. A `null` is false. The error of a bad `when` names `spec.parts[i].traits[j].when`. In a part with `forEach` the `when` is evaluated once for each instance and gives the same answer each time. |
-| `parts[].forEach` | Optional `{as, in}`. `in` is exactly one `${ }` hole that gives a list. `as` is the loop variable, a CEL identifier. A filter per element goes in `in`. |
-| `parts[].name`, `properties`, `annotations` | Optional. Strings may hold `${ }` expressions. `name` is a string template. |
+| `spec.locals` | Ordered list of `{name, expr}`. A local reads inputs and earlier locals only. Each name is a CEL identifier and is unique. |
+| `spec.outputs` | Required: the key must be there, and a model with no `outputs` (left out, or `null`) is refused when it is registered, naming the model. `outputs: {}` says the model publishes nothing. Otherwise a map of output key to exactly one `${ }` hole that is one read of the name of a record of an entry of `spec.components`, `${ components.<id>.name }` or `${ components.<id>.<key>.name }` (see `components[].id`); text around the hole, a computed name, a read of a record itself and an entry with `when` or `forEach` are refused when the model compiles, and the error names `spec.outputs.<key>` and the two forms. A key is a CEL identifier and is neither `name` nor `kind`. The model publishes each as an output of its own component, with the kind and the name the emitted component publishes: a model that emits this one reads it as `components.<id>.<key>.name`. The build holds each against the component the model emitted. Computed outputs are not supported: a string carries no provenance, so the build could not tell two objects of one name apart. |
+| `spec.exclusive` | Optional list of groups `{keys: [a, b]}` of top-level input names, of which a component sets at most one. The shape and the rules are those of an exclusive group of an input's `properties` (`oam.ExclusiveGroup`): at least two keys, each a declared input, no key in two groups, no key `required`. A group's own `required` is refused at load, naming `spec.exclusive[i].required`: the engine enforces at most one at the top level of a component and does not enforce "exactly one". The model publishes the groups (`oam.ExclusivePropertiesProvider`), so the engine refuses a component that sets two keys of a group, naming both: `ValidateAuthoredProperties` (which `kurel build` runs) refuses an authored component before any component is evaluated, and the lowering refuses a component another model emits before it lowers it. `Transform` alone does not run the authored check, for a model or for any handler. Where the emitted model publishes `outputs` and the entry that emits it has no `forEach`, the outer model's expansion asks for them first, and that query renders the model, so a component that fails when it is evaluated is reported before the group is refused; the group is refused all the same. An entry with `forEach` is not queried, so the group is refused before the model is rendered. A group is checked on what the author wrote, so an input that only has a default does not count as set, and a `null` counts as not set. `HandlerSchemas().Exclusive` lists the groups. |
+| `spec.components` | At least one entry. A model that expands to nothing is an error. |
+| `spec.traitsTo` | Optional list of ids of `spec.components`: the entries that take the traits of the model's component. Exactly one of them is emitted in a build, and it receives every trait that is not object-wide (see "Traits on a model component"). Left out, or `null`, the model takes the object-wide traits only. An empty list, an id of no entry, an id listed twice and an entry with `forEach` are refused at load, naming the entry. A `kind: Trait` document has no such field. |
+| `components[].id` | A CEL identifier, unique in the model. A later entry reads the outputs of this one as records. The component's own object is `components.<id>.name`, and every other output the component declares is a record under its key, `components.<id>.<key>.name`: for a `postgresql` entry, `components.<id>.cluster.name`, `components.<id>.app_secret.name` and `components.<id>.rw_service.name`. Only the name of a record can be read: `components.<id>`, a record without `.name`, and any other field fail when `Expand` runs, and the error names the site, the read and what the component declares. An entry reads only an earlier entry, and never one with `forEach`. An earlier entry with a `when` is read only where its `when` holds (see `components[].when`). A read of any other entry, or of the entry itself, fails when the model compiles, and the error names the site and the entry. A key the component does not declare fails when `Expand` runs, and the error names the site, the entry and the key. |
+| `components[].type`, `traits[].type` | A full identity, `name@version`. A short name and a missing version are refused. |
+| `components[].when` | Optional. Exactly one `${ }` hole that gives a bool. The component is emitted only when it is true. It does not see the loop variable. A later entry reads this one only where the `when` holds, and `Compile` checks it, so a model that registers is safe for every input set. Two places qualify: the true branch of a conditional whose test holds every top-level `&&` term of the `when` (for `when: ${ inputs.db }`, a whole value is `${ inputs.db ? components.db.name : null }`, and text around a hole is `host-${ inputs.db ? components.db.name : 'none' }`, which gives `host-none` when the entry is skipped, because null in text is an error, see "Null" below; `inputs.db && inputs.x` also holds it), and any site of an entry whose own `when` holds them, except that `when` itself. Terms are compared as CEL text, ignoring parentheses and order: a `when` built from a comprehension holds nothing, and a conditional inside the body of a comprehension or a `cel.bind` grants nothing (its range and its initializer are outside that scope, so a conditional there grants as usual). Any other read is refused when the model compiles, and so is a read of an entry whose `when` can give null: an optional input read as it is, in a conditional or not, or a value that holds one. Write `inputs.x == true`. The check reads the text of the `when` and fails closed: a chain of `&&`, a comparison, `||`, `!`, `in`, a string test, a bool literal, a required or defaulted bool input, and a conditional or a value built only of those are known not to give null; anything else is refused as a read. A `when` that reads a name other than `inputs`, `self`, `locals` and `components` (the type name `bool`, which a loop variable of that name hides) is no guard either, because the same text could mean another condition in the reader. A skipped entry has no outputs, so the branch that reads it is never evaluated, and a key the component does not declare fails only in a build that emits the component. |
+| `components[].traits[].when` | Optional. The same form as `components[].when`: exactly one `${ }` hole that gives a bool, compiled with the same checks and with the same scope, so it does not see the loop variable and reads an earlier entry that has a `when` only where that entry's own `when` holds. The trait is emitted on the component only when it is true; a trait whose `when` is false is left out, its properties are not evaluated, and the component is emitted either way. A `null` is false. The error of a bad `when` names `spec.components[i].traits[j].when`. In an entry with `forEach` the `when` is evaluated once for each instance and gives the same answer each time. |
+| `components[].forEach` | Optional `{as, in}`. `in` is exactly one `${ }` hole that gives a list. `as` is the loop variable, a CEL identifier. A filter per element goes in `in`. |
+| `components[].name`, `properties`, `annotations` | Optional. Strings may hold `${ }` expressions. `name` is a string template. |
 
 A string that is exactly one `${ expr }` keeps the CEL type of the result. A string with `${ }`
 inside is a string template. `$${` writes a literal `${`. So `$$${X}` writes `$${X}`, the
 form that [Flux post-build variable
 substitution](https://fluxcd.io/flux/components/kustomize/kustomizations/#post-build-variable-substitution)
-turns into a literal `${X}` where it runs over the object. `values[].expr`, `when` and
+turns into a literal `${X}` where it runs over the object. `locals[].expr`, `when` and
 `forEach.in` take exactly one hole and no other text. `Load` stores all these strings as
 written and compiles none of them.
 
@@ -109,14 +109,14 @@ of another type than the key's or outside its `enum`. It refuses a `requiredWhen
 no property of an object (an input itself, an array's `items`, an `additionalPropertiesSchema`), which
 has no sibling to name.
 A null entry in a list of strings or of objects with fixed fields is refused with its path,
-because YAML would drop it. Examples are `types`, `values`, `parts`, `traits`, `exclusive` and the
+because YAML would drop it. Examples are `types`, `locals`, `components`, `traits`, `exclusive` and the
 `keys` of an exclusive group. A list of free-form items keeps its nulls. Examples are `enum` and
-any list inside a `default` or inside the `properties` of a part or a trait.
+any list inside a `default` or inside the `properties` of a component or a trait.
 In a free-form value, such as a `default`, the keys of a mapping must differ after YAML
 resolves them, so `{1: a, 01: b}`, `{true: a, True: b}` and `{0.0: a, -0.0: b}` are refused.
 In every map whose keys `Load` decodes into Go strings, two keys that decode to the same string
 are also refused. Examples are the inputs, the `properties`, `gatedPaths` and `valueGatedPaths` (at both levels) of a schema, the
-`properties` of a part or a trait, and the annotations. The YAML decoder refuses two keys with
+`properties` of a component or a trait, and the annotations. The YAML decoder refuses two keys with
 the same spelling. `Load` also refuses two keys with different spelling that decode to one
 string, such as `image` and `!!binary aW1hZ2U=`. Keys that decode to different strings, such as
 `1` and `01`, stay apart. In such a map, a null key is skipped with its value, as yaml.v3 skips
@@ -149,7 +149,7 @@ spec:
   supports: [webservice, role-deployment]   # required; ["*"] names every component type
   inputs:
     path: {type: string, default: /metrics}
-  parts:
+  components:
     - id: scrape
       type: servicemonitor.monitoring.coreos.com@v1
       properties:
@@ -161,14 +161,14 @@ spec:
         labels: {team: acme}
 ```
 
-`metadata`, `spec.celEnv`, `spec.inputs`, `spec.exclusive`, `spec.values` and `spec.parts` take the
+`metadata`, `spec.celEnv`, `spec.inputs`, `spec.exclusive`, `spec.locals` and `spec.components` take the
 rules of the table above, including the refusal of `boundedBy` and `derived` on an input: neither a
 model nor a trait document can state what bounds an input or whether launcher computes it, because
 nothing holds such a statement (go-kure/launcher#1956). A trait differs from a model in three fields:
 
 | Field | Rule |
 |---|---|
-| `spec.carrierTraits` | Optional when `spec.parts` names a part, and a document needs at least one part or one carrier trait. Each entry asks for one trait on the component that carries the trait (the carrier), as a part asks for one component. It has `id`, `type` and optionally `when` and `properties`, and nothing else: `forEach`, `name`, `traits` and `annotations` are refused as unknown fields, so a carrier trait is not repeated. `type` is a full identity, and it is resolved as a trait type only, so `configmap@v1` is the component in `spec.parts` and the trait in `spec.carrierTraits`. The `id` is an identifier that no part and no other carrier trait has. Its `when` and `properties` take the expressions of a part's, and read the same scope, including the outputs of the parts a site may read. |
+| `spec.carrierTraits` | Optional when `spec.components` has an entry, and a document needs at least one such entry or one carrier trait. Each entry asks for one trait on the component that carries the trait (the carrier), as an entry of `spec.components` asks for one component. It has `id`, `type` and optionally `when` and `properties`, and nothing else: `forEach`, `name`, `traits` and `annotations` are refused as unknown fields, so a carrier trait is not repeated. `type` is a full identity, and it is resolved as a trait type only, so `configmap@v1` is the component in `spec.components` and the trait in `spec.carrierTraits`. The `id` is an identifier that no entry of `spec.components` and no other carrier trait has. Its `when` and `properties` take the expressions of an entry's, and read the same scope, including the outputs of the components a site may read. |
 | `spec.supports` | Required: a document without it, with `null` or with an empty list is refused, naming `spec.supports`. Each entry is a component type name with no version, as a type is written in `app.yaml` (`webservice`) or as a member type (`role-deployment`): lowercase letters, digits, hyphens and dots, and no entry twice. A trait that fits every component writes the one entry `"*"`, alone: `*` with any other entry is refused, naming the entry. No component type can be written `*`, so it never names a real one. The loader checks the form of each name and looks none up: the rule matches the list to the carrier ("Trait lowering"). |
 | `spec.outputs` | There is none. A trait publishes no record for another component to read, so a document that writes `outputs` is refused as an unknown field, naming it and its line. |
 
@@ -176,26 +176,26 @@ nothing holds such a statement (go-kure/launcher#1956). A trait differs from a m
 aliases or merge keys, an unknown field refused with its name and line, a null entry in a typed
 list refused with its path. Its checks run in document order: the metadata, `spec.celEnv`,
 `spec.supports`, the inputs in alphabetical order of their names, the exclusive groups, then the
-values, the parts and the carrier traits.
+locals, the entries of `spec.components` and the carrier traits.
 
 ### Trait lowering
 
 `Registry.RegisterTrait(t)` compiles the trait and registers it on the Transformer as a trait
 lowering rule (`oam.TraitLoweringRule`, through `RegisterTraitLowering`, so a policy's forbid,
 allow and require lists judge each trait the document writes, as they judge the trait of a model's
-part). It then declares its type **identity-only**: a document writes the trait by its full identity,
+components). It then declares its type **identity-only**: a document writes the trait by its full identity,
 `scrape.acme.example@v1`, and `@v1` equals `@v1.0.0` (the registry key `scrape.acme.example@v1.0.0`
 is the same identity, spelled with its full version); the short name `scrape` and the name with no
 version are refused with `oam.ErrTypeIdentityRequired` naming the identity. A registration is refused, with nothing left
 registered, when the type is registered or declared already, when its name is the plain name of a
-registered trait type that no declared type claims, when a part type is not a declared component type,
-when a trait type on a part or a carrier trait is not a declared trait type (the error names
-`spec.parts[i].traits[j].type` or `spec.carrierTraits[i].type`), or when the models its parts name
+registered trait type that no declared type claims, when the type of an entry of `spec.components` is not a declared component type,
+when a trait type on a component or a carrier trait is not a declared trait type (the error names
+`spec.components[i].traits[j].type` or `spec.carrierTraits[i].type`), or when the models its components name
 nest deeper than `model.MaxNestingDepth`.
 
 Where a component carries the trait, the rule builds the document as a model rule builds one, with
-the same limits of the build, the same part names (`<carrier>-<part>`, from the allocator of the
-run) and the same reads of `parts.<id>.name`:
+the same limits of the build, the same component names (`<carrier>-<name>`, from the allocator of
+the run) and the same reads of `components.<id>.name`:
 
 - The properties of the trait are its inputs: an input the carrier does not set takes its default,
   and an explicit null reads as not set. A `ClusterProfile` binding for the trait's type is merged
@@ -211,21 +211,21 @@ run) and the same reads of `parts.<id>.name`:
   `oam.ComponentLabelValue(self.name)`: the name itself up to 63 characters and a shortened form
   after, so a selector built from it matches the pods. `self.appLabel` is declared for a trait only;
   a model that reads it is refused when it compiles.
-- Each part is a component the engine builds in the next round, and each carrier trait is a trait the
+- Each entry of `spec.components` is a component the engine builds in the next round, and each carrier trait is a trait the
   engine applies to the carrier. The `metadata` trait as a carrier trait stamps the labels and
-  annotations its author chose on the objects the carrier generates. A carrier trait counts as one part
-  against `model.MaxParts`. When no part and no carrier trait is emitted, the render fails with
+  annotations its author chose on the objects the carrier generates. A carrier trait counts as one component
+  against `model.MaxComponents`. When no component and no carrier trait is emitted, the render fails with
   `model.ErrInvalid`.
-- A trait on a part is sealed at trait position, as the engine seals the output of any trait rule:
+- A trait on an added component is sealed at trait position, as the engine seals the output of any trait rule:
   it takes no capability step, so a `ClusterProfile` binding is not merged into it and a missing
   binding is not refused. A trait that needs the platform's rendering (`expose`) fails for what it
-  lacks, so a trait document cannot use one on a part.
+  lacks, so a trait document cannot use one on a component it adds.
 - The carrier is the component as the engine holds it in the round that lowers the trait. Where a
   component rule forwarded the trait to one of its members (a `webservice` sends a trait of a
   custom type to its `role-deployment` member), the carrier is that member, which keeps the
   component's name.
-- A trait written on a component of a model type is forwarded to the model's parts (see "Traits on a
-  model component"), so the carrier is the part it lands on.
+- A trait written on a component of a model type is forwarded to the components the model emits (see "Traits on a
+  model component"), so the carrier is the component it lands on.
 - The rule checks `spec.supports` against the carrier before it builds anything. The list names the
   carrier when one entry equals the type the author wrote in `app.yaml` (`webservice`) or the member type
   the trait lands on (`role-deployment`), or when the list is `["*"]`. The type of a model, which carries a
@@ -244,24 +244,24 @@ run) and the same reads of `parts.<id>.name`:
 A trait document cannot state `boundedBy` on an input, because a bound is published where a test holds
 it. `Registry.RegisterTrait` derives one case instead, and the schema the trait publishes
 (`TraitRule.PropertySchema`, and so `Transformer.HandlerSchemas`) carries it: an input that is the
-**whole value of one property of one part** takes the `boundedBy` classes that the part's type declares
+**whole value of one property of one entry of `spec.components`** takes the `boundedBy` classes that the entry's type declares
 for that property. Any other use of an input publishes none, which `oam.PropertySchema.BoundedBy`
 allows: a property that declares none is not shown to be unbounded. The loaded `Trait` is not changed.
-The limits themselves stay enforced when the build lowers the part, whatever the schema publishes.
+The limits themselves stay enforced when the build lowers the component, whatever the schema publishes.
 
 An input takes the classes when all of these hold:
 
 | Condition | Case that publishes none |
 |---|---|
-| The input is read once in the whole document: in every property, `when`, `forEach.in`, `name`, annotation, value, carrier trait and trait on a part | A second read anywhere, a read inside a comprehension included; an input read through a value (`values.x`) |
-| The read is the whole value of a string of the part's `properties`: one hole that is exactly `inputs.x`, so `${ inputs.x }` and `${ ( inputs.x ) }` count | Text around the hole (`${ inputs.x }Gi`), an expression (`${ inputs.x + "Gi" }`) |
-| Between the part and the string lie map keys only | A list element, at any depth |
-| Each key is a property the part's type declares, the first at the top level and each next below the one before it | A key an open object takes without declaring it, a property the type does not declare, a type that declares no bounds, a part that is a model |
+| The input is read once in the whole document: in every property, `when`, `forEach.in`, `name`, annotation, local, carrier trait and trait on a component | A second read anywhere, a read inside a comprehension included; an input read through a local (`locals.x`) |
+| The read is the whole value of a string of the entry's `properties`: one hole that is exactly `inputs.x`, so `${ inputs.x }` and `${ ( inputs.x ) }` count | Text around the hole (`${ inputs.x }Gi`), an expression (`${ inputs.x + "Gi" }`) |
+| Between the entry and the string lie map keys only | A list element, at any depth |
+| Each key is a property the entry's type declares, the first at the top level and each next below the one before it | A key an open object takes without declaring it, a property the type does not declare, a type that declares no bounds, an entry whose type is a model |
 
-Two more limits. Only a property of a part counts: an input written into a property of a carrier trait or
-of a trait on a part publishes none, though built-in traits declare bounds (`scaler`, `pvc`, `volsync`).
+Two more limits. Only a property of an entry of `spec.components` counts: an input written into a property of a carrier trait or
+of a trait on a component publishes none, though built-in traits declare bounds (`scaler`, `pvc`, `volsync`).
 And only the classes of the property's own schema node go on the input: the properties of an object
-input publish none, even where the keys of the part's schema carry their own.
+input publish none, even where the keys of the entry's schema carry their own.
 
 `TestBoundedBy_TraitDerived` (`pkg/oam/builtin/registry`) holds every derived class: for each component
 row of `TestBoundedBy_Rows` whose path no list lies on, a trait whose input is the whole value at that path
@@ -289,8 +289,8 @@ so `x in list` and `k in map` compile. The golden file marks each disabled funct
 
 A variable has a type from the input schema. `inputs.<name>` has the type of its schema. An
 `object` input is `map(string, dyn)` and a `types` union is `dyn`. A list inside an object
-input is therefore `dyn`. `self.name` and `self.application` are strings, and so is `self.appLabel`, which a trait has and a model has not. `values.<name>` has
-the type of its expression. A value reads inputs and earlier values only.
+input is therefore `dyn`. `self.name` and `self.application` are strings, and so is `self.appLabel`, which a trait has and a model has not. `locals.<name>` has
+the type of its expression. A local reads inputs and earlier locals only.
 
 A comment in a hole runs from `//` to the end of the line, as in CEL. A `}` or a quote inside a
 comment does not close the hole and does not open a string. A comment with no newline after it
@@ -312,12 +312,12 @@ A key of an object input is tested with `in`: `'key' in inputs.obj`, and
 test: it fails with `no such key: key` when the key is absent, and is true only when the key is
 present with a null value.
 
-A value that is exactly one reference to an input or to an earlier value has the declared type
-of that reference. If the input is optional, the value is also nullable, so `values.x == null`
+A local that is exactly one reference to an input or to an earlier local has the declared type
+of that reference. If the input is optional, the local is also nullable, so `locals.x == null`
 compiles. Any other expression has the type that the checker reports. The checker drops the
 nullable wrapper of a list or map result, so `inputs.tags + []` is not nullable. It keeps the
 wrapper of a scalar result, so `cel.bind(x, inputs.nick, x)` with an optional string `nick` is
-still nullable. A local name `values` in a `cel.bind` or a comprehension hides the model values
+still nullable. A name `locals` bound by a `cel.bind` or a comprehension hides the model's locals
 inside its scope, as in CEL.
 
 Four rules keep an expression deterministic and bounded:
@@ -340,9 +340,9 @@ The four numbers are start values. Raising a limit later breaks no model. Loweri
 
 `model.Compile(m)` compiles every expression site of a loaded model. `Compiled.Eval(path, scope)`
 runs one site and returns the Go value, the actual cost and an error. A site is named by its
-path: `spec.values[0].expr`, `spec.parts[0].when`, `spec.parts[0].forEach.in`,
-`spec.parts[0].name`, `spec.parts[0].properties.a.b`, `spec.parts[0].properties.list[1]`,
-`spec.parts[0].traits[0].properties.a` and `spec.parts[0].annotations.k`. Every string in
+path: `spec.locals[0].expr`, `spec.components[0].when`, `spec.components[0].forEach.in`,
+`spec.components[0].name`, `spec.components[0].properties.a.b`, `spec.components[0].properties.list[1]`,
+`spec.components[0].traits[0].properties.a` and `spec.components[0].annotations.k`. Every string in
 `properties`, in `traits[].properties` and in `annotations` is a site, with or without a hole. An
 unknown path is an error.
 
@@ -354,59 +354,59 @@ the path segment, so the key `1` gives `.1`. The integer key `1` and the string 
 path, so a map that holds both is refused.
 
 `Compile` returns the first failure, which wraps `ErrInvalid` and names the site. The order is the
-values, then for each part: `when`, `forEach.in`, `name`, the properties (keys sorted at every
+locals, then for each entry of `spec.components`: `when`, `forEach.in`, `name`, the properties (keys sorted at every
 level), for each trait its `when` and then its properties, and the annotations. The scope of a site is the inputs, `self`, the
-earlier values, the earlier parts that have no `forEach` (`parts.<id>`; one with a `when` only where its `when` holds) and, for `name`, the properties, the traits and the annotations of a `forEach`
-part, the loop variable. `when` (of a part and of a trait) and `forEach.in` do not see the loop variable. The loop variable
+earlier locals, the earlier entries that have no `forEach` (`components.<id>`; one with a `when` only where its `when` holds) and, for `name`, the properties, the traits and the annotations of a `forEach`
+entry, the loop variable. `when` (of an entry and of a trait) and `forEach.in` do not see the loop variable. The loop variable
 has the element type of `forEach.in`.
 
-**Parts.** `Compiled.Expand(tr, scope, naming, partName)` evaluates the values, then each part in document
-order. A part whose `when` is false emits nothing, and a trait whose `when` is false is not put on its component. A part with `forEach` emits one component for
-each element. A part without a `name` takes its id. After it builds a part that has no
+**Components.** `Compiled.Expand(tr, scope, naming, componentName)` evaluates the locals, then each entry of
+`spec.components` in document order. An entry whose `when` is false emits nothing, and a trait whose `when` is false is not put on its component. An entry with `forEach` emits one component for
+each element. An entry without a `name` takes its id. After it builds an entry that has no
 `forEach`, `Expand` asks the Transformer for the outputs of that component
 (`ComponentOutputsNamed`, with `naming` as the Naming hook) and stores each as a record under the
-part id: the part's own object (key `object`) is `name`, and every other output is a record
-`{name}` under its key. A part that its `when` skips gets no query and no record. A later part reads `parts.<id>.name` or `parts.<id>.<key>.name`, so the name
+entry's id: the component's own object (key `object`) is `name`, and every other output is a record
+`{name}` under its key. An entry that its `when` skips gets no query and no record. A later entry reads `components.<id>.name` or `components.<id>.<key>.name`, so the name
 follows an authored object name and the Naming hook, as the name of the built object does. The Go
 API keeps the whole answer (`oam.Output`: key, kind, name). `tr` must declare the type
-identities of the parts (`registry.DeclareTypes`): a type that does not resolve declares no output,
-so a read of it fails as an undeclared key. `Eval` takes the same records in `Scope.Parts`, and it
+identities of the components (`registry.DeclareTypes`): a type that does not resolve declares no output,
+so a read of it fails as an undeclared key. `Eval` takes the same records in `Scope.Components`, and it
 refuses a key that is not there with the same error. `Expand` reads the inputs and `self` from the
-scope and sets the other fields itself. `partName` turns the name of a part into the name of its
-component. The lowering rule passes the name allocator here. A nil `partName` keeps the name. More
-than 50 components in one call fail with `model.ErrLimit`. The count comes after `when` and
+scope and sets the other fields itself. `componentName` turns the name of an entry into the name of
+its component. The lowering rule passes the name allocator here. A nil `componentName` keeps the
+name. More than 50 components in one call fail with `model.ErrLimit`. The count comes after `when` and
 `forEach`. `Expand` checks no trait against a capability and runs no transform.
 
-**Manifest inlines.** `Compiled.ManifestInlines(tr, scope, naming, partName, timeout)` evaluates the
-`inline` property of every `manifests` part and returns the text for each, as `ManifestInline`
-(`Part`, `Index`, `Inline`), in part order and then element order. It evaluates without emitting,
+**Manifest inlines.** `Compiled.ManifestInlines(tr, scope, naming, componentName, timeout)` evaluates the
+`inline` property of every `manifests` component and returns the text for each, as `ManifestInline`
+(`ComponentID`, `Index`, `Inline`), in the order of `spec.components` and then element order. It evaluates without emitting,
 and it judges nothing: what to make of the text is the caller's. It runs the expansion of `Expand`
-with the `when` of every part treated as true, so a part whose `when` is false is evaluated and
-returned, and a later part that reads it finds it bound. It runs under the limits of one build,
-from a budget of its own: 500 parts, 10,000,000 cost units, 1 MiB of properties and a deadline of
+with the `when` of every entry treated as true, so an entry whose `when` is false is evaluated and
+returned, and a later entry that reads it finds it bound. It runs under the limits of one build,
+from a budget of its own: 500 components, 10,000,000 cost units, 1 MiB of properties and a deadline of
 `timeout` (`BuildTimeout`, one second, where `timeout` is zero; a negative one is refused). Those
-limits stop it whatever `scope.Ctx` holds, and `scope.Ctx`, where set, stops it too. A part with no
+limits stop it whatever `scope.Ctx` holds, and `scope.Ctx`, where set, stops it too. An entry with no
 `inline` (one that sets a `url`) gives no entry, and an `inline` that is not a string is refused. A
-failure returns no output. `naming` is the Naming hook of the build, and the outputs of a part are
-asked as an emit asks them, about a member the model emits, so a read of `parts.<id>.name` holds
+failure returns no output. `naming` is the Naming hook of the build, and the outputs of a component are
+asked as an emit asks them, about a member the model emits, so a read of `components.<id>.name` holds
 the name an emit gives. It applies no image policy: an image reference is held to no level, so a
-part that an emit under a stricter level would refuse does not stop the call. Three limits, each
+component that an emit under a stricter level would refuse does not stop the call. Three limits, each
 fail-closed:
 
 - A `when` that guards its own expressions (`when: inputs.db != null` over `${ inputs.db.name }`)
   makes the whole call fail when `db` is null, because the expression runs unguarded. What that
   means is the caller's to decide.
-- The limits count the parts whose `when` is false, so a model that emits within them can be
+- The limits count the entries whose `when` is false, so a model that emits within them can be
   refused here.
-- `Index` is the element of `forEach` and reads 0 for a part with no `forEach`.
+- `Index` is the element of `forEach` and reads 0 for an entry with no `forEach`.
 
 **Manifest inlines of a trait.** A `kind: Trait` document is read the same way, with the same call
 and so the same reading, limits and fail-closed rules: `model.CompileTrait(t)` compiles the trait
 as a `Registry` does, `model.TraitScope(t, properties, carrier, application)` builds the scope a
 lowering builds for the trait written with `properties` on the component named `carrier`, and
-`ManifestInlines` takes both. To match an emit, `partName` gives a part the name that
-`oam.GeneratedName(carrier, part)` gives, which is the name the name allocator gives it
-(`<carrier>-<part>`, shortened by the one rule for generated names where it is too long).
+`ManifestInlines` takes both. To match an emit, `componentName` gives an entry the name that
+`oam.GeneratedName(carrier, name)` gives, which is the name the name allocator gives it
+(`<carrier>-<name>`, shortened by the one rule for generated names where it is too long).
 The scope holds the default of every input that has one, overlaid with `properties` (an explicit
 null reads as absent and never overwrites a default), and `self` names the carrier, the application
 and `appLabel`; `scope.Ctx` is nil until the caller sets it. `TraitScope` validates nothing: not
@@ -431,9 +431,9 @@ refuses it in these cases.
   type already claims as its short name, and `definition.Register` returns an error.
 - The model has no `spec.outputs` (left out, or `null`). The error names the model. `outputs: {}`
   registers a model that publishes nothing.
-- A part type or a trait type is not declared on the Transformer. The error names the path of the
-  part or the trait. A model can name only a model registered before it, so no cycle exists.
-- The models nest more than 4 deep. A model with no model part has depth 1. The depth is read from
+- The type of a component or of a trait is not declared on the Transformer. The error names the path of the
+  component or the trait. A model can name only a model registered before it, so no cycle exists.
+- The models nest more than 4 deep. A model with no entry of a model type has depth 1. The depth is read from
   the rules the Transformer holds, so it counts a model that another registry registered. The error
   names the model.
 
@@ -448,47 +448,48 @@ identity of its metadata as family and version, the version in the canonical for
 lowering error stays `component/<key>`: the key already ends in the version, so it takes no second
 suffix.
 
-A component of the model type lowers into the components of its parts.
+A component of the model type lowers into the components of its `spec.components`.
 
 - An input that the component does not set, or sets to an explicit null, takes its default. `self.name` is the component name and
   `self.application` is the name of its document.
-- A part is named `<component>-<part>`. The name allocator of the run gives it, so two parts that want
-  one name fail the build, and the error names the name.
+- An emitted component is named `<component>-<name>`, where `<name>` is the `name` of its entry, or
+  the `id` where the entry sets none. The name allocator of the run gives it, so two that want one
+  name fail the build, and the error names the name.
 - The model publishes its `spec.outputs` (`oam.OutputProvider`): the rule renders the model once
-  on the allocator of the query and answers each output as the record of one of its parts, forwarded
+  on the allocator of the query and answers each output as the record of one of the components it emits, forwarded
   under the key of the output (`oam.OutputDecl.ForwardOf`, `ForwardKey`). A consumer reads
-  `parts.<id>.<key>.name` of a model part as it reads one of a built-in type. The build then holds
-  each against the component the part emitted, asked as a consumer asks it, and refuses a build in
-  which the two differ, naming the model component, the output and the part. A model with
+  `components.<id>.<key>.name` of an entry whose type is a model as it reads one of a built-in type. The build then holds
+  each against the component the model emitted, asked as a consumer asks it, and refuses a build in
+  which the two differ, naming the model component, the output and the entry. A model with
   `outputs: {}` renders nothing for the query.
-- The model forwards the endpoints of its parts (`oam.NamedEndpointProvider`), so a connection can
+- The model forwards the endpoints of the components it emits (`oam.NamedEndpointProvider`), so a connection can
   name a model component as its target and a consumer builds its connection graph from the
   model as from a typed component. The rule renders the model once on the allocator of the query
   and asks the Transformer for the endpoints of each component the render emitted
-  (`Transformer.ComponentEndpointsWithin`), as it asks for their outputs: a part is asked as a
-  consumer would ask the part's own component, under the name the build gives it and under the
-  Naming hook of the run. The endpoints come in part order, a part that declares none adds none,
-  and a model whose parts declare none declares none, so a connection to it is refused as before.
-  Two parts that declare an endpoint of one name fail the query, and the error names the model
-  component, both parts and the endpoint name. The pods of every part carry the label of the
+  (`Transformer.ComponentEndpointsWithin`), as it asks for their outputs: each is asked as a
+  consumer would ask that component, under the name the build gives it and under the
+  Naming hook of the run. The endpoints come in the order the components are emitted, one that declares none adds none,
+  and a model whose components declare none declares none, so a connection to it is refused as before.
+  Two components that declare an endpoint of one name fail the query, and the error names the model
+  component, both entries and the endpoint name. The pods of every emitted component carry the label of the
   authored component, so a platform keys the egress and endpoint-ingress peers of a model
   application by the component it wrote (`TransformContext.EgressPeers`, `IngressPeers`): the
-  NetworkPolicy synthesis reads the peers of the authored component when the part's own name has
-  none. Every part gets its own egress policy, which selects its own pods. Endpoint ingress is read
-  for the model component as a whole: where any part has peers under its own name only those parts
+  NetworkPolicy synthesis reads the peers of the authored component when the emitted component's own name has
+  none. Every emitted component gets its own egress policy, which selects its own pods. Endpoint ingress is read
+  for the model component as a whole: where any emitted component has peers under its own name only those components
   get policies and the authored component's list is ignored, and where none has, the authored list
-  is served by the first part by name. A peers key that is the emitted name of one component's part
+  is served by the first component by name. A peers key that is the emitted name of a component of one authored component
   and the authored name of another component refuses the build.
-- `parts.<id>.name` and `parts.<id>.<key>.name` read the name that the build gives, under the Naming hook of the run where one
+- `components.<id>.name` and `components.<id>.<key>.name` read the name that the build gives, under the Naming hook of the run where one
   is set (`LoweringContext.NamingHook`). The hook sees the name of the document as it stands in that
-  round. The lowering rule emits a kind part (a Secret or a ConfigMap), and the build names its object
-  after the part and never asks the hook for it. So the rule's read does not ask the hook for the
-  role `object` either. A part that is itself a lowering rule (a model, for one) keeps the whole
+  round. The lowering rule emits a component of a kind type (a Secret or a ConfigMap), and the build names its object
+  after the component and never asks the hook for it. So the rule's read does not ask the hook for the
+  role `object` either. A component whose type is itself a lowering rule (a model, for one) keeps the whole
   hook, because the build gives it to that rule. A direct `Expand` keeps the hook, because a later
   `Transform` asks it.
 - The rule tells the `TransformContext.EmitHook` of the run about each component it emits, with the
-  model, the part, the type as written, the name, the properties and the traits the part emitted.
-  Each trait has its type as written and its evaluated properties, in the order of the part, and a
+  model, the id of the entry, the type as written, the name, the properties and the traits of the component.
+  Each trait has its type as written and its evaluated properties, in the order of the entry, and a
   trait whose `when` is false is not reported. The traits are told as the model emitted them, before
   the capability merge; a trait forwarded from the model's component is not among them, because it
   is on the component the consumer authored. Every map, slice and array in the properties and the traits is copied. A
@@ -496,9 +497,9 @@ A component of the model type lowers into the components of its parts.
   that. The rule tells the hook
   after the whole render succeeded, so a render that fails reports nothing. A direct `Expand` calls no hook:
   its components are not emitted by a build. A hook error fails the build and names the model and the
-  part.
-- A trait on the model's component is forwarded to the parts, as "Traits on a model component" says.
-- A part type and a trait type stay as the model wrote them. The engine resolves an identity to the
+  entry.
+- A trait on the model's component is forwarded to the emitted components, as "Traits on a model component" says.
+- The type of a component and of a trait stay as the model wrote them. The engine resolves an identity to the
   registered name after each round, as it does for an authored component. A plain name that a handler
   or a rule is registered under stays as written. A model that emits no component is refused with
   `model.ErrInvalid`.
@@ -506,32 +507,32 @@ A component of the model type lowers into the components of its parts.
 ### Traits on a model component
 
 A component of a model type takes traits, written in the document or by an outer model in the
-`traits:` of a part that is itself a model. The rule gives each to the components of the parts, after
+`traits:` of an entry whose type is itself a model. The rule gives each to the emitted components, after
 the traits the model wrote on them, in the order the component has them.
 
 - **Object-wide traits** (`metadata`, `prune-protection`, `force-replace`; `oam.IsObjectWideTrait`)
-  go to every part of any model, with or without `spec.traitsTo`.
-- **Every other trait** goes to the one part of `spec.traitsTo` that the build emits. That part takes
+  go to every component of any model, with or without `spec.traitsTo`.
+- **Every other trait** goes to the one entry of `spec.traitsTo` that the build emits. That component takes
   it as a component of its own type would, so a trait that does not fit the type is refused there. A
-  build that emits none or two of the listed parts is refused with `model.ErrInvalid`, naming the
+  build that emits none or two of the listed entries is refused with `model.ErrInvalid`, naming the
   component, the model and the list, whether or not the component carries a trait. Two emitted
-  targets that share a `name` are refused before that, by the name check any two parts meet: the
-  error names the model and the later part (`part "<id>"`) and says that the generated name
+  targets that share a `name` are refused before that, by the name check any two components meet: the
+  error names the model and the later entry (`spec.components entry "<id>"`) and says that the generated name
   `<component>-<name>` collides.
 - **A model with no `traitsTo`** refuses every other trait with `model.ErrTraitsUnsupported`, naming
-  the component, the model and the trait type: no part is the one the trait belongs to, and dropping
+  the component, the model and the trait type: no component is the one the trait belongs to, and dropping
   it would ignore what somebody wrote. It refuses a `metadata` trait that sets `podMetadata` or
-  `workload` in the same way, because pod labels and annotations belong to the pods of one part; a
+  `workload` in the same way, because pod labels and annotations belong to the pods of one component; a
   null sets nothing. Where the model has a
-  target, the target takes the `metadata` trait as written, and every other part takes it without
+  target, the target takes the `metadata` trait as written, and every other component takes it without
   `podMetadata` and `workload`: its objects carry the labels, its pods do not.
-- **A target that is a model** forwards again by its own `traitsTo`. The limits on parts and on
+- **A target that is a model** forwards again by its own `traitsTo`. The limits on components and on
   nesting are unchanged.
-- **The records a model reads about its parts** (`parts.<id>`) are made before forwarding, so they do
+- **The records a model reads about its components** (`components.<id>`) are made before forwarding, so they do
   not see a trait of the model's component.
 - **The build and the endpoints query enforce these rules.** An outputs query (`ComponentOutputs`)
   answers names and is no validation: it enforces the one-target rule only for a model that
-  publishes outputs, and does not check a trait forwarded into a part that is itself a model.
+  publishes outputs, and does not check a trait forwarded into a component whose type is a model.
 
 **Where a forwarded trait meets one the model wrote**, both are on one component, and they are judged
 as two traits on that component are. Two that claim one object name (`scaler`, `rbac`,
@@ -544,7 +545,7 @@ One case changes what takes effect with no message. An `env-from` trait (or `ext
 duplicate key. An `env` trait wins over a key the model imported. This is Kubernetes behaviour, as
 on a plain component.
 
-A table in the model that routes each kind of trait to a part of its own, and routing by the role of
+A table in the model that routes each kind of trait to a component of its own, and routing by the role of
 a component, are possible future extensions. Neither is built.
 
 The rule enforces the limits of a render and of a build, and `Register` enforces the nesting depth. One
@@ -556,7 +557,7 @@ that the run keeps, so two builds on one rule never share it. A limit that is br
 
 | Limit | Value | What counts | Where it is checked |
 |---|---|---|---|
-| `MaxBuildParts` | 500 | Components that all renders of the build give, after `when` and `forEach` | Before the parts of a `forEach` are built |
+| `MaxBuildComponents` | 500 | Components that all renders of the build give, after `when` and `forEach` | Before the components of a `forEach` are built |
 | `MaxBuildCost` | 10,000,000 | Actual CEL cost units that all expressions of the build spent | After each expression |
 | `MaxBuildPropertyBytes` | 1 MiB | The size as JSON of the properties of the components and of their traits that the build emitted | After each render |
 | `BuildTimeout` | 1 s, or `TransformContext.ModelBuildTimeout` where the caller sets it | Time from the first model render of the build | Before and after each expression, and inside a long comprehension |
@@ -580,7 +581,7 @@ deadline starts at the first model render of the build and not at the start of t
 `Expand` or `Eval` has no build and so no build limit. The deadline can bind long before the cost limit: on
 a loaded development host, one expression of 700,000 cost units (`lists.range(50000).map(i, i)`) ran for
 about 2.8 s. The tests of the hostile builds (`rule_hostile_build_test.go`) set each limit against a control
-under it: 510 parts against 459 across nested models, 100,000 parts against 50 in one render, one input byte
+under it: 510 components against 459 across nested models, 100,000 components against 50 in one render, one input byte
 more than fits in 1 MiB against the longest input that fits, and a build of about 3,000 units against one of
 about 4,500 for the cost sum, which runs at a lowered limit of 3,500. At the real limit they show only that a
 build of slow expressions fails with a limit error, at the deadline or at the cost, whichever comes first.
@@ -593,7 +594,7 @@ is skipped on a host that is fast enough to pass it, because a pass shows nothin
 with text around a hole, or with several holes, gives a string. A `[]byte` result is a copy: a
 write to it does not change the next result of the site. A map key must be a string. The compile
 check reads the type of the result and refuses a map whose key type is not a string, at every site
-that gives a value: a property, a value and a `forEach.in` list (a map in its elements included).
+that gives a value: a property, a local and a `forEach.in` list (a map in its elements included).
 A map literal with a key of another type, such as `{1: 'a', 'b': 'c'}`, has the key type `dyn`,
 which the check cannot read. Such a map compiles and fails when the site is evaluated, with the
 same words: map keys must be strings.
@@ -748,21 +749,21 @@ identity names one definition: a changed model under the same identity must use 
 | `model.Compile(m)` | Compiles every expression site of `m` with a cache of its own. |
 | `(*Cache).Compile(m)` | The same, with a shared cache from `model.CreateCache()`. `Len()` counts the cached sites. |
 | `(*Compiled).Eval(path, scope)` | Runs one site. Returns the Go value, the actual cost and an error. |
-| `(*Compiled).Expand(tr, scope, naming, partName)` | Builds the components of the parts in document order and binds `parts.<id>.name` and `parts.<id>.<key>.name` from `Transformer.ComponentOutputsNamed`. It runs no transform. |
-| `(*Compiled).ManifestInlines(tr, scope, naming, partName, timeout)` | Returns the evaluated `inline` of every `manifests` part with each `when` treated as true, under the limits of one build. It emits nothing and judges nothing. |
+| `(*Compiled).Expand(tr, scope, naming, componentName)` | Builds the components of `spec.components` in document order and binds `components.<id>.name` and `components.<id>.<key>.name` from `Transformer.ComponentOutputsNamed`. It runs no transform. |
+| `(*Compiled).ManifestInlines(tr, scope, naming, componentName, timeout)` | Returns the evaluated `inline` of every `manifests` component with each `when` treated as true, under the limits of one build. It emits nothing and judges nothing. |
 | `model.NewRegistry(tr)` | Returns a registry for one Transformer. |
 | `(*Registry).Register(m)` | Compiles `m`, refuses it as the Lowering section says, then registers its rule and declares its type. |
 | `(*Registry).RegisterLazy(m, source)` | `Register` for a model that ships with the program: every check but the compile is made now, and the expressions compile once, at the first build that uses the model (`sync.Once`, safe for concurrent first use). A model that does not compile fails that build, and every later one, with `source` in the error. The caller proves the model compiles, as `pkg/oam/shipped` does with a test that compiles each embedded model. |
 | `(*Registry).Rule(key)` | Returns the rule registered under a `Key()`, or nil. |
-| `(*Rule).LowerComponent(comp, lctx)` | Lowers a component of the model type into the components of its parts. |
+| `(*Rule).LowerComponent(comp, lctx)` | Lowers a component of the model type into the components of its `spec.components`. |
 | `(*Rule).ContractMetadata()` | The model's contract (`oam.ContractDescriber`): its identity as family and canonical version, level `higher-level-model`. |
 | `(*Rule).Outputs(comp, lctx)` | Answers the records of `spec.outputs` as forwarded outputs (`oam.OutputProvider`). |
-| `(*Rule).EndpointsNamed(comp, lctx)` | Answers the endpoints of the parts, in part order, as the endpoints of the model component (`oam.NamedEndpointProvider`). |
-| `model.Load(data)` | Decodes one document and checks it. A failure of a decoded document wraps `model.ErrInvalid` and names the field, for example `spec.parts[1].id`. A YAML, `apiVersion` or `kind` failure does not wrap it. A YAML type error, such as a list where a string belongs, names the line of the field and not its path. An explicit tag that does not fit its value, such as `!!bool notabool`, names its line too, when one tagged value is at fault; with two or more, the error has no line. |
+| `(*Rule).EndpointsNamed(comp, lctx)` | Answers the endpoints of the emitted components, in the order of `spec.components`, as the endpoints of the model component (`oam.NamedEndpointProvider`). |
+| `model.Load(data)` | Decodes one document and checks it. A failure of a decoded document wraps `model.ErrInvalid` and names the field, for example `spec.components[1].id`. A YAML, `apiVersion` or `kind` failure does not wrap it. A YAML type error, such as a list where a string belongs, names the line of the field and not its path. An explicit tag that does not fit its value, such as `!!bool notabool`, names its line too, when one tagged value is at fault; with two or more, the error has no line. |
 | `model.LoadTrait(data)` | The same for a `kind: Trait` document (see "Trait document"): returns a `*model.Trait`, and wraps `model.ErrInvalid` for a failure of a decoded document as `Load` does. It registers nothing. |
 | `(*Registry).RegisterTrait(t)` | Compiles a trait, refuses it as "Trait lowering" says, then registers its rule as a trait lowering rule and declares its type identity-only. |
 | `(*Registry).TraitRule(key)` | Returns the trait rule registered under a `(*Trait).Key()`, or nil. |
-| `(*TraitRule).LowerTrait(trait, lctx)` | Lowers a trait on a component into the components of its parts and the traits of its carrier traits. |
+| `(*TraitRule).LowerTrait(trait, lctx)` | Lowers a trait on a component into the components of its `spec.components` and the traits of its carrier traits. |
 | `model.CompileTrait(t)` | Compiles a trait as a `Registry` does, so that its `Compiled` can be given to `ManifestInlines` with a `TraitScope`. It registers nothing. |
 | `model.TraitScope(t, properties, carrier, application)` | The `Scope` a lowering builds for a trait written with `properties` on the component named `carrier`: the defaults of the inputs overlaid with `properties`, and `self` with its `appLabel`. It validates nothing and merges no capability binding. |
 | `(*TraitRule).ContractMetadata()` | The trait's contract (`oam.ContractDescriber`): its identity as family and canonical version, and no level. |
@@ -772,5 +773,5 @@ identity names one definition: a changed model under the same identity must use 
 
 `Load` returns the first failure. The YAML, `apiVersion` and `kind` checks come first. Then come the
 null and duplicate-key checks, the metadata, `spec.celEnv`, the inputs in alphabetical order of
-their names (a Go map keeps no document order), the values and the parts in document order, then
+their names (a Go map keeps no document order), the locals and the entries of `spec.components` in document order, then
 the output keys in alphabetical order.

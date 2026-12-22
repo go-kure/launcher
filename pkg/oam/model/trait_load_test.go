@@ -25,15 +25,15 @@ spec:
     port:
       type: integer
       required: true
-  values:
+  locals:
     - name: target
       expr: "${inputs.path}"
-  parts:
+  components:
     - id: scrape
       name: "${self.name}"
       type: servicemonitor.monitoring.coreos.com@v1
       properties:
-        path: "${values.target}"
+        path: "${locals.target}"
       traits:
         - type: metadata.launcher.gokure.dev@v1
           properties:
@@ -91,13 +91,13 @@ func TestLoadTrait_Valid(t *testing.T) {
 	if got := tr.Spec.Inputs["path"]; got.Type != oam.PropertyTypeString || got.Default != "/metrics" {
 		t.Fatalf("input path = %+v", got)
 	}
-	if len(tr.Spec.Values) != 1 || tr.Spec.Values[0].Name != "target" || tr.Spec.Values[0].Expr != "${inputs.path}" {
-		t.Fatalf("values = %+v", tr.Spec.Values)
+	if len(tr.Spec.Locals) != 1 || tr.Spec.Locals[0].Name != "target" || tr.Spec.Locals[0].Expr != "${inputs.path}" {
+		t.Fatalf("locals = %+v", tr.Spec.Locals)
 	}
-	if len(tr.Spec.Parts) != 1 {
-		t.Fatalf("parts = %d", len(tr.Spec.Parts))
+	if len(tr.Spec.Components) != 1 {
+		t.Fatalf("components = %d", len(tr.Spec.Components))
 	}
-	part := tr.Spec.Parts[0]
+	part := tr.Spec.Components[0]
 	if part.ID != "scrape" || part.Type != "servicemonitor.monitoring.coreos.com@v1" || part.Name != "${self.name}" {
 		t.Fatalf("part = %+v", part)
 	}
@@ -109,8 +109,8 @@ func TestLoadTrait_Valid(t *testing.T) {
 func TestLoadTrait_UnknownFieldRefused(t *testing.T) {
 	cases := []struct{ name, old, repl, want string }{
 		{"top level", "kind: Trait\n", "kind: Trait\nextends: base\n", "extends"},
-		{"spec typo", "  parts:\n", "  partz:\n", "partz"},
-		{"spec field of a model", "  values:\n", "  patches: []\n  values:\n", "patches"},
+		{"spec typo", "  components:\n", "  partz:\n", "partz"},
+		{"spec field of a model", "  locals:\n", "  patches: []\n  locals:\n", "patches"},
 		{"part field", "      traits:\n", "      patches:\n", "patches"},
 		{"metadata field", "  version: v1\n", "  version: v1\n  namespace: x\n", "namespace"},
 	}
@@ -190,11 +190,11 @@ func TestLoadTrait_SupportsEntries(t *testing.T) {
 
 func TestLoadTrait_OutputsRefused(t *testing.T) {
 	for name, repl := range map[string]string{
-		"empty":    "  outputs: {}\n  parts:\n",
-		"an entry": "  outputs:\n    scrape: \"${ parts.scrape.name }\"\n  parts:\n",
+		"empty":    "  outputs: {}\n  components:\n",
+		"an entry": "  outputs:\n    scrape: \"${ components.scrape.name }\"\n  components:\n",
 	} {
 		t.Run(name, func(t *testing.T) {
-			loadTraitRefused(t, traitWith(t, "  parts:\n", repl), "outputs")
+			loadTraitRefused(t, traitWith(t, "  components:\n", repl), "outputs")
 		})
 	}
 }
@@ -249,8 +249,8 @@ func TestLoadTrait_Envelope(t *testing.T) {
 		{"two documents", append(traitWith(t, "", ""), []byte("---\n"+validTrait)...), "one document"},
 		{"anchor", traitWith(t, "    - webservice\n", "    - &w webservice\n"), "anchors"},
 		{"merge key", traitWith(t, "      properties:\n        path:", "      properties:\n        <<: {a: b}\n        path:"), "merge keys"},
-		{"null part", traitWith(t, "  parts:\n    - id: scrape\n", "  parts:\n    - null\n    - id: scrape\n"), "spec.parts"},
-		{"null value", traitWith(t, "  values:\n    - name: target\n", "  values:\n    - null\n    - name: target\n"), "spec.values"},
+		{"null part", traitWith(t, "  components:\n    - id: scrape\n", "  components:\n    - null\n    - id: scrape\n"), "spec.components"},
+		{"null value", traitWith(t, "  locals:\n    - name: target\n", "  locals:\n    - null\n    - name: target\n"), "spec.locals"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -272,13 +272,13 @@ func TestLoadTrait_SharedRules(t *testing.T) {
 		{"celEnv other value", "celEnv: \"1\"", "celEnv: \"2\"", "spec.celEnv"},
 		{"input name with a hyphen", "    path:\n", "    my-path:\n", "spec.inputs"},
 		{"input without a type", "      type: integer\n      required: true\n", "      required: true\n", "spec.inputs.port"},
-		{"exclusive group of one key", "  values:\n", "  exclusive:\n    - keys: [path]\n  values:\n", "spec.exclusive"},
-		{"exclusive group names no input", "  values:\n", "  exclusive:\n    - keys: [path, other]\n  values:\n", "spec.exclusive"},
-		{"value name twice", "  parts:\n", "    - name: target\n      expr: \"${1}\"\n  parts:\n", "spec.values[1].name"},
-		{"value without an expression", "      expr: \"${inputs.path}\"\n", "      expr: \"\"\n", "spec.values[0].expr"},
-		{"part id with a hyphen", "id: scrape", "id: my-scrape", "spec.parts[0].id"},
-		{"part type short name", "type: servicemonitor.monitoring.coreos.com@v1", "type: servicemonitor", "spec.parts[0].type"},
-		{"trait type short name", "type: metadata.launcher.gokure.dev@v1", "type: metadata", "spec.parts[0].traits[0].type"},
+		{"exclusive group of one key", "  locals:\n", "  exclusive:\n    - keys: [path]\n  locals:\n", "spec.exclusive"},
+		{"exclusive group names no input", "  locals:\n", "  exclusive:\n    - keys: [path, other]\n  locals:\n", "spec.exclusive"},
+		{"value name twice", "  components:\n", "    - name: target\n      expr: \"${1}\"\n  components:\n", "spec.locals[1].name"},
+		{"value without an expression", "      expr: \"${inputs.path}\"\n", "      expr: \"\"\n", "spec.locals[0].expr"},
+		{"part id with a hyphen", "id: scrape", "id: my-scrape", "spec.components[0].id"},
+		{"part type short name", "type: servicemonitor.monitoring.coreos.com@v1", "type: servicemonitor", "spec.components[0].type"},
+		{"trait type short name", "type: metadata.launcher.gokure.dev@v1", "type: metadata", "spec.components[0].traits[0].type"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -289,14 +289,14 @@ func TestLoadTrait_SharedRules(t *testing.T) {
 		})
 	}
 	t.Run("no parts", func(t *testing.T) {
-		i := strings.Index(validTrait, "  parts:\n")
-		loadTraitRefused(t, []byte(validTrait[:i]+"  parts: []\n"), "spec.parts")
+		i := strings.Index(validTrait, "  components:\n")
+		loadTraitRefused(t, []byte(validTrait[:i]+"  components: []\n"), "spec.components")
 	})
 }
 
 // A trait that holds a valid exclusive group loads it.
 func TestLoadTrait_ExclusiveLoads(t *testing.T) {
-	doc := strings.Replace(string(traitWith(t, "  values:\n", "  exclusive:\n    - keys: [path, host]\n  values:\n")),
+	doc := strings.Replace(string(traitWith(t, "  locals:\n", "  exclusive:\n    - keys: [path, host]\n  locals:\n")),
 		"    port:\n", "    host:\n      type: string\n    port:\n", 1)
 	tr, err := LoadTrait([]byte(doc))
 	if err != nil {

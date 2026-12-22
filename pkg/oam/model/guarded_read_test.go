@@ -21,7 +21,7 @@ const guardedInputs = `  inputs:
 `
 
 func guardedDoc(parts string) string {
-	return strings.Replace(modelHeader, "  parts:\n", guardedInputs+"  parts:\n", 1) + parts
+	return strings.Replace(modelHeader, "  components:\n", guardedInputs+"  components:\n", 1) + parts
 }
 
 // condDB is a postgresql part with the given when expression.
@@ -62,20 +62,20 @@ func wantInvalid(t *testing.T, err error, wants ...string) {
 
 func TestCompile_AcceptsAGuardedRead(t *testing.T) {
 	for name, tc := range map[string]struct{ when, expr string }{
-		"the when as the test":                  {"inputs.db", "${ inputs.db ? parts.db.name : 'none' }"},
-		"a null else branch":                    {"inputs.db", "${ inputs.db ? parts.db.name : null }"},
-		"an extra term after":                   {"inputs.db", "${ inputs.db && inputs.x ? parts.db.name : null }"},
-		"an extra term before":                  {"inputs.db", "${ inputs.x && inputs.db ? parts.db.name : null }"},
-		"two terms in another order":            {"inputs.db && inputs.x", "${ inputs.x && inputs.db ? parts.db.name : null }"},
-		"a parenthesised test":                  {"inputs.db", "${ (inputs.db) ? parts.db.name : null }"},
-		"a derived output":                      {"inputs.db", "${ inputs.db ? parts.db.app_secret.name : 'none' }"},
-		"an index read":                         {"inputs.db", "${ inputs.db ? parts.db['name'] : 'none' }"},
-		"text around the hole":                  {"inputs.db", "host-${ inputs.db ? parts.db.name : 'none' }"},
-		"a comprehension in the guarded branch": {"inputs.db", "${ inputs.db ? ['a', 'b'].map(s, s + parts.db.name) : [] }"},
+		"the when as the test":                  {"inputs.db", "${ inputs.db ? components.db.name : 'none' }"},
+		"a null else branch":                    {"inputs.db", "${ inputs.db ? components.db.name : null }"},
+		"an extra term after":                   {"inputs.db", "${ inputs.db && inputs.x ? components.db.name : null }"},
+		"an extra term before":                  {"inputs.db", "${ inputs.x && inputs.db ? components.db.name : null }"},
+		"two terms in another order":            {"inputs.db && inputs.x", "${ inputs.x && inputs.db ? components.db.name : null }"},
+		"a parenthesised test":                  {"inputs.db", "${ (inputs.db) ? components.db.name : null }"},
+		"a derived output":                      {"inputs.db", "${ inputs.db ? components.db.app_secret.name : 'none' }"},
+		"an index read":                         {"inputs.db", "${ inputs.db ? components.db['name'] : 'none' }"},
+		"text around the hole":                  {"inputs.db", "host-${ inputs.db ? components.db.name : 'none' }"},
+		"a comprehension in the guarded branch": {"inputs.db", "${ inputs.db ? ['a', 'b'].map(s, s + components.db.name) : [] }"},
 		// The initializer of a bind runs outside the scope of the new variable, so a test there is read as usual.
-		"a bind initializer": {"inputs.db", "${ cel.bind(n, inputs.db ? parts.db.name : 'none', n) }"},
+		"a bind initializer": {"inputs.db", "${ cel.bind(n, inputs.db ? components.db.name : 'none', n) }"},
 		// A leading dot names the model's own variable, so it is no other name.
-		"a leading dot on the name": {".inputs.db", "${ .inputs.db ? parts.db.name : 'none' }"},
+		"a leading dot on the name": {".inputs.db", "${ .inputs.db ? components.db.name : 'none' }"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if err := compileDoc(t, guardedDoc(condDB(tc.when)+reader("", tc.expr))); err != nil {
@@ -91,17 +91,17 @@ func TestCompile_AReadersWhenCarriesTheGuard(t *testing.T) {
 		head, expr string
 		want       []string
 	}{
-		"its when holds the terms":     {"      when: \"${ inputs.db && inputs.x }\"\n", "${ parts.db.name }", nil},
-		"in any order":                 {"      when: \"${ inputs.x && inputs.db }\"\n", "${ parts.db.app_secret.name }", nil},
-		"its own when reads it":        {"      when: \"${ inputs.db && parts.db.name == 'db' }\"\n", "x", []string{"spec.parts[1].when", "parts.db", "not readable"}},
-		"its when lacks the terms":     {"      when: \"${ inputs.x }\"\n", "${ parts.db.name }", []string{"spec.parts[1].properties.data.x", "parts.db", "not readable"}},
-		"its when has only one of two": {"      when: \"${ inputs.db }\"\n", "${ parts.db.name }", nil},
+		"its when holds the terms":     {"      when: \"${ inputs.db && inputs.x }\"\n", "${ components.db.name }", nil},
+		"in any order":                 {"      when: \"${ inputs.x && inputs.db }\"\n", "${ components.db.app_secret.name }", nil},
+		"its own when reads it":        {"      when: \"${ inputs.db && components.db.name == 'db' }\"\n", "x", []string{"spec.components[1].when", "components.db", "not readable"}},
+		"its when lacks the terms":     {"      when: \"${ inputs.x }\"\n", "${ components.db.name }", []string{"spec.components[1].properties.data.x", "components.db", "not readable"}},
+		"its when has only one of two": {"      when: \"${ inputs.db }\"\n", "${ components.db.name }", nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			db := condDB("inputs.db")
 			if name == "its when has only one of two" {
 				db = condDB("inputs.db && inputs.x")
-				tc.want = []string{"parts.db", "not readable"}
+				tc.want = []string{"components.db", "not readable"}
 			}
 			err := compileDoc(t, guardedDoc(db+reader(tc.head, tc.expr)))
 			if tc.want == nil {
@@ -117,24 +117,24 @@ func TestCompile_AReadersWhenCarriesTheGuard(t *testing.T) {
 
 func TestCompile_RefusesAnUnguardedReadOfAPartWithAWhen(t *testing.T) {
 	for name, tc := range map[string]struct{ when, expr string }{
-		"no conditional":                        {"inputs.db", "${ parts.db.name }"},
-		"an unrelated test":                     {"inputs.db", "${ inputs.x ? parts.db.name : null }"},
-		"the false branch":                      {"inputs.db", "${ inputs.db ? null : parts.db.name }"},
-		"a negated test":                        {"inputs.db", "${ !inputs.db ? parts.db.name : null }"},
-		"a test weaker than when":               {"inputs.db && inputs.x", "${ inputs.db ? parts.db.name : null }"},
-		"an || test":                            {"inputs.db", "${ inputs.db || inputs.x ? parts.db.name : null }"},
-		"a ternary in a comprehension":          {"inputs.db", "${ ['a'].map(s, inputs.db ? parts.db.name : s) }"},
-		"a when that is a comprehension":        {"['a'].exists(s, s == 'a')", "${ ['a'].exists(s, s == 'a') ? parts.db.name : null }"},
-		"values hidden by a local variable":     {"inputs.db", "${ ['a'].map(values, parts.db.name) }"},
-		"a literal of another type":             {"1.0 / 2.0 == 0.0", "${ 1 / 2 == 0 ? parts.db.name : 'none' }"},
-		"a literal with the other sign of zero": {"1.0 / -0.0 > 0.0", "${ 1.0 / 0.0 > 0.0 ? parts.db.name : 'none' }"},
-		"a leading dot":                         {"inputs.db", "${ .parts.db.name }"},
-		"a leading dot in the true branch of a test that is not the when": {"inputs.db", "${ inputs.x ? .parts.db.name : null }"},
-		"the key of an index": {"inputs.db", "${ parts.db['name'] }"},
+		"no conditional":                        {"inputs.db", "${ components.db.name }"},
+		"an unrelated test":                     {"inputs.db", "${ inputs.x ? components.db.name : null }"},
+		"the false branch":                      {"inputs.db", "${ inputs.db ? null : components.db.name }"},
+		"a negated test":                        {"inputs.db", "${ !inputs.db ? components.db.name : null }"},
+		"a test weaker than when":               {"inputs.db && inputs.x", "${ inputs.db ? components.db.name : null }"},
+		"an || test":                            {"inputs.db", "${ inputs.db || inputs.x ? components.db.name : null }"},
+		"a ternary in a comprehension":          {"inputs.db", "${ ['a'].map(s, inputs.db ? components.db.name : s) }"},
+		"a when that is a comprehension":        {"['a'].exists(s, s == 'a')", "${ ['a'].exists(s, s == 'a') ? components.db.name : null }"},
+		"values hidden by a local variable":     {"inputs.db", "${ ['a'].map(locals, components.db.name) }"},
+		"a literal of another type":             {"1.0 / 2.0 == 0.0", "${ 1 / 2 == 0 ? components.db.name : 'none' }"},
+		"a literal with the other sign of zero": {"1.0 / -0.0 > 0.0", "${ 1.0 / 0.0 > 0.0 ? components.db.name : 'none' }"},
+		"a leading dot":                         {"inputs.db", "${ .components.db.name }"},
+		"a leading dot in the true branch of a test that is not the when": {"inputs.db", "${ inputs.x ? .components.db.name : null }"},
+		"the key of an index": {"inputs.db", "${ components.db['name'] }"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			err := compileDoc(t, guardedDoc(condDB(tc.when)+reader("", tc.expr)))
-			wantInvalid(t, err, "spec.parts[1].properties.data.x", "parts.db", "not readable", "when")
+			wantInvalid(t, err, "spec.components[1].properties.data.x", "components.db", "not readable", "when")
 		})
 	}
 }
@@ -142,15 +142,15 @@ func TestCompile_RefusesAnUnguardedReadOfAPartWithAWhen(t *testing.T) {
 // Null is an error in text around a hole, so the refusal names two forms: a null else branch for
 // a whole value, and a string else branch for text, which gives its string when the part is skipped.
 func TestCompile_TheRefusalNamesAFormForAWholeValueAndAFormForText(t *testing.T) {
-	err := compileDoc(t, guardedDoc(condDB("inputs.db")+reader("", "host-${ parts.db.name }")))
-	wantInvalid(t, err, "spec.parts[1].properties.data.x", "parts.db", "not readable",
-		"? parts.db.name : null)", "? parts.db.name : 'none')", "skipped")
+	err := compileDoc(t, guardedDoc(condDB("inputs.db")+reader("", "host-${ components.db.name }")))
+	wantInvalid(t, err, "spec.components[1].properties.data.x", "components.db", "not readable",
+		"? components.db.name : null)", "? components.db.name : 'none')", "skipped")
 }
 
 // The null form the refusal names for a whole value stays refused in text around a hole.
 func TestCompile_ANullElseBranchIsRefusedInTextAroundAHole(t *testing.T) {
-	err := compileDoc(t, guardedDoc(condDB("inputs.db")+reader("", "host-${ inputs.db ? parts.db.name : null }")))
-	wantInvalid(t, err, "spec.parts[1].properties.data.x", "not allowed in text")
+	err := compileDoc(t, guardedDoc(condDB("inputs.db")+reader("", "host-${ inputs.db ? components.db.name : null }")))
+	wantInvalid(t, err, "spec.components[1].properties.data.x", "not allowed in text")
 }
 
 // 1 and 1.0 are equal in CEL and are not the same condition: 1 / 2 is 0 and 1.0 / 2.0 is 0.5.
@@ -163,72 +163,72 @@ func TestCompile_ALiteralThatDiffersIsNoGuardInAReadersWhen(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			if tc.db == "" {
-				doc := guardedDoc(condDB("1.0 / 0.0 > 0.0") + reader("      when: \"${ 1.0 / 0.0 > 0.0 }\"\n", "${ parts.db.name }"))
+				doc := guardedDoc(condDB("1.0 / 0.0 > 0.0") + reader("      when: \"${ 1.0 / 0.0 > 0.0 }\"\n", "${ components.db.name }"))
 				if err := compileDoc(t, doc); err != nil {
 					t.Fatalf("Compile: %v", err)
 				}
 				return
 			}
-			err := compileDoc(t, guardedDoc(condDB(tc.db)+reader("      when: \"${ "+tc.when+" }\"\n", "${ parts.db.name }")))
-			wantInvalid(t, err, "spec.parts[1].properties.data.x", "parts.db", "not readable")
+			err := compileDoc(t, guardedDoc(condDB(tc.db)+reader("      when: \"${ "+tc.when+" }\"\n", "${ components.db.name }")))
+			wantInvalid(t, err, "spec.components[1].properties.data.x", "components.db", "not readable")
 		})
 	}
 }
 
 func TestCompile_AGuardedReadOfAForEachPartIsStillRefused(t *testing.T) {
 	many := "    - id: many\n      name: \"m-${ item }\"\n      type: configmap@v1\n      when: \"${ inputs.db }\"\n      forEach:\n        as: item\n        in: \"${ ['a', 'b'] }\"\n      properties: {}\n"
-	err := compileDoc(t, guardedDoc(many+reader("", "${ inputs.db ? parts.many.name : null }")))
-	wantInvalid(t, err, "spec.parts[1].properties.data.x", "parts.many", "not readable", "forEach")
+	err := compileDoc(t, guardedDoc(many+reader("", "${ inputs.db ? components.many.name : null }")))
+	wantInvalid(t, err, "spec.components[1].properties.data.x", "components.many", "not readable", "forEach")
 }
 
 // An output stays one unguarded read of a part with no when.
 func TestCompile_AnOutputOfAPartWithAWhenIsStillRefused(t *testing.T) {
-	doc := strings.Replace(guardedDoc(condDB("inputs.db")), "  outputs: {}\n", "  outputs:\n    own: \"${ parts.db.name }\"\n", 1)
-	wantInvalid(t, compileDoc(t, doc), "spec.outputs.own", "parts.db", "not readable")
+	doc := strings.Replace(guardedDoc(condDB("inputs.db")), "  outputs: {}\n", "  outputs:\n    own: \"${ components.db.name }\"\n", 1)
+	wantInvalid(t, compileDoc(t, doc), "spec.outputs.own", "components.db", "not readable")
 }
 
 // A when that can be null is no guard: the part is skipped when the input is absent, and the same
 // input as a test is null, which fails at build.
 func TestCompile_RefusesAReadOfAPartWhoseWhenCanBeNull(t *testing.T) {
 	values := func(parts string) string {
-		return strings.Replace(guardedDoc(parts), "  parts:\n", "  values:\n    - name: v\n      expr: \"${ inputs.opt }\"\n  parts:\n", 1)
+		return strings.Replace(guardedDoc(parts), "  components:\n", "  locals:\n    - name: v\n      expr: \"${ inputs.opt }\"\n  components:\n", 1)
 	}
 	t.Run("an optional input", func(t *testing.T) {
-		err := compileDoc(t, guardedDoc(condDB("inputs.opt")+reader("", "${ inputs.opt ? parts.db.name : null }")))
-		wantInvalid(t, err, "spec.parts[1].properties.data.x", "parts.db", "can be null", "== true")
+		err := compileDoc(t, guardedDoc(condDB("inputs.opt")+reader("", "${ inputs.opt ? components.db.name : null }")))
+		wantInvalid(t, err, "spec.components[1].properties.data.x", "components.db", "can be null", "== true")
 	})
 	t.Run("an optional input with a leading dot", func(t *testing.T) {
-		err := compileDoc(t, guardedDoc(condDB(".inputs.opt")+reader("", "${ .inputs.opt ? parts.db.name : null }")))
-		wantInvalid(t, err, "spec.parts[1].properties.data.x", "parts.db", "can be null", "== true")
+		err := compileDoc(t, guardedDoc(condDB(".inputs.opt")+reader("", "${ .inputs.opt ? components.db.name : null }")))
+		wantInvalid(t, err, "spec.components[1].properties.data.x", "components.db", "can be null", "== true")
 	})
 	t.Run("a value that holds an optional input", func(t *testing.T) {
-		err := compileDoc(t, values(condDB("values.v")+reader("", "${ values.v ? parts.db.name : null }")))
-		wantInvalid(t, err, "parts.db", "can be null", "== true")
+		err := compileDoc(t, values(condDB("locals.v")+reader("", "${ locals.v ? components.db.name : null }")))
+		wantInvalid(t, err, "components.db", "can be null", "== true")
 	})
 	// CEL types this conditional as a plain bool, and with db false and opt absent it gives null.
 	t.Run("a conditional that returns an optional input", func(t *testing.T) {
-		err := compileDoc(t, guardedDoc(condDB("inputs.db ? true : inputs.opt")+reader("", "${ (inputs.db ? true : inputs.opt) ? parts.db.name : 'none' }")))
-		wantInvalid(t, err, "spec.parts[1].properties.data.x", "parts.db", "can be null", "== true")
+		err := compileDoc(t, guardedDoc(condDB("inputs.db ? true : inputs.opt")+reader("", "${ (inputs.db ? true : inputs.opt) ? components.db.name : 'none' }")))
+		wantInvalid(t, err, "spec.components[1].properties.data.x", "components.db", "can be null", "== true")
 	})
 	t.Run("a conditional of values that are never null", func(t *testing.T) {
-		if err := compileDoc(t, guardedDoc(condDB("inputs.db ? inputs.x : false")+reader("", "${ (inputs.db ? inputs.x : false) ? parts.db.name : 'none' }"))); err != nil {
+		if err := compileDoc(t, guardedDoc(condDB("inputs.db ? inputs.x : false")+reader("", "${ (inputs.db ? inputs.x : false) ? components.db.name : 'none' }"))); err != nil {
 			t.Fatalf("Compile: %v", err)
 		}
 	})
 	t.Run("an && chain with an optional input fails instead of giving null", func(t *testing.T) {
-		if err := compileDoc(t, guardedDoc(condDB("inputs.db && inputs.opt")+reader("", "${ inputs.db && inputs.opt ? parts.db.name : 'none' }"))); err != nil {
+		if err := compileDoc(t, guardedDoc(condDB("inputs.db && inputs.opt")+reader("", "${ inputs.db && inputs.opt ? components.db.name : 'none' }"))); err != nil {
 			t.Fatalf("Compile: %v", err)
 		}
 	})
 	// The checker types the value as a plain bool; its expression gives null with db false and opt absent.
 	t.Run("a value whose expression returns an optional input", func(t *testing.T) {
-		doc := values(condDB("values.enabled") + reader("", "${ values.enabled ? parts.db.name : 'none' }"))
+		doc := values(condDB("locals.enabled") + reader("", "${ locals.enabled ? components.db.name : 'none' }"))
 		doc = strings.Replace(doc, "      expr: \"${ inputs.opt }\"", "      expr: \"${ inputs.db ? true : inputs.opt }\"", 1)
 		doc = strings.Replace(doc, "- name: v", "- name: enabled", 1)
-		wantInvalid(t, compileDoc(t, doc), "spec.parts[1].properties.data.x", "parts.db", "can be null", "== true")
+		wantInvalid(t, compileDoc(t, doc), "spec.components[1].properties.data.x", "components.db", "can be null", "== true")
 	})
 	t.Run("a value that is never null", func(t *testing.T) {
-		doc := values(condDB("values.enabled") + reader("", "${ values.enabled ? parts.db.name : 'none' }"))
+		doc := values(condDB("locals.enabled") + reader("", "${ locals.enabled ? components.db.name : 'none' }"))
 		doc = strings.Replace(doc, "      expr: \"${ inputs.opt }\"", "      expr: \"${ inputs.db && inputs.x }\"", 1)
 		doc = strings.Replace(doc, "- name: v", "- name: enabled", 1)
 		if err := compileDoc(t, doc); err != nil {
@@ -236,8 +236,8 @@ func TestCompile_RefusesAReadOfAPartWhoseWhenCanBeNull(t *testing.T) {
 		}
 	})
 	t.Run("a reader whose when holds it", func(t *testing.T) {
-		err := compileDoc(t, guardedDoc(condDB("inputs.opt")+reader("      when: \"${ inputs.opt }\"\n", "${ parts.db.name }")))
-		wantInvalid(t, err, "parts.db", "can be null", "== true")
+		err := compileDoc(t, guardedDoc(condDB("inputs.opt")+reader("      when: \"${ inputs.opt }\"\n", "${ components.db.name }")))
+		wantInvalid(t, err, "components.db", "can be null", "== true")
 	})
 	t.Run("the part alone still registers", func(t *testing.T) {
 		if err := compileDoc(t, guardedDoc(condDB("inputs.opt")+reader("", "x"))); err != nil {
@@ -245,7 +245,7 @@ func TestCompile_RefusesAReadOfAPartWhoseWhenCanBeNull(t *testing.T) {
 		}
 	})
 	t.Run("compared with true it is a guard", func(t *testing.T) {
-		if err := compileDoc(t, guardedDoc(condDB("inputs.opt == true")+reader("", "${ inputs.opt == true ? parts.db.name : null }"))); err != nil {
+		if err := compileDoc(t, guardedDoc(condDB("inputs.opt == true")+reader("", "${ inputs.opt == true ? components.db.name : null }"))); err != nil {
 			t.Fatalf("Compile: %v", err)
 		}
 	})
@@ -256,19 +256,19 @@ func TestCompile_RefusesAReadOfAPartWhoseWhenCanBeNull(t *testing.T) {
 func TestCompile_AWhenThatReadsAnotherNameIsNoGuard(t *testing.T) {
 	loop := "      forEach:\n        as: bool\n        in: \"${ [true] }\"\n"
 	for name, tc := range map[string]struct{ when, head, expr string }{
-		"the test":              {"type(true) == type(bool)", loop, "${ type(true) == type(bool) ? parts.db.name : 'none' }"},
-		"the reader's own when": {"type(true) == type(bool)", loop + "      when: \"${ type(true) == type(bool) }\"\n", "${ parts.db.name }"},
+		"the test":              {"type(true) == type(bool)", loop, "${ type(true) == type(bool) ? components.db.name : 'none' }"},
+		"the reader's own when": {"type(true) == type(bool)", loop + "      when: \"${ type(true) == type(bool) }\"\n", "${ components.db.name }"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			err := compileDoc(t, guardedDoc(condDB(tc.when)+reader(tc.head, tc.expr)))
-			wantInvalid(t, err, "parts.db", "not readable", "inputs, self, values and parts")
+			wantInvalid(t, err, "components.db", "not readable", "inputs, self, locals and components")
 		})
 	}
 }
 
 // A key of an object input is tested with `in`, and has() is refused with that advice.
 func TestCompile_HasIsRefusedWithTheIdiom(t *testing.T) {
-	doc := strings.Replace(modelHeader, "  parts:\n", "  inputs:\n    obj: {type: object}\n  parts:\n", 1) +
+	doc := strings.Replace(modelHeader, "  components:\n", "  inputs:\n    obj: {type: object}\n  components:\n", 1) +
 		reader("", "${ has(inputs.obj.key) }")
 	wantInvalid(t, compileDoc(t, doc), "has()", "inputs.x == null", "'key' in inputs.obj")
 }
@@ -289,7 +289,7 @@ const guardedWorker = `
           - name: DB_PASSWORD
             valueFrom:
               secretKeyRef:
-                name: "${ inputs.db ? parts.db.app_secret.name : 'none' }"
+                name: "${ inputs.db ? components.db.app_secret.name : 'none' }"
                 key: password
 `
 
@@ -329,7 +329,7 @@ func TestExpand_AGuardedReadGivesTheBuildsName(t *testing.T) {
 // The read-write Service of an emitted postgresql part is read in text, and a skipped part gives the
 // string of the else branch.
 func TestExpand_AGuardedReadOfTheServiceInText(t *testing.T) {
-	c := compileOK(t, guardedDoc(condDB("inputs.db")+reader("", "host-${ inputs.db ? parts.db.rw_service.name : 'none' }")))
+	c := compileOK(t, guardedDoc(condDB("inputs.db")+reader("", "host-${ inputs.db ? components.db.rw_service.name : 'none' }")))
 	for _, tc := range []struct {
 		db   bool
 		want string
@@ -376,7 +376,7 @@ func TestExpand_ASkippedPartLeavesNoOutputs(t *testing.T) {
 // A key the part does not declare is still refused when the part is emitted; the branch of a
 // skipped part is never read.
 func TestExpand_AWrongKeyOfAGuardedReadFailsOnlyWhenThePartEmits(t *testing.T) {
-	doc := guardedDoc(condDB("inputs.db") + reader("", "${ inputs.db ? parts.db.nope.name : 'none' }"))
+	doc := guardedDoc(condDB("inputs.db") + reader("", "${ inputs.db ? components.db.nope.name : 'none' }"))
 	c := compileOK(t, doc)
 	if _, err := c.Expand(expandTransformer(t), guardedScope(false), nil, nil); err != nil {
 		t.Fatalf("Expand with the part skipped: %v", err)
@@ -385,7 +385,7 @@ func TestExpand_AWrongKeyOfAGuardedReadFailsOnlyWhenThePartEmits(t *testing.T) {
 	if err == nil {
 		t.Fatal("Expand accepted a read of a key the part does not declare")
 	}
-	for _, want := range []string{"spec.parts[1].properties.data.x", "parts.db.nope", "nope"} {
+	for _, want := range []string{"spec.components[1].properties.data.x", "components.db.nope", "nope"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error %q does not name %q", err, want)
 		}
@@ -395,7 +395,7 @@ func TestExpand_AWrongKeyOfAGuardedReadFailsOnlyWhenThePartEmits(t *testing.T) {
 // A null else branch is the value of the property when the part is skipped. The test records what
 // the build does with it.
 func TestExpand_ASkippedGuardedReadGivesNull(t *testing.T) {
-	c := compileOK(t, guardedDoc(condDB("inputs.db")+reader("", "${ inputs.db ? parts.db.name : null }")))
+	c := compileOK(t, guardedDoc(condDB("inputs.db")+reader("", "${ inputs.db ? components.db.name : null }")))
 	comps, err := c.Expand(expandTransformer(t), guardedScope(false), nil, nil)
 	if err != nil {
 		t.Fatalf("Expand: %v", err)
@@ -411,7 +411,7 @@ func TestExpand_ASkippedGuardedReadGivesNull(t *testing.T) {
 // With the input absent, `inputs.opt == true` is false, so the part is skipped and the test takes
 // the else branch.
 func TestExpand_ACheckedNullableWhenSkipsThePart(t *testing.T) {
-	c := compileOK(t, guardedDoc(condDB("inputs.opt == true")+reader("", "${ inputs.opt == true ? parts.db.cluster.name : 'none' }")))
+	c := compileOK(t, guardedDoc(condDB("inputs.opt == true")+reader("", "${ inputs.opt == true ? components.db.cluster.name : 'none' }")))
 	sc := guardedScope(true)
 	comps, err := c.Expand(expandTransformer(t), sc, nil, nil)
 	if err != nil {

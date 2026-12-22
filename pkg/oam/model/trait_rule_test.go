@@ -26,7 +26,7 @@ const (
     tier:
       type: string
       default: web
-  parts:
+  components:
     - id: extra
       name: extra
       type: configmap@v1
@@ -146,7 +146,7 @@ func TestTraitRule_CapabilityBinding(t *testing.T) {
       type: string
       required: true
       platformReserved: true
-  parts:
+  components:
     - id: extra
       name: extra
       type: configmap@v1
@@ -158,7 +158,7 @@ func TestTraitRule_CapabilityBinding(t *testing.T) {
     note:
       type: string
       required: true
-  parts:
+  components:
     - id: extra
       name: extra
       type: configmap@v1
@@ -294,7 +294,7 @@ func transformUnder(t *testing.T, tr *oam.Transformer, comps []oam.Component, po
 // (decision 8 of the design page).
 func TestTraitRule_PolicyJudgesTheTraitsItAsksFor(t *testing.T) {
 	for name, parts := range map[string]string{
-		"carrier trait": `  parts:
+		"carrier trait": `  components:
     - id: extra
       name: extra
       type: configmap@v1
@@ -306,7 +306,7 @@ func TestTraitRule_PolicyJudgesTheTraitsItAsksFor(t *testing.T) {
       properties:
         labels: {x: y}
 `,
-		"trait on an emitted component": `  parts:
+		"trait on an emitted component": `  components:
     - id: extra
       name: extra
       type: configmap@v1
@@ -338,7 +338,7 @@ func TestTraitRule_PolicyJudgesTheTraitsItAsksFor(t *testing.T) {
 // pins the engine as it is (the document says so in the model README), as the trait rule does
 // not change it; a part's trait that needs no capability (metadata) is not affected.
 func TestTraitRule_PartTraitsAreSealed(t *testing.T) {
-	tr, _ := registeredTrait(t, traitHeader+`  parts:
+	tr, _ := registeredTrait(t, traitHeader+`  components:
     - id: app
       name: app
       type: `+webType+`
@@ -389,7 +389,7 @@ func TestTraitRule_TraitOnModelComponentStillRefused(t *testing.T) {
 // A trait document that emits only carrier traits builds; one whose every part and carrier trait
 // is off emits nothing, which is an error.
 func TestTraitRule_OnlyCarrierTraits(t *testing.T) {
-	const body = `  parts: []
+	const body = `  components: []
   carrierTraits:
     - id: stamp
       type: metadata.launcher.gokure.dev@v1
@@ -522,7 +522,7 @@ func TestRegisterTrait_RefusesACarrierTraitThatDoesNotResolve(t *testing.T) {
 // A name that is a component type and a trait type (configmap) is a component in parts and a
 // trait in carrierTraits.
 func TestRegisterTrait_ConfigmapIsBothInItsOwnList(t *testing.T) {
-	doc := traitHeader + `  parts:
+	doc := traitHeader + `  components:
     - id: extra
       name: extra
       type: configmap@v1
@@ -567,7 +567,7 @@ func TestRegisterTrait_RefusesAPlainKeyOfARegisteredType(t *testing.T) {
 // A part type that is only a trait type is refused as a part, as in a model.
 func TestRegisterTrait_RefusesATraitTypeAsAPart(t *testing.T) {
 	tr := expandTransformer(t)
-	tt, err := model.LoadTrait([]byte(traitHeader + `  parts:
+	tt, err := model.LoadTrait([]byte(traitHeader + `  components:
     - id: extra
       name: extra
       type: metadata.launcher.gokure.dev@v1
@@ -577,7 +577,7 @@ func TestRegisterTrait_RefusesATraitTypeAsAPart(t *testing.T) {
 		t.Fatal(err)
 	}
 	err = model.NewRegistry(tr).RegisterTrait(tt)
-	if err == nil || !strings.Contains(err.Error(), "spec.parts[0].type") {
-		t.Fatalf("a trait type as a part: want a refusal naming spec.parts[0].type, got %v", err)
+	if err == nil || !strings.Contains(err.Error(), "spec.components[0].type") {
+		t.Fatalf("a trait type as a part: want a refusal naming spec.components[0].type, got %v", err)
 	}
 }

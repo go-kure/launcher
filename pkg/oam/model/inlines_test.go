@@ -18,7 +18,7 @@ import (
 
 // inlineDoc is a model with a bool input `on` (false) and the given parts.
 func inlineDoc(parts string) string {
-	return strings.Replace(modelHeader, "  parts:\n", "  inputs:\n    on:\n      type: boolean\n      default: false\n  parts:\n", 1) + parts
+	return strings.Replace(modelHeader, "  components:\n", "  inputs:\n    on:\n      type: boolean\n      default: false\n  components:\n", 1) + parts
 }
 
 func compileInlines(t *testing.T, parts string) *model.Compiled {
@@ -77,8 +77,8 @@ func TestManifestInlines_EvaluatesAPartWhoseWhenIsFalse(t *testing.T) {
       when: "${ true }"`+cmProps(`"live"`))
 	got := inlinesOK(t, c)
 	want := []model.ManifestInline{
-		{Part: "off", Index: 0, Inline: wantCM(`"off"`)},
-		{Part: "live", Index: 0, Inline: wantCM(`"live"`)},
+		{ComponentID: "off", Index: 0, Inline: wantCM(`"off"`)},
+		{ComponentID: "live", Index: 0, Inline: wantCM(`"live"`)},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("ManifestInlines = %+v, want %+v", got, want)
@@ -99,7 +99,7 @@ const inlineEmitParts = `
           apiVersion: v1
           kind: ConfigMap
           metadata:
-            name: "${ parts.db.name }-gated"
+            name: "${ components.db.name }-gated"
           data:
             from: "${ self.name }"
     - id: each
@@ -114,10 +114,10 @@ const inlineEmitParts = `
           apiVersion: v1
           kind: ConfigMap
           metadata:
-            name: "${ parts.db.name }-${ item }"
+            name: "${ components.db.name }-${ item }"
 `
 
-// Acceptance 3: a part that reads parts.<id>.<key> and a forEach part evaluate as they do when
+// Acceptance 3: a part that reads components.<id>.<key> and a forEach part evaluate as they do when
 // emitted. The same model with the input on is built in a Transform, and the inline its emit hook
 // sees is what the call returns with the input off.
 func TestManifestInlines_MatchesTheEmittedInline(t *testing.T) {
@@ -127,12 +127,12 @@ func TestManifestInlines_MatchesTheEmittedInline(t *testing.T) {
 		t.Fatalf("ManifestInlines = %+v\nemitted        = %+v", got, emitted)
 	}
 	if !strings.Contains(got[0].Inline, "orders-db-gated") {
-		t.Errorf("the read of parts.db.name did not bind: %q", got[0].Inline)
+		t.Errorf("the read of components.db.name did not bind: %q", got[0].Inline)
 	}
 }
 
 // The Naming hook of the build does not name the object of a part that the model emits, so a
-// read of parts.<id>.name carries the same name here as in the emitted inline (an emit asks for
+// read of components.<id>.name carries the same name here as in the emitted inline (an emit asks for
 // the outputs of a part as a member the rule emits, ComponentOutputsWithin).
 func TestManifestInlines_NamingHookMatchesTheEmit(t *testing.T) {
 	naming := hookedNaming(oam.NameRoleObject)
@@ -142,7 +142,7 @@ func TestManifestInlines_NamingHookMatchesTheEmit(t *testing.T) {
 		t.Fatalf("ManifestInlines = %+v\nemitted        = %+v", got, emitted)
 	}
 	if !strings.Contains(got[0].Inline, "orders-db-gated") || strings.Contains(got[0].Inline, "h-") {
-		t.Errorf("the read of parts.db.name carries the hook's name: %q", got[0].Inline)
+		t.Errorf("the read of components.db.name carries the hook's name: %q", got[0].Inline)
 	}
 }
 
@@ -155,12 +155,12 @@ func emittedInlines(t *testing.T, naming func(oam.NameRequest) (string, bool)) [
 	seen := map[string]int{}
 	comps := []oam.Component{{Name: "orders", Type: webappType, Properties: map[string]any{"on": true}}}
 	_, err := objectsWith(t, tr, comps, naming, func(e oam.ModelEmit) error {
-		if e.Part != "gated" && e.Part != "each" {
+		if e.ComponentID != "gated" && e.ComponentID != "each" {
 			return nil
 		}
 		s, _ := e.Properties["inline"].(string)
-		emitted = append(emitted, model.ManifestInline{Part: e.Part, Index: seen[e.Part], Inline: s})
-		seen[e.Part]++
+		emitted = append(emitted, model.ManifestInline{ComponentID: e.ComponentID, Index: seen[e.ComponentID], Inline: s})
+		seen[e.ComponentID]++
 		return nil
 	})
 	if err != nil {
@@ -226,7 +226,7 @@ func TestManifestInlines_StoppedByTheBuildBudget(t *testing.T) {
 	sc := inlineScope
 	sc.Ctx = context.Background()
 
-	v, _, err := c.Eval("spec.parts[0].properties.inline", sc)
+	v, _, err := c.Eval("spec.components[0].properties.inline", sc)
 	if err != nil || !strings.Contains(v.(string), `n: "100"`) {
 		t.Fatalf("Eval with no budget = %v, %v, want the text with n: \"100\"", v, err)
 	}
@@ -277,7 +277,7 @@ func TestManifestInlines_ErrorReturnsNoPartialOutput(t *testing.T) {
 	if got != nil {
 		t.Errorf("a failed call gave output: %+v", got)
 	}
-	if !strings.Contains(err.Error(), "spec.parts[1].properties.inline") {
+	if !strings.Contains(err.Error(), "spec.components[1].properties.inline") {
 		t.Errorf("error %q does not name the site", err)
 	}
 }
@@ -299,12 +299,12 @@ func TestManifestInlines_ForEachIsExpandedAndCharged(t *testing.T) {
 	if len(got) != 50 {
 		t.Fatalf("got %d inlines, want 50", len(got))
 	}
-	if last := got[49]; last.Part != "many" || last.Index != 49 || last.Inline != wantCM(`"m-49"`) {
+	if last := got[49]; last.ComponentID != "many" || last.Index != 49 || last.Inline != wantCM(`"m-49"`) {
 		t.Errorf("last = %+v", last)
 	}
 	_, err := compileInlines(t, many(51)).ManifestInlines(expandTransformer(t), inlineScope, nil, nil, 0)
-	if !errors.Is(err, model.ErrLimit) || !strings.Contains(err.Error(), "more than 50 parts") {
-		t.Fatalf("51 elements: %v, want ErrLimit naming 50 parts", err)
+	if !errors.Is(err, model.ErrLimit) || !strings.Contains(err.Error(), "more than 50 components") {
+		t.Fatalf("51 elements: %v, want ErrLimit naming 50 components", err)
 	}
 }
 
@@ -320,9 +320,9 @@ func TestManifestInlines_ReadsAWhenFalsePart(t *testing.T) {
     - id: user
       name: user
       type: manifests.launcher.gokure.dev@v1
-      when: "${ inputs.on }"`+cmProps(`"${ parts.opt.name }"`))
+      when: "${ inputs.on }"`+cmProps(`"${ components.opt.name }"`))
 	got := inlinesOK(t, c)
-	want := []model.ManifestInline{{Part: "user", Index: 0, Inline: wantCM(`"opt"`)}}
+	want := []model.ManifestInline{{ComponentID: "user", Index: 0, Inline: wantCM(`"opt"`)}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("ManifestInlines = %+v, want %+v", got, want)
 	}
@@ -341,7 +341,7 @@ func TestManifestInlines_AppliesNoImagePolicy(t *testing.T) {
       name: live
       type: manifests.launcher.gokure.dev@v1`+cmProps(`"live"`))
 	got := inlinesOK(t, c)
-	want := []model.ManifestInline{{Part: "live", Index: 0, Inline: wantCM(`"live"`)}}
+	want := []model.ManifestInline{{ComponentID: "live", Index: 0, Inline: wantCM(`"live"`)}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("ManifestInlines = %+v, want %+v", got, want)
 	}
@@ -360,7 +360,7 @@ func TestManifestInlines_Edges(t *testing.T) {
     - id: live
       name: live
       type: manifests.launcher.gokure.dev@v1`+cmProps(`"live"`)))
-		want := []model.ManifestInline{{Part: "live", Index: 0, Inline: wantCM(`"live"`)}}
+		want := []model.ManifestInline{{ComponentID: "live", Index: 0, Inline: wantCM(`"live"`)}}
 		if !reflect.DeepEqual(got, want) {
 			t.Fatalf("ManifestInlines = %+v, want %+v", got, want)
 		}
@@ -374,7 +374,7 @@ func TestManifestInlines_Edges(t *testing.T) {
         inline: 5
 `)
 		got, err := c.ManifestInlines(expandTransformer(t), inlineScope, nil, nil, 0)
-		if err == nil || !strings.Contains(err.Error(), "spec.parts[0].properties.inline") {
+		if err == nil || !strings.Contains(err.Error(), "spec.components[0].properties.inline") {
 			t.Fatalf("ManifestInlines = %+v, %v, want an error naming the site", got, err)
 		}
 	})

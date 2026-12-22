@@ -36,7 +36,7 @@ var ErrInvalid = errors.New("invalid model")
 // failure, and a nil model with it. The YAML, apiVersion and kind checks come
 // first, then the null and duplicate-key checks, then the metadata, then spec.celEnv,
 // then the inputs in alphabetical order of their names (a Go map keeps no document
-// order), then the values and the parts in document order, then the output keys in
+// order), then the locals and the components in document order, then the output keys in
 // alphabetical order.
 func Load(data []byte) (*Model, error) {
 	var m Model
@@ -172,8 +172,8 @@ func locateTagError(root *yaml.Node, err error) error {
 	return errors.Errorf("model: line %d: %s", failing[0].Line, failure)
 }
 
-// identRe is a CEL identifier. Input, value, part and loop-variable names are
-// read in expressions as `inputs.<name>`, `values.<name>` and `parts.<id>`, so a
+// identRe is a CEL identifier. Input, local, component and loop-variable names are
+// read in expressions as `inputs.<name>`, `locals.<name>` and `components.<id>`, so a
 // hyphen or a leading digit would make them unreachable.
 var identRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
@@ -181,7 +181,7 @@ var identRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 // grammar also allows a Kubernetes API version (v1beta1), which a model never takes.
 var versionRe = regexp.MustCompile(`^v(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){0,2}$`)
 
-// celReserved holds the words CEL reserves. None may name an input, value, part
+// celReserved holds the words CEL reserves. None may name an input, local, component
 // or loop variable.
 var celReserved = map[string]bool{
 	"as": true, "break": true, "const": true, "continue": true, "else": true,
@@ -193,7 +193,7 @@ var celReserved = map[string]bool{
 
 // scopeNames are the variables the CEL environment of a model defines. A loop
 // variable may not hide one of them.
-var scopeNames = map[string]bool{"inputs": true, "self": true, "values": true, "parts": true}
+var scopeNames = map[string]bool{"inputs": true, "self": true, "locals": true, "components": true}
 
 func invalid(path, msg string, args ...any) error {
 	return errors.Errorf("%w: %s: %s", ErrInvalid, path, errors.Errorf(msg, args...))
@@ -222,27 +222,27 @@ func validate(m *Model) error {
 	if err := validateExclusive(m.Spec.Exclusive, m.Spec.Inputs); err != nil {
 		return err
 	}
-	if err := validateValues(m.Spec.Values); err != nil {
+	if err := validateLocals(m.Spec.Locals); err != nil {
 		return err
 	}
-	if err := validateParts(m.Spec.Parts); err != nil {
+	if err := validateComponents(m.Spec.Components); err != nil {
 		return err
 	}
-	if err := validateTraitsTo(m.Spec.TraitsTo, m.Spec.Parts); err != nil {
+	if err := validateTraitsTo(m.Spec.TraitsTo, m.Spec.Components); err != nil {
 		return err
 	}
 	return validateOutputs(m.Spec.Outputs)
 }
 
-// validateTraitsTo checks spec.traitsTo against the parts. A null is the key left out, which
-// decodes as nil. Every entry is the id of one part, listed once, and that part does not repeat:
-// the target of a trait is one component.
-func validateTraitsTo(traitsTo []string, parts []Part) error {
+// validateTraitsTo checks spec.traitsTo against spec.components. A null is the key left out,
+// which decodes as nil. Every item is the id of one entry, listed once, and that entry does not
+// repeat: the target of a trait is one component.
+func validateTraitsTo(traitsTo []string, components []Component) error {
 	if traitsTo == nil {
 		return nil
 	}
 	if len(traitsTo) == 0 {
-		return invalid("spec.traitsTo", "is empty: list the parts that take the component's traits, or leave it out")
+		return invalid("spec.traitsTo", "is empty: list the spec.components entries that take the component's traits, or leave it out")
 	}
 	seen := make(map[string]bool, len(traitsTo))
 	for i, id := range traitsTo {
@@ -251,12 +251,12 @@ func validateTraitsTo(traitsTo []string, parts []Part) error {
 			return invalid(path, "%q is listed twice", id)
 		}
 		seen[id] = true
-		j := slices.IndexFunc(parts, func(p Part) bool { return p.ID == id })
+		j := slices.IndexFunc(components, func(c Component) bool { return c.ID == id })
 		if j < 0 {
-			return invalid(path, "%q is the id of no part", id)
+			return invalid(path, "%q is the id of no spec.components entry", id)
 		}
-		if parts[j].ForEach != nil {
-			return invalid(path, "part %q repeats (forEach), and a target is one component", id)
+		if components[j].ForEach != nil {
+			return invalid(path, "spec.components entry %q repeats (forEach), and a target is one component", id)
 		}
 	}
 	return nil
@@ -274,7 +274,7 @@ func validateCELEnv(env string) error {
 }
 
 // validateOutputs checks the keys and the presence of the values of spec.outputs. A key is
-// read as `parts.<id>.<key>` by a document that emits the model, so it is one identifier and
+// read as `components.<id>.<key>` by a document that emits the model, so it is one identifier and
 // no field of a record (name, kind). The value is compiled with the model (Compile).
 func validateOutputs(outputs map[string]string) error {
 	keys := make([]string, 0, len(outputs))
@@ -292,7 +292,7 @@ func validateOutputs(outputs map[string]string) error {
 			return err
 		}
 		if outputs[k] == "" {
-			return invalid(path, "is required, want ${ parts.<id>.name } or ${ parts.<id>.<key>.name }")
+			return invalid(path, "is required, want ${ components.<id>.name } or ${ components.<id>.<key>.name }")
 		}
 	}
 	return nil
@@ -471,10 +471,10 @@ func validateUnion(path string, types []oam.PropertyType, items *oam.PropertySch
 	return nil
 }
 
-func validateValues(values []Value) error {
-	seen := make(map[string]bool, len(values))
-	for i, v := range values {
-		base := "spec.values[" + strconv.Itoa(i) + "]"
+func validateLocals(locals []Local) error {
+	seen := make(map[string]bool, len(locals))
+	for i, v := range locals {
+		base := "spec.locals[" + strconv.Itoa(i) + "]"
 		if err := checkIdent(base+".name", v.Name); err != nil {
 			return err
 		}
@@ -489,13 +489,13 @@ func validateValues(values []Value) error {
 	return nil
 }
 
-func validateParts(parts []Part) error {
-	if len(parts) == 0 {
-		return invalid("spec.parts", "at least one part is required: a document that expands to nothing is an error")
+func validateComponents(components []Component) error {
+	if len(components) == 0 {
+		return invalid("spec.components", "at least one entry is required: a document that expands to nothing is an error")
 	}
-	seen := make(map[string]bool, len(parts))
-	for i, p := range parts {
-		base := "spec.parts[" + strconv.Itoa(i) + "]"
+	seen := make(map[string]bool, len(components))
+	for i, p := range components {
+		base := "spec.components[" + strconv.Itoa(i) + "]"
 		if err := checkIdent(base+".id", p.ID); err != nil {
 			return err
 		}

@@ -32,7 +32,7 @@ spec:
   inputs:
     greeting: {type: string, default: hi}
   outputs: {}
-  parts:
+  components:
     - id: cm
       type: configmap@v1
       properties:

@@ -14,7 +14,7 @@ import (
 
 // These tests pin the lowering rule and the registry of a model (go-kure/launcher#1261): a
 // component of a model type lowers to the parts of the model inside a real Transform, a part
-// is named by the allocator, and `parts.<part>.<key>` reads the name the build gives.
+// is named by the allocator, and `components.<part>.<key>` reads the name the build gives.
 
 const webappType = "webapp.acme.example@v1"
 
@@ -150,7 +150,7 @@ func TestRule_BoundNameOfAKindPartIsTheBuiltName(t *testing.T) {
       type: configmap@v1
       properties:
         data:
-          secret: "${ parts.creds.name }"
+          secret: "${ components.creds.name }"
 `
 	tr, _ := registered(t, doc)
 	objs := objectsOK(t, tr, orders(), hookedNaming(oam.NameRoleObject))
@@ -228,7 +228,7 @@ func TestRule_BoundNameUsesTheRenamedDocument(t *testing.T) {
 
 // Case 3: an input takes its default, and the component's own property overrides it.
 func TestRule_InputDefaultAndOverride(t *testing.T) {
-	doc := strings.Replace(modelHeader, "  parts:\n", "  inputs:\n    key:\n      type: string\n      default: dflt\n  parts:\n", 1) + `
+	doc := strings.Replace(modelHeader, "  components:\n", "  inputs:\n    key:\n      type: string\n      default: dflt\n  components:\n", 1) + `
     - id: cfg
       name: cfg
       type: configmap@v1
@@ -441,7 +441,7 @@ func TestRegistry_NestingDepthAndPartTypes(t *testing.T) {
 	if err == nil {
 		t.Fatal("a part of an undeclared type was registered")
 	}
-	if !strings.Contains(err.Error(), "spec.parts[0].type") {
+	if !strings.Contains(err.Error(), "spec.components[0].type") {
 		t.Errorf("error %q does not name the part path", err)
 	}
 	if _, rerr := tr.ResolveComponentType("bad.acme.example@v1"); rerr == nil {
@@ -468,7 +468,7 @@ func TestRegistry_RefusesAnUndeclaredTraitType(t *testing.T) {
 	if err == nil {
 		t.Fatal("a trait of an undeclared type was registered")
 	}
-	if !strings.Contains(err.Error(), "spec.parts[0].traits[0].type") {
+	if !strings.Contains(err.Error(), "spec.components[0].traits[0].type") {
 		t.Errorf("error %q does not name the trait path", err)
 	}
 }
@@ -581,7 +581,7 @@ func TestRegistry_FailedRegistrationLeavesNoCompiledSite(t *testing.T) {
 	tr := expandTransformer(t)
 	reg := model.NewRegistry(tr)
 	withInput := func(typ, partB string) string {
-		return strings.Replace(modelHeader, "  parts:\n", "  inputs:\n    flag:\n      type: "+typ+"\n  parts:\n", 1) + `
+		return strings.Replace(modelHeader, "  components:\n", "  inputs:\n    flag:\n      type: "+typ+"\n  components:\n", 1) + `
     - id: a
       name: a
       type: configmap@v1

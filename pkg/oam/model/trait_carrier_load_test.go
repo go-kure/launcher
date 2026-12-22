@@ -13,14 +13,14 @@ func carrierDoc(parts, carrier string) []byte {
 }
 
 const (
-	oneCarrierPart = "  parts:\n    - id: scrape\n      type: servicemonitor.monitoring.coreos.com@v1\n      properties: {}\n"
+	oneCarrierPart = "  components:\n    - id: scrape\n      type: servicemonitor.monitoring.coreos.com@v1\n      properties: {}\n"
 	oneCarrier     = "  carrierTraits:\n    - id: stamp\n      type: metadata.launcher.gokure.dev@v1\n      properties:\n        labels: {team: acme}\n"
 )
 
 func TestLoadTrait_CarrierTraitsLoad(t *testing.T) {
 	for name, doc := range map[string][]byte{
 		"parts and carrier traits": carrierDoc(oneCarrierPart, oneCarrier),
-		"carrier traits only":      carrierDoc("  parts: []\n", oneCarrier),
+		"carrier traits only":      carrierDoc("  components: []\n", oneCarrier),
 		"carrier traits, no parts": carrierDoc("", oneCarrier),
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -40,7 +40,7 @@ func TestLoadTrait_CarrierTraitsLoad(t *testing.T) {
 }
 
 func TestLoadTrait_CarrierTraitsRefused(t *testing.T) {
-	const part = "  parts:\n    - id: stamp\n      type: servicemonitor.monitoring.coreos.com@v1\n      properties: {}\n"
+	const part = "  components:\n    - id: stamp\n      type: servicemonitor.monitoring.coreos.com@v1\n      properties: {}\n"
 	cases := []struct{ name, parts, carrier, want string }{
 		{"forEach", oneCarrierPart, oneCarrier + "      forEach: {as: x, in: \"${ [1] }\"}\n", "forEach"},
 		{"name", oneCarrierPart, oneCarrier + "      name: x\n", "name"},
@@ -52,7 +52,7 @@ func TestLoadTrait_CarrierTraitsRefused(t *testing.T) {
 		{"short type", oneCarrierPart, strings.Replace(oneCarrier, "metadata.launcher.gokure.dev@v1", "metadata", 1), "spec.carrierTraits[0].type"},
 		{"no type", oneCarrierPart, strings.Replace(oneCarrier, "      type: metadata.launcher.gokure.dev@v1\n", "", 1), "spec.carrierTraits[0].type"},
 		{"null element", oneCarrierPart, "  carrierTraits:\n    - null\n", "spec.carrierTraits"},
-		{"neither list", "  parts: []\n", "", "spec.parts"},
+		{"neither list", "  components: []\n", "", "spec.components"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -78,9 +78,9 @@ func TestLoadTrait_CarrierTraitsRefused(t *testing.T) {
 
 // A model has no carrierTraits: the strict decode refuses the field by name.
 func TestLoad_RefusesCarrierTraits(t *testing.T) {
-	doc := strings.Replace(validModel, "  parts:\n", "  carrierTraits:\n    - id: stamp\n      type: metadata.launcher.gokure.dev@v1\n  parts:\n", 1)
+	doc := strings.Replace(validModel, "  components:\n", "  carrierTraits:\n    - id: stamp\n      type: metadata.launcher.gokure.dev@v1\n  components:\n", 1)
 	if doc == validModel {
-		t.Fatal("validModel holds no spec.parts line to put the field before")
+		t.Fatal("validModel holds no spec.components line to put the field before")
 	}
 	m, err := Load([]byte(doc))
 	if err == nil || m != nil {

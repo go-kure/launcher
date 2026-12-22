@@ -176,10 +176,9 @@ func TestEndpoints_ANameTwoPartsDeclareFailsTheBuild(t *testing.T) {
 	if err == nil {
 		t.Fatal("two parts declaring an endpoint named http were accepted")
 	}
-	for _, want := range []string{`"shop"`, `"first"`, `"second"`, `"http"`} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("error %q does not name %s", err, want)
-		}
+	want := `: component "shop": the spec.components entries "first" (component "shop-first") and "second" (component "shop-second") both declare an endpoint named "http"`
+	if !strings.Contains(err.Error(), want) {
+		t.Errorf("error %q does not hold %q", err, want)
 	}
 }
 

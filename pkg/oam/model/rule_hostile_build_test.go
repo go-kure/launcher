@@ -99,7 +99,7 @@ func modelNamed(name, parts string) string {
 // withBlob is the model document of the header, a string input blob and the given parts.
 func withBlob(parts string) string {
 	return "apiVersion: launcher.gokure.dev/v1alpha1\nkind: Model\nmetadata:\n  name: webapp.acme.example\n  version: v1\nspec:\n  celEnv: \"1\"\n  outputs: {}\n" +
-		"  inputs:\n    blob:\n      type: string\n      required: true\n  parts:\n" + parts
+		"  inputs:\n    blob:\n      type: string\n      required: true\n  components:\n" + parts
 }
 
 // registerAll registers the given model documents on a new transformer and rule.
@@ -210,7 +210,7 @@ func TestHostileBuild_PartsAcrossNestedModels(t *testing.T) {
 `)
 	buildOK(t, tr, copies(9), "nine components (459 parts)")
 	err := transformWith(tr, copies(10), nil)
-	wantBuildLimit(t, err, "more than 500 parts")
+	wantBuildLimit(t, err, "more than 500 components")
 	// The same build is not over the limit of one render: each render is 50 parts at most.
 	if strings.Contains(err.Error(), "in one render") {
 		t.Errorf("error %q names the limit of one render, want the limit of the build", err)
@@ -222,8 +222,8 @@ func TestHostileBuild_PartsAcrossNestedModels(t *testing.T) {
 func TestHostileBuild_ForEachOverALargeList(t *testing.T) {
 	tr, _ := registered(t, modelHeader+hugeList)
 	err := transformWith(tr, orders(), nil)
-	wantBuildLimit(t, err, "more than 50 parts in one render")
-	if strings.Contains(err.Error(), "more than 500 parts") {
+	wantBuildLimit(t, err, "more than 50 components in one render")
+	if strings.Contains(err.Error(), "more than 500 components") {
 		t.Errorf("error %q names the limit of the build, want the limit of one render", err)
 	}
 	control, _ := registered(t, modelHeader+fiftyParts)
@@ -339,7 +339,7 @@ func TestHostileBuild_DeadlineStopsARealLongBuild(t *testing.T) {
 func TestHostileBuild_FailedBuildPoisonsNothing(t *testing.T) {
 	t.Run("parts", func(t *testing.T) {
 		tr, _ := registered(t, modelHeader+fiftyParts)
-		wantBuildLimit(t, transformWith(tr, copies(11), nil), "more than 500 parts")
+		wantBuildLimit(t, transformWith(tr, copies(11), nil), "more than 500 components")
 		buildOK(t, tr, copies(10), "500 parts after a failed build")
 	})
 	t.Run("bytes", func(t *testing.T) {
@@ -378,7 +378,7 @@ func TestHostileBuild_FailedBuildPoisonsNothing(t *testing.T) {
 		}
 		wg.Wait()
 		for i := range hostile {
-			wantBuildLimit(t, hostile[i], "more than 500 parts")
+			wantBuildLimit(t, hostile[i], "more than 500 components")
 			if benign[i] != nil {
 				t.Errorf("benign build %d beside a hostile one: %v", i, benign[i])
 			}

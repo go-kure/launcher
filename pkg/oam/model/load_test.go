@@ -22,10 +22,10 @@ spec:
     replicas:
       type: integer
       default: 2
-  values:
+  locals:
     - name: full
       expr: "${inputs.image + ':latest'}"
-  parts:
+  components:
     - id: app
       name: "${self.name}"
       type: deployment.apps@v1
@@ -64,20 +64,20 @@ func TestLoad_Valid(t *testing.T) {
 	if got := m.Spec.Inputs["replicas"]; got.Type != oam.PropertyTypeInteger || got.Default != 2 {
 		t.Fatalf("input replicas = %+v", got)
 	}
-	if len(m.Spec.Values) != 1 || m.Spec.Values[0].Name != "full" || m.Spec.Values[0].Expr != "${inputs.image + ':latest'}" {
-		t.Fatalf("values = %+v", m.Spec.Values)
+	if len(m.Spec.Locals) != 1 || m.Spec.Locals[0].Name != "full" || m.Spec.Locals[0].Expr != "${inputs.image + ':latest'}" {
+		t.Fatalf("locals = %+v", m.Spec.Locals)
 	}
-	if len(m.Spec.Parts) != 2 {
-		t.Fatalf("parts = %d", len(m.Spec.Parts))
+	if len(m.Spec.Components) != 2 {
+		t.Fatalf("components = %d", len(m.Spec.Components))
 	}
-	app := m.Spec.Parts[0]
+	app := m.Spec.Components[0]
 	if app.ID != "app" || app.Type != "deployment.apps@v1" || app.Name != "${self.name}" {
 		t.Fatalf("part app = %+v", app)
 	}
 	if len(app.Traits) != 1 || app.Traits[0].Type != "expose.launcher.gokure.dev@v1" || app.Annotations["owner"] != "acme" {
 		t.Fatalf("part app traits or annotations = %+v", app)
 	}
-	cfg := m.Spec.Parts[1]
+	cfg := m.Spec.Components[1]
 	if cfg.When != "${inputs.replicas > 1}" || cfg.ForEach == nil || cfg.ForEach.As != "item" || cfg.ForEach.In != "${[1, 2]}" {
 		t.Fatalf("part cfg = %+v", cfg)
 	}
@@ -121,7 +121,7 @@ func TestLoad_Refused(t *testing.T) {
 		}, "apiVersion"},
 		{"wrong kind", func(t *testing.T) []byte { return replace(t, "kind: Model", "kind: Package") }, "kind"},
 		{"unknown top-level field", func(t *testing.T) []byte { return replace(t, "kind: Model\n", "kind: Model\nextends: base\n") }, "extends"},
-		{"unknown spec field (typo)", func(t *testing.T) []byte { return replace(t, "  parts:\n", "  partz:\n") }, "partz"},
+		{"unknown spec field (typo)", func(t *testing.T) []byte { return replace(t, "  components:\n", "  partz:\n") }, "partz"},
 		{"unknown part field", func(t *testing.T) []byte { return replace(t, "      annotations:\n", "      patches:\n") }, "patches"},
 		{"unknown forEach field", func(t *testing.T) []byte {
 			return replace(t, "        as: item\n", "        as: item\n        step: 2\n")
@@ -141,28 +141,28 @@ func TestLoad_Refused(t *testing.T) {
 			return replace(t, "      type: string\n      required: true\n", "      required: true\n")
 		}, "spec.inputs.image"},
 		{"value name twice", func(t *testing.T) []byte {
-			return replace(t, "  parts:\n", "    - name: full\n      expr: \"${1}\"\n  parts:\n")
-		}, "spec.values[1].name"},
-		{"value name with a hyphen", func(t *testing.T) []byte { return replace(t, "name: full", "name: full-name") }, "spec.values[0].name"},
+			return replace(t, "  components:\n", "    - name: full\n      expr: \"${1}\"\n  components:\n")
+		}, "spec.locals[1].name"},
+		{"value name with a hyphen", func(t *testing.T) []byte { return replace(t, "name: full", "name: full-name") }, "spec.locals[0].name"},
 		{"value without an expression", func(t *testing.T) []byte {
 			return replace(t, "      expr: \"${inputs.image + ':latest'}\"\n", "      expr: \"\"\n")
-		}, "spec.values[0].expr"},
+		}, "spec.locals[0].expr"},
 		{"no parts", func(t *testing.T) []byte {
-			i := strings.Index(validModel, "  parts:\n")
-			return []byte(validModel[:i] + "  parts: []\n")
-		}, "spec.parts"},
-		{"part id twice", func(t *testing.T) []byte { return replace(t, "    - id: cfg\n", "    - id: app\n") }, "spec.parts[1].id"},
-		{"part id with a hyphen", func(t *testing.T) []byte { return replace(t, "id: cfg", "id: my-cfg") }, "spec.parts[1].id"},
-		{"part id missing", func(t *testing.T) []byte { return replace(t, "    - id: cfg\n      type", "    - type") }, "spec.parts[1].id"},
-		{"part type without a version", func(t *testing.T) []byte { return replace(t, "type: deployment.apps@v1", "type: deployment") }, "spec.parts[0].type"},
-		{"part type short name", func(t *testing.T) []byte { return replace(t, "type: configmap@v1", "type: configmap") }, "spec.parts[1].type"},
-		{"part type empty", func(t *testing.T) []byte { return replace(t, "type: configmap@v1", "type: \"\"") }, "spec.parts[1].type"},
+			i := strings.Index(validModel, "  components:\n")
+			return []byte(validModel[:i] + "  components: []\n")
+		}, "spec.components"},
+		{"part id twice", func(t *testing.T) []byte { return replace(t, "    - id: cfg\n", "    - id: app\n") }, "spec.components[1].id"},
+		{"part id with a hyphen", func(t *testing.T) []byte { return replace(t, "id: cfg", "id: my-cfg") }, "spec.components[1].id"},
+		{"part id missing", func(t *testing.T) []byte { return replace(t, "    - id: cfg\n      type", "    - type") }, "spec.components[1].id"},
+		{"part type without a version", func(t *testing.T) []byte { return replace(t, "type: deployment.apps@v1", "type: deployment") }, "spec.components[0].type"},
+		{"part type short name", func(t *testing.T) []byte { return replace(t, "type: configmap@v1", "type: configmap") }, "spec.components[1].type"},
+		{"part type empty", func(t *testing.T) []byte { return replace(t, "type: configmap@v1", "type: \"\"") }, "spec.components[1].type"},
 		{"trait type without a version", func(t *testing.T) []byte {
 			return replace(t, "type: expose.launcher.gokure.dev@v1", "type: expose")
-		}, "spec.parts[0].traits[0].type"},
-		{"forEach without an expression", func(t *testing.T) []byte { return replace(t, "        in: \"${[1, 2]}\"\n", "") }, "spec.parts[1].forEach.in"},
-		{"forEach variable with a hyphen", func(t *testing.T) []byte { return replace(t, "as: item", "as: my-item") }, "spec.parts[1].forEach.as"},
-		{"forEach variable twice in scope", func(t *testing.T) []byte { return replace(t, "as: item", "as: inputs") }, "spec.parts[1].forEach.as"},
+		}, "spec.components[0].traits[0].type"},
+		{"forEach without an expression", func(t *testing.T) []byte { return replace(t, "        in: \"${[1, 2]}\"\n", "") }, "spec.components[1].forEach.in"},
+		{"forEach variable with a hyphen", func(t *testing.T) []byte { return replace(t, "as: item", "as: my-item") }, "spec.components[1].forEach.as"},
+		{"forEach variable twice in scope", func(t *testing.T) []byte { return replace(t, "as: item", "as: inputs") }, "spec.components[1].forEach.as"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

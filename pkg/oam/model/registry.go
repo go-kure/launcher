@@ -8,9 +8,10 @@ import (
 	"github.com/go-kure/launcher/pkg/oam"
 )
 
-// Registry registers models on one Transformer. A model names its parts by full identity and
-// every part type and trait type must already be declared on the Transformer, so a model can
-// name only a model registered before it, and no cycle exists. It is safe for concurrent use.
+// Registry registers models on one Transformer. A model names the types of its components by full
+// identity, and every component type and trait type must already be declared on the Transformer, so
+// a model can name only a model registered before it, and no cycle exists. It is safe for concurrent
+// use.
 type Registry struct {
 	t      *oam.Transformer
 	mu     sync.Mutex
@@ -23,9 +24,9 @@ func NewRegistry(t *oam.Transformer) *Registry {
 	return &Registry{t: t, rules: map[string]*Rule{}, traits: map[string]*TraitRule{}}
 }
 
-// Register compiles m, checks that its type is not declared yet, that every part type and trait
+// Register compiles m, checks that its type is not declared yet, that every component type and trait
 // type is declared (Load already pins each to a version), and that the models nest at most MaxNestingDepth deep.
-// It then registers the rule and declares the type. A failure names the path of the part, and
+// It then registers the rule and declares the type. A failure names the path of the entry, and
 // nothing is registered unless every check passed.
 func (g *Registry) Register(m *Model) error { return g.register(m, true, "") }
 
@@ -62,7 +63,7 @@ func (g *Registry) register(m *Model, eager bool, source string) (err error) {
 	// The key is mandatory so that a model says what it publishes, even when it publishes
 	// nothing: a model written before the outputs existed is refused, not read as silent.
 	if m.Spec.Outputs == nil {
-		return errors.Errorf("model: %s: spec.outputs is required: name the records the model publishes (${ parts.<id>.name } or ${ parts.<id>.<key>.name }), or write `outputs: {}` for none", key)
+		return errors.Errorf("model: %s: spec.outputs is required: name the records the model publishes (${ components.<id>.name } or ${ components.<id>.<key>.name }), or write `outputs: {}` for none", key)
 	}
 	// A cache of its own for each model: a refused registration leaves no compiled site for a
 	// later definition of the same identity to read.
@@ -72,7 +73,7 @@ func (g *Registry) register(m *Model, eager bool, source string) (err error) {
 			return err
 		}
 	}
-	depth, err := g.checkParts(key, m.Spec.Parts)
+	depth, err := g.checkComponents(key, m.Spec.Components)
 	if err != nil {
 		return err
 	}
@@ -97,14 +98,14 @@ func (g *Registry) register(m *Model, eager bool, source string) (err error) {
 	return nil
 }
 
-// checkParts checks that every part type is a declared component type and every trait type on a
-// part is a declared trait type, and returns the depth of the models the parts nest, 1 plus that of
-// the deepest part that is a model. A failure names the path of the part. A document that nests
-// more than MaxNestingDepth fails with ErrLimit.
-func (g *Registry) checkParts(key string, parts []Part) (int, error) {
+// checkComponents checks that the type of every entry of spec.components is a declared component
+// type and every trait type on an entry is a declared trait type, and returns the depth of the
+// models the entries nest, 1 plus that of the deepest entry that is a model. A failure names the
+// path of the entry. A document that nests more than MaxNestingDepth fails with ErrLimit.
+func (g *Registry) checkComponents(key string, components []Component) (int, error) {
 	depth := 1
-	for i, p := range parts {
-		base := "spec.parts[" + strconv.Itoa(i) + "]"
+	for i, p := range components {
+		base := "spec.components[" + strconv.Itoa(i) + "]"
 		id, err := g.t.ResolveComponentType(p.Type)
 		if err != nil {
 			return 0, errors.Errorf("model: %s.type: %w", base, err)
@@ -129,13 +130,13 @@ func (g *Registry) checkParts(key string, parts []Part) (int, error) {
 }
 
 // RegisterTrait is Register for a trait document: it compiles t, checks that its type is not
-// declared or registered yet, that every part type is a declared component type, every trait type
-// on a part and every carrier trait a declared trait type, and that the models its parts name nest
-// at most MaxNestingDepth deep. It registers the rule as a trait lowering rule that is none of
-// launcher's own, so the policy lists judge the traits it writes, and declares its type
-// identity-only: the trait is named by `<name>.<domain>@<version>` and by nothing shorter. A
-// failure names the path of the part or the carrier trait, and nothing is registered unless every
-// check passed.
+// declared or registered yet, that the type of every entry of spec.components is a declared
+// component type, every trait type on an entry and every carrier trait a declared trait type, and
+// that the models its entries name nest at most MaxNestingDepth deep. It registers the rule as a
+// trait lowering rule that is none of launcher's own, so the policy lists judge the traits it
+// writes, and declares its type identity-only: the trait is named by `<name>.<domain>@<version>`
+// and by nothing shorter. A failure names the path of the entry or the carrier trait, and nothing
+// is registered unless every check passed.
 func (g *Registry) RegisterTrait(t *Trait) (err error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -164,7 +165,7 @@ func (g *Registry) RegisterTrait(t *Trait) (err error) {
 	if err != nil {
 		return err
 	}
-	depth, err := g.checkParts(key, t.Spec.Parts)
+	depth, err := g.checkComponents(key, t.Spec.Components)
 	if err != nil {
 		return err
 	}
