@@ -47,7 +47,7 @@ func TestHoleComments(t *testing.T) {
 	for _, tc := range accepted {
 		t.Run(tc.name, func(t *testing.T) {
 			cm := wantCompiled(t, oneValue(t, tc.expr))
-			if got := cm.valueType("v"); got != tc.want {
+			if got := cm.localType("v"); got != tc.want {
 				t.Errorf("value v has type %q, want %q", got, tc.want)
 			}
 		})
@@ -60,7 +60,7 @@ func TestHoleComments(t *testing.T) {
 		"an apostrophe in the comment that eats the brace": "${1 // it's }",
 	} {
 		t.Run(name, func(t *testing.T) {
-			wantRefusal(t, oneValue(t, expr), "spec.values[0].expr", "the ${ hole is not closed")
+			wantRefusal(t, oneValue(t, expr), "spec.locals[0].expr", "the ${ hole is not closed")
 		})
 	}
 
@@ -73,34 +73,34 @@ func TestHoleComments(t *testing.T) {
 		"an escaped identifier across a new line":          "${{'a': 1}.`a\n`}",
 	} {
 		t.Run(name, func(t *testing.T) {
-			wantRefusal(t, oneValue(t, expr), "spec.values[0].expr", "escaped identifier in the ${ } hole is not closed")
+			wantRefusal(t, oneValue(t, expr), "spec.locals[0].expr", "escaped identifier in the ${ } hole is not closed")
 		})
 	}
 }
 
-// A local variable (a cel.bind name or a comprehension variable) named `values` hides
-// the model's values in its scope. The forward-reference check must follow the scope the
-// way the CEL checker does, and not match the text `values.<name>`.
-func TestLocalVariableNamedValues(t *testing.T) {
+// A variable of an expression (a cel.bind name or a comprehension variable) named `locals`
+// hides the model's locals in its scope. The forward-reference check must follow the scope the
+// way the CEL checker does, and not match the text `locals.<name>`.
+func TestLocalVariableNamedLocals(t *testing.T) {
 	later := func(t *testing.T, expr string) *Model {
 		t.Helper()
 		m := celBase(t)
-		m.Spec.Values = []Value{{Name: "first", Expr: expr}, {Name: "v", Expr: "${2}"}}
+		m.Spec.Locals = []Local{{Name: "first", Expr: expr}, {Name: "v", Expr: "${2}"}}
 		return m
 	}
 	accepted := []struct {
 		name, expr, want string
 	}{
-		{"a bind variable", "${cel.bind(values, {'v': 1}, values.v)}", "int"},
-		{"a comprehension variable", "${[{'v': 1}].map(values, values.v)}", "list(int)"},
-		{"a nested bind", "${cel.bind(a, 1, cel.bind(values, {'v': a}, values.v))}", "int"},
-		{"an exists variable", "${[{'v': true}].exists(values, values.v)}", "bool"},
-		{"a bind inside a comprehension body", "${[1].map(x, cel.bind(values, {'v': x}, values.v))}", "list(int)"},
+		{"a bind variable", "${cel.bind(locals, {'v': 1}, locals.v)}", "int"},
+		{"a comprehension variable", "${[{'v': 1}].map(locals, locals.v)}", "list(int)"},
+		{"a nested bind", "${cel.bind(a, 1, cel.bind(locals, {'v': a}, locals.v))}", "int"},
+		{"an exists variable", "${[{'v': true}].exists(locals, locals.v)}", "bool"},
+		{"a bind inside a comprehension body", "${[1].map(x, cel.bind(locals, {'v': x}, locals.v))}", "list(int)"},
 	}
 	for _, tc := range accepted {
 		t.Run(tc.name, func(t *testing.T) {
 			cm := wantCompiled(t, later(t, tc.expr))
-			if got := cm.valueType("first"); got != tc.want {
+			if got := cm.localType("first"); got != tc.want {
 				t.Errorf("value first has type %q, want %q", got, tc.want)
 			}
 		})
@@ -109,15 +109,15 @@ func TestLocalVariableNamedValues(t *testing.T) {
 	// The scope walk must not weaken the check: a read outside the shadow, in the
 	// initializer or the range, or under another name, still reads the later value.
 	refused := []struct{ name, expr string }{
-		{"a read after the shadow ends", "${cel.bind(values, {'v': 1}, values.v) + values.v}"},
-		{"the bind initializer sees the outer scope", "${cel.bind(values, values.v, 1)}"},
-		{"the comprehension range sees the outer scope", "${values.v.map(values, 1)}"},
-		{"another name is no shadow", "${cel.bind(other, 1, values.v)}"},
-		{"a comprehension variable ends with the macro", "${[1].map(x, x) + [values.v]}"},
+		{"a read after the shadow ends", "${cel.bind(locals, {'v': 1}, locals.v) + locals.v}"},
+		{"the bind initializer sees the outer scope", "${cel.bind(locals, locals.v, 1)}"},
+		{"the comprehension range sees the outer scope", "${locals.v.map(locals, 1)}"},
+		{"another name is no shadow", "${cel.bind(other, 1, locals.v)}"},
+		{"a comprehension variable ends with the macro", "${[1].map(x, x) + [locals.v]}"},
 	}
 	for _, tc := range refused {
 		t.Run(tc.name, func(t *testing.T) {
-			wantRefusal(t, later(t, tc.expr), "spec.values[0].expr", "values.v is not computed yet")
+			wantRefusal(t, later(t, tc.expr), "spec.locals[0].expr", "locals.v is not computed yet")
 		})
 	}
 }
@@ -138,7 +138,7 @@ func TestInOperatorAndDisabledNames(t *testing.T) {
 	for _, tc := range accepted {
 		t.Run(tc.name, func(t *testing.T) {
 			cm := wantCompiled(t, oneValue(t, tc.expr))
-			if got := cm.valueType("v"); got != "bool" {
+			if got := cm.localType("v"); got != "bool" {
 				t.Errorf("value v has type %q, want bool", got)
 			}
 		})
@@ -148,7 +148,7 @@ func TestInOperatorAndDisabledNames(t *testing.T) {
 		{"the legacy not-strictly-false function", "${__not_strictly_false__(true)}"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			wantRefusal(t, oneValue(t, tc.expr), "spec.values[0].expr", "undeclared reference")
+			wantRefusal(t, oneValue(t, tc.expr), "spec.locals[0].expr", "undeclared reference")
 		})
 	}
 }
@@ -161,36 +161,36 @@ func TestInOperatorAndDisabledNames(t *testing.T) {
 // nullable). The README states the rule.
 func TestNullableAliases(t *testing.T) {
 	m := celBase(t)
-	m.Spec.Values = []Value{
+	m.Spec.Locals = []Local{
 		{Name: "list", Expr: "${inputs.tags}"},
 		{Name: "map", Expr: "${inputs.labels}"},
 		{Name: "obj", Expr: "${inputs.config}"},
 		{Name: "str", Expr: "${inputs.nick}"}, // passes before the fix: a scalar keeps its wrapper
-		{Name: "again", Expr: "${values.list}"},
-		{Name: "listNull", Expr: "${values.list == null}"},
-		{Name: "mapNull", Expr: "${values.map == null}"},
-		{Name: "objNull", Expr: "${values.obj == null}"},
-		{Name: "strNull", Expr: "${values.str == null}"},
-		{Name: "againNull", Expr: "${values.again == null}"},
+		{Name: "again", Expr: "${locals.list}"},
+		{Name: "listNull", Expr: "${locals.list == null}"},
+		{Name: "mapNull", Expr: "${locals.map == null}"},
+		{Name: "objNull", Expr: "${locals.obj == null}"},
+		{Name: "strNull", Expr: "${locals.str == null}"},
+		{Name: "againNull", Expr: "${locals.again == null}"},
 		// Not a bare reference, but a scalar keeps the wrapper the checker reports.
 		{Name: "viaBind", Expr: "${cel.bind(x, inputs.nick, x)}"},
-		{Name: "viaBindNull", Expr: "${values.viaBind == null}"},
+		{Name: "viaBindNull", Expr: "${locals.viaBind == null}"},
 	}
 	cm := wantCompiled(t, m)
 	for _, name := range []string{"listNull", "mapNull", "objNull", "strNull", "againNull", "viaBindNull"} {
-		if got := cm.valueType(name); got != "bool" {
+		if got := cm.localType(name); got != "bool" {
 			t.Errorf("value %s has type %q, want bool", name, got)
 		}
 	}
 
 	// A required input is never null, so its alias is not nullable either.
 	req := celBase(t)
-	req.Spec.Values = []Value{{Name: "img", Expr: "${inputs.image}"}, {Name: "imgNull", Expr: "${values.img == null}"}}
-	wantRefusal(t, req, "spec.values[1].expr", "no matching overload")
+	req.Spec.Locals = []Local{{Name: "img", Expr: "${inputs.image}"}, {Name: "imgNull", Expr: "${locals.img == null}"}}
+	wantRefusal(t, req, "spec.locals[1].expr", "no matching overload")
 
 	// A value that is not one bare reference gives the plain type: this pins the rule
 	// that the README states for a list. It passes before the fix as well.
 	plain := celBase(t)
-	plain.Spec.Values = []Value{{Name: "plus", Expr: "${inputs.tags + []}"}, {Name: "plusNull", Expr: "${values.plus == null}"}}
-	wantRefusal(t, plain, "spec.values[1].expr", "no matching overload")
+	plain.Spec.Locals = []Local{{Name: "plus", Expr: "${inputs.tags + []}"}, {Name: "plusNull", Expr: "${locals.plus == null}"}}
+	wantRefusal(t, plain, "spec.locals[1].expr", "no matching overload")
 }

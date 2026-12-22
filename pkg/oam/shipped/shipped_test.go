@@ -55,7 +55,7 @@ metadata:
 spec:
   celEnv: "1"
   outputs: {}
-  parts:
+  components:
     - id: rule
       type: ` + ruleIdentity + `
       properties:
@@ -359,7 +359,7 @@ metadata:
 spec:
   celEnv: "1"
   outputs: {}
-  parts:
+  components:
     - id: cm
       type: configmap@v1
       properties:
@@ -493,7 +493,7 @@ metadata:
 spec:
   celEnv: "1"
   outputs: {}
-  parts:
+  components:
     - id: p
       type: ` + k.identity + `
       properties: ` + k.props + "\n"

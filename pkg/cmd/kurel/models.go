@@ -20,7 +20,7 @@ const modelsDirName = "models"
 // loadModels registers on t the configuration-defined component models and traits of one
 // build (go-kure/launcher#1570, go-kure/launcher#1923): every *.yaml file of dir and the files
 // of paths. A file is a `kind: Trait` document or a model, as its own kind says. It reads
-// them all first, then registers each document after the documents its parts, part traits and
+// them all first, then registers each document after the documents its components, their traits and
 // carrier traits name, so a document of dir may name one of paths and the reverse, whatever the
 // file names (go-kure/launcher#1873). Otherwise the files keep their order, dir in file name
 // order and then paths: a document moves only as far as the documents it names require. Two
@@ -51,7 +51,7 @@ func loadModels(t *oam.Transformer, dir string, paths []string, ships *shipped.S
 		if err != nil {
 			return errors.Wrapf(err, "reading model file %q", file)
 		}
-		var parts []model.Part
+		var components []model.Component
 		if documentKind(data) == model.TraitKind {
 			tr, err := model.LoadTrait(data)
 			if err != nil {
@@ -60,7 +60,7 @@ func loadModels(t *oam.Transformer, dir string, paths []string, ships *shipped.S
 			traits[i] = tr
 			// A trait is identity-only: its canonical identity is the one name it answers to.
 			provides[i] = []string{traitSpace + tr.Identity().Canonical().String()}
-			parts = tr.Spec.Parts
+			components = tr.Spec.Components
 			for _, c := range tr.Spec.CarrierTraits {
 				needs[i] = append(needs[i], typeNeed(traitSpace, c.Type))
 			}
@@ -70,16 +70,17 @@ func loadModels(t *oam.Transformer, dir string, paths []string, ships *shipped.S
 				return errors.Wrapf(err, "model file %q", file)
 			}
 			models[i] = m
-			// A part names a type as name@version, the name qualified or short (model.Load).
+			// An entry of spec.components names a type as name@version, the name qualified or
+			// short (model.Load).
 			id := m.Identity()
 			provides[i] = []string{
 				componentSpace + id.Canonical().String(),
 				componentSpace + oam.TypeID{Name: id.ShortName(), Version: id.Version}.Canonical().String(),
 			}
-			parts = m.Spec.Parts
+			components = m.Spec.Components
 		}
-		// The trait types of a part are declared before the part registers, as its type is.
-		for _, p := range parts {
+		// The trait types of an entry are declared before the document registers, as its type is.
+		for _, p := range components {
 			needs[i] = append(needs[i], typeNeed(componentSpace, p.Type))
 			for _, pt := range p.Traits {
 				needs[i] = append(needs[i], typeNeed(traitSpace, pt.Type))

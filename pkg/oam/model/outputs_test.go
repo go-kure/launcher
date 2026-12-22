@@ -17,7 +17,7 @@ import (
 // `  outputs:`, or empty for no key at all) and the given parts.
 func outputsDoc(name, outputs, parts string) string {
 	head := "apiVersion: launcher.gokure.dev/v1alpha1\nkind: Model\nmetadata:\n  name: " + name + "\n  version: v1\nspec:\n  celEnv: \"1\"\n"
-	return head + outputs + "  parts:\n" + parts
+	return head + outputs + "  components:\n" + parts
 }
 
 const pgOnlyParts = `
@@ -40,10 +40,10 @@ func TestLoadOutputs_PresenceIsKept(t *testing.T) {
 		"left out":      {outputsDoc("webapp.acme.example", "", pgOnlyParts), false},
 		"null":          {outputsDoc("webapp.acme.example", "  outputs: null\n", pgOnlyParts), false},
 		"empty":         {outputsDoc("webapp.acme.example", "  outputs: {}\n", pgOnlyParts), true},
-		"one output":    {outputsDoc("webapp.acme.example", "  outputs:\n    own: \"${ parts.creds.name }\"\n", pgOnlyParts), true},
-		"json empty":    {`{"apiVersion":"launcher.gokure.dev/v1alpha1","kind":"Model","metadata":{"name":"webapp.acme.example","version":"v1"},"spec":{"celEnv":"1","outputs":{},"parts":[{"id":"creds","type":"` + secretType + `"}]}}`, true},
-		"json null":     {`{"apiVersion":"launcher.gokure.dev/v1alpha1","kind":"Model","metadata":{"name":"webapp.acme.example","version":"v1"},"spec":{"celEnv":"1","outputs":null,"parts":[{"id":"creds","type":"` + secretType + `"}]}}`, false},
-		"json left out": {`{"apiVersion":"launcher.gokure.dev/v1alpha1","kind":"Model","metadata":{"name":"webapp.acme.example","version":"v1"},"spec":{"celEnv":"1","parts":[{"id":"creds","type":"` + secretType + `"}]}}`, false},
+		"one output":    {outputsDoc("webapp.acme.example", "  outputs:\n    own: \"${ components.creds.name }\"\n", pgOnlyParts), true},
+		"json empty":    {`{"apiVersion":"launcher.gokure.dev/v1alpha1","kind":"Model","metadata":{"name":"webapp.acme.example","version":"v1"},"spec":{"celEnv":"1","outputs":{},"components":[{"id":"creds","type":"` + secretType + `"}]}}`, true},
+		"json null":     {`{"apiVersion":"launcher.gokure.dev/v1alpha1","kind":"Model","metadata":{"name":"webapp.acme.example","version":"v1"},"spec":{"celEnv":"1","outputs":null,"components":[{"id":"creds","type":"` + secretType + `"}]}}`, false},
+		"json left out": {`{"apiVersion":"launcher.gokure.dev/v1alpha1","kind":"Model","metadata":{"name":"webapp.acme.example","version":"v1"},"spec":{"celEnv":"1","components":[{"id":"creds","type":"` + secretType + `"}]}}`, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			m, err := model.Load([]byte(tc.doc))
@@ -64,10 +64,10 @@ func TestLoadOutputs_RefusesABadKeyOrValue(t *testing.T) {
 		outputs string
 		wants   []string
 	}{
-		"a reserved key name": {"  outputs:\n    name: \"${ parts.creds.name }\"\n", []string{"spec.outputs.name", "reserved"}},
-		"a reserved key kind": {"  outputs:\n    kind: \"${ parts.creds.name }\"\n", []string{"spec.outputs.kind", "reserved"}},
-		"a hyphen":            {"  outputs:\n    a-b: \"${ parts.creds.name }\"\n", []string{"spec.outputs.a-b", "identifier"}},
-		"a leading digit":     {"  outputs:\n    1x: \"${ parts.creds.name }\"\n", []string{"spec.outputs.1x", "identifier"}},
+		"a reserved key name": {"  outputs:\n    name: \"${ components.creds.name }\"\n", []string{"spec.outputs.name", "reserved"}},
+		"a reserved key kind": {"  outputs:\n    kind: \"${ components.creds.name }\"\n", []string{"spec.outputs.kind", "reserved"}},
+		"a hyphen":            {"  outputs:\n    a-b: \"${ components.creds.name }\"\n", []string{"spec.outputs.a-b", "identifier"}},
+		"a leading digit":     {"  outputs:\n    1x: \"${ components.creds.name }\"\n", []string{"spec.outputs.1x", "identifier"}},
 		"an empty value":      {"  outputs:\n    own: \"\"\n", []string{"spec.outputs.own", "required"}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -120,21 +120,21 @@ func TestCompileOutputs_RefusesWhatIsNotOneRecordName(t *testing.T) {
       when: "${ false }"
       properties: {}
 `
-	forms := []string{"parts.<id>.name", "parts.<id>.<key>.name"}
+	forms := []string{"components.<id>.name", "components.<id>.<key>.name"}
 	for name, tc := range map[string]struct {
 		value string
 		wants []string
 	}{
-		"a computed name":        {"${ parts.creds.name + '-x' }", forms},
-		"text around a read":     {"x-${ parts.creds.name }", forms},
+		"a computed name":        {"${ components.creds.name + '-x' }", forms},
+		"text around a read":     {"x-${ components.creds.name }", forms},
 		"a literal":              {"literal", forms},
 		"a value":                {"${ 'a' }", forms},
-		"a read of a record":     {"${ parts.db.cluster }", forms},
-		"a read of the part":     {"${ parts.db }", forms},
-		"a field of a record":    {"${ parts.db.cluster.kind }", forms},
-		"a part that is skipped": {"${ parts.maybe.name }", []string{"parts.maybe", "not readable"}},
-		"a part not declared":    {"${ parts.nope.name }", []string{"nope"}},
-		"two reads":              {"${ parts.creds.name + parts.db.cluster.name }", forms},
+		"a read of a record":     {"${ components.db.cluster }", forms},
+		"a read of the part":     {"${ components.db }", forms},
+		"a field of a record":    {"${ components.db.cluster.kind }", forms},
+		"a part that is skipped": {"${ components.maybe.name }", []string{"components.maybe", "not readable"}},
+		"a part not declared":    {"${ components.nope.name }", []string{"nope"}},
+		"two reads":              {"${ components.creds.name + components.db.cluster.name }", forms},
 	} {
 		t.Run(name, func(t *testing.T) {
 			m, err := model.Load([]byte(outputsDoc("webapp.acme.example", "  outputs:\n    own: \""+tc.value+"\"\n", parts)))
@@ -172,9 +172,9 @@ func outputKinds(t *testing.T, tr *oam.Transformer, naming func(oam.NameRequest)
 }
 
 const publishedOutputs = `  outputs:
-    creds: "${ parts.creds.name }"
-    cluster: "${ parts.db.cluster.name }"
-    secret: "${ parts.db.app_secret.name }"
+    creds: "${ components.creds.name }"
+    cluster: "${ components.db.cluster.name }"
+    secret: "${ components.db.app_secret.name }"
 `
 
 // TestRule_PublishesTheForwardedRecords: the model answers, for each output, the kind and the
@@ -218,12 +218,12 @@ func TestRule_ASilentModelPublishesNothing(t *testing.T) {
 // when the part is built, so the refusal comes with the query and names the model, the output,
 // the part and what the part declares.
 func TestRule_RefusesAnOutputItsPartDoesNotDeclare(t *testing.T) {
-	tr, _ := registered(t, outputsDoc("webapp.acme.example", "  outputs:\n    own: \"${ parts.db.nope.name }\"\n", pgOnlyParts))
+	tr, _ := registered(t, outputsDoc("webapp.acme.example", "  outputs:\n    own: \"${ components.db.nope.name }\"\n", pgOnlyParts))
 	_, err := tr.ComponentOutputs(&oam.Component{Name: "orders", Type: webappType})
 	if err == nil {
 		t.Fatal("the query accepted an output its part does not declare")
 	}
-	for _, want := range []string{"spec.outputs.own", "parts.db.nope", "app_secret", "cluster"} {
+	for _, want := range []string{"spec.outputs.own", "components.db.nope", "app_secret", "cluster"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error %q does not name %q", err, want)
 		}
@@ -242,9 +242,9 @@ const consumerParts = `
       type: configmap@v1
       properties:
         data:
-          cluster: "${ parts.app.cluster.name }"
-          secret: "${ parts.app.secret.name }"
-          creds: "${ parts.app.creds.name }"
+          cluster: "${ components.app.cluster.name }"
+          secret: "${ components.app.secret.name }"
+          creds: "${ components.app.creds.name }"
 `
 
 // TestRule_AModelReadsTheOutputsOfAModelPart: a model part reads the records the model it emits
@@ -252,7 +252,7 @@ const consumerParts = `
 func TestRule_AModelReadsTheOutputsOfAModelPart(t *testing.T) {
 	tr := registerAll(t,
 		outputsDoc("webapp.acme.example", publishedOutputs, pgOnlyParts),
-		outputsDoc("shop.acme.example", "  outputs:\n    cluster: \"${ parts.app.cluster.name }\"\n", consumerParts))
+		outputsDoc("shop.acme.example", "  outputs:\n    cluster: \"${ components.app.cluster.name }\"\n", consumerParts))
 	objs := objectsOK(t, tr, []oam.Component{{Name: "orders", Type: consumerType}}, nil)
 
 	cms := names(objs, "ConfigMap")
@@ -282,11 +282,11 @@ const mixedParts = `
       type: configmap@v1
       properties:
         data:
-          sum: "${ parts.app.cluster.name + parts.app.secret.name }"
-          text: "refs-${ parts.app.cluster.name + '/' + parts.app.secret.name }"
-          sumText: "refs-${ parts.app.cluster.name + parts.app.secret.name }"
-          picked: "x-${ true ? parts.app.cluster.name : parts.app.secret.name }"
-          either: "${ false ? parts.app.cluster.name : 'none' }"
+          sum: "${ components.app.cluster.name + components.app.secret.name }"
+          text: "refs-${ components.app.cluster.name + '/' + components.app.secret.name }"
+          sumText: "refs-${ components.app.cluster.name + components.app.secret.name }"
+          picked: "x-${ true ? components.app.cluster.name : components.app.secret.name }"
+          either: "${ false ? components.app.cluster.name : 'none' }"
 `
 
 // TestRule_ARecordNameKeepsItsStringTypeInsideLargerExpressions: a read of the name of a record is
@@ -294,7 +294,7 @@ const mixedParts = `
 // whole value and inside a template, and the checker's dyn type of a read of a part does not refuse them.
 func TestRule_ARecordNameKeepsItsStringTypeInsideLargerExpressions(t *testing.T) {
 	tr := registerAll(t, outputsDoc("webapp.acme.example", publishedOutputs, pgOnlyParts),
-		outputsDoc("shop.acme.example", "  outputs:\n    cluster: \"${ parts.app.cluster.name }\"\n", mixedParts))
+		outputsDoc("shop.acme.example", "  outputs:\n    cluster: \"${ components.app.cluster.name }\"\n", mixedParts))
 	objs := objectsOK(t, tr, []oam.Component{{Name: "orders", Type: consumerType}}, nil)
 
 	cms := names(objs, "ConfigMap")
@@ -324,7 +324,7 @@ func TestRule_ARecordNameKeepsItsStringTypeInsideLargerExpressions(t *testing.T)
 func TestRule_AForwardedSecretSurvivesAHookOnTheRoleObject(t *testing.T) {
 	tr := registerAll(t,
 		outputsDoc("webapp.acme.example", publishedOutputs, pgOnlyParts),
-		outputsDoc("shop.acme.example", "  outputs:\n    cluster: \"${ parts.app.cluster.name }\"\n", consumerParts))
+		outputsDoc("shop.acme.example", "  outputs:\n    cluster: \"${ components.app.cluster.name }\"\n", consumerParts))
 	objs := objectsOK(t, tr, []oam.Component{{Name: "orders", Type: consumerType}}, hookedNaming(oam.NameRoleObject))
 
 	cms := names(objs, "ConfigMap")
@@ -345,8 +345,8 @@ func TestCompile_ReadsAreRefusedWhateverTheirSpelling(t *testing.T) {
 		value string
 		want  string
 	}{
-		"a dotted key next to the path it looks like": {"${ parts.db.app_secret.name + parts.db['app_secret.name'] }", `declares no output "app_secret.name"`},
-		"a global identifier under a shadow":          {"${ [0].map(parts, .parts.db.nope.name)[0] }", `declares no output "nope"`},
+		"a dotted key next to the path it looks like": {"${ components.db.app_secret.name + components.db['app_secret.name'] }", `declares no output "app_secret.name"`},
+		"a global identifier under a shadow":          {"${ [0].map(components, .components.db.nope.name)[0] }", `declares no output "nope"`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			parts := pgOnlyParts + `

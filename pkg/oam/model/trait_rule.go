@@ -10,24 +10,24 @@ import (
 )
 
 // TraitRule is the trait lowering rule of one `kind: Trait` document: a trait of its type, on a
-// component, lowers to the components of its parts and the traits of its carrier traits. A
-// Registry makes it. It is safe for concurrent use, and the trait it was made from must not
+// component, lowers to the components of its spec.components and the traits of its carrier traits.
+// A Registry makes it. It is safe for concurrent use, and the trait it was made from must not
 // change.
 //
 // It builds the document with the machinery of a model rule (Rule.renderFor), so the limits of
-// the build, the names of the parts and the queries about them are those of a model. What differs
-// is the element: the properties are those of the trait, and `self` is the component that
+// the build, the names of the components and the queries about them are those of a model. What
+// differs is the element: the properties are those of the trait, and `self` is the component that
 // carries the trait.
 type TraitRule struct {
 	t *Trait
-	r *Rule // the model the trait is built as: its parts, and its carrier traits (traitModel)
+	r *Rule // the model the trait is built as: its components, and its carrier traits (traitModel)
 	// inputs is the published copy of the trait's inputs: the document's own, with the bounds
-	// derived for an input that is the whole value of one property of one part (derivedInputs).
+	// derived for an input that is the whole value of one property of one entry (derivedInputs).
 	inputs map[string]oam.PropertySchema
 }
 
-// traitModel is the model a trait is built as. It has the inputs, values and parts of the trait,
-// publishes nothing, and carries the carrier traits where the compile and the expansion read
+// traitModel is the model a trait is built as. It has the inputs, locals and components of the
+// trait, publishes nothing, and carries the carrier traits where the compile and the expansion read
 // them. Its Kind is TraitKind, which is what gives its scope `self.appLabel`.
 func traitModel(t *Trait) *Model {
 	return &Model{
@@ -37,10 +37,10 @@ func traitModel(t *Trait) *Model {
 		Spec: Spec{
 			CELEnv:        t.Spec.CELEnv,
 			Inputs:        t.Spec.Inputs,
-			Values:        t.Spec.Values,
+			Locals:        t.Spec.Locals,
 			Outputs:       map[string]string{},
 			Exclusive:     t.Spec.Exclusive,
-			Parts:         t.Spec.Parts,
+			Components:    t.Spec.Components,
 			carrierTraits: t.Spec.CarrierTraits,
 		},
 	}
@@ -75,8 +75,8 @@ func TraitScope(t *Trait, properties map[string]any, carrier, application string
 func (r *TraitRule) TraitType() string { return r.t.Key() }
 
 // PropertySchema publishes the inputs of the trait as the schema of its properties. An input
-// that is the whole value of one property of one part carries that property's boundedBy classes,
-// and no other input carries any (go-kure/launcher#1922).
+// that is the whole value of one property of one entry of spec.components carries that property's
+// boundedBy classes, and no other input carries any (go-kure/launcher#1922).
 func (r *TraitRule) PropertySchema() map[string]oam.PropertySchema { return r.inputs }
 
 // ExclusiveProperties (oam.ExclusivePropertiesProvider) publishes the groups of spec.exclusive.
@@ -111,13 +111,13 @@ func supportsType(supports []string, types ...string) bool {
 	return false
 }
 
-// LowerTrait expands one trait into the components of its parts and the traits of its carrier
-// traits. The carrier is lctx.Component: the component the trait is written on, as the engine
-// holds it when it lowers the trait. An input the trait does not set takes its default. A part is
-// named "<carrier>-<part>" by the allocator of the run, as the part of a model is. Part types and
-// trait types stay as the document wrote them: the engine lowers them in the next round, and the
-// policy judges each trait the document writes (oam.Transformer.recordRuleTraits), because the
-// rule is registered as no built-in of launcher's.
+// LowerTrait expands one trait into the components of its spec.components and the traits of its
+// carrier traits. The carrier is lctx.Component: the component the trait is written on, as the
+// engine holds it when it lowers the trait. An input the trait does not set takes its default. An
+// emitted component is named "<carrier>-<name>" by the allocator of the run, as one of a model is.
+// Component types and trait types stay as the document wrote them: the engine lowers them in the
+// next round, and the policy judges each trait the document writes
+// (oam.Transformer.recordRuleTraits), because the rule is registered as no built-in of launcher's.
 func (r *TraitRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.LoweringResult, error) {
 	carrier := lctx.Component
 	if carrier == nil {

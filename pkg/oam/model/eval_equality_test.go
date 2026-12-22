@@ -33,7 +33,7 @@ func evalValue(t *testing.T, expr string) (any, error) {
 func evalValueCost(t *testing.T, expr string) (any, int64, error) {
 	t.Helper()
 	c := mustCompile(t, oneValue(t, "${"+expr+"}"))
-	return c.Eval("spec.values[0].expr", stdScope())
+	return c.Eval("spec.locals[0].expr", stdScope())
 }
 
 func TestComparisonOfSharedNestedValuesIsBounded(t *testing.T) {
@@ -65,7 +65,7 @@ func TestComparisonOfSharedNestedValuesIsBounded(t *testing.T) {
 			if err == nil {
 				t.Fatalf("the comparison gave %v, want a refusal", got)
 			}
-			if !errors.Is(err, ErrCostLimit) || !strings.Contains(err.Error(), "spec.values[0].expr") {
+			if !errors.Is(err, ErrCostLimit) || !strings.Contains(err.Error(), "spec.locals[0].expr") {
 				t.Errorf("error %q must wrap ErrCostLimit and name the site", err)
 			}
 		})
@@ -108,7 +108,7 @@ func TestIssueExpressionAtN1000IsRefusedFast(t *testing.T) {
 	}
 	done := make(chan result, 1)
 	go func() {
-		got, _, err := c.Eval("spec.values[0].expr", stdScope())
+		got, _, err := c.Eval("spec.locals[0].expr", stdScope())
 		done <- result{got, err}
 	}()
 	select {
@@ -116,7 +116,7 @@ func TestIssueExpressionAtN1000IsRefusedFast(t *testing.T) {
 		if r.err == nil {
 			t.Fatalf("the comparison gave %v, want a refusal", r.got)
 		}
-		if !errors.Is(r.err, ErrCostLimit) || !strings.Contains(r.err.Error(), "spec.values[0].expr") {
+		if !errors.Is(r.err, ErrCostLimit) || !strings.Contains(r.err.Error(), "spec.locals[0].expr") {
 			t.Errorf("error %q must wrap ErrCostLimit and name the site", r.err)
 		}
 	case <-time.After(hangGuard):

@@ -12,11 +12,11 @@ import (
 )
 
 const (
-	// MaxParts is the number of components one render may give. It counts after when and
-	// forEach, so a part that is skipped counts none.
-	MaxParts = 50
+	// MaxComponents is the number of components one render may give. It counts after when and
+	// forEach, so a component that is skipped counts none.
+	MaxComponents = 50
 	// MaxNestingDepth is the length of the longest chain of models, each naming the next as
-	// the type of a part. A model with no model part has depth 1.
+	// the type of an entry of spec.components. A model that names no model has depth 1.
 	MaxNestingDepth = 4
 )
 
@@ -24,12 +24,12 @@ const (
 var ErrLimit = errors.New("model: limit exceeded")
 
 // Rule is the component lowering rule of one model: a component of the model's type lowers to
-// the components of its parts. A Registry makes it. It is safe for concurrent use, and the
-// model it was made from must not change.
+// the components of its spec.components. A Registry makes it. It is safe for concurrent use, and
+// the model it was made from must not change.
 type Rule struct {
 	m     *Model
 	t     *oam.Transformer
-	depth int // 1 plus the depth of the deepest part that is a model
+	depth int // 1 plus the depth of the deepest entry that is a model
 
 	// c is the compiled model: set at registration, or at the first use for a lazy rule, which
 	// names its source (Registry.RegisterLazy). once makes that one compile, whoever uses the
@@ -76,18 +76,19 @@ func (r *Rule) ContractMetadata() oam.ContractMetadata {
 func (r *Rule) ExclusiveProperties() []oam.ExclusiveGroup { return r.m.Spec.Exclusive }
 
 // EmitsAuthoredTraits (oam.AuthoredTraitEmitter) reports that the traits a model writes on
-// its parts are authored in kind: the engine resolves their capability, refuses a missing
+// its spec.components entries are authored in kind: the engine resolves their capability, refuses a missing
 // binding and a platform-reserved value, and records the consumed capability, as it does for
 // a trait written in a document.
 func (*Rule) EmitsAuthoredTraits() bool { return true }
 
-// LowerComponent expands one component of the model's type into the components of its parts.
-// An input the component does not set takes its default. A part is named
-// "<component>-<part>" by the allocator of the run, so a name that two parts want fails the
-// build, and a part is read as a record: `parts.<part>.name` is the name the build gives its
-// object and `parts.<part>.<key>.name` the name of another output, under the Naming hook of the
-// run where one is set. Part types and trait types stay as the model wrote them: the engine
-// lowers them in the next round.
+// LowerComponent expands one component of the model's type into the components of its
+// spec.components. An input the component does not set takes its default. An emitted component is
+// named "<component>-<name>" by the allocator of the run, the name being its entry's name, or the
+// id where the entry sets none, so a name that two entries want fails the build, and an entry is
+// read as a record: `components.<id>.name` is the name the build gives its object and
+// `components.<id>.<key>.name` the name of another output, under the Naming hook of the run where
+// one is set. Component types and trait types stay as the model wrote them: the engine lowers them
+// in the next round.
 func (r *Rule) LowerComponent(comp *oam.Component, lctx oam.LoweringContext) (oam.LoweringResult, error) {
 	exp, budget, err := r.render(comp, lctx)
 	if err != nil {
@@ -100,8 +101,8 @@ func (r *Rule) LowerComponent(comp *oam.Component, lctx oam.LoweringContext) (oa
 }
 
 // emit holds the components of a render to the size and the time of the build, and gives each to
-// the consumer hook. The hook sees the components only of a render that succeeded, in part
-// order.
+// the consumer hook. The hook sees the components only of a render that succeeded, in
+// spec.components order.
 func (r *Rule) emit(exp *expansion, budget *buildBudget, lctx oam.LoweringContext) error {
 	size, err := propertyBytes(exp.comps, exp.traits)
 	if err == nil {
@@ -127,14 +128,14 @@ func (r *Rule) emit(exp *expansion, budget *buildBudget, lctx oam.LoweringContex
 }
 
 // Outputs (oam.OutputProvider) publishes the records the model names in spec.outputs: each is
-// the record of one of its parts, forwarded under the key of the output. The query renders the
-// model once, on the allocator it is given, to learn the name each part gets; the build holds
-// the answer against the component each part emitted (oam.OutputDecl, ForwardOf). A model that
-// publishes nothing renders nothing here.
+// the record of one of the components it emits, forwarded under the key of the output. The query
+// renders the model once, on the allocator it is given, to learn the name each component gets; the
+// build holds the answer against the component each entry emitted (oam.OutputDecl, ForwardOf). A
+// model that publishes nothing renders nothing here.
 //
 // The query answers names and is no validation of the component: the target rule of spec.traitsTo
-// is enforced here only for a model that publishes outputs, and a trait forwarded into a part that
-// is itself a model is not checked, because the records of the parts are read before forwarding.
+// is enforced here only for a model that publishes outputs, and a trait forwarded into an entry that
+// is itself a model is not checked, because the records of the entries are read before forwarding.
 // The build and EndpointsNamed refuse both.
 func (r *Rule) Outputs(comp *oam.Component, lctx oam.LoweringContext) ([]oam.OutputDecl, error) {
 	c, err := r.compiled()
@@ -158,14 +159,15 @@ func (r *Rule) Outputs(comp *oam.Component, lctx oam.LoweringContext) ([]oam.Out
 	return decls, nil
 }
 
-// EndpointsNamed (oam.NamedEndpointProvider) forwards the endpoints of the parts as the endpoints
-// of the model's own component, so a connection can name a model component as its target
-// (go-kure/launcher#1829). The query renders the model once, on the allocator it is given, and
-// asks the transformer for the endpoints of each component the render emitted, as a consumer
-// would ask the part's own component: the part is named as the build names it and the Naming hook
-// reaches it. They are returned in part order, a part that declares none adds none, and a model
-// whose parts declare none declares none. Two parts that declare an endpoint of one name fail the
-// query, naming the component, both parts and the name, as one component's repeated name does.
+// EndpointsNamed (oam.NamedEndpointProvider) forwards the endpoints of the emitted components as
+// the endpoints of the model's own component, so a connection can name a model component as its
+// target (go-kure/launcher#1829). The query renders the model once, on the allocator it is given,
+// and asks the transformer for the endpoints of each component the render emitted, as a consumer
+// would ask that component: it is named as the build names it and the Naming hook reaches it. They
+// are returned in spec.components order, a component that declares none adds none, and a model
+// whose components declare none declares none. Two entries that declare an endpoint of one name fail
+// the query, naming the component, both entries and the name, as one component's repeated name
+// does.
 func (r *Rule) EndpointsNamed(comp *oam.Component, lctx oam.LoweringContext) ([]netpol.Endpoint, error) {
 	exp, budget, err := r.render(comp, lctx)
 	if err == nil {
@@ -175,35 +177,35 @@ func (r *Rule) EndpointsNamed(comp *oam.Component, lctx oam.LoweringContext) ([]
 		return nil, errors.Wrapf(err, "model: %s", r.m.Key())
 	}
 	var eps []netpol.Endpoint
-	declaredBy := map[string]string{} // endpoint name -> the part that declares it, as "<id> (<component>)"
+	declaredBy := map[string]string{} // endpoint name -> the entry that declares it, as "<id> (<component>)"
 	for i := range exp.comps {
-		part := exp.comps[i]
-		partEps, err := r.t.ComponentEndpointsWithin(lctx, &part, lctx.NamingHook())
+		emitted := exp.comps[i]
+		emittedEps, err := r.t.ComponentEndpointsWithin(lctx, &emitted, lctx.NamingHook())
 		if err == nil {
-			// The limit of the build holds for the query of the parts too.
+			// The limit of the build holds for the query of the components too.
 			err = budget.checkDeadline()
 		}
 		if err != nil {
-			return nil, errors.Wrapf(err, "model: %s: part %q", r.m.Key(), exp.ids[i])
+			return nil, errors.Wrapf(err, "model: %s: spec.components entry %q", r.m.Key(), exp.ids[i])
 		}
-		who := fmt.Sprintf("%q (component %q)", exp.ids[i], part.Name)
-		for _, e := range partEps {
+		who := fmt.Sprintf("%q (component %q)", exp.ids[i], emitted.Name)
+		for _, e := range emittedEps {
 			if e.Name == "" {
 				continue
 			}
 			if first, dup := declaredBy[e.Name]; dup {
-				return nil, errors.Errorf("model: %s: component %q: the parts %s and %s both declare an endpoint named %q",
+				return nil, errors.Errorf("model: %s: component %q: the spec.components entries %s and %s both declare an endpoint named %q",
 					r.m.Key(), comp.Name, first, who, e.Name)
 			}
 			declaredBy[e.Name] = who
 		}
-		eps = append(eps, partEps...)
+		eps = append(eps, emittedEps...)
 	}
 	return eps, nil
 }
 
 // render expands one component of the model under the limits of the build lctx belongs to, and
-// gives its traits to the parts (forwardTraits). It is the whole of a lowering but the check of
+// gives its traits to the emitted components (forwardTraits). It is the whole of a lowering but the check of
 // the size and the emission to the consumer hook.
 func (r *Rule) render(comp *oam.Component, lctx oam.LoweringContext) (*expansion, *buildBudget, error) {
 	if err := r.needNamer(lctx); err != nil {
@@ -255,8 +257,8 @@ func scopeInputs(schemas map[string]oam.PropertySchema, props map[string]any) ma
 }
 
 // renderFor is render for the element a document names: the component, or for a trait the
-// component that carries it. name is what the parts are named under, props the properties the
-// inputs are read from, and self what `self` holds. The limits of the build, the part names and
+// component that carries it. name is what the components are named under, props the properties the
+// inputs are read from, and self what `self` holds. The limits of the build, the component names and
 // the queries are the same for both.
 func (r *Rule) renderFor(name string, props map[string]any, self Self, lctx oam.LoweringContext) (*expansion, *buildBudget, error) {
 	if err := r.needNamer(lctx); err != nil {
@@ -270,20 +272,20 @@ func (r *Rule) renderFor(name string, props map[string]any, self Self, lctx oam.
 	defer cancel()
 	// The application is the name a Naming hook is asked in the build.
 	sc := Scope{Inputs: inputs, Self: self, Ctx: ctx, budget: budget}
-	// The queries about the parts share the run of the build, so a chain of models that each ask
+	// The queries about the components share the run of the build, so a chain of models that each ask
 	// about the next spends from the one budget.
 	sc.queryOutputs = func(c *oam.Component, naming func(oam.NameRequest) (string, bool)) ([]oam.Output, error) {
 		return r.t.ComponentOutputsWithin(lctx, c, naming)
 	}
-	partName := func(part string) (string, error) { return lctx.Namer.Name(name, part, lctx.Origin) }
-	// The parts are components this rule emits, so ComponentOutputsWithin leaves the role object
-	// to the build (a kind part is never named by the hook for it) and gives the hook whole to a
-	// part that is itself a rule.
+	componentName := func(id string) (string, error) { return lctx.Namer.Name(name, id, lctx.Origin) }
+	// These are components this rule emits, so ComponentOutputsWithin leaves the role object
+	// to the build (a kind component is never named by the hook for it) and gives the hook whole to
+	// a component that is itself a rule.
 	c, err := r.compiled()
 	if err != nil {
 		return nil, nil, err
 	}
-	exp, err := c.expand(r.t, sc, lctx.NamingHook(), partName)
+	exp, err := c.expand(r.t, sc, lctx.NamingHook(), componentName)
 	if err != nil {
 		return nil, nil, errors.Wrapf(err, "model: %s", r.m.Key())
 	}

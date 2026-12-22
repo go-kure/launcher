@@ -942,11 +942,11 @@ path moves with it: the server name a backup is stored under is the Cluster's
 name unless `backup.serverName` sets it. Renaming an existing Cluster creates a
 new one: the old one is pruned with its data unless it is protected. Every
 address or Secret reference written with the old name is the author's to
-change.** A model part that reads this component writes no name by hand:
-`parts.<part>.app_secret.name` gives the name of the Secret `<cluster>-app`, and
-`parts.<part>.cluster.name` gives the Cluster's name, and
-`parts.<part>.rw_service.name` gives the name of the read-write Service
-`<cluster>-rw`, which a reader uses as the database host. A part that sets
+change.** A model that reads this component writes no name by hand:
+`components.<id>.app_secret.name` gives the name of the Secret `<cluster>-app`, and
+`components.<id>.cluster.name` gives the Cluster's name, and
+`components.<id>.rw_service.name` gives the name of the read-write Service
+`<cluster>-rw`, which a reader uses as the database host. A component that sets
 `recovery.secret.name` declares no `app_secret`, because CloudNativePG does not
 generate that Secret then, and a read of it fails. The name follows
 `clusterObjectName` and the `Naming` hook, like the name of the Cluster the
@@ -954,7 +954,7 @@ build makes. The Secret is of type `kubernetes.io/basic-auth`. CloudNativePG
 writes these keys into it (cloudnative-pg v1.30.1, `pkg/specs/secrets.go`):
 `username`, `user`, `password`, `dbname`, `host`, `port`, `pgpass`, `uri`,
 `jdbc-uri`, `fqdn-uri` and `fqdn-jdbc-uri`. A consumer reads one of these as the
-`key` of a `secretKeyRef`. Only a part later in the document reads the output.
+`key` of a `secretKeyRef`. Only a later entry of the model's `spec.components` reads the output.
 
 ### Example
 

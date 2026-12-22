@@ -10,7 +10,7 @@ import (
 
 // The output keys the builtin components declare (oam.OutputProvider,
 // go-kure/launcher#1259). A key is one identifier, addressed as
-// parts.<part>.<key> in a document.
+// components.<id>.<key> in a document.
 const (
 	outputKeyCluster     = "cluster"
 	outputKeyAppSecret   = "app_secret"

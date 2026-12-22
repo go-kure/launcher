@@ -10,13 +10,13 @@ func TestProgramCacheKeyHoldsText(t *testing.T) {
 	mk := func(t *testing.T, text string) *Model {
 		t.Helper()
 		m := evalBase(t)
-		m.Spec.Parts[0].Properties = map[string]any{"p": text}
+		m.Spec.Components[0].Properties = map[string]any{"p": text}
 		if err := validate(m); err != nil {
 			t.Fatalf("test bug: %v", err)
 		}
 		return m
 	}
-	const site = "spec.parts[0].properties.p"
+	const site = "spec.components[0].properties.p"
 	cache := CreateCache()
 	first, err := cache.Compile(mk(t, "${inputs.image}"))
 	if err != nil {

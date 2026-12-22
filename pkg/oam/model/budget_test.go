@@ -27,14 +27,14 @@ func wantLimit(t *testing.T, err error, substr string) {
 // The edge of each limit: the amount that equals the limit passes and one more fails, and a nil
 // budget, which a direct Eval or Expand has, limits nothing.
 func TestBuildBudget_LimitEdges(t *testing.T) {
-	if err := newBuildBudget(0).chargeParts(MaxBuildParts); err != nil {
-		t.Errorf("%d parts: %v", MaxBuildParts, err)
+	if err := newBuildBudget(0).chargeComponents(MaxBuildComponents); err != nil {
+		t.Errorf("%d components: %v", MaxBuildComponents, err)
 	}
 	b := newBuildBudget(0)
-	if err := b.chargeParts(MaxBuildParts); err != nil {
+	if err := b.chargeComponents(MaxBuildComponents); err != nil {
 		t.Fatal(err)
 	}
-	wantLimit(t, b.chargeParts(1), "more than 500 parts")
+	wantLimit(t, b.chargeComponents(1), "more than 500 components")
 
 	if err := newBuildBudget(0).chargeCost(MaxBuildCost); err != nil {
 		t.Errorf("%d cost: %v", MaxBuildCost, err)
@@ -56,7 +56,7 @@ func TestBuildBudget_LimitEdges(t *testing.T) {
 
 	var none *buildBudget
 	for name, err := range map[string]error{
-		"parts": none.chargeParts(1 << 30), "cost": none.chargeCost(1 << 60),
+		"components": none.chargeComponents(1 << 30), "cost": none.chargeCost(1 << 60),
 		"bytes": none.chargeBytes(1 << 30), "deadline": none.checkDeadline(),
 	} {
 		if err != nil {

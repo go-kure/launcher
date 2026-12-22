@@ -8,7 +8,7 @@ import (
 
 const (
 	nullValuesOld = "    - name: full\n"
-	nullPartsOld  = "  parts:\n    - id: app\n"
+	nullPartsOld  = "  components:\n    - id: app\n"
 	nullTraitsOld = "      traits:\n        - type: expose.launcher.gokure.dev@v1\n"
 )
 
@@ -28,13 +28,13 @@ func TestLoad_RefusesNullInTypedSequence(t *testing.T) {
 		}, "spec.inputs.image.types[1]"},
 		{"values", func(t *testing.T) []byte {
 			return replace(t, nullValuesOld, "    - null\n"+nullValuesOld)
-		}, "spec.values[0]"},
+		}, "spec.locals[0]"},
 		{"parts", func(t *testing.T) []byte {
-			return replace(t, nullPartsOld, "  parts:\n    - null\n    - id: app\n")
-		}, "spec.parts[0]"},
+			return replace(t, nullPartsOld, "  components:\n    - null\n    - id: app\n")
+		}, "spec.components[0]"},
 		{"traits", func(t *testing.T) []byte {
 			return replace(t, nullTraitsOld, "      traits:\n        - null\n        - type: expose.launcher.gokure.dev@v1\n")
-		}, "spec.parts[0].traits[0]"},
+		}, "spec.components[0].traits[0]"},
 		{"exclusive groups", func(t *testing.T) []byte {
 			return withInputs(t, "  inputs:\n    image:\n      type: object\n      exclusive: [null]\n")
 		}, "spec.inputs.image.exclusive[0]"},
@@ -112,7 +112,7 @@ func TestLoad_RefusesSameKeyWrittenTwice(t *testing.T) {
 		}, "spec.inputs.image.enum[0]"},
 		{"value of a part property", func(t *testing.T) []byte {
 			return replace(t, "        data: {}\n", "        data:\n          1: first\n          01: second\n")
-		}, "spec.parts[1].properties.data"},
+		}, "spec.components[1].properties.data"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -156,7 +156,7 @@ func TestLoad_KeepsDistinctKeys(t *testing.T) {
 	if err != nil {
 		t.Fatalf("1 and 01 as part properties were refused: %v", err)
 	}
-	props := m.Spec.Parts[1].Properties
+	props := m.Spec.Components[1].Properties
 	if len(props) != 2 || props["1"] != "first" || props["01"] != "second" {
 		t.Fatalf("part properties = %v, want the two string keys 1 and 01", props)
 	}

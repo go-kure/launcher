@@ -71,8 +71,8 @@ type TransformContext struct {
 	// by OAM component name. Non-authorable: never sourced from OAM YAML or
 	// capability rendering, and never merged into trait properties. nil on the
 	// kurel path, where egress synthesis is a no-op. A component a lowering rule
-	// emitted under other names (the parts of a model) takes the peers of its emitted
-	// name, else those of its authored component, and each part gets its own policy
+	// emitted under other names (the components a model emits) takes the peers of its emitted
+	// name, else those of its authored component, and each gets its own policy
 	// (go-kure/launcher#1829). A key that is the emitted name of one component and the
 	// authored name of another fails the transform. A peer may carry the explicit
 	// all-ports form (EgressPeer.AllPorts, go-kure/launcher#1851), which only this
@@ -151,10 +151,10 @@ type TransformContext struct {
 	Naming func(NameRequest) (string, bool)
 	// EmitHook is the consumer's say in what a configuration-defined model emits
 	// (go-kure/launcher#1261). It is called once for each component that a model's
-	// lowering rule emits, in part order, after the whole render succeeded, with the
-	// model, the part, the type as the model wrote it, the name and a copy of the
-	// properties. A returned error fails the transform and names the model and the
-	// part. Go lowering rules and authored components never reach it. nil asks
+	// lowering rule emits, in the order of the model's spec.components, after the whole render
+	// succeeded, with the model, the id of the entry, the type as the model wrote it, the name
+	// and a copy of the properties. A returned error fails the transform and names the model and
+	// the entry. Go lowering rules and authored components never reach it. nil asks
 	// nothing. Non-authorable platform input.
 	EmitHook func(ModelEmit) error
 	// ModelBuildTimeout is the time one build may spend on the renders of its

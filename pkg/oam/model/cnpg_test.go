@@ -14,11 +14,11 @@ import (
 const cnpgModelType = "pgbackup.acme.example@v1"
 
 // cnpgModel is the model with the three parts under the given ids. Nothing in the document
-// names an object: every reference is a read of `parts.<id>.name`.
+// names an object: every reference is a read of `components.<id>.name`.
 func cnpgModel(store, cluster, backup string) string {
 	return outputsDoc("pgbackup.acme.example", `  outputs:
-    cluster: "${ parts.`+cluster+`.name }"
-    store: "${ parts.`+store+`.name }"
+    cluster: "${ components.`+cluster+`.name }"
+    store: "${ components.`+store+`.name }"
 `, `
     - id: `+store+`
       type: cnpg-objectstore.launcher.gokure.dev@v1
@@ -35,7 +35,7 @@ func cnpgModel(store, cluster, backup string) string {
           - name: barman-cloud.cloudnative-pg.io
             isWALArchiver: true
             parameters:
-              barmanObjectName: "${ parts.`+store+`.name }"
+              barmanObjectName: "${ components.`+store+`.name }"
     - id: `+backup+`
       type: cnpg-scheduledbackup.launcher.gokure.dev@v1
       properties:
@@ -44,7 +44,7 @@ func cnpgModel(store, cluster, backup string) string {
         pluginConfiguration:
           name: barman-cloud.cloudnative-pg.io
         cluster:
-          name: "${ parts.`+cluster+`.name }"
+          name: "${ components.`+cluster+`.name }"
 `)
 }
 

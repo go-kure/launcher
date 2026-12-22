@@ -9,7 +9,7 @@ import (
 const holeOpen = "${"
 
 // scanHole returns the CEL source inside the one `${ }` hole that makes up all of s.
-// The fields values[].expr, when and forEach.in hold exactly one hole and no other
+// The fields locals[].expr, when and forEach.in hold exactly one hole and no other
 // text, so a result keeps the CEL type of the expression.
 //
 // The scan finds the closing brace the way CEL reads the text: a `}` inside a string

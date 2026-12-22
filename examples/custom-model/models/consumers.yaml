@@ -14,7 +14,7 @@ spec:
       required: true
       items: {type: string}
   outputs: {}
-  parts:
+  components:
     - id: consumer
       name: "${ queue }"
       type: queue-consumer.example.org@v1

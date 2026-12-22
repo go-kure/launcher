@@ -14,7 +14,7 @@ const Kind = "Model"
 const CELEnvV1 = "1"
 
 // Model is one configuration-defined component model: a YAML document that
-// declares inputs, computes values with CEL, and lists the parts (components and
+// declares inputs, computes locals with CEL, and lists the components (with their
 // traits) it expands to. A decoded Model is plain data. Loading checks its shape
 // and never evaluates an expression.
 type Model struct {
@@ -39,11 +39,11 @@ type Spec struct {
 	// Inputs maps an input name to the schema of the component property it
 	// declares. The rule publishes it as its own property schema.
 	Inputs map[string]oam.PropertySchema `yaml:"inputs,omitempty"`
-	// Values are computed in order. A value reads inputs and earlier values only.
-	Values []Value `yaml:"values,omitempty"`
-	// Outputs maps an output key to the one read of the name of a record of a part
-	// (`${ parts.<id>.name }` or `${ parts.<id>.<key>.name }`) the model publishes under
-	// that key. The key is mandatory: nil (left out, or null) is refused when the model is
+	// Locals are computed in order. A local reads inputs and earlier locals only.
+	Locals []Local `yaml:"locals,omitempty"`
+	// Outputs maps an output key to the one read of the name of a record of an entry of
+	// spec.components (`${ components.<id>.name }` or `${ components.<id>.<key>.name }`) the
+	// model publishes under that key. The key is mandatory: nil (left out, or null) is refused when the model is
 	// registered, and an empty mapping says the model publishes nothing.
 	Outputs map[string]string `yaml:"outputs"`
 	// Exclusive lists groups of top-level input names of which a component sets at most one.
@@ -52,14 +52,15 @@ type Spec struct {
 	// leaves "at least one" to the document. A group is checked on what the author wrote, so an
 	// input that only has a default does not count as set. The rule publishes the groups
 	// (oam.ExclusivePropertiesProvider), so the engine refuses a component that sets two keys of
-	// a group before any part is evaluated, naming both keys.
+	// a group before any entry of spec.components is evaluated, naming both keys.
 	Exclusive []oam.ExclusiveGroup `yaml:"exclusive,omitempty"`
-	// Parts are the components and traits the model expands to.
-	Parts []Part `yaml:"parts"`
-	// TraitsTo lists the ids of the parts that take the traits of the model's component: one of
-	// them is emitted in any render, and it receives every trait that is not object-wide
-	// (oam.IsObjectWideTrait). Left out, or null, the model takes the object-wide traits only.
-	// An empty list, an id of no part, a repeated id and a forEach part are refused.
+	// Components are the components the model expands to, with their traits.
+	Components []Component `yaml:"components"`
+	// TraitsTo lists the ids of the entries of spec.components that take the traits of the
+	// model component: one of them is emitted in any render, and it receives every trait that is
+	// not object-wide (oam.IsObjectWideTrait). Left out, or null, the model takes the
+	// object-wide traits only. An empty list, an id of no entry, a repeated id and a forEach
+	// entry are refused.
 	TraitsTo []string `yaml:"traitsTo,omitempty"`
 
 	// carrierTraits are the carrier traits of a trait document, which the rule of a trait
@@ -68,47 +69,48 @@ type Spec struct {
 	carrierTraits []CarrierTrait
 }
 
-// Value is one named, computed value.
-type Value struct {
+// Local is one named, computed value.
+type Local struct {
 	Name string `yaml:"name"`
 	// Expr is a `${ }` expression text. Loading does not compile it.
 	Expr string `yaml:"expr"`
 }
 
-// Part is one emitted component. A part may repeat (ForEach), may be skipped
+// Component is one entry of spec.components. It may repeat (ForEach), may be skipped
 // (When), and carries the traits and annotations of the component it emits.
-type Part struct {
-	// ID names the part inside the model. It is a CEL identifier, because other
-	// parts read `parts.<id>`.
+type Component struct {
+	// ID names the entry inside the model. It is a CEL identifier, because other
+	// entries read `components.<id>`.
 	ID string `yaml:"id"`
 	// Name is an optional expression for the component name.
 	Name string `yaml:"name,omitempty"`
 	// Type is the full identity of the emitted component type: `name@version`.
 	Type string `yaml:"type"`
-	// When is an optional expression. The part is emitted only when it is true.
+	// When is an optional expression. The component is emitted only when it is true.
 	When string `yaml:"when,omitempty"`
-	// ForEach repeats the part once per element of a list.
+	// ForEach repeats the entry once per element of a list.
 	ForEach *ForEach `yaml:"forEach,omitempty"`
 	// Properties are the component properties. Strings may hold `${ }` expressions.
-	Properties map[string]any `yaml:"properties,omitempty"`
-	Traits     []PartTrait    `yaml:"traits,omitempty"`
+	Properties map[string]any   `yaml:"properties,omitempty"`
+	Traits     []ComponentTrait `yaml:"traits,omitempty"`
 	// Annotations are the component annotations.
 	Annotations map[string]string `yaml:"annotations,omitempty"`
 }
 
-// ForEach repeats a part. In is an expression that yields a list. As names the
-// loop variable inside the part.
+// ForEach repeats an entry of spec.components. In is an expression that yields a list. As
+// names the loop variable inside the entry.
 type ForEach struct {
 	As string `yaml:"as"`
 	In string `yaml:"in"`
 }
 
-// PartTrait is one trait on an emitted component. Type is the full identity of
+// ComponentTrait is one trait on an emitted component. Type is the full identity of
 // the trait type: `name@version`.
-type PartTrait struct {
+type ComponentTrait struct {
 	Type string `yaml:"type"`
 	// When is an optional expression. The trait is emitted only when it is true. It has the
-	// grammar and the scope of Part.When: one `${ }` hole that gives a bool, no loop variable.
+	// grammar and the scope of Component.When: one `${ }` hole that gives a bool, no loop
+	// variable.
 	When       string         `yaml:"when,omitempty"`
 	Properties map[string]any `yaml:"properties,omitempty"`
 }

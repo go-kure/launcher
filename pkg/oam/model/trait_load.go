@@ -16,8 +16,8 @@ import (
 // failure of a decoded document wraps ErrInvalid and names the field. The checks run in the
 // order Load documents, with spec.supports after spec.celEnv: the YAML, apiVersion and kind
 // checks, the null and duplicate-key checks, the metadata, spec.celEnv, spec.supports, the inputs
-// in alphabetical order of their names, the exclusive groups, then the values and the parts in
-// document order.
+// in alphabetical order of their names, the exclusive groups, then the locals and the components
+// in document order.
 func LoadTrait(data []byte) (*Trait, error) {
 	var t Trait
 	root, err := decodeDocument(data, &t)
@@ -49,26 +49,26 @@ func validateTrait(t *Trait) error {
 	if err := validateExclusive(t.Spec.Exclusive, t.Spec.Inputs); err != nil {
 		return err
 	}
-	if err := validateValues(t.Spec.Values); err != nil {
+	if err := validateLocals(t.Spec.Locals); err != nil {
 		return err
 	}
-	if len(t.Spec.Parts) == 0 && len(t.Spec.CarrierTraits) == 0 {
-		return invalid("spec.parts", "at least one part or one carrier trait is required: a document that expands to nothing is an error")
+	if len(t.Spec.Components) == 0 && len(t.Spec.CarrierTraits) == 0 {
+		return invalid("spec.components", "at least one entry or one carrier trait is required: a document that expands to nothing is an error")
 	}
-	if len(t.Spec.Parts) > 0 {
-		if err := validateParts(t.Spec.Parts); err != nil {
+	if len(t.Spec.Components) > 0 {
+		if err := validateComponents(t.Spec.Components); err != nil {
 			return err
 		}
 	}
-	return validateCarrierTraits(t.Spec.CarrierTraits, t.Spec.Parts)
+	return validateCarrierTraits(t.Spec.CarrierTraits, t.Spec.Components)
 }
 
-// validateCarrierTraits checks spec.carrierTraits: each id is an identifier that no part and no
-// other carrier trait has, and each type is a full identity. Whether the type is a declared
-// trait type is for the registration, as for a part.
-func validateCarrierTraits(carriers []CarrierTrait, parts []Part) error {
-	seen := make(map[string]bool, len(parts)+len(carriers))
-	for _, p := range parts {
+// validateCarrierTraits checks spec.carrierTraits: each id is an identifier that no entry of
+// spec.components and no other carrier trait has, and each type is a full identity. Whether the
+// type is a declared trait type is for the registration, as for an entry.
+func validateCarrierTraits(carriers []CarrierTrait, components []Component) error {
+	seen := make(map[string]bool, len(components)+len(carriers))
+	for _, p := range components {
 		seen[p.ID] = true
 	}
 	for i, c := range carriers {
@@ -77,7 +77,7 @@ func validateCarrierTraits(carriers []CarrierTrait, parts []Part) error {
 			return err
 		}
 		if seen[c.ID] {
-			return invalid(base+".id", "%q is used twice: the ids of the parts and the carrier traits share one namespace", c.ID)
+			return invalid(base+".id", "%q is used twice: the ids of the spec.components entries and the carrier traits share one namespace", c.ID)
 		}
 		seen[c.ID] = true
 		if err := checkFullIdentity(base+".type", c.Type); err != nil {

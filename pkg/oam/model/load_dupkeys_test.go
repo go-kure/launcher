@@ -35,13 +35,13 @@ func TestLoad_RefusesDuplicateDecodedStringKeys(t *testing.T) {
 		}, "spec.inputs.cfg.valueGatedPaths.restartPolicy"},
 		{"part properties", func(t *testing.T) []byte {
 			return replace(t, "        replicas: \"${inputs.replicas}\"\n", "        replicas: \"${inputs.replicas}\"\n        !!binary cmVwbGljYXM=: 3\n")
-		}, "spec.parts[0].properties"},
+		}, "spec.components[0].properties"},
 		{"trait properties", func(t *testing.T) []byte {
 			return replace(t, "            port: 80\n", "            port: 80\n            !!binary cG9ydA==: 81\n")
-		}, "spec.parts[0].traits[0].properties"},
+		}, "spec.components[0].traits[0].properties"},
 		{"annotations", func(t *testing.T) []byte {
 			return replace(t, "        owner: acme\n", "        owner: acme\n        !!binary b3duZXI=: other\n")
-		}, "spec.parts[0].annotations"},
+		}, "spec.components[0].annotations"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

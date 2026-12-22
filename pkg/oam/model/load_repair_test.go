@@ -22,7 +22,7 @@ func loadNoPanic(doc []byte) (m *Model, err error) {
 func withInputs(t *testing.T, block string) []byte {
 	t.Helper()
 	i := strings.Index(validModel, "  inputs:\n")
-	j := strings.Index(validModel, "  values:\n")
+	j := strings.Index(validModel, "  locals:\n")
 	if i < 0 || j < i {
 		t.Fatal("test bug: the inputs block is not in validModel")
 	}

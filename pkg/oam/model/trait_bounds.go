@@ -46,23 +46,24 @@ func wholeInputOf(ast *cel.Ast) string {
 }
 
 // derivedInputs returns the inputs of a trait as the rule publishes them: the inputs of the
-// document, and on each input that is the whole value of one property of one part the classes
-// the part's type declares for that property (oam.PropertySchema.BoundedBy,
-// go-kure/launcher#1922). A document cannot state a bound (validateSchema), so this is the only
-// way an input carries one, and any other use of an input publishes none, which the contract
-// allows: a property that declares none is not shown to be unbounded.
+// document, and on each input that is the whole value of one property of one entry of
+// spec.components the classes the entry's type declares for that property
+// (oam.PropertySchema.BoundedBy, go-kure/launcher#1922). A document cannot state a bound
+// (validateSchema), so this is the only way an input carries one, and any other use of an input
+// publishes none, which the contract allows: a property that declares none is not shown to be
+// unbounded.
 //
 // An input takes the classes when all of these hold, read from the sites c compiled:
 //   - it is read once in the whole document, so the property is the only place it flows to;
-//   - that read is the whole value of a string of the part's properties, one hole that is
+//   - that read is the whole value of a string of the entry's properties, one hole that is
 //     exactly `inputs.<name>`, not text around it and not an expression;
-//   - the string sits under map keys only, with no list between it and the part, so it is the
+//   - the string sits under map keys only, with no list between it and the entry, so it is the
 //     value of the property and not of one element of a list;
 //   - each key names a property the type declares, the first at the top level and each next
 //     below the one before it, never a key an open object takes without declaring it.
 //
 // The classes are those of that property's own schema, copied onto the input's. The properties
-// of an input that is an object publish none, whatever the keys of the part's schema carry. The
+// of an input that is an object publish none, whatever the keys of the type's schema carry. The
 // trait t is not changed: the result is t.Spec.Inputs itself when nothing derived, and a copy of
 // it with the derived inputs replaced otherwise.
 func derivedInputs(t *Trait, c *Compiled, tr *oam.Transformer) map[string]oam.PropertySchema {
@@ -73,8 +74,8 @@ func derivedInputs(t *Trait, c *Compiled, tr *oam.Transformer) map[string]oam.Pr
 		}
 	}
 	out, copied := t.Spec.Inputs, false
-	for i, p := range t.Spec.Parts {
-		schema := partSchema(tr, p.Type)
+	for i, p := range t.Spec.Components {
+		schema := typeSchema(tr, p.Type)
 		if schema == nil {
 			continue
 		}
@@ -102,15 +103,15 @@ func derivedInputs(t *Trait, c *Compiled, tr *oam.Transformer) map[string]oam.Pr
 				out[s.wholeInput] = in
 			}
 		}
-		walk("spec.parts["+strconv.Itoa(i)+"].properties", p.Properties, nil)
+		walk("spec.components["+strconv.Itoa(i)+"].properties", p.Properties, nil)
 	}
 	return out
 }
 
-// partSchema returns the property schema of the component type typ, whether a handler or a
+// typeSchema returns the property schema of the component type typ, whether a handler or a
 // lowering rule holds it, or nil when the type declares none. typ is a full identity the loader
 // pinned to a version, and the registry has checked that it is a declared type.
-func partSchema(tr *oam.Transformer, typ string) map[string]oam.PropertySchema {
+func typeSchema(tr *oam.Transformer, typ string) map[string]oam.PropertySchema {
 	if h, ok := tr.ComponentHandlerFor(typ); ok {
 		if p, ok := h.(oam.PropertySchemaProvider); ok {
 			return p.PropertySchema()

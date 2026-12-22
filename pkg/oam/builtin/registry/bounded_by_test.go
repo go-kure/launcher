@@ -1524,7 +1524,7 @@ const (
 )
 
 // boundsTraitTransformer is newTransformer with the built-in type identities declared,
-// as a consumer has it: a trait document names its parts and trait types by identity.
+// as a consumer has it: a trait document names its component types and trait types by identity.
 func boundsTraitTransformer(t *testing.T) *oam.Transformer {
 	t.Helper()
 	tr := newTransformer()
@@ -1684,8 +1684,8 @@ func TestBoundedBy_TraitDerived(t *testing.T) {
 			node := boundsNode(t, r.typ, r.path)
 			tr := boundsTraitTransformer(t)
 			published, loaded := registerBoundsTrait(t, tr, map[string]any{
-				"inputs": map[string]any{boundsInput: boundsInputSchema(node)},
-				"parts":  []any{boundsPart(ids[r.typ].String(), props)},
+				"inputs":     map[string]any{boundsInput: boundsInputSchema(node)},
+				"components": []any{boundsPart(ids[r.typ].String(), props)},
 			})
 			if got := published[boundsInput].BoundedBy; !slices.Equal(got, node.BoundedBy) || !slices.Contains(got, r.class) {
 				t.Fatalf("the trait publishes %v at its input, want %v, the classes the property declares, with %q", got, node.BoundedBy, r.class)
@@ -1752,42 +1752,42 @@ func TestBoundedBy_TraitUses(t *testing.T) {
 		want  []oam.RefusalClass
 	}{
 		{name: "the whole value of a property", input: text, want: []oam.RefusalClass{oam.RefusalStorageMaximum},
-			spec: map[string]any{"parts": []any{boundsPart(pvc, map[string]any{"size": boundsRef})}}},
+			spec: map[string]any{"components": []any{boundsPart(pvc, map[string]any{"size": boundsRef})}}},
 		{name: "the whole value, parenthesised and spaced", input: text, want: []oam.RefusalClass{oam.RefusalStorageMaximum},
-			spec: map[string]any{"parts": []any{boundsPart(pvc, map[string]any{"size": "${  ( inputs.v )  }"})}}},
+			spec: map[string]any{"components": []any{boundsPart(pvc, map[string]any{"size": "${  ( inputs.v )  }"})}}},
 		{name: "the whole value of a declared key below an object", input: text, want: []oam.RefusalClass{oam.RefusalResourceMaximum},
-			spec: map[string]any{"parts": []any{boundsPart(pg, map[string]any{"resources": map[string]any{"requests": map[string]any{"cpu": boundsRef}}})}}},
+			spec: map[string]any{"components": []any{boundsPart(pg, map[string]any{"resources": map[string]any{"requests": map[string]any{"cpu": boundsRef}}})}}},
 		{name: "text around the hole", input: text,
-			spec: map[string]any{"parts": []any{boundsPart(pvc, map[string]any{"size": "${ inputs.v }Gi"})}}},
+			spec: map[string]any{"components": []any{boundsPart(pvc, map[string]any{"size": "${ inputs.v }Gi"})}}},
 		{name: "an expression", input: text,
-			spec: map[string]any{"parts": []any{boundsPart(pvc, map[string]any{"size": "${ inputs.v + 'Gi' }"})}}},
+			spec: map[string]any{"components": []any{boundsPart(pvc, map[string]any{"size": "${ inputs.v + 'Gi' }"})}}},
 		{name: "a second property of the part", input: text,
-			spec: map[string]any{"parts": []any{map[string]any{"id": "p", "type": pvc, "properties": map[string]any{"size": boundsRef},
+			spec: map[string]any{"components": []any{map[string]any{"id": "p", "type": pvc, "properties": map[string]any{"size": boundsRef},
 				"annotations": map[string]any{"note": boundsRef}}}}},
 		{name: "a read inside a comprehension", input: text,
-			spec: map[string]any{"parts": []any{map[string]any{"id": "p", "type": pvc, "properties": map[string]any{"size": boundsRef},
+			spec: map[string]any{"components": []any{map[string]any{"id": "p", "type": pvc, "properties": map[string]any{"size": boundsRef},
 				"annotations": map[string]any{"note": "${ ['a'].map(x, inputs.v)[0] }"}}}}},
 		{name: "the when of the part", input: text,
-			spec: map[string]any{"parts": []any{map[string]any{"id": "p", "type": pvc, "when": "${ inputs.v != '' }", "properties": map[string]any{"size": boundsRef}}}}},
+			spec: map[string]any{"components": []any{map[string]any{"id": "p", "type": pvc, "when": "${ inputs.v != '' }", "properties": map[string]any{"size": boundsRef}}}}},
 		{name: "a value and the property", input: text,
-			spec: map[string]any{"values": value(boundsRef), "parts": []any{boundsPart(pvc, map[string]any{"size": boundsRef})}}},
+			spec: map[string]any{"locals": value(boundsRef), "components": []any{boundsPart(pvc, map[string]any{"size": boundsRef})}}},
 		{name: "a value that holds the input", input: text,
-			spec: map[string]any{"values": value(boundsRef), "parts": []any{boundsPart(pvc, map[string]any{"size": "${ values.s }"})}}},
+			spec: map[string]any{"locals": value(boundsRef), "components": []any{boundsPart(pvc, map[string]any{"size": "${ locals.s }"})}}},
 		{name: "an element of a list", input: text,
-			spec: map[string]any{"parts": []any{boundsPart(catalog, map[string]any{"images": []any{map[string]any{"image": boundsRef, "major": 16}}})}}},
+			spec: map[string]any{"components": []any{boundsPart(catalog, map[string]any{"images": []any{map[string]any{"image": boundsRef, "major": 16}}})}}},
 		{name: "a key below an open node", input: text,
-			spec: map[string]any{"parts": []any{boundsPart(cluster, map[string]any{"resources": map[string]any{"requests": map[string]any{"cpu": boundsRef}}})}}},
+			spec: map[string]any{"components": []any{boundsPart(cluster, map[string]any{"resources": map[string]any{"requests": map[string]any{"cpu": boundsRef}}})}}},
 		{name: "an object whose declared keys carry the bounds", input: object,
-			spec: map[string]any{"parts": []any{boundsPart(pg, map[string]any{"resources": boundsRef})}}},
+			spec: map[string]any{"components": []any{boundsPart(pg, map[string]any{"resources": boundsRef})}}},
 		{name: "a property of a type that declares none", input: text,
-			spec: map[string]any{"parts": []any{boundsPart("configmap@v1", map[string]any{"data": boundsRef})}}},
+			spec: map[string]any{"components": []any{boundsPart("configmap@v1", map[string]any{"data": boundsRef})}}},
 		{name: "a property the type does not declare", input: text,
-			spec: map[string]any{"parts": []any{boundsPart(pvc, map[string]any{"noSuchKey": boundsRef})}}},
+			spec: map[string]any{"components": []any{boundsPart(pvc, map[string]any{"noSuchKey": boundsRef})}}},
 		{name: "a property of a carrier trait", input: text,
-			spec: map[string]any{"parts": []any{boundsPart("configmap@v1", map[string]any{"data": map[string]any{"k": "v"}})},
+			spec: map[string]any{"components": []any{boundsPart("configmap@v1", map[string]any{"data": map[string]any{"k": "v"}})},
 				"carrierTraits": []any{map[string]any{"id": "c", "type": scaler, "properties": map[string]any{"maxReplicas": boundsRef}}}}},
 		{name: "a property of a trait on a part", input: text,
-			spec: map[string]any{"parts": []any{map[string]any{"id": "p", "type": "configmap@v1", "properties": map[string]any{"data": map[string]any{"k": "v"}},
+			spec: map[string]any{"components": []any{map[string]any{"id": "p", "type": "configmap@v1", "properties": map[string]any{"data": map[string]any{"k": "v"}},
 				"traits": []any{map[string]any{"type": scaler, "properties": map[string]any{"maxReplicas": boundsRef}}}}}}},
 	}
 	for _, c := range cases {

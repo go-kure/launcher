@@ -10,9 +10,9 @@ import (
 )
 
 const (
-	// MaxBuildParts is the number of components all the model renders of one build give
-	// together. MaxParts bounds one render.
-	MaxBuildParts = 500
+	// MaxBuildComponents is the number of components all the model renders of one build give
+	// together. MaxComponents bounds one render.
+	MaxBuildComponents = 500
 	// MaxBuildCost is the actual cost, in CEL cost units, that all the expressions of one build
 	// spend together. The limit of one expression is a lower constant of the expression engine.
 	MaxBuildCost int64 = 10_000_000
@@ -43,12 +43,12 @@ var (
 // oam.LoweringContext.RunState), so every model rule of the run shares it and a Rule keeps none.
 // A nil budget has no limit.
 type buildBudget struct {
-	mu       sync.Mutex
-	parts    int
-	cost     int64
-	bytes    int
-	deadline time.Time
-	timeout  time.Duration
+	mu         sync.Mutex
+	components int
+	cost       int64
+	bytes      int
+	deadline   time.Time
+	timeout    time.Duration
 }
 
 type budgetKey struct{}
@@ -62,16 +62,16 @@ func newBuildBudget(timeout time.Duration) *buildBudget {
 	return &buildBudget{deadline: buildClock().Add(timeout), timeout: timeout}
 }
 
-func (b *buildBudget) chargeParts(n int) error {
+func (b *buildBudget) chargeComponents(n int) error {
 	if b == nil {
 		return nil
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if n > MaxBuildParts-b.parts {
-		return errors.Errorf("%w: the build gives more than %d parts", ErrLimit, MaxBuildParts)
+	if n > MaxBuildComponents-b.components {
+		return errors.Errorf("%w: the build's models give more than %d components", ErrLimit, MaxBuildComponents)
 	}
-	b.parts += n
+	b.components += n
 	return nil
 }
 

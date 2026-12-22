@@ -31,8 +31,8 @@ const (
       type: ` + secretType + `
       properties: {}
 `
-	publishesCreds = "  outputs:\n    creds: \"${ parts.creds.name }\"\n"
-	nextPublishes  = "  outputs:\n    creds: \"${ parts.next.creds.name }\"\n"
+	publishesCreds = "  outputs:\n    creds: \"${ components.creds.name }\"\n"
+	nextPublishes  = "  outputs:\n    creds: \"${ components.next.creds.name }\"\n"
 	nextPart       = `
     - id: next
       type: ` + innerType + `
@@ -62,7 +62,7 @@ func TestHostileBuild_QueriesForOutputsCountAgainstTheBuild(t *testing.T) {
 	tr := publishingChain(t)
 	buildOK(t, tr, copies(1), "one component that publishes (under the limit)")
 	err := transformWith(tr, copies(2), nil)
-	wantBuildLimit(t, err, "more than 500 parts")
+	wantBuildLimit(t, err, "more than 500 components")
 	if strings.Contains(err.Error(), "in one render") {
 		t.Errorf("error %q names the limit of one render, want the limit of the build", err)
 	}

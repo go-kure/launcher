@@ -509,7 +509,7 @@ spec:
 ```
 
 `build` reads every model file of both places first, then registers each model after the
-models its parts name (go-kure/launcher#1873), so the file names and the order of the flags
+models its components name (go-kure/launcher#1873), so the file names and the order of the flags
 set no order, and a model of `models/` and a `--model` file may each name the other. Otherwise
 the files keep their order, `models/` in file name order and then the flags in the order given:
 a model moves only as far as the models it names require.
@@ -522,7 +522,7 @@ the component's properties. A model file is read as written: `kurel.yaml` parame
 not substituted in it.
 
 Every `*.yaml` file in `models/` must be a model or a [trait document](#trait-documents). A bad model refuses the build with the
-library's reason and the file's path: an unknown field, another `kind`, a part type that
+library's reason and the file's path: an unknown field, another `kind`, a component type that
 no model file declares and nothing registered holds, a type that is already declared. One model identity given twice,
 even as the same file through both places, is refused as already registered. A missing
 `--model` file is an error, and so is a `models` that is not a directory. A `Model`
@@ -546,8 +546,8 @@ A `kind: Trait` document adds a trait type that an author defines in YAML instea
 and the kind of each file says which loader reads it. A trait is registered by its full
 identity, `<name>.<domain>@<version>`, and an `app.yaml` attaches it by that identity: a short
 name is refused, naming the identity. Trait and model files order together: a trait registers
-after the models its parts name, and after the trait types its parts and carrier traits ask for,
-and a model that puts the trait on one of its parts registers after the trait. Two documents
+after the models its components name, and after the trait types its components and carrier traits ask for,
+and a model that puts the trait on one of its components registers after the trait. Two documents
 that name each other in a cycle are refused, naming the files. A trait of a shipped identity is
 refused, naming both files; no trait ships yet. The environment policy's lists judge each trait
 the document writes. The `kurel build` command has no policy flag, so the lists reach a build

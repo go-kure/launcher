@@ -238,10 +238,10 @@ type PropertySchema struct {
 	// (flatschema.go's key allow-sets leave it out), and an input of a model or of a
 	// `kind: Trait` document may not declare it (pkg/oam/model). The schema a trait
 	// document publishes does carry classes on an input, derived and not declared:
-	// an input that is the whole value of one property of one part takes that
-	// property's classes, and any other use of an input publishes none
-	// (go-kure/launcher#1922). A test holds each derived class as it holds a
-	// declared one.
+	// an input that is the whole value of one property of one entry of
+	// spec.components takes that property's classes, and any other use of an
+	// input publishes none (go-kure/launcher#1922). A test holds each derived
+	// class as it holds a declared one.
 	//
 	// A consumer that predates BoundedBy ignores it; the field is additive for it.
 	BoundedBy []RefusalClass `json:"boundedBy,omitempty" yaml:"boundedBy,omitempty"`

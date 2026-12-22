@@ -588,8 +588,8 @@ A component type answers with the optional `OutputProvider` interface, which the
 as for `EndpointProvider`. `Transformer.ComponentOutputs(comp)` returns one `Output` per
 declaration, in the provider's order: a `Key`, the object's `Kind` (a `schema.GroupKind`) and
 its `Name`. A key is one identifier (a letter or underscore, then letters, digits and
-underscores), so a document can address it as the record `parts.<part>.<key>` and read its name as
-`parts.<part>.<key>.name`; the part's own object, key `object`, is read as `parts.<part>.name`. The
+underscores), so a document can address it as the record `components.<id>.<key>` and read its name as
+`components.<id>.<key>.name`; the component's own object, key `object`, is read as `components.<id>.name`. The
 keys `name` and `kind` are reserved (a declaration that uses one is refused): they are the fields
 of a record.
 A handler that declares its one object (`ComponentObjectProvider`) and no outputs of its own

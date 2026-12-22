@@ -100,10 +100,10 @@ A component type answers with the optional `OutputProvider` interface, which the
 as for `EndpointProvider`. `Transformer.ComponentOutputs(comp)` returns one `Output` per
 declaration, in the provider's order: a `Key`, the object's `Kind` (a `schema.GroupKind`) and
 its `Name`. A key is one identifier (a letter or underscore, then letters, digits and
-underscores), so a document can address it as the record `parts.<part>.<key>` and read its
-name as `parts.<part>.<key>.name` (the part's own object, key `object`, is `parts.<part>.name`);
+underscores), so a document can address it as the record `components.<id>.<key>` and read its
+name as `components.<id>.<key>.name` (the component's own object, key `object`, is `components.<id>.name`);
 `name` and `kind` are reserved. A model publishes the records it names in `spec.outputs` as
-forwarded outputs, and the build holds each against the component the part emitted. A handler that declares its one object (`ComponentObjectProvider`) and no outputs of
+forwarded outputs, and the build holds each against the component the model emitted. A handler that declares its one object (`ComponentObjectProvider`) and no outputs of
 its own publishes that object as the output `object` (`ObjectOutputKey`). A type that provides
 no outputs and declares no object answers `(nil, nil)`. The query parses nothing for that
 default, so it answers for a `configmap` or `secret` whose properties the build refuses; the
@@ -121,7 +121,7 @@ the `Naming` hook) to build its connection graph. A lowering rule that renders o
 such as a component model, asks about the ones it emitted with `Transformer.ComponentEndpointsWithin`
 (`ComponentOutputsWithin` for outputs): the query shares the run state and the build deadline of the
 rule's own lowering, so a chain of such rules spends from one budget. A model forwards the endpoints
-of its parts, so a connection can name a model component as its target; two parts that declare an
+of the components it emits, so a connection can name a model component as its target; two of them that declare an
 endpoint of one name fail the query. A rule that answers the query for the kind it emits (the
 derived-defaults types) prepares its member as the engine prepares a plain kind: `ReadObjectMetadata`
 reads and checks the member's `labels` and `annotations` as the engine does for the kind.
@@ -135,7 +135,7 @@ objects Flux applies in its place (the members of an unstructured list envelope,
 the `metadata` trait stamps as the ownership wrapper labels them.
 
 The platform keys `TransformContext.EgressPeers` and `IngressPeers` by the component it knows, which
-for a model is the authored component and not a part's emitted name. The NetworkPolicy synthesis
+for a model is the authored component and not the name of a component it emits. The NetworkPolicy synthesis
 reads an entry's egress peers under its emitted name first and under its authored component's name
 after, and each emitted entry gets its own egress policy. Endpoint ingress is read for the component
 as a whole: where any entry has peers under its own emitted name, only those entries get policies and
@@ -260,17 +260,18 @@ with no type and a policy with no name are refused by `Parse`, and a programmati
 
 A consumer sees what a configuration-defined model emits through `TransformContext.EmitHook`.
 The model rule calls it through `LoweringContext.EmitModelComponent`, once for each component it
-emits, in part order and only after the whole render succeeded. The call carries a `ModelEmit`: the
-model key, the part id, the type as the model wrote it, the name the build gave, the properties and
-the traits the model emitted the component with. Those are in the order of the part, each a `Trait`
+emits, in the order of `spec.components` and only after the whole render succeeded. The call carries
+a `ModelEmit`: the model key, `ComponentID` (the `id` of the entry of `spec.components`), the type as
+the model wrote it, the name the build gave, the properties and the traits the model emitted the
+component with. Those are in the order of the entry, each a `Trait`
 with only its type, as the model wrote it, and its evaluated properties. A trait whose `when` is
 false is not among them, and the capability merge and trait lowering have not run on them. A trait
 forwarded from the model's own component is not among them either: it is on the component the
 consumer authored. Every map,
 slice and array in the properties and the traits is copied. A pointer or a struct in them is not
-followed: what it refers to is shared, so a hook must not change that. A hook error fails the transform and names the model and the part. A Go lowering rule
+followed: what it refers to is shared, so a hook must not change that. A hook error fails the transform and names the model and the entry. A Go lowering rule
 and an authored component never reach the hook, and a nil hook asks nothing. The model rule keeps the
-limits of the whole build (parts, cost, emitted properties bytes and time) in `LoweringContext.RunState`,
+limits of the whole build (components, cost, emitted properties bytes and time) in `LoweringContext.RunState`,
 so that they belong to one transform. A caller sets the time limit of a build in
 `TransformContext.ModelBuildTimeout` (zero is the default of one second, a negative value is refused);
 the model rule reads it through `LoweringContext.ModelBuildTimeout`.
@@ -447,7 +448,7 @@ See [Policy defaults and capability system](/site/content/api-reference/oam/poli
 
 The `AllowedCapabilities`, `ForbiddenCapabilities` and `RequiredCapabilities` lists of a `Policy`
 judge the trait types an author wrote. They also judge the traits that a component rule writes onto
-the parts it emits, and the traits that a trait rule writes, directly or on a part it emits.
+the components it emits, and the traits that a trait rule writes, directly or on a component it emits.
 Launcher's own rules are exempt, because their traits are launcher's opinions. A library consumer
 registers those rules with `RegisterBuiltinComponentLowering` or `RegisterBuiltinTraitLowering`. Any
 other rule goes through `RegisterComponentLowering` or `RegisterTraitLowering`, and its emitted traits

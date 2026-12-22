@@ -2,7 +2,7 @@
 # with its headless and client Services, an optional ConfigMap and an optional PodDisruptionBudget.
 # The inputs and the limits of the model format that shape this file are in ../../README.md
 # ("The datastore model"). A model input cannot declare `boundedBy`, so the replica count, the storage
-# size and the image are held to the environment policy by the statefulset part at build.
+# size and the image are held to the environment policy by the statefulset component at build.
 apiVersion: launcher.gokure.dev/v1alpha1
 kind: Model
 metadata:
@@ -62,8 +62,8 @@ spec:
         maxUnavailable: {types: [integer, string], required: true}
     restartToken: {type: string}
   outputs:
-    client: "${ parts.client.name }"
-  parts:
+    client: "${ components.client.name }"
+  components:
     # The governing Service of the StatefulSet: no virtual IP, so each pod has a stable DNS name.
     # The pods carry the instance label the model writes, and every selector below names it.
     - id: headless
@@ -91,7 +91,7 @@ spec:
       properties:
         data: "${ inputs.config.data }"
 
-    # The optional ConfigMap and budget are kind parts switched by `when`, this model's choice (a
+    # The optional ConfigMap and budget are kind components switched by `when`, this model's choice (a
     # `when` on a trait would keep the component and drop only the trait). The claim, the mounts
     # and the volumes are written by the expressions below. The restart token is an annotation on
     # the pod template: a changed value rolls the pods, as a changed config hash would.
@@ -99,7 +99,7 @@ spec:
       type: statefulset.apps@v1
       properties:
         replicas: "${ inputs.replicas }"
-        serviceName: "${ parts.headless.name }"
+        serviceName: "${ components.headless.name }"
         selector:
           matchLabels:
             app.kubernetes.io/instance: "${ self.name }"
@@ -128,7 +128,7 @@ spec:
                   [{'name': 'config', 'mountPath': inputs.config.mountPath}] : []) }
             volumes: >-
               ${ inputs.config != null ?
-              [{'name': 'config', 'configMap': {'name': parts.config.name}}] : [] }
+              [{'name': 'config', 'configMap': {'name': components.config.name}}] : [] }
         volumeClaimTemplates: >-
           ${ inputs.storage != null ?
           [{'metadata': {'name': 'data'},

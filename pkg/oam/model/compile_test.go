@@ -31,7 +31,7 @@ func celBase(t *testing.T) *Model {
 					"items": {Type: oam.PropertyTypeArray, Items: &oam.PropertySchema{Type: oam.PropertyTypeString}},
 				}},
 			},
-			Parts: []Part{{ID: "app", Type: "deployment.apps@v1"}},
+			Components: []Component{{ID: "app", Type: "deployment.apps@v1"}},
 		},
 	}
 	if err := validate(m); err != nil {
@@ -43,21 +43,21 @@ func celBase(t *testing.T) *Model {
 func oneValue(t *testing.T, expr string) *Model {
 	t.Helper()
 	m := celBase(t)
-	m.Spec.Values = []Value{{Name: "v", Expr: expr}}
+	m.Spec.Locals = []Local{{Name: "v", Expr: expr}}
 	return m
 }
 
 func partWhen(t *testing.T, expr string) *Model {
 	t.Helper()
 	m := celBase(t)
-	m.Spec.Parts[0].When = expr
+	m.Spec.Components[0].When = expr
 	return m
 }
 
 func partIn(t *testing.T, expr string) *Model {
 	t.Helper()
 	m := celBase(t)
-	m.Spec.Parts[0].ForEach = &ForEach{As: "item", In: expr}
+	m.Spec.Components[0].ForEach = &ForEach{As: "item", In: expr}
 	return m
 }
 
@@ -133,24 +133,24 @@ func wantCompiled(t *testing.T, m *Model) *compiledModel {
 // value. A refusal that comes from a broken environment would pass them all.
 func TestCompileAcceptsTheEnvironment(t *testing.T) {
 	m := celBase(t)
-	m.Spec.Values = []Value{
+	m.Spec.Locals = []Local{
 		{Name: "full", Expr: "${inputs.image + ':latest'}"},
 		{Name: "up", Expr: "${inputs.image.upperAscii()}"},
 		{Name: "who", Expr: "${self.name + '-' + self.application}"},
 		{Name: "nums", Expr: "${[1, 2, 3].slice(1, 3)}"},
 		{Name: "next", Expr: "${cel.bind(x, inputs.replicas, x + 1)}"},
 		{Name: "brace", Expr: "${'}' + inputs.image}"},
-		{Name: "doubled", Expr: "${values.nums.map(n, n * 2)}"},
+		{Name: "doubled", Expr: "${locals.nums.map(n, n * 2)}"},
 		{Name: "tags", Expr: "${inputs.tags.map(t, t.upperAscii())}"},
 	}
-	m.Spec.Parts[0].When = "${inputs.replicas > 1}"
-	m.Spec.Parts[0].ForEach = &ForEach{As: "item", In: "${inputs.tags}"}
+	m.Spec.Components[0].When = "${inputs.replicas > 1}"
+	m.Spec.Components[0].ForEach = &ForEach{As: "item", In: "${inputs.tags}"}
 	cm := wantCompiled(t, m)
 	for name, want := range map[string]string{
 		"full": "string", "up": "string", "who": "string", "nums": "list(int)", "next": "int",
 		"brace": "string", "doubled": "list(int)", "tags": "list(string)",
 	} {
-		if got := cm.valueType(name); got != want {
+		if got := cm.localType(name); got != want {
 			t.Errorf("value %s has type %q, want %q", name, got, want)
 		}
 	}
@@ -166,33 +166,33 @@ func TestCompileRefusals(t *testing.T) {
 		path  string
 		cause string
 	}{
-		{"unknown function", func(t *testing.T) *Model { return oneValue(t, "${inputs.image.frobnicate()}") }, "spec.values[0].expr", "frobnicate"},
-		{"wrong operand types", func(t *testing.T) *Model { return oneValue(t, "${inputs.replicas + 'x'}") }, "spec.values[0].expr", "no matching overload"},
-		{"unknown input", func(t *testing.T) *Model { return oneValue(t, "${inputs.nope}") }, "spec.values[0].expr", "undeclared reference"},
-		{"parts are not in scope in 2a", func(t *testing.T) *Model { return oneValue(t, "${parts.app}") }, "spec.values[0].expr", "undeclared reference"},
-		{"self has name and application only", func(t *testing.T) *Model { return oneValue(t, "${self.version}") }, "spec.values[0].expr", "undeclared reference"},
-		{"syntax error", func(t *testing.T) *Model { return oneValue(t, "${1 +}") }, "spec.values[0].expr", "Syntax error"},
-		{"value without a hole", func(t *testing.T) *Model { return oneValue(t, "inputs.image") }, "spec.values[0].expr", "exactly one"},
-		{"text before the hole", func(t *testing.T) *Model { return oneValue(t, "x${inputs.image}") }, "spec.values[0].expr", "exactly one"},
-		{"text after the hole", func(t *testing.T) *Model { return oneValue(t, "${inputs.image}x") }, "spec.values[0].expr", "exactly one"},
-		{"empty hole", func(t *testing.T) *Model { return oneValue(t, "${}") }, "spec.values[0].expr", "empty"},
-		{"blank hole", func(t *testing.T) *Model { return oneValue(t, "${  }") }, "spec.values[0].expr", "empty"},
-		{"has on an optional input", func(t *testing.T) *Model { return oneValue(t, "${has(inputs.nick) ? 1 : 2}") }, "spec.values[0].expr", "== null"},
-		{"has on a required input", func(t *testing.T) *Model { return oneValue(t, "${has(inputs.image)}") }, "spec.values[0].expr", "== null"},
-		{"math extension is not in celEnv 1", func(t *testing.T) *Model { return oneValue(t, "${math.greatest(1, 2)}") }, "spec.values[0].expr", "math"},
-		{"encoders extension is not in celEnv 1", func(t *testing.T) *Model { return oneValue(t, "${base64.encode(b'a')}") }, "spec.values[0].expr", "base64"},
-		{"sets extension is not in celEnv 1", func(t *testing.T) *Model { return oneValue(t, "${sets.contains([1], [1])}") }, "spec.values[0].expr", "sets"},
-		{"when is not a bool", func(t *testing.T) *Model { return partWhen(t, "${inputs.image}") }, "spec.parts[0].when", "bool"},
-		{"when without a hole", func(t *testing.T) *Model { return partWhen(t, "inputs.replicas > 1") }, "spec.parts[0].when", "exactly one"},
+		{"unknown function", func(t *testing.T) *Model { return oneValue(t, "${inputs.image.frobnicate()}") }, "spec.locals[0].expr", "frobnicate"},
+		{"wrong operand types", func(t *testing.T) *Model { return oneValue(t, "${inputs.replicas + 'x'}") }, "spec.locals[0].expr", "no matching overload"},
+		{"unknown input", func(t *testing.T) *Model { return oneValue(t, "${inputs.nope}") }, "spec.locals[0].expr", "undeclared reference"},
+		{"parts are not in scope in 2a", func(t *testing.T) *Model { return oneValue(t, "${components.app}") }, "spec.locals[0].expr", "undeclared reference"},
+		{"self has name and application only", func(t *testing.T) *Model { return oneValue(t, "${self.version}") }, "spec.locals[0].expr", "undeclared reference"},
+		{"syntax error", func(t *testing.T) *Model { return oneValue(t, "${1 +}") }, "spec.locals[0].expr", "Syntax error"},
+		{"value without a hole", func(t *testing.T) *Model { return oneValue(t, "inputs.image") }, "spec.locals[0].expr", "exactly one"},
+		{"text before the hole", func(t *testing.T) *Model { return oneValue(t, "x${inputs.image}") }, "spec.locals[0].expr", "exactly one"},
+		{"text after the hole", func(t *testing.T) *Model { return oneValue(t, "${inputs.image}x") }, "spec.locals[0].expr", "exactly one"},
+		{"empty hole", func(t *testing.T) *Model { return oneValue(t, "${}") }, "spec.locals[0].expr", "empty"},
+		{"blank hole", func(t *testing.T) *Model { return oneValue(t, "${  }") }, "spec.locals[0].expr", "empty"},
+		{"has on an optional input", func(t *testing.T) *Model { return oneValue(t, "${has(inputs.nick) ? 1 : 2}") }, "spec.locals[0].expr", "== null"},
+		{"has on a required input", func(t *testing.T) *Model { return oneValue(t, "${has(inputs.image)}") }, "spec.locals[0].expr", "== null"},
+		{"math extension is not in celEnv 1", func(t *testing.T) *Model { return oneValue(t, "${math.greatest(1, 2)}") }, "spec.locals[0].expr", "math"},
+		{"encoders extension is not in celEnv 1", func(t *testing.T) *Model { return oneValue(t, "${base64.encode(b'a')}") }, "spec.locals[0].expr", "base64"},
+		{"sets extension is not in celEnv 1", func(t *testing.T) *Model { return oneValue(t, "${sets.contains([1], [1])}") }, "spec.locals[0].expr", "sets"},
+		{"when is not a bool", func(t *testing.T) *Model { return partWhen(t, "${inputs.image}") }, "spec.components[0].when", "bool"},
+		{"when without a hole", func(t *testing.T) *Model { return partWhen(t, "inputs.replicas > 1") }, "spec.components[0].when", "exactly one"},
 		{"when does not see the loop variable", func(t *testing.T) *Model {
 			m := partIn(t, "${[1, 2]}")
-			m.Spec.Parts[0].When = "${item == 1}"
+			m.Spec.Components[0].When = "${item == 1}"
 			return m
-		}, "spec.parts[0].when", "undeclared reference"},
-		{"forEach.in is a string", func(t *testing.T) *Model { return partIn(t, "${inputs.image}") }, "spec.parts[0].forEach.in", "list"},
-		{"forEach.in is a map", func(t *testing.T) *Model { return partIn(t, "${inputs.labels}") }, "spec.parts[0].forEach.in", "list"},
-		{"forEach.in is a list nested in an object", func(t *testing.T) *Model { return partIn(t, "${inputs.config.items}") }, "spec.parts[0].forEach.in", "list"},
-		{"forEach.in without a hole", func(t *testing.T) *Model { return partIn(t, "inputs.tags") }, "spec.parts[0].forEach.in", "exactly one"},
+		}, "spec.components[0].when", "undeclared reference"},
+		{"forEach.in is a string", func(t *testing.T) *Model { return partIn(t, "${inputs.image}") }, "spec.components[0].forEach.in", "list"},
+		{"forEach.in is a map", func(t *testing.T) *Model { return partIn(t, "${inputs.labels}") }, "spec.components[0].forEach.in", "list"},
+		{"forEach.in is a list nested in an object", func(t *testing.T) *Model { return partIn(t, "${inputs.config.items}") }, "spec.components[0].forEach.in", "list"},
+		{"forEach.in without a hole", func(t *testing.T) *Model { return partIn(t, "inputs.tags") }, "spec.components[0].forEach.in", "exactly one"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) { wantRefusal(t, tc.model(t), tc.path, tc.cause) })
@@ -201,30 +201,30 @@ func TestCompileRefusals(t *testing.T) {
 
 func TestCompileReportsFirstFailureInDocumentOrder(t *testing.T) {
 	m := celBase(t)
-	m.Spec.Values = []Value{{Name: "a", Expr: "${1}"}, {Name: "b", Expr: "${inputs.nope}"}}
-	m.Spec.Parts[0].When = "${inputs.alsonope}"
+	m.Spec.Locals = []Local{{Name: "a", Expr: "${1}"}, {Name: "b", Expr: "${inputs.nope}"}}
+	m.Spec.Components[0].When = "${inputs.alsonope}"
 	_, err := compileModel(m)
-	if err == nil || !strings.Contains(err.Error(), "spec.values[1].expr") || strings.Contains(err.Error(), "spec.parts") {
-		t.Fatalf("the first failure in document order is spec.values[1].expr: %v", err)
+	if err == nil || !strings.Contains(err.Error(), "spec.locals[1].expr") || strings.Contains(err.Error(), "spec.components") {
+		t.Fatalf("the first failure in document order is spec.locals[1].expr: %v", err)
 	}
 }
 
 func TestLaterValueRefused(t *testing.T) {
 	t.Run("value 1 reads value 2", func(t *testing.T) {
 		m := celBase(t)
-		m.Spec.Values = []Value{{Name: "first", Expr: "${values.second + 1}"}, {Name: "second", Expr: "${1}"}}
-		wantRefusal(t, m, "spec.values[0].expr", "values.second is not computed yet")
+		m.Spec.Locals = []Local{{Name: "first", Expr: "${locals.second + 1}"}, {Name: "second", Expr: "${1}"}}
+		wantRefusal(t, m, "spec.locals[0].expr", "locals.second is not computed yet")
 	})
 	t.Run("a value reads itself", func(t *testing.T) {
 		m := celBase(t)
-		m.Spec.Values = []Value{{Name: "loop", Expr: "${values.loop}"}}
-		wantRefusal(t, m, "spec.values[0].expr", "values.loop is not computed yet")
+		m.Spec.Locals = []Local{{Name: "loop", Expr: "${locals.loop}"}}
+		wantRefusal(t, m, "spec.locals[0].expr", "locals.loop is not computed yet")
 	})
 	t.Run("a value reads an earlier value", func(t *testing.T) {
 		m := celBase(t)
-		m.Spec.Values = []Value{{Name: "first", Expr: "${1}"}, {Name: "second", Expr: "${values.first + 1}"}}
+		m.Spec.Locals = []Local{{Name: "first", Expr: "${1}"}, {Name: "second", Expr: "${locals.first + 1}"}}
 		cm := wantCompiled(t, m)
-		if got := cm.valueType("second"); got != "int" {
+		if got := cm.localType("second"); got != "int" {
 			t.Errorf("value second has type %q, want int", got)
 		}
 	})
@@ -242,7 +242,7 @@ func TestMapRangeRefused(t *testing.T) {
 		"{'a': 1}.map(k, k)",
 	} {
 		t.Run(expr, func(t *testing.T) {
-			wantRefusal(t, oneValue(t, "${"+expr+"}"), "spec.values[0].expr", "ranges over a list in celEnv 1")
+			wantRefusal(t, oneValue(t, "${"+expr+"}"), "spec.locals[0].expr", "ranges over a list in celEnv 1")
 		})
 	}
 }
@@ -253,7 +253,7 @@ func TestDynRangeRefused(t *testing.T) {
 		"inputs.config.items.exists(i, i == 'a')",
 	} {
 		t.Run(expr, func(t *testing.T) {
-			wantRefusal(t, oneValue(t, "${"+expr+"}"), "spec.values[0].expr", "ranges over a list in celEnv 1")
+			wantRefusal(t, oneValue(t, "${"+expr+"}"), "spec.locals[0].expr", "ranges over a list in celEnv 1")
 		})
 	}
 }
@@ -265,14 +265,14 @@ func TestDynCallRefused(t *testing.T) {
 		"[dyn(1)]",
 	} {
 		t.Run(expr, func(t *testing.T) {
-			wantRefusal(t, oneValue(t, "${"+expr+"}"), "spec.values[0].expr", "dyn() is not available in celEnv 1")
+			wantRefusal(t, oneValue(t, "${"+expr+"}"), "spec.locals[0].expr", "dyn() is not available in celEnv 1")
 		})
 	}
 	t.Run("in when", func(t *testing.T) {
-		wantRefusal(t, partWhen(t, "${dyn(true)}"), "spec.parts[0].when", "dyn() is not available in celEnv 1")
+		wantRefusal(t, partWhen(t, "${dyn(true)}"), "spec.components[0].when", "dyn() is not available in celEnv 1")
 	})
 	t.Run("in forEach.in", func(t *testing.T) {
-		wantRefusal(t, partIn(t, "${dyn([1])}"), "spec.parts[0].forEach.in", "dyn() is not available in celEnv 1")
+		wantRefusal(t, partIn(t, "${dyn([1])}"), "spec.components[0].forEach.in", "dyn() is not available in celEnv 1")
 	})
 }
 
@@ -280,7 +280,7 @@ func TestDynCallRefused(t *testing.T) {
 // with `== null`. has() stays refused (see TestCompileRefusals).
 func TestNullableInputs(t *testing.T) {
 	m := celBase(t)
-	m.Spec.Values = []Value{
+	m.Spec.Locals = []Local{
 		{Name: "absent", Expr: "${inputs.nick == null}"},
 		{Name: "pick", Expr: "${inputs.nick == null ? 'anon' : inputs.nick}"},
 		{Name: "tags", Expr: "${inputs.tags.map(t, t)}"},
@@ -291,7 +291,7 @@ func TestNullableInputs(t *testing.T) {
 	for name, want := range map[string]string{
 		"absent": "bool", "pick": "string", "tags": "list(string)", "image": "string", "replicas": "int",
 	} {
-		if got := cm.valueType(name); got != want {
+		if got := cm.localType(name); got != want {
 			t.Errorf("value %s has type %q, want %q", name, got, want)
 		}
 	}
@@ -334,10 +334,10 @@ func bindNest(n int) string {
 
 func TestBindDepth(t *testing.T) {
 	cm := wantCompiled(t, oneValue(t, "${"+bindNest(8)+"}"))
-	if got := cm.valueType("v"); got != "int" {
+	if got := cm.localType("v"); got != "int" {
 		t.Errorf("depth 8 has type %q, want int", got)
 	}
-	wantRefusal(t, oneValue(t, "${"+bindNest(9)+"}"), "spec.values[0].expr", "nesting")
+	wantRefusal(t, oneValue(t, "${"+bindNest(9)+"}"), "spec.locals[0].expr", "nesting")
 }
 
 // sortByChain builds [seed] followed by n sortBy calls. Each sortBy macro expands into a
@@ -353,20 +353,20 @@ func sortByChain(seed string, n int) string {
 // they guard the README and are not evidence for a code change.
 func TestBindDepthCountsGeneratedBinds(t *testing.T) {
 	cm := wantCompiled(t, oneValue(t, "${"+sortByChain("[1]", 8)+"}"))
-	if got := cm.valueType("v"); got != "list(int)" {
+	if got := cm.localType("v"); got != "list(int)" {
 		t.Errorf("8 chained sortBy calls have type %q, want list(int)", got)
 	}
-	wantRefusal(t, oneValue(t, "${"+sortByChain("[1]", 9)+"}"), "spec.values[0].expr", "nesting")
+	wantRefusal(t, oneValue(t, "${"+sortByChain("[1]", 9)+"}"), "spec.locals[0].expr", "nesting")
 
 	// An explicit bind and a generated one add up.
 	outer := func(inner string) string {
 		return "${cel.bind(a, 1, cel.bind(b, a, cel.bind(c, b, cel.bind(d, c, " + inner + "))))}"
 	}
 	cm = wantCompiled(t, oneValue(t, outer(sortByChain("[d]", 4))))
-	if got := cm.valueType("v"); got != "list(int)" {
+	if got := cm.localType("v"); got != "list(int)" {
 		t.Errorf("4 binds and 4 sortBy calls have type %q, want list(int)", got)
 	}
-	wantRefusal(t, oneValue(t, outer(sortByChain("[d]", 5))), "spec.values[0].expr", "nesting")
+	wantRefusal(t, oneValue(t, outer(sortByChain("[d]", 5))), "spec.locals[0].expr", "nesting")
 }
 
 func TestExpressionSize(t *testing.T) {
@@ -375,10 +375,10 @@ func TestExpressionSize(t *testing.T) {
 		t.Fatalf("test bug: literal has %d code points", got)
 	}
 	cm := wantCompiled(t, oneValue(t, "${"+literal(4096)+"}"))
-	if got := cm.valueType("v"); got != "string" {
+	if got := cm.localType("v"); got != "string" {
 		t.Errorf("an expression of 4096 code points has type %q, want string", got)
 	}
-	wantRefusal(t, oneValue(t, "${"+literal(4097)+"}"), "spec.values[0].expr", "size")
+	wantRefusal(t, oneValue(t, "${"+literal(4097)+"}"), "spec.locals[0].expr", "size")
 }
 
 func TestRecursionDepth(t *testing.T) {
@@ -386,7 +386,7 @@ func TestRecursionDepth(t *testing.T) {
 	wantCompiled(t, oneValue(t, "${"+nest(8)+"}"))
 	// The parser counts depth its own way, so the test pins a depth far above the limit
 	// and does not guess the exact boundary.
-	wantRefusal(t, oneValue(t, "${"+nest(200)+"}"), "spec.values[0].expr", "recursion")
+	wantRefusal(t, oneValue(t, "${"+nest(200)+"}"), "spec.locals[0].expr", "recursion")
 }
 
 // Load checks shape and compiles nothing. A broken expression loads, and compileModel
@@ -398,5 +398,5 @@ func TestLoadStillCompilesNothing(t *testing.T) {
 	if err != nil || m == nil {
 		t.Fatalf("Load must accept a model with a broken expression: %v", err)
 	}
-	wantRefusal(t, m, "spec.values[0].expr", "Syntax error")
+	wantRefusal(t, m, "spec.locals[0].expr", "Syntax error")
 }

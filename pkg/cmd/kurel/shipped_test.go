@@ -32,7 +32,7 @@ metadata:
 spec:
   celEnv: "1"
   outputs: {}
-  parts:
+  components:
     - id: db
       type: database.k8s.mariadb.com@v1alpha1
       properties:
@@ -54,7 +54,7 @@ metadata:
 spec:
   celEnv: "1"
   outputs: {}
-  parts:
+  components:
     - id: rule
       type: vmrule.operator.victoriametrics.com@v1beta1
       properties:
@@ -148,7 +148,7 @@ metadata:
 spec:
   celEnv: "1"
   outputs: {}
-  parts:
+  components:
     - id: cm
       type: configmap@v1
       properties:

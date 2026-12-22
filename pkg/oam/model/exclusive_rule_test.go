@@ -172,7 +172,7 @@ func TestExclusive_AModelThatPublishesOutputsInAForEachPartIsRefusedBeforeItIsRe
 // innerWithOutputs is the model of the group tests with one output, so a query for its outputs
 // renders it.
 func innerWithOutputs() string {
-	return strings.Replace(traitWhenDoc(exclusiveInputs, exclusiveParts), "outputs: {}", "outputs:\n    cfg: \"${ parts.cfg.name }\"", 1)
+	return strings.Replace(traitWhenDoc(exclusiveInputs, exclusiveParts), "outputs: {}", "outputs:\n    cfg: \"${ components.cfg.name }\"", 1)
 }
 
 // transformNestedBothKeys registers the inner model and an outer model that emits it with both
