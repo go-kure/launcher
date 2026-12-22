@@ -4,10 +4,10 @@
 
 Package `model` defines the document format of a configuration-defined component model
 (go-kure/launcher#1261). A model is a YAML document. It declares inputs, computes locals with
-CEL, and lists the components (with their traits) that a component of the model type expands to.
+CEL, and lists the components (with their traits) that a component of the model's Component Kind expands to.
 The [terms page](https://github.com/go-kure/launcher/blob/main/docs/terms.md) defines Component
 Model and Trait Model.
-A user can add a component type without writing Go. `kurel build` loads models from a
+A user can add a Component Kind without writing Go. `kurel build` loads models from a
 package's `models/` directory and from `--model` files (see the
 [kurel CLI reference](https://pkg.go.dev/github.com/go-kure/launcher/pkg/cmd/kurel)). Loading
 models there relies on the evaluation budget: every call that copies a value pays for it,
@@ -20,8 +20,8 @@ This release step covers the format, the CEL environment and the evaluation of o
 `--model` files (go-kure/launcher#1923).
 `model.Compile` compiles every expression of a loaded model against the environment below, and
 `Compiled.Eval` runs one of them. `Compiled.Expand` builds the components of `spec.components` and binds
-the outputs that a later entry reads. `model.Registry` registers a model as a component type, and its rule
-lowers a component of that type into those components. The emit hook and the limits of a whole build are
+the outputs that a later entry reads. `model.Registry` registers a model as a Component Kind, and its rule
+lowers a component of that Kind into those components. The emit hook and the limits of a whole build are
 in. A trait a model writes on an entry of `spec.components` is resolved like an authored one: `Rule` implements
 `oam.AuthoredTraitEmitter`, so the engine merges the capability rendering into it, refuses a
 missing binding and a platform-reserved value, and records the consumed capability. The hostile
@@ -168,8 +168,8 @@ nothing holds such a statement (go-kure/launcher#1956). A trait differs from a m
 
 | Field | Rule |
 |---|---|
-| `spec.carrierTraits` | Optional when `spec.components` has an entry, and a document needs at least one such entry or one carrier trait. Each entry asks for one trait on the component that carries the trait (the carrier), as an entry of `spec.components` asks for one component. It has `id`, `type` and optionally `when` and `properties`, and nothing else: `forEach`, `name`, `traits` and `annotations` are refused as unknown fields, so a carrier trait is not repeated. `type` is a full identity, and it is resolved as a trait type only, so `configmap@v1` is the component in `spec.components` and the trait in `spec.carrierTraits`. The `id` is an identifier that no entry of `spec.components` and no other carrier trait has. Its `when` and `properties` take the expressions of an entry's, and read the same scope, including the outputs of the components a site may read. |
-| `spec.supports` | Required: a document without it, with `null` or with an empty list is refused, naming `spec.supports`. Each entry is a component type name with no version, as a type is written in `app.yaml` (`webservice`) or as a member type (`role-deployment`): lowercase letters, digits, hyphens and dots, and no entry twice. A trait that fits every component writes the one entry `"*"`, alone: `*` with any other entry is refused, naming the entry. No component type can be written `*`, so it never names a real one. The loader checks the form of each name and looks none up: the rule matches the list to the carrier ("Trait lowering"). |
+| `spec.carrierTraits` | Optional when `spec.components` has an entry, and a document needs at least one such entry or one carrier trait. Each entry asks for one trait on the component that carries the trait (the carrier), as an entry of `spec.components` asks for one component. It has `id`, `type` and optionally `when` and `properties`, and nothing else: `forEach`, `name`, `traits` and `annotations` are refused as unknown fields, so a carrier trait is not repeated. `type` is a full identity, and it is resolved as a Trait Kind only, so `configmap@v1` is the component in `spec.components` and the trait in `spec.carrierTraits`. The `id` is an identifier that no entry of `spec.components` and no other carrier trait has. Its `when` and `properties` take the expressions of an entry's, and read the same scope, including the outputs of the components a site may read. |
+| `spec.supports` | Required: a document without it, with `null` or with an empty list is refused, naming `spec.supports`. Each entry is a Component Kind name with no version, as a Kind is written in `app.yaml` (`webservice`) or as a member Component Kind (`role-deployment`): lowercase letters, digits, hyphens and dots, and no entry twice. A trait that fits every component writes the one entry `"*"`, alone: `*` with any other entry is refused, naming the entry. No Component Kind can be written `*`, so it never names a real one. The loader checks the form of each name and looks none up: the rule matches the list to the carrier ("Trait lowering"). |
 | `spec.outputs` | There is none. A trait publishes no record for another component to read, so a document that writes `outputs` is refused as an unknown field, naming it and its line. |
 
 `model.LoadTrait` decodes strictly and checks as `model.Load` does: one document, no anchors,
@@ -183,13 +183,13 @@ locals, the entries of `spec.components` and the carrier traits.
 `Registry.RegisterTrait(t)` compiles the trait and registers it on the Transformer as a trait
 lowering rule (`oam.TraitLoweringRule`, through `RegisterTraitLowering`, so a policy's forbid,
 allow and require lists judge each trait the document writes, as they judge the trait of a model's
-components). It then declares its type **identity-only**: a document writes the trait by its full identity,
+components). It then declares its Kind **identity-only**: a document writes the trait by its full identity,
 `scrape.acme.example@v1`, and `@v1` equals `@v1.0.0` (the registry key `scrape.acme.example@v1.0.0`
 is the same identity, spelled with its full version); the short name `scrape` and the name with no
 version are refused with `oam.ErrTypeIdentityRequired` naming the identity. A registration is refused, with nothing left
-registered, when the type is registered or declared already, when its name is the plain name of a
-registered trait type that no declared type claims, when the type of an entry of `spec.components` is not a declared component type,
-when a trait type on a component or a carrier trait is not a declared trait type (the error names
+registered, when the Kind is registered or declared already, when its name is the plain name of a
+registered Trait Kind that no declared Kind claims, when the Kind of an entry of `spec.components` is not a declared Component Kind,
+when a Trait Kind on a component or a carrier trait is not a declared Trait Kind (the error names
 `spec.components[i].traits[j].type` or `spec.carrierTraits[i].type`), or when the models its components name
 nest deeper than `model.MaxNestingDepth`.
 
@@ -198,13 +198,13 @@ the same limits of the build, the same component names (`<carrier>-<name>`, from
 the run) and the same reads of `components.<id>.name`:
 
 - The properties of the trait are its inputs: an input the carrier does not set takes its default,
-  and an explicit null reads as not set. A `ClusterProfile` binding for the trait's type is merged
+  and an explicit null reads as not set. A `ClusterProfile` binding for the trait's Trait Kind is merged
   into the properties first, as for any trait rule, so an input that the profile must supply is declared
   `required` and `platformReserved` together: an authored value for it is refused, and a value that
   neither the author nor the profile gives is refused as missing. A trait that no binding matches runs
   on its authored inputs, and a top-level required key is checked after the merge. The profile names
   the trait by the key it is registered under, its identity with the canonical version
-  (`scrape.acme.example@v1.0.0`), as it names any other trait by its registered type. The trait does
+  (`scrape.acme.example@v1.0.0`), as it names any other trait by its registered Trait Kind. The trait does
   not implement `CapabilityRequired`: a profile that lacks the binding is not an error by itself.
 - `self.name` is the name of the carrier, `self.application` the name of its document, and
   `self.appLabel` the value of the `app` label that the carrier's pods carry,
@@ -431,7 +431,7 @@ refuses it in these cases.
   type already claims as its short name, and `definition.Register` returns an error.
 - The model has no `spec.outputs` (left out, or `null`). The error names the model. `outputs: {}`
   registers a model that publishes nothing.
-- The type of a component or of a trait is not declared on the Transformer. The error names the path of the
+- The Component Kind of a component or the Trait Kind of a trait is not declared on the Transformer. The error names the path of the
   component or the trait. A model can name only a model registered before it, so no cycle exists.
 - The models nest more than 4 deep. A model with no entry of a model type has depth 1. The depth is read from
   the rules the Transformer holds, so it counts a model that another registry registered. The error
@@ -499,7 +499,7 @@ A component of the model type lowers into the components of its `spec.components
   its components are not emitted by a build. A hook error fails the build and names the model and the
   entry.
 - A trait on the model's component is forwarded to the emitted components, as "Traits on a model component" says.
-- The type of a component and of a trait stay as the model wrote them. The engine resolves an identity to the
+- The Component Kind of a component and the Trait Kind of a trait stay as the model wrote them. The engine resolves an identity to the
   registered name after each round, as it does for an authored component. A plain name that a handler
   or a rule is registered under stays as written. A model that emits no component is refused with
   `model.ErrInvalid`.
@@ -520,7 +520,7 @@ the traits the model wrote on them, in the order the component has them.
   error names the model and the later entry (`spec.components entry "<id>"`) and says that the generated name
   `<component>-<name>` collides.
 - **A model with no `traitsTo`** refuses every other trait with `model.ErrTraitsUnsupported`, naming
-  the component, the model and the trait type: no component is the one the trait belongs to, and dropping
+  the component, the model and the Trait Kind: no component is the one the trait belongs to, and dropping
   it would ignore what somebody wrote. It refuses a `metadata` trait that sets `podMetadata` or
   `workload` in the same way, because pod labels and annotations belong to the pods of one component; a
   null sets nothing. Where the model has a

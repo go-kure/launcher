@@ -81,13 +81,13 @@ func (r *Rule) ExclusiveProperties() []oam.ExclusiveGroup { return r.m.Spec.Excl
 // a trait written in a document.
 func (*Rule) EmitsAuthoredTraits() bool { return true }
 
-// LowerComponent expands one component of the model's type into the components of its
+// LowerComponent expands one component of the model's Kind into the components of its
 // spec.components. An input the component does not set takes its default. An emitted component is
 // named "<component>-<name>" by the allocator of the run, the name being its entry's name, or the
 // id where the entry sets none, so a name that two entries want fails the build, and an entry is
 // read as a record: `components.<id>.name` is the name the build gives its object and
 // `components.<id>.<key>.name` the name of another output, under the Naming hook of the run where
-// one is set. Component types and trait types stay as the model wrote them: the engine lowers them
+// one is set. Component Kinds and Trait Kinds stay as the model wrote them: the engine lowers them
 // in the next round.
 func (r *Rule) LowerComponent(comp *oam.Component, lctx oam.LoweringContext) (oam.LoweringResult, error) {
 	exp, budget, err := r.render(comp, lctx)

@@ -44,7 +44,7 @@ func netpolCapability() TransformContext {
 }
 
 // rendersReservedComponentRule lowers a "renders-reserved" component into the
-// component type named by target, writing the reserved property itself from the
+// Component Kind named by target, writing the reserved property itself from the
 // capability rendering — the case createApplications' former KNOWN LIMITATION named.
 // It declares a schema, so its authored input is checked before it runs and its
 // output counts as synthesized.

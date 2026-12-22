@@ -29,9 +29,9 @@ func TestClassifyComponent_InvalidAnnotation(t *testing.T) {
 	}
 }
 
-// TestClassifyComponent_NoTierFromType pins that no component type places a
-// component in a tier (go-kure/launcher#783): every type the removed table
-// listed, a rule-generated source and an unknown type are in no tier until
+// TestClassifyComponent_NoTierFromType pins that no Component Kind places a
+// component in a tier (go-kure/launcher#783): every Kind the removed table
+// listed, a rule-generated source and an unknown Kind are in no tier until
 // the document declares one.
 func TestClassifyComponent_NoTierFromType(t *testing.T) {
 	types := []string{

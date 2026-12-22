@@ -31,7 +31,7 @@ var ErrHookGroupNameTooLong = errors.New("oam: hook-group name too long")
 // Under secretValues a refusal whose name can repeat a sensitive value is
 // withheld (Withheld): the same type, with no Name and no Length.
 type HookGroupNameError struct {
-	// ComponentType is the type of the component whose config built the name,
+	// ComponentType is the Component Kind of the component whose config built the name,
 	// which leads the text: "helmtemplate", also for a helm component under
 	// delivery: template, which is lowered to one.
 	ComponentType string

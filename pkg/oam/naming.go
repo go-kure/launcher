@@ -433,10 +433,10 @@ const (
 type nameOwner struct {
 	component string
 	role      NameRole
-	// trait is the trait type, empty for a name no trait resolves. slot is then
+	// trait is the Trait Kind, empty for a name no trait resolves. slot is then
 	// the trait's place among its component's traits: the authored index when
 	// the trait was forwarded from an authored one (authored), else its position
-	// where it was applied. member is the type of the sibling group member the
+	// where it was applied. member is the Kind of the sibling group member the
 	// trait was applied on, empty outside a group.
 	trait    string
 	member   string
@@ -663,7 +663,7 @@ type traitNaming struct {
 	// objectName is the name of the object of the component the trait is applied
 	// on (Component.ObjectName).
 	objectName string
-	// componentType is the settled type of the component the trait is applied on
+	// componentType is the settled Component Kind of the component the trait is applied on
 	// (Component.Type after lowering), for a trait whose behaviour follows the
 	// kind of workload its component builds (the scaler's scaleTargetRef).
 	componentType string
@@ -939,11 +939,11 @@ func (t *Trait) ComponentObjectName() string {
 	return t.naming.objectName
 }
 
-// ComponentType returns the settled type of the component the trait is applied
-// on: the type its handler was found by, after lowering and definition
-// resolution, and for a sibling-group member the member's own type. On a trait
+// ComponentType returns the settled Component Kind of the component the trait is applied
+// on: the Kind its handler was found by, after lowering and definition
+// resolution, and for a sibling-group member the member's own Kind. On a trait
 // built outside a transform (a handler's Apply called directly) it is "", and
-// the caller falls back to what it did before it read the type.
+// the caller falls back to what it did before it read the Kind.
 func (t *Trait) ComponentType() string {
 	if t.naming == nil {
 		return ""

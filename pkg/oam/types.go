@@ -233,14 +233,14 @@ func (p ApplicationPolicy) Origin() (Origin, bool) {
 	return *p.origin, true
 }
 
-// CapabilityDefinition declares the rendering schema for a custom capability trait type.
-// metadata.name is the trait type. Scope: platform-facing rendering schema only
+// CapabilityDefinition declares the rendering schema for a custom capability Trait Kind.
+// metadata.name is the Trait Kind. Scope: platform-facing rendering schema only
 // (what keys a ClusterProfile capability binding may contain).
 // See docs/oam/design-capability-schema.md §3.2.
 type CapabilityDefinition struct {
 	APIVersion string            `yaml:"apiVersion"`
 	Kind       string            `yaml:"kind"`
-	Metadata   Metadata          `yaml:"metadata"` // metadata.name = trait type
+	Metadata   Metadata          `yaml:"metadata"` // metadata.name = Trait Kind
 	Spec       CapabilityDefSpec `yaml:"spec"`
 }
 

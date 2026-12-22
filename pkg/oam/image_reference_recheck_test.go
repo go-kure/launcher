@@ -17,7 +17,7 @@ type imagedConfig struct{ refs []ImageReference }
 func (c *imagedConfig) Generate(_ *stack.Application) ([]*client.Object, error) { return nil, nil }
 func (c *imagedConfig) ImageReferences() []ImageReference                       { return c.refs }
 
-// imagedHandler builds an imagedConfig for the component type widget.
+// imagedHandler builds an imagedConfig for the Component Kind widget.
 type imagedHandler struct{ refs []ImageReference }
 
 func (h *imagedHandler) CanHandle(t string) bool { return t == "widget" }

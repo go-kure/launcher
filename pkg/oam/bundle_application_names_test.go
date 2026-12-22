@@ -12,7 +12,7 @@ import (
 	"github.com/go-kure/launcher/pkg/oam/netpol"
 )
 
-// bundleNamesTransformer has component type "a" and the "named", "sub",
+// bundleNamesTransformer has Component Kind "a" and the "named", "sub",
 // "renamesub", "mixedsub", "authoredsub", "renameother", "childbundle",
 // "renamesibling", "twoauthored", "policyrename" and "renamethenown" traits.
 func bundleNamesTransformer() *Transformer {

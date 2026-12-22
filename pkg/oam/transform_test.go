@@ -459,7 +459,7 @@ func TestTransform_MultiTier_UmbrellaHasNoWait(t *testing.T) {
 func TestTransform_MultiTier_TierBundlesOrdered(t *testing.T) {
 	// go-kure/launcher#575: without a dependency policy, each tier bundle must
 	// still depend on the populated tier before it, skipping an empty tier. The
-	// tiers are declared: none comes from a component's type (go-kure/launcher#783).
+	// tiers are declared: none comes from a component's Component Kind (go-kure/launcher#783).
 	tr := NewTransformer(
 		map[string]ComponentHandler{
 			"webservice": &pipelineComponentHandler{typ: "webservice"},

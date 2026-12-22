@@ -26,8 +26,8 @@ spec:
 `)
 }
 
-// A policy type is checked against a known set at parse time, the way a component
-// type and a trait type are, so a typo is refused where it is written and not at
+// A Policy Kind is checked against a known set at parse time, the way a Component
+// Kind and a Trait Kind are, so a typo is refused where it is written and not at
 // build, after the document has been accepted.
 func TestParse_RefusesAnUnknownPolicyType(t *testing.T) {
 	for _, typ := range []string{"staged-rollout", "placment", "Placement"} {
@@ -54,7 +54,7 @@ func TestParse_RefusesAnUnknownPolicyType(t *testing.T) {
 }
 
 // An identity that nothing declared cannot resolve, so plain Parse, which knows no
-// identity, refuses it as it refuses any other unknown policy type.
+// identity, refuses it as it refuses any other unknown Policy Kind.
 func TestParse_RefusesAnUnresolvablePolicyIdentity(t *testing.T) {
 	for _, typ := range []string{"placement@v1", "placement.acme.example@v1"} {
 		t.Run(typ, func(t *testing.T) {
@@ -99,7 +99,7 @@ func TestParseWithExtraTypes_PolicyIdentityResolves(t *testing.T) {
 	}
 }
 
-// A policy type outside the known set parses when the caller claims it, and only then.
+// A Policy Kind outside the known set parses when the caller claims it, and only then.
 func TestParseWithExtraTypes_PolicyTypeIsOpenOnlyWhenClaimed(t *testing.T) {
 	if _, err := ParseWithExtraTypes(policyDoc("staged-rollout"), nil, LowerableTypes{}); err == nil {
 		t.Fatal("an unclaimed policy type was accepted")
@@ -127,7 +127,7 @@ func TestTransformerLowerableTypes_CarryARegisteredPolicyHandler(t *testing.T) {
 }
 
 // Once a lowering rule routes a document through the settled-document check, the
-// check still judges a policy type: a registered handler makes it terminal, no
+// check still judges a Policy Kind: a registered handler makes it terminal, no
 // handler leaves it refused.
 func TestValidateSettled_JudgesAPolicyType(t *testing.T) {
 	doc := func() *Application {

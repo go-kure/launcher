@@ -67,7 +67,7 @@ value of a default is read from the consumer's own policy.
 
 ## Lowered types
 
-A component type that a rule lowers has no entry of its own: the report speaks at the
+A Component Kind that a rule lowers has no entry of its own: the report speaks at the
 members the rule emits. `webservice` and `worker` publish where each of their keys lands
 (`Transformer.ComponentLoweringKeys()`, see
 [Lowering keys](schemas-and-contract.md#lowering-keys)), so a fill at a member's path maps
@@ -140,7 +140,7 @@ probes. Neither is a claim about every fill.
   on [Transform, extension and lowering](transform-and-lowering.md#transform--extension).
 - A name the consumer's `Naming` hook gave has no entry: the report has no source kind for
   the hook.
-- A component type defined by a model publishes no key map.
+- A Component Kind defined by a model publishes no key map.
 
 ## Which refusal an authored value can cause
 

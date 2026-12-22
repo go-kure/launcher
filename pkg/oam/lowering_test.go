@@ -125,13 +125,13 @@ spec:
 `
 
 // TestParseWithExtraTypes_DefersTraitRestrictionForLowerableComponent proves that a
-// trait restricted to specific component types ("scaler": webservice/worker/deployment only,
+// trait restricted to specific Component Kinds ("scaler": webservice/worker/deployment only,
 // traitComponentRestrictions in validate.go) is NOT rejected against a lowerable
-// component type's authored type. web-and-cache is not terminal — a registered
+// Component Kind's authored Kind. web-and-cache is not terminal — a registered
 // ComponentLoweringRule would rewrite it before the fixpoint settles, so validating
-// the restriction against "web-and-cache" here would check the wrong component type.
+// the restriction against "web-and-cache" here would check the wrong Component Kind.
 // validateSettled re-runs this same restriction after lowering, against whatever
-// terminal type the rule actually emits.
+// terminal Kind the rule actually emits.
 func TestParseWithExtraTypes_DefersTraitRestrictionForLowerableComponent(t *testing.T) {
 	if _, err := ParseWithExtraTypes([]byte(lowerableComponentWithRestrictedTraitYAML), nil, LowerableTypes{}); err == nil {
 		t.Fatal("expected ParseWithExtraTypes with empty LowerableTypes to reject non-terminal component type web-and-cache")
@@ -414,7 +414,7 @@ func TestLower_RuleIdentity(t *testing.T) {
 	tests := []struct {
 		name  string
 		rules []ComponentLoweringRule
-		seed  string // seed component type
+		seed  string // seed Component Kind
 		want  string
 	}{
 		{
@@ -535,7 +535,7 @@ func TestLower_RuleIdentity_UntouchedComponent_EmptyRule(t *testing.T) {
 
 // TestLower_ValidateSettled_AcceptsHandlerRegisteredCustomTraitWithNoCapabilityDef is
 // the regression test for the Codex review finding F3: validateSettled built its
-// settled-validation allowlist solely from t.capabilityDefs, so a custom trait type
+// settled-validation allowlist solely from t.capabilityDefs, so a custom Trait Kind
 // accepted via a registered TraitHandler (RegisterTrait) but with NO
 // CapabilityDefinition loaded for it was rejected purely because some OTHER lowering
 // rule happened to be registered on the same Transformer — hasLoweringRules() is what
@@ -580,7 +580,7 @@ func TestLower_ValidateSettled_AcceptsHandlerRegisteredCustomTraitWithNoCapabili
 // TestLower_ValidateSettled_AcceptsHandlerRegisteredCustomComponentWithNoCapabilityDef
 // is the component-side mirror of the F3 regression test above, for a second-round
 // Codex review finding: validateSettled built its ComponentTypes widening from an
-// empty LowerableTypes, so a custom component type accepted via a registered
+// empty LowerableTypes, so a custom Component Kind accepted via a registered
 // ComponentHandler (RegisterComponent) but with NO CapabilityDefinition loaded for it
 // was rejected purely because some OTHER lowering rule happened to be registered on
 // the same Transformer — the exact same routing-through-validateSettled cause as F3,
@@ -1532,7 +1532,7 @@ func (r forwardingComponentRule) LowerComponent(comp *Component, lctx LoweringCo
 // CapabilityAware trait such as expose would silently never receive its
 // ClusterProfile rendering or its required-capability enforcement.
 //
-// Proof: register the forwarded trait's type against a CapabilityAware
+// Proof: register the forwarded trait's Trait Kind against a CapabilityAware
 // TraitLoweringRule with no matching capability in the context. Before the fix, the
 // forwarded trait is sealed at round 0, so round 1's CapabilityRequired check is
 // skipped entirely and lower() succeeds. After the fix, the trait is left unsealed,

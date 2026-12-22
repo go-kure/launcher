@@ -88,7 +88,7 @@ func TestRule_EmitHookSeesEachEmittedComponent(t *testing.T) {
 }
 
 // emitTraitParts has a part whose first trait is skipped, a forEach part whose trait differs by
-// element and a part with no traits. None of the trait types needs a capability.
+// element and a part with no traits. None of the Trait Kinds needs a capability.
 const emitTraitParts = `
     - id: web
       name: web

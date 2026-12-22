@@ -1906,10 +1906,11 @@ shim creates it in the cluster), so it declares nothing.
 and traits are reported as they are).
 
 A new trait that emits a custom resource declares its group in `contract.go` in the same
-change: `pkg/kurel/platform_needs_test.go` renders every trait but the `expose` rule on
-its host and fails on a custom group the trait adds and does not declare, and on one it
-declares and does not add. The `expose` rule is checked against the traits it lowers into
-instead: its declaration must be the union of theirs, with the `When` text above.
+change: `pkg/kurel/platform_needs_test.go` renders every trait on its host and fails on a
+custom group the trait adds and does not declare, and, for a trait that is not a rule, on
+one it declares and does not add. A rule's declaration is a superset, so for `expose` the
+test requires instead that it declares the union of the traits it lowers into, with the
+`When` text above.
 
 ## Conventions
 

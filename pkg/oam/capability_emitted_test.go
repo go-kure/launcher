@@ -158,8 +158,8 @@ func TestCapability_EmittedQualifiedTraitIsJudgedByRegisteredName(t *testing.T) 
 	})
 }
 
-// capabilityTraitRule is a trait-position rule that claims the trait type typ. It
-// writes a trait of type emit and a part carrying a trait of type nested, when
+// capabilityTraitRule is a trait-position rule that claims the Trait Kind typ. It
+// writes a trait of Kind emit and a part carrying a trait of Kind nested, when
 // they are set.
 type capabilityTraitRule struct{ typ, emit, nested string }
 
@@ -425,7 +425,7 @@ func wantIdentityOnlyRefusal(t *testing.T, err error, entry string, names []stri
 
 const identityOnlyKey = "x.example@v1.0.0"
 
-// A list entry that is the short name of an identity-only trait type matches nothing, so a forbid
+// A list entry that is the short name of an identity-only Trait Kind matches nothing, so a forbid
 // entry would forbid nothing: it is refused, naming the identity to write.
 func TestCapability_ShortNameEntryOfIdentityOnlyTypeIsRefused(t *testing.T) {
 	only := map[string]string{identityOnlyKey: identityOnlyKey}

@@ -147,7 +147,7 @@ func inheritOrder(emitted []Component, names []string) {
 	}
 }
 
-// generatedSourceTypes are the Flux source component types a lowering rule emits
+// generatedSourceTypes are the Flux source Component Kinds a lowering rule emits
 // on its consumers' behalf (the helm rule's helmrepository, ocirepository,
 // gitrepository and bucket).
 var generatedSourceTypes = map[string]bool{

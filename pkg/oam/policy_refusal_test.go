@@ -17,7 +17,7 @@ type refusingConfig struct{ err error }
 func (c *refusingConfig) Generate(_ *stack.Application) ([]*client.Object, error) { return nil, nil }
 func (c *refusingConfig) ApplyPolicy(_ EnvironmentPolicy) error                   { return c.err }
 
-// refusingHandler builds a refusingConfig for the component type widget.
+// refusingHandler builds a refusingConfig for the Component Kind widget.
 type refusingHandler struct{ err error }
 
 func (h *refusingHandler) CanHandle(t string) bool { return t == "widget" }

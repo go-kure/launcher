@@ -57,7 +57,7 @@ const (
 	// RefusalExplicitSecret: secret material the document carries itself, under
 	// a policy that forbids explicit secrets (ExplicitSecretPolicy).
 	RefusalExplicitSecret RefusalClass = "explicit-secret"
-	// RefusalTraitCapability: a trait type the policy forbids or does not list
+	// RefusalTraitCapability: a Trait Kind the policy forbids or does not list
 	// as allowed, or one it requires that the application does not use.
 	RefusalTraitCapability RefusalClass = "trait-capability"
 	// RefusalUnreadableObject: an object written elsewhere (rendered by a

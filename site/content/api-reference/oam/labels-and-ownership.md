@@ -86,7 +86,7 @@ typed Flux `Kustomization` or `HelmRelease` by its Go type as well. The componen
 reserved-key checks read a typed object in its JSON form with numbers kept exact, so a
 `HelmRelease` whose `values` hold a number no float64 holds is not refused for it; so does the claim a chart template makes, for a typed object other
 than the Flux `HelmRelease` type, whose `spec.chart` alone it reads. A `ResourceSet` has no
-component type: the row holds one that a `manifests` or `passthrough` document carries, as
+Component Kind: the row holds one that a `manifests` or `passthrough` document carries, as
 every row does. A refusal names the labels by their path, with the index of the solver where
 they are in the list (`spec.acme.solvers[1].http01.ingress.podTemplate.metadata.labels`). Not
 read: `spec.commonMetadata` of an `ArtifactGenerator` and a `FluxInstance`, which go onto the
@@ -392,7 +392,7 @@ case of pods selected is reached only through a consumer's own lowering rule.
   `ResourceSet`, which goes onto every object it generates. A document that set a reserved
   key there, or the component label's key with a value that is not its component's, built
   before and is refused now. Launcher writes nothing there. A `ResourceSet` and a
-  `FluxInstance` have no component type: the checks read them in a `manifests` or
+  `FluxInstance` have no Component Kind: the checks read them in a `manifests` or
   `passthrough` document.
 
 **Breaking library changes** (a CronJob's job template):
@@ -669,7 +669,7 @@ reaches no pods: one list serves both checks. A typed object of a `monitoring.co
 `volsync.backube`, `cert-manager.io`, `gateway.networking.k8s.io` or `external-secrets.io`
 kind is recognized when it states its kind. A typed Flux `Kustomization`, `HelmRelease` or
 `ArtifactGenerator` is recognized by its Go type as well, whether or not it states its kind.
-A `ResourceSet` and a `FluxInstance` have no component type; the checks read them in a
+A `ResourceSet` and a `FluxInstance` have no Component Kind; the checks read them in a
 `manifests` or `passthrough` document by the kind it states.
 
 A key is read whatever its value: a value the API server would refuse, or a null, does not

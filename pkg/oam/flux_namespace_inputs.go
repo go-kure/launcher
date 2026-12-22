@@ -370,7 +370,7 @@ func fluxWaiters(order *componentOrder, sources map[*stack.Application][]*stack.
 type componentMaker struct {
 	group int
 	// component is the group entry's component (a sibling group's, for a
-	// member) and typ the type of the component that makes the object.
+	// member) and typ the Component Kind of the component that makes the object.
 	component, typ string
 	kind           schema.GroupKind
 	name           string
@@ -379,7 +379,7 @@ type componentMaker struct {
 	// there is one for a Flux-scope kind.
 	namespace string
 	// derived marks an object the component's object's controller makes;
-	// via names that object's kind ("ExternalSecret"), or the component's type
+	// via names that object's kind ("ExternalSecret"), or the component's Component Kind
 	// when its handler declares no kind.
 	derived bool
 	via     string

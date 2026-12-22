@@ -55,8 +55,8 @@ type NameCollisionMember struct {
 	// share, the NetworkPolicy synthesized for an external backend Service),
 	// which Description then says.
 	Component string
-	// Trait is the type of the trait that named it, empty when no trait did. Two
-	// traits of one component and type are told apart in Description.
+	// Trait is the Trait Kind of the trait that named it, empty when no trait did. Two
+	// traits of one component and Trait Kind are told apart in Description.
 	Trait string
 	// Role is the role the name was resolved under. It is empty for an object a
 	// trait names itself, under no role (Trait.ClaimObjectName).

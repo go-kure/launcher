@@ -11,7 +11,7 @@ import (
 	"github.com/go-kure/launcher/pkg/oam/netpol"
 )
 
-// recordingComponentHandler records the type of every component it is handed.
+// recordingComponentHandler records the Component Kind of every component it is handed.
 type recordingComponentHandler struct {
 	typ  string
 	seen *[]string

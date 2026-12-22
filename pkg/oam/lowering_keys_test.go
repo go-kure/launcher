@@ -13,7 +13,7 @@ type keyedComponentRule struct {
 
 func (r keyedComponentRule) LoweringKeys() map[string][]LoweredKey { return r.keys }
 
-// A rule that declares a key map publishes it under its component type; a rule
+// A rule that declares a key map publishes it under its Component Kind; a rule
 // that declares none is left out, and the result is never nil.
 func TestComponentLoweringKeys_PublishesDeclaredMapsOnly(t *testing.T) {
 	tr := NewTransformer(nil, nil)
@@ -75,7 +75,7 @@ type ownedComponentRule struct {
 
 func (r ownedComponentRule) PlainOwners() []PlainOwner { return r.owners }
 
-// A rule that declares plain owners publishes them under its component type, a
+// A rule that declares plain owners publishes them under its Component Kind, a
 // rule that declares none is left out, and the result is never nil and the
 // caller's own: writing to it, its conditions included, reaches neither the rule
 // nor the next caller's result.
@@ -147,7 +147,7 @@ type keyedTraitRule struct {
 func (r keyedTraitRule) TraitType() string                     { return r.typ }
 func (r keyedTraitRule) LoweringKeys() map[string][]LoweredKey { return r.keys }
 
-// A trait rule's map is published under the trait type it claims, by
+// A trait rule's map is published under the Trait Kind it claims, by
 // TraitLoweringKeys alone, as a copy.
 func TestTraitLoweringKeys_PublishesACopyOfDeclaredMaps(t *testing.T) {
 	tr := NewTransformer(nil, nil)

@@ -45,7 +45,7 @@ const traitWhenParts = `
           properties: {}
 `
 
-// expandTraits compiles doc and expands it with the given inputs, returning the trait types of
+// expandTraits compiles doc and expands it with the given inputs, returning the Trait Kinds of
 // every component it emitted.
 func expandTraits(t *testing.T, doc string, inputs map[string]any) [][]string {
 	t.Helper()

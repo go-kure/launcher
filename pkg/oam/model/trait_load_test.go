@@ -182,7 +182,7 @@ func TestLoadTrait_SupportsEntries(t *testing.T) {
 			loadTraitRefused(t, traitWith(t, list, tc.repl), tc.want)
 		})
 	}
-	// A dotted name is a type name too: a component type that comes from a definition.
+	// A dotted name is a type name too: a Component Kind that comes from a definition.
 	if _, err := LoadTrait(traitWith(t, list, "  supports: [batch-job, webapp.acme.example]\n")); err != nil {
 		t.Fatalf("a dotted component type name is refused: %v", err)
 	}

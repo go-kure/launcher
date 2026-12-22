@@ -297,7 +297,7 @@ type fluxNamespaceSettable interface {
 	SetFluxNamespace(string)
 }
 
-// deliveryPolicyTypes and deliveryTraitTypes are the policy and trait types that
+// deliveryPolicyTypes and deliveryTraitTypes are the Policy and Trait Kinds that
 // say how an application is delivered rather than what it consists of: health
 // checks and reconciliation settings of the delivering object, and patches and
 // post-build substitution it applies. Launcher has no handler for them and sets
@@ -309,8 +309,8 @@ var (
 	deliveryTraitTypes  = map[string]bool{"fluxcd-patches": true, "fluxcd-postbuild": true}
 )
 
-// noHandlerMessage is the "no handler" error for a policy or trait type, with a
-// hint when the type is one of delivery. where names the element: the policy, or
+// noHandlerMessage is the "no handler" error for a Policy or Trait Kind, with a
+// hint when the Kind is one of delivery. where names the element: the policy, or
 // the component the trait is on, and the lowering rule that emitted it, if one
 // did (emittedBy).
 func noHandlerMessage(position, typ, where string, delivery map[string]bool) string {
@@ -367,7 +367,7 @@ type Transformer struct {
 	// authoredComponentTypes is the types registered with RegisterAuthoredComponent.
 	authoredComponentTypes map[string]bool
 
-	// scopeTrusted is the component types whose handler's declared kind scope the
+	// scopeTrusted is the Component Kinds whose handler's declared kind scope the
 	// object kind check counts whatever the policy says (MarkScopeTrusted).
 	scopeTrusted map[string]bool
 }
@@ -436,7 +436,7 @@ func (t *Transformer) MarkScopeTrusted(typeName string) {
 	t.scopeTrusted[typeName] = true
 }
 
-// RegisterAuthoredComponent is RegisterComponent for a component type of the caller's
+// RegisterAuthoredComponent is RegisterComponent for a Component Kind of the caller's
 // own that a document may name: ParseWithExtraTypes, given this transformer's
 // LowerableTypes, accepts it (go-kure/launcher#1703). RegisterComponent alone does
 // not, so that a handler such as role-deployment, which only a lowering rule's output
@@ -580,10 +580,10 @@ func (t *Transformer) HandlerSchemas() HandlerSchemaSet {
 			set.addAtLeastOne(atLeastOneTraits, name, h)
 		}
 	}
-	// A trait type reachable only through a TraitLoweringRule (e.g. "expose", which
+	// A Trait Kind reachable only through a TraitLoweringRule (e.g. "expose", which
 	// RegisterTraitLowering claims instead of RegisterBuiltinTrait) must still publish
 	// its schema here — HandlerSchemas is the one place a caller discovers property
-	// schemas, regardless of which position registry actually claims the type.
+	// schemas, regardless of which position registry actually claims the Kind.
 	for name, r := range t.traitLoweringRules {
 		if p, ok := r.(PropertySchemaProvider); ok {
 			set.Traits[name] = p.PropertySchema()
@@ -592,11 +592,11 @@ func (t *Transformer) HandlerSchemas() HandlerSchemaSet {
 		}
 	}
 	// Mirror the trait-lowering-rule loop above for component-lowering rules: a
-	// component type reachable only through a ComponentLoweringRule must still
+	// Component Kind reachable only through a ComponentLoweringRule must still
 	// publish its schema here, for the identical reason — HandlerSchemas is the one
 	// place a caller discovers property schemas, regardless of which position
-	// registry actually claims the type. Omitting this left a downstream validator
-	// unable to check a higher-level component's user-facing properties before its
+	// registry actually claims the Kind. Omitting this left a downstream validator
+	// unable to check a Composite Component's user-facing properties before its
 	// lowering rule runs.
 	for name, r := range t.componentLoweringRules {
 		if p, ok := r.(PropertySchemaProvider); ok {
@@ -1161,10 +1161,10 @@ func (t *Transformer) transform(app *Application, ctx TransformContext, hook *tr
 	}
 
 	// authoredTraitTypes is captured BEFORE t.lower() runs (F7): an EnvironmentPolicy that
-	// constrains trait types (e.g. "expose must not be used") must see what the
+	// constrains Trait Kinds (e.g. "expose must not be used") must see what the
 	// human wrote, not what a lowering rule renamed it to. ExposeRule lowers an
 	// authored "expose" trait into a terminal "ingress"/"httproute" trait, so
-	// collecting trait types AFTER lowering would silently evaluate the EnvironmentPolicy
+	// collecting Trait Kinds AFTER lowering would silently evaluate the EnvironmentPolicy
 	// against the wrong input — a policy control deciding on synthesized detail
 	// instead of the authored line it is meant to police.
 	authoredTraitTypes := collectTraitTypes(app)
@@ -1176,7 +1176,7 @@ func (t *Transformer) transform(app *Application, ctx TransformContext, hook *tr
 
 	// Run the lowering fixpoint (D1/D2, lowering.go) before anything else: a
 	// registered TraitLoweringRule (e.g. "expose", pkg/oam/builtin/traits) must
-	// settle into its terminal trait type before createApplications/applyTraits
+	// settle into its terminal Trait Kind before createApplications/applyTraits
 	// ever dispatch on trait.Type. With no lowering rules registered, t.lower
 	// returns []*Application{app} unchanged (the same pointer) — the bit-identity
 	// guarantee documented on lower() — so this is a no-op for every caller that
@@ -1239,8 +1239,8 @@ func (t *Transformer) transform(app *Application, ctx TransformContext, hook *tr
 	// collectTraitTypes(app) call here — see the comment at that capture site.
 	// The traits a component-position rule wrote onto its emitted parts count as
 	// well, for forbidden, allowed and required alike: the policy judges the output.
-	// A list entry that names an identity-only trait type short, or is ambiguous between declared
-	// trait types, would match nothing: refused first.
+	// A list entry that names an identity-only Trait Kind short, or is ambiguous between declared
+	// Trait Kinds, would match nothing: refused first.
 	if err := t.checkCapabilityEntries(ctx.Policy); err != nil {
 		return nil, nil, NewViolationError(app.Metadata.Name, err)
 	}
@@ -1387,9 +1387,9 @@ func (t *Transformer) transform(app *Application, ctx TransformContext, hook *tr
 // lowering rule may emit: a trait lowering rule's own declaration is not read,
 // as the trait it lowered into is the one on the component by now. A need that a
 // component and its trait both declare is one name. nil when nothing is declared.
-// A component whose type has no handler or no contract, and a trait with none,
-// declares none (createApplications has refused an unknown component type, and
-// applyEntryTraits an unknown trait type, by now).
+// A component whose Kind has no handler or no contract, and a trait with none,
+// declares none (createApplications has refused an unknown Component Kind, and
+// applyEntryTraits an unknown Trait Kind, by now).
 func (t *Transformer) platformNeeds(app *Application) []string {
 	set := make(map[string]struct{})
 	add := func(needs []PlatformNeed) {
@@ -2677,7 +2677,7 @@ func (t *Transformer) warnDeprecatedTypes(app *Application) {
 }
 
 // componentContract returns the ContractMetadata of the handler or lowering rule
-// registered for a component type; a type is registered as one or the other.
+// registered for a Component Kind; a Kind is registered as one or the other.
 func (t *Transformer) componentContract(typeName string) (ContractMetadata, bool) {
 	if h, ok := t.componentHandlers[typeName].(ContractDescriber); ok {
 		return h.ContractMetadata(), true
@@ -2688,7 +2688,7 @@ func (t *Transformer) componentContract(typeName string) (ContractMetadata, bool
 	return ContractMetadata{}, false
 }
 
-// traitContract is componentContract for a trait type.
+// traitContract is componentContract for a Trait Kind.
 func (t *Transformer) traitContract(typeName string) (ContractMetadata, bool) {
 	if h, ok := t.traitHandlers[typeName].(ContractDescriber); ok {
 		return h.ContractMetadata(), true
@@ -2706,7 +2706,7 @@ func deprecationWarning(subject, message string) string {
 	return subject + " is deprecated: " + message
 }
 
-// collectTraitTypes returns the unique trait types used across all components.
+// collectTraitTypes returns the unique Trait Kinds used across all components.
 func collectTraitTypes(app *Application) []string {
 	seen := make(map[string]bool)
 	var types []string
@@ -2745,7 +2745,7 @@ func withEmittedTraitTypes(authored []string, emitted map[string]struct{}) []str
 }
 
 // canonicalCapabilityEntry returns s with its version in the canonical form of the key a
-// model's trait type is registered under (TypeID.Canonical, as Model.Key), so x@v1 and
+// model's Trait Kind is registered under (TypeID.Canonical, as Model.Key), so x@v1 and
 // x@v1.0.0 are one entry. A plain name, and a string that is not a valid identity, is
 // returned as written.
 func canonicalCapabilityEntry(s string) string {
@@ -2759,17 +2759,17 @@ func canonicalCapabilityEntry(s string) string {
 	return id.Canonical().String()
 }
 
-// capabilityKey returns s as the engine keeps the trait type it names: a registered key as it
+// capabilityKey returns s as the engine keeps the Trait Kind it names: a registered key as it
 // is, a declared identity as its key (emittedKey, as for an emitted trait), then the canonical
 // form of the version, so x@v1 and x@v1.0.0 are one string. A string that resolves to nothing
-// stays as written. A list entry and a trait type are compared through it.
+// stays as written. A list entry and a Trait Kind are compared through it.
 func (t *Transformer) capabilityKey(s string) string {
 	return canonicalCapabilityEntry(emittedKey(t.traitTypes, t.isTraitKey, s))
 }
 
 // capabilityEntryReadsAsAKey reports whether a registered trait key reads, through capabilityKey,
-// as entry does. The matcher compares in that form, so such an entry matches that key's trait
-// types whatever the spelling of the entry or of the key, and is no ambiguity to refuse.
+// as entry does. The matcher compares in that form, so such an entry matches that key's Trait
+// Kinds whatever the spelling of the entry or of the key, and is no ambiguity to refuse.
 func (t *Transformer) capabilityEntryReadsAsAKey(entry string) bool {
 	want := t.capabilityKey(entry)
 	for key := range t.traitHandlers {
@@ -2797,12 +2797,12 @@ func capabilityEntryVersionIsValid(entry string) bool {
 	return err == nil
 }
 
-// checkCapabilityEntries refuses a forbid, allow or require entry that would match no trait type
+// checkCapabilityEntries refuses a forbid, allow or require entry that would match no Trait Kind
 // the engine keeps, so that a forbid entry would forbid nothing, with no message. Two kinds:
-// an entry that names an identity-only trait type any way but by its full identity (its short
+// an entry that names an identity-only Trait Kind any way but by its full identity (its short
 // name, with or without a version, a qualified name with no version, its registered key where that
-// is not its full identity, or a short name that it shares with another type), and an entry that
-// is ambiguous between declared trait types (a short name two types share, a qualified name with
+// is not its full identity, or a short name that it shares with another Kind), and an entry that
+// is ambiguous between declared Trait Kinds (a short name two Kinds share, a qualified name with
 // several versions), refused in the resolver's own words, as an author's ambiguous reference is.
 // The same function that refuses an author's reference decides (typeIndex.resolve), so the two
 // spellings cannot drift. An entry that reads as a registered key (capabilityEntryReadsAsAKey: as
@@ -2839,13 +2839,13 @@ func (t *Transformer) checkCapabilityEntries(policy EnvironmentPolicy) error {
 	return nil
 }
 
-// enforceCapabilityConstraints checks that the application's trait types satisfy the
-// capability constraints from the active EnvironmentPolicy. The types are the authored ones plus
+// enforceCapabilityConstraints checks that the application's Trait Kinds satisfy the
+// capability constraints from the active EnvironmentPolicy. The Kinds are the authored ones plus
 // those a trait or component-position rule that is not built in wrote
 // (withEmittedTraitTypes), so an emitted trait is forbidden, outside the allowed list, or counts toward
-// required exactly as an authored one does. A list entry and a trait type are compared as the
-// engine keeps the type (capabilityKey): an entry that resolves to a declared trait type acts
-// as that type's registered key, so the full identity of a built-in trait acts as its plain
+// required exactly as an authored one does. A list entry and a Trait Kind are compared as the
+// engine keeps the Kind (capabilityKey): an entry that resolves to a declared Trait Kind acts
+// as that Kind's registered key, so the full identity of a built-in trait acts as its plain
 // name, and a forbid entry x@v1 acts on a trait keyed x@v1.0.0. An entry that resolves to
 // nothing stays as written. A message names the string as it was written. Returns nil when all
 // constraint slices are empty (which is always true for NoopPolicy).

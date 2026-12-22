@@ -60,7 +60,7 @@ func ParseMulti(data []byte) ([]*Application, error) {
 	return apps, nil
 }
 
-// ParseWithExtraTraitTypes is like Parse but also accepts custom trait type names
+// ParseWithExtraTraitTypes is like Parse but also accepts custom Trait Kind names
 // from CapabilityDefinition files so they pass validation.
 func ParseWithExtraTraitTypes(data []byte, extraTraitTypes []string) (*Application, error) {
 	var app Application
@@ -85,15 +85,15 @@ func ParseWithExtraTraitTypes(data []byte, extraTraitTypes []string) (*Applicati
 }
 
 // ParseWithExtraTypes is like ParseWithExtraTraitTypes but also accepts a
-// LowerableTypes set (lowering.go): a document kind, component type, or trait type
+// LowerableTypes set (lowering.go): a document kind, Component Kind, or Trait Kind
 // claimed by a registered lowering rule passes validation even though it is not a
-// dispatchable type, because the lowering fixpoint removes it before dispatch ever
+// dispatchable Kind, because the lowering fixpoint removes it before dispatch ever
 // sees it. Pass Transformer.LowerableTypes() from the transformer that will lower the
 // parsed document.
 //
-// The set also carries the component types that transformer was given with
-// RegisterAuthoredComponent. Such a type is dispatchable, so the check of which
-// component types a trait supports applies to it here.
+// The set also carries the Component Kinds that transformer was given with
+// RegisterAuthoredComponent. Such a Kind is dispatchable, so the check of which
+// Component Kinds a trait supports applies to it here.
 //
 // The channel is strictly additive and per position: with an empty LowerableTypes this
 // is ParseWithExtraTraitTypes exactly, and a name claimed for one position never

@@ -538,7 +538,7 @@ func (splitRule) LowerTrait(_ *Trait, ctx LoweringContext) (LoweringResult, erro
 }
 
 // TestDecorateSubApplications_TwoTypesTwoMembers pins that the sub-application
-// dedupe key names the trait type (go-kure/launcher#718): the seal on the
+// dedupe key names the Trait Kind (go-kure/launcher#718): the seal on the
 // statefulset member shares the stamp's authored slot but is a different
 // trait, so it is not skipped as the webservice member's copy.
 func TestDecorateSubApplications_TwoTypesTwoMembers(t *testing.T) {

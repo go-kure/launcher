@@ -225,7 +225,7 @@ func (e componentEntry) traitSteps(app *Application) []traitStep {
 // (stack.Application.SetConfig) is seen.
 type siblingGroupConfig struct {
 	members []*stack.Application
-	// types holds each member's component type, parallel to members, for errors.
+	// types holds each member's Component Kind, parallel to members, for errors.
 	types []string
 	// pods holds what the traits wrote to each member's pods, set once the traits
 	// ran (markComponentOwnership), nil when none replaced a member's config.

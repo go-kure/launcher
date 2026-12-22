@@ -14,17 +14,17 @@ The implementation, history and tests of each section below are on the
 | `ParsePackage` | Parse a `Package` (the `kurel.yaml` parameter declarations; the application is read separately). |
 | `ParseClusterProfile` | Parse a `ClusterProfile`. `spec.kubernetesVersion`, when set, must be `1.N`, `v1.N` or `v1.N.P`; see `ValidateAuthoredPropertiesForTarget`. `spec.featureGates` (gate name to bool) overrides a gate's state; a name the gate table lacks is refused, and the map needs `spec.kubernetesVersion`; see `ValidateAuthoredPropertiesForTargetWithGates`. |
 | `LoadCapabilityDefinitions` | Load `CapabilityDefinition`s for capability validation. |
-| `ParseWithExtraTraitTypes` | Parse allowing additional (custom) trait types. |
-| `ParseWithExtraTypes` | Parse allowing custom trait types **and** a `LowerableTypes` set — the document kinds, component types, trait types and policy types claimed by a transformer's registered lowering rules, the policy types it has a handler for, and the component types it was given with `RegisterAuthoredComponent`. |
+| `ParseWithExtraTraitTypes` | Parse allowing additional (custom) Trait Kinds. |
+| `ParseWithExtraTypes` | Parse allowing custom Trait Kinds **and** a `LowerableTypes` set — the document kinds, Component Kinds, Trait Kinds and Policy Kinds claimed by a transformer's registered lowering rules, the Policy Kinds it has a handler for, and the Component Kinds it was given with `RegisterAuthoredComponent`. |
 
 Standalone parsing validates each trait's `type` against this package's own allowlist
-of built-in trait types (the `security-context`, `topology-spread`, `force-replace`,
+of built-in Trait Kinds (the `security-context`, `topology-spread`, `force-replace`,
 `disruption`, `monitoring` and `metadata` traits are included, matching `SecurityContextHandler`,
 `TopologySpreadHandler`, `ForceReplaceHandler`, `DisruptionHandler`, `MonitoringHandler` and
 `MetadataHandler`);
-`ParseWithExtraTraitTypes` widens that allowlist with caller-supplied custom types.
+`ParseWithExtraTraitTypes` widens that allowlist with caller-supplied custom Trait Kinds.
 `ParseWithExtraTypes` widens it further with `Transformer.LowerableTypes()`, so a
-document authored in types that only a lowering rule understands parses ahead of the
+document authored in Kinds that only a lowering rule understands parses ahead of the
 transform that will lower them away. The widening is additive and per position: an
 empty `LowerableTypes` is exactly the strict behaviour, a name claimed for one position
 never admits it at another, and decoding stays strict (`KnownFields(true)`), so a kind
@@ -55,36 +55,36 @@ lowering. The message names the value, e.g.
 
 **Component `type` is validated against this package's own allowlist, not against
 the caller's handler registry.** The two are independent lists that happen to agree:
-parsing rejects an unknown component type before any handler is consulted, so
-registering a `ComponentHandler` in `pkg/kurel` does *not* by itself make its type
-name authorable — the name must also be added here. A type registered on one side only
+parsing rejects an unknown Component Kind before any handler is consulted, so
+registering a `ComponentHandler` in `pkg/kurel` does *not* by itself make its Kind
+name authorable — the name must also be added here. A Kind registered on one side only
 is registered-but-unusable (every document naming it fails to parse) or
 parseable-but-undispatchable, and in both cases a handler-level test suite stays green.
-"Component type allowlist" below names every type on this list, one row each; the
+"Component type allowlist" below names every Kind on this list, one row each; the
 components README's "Kind inventory" (`pkg/oam/builtin/components/README.md`) gives the
 object and the details of each kind.
 `ingress`, `httproute`, `networkpolicy`, `cilium-networkpolicy` and `certificate` are
-also trait types: the two lists are separate, and a component of such a type is the
+also Trait Kinds: the two lists are separate, and a component of such a Kind is the
 authored object, not the trait.
-One other per-type
+One other per-Kind
 registry has the same shape and the same failure mode: `traitComponentRestrictions`
-(which traits a component type accepts; `scaler` is restricted to `webservice`, `worker`,
-`deployment`, `statefulset` and `role-deployment`, the member type the two roles lower into
+(which traits a Component Kind accepts; `scaler` is restricted to `webservice`, `worker`,
+`deployment`, `statefulset` and `role-deployment`, the member Component Kind the two roles lower into
 that no document authors, and `disruption` to the same five; `monitoring` to `webservice`, `worker`,
-`role-deployment` and `service`, the member types the first two lower into).
+`role-deployment` and `service`, the member Component Kinds the first two lower into).
 
-**A library caller's own component type** does not go on that list. The caller registers
+**A library caller's own Component Kind** does not go on that list. The caller registers
 the handler with `Transformer.RegisterAuthoredComponent` in place of `RegisterComponent`,
-and parses with `ParseWithExtraTypes` and that transformer's `LowerableTypes()`. A type
+and parses with `ParseWithExtraTypes` and that transformer's `LowerableTypes()`. A Kind
 registered with `RegisterComponent` alone stays refused. The trait restrictions apply to
-an authored type at parse: a `scaler` on it is refused.
+an authored Kind at parse: a `scaler` on it is refused.
 
 **A `scaler` refuses authored `replicas`**. The
 HorizontalPodAutoscaler owns the replica count, so the scaler builds the Deployment or
 StatefulSet without `spec.replicas`, and `validateTrait` refuses a component that sets `replicas`
 beside a `scaler`, naming the component and pointing to `minReplicas`/`maxReplicas` on the
 scaler (`validateScalerReplicas`). An authored `null` is no value. The check runs on the
-properties a lowering rule emits too: while the component type is still lowerable
+properties a lowering rule emits too: while the Component Kind is still lowerable
 `validateTrait` defers it, and `validateSettled` runs it on the lowered component. The
 omission and the migration of an already-deployed object are in the components README,
 "Replicas under a `scaler`".
@@ -99,8 +99,8 @@ annotation or a `placement` policy, is refused.
 
 ### Component type allowlist
 
-The component types parsing accepts without a widening (`validComponentTypes`), in the order
-`sort.Strings` gives them. A change that adds a type adds its row at its position.
+The Component Kinds parsing accepts without a widening (`validComponentTypes`), in the order
+`sort.Strings` gives them. A change that adds a Kind adds its row at its position.
 
 | Type |
 |---|
@@ -250,7 +250,7 @@ The component types parsing accepts without a widening (`validComponentTypes`), 
 
 ## Type identity
 
-A type (a component, trait or policy type, or a configuration-defined model) is identified by
+A Component, Trait or Policy Kind, or a configuration-defined model, is identified by
 `name@version`, lowercase. The registry is keyed by that pair, and each handler, lowering rule and
 model declares its name and version when it registers.
 
@@ -295,15 +295,15 @@ result is the registered identity, with the version as it was registered, only w
 Every short name in the type allowlists above stays valid: it is the unique alias of the built-in
 that registered it.
 
-A trait type can be declared identity-only (`Transformer.DeclareIdentityOnlyTraitTypes`). It is
+A Trait Kind can be declared identity-only (`Transformer.DeclareIdentityOnlyTraitTypes`). It is
 the exception to rules 1, 3 and 4: it resolves only from its full identity, `<name>.<domain>@<version>`,
 where `@v1` still equals `@v1.0.0`. Its short name, its qualified name with no version and the
 plain name it is registered under, where that is neither, are refused with `ErrTypeIdentityRequired`.
-The message names the identity to write, every version of it where the type has several. A document, `ResolveTraitType` and `ResolveTypes` all
-refuse it. A lowering rule may still emit the plain registered name, as it may for any type. The other
-trait types and every component type resolve as before, and no built-in trait is declared this way.
-Every version of a type is identity-only or none is: a declaration that mixes the two is refused as
-`ErrTypeRegistration`. A caller that must register a rule before it declares the type, and cannot take
+The message names the identity to write, every version of it where the Kind has several. A document, `ResolveTraitType` and `ResolveTypes` all
+refuse it. A lowering rule may still emit the plain registered name, as it may for any Kind. The other
+Trait Kinds and every Component Kind resolve as before, and no built-in trait is declared this way.
+Every version of a Kind is identity-only or none is: a declaration that mixes the two is refused as
+`ErrTypeRegistration`. A caller that must register a rule before it declares the Kind, and cannot take
 the rule back, asks first with `Transformer.CheckIdentityOnlyTraitTypes(ids)`: it returns the refusal
 the declaration would give for names whose handler or rule is not registered yet, and declares
 nothing. `Transformer.TraitTypeRegistered(name)` says whether a trait handler or a trait lowering rule
@@ -322,8 +322,8 @@ a Kubernetes kind component (`deployment`, `tlsroute`) is that kind's identity, 
 (`webservice`, `cnpg-cluster`, each trait and policy) is `<name>.launcher.gokure.dev@v1`. It also
 marks trusted the kind scope a built-in component declares (the five `mariadb` kinds; kure's scope
 table holds them too, so the mark changes nothing for them). A consumer
-declares its own types with `DeclareComponentTypes`, `DeclareTraitTypes` and `DeclarePolicyTypes`,
-and a trait type that must be written by its full identity with `DeclareIdentityOnlyTraitTypes`
+declares its own Kinds with `DeclareComponentTypes`, `DeclareTraitTypes` and `DeclarePolicyTypes`,
+and a Trait Kind that must be written by its full identity with `DeclareIdentityOnlyTraitTypes`
 (see Resolution). A declaration is refused whole, leaving the transformer as it was, when a name has no handler or
 rule, an identity is invalid, or two conflict (rules 1 to 4).
 
@@ -331,7 +331,7 @@ rule, an identity is invalid, or two conflict (rules 1 to 4).
 |---|---|
 | `Transformer.ResolveComponentType(ref)` (also `ResolveTraitType`, `ResolvePolicyType`) | Resolves an authored type to its declared identity, or refuses it. |
 | `Transformer.ComponentHandlerFor(ref)`, `ComponentLoweringRuleFor(ref)` | The handler or rule of the type a reference names. Use them instead of indexing by `Component.Type`. |
-| `Transformer.ResolveTypes(app)` | The application with every component, trait and policy type that a declaration names written as its identity (`name@version`), as a copy; a type nobody declared stays as written. The result is valid input to `Transform`, which runs the same resolution first and dispatches on the plain registered name. |
+| `Transformer.ResolveTypes(app)` | The application with every Component, Trait and Policy Kind that a declaration names written as its identity (`name@version`), as a copy; a Kind nobody declared stays as written. The result is valid input to `Transform`, which runs the same resolution first and dispatches on the plain registered name. |
 | `ParseWithExtraTypes(..., t.LowerableTypes())` | Validates an authored identity as the type it resolves to; the parsed `Type` keeps the authored text. |
 
 A plain name that no declared identity names, or that is not a valid identity at all (a custom trait

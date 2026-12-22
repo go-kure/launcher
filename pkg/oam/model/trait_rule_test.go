@@ -138,8 +138,8 @@ func TestScope_AppLabelOnlyForTraits(t *testing.T) {
 	}
 }
 
-// The capability binding of the trait's type merges into its inputs as the engine does for any
-// trait rule (decision 7 of the design page).
+// The capability binding of the trait's Trait Kind merges into its inputs as the engine does
+// for any trait rule (decision 7 of the design page).
 func TestTraitRule_CapabilityBinding(t *testing.T) {
 	const reserved = `  inputs:
     host:
@@ -270,7 +270,7 @@ func objectsBound(t *testing.T, tr *oam.Transformer, comps []oam.Component, caps
 	return out, nil
 }
 
-// forbidding is a policy that forbids the trait types it lists.
+// forbidding is a policy that forbids the Trait Kinds it lists.
 type forbidding struct {
 	oam.NoopPolicy
 	types []string
@@ -497,7 +497,7 @@ func TestRegisterTrait_IsIdentityOnly(t *testing.T) {
 	}
 }
 
-// A carrier trait names a trait type that is declared, and a refused registration leaves no rule
+// A carrier trait names a Trait Kind that is declared, and a refused registration leaves no rule
 // and no declaration behind.
 func TestRegisterTrait_RefusesACarrierTraitThatDoesNotResolve(t *testing.T) {
 	for name, typ := range map[string]string{
@@ -537,7 +537,7 @@ func TestRegisterTrait_RefusesACarrierTraitThatDoesNotResolve(t *testing.T) {
 	}
 }
 
-// A name that is a component type and a trait type (configmap) is a component in parts and a
+// A name that is a Component Kind and a Trait Kind (configmap) is a component in parts and a
 // trait in carrierTraits.
 func TestRegisterTrait_ConfigmapIsBothInItsOwnList(t *testing.T) {
 	doc := traitHeader + `  components:
@@ -563,8 +563,8 @@ func (plainTrait) CanHandle(string) bool { return true }
 
 func (plainTrait) Apply(*oam.Trait, *stack.Application, *stack.Bundle) error { return nil }
 
-// A trait whose name is the plain key of a registered trait type that no declared type claims is
-// refused: an identity-only type resolves first and takes that key's authored references away.
+// A trait whose name is the plain key of a registered Trait Kind that no declared Kind claims is
+// refused: an identity-only Kind resolves first and takes that key's authored references away.
 func TestRegisterTrait_RefusesAPlainKeyOfARegisteredType(t *testing.T) {
 	tr := expandTransformer(t)
 	tr.RegisterTrait("stamp", plainTrait{})
@@ -582,7 +582,7 @@ func TestRegisterTrait_RefusesAPlainKeyOfARegisteredType(t *testing.T) {
 	}
 }
 
-// A part type that is only a trait type is refused as a part, as in a model.
+// A part Kind that is only a Trait Kind is refused as a part, as in a model.
 func TestRegisterTrait_RefusesATraitTypeAsAPart(t *testing.T) {
 	tr := expandTransformer(t)
 	tt, err := model.LoadTrait([]byte(traitHeader + `  components:

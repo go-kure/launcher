@@ -19,9 +19,10 @@ import (
 // and a trait whose objects are of a base group (core Kubernetes, and Flux,
 // through which a launcher package is delivered) declares none. A trait that
 // writes no object of its own declares none either. The platform needs tests in
-// pkg/cmd/kurel render every trait but the expose rule on its host and require
-// the declaration to match what it adds, in both directions; the expose rule is
-// held to the union of the traits it lowers into (go-kure/launcher#2036).
+// pkg/kurel render every trait on its host and require the declaration to match
+// what it adds, in both directions; for the expose rule, a superset, they require
+// what it adds to be declared and the declaration to be the union of the traits
+// it lowers into (go-kure/launcher#2036).
 
 // contract is the metadata of the built-in trait type typ. capabilityKeys are
 // the ClusterProfile capability keys the type cannot do without.

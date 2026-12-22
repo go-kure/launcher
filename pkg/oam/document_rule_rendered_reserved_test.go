@@ -138,7 +138,7 @@ func TestTransform_DocumentRuleRenderedTypedReservedIsAccepted(t *testing.T) {
 
 // copiedSources are the parts of a document rule's input an authored value can be
 // copied from: a trait property, a policy property, metadata, and another authored
-// component's property. The seed component's type has no schema, so nothing refuses
+// component's property. The seed component's Component Kind has no schema, so nothing refuses
 // its own value before the rule runs.
 var copiedSources = []struct {
 	name string

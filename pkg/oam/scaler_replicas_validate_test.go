@@ -139,7 +139,7 @@ func TestValidate_ScalerReplicasControls(t *testing.T) {
 	}
 }
 
-// replicasRule lowers its component type to a webservice, forwarding the traits
+// replicasRule lowers its Component Kind to a webservice, forwarding the traits
 // and writing replicas when set: the properties a rule emits are the ones the
 // settled pass sees (validateSettled), not the ones the document authored.
 type replicasRule struct {
@@ -159,7 +159,7 @@ func (r replicasRule) LowerComponent(comp *Component, lctx LoweringContext) (Low
 }
 
 // TestLower_ValidateSettled_ScalerRefusesReplicasALoweringRuleEmits: the
-// authored component type is not terminal, so validateTrait defers the check
+// authored Component Kind is not terminal, so validateTrait defers the check
 // (componentIsLowerable) and validateSettled runs it on the lowered component.
 func TestLower_ValidateSettled_ScalerRefusesReplicasALoweringRuleEmits(t *testing.T) {
 	scaler := Trait{Type: "scaler", Properties: map[string]any{"minReplicas": 2, "maxReplicas": 4}}

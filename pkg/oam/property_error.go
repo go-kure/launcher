@@ -50,7 +50,7 @@ type PropertyError struct {
 	// refusal made on a schema or on a property a rule emitted.
 	Position string
 	// Component is the component's name, for a trait the one it sits on. Trait is the
-	// trait's type, and Policy the policy's name. Each is empty where it does not apply.
+	// trait's Trait Kind, and Policy the policy's name. Each is empty where it does not apply.
 	Component string
 	Trait     string
 	Policy    string

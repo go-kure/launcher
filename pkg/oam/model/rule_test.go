@@ -449,7 +449,7 @@ func TestRegistry_NestingDepthAndPartTypes(t *testing.T) {
 	}
 }
 
-// A trait type that is not declared fails at Register and names the trait path.
+// A Trait Kind that is not declared fails at Register and names the trait path.
 func TestRegistry_RefusesAnUndeclaredTraitType(t *testing.T) {
 	tr := expandTransformer(t)
 	m, err := model.Load([]byte(modelHeader + `

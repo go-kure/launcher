@@ -64,8 +64,8 @@ func validateTrait(t *Trait) error {
 }
 
 // validateCarrierTraits checks spec.carrierTraits: each id is an identifier that no entry of
-// spec.components and no other carrier trait has, and each type is a full identity. Whether the
-// type is a declared trait type is for the registration, as for an entry.
+// spec.components and no other carrier trait has, and each Kind is a full identity. Whether the
+// Kind is a declared Trait Kind is for the registration, as for an entry.
 func validateCarrierTraits(carriers []CarrierTrait, components []Component) error {
 	seen := make(map[string]bool, len(components)+len(carriers))
 	for _, p := range components {
@@ -88,7 +88,7 @@ func validateCarrierTraits(carriers []CarrierTrait, components []Component) erro
 }
 
 // validateSupports checks spec.supports. The list is required, so a trait that fits every
-// component says so with the one entry SupportsAny. Any other entry is a bare component type
+// component says so with the one entry SupportsAny. Any other entry is a bare Component Kind
 // name, written as a type name is in app.yaml, with no version, and no name twice. The loader
 // does not look a name up: the rule that matches the list to a carrier does (work item 5 of
 // docs/oam/plan-config-trait.md).

@@ -8,10 +8,10 @@ import (
 	"github.com/go-kure/launcher/pkg/oam"
 )
 
-// Registry registers models on one Transformer. A model names the types of its components by full
-// identity, and every component type and trait type must already be declared on the Transformer, so
-// a model can name only a model registered before it, and no cycle exists. It is safe for concurrent
-// use.
+// Registry registers models on one Transformer. A model names the Component Kinds of its
+// components by full identity, and every Component Kind and Trait Kind must already be declared on
+// the Transformer, so a model can name only a model registered before it, and no cycle exists. It
+// is safe for concurrent use.
 type Registry struct {
 	t      *oam.Transformer
 	mu     sync.Mutex
@@ -24,10 +24,10 @@ func NewRegistry(t *oam.Transformer) *Registry {
 	return &Registry{t: t, rules: map[string]*Rule{}, traits: map[string]*TraitRule{}}
 }
 
-// Register compiles m, checks that its type is not declared yet, that every component type and trait
-// type is declared (Load already pins each to a version), and that the models nest at most MaxNestingDepth deep.
-// It then registers the rule and declares the type. A failure names the path of the entry, and
-// nothing is registered unless every check passed.
+// Register compiles m, checks that its Kind is not declared yet, that every Component Kind and
+// Trait Kind is declared (Load already pins each to a version), and that the models nest at most
+// MaxNestingDepth deep. It then registers the rule and declares the Kind. A failure names the path
+// of the entry, and nothing is registered unless every check passed.
 func (g *Registry) Register(m *Model) error { return g.register(m, true, "") }
 
 // RegisterLazy is Register for a model that ships with the program and is known to compile: it
@@ -98,8 +98,8 @@ func (g *Registry) register(m *Model, eager bool, source string) (err error) {
 	return nil
 }
 
-// checkComponents checks that the type of every entry of spec.components is a declared component
-// type and every trait type on an entry is a declared trait type, and returns the depth of the
+// checkComponents checks that the Kind of every entry of spec.components is a declared Component
+// Kind and every Trait Kind on an entry is a declared Trait Kind, and returns the depth of the
 // models the entries nest, 1 plus that of the deepest entry that is a model. A failure names the
 // path of the entry. A document that nests more than MaxNestingDepth fails with ErrLimit.
 func (g *Registry) checkComponents(key string, components []Component) (int, error) {
@@ -129,14 +129,14 @@ func (g *Registry) checkComponents(key string, components []Component) (int, err
 	return depth, nil
 }
 
-// RegisterTrait is Register for a trait document: it compiles t, checks that its type is not
-// declared or registered yet, that the type of every entry of spec.components is a declared
-// component type, every trait type on an entry and every carrier trait a declared trait type, and
+// RegisterTrait is Register for a trait document: it compiles t, checks that its Kind is not
+// declared or registered yet, that the Kind of every entry of spec.components is a declared
+// Component Kind, every Trait Kind on an entry and every carrier trait a declared Trait Kind, and
 // that the models its entries name nest at most MaxNestingDepth deep. It registers the rule as a
 // trait lowering rule that is none of launcher's own, so the policy lists judge the traits it
-// writes, and declares its type identity-only: the trait is named by `<name>.<domain>@<version>`
-// and by nothing shorter. A failure names the path of the entry or the carrier trait, and nothing
-// is registered unless every check passed.
+// writes, and declares its Trait Kind identity-only: the trait is named by
+// `<name>.<domain>@<version>` and by nothing shorter. A failure names the path of the entry or the
+// carrier trait, and nothing is registered unless every check passed.
 func (g *Registry) RegisterTrait(t *Trait) (err error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
