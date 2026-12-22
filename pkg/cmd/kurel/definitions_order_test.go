@@ -118,7 +118,7 @@ func TestBuildCommand_ComponentDefinitionsShadowedShortNameRefusedInEveryOrder(t
 			}
 			_, err := buildDefinitionsPackage(t, "batchjob-v1alpha1", withShadow)
 			requireRefused(t, err, "m.yaml", filepath.Base(name), "its identity also answers to the type name of",
-				`the short name "batchjob"`, "is a type that is already registered")
+				`the short name "batchjob"`, "is a Component Kind that is already registered")
 		})
 	}
 }
@@ -134,7 +134,7 @@ func TestBuildCommand_ComponentDefinitionsRelatedFileNamedAsAFactOnly(t *testing
 		"definitions/m.yaml": definitionDoc(t, "bucket", "example.gokure.dev/v1alpha1", "BatchJob", "crds/batchjob.yaml", batchjob),
 		"definitions/z.yaml": definitionDoc(t, "batchjob", "example.gokure.dev/v1alpha1", "Gadget", "crds/gadget.yaml", gadget),
 	})
-	requireRefused(t, err, "m.yaml", `the type "bucket" is already declared`,
+	requireRefused(t, err, "m.yaml", `the Component Kind "bucket" is already declared`,
 		`its identity also answers to the type name of "`, "z.yaml")
 }
 

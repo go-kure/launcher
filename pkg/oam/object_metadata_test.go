@@ -261,7 +261,7 @@ func TestObjectMetadata_NotAKindComponent(t *testing.T) {
 		tr := NewTransformer(map[string]ComponentHandler{"plain": &plainHandler{}}, nil)
 		doc := siblingDoc(Component{Name: "web", Type: "plain", Properties: map[string]any{property: map[string]any{"a": "b"}}})
 		_, _, err := tr.TransformWithPolicy(doc, TransformContext{})
-		if err == nil || !strings.Contains(err.Error(), property+` is not supported on component type "plain"`) {
+		if err == nil || !strings.Contains(err.Error(), property+` is not supported on Component Kind "plain"`) {
 			t.Errorf("%s: err = %v\nwant the property refused on a type that declares no object", property, err)
 		}
 

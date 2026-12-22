@@ -72,7 +72,7 @@ so it runs as that account and generates none of its own. The output is unchange
 in the same place, so every golden builds byte-identically. One consequence
 for a library caller: a registry that lowers `webservice` or `worker` must
 register a `serviceaccount` component handler too, or the build fails with
-`member type "serviceaccount" has no component handler`.
+`member Component Kind "serviceaccount" has no component handler`.
 
 **Both rules turn each claim a `pvc` volume describes into a synthesized
 `pvc` trait** on the `role-deployment` member, named
@@ -1371,7 +1371,7 @@ when the list is empty, so an API client's `[]` means the default too).
 so `ApplyPolicy` enforces nothing and fills nothing, and each builds the
 same under every policy and under none. A consumer that does not want an
 author to create one of these objects does not register its handler; the
-transform then refuses the component (`no handler for component type …`).
+transform then refuses the component (`no handler for Component Kind …`).
 
 **Not covered.**
 - An `ingressclass` whose `parameters` leaves `scope` out is emitted with

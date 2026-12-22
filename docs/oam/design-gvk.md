@@ -268,10 +268,10 @@ are each `map[string]any`, so YAML strictness stops at the envelope and any key 
 successfully. Those maps are instead checked against the handler's own declared
 `PropertySchema` by `Transformer.ValidateAuthoredPropertiesWithCapabilities`, which the build
 calls after parsing and evaluating the profile (`pkg/cmd/kurel/build.go`). For a policy, the handler is the `PolicyHandler`
-registered for its type, or the `PolicyLoweringRule` claiming it; the built-in handlers
+registered for its Kind, or the `PolicyLoweringRule` claiming it; the built-in handlers
 `kurel build` registers (`dependency` and `placement`, in
-`pkg/oam/builtin/policies`) each declare one. A policy type with nothing registered for it is
-not checked here and fails the transform with `no handler for policy type`. An undeclared key
+`pkg/oam/builtin/policies`) each declare one. A Policy Kind with nothing registered for it is
+not checked here and fails the transform with `no handler for Policy Kind`. An undeclared key
 is a build error naming the allowed fields; a declared key whose value has the wrong type is a build error too. An array- or
 object-typed value that validation had to rebuild in order to check it — a typed Go `[]string`
 or `map[string]string` normalised into `[]any`/`map[string]any` — is written back in place, so

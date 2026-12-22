@@ -74,7 +74,7 @@ before that change, most of which is gone.
 | Before | Where it was | Now |
 |---|---|---|
 | Automatic health checks on every leaf bundle, from a type table | `applyAutoHealthChecks` `pkg/oam/transform.go:1858`, table `componentHealthCheckGVK` `:1799`, `isFluxControlPlaneGVK` `:1842`, the `EmitsAutoHealthCheck` veto | **Shipped (go-kure/launcher#781):** removed. Launcher sets no health check and no other delivery field on a bundle (`buildCluster`, `pkg/oam/transform.go`); what a step waits for is the delivering consumer's. An author who needs explicit checks declares them through the consumer's own policy. |
-| Reconciliation settings on bundles (interval, retry, timeout, prune, wait, force, suspend) | `applyReconciliationSettings` `transform.go:1909`; policy `pkg/oam/builtin/policies/reconciliation.go` | **Shipped (go-kure/launcher#781):** removed with the policy. A document with a `reconciliation` policy fails the transform with `no handler for policy type "reconciliation": it configures delivery, which launcher leaves to the consumer that delivers the application; …`, unless the consumer registers its own handler. |
+| Reconciliation settings on bundles (interval, retry, timeout, prune, wait, force, suspend) | `applyReconciliationSettings` `transform.go:1909`; policy `pkg/oam/builtin/policies/reconciliation.go` | **Shipped (go-kure/launcher#781):** removed with the policy. A document with a `reconciliation` policy fails the transform with `no handler for Policy Kind "reconciliation": it configures delivery, which launcher leaves to the consumer that delivers the application; …`, unless the consumer registers its own handler. |
 | `health-checks` policy | `pkg/oam/builtin/policies/healthchecks.go` | **Shipped (go-kure/launcher#781):** removed, and refused the same way without a consumer's handler. |
 | `fluxcd-patches`, `fluxcd-postbuild` traits | `pkg/oam/builtin/traits/patches.go`, `postbuild.go`, `pkg/oam/bundle_patches.go` | **Shipped (go-kure/launcher#781):** removed. Both types stay admitted trait types (`validTraitTypes`, `pkg/oam/validate.go`), so a consumer that delivers through Flux can register its own handler; without one the transform refuses the trait with the same "no handler" message. |
 | `PolicyResult.HealthCheckOverrides`, `PolicyResult.ReconciliationSettings` | `pkg/oam/pipeline.go:20-21,59-67` | **Shipped (go-kure/launcher#781):** removed (breaking for a consumer that aliased them). `PolicyResult.Extensions` carries what a consumer's own policy handlers record; launcher neither reads nor changes it. |
@@ -964,10 +964,10 @@ and by scope, whatever component or trait emits it.
     `component/webservice`.
   - A lowering rule declares the types it lowers into (`LoweringTargetDeclarer`,
     `LoweringTargets`, `pkg/oam/lowering_targets.go`), and every built-in rule does.
-  - `Transformer.Seal` refuses a registry where a declared type is registered neither as
-    a handler nor as a rule, naming the rule and the type: `registry incomplete: lowering
-    rule component/webservice@v1alpha1 lowers into component type "service", which is not
-    registered`. Breaking for a consumer that registers a built-in rule without the types
+  - `Transformer.Seal` refuses a registry where a declared Kind is registered neither as
+    a handler nor as a rule, naming the rule and the Kind: `registry incomplete: lowering
+    rule component/webservice@v1alpha1 lowers into Component Kind "service", which is not
+    registered`. Breaking for a consumer that registers a built-in rule without the Kinds
     it lowers into.
   - The "no handler" error names where the element is, and for an element a rule emitted
     the rule and the authored component it lowered (`emittedBy`, `traitLocation`,

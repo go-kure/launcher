@@ -314,7 +314,7 @@ var (
 // the component the trait is on, and the lowering rule that emitted it, if one
 // did (emittedBy).
 func noHandlerMessage(position, typ, where string, delivery map[string]bool) string {
-	msg := fmt.Sprintf("no handler for %s type %q (%s)", position, typ, where)
+	msg := fmt.Sprintf("no handler for %s %q (%s)", kindNoun(position), typ, where)
 	if delivery[typ] {
 		msg += ": it configures delivery, which launcher leaves to the consumer that delivers the application; a consumer that delivers through Flux registers its own handler"
 	}
@@ -407,14 +407,14 @@ func NewTransformer(componentHandlers map[string]ComponentHandler, traitHandlers
 // name, or if h.CanHandle(typeName) returns false.
 func (t *Transformer) RegisterComponent(typeName string, h ComponentHandler) {
 	if _, exists := t.componentHandlers[typeName]; exists {
-		panic("oam: component handler already registered for type " + typeName)
+		panic("oam: component handler already registered for Component Kind " + typeName)
 	}
 	t.refuseClaimedComponentName(typeName)
 	if _, exists := t.componentLoweringRules[typeName]; exists {
-		panic("oam: type " + typeName + " is already registered via RegisterComponentLowering; a lowerable type must not also be a dispatchable component handler")
+		panic("oam: Component Kind " + typeName + " is already registered via RegisterComponentLowering; a lowerable Kind must not also be a dispatchable component handler")
 	}
 	if !h.CanHandle(typeName) {
-		panic("oam: component handler does not claim type " + typeName)
+		panic("oam: component handler does not claim Component Kind " + typeName)
 	}
 	t.componentHandlers[typeName] = h
 }
@@ -428,7 +428,7 @@ func (t *Transformer) RegisterComponent(typeName string, h ComponentHandler) {
 // typeName.
 func (t *Transformer) MarkScopeTrusted(typeName string) {
 	if _, exists := t.componentHandlers[typeName]; !exists {
-		panic("oam: no component handler registered for type " + typeName + " to mark its scope trusted")
+		panic("oam: no component handler registered for Component Kind " + typeName + " to mark its scope trusted")
 	}
 	if t.scopeTrusted == nil {
 		t.scopeTrusted = make(map[string]bool)
@@ -455,17 +455,17 @@ func (t *Transformer) RegisterAuthoredComponent(typeName string, h ComponentHand
 // See design-capability-schema.md §2.5.
 func (t *Transformer) RegisterTrait(typeName string, h TraitHandler) {
 	if _, exists := t.traitHandlers[typeName]; exists {
-		panic("oam: trait handler already registered for type " + typeName)
+		panic("oam: trait handler already registered for Trait Kind " + typeName)
 	}
 	if _, exists := t.traitLoweringRules[typeName]; exists {
-		panic("oam: type " + typeName + " is already registered via RegisterTraitLowering; a lowerable type must not also be a dispatchable trait handler")
+		panic("oam: Trait Kind " + typeName + " is already registered via RegisterTraitLowering; a lowerable Kind must not also be a dispatchable trait handler")
 	}
 	if !h.CanHandle(typeName) {
-		panic("oam: trait handler does not claim type " + typeName)
+		panic("oam: trait handler does not claim Trait Kind " + typeName)
 	}
 	if _, ok := h.(CapabilityAware); ok {
 		if _, ok := h.(ValidateAndApplyDefaults); !ok {
-			panic("oam: trait handler for type " + typeName + " implements CapabilityAware but not ValidateAndApplyDefaults")
+			panic("oam: trait handler for Trait Kind " + typeName + " implements CapabilityAware but not ValidateAndApplyDefaults")
 		}
 	}
 	t.traitHandlers[typeName] = h
@@ -689,13 +689,13 @@ func (t *Transformer) HandlerContracts() HandlerContractSet {
 // Panics if typeName is already registered or if h.CanHandle(typeName) returns false.
 func (t *Transformer) RegisterPolicy(typeName string, h PolicyHandler) {
 	if _, exists := t.policyHandlers[typeName]; exists {
-		panic("oam: policy handler already registered for type " + typeName)
+		panic("oam: policy handler already registered for Policy Kind " + typeName)
 	}
 	if _, exists := t.policyLoweringRules[typeName]; exists {
-		panic("oam: type " + typeName + " is already registered via RegisterPolicyLowering; a lowerable type must not also be a dispatchable policy handler")
+		panic("oam: Policy Kind " + typeName + " is already registered via RegisterPolicyLowering; a lowerable Kind must not also be a dispatchable policy handler")
 	}
 	if !h.CanHandle(typeName) {
-		panic("oam: policy handler does not claim type " + typeName)
+		panic("oam: policy handler does not claim Policy Kind " + typeName)
 	}
 	t.policyHandlers[typeName] = h
 }
@@ -1442,7 +1442,7 @@ func (t *Transformer) createApplications(app *Application, namespace string, ctx
 	for i, component := range app.Spec.Components {
 		handler := t.findComponentHandler(component.Type)
 		if handler == nil {
-			return nil, &TransformError{Message: fmt.Sprintf("no handler for component type %q (component %q%s)", component.Type, component.Name, emittedBy(component.origin))}
+			return nil, &TransformError{Message: fmt.Sprintf("no handler for Component Kind %q (component %q%s)", component.Type, component.Name, emittedBy(component.origin))}
 		}
 
 		// D3: an authored value for a platform-reserved property is rejected before
@@ -2518,7 +2518,7 @@ func (t *Transformer) validateCapabilityFill(d ComponentCapabilityDefaults, key 
 		if t.CapabilityValidated(typeName) {
 			return nil
 		}
-		return withCapability(key, errors.Errorf("capability %q defaults: nothing validates rendering keys %q: the component handler declares no PropertySchema, and no trait handler or trait lowering rule for type %q validates the rendering (none implements ValidateAndApplyDefaults, and no CapabilityDefinition applies to it); implement PropertySchemaProvider on the component handler, or ValidateAndApplyDefaults on the trait",
+		return withCapability(key, errors.Errorf("capability %q defaults: nothing validates rendering keys %q: the component handler declares no PropertySchema, and no trait handler or trait lowering rule for Trait Kind %q validates the rendering (none implements ValidateAndApplyDefaults, and no CapabilityDefinition applies to it); implement PropertySchemaProvider on the component handler, or ValidateAndApplyDefaults on the trait",
 			key, slices.Sorted(maps.Keys(fill)), typeName))
 	}
 	schema := p.PropertySchema()
@@ -2666,11 +2666,11 @@ func (t *Transformer) warnDeprecatedTypes(app *Application) {
 	}
 	for _, comp := range app.Spec.Components {
 		if md, ok := t.componentContract(comp.Type); ok && md.Deprecated {
-			t.warnHandler(deprecationWarning(fmt.Sprintf("component %q: type %s", comp.Name, comp.Type), md.DeprecationMessage))
+			t.warnHandler(deprecationWarning(fmt.Sprintf("component %q: Component Kind %s", comp.Name, comp.Type), md.DeprecationMessage))
 		}
 		for _, trait := range comp.Traits {
 			if md, ok := t.traitContract(trait.Type); ok && md.Deprecated {
-				t.warnHandler(deprecationWarning(fmt.Sprintf("component %q: trait type %s", comp.Name, trait.Type), md.DeprecationMessage))
+				t.warnHandler(deprecationWarning(fmt.Sprintf("component %q: Trait Kind %s", comp.Name, trait.Type), md.DeprecationMessage))
 			}
 		}
 	}
@@ -2832,7 +2832,7 @@ func (t *Transformer) checkCapabilityEntries(policy EnvironmentPolicy) error {
 				}
 			}
 			if errors.Is(err, ErrTypeIdentityRequired) {
-				return withCapability(entry, NewPolicyRefusal(RefusalTraitCapability, fmt.Sprintf("%s capability entry names an identity-only trait type: %v", list.name, err)))
+				return withCapability(entry, NewPolicyRefusal(RefusalTraitCapability, fmt.Sprintf("%s capability entry names an identity-only Trait Kind: %v", list.name, err)))
 			}
 		}
 	}

@@ -86,7 +86,7 @@ func (c *ScalerConfig) setScaleTarget(componentType, componentName string) error
 	}
 	target, ok := oam.ScalerTargetFor(componentType)
 	if !ok {
-		return errors.Errorf("trait %q: component %q has type %q, which has no workload a HorizontalPodAutoscaler scales; supported types: %s",
+		return errors.Errorf("trait %q: component %q has Component Kind %q, which has no workload a HorizontalPodAutoscaler scales; supported Component Kinds: %s",
 			"scaler", componentName, componentType, strings.Join(oam.ScalerComponentTypes(), ", "))
 	}
 	c.targetAPIVersion, c.targetKind = target.APIVersion, target.Kind

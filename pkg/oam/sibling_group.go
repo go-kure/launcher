@@ -50,11 +50,11 @@ func (t *Transformer) stampSiblingGroups(components []Component) error {
 			// resolveEmitted has not yet turned into the registered name.
 			typ := emittedKey(t.componentTypes, t.isComponentKey, c.Type)
 			if types[typ] {
-				return errors.Errorf("sibling group %q: more than one member of type %q", name, c.Type)
+				return errors.Errorf("sibling group %q: more than one member of Component Kind %q", name, c.Type)
 			}
 			types[typ] = true
 			if _, terminal := t.componentHandlers[typ]; !terminal {
-				return errors.Errorf("sibling group %q: member type %q has no component handler; every member must be a terminal component type", name, c.Type)
+				return errors.Errorf("sibling group %q: member Component Kind %q has no component handler; every member must be a terminal Component Kind", name, c.Type)
 			}
 			c.siblingGroup = group
 		}

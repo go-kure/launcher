@@ -53,7 +53,7 @@ func TestValidate_ScalerTraitOnCronjob(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected validation error for scaler trait on cronjob, got nil")
 	}
-	if !strings.Contains(err.Error(), "not supported on component type") {
+	if !strings.Contains(err.Error(), "not supported on Component Kind") {
 		t.Errorf("error = %q, want to contain 'not supported on component type'", err.Error())
 	}
 }
@@ -128,7 +128,7 @@ func TestValidate_ScalerTraitOnPostgresql(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected validation error for scaler trait on postgresql, got nil")
 	}
-	if !strings.Contains(err.Error(), "not supported on component type") {
+	if !strings.Contains(err.Error(), "not supported on Component Kind") {
 		t.Errorf("error = %q, want to contain 'not supported on component type'", err.Error())
 	}
 }
@@ -210,10 +210,10 @@ func TestValidate_ScalerTraitRefusedOnKindsWithNoScaleTarget(t *testing.T) {
 			if err == nil {
 				t.Fatalf("a scaler on a %s validated; want it refused", typ)
 			}
-			if !strings.Contains(err.Error(), "not supported on component type") {
+			if !strings.Contains(err.Error(), "not supported on Component Kind") {
 				t.Errorf("error = %q, want to contain 'not supported on component type'", err.Error())
 			}
-			const wantList = "supported types: deployment, role-deployment, statefulset, webservice, worker"
+			const wantList = "supported Component Kinds: deployment, role-deployment, statefulset, webservice, worker"
 			if !strings.Contains(err.Error(), wantList) {
 				t.Errorf("error = %q, want to contain the sorted list %q", err.Error(), wantList)
 			}

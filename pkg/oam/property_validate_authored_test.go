@@ -203,7 +203,7 @@ func TestValidateAuthoredProperties_Policies(t *testing.T) {
 				Properties: map[string]any{"anything": "at all"}}),
 		},
 		{
-			// The transform rejects it ("no handler for policy type"); there is no
+			// The transform rejects it ("no handler for Policy Kind"); there is no
 			// schema to check here.
 			name: "a policy type nothing is registered for is passed over",
 			app: policyApp(ApplicationPolicy{Name: "p", Type: "no-such-policy",

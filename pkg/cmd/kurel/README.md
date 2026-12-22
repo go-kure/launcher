@@ -63,13 +63,13 @@ handlers are registered too (`builtinPolicyHandlers()` — `dependency` and `pla
 registered via `RegisterPolicy`). Every registered handler and rule
 declares a `PropertySchema` for its user-facing properties, so every authored
 component's, trait's and policy's properties are validated against it before dispatch
-(a misspelt policy key such as `teir` fails the build). A policy type with no built-in handler —
+(a misspelt policy key such as `teir` fails the build). A Policy Kind with no built-in handler —
 including `app-dependency`, which orders one application after others and has nothing to
-order against in a single-application build — fails with `no handler for policy type`.
+order against in a single-application build — fails with `no handler for Policy Kind`.
 The `reconciliation` and `health-checks` policies and the `fluxcd-patches` and
 `fluxcd-postbuild` traits configure how Flux delivers an application, which launcher leaves
 to the consumer that delivers it (go-kure/launcher#781): `build` has no handler for them, and
-the `no handler for policy type` or `no handler for trait type` error says so.
+the `no handler for Policy Kind` or `no handler for Trait Kind` error says so.
 Policies shape the bundle tree, which `kurel build`'s manifest
 output does not include; see
 [Policy Handlers](https://pkg.go.dev/github.com/go-kure/launcher/pkg/oam/builtin/policies).

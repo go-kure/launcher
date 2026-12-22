@@ -89,7 +89,7 @@ var podResourcesRejectedKeys = map[string]string{
 
 // affinityShorthandReason ends the refusal of a corev1.Affinity field on the
 // types whose `affinity` is the shorthand.
-const affinityShorthandReason = "on this component type affinity is a shorthand of four keys (enablePodAntiAffinity, topologyKey, podAntiAffinityType, nodeSelector), not a Kubernetes Affinity; an affinity in the Kubernetes shape is authored on a deployment, statefulset, daemonset, job or cronjob component"
+const affinityShorthandReason = "on this Component Kind affinity is a shorthand of four keys (enablePodAntiAffinity, topologyKey, podAntiAffinityType, nodeSelector), not a Kubernetes Affinity; an affinity in the Kubernetes shape is authored on a deployment, statefulset, daemonset, job or cronjob component"
 
 // affinityShorthandRejectedKeys are the corev1.Affinity fields: all of them,
 // since the `affinity` of `webservice` and `worker` is the

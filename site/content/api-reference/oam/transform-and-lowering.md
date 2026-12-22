@@ -49,11 +49,11 @@ result into, under a key it owns (a domain-qualified name, as a label key is). L
 neither reads nor changes it: `TransformWithPolicy` returns it as the handlers left it, and
 no built-in handler writes one. A consumer that delivers through Flux
 uses it to carry what its own `reconciliation` or `health-checks` handler read. Launcher has
-no handler for those two policy types, nor for the `fluxcd-patches` and `fluxcd-postbuild`
-traits: a document using one fails the transform with `no handler for policy type
+no handler for those two Policy Kinds, nor for the `fluxcd-patches` and `fluxcd-postbuild`
+traits: a document using one fails the transform with `no handler for Policy Kind
 "reconciliation" (policy "<name>"): it configures delivery, which launcher leaves to the
 consumer that delivers the application; a consumer that delivers through Flux registers its
-own handler` (`no handler for trait type "fluxcd-patches" (on component "<name>"): …` for
+own handler` (`no handler for Trait Kind "fluxcd-patches" (on component "<name>"): …` for
 the two traits).
 
 `PolicyResult.ConsumedCapabilities` is the sorted, deduped set of capability keys this

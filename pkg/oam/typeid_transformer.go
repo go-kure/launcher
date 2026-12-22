@@ -45,13 +45,13 @@ func (ix *typeIndex) with(position string, ids map[string]TypeID, identityOnly b
 			return nil, errors.Errorf("%w: no %s handler or lowering rule is registered for %q", ErrTypeRegistration, position, key)
 		}
 		if prev, dup := out.byKey[key]; dup {
-			return nil, errors.Errorf("%w: %s type %q is already declared as %s", ErrTypeRegistration, position, key, prev)
+			return nil, errors.Errorf("%w: %s %q is already declared as %s", ErrTypeRegistration, kindNoun(position), key, prev)
 		}
 		if id := ids[key]; len(out.reg.versions[id.Name]) > 0 && out.only[id.Name] != identityOnly {
-			return nil, errors.Errorf("%w: %s type %q: another version of %s is declared with identityOnly=%t, so every version must be", ErrTypeRegistration, position, key, id.Name, out.only[id.Name])
+			return nil, errors.Errorf("%w: %s %q: another version of %s is declared with identityOnly=%t, so every version must be", ErrTypeRegistration, kindNoun(position), key, id.Name, out.only[id.Name])
 		}
 		if err := out.add(key, ids[key], identityOnly); err != nil {
-			return nil, errors.Errorf("%s type %q: %w", position, key, err)
+			return nil, errors.Errorf("%s %q: %w", kindNoun(position), key, err)
 		}
 	}
 	return out, nil
@@ -154,7 +154,7 @@ func (ix *typeIndex) identityRequiredFor(ref string, names []string) error {
 			written = append(written, id.String())
 		}
 	}
-	return errors.Errorf("%w %q: the type is identity-only, write its full identity %s", ErrTypeIdentityRequired, ref, strings.Join(written, " or "))
+	return errors.Errorf("%w %q: the Trait Kind is identity-only, write its full identity %s", ErrTypeIdentityRequired, ref, strings.Join(written, " or "))
 }
 
 // identityOnlyClaimants returns, sorted, the qualified names of the identity-only types that
@@ -348,7 +348,7 @@ func (t *Transformer) refuseClaimedComponentName(typeName string) {
 		return
 	}
 	if key := t.componentTypes.keys[id]; key != typeName {
-		panic("oam: the plain name \"" + typeName + "\" is the short name of the declared type " + id.String() + ", and an identity resolves before a plain name, so what registers under it would never be reached; rename one of them")
+		panic("oam: the plain name \"" + typeName + "\" is the short name of the declared Component Kind " + id.String() + ", and an identity resolves before a plain name, so what registers under it would never be reached; rename one of them")
 	}
 }
 

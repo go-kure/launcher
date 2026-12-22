@@ -100,10 +100,16 @@ func (t *Transformer) Seal() error {
 	return &TransformError{Message: "registry incomplete: " + strings.Join(missing, "; ")}
 }
 
+// kindNoun is what a message calls a name of one position: "Component Kind",
+// "Trait Kind" or "Policy Kind". position is that Position's value.
+func kindNoun(position string) string {
+	return strings.ToUpper(position[:1]) + position[1:] + " Kind"
+}
+
 // missingTarget is one entry of Seal's error: the rule, by the identity
 // Origin.Rule and LoweringStep.Rule carry, and the type it lowers into.
 func missingTarget(rule string, position Position, typ string) string {
-	return fmt.Sprintf("lowering rule %s lowers into %s type %q, which is not registered", rule, position, typ)
+	return fmt.Sprintf("lowering rule %s lowers into %s %q, which is not registered", rule, kindNoun(string(position)), typ)
 }
 
 // emittedBy is the clause a "no handler" error adds for an element a lowering

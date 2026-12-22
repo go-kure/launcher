@@ -139,7 +139,7 @@ func TestBuildCommand_ComponentDefinitionRefusals(t *testing.T) {
 		{"value outside a bound", editIn(t, "app.yaml", "parallelism: 4", "parallelism: 100"), "spec.parallelism"},
 		{"digest mismatch", editIn(t, "definitions/batchjob.yaml", "sha256: cfb6", "sha256: 0fb6"), "the definition pins"},
 		{"changed CRD under an old pin", editIn(t, "definitions/crds/batchjob.yaml", "maximum: 64", "maximum: 640"), "the definition pins"},
-		{"a trait the type does not allow", editIn(t, "app.yaml", "    properties:\n", "    traits:\n    - type: scaler\n      properties: {maxReplicas: 3}\n    properties:\n"), `trait "scaler" is not supported on component type "batch-job"`},
+		{"a trait the type does not allow", editIn(t, "app.yaml", "    properties:\n", "    traits:\n    - type: scaler\n      properties: {maxReplicas: 3}\n    properties:\n"), `trait "scaler" is not supported on Component Kind "batch-job"`},
 		{"a type name a built-in holds", editIn(t, "definitions/batchjob.yaml", "name: batch-job", "name: deployment"), `"deployment" is already declared`},
 		{"a type name a lowering rule holds", editIn(t, "definitions/batchjob.yaml", "name: batch-job", "name: webservice"), `"webservice" is already declared`},
 		{"two definitions of one type", func(dir string) {

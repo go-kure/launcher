@@ -55,7 +55,7 @@ import (
 //     policy is a build error rather than a setting the handler silently never
 //     reads. A handler that declares no schema accepts anything, as at the other
 //     positions, and a policy type with nothing registered for it is passed over
-//     here: the transform rejects it ("no handler for policy type").
+//     here: the transform rejects it ("no handler for Policy Kind").
 //
 // Returns the first error in a deterministic order (components in document order,
 // each component's own properties before its traits, then policies in document

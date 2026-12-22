@@ -446,11 +446,11 @@ misspelt `placement` key such as `teir` is a build error rather than a
 setting the handler never reads.
 
 Three positions are exempt, each because there is no schema to check against: a
-component or trait type no handler and no lowering rule claims (rejected separately
-by the type allowlists and by `validateSettled`); a custom trait type from a
-`CapabilityDefinition`, which declares that the type *exists* but not what properties
-it accepts; and a policy type nothing is registered for, which the transform rejects
-with `no handler for policy type`.
+Component Kind or Trait Kind no handler and no lowering rule claims (rejected separately
+by the Kind allowlists and by `validateSettled`); a custom Trait Kind from a
+`CapabilityDefinition`, which declares that the Kind *exists* but not what properties
+it accepts; and a Policy Kind nothing is registered for, which the transform rejects
+with `no handler for Policy Kind`.
 
 `Required` is enforced at the top level too, as written, and a null counts as absent: `component "web" (type "webservice"): properties: "image" is
 required`. Two cases are left to the platform and are not refused here. A trait a
@@ -874,7 +874,7 @@ registering may call `Seal` itself to learn of a gap before it has a document. T
 error names each rule and the type it is missing, sorted:
 
 ```text
-registry incomplete: lowering rule component/webservice@v1alpha1 lowers into component type "service", which is not registered
+registry incomplete: lowering rule component/webservice@v1alpha1 lowers into Component Kind "service", which is not registered
 ```
 
 `Seal` stores nothing and locks nothing: it reads the registry as it stands, may be
@@ -1100,19 +1100,19 @@ an unchanged place an authored value is `copied` from `authored`.
 
 ### The "no handler" error
 
-A type with no registered handler fails the transform, and the message names where
-the element is: `no handler for component type "x" (component "web")`, `no handler
-for trait type "x" (on component "web")`, `no handler for policy type "x" (policy
+A Kind with no registered handler fails the transform, and the message names where
+the element is: `no handler for Component Kind "x" (component "web")`, `no handler
+for Trait Kind "x" (on component "web")`, `no handler for Policy Kind "x" (policy
 "first")`. For an element a lowering rule emitted, it also names the rule and the
 authored component it lowered:
 
 ```text
-no handler for component type "service" (component "web", emitted by lowering rule component/role for component "web" (type "role") in document "app" (kind "Application"))
+no handler for Component Kind "service" (component "web", emitted by lowering rule component/role for component "web" (type "role") in document "app" (kind "Application"))
 ```
 
 A trait the author wrote, forwarded by a rule onto a component the rule emitted under
 another name, names that component and, through it, the rule and the authored
-component: `no handler for trait type "x" (on component "web-rendered", itself emitted
+component: `no handler for Trait Kind "x" (on component "web-rendered", itself emitted
 by lowering rule component/role for component "web" (type "role") in document "app"
 (kind "Application"))`. One a document rule moved to another component names the
 component it was written on: `(on component "worker", authored on component "web" (type

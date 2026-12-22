@@ -94,22 +94,22 @@ func validateCarrierTraits(carriers []CarrierTrait, components []Component) erro
 // docs/oam/plan-config-trait.md).
 func validateSupports(supports []string) error {
 	if len(supports) == 0 {
-		return invalid("spec.supports", "is required: list the component types the trait supports, or write [%q] for every type", SupportsAny)
+		return invalid("spec.supports", "is required: list the Component Kinds the trait supports, or write [%q] for every Kind", SupportsAny)
 	}
 	seen := make(map[string]bool, len(supports))
 	for i, s := range supports {
 		path := "spec.supports[" + strconv.Itoa(i) + "]"
 		if s == SupportsAny {
 			if len(supports) > 1 {
-				return invalid(path, "%q names every component type, so it must be the only entry", SupportsAny)
+				return invalid(path, "%q names every Component Kind, so it must be the only entry", SupportsAny)
 			}
 			continue
 		}
 		if strings.Contains(s, "@") {
-			return invalid(path, "%q is a component type name with a version, want the name alone", s)
+			return invalid(path, "%q is a Component Kind name with a version, want the name alone", s)
 		}
 		if _, err := oam.ValidateTypeIdentity(s + "@v1"); err != nil {
-			return invalid(path, "%q is not a component type name: %w", s, err)
+			return invalid(path, "%q is not a Component Kind name: %w", s, err)
 		}
 		if seen[s] {
 			return invalid(path, "%q is listed twice", s)

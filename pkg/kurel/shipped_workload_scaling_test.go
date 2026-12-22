@@ -135,5 +135,5 @@ func TestShippedWorkloadReplicasAndScalingAreExclusive(t *testing.T) {
 func TestShippedWorkloadScalingIsRefusedInJobMode(t *testing.T) {
 	_, err := buildWorkload(t, workloadComponent("orders",
 		"        mode: job\n        image: reg/orders:1\n        scaling: {minReplicas: 2, maxReplicas: 5}\n"))
-	requireRefused(t, err, `trait "scaler" is not supported on component type "job"`)
+	requireRefused(t, err, `trait "scaler" is not supported on Component Kind "job"`)
 }

@@ -335,7 +335,7 @@ func TestBuildCommand_AppDependencyPolicyHasNoBuiltin(t *testing.T) {
 	if err == nil {
 		t.Fatalf("build succeeded, want an error\noutput:\n%s", out)
 	}
-	if want := `no handler for policy type "app-dependency"`; !strings.Contains(err.Error(), want) {
+	if want := `no handler for Policy Kind "app-dependency"`; !strings.Contains(err.Error(), want) {
 		t.Errorf("error = %q, want to contain %q", err, want)
 	}
 }

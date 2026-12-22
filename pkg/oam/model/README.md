@@ -227,13 +227,13 @@ the run) and the same reads of `components.<id>.name`:
 - A trait written on a component of a model type is forwarded to the components the model emits (see "Traits on a
   model component"), so the carrier is the component it lands on.
 - The rule checks `spec.supports` against the carrier before it builds anything. The list names the
-  carrier when one entry equals the type the author wrote in `app.yaml` (`webservice`) or the member type
-  the trait lands on (`role-deployment`), or when the list is `["*"]`. The type of a model, which carries a
+  carrier when one entry equals the Component Kind the author wrote in `app.yaml` (`webservice`) or the member Kind
+  the trait lands on (`role-deployment`), or when the list is `["*"]`. The Component Kind of a model, which carries a
   version (`redis.acme.example@v1.0.0`), is named by its qualified name or its short name
   (`redis.acme.example`, `redis`), never by its version. Otherwise the trait is refused when it is lowered, not
-  when the document is parsed or validated, with an error that names the carrier, its types and the list:
-  `component "web" of type "webservice" (member "role-deployment") does not support this trait; supported
-  types: service`. The restriction is the trait's own, held in its rule, and not in the package map of the
+  when the document is parsed or validated, with an error that names the carrier, its Kinds and the list:
+  `component "web" of Component Kind "webservice" (member "role-deployment") does not support this trait; supported
+  Component Kinds: service`. The restriction is the trait's own, held in its rule, and not in the package map of the
   built-in traits.
 
 `kurel build` loads a trait document from a package, and the shipped route takes one

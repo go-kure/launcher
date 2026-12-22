@@ -1179,14 +1179,14 @@ func (t *Transformer) RegisterRawDocumentLowering(r RawDocumentLoweringRule) {
 func (t *Transformer) RegisterComponentLowering(r ComponentLoweringRule) {
 	typeName := r.ComponentType()
 	if typeName == "" {
-		panic("oam: component lowering rule may not claim an empty type")
+		panic("oam: component lowering rule may not claim an empty Component Kind")
 	}
 	if _, exists := t.componentLoweringRules[typeName]; exists {
-		panic("oam: component lowering rule already registered for type " + typeName)
+		panic("oam: component lowering rule already registered for Component Kind " + typeName)
 	}
 	t.refuseClaimedComponentName(typeName)
 	if _, exists := t.componentHandlers[typeName]; exists {
-		panic("oam: type " + typeName + " is already a dispatchable component handler; a lowerable type must not also be terminal")
+		panic("oam: Component Kind " + typeName + " is already a dispatchable component handler; a lowerable Kind must not also be terminal")
 	}
 	t.componentLoweringRules[typeName] = r
 }
@@ -1220,17 +1220,17 @@ func (t *Transformer) RegisterBuiltinComponentLowering(r ComponentLoweringRule) 
 func (t *Transformer) RegisterTraitLowering(r TraitLoweringRule) {
 	typeName := r.TraitType()
 	if typeName == "" {
-		panic("oam: trait lowering rule may not claim an empty type")
+		panic("oam: trait lowering rule may not claim an empty Trait Kind")
 	}
 	if _, exists := t.traitLoweringRules[typeName]; exists {
-		panic("oam: trait lowering rule already registered for type " + typeName)
+		panic("oam: trait lowering rule already registered for Trait Kind " + typeName)
 	}
 	if _, exists := t.traitHandlers[typeName]; exists {
-		panic("oam: type " + typeName + " is already a dispatchable trait handler; a lowerable type must not also be terminal")
+		panic("oam: Trait Kind " + typeName + " is already a dispatchable trait handler; a lowerable Kind must not also be terminal")
 	}
 	if _, ok := r.(CapabilityAware); ok {
 		if _, ok := r.(ValidateAndApplyDefaults); !ok {
-			panic("oam: trait lowering rule for type " + typeName + " implements CapabilityAware but not ValidateAndApplyDefaults")
+			panic("oam: trait lowering rule for Trait Kind " + typeName + " implements CapabilityAware but not ValidateAndApplyDefaults")
 		}
 	}
 	t.traitLoweringRules[typeName] = r
@@ -1253,13 +1253,13 @@ func (t *Transformer) RegisterBuiltinTraitLowering(r TraitLoweringRule) {
 func (t *Transformer) RegisterPolicyLowering(r PolicyLoweringRule) {
 	typeName := r.PolicyType()
 	if typeName == "" {
-		panic("oam: policy lowering rule may not claim an empty type")
+		panic("oam: policy lowering rule may not claim an empty Policy Kind")
 	}
 	if _, exists := t.policyLoweringRules[typeName]; exists {
-		panic("oam: policy lowering rule already registered for type " + typeName)
+		panic("oam: policy lowering rule already registered for Policy Kind " + typeName)
 	}
 	if _, exists := t.policyHandlers[typeName]; exists {
-		panic("oam: type " + typeName + " is already a dispatchable policy handler; a lowerable type must not also be terminal")
+		panic("oam: Policy Kind " + typeName + " is already a dispatchable policy handler; a lowerable Kind must not also be terminal")
 	}
 	t.policyLoweringRules[typeName] = r
 }

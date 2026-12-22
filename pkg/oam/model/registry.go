@@ -45,7 +45,7 @@ func (g *Registry) register(m *Model, eager bool, source string) (err error) {
 		return errors.Errorf("model: %s is already registered", key)
 	}
 	if _, err := g.t.ResolveComponentType(key); err == nil {
-		return errors.Errorf("model: the type %s is already declared", key)
+		return errors.Errorf("model: the Component Kind %s is already declared", key)
 	}
 	// An identity resolves before a plain name, and a model is known by its qualified name and
 	// by its short name, so a model of the name of a plain key that no declared type claims
@@ -57,7 +57,7 @@ func (g *Registry) register(m *Model, eager bool, source string) (err error) {
 	}
 	for _, name := range names {
 		if g.holdsUnclaimedPlainKey(name) {
-			return errors.Errorf("model: %s: the name %q, which the model answers to, is the plain name of a registered component type, and an identity resolves before a plain name, so the model would be built in that type's place; rename one of them", key, name)
+			return errors.Errorf("model: %s: the name %q, which the model answers to, is the plain name of a registered Component Kind, and an identity resolves before a plain name, so the model would be built in that Kind's place; rename one of them", key, name)
 		}
 	}
 	// The key is mandatory so that a model says what it publishes, even when it publishes
@@ -145,7 +145,7 @@ func (g *Registry) RegisterTrait(t *Trait) (err error) {
 		return errors.Errorf("model: %s is already registered", key)
 	}
 	if _, err := g.t.ResolveTraitType(key); err == nil {
-		return errors.Errorf("model: the trait type %s is already declared", key)
+		return errors.Errorf("model: the Trait Kind %s is already declared", key)
 	}
 	// An identity resolves before a plain name, and it is the only name of an identity-only type,
 	// so a trait of the name of a plain key that no declared type claims would take that key's
@@ -157,7 +157,7 @@ func (g *Registry) RegisterTrait(t *Trait) (err error) {
 	}
 	for _, name := range names {
 		if g.holdsUnclaimedPlainTraitKey(name) {
-			return errors.Errorf("model: %s: the name %q, which the trait answers to, is the plain name of a registered trait type, and an identity resolves before a plain name, so the trait would take that type's place; rename one of them", key, name)
+			return errors.Errorf("model: %s: the name %q, which the trait answers to, is the plain name of a registered Trait Kind, and an identity resolves before a plain name, so the trait would take that Kind's place; rename one of them", key, name)
 		}
 	}
 	m := traitModel(t)
