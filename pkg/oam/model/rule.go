@@ -12,8 +12,8 @@ import (
 )
 
 const (
-	// MaxComponents is the number of components one render may give. It counts after when and
-	// forEach, so a component that is skipped counts none.
+	// MaxComponents is the number of components and carrier traits one render may give together.
+	// It counts after when and forEach, so a component that is skipped counts none.
 	MaxComponents = 50
 	// MaxNestingDepth is the length of the longest chain of models, each naming the next as
 	// the type of an entry of spec.components. A model that names no model has depth 1.

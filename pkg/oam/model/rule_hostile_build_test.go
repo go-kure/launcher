@@ -222,7 +222,7 @@ func TestHostileBuild_PartsAcrossNestedModels(t *testing.T) {
 func TestHostileBuild_ForEachOverALargeList(t *testing.T) {
 	tr, _ := registered(t, modelHeader+hugeList)
 	err := transformWith(tr, orders(), nil)
-	wantBuildLimit(t, err, "more than 50 components in one render")
+	wantBuildLimit(t, err, "more than 50 components and carrier traits in one render")
 	if strings.Contains(err.Error(), "more than 500 components") {
 		t.Errorf("error %q names the limit of the build, want the limit of one render", err)
 	}

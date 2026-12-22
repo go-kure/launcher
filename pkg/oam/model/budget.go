@@ -10,8 +10,8 @@ import (
 )
 
 const (
-	// MaxBuildComponents is the number of components all the model renders of one build give
-	// together. MaxComponents bounds one render.
+	// MaxBuildComponents is the number of components and carrier traits all the model renders of
+	// one build give together. MaxComponents bounds one render.
 	MaxBuildComponents = 500
 	// MaxBuildCost is the actual cost, in CEL cost units, that all the expressions of one build
 	// spend together. The limit of one expression is a lower constant of the expression engine.
@@ -69,7 +69,7 @@ func (b *buildBudget) chargeComponents(n int) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if n > MaxBuildComponents-b.components {
-		return errors.Errorf("%w: the build's models give more than %d components", ErrLimit, MaxBuildComponents)
+		return errors.Errorf("%w: the build's models give more than %d components and carrier traits", ErrLimit, MaxBuildComponents)
 	}
 	b.components += n
 	return nil
