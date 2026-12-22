@@ -37,6 +37,15 @@ decoded strictly at every depth: an unknown key is refused wherever it sits
   `encodeUsagesInRequest`, `isCA`, `nameConstraints`), and what is written
   to the Secret (`secretTemplate`, `keystores`, `additionalOutputFormats`),
   with `revisionHistoryLimit`.
+- **An ML-DSA private key** (`privateKey.algorithm: MLDSA`, cert-manager
+  v1.22.0 or later) is behind cert-manager's `MLDSAPrivateKeys` feature gate,
+  alpha and off by default, in the webhook and in the controller. With it off
+  the webhook refuses a new Certificate and the controller issues none.
+  Launcher cannot see the gate, so the component builds either way.
+  `privateKey.size` selects the parameter set: `44` (the default), `65` or
+  `87`. Leave `signatureAlgorithm` unset. Unset `usages` are
+  `digital signature` alone, and cert-manager refuses `key encipherment`.
+  `privateKey.encoding` is ignored: the key is always encoded as `PKCS8`.
 - **A duration is carried in Go's spelling.** `duration`, `renewBefore` and
   the other durations of these types are authored as a Go duration string
   and nothing else, and the object carries the same duration as Go writes

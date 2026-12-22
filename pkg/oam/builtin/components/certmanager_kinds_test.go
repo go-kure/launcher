@@ -387,7 +387,33 @@ func TestCertificateKind_KeystorePassword(t *testing.T) {
 	}
 }
 
-// TestCertManagerKinds_WrittenUnauthored: what the API's types write into the
+// TestCertificateKind_MLDSAKey: the private key algorithm cert-manager v1.22.0
+// added builds with every parameter set and with none, and the object carries
+// what was authored. The feature gate it needs is the cluster's to answer.
+func TestCertificateKind_MLDSAKey(t *testing.T) {
+	for name, size := range map[string]int{"no size": 0, "ML-DSA-44": 44, "ML-DSA-65": 65, "ML-DSA-87": 87} {
+		t.Run(name, func(t *testing.T) {
+			privateKey := map[string]any{"algorithm": "MLDSA"}
+			if size != 0 {
+				privateKey["size"] = size
+			}
+			objs, err := pvTransform("certificate", &components.CertificateHandler{}, certificateWith("privateKey", privateKey), nil)
+			if err != nil || len(objs) != 1 {
+				t.Fatalf("transform: %d objects, err %v", len(objs), err)
+			}
+			cert, ok := objs[0].(*certv1.Certificate)
+			if !ok {
+				t.Fatalf("generated a %T, want the Certificate", objs[0])
+			}
+			want := &certv1.CertificatePrivateKey{Algorithm: certv1.MLDSAKeyAlgorithm, Size: size}
+			if !reflect.DeepEqual(cert.Spec.PrivateKey, want) {
+				t.Errorf("privateKey = %+v, want %+v", cert.Spec.PrivateKey, want)
+			}
+		})
+	}
+}
+
+// TestCertManagerKinds_WrittenUnauthored:what the API's types write into the
 // object that the author did not: an empty reference where the type holds one
 // by value. The API accepts each, and cert-manager reads an empty name as no
 // reference. The kind's README entry states them.

@@ -76,7 +76,7 @@ var typeSets = map[reflect.Type][]any{
 	reflect.TypeFor[vmv1alpha1.VMDistributedTrafficMode]():    enumValues(orEmpty([]vmv1alpha1.VMDistributedTrafficMode{vmv1alpha1.VMDistributedTrafficModeReadWrite, vmv1alpha1.VMDistributedTrafficModeReadOnly, vmv1alpha1.VMDistributedTrafficModeWriteOnly, vmv1alpha1.VMDistributedTrafficModeMaintenance})),
 	reflect.TypeFor[cmacme.ACMERenewalInformationSource]():    enumValues(orEmpty([]string{"ARI", "None"})),
 	reflect.TypeFor[certv1.CertificateOutputFormatType]():     enumValues(orEmpty([]string{"CombinedPEM", "DER"})),
-	reflect.TypeFor[certv1.PrivateKeyAlgorithm]():             enumValues(orEmpty([]string{"ECDSA", "Ed25519", "RSA"})),
+	reflect.TypeFor[certv1.PrivateKeyAlgorithm]():             enumValues(orEmpty([]string{"ECDSA", "Ed25519", "MLDSA", "RSA"})),
 	reflect.TypeFor[certv1.PrivateKeyEncoding]():              enumValues(orEmpty([]string{"PKCS1", "PKCS8"})),
 	reflect.TypeFor[certv1.PrivateKeyRotationPolicy]():        enumValues(orEmpty([]string{"Always", "Never"})),
 	reflect.TypeFor[esv1.ExternalSecretCreationPolicy]():      enumValues([]string{"CreateOrMerge", "Merge", "None", "Orphan", "Owner"}),

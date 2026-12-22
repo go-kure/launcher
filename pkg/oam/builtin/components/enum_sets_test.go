@@ -85,10 +85,6 @@ var enumOverrides = map[string]struct {
 	"validatingwebhookconfiguration.webhooks[].sideEffects": {[]string{"None", "NoneOnDryRun"}, webhookSideEffects},
 	"validatingadmissionpolicy.validations[].reason":        {[]string{"Forbidden", "Invalid", "RequestEntityTooLarge"}, validationReasons},
 
-	// MLDSA is added in cert-manager v1.22.0, behind its MLDSAPrivateKeys
-	// feature gate, and not offered yet.
-	"certificate.privateKey.algorithm": {[]string{"ECDSA", "Ed25519", "RSA"}, "added in cert-manager v1.22.0, not offered yet"},
-
 	// launcher's own refusal (restartRuleActions, container_fields.go).
 	"role-deployment.initContainers[].restartPolicyRules[].action": {[]string{"Restart"}, "role-deployment leaves RestartAllContainers out"},
 }
