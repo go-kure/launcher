@@ -63,7 +63,7 @@ var typeSets = map[reflect.Type][]any{
 	reflect.TypeFor[metav1.StatusReason]():                    enumValues(orEmpty([]metav1.StatusReason{metav1.StatusReasonForbidden, metav1.StatusReasonInvalid, metav1.StatusReasonRequestEntityTooLarge})),
 	reflect.TypeFor[monitoringv1.AdditionalLabelSelectors]():  enumValues(orEmpty([]string{"OnResource", "OnShard"})),
 	reflect.TypeFor[monitoringv1.RemoteWriteMessageVersion](): enumValues(orEmpty(monitoringRemoteWrites)),
-	reflect.TypeFor[monitoringv1.RemoteWriteMode]():           enumValues(orEmpty([]monitoringv1.RemoteWriteMode{monitoringv1.RemoteWriteModeNone, monitoringv1.RemoteWriteModeStateless, monitoringv1.RemoteWriteModeStatelessST})),
+	reflect.TypeFor[monitoringv1.RemoteWriteMode]():           enumValues([]monitoringv1.RemoteWriteMode{monitoringv1.RemoteWriteModeNone, monitoringv1.RemoteWriteModeStateless, monitoringv1.RemoteWriteModeStatelessST}),
 	reflect.TypeFor[monitoringv1.Scheme]():                    enumValues(orEmpty([]string{"HTTP", "HTTPS", "http", "https"})),
 	reflect.TypeFor[monitoringv1.ScrapeProtocol]():            enumValues(orEmpty(monitoringScrapeProtocols)),
 	reflect.TypeFor[monitoringv1.ShardingStrategyMode]():      enumValues(orEmpty([]string{"Address", "Topology"})),

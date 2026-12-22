@@ -198,7 +198,7 @@ fail late and out of sight. Each is refused, under any policy and none, at
   `web.httpConfig` (0.22.0), `clusterTLS` (0.24.0), `clusterLabel` (0.26.0),
   `enableFeatures` (0.27.0), `limits.maxSilences` and
   `limits.maxPerSilenceBytes` (0.28.0), `clusterPeerName` (0.30.0),
-  `web.corsOrigin` (0.34.2), `autoGomemlimit` (0.35.0). Under
+  `web.corsOrigin` (0.34.2), `autoGomemlimit.enabled`, true or false (0.35.0). Under
   `alertmanagerConfiguration.global`: `httpConfig.authorization`,
   `httpConfig.oauth2` and `httpConfig.followRedirects` (0.22.0); `telegram`
   (0.24.0); `webex`, `httpConfig.enableHttp2`, `httpConfig.tlsConfig.minVersion`
@@ -860,7 +860,8 @@ it**, as on `alertmanager`, under any policy and none, at
   each Secret key's volume above,
   `/etc/thanos/rules/thanos-ruler-<name>-rulefiles-<n>` (:297-302, :394,
   :441-471, :601-626), and `/etc/thanos/google-iam/<secret>` of each
-  `remoteWrite` entry's `googleIAM` credentials, whatever `version` names.
+  `remoteWrite` entry's `googleIAM` credentials, which the operator mounts from
+  Thanos 0.37.0 and the check refuses whatever `version` names.
 - an entry of `volumeMounts` that breaks a rule of a mount: a `subPath` beside a
   `subPathExpr`, either one absolute or holding a `..` element, a
   `mountPropagation` that is not `None`, `HostToContainer` or `Bidirectional`, a
@@ -889,12 +890,15 @@ it**, as on `alertmanager`, under any policy and none, at
 - `dnsPolicy: None` without `dnsConfig.nameservers`: the API refuses the pods
   the operator copies them into (:539-540).
 - a name the operator's objects cannot be named after: the data volume
-  `thanos-ruler-<name>-data`, unless a claim template's name names it, and the
-  first rule ConfigMap's volume `thanos-ruler-<name>-rulefiles-0` must each be a
-  DNS-1123 label, so a name has no dot and at most 38 characters. Each pod's
-  hostname, `thanos-ruler-<name>-<ordinal>`, is no longer than that volume's
-  name at any replica count. The refusal names the component, or `objectName`
-  where that set the name.
+  `thanos-ruler-<name>-data`, unless a claim template's name names it, and each
+  pod's hostname, `thanos-ruler-<name>-<ordinal>`, must be a DNS-1123 label; and
+  the StatefulSet's name, `thanos-ruler-<name>`, must be at most 52 characters,
+  since the StatefulSet controller labels each pod `controller-revision-hash`
+  with it and a hash. So a name has no dot and at most 39 characters, or 45 where
+  `replicas` is 0, with no pod to name or label. The volume of a rule ConfigMap
+  binds no name: from prometheus-operator v0.96.0 the operator shortens one over
+  63 characters. The refusal names the component, or `objectName` where that set
+  the name.
 - a field the operator reads only from some Thanos version on, where `version`
   is below that version. An unset `version` is judged against the operator
   release launcher vendors (v0.96.0, default v0.42.5), at which no field below
@@ -1267,8 +1271,8 @@ under any policy and none, at `pkg/prometheus/common.go` and
   unset; `thanos-prometheus-http-client-file` where `thanos` is set, whatever
   `thanos.version` names; any `prometheus-<name>-rulefiles-<n>`, the volumes of
   the rule ConfigMaps, of which the operator mounts at least
-  `ruleConfigMapsMinimumCount`, or three where it is unset, whatever the
-  rules (`<n>` a decimal without a leading zero, as the operator writes it:
+  `ruleConfigMapsMinimumCount`, or three where it is unset, and never none,
+  whatever the rules (`<n>` a decimal without a leading zero, as the operator writes it:
   `rulefiles-01` is not reserved); the name the operator derives for each of
   `secrets` and `configMaps` (`secret-<name>`, `configmap-<name>`); and the data
   volume's. Two entries of `secrets`, or of `configMaps`, that the operator's
@@ -1286,7 +1290,8 @@ under any policy and none, at `pkg/prometheus/common.go` and
   `/var/log/prometheus` where `log-file` is added,
   `/etc/prometheus/rules/prometheus-<name>-rulefiles-<n>`,
   `/etc/prometheus/google-iam/<secret>` of each `remoteWrite` entry's `googleIAM`
-  credentials, whatever `version` names, and
+  credentials (mounted from Prometheus 2.55.0, refused whatever `version`
+  names), and
   `/etc/prometheus/secrets/<name>` and `/etc/prometheus/configmaps/<name>` for
   each entry of `secrets` and `configMaps`. The mounts of the web TLS
   credentials, under `/etc/prometheus/web_config/`, are left to the API, as
@@ -1389,8 +1394,9 @@ under any policy and none, at `pkg/prometheus/common.go` and
     each rule ConfigMap's at
     `/etc/prometheus/rules/prometheus-<name>-rulefiles-<n>`, of which the
     operator mounts at least `ruleConfigMapsMinimumCount`, or three where it is
-    unset (server/statefulset.go:514-534), the check knowing the first 1000, so
-    that a log file in a later one is admitted; and, from
+    unset, and never none (server/statefulset.go:514-534), the check knowing the
+    first 1000, so that a log file in a later one is admitted; each `googleIAM`
+    credential's Secret at `/etc/prometheus/google-iam/<secret>`; and, from
     Prometheus v2.24.0 (server/statefulset.go:196), the web configuration and
     the web TLS credentials' directories under `/etc/prometheus/web_config/`
     (`secret/<keySecret>-key`, and `secret/` or `configmap/` `<name>-cert` and
@@ -1548,7 +1554,8 @@ under any policy and none, at `pkg/prometheus/common.go` and
     passes it as a feature flag up to 3.9 and writes it to the configuration
     from 3.10.0), `enableRemoteWriteReceiver` (2.33.0), `enableOTLPReceiver`
     (2.47.0), `remoteWriteReceiverMessageVersions` (2.54.0). `googleIAM` of a
-    remote write entry is refused at reconcile below 2.55.0.
+    remote write entry is refused at reconcile below 2.55.0, wherever the
+    operator generates the configuration.
   - the configuration: `queryLogFile` (2.16.0), `exemplars` (2.29.0),
     `tsdb.outOfOrderTimeWindow` (2.39.0), `bodySizeLimit`, `sampleLimit`,
     `targetLimit`, `labelLimit`, `labelNameLengthLimit` and
@@ -1659,24 +1666,19 @@ under any policy and none, at `pkg/prometheus/common.go` and
   object storage and without `disableCompaction` the operator reads `blockSize`
   at no version; that is not held here.
 - a name the operator's objects cannot be named after: the data volume
-  `prometheus-<name>-db`, the volume of the last rule ConfigMap the operator
-  mounts whatever the rules, `prometheus-<name>-rulefiles-2` where
-  `ruleConfigMapsMinimumCount` is unset (none where it is 0), and the hostname of the last pod of the last
+  `prometheus-<name>-db`, and the hostname of the last pod of the last
   shard, `prometheus-<name>-<replicas-1>` or
   `prometheus-<name>-shard-<shards-1>-<replicas-1>`, must each be a DNS-1123
   label; and the name of the last shard's StatefulSet, `prometheus-<name>` or
   `prometheus-<name>-shard-<shards-1>`, must be at most 52 characters: the
   StatefulSet controller labels each of its pods `controller-revision-hash` with
   that name, a `-` and a hash of up to 10 characters, a label value the API
-  refuses beyond 63 characters. So a name has no dot and at most 40 characters
-  where `ruleConfigMapsMinimumCount` is unset (41 where it is 0, 39 from 11 to
-  100), 33 with 2 to 10 shards, and fewer with more. Neither applies where `replicas`
-  is 0, with no pod to name or label. The operator mounts
-  `ruleConfigMapsMinimumCount` rule ConfigMaps, or three, whatever the rules
-  (server/rules.go:117), and more only where the PrometheusRules it selects
-  outgrow them at half a MiB each; the name of one of those depends on the
-  cluster's rules and is not checked. The refusal names the component, or
-  `objectName` where that set the name.
+  refuses beyond 63 characters. So a name has no dot and at most 41 characters,
+  33 with 2 to 10 shards, and fewer with more. Neither applies where `replicas`
+  is 0, with no pod to name or label. The volume of a rule ConfigMap binds no
+  name: from prometheus-operator v0.96.0 the operator shortens one over 63
+  characters. The refusal names the component, or `objectName` where that set
+  the name.
 
 **The API's expression rules are not checked.** They are listed
 (`prometheusRulesLeft`) and left to the API server: with the sharding strategy

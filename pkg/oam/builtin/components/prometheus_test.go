@@ -1116,12 +1116,12 @@ func TestPrometheus_ReplicasTimesShards(t *testing.T) {
 	}
 }
 
-// TestPrometheus_Name: the operator names the data volume, the rule
-// ConfigMaps' volumes and the pods' hostnames after the Prometheus, each a
-// DNS-1123 label; the third rule ConfigMap's volume, mounted whatever the
-// rules, binds a name to 40 characters at most; the controller-revision-hash
-// label of the last shard's pods, its StatefulSet's name and a hash of up to
-// 10, binds it to fewer where there is more than one shard (33 with 2 to 10).
+// TestPrometheus_Name: the operator names the data volume and the pods'
+// hostnames after the Prometheus, each a DNS-1123 label; the
+// controller-revision-hash label of the last shard's pods, its StatefulSet's
+// name and a hash of up to 10, binds a name to 41 characters with one shard
+// (33 with 2 to 10). The rule ConfigMaps' volumes bind nothing: the operator
+// shortens a long name.
 func TestPrometheus_Name(t *testing.T) {
 	h := &components.PrometheusHandler{}
 	for name, tc := range map[string]struct {
@@ -1129,8 +1129,8 @@ func TestPrometheus_Name(t *testing.T) {
 		props     map[string]any
 		want      string
 	}{
-		"a component name over 40 characters": {strings.Repeat("a", 41), nil,
-			`prometheus "` + strings.Repeat("a", 41) + `": the component name is the Prometheus's name, and the Prometheus operator names the volume of a rule ConfigMap it mounts "prometheus-` + strings.Repeat("a", 41) + `-rulefiles-2", which must be a DNS-1123 label`},
+		"a component name over 41 characters": {strings.Repeat("a", 42), nil,
+			`the Prometheus operator names the StatefulSet "prometheus-` + strings.Repeat("a", 42) + `", of 53 characters`},
 		"a dotted objectName": {"web", map[string]any{oam.ObjectNameProperty: "metrics.example"},
 			`"metrics.example" is not a valid name for this Prometheus`},
 		"the hostname of the last shard's last pod": {strings.Repeat("a", 40), map[string]any{"shards": 1000, "replicas": 11},
@@ -1153,10 +1153,13 @@ func TestPrometheus_Name(t *testing.T) {
 		component string
 		props     map[string]any
 	}{
-		"40 characters":                    {strings.Repeat("a", 40), nil},
-		"33 characters and two shards":     {strings.Repeat("a", 33), map[string]any{"shards": 2}},
-		"31 characters, 1000 shards of 10": {strings.Repeat("a", 31), map[string]any{"shards": 1000, "replicas": 10}},
-		"40 characters, no replica's pod":  {strings.Repeat("a", 40), map[string]any{"shards": 1000, "replicas": 0}},
+		// The rule ConfigMap volume prometheus-<41>-rulefiles-2 is 64
+		// characters, which the operator shortens.
+		"41 characters": {strings.Repeat("a", 41), nil},
+		"40 characters and eleven rule ConfigMaps": {strings.Repeat("a", 40), map[string]any{"ruleConfigMapsMinimumCount": 11}},
+		"33 characters and two shards":             {strings.Repeat("a", 33), map[string]any{"shards": 2}},
+		"31 characters, 1000 shards of 10":         {strings.Repeat("a", 31), map[string]any{"shards": 1000, "replicas": 10}},
+		"40 characters, no replica's pod":          {strings.Repeat("a", 40), map[string]any{"shards": 1000, "replicas": 0}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := policyFreeTransform("prometheus", h, nil, oam.Component{Name: tc.component, Properties: tc.props}); err != nil {

@@ -113,7 +113,7 @@ func (h *ThanosRulerHandler) PropertySchema() map[string]oam.PropertySchema {
 		// The rule for mount paths the kubelet reads as equal is
 		// go-kure/launcher#1050, and the subPath rule is go-kure/launcher#1211.
 		// Neither number belongs in the description, which consumers publish.
-		"volumeMounts": objects("volumeMounts: further volume mounts of the thanos-ruler container. A mount path the operator mounts a volume at is refused: /thanos/data, /etc/thanos/certs, the web configuration file /etc/thanos/web_config/web-config.yaml whatever version names, /etc/thanos/config/<volume> of each Secret key's volume the operator adds (as listed under volumes), /etc/thanos/google-iam/<secret> of each remoteWrite entry's googleIAM credentials whatever version names, and /etc/thanos/rules/thanos-ruler-<name>-rulefiles-<n>; so is the path of an earlier entry written alike, as the API refuses a container with two mounts at one path. A path written otherwise than another entry's, or than a path the operator mounts at, as /thanos/data/, or data beside /data, is admitted: both mounts are made, and one may hide the other, the operator's included; where the kubelet makes the two paths equal (a relative path and its absolute form), CRI-O makes only one of them. The mounts of the web TLS credentials are left to the API. A subPath or subPathExpr of an entry must be relative with no '..' element.",
+		"volumeMounts": objects("volumeMounts: further volume mounts of the thanos-ruler container. A mount path the operator mounts a volume at is refused: /thanos/data, /etc/thanos/certs, the web configuration file /etc/thanos/web_config/web-config.yaml whatever version names, /etc/thanos/config/<volume> of each Secret key's volume the operator adds (as listed under volumes), /etc/thanos/google-iam/<secret> of each remoteWrite entry's googleIAM credentials (which the operator mounts from Thanos 0.37.0, refused whatever version names), and /etc/thanos/rules/thanos-ruler-<name>-rulefiles-<n>; so is the path of an earlier entry written alike, as the API refuses a container with two mounts at one path. A path written otherwise than another entry's, or than a path the operator mounts at, as /thanos/data/, or data beside /data, is admitted: both mounts are made, and one may hide the other, the operator's included; where the kubelet makes the two paths equal (a relative path and its absolute form), CRI-O makes only one of them. The mounts of the web TLS credentials are left to the API. A subPath or subPathExpr of an entry must be relative with no '..' element.",
 			"One volume mount."+core+"VolumeMount in the Kubernetes API reference."),
 		"objectStorageConfig":     object("objectStorageConfig: the Secret key that holds the object storage configuration the ruler uploads its blocks to. objectStorageConfigFile takes precedence." + secretKey),
 		"objectStorageConfigFile": text("objectStorageConfigFile: the path, in the thanos-ruler container, of the object storage configuration file. Takes precedence over objectStorageConfig."),
@@ -167,7 +167,7 @@ func (h *ThanosRulerHandler) PropertySchema() map[string]oam.PropertySchema {
 		"additionalArgs": objects("additionalArgs: further command-line arguments of the thanos-ruler container, passed as they are; launcher does not read them. Upstream documents that an argument the operator already sets, or an invalid one, fails the reconciliation.",
 			"One argument: name (required) and value."),
 		"web": object("web: the web server's settings: tlsConfig and httpConfig." + decoded + "ThanosRulerWebSpec in its API reference."),
-		"remoteWrite": objects("remoteWrite: the remote write endpoints the ruler sends its series to; with one, the ruler keeps no data of its own. Refused below Thanos v0.24.0, where the operator refuses the object at reconcile; a field of an entry is refused below the Thanos version the operator reads it from. At every version the operator can parse, an entry's azureAd with no authentication method is refused, as the operator refuses it at reconcile, and so are six fields of an entry the operator passes to Thanos at no version: azureAd.workloadIdentity, azureAd.scope, mode, queueConfig.maxRetries, queueConfig.shardByLabels and a sigv4.externalId with a roleArn. googleIAM with no credentials uses the pod's own identity; the operator refuses googleIAM beside another authentication method. The deprecated bearerToken of an entry is refused under an EnvironmentPolicy that forbids explicit secrets; every other credential of an entry is the key of a Secret or the path of a file in the container. Launcher does not read a credential written into a header or a URL.",
+		"remoteWrite": objects("remoteWrite: the remote write endpoints the ruler sends its series to; with one, the ruler keeps no data of its own. Refused below Thanos v0.24.0, where the operator refuses the object at reconcile; a field of an entry is refused below the Thanos version the operator reads it from. At every version the operator can parse, an entry's azureAd with no authentication method is refused, as the operator refuses it at reconcile, and so are six fields of an entry the operator passes to Thanos at no version: azureAd.workloadIdentity, azureAd.scope, mode, queueConfig.maxRetries, queueConfig.shardByLabels and a sigv4.externalId with a roleArn. googleIAM with no credentials uses Google's Application Default Credentials; the operator refuses googleIAM beside another authentication method. The deprecated bearerToken of an entry is refused under an EnvironmentPolicy that forbids explicit secrets; every other credential of an entry is the key of a Secret or the path of a file in the container. Launcher does not read a credential written into a header or a URL.",
 			"One endpoint: url, required. An empty action of a writeRelabelConfigs rule is refused, since the API server would replace it with replace."+decoded+"RemoteWriteSpec in its API reference."),
 		"terminationGracePeriodSeconds": number("terminationGracePeriodSeconds: how many seconds the pods are given to stop. Unset, the operator's default of 120. At least 0."),
 		"enableFeatures": texts("enableFeatures: the Thanos Ruler feature flags to enable. Refused below Thanos v0.39.0, where the operator drops it.",
@@ -497,27 +497,35 @@ func thanosRulerRuleFiles(name string) string {
 // operator's own collide with (refuseGeneratedVolumes, refuseGeneratedMounts),
 // which the name partly decides. The operator names the data volume
 // thanos-ruler-<name>-data (volumeName and prefixedName,
-// pkg/thanos/statefulset.go:585-591 at prometheus-operator v0.94.1), and the
-// first rule ConfigMap and its volume thanos-ruler-<name>-rulefiles-0
-// (thanosRulerRuleFiles), the longer: the API refuses a volume name that is
-// not a DNS-1123 label, so a name is at most 38 characters. The StatefulSet,
-// thanos-ruler-<name>, gives each pod the hostname
-// thanos-ruler-<name>-<ordinal>, which at any replica count the API admits is
-// no longer than that volume's name, so it is not checked apart.
+// pkg/thanos/statefulset.go:585-591 at prometheus-operator v0.94.1). The
+// StatefulSet, thanos-ruler-<name>, gives each pod the hostname
+// thanos-ruler-<name>-<ordinal>, and labels it controller-revision-hash with its
+// own name, which binds a name to 39 characters where there is a pod. The
+// volume of a rule ConfigMap binds nothing: from prometheus-operator v0.96.0
+// the operator shortens a name over 63 characters (DNS1123VolumeName,
+// pkg/thanos/statefulset.go:477).
 func validateThanosRulerName(name, componentName string, spec *monitoringv1.ThanosRulerSpec) error {
-	ruleFiles := thanosRulerRuleFiles(name)
-	if err := validateOperatorObjectName(operatorObjectName{
+	n := operatorObjectName{
 		kind:          "ThanosRuler",
 		label:         "thanosruler",
 		name:          name,
 		componentName: componentName,
 		dataVolume:    "thanos-ruler-" + name + "-data",
-		derived:       []derivedName{{"the Prometheus operator names the volume of the first rule ConfigMap", ruleFiles + "0"}},
 		storage:       spec.Storage,
 		volumes:       spec.Volumes,
-	}); err != nil {
+	}
+	replicas := int32(1)
+	if spec.Replicas != nil {
+		replicas = *spec.Replicas
+	}
+	if replicas > 0 {
+		n.statefulSet = "thanos-ruler-" + name
+		n.derived = []derivedName{{"the pod of the last replica takes the hostname", fmt.Sprintf("%s-%d", n.statefulSet, replicas-1)}}
+	}
+	if err := validateOperatorObjectName(n); err != nil {
 		return err
 	}
+	ruleFiles := thanosRulerRuleFiles(name)
 	if err := refuseGeneratedThanosRulerVolumes(ruleFiles, spec); err != nil {
 		return err
 	}
