@@ -2108,9 +2108,11 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 				result.Traits[j].ruleInput = traitInput
 				result.Traits[j].sealed = true
 				result.Traits[j].synthesized = inputChecked
-				// A trait lowered from a forwarded one keeps its authored slot, so a
-				// sibling group still applies it in authored order (applyEntryTraits).
+				// A trait lowered from a forwarded one keeps its authored slot, for its
+				// origin and names, and its place among the forwarded traits, so a
+				// sibling group still applies it in order (applyEntryTraits).
 				result.Traits[j].authoredIndex = trait.authoredIndex
+				result.Traits[j].order = trait.order
 				names[j] = result.Traits[j].Type
 				if err := t.validateEmittedTrait(&result.Traits[j]); err != nil {
 					return false, steps, atOrigin(err, traitOrigin)
@@ -2402,7 +2404,8 @@ func forwardedIndex(trait *Trait, original []Trait) int {
 
 // forwardableTraits returns a copy of traits with every element marked as the
 // origin of any by-value copy a component rule makes of it (Trait.forwardedFrom),
-// for isForwardedTrait. A copy, never the caller's slice: marking in place would
+// for isForwardedTrait, and with its place among them (Trait.order), which every
+// copy keeps, one the rule rewrites included. A copy, never the caller's slice: marking in place would
 // leave the mark on the authored document's own trait elements, outside the one
 // rule invocation it describes. nil is returned as is; an empty slice gets its own
 // zero-capacity storage, so appending through the copy cannot reach spare capacity
@@ -2415,8 +2418,37 @@ func forwardableTraits(traits []Trait) []Trait {
 	copy(out, traits)
 	for i := range out {
 		out[i].forwardedFrom = &out[i]
+		out[i].order = &i
 	}
 	return out
+}
+
+// objectWideTraits are the trait types that cover every object a component generates. Where a
+// component becomes several components, each generates its own objects, so each takes these.
+var objectWideTraits = map[string]bool{"metadata": true, "prune-protection": true, "force-replace": true}
+
+// IsObjectWideTrait reports whether traitType, a trait type as it is registered (not an
+// identity), covers every object of a component: `metadata`, `prune-protection` and
+// `force-replace`. A rule that lowers one component to several gives such a trait to each.
+func IsObjectWideTrait(traitType string) bool { return objectWideTraits[traitType] }
+
+// TraitWithoutPodMetadata returns trait as a component that does not take pod metadata receives
+// it: a `metadata` trait without `podMetadata` and the `workload` that chooses its pod
+// (go-kure/launcher#2023), so it stamps the component's objects and is never refused for a pod
+// template the component does not have. trait is not changed; any other trait, and a `metadata`
+// trait with no `podMetadata`, is returned as it is.
+func TraitWithoutPodMetadata(trait Trait) Trait {
+	if trait.Type != "metadata" {
+		return trait
+	}
+	if _, has := trait.Properties["podMetadata"]; !has {
+		return trait
+	}
+	props := maps.Clone(trait.Properties)
+	delete(props, "podMetadata")
+	delete(props, "workload")
+	trait.Properties = props
+	return trait
 }
 
 // documentRuleInput returns the copy of doc a document rule is handed: the same

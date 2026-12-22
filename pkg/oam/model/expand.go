@@ -263,8 +263,11 @@ func (c *Compiled) Expand(tr *oam.Transformer, sc Scope, naming func(oam.NameReq
 type expansion struct {
 	comps []oam.Component
 	// traits are the carrier traits a trait document asked for, in document order.
-	traits    []oam.Trait
-	ids       []string
+	traits []oam.Trait
+	ids    []string
+	// ownTraits is the number of traits the model wrote on each component, set where the traits
+	// of the model's own component were forwarded to them (Rule.forwardTraits), else nil.
+	ownTraits []int
 	parts     map[string]map[string]any
 	published map[string]publishedPart
 }
@@ -316,10 +319,15 @@ func (c *Compiled) expand(tr *oam.Transformer, sc Scope, naming func(oam.NameReq
 		if len(c.carriers) > 0 {
 			return nil, errors.Errorf("%w: spec.parts: no part emitted a component and no carrier trait was asked for", ErrInvalid)
 		}
-		return nil, errors.Errorf("%w: spec.parts: no part emitted a component", ErrInvalid)
+		return nil, errNothingEmitted
 	}
 	return exp, nil
 }
+
+// errNothingEmitted is the refusal of an expansion that gives nothing. A model with a traitsTo
+// says it in the terms of that list (Rule.render). There it can only be this model's own: a
+// query renders a model only when it publishes outputs, and that one emits the part it publishes.
+var errNothingEmitted = errors.Errorf("%w: spec.parts: no part emitted a component", ErrInvalid)
 
 // buildCarrierTrait evaluates one carrier trait in sc: nil when its when is false, else the
 // trait to put on the carrier. have is the number of components and traits already given: a

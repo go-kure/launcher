@@ -158,9 +158,9 @@ type traitStep struct {
 
 // traitSteps returns the traits applyEntryTraits applies, in order: an entry's own
 // traits in slice order, or, for a collapsed sibling group, every member's traits
-// merged into authored order. The rule's own traits (no authored slot) come first,
-// in member order, then the traits it forwarded, ascending by the slot each held in
-// the component the rule was handed (Trait.authoredIndex); a trait forwarded to two
+// merged into authored order. The traits the rule constructed come first, in member
+// order, then the ones it forwarded or copied, ascending by the place each held
+// in the component the rule was handed (Trait.order); a trait forwarded to two
 // members applies on each, in member order. Applied member by member instead, a
 // group's trait sub-applications would follow its members rather than the authored
 // traits, and a component re-expressed as a group would not stay byte-identical.
@@ -175,7 +175,7 @@ func (e componentEntry) traitSteps(app *Application) []traitStep {
 		}
 	}
 	sort.SliceStable(steps, func(i, j int) bool {
-		a, b := steps[i].traits[0].authoredIndex, steps[j].traits[0].authoredIndex
+		a, b := steps[i].traits[0].order, steps[j].traits[0].order
 		if a == nil || b == nil {
 			return a == nil && b != nil
 		}

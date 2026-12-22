@@ -364,8 +364,8 @@ func TestTraitRule_PartTraitsAreSealed(t *testing.T) {
 	}
 }
 
-// A trait on a component of a model type stays refused (go-kure/launcher#1528), whatever the
-// trait is.
+// A trait document's trait on a component of a model that names no traitsTo is refused, as any
+// trait that is not object-wide is (go-kure/launcher#2051).
 func TestTraitRule_TraitOnModelComponentStillRefused(t *testing.T) {
 	tr, reg := registeredTrait(t, traitHeader+stampParts)
 	m, err := model.Load([]byte(modelHeader + `

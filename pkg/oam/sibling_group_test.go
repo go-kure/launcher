@@ -1,6 +1,7 @@
 package oam
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -400,12 +401,17 @@ func TestSiblingGroup_TraitSubApplicationRenamedByPolicy(t *testing.T) {
 }
 
 // namedSubTrait appends a sub-application named <component>-<trait type>, so the
-// bundle's application order shows the order its traits were applied in.
+// bundle's application order shows the order its traits were applied in. A second
+// one of a name takes "-again": two members of a group may not create one name.
 type namedSubTrait struct{}
 
 func (namedSubTrait) CanHandle(string) bool { return true }
 func (namedSubTrait) Apply(trait *Trait, app *stack.Application, b *stack.Bundle) error {
-	b.Applications = append(b.Applications, stack.NewApplication(app.Name+"-"+trait.Type, app.Namespace, &siblingStub{}))
+	name := app.Name + "-" + trait.Type
+	if slices.ContainsFunc(b.Applications, func(a *stack.Application) bool { return a.Name == name }) {
+		name += "-again"
+	}
+	b.Applications = append(b.Applications, stack.NewApplication(name, app.Namespace, &siblingStub{}))
 	return nil
 }
 
@@ -422,13 +428,23 @@ func (hopTraitRule) LowerTrait(*Trait, LoweringContext) (LoweringResult, error) 
 // carries after the component's own.
 func traitOrderApps(t *testing.T, rule emitRule, traitTypes ...string) []string {
 	t.Helper()
+	return traitOrderAppsUnder(t, []emitRule{rule}, traitTypes...)
+}
+
+// traitOrderAppsUnder is traitOrderApps under several rules; the authored
+// component is of the first one's type.
+func traitOrderAppsUnder(t *testing.T, rules []emitRule, traitTypes ...string) []string {
+	t.Helper()
 	handlers := map[string]TraitHandler{}
-	for _, typ := range []string{"t0", "t1", "own", "t-hop"} {
+	for _, typ := range []string{"t0", "t1", "own", "own2", "built", "t-hop"} {
 		handlers[typ] = namedSubTrait{}
 	}
 	tr := NewTransformer(map[string]ComponentHandler{"a": stubHandler("a", 0), "b": stubHandler("b", 0)}, handlers)
-	tr.RegisterComponentLowering(rule)
+	for _, rule := range rules {
+		tr.RegisterComponentLowering(rule)
+	}
 	tr.RegisterTraitLowering(hopTraitRule{})
+	rule := rules[0]
 	authored := Component{Name: "web", Type: rule.typ}
 	for _, typ := range traitTypes {
 		authored.Traits = append(authored.Traits, Trait{Type: typ, Properties: map[string]any{}})
@@ -470,6 +486,100 @@ func TestSiblingGroup_LoweredTraitKeepsAuthoredSlot(t *testing.T) {
 	got := traitOrderApps(t, crossRule, "t0", "hop")
 	if want := []string{"web-own", "web-t0", "web-t-hop"}; strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("trait sub-applications = %v, want %v", got, want)
+	}
+}
+
+// TestSiblingGroup_OrderSurvivesASecondLowering: a rule that adds two traits of
+// its own ahead of the forwarded ones and whose component is lowered again, to a
+// group, keeps them ahead. A trait that a trait rule lowers keeps its place.
+func TestSiblingGroup_OrderSurvivesASecondLowering(t *testing.T) {
+	ownFirst := emitRule{"outer", func(c *Component) []Component {
+		own := []Trait{{Type: "own", Properties: map[string]any{}}, {Type: "own2", Properties: map[string]any{}}}
+		return []Component{{Name: c.Name, Type: "inner", Properties: map[string]any{}, Traits: append(own, c.Traits...)}}
+	}}
+	group := emitRule{"inner", func(c *Component) []Component {
+		return []Component{
+			{Name: c.Name, Type: "a", Properties: map[string]any{}, Traits: c.Traits},
+			{Name: c.Name, Type: "b", Properties: map[string]any{}},
+		}
+	}}
+	got := traitOrderAppsUnder(t, []emitRule{ownFirst, group}, "t0", "hop")
+	if want := []string{"web-own", "web-own2", "web-t0", "web-t-hop"}; strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("trait sub-applications = %v, want %v", got, want)
+	}
+}
+
+// TestSiblingGroup_OrderByShapeOfCopy: whatever a rule does with a trait it was
+// handed, the group applies it where it stood, and applies the traits the rule
+// built itself first. Each shape after one lowering and after two.
+func TestSiblingGroup_OrderByShapeOfCopy(t *testing.T) {
+	// Each split hands the rule's traits to members a and b, the last one to a, so
+	// that member order alone would apply it first.
+	last := func(in []Trait) int { return len(in) - 1 }
+	shapes := []struct {
+		name     string
+		authored []string
+		split    func(in []Trait) (a, b []Trait)
+		// built and after are what the group applies ahead of, and behind, the
+		// traits the rule was handed.
+		built, after []string
+	}{
+		{name: "copied by value", authored: []string{"t0", "t1"},
+			split: func(in []Trait) ([]Trait, []Trait) {
+				return []Trait{in[last(in)]}, append([]Trait(nil), in[:last(in)]...)
+			}},
+		{name: "rewritten", authored: []string{"t0", "t1"},
+			split: func(in []Trait) ([]Trait, []Trait) {
+				rewritten := in[last(in)]
+				rewritten.Properties = map[string]any{}
+				return []Trait{rewritten}, in[:last(in)]
+			}},
+		{name: "on both members", authored: []string{"t0", "t1"},
+			split: func(in []Trait) ([]Trait, []Trait) { return []Trait{in[last(in)]}, in },
+			after: []string{"web-t1-again"}},
+		{name: "built by the rule", authored: []string{"t0", "t1"},
+			split: func(in []Trait) ([]Trait, []Trait) {
+				return in, []Trait{{Type: "built", Properties: map[string]any{}}}
+			},
+			built: []string{"web-built"}},
+		{name: "lowered by a trait rule", authored: []string{"t0", "hop"},
+			split: func(in []Trait) ([]Trait, []Trait) { return []Trait{in[last(in)]}, in[:last(in)] }},
+	}
+	// ownFirst adds two traits of its own ahead of the authored ones, so that the
+	// next lowering finds them at other places than the first did.
+	ownFirst := emitRule{"outer", func(c *Component) []Component {
+		own := []Trait{{Type: "own", Properties: map[string]any{}}, {Type: "own2", Properties: map[string]any{}}}
+		return []Component{{Name: c.Name, Type: "inner", Properties: map[string]any{}, Traits: append(own, c.Traits...)}}
+	}}
+	for _, shape := range shapes {
+		group := emitRule{"inner", func(c *Component) []Component {
+			a, b := shape.split(c.Traits)
+			return []Component{
+				{Name: c.Name, Type: "a", Properties: map[string]any{}, Traits: a},
+				{Name: c.Name, Type: "b", Properties: map[string]any{}, Traits: b},
+			}
+		}}
+		lowerings := []struct {
+			name  string
+			rules []emitRule
+			own   []string
+		}{
+			{"one lowering", []emitRule{group}, nil},
+			{"two lowerings", []emitRule{ownFirst, group}, []string{"web-own", "web-own2"}},
+		}
+		for _, l := range lowerings {
+			t.Run(shape.name+", "+l.name, func(t *testing.T) {
+				want := append(append([]string(nil), shape.built...), l.own...)
+				for _, typ := range shape.authored {
+					want = append(want, "web-"+strings.Replace(typ, "hop", "t-hop", 1))
+				}
+				want = append(want, shape.after...)
+				got := traitOrderAppsUnder(t, l.rules, shape.authored...)
+				if strings.Join(got, ",") != strings.Join(want, ",") {
+					t.Errorf("trait sub-applications = %v, want %v", got, want)
+				}
+			})
+		}
 	}
 }
 

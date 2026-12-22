@@ -430,8 +430,8 @@ func (OCIRule) LowerComponent(comp *oam.Component, lctx oam.LoweringContext) (oa
 		source.Name = comp.Name
 		source.Annotations = maps.Clone(comp.Annotations)
 		for _, t := range comp.Traits {
-			if roleObjectTraits[t.Type] {
-				source.Traits = append(source.Traits, roleMemberTrait(t, false))
+			if oam.IsObjectWideTrait(t.Type) {
+				source.Traits = append(source.Traits, oam.TraitWithoutPodMetadata(t))
 			}
 		}
 		spec := memberNameSpec(&OCIRepositoryHandler{}, oam.NameRoleOCISource)

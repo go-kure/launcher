@@ -114,6 +114,11 @@ func (r *Rule) emit(exp *expansion, budget *buildBudget, lctx oam.LoweringContex
 		return errors.Wrapf(err, "model: %s", r.m.Key())
 	}
 	for i, c := range exp.comps {
+		// The hook is told what the model emitted: a forwarded trait is on the component the
+		// consumer authored.
+		if exp.ownTraits != nil {
+			c.Traits = c.Traits[:exp.ownTraits[i]]
+		}
 		if err := lctx.EmitModelComponent(r.m.Key(), exp.ids[i], c); err != nil {
 			return err
 		}
@@ -126,6 +131,11 @@ func (r *Rule) emit(exp *expansion, budget *buildBudget, lctx oam.LoweringContex
 // model once, on the allocator it is given, to learn the name each part gets; the build holds
 // the answer against the component each part emitted (oam.OutputDecl, ForwardOf). A model that
 // publishes nothing renders nothing here.
+//
+// The query answers names and is no validation of the component: the target rule of spec.traitsTo
+// is enforced here only for a model that publishes outputs, and a trait forwarded into a part that
+// is itself a model is not checked, because the records of the parts are read before forwarding.
+// The build and EndpointsNamed refuse both.
 func (r *Rule) Outputs(comp *oam.Component, lctx oam.LoweringContext) ([]oam.OutputDecl, error) {
 	c, err := r.compiled()
 	if err != nil {
@@ -192,16 +202,29 @@ func (r *Rule) EndpointsNamed(comp *oam.Component, lctx oam.LoweringContext) ([]
 	return eps, nil
 }
 
-// render expands one component of the model under the limits of the build lctx belongs to. It
-// is the whole of a lowering but the check of the size and the emission to the consumer hook.
+// render expands one component of the model under the limits of the build lctx belongs to, and
+// gives its traits to the parts (forwardTraits). It is the whole of a lowering but the check of
+// the size and the emission to the consumer hook.
 func (r *Rule) render(comp *oam.Component, lctx oam.LoweringContext) (*expansion, *buildBudget, error) {
 	if err := r.needNamer(lctx); err != nil {
 		return nil, nil, err
 	}
-	if err := refuseTraits(comp, r.m.Key()); err != nil {
+	if len(r.m.Spec.TraitsTo) == 0 {
+		if err := refuseTraits(comp, r.m.Key()); err != nil {
+			return nil, nil, err
+		}
+	}
+	exp, budget, err := r.renderFor(comp.Name, comp.Properties, Self{Name: comp.Name, Application: lctx.Application()}, lctx)
+	if err != nil {
+		if len(r.m.Spec.TraitsTo) > 0 && errors.Is(err, errNothingEmitted) {
+			return nil, nil, r.noTarget(comp.Name, 0)
+		}
 		return nil, nil, err
 	}
-	return r.renderFor(comp.Name, comp.Properties, Self{Name: comp.Name, Application: lctx.Application()}, lctx)
+	if err := r.forwardTraits(comp, exp); err != nil {
+		return nil, nil, err
+	}
+	return exp, budget, nil
 }
 
 // needNamer refuses a lowering context that carries no name allocator.

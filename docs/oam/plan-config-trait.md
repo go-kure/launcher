@@ -60,10 +60,10 @@ spec:
   says so in its own comment: the `redis-sidecar` trait is "implemented by the downstream consumer's handler".
   A trait type that has neither a handler nor a lowering rule fails with "no handler for trait type"; a
   `CapabilityDefinition` provides neither.
-- **A model defines a component type, and cannot carry a trait on its own component.** `model.Registry` registers
-  a component lowering rule, and `refuseTraits` refuses a trait on a component of a model type
-  (go-kure/launcher#1528). A part of a model can carry a trait, and the engine treats it as authored
-  (`Rule.EmitsAuthoredTraits`).
+- **A model defines a component type, and could not carry a trait on its own component** when this page was
+  written: `refuseTraits` refused one (go-kure/launcher#1528). go-kure/launcher#2051 forwards such a trait to
+  the model's parts (`pkg/oam/model/README.md`, "Traits on a model component"). A part of a model can carry a
+  trait, and the engine treats it as authored (`Rule.EmitsAuthoredTraits`).
 - **Bounds are published, and nothing reads them.** `oam.PropertySchema.BoundedBy` names the classes of refusal by the
   environment policy that a value at a property can cause. Its own comment says it is a published fact that nothing
   reads to accept or refuse a value. A test holds each class a built-in type declares
@@ -168,7 +168,7 @@ kind and no built-in trait type. Work item 1.
 component rule claims is lowered first, and its custom traits are forwarded to the member the rule chooses. For a
 `webservice`, `WebserviceRule` sends `expose`, `ingress`, `httproute` and `monitoring` to the `service` member
 (`webserviceServiceTraits` in `pkg/oam/builtin/components/webservice.go`), `prune-protection` and `force-replace` to
-every member (`roleObjectTraits`), and every other trait, a configuration trait included, to the `role-deployment`
+every member (`oam.IsObjectWideTrait`), and every other trait, a configuration trait included, to the `role-deployment`
 member, whose properties hold `ports` where the author wrote `port`. The members are the `role-deployment`, the
 `service`, and a `serviceaccount` that the rule adds unless the author names an existing `serviceAccountName`
 (`roleServiceAccount` in `pkg/oam/builtin/components/role_members.go`). Every member keeps the component's name. So
@@ -542,8 +542,8 @@ file, a proposal. Each item gets its own detailed plan when it is filed as an is
 
 - **The spike branch.** `spike/102-custom-definitions` is untouched.
 - **A template language or a plugin interface.** Both ideas in the body of go-kure/launcher#102 stay recorded there.
-- **A trait on a model component** (go-kure/launcher#1528), which stays refused, and the conversion of the Go
-  `monitoring` trait, which is decided against for now.
+- **A trait on a model component** (go-kure/launcher#1528), refused when this page was written and forwarded
+  since go-kure/launcher#2051, and the conversion of the Go `monitoring` trait, which is decided against for now.
 - **Which trait ships.** The route follows the one decided for definitions and models (`pkg/oam/shipped`), and no trait
   uses it yet.
 - **The effort of each work item.** The list gives the order and the dependencies. Each item gets its own plan when it
