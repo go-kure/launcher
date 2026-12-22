@@ -122,7 +122,7 @@ func (h *CertificateHandler) declaredSchema() map[string]oam.PropertySchema {
 		},
 		"usages": withEnum(oam.PropertySchema{
 			Type:        oam.PropertyTypeArray,
-			Description: spec + "usages: the requested key usages and extended key usages. Unset, cert-manager requests `digital signature` and `key encipherment`, or `digital signature` alone for an ECDSA, Ed25519 or MLDSA key.",
+			Description: spec + "usages: the requested key usages and extended key usages. Unset, cert-manager requests `digital signature` and `key encipherment` for an RSA key and `digital signature` for an ECDSA, Ed25519 or MLDSA key; isCA adds `cert sign`.",
 			Items:       names("One usage, as cert-manager names it (\"server auth\", \"client auth\", \"digital signature\")."),
 		}, orEmpty(certificateUsages)...),
 		"privateKey": {
