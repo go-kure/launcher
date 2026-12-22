@@ -182,11 +182,19 @@ type Trait struct {
 	// (sealEmittedNestedTraits). A rule that adds a trait of its own ahead of the
 	// forwarded ones shifts their position in its output; the origin fallback in
 	// lowerDocumentBody reads this instead, so Origin.Index still names the authored
-	// slot. A trait rule's output over a forwarded trait inherits it, and a sibling
-	// group applies its members' traits in that order (applyEntryTraits). nil for a
+	// slot. A trait rule's output over a forwarded trait inherits it. nil for a
 	// trait never forwarded that way, nor lowered from one. It does not stamp the
 	// trait: a forwarded trait stays unstamped, exactly as authored.
 	authoredIndex *int
+	// order is the place the trait, or the one it is a copy of, held among the
+	// traits the last rule was handed (forwardableTraits): written at every
+	// lowering, where authoredIndex keeps the first forwarding, and nil for a trait
+	// a rule constructed. A sibling group applies its members' traits in this order
+	// (traitSteps), and nothing else reads it: a rule that forwards traits into a
+	// component lowered again leaves each of them a place in one list. A trait a
+	// rule takes from LoweringContext.Document, not from the component it was
+	// handed, keeps the place it had there.
+	order *int
 	// naming is what ResolveName resolves a name with (naming.go): the transform's
 	// resolver and where this trait stands. The engine sets it on the copy it
 	// hands a handler's Apply; nil on any other trait, whose ResolveName then

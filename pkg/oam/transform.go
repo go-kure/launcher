@@ -959,6 +959,9 @@ func (t *Transformer) queryProvider(comp *Component, application string, naming 
 		resolved.Type = key
 		comp = &resolved
 	}
+	// A rule reads the component's traits too (a model judges which of them are
+	// object-wide), so their types are written as the transform writes them.
+	comp = t.traitsByKey(comp)
 	// A type is a rule or a handler, never both (RegisterComponent,
 	// RegisterComponentLowering), so this is never a choice.
 	handler := t.findComponentHandler(comp.Type)

@@ -45,11 +45,12 @@ These are settled, so the page does not ask them again.
   and the design adds no profile route. The engine still merges a binding that names an unsealed trait into its
   properties (`Transformer.applyEntryTraits`, `resolveCapability`), for `sidecar` as for any other trait, so a binding
   can supply an omitted `image`. Whatever it supplies meets the pod check of section 3.
-- **Definition kinds with `podSpecs` and model-type components stay out.** A definition kind is a passthrough object, and
+- **Definition kinds with `podSpecs` and model-type components stay out.** (A model-type component takes traits
+  since go-kure/launcher#2051: they land on the model's parts.) A definition kind is a passthrough object, and
   `workloadPodSpec` (`pkg/oam/builtin/traits/workload_target.go`) does not recognise it as a workload, so the new traits
   find no target there. What a trait then does is the caller's: the traits that write into a pod refuse the component with
-  `noWorkloadError` (`configmap`, `external-secret`), and the new traits do the same. A model-type component takes no trait
-  at all (`pkg/oam/model/traits.go`, `refuseTraits`). The component's own policy check still reads a definition kind's
+  `noWorkloadError` (`configmap`, `external-secret`), and the new traits do the same. A model-type component took no
+  trait when this was decided. The component's own policy check still reads a definition kind's
   declared pod paths and markers (`enforcePassthroughPolicy`), and this design changes none of that.
 
 ## What exists today

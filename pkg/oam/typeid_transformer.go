@@ -314,6 +314,30 @@ func (t *Transformer) componentKey(ref string) (string, bool) {
 	return "", false
 }
 
+// traitsByKey returns comp with each trait type that resolves to a declared identity
+// written as the plain name it is registered under, as the transform writes it before
+// a component lowering rule reads it. A type that does not resolve stays as written.
+// comp and its traits are not changed.
+func (t *Transformer) traitsByKey(comp *Component) *Component {
+	var traits []Trait
+	for i, trait := range comp.Traits {
+		id, err := t.traitTypes.resolve(trait.Type)
+		if err != nil || t.traitTypes.keys[id] == trait.Type {
+			continue
+		}
+		if traits == nil {
+			traits = slices.Clone(comp.Traits)
+		}
+		traits[i].Type = t.traitTypes.keys[id]
+	}
+	if traits == nil {
+		return comp
+	}
+	resolved := *comp
+	resolved.Traits = traits
+	return &resolved
+}
+
 // refuseClaimedComponentName panics when typeName, the plain name a handler or a rule is about
 // to register under, already resolves to a declared type registered under another key: an
 // identity resolves before a plain name, so what registers under typeName would never be reached

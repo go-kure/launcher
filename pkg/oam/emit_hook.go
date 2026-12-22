@@ -21,8 +21,9 @@ type ModelEmit struct {
 	Properties map[string]any
 	// Traits are the traits the model emitted the component with, in the order of the part:
 	// each has the type as the model wrote it and the evaluated properties, and a trait whose
-	// when is false is not among them. A trait here holds its Type and Properties only. It is
-	// nil where there are none. The list and the trait properties are copied, and other values
+	// when is false is not among them. A trait forwarded from the model's own component is not
+	// among them either: it is on the component the consumer authored. A trait here holds its
+	// Type and Properties only. It is nil where there are none. The list and the trait properties are copied, and other values
 	// in them shared, as for Properties.
 	Traits []Trait
 }

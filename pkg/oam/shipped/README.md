@@ -299,6 +299,17 @@ existing role, so a wrong owner fails in the operator, not in the build. The mod
 objects and the references; whether the operator reconciles the role and the database on a live
 cluster is not proven here.
 
+**Traits on a workload component.** The model names its four workload parts in `spec.traitsTo`, and
+the mode emits one of them, so a trait such as `env`, `sidecar` or `rbac` on the component acts on
+the workload as it would on a plain `webservice`, `worker` or `job`. `metadata`, `prune-protection`
+and `force-replace` go to every part. In `job` mode a trait that edits a container, such as `env`,
+needs `container: app`, as on a plain `job`.
+
+In `service` and `worker` mode, for an autoscaler use the `scaling` input, not a `scaler` trait:
+the trait is refused, because the model writes `replicas` on the workload part. It is refused also
+where you gave no `replicas`, since the model then writes 1, so the message asks you to remove a
+`replicas` you never wrote. A Job takes neither.
+
 **Moving from a plain `webservice`, `worker` or `job`.** A part is named `<component>-<part name>`,
 so a component `shop` of this model writes objects named `shop-app` (the Deployment, the Service,
 the ServiceAccount, or the Job), where a plain `webservice` named `shop` writes `shop`. A caller that

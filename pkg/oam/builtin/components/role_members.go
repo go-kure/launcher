@@ -9,35 +9,6 @@ import (
 	"github.com/go-kure/launcher/pkg/oam"
 )
 
-// roleObjectTraits are the authored trait types a role rule forwards to every
-// member, because they cover every object a component generates and each
-// member generates its own (see WebserviceRule). `metadata` is one: its labels
-// and annotations go on every object of the component (go-kure/launcher#1912).
-// A member that runs no pods gets it through roleMemberTrait.
-var roleObjectTraits = map[string]bool{"prune-protection": true, "force-replace": true, "metadata": true}
-
-// roleMemberTrait is t as a member of a role component receives it. Every trait
-// of roleObjectTraits goes to every member as written, except `metadata` on a
-// member that runs no pods (the Service, the ServiceAccount, an oci source): it
-// gets the trait without `podMetadata` and the `workload` that chooses its pod
-// (go-kure/launcher#2023), which apply to the members that run pods only, so the
-// trait stamps the member's object and is never refused for a pod template the
-// member does not have. t is not changed; a trait with no `podMetadata` is
-// returned as it is.
-func roleMemberTrait(t oam.Trait, runsPods bool) oam.Trait {
-	if runsPods || t.Type != "metadata" {
-		return t
-	}
-	if _, has := t.Properties["podMetadata"]; !has {
-		return t
-	}
-	props := maps.Clone(t.Properties)
-	delete(props, "podMetadata")
-	delete(props, "workload")
-	t.Properties = props
-	return t
-}
-
 // The properties a role component names its members' objects with
 // (go-kure/launcher#787). Each names one object the component generates, in
 // place of the component name, and that object alone. They end in ObjectName
@@ -151,8 +122,8 @@ func roleServiceAccount(comp *oam.Component, depProps map[string]any, traits []o
 	}
 	var saTraits []oam.Trait
 	for _, t := range traits {
-		if roleObjectTraits[t.Type] {
-			saTraits = append(saTraits, roleMemberTrait(t, false))
+		if oam.IsObjectWideTrait(t.Type) {
+			saTraits = append(saTraits, oam.TraitWithoutPodMetadata(t))
 		}
 	}
 	sa := &oam.Component{

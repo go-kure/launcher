@@ -6,6 +6,7 @@ import (
 	"io"
 	"reflect"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -227,7 +228,38 @@ func validate(m *Model) error {
 	if err := validateParts(m.Spec.Parts); err != nil {
 		return err
 	}
+	if err := validateTraitsTo(m.Spec.TraitsTo, m.Spec.Parts); err != nil {
+		return err
+	}
 	return validateOutputs(m.Spec.Outputs)
+}
+
+// validateTraitsTo checks spec.traitsTo against the parts. A null is the key left out, which
+// decodes as nil. Every entry is the id of one part, listed once, and that part does not repeat:
+// the target of a trait is one component.
+func validateTraitsTo(traitsTo []string, parts []Part) error {
+	if traitsTo == nil {
+		return nil
+	}
+	if len(traitsTo) == 0 {
+		return invalid("spec.traitsTo", "is empty: list the parts that take the component's traits, or leave it out")
+	}
+	seen := make(map[string]bool, len(traitsTo))
+	for i, id := range traitsTo {
+		path := "spec.traitsTo[" + strconv.Itoa(i) + "]"
+		if seen[id] {
+			return invalid(path, "%q is listed twice", id)
+		}
+		seen[id] = true
+		j := slices.IndexFunc(parts, func(p Part) bool { return p.ID == id })
+		if j < 0 {
+			return invalid(path, "%q is the id of no part", id)
+		}
+		if parts[j].ForEach != nil {
+			return invalid(path, "part %q repeats (forEach), and a target is one component", id)
+		}
+	}
+	return nil
 }
 
 // validateCELEnv checks spec.celEnv, which every document of this package pins.

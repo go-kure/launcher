@@ -56,6 +56,11 @@ type Spec struct {
 	Exclusive []oam.ExclusiveGroup `yaml:"exclusive,omitempty"`
 	// Parts are the components and traits the model expands to.
 	Parts []Part `yaml:"parts"`
+	// TraitsTo lists the ids of the parts that take the traits of the model's component: one of
+	// them is emitted in any render, and it receives every trait that is not object-wide
+	// (oam.IsObjectWideTrait). Left out, or null, the model takes the object-wide traits only.
+	// An empty list, an id of no part, a repeated id and a forEach part are refused.
+	TraitsTo []string `yaml:"traitsTo,omitempty"`
 
 	// carrierTraits are the carrier traits of a trait document, which the rule of a trait
 	// builds its model from (traitModel). It is no field of the format: a model document never

@@ -122,8 +122,9 @@ A list entry names a built-in trait by its plain name (`metadata`) or by its ful
 - **Bounds of built-in traits are not derived for carrier traits.** The environment bounds that
   launcher derives for an input that is the whole value of one property of a part are not derived
   for an input a carrier trait uses. Such an input publishes none.
-- **A trait cannot be put on a component of a model type.** That refusal is older than trait
-  documents.
+- **A trait on a component of a model type lands on the model's parts**: on the part the model names
+  in `spec.traitsTo`, and, for an object-wide trait, on every part (go-kure/launcher#2051). A model
+  that names no target refuses every other trait.
 - **No trait ships in the binary yet.** The route exists: launcher can embed a `kind: Trait`
   document and register it before an application's own files, and refuse an application's trait
   of the same identity. The embedded set holds none.

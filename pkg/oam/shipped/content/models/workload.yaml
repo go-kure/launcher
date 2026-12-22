@@ -170,6 +170,9 @@ spec:
   exclusive:
     - keys: [replicas, scaling]
   outputs: {}
+  # A trait on a workload component goes to the workload part its mode emits (the four exclude each
+  # other by `when`); an object-wide trait goes to every part.
+  traitsTo: [svc, svcx, wrk, job]
   parts:
     - id: claim
       name: data

@@ -79,7 +79,7 @@ import (
 //     application, and the group's one application takes the intent any member
 //     has; `metadata` goes to every member too, for its labels and annotations,
 //     and without its `podMetadata` to a member that runs no pods
-//     (roleMemberTrait);
+//     (oam.IsObjectWideTrait, oam.TraitWithoutPodMetadata);
 //   - every other trait to the role-deployment member: the workload traits read the
 //     pods, the ServiceAccount or the claims, and the delivery traits
 //     (`fluxcd-patches`, `fluxcd-postbuild`) configure how the group's one
@@ -177,8 +177,8 @@ func (WebserviceRule) PropertySchema() map[string]oam.PropertySchema {
 }
 
 // webserviceServiceTraits are the authored trait types the rule forwards to the
-// service member; roleObjectTraits those it forwards to every member (see
-// WebserviceRule).
+// service member; the object-wide ones (oam.IsObjectWideTrait) go to every
+// member (see WebserviceRule).
 var webserviceServiceTraits = map[string]bool{"expose": true, "ingress": true, "httproute": true, "monitoring": true}
 
 // webservicePortName is the name of the main container's one port and of the
@@ -231,9 +231,9 @@ func (r WebserviceRule) LowerComponent(comp *oam.Component, lctx oam.LoweringCon
 		switch {
 		case webserviceServiceTraits[t.Type]:
 			svcTraits = append(svcTraits, t)
-		case roleObjectTraits[t.Type]:
+		case oam.IsObjectWideTrait(t.Type):
 			depTraits = append(depTraits, t)
-			svcTraits = append(svcTraits, roleMemberTrait(t, false))
+			svcTraits = append(svcTraits, oam.TraitWithoutPodMetadata(t))
 		default:
 			depTraits = append(depTraits, t)
 		}

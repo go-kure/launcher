@@ -65,6 +65,7 @@ spec:
 | `spec.outputs` | Required: the key must be there, and a model with no `outputs` (left out, or `null`) is refused when it is registered, naming the model. `outputs: {}` says the model publishes nothing. Otherwise a map of output key to exactly one `${ }` hole that is one read of the name of a record of a part, `${ parts.<id>.name }` or `${ parts.<id>.<key>.name }` (see `parts[].id`); text around the hole, a computed name, a read of a record itself and a part with `when` or `forEach` are refused when the model compiles, and the error names `spec.outputs.<key>` and the two forms. A key is a CEL identifier and is neither `name` nor `kind`. The model publishes each as an output of its own component, with the kind and the name its part publishes: a model part in another model reads it as `parts.<id>.<key>.name`. The build holds each against the component the part emitted. Computed outputs are not supported: a string carries no provenance, so the build could not tell two objects of one name apart. |
 | `spec.exclusive` | Optional list of groups `{keys: [a, b]}` of top-level input names, of which a component sets at most one. The shape and the rules are those of an exclusive group of an input's `properties` (`oam.ExclusiveGroup`): at least two keys, each a declared input, no key in two groups, no key `required`. A group's own `required` is refused at load, naming `spec.exclusive[i].required`: the engine enforces at most one at the top level of a component and does not enforce "exactly one". The model publishes the groups (`oam.ExclusivePropertiesProvider`), so the engine refuses a component that sets two keys of a group, naming both: `ValidateAuthoredProperties` (which `kurel build` runs) refuses an authored component before any part is evaluated, and the lowering refuses a component another model emits before it lowers it. `Transform` alone does not run the authored check, for a model or for any handler. Where the emitted model publishes `outputs` and the part that emits it has no `forEach`, the outer model's expansion asks for them first, and that query renders the model, so a part that fails when it is evaluated is reported before the group is refused; the group is refused all the same. A part with `forEach` is not queried, so the group is refused before the model is rendered. A group is checked on what the author wrote, so an input that only has a default does not count as set, and a `null` counts as not set. `HandlerSchemas().Exclusive` lists the groups. |
 | `spec.parts` | At least one part. A model that expands to nothing is an error. |
+| `spec.traitsTo` | Optional list of part ids: the parts that take the traits of the model's component. Exactly one of them is emitted in a build, and it receives every trait that is not object-wide (see "Traits on a model component"). Left out, or `null`, the model takes the object-wide traits only. An empty list, an id of no part, an id listed twice and a part with `forEach` are refused at load, naming the entry. A `kind: Trait` document has no such field. |
 | `parts[].id` | A CEL identifier, unique in the model. A later part reads the outputs of the part as records. The part's own object is `parts.<id>.name`, and every other output the part declares is a record under its key, `parts.<id>.<key>.name`: for a `postgresql` part, `parts.<id>.cluster.name`, `parts.<id>.app_secret.name` and `parts.<id>.rw_service.name`. Only the name of a record can be read: `parts.<id>`, a record without `.name`, and any other field fail when `Expand` runs, and the error names the site, the read and what the part declares. A part reads only an earlier part, and never a part with `forEach`. An earlier part with a `when` is read only where its `when` holds (see `parts[].when`). A read of any other part, or of the part itself, fails when the model compiles, and the error names the site and the part. A key the part does not declare fails when `Expand` runs, and the error names the site, the part and the key. |
 | `parts[].type`, `traits[].type` | A full identity, `name@version`. A short name and a missing version are refused. |
 | `parts[].when` | Optional. Exactly one `${ }` hole that gives a bool. The part is emitted only when it is true. It does not see the loop variable. A later part reads this part only where the `when` holds, and `Compile` checks it, so a model that registers is safe for every input set. Two places qualify: the true branch of a conditional whose test holds every top-level `&&` term of the `when` (for `when: ${ inputs.db }`, a whole value is `${ inputs.db ? parts.db.name : null }`, and text around a hole is `host-${ inputs.db ? parts.db.name : 'none' }`, which gives `host-none` when the part is skipped, because null in text is an error, see "Null" below; `inputs.db && inputs.x` also holds it), and any site of a part whose own `when` holds them, except that `when` itself. Terms are compared as CEL text, ignoring parentheses and order: a `when` built from a comprehension holds nothing, and a conditional inside the body of a comprehension or a `cel.bind` grants nothing (its range and its initializer are outside that scope, so a conditional there grants as usual). Any other read is refused when the model compiles, and so is a read of a part whose `when` can give null: an optional input read as it is, in a conditional or not, or a value that holds one. Write `inputs.x == true`. The check reads the text of the `when` and fails closed: a chain of `&&`, a comparison, `||`, `!`, `in`, a string test, a bool literal, a required or defaulted bool input, and a conditional or a value built only of those are known not to give null; anything else is refused as a read. A `when` that reads a name other than `inputs`, `self`, `values` and `parts` (the type name `bool`, which a loop variable of that name hides) is no guard either, because the same text could mean another condition in the reader. A skipped part has no outputs, so the branch that reads it is never evaluated, and a key the part does not declare fails only in a build that emits the part. |
@@ -221,7 +222,8 @@ run) and the same reads of `parts.<id>.name`:
   component rule forwarded the trait to one of its members (a `webservice` sends a trait of a
   custom type to its `role-deployment` member), the carrier is that member, which keeps the
   component's name.
-- A trait on a component of a model type stays refused (`model.ErrTraitsUnsupported`).
+- A trait written on a component of a model type is forwarded to the model's parts (see "Traits on a
+  model component"), so the carrier is the part it lands on.
 - The rule checks `spec.supports` against the carrier before it builds anything. The list names the
   carrier when one entry equals the type the author wrote in `app.yaml` (`webservice`) or the member type
   the trait lands on (`role-deployment`), or when the list is `["*"]`. The type of a model, which carries a
@@ -486,20 +488,62 @@ A component of the model type lowers into the components of its parts.
   model, the part, the type as written, the name, the properties and the traits the part emitted.
   Each trait has its type as written and its evaluated properties, in the order of the part, and a
   trait whose `when` is false is not reported. The traits are told as the model emitted them, before
-  the capability merge. Every map, slice and array in the properties and the traits is copied. A
+  the capability merge; a trait forwarded from the model's component is not among them, because it
+  is on the component the consumer authored. Every map, slice and array in the properties and the traits is copied. A
   pointer or a struct in them is not followed: what it refers to is shared, so a hook must not change
   that. The rule tells the hook
   after the whole render succeeded, so a render that fails reports nothing. A direct `Expand` calls no hook:
   its components are not emitted by a build. A hook error fails the build and names the model and the
   part.
-- Traits on a model component are not supported. A trait on a component of a model type is refused with
-  `model.ErrTraitsUnsupported`, whether the document wrote it or an outer model wrote it in the `traits:` of a part that
-  is itself a model. The error names the component, the model and the trait type. A model has many parts, so no part
-  is the one such a trait belongs to, and the rule would otherwise drop it without a word.
+- A trait on the model's component is forwarded to the parts, as "Traits on a model component" says.
 - A part type and a trait type stay as the model wrote them. The engine resolves an identity to the
   registered name after each round, as it does for an authored component. A plain name that a handler
   or a rule is registered under stays as written. A model that emits no component is refused with
   `model.ErrInvalid`.
+
+### Traits on a model component
+
+A component of a model type takes traits, written in the document or by an outer model in the
+`traits:` of a part that is itself a model. The rule gives each to the components of the parts, after
+the traits the model wrote on them, in the order the component has them.
+
+- **Object-wide traits** (`metadata`, `prune-protection`, `force-replace`; `oam.IsObjectWideTrait`)
+  go to every part of any model, with or without `spec.traitsTo`.
+- **Every other trait** goes to the one part of `spec.traitsTo` that the build emits. That part takes
+  it as a component of its own type would, so a trait that does not fit the type is refused there. A
+  build that emits none or two of the listed parts is refused with `model.ErrInvalid`, naming the
+  component, the model and the list, whether or not the component carries a trait. Two emitted
+  targets that share a `name` are refused before that, by the name check any two parts meet: the
+  error names the model and the later part (`part "<id>"`) and says that the generated name
+  `<component>-<name>` collides.
+- **A model with no `traitsTo`** refuses every other trait with `model.ErrTraitsUnsupported`, naming
+  the component, the model and the trait type: no part is the one the trait belongs to, and dropping
+  it would ignore what somebody wrote. It refuses a `metadata` trait that sets `podMetadata` or
+  `workload` in the same way, because pod labels and annotations belong to the pods of one part; a
+  null sets nothing. Where the model has a
+  target, the target takes the `metadata` trait as written, and every other part takes it without
+  `podMetadata` and `workload`: its objects carry the labels, its pods do not.
+- **A target that is a model** forwards again by its own `traitsTo`. The limits on parts and on
+  nesting are unchanged.
+- **The records a model reads about its parts** (`parts.<id>`) are made before forwarding, so they do
+  not see a trait of the model's component.
+- **The build and the endpoints query enforce these rules.** An outputs query (`ComponentOutputs`)
+  answers names and is no validation: it enforces the one-target rule only for a model that
+  publishes outputs, and does not check a trait forwarded into a part that is itself a model.
+
+**Where a forwarded trait meets one the model wrote**, both are on one component, and they are judged
+as two traits on that component are. Two that claim one object name (`scaler`, `rbac`,
+`certificate`), one variable set twice by `env` and two values for one label are refused. The
+message does not say which of the two the model wrote. A `scaler` trait on a target that writes
+`replicas` is refused, as on a plain component: the autoscaler owns the count.
+
+One case changes what takes effect with no message. An `env-from` trait (or `external-secret` with
+`envFrom`) is appended after the model's `envFrom`, and at run time the later source wins a
+duplicate key. An `env` trait wins over a key the model imported. This is Kubernetes behaviour, as
+on a plain component.
+
+A table in the model that routes each kind of trait to a part of its own, and routing by the role of
+a component, are possible future extensions. Neither is built.
 
 The rule enforces the limits of a render and of a build, and `Register` enforces the nesting depth. One
 render gives at most 50 components, and the models nest at most 4 deep.
