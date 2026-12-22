@@ -20,7 +20,7 @@ func TestMetalLBBGPPeerKind_SessionPassword(t *testing.T) {
 	const refusal = "password: holds the BGP session password in the object, and the environment policy forbids explicit secrets; " +
 		"name a Secret created out of band in passwordSecret instead"
 	fromSecret := map[string]any{"name": "upstream-session", "namespace": "metallb-system"}
-	policies := map[string]oam.Policy{
+	policies := map[string]oam.EnvironmentPolicy{
 		"forbidding":       esForbidding(),
 		"allowing":         esPolicy{stubPolicy: &stubPolicy{}, allow: true},
 		"no answer":        &stubPolicy{},

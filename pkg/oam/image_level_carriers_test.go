@@ -159,7 +159,7 @@ func TestImageLevel_OutputsQueryAsksAtTheLevelOfItsContext(t *testing.T) {
 	}
 }
 
-// bothLevelsPolicy is a Policy that names an image level and a source level.
+// bothLevelsPolicy is an EnvironmentPolicy that names an image level and a source level.
 type bothLevelsPolicy struct {
 	*NoopPolicy
 	image, source ImageReferenceLevel
@@ -179,7 +179,7 @@ func TestImageLevel_ReachesEveryCarrier(t *testing.T) {
 	// so that one cannot stand in for the other.
 	cases := []struct {
 		name       string
-		policy     Policy
+		policy     EnvironmentPolicy
 		want       ImageReferenceLevel
 		wantSource ImageReferenceLevel
 	}{

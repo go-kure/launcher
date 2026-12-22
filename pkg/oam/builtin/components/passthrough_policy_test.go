@@ -49,7 +49,7 @@ func ptDeployment(podSpec string) string {
 // ptTransform runs a one-component passthrough Application emitting object
 // through the transform under policy, and generates every application of the
 // result. The component is named web, the namespace demo.
-func ptTransform(object map[string]any, policy oam.Policy) ([]client.Object, error) {
+func ptTransform(object map[string]any, policy oam.EnvironmentPolicy) ([]client.Object, error) {
 	tr := oam.NewTransformer(map[string]oam.ComponentHandler{"passthrough": &components.PassthroughHandler{}}, nil)
 	app := &oam.Application{
 		Metadata: oam.Metadata{Name: "shop"},
@@ -380,7 +380,7 @@ func TestPassthrough_UndeclaredFieldInAWorkloadIsRefused(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			want := append([]string{`passthrough component "web"`, "cannot be checked against environment policy"}, tc.want...)
-			for policyName, policy := range map[string]oam.Policy{
+			for policyName, policy := range map[string]oam.EnvironmentPolicy{
 				"strict policy":     ptStrictPolicy(),
 				"permissive policy": &stubPolicy{allowPrivileged: true, allowHostPathVols: true},
 			} {
@@ -483,7 +483,7 @@ func TestPassthrough_UndeclaredFieldOutsideAWorkloadIsEmitted(t *testing.T) {
 func TestPassthrough_LargeIntegerIsEmittedAndWrittenAsAuthored(t *testing.T) {
 	doc := "apiVersion: example.io/v1\nkind: Widget\nmetadata:\n  name: thing\nspec:\n" +
 		"  at53: 9007199254740992\n  over53: 9007199254740993\n  over63: 9223372036854775808\n"
-	for name, policy := range map[string]oam.Policy{"strict policy": ptStrictPolicy(), "no policy": nil} {
+	for name, policy := range map[string]oam.EnvironmentPolicy{"strict policy": ptStrictPolicy(), "no policy": nil} {
 		objs, err := ptTransform(ptObject(t, doc), policy)
 		if err != nil {
 			t.Fatalf("%s: transform: %v", name, err)
@@ -674,7 +674,7 @@ func TestPassthrough_ObjectTheDecoderPanicsOnIsRefused(t *testing.T) {
 				return map[string]any{"object": ptObject(t, policy(kind, spec))}
 			}
 			const trips, quiet = "  trip: true\n", "  trip: false\n"
-			transform := func(spec string, p oam.Policy) ([]client.Object, error) {
+			transform := func(spec string, p oam.EnvironmentPolicy) ([]client.Object, error) {
 				tr := oam.NewTransformer(map[string]oam.ComponentHandler{"passthrough": &components.PassthroughHandler{}}, nil)
 				cluster, err := tr.Transform(&oam.Application{
 					Metadata: oam.Metadata{Name: "shop"},

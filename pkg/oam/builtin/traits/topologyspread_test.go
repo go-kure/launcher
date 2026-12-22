@@ -38,7 +38,7 @@ func deploymentComponent(extra map[string]any) *oam.Component {
 // generateWithTopologySpread runs the production order for one component —
 // parse, policy, trait, generate — and returns the generated objects or the
 // first error.
-func generateWithTopologySpread(t *testing.T, h oam.ComponentHandler, comp *oam.Component, p oam.Policy) ([]*appsv1.Deployment, error) {
+func generateWithTopologySpread(t *testing.T, h oam.ComponentHandler, comp *oam.Component, p oam.EnvironmentPolicy) ([]*appsv1.Deployment, error) {
 	t.Helper()
 	cfg, err := h.ToApplicationConfig(comp, "default")
 	if err != nil {
@@ -208,7 +208,7 @@ func topologySpreadTransformer() *oam.Transformer {
 
 // transformedDeployment runs the full transformer and returns the Deployment
 // generated for the component named name.
-func transformedDeployment(t *testing.T, comp oam.Component, p oam.Policy) (*appsv1.Deployment, error) {
+func transformedDeployment(t *testing.T, comp oam.Component, p oam.EnvironmentPolicy) (*appsv1.Deployment, error) {
 	t.Helper()
 	dep, _, err := transformedDeploymentCtx(t, comp, oam.TransformContext{Namespace: "default", Policy: p})
 	return dep, err

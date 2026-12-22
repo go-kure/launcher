@@ -16,11 +16,11 @@ import (
 	"github.com/go-kure/launcher/pkg/oam"
 )
 
-// fakePolicy implements oam.Policy via an embedded (nil) interface and overrides
+// fakePolicy implements oam.EnvironmentPolicy via an embedded (nil) interface and overrides
 // only AllowedRegistries — proving ApplyPolicy reads the interface method, not a
 // concrete policy type.
 type fakePolicy struct {
-	oam.Policy
+	oam.EnvironmentPolicy
 	allowed []string
 }
 
@@ -29,7 +29,7 @@ func (f fakePolicy) AllowedRegistries() []string { return f.allowed }
 func TestApplyPolicy_UsesInterfaceAndStoresAllowlist(t *testing.T) {
 	deny := &manifestConfig{src: &manifestSource{url: "https://evil.example.com/x.yaml"}}
 	if err := deny.ApplyPolicy(fakePolicy{allowed: []string{"trusted.example.com"}}); err == nil {
-		t.Error("want host denial through the Policy interface")
+		t.Error("want host denial through the EnvironmentPolicy interface")
 	}
 
 	ok := &manifestConfig{src: &manifestSource{url: "https://trusted.example.com/x.yaml"}}

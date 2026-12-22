@@ -226,7 +226,7 @@ var cnpgPoolerRawKind = &policyFreeKind[cnpgv1.PoolerSpec]{upstream: cnpgPoolerU
 
 // enforceCnpgPoolerSpec holds a decoded Pooler spec to p as the cnpg-pooler
 // component does (CnpgPoolerConfig.ApplyPolicy).
-func enforceCnpgPoolerSpec(spec *cnpgv1.PoolerSpec, p oam.Policy) error {
+func enforceCnpgPoolerSpec(spec *cnpgv1.PoolerSpec, p oam.EnvironmentPolicy) error {
 	return (&CnpgPoolerConfig{Spec: *spec}).ApplyPolicy(p)
 }
 
@@ -359,7 +359,7 @@ func (c *CnpgPoolerConfig) validate(name string) error {
 // nor a maximum: postgresql applies no policy to its pooler, so a maximum here
 // would refuse, once postgresql is lowered onto this kind, a document that
 // builds today.
-func (c *CnpgPoolerConfig) ApplyPolicy(p oam.Policy) error {
+func (c *CnpgPoolerConfig) ApplyPolicy(p oam.EnvironmentPolicy) error {
 	if p == nil {
 		return nil
 	}

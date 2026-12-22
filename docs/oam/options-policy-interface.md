@@ -2,6 +2,8 @@
 
 *Status: published prerelease (Option A selected) | Issue go-kure/launcher#38*
 
+Names on this page are the ones of the decision: the interface `oam.Policy` is now `oam.EnvironmentPolicy`, and `EnvironmentPolicy` / `*api.EnvironmentPolicy` here means a downstream runtime's own type that implements it.
+
 | Version | Date | Summary |
 |---|---|---|
 | 1.1 | 2026-05-14 | Record decision (Option A); add framing section; rename options A/B; remove Option B |

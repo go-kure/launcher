@@ -58,7 +58,9 @@ var mariadbPhysicalBackupKind = &policyHeldKind[mdbv1.PhysicalBackupSpec]{
 			return obj
 		},
 	},
-	enforce: func(spec *mdbv1.PhysicalBackupSpec, p oam.Policy) error { return enforceMariadbWalk(spec, p) },
+	enforce: func(spec *mdbv1.PhysicalBackupSpec, p oam.EnvironmentPolicy) error {
+		return enforceMariadbWalk(spec, p)
+	},
 }
 
 // ToApplicationConfig decodes an OAM mariadb-physicalbackup component into its config.

@@ -72,7 +72,7 @@ func TestMariadb_EmptyContainerImageRefused(t *testing.T) {
 	for _, list := range []string{"initContainers", "sidecarContainers"} {
 		props := map[string]any{"storage": map[string]any{"size": "1Gi"}, "image": "registry.example/team/mariadb:11.8.5",
 			list: []any{map[string]any{"name": "extra", "image": ""}}}
-		for name, policy := range map[string]oam.Policy{"strict": ptStrictPolicy(), "none": &stubPolicy{}} {
+		for name, policy := range map[string]oam.EnvironmentPolicy{"strict": ptStrictPolicy(), "none": &stubPolicy{}} {
 			_, err := pvTransform("mariadb", &components.MariadbHandler{}, props, policy)
 			if err == nil || !strings.Contains(err.Error(), list+"[0].image: required") {
 				t.Errorf("%s under the %s policy: an empty image gave %v, want a refusal that names it", list, name, err)
@@ -631,7 +631,7 @@ func TestMariadb_ImageRules(t *testing.T) {
 	storage := map[string]any{"size": "1Gi"}
 	for name, tc := range map[string]struct {
 		props  map[string]any
-		policy oam.Policy
+		policy oam.EnvironmentPolicy
 		want   string // "" when the component builds
 	}{
 		"no image under an allowlist": {map[string]any{"storage": storage}, ptStrictPolicy(),

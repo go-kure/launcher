@@ -562,7 +562,7 @@ func (c *VolsyncConfig) ComponentName() string { return c.componentName }
 // ApplyPolicy holds the restore's capacity, which sizes a volume the operator
 // provisions, to the policy's storage maximum. A nil policy means no cap, and
 // a trait with no restore has nothing to hold.
-func (c *VolsyncConfig) ApplyPolicy(p oam.Policy) error {
+func (c *VolsyncConfig) ApplyPolicy(p oam.EnvironmentPolicy) error {
 	if c.Restore == nil || p == nil || p.MaxStorageSize() == "" {
 		return nil
 	}

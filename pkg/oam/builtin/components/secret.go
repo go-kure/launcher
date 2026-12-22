@@ -98,7 +98,7 @@ type SecretComponentConfig struct {
 // (oam.ExplicitSecretPolicy), as the secret trait is refused. A policy that
 // does not implement that interface allows it, and so does none. The transform
 // reports the refusal as a violation naming the component.
-func (c *SecretComponentConfig) ApplyPolicy(policy oam.Policy) error {
+func (c *SecretComponentConfig) ApplyPolicy(policy oam.EnvironmentPolicy) error {
 	if !oam.ExplicitSecretsAllowed(policy) {
 		return oam.NewPolicyRefusal(oam.RefusalExplicitSecret, fmt.Sprintf("%s: the environment policy forbids explicit secrets; reference a Secret created out of band instead", secretType))
 	}

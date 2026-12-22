@@ -22,7 +22,7 @@ func (p *limitPolicy) AllowedRegistries() []string { return p.registries }
 func int32Ptr(v int32) *int32 { return &v }
 
 // buildDatastore builds one datastore@v1 component under policy, on the shipped set.
-func buildDatastore(t *testing.T, policy oam.Policy, props map[string]any) error {
+func buildDatastore(t *testing.T, policy oam.EnvironmentPolicy, props map[string]any) error {
 	t.Helper()
 	tr := builtinTransformer(t)
 	if _, err := Load(tr); err != nil {

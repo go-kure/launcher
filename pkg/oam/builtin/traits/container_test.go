@@ -54,7 +54,7 @@ data:
 
 // buildPods transforms comp under policy (nil for none) and generates it, and returns the pod
 // of every workload as "<Kind>/<name>".
-func buildPods(t *testing.T, comp oam.Component, policy oam.Policy) (map[string]*corev1.PodSpec, error) {
+func buildPods(t *testing.T, comp oam.Component, policy oam.EnvironmentPolicy) (map[string]*corev1.PodSpec, error) {
 	t.Helper()
 	app := &oam.Application{
 		APIVersion: oam.SupportedAPIVersion,

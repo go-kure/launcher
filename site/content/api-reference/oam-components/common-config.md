@@ -446,7 +446,7 @@ admission's own exact-string scope (it checks only `CAP_SYS_ADMIN`,
 literally). `add` is checked against the environment policy's
 `AllowedContainerCapabilities`/`ForbiddenContainerCapabilities` accessor pair
 (`enforceContainerCapabilities` in `enforce.go`) — a separate pair from
-`oam.Policy`'s `AllowedCapabilities`/`ForbiddenCapabilities`/
+`oam.EnvironmentPolicy`'s `AllowedCapabilities`/`ForbiddenCapabilities`/
 `RequiredCapabilities`, which gate OAM trait-type usage (e.g. "ingress"), not
 container Linux capability strings (e.g. "NET_ADMIN"), and which judge both the
 traits an author wrote and the traits a non-builtin component-position lowering
@@ -840,7 +840,7 @@ as keys of each `initContainers` and `sidecars` entry.
   An authored `false` on a boolean is the field's zero value and renders as
   absent too.
 - **No policy check.** `imagePullPolicy: Never` and `IfNotPresent` are accepted
-  with no capability gate and no `Policy` method: a platform that requires
+  with no capability gate and no `EnvironmentPolicy` method: a platform that requires
   `Always` has to enforce it at admission.
 - An explicit null is absence (see [The null contract](null-and-spellings.md#the-null-contract)), and
   so is an empty string on `terminationMessagePath` (`parseStringField`'s
@@ -1396,7 +1396,7 @@ with one `In` requirement per label.
   `labelSelector` names. The pods a kind builds carry `app: <component>` (see
   [The `app` label](conventions.md#the-app-label)).
 - **No policy check.** `tolerations` is accepted with no capability gate and no
-  `Policy` method on every kind that publishes it, so a component can tolerate
+  `EnvironmentPolicy` method on every kind that publishes it, so a component can tolerate
   any taint, a control-plane node's included; a platform that reserves nodes
   by taint has to enforce that at admission.
 - The `topology-spread` trait stays Deployment-only. It is refused on a

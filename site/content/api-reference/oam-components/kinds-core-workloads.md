@@ -1367,7 +1367,7 @@ empty list already means their default: `csidriver`'s
 filters tags through `GetExclusionList`, which returns the default list
 when the list is empty, so an API client's `[]` means the default too).
 
-**Policy.** None of the six has a field an `oam.Policy` method speaks to,
+**Policy.** None of the six has a field an `oam.EnvironmentPolicy` method speaks to,
 so `ApplyPolicy` enforces nothing and fills nothing, and each builds the
 same under every policy and under none. A consumer that does not want an
 author to create one of these objects does not register its handler; the

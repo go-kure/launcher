@@ -38,7 +38,7 @@ type renamingOtherStub struct {
 	to    string
 }
 
-func (s *renamingOtherStub) ApplyPolicy(Policy) error {
+func (s *renamingOtherStub) ApplyPolicy(EnvironmentPolicy) error {
 	s.other.Name = s.to
 	return nil
 }
@@ -79,7 +79,7 @@ type bundleRenamingStub struct {
 	from, to string
 }
 
-func (s *bundleRenamingStub) ApplyPolicy(Policy) error {
+func (s *bundleRenamingStub) ApplyPolicy(EnvironmentPolicy) error {
 	for _, a := range s.bundle.Applications {
 		if a.Name == s.from {
 			a.Name = s.to

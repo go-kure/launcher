@@ -26,7 +26,7 @@ func TestFluxProvider_AddressCredential(t *testing.T) {
 		"and put the URL under the address key of that Secret, which the controller reads in place of address"
 	webhook := "https://hooks.example/services/" + esSentinel
 	fromSecret := map[string]any{"name": "provider-address"}
-	policies := map[string]oam.Policy{
+	policies := map[string]oam.EnvironmentPolicy{
 		"forbidding":       esForbidding(),
 		"allowing":         esPolicy{stubPolicy: &stubPolicy{}, allow: true},
 		"no answer":        &stubPolicy{},

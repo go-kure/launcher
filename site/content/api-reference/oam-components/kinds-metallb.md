@@ -75,7 +75,7 @@ build through the object kind policy (`oam.ObjectKindPolicy`).
   is not supported on multi-hop setups, and `minimumTtl` is for multi-hop
   sessions only.
 
-**Policy.** No field of the spec is one an `oam.Policy` method speaks to, so
+**Policy.** No field of the spec is one an `oam.EnvironmentPolicy` method speaks to, so
 `ApplyPolicy` enforces nothing and fills nothing, and the kind builds the
 same under every policy and under none. No field names a host or an image,
 and none holds a literal secret or refers to a Secret.
@@ -203,7 +203,7 @@ authored at that value does, and so does an empty list of selectors.
   application builds;
 - an authored empty value in a required field (a `key: ""`). It is a value.
 
-**Policy.** No field of the spec is one an `oam.Policy` method speaks to, so
+**Policy.** No field of the spec is one an `oam.EnvironmentPolicy` method speaks to, so
 `ApplyPolicy` enforces nothing and fills nothing, and the kind builds the
 same under every policy and under none. No field names a host or an image,
 and none holds a literal secret or refers to a Secret.
@@ -354,7 +354,7 @@ create.
 - **Hosts are not checked.** The addresses a peer holds are a network's,
   not an artifact source, and none is held to the policy's allowed
   registries. No field names an image.
-- No other `oam.Policy` method speaks to a field of the spec, and
+- No other `oam.EnvironmentPolicy` method speaks to a field of the spec, and
   `ApplyPolicy` fills nothing.
 
 **Not covered.** Whether what is named or selected exists (a profile, a
@@ -434,7 +434,7 @@ the kind out of a build through the object kind policy
   community is written as authored;
 - an alias without a name or without a value, and a name defined twice.
 
-**Policy.** No field of the spec is one an `oam.Policy` method speaks to, so
+**Policy.** No field of the spec is one an `oam.EnvironmentPolicy` method speaks to, so
 `ApplyPolicy` enforces nothing and fills nothing, and the kind builds the
 same under every policy and under none. No field names a host or an image,
 and none holds a literal secret or refers to a Secret.
@@ -537,7 +537,7 @@ through the object kind policy (`oam.ObjectKindPolicy`).
   range builds;
 - an authored empty value in a required field (a `key: ""`). It is a value.
 
-**Policy.** No field of the spec is one an `oam.Policy` method speaks to, so
+**Policy.** No field of the spec is one an `oam.EnvironmentPolicy` method speaks to, so
 `ApplyPolicy` enforces nothing and fills nothing, and the kind builds the
 same under every policy and under none.
 - **Hosts are not checked.** No field names a host. An address or a range a
@@ -641,7 +641,7 @@ A policy can keep the kind out of a build through the object kind policy
 - an interface's name;
 - an authored empty value in a required field (a `key: ""`). It is a value.
 
-**Policy.** No field of the spec is one an `oam.Policy` method speaks to, so
+**Policy.** No field of the spec is one an `oam.EnvironmentPolicy` method speaks to, so
 `ApplyPolicy` enforces nothing and fills nothing, and the kind builds the
 same under every policy and under none. No field names a host or an image,
 and none holds a literal secret or refers to a Secret.

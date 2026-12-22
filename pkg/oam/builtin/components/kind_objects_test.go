@@ -18,7 +18,7 @@ import (
 // component and carrying the component's `app` label.
 
 type policyApplier interface {
-	ApplyPolicy(oam.Policy) error
+	ApplyPolicy(oam.EnvironmentPolicy) error
 }
 
 func kindConfig(t *testing.T, h oam.ComponentHandler, typ, name string, props map[string]any) (stack.ApplicationConfig, error) {

@@ -51,8 +51,8 @@ func srWithheld(prefix, kind, check string) string {
 }
 
 // srRegistries allows the chart's host and the registry the sound image is on.
-func srRegistries() oam.Policy {
-	return fakePolicy{Policy: &oam.NoopPolicy{}, allowed: []string{"charts.example.com", "registry.example"}}
+func srRegistries() oam.EnvironmentPolicy {
+	return fakePolicy{EnvironmentPolicy: &oam.NoopPolicy{}, allowed: []string{"charts.example.com", "registry.example"}}
 }
 
 func TestHelmTemplate_RenderRefusalWithholdsSecretValues(t *testing.T) {

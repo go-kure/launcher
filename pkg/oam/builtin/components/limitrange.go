@@ -106,7 +106,7 @@ func (c *LimitRangeConfig) validate() error {
 // ApplyPolicy is a no-op: a LimitRange runs no pod and requests nothing. It
 // constrains the pods and claims of its namespace, and the environment policy
 // is applied to each of those where it is authored.
-func (c *LimitRangeConfig) ApplyPolicy(oam.Policy) error {
+func (c *LimitRangeConfig) ApplyPolicy(oam.EnvironmentPolicy) error {
 	return nil
 }
 

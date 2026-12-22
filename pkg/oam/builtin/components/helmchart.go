@@ -170,7 +170,7 @@ func (c *HelmChartConfig) validate() error {
 // ApplyPolicy checks nothing. A HelmChart names its source and fetches from
 // no host of its own; the host is the source's, checked where that source is
 // authored, as for a helmrelease's chart.spec.sourceRef.
-func (c *HelmChartConfig) ApplyPolicy(_ oam.Policy) error { return nil }
+func (c *HelmChartConfig) ApplyPolicy(_ oam.EnvironmentPolicy) error { return nil }
 
 // SetFluxNamespace moves the HelmChart to ns. Satisfies
 // pkg/oam.fluxNamespaceSettable.

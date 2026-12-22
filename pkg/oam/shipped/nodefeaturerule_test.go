@@ -14,7 +14,7 @@ import (
 
 // buildNodeFeatureRule builds one nfd-node-feature-rule component under policy and returns what
 // the transform or the generation refused with, nil when the object builds.
-func buildNodeFeatureRule(t *testing.T, props map[string]any, policy oam.Policy) error {
+func buildNodeFeatureRule(t *testing.T, props map[string]any, policy oam.EnvironmentPolicy) error {
 	t.Helper()
 	tr := scopeTransformer(t)
 	if _, err := shipped.Load(tr); err != nil {

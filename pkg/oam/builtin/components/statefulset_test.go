@@ -129,7 +129,7 @@ func stsPlain(podSpec string) string {
 
 // stsGenerate generates a statefulset component under the given policies and
 // returns the StatefulSet.
-func stsGenerate(t *testing.T, name string, props map[string]any, policies ...oam.Policy) *appsv1.StatefulSet {
+func stsGenerate(t *testing.T, name string, props map[string]any, policies ...oam.EnvironmentPolicy) *appsv1.StatefulSet {
 	t.Helper()
 	return generateCoreKindUnder(t, &components.StatefulsetHandler{}, "statefulset", name, props, policies...).(*appsv1.StatefulSet)
 }
@@ -491,7 +491,7 @@ func TestStatefulsetHandler_SelectorAndTheAppLabel(t *testing.T) {
 func TestStatefulsetHandler_ScalerOwnsTheCount(t *testing.T) {
 	scaler := oam.Trait{Type: "scaler", Properties: map[string]any{"minReplicas": 1, "maxReplicas": 2}}
 	other := oam.Trait{Type: "ingress", Properties: map[string]any{}}
-	build := func(t *testing.T, replicas any, policy oam.Policy, traits ...oam.Trait) (*appsv1.StatefulSet, error) {
+	build := func(t *testing.T, replicas any, policy oam.EnvironmentPolicy, traits ...oam.Trait) (*appsv1.StatefulSet, error) {
 		t.Helper()
 		props := ptObject(t, stsPlain(htPlainPod))
 		if replicas != nil {
@@ -527,7 +527,7 @@ func TestStatefulsetHandler_ScalerOwnsTheCount(t *testing.T) {
 		"a scaler, the count is zero": {0, []oam.Trait{scaler}},
 	} {
 		t.Run("scaled, "+name, func(t *testing.T) {
-			policy := oam.Policy(strict)
+			policy := oam.EnvironmentPolicy(strict)
 			if name == "a scaler under a default" {
 				policy = withDefault
 			}

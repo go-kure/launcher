@@ -26,7 +26,7 @@ func (*allowHostPathPolicy) AllowHostPathVolumes() bool { return true }
 
 // generatePods transforms comp under policy (nil for none) and generates it, and returns the
 // pod spec of every Deployment and StatefulSet as "<Kind>/<name>".
-func generatePods(t *testing.T, comp oam.Component, policy oam.Policy, capabilities map[string]oam.CapabilityBinding) (map[string]corev1.PodSpec, error) {
+func generatePods(t *testing.T, comp oam.Component, policy oam.EnvironmentPolicy, capabilities map[string]oam.CapabilityBinding) (map[string]corev1.PodSpec, error) {
 	t.Helper()
 	app := &oam.Application{
 		APIVersion: oam.SupportedAPIVersion,

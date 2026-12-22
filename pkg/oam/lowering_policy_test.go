@@ -8,7 +8,7 @@ import (
 // renamingTraitRule is a TraitLoweringRule that renames its claimed trait type into
 // another terminal trait type (no property changes). It exists only to prove the
 // authoredTraitTypes capture in TransformWithPolicy (the C6 review Critical fix):
-// a Policy capability constraint must be evaluated against what the human wrote
+// an EnvironmentPolicy capability constraint must be evaluated against what the human wrote
 // (from), never what a lowering rule renamed it to (to).
 type renamingTraitRule struct{ from, to string }
 
@@ -21,12 +21,12 @@ func (r renamingTraitRule) LowerTrait(trait *Trait, lctx LoweringContext) (Lower
 // TestTransform_CapabilityConstraint_EvaluatesAuthoredTraitType_NotLowered is the
 // regression test for the Critical review finding on Task C6: TransformWithPolicy
 // wired t.lower() in but originally called collectTraitTypes(app) AFTER lowering had
-// already reassigned app, so a Policy constraining trait types silently evaluated
+// already reassigned app, so an EnvironmentPolicy constraining trait types silently evaluated
 // against the LOWERED type instead of the authored one. A ForbiddenCapabilities
 // entry naming the authored type (here "expose", lowered to "ingress" by
 // renamingTraitRule) must still be caught; a ForbiddenCapabilities entry naming only
 // the lowered type ("ingress") must NOT catch an authored "expose" trait — the
-// Policy is meant to police what the human wrote, not a synthesized detail.
+// EnvironmentPolicy is meant to police what the human wrote, not a synthesized detail.
 func TestTransform_CapabilityConstraint_EvaluatesAuthoredTraitType_NotLowered(t *testing.T) {
 	newTransformer := func() *Transformer {
 		tr := NewTransformer(

@@ -324,7 +324,7 @@ spec:
         dependsOn: [db]
 ```
 
-These are distinct from the `Policy` interface (`options-policy-interface.md`), the
+These are distinct from the `EnvironmentPolicy` interface (`options-policy-interface.md`), the
 environment constraints a caller passes in the transform context; `kurel build`
 uses `NoopPolicy` for that.
 

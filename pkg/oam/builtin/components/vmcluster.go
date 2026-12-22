@@ -94,7 +94,7 @@ func vmSectionImages(sections []vmClusterSection, license *vmv1beta1.License) []
 // enforceVMSections holds each section of a cluster to the replica maximum (one
 // pod where replicaCount is unset), the host network rule, the vpa rule and the
 // resources the operator fills.
-func enforceVMSections(sections []vmClusterSection, p oam.Policy) error {
+func enforceVMSections(sections []vmClusterSection, p oam.EnvironmentPolicy) error {
 	for _, s := range sections {
 		if err := enforceMaxReplicas(vmReplicaCount(s.apps.ReplicaCount), p.MaxReplicas()); err != nil {
 			return errors.Wrap(err, s.name+".replicaCount")
@@ -168,7 +168,7 @@ func validateVMCluster(spec *vmv1beta1.VMClusterSpec, level oam.ImageReferenceLe
 }
 
 // enforceVMCluster holds a VMCluster to the policy.
-func enforceVMCluster(spec *vmv1beta1.VMClusterSpec, p oam.Policy) error {
+func enforceVMCluster(spec *vmv1beta1.VMClusterSpec, p oam.EnvironmentPolicy) error {
 	if err := enforceVMSections(vmClusterSections(spec), p); err != nil {
 		return err
 	}

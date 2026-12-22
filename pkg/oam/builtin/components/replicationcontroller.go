@@ -130,7 +130,7 @@ func (c *ReplicationControllerConfig) ServiceAccountName() (string, bool) {
 // server's default) to the replica maximum, and the pod template to
 // enforcePodTemplatePolicy. It fills no default: an unset replicas stays
 // unset. A nil policy checks nothing.
-func (c *ReplicationControllerConfig) ApplyPolicy(p oam.Policy) error {
+func (c *ReplicationControllerConfig) ApplyPolicy(p oam.EnvironmentPolicy) error {
 	if p == nil {
 		return nil
 	}

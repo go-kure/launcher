@@ -28,7 +28,7 @@ func init() { oam.RegisterPodCheck(checkTraitPods) }
 //     wrong trait.
 //
 // A workload in after and not in before is new, and wholly the trait's.
-func checkTraitPods(before, after []*client.Object, p oam.Policy) error {
+func checkTraitPods(before, after []*client.Object, p oam.EnvironmentPolicy) error {
 	prev := make(map[workloadKey]*corev1.PodSpec)
 	for _, w := range workloadRefs(before) {
 		prev[workloadKey{w.kind, w.namespace, w.name}] = w.podSpec
@@ -61,7 +61,7 @@ func checkTraitPods(before, after []*client.Object, p oam.Policy) error {
 //     (go-kure/launcher#102).
 //
 // added holds only containers the trait added, the rest blanked to a name with no image.
-func checkAddedContainers(label string, added *corev1.PodSpec, p oam.Policy) error {
+func checkAddedContainers(label string, added *corev1.PodSpec, p oam.EnvironmentPolicy) error {
 	level := oam.ImageReferenceLevelOf(p)
 	cpuLimit := p != nil && p.DefaultCPULimit() != ""
 	for _, list := range []struct {

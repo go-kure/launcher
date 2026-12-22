@@ -30,7 +30,7 @@ func (p *kindOnlyPolicy) AllowClusterScopedObjects() bool          { return p.al
 // runs on: the rbac trait's Role under a policy that forbids the RBAC group,
 // and its ClusterRole under one that does not allow cluster-scoped objects.
 func TestObjectKindPolicy_TraitObjects(t *testing.T) {
-	generate := func(clusterWide bool, policy oam.Policy) error {
+	generate := func(clusterWide bool, policy oam.EnvironmentPolicy) error {
 		tr := oam.NewTransformer(map[string]oam.ComponentHandler{"deployment": &components.DeploymentHandler{}}, nil)
 		tr.RegisterBuiltinTrait("rbac", &traits.RBACHandler{})
 		cluster, err := tr.Transform(&oam.Application{

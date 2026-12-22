@@ -54,7 +54,7 @@ var replicationDestinationKind = &policyHeldKind[volsyncv1alpha1.ReplicationDest
 			return destination
 		},
 	},
-	enforce: func(spec *volsyncv1alpha1.ReplicationDestinationSpec, p oam.Policy) error {
+	enforce: func(spec *volsyncv1alpha1.ReplicationDestinationSpec, p oam.EnvironmentPolicy) error {
 		return enforceVolsyncMovers(replicationDestinationMovers(spec), p)
 	},
 }

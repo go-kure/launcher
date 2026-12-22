@@ -101,7 +101,7 @@ func validateVLZoneSelectors(z vlZoneBuilt, at string) error {
 // does. The operator starts no config reloader for a VLAgent, and its
 // ClusterRole is made only for the log collector, which a zone's agent spec
 // cannot enable.
-func enforceVLZoneAgent(spec *vmv1alpha1.VLDistributedZoneAgentSpec, p oam.Policy) error {
+func enforceVLZoneAgent(spec *vmv1alpha1.VLDistributedZoneAgentSpec, p oam.EnvironmentPolicy) error {
 	if err := enforceMaxReplicas(vmReplicaCount(spec.ReplicaCount), p.MaxReplicas()); err != nil {
 		return errors.Wrap(err, "replicaCount")
 	}
@@ -122,7 +122,7 @@ func enforceVLZoneAgent(spec *vmv1alpha1.VLDistributedZoneAgentSpec, p oam.Polic
 
 // enforceVLDistributed holds a VLDistributed to the policy: see
 // enforceVMDistributed.
-func enforceVLDistributed(spec *vmv1alpha1.VLDistributedSpec, p oam.Policy) error {
+func enforceVLDistributed(spec *vmv1alpha1.VLDistributedSpec, p oam.EnvironmentPolicy) error {
 	built, err := buildVLDistributed(spec)
 	if err != nil {
 		return err
@@ -151,7 +151,7 @@ func enforceVLDistributed(spec *vmv1alpha1.VLDistributedSpec, p oam.Policy) erro
 // enforceVLZone holds what the operator builds for one zone, named at: its
 // database (a VLSingle under backendType VLSingle, else a VLCluster), its agent
 // and the remote write it gives every agent.
-func enforceVLZone(z vlZoneBuilt, at string, p oam.Policy) error {
+func enforceVLZone(z vlZoneBuilt, at string, p oam.EnvironmentPolicy) error {
 	if z.single != nil {
 		if err := enforceVLSingle(z.single, p); err != nil {
 			return errors.Wrap(err, at+".vlsingle.spec")

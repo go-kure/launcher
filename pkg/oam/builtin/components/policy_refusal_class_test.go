@@ -20,21 +20,21 @@ import (
 
 // rcPolicy builds the policy of a case; extra is the hosts a path needs listed
 // beside the policy's own registries, the address of its test server.
-type rcPolicy func(extra ...string) oam.Policy
+type rcPolicy func(extra ...string) oam.EnvironmentPolicy
 
 // rcStrict is ptStrictPolicy with extra added to its registries.
-func rcStrict(extra ...string) oam.Policy {
+func rcStrict(extra ...string) oam.EnvironmentPolicy {
 	p := ptStrictPolicy()
 	p.allowedRegistries = append(p.allowedRegistries, extra...)
 	return p
 }
 
 // rcNoSecrets forbids explicit secrets and restricts nothing else.
-func rcNoSecrets(...string) oam.Policy { return esForbidding() }
+func rcNoSecrets(...string) oam.EnvironmentPolicy { return esForbidding() }
 
 // rcWith is rcStrict changed by set.
 func rcWith(set func(p *stubPolicy)) rcPolicy {
-	return func(extra ...string) oam.Policy {
+	return func(extra ...string) oam.EnvironmentPolicy {
 		p := ptStrictPolicy()
 		p.allowedRegistries = append(p.allowedRegistries, extra...)
 		set(p)

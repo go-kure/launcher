@@ -259,7 +259,7 @@ func (c *CnpgDatabaseConfig) validate() error {
 
 // ApplyPolicy is a no-op: a Database runs no pod, image or storage of its own,
 // so no environment policy dimension applies to it.
-func (c *CnpgDatabaseConfig) ApplyPolicy(oam.Policy) error {
+func (c *CnpgDatabaseConfig) ApplyPolicy(oam.EnvironmentPolicy) error {
 	return nil
 }
 

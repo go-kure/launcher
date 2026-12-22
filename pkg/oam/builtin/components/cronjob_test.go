@@ -77,7 +77,7 @@ func cronjobPlain(podSpec string) string {
 
 // cronjobGenerate generates a cronjob component under the given policies and
 // returns the CronJob.
-func cronjobGenerate(t *testing.T, name string, props map[string]any, policies ...oam.Policy) *batchv1.CronJob {
+func cronjobGenerate(t *testing.T, name string, props map[string]any, policies ...oam.EnvironmentPolicy) *batchv1.CronJob {
 	t.Helper()
 	return generateCoreKindUnder(t, &components.CronjobHandler{}, "cronjob", name, props, policies...).(*batchv1.CronJob)
 }

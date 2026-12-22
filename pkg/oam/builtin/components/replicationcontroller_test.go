@@ -87,7 +87,7 @@ func rcPlain(podSpec string) string {
 
 // rcGenerate generates a replicationcontroller component under the given
 // policies and returns the ReplicationController.
-func rcGenerate(t *testing.T, name string, props map[string]any, policies ...oam.Policy) *corev1.ReplicationController {
+func rcGenerate(t *testing.T, name string, props map[string]any, policies ...oam.EnvironmentPolicy) *corev1.ReplicationController {
 	t.Helper()
 	return generateCoreKindUnder(t, &components.ReplicationControllerHandler{}, "replicationcontroller", name, props, policies...).(*corev1.ReplicationController)
 }

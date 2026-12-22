@@ -86,7 +86,7 @@ func dpPlain(podSpec string) string {
 
 // dpGenerate generates a deployment component under the given policies and
 // returns the Deployment.
-func dpGenerate(t *testing.T, name string, props map[string]any, policies ...oam.Policy) *appsv1.Deployment {
+func dpGenerate(t *testing.T, name string, props map[string]any, policies ...oam.EnvironmentPolicy) *appsv1.Deployment {
 	t.Helper()
 	return generateCoreKindUnder(t, &components.DeploymentHandler{}, "deployment", name, props, policies...).(*appsv1.Deployment)
 }

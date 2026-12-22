@@ -77,13 +77,13 @@ func scalerTrait(props map[string]any) oam.Trait {
 	return oam.Trait{Type: "scaler", Properties: props}
 }
 
-func transformOne(t *testing.T, kind string, props map[string]any, policy oam.Policy, trs ...oam.Trait) error {
+func transformOne(t *testing.T, kind string, props map[string]any, policy oam.EnvironmentPolicy, trs ...oam.Trait) error {
 	t.Helper()
 	_, err := transformCluster(t, kind, props, policy, trs...)
 	return err
 }
 
-func transformCluster(t *testing.T, kind string, props map[string]any, policy oam.Policy, trs ...oam.Trait) (*stack.Cluster, error) {
+func transformCluster(t *testing.T, kind string, props map[string]any, policy oam.EnvironmentPolicy, trs ...oam.Trait) (*stack.Cluster, error) {
 	t.Helper()
 	// apiVersion and kind are set because worker is a lowering rule: once any
 	// rule is registered, the engine validates the settled document.
@@ -137,7 +137,7 @@ func TestScaler_NonRWXClaim_RejectsMaxReplicasAboveOne(t *testing.T) {
 		name    string
 		kind    string
 		modes   []string
-		policy  oam.Policy
+		policy  oam.EnvironmentPolicy
 		traits  []oam.Trait
 		wantMax string
 	}{

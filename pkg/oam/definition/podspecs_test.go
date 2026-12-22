@@ -104,7 +104,7 @@ func (podPolicy) MaxCPU() string                           { return "2" }
 func (podPolicy) MaxMemory() string                        { return "1Gi" }
 func (podPolicy) MaxStorageSize() string                   { return "10Gi" }
 
-func strictPolicy() oam.Policy { return podPolicy{&oam.NoopPolicy{}} }
+func strictPolicy() oam.EnvironmentPolicy { return podPolicy{&oam.NoopPolicy{}} }
 
 // podProps is the properties of a BroadcastJob component whose pod spec is the
 // YAML podSpec.
@@ -119,7 +119,7 @@ func podProps(t *testing.T, podSpec string) map[string]any {
 
 // buildComponent runs a one-component Application of the handler's type through
 // the transform under policy and generates what comes out.
-func buildComponent(h *definition.Handler, policy oam.Policy, props map[string]any) error {
+func buildComponent(h *definition.Handler, policy oam.EnvironmentPolicy, props map[string]any) error {
 	tr := oam.NewTransformer(nil, nil)
 	if err := definition.Register(tr, h); err != nil {
 		return err
@@ -252,7 +252,7 @@ func TestPodSpecs_NoPathsStaysUnchecked(t *testing.T) {
 func TestPodSpecs_RefusesAKeyAPodSpecDoesNotDeclare(t *testing.T) {
 	h := loadBroadcast(t, "spec.template.spec")
 	props := podProps(t, cleanPod+"cores: 2\n")
-	for name, policy := range map[string]oam.Policy{"under a policy": strictPolicy(), "with no policy": nil} {
+	for name, policy := range map[string]oam.EnvironmentPolicy{"under a policy": strictPolicy(), "with no policy": nil} {
 		t.Run(name, func(t *testing.T) {
 			err := buildComponent(h, policy, props)
 			if err == nil {

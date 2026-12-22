@@ -293,7 +293,7 @@ func TestVMCluster_SectionBounds(t *testing.T) {
 		for _, tc := range []struct {
 			name   string
 			body   map[string]any
-			policy oam.Policy
+			policy oam.EnvironmentPolicy
 			want   string
 		}{
 			{"replicas", map[string]any{"replicaCount": 5}, &vmOneReplicaPolicy{}, section + ".replicaCount"},

@@ -48,7 +48,7 @@ import (
 // reference, a quantity), which the chart may have rendered from a sensitive
 // value, so with SecretValues set it is withheld unless the render without them
 // is refused the same way (checkRenderedObjects).
-func (c *HelmTemplateConfig) ApplyPolicy(p oam.Policy) error {
+func (c *HelmTemplateConfig) ApplyPolicy(p oam.EnvironmentPolicy) error {
 	if p == nil {
 		return nil
 	}
@@ -116,7 +116,7 @@ func renderedObjectRef(obj client.Object) string {
 // each read as a document of its own, and refuses an items array on a kind
 // that is no list (refuseItemsOnNoList). The arm holds an object that reaches
 // the check any other way.
-func enforceRenderedObjectPolicy(obj client.Object, p oam.Policy) error {
+func enforceRenderedObjectPolicy(obj client.Object, p oam.EnvironmentPolicy) error {
 	if err := enforceRenderedClaims(obj, p); err != nil {
 		return err
 	}
@@ -167,7 +167,7 @@ func enforceRenderedObjectPolicy(obj client.Object, p oam.Policy) error {
 // enforceRenderedClaims holds the storage a rendered claim requests to the
 // policy's storage maximum: a PersistentVolumeClaim's own request, and that of
 // each claim template of a StatefulSet. Any other object passes.
-func enforceRenderedClaims(obj client.Object, p oam.Policy) error {
+func enforceRenderedClaims(obj client.Object, p oam.EnvironmentPolicy) error {
 	check := func(where string, spec *corev1.PersistentVolumeClaimSpec) error {
 		q, ok := spec.Resources.Requests[corev1.ResourceStorage]
 		if !ok {
@@ -198,7 +198,7 @@ func enforceRenderedClaims(obj client.Object, p oam.Policy) error {
 // register (autoscaling/v1) is read as it arrived; a value there that is not
 // an integer is refused, since it cannot be compared. Any other object passes,
 // and so does every object under a policy with no maximum.
-func enforceRenderedReplicas(obj client.Object, p oam.Policy) error {
+func enforceRenderedReplicas(obj client.Object, p oam.EnvironmentPolicy) error {
 	limit := p.MaxReplicas()
 	if limit == nil {
 		return nil

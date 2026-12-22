@@ -631,7 +631,7 @@ type manifestConfig struct {
 
 	// policy is the environment policy ApplyPolicy was given, kept so that
 	// Generate holds the objects it emits to it. Nil until then.
-	policy oam.Policy
+	policy oam.EnvironmentPolicy
 }
 
 // ApplyPolicy holds the source and the objects it yields to the environment
@@ -640,7 +640,7 @@ type manifestConfig struct {
 // For a url source it stores the policy registry allowlist on the source (so
 // the URL resolver's redirect check has policy context) and rejects a
 // disallowed configured-url host up front. It reads the allowlist through the
-// oam.Policy interface (AllowedRegistries) rather than type-asserting a
+// oam.EnvironmentPolicy interface (AllowedRegistries) rather than type-asserting a
 // concrete type, so any policy implementation enforces correctly.
 //
 // The objects are held to the policy an authored workload is held to
@@ -656,7 +656,7 @@ type manifestConfig struct {
 // its objects are already known. A url source is fetched at generation, as it
 // was, so its objects are checked there: the policy is kept, and Generate
 // checks whatever it emits.
-func (c *manifestConfig) ApplyPolicy(p oam.Policy) error {
+func (c *manifestConfig) ApplyPolicy(p oam.EnvironmentPolicy) error {
 	if p == nil {
 		return nil
 	}
@@ -677,7 +677,7 @@ func (c *manifestConfig) ApplyPolicy(p oam.Policy) error {
 
 // enforceManifestPolicy checks every object a manifest source yields against
 // p and names the object in what it refuses; each caller adds the component.
-func enforceManifestPolicy(objs []client.Object, p oam.Policy) error {
+func enforceManifestPolicy(objs []client.Object, p oam.EnvironmentPolicy) error {
 	for _, obj := range objs {
 		err := enforceExplicitSecretObject(obj, p)
 		if err == nil {

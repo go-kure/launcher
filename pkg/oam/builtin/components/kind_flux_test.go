@@ -642,12 +642,12 @@ func TestFluxProvider_RefusesAUserOrPassword(t *testing.T) {
 // tag rule applies, since the field names a repository; and with no policy, or
 // one that lists no registry, nothing is refused.
 func TestImageRepository_ImageIsHeldToAllowedRegistries(t *testing.T) {
-	allowing := func(registries ...string) oam.Policy {
+	allowing := func(registries ...string) oam.EnvironmentPolicy {
 		return esPolicy{stubPolicy: &stubPolicy{allowedRegistries: registries}}
 	}
 	cases := []struct {
 		name, image string
-		policy      oam.Policy
+		policy      oam.EnvironmentPolicy
 		refused     bool
 	}{
 		{"its registry is allowed", "registry.example/shop/web", allowing("registry.example"), false},
@@ -709,12 +709,12 @@ func TestImageRepository_TimeoutIsWrittenWithoutHours(t *testing.T) {
 // url names no host, and with no policy, or one that lists no registry,
 // nothing is refused.
 func TestResourceSetInputProvider_URLIsHeldToAllowedRegistries(t *testing.T) {
-	allowing := func(registries ...string) oam.Policy {
+	allowing := func(registries ...string) oam.EnvironmentPolicy {
 		return esPolicy{stubPolicy: &stubPolicy{allowedRegistries: registries}}
 	}
 	cases := []struct {
 		name, typ, url string
-		policy         oam.Policy
+		policy         oam.EnvironmentPolicy
 		refused        string
 	}{
 		{"a Git host that is allowed", "GitHubPullRequest", "https://git.example/shop/fleet", allowing("git.example"), ""},

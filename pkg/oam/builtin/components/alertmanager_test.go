@@ -807,7 +807,7 @@ func amPatch(resources map[string]any) map[string]any {
 
 // alertmanagerOf builds the Alertmanager of props under the given policies, in
 // turn (generateCoreKindUnder).
-func alertmanagerOf(t *testing.T, props map[string]any, policies ...oam.Policy) *monitoringv1.Alertmanager {
+func alertmanagerOf(t *testing.T, props map[string]any, policies ...oam.EnvironmentPolicy) *monitoringv1.Alertmanager {
 	t.Helper()
 	obj := generateCoreKindUnder(t, &components.AlertmanagerHandler{}, "alertmanager", "main", props, policies...)
 	am, ok := obj.(*monitoringv1.Alertmanager)

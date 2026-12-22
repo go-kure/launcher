@@ -71,7 +71,7 @@ func TestShippedDefinitionsRefuseACredentialInAHeaderList(t *testing.T) {
 		{"vm-user", vmUser(map[string]any{"headers": []any{"Authorization:"}}, nil), "spec.headers[0]"},
 	} {
 		t.Run(c.path, func(t *testing.T) {
-			build := func(policy oam.Policy) error {
+			build := func(policy oam.EnvironmentPolicy) error {
 				tr := scopeTransformer(t)
 				if _, err := shipped.Load(tr); err != nil {
 					t.Fatalf("shipped.Load: %v", err)

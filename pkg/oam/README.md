@@ -400,11 +400,11 @@ See [Property schemas and contract metadata](/site/content/api-reference/oam/sch
 
 See [Policy defaults and capability system](/site/content/api-reference/oam/policy-and-capability.md#policy-defaults--enforcement).
 
-A `Policy` can also carry the caller's source of bytes for a manifest `url` and for the chart of a
+An `EnvironmentPolicy` can also carry the caller's source of bytes for a manifest `url` and for the chart of a
 `helmtemplate` component through the optional `ContentSourcePolicy` (`ContentSourceOf` asks for it):
 `ContentSource`, `ContentKey` and `Content` (go-kure/launcher#1669).
 
-A `Policy` can name the hosts a build's own fetch may reach although they resolve to a non-public address
+An `EnvironmentPolicy` can name the hosts a build's own fetch may reach although they resolve to a non-public address
 through the optional `InternalSourcePolicy` (`InternalSourceHostsOf` asks for it): `InternalSourceHosts()`
 returns exact host names or IP literals (go-kure/launcher#1994). The fetch of a `manifests` or `crd` `url`
 and the chart render refuse such an address for every other host, with or without a policy.
@@ -446,7 +446,7 @@ case) of a probe's or a lifecycle hook's `httpGet`, which the kubelet sends from
 
 See [Policy defaults and capability system](/site/content/api-reference/oam/policy-and-capability.md#capability-system).
 
-The `AllowedCapabilities`, `ForbiddenCapabilities` and `RequiredCapabilities` lists of a `Policy`
+The `AllowedCapabilities`, `ForbiddenCapabilities` and `RequiredCapabilities` lists of an `EnvironmentPolicy`
 judge the trait types an author wrote. They also judge the traits that a component rule writes onto
 the components it emits, and the traits that a trait rule writes, directly or on a component it emits.
 Launcher's own rules are exempt, because their traits are launcher's opinions. A library consumer

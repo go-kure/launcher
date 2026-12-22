@@ -23,7 +23,7 @@ type declaringHandler struct {
 	untrusted bool
 }
 
-// trustingPolicy is a Policy that implements ObjectKindPolicy and
+// trustingPolicy is an EnvironmentPolicy that implements ObjectKindPolicy and
 // TrustedScopePolicy.
 type trustingPolicy struct {
 	kindPolicy
@@ -34,7 +34,7 @@ func (p *trustingPolicy) TrustedScopeKinds() []schema.GroupKind { return p.trust
 
 var _ TrustedScopePolicy = (*trustingPolicy)(nil)
 
-// trustOnly is a Policy that implements TrustedScopePolicy and not
+// trustOnly is an EnvironmentPolicy that implements TrustedScopePolicy and not
 // ObjectKindPolicy.
 type trustOnly struct {
 	NoopPolicy
@@ -59,7 +59,7 @@ func declaring(typ, group, kind string, scope apiextv1.ResourceScope) *declaring
 
 // generateUnderScopes generates an application whose config emits obj, held to
 // the policy p with the scopes the handlers registered on a transformer declare.
-func generateUnderScopes(t *testing.T, p Policy, handlers []ComponentHandler, obj client.Object) error {
+func generateUnderScopes(t *testing.T, p EnvironmentPolicy, handlers []ComponentHandler, obj client.Object) error {
 	t.Helper()
 	tr := NewTransformer(nil, nil)
 	for _, h := range handlers {
@@ -95,7 +95,7 @@ func TestObjectKindPolicy_DeclaredScopes(t *testing.T) {
 	widgetKind := schema.GroupKind{Group: "example.io", Kind: "Widget"}
 	cases := []struct {
 		name     string
-		policy   Policy
+		policy   EnvironmentPolicy
 		handlers []ComponentHandler
 		object   client.Object
 		// refused is a fragment of the refusal, "" for an object that passes.

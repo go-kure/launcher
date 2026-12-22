@@ -20,7 +20,7 @@ import (
 // would have written. They run the registry's whole pipeline, so the owner a
 // handler's default is recorded under is the one a consumer reads.
 
-// defaultsPolicy is a Policy with the Default* values a test sets and nothing
+// defaultsPolicy is an EnvironmentPolicy with the Default* values a test sets and nothing
 // else; every other accessor is NoopPolicy's.
 type defaultsPolicy struct {
 	oam.NoopPolicy
@@ -56,7 +56,7 @@ func authoredOnTheMember(s oam.Source) bool {
 	return s.Kind == oam.SourceAuthored || (s.Kind == oam.SourceCopied && s.From == oam.SourceAuthored)
 }
 
-func policyProvenanceFor(t *testing.T, p oam.Policy, comps ...oam.Component) (*oam.Provenance, []byte) {
+func policyProvenanceFor(t *testing.T, p oam.EnvironmentPolicy, comps ...oam.Component) (*oam.Provenance, []byte) {
 	t.Helper()
 	// One pipeline, shared with the probe package: a consumer's own harness runs
 	// the same function.
@@ -127,7 +127,7 @@ type policyDefaultCase struct {
 	path     string
 }
 
-// policyDefaultCases lists a row for every Default* accessor of oam.Policy,
+// policyDefaultCases lists a row for every Default* accessor of oam.EnvironmentPolicy,
 // and for every handler that applies one. TestPolicyDefaults_EveryAccessorHasARow
 // fails for an accessor with none.
 func policyDefaultCases() []policyDefaultCase {
@@ -498,12 +498,12 @@ func TestPolicyDefaults_ReportDoesNotChangeTheOutput(t *testing.T) {
 	}
 }
 
-// Every Default* accessor of oam.Policy has a row in policyDefaultCases, and
+// Every Default* accessor of oam.EnvironmentPolicy has a row in policyDefaultCases, and
 // every row names an accessor that exists: a default added to the interface
 // without a reporter fails here.
 func TestPolicyDefaults_EveryAccessorHasARow(t *testing.T) {
 	var accessors []string
-	pt := reflect.TypeOf((*oam.Policy)(nil)).Elem()
+	pt := reflect.TypeOf((*oam.EnvironmentPolicy)(nil)).Elem()
 	for i := 0; i < pt.NumMethod(); i++ {
 		if name := pt.Method(i).Name; strings.HasPrefix(name, "Default") {
 			accessors = append(accessors, name)
@@ -515,12 +515,12 @@ func TestPolicyDefaults_EveryAccessorHasARow(t *testing.T) {
 	}
 	for _, a := range accessors {
 		if !rows[a] {
-			t.Errorf("Policy accessor %s has no reporter: add a row to policyDefaultCases (pkg/oam/builtin/registry/policy_default_provenance_test.go) and report the value from the site that applies it, via PolicyDefaultReporter (pkg/oam/policy.go)", a)
+			t.Errorf("EnvironmentPolicy accessor %s has no reporter: add a row to policyDefaultCases (pkg/oam/builtin/registry/policy_default_provenance_test.go) and report the value from the site that applies it, via PolicyDefaultReporter (pkg/oam/policy.go)", a)
 		}
 	}
 	for a := range rows {
 		if !slices.Contains(accessors, a) {
-			t.Errorf("policyDefaultCases names %s, which oam.Policy no longer has", a)
+			t.Errorf("policyDefaultCases names %s, which oam.EnvironmentPolicy no longer has", a)
 		}
 	}
 }

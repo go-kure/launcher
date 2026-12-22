@@ -18,7 +18,7 @@ them name a value the author did not write at that path:
 
 | Kind | Who supplied the value |
 |------|------------------------|
-| `policy` | A default of the `Policy` the transform ran with. |
+| `policy` | A default of the `EnvironmentPolicy` the transform ran with. |
 | `builtin` | Launcher's own code, because nothing else held a value. |
 | `capability` | A `ClusterProfile` binding. |
 | `rendered` | A lowering rule added, changed or moved it. The value can still be one the author wrote under another key. |
@@ -121,7 +121,7 @@ transformer. Each returns its findings as strings:
 - **B**, `CheckReportedFillsAreReal`: a fill the report names is one the library applies,
   and the report names no fill the probe does not list.
 - **E**, `CheckProbePolicyCoversEveryDefault`: the probe policy sets every `Default*`
-  accessor of `oam.Policy`.
+  accessor of `oam.EnvironmentPolicy`.
 
 What each check compares, and the rows it cannot compare, is on
 [Fill Probes](/pkg/oam/builtin/probe/README.md).

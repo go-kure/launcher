@@ -481,7 +481,7 @@ func TestVolSyncRestore_DefaultNameIsStable(t *testing.T) {
 
 // storageMaxPolicy is a policy with a storage maximum.
 type storageMaxPolicy struct {
-	oam.Policy
+	oam.EnvironmentPolicy
 	max string
 }
 

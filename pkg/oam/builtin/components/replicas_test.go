@@ -36,7 +36,7 @@ var replicaKinds = []struct {
 // expectZeroRefused asserts the zeroRefused kinds' refusal of an authored 0,
 // the case the accepting tests below skip for them. postgresql refuses it
 // when its rule lowers the component, so before ApplyPolicy and Generate.
-func expectZeroRefused(t *testing.T, h oam.ComponentHandler, kind string, props map[string]any, _ oam.Policy) {
+func expectZeroRefused(t *testing.T, h oam.ComponentHandler, kind string, props map[string]any, _ oam.EnvironmentPolicy) {
 	t.Helper()
 	const want = "replicas: must be >= 1, got 0"
 	if _, err := h.ToApplicationConfig(&oam.Component{Name: "app", Type: kind, Properties: props}, "default"); err == nil || err.Error() != want {
@@ -58,7 +58,7 @@ func replicaProps(base map[string]any, replicas any, authored bool) map[string]a
 // generatedReplicas builds the kind, applies p when it is non-nil, and returns
 // the replica count on the object it emits: Spec.Replicas on a
 // Deployment/StatefulSet, Spec.Instances on a CNPG Cluster.
-func generatedReplicas(t *testing.T, h oam.ComponentHandler, kind string, props map[string]any, p oam.Policy) int32 {
+func generatedReplicas(t *testing.T, h oam.ComponentHandler, kind string, props map[string]any, p oam.EnvironmentPolicy) int32 {
 	t.Helper()
 	cfg, err := h.ToApplicationConfig(&oam.Component{Name: "app", Type: kind, Properties: props}, "default")
 	if err != nil {

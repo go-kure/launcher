@@ -614,7 +614,7 @@ func TestCnpgImageCatalogs_ImagesAreHeldToTheAllowedRegistries(t *testing.T) {
 				}
 				// A policy that lists no registry allows every one, and so does
 				// a build under no policy.
-				for name, policy := range map[string]oam.Policy{"no allowed registries": &stubPolicy{}, "no policy": nil} {
+				for name, policy := range map[string]oam.EnvironmentPolicy{"no allowed registries": &stubPolicy{}, "no policy": nil} {
 					if _, err := pvTransform(component, kind.handler, tc.props, policy); err != nil {
 						t.Errorf("%s: %v, want the catalog built", name, err)
 					}

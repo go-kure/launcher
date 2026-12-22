@@ -150,7 +150,7 @@ only one.
 
 ### Policy lives on the kind
 
-Environment policy (`oam.Policy`) is enforced by the kind component's
+Environment policy (`oam.EnvironmentPolicy`) is enforced by the kind component's
 `ApplyPolicy`, because the kind is what emits the object the policy constrains.
 A semantic component that lowers onto the kind inherits the enforcement rather
 than duplicating it. For `cnpg-cluster` this is the policy `postgresql` applies

@@ -1927,7 +1927,7 @@ are not installed the component builds, and the object is refused at apply.
 Whoever may author a component may author these. A policy can keep the kinds out
 of a build through the object kind policy (`oam.ObjectKindPolicy`).
 
-**Policy.** No field of these specs is one an `oam.Policy` method speaks to, so
+**Policy.** No field of these specs is one an `oam.EnvironmentPolicy` method speaks to, so
 `ApplyPolicy` enforces nothing and fills nothing, and each builds the same under
 every policy and under none.
 - **Hosts are not checked.** A host these objects name is one Prometheus

@@ -10,7 +10,7 @@ the generated objects. They show what these documents trigger. A fill no probe d
 triggers is not seen, so a clean run says nothing about it.
 
 A consumer passes its own `*oam.Transformer`. The probes bring their own policies:
-`ProbePolicy()` (every `Default*` accessor of `oam.Policy` set to an arbitrary value) and
+`ProbePolicy()` (every `Default*` accessor of `oam.EnvironmentPolicy` set to an arbitrary value) and
 `NoPolicy()`. The arbitrary values never appear in what a consumer publishes.
 
 ## Surface
@@ -43,7 +43,7 @@ from its own test and prints what it returns.
   entry at that path. An entry no probe lists fails with an instruction to add a row or
   fix the report.
 - **E, the probe policy sets every `Default*` accessor.** An accessor added to
-  `oam.Policy` and not to the probe policy is named.
+  `oam.EnvironmentPolicy` and not to the probe policy is named.
 
 No shipped probe lists `LeftToCluster` any more: the one case, the cronjob schema's
 `concurrencyPolicy` default `Allow`, went when the kind became raw (go-kure/launcher#1629).

@@ -16,7 +16,7 @@ import (
 // (which must loosen it) and `digest` (which must tighten it, whatever the
 // place implements).
 
-// ilPolicy is a Policy that names the image level and nothing else.
+// ilPolicy is an EnvironmentPolicy that names the image level and nothing else.
 type ilPolicy struct {
 	*oam.NoopPolicy
 	level oam.ImageReferenceLevel
@@ -28,7 +28,7 @@ func (p ilPolicy) ImageReferenceLevel() oam.ImageReferenceLevel { return p.level
 // uses: latest, a plain version tag and a digest.
 var ilNet = []struct {
 	name                       string
-	policy                     oam.Policy
+	policy                     oam.EnvironmentPolicy
 	latest, versionTag, pinned bool // accepted?
 }{
 	{"no policy", nil, false, true, true},
@@ -62,7 +62,7 @@ func ilTransformer() *oam.Transformer {
 }
 
 // ilBuild transforms a one-component document under policy.
-func ilBuild(typ string, props map[string]any, policy oam.Policy) error {
+func ilBuild(typ string, props map[string]any, policy oam.EnvironmentPolicy) error {
 	app := &oam.Application{
 		APIVersion: oam.SupportedAPIVersion,
 		Kind:       "Application",
@@ -89,7 +89,7 @@ func ilWant(t *testing.T, what, reference string, err error, accepted bool) {
 
 // ilReferences runs one place over the three policies and the three
 // references.
-func ilReferences(t *testing.T, place func(reference string, policy oam.Policy) error) {
+func ilReferences(t *testing.T, place func(reference string, policy oam.EnvironmentPolicy) error) {
 	t.Helper()
 	for _, p := range ilNet {
 		t.Run(p.name, func(t *testing.T) {
@@ -111,7 +111,7 @@ func TestImageLevel_LoweringRules(t *testing.T) {
 		{"worker", func(image string) map[string]any { return map[string]any{"image": image} }},
 	} {
 		t.Run(rule.typ+" built by the transformer", func(t *testing.T) {
-			ilReferences(t, func(reference string, policy oam.Policy) error {
+			ilReferences(t, func(reference string, policy oam.EnvironmentPolicy) error {
 				return ilBuild(rule.typ, rule.props(reference), policy)
 			})
 		})
@@ -139,7 +139,7 @@ func TestImageLevel_LoweringRules(t *testing.T) {
 			}},
 		} {
 			t.Run(typ+" "+field.name, func(t *testing.T) {
-				ilReferences(t, func(reference string, policy oam.Policy) error {
+				ilReferences(t, func(reference string, policy oam.EnvironmentPolicy) error {
 					props := field.props(reference)
 					props["image"] = ilPinned
 					if typ == "webservice" {
@@ -264,7 +264,7 @@ func TestImageLevel_PodAndControllerKinds(t *testing.T) {
 	for _, k := range kinds {
 		for _, field := range []string{"container", "init container", "image volume"} {
 			t.Run(k.typ+" "+field, func(t *testing.T) {
-				ilReferences(t, func(reference string, policy oam.Policy) error {
+				ilReferences(t, func(reference string, policy oam.EnvironmentPolicy) error {
 					return ilBuild(k.typ, k.props(ilPodSpec(field, reference, nil)), policy)
 				})
 			})

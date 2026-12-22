@@ -65,7 +65,7 @@ func htServerHost(t *testing.T, srvURL string) string {
 // htTransform runs a one-component helmtemplate Application on the chart
 // served at srvURL through the transform under policy, and generates every
 // application of the result.
-func htTransform(srvURL string, policy oam.Policy) ([]client.Object, error) {
+func htTransform(srvURL string, policy oam.EnvironmentPolicy) ([]client.Object, error) {
 	tr := oam.NewTransformer(map[string]oam.ComponentHandler{"helmtemplate": &components.HelmTemplateHandler{}}, nil)
 	app := &oam.Application{
 		Metadata: oam.Metadata{Name: "shop"},
@@ -429,7 +429,7 @@ func TestHelmTemplate_ItemsOnAKindThatIsNoListIsRefusedWithOrWithoutPolicy(t *te
 	for name, items := range map[string]string{"no entries": "items: []\n", "a Pod": "items:\n  - apiVersion: v1\n    kind: Pod\n    metadata:\n      name: inner\n"} {
 		t.Run(name, func(t *testing.T) {
 			srvURL := startMinimalHelmChartServer(t, "testchart", "0.1.0", map[string]string{"widget.yaml": widget + items})
-			for policyName, policy := range map[string]oam.Policy{"no policy": nil, "the strict policy": rcStrict(htServerHost(t, srvURL))} {
+			for policyName, policy := range map[string]oam.EnvironmentPolicy{"no policy": nil, "the strict policy": rcStrict(htServerHost(t, srvURL))} {
 				_, err := htTransform(srvURL, policy)
 				rcWantClass(t, err, oam.RefusalUnclassified)
 				for _, want := range []string{`Widget "gadget"`, "an `items` array on an object of a kind that is no list (example.io/v1 Widget)",

@@ -76,7 +76,7 @@ func fluxSourceURLUserinfoRemedy(kind string) string {
 // policy's allowed registries: the allowlist, and the exact host match, that the
 // oci, crd and manifests components apply to their own URLs (urlHost). No
 // policy, or an empty allowlist, permits every host.
-func enforceFluxSourceHost(typ, field, value string, p oam.Policy) error {
+func enforceFluxSourceHost(typ, field, value string, p oam.EnvironmentPolicy) error {
 	if p == nil {
 		return nil
 	}
@@ -99,7 +99,7 @@ func enforceFluxSourceHost(typ, field, value string, p oam.Policy) error {
 // repository — a non-empty path must follow the registry; a HelmRepository url
 // may stop at the registry, since Flux appends the chart name to it. No policy,
 // or an empty allowlist, permits every url, as for the other sources.
-func enforceFluxSourceOCIHost(typ, field, value string, requireRepository bool, p oam.Policy) error {
+func enforceFluxSourceOCIHost(typ, field, value string, requireRepository bool, p oam.EnvironmentPolicy) error {
 	if p == nil || len(p.AllowedRegistries()) == 0 {
 		return nil
 	}

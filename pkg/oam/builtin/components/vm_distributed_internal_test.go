@@ -279,7 +279,7 @@ func vmDistSet(t *testing.T, doc map[string]any, path string, value any) map[str
 }
 
 // vmDistApply builds a vm-distributed component of doc and holds it to p.
-func vmDistApply(t *testing.T, doc map[string]any, p oam.Policy) error {
+func vmDistApply(t *testing.T, doc map[string]any, p oam.EnvironmentPolicy) error {
 	t.Helper()
 	return vmApply(t, &VMDistributedHandler{}, "vm-distributed", doc, p)
 }
@@ -382,13 +382,15 @@ func TestVMDistributed_ImagesOfTheEffectiveSpec(t *testing.T) {
 
 // vmDistErr builds a vm-distributed component of doc and holds it to p, and
 // returns the first refusal of either step.
-func vmDistErr(t *testing.T, doc map[string]any, p oam.Policy) error {
+func vmDistErr(t *testing.T, doc map[string]any, p oam.EnvironmentPolicy) error {
 	t.Helper()
 	cfg, err := (&VMDistributedHandler{}).ToApplicationConfig(&oam.Component{Name: "web", Type: "vm-distributed", Properties: doc}, "default")
 	if err != nil {
 		return err
 	}
-	return cfg.(interface{ ApplyPolicy(oam.Policy) error }).ApplyPolicy(p)
+	return cfg.(interface {
+		ApplyPolicy(oam.EnvironmentPolicy) error
+	}).ApplyPolicy(p)
 }
 
 // TestVMDistributed_ZoneNamesAndKeys: the operator writes the zone's name into the
@@ -446,7 +448,7 @@ func TestVMDistributed_ReplicaMaximum(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		doc  map[string]any
-		p    oam.Policy
+		p    oam.EnvironmentPolicy
 		want string
 	}{
 		{"zoneCommon over the maximum", vmDistSet(t, base, "zoneCommon.vmcluster.spec.vmselect.replicaCount", 5), atTwo, "vmselect.replicaCount: replicas 5 exceeds enforced maximum 2"},
@@ -613,7 +615,7 @@ func TestVMDistributed_DefaultResources(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		doc  map[string]any
-		p    oam.Policy
+		p    oam.EnvironmentPolicy
 		want string
 	}{
 		{"the agent writes none", vmDistSet(t, base, "zoneCommon.vmagent.spec.resources", nil), cpu, "zones[0].vmagent.spec: resources: cpu unset"},
@@ -919,7 +921,7 @@ func TestVLDistributed_Policy(t *testing.T) {
 		},
 		"zones": []any{map[string]any{"name": "east"}, map[string]any{"name": "west"}},
 	}
-	apply := func(doc map[string]any, p oam.Policy) error {
+	apply := func(doc map[string]any, p oam.EnvironmentPolicy) error {
 		return vmApply(t, &VLDistributedHandler{}, "vl-distributed", doc, p)
 	}
 	strict := vmDistStrict()

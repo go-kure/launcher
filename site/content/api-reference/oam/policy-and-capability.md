@@ -8,7 +8,7 @@ The implementation, history and tests of the sections below are on the
 
 ## Policy defaults & enforcement
 
-`Policy` is a typed accessor interface (no type assertions in handlers) that carries
+`EnvironmentPolicy` is a typed accessor interface (no type assertions in handlers) that carries
 per-environment **enforced limits** (`MaxReplicas`, `MaxCPU`, `MaxMemory`, `MaxStorageSize`,
 `AllowedRegistries`), **defaults** (`DefaultReplicas`, the CPU/memory request/limit defaults,
 and the workload-shape defaults `DefaultStorageSize`, `DefaultScalerMinReplicas`,
@@ -69,7 +69,7 @@ the check generates no layer for it. `oam.RegisterPodCheck` installs the check f
 the built-in traits package; a consumer that links the built-in traits has it.
 
 **Optional policy interfaces.** A check that not every consumer needs is asked through an
-interface a `Policy` may also implement, so adding one breaks no implementation.
+interface an `EnvironmentPolicy` may also implement, so adding one breaks no implementation.
 `ExplicitSecretPolicy` (`AllowExplicitSecrets() bool`) says whether a
 document may carry secret values itself: the `secret` trait, the `secret` kind component, the `helm` component's
 `secretValues` and the `helmtemplate` kind's, and a core Secret the `passthrough` or

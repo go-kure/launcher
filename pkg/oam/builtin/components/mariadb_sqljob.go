@@ -44,7 +44,7 @@ var mariadbSqlJobKind = &policyHeldKind[mdbv1.SqlJobSpec]{
 			return obj
 		},
 	},
-	enforce: func(spec *mdbv1.SqlJobSpec, p oam.Policy) error { return enforceMariadbWalk(spec, p) },
+	enforce: func(spec *mdbv1.SqlJobSpec, p oam.EnvironmentPolicy) error { return enforceMariadbWalk(spec, p) },
 }
 
 // ToApplicationConfig decodes an OAM mariadb-sqljob component into its config.

@@ -60,7 +60,7 @@ func vtAgentImages(spec *vmv1.VTAgentSpec) []vmImage {
 }
 
 // enforceVTAgent holds a VTAgent to the policy.
-func enforceVTAgent(spec *vmv1.VTAgentSpec, p oam.Policy) error {
+func enforceVTAgent(spec *vmv1.VTAgentSpec, p oam.EnvironmentPolicy) error {
 	if err := enforceMaxReplicas(vmReplicaCount(spec.ReplicaCount), p.MaxReplicas()); err != nil {
 		return errors.Wrap(err, "replicaCount")
 	}

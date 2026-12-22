@@ -36,13 +36,13 @@ func monitoringTrait(props map[string]any) oam.Trait {
 // monitoringObjects transforms comps under policy (nil: none) and returns every
 // VictoriaMetrics object they generate, or the first error of the transform or
 // of a Generate.
-func monitoringObjects(t *testing.T, policy oam.Policy, comps ...oam.Component) ([]*unstructured.Unstructured, error) {
+func monitoringObjects(t *testing.T, policy oam.EnvironmentPolicy, comps ...oam.Component) ([]*unstructured.Unstructured, error) {
 	t.Helper()
 	return monitoringObjectsOn(t, disruptionTransformer(), policy, comps...)
 }
 
 // monitoringObjectsOn is monitoringObjects on the transformer tr.
-func monitoringObjectsOn(t *testing.T, tr *oam.Transformer, policy oam.Policy, comps ...oam.Component) ([]*unstructured.Unstructured, error) {
+func monitoringObjectsOn(t *testing.T, tr *oam.Transformer, policy oam.EnvironmentPolicy, comps ...oam.Component) ([]*unstructured.Unstructured, error) {
 	t.Helper()
 	app := &oam.Application{
 		APIVersion: oam.SupportedAPIVersion,

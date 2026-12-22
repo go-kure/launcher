@@ -6,7 +6,7 @@ import (
 	"github.com/go-kure/launcher/pkg/oam"
 )
 
-// imageLevelPolicy is a Policy that implements the optional interfaces of the
+// imageLevelPolicy is an EnvironmentPolicy that implements the optional interfaces of the
 // image reference level, and nothing else.
 type imageLevelPolicy struct {
 	*oam.NoopPolicy
@@ -16,13 +16,13 @@ type imageLevelPolicy struct {
 func (p imageLevelPolicy) ImageReferenceLevel() oam.ImageReferenceLevel  { return p.image }
 func (p imageLevelPolicy) SourceReferenceLevel() oam.ImageReferenceLevel { return p.source }
 
-// plainPolicy implements Policy and neither optional interface.
+// plainPolicy implements EnvironmentPolicy and neither optional interface.
 type plainPolicy struct{ *oam.NoopPolicy }
 
 func TestImageReferenceLevelOf(t *testing.T) {
 	tests := []struct {
 		name   string
-		policy oam.Policy
+		policy oam.EnvironmentPolicy
 		want   oam.ImageReferenceLevel
 	}{
 		{"no policy", nil, oam.ImageLevelTagged},
@@ -48,7 +48,7 @@ func TestImageReferenceLevelOf(t *testing.T) {
 func TestSourceReferenceLevelOf(t *testing.T) {
 	tests := []struct {
 		name   string
-		policy oam.Policy
+		policy oam.EnvironmentPolicy
 		want   oam.ImageReferenceLevel
 	}{
 		{"no policy", nil, oam.ImageLevelAny},

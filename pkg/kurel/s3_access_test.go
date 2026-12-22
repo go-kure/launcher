@@ -293,7 +293,7 @@ func TestS3AccessRefusals(t *testing.T) {
 }
 
 // s3Transform runs the shipped model through the built-in pipeline under a policy.
-func s3Transform(t *testing.T, policy oam.Policy, credentials string) error {
+func s3Transform(t *testing.T, policy oam.EnvironmentPolicy, credentials string) error {
 	t.Helper()
 	tr := NewBuiltinTransformer()
 	if _, err := shipped.Load(tr); err != nil {

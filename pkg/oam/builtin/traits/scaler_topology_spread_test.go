@@ -50,7 +50,7 @@ func transformSpreadScaler(spread oam.TraitHandler, kind string, trs ...oam.Trai
 	}})
 }
 
-func transformSpreadScalerIn(spread oam.TraitHandler, policy oam.Policy, comps []oam.Component) (*stack.Cluster, error) {
+func transformSpreadScalerIn(spread oam.TraitHandler, policy oam.EnvironmentPolicy, comps []oam.Component) (*stack.Cluster, error) {
 	app := &oam.Application{
 		APIVersion: oam.SupportedAPIVersion,
 		Kind:       "Application",
@@ -220,7 +220,7 @@ func TestRed1196_SpreadFollowsTheScalersMinimum(t *testing.T) {
 func TestScalerSpread_MinimumAndPolicy(t *testing.T) {
 	spread := oam.Trait{Type: "topology-spread", Properties: map[string]any{}}
 	three := int32(3)
-	for policyName, policy := range map[string]oam.Policy{"no policy": nil, "policy default 3": &replicasPolicy{defaultReplicas: &three}} {
+	for policyName, policy := range map[string]oam.EnvironmentPolicy{"no policy": nil, "policy default 3": &replicasPolicy{defaultReplicas: &three}} {
 		for _, minReplicas := range []int32{1, 2, 3} {
 			t.Run(fmt.Sprintf("%s/min%d", policyName, minReplicas), func(t *testing.T) {
 				scaler := scalerTrait(map[string]any{"minReplicas": int(minReplicas), "maxReplicas": 5})

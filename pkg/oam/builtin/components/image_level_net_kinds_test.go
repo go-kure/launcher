@@ -39,7 +39,7 @@ func TestImageLevel_FreshComponentWrapperIsHeldByTheRecheck(t *testing.T) {
 			},
 		}
 	}
-	build := func(image string, policy oam.Policy) error {
+	build := func(image string, policy oam.EnvironmentPolicy) error {
 		tr := oam.NewTransformer(handlers, nil)
 		app := &oam.Application{
 			APIVersion: oam.SupportedAPIVersion, Kind: "Application",
@@ -51,7 +51,7 @@ func TestImageLevel_FreshComponentWrapperIsHeldByTheRecheck(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		name      string
-		policy    oam.Policy
+		policy    oam.EnvironmentPolicy
 		reference string
 		accepted  bool
 	}{
@@ -133,7 +133,7 @@ func TestImageLevel_CnpgKinds(t *testing.T) {
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			ilReferences(t, func(reference string, policy oam.Policy) error {
+			ilReferences(t, func(reference string, policy oam.EnvironmentPolicy) error {
 				return ilBuild(tc.typ, tc.props(reference), policy)
 			})
 		})
@@ -180,7 +180,7 @@ func TestImageLevel_MonitoringKinds(t *testing.T) {
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			ilReferences(t, func(reference string, policy oam.Policy) error {
+			ilReferences(t, func(reference string, policy oam.EnvironmentPolicy) error {
 				return ilBuild(tc.typ, tc.props(reference), policy)
 			})
 		})
@@ -206,7 +206,7 @@ func TestImageLevel_Postgresql(t *testing.T) {
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			ilReferences(t, func(reference string, policy oam.Policy) error {
+			ilReferences(t, func(reference string, policy oam.EnvironmentPolicy) error {
 				return ilBuild("postgresql", tc.props(reference), policy)
 			})
 		})

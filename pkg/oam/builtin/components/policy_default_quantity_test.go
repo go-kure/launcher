@@ -13,7 +13,7 @@ import (
 // TestApplyPolicy_NegativeResourceDefaultRefused proves every kind that applies
 // the policy's cpu/memory defaults refuses a negative one (go-kure/launcher#628),
 // for each of the four defaults, and still accepts zero. The defaults reach a
-// handler only through a caller-supplied oam.Policy: kurel itself always passes
+// handler only through a caller-supplied oam.EnvironmentPolicy: kurel itself always passes
 // NoopPolicy, whose defaults are empty.
 func TestApplyPolicy_NegativeResourceDefaultRefused(t *testing.T) {
 	type configHandler interface {

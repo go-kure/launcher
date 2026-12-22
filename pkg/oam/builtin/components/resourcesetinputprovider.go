@@ -98,7 +98,7 @@ func refuseResourceSetInputProviderUserinfo(spec *fluxoperatorv1.ResourceSetInpu
 // must name a repository after its registry, as the API requires of an OCI
 // provider's; every other url by the host rule of the Flux sources. An unset
 // url, which a `Static` or `ExternalArtifact` provider has, names no host.
-func enforceResourceSetInputProviderURL(spec *fluxoperatorv1.ResourceSetInputProviderSpec, p oam.Policy) error {
+func enforceResourceSetInputProviderURL(spec *fluxoperatorv1.ResourceSetInputProviderSpec, p oam.EnvironmentPolicy) error {
 	switch {
 	case spec.URL == "":
 		return nil

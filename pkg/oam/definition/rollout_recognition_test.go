@@ -121,7 +121,7 @@ func refusalClass(err error) (oam.RefusalClass, bool) {
 
 // buildDeployment is the component of the Go kind `deployment`, read and held to the policy as
 // its handler does.
-func buildDeployment(spec map[string]any, policy oam.Policy) error {
+func buildDeployment(spec map[string]any, policy oam.EnvironmentPolicy) error {
 	cfg, err := (&components.DeploymentHandler{}).ToApplicationConfig(&oam.Component{Name: "web", Type: "deployment", Properties: spec}, "demo")
 	if err != nil {
 		return err

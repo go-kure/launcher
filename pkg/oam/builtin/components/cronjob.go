@@ -240,7 +240,7 @@ func (c *CronjobConfig) ServiceAccountName() (string, bool) {
 // environment policy (enforcePodTemplatePolicy). A CronJob has no replicas, so
 // no replica maximum applies, and it fills no default. A nil policy checks
 // nothing.
-func (c *CronjobConfig) ApplyPolicy(p oam.Policy) error {
+func (c *CronjobConfig) ApplyPolicy(p oam.EnvironmentPolicy) error {
 	if p == nil {
 		return nil
 	}

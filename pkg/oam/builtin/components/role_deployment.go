@@ -403,7 +403,7 @@ func (c *RoleDeploymentConfig) NonRWXClaim() string { return firstNonRWXPVC(c.PV
 
 // ApplyPolicy applies defaults then enforces limits from the policy.
 // Defaults are applied first so that enforced checks run on effective post-default values.
-func (c *RoleDeploymentConfig) ApplyPolicy(p oam.Policy) error {
+func (c *RoleDeploymentConfig) ApplyPolicy(p oam.EnvironmentPolicy) error {
 	if p == nil {
 		return nil
 	}
@@ -466,7 +466,7 @@ func (c *RoleDeploymentConfig) ApplyPolicy(p oam.Policy) error {
 // enforceHeaderCredentials holds the probes and lifecycle hooks of the main
 // container, each init container and each sidecar to enforceHeaderCredentials
 // (go-kure/launcher#1860), at the paths the author wrote them.
-func (c *RoleDeploymentConfig) enforceHeaderCredentials(p oam.Policy) error {
+func (c *RoleDeploymentConfig) enforceHeaderCredentials(p oam.EnvironmentPolicy) error {
 	if err := enforceHeaderCredentials(p, roleHandlers("", c.Probes, c.Lifecycle)...); err != nil {
 		return err
 	}

@@ -27,7 +27,7 @@ import (
 // buildStatefulSet runs one statefulset component through the handler under
 // policy, with the given extra properties over the smallest raw document and the
 // given traits, and returns the StatefulSet. A policy refusal comes back as err.
-func buildStatefulSet(t *testing.T, policy oam.Policy, props map[string]any, traits ...oam.Trait) (*appsv1.StatefulSet, stack.ApplicationConfig, error) {
+func buildStatefulSet(t *testing.T, policy oam.EnvironmentPolicy, props map[string]any, traits ...oam.Trait) (*appsv1.StatefulSet, stack.ApplicationConfig, error) {
 	t.Helper()
 	all := ptObject(t, stsPlain(htPlainPod))
 	all["serviceName"] = "db-headless"

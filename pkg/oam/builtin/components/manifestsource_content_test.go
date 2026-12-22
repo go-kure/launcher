@@ -47,7 +47,7 @@ func (f *fakeSource) Store(_ context.Context, key oam.ContentKey, c oam.Content)
 	return f.storeErr
 }
 
-// sourcePolicy is a Policy that also implements ContentSourcePolicy.
+// sourcePolicy is an EnvironmentPolicy that also implements ContentSourcePolicy.
 type sourcePolicy struct {
 	fakePolicy
 	src oam.ContentSource
@@ -368,7 +368,7 @@ func TestApplyPolicy_ContentSourceIsUsedByTheBuild(t *testing.T) {
 	srv.Close()
 
 	with := &manifestConfig{src: &manifestSource{url: srv.URL}}
-	if err := with.ApplyPolicy(sourcePolicy{fakePolicy: fakePolicy{Policy: &oam.NoopPolicy{}, allowed: []string{host}}, src: src}); err != nil {
+	if err := with.ApplyPolicy(sourcePolicy{fakePolicy: fakePolicy{EnvironmentPolicy: &oam.NoopPolicy{}, allowed: []string{host}}, src: src}); err != nil {
 		t.Fatalf("ApplyPolicy: %v", err)
 	}
 	objs, err := with.Generate(nil)
@@ -377,7 +377,7 @@ func TestApplyPolicy_ContentSourceIsUsedByTheBuild(t *testing.T) {
 	}
 
 	without := &manifestConfig{src: &manifestSource{url: srv.URL}}
-	if err := without.ApplyPolicy(fakePolicy{Policy: &oam.NoopPolicy{}, allowed: []string{host}}); err != nil {
+	if err := without.ApplyPolicy(fakePolicy{EnvironmentPolicy: &oam.NoopPolicy{}, allowed: []string{host}}); err != nil {
 		t.Fatalf("ApplyPolicy: %v", err)
 	}
 	if _, err := without.Generate(nil); err == nil {

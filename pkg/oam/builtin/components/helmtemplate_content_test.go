@@ -37,7 +37,7 @@ func (c *chartCopies) Store(_ context.Context, key oam.ContentKey, cp oam.Conten
 	return nil
 }
 
-// chartPolicy is a Policy that allows the given registries and carries a
+// chartPolicy is an EnvironmentPolicy that allows the given registries and carries a
 // ContentSource.
 type chartPolicy struct {
 	*oam.NoopPolicy

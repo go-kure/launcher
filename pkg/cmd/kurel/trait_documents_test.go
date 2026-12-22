@@ -153,7 +153,7 @@ func TestBuildCommand_TraitDocumentShortNameRefused(t *testing.T) {
 
 // Proof 2 of go-kure/launcher#1923: the policy's forbid list judges the built-in trait the trait
 // document writes. kurel build has no policy flag, so the package goes through the loader and a
-// transformer that holds a Policy.
+// transformer that holds an EnvironmentPolicy.
 func TestTraitDocumentPackage_ForbiddenBuiltinTraitRefused(t *testing.T) {
 	dir := modelPackage(t, traitApp(stampType), map[string]string{"models/stamp.yaml": stampTraitDoc("[webservice]")})
 	const metadataIdentity = "metadata.launcher.gokure.dev@v1"

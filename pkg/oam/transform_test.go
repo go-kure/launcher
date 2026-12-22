@@ -70,7 +70,7 @@ type enforcingConfig struct {
 }
 
 func (e *enforcingConfig) Generate(_ *stack.Application) ([]*client.Object, error) { return nil, nil }
-func (e *enforcingConfig) ApplyPolicy(_ Policy) error {
+func (e *enforcingConfig) ApplyPolicy(_ EnvironmentPolicy) error {
 	if e.failPolicy {
 		return errors.New("policy violation")
 	}
@@ -861,7 +861,7 @@ func TestTransform_NilPolicyNormalized(t *testing.T) {
 	}
 }
 
-// constrainedPolicy is a Policy stub with configurable capability constraints.
+// constrainedPolicy is an EnvironmentPolicy stub with configurable capability constraints.
 type constrainedPolicy struct {
 	NoopPolicy
 	forbidden []string

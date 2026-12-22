@@ -131,7 +131,7 @@ func (c *CnpgObjectStoreConfig) validate() error {
 // sidecar, which runs in every instance pod of a Cluster that uses this store,
 // at the policy maxima, as cnpg-cluster caps the instance containers. It fills
 // no default.
-func (c *CnpgObjectStoreConfig) ApplyPolicy(p oam.Policy) error {
+func (c *CnpgObjectStoreConfig) ApplyPolicy(p oam.EnvironmentPolicy) error {
 	if p == nil {
 		return nil
 	}

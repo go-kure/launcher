@@ -345,7 +345,7 @@ type renamingSubStub struct {
 	to  string
 }
 
-func (s *renamingSubStub) ApplyPolicy(Policy) error {
+func (s *renamingSubStub) ApplyPolicy(EnvironmentPolicy) error {
 	s.own.Name = s.to
 	return nil
 }

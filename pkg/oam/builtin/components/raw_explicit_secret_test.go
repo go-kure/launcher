@@ -139,14 +139,14 @@ func rawSecretCases() []rawSecretCase {
 type rawRoute struct {
 	name   string
 	prefix string
-	build  func(t *testing.T, object map[string]any, policy oam.Policy) ([]client.Object, error)
+	build  func(t *testing.T, object map[string]any, policy oam.EnvironmentPolicy) ([]client.Object, error)
 }
 
 var rawRoutes = []rawRoute{
-	{"passthrough", "passthrough", func(_ *testing.T, object map[string]any, policy oam.Policy) ([]client.Object, error) {
+	{"passthrough", "passthrough", func(_ *testing.T, object map[string]any, policy oam.EnvironmentPolicy) ([]client.Object, error) {
 		return ptTransform(object, policy)
 	}},
-	{"manifests", "manifest source", func(t *testing.T, object map[string]any, policy oam.Policy) ([]client.Object, error) {
+	{"manifests", "manifest source", func(t *testing.T, object map[string]any, policy oam.EnvironmentPolicy) ([]client.Object, error) {
 		t.Helper()
 		doc, err := yaml.Marshal(object)
 		if err != nil {
@@ -305,7 +305,7 @@ func TestRawObjects_TypedExplicitSecretCheck(t *testing.T) {
 					t.Errorf("the refusal carries the value: %v", err)
 				}
 
-				for name, policy := range map[string]oam.Policy{
+				for name, policy := range map[string]oam.EnvironmentPolicy{
 					"allowing":         esPolicy{stubPolicy: &stubPolicy{}, allow: true},
 					"no answer":        &stubPolicy{},
 					"no policy passed": nil,
@@ -383,7 +383,7 @@ func TestRawObjects_UnknownSpecKeyIsNamed(t *testing.T) {
 	for _, tc := range []struct {
 		name, apiVersion, kind string
 		spec                   map[string]any
-		policy                 oam.Policy
+		policy                 oam.EnvironmentPolicy
 		want                   string
 	}{
 		{"explicit secrets, top level", "external-secrets.io/v1", "ClusterSecretStore",
@@ -801,7 +801,7 @@ func TestRawObjects_TypedKindValueFailsAtTheParse(t *testing.T) {
 		return rawObject("operator.victoriametrics.com/v1beta1", "VMSingle", map[string]any{"replicaCount": 98765432109876})
 	}
 	for _, route := range rawRoutes {
-		for name, policy := range map[string]oam.Policy{"forbidding": esForbidding(), "allowing": esPolicy{stubPolicy: &stubPolicy{}, allow: true}} {
+		for name, policy := range map[string]oam.EnvironmentPolicy{"forbidding": esForbidding(), "allowing": esPolicy{stubPolicy: &stubPolicy{}, allow: true}} {
 			t.Run(route.name+"/"+name, func(t *testing.T) {
 				_, err := route.build(t, object(), policy)
 				if route.name == "passthrough" && name == "forbidding" {
@@ -896,7 +896,7 @@ func TestRawObjects_TypedExplicitSecretCheck_Passes(t *testing.T) {
 	cases := []struct {
 		name   string
 		object map[string]any
-		policy oam.Policy
+		policy oam.EnvironmentPolicy
 	}{
 		{"a store with no credential", rawObject("external-secrets.io/v1", "SecretStore", secretStoreMinimal()), esForbidding()},
 		{"a Prometheus with no credential under a strict policy", rawObject("monitoring.coreos.com/v1", "Prometheus", map[string]any{"replicas": 1}), strict},

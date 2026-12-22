@@ -81,7 +81,7 @@ func jobPlain(podSpec string) string {
 
 // jobGenerate generates a job component under the given policies and returns
 // the Job.
-func jobGenerate(t *testing.T, name string, props map[string]any, policies ...oam.Policy) *batchv1.Job {
+func jobGenerate(t *testing.T, name string, props map[string]any, policies ...oam.EnvironmentPolicy) *batchv1.Job {
 	t.Helper()
 	return generateCoreKindUnder(t, &components.JobHandler{}, "job", name, props, policies...).(*batchv1.Job)
 }

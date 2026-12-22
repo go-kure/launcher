@@ -96,7 +96,7 @@ type monitoringWorkloadKind struct {
 }
 
 // The reasons a field that shapes the pods is not held. The environment policy
-// (oam.Policy) has dimensions for replicas, cpu, memory, storage, registries,
+// (oam.EnvironmentPolicy) has dimensions for replicas, cpu, memory, storage, registries,
 // host namespaces, hostPath volumes, privilege and capabilities, and for
 // nothing else: a field outside them is not read on a pod kind either
 // (enforcePodTemplatePolicy).

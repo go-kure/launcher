@@ -22,7 +22,7 @@ func (c *applicationNamedConfig) SetApplicationName(name string) {
 	c.calls = append(c.calls, "application "+name)
 }
 
-func (c *applicationNamedConfig) ApplyPolicy(_ Policy) error {
+func (c *applicationNamedConfig) ApplyPolicy(_ EnvironmentPolicy) error {
 	c.calls = append(c.calls, "policy")
 	return nil
 }

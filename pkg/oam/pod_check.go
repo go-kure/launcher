@@ -18,7 +18,7 @@ import (
 // workload's pod, and returns the policy refusal for it, or nil. The engine runs
 // it each time such an application generates, and names the trait and the trait
 // document that asked for it in the refusal.
-type PodCheck func(before, after []*client.Object, p Policy) error
+type PodCheck func(before, after []*client.Object, p EnvironmentPolicy) error
 
 var registeredPodCheck atomic.Pointer[PodCheck]
 
@@ -55,7 +55,7 @@ type podLayer struct {
 // generation per trait on the way. The baseline is the objects of the
 // component's own config, before any trait.
 type podLayers struct {
-	policy Policy
+	policy EnvironmentPolicy
 	layers []podLayer
 }
 
@@ -63,7 +63,7 @@ type podLayers struct {
 type podLayerSet map[*stack.Application]*podLayers
 
 // record notes that a trait replaced the config of app, which it was given as before.
-func (s podLayerSet) record(app *stack.Application, before stack.ApplicationConfig, component Component, trait Trait, p Policy) {
+func (s podLayerSet) record(app *stack.Application, before stack.ApplicationConfig, component Component, trait Trait, p EnvironmentPolicy) {
 	if before == nil {
 		return
 	}

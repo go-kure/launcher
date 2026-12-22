@@ -61,7 +61,7 @@ func workerSchedulingDoc() *oam.Component {
 // parse the emitted deployment, apply policy, generate with the synthesized
 // topology-spread trait, via workerViaRule — and returns the emitted Deployment. A nil p uses oam.NoopPolicy,
 // the same value TransformWithPolicy substitutes.
-func buildWorkerDeployment(t *testing.T, comp *oam.Component, p oam.Policy) *appsv1.Deployment {
+func buildWorkerDeployment(t *testing.T, comp *oam.Component, p oam.EnvironmentPolicy) *appsv1.Deployment {
 	t.Helper()
 	if p == nil {
 		p = &oam.NoopPolicy{}

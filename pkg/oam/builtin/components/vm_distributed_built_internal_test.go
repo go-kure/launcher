@@ -59,7 +59,9 @@ func (k vmDistKind) err(t *testing.T, doc map[string]any) error {
 	if err != nil {
 		return err
 	}
-	return cfg.(interface{ ApplyPolicy(oam.Policy) error }).ApplyPolicy(vmDistStrict())
+	return cfg.(interface {
+		ApplyPolicy(oam.EnvironmentPolicy) error
+	}).ApplyPolicy(vmDistStrict())
 }
 
 // antiAffinity is a pod anti-affinity whose one term selects by expr.

@@ -7,22 +7,22 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 )
 
-// Policy provides environment-level constraints and defaults for OAM component
+// EnvironmentPolicy provides environment-level constraints and defaults for OAM component
 // and trait handlers. Handlers call its methods; they must not type-assert. A
 // constraint added after the interface was fixed is an optional interface
 // beside it (ExplicitSecretPolicy, ObjectKindPolicy), asked through pkg/oam, so
-// an existing Policy implementation keeps compiling. An optional interface may
-// also carry a per-request dependency rather than a constraint
+// an existing EnvironmentPolicy implementation keeps compiling. An optional
+// interface may also carry a per-request dependency rather than a constraint
 // (ContentSourcePolicy): the policy is the one per-request input a component
 // receives.
 //
 // The 23 typed accessor methods correspond to every piece of data that handlers
-// currently access via the downstream runtime's *api.EnvironmentPolicy. See the finalized design
-// in docs/oam/options-policy-interface.md (Option A).
+// currently access via the downstream runtime's own policy type. See the
+// finalized design in docs/oam/options-policy-interface.md (Option A).
 //
 // When no policy is supplied the runtime passes NoopPolicy, so handlers always
-// receive a non-nil Policy value and nil checks are not needed.
-type Policy interface {
+// receive a non-nil EnvironmentPolicy value and nil checks are not needed.
+type EnvironmentPolicy interface {
 	// Enforced limits — nil or empty string means no limit is set.
 	MaxReplicas() *int32
 	MaxCPU() string
@@ -70,7 +70,7 @@ type Policy interface {
 	ForbiddenContainerCapabilities() []string
 }
 
-// ExplicitSecretPolicy is an optional interface of a Policy: whether a document
+// ExplicitSecretPolicy is an optional interface of an EnvironmentPolicy: whether a document
 // may carry secret material itself, which then lands in the build output as a
 // Secret (base64-encoded, not encrypted), in a chart rendered at build time, or
 // in plain text in the object a component writes it into. The built-in sources
@@ -83,7 +83,7 @@ type Policy interface {
 // refuses when the passthrough or manifests component carries an object of that
 // kind (go-kure/launcher#1830). Each is refused as RefusalExplicitSecret.
 //
-// A Policy that does not implement it allows explicit secrets, and so does
+// An EnvironmentPolicy that does not implement it allows explicit secrets, and so does
 // NoopPolicy: the interface exists so that adding the constraint changes
 // nothing for a consumer that has not asked for it. A consumer that forbids
 // them returns false, and its authors reference a Secret created out of band
@@ -95,7 +95,7 @@ type ExplicitSecretPolicy interface {
 // ExplicitSecretsAllowed reports whether policy allows a document to carry
 // secret material itself: false only for a policy that implements
 // ExplicitSecretPolicy and forbids it.
-func ExplicitSecretsAllowed(policy Policy) bool {
+func ExplicitSecretsAllowed(policy EnvironmentPolicy) bool {
 	p, ok := policy.(ExplicitSecretPolicy)
 	return !ok || p.AllowExplicitSecrets()
 }
@@ -147,7 +147,7 @@ type ContentSource interface {
 	Store(ctx context.Context, key ContentKey, c Content) error
 }
 
-// ContentSourcePolicy is an optional interface of a Policy: the caller's source
+// ContentSourcePolicy is an optional interface of an EnvironmentPolicy: the caller's source
 // of bytes for the url of a manifests or crd component and for the chart of a
 // helmtemplate component (go-kure/launcher#1669).
 // An error of the source never fails a build or changes its output: a copy that
@@ -157,7 +157,7 @@ type ContentSource interface {
 // body is: a url on every host its fetch went to, a chart on the host of
 // source.url alone, as a chart fetch is checked.
 //
-// A Policy that does not implement it fetches every url and every chart, and so
+// An EnvironmentPolicy that does not implement it fetches every url and every chart, and so
 // does NoopPolicy. Not a constraint: it rides the policy because that is the one
 // per-request input a component receives.
 type ContentSourcePolicy interface {
@@ -167,7 +167,7 @@ type ContentSourcePolicy interface {
 
 // ContentSourceOf returns policy's ContentSource, nil when policy does not
 // implement ContentSourcePolicy or returns none.
-func ContentSourceOf(policy Policy) ContentSource {
+func ContentSourceOf(policy EnvironmentPolicy) ContentSource {
 	p, ok := policy.(ContentSourcePolicy)
 	if !ok {
 		return nil
@@ -175,7 +175,7 @@ func ContentSourceOf(policy Policy) ContentSource {
 	return p.ContentSource()
 }
 
-// InternalSourcePolicy is an optional interface of a Policy: the hosts a build
+// InternalSourcePolicy is an optional interface of an EnvironmentPolicy: the hosts a build
 // may fetch from although they resolve to a non-public address
 // (go-kure/launcher#1994).
 //
@@ -198,7 +198,7 @@ func ContentSourceOf(policy Policy) ContentSource {
 // the url as it is written, so a url names such a host in punycode too; an entry
 // or a url host with a byte outside ASCII never matches.
 //
-// A Policy that does not implement it names no host, and so does NoopPolicy: the
+// An EnvironmentPolicy that does not implement it names no host, and so does NoopPolicy: the
 // check refuses every non-public address. Not covered: a proxy set in the
 // environment (the check sees the proxy's address), an internal service on a
 // public address, a body a ContentSource serves, and a host this method names,
@@ -211,7 +211,7 @@ type InternalSourcePolicy interface {
 // InternalSourceHostsOf returns policy's internal source hosts as the policy
 // gives them, and nil when policy does not implement InternalSourcePolicy. A nil
 // and an empty list both name no host.
-func InternalSourceHostsOf(policy Policy) []string {
+func InternalSourceHostsOf(policy EnvironmentPolicy) []string {
 	p, ok := policy.(InternalSourcePolicy)
 	if !ok {
 		return nil
@@ -219,7 +219,7 @@ func InternalSourceHostsOf(policy Policy) []string {
 	return p.InternalSourceHosts()
 }
 
-// ObjectKindPolicy is an optional interface of a Policy: which kinds of object a
+// ObjectKindPolicy is an optional interface of an EnvironmentPolicy: which kinds of object a
 // build may emit, and whether it may emit cluster-scoped objects
 // (go-kure/launcher#922). It gates what the build emits, whatever emitted it: a
 // kind component, a trait, the passthrough and manifests components, a chart
@@ -230,7 +230,7 @@ func InternalSourceHostsOf(policy Policy) []string {
 // Kind is "*" matches every kind of its group; the core group is "". An entry
 // with no Kind is refused when the transform starts.
 //
-// A Policy that does not implement it allows every kind and cluster-scoped
+// An EnvironmentPolicy that does not implement it allows every kind and cluster-scoped
 // objects, and so does NoopPolicy: the build is exactly what it was before the
 // interface existed. Not covered: what a chart Flux installs renders on the
 // cluster (only its HelmRelease is emitted), objects a controller creates, and
@@ -252,7 +252,7 @@ type ObjectKindPolicy interface {
 	AllowClusterScopedObjects() bool
 }
 
-// TrustedScopePolicy is an optional interface of a Policy that also implements
+// TrustedScopePolicy is an optional interface of an EnvironmentPolicy that also implements
 // ObjectKindPolicy: the kinds whose declared scope the object kind check takes
 // from a component handler that launcher does not ship (go-kure/launcher#1758).
 //
@@ -267,9 +267,9 @@ type ObjectKindPolicy interface {
 //
 // A kind is matched as AllowedObjectKinds matches it: by API group and kind, in
 // any version, and an entry whose Kind is "*" matches every kind of its group. An
-// entry with no Kind is refused when the transform starts. A Policy that does not
+// entry with no Kind is refused when the transform starts. An EnvironmentPolicy that does not
 // implement it trusts the declarations of shipped handlers only. It has no effect
-// on a Policy that does not also implement ObjectKindPolicy: no object kind check
+// on an EnvironmentPolicy that does not also implement ObjectKindPolicy: no object kind check
 // runs, so its list is not read.
 type TrustedScopePolicy interface {
 	// TrustedScopeKinds lists the kinds whose declared scope the check takes
@@ -284,17 +284,17 @@ type TrustedScopePolicy interface {
 // remove or rename a component's application in the bundle, nor rename a sibling
 // group member's: the transform fails (go-kure/launcher#752).
 type Enforceable interface {
-	ApplyPolicy(policy Policy) error
+	ApplyPolicy(policy EnvironmentPolicy) error
 }
 
 // PolicyDefault is one value that a config's ApplyPolicy took from a Default*
-// accessor of the Policy because the author left it out.
+// accessor of the EnvironmentPolicy because the author left it out.
 type PolicyDefault struct {
 	// Path is the property path the author would have written for the value, for
 	// example "replicas" or "resources.requests.cpu". The properties the handler
 	// received do not hold it.
 	Path string
-	// Accessor is the name of the Policy method that supplied the value, for
+	// Accessor is the name of the EnvironmentPolicy method that supplied the value, for
 	// example "DefaultReplicas".
 	Accessor string
 	// Detail is the Source.Detail of the report entry: empty, or DetailCappedToLimit.
@@ -339,7 +339,7 @@ func (l *PolicyDefaultLog) PolicyDefaults() []PolicyDefault {
 }
 
 // BuiltinDefault is one value that launcher's own code supplied because nothing
-// else held one: not a Default* accessor of the Policy, and not a value the author
+// else held one: not a Default* accessor of the EnvironmentPolicy, and not a value the author
 // wrote.
 type BuiltinDefault struct {
 	// Path is the property path the author would have written for the value, for
@@ -400,7 +400,7 @@ func (l *BuiltinDefaultLog) BuiltinDefaults() []BuiltinDefault {
 	return slices.Clone(l.defaults)
 }
 
-// NoopPolicy satisfies Policy with zero values:
+// NoopPolicy satisfies EnvironmentPolicy with zero values:
 // no enforced limits, no defaults applied, security-sensitive boolean flags denied by default.
 // Security flags are plain bool; false means denied — this is intentional default-deny
 // behaviour when no policy document is provided, not a "permit everything" stance.
@@ -409,7 +409,7 @@ func (l *BuiltinDefaultLog) BuiltinDefaults() []BuiltinDefault {
 type NoopPolicy struct{}
 
 // compile-time interface check
-var _ Policy = (*NoopPolicy)(nil)
+var _ EnvironmentPolicy = (*NoopPolicy)(nil)
 
 func (*NoopPolicy) MaxReplicas() *int32                      { return nil }
 func (*NoopPolicy) MaxCPU() string                           { return "" }

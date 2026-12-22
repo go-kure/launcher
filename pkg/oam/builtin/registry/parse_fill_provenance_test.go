@@ -62,7 +62,7 @@ func TestParseFills_AuthoredPortProtocolIsNotBuiltin(t *testing.T) {
 
 // The raw deployment reports no fill at all, with or without a policy default.
 func TestParseFills_RawDeploymentReportsNone(t *testing.T) {
-	for name, p := range map[string]oam.Policy{"no policy": &defaultsPolicy{}, "a policy with defaults": &defaultsPolicy{
+	for name, p := range map[string]oam.EnvironmentPolicy{"no policy": &defaultsPolicy{}, "a policy with defaults": &defaultsPolicy{
 		replicas: i32(3), cpuRequest: "250m", memoryRequest: "256Mi", cpuLimit: "500m", memoryLimit: "512Mi"}} {
 		t.Run(name, func(t *testing.T) {
 			prov, _ := policyProvenanceFor(t, p, rawDeployment("app", map[string]any{"template": map[string]any{"spec": map[string]any{

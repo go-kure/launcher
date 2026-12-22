@@ -118,7 +118,7 @@ var imageRepositoryKind = &fluxKind[imagev1.ImageRepositorySpec]{
 		{path: []string{"interval"}, form: fluxduration.Interval, get: func(s *imagev1.ImageRepositorySpec) *metav1.Duration { return &s.Interval }},
 		{path: []string{"timeout"}, form: fluxduration.SourceTimeout, get: func(s *imagev1.ImageRepositorySpec) *metav1.Duration { return s.Timeout }},
 	},
-	enforce: func(spec *imagev1.ImageRepositorySpec, p oam.Policy) error {
+	enforce: func(spec *imagev1.ImageRepositorySpec, p oam.EnvironmentPolicy) error {
 		return enforceAllowedRegistries(spec.Image, p.AllowedRegistries())
 	},
 }

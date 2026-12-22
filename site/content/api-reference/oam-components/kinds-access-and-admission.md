@@ -233,7 +233,7 @@ is its own.
   (`roleRef: required …`, `subjects[0].name: required …`, from the
   markers). `subjects` may be left out: the API server's validation
   requires none, and the key is then not written.
-- **Policy.** No field of the four is one an `oam.Policy` method speaks
+- **Policy.** No field of the four is one an `oam.EnvironmentPolicy` method speaks
   to, so `ApplyPolicy` enforces nothing and fills nothing.
 - **Beside the `rbac` trait.** A trait's object and a component's of one
   kind, name and namespace (or one cluster-scoped name) are refused: the

@@ -169,7 +169,7 @@ func validateCiliumClusterwideRule(path string, rule *ciliumapi.Rule) error {
 
 // ApplyPolicy is a no-op: the environment policy holds no rule for a
 // CiliumClusterwideNetworkPolicy, as it holds none for a CiliumNetworkPolicy.
-func (c *CiliumClusterwideNetworkPolicyConfig) ApplyPolicy(oam.Policy) error {
+func (c *CiliumClusterwideNetworkPolicyConfig) ApplyPolicy(oam.EnvironmentPolicy) error {
 	return nil
 }
 

@@ -296,7 +296,7 @@ type PassthroughConfig struct {
 
 	// policy is the environment policy ApplyPolicy was given, kept so that
 	// Generate holds the object it emits to it again. Nil until then.
-	policy oam.Policy
+	policy oam.EnvironmentPolicy
 }
 
 // ComponentName returns the OAM component this sub-app belongs to, for resource
@@ -327,7 +327,7 @@ func (c *PassthroughConfig) ComponentName() string { return c.componentName }
 // The policy is kept, and Generate checks the object it is about to emit
 // against it again: Object is an exported field, so the map checked here need
 // not be the one emitted.
-func (c *PassthroughConfig) ApplyPolicy(p oam.Policy) error {
+func (c *PassthroughConfig) ApplyPolicy(p oam.EnvironmentPolicy) error {
 	if p == nil {
 		return nil
 	}
@@ -342,7 +342,7 @@ func (c *PassthroughConfig) ApplyPolicy(p oam.Policy) error {
 // enforcePassthroughPolicy checks the object passthrough emits against p, the
 // pod spec nodes podSpecPaths names inside it, and the fields markers names, and
 // names the object in what it refuses; each caller adds the component.
-func enforcePassthroughPolicy(u *unstructured.Unstructured, p oam.Policy, podSpecPaths []string, markers *FieldMarkers, view func(map[string]any)) error {
+func enforcePassthroughPolicy(u *unstructured.Unstructured, p oam.EnvironmentPolicy, podSpecPaths []string, markers *FieldMarkers, view func(map[string]any)) error {
 	err := enforceExplicitSecretObject(u, p)
 	if err == nil {
 		err = enforceTypedExplicitSecret(u, p)

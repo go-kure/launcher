@@ -197,7 +197,7 @@ func replicationDestinationFull() map[string]any {
 func TestVolsyncKinds_Policy(t *testing.T) {
 	type policyCase struct {
 		props  map[string]any
-		policy oam.Policy
+		policy oam.EnvironmentPolicy
 		want   string // "" when the component builds
 	}
 	hostProcess := func(mover string, value bool) map[string]any {
@@ -339,7 +339,7 @@ func TestVolsyncKinds_PolicyFillsNoDefault(t *testing.T) {
 	}
 	for _, kind := range volsyncMoverKinds {
 		t.Run(kind.component, func(t *testing.T) {
-			build := func(policy oam.Policy) map[string]any {
+			build := func(policy oam.EnvironmentPolicy) map[string]any {
 				props := map[string]any{
 					"rsync":  map[string]any{"moverResources": map[string]any{"limits": map[string]any{"cpu": "100m"}}},
 					"rclone": map[string]any{"moverResources": map[string]any{}},

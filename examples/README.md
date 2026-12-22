@@ -43,7 +43,7 @@ below.
 - Examples 03–04, 06, 08 and 14 also work with `gateway-certmanager-aws.yaml`
 - Examples 01, 05, 07, 09–11, 13, 15 work with any profile
 - Example 12 does not build with any profile, by design: it mounts a `hostPath` volume, and
-  `kurel build` supplies no `Policy`, so the default-deny `NoopPolicy` rejects it
+  `kurel build` supplies no `EnvironmentPolicy`, so the default-deny `NoopPolicy` rejects it
   (`volume "host-proc": hostPath volumes are not allowed by environment policy`). It stays in
   the corpus as the node-agent shape; `make validate-manifests` excludes it for this reason
 

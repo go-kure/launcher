@@ -19,7 +19,7 @@ type stepConfig struct {
 
 func (c *stepConfig) Generate(*stack.Application) ([]*client.Object, error) { return nil, nil }
 
-func (c *stepConfig) ApplyPolicy(Policy) error {
+func (c *stepConfig) ApplyPolicy(EnvironmentPolicy) error {
 	*c.log = append(*c.log, "policy")
 	return c.policyErr
 }

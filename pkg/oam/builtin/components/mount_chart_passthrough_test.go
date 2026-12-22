@@ -19,7 +19,7 @@ type mcPath struct {
 }
 
 // mcApply is the policy of a case: none for a nil rcPolicy.
-func mcApply(policy rcPolicy, extra ...string) oam.Policy {
+func mcApply(policy rcPolicy, extra ...string) oam.EnvironmentPolicy {
 	if policy == nil {
 		return nil
 	}

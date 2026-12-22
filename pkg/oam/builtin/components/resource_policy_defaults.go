@@ -17,7 +17,7 @@ import (
 // report. A request it fixes is reported to log as the policy's, at prefix then
 // "resources.requests.<name>", with the detail oam.DetailCappedToLimit: the value
 // is the author's limit, the cause the default.
-func (r *ResourceRequirements) capPolicyRequestDefaults(p oam.Policy, log *oam.PolicyDefaultLog, prefix string) {
+func (r *ResourceRequirements) capPolicyRequestDefaults(p oam.EnvironmentPolicy, log *oam.PolicyDefaultLog, prefix string) {
 	for _, d := range []struct {
 		name     corev1.ResourceName
 		dflt     string

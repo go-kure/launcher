@@ -2,7 +2,7 @@ package probe
 
 import "github.com/go-kure/launcher/pkg/oam"
 
-// probePolicy sets every Default* accessor of oam.Policy to a value no built-in
+// probePolicy sets every Default* accessor of oam.EnvironmentPolicy to a value no built-in
 // fill uses, so a default the policy supplies is told apart from one the library
 // supplies. The values are arbitrary: nothing may read them as the platform's.
 type probePolicy struct {
@@ -21,9 +21,9 @@ func (*probePolicy) DefaultScalerMinReplicas() *int32 { return ptr(2) }
 func (*probePolicy) DefaultScalerMaxReplicas() *int32 { return ptr(4) }
 
 // ProbePolicy returns the policy the probes run under when the policy is on:
-// every Default* accessor of oam.Policy set.
-func ProbePolicy() oam.Policy { return &probePolicy{} }
+// every Default* accessor of oam.EnvironmentPolicy set.
+func ProbePolicy() oam.EnvironmentPolicy { return &probePolicy{} }
 
 // NoPolicy returns the policy the probes run under when the policy is switched
 // off: it supplies no default and enforces nothing.
-func NoPolicy() oam.Policy { return &oam.NoopPolicy{} }
+func NoPolicy() oam.EnvironmentPolicy { return &oam.NoopPolicy{} }

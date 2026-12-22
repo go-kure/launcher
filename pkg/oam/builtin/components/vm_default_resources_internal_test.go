@@ -47,7 +47,7 @@ func TestVMSingle_DefaultResourcesUnderMaximum(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		props map[string]any
-		p     oam.Policy
+		p     oam.EnvironmentPolicy
 		want  string
 	}{
 		{"useDefaultResources true, no resources", map[string]any{"useDefaultResources": true}, cpu, "resources: cpu unset"},
@@ -66,7 +66,7 @@ func TestVMSingle_DefaultResourcesUnderMaximum(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		props map[string]any
-		p     oam.Policy
+		p     oam.EnvironmentPolicy
 	}{
 		{"useDefaultResources false", map[string]any{"useDefaultResources": false, "ingestOnlyMode": false, "vmBackup": map[string]any{"destination": "s3://bucket/vm"}}, cpu},
 		{"a cpu limit written, under a cpu maximum", map[string]any{"resources": map[string]any{"limits": map[string]any{"cpu": "50m"}}}, cpu},

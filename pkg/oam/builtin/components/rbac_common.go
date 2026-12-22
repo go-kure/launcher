@@ -13,7 +13,7 @@ import (
 // the whole object.
 //
 // The four kinds are ungated: no capability and no environment-policy check
-// restricts what a role grants or to whom a binding grants it. An oam.Policy
+// restricts what a role grants or to whom a binding grants it. An oam.EnvironmentPolicy
 // has no method that speaks to a rule, a subject or a role reference.
 //
 // Each kind's required list is derived from the markers of the linked

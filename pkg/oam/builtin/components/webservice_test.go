@@ -12,7 +12,7 @@ import (
 	"github.com/go-kure/launcher/pkg/oam"
 )
 
-// stubPolicy implements oam.Policy for testing.
+// stubPolicy implements oam.EnvironmentPolicy for testing.
 type stubPolicy struct {
 	maxReplicas            *int32
 	defaultReplicas        *int32
@@ -55,7 +55,7 @@ func (s *stubPolicy) RequiredCapabilities() []string           { return nil }
 func (s *stubPolicy) AllowedContainerCapabilities() []string   { return s.allowedContainerCaps }
 func (s *stubPolicy) ForbiddenContainerCapabilities() []string { return s.forbiddenContainerCaps }
 
-var _ oam.Policy = (*stubPolicy)(nil)
+var _ oam.EnvironmentPolicy = (*stubPolicy)(nil)
 
 func int32ptr(v int32) *int32 { return &v }
 
@@ -1061,7 +1061,7 @@ func TestWebserviceConfig_ApplyPolicy_PrivilegedDenied(t *testing.T) {
 
 // TestWebserviceConfig_ApplyPolicy_HostPathDenied regression-tests a review
 // finding (go-kure/launcher#284, P1): ApplyPolicy never checked a parsed hostPath
-// volume against oam.Policy.AllowHostPathVolumes(), so the default-deny
+// volume against oam.EnvironmentPolicy.AllowHostPathVolumes(), so the default-deny
 // policy (including NoopPolicy) did not actually stop a hostPath volume from
 // being authored — a container-escape-adjacent gap, not merely a style one.
 func TestWebserviceConfig_ApplyPolicy_HostPathDenied(t *testing.T) {
@@ -1098,7 +1098,7 @@ func TestWebserviceConfig_ApplyPolicy_HostPathDenied(t *testing.T) {
 // TestWebserviceConfig_ApplyPolicy_CapabilityAddDenied regression-tests
 // go-kure/launcher#305: ApplyPolicy never checked an authored
 // securityContext.capabilities.add entry against
-// oam.Policy.ForbiddenContainerCapabilities(), so a forbidden Linux
+// oam.EnvironmentPolicy.ForbiddenContainerCapabilities(), so a forbidden Linux
 // capability could be added with nothing rejecting it.
 func TestWebserviceConfig_ApplyPolicy_CapabilityAddDenied(t *testing.T) {
 	h := webserviceViaRule{}

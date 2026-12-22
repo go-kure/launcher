@@ -60,7 +60,7 @@ func vtSingleImages(spec *vmv1.VTSingleSpec) []vmImage {
 }
 
 // enforceVTSingle holds a VTSingle to the policy.
-func enforceVTSingle(spec *vmv1.VTSingleSpec, p oam.Policy) error {
+func enforceVTSingle(spec *vmv1.VTSingleSpec, p oam.EnvironmentPolicy) error {
 	if err := enforceMaxReplicas(vmReplicaCount(spec.ReplicaCount), p.MaxReplicas()); err != nil {
 		return errors.Wrap(err, "replicaCount")
 	}

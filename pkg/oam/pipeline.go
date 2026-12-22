@@ -80,7 +80,7 @@ const (
 // TierOrder defines the deployment order from earliest to latest.
 var TierOrder = []Tier{TierInfra, TierServices, TierApps}
 
-// ViolationError is returned when an Enforceable config rejects the current Policy.
+// ViolationError is returned when an Enforceable config rejects the current EnvironmentPolicy.
 // Whatever ApplyPolicy returns is wrapped in one, so it is wider than a refusal
 // by the policy: Class tells the two apart.
 type ViolationError struct {

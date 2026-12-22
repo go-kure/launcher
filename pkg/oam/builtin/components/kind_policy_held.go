@@ -25,7 +25,7 @@ type policyHeldKind[T any] struct {
 	// enforce holds decoded to the policy p, which is never nil. It refuses or
 	// passes: it fills no default and must not change decoded, which Generate
 	// copies into the object afterwards.
-	enforce func(decoded *T, p oam.Policy) error
+	enforce func(decoded *T, p oam.EnvironmentPolicy) error
 }
 
 // config is policyFreeKind.config, returning a config whose ApplyPolicy asks
@@ -47,12 +47,12 @@ func (k *policyHeldKind[T]) config(component *oam.Component) (stack.ApplicationC
 // ApplyPolicy that checks.
 type policyHeldKindConfig[T any] struct {
 	*policyFreeKindConfig[T]
-	enforce func(decoded *T, p oam.Policy) error
+	enforce func(decoded *T, p oam.EnvironmentPolicy) error
 }
 
 // ApplyPolicy holds the decoded value to the policy. A nil policy checks
 // nothing.
-func (c *policyHeldKindConfig[T]) ApplyPolicy(p oam.Policy) error {
+func (c *policyHeldKindConfig[T]) ApplyPolicy(p oam.EnvironmentPolicy) error {
 	if p == nil {
 		return nil
 	}

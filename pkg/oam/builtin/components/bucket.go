@@ -129,7 +129,7 @@ const gcsHost = "storage.googleapis.com"
 // ignores. Under a non-empty allowlist it also refuses an Amazon S3 endpoint on
 // the S3 client's path (every provider but gcp and azure), whose contacted host
 // cannot be checked (namesAmazonS3).
-func (c *BucketConfig) ApplyPolicy(p oam.Policy) error {
+func (c *BucketConfig) ApplyPolicy(p oam.EnvironmentPolicy) error {
 	if c.Spec.Provider == sourcev1.BucketProviderGoogle {
 		return enforceFluxSourceHost("bucket", "provider gcp (Flux ignores endpoint)", gcsHost, p)
 	}

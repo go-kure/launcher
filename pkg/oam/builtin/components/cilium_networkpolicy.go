@@ -212,7 +212,7 @@ func requireCiliumRuleEntry(path string, rule *ciliumapi.Rule) error {
 // forbids the `cilium-networkpolicy` trait does not refuse this component; a
 // consumer that restricts network policy restricts the component types it
 // registers.
-func (c *CiliumNetworkPolicyConfig) ApplyPolicy(oam.Policy) error {
+func (c *CiliumNetworkPolicyConfig) ApplyPolicy(oam.EnvironmentPolicy) error {
 	return nil
 }
 

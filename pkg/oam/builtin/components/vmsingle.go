@@ -76,7 +76,7 @@ func vmSingleImages(spec *vmv1beta1.VMSingleSpec) []vmImage {
 // enforceVMSingle holds a VMSingle to the policy: its replica count (one where
 // unset), its host network, its vpa section, the resources the operator fills,
 // its images and every place of the walk.
-func enforceVMSingle(spec *vmv1beta1.VMSingleSpec, p oam.Policy) error {
+func enforceVMSingle(spec *vmv1beta1.VMSingleSpec, p oam.EnvironmentPolicy) error {
 	if err := enforceMaxReplicas(vmReplicaCount(spec.ReplicaCount), p.MaxReplicas()); err != nil {
 		return errors.Wrap(err, "replicaCount")
 	}

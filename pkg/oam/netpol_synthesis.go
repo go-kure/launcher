@@ -157,7 +157,7 @@ func componentPodSelector(key, owner, name string) metav1.LabelSelector {
 // ApplyPolicy is a no-op: a synthesized NetworkPolicy has no enforceable policy
 // fields. Synthesis runs after the trait Enforceable.ApplyPolicy pass, so these
 // configs are intentionally never policy-checked (matching the downstream runtime).
-func (c *componentAllowPolicyConfig) ApplyPolicy(_ Policy) error { return nil }
+func (c *componentAllowPolicyConfig) ApplyPolicy(_ EnvironmentPolicy) error { return nil }
 
 func (c *componentAllowPolicyConfig) Generate(app *stack.Application) ([]*client.Object, error) {
 	np := kubernetes.CreateNetworkPolicy(c.policyName(), app.Namespace)
@@ -233,7 +233,7 @@ type backendIngressAllowPolicyConfig struct {
 }
 
 // ApplyPolicy is a no-op: a synthesized NetworkPolicy has no enforceable policy fields.
-func (c *backendIngressAllowPolicyConfig) ApplyPolicy(_ Policy) error { return nil }
+func (c *backendIngressAllowPolicyConfig) ApplyPolicy(_ EnvironmentPolicy) error { return nil }
 
 func (c *backendIngressAllowPolicyConfig) Generate(app *stack.Application) ([]*client.Object, error) {
 	// Residual fail-closed: never emit a policy that selects every pod in the namespace, even for a
@@ -787,7 +787,7 @@ func (c *componentEgressPolicyConfig) podSelectorKey() string {
 // ApplyPolicy is a no-op: a synthesized NetworkPolicy has no enforceable policy
 // fields. Synthesis runs after the trait Enforceable.ApplyPolicy pass, so these
 // configs are intentionally never policy-checked (matching the inbound path).
-func (c *componentEgressPolicyConfig) ApplyPolicy(_ Policy) error { return nil }
+func (c *componentEgressPolicyConfig) ApplyPolicy(_ EnvironmentPolicy) error { return nil }
 
 func (c *componentEgressPolicyConfig) Generate(app *stack.Application) ([]*client.Object, error) {
 	np := kubernetes.CreateNetworkPolicy(c.policyName(), app.Namespace)
@@ -1219,7 +1219,7 @@ func egressTrafficPolicyName(component string) string {
 
 // ApplyPolicy is a no-op: a synthesized NetworkPolicy has no enforceable policy fields
 // (matching the other synthesized families).
-func (c *componentEndpointIngressPolicyConfig) ApplyPolicy(_ Policy) error { return nil }
+func (c *componentEndpointIngressPolicyConfig) ApplyPolicy(_ EnvironmentPolicy) error { return nil }
 
 func (c *componentEndpointIngressPolicyConfig) Generate(app *stack.Application) ([]*client.Object, error) {
 	// Fail closed: never emit a deny-all (no rules) or allow-from-all (bad selectors) policy,

@@ -168,7 +168,7 @@ func validateNetworkPolicyPeerSelectors(at string, peers []networkingv1.NetworkP
 // NetworkPolicy. Its capability lists gate trait types, so a policy that
 // forbids the `networkpolicy` trait does not refuse this component; a consumer
 // that restricts network policy restricts the component types it registers.
-func (c *NetworkPolicyConfig) ApplyPolicy(oam.Policy) error {
+func (c *NetworkPolicyConfig) ApplyPolicy(oam.EnvironmentPolicy) error {
 	return nil
 }
 

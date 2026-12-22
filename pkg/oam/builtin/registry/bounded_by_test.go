@@ -29,7 +29,7 @@ import (
 // policy setting behind the class is relaxed. The test runs one way: a property
 // that is bounded and declares nothing is not found here.
 
-// boundsPolicy is a Policy with the limits a test sets; every other accessor
+// boundsPolicy is an EnvironmentPolicy with the limits a test sets; every other accessor
 // is NoopPolicy's.
 type boundsPolicy struct {
 	oam.NoopPolicy
@@ -1438,7 +1438,7 @@ func TestBoundedBy_Classes(t *testing.T) {
 func TestBoundedBy_Rows(t *testing.T) {
 	for _, r := range boundRows() {
 		t.Run(r.key()+" by "+r.change[0].at, func(t *testing.T) {
-			run := func(p oam.Policy, changed bool) error {
+			run := func(p oam.EnvironmentPolicy, changed bool) error {
 				comp, props := boundDocument(t, r.trait, r.typ)
 				for _, s := range r.with {
 					s.apply(t, props)
@@ -1461,7 +1461,7 @@ func TestBoundedBy_Rows(t *testing.T) {
 // refused with the row's class, and the refusal is gone once the row's one setting is
 // relaxed. A row that lowers its document another way (the derived rows of a trait
 // document) is held by the same steps.
-func checkBoundRow(t *testing.T, r boundRow, run func(p oam.Policy, changed bool) error) {
+func checkBoundRow(t *testing.T, r boundRow, run func(p oam.EnvironmentPolicy, changed bool) error) {
 	t.Helper()
 	if r.unconditional == (r.relax != nil) {
 		t.Fatal("a row has a relax or is unconditional, never both and never neither")
@@ -1694,7 +1694,7 @@ func TestBoundedBy_TraitDerived(t *testing.T) {
 				t.Errorf("the loaded trait holds %v at its input: only the published copy carries bounds", got)
 			}
 
-			checkBoundRow(t, r, func(p oam.Policy, withChange bool) error {
+			checkBoundRow(t, r, func(p oam.EnvironmentPolicy, withChange bool) error {
 				props := map[string]any{}
 				switch {
 				case withChange:

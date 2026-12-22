@@ -302,7 +302,7 @@ var prometheusKind = &policyHeldKind[monitoringv1.PrometheusSpec]{
 			return p
 		},
 	},
-	enforce: func(spec *monitoringv1.PrometheusSpec, p oam.Policy) error {
+	enforce: func(spec *monitoringv1.PrometheusSpec, p oam.EnvironmentPolicy) error {
 		return enforceMonitoringWorkloadPolicy(prometheusWorkload(spec), p)
 	},
 }

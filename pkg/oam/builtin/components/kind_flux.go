@@ -47,7 +47,7 @@ type fluxKind[T any] struct {
 	// policyHeldKind's does: it refuses or passes, fills no default and must
 	// not change decoded. Nil for a kind no dimension of the environment policy
 	// reaches.
-	enforce func(decoded *T, p oam.Policy) error
+	enforce func(decoded *T, p oam.EnvironmentPolicy) error
 }
 
 // fluxDefaultedZeros is a Flux kind's defaulted-zero list for
@@ -91,7 +91,7 @@ type fluxKindConfig[T any] struct {
 	requiredReads  func(decoded *T, r *fluxReads)
 	requiredSource func(decoded *T) (field, kind, name, namespace string)
 	durations      []fluxDurationField[T]
-	enforce        func(decoded *T, p oam.Policy) error
+	enforce        func(decoded *T, p oam.EnvironmentPolicy) error
 
 	// fluxNS overrides the object's namespace. Set by postProcessFluxNamespace
 	// via TransformContext.FluxNamespace. Empty means the application's.
@@ -133,7 +133,7 @@ func (c *fluxKindConfig[T]) FluxRequiredSource() (field, kind, name, namespace s
 
 // ApplyPolicy holds the decoded value to the policy, for a kind with an
 // enforce. A nil policy checks nothing, and so does a kind without one.
-func (c *fluxKindConfig[T]) ApplyPolicy(p oam.Policy) error {
+func (c *fluxKindConfig[T]) ApplyPolicy(p oam.EnvironmentPolicy) error {
 	if p == nil || c.enforce == nil {
 		return nil
 	}

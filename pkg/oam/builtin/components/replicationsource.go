@@ -65,7 +65,7 @@ var replicationSourceKind = &policyHeldKind[volsyncv1alpha1.ReplicationSourceSpe
 			return source
 		},
 	},
-	enforce: func(spec *volsyncv1alpha1.ReplicationSourceSpec, p oam.Policy) error {
+	enforce: func(spec *volsyncv1alpha1.ReplicationSourceSpec, p oam.EnvironmentPolicy) error {
 		return enforceVolsyncMovers(replicationSourceMovers(spec), p)
 	},
 }

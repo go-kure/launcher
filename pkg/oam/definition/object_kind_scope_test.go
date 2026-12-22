@@ -49,7 +49,7 @@ func generateBatchJob(t *testing.T, def string) error {
 }
 
 // generateBatchJobUnder is generateBatchJob under policy.
-func generateBatchJobUnder(t *testing.T, def string, policy oam.Policy) error {
+func generateBatchJobUnder(t *testing.T, def string, policy oam.EnvironmentPolicy) error {
 	t.Helper()
 	h, err := definition.Load(def)
 	if err != nil {

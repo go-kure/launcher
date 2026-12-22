@@ -114,7 +114,7 @@ type objectKindSet struct {
 // when policy does not implement it. An entry with no Kind is refused: it would
 // match nothing, and a forbidden one that matches nothing lets through what it
 // was written to keep out.
-func objectKindRulesOf(policy Policy) (*objectKindRules, error) {
+func objectKindRulesOf(policy EnvironmentPolicy) (*objectKindRules, error) {
 	p, ok := policy.(ObjectKindPolicy)
 	if !ok || isNullValue(p) {
 		return nil, nil

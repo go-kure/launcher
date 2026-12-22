@@ -38,12 +38,12 @@ func emittedTraitTransformer(rule capabilityEmitRule) *Transformer {
 	return tr
 }
 
-func transformEmitted(t *testing.T, rule capabilityEmitRule, authored []Trait, policy Policy) error {
+func transformEmitted(t *testing.T, rule capabilityEmitRule, authored []Trait, policy EnvironmentPolicy) error {
 	t.Helper()
 	return transformEmittedWith(t, emittedTraitTransformer(rule), rule, authored, policy)
 }
 
-func transformEmittedWith(t *testing.T, tr *Transformer, rule capabilityEmitRule, authored []Trait, policy Policy) error {
+func transformEmittedWith(t *testing.T, tr *Transformer, rule capabilityEmitRule, authored []Trait, policy EnvironmentPolicy) error {
 	t.Helper()
 	_, _, err := tr.TransformWithPolicy(siblingDoc(Component{Name: "web", Type: rule.typ, Traits: authored}), TransformContext{Policy: policy})
 	return err
@@ -197,7 +197,7 @@ func traitRuleTransformer(builtin bool, rules []capabilityTraitRule, handlers ..
 	return tr
 }
 
-func transformTraits(tr *Transformer, authored []string, policy Policy) error {
+func transformTraits(tr *Transformer, authored []string, policy EnvironmentPolicy) error {
 	traits := make([]Trait, len(authored))
 	for i, typ := range authored {
 		traits[i] = Trait{Type: typ, Properties: map[string]any{}}

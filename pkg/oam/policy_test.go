@@ -2,8 +2,8 @@ package oam
 
 import "testing"
 
-// Compile-time check: NoopPolicy must satisfy Policy.
-var _ Policy = (*NoopPolicy)(nil)
+// Compile-time check: NoopPolicy must satisfy EnvironmentPolicy.
+var _ EnvironmentPolicy = (*NoopPolicy)(nil)
 
 func TestNoopPolicy_ZeroValues(t *testing.T) {
 	p := &NoopPolicy{}

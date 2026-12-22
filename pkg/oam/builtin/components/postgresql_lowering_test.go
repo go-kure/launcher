@@ -388,7 +388,7 @@ func TestPostgresqlRule_BundleTraitOncePerBundle(t *testing.T) {
 
 // postgresqlDefaultsCluster builds a cnpg-cluster config from props, applies p,
 // then the postgresql defaults, as the engine does for the Cluster the rule emits.
-func postgresqlDefaultsCluster(t *testing.T, props map[string]any, p oam.Policy) (*components.CnpgClusterConfig, error) {
+func postgresqlDefaultsCluster(t *testing.T, props map[string]any, p oam.EnvironmentPolicy) (*components.CnpgClusterConfig, error) {
 	t.Helper()
 	cfg, err := (&components.CnpgClusterHandler{}).ToApplicationConfig(&oam.Component{Name: "db", Type: "cnpg-cluster", Properties: props}, "default")
 	if err != nil {
@@ -449,7 +449,7 @@ func TestCnpgClusterConfig_ApplyPostgresqlDefaults_EnablePDB(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		props map[string]any
-		p     oam.Policy
+		p     oam.EnvironmentPolicy
 		want  bool
 	}{
 		{"one instance", map[string]any{}, nil, false},

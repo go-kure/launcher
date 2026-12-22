@@ -134,7 +134,7 @@ func pvDoc(apiVersion, spec string) string {
 // pvTransform runs a one-component Application through the transform under
 // policy in namespace demo, and generates every application of the result.
 // The component is named web.
-func pvTransform(componentType string, h oam.ComponentHandler, props map[string]any, policy oam.Policy) ([]client.Object, error) {
+func pvTransform(componentType string, h oam.ComponentHandler, props map[string]any, policy oam.EnvironmentPolicy) ([]client.Object, error) {
 	tr := oam.NewTransformer(map[string]oam.ComponentHandler{componentType: h}, nil)
 	cluster, err := tr.Transform(mfApp(componentType, props), oam.TransformContext{Namespace: "demo", Policy: policy})
 	if err != nil {
@@ -198,7 +198,7 @@ var pvPolicyPaths = []struct {
 }
 
 // pvPolicy is p as the transform takes it: no policy when p is nil.
-func pvPolicy(p *stubPolicy) oam.Policy {
+func pvPolicy(p *stubPolicy) oam.EnvironmentPolicy {
 	if p == nil {
 		return nil
 	}

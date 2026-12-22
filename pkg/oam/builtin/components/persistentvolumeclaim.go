@@ -100,7 +100,7 @@ type PersistentVolumeClaimConfig struct {
 
 // ApplyPolicy fills an unauthored size from the policy's storage default and
 // enforces the policy's maximum.
-func (c *PersistentVolumeClaimConfig) ApplyPolicy(p oam.Policy) error {
+func (c *PersistentVolumeClaimConfig) ApplyPolicy(p oam.EnvironmentPolicy) error {
 	return ApplyReportedClaimPolicy(&c.Claim, p, &c.PolicyDefaultLog)
 }
 
@@ -183,7 +183,7 @@ func ParseClaimProperties(props map[string]any) (PVCConfig, error) {
 // default and enforces the policy's maximum. Precedence: authored > policy
 // default; with neither, the size is refused. A nil policy means no default
 // and no cap.
-func ApplyClaimPolicy(claim *PVCConfig, p oam.Policy) error {
+func ApplyClaimPolicy(claim *PVCConfig, p oam.EnvironmentPolicy) error {
 	return ApplyReportedClaimPolicy(claim, p, &oam.PolicyDefaultLog{})
 }
 
@@ -191,7 +191,7 @@ func ApplyClaimPolicy(claim *PVCConfig, p oam.Policy) error {
 // from the policy default to log, as the value at `size` from DefaultStorageSize.
 // A config that embeds an oam.PolicyDefaultLog passes it here so the engine's
 // provenance report carries the default.
-func ApplyReportedClaimPolicy(claim *PVCConfig, p oam.Policy, log *oam.PolicyDefaultLog) error {
+func ApplyReportedClaimPolicy(claim *PVCConfig, p oam.EnvironmentPolicy, log *oam.PolicyDefaultLog) error {
 	if p != nil && claim.Size == "" {
 		claim.Size = p.DefaultStorageSize()
 		if claim.Size != "" {

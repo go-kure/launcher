@@ -207,7 +207,7 @@ var alertmanagerKind = &policyHeldKind[monitoringv1.AlertmanagerSpec]{
 			return alertmanager
 		},
 	},
-	enforce: func(spec *monitoringv1.AlertmanagerSpec, p oam.Policy) error {
+	enforce: func(spec *monitoringv1.AlertmanagerSpec, p oam.EnvironmentPolicy) error {
 		return enforceMonitoringWorkloadPolicy(alertmanagerWorkload(spec), p)
 	},
 }

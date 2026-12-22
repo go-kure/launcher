@@ -62,13 +62,15 @@ func (p *vmTestPolicy) ForbiddenObjectKinds() []schema.GroupKind { return nil }
 func (p *vmTestPolicy) AllowClusterScopedObjects() bool          { return !p.noCluster }
 
 // vmApply builds a component of the handler and holds it to p.
-func vmApply(t *testing.T, h oam.ComponentHandler, typ string, props map[string]any, p oam.Policy) error {
+func vmApply(t *testing.T, h oam.ComponentHandler, typ string, props map[string]any, p oam.EnvironmentPolicy) error {
 	t.Helper()
 	cfg, err := h.ToApplicationConfig(&oam.Component{Name: "web", Type: typ, Properties: props}, "default")
 	if err != nil {
 		t.Fatalf("build %s: %v", typ, err)
 	}
-	return cfg.(interface{ ApplyPolicy(oam.Policy) error }).ApplyPolicy(p)
+	return cfg.(interface {
+		ApplyPolicy(oam.EnvironmentPolicy) error
+	}).ApplyPolicy(p)
 }
 
 // TestVMSingle_ClusterRBAC: the operator creates a ClusterRole and a
@@ -245,12 +247,14 @@ func TestVMSingle_ImagePolicy(t *testing.T) {
 		"image":               map[string]any{"repository": "registry.example/team/app", "tag": "1.2.3"},
 		"configReloaderImage": "registry.example/team/reloader:1.2.3",
 	}
-	apply := func(props map[string]any, p oam.Policy) error {
+	apply := func(props map[string]any, p oam.EnvironmentPolicy) error {
 		cfg, err := vmSingleConfig(t, props)
 		if err != nil {
 			t.Fatalf("build: %v", err)
 		}
-		return cfg.(interface{ ApplyPolicy(oam.Policy) error }).ApplyPolicy(p)
+		return cfg.(interface {
+			ApplyPolicy(oam.EnvironmentPolicy) error
+		}).ApplyPolicy(p)
 	}
 	listed := &vmTestPolicy{allowed: []string{"registry.example"}}
 	if err := apply(named, listed); err != nil {
@@ -294,7 +298,9 @@ func TestVMSingle_ReloaderImageOnlyWhenStarted(t *testing.T) {
 		if err != nil {
 			t.Fatalf("build: %v", err)
 		}
-		return cfg.(interface{ ApplyPolicy(oam.Policy) error }).ApplyPolicy(listed)
+		return cfg.(interface {
+			ApplyPolicy(oam.EnvironmentPolicy) error
+		}).ApplyPolicy(listed)
 	}
 	for name, extra := range map[string]map[string]any{
 		"the default":         {},
@@ -485,12 +491,14 @@ func TestVMSingle_NullIsAbsentInStringOrArray(t *testing.T) {
 // refer to a Secret, and a policy that allows the literal, pass.
 func TestVMSingle_LiteralCredentials(t *testing.T) {
 	const secret = "s3cr3t-token-value"
-	apply := func(props map[string]any, p oam.Policy) error {
+	apply := func(props map[string]any, p oam.EnvironmentPolicy) error {
 		cfg, err := vmSingleConfig(t, props)
 		if err != nil {
 			t.Fatalf("build: %v", err)
 		}
-		return cfg.(interface{ ApplyPolicy(oam.Policy) error }).ApplyPolicy(p)
+		return cfg.(interface {
+			ApplyPolicy(oam.EnvironmentPolicy) error
+		}).ApplyPolicy(p)
 	}
 	forbidden := &vmTestPolicy{forbidSecrets: true}
 	for name, tc := range map[string]struct {
@@ -572,7 +580,9 @@ func TestVMSingle_VPA(t *testing.T) {
 	if err != nil {
 		t.Fatalf("build: %v", err)
 	}
-	apply := cfg.(interface{ ApplyPolicy(oam.Policy) error }).ApplyPolicy
+	apply := cfg.(interface {
+		ApplyPolicy(oam.EnvironmentPolicy) error
+	}).ApplyPolicy
 	if err := apply(&vmTestPolicy{}); err != nil {
 		t.Errorf("no cpu or memory bound: %v", err)
 	}

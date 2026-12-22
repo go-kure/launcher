@@ -101,7 +101,7 @@ func validateNamespaceName(name string) error {
 
 // ApplyPolicy is a no-op: a Namespace runs no pod and holds no image, storage
 // or replica count, so no environment policy dimension applies to it.
-func (c *NamespaceConfig) ApplyPolicy(oam.Policy) error {
+func (c *NamespaceConfig) ApplyPolicy(oam.EnvironmentPolicy) error {
 	return nil
 }
 

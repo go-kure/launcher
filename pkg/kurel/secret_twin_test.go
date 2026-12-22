@@ -257,7 +257,7 @@ func TestSecretTwin_PolicyForbidsBothWays(t *testing.T) {
 			assertNoSentinel(t, err)
 			assertViolation(t, err, comp.Name)
 
-			for name, policy := range map[string]oam.Policy{"a policy without the optional interface": permissivePolicy{&oam.NoopPolicy{}}, "no policy": nil} {
+			for name, policy := range map[string]oam.EnvironmentPolicy{"a policy without the optional interface": permissivePolicy{&oam.NoopPolicy{}}, "no policy": nil} {
 				apps, err := generateSecretApp("", policy, comp)
 				if err != nil {
 					t.Errorf("%s refused it: %v", name, err)

@@ -62,7 +62,7 @@ func okWantRefusal(t *testing.T, err error, fragments ...string) {
 func TestObjectKindPolicy_KindComponent(t *testing.T) {
 	tr := oam.NewTransformer(map[string]oam.ComponentHandler{"deployment": &components.DeploymentHandler{}}, nil)
 	app := mfApp("deployment", rawDeploymentProps("registry.example/team/app:1.2.3"))
-	generate := func(policy oam.Policy) error {
+	generate := func(policy oam.EnvironmentPolicy) error {
 		cluster, err := tr.Transform(app, oam.TransformContext{Namespace: "demo", Policy: policy})
 		if err != nil {
 			t.Fatalf("Transform: %v", err)
@@ -100,22 +100,22 @@ func TestObjectKindPolicy_ClusterScopedKindComponent(t *testing.T) {
 func TestObjectKindPolicy_ObjectsWrittenElsewhere(t *testing.T) {
 	paths := []struct {
 		name  string
-		build func(t *testing.T, doc string, policy oam.Policy) error
+		build func(t *testing.T, doc string, policy oam.EnvironmentPolicy) error
 	}{
-		{"passthrough", func(t *testing.T, doc string, policy oam.Policy) error {
+		{"passthrough", func(t *testing.T, doc string, policy oam.EnvironmentPolicy) error {
 			_, err := ptTransform(ptObject(t, doc), policy)
 			return err
 		}},
-		{"manifests, inline", func(_ *testing.T, doc string, policy oam.Policy) error {
+		{"manifests, inline", func(_ *testing.T, doc string, policy oam.EnvironmentPolicy) error {
 			_, err := mfTransform("manifests", mfInline(doc), policy)
 			return err
 		}},
-		{"manifests, a url source", func(t *testing.T, doc string, policy oam.Policy) error {
+		{"manifests, a url source", func(t *testing.T, doc string, policy oam.EnvironmentPolicy) error {
 			srv, _ := mfServe(t, doc)
 			_, err := mfTransform("manifests", map[string]any{"url": srv.URL + "/manifests.yaml"}, policy)
 			return err
 		}},
-		{"template delivery", func(t *testing.T, doc string, policy oam.Policy) error {
+		{"template delivery", func(t *testing.T, doc string, policy oam.EnvironmentPolicy) error {
 			srvURL := startMinimalHelmChartServer(t, "testchart", "0.1.0", map[string]string{"object.yaml": doc})
 			_, err := htTransform(srvURL, policy)
 			return err
@@ -156,7 +156,7 @@ func TestObjectKindPolicy_RenderedChart(t *testing.T) {
 		okWantRefusal(t, err, role)
 	})
 
-	transform := func(t *testing.T, policy oam.Policy) *oamClusterApp {
+	transform := func(t *testing.T, policy oam.EnvironmentPolicy) *oamClusterApp {
 		t.Helper()
 		tr := oam.NewTransformer(map[string]oam.ComponentHandler{"helmtemplate": &components.HelmTemplateHandler{}}, nil)
 		cluster, err := tr.Transform(mfApp("helmtemplate", map[string]any{

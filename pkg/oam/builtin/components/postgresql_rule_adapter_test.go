@@ -84,7 +84,7 @@ func (c *postgresqlViaRuleConfig) cluster() *components.CnpgClusterConfig {
 	return c.members[0].config.(*components.CnpgClusterConfig)
 }
 
-func (c *postgresqlViaRuleConfig) ApplyPolicy(p oam.Policy) error {
+func (c *postgresqlViaRuleConfig) ApplyPolicy(p oam.EnvironmentPolicy) error {
 	for _, m := range c.members {
 		if e, ok := m.config.(oam.Enforceable); ok {
 			if err := e.ApplyPolicy(p); err != nil {

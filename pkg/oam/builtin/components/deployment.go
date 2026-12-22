@@ -168,7 +168,7 @@ func (c *DeploymentConfig) ServiceAccountName() (string, bool) {
 // the API server's default) to the replica maximum, unless a scaler owns the
 // count, and the pod template to enforcePodTemplatePolicy. It fills no default:
 // an unset replicas stays unset. A nil policy checks nothing.
-func (c *DeploymentConfig) ApplyPolicy(p oam.Policy) error {
+func (c *DeploymentConfig) ApplyPolicy(p oam.EnvironmentPolicy) error {
 	if p == nil {
 		return nil
 	}
