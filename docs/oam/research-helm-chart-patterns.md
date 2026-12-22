@@ -2,6 +2,8 @@
 
 Research for go-kure/launcher#1637. It asks which configuration patterns public Helm charts share, which of them a [component model](https://github.com/go-kure/launcher/blob/main/pkg/oam/model/README.md) can express, and which need a Go lowering rule. It proposes models. It builds none, and nothing here is scheduled.
 
+The names below are older than go-kure/launcher#2060: `MaxParts` is now `MaxComponents`, `MaxBuildParts` is `MaxBuildComponents`, and a model's "part" is an entry of `spec.components`.
+
 Read against launcher `43d483e9`, with 120 built-in component types (115 handlers and 5 lowering rules: `webservice`, `worker`, `helm`, `postgresql`, `oci`) and 18 traits (17 handlers and the `expose` lowering rule). At that commit `kurel` imports no model package, so `kurel build` loads no models (go-kure/launcher#1570), and go-kure/launcher#1706 on expression allocation limits is open.
 
 ## Result

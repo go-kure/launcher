@@ -20,7 +20,7 @@ import (
 // Cluster bootstrapped from the base backups and WAL another Cluster wrote to
 // an object store through the Barman Cloud plugin, to the end of the WAL or to
 // a recovery target (point-in-time recovery). `recovery` lowers into the base
-// kinds and adds nothing to them:
+// types and adds nothing to them:
 //
 //   - the Cluster's bootstrap.recovery, whose source is one externalClusters
 //     entry the rule writes (postgresqlRecoverySourceName) naming the

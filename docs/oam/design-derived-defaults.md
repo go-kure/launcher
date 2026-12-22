@@ -303,8 +303,8 @@ page does not pick the names; each type gets one when its rows are chosen.
 - The fill report names a derived value as `builtin`, with the reference `<type>.<path>`.
 - The components README holds a table generated from the rows, listing each higher-level type, its
   kind and the paths it fills, and a test holds the two equal.
-- `Transformer.TypeCatalog()` lists every type with its qualified name and its level: `base-kind`
-  for a kind, `higher-level-model` for a type that adds an opinion (`oam.ContractMetadata.Level`).
+- `Transformer.TypeCatalog()` lists every type with its qualified name and its level: `base`
+  for a kind, `composite` for a type that adds an opinion (`oam.ContractMetadata.Level`).
   A client shows both, as the maintainer asked.
 
 ## What changes, if anything, in resolution
@@ -350,7 +350,7 @@ The maintainer decided on 2026-12-03:
    "Settled in the build").
 3. **Naming.** A role name (option C): the plain kind keeps its short name, and a higher-level type
    gets a role name of its own. His addition: names are always shown fully qualified in a client, with
-   a label that says whether a type is a base kind or a higher-level model; built as
+   a label that says whether a type is a base type or a composite type; built as
    `Transformer.TypeCatalog` and `ContractMetadata.Level`.
 4. **Fill attribution.** The rule names the paths it filled, so the report says `builtin`, not
    `rendered`.

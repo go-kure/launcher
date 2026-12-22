@@ -21,7 +21,7 @@ import (
 // This file holds postgresql's `backup` (go-kure/launcher#1001): backups and
 // WAL archiving to an S3-compatible object store through the Barman Cloud
 // plugin, the one path CloudNativePG keeps once its in-tree Barman support is
-// removed. `backup` lowers into the base kinds and adds nothing to them:
+// removed. `backup` lowers into the base types and adds nothing to them:
 //
 //   - a `cnpg-objectstore` (the ObjectStore the plugin writes to), a member of
 //     the Cluster's same-name sibling group;

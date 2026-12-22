@@ -697,9 +697,9 @@ implement: `Family`, `Version`, `RequiredCapabilityKeys` (the `ClusterProfile`
 capability keys an entity of this contract needs), `Prerequisites`, `PlatformNeeds` and
 `Readiness` (see below), `Level`, `Deprecated`, and `DeprecationMessage`. It is primarily a discovery/documentation surface — the engine
 does not enforce any of these fields (`CapabilityAware.CapabilityRequired` is what the
-engine actually enforces). It is read in four places. `Level` is `base-kind` for a type a
+engine actually enforces). It is read in four places. `Level` is `base` for a type a
 component handler builds directly, composing no other component type (every handler, `manifests`,
-`helmtemplate` and a component definition's included). It is `higher-level-model` for a type a
+`helmtemplate` and a component definition's included). It is `composite` for a type a
 lowering rule builds, which turns the component into components of other types and may set values
 of its own on them (a rule such as `webservice`, `postgresql` or `tls-certificate`, and every
 configuration model), and empty for a trait and a policy; `Transformer.TypeCatalog()` reads it (below). A configuration model reports its identity
@@ -725,7 +725,7 @@ plain name the type is registered under), `qualifiedName` (the declared identity
 `certificate.cert-manager.io@v1`, or the plain name for a type that declared none),
 `shortName` and, for a component type, `level`. A client shows `qualifiedName` and `level`
 together, so a kind and a higher-level type that share a short name read as two things.
-The JSON form is `{"position":"component","key":"tls-certificate","qualifiedName":"tls-certificate.launcher.gokure.dev@v1","shortName":"tls-certificate","level":"higher-level-model"}`.
+The JSON form is `{"position":"component","key":"tls-certificate","qualifiedName":"tls-certificate.launcher.gokure.dev@v1","shortName":"tls-certificate","level":"composite"}`.
 
 `Transformer.HandlerContracts()` returns a `HandlerContractSet{ Components, Traits,
 Policies }` of every registered component, trait and policy handler, and every

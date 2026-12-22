@@ -61,13 +61,13 @@ func (r *Rule) ComponentType() string { return r.m.Key() }
 func (r *Rule) PropertySchema() map[string]oam.PropertySchema { return r.m.Spec.Inputs }
 
 // ContractMetadata (oam.ContractDescriber) states the contract of the model: a model composes
-// other types and may add values of its own, so it is a higher-level model
-// (oam.LevelHigherLevelModel), and its family and version are the identity its metadata declares,
+// other types and may add values of its own, so it is a composite type
+// (oam.LevelComposite), and its family and version are the identity its metadata declares,
 // with the version in the canonical form of its registry key (Model.Key), so the rule's identity
 // in Origin.Rule names the version once (go-kure/launcher#1871).
 func (r *Rule) ContractMetadata() oam.ContractMetadata {
 	id := r.m.Identity().Canonical()
-	return oam.ContractMetadata{Family: id.Name, Version: id.Version, Level: oam.LevelHigherLevelModel}
+	return oam.ContractMetadata{Family: id.Name, Version: id.Version, Level: oam.LevelComposite}
 }
 
 // ExclusiveProperties (oam.ExclusivePropertiesProvider) publishes the groups of spec.exclusive.

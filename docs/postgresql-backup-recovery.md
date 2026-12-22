@@ -7,7 +7,7 @@ components README (**postgresql**, "Backup" and "Recovery"); this guide is how
 to use them and how to check that they work.
 
 Both go through the Barman Cloud plugin, the one path CloudNativePG keeps once
-its in-tree Barman support is removed. launcher lowers them into the base kinds
+its in-tree Barman support is removed. launcher lowers them into the base types
 `cnpg-cluster`, `cnpg-objectstore` and `cnpg-scheduledbackup` and adds nothing
 to them.
 

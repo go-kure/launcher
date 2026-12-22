@@ -7,8 +7,8 @@ import (
 
 // TypeCatalogEntry is one registered type as a client lists it
 // (go-kure/launcher#1631): the qualified name to show, never the short name
-// alone, and the level of a component type, so that a base kind and a
-// higher-level model that share a kind's short name read as two things.
+// alone, and the level of a component type, so that a base type and a
+// composite type that share a kind's short name read as two things.
 type TypeCatalogEntry struct {
 	// Position is the position the type is written at: "component", "trait" or
 	// "policy".
@@ -23,7 +23,7 @@ type TypeCatalogEntry struct {
 	// ShortName is the leading label of the identity, which an author may write
 	// where it names exactly one type.
 	ShortName string `json:"shortName"`
-	// Level is ContractMetadata.Level: "base-kind" or "higher-level-model" for a
+	// Level is ContractMetadata.Level: "base" or "composite" for a
 	// component type that states it, and empty for any other.
 	Level TypeLevel `json:"level,omitempty"`
 }

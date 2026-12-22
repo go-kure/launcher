@@ -30,7 +30,7 @@ plain name of one, and no declared type claims that name. A name a declared type
 refused here: it resolves to that type, or is reported ambiguous where a document uses it. A declared
 type of the same qualified name is another version, which is accepted. It then declares the type's identity, `<kind>.<group>@<version>`, so a model can name it in `spec.components`. It uses `Transformer.RegisterAuthoredComponent`, so a document may author the type.
 
-The handler states its contract (`oam.ContractDescriber`, go-kure/launcher#1871): level `base-kind`,
+The handler states its contract (`oam.ContractDescriber`, go-kure/launcher#1871): level `base`,
 because the handler builds one object of the emitted kind from the authored properties and composes
 no other component type, and its identity as family and version
 (`volumesnapshot.snapshot.storage.k8s.io`, `v1`). `Transformer.TypeCatalog` lists the type at that

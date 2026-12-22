@@ -214,9 +214,9 @@ type ContractMetadata struct {
 	// which does not mean its resources are ready at once or need no waiting. An
 	// empty non-nil slice reads the same as nil.
 	Readiness []ContractReadiness
-	// Level says whether the type is a base kind, one a component handler builds
-	// directly, or a higher-level model, one a lowering rule builds from
-	// components of other types (LevelBaseKind, LevelHigherLevelModel). Transformer.TypeCatalog
+	// Level says whether the type is a base type, one a component handler builds
+	// directly, or a composite type, one a lowering rule builds from
+	// components of other types (LevelBase, LevelComposite). Transformer.TypeCatalog
 	// publishes it beside the type's qualified name, so a client can show both.
 	// Empty for a trait and a policy, and for a type that does not say.
 	Level TypeLevel
@@ -231,17 +231,18 @@ type ContractMetadata struct {
 type TypeLevel string
 
 const (
-	// LevelBaseKind is a type a component handler builds: the handler turns the
+	// LevelBase is a type a component handler builds: the handler turns the
 	// component into its objects directly and composes no other component type.
 	// The kind-named types, the types named for one product kind, manifests,
-	// helmtemplate and the component definitions (go-kure/launcher#1871).
-	LevelBaseKind TypeLevel = "base-kind"
-	// LevelHigherLevelModel is a type a component lowering rule builds: the rule
+	// helmtemplate and the component definitions (go-kure/launcher#1871). Each
+	// type states its own level; one another program registers may state none.
+	LevelBase TypeLevel = "base"
+	// LevelComposite is a type a component lowering rule builds: the rule
 	// turns the component into components of other types, which are built in
 	// turn, and may set values of its own on them. The built-in lowering rules
 	// (webservice, postgresql, tls-certificate and the other derived-defaults
 	// types) and the configuration models.
-	LevelHigherLevelModel TypeLevel = "higher-level-model"
+	LevelComposite TypeLevel = "composite"
 )
 
 // ContractPrerequisite is one entry of ContractMetadata.Prerequisites. Every

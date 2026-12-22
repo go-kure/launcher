@@ -27,8 +27,8 @@ A document still writes the key `type:` to name a kind.
 | Go Component | A Component Kind defined by Go code, such as `webservice`. | no document defines it | one of those two interfaces |
 | Component Model | A Component Kind written as data: inputs, locals and the components it expands to. | `kind: Model` | `model.Model`, run by `model.Rule`, an `oam.ComponentLoweringRule` |
 | Component Definition | A base Component Kind declared as data: it names one custom resource kind and pins its CRD. | `kind: ComponentDefinition` | `definition.Handler`, an `oam.ComponentHandler` |
-| Base Component | A Component Kind a handler builds directly, composing no other Component Kind: usually one Kubernetes kind or CRD with its full spec (`manifests` and `helmtemplate` emit any number of Kubernetes kinds). | today: the level `base-kind` in the type catalog | `oam.LevelBaseKind` |
-| Composite Component | A Component Kind built from components of other Component Kinds. | today: the level `higher-level-model` | `oam.LevelHigherLevelModel` |
+| Base Component | A Component Kind a handler builds directly, composing no other Component Kind: usually one Kubernetes kind or CRD with its full spec (`manifests` and `helmtemplate` emit any number of Kubernetes kinds). | the level `base` in the type catalog | `oam.LevelBase` |
+| Composite Component | A Component Kind built from components of other Component Kinds. | the level `composite` | `oam.LevelComposite` |
 | Trait Kind | What a trait's `type:` names. | `type: expose` on a trait | `oam.TraitHandler` or `oam.TraitLoweringRule` |
 | Go Trait | A Trait Kind defined by Go code, such as `expose`. | no document defines it | one of those two interfaces |
 | Trait Model | A Trait Kind written as data, the counterpart of a Component Model. | `kind: Trait` | `model.Trait`, run by `model.TraitRule`, an `oam.TraitLoweringRule` |
