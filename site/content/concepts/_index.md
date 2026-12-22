@@ -3,7 +3,8 @@ title: "Concepts"
 weight: 20
 ---
 
-The launcher design, the OAM data model, and the decisions behind them. Read in this order:
+The launcher design, the OAM data model, and the decisions behind them.
+[Terms](terms/) defines the words these pages use. Read in this order:
 
 1. [Model and Layers](oam-model/): the documents, components, traits, policies and
    lowering, traced from one authored document to the objects it builds.

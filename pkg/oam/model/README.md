@@ -5,6 +5,8 @@
 Package `model` defines the document format of a configuration-defined component model
 (go-kure/launcher#1261). A model is a YAML document. It declares inputs, computes values with
 CEL, and lists the parts (components and traits) that a component of the model type expands to.
+The [terms page](https://github.com/go-kure/launcher/blob/main/docs/terms.md) defines Component
+Model and Trait Model.
 A user can add a component type without writing Go. `kurel build` loads models from a
 package's `models/` directory and from `--model` files (see the
 [kurel CLI reference](https://pkg.go.dev/github.com/go-kure/launcher/pkg/cmd/kurel)). Loading
