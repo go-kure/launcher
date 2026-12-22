@@ -468,8 +468,10 @@ Launcher's native model borrows the following OAM concepts:
 | Policy | Same shape (name, type, properties) in `spec.policies`; lowered by a registered `PolicyLoweringRule`, or dispatched to a registered `PolicyHandler` (built-ins: `dependency`, `placement`) |
 
 Concepts not adopted in Phase 0:
-- OAM `WorkloadDefinition` / `ComponentDefinition` / `TraitDefinition` — launcher
-  handlers are Go code, not declarative definition files (future work)
+- OAM `WorkloadDefinition`, `ComponentDefinition` and `TraitDefinition` — launcher reads none
+  of the upstream definition kinds. A component or trait type is written in Go, or as data in
+  launcher's own kinds: `ComponentDefinition` (a type for one custom resource kind), `Model` (a
+  component type built from other components) and `Trait` (a trait type)
 - OAM workflow semantics
 - OAM revision/rollout model
 

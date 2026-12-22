@@ -16,7 +16,7 @@ const SupportsAny = "*"
 // where a component carries it. It shares the metadata, the CEL environment, the inputs, the
 // values and the parts with a Model, and has no outputs: a trait publishes no record for
 // another component to read. A decoded Trait is plain data. Loading checks its shape and
-// never evaluates an expression, and nothing registers or runs it yet.
+// never evaluates an expression. Registry.RegisterTrait registers it, and TraitRule runs it.
 type Trait struct {
 	APIVersion string    `yaml:"apiVersion"`
 	Kind       string    `yaml:"kind"`
