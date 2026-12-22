@@ -179,7 +179,7 @@ func (h *tiersPolicyHandler) Apply(_ *ApplicationPolicy, _ []string, result *Pol
 	return nil
 }
 
-// orderingTransformer registers the stub component types the ordering tests use,
+// orderingTransformer registers the stub Component Kinds the ordering tests use,
 // the lowering rules above, and the given dependency edges and placements.
 func orderingTransformer(deps map[string][]string, tiers map[string]Tier) (*Transformer, map[string]*fluxNamespaceConfig) {
 	sources := map[string]*fluxNamespaceConfig{}
@@ -302,7 +302,7 @@ func assertRootNodeUnnamed(t *testing.T, cluster *stack.Cluster) {
 // --- structure ---
 
 // TestOrdering_NothingDeclared_Flat: launcher orders nothing by itself, whatever
-// the component types are (go-kure/launcher#783).
+// the Component Kinds are (go-kure/launcher#783).
 func TestOrdering_NothingDeclared_Flat(t *testing.T) {
 	tr, _ := orderingTransformer(nil, nil)
 	app := orderingApp(

@@ -324,7 +324,7 @@ func (h gatedPolicyHandler) PropertySchema() map[string]PropertySchema {
 	return gatedPolicySchema(h.gate)
 }
 
-// gatedPolicyLoweringRule is the lowering-rule counterpart: a policy type claimed by
+// gatedPolicyLoweringRule is the lowering-rule counterpart: a Policy Kind claimed by
 // a rule and no handler.
 type gatedPolicyLoweringRule struct{ gate string }
 

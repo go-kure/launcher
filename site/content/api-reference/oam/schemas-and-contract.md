@@ -394,7 +394,7 @@ own reads these fields and parses no text:
 |---|---|
 | `Kind` | `unsupported-field`, `required`, `exclusive`, `at-least-one`, `type`, `enum`, `range`, `null-element`, `platform-reserved` (an authored value for a `PlatformReserved` key), or `schema` (the handler's own schema is malformed, so the document is not at fault) |
 | `Position` | `component`, `trait` or `policy`; empty where the refusal was made on no authored document (a schema, a property a rule emitted) |
-| `Component`, `Trait`, `Policy` | the component's name (for a trait, the one it sits on), the trait's type, the policy's name; empty where they do not apply |
+| `Component`, `Trait`, `Policy` | the component's name (for a trait, the one it sits on), the trait's Trait Kind, the policy's name; empty where they do not apply |
 | `Field` | the location below `properties`: dotted keys, array elements as `[n]`, as in `probes.httpGet[0].port`. For `unsupported-field`, `required` and `platform-reserved` it is the key itself; for `exclusive` the object holding the group, empty at the top level; for `schema` the node whose declaration is wrong |
 
 ```go
@@ -503,8 +503,8 @@ a missing key, like any other.
 
 One property is legal on **every** trait regardless of what its handler declares:
 `scope`. It is read by the transform engine rather than by a handler —
-`buildCapabilityKey` builds the `"<traitType>.<scope>"` capability key for every trait
-type, so a `pvc` or `certificate` trait can select a scoped `ClusterProfile` binding
+`buildCapabilityKey` builds the `"<traitType>.<scope>"` capability key for every Trait
+Kind, so a `pvc` or `certificate` trait can select a scoped `ClusterProfile` binding
 even though neither handler declares such a property. `expose`, `ingress` and
 `httproute` do declare it, but for an unrelated reason (sub-application naming), and
 their own declaration wins over the engine default. Engine-owned keys are checked even
@@ -697,19 +697,20 @@ implement: `Family`, `Version`, `RequiredCapabilityKeys` (the `ClusterProfile`
 capability keys an entity of this contract needs), `Prerequisites`, `PlatformNeeds` and
 `Readiness` (see below), `Level`, `Deprecated`, and `DeprecationMessage`. It is primarily a discovery/documentation surface — the engine
 does not enforce any of these fields (`CapabilityAware.CapabilityRequired` is what the
-engine actually enforces). It is read in four places. `Level` is `base` for a type a
-component handler builds directly, composing no other component type (every handler, `manifests`,
-`helmtemplate` and a component definition's included). It is `composite` for a type a
-lowering rule builds, which turns the component into components of other types and may set values
+engine actually enforces). It is read in four places. `Level` is `base` for a Kind a
+component handler builds directly, composing no other Component Kind (every handler, `manifests`,
+`helmtemplate` and a component definition's included). It is `composite` for a Kind a
+lowering rule builds, which turns the component into components of other Kinds and may set values
 of its own on them (a rule such as `webservice`, `postgresql` or `tls-certificate`, and every
 configuration model), and empty for a policy and for a built-in trait (a registered trait may state one); `Transformer.TypeCatalog()` reads it (below). A configuration model reports its identity
 as `Family` and `Version`, the version in the canonical form of its key (`v1.0.0`), and a
 component definition reports its identity's (go-kure/launcher#1871). A lowering rule's `Version`
 composes the `"@<version>"` suffix on `Origin.Rule` (see below), once: a model, whose key already
 ends in it, takes no second suffix. `Deprecated` turns every
-authored component or trait of that type into one warning through the Transformer's
-warning handler (`SetWarningHandler`), in document order: `component "<name>": type
-<t> is deprecated[: <DeprecationMessage>]`, or `trait type <t>` for a trait. Both
+authored component or trait of that Kind into one warning through the Transformer's
+warning handler (`SetWarningHandler`), in document order: `component "<name>": Component Kind
+<t> is deprecated[: <DeprecationMessage>]`, or `Trait Kind <t>` after the same component
+name for a trait. Both
 `Transform` and `TransformWithPolicy` warn; `LowerRaws` does not, because its output
 re-enters `Transform` as authored and warns there. The check reads the authored
 document before lowering, so a component a rule synthesizes never warns. A
@@ -719,12 +720,12 @@ either (see below). Nothing else here is read or enforced. Consumers otherwise: 
 provenance in a downstream consumer, and deprecation tooling. Metadata rides the
 existing registration mechanism; there is no separate contract registry.
 
-`Transformer.TypeCatalog()` lists every registered component, trait and policy type, in that
+`Transformer.TypeCatalog()` lists every registered Component, Trait and Policy Kind, in that
 order and by plain name within a position, as a `TypeCatalogEntry`: `position`, `key` (the
-plain name the type is registered under), `qualifiedName` (the declared identity,
-`certificate.cert-manager.io@v1`, or the plain name for a type that declared none),
-`shortName` and, for a component type, `level`. A client shows `qualifiedName` and `level`
-together, so a kind and a higher-level type that share a short name read as two things.
+plain name the Kind is registered under), `qualifiedName` (the declared identity,
+`certificate.cert-manager.io@v1`, or the plain name for a Kind that declared none),
+`shortName` and, for a Component Kind, `level`. A client shows `qualifiedName` and `level`
+together, so a base and a composite Component Kind that share a short name read as two things.
 The JSON form is `{"position":"component","key":"tls-certificate","qualifiedName":"tls-certificate.launcher.gokure.dev@v1","shortName":"tls-certificate","level":"composite"}`.
 
 `Transformer.HandlerContracts()` returns a `HandlerContractSet{ Components, Traits,
@@ -802,9 +803,9 @@ that emits a custom resource declares its group the same way: `certificate`
 (`gateway.networking.k8s.io`) and `monitoring` (`operator.victoriametrics.com`). The
 `expose` rule declares the superset of what it lowers into, the Gateway API group with
 When `controllerType gateway`. Every other trait declares none, as its objects are of core
-Kubernetes or it writes none, and `pkg/kurel` renders every trait but `expose` on its
-host and fails when a trait adds a custom group it does not declare, and when it declares
-one it does not add; `expose` must declare the union of the traits it lowers into
+Kubernetes or it writes none, and `pkg/kurel` renders every trait on its host and fails
+when a trait adds a custom group it does not declare, and, but for `expose`, when it
+declares one it does not add; `expose` must declare the union of the traits it lowers into
 (go-kure/launcher#2036).
 
 Two places carry a need, and they answer different questions.
@@ -897,18 +898,18 @@ type. The built-in rules declare:
 
 ### Lowering keys
 
-A lowered component type has no entry of its own in the provenance report
+A lowered Component Kind has no entry of its own in the provenance report
 (`TransformWithProvenance`): its rule replaces the component by members, and the
 report speaks at the members' paths. A component lowering rule that implements
 `LoweringKeyDeclarer` says where to read. `LoweringKeys()` returns, for every key of
 the rule's schema, the places its value lands, each a `LoweredKey{ Member, Trait,
 Path, Unchanged, When }`:
 
-- `Member` is the component type of the emitted member, which is the report's
+- `Member` is the Component Kind of the emitted member, which is the report's
   `Member` inside a same-name sibling group. Outside one the report names the component
   with no member: a `worker` with an authored `serviceAccountName` is read under the plain
   owner.
-- `Trait` is the type of a trait the rule attaches to that member, when the value
+- `Trait` is the Trait Kind of a trait the rule attaches to that member, when the value
   lands in a trait.
 - `Path` is the path in the member's properties or the trait's.
 - `Unchanged` is true when the rule hands an authored value on as written. A path
@@ -922,7 +923,7 @@ Path, Unchanged, When }`:
 
 A key that reaches no property of a member maps to no place.
 `Transformer.ComponentLoweringKeys()` returns the maps of the registered rules by
-component type; a rule that declares none is left out.
+Component Kind; a rule that declares none is left out.
 
 `webservice` and `worker` publish a map. Which keys are forwarded comes from the
 function the rule forwards its properties with, so the two cannot disagree on it; the
@@ -1031,10 +1032,10 @@ store are components of their own. With no `backup` the report names the Cluster
 member, so its places are read under the plain owner.
 
 The `expose` trait rule publishes a map too. `Transformer.TraitLoweringKeys()` returns
-the maps of the registered trait lowering rules by the trait type each claims, as a
+the maps of the registered trait lowering rules by the Trait Kind each claims, as a
 copy. On these places `Trait` is the trait the rule emits, `ingress` or `httproute`,
 `Path` is a path in that trait's properties, and `Member` is empty: match the
-component, the trait type and the path, whatever member the report names. Every place
+component, the Trait Kind and the path, whatever member the report names. Every place
 has a condition on `controllerType`. The platform's capability rendering supplies that
 key, so pass `LiveFor` the trait's properties after the capability merge.
 
@@ -1059,7 +1060,7 @@ nothing without `allowedGroups`; and `hostnames` build `rules` only where `rules
 left out. `platformAnnotations` is one path for these annotations. A place names no
 trait index, so two traits of one emitted type on one component are not told apart.
 
-A component type defined by a model publishes no map.
+A Component Kind defined by a model publishes no map.
 
 `ComponentLoweringKeys()` returns a copy: writing to it changes no rule's map.
 
@@ -1073,11 +1074,11 @@ member's name that is meant: an `objectName` can name the object the member gene
 otherwise. A member emitted under another name (a generated source, a Pooler, a database)
 is a component of its own, and the report speaks of it by that name.
 `Transformer.ComponentPlainOwners()` returns
-it by component type, beside the key maps, as a list of `PlainOwner` (`Member`, and
+it by Component Kind, beside the key maps, as a list of `PlainOwner` (`Member`, and
 `When` as a place's conditions, read by `PlainOwner.LiveFor`): the owners live for one
 document are exactly one. A rule declares it with `PlainOwners()` (`oam.PlainOwnerDeclarer`)
 beside its `LoweringKeys()`, and a rule that declares none is left out. Every built-in
-type with a key map has one:
+Kind with a key map has one:
 
 | Type | Plain owner | Why only it |
 |------|-------------|-------------|

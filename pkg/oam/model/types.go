@@ -84,7 +84,7 @@ type Component struct {
 	ID string `yaml:"id"`
 	// Name is an optional expression for the component name.
 	Name string `yaml:"name,omitempty"`
-	// Type is the full identity of the emitted component type: `name@version`.
+	// Type is the full identity of the emitted Component Kind: `name@version`.
 	Type string `yaml:"type"`
 	// When is an optional expression. The component is emitted only when it is true.
 	When string `yaml:"when,omitempty"`
@@ -105,7 +105,7 @@ type ForEach struct {
 }
 
 // ComponentTrait is one trait on an emitted component. Type is the full identity of
-// the trait type: `name@version`.
+// the Trait Kind: `name@version`.
 type ComponentTrait struct {
 	Type string `yaml:"type"`
 	// When is an optional expression. The trait is emitted only when it is true. It has the

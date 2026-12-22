@@ -25,7 +25,7 @@ The rest of this page is split into parts. Each part holds the full text of its 
 - [Pipeline](/site/content/api-reference/oam/pipeline.md): How a document goes from YAML to manifests.
 - [Component label and ownership](/site/content/api-reference/oam/labels-and-ownership.md): The label that marks what a component owns, and the metadata keys launcher reserves.
 - [Names and overrides](/site/content/api-reference/oam/names-and-overrides.md): How object names, labels and annotations are chosen and overridden.
-- [Parsing and type identity](/site/content/api-reference/oam/parsing-and-types.md): The parser, the component type allowlist and how a type name resolves.
+- [Parsing and type identity](/site/content/api-reference/oam/parsing-and-types.md): The parser, the Component Kind allowlist and how a type name resolves.
 - [Transform, extension and lowering](/site/content/api-reference/oam/transform-and-lowering.md): The transform step, how to register builtins and the lowering rules.
 - [Property schemas and contract metadata](/site/content/api-reference/oam/schemas-and-contract.md): Property schemas, what an explicit null means and the contract metadata.
 - [Policy defaults and capability system](/site/content/api-reference/oam/policy-and-capability.md): Policy defaults, refusal classes and how a capability renders.
@@ -95,8 +95,8 @@ See [Names and overrides](/site/content/api-reference/oam/names-and-overrides.md
 
 A consumer that wants to refer to an object a component generates (a Secret an operator
 reads, a Service a route points at) needs the object's name before the document is built.
-A component type answers with the optional `OutputProvider` interface, which the
-`ComponentLoweringRule` claiming the type implements, or the handler when no rule claims it,
+A Component Kind answers with the optional `OutputProvider` interface, which the
+`ComponentLoweringRule` claiming the Kind implements, or the handler when no rule claims it,
 as for `EndpointProvider`. `Transformer.ComponentOutputs(comp)` returns one `Output` per
 declaration, in the provider's order: a `Key`, the object's `Kind` (a `schema.GroupKind`) and
 its `Name`. A key is one identifier (a letter or underscore, then letters, digits and
@@ -104,7 +104,7 @@ underscores), so a document can address it as the record `components.<id>.<key>`
 name as `components.<id>.<key>.name` (the component's own object, key `object`, is `components.<id>.name`);
 `name` and `kind` are reserved. A model publishes the records it names in `spec.outputs` as
 forwarded outputs, and the build holds each against the component the model emitted. A handler that declares its one object (`ComponentObjectProvider`) and no outputs of
-its own publishes that object as the output `object` (`ObjectOutputKey`). A type that provides
+its own publishes that object as the output `object` (`ObjectOutputKey`). A Kind that provides
 no outputs and declares no object answers `(nil, nil)`. The query parses nothing for that
 default, so it answers for a `configmap` or `secret` whose properties the build refuses; the
 build still refuses them. `role-deployment` is lowering-only: a document that names it is
@@ -114,7 +114,7 @@ Full text: [Names and overrides](/site/content/api-reference/oam/names-and-overr
 
 ### Endpoints: what a connection can reach
 
-A component type declares the in-cluster endpoints of its pods (a pod selector, ports and an
+A Component Kind declares the in-cluster endpoints of its pods (a pod selector, ports and an
 optional name) with the optional `EndpointProvider` or `NamedEndpointProvider` interface, and a
 consumer reads them with `Transformer.ComponentEndpoints` (or `ComponentEndpointsNamed`, which takes
 the `Naming` hook) to build its connection graph. A lowering rule that renders other components,
@@ -123,7 +123,7 @@ such as a component model, asks about the ones it emitted with `Transformer.Comp
 rule's own lowering, so a chain of such rules spends from one budget. A model forwards the endpoints
 of the components it emits, so a connection can name a model component as its target; two of them that declare an
 endpoint of one name fail the query. A rule that answers the query for the kind it emits (the
-derived-defaults types) prepares its member as the engine prepares a plain kind: `ReadObjectMetadata`
+derived-defaults Kinds) prepares its member as the engine prepares a plain kind: `ReadObjectMetadata`
 reads and checks the member's `labels` and `annotations` as the engine does for the kind.
 `ParseObjectMetadata` is the narrower reader under it: it takes the two raw property values and
 returns the `ObjectMetadata` after the shape, label, annotation-key and size checks, and nothing about
@@ -164,9 +164,9 @@ See [Names and overrides](/site/content/api-reference/oam/names-and-overrides.md
 
 See [Parsing and type identity](/site/content/api-reference/oam/parsing-and-types.md#parsing).
 
-A library caller's own component type is registered with `Transformer.RegisterAuthoredComponent`
+A library caller's own Component Kind is registered with `Transformer.RegisterAuthoredComponent`
 instead of `RegisterComponent`, so that `ParseWithExtraTypes` with that transformer's
-`LowerableTypes()` accepts it (go-kure/launcher#1703). A type registered with `RegisterComponent`
+`LowerableTypes()` accepts it (go-kure/launcher#1703). A Kind registered with `RegisterComponent`
 alone stays refused. The rule is under
 [Parsing and type identity](/site/content/api-reference/oam/parsing-and-types.md#parsing).
 
@@ -225,9 +225,9 @@ See [Transform, extension and lowering](/site/content/api-reference/oam/transfor
 
 ## Lowering
 
-Some documents, components, traits, and policies are authored in a higher-level
-vocabulary that has no direct dispatchable handler — a type a platform wants expanded
-into one or more terminal types before the transform's own component/trait dispatch
+Some documents, components, traits, and policies are authored in a
+vocabulary that has no direct dispatchable handler — a Kind a platform wants expanded
+into one or more terminal Kinds before the transform's own component/trait dispatch
 runs. Where a component lowering rule places each object it emits (a same-name
 sibling member, a trait on one member, or a separately named kind component), and
 how a trait builds the same object as its kind twin, is set out in
@@ -387,7 +387,7 @@ See [Property schemas and contract metadata](/site/content/api-reference/oam/sch
 See [Property schemas and contract metadata](/site/content/api-reference/oam/schemas-and-contract.md#lowering-keys).
 
 `Transformer.ComponentPlainOwners()` publishes, beside the key maps, the member each of those
-component types emits under the component's own name in every document (`PlainOwner`, declared by a
+Component Kinds emits under the component's own name in every document (`PlainOwner`, declared by a
 rule's `PlainOwners()`). Where the report names no member for an entry under that name, the entry
 is read under it. See
 [The plain owner](/site/content/api-reference/oam/schemas-and-contract.md#the-plain-owner).
@@ -447,7 +447,7 @@ case) of a probe's or a lifecycle hook's `httpGet`, which the kubelet sends from
 See [Policy defaults and capability system](/site/content/api-reference/oam/policy-and-capability.md#capability-system).
 
 The `AllowedCapabilities`, `ForbiddenCapabilities` and `RequiredCapabilities` lists of an `EnvironmentPolicy`
-judge the trait types an author wrote. They also judge the traits that a component rule writes onto
+judge the Trait Kinds an author wrote. They also judge the traits that a component rule writes onto
 the components it emits, and the traits that a trait rule writes, directly or on a component it emits.
 Launcher's own rules are exempt, because their traits are launcher's opinions. A library consumer
 registers those rules with `RegisterBuiltinComponentLowering` or `RegisterBuiltinTraitLowering`. Any
@@ -455,23 +455,23 @@ other rule goes through `RegisterComponentLowering` or `RegisterTraitLowering`, 
 count. An entry that reads as a registered key is read as that key and never refused as ambiguous:
 it is that key as written, or in the canonical form of the version, whichever way the key is
 spelled. An entry that resolves to a declared
-trait type, by its full identity or its short name, is read as the key the engine keeps that type
+Trait Kind, by its full identity or its short name, is read as the key the engine keeps that Kind
 under, so `metadata.launcher.gokure.dev@v1` (in any spelling of the version) acts as `metadata` in
 all three lists (go-kure/launcher#1931). An entry `name@version` that resolves to nothing is
 compared in the canonical form of the version (`x@v1` is `x@v1.0.0`); a plain entry that resolves
 to nothing, and an entry that is not a valid type identity, is compared as written. An entry that
-names a trait type declared identity-only any way but by its full identity (its short name, its name
+names a Trait Kind declared identity-only any way but by its full identity (its short name, its name
 with no version, its registered key where that is not its full identity, or a short name it shares
-with another type) is refused as a
-policy error naming the identity to write. An entry that is ambiguous between declared trait types
-(a short name two types share, a qualified name with several versions) is refused as a policy
+with another Kind) is refused as a
+policy error naming the identity to write. An entry that is ambiguous between declared Trait Kinds
+(a short name two Kinds share, a qualified name with several versions) is refused as a policy
 error naming each candidate, because it would match nothing.
 
 A refusal that names a capability in its text is an `*oam.CapabilityError`, which `errors.As`
 finds: its `Capability` field is the key the text names (a `ClusterProfile` key, or for the three
-policy capability lists the trait type they name), so a consumer never reads the message to learn
+policy capability lists the Trait Kind they name), so a consumer never reads the message to learn
 it. Four refusals cannot see the matched binding, the three of the policy's capability lists
-and the expose rule's "ext-auth is not offered" refusal, and they carry the trait type (`expose`, even
+and the expose rule's "ext-auth is not offered" refusal, and they carry the Trait Kind (`expose`, even
 when the binding that matched is `expose.<scope>`). The text is unchanged, and `errors.Is` and `errors.As` still reach the `*PropertyError`,
 `*PolicyRefusal`, `*TransformError` or `ErrMissingCapability` inside
 (go-kure/launcher#1687; details under

@@ -35,7 +35,7 @@ const ComponentLabelDigestLength = ShortenNameDigestLength
 // verbatim, or its selector and its label drift apart once a name exceeds 63
 // characters.
 //
-// It is a projection, not a refusal, because the component types that name no
+// It is a projection, not a refusal, because the Component Kinds that name no
 // container or Service after the component (helmtemplate, manifests, oci, crd,
 // passthrough, and the traits attached to them) legitimately accept names up
 // to 253 characters: their object names allow it, and the label is an

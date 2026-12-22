@@ -7,11 +7,11 @@ import (
 // TraitKind is the document kind of a configuration-defined trait.
 const TraitKind = "Trait"
 
-// SupportsAny is the one entry of spec.supports that names every component type. It is
-// alone in the list. No component type can be written `*`, so it never names a real type.
+// SupportsAny is the one entry of spec.supports that names every Component Kind. It is
+// alone in the list. No Component Kind can be written `*`, so it never names a real Kind.
 const SupportsAny = "*"
 
-// Trait is one configuration-defined trait: a YAML document that names the component types
+// Trait is one configuration-defined trait: a YAML document that names the Component Kinds
 // it supports, declares inputs, computes locals with CEL, and lists the components it expands
 // to where a component carries it. It shares the metadata, the CEL environment, the inputs, the
 // locals and the components with a Model, and has no outputs: a trait publishes no record for
@@ -41,10 +41,10 @@ func (t *Trait) Key() string {
 type TraitSpec struct {
 	// CELEnv pins the CEL environment. It must be CELEnvV1.
 	CELEnv string `yaml:"celEnv"`
-	// Supports lists the component types the trait may be attached to, as the author writes
-	// them in app.yaml (`webservice`) or as a member type (`role-deployment`): bare type names
-	// with no version. It is required. A trait that fits every component writes the one
-	// entry SupportsAny, alone.
+	// Supports lists the Component Kinds the trait may be attached to, as the author writes
+	// them in app.yaml (`webservice`) or as a member Component Kind (`role-deployment`):
+	// bare type names with no version. It is required. A trait that fits every component
+	// writes the one entry SupportsAny, alone.
 	Supports []string `yaml:"supports"`
 	// Inputs maps an input name to the schema of the trait property it declares. An input
 	// may not state boundedBy, as an input of a model may not.
@@ -55,11 +55,11 @@ type TraitSpec struct {
 	// Locals are computed in order. A local reads inputs and earlier locals only.
 	Locals []Local `yaml:"locals,omitempty"`
 	// Components are the components the trait expands to. They are components only: an entry of
-	// a trait type is refused when the trait is registered.
+	// a Trait Kind is refused when the trait is registered.
 	Components []Component `yaml:"components"`
 	// CarrierTraits are the traits the trait asks for on the component that carries it, each of
-	// a trait type the way an entry of spec.components is of a component type. A name that is
-	// both a component type and a trait type (configmap, secret, certificate) is the component in
+	// a Trait Kind the way an entry of spec.components is of a Component Kind. A name that is
+	// both a Component Kind and a Trait Kind (configmap, secret, certificate) is the component in
 	// Components and the trait here. It may be left out when Components names at least one entry.
 	CarrierTraits []CarrierTrait `yaml:"carrierTraits,omitempty"`
 }
@@ -72,8 +72,8 @@ type CarrierTrait struct {
 	// ID names the carrier trait. It is a CEL identifier, unique among the ids of the components
 	// and of the carrier traits of the document, and it names the trait in an error.
 	ID string `yaml:"id"`
-	// Type is the full identity of the trait type: `name@version`. It is resolved as a trait
-	// type only.
+	// Type is the full identity of the Trait Kind: `name@version`. It is resolved as a Trait
+	// Kind only.
 	Type string `yaml:"type"`
 	// When is an optional expression. The trait is asked for only when it is true. It has the
 	// grammar and the scope of Component.When.

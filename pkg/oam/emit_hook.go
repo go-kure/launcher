@@ -10,7 +10,7 @@ type ModelEmit struct {
 	// ComponentID is the id of the entry of the model's spec.components that gave the component.
 	// A forEach entry gives one component for each element, all with the same ComponentID.
 	ComponentID string
-	// Type is the component type as the model wrote it, before the next lowering round
+	// Type is the Component Kind as the model wrote it, before the next lowering round
 	// resolves it.
 	Type string
 	// Name is the name the build gave the component.

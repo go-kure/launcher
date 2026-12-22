@@ -41,8 +41,8 @@ func (r extraTypesPolicyRule) LowerPolicy(pol *ApplicationPolicy, lctx LoweringC
 // --- C4a: the channel is per position, never a blanket hole ----------------
 
 // TestParseWithExtraTypes_PositionIsolation proves a claimed name widens exactly one
-// position: the same string admitted as a component type does not become an acceptable
-// kind or trait type, and vice versa. Without this, one lowering rule would quietly
+// position: the same string admitted as a Component Kind does not become an acceptable
+// kind or Trait Kind, and vice versa. Without this, one lowering rule would quietly
 // open the gate everywhere its type name happened to appear.
 func TestParseWithExtraTypes_PositionIsolation(t *testing.T) {
 	tests := []struct {

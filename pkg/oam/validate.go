@@ -170,7 +170,7 @@ var validComponentTypes = map[string]bool{
 	"worker":                           true,
 }
 
-// validTraitTypes is the set of supported trait types from design-kurel-package.md §4.3.
+// validTraitTypes is the set of supported Trait Kinds from design-kurel-package.md §4.3.
 //
 // fluxcd-patches and fluxcd-postbuild stay admitted although launcher has no
 // handler for them (deliveryTraitTypes, transform.go): a consumer that delivers
@@ -206,14 +206,14 @@ var validTraitTypes = map[string]bool{
 	"init-container":       true,
 }
 
-// validPolicyTypes is the set of policy types a document may name without any caller
-// widening it: the built-in handlers' types (dependency, placement) and the delivery
-// types (deliveryPolicyTypes, transform.go).
+// validPolicyTypes is the set of Policy Kinds a document may name without any caller
+// widening it: the built-in handlers' Kinds (dependency, placement) and the delivery
+// Kinds (deliveryPolicyTypes, transform.go).
 //
 // health-checks and reconciliation stay admitted although launcher has no handler for
 // them, as app-dependency does: a consumer that delivers through Flux registers its
-// own, and without one the build refuses the policy with a "no handler for policy
-// type" error that says so. Refusing them at parse would replace that message.
+// own, and without one the build refuses the policy with a "no handler for Policy
+// Kind" error that says so. Refusing them at parse would replace that message.
 //
 // pkg/oam cannot import the registry, so the built-in half is a copy; a test in
 // pkg/cmd/kurel holds every registered policy handler's type to this set.
@@ -225,8 +225,8 @@ var validPolicyTypes = map[string]bool{
 	"reconciliation": true,
 }
 
-// traitComponentRestrictions maps trait types to the component types they support.
-// Traits not listed here are allowed on any component type. The scaler's row is
+// traitComponentRestrictions maps Trait Kinds to the Component Kinds they support.
+// Traits not listed here are allowed on any Component Kind. The scaler's row is
 // derived from the table that also names what its HorizontalPodAutoscaler scales
 // (scalerTargets), so the two cannot disagree.
 var traitComponentRestrictions = map[string]map[string]bool{
@@ -242,44 +242,44 @@ func validate(app *Application) error {
 	return validateWithExtraTypes(app, nil, nil, nil, LowerableTypes{})
 }
 
-// validateWithCustomTraits is like validate but also accepts custom trait type names
+// validateWithCustomTraits is like validate but also accepts custom Trait Kind names
 // derived from CapabilityDefinition files supplied via --capability-def.
 func validateWithCustomTraits(app *Application, customTraitTypes map[string]bool) error {
 	return validateWithExtraTypes(app, customTraitTypes, nil, nil, LowerableTypes{})
 }
 
 // validateWithExtraTypes is validateWithCustomTraits widened with a LowerableTypes
-// set (lowering.go): a kind, component type, or trait type claimed by a registered
+// set (lowering.go): a kind, Component Kind, or Trait Kind claimed by a registered
 // lowering rule passes validation even though it is absent from the strict allowlists
 // above, because the lowering fixpoint removes it before any handler ever sees it. An
 // empty LowerableTypes is exactly today's strict behavior — the two wrappers above are
 // unchanged in observable effect.
 //
 // The widening is per position and nothing else: a name in lowerable.ComponentTypes
-// admits that component type only, never the same string used as a kind or a trait
-// type. Every other rule (name syntax, duplicates, trait/component restrictions, the
-// at-least-one-component requirement) still applies to a document whose kind or types
-// are admitted this way.
+// admits that Component Kind only, never the same string used as a kind or a Trait
+// Kind. Every other rule (name syntax, duplicates, trait/component restrictions, the
+// at-least-one-component requirement) still applies to a document whose kind, or one of whose
+// Component, Trait or Policy Kinds, is admitted this way.
 //
-// A policy type is checked against validPolicyTypes the same way, widened by
+// A Policy Kind is checked against validPolicyTypes the same way, widened by
 // lowerable.PolicyTypes and customPolicyTypes. Both are accepted in the same
-// position and nothing else: a policy type never admits a component or trait type.
+// position and nothing else: a Policy Kind never admits a Component or Trait Kind.
 //
 // customComponentTypes is a SEPARATE type-acceptance channel from
-// lowerable.ComponentTypes: it widens which component type names are accepted, exactly
+// lowerable.ComponentTypes: it widens which Component Kind names are accepted, exactly
 // like customTraitTypes does for traits, but — unlike lowerable.ComponentTypes — never
 // signals "this component is still being lowered, defer the trait/component
-// restriction check" to validateTrait. Passing a terminal handler-backed component type
+// restriction check" to validateTrait. Passing a terminal handler-backed Component Kind
 // (e.g. from validateSettled's t.componentHandlers) via lowerable.ComponentTypes would
 // incorrectly skip that restriction recheck for a component that is done lowering;
-// customComponentTypes exists so a caller can accept such a type without also
+// customComponentTypes exists so a caller can accept such a Kind without also
 // suppressing the recheck.
 //
-// customPolicyTypes is the policy counterpart: the policy types a registered handler
-// answers for (validateSettled's t.policyHandlers). A policy type has no
+// customPolicyTypes is the policy counterpart: the Policy Kinds a registered handler
+// answers for (validateSettled's t.policyHandlers). A Policy Kind has no
 // trait/component restriction to defer, so it is one set with lowerable.PolicyTypes
 // in effect; it stays a separate argument so the settled-document check, which passes
-// an empty LowerableTypes, can still accept a handler-backed type.
+// an empty LowerableTypes, can still accept a handler-backed Kind.
 func validateWithExtraTypes(app *Application, customTraitTypes map[string]bool, customComponentTypes map[string]bool, customPolicyTypes map[string]bool, lowerable LowerableTypes) error {
 	_, err := validateWithExtraTypesAt(app, customTraitTypes, customComponentTypes, customPolicyTypes, lowerable)
 	return err
@@ -458,16 +458,16 @@ func validateComponent(c *Component, index int, seenNames map[string]componentNa
 	return -1, nil
 }
 
-// validateTrait checks a trait's type and, unless componentIsLowerable, its
+// validateTrait checks a trait's Trait Kind and, unless componentIsLowerable, its
 // trait-component restriction. componentIsLowerable is true when componentType is not
 // yet terminal — it will be rewritten by a registered ComponentLoweringRule before the
-// fixpoint settles, so componentType is not the type the trait will actually end up
+// fixpoint settles, so componentType is not the Component Kind the trait will actually end up
 // attached to. Checking the restriction here would validate against the wrong
-// component type (e.g. rejecting "scaler" on a higher-level component whose lowering
+// Component Kind (e.g. rejecting "scaler" on a Composite Component whose lowering
 // rule would emit "webservice", which does support it). validateSettled (lowering.go)
 // re-runs this same check after the fixpoint settles, against the real terminal
-// component type, so deferring here does not skip the check — it moves it to where the
-// terminal type is known.
+// Component Kind, so deferring here does not skip the check — it moves it to where the
+// terminal Component Kind is known.
 //
 // A scaler is also refused on a component that authors `replicas`
 // (validateScalerReplicas), under the same deferral: the properties a lowering
@@ -509,7 +509,7 @@ func validateTrait(t *Trait, componentName, componentType string, componentProps
 // applied to nothing, or, kept in the manifest, reset by every apply (the
 // Kubernetes documentation advises removing spec.replicas when an HPA is
 // enabled). An authored null is no count (the null contract). The message
-// names the workload the component type builds (scalerTargets): a Deployment
+// names the workload the Component Kind builds (scalerTargets): a Deployment
 // for the Deployment kinds, a StatefulSet for a statefulset.
 func validateScalerReplicas(t *Trait, componentName, componentType string, props map[string]any) error {
 	if t.Type != "scaler" {

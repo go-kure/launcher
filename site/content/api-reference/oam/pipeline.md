@@ -20,7 +20,7 @@ parse → resolve parameters → transform (component + trait handlers) → mani
    `ClusterProfile`'s capability choices.
 
 The transform orders components only where the document declares an order.
-No component type comes before another by itself. Three
+No Component Kind comes before another by itself. Three
 declarations order components:
 
 - **A tier.** A `placement` policy, or the `<domain>/tier` annotation it replaces, puts a
@@ -562,12 +562,12 @@ selector that uses it gets the same value for one component. The `app` label and
 selectors the built-in components and traits generate to identify a component use the same
 function; authored
 labels and selectors (a `service` component's `selector`, a `networkpolicy` peer) are emitted as
-written, and a type that emits authored objects (`passthrough`, for one) adds no `app` label.
+written, and a Kind that emits authored objects (`passthrough`, for one) adds no `app` label.
 Selectors under an operator's own label and naming contract — the `postgresql` endpoints'
 `cnpg.io/cluster` and `cnpg.io/poolerName` — carry the operator's values and are not
 component-identity labels.
 It is a projection rather than a refusal because the label is an identifier, not the object's
-name: several component types (`manifests`, `oci`,
+name: several Component Kinds (`manifests`, `oci`,
 `crd`, `passthrough`) and their traits accept a name over 63 characters. It is the 63-character
 case of the one shortening rule, [Names and overrides](names-and-overrides.md#names-and-overrides).
 Because a projected value is itself a valid component name, validation rejects an Application
@@ -653,7 +653,7 @@ checks, component ownership) is not seen, so the result is not the build's verdi
 document. Matching is TCP-only, like the synthesis: a route to a UDP or SCTP port reads
 `unmatched`. A routing sub-application a trait put straight into a child bundle has no recorded
 owning application, so a route to its own Service takes its Service name from the component's
-application, which for a sibling group is the group. The result does not say which trait type
+application, which for a sibling group is the group. The result does not say which Trait Kind
 a route came from. A consumer that has already transformed the document pays for a second
 transform; recording the result in `PolicyResult` is a deliberate later step.
 

@@ -37,7 +37,7 @@ func (h *conditionalNeedHandler) PlatformNeedsFor(c *Component) []PlatformNeed {
 	return []PlatformNeed{{Capability: "static.example.io"}}
 }
 
-// needyRule lowers its type into the component type "emitted-b" and declares a
+// needyRule lowers its Kind into the Component Kind "emitted-b" and declares a
 // need of its own, which the report must not carry: it reports what is emitted.
 type needyRule struct{}
 
@@ -198,7 +198,7 @@ func (needyTraitRule) ContractMetadata() ContractMetadata {
 	return ContractMetadata{Family: "rule-t", Version: "v1alpha1", PlatformNeeds: []PlatformNeed{{Capability: "rule.example.io"}}}
 }
 
-// traitNeedsTransformer has a plain component type "plain", a component type
+// traitNeedsTransformer has a plain Component Kind "plain", a Component Kind
 // "needy" declaring component.example.io and shared.example.io, and the traits
 // "t-needy" (trait.example.io and shared.example.io) and "t-plain" (none).
 func traitNeedsTransformer() *Transformer {

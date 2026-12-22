@@ -222,7 +222,7 @@ func TestValidate_ScalerTraitRefusedOnKindsWithNoScaleTarget(t *testing.T) {
 }
 
 func TestValidate_PolicyCustomTypeNeedsAClaim(t *testing.T) {
-	// A policy type outside validPolicyTypes is accepted only when the caller names it
+	// A Policy Kind outside validPolicyTypes is accepted only when the caller names it
 	// (customPolicyTypes, here); with no claim the check refuses it.
 	app := &Application{
 		APIVersion: SupportedAPIVersion,

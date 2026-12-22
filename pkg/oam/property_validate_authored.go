@@ -35,26 +35,26 @@ import (
 //     an unknown type is rejected separately, by validate()'s type allowlists before
 //     this runs and by validateSettled once the lowering fixpoint has settled.
 //
-//   - A custom trait type supplied through --capability-def is passed over for the
+//   - A custom Trait Kind supplied through --capability-def is passed over for the
 //     same reason and is worth naming explicitly: a CapabilityDefinition declares
-//     that the type EXISTS, not what properties it accepts. There is no
+//     that the Kind EXISTS, not what properties it accepts. There is no
 //     PropertySchemaProvider behind it, so its handler-owned properties stay
 //     unchecked. Closing that needs CapabilityDefinition to carry a property schema
 //     of its own, which is a document-format change and not this check's business.
 //     When such a trait is served by a registered handler or lowering rule that
 //     declares no schema, the engine-owned keys (engineTraitProperties) are still
 //     checked: they are not the handler's to declare — see
-//     validateAuthoredTraitAgainst. A type with no registered handler or rule is
+//     validateAuthoredTraitAgainst. A Kind with no registered handler or rule is
 //     passed over entirely, per the first bullet.
 //
 //   - A policy is checked against the schema of the PolicyHandler registered for
-//     its type, or of the PolicyLoweringRule claiming it — the same lookup
+//     its Kind, or of the PolicyLoweringRule claiming it — the same lookup
 //     validateEmittedPolicy uses. The built-in policy handlers kurel registers
 //     (pkg/oam/builtin/policies) each declare one, so a misspelt or wrongly typed
 //     key on a `dependency` or `placement`
 //     policy is a build error rather than a setting the handler silently never
 //     reads. A handler that declares no schema accepts anything, as at the other
-//     positions, and a policy type with nothing registered for it is passed over
+//     positions, and a Policy Kind with nothing registered for it is passed over
 //     here: the transform rejects it ("no handler for Policy Kind").
 //
 // Returns the first error in a deterministic order (components in document order,
@@ -393,7 +393,7 @@ func withUnsupportedFieldHint(handler any, err error) error {
 
 // validateAuthoredTrait is validateAuthoredComponent for the trait position. The
 // component name is carried into the path because a trait has no name of its own and
-// the same trait type may appear on several components.
+// the same Trait Kind may appear on several components.
 //
 // It differs from the component position in one way: the engine itself reads a
 // property off every authored trait, whatever the handler declares — see
@@ -488,8 +488,8 @@ func relaxFieldRequired(field PropertySchema) PropertySchema {
 // declare them — otherwise this check rejects documents that build correctly today.
 //
 // `scope` selects which ClusterProfile capability binding the trait resolves
-// against: buildCapabilityKey (transform.go) builds "<type>.<scope>" for EVERY trait
-// type, falling back to the bare type key, and both resolveCapability call sites
+// against: buildCapabilityKey (transform.go) builds "<type>.<scope>" for EVERY Trait
+// Kind, falling back to the bare type key, and both resolveCapability call sites
 // (applyTraits, and the lowering fixpoint) go through it. Three handlers — expose,
 // ingress and httproute — happen to declare `scope` in their own schema, but for an
 // unrelated reason: they use it to disambiguate sub-application names. That

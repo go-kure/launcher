@@ -47,7 +47,7 @@ var ErrComponentLabelValue = errors.New("oam: label value is not the component's
 // plain error or one that wraps ErrMissingCapability.
 //
 // Capability is a ClusterProfile capability key, "<type>" or "<type>.<scope>". Four
-// refusals name a trait type instead, as their text does, because they cannot see which
+// refusals name a Trait Kind instead, as their text does, because they cannot see which
 // binding matched: the three by the environment policy's capability lists (forbidden,
 // allowed, required) and the expose rule's "ext-auth is not offered" refusal, whose
 // Capability is "expose" even when the binding that matched is "expose.<scope>". The

@@ -108,9 +108,9 @@ func derivedInputs(t *Trait, c *Compiled, tr *oam.Transformer) map[string]oam.Pr
 	return out
 }
 
-// typeSchema returns the property schema of the component type typ, whether a handler or a
-// lowering rule holds it, or nil when the type declares none. typ is a full identity the loader
-// pinned to a version, and the registry has checked that it is a declared type.
+// typeSchema returns the property schema of the Component Kind typ, whether a handler or a
+// lowering rule holds it, or nil when the Kind declares none. typ is a full identity the loader
+// pinned to a version, and the registry has checked that it is a declared Kind.
 func typeSchema(tr *oam.Transformer, typ string) map[string]oam.PropertySchema {
 	if h, ok := tr.ComponentHandlerFor(typ); ok {
 		if p, ok := h.(oam.PropertySchemaProvider); ok {

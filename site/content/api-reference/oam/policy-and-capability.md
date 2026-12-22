@@ -13,8 +13,8 @@ per-environment **enforced limits** (`MaxReplicas`, `MaxCPU`, `MaxMemory`, `MaxS
 `AllowedRegistries`), **defaults** (`DefaultReplicas`, the CPU/memory request/limit defaults,
 and the workload-shape defaults `DefaultStorageSize`, `DefaultScalerMinReplicas`,
 `DefaultScalerMaxReplicas`), security flags, and two distinct capability-constraint families:
-`AllowedCapabilities`/`ForbiddenCapabilities`/`RequiredCapabilities` gate **OAM trait-type**
-strings (e.g. "ingress", "autoscaling"). They judge the trait types an author wrote and the
+`AllowedCapabilities`/`ForbiddenCapabilities`/`RequiredCapabilities` gate **OAM Trait Kind**
+strings (e.g. "ingress", "autoscaling"). They judge the Trait Kinds an author wrote and the
 traits a lowering rule wrote, onto a part it emitted or as a trait of its own, so an emitted
 trait is refused when forbidden or outside the allowed list, and it counts toward
 `RequiredCapabilities` because the policy judges the output. Launcher's own rules are exempt: the
@@ -22,24 +22,24 @@ traits they write (`topology-spread`, `pvc`, `configmap`, `secret`) are launcher
 policy sees the same outcome for them as before. A rule registered with
 `RegisterBuiltinComponentLowering` or `RegisterBuiltinTraitLowering` is exempt, and one
 registered with `RegisterComponentLowering` or `RegisterTraitLowering` (an embedder's or a
-model's) is judged. The output of a built-in trait rule is not judged, only the authored type: a
+model's) is judged. The output of a built-in trait rule is not judged, only the authored Kind: a
 rule that renames `expose` to `ingress` leaves the policy reading `expose`. An entry of the form
-`name@version`, or a short name, that resolves to a declared trait type is read as the key the
-engine keeps that type under. A built-in trait is kept under its plain name, so
+`name@version`, or a short name, that resolves to a declared Trait Kind is read as the key the
+engine keeps that Kind under. A built-in trait is kept under its plain name, so
 `metadata.launcher.gokure.dev@v1`, `metadata.launcher.gokure.dev@v1.0.0` and `metadata` are one
 entry in all three lists. A model's key has the canonical form of the version, so `x.example@v1`,
 `x.example@v1.0` and `x.example@v1.0.0` are one entry and act on the trait keyed
 `x.example@v1.0.0`. An entry that resolves to nothing is compared in the canonical form of the
 version when it is a valid `name@version` (so `custom@v1` equals a trait registered as
 `custom@v1.0.0` that no identity was declared for), and as written otherwise: a plain name such as
-`expose` with no such type declared, or an entry that is not a valid type identity. A trait type
+`expose` with no such Kind declared, or an entry that is not a valid type identity. A Trait Kind
 that is declared identity-only is named by its
 full identity, as in a document: an entry that is its short name (with or without a version), its
 name with no version, its registered key where that is not its full identity, or a short name it
-shares with another type, would match
+shares with another Kind, would match
 nothing, so a forbid entry would forbid nothing. Such an entry is refused as a policy error that
-names the identity to write. So is an entry that is ambiguous between declared trait types that are
-not identity-only (a short name two types share, a qualified name with several versions): the error
+names the identity to write. So is an entry that is ambiguous between declared Trait Kinds that are
+not identity-only (a short name two Kinds share, a qualified name with several versions): the error
 names each candidate. An entry that reads as a registered key (it is that key as written, or in the
 canonical form of the version, whichever way the key is spelled) is read as that key and is not
 refused as ambiguous. `AllowedContainerCapabilities`/
@@ -221,7 +221,7 @@ section for the full accessor list and rationale.
 ### Refusal classes
 
 Whatever an `ApplyPolicy` returns reaches the caller as a `*ViolationError` naming the
-component, and so does a trait-type constraint of the policy (`ForbiddenCapabilities`,
+component, and so does a Trait Kind constraint of the policy (`ForbiddenCapabilities`,
 `AllowedCapabilities`, `RequiredCapabilities`). Its `Class` says what the refusal is about, so
 a consumer that reports a security refusal differently from a resource limit does not match
 error text:
@@ -253,7 +253,7 @@ A `RefusalClass` is a string, and the value is what a consumer may log or store.
 | `RefusalStorageMaximum` | `storage-maximum` | A storage request, or the capacity of a PersistentVolume, over `MaxStorageSize`. |
 | `RefusalReplicaMaximum` | `replica-maximum` | A replica count, an autoscaler's `maxReplicas` or a database cluster's instance count over `MaxReplicas`. |
 | `RefusalExplicitSecret` | `explicit-secret` | Secret material the document carries itself, under a policy that forbids explicit secrets (`ExplicitSecretPolicy`): a `secret` component or trait, a Secret that `passthrough` or a `manifests` source carries, `secretValues`, a `certificate`'s keystore password, a `fluxcd-provider` `address` that is the credential, and a credential or the `fake` provider's data written into a `secretstore` or `clustersecretstore`; and the same credential in an object of such a kind that `passthrough` or a `manifests` source carries (go-kure/launcher#1830). |
-| `RefusalTraitCapability` | `trait-capability` | A trait type the policy forbids or does not list as allowed, and one it requires that the application does not use. |
+| `RefusalTraitCapability` | `trait-capability` | A Trait Kind the policy forbids or does not list as allowed, and one it requires that the application does not use. |
 | `RefusalUnreadableObject` | `unreadable-object` | An object written elsewhere (rendered by a chart, carried by `passthrough` or by a `manifests` source) that the build cannot read, so that it cannot be held to the policy and is refused instead of passed. |
 | `RefusalObjectKind` | `object-kind` | An object of a kind the policy forbids or does not list as allowed, or a cluster-scoped one (or one of unknown scope, whatever namespace it states) under a policy that does not allow cluster-scoped objects (`ObjectKindPolicy`), whatever component or trait emits it; and an object whose kind cannot be told. Refused at generation. |
 | `RefusalMarkerClassUnstated` | `marker-class-unstated` | A component definition (`pkg/oam/definition`) that does not state, in `spec.markerClasses`, a marker class the policy bounds (go-kure/launcher#1818): the build cannot tell whether the kind holds a field of that class, so it refuses instead of passing. `NoopPolicy` bounds `image` and `hostPath`, so a definition with no `markerClasses` is refused under `NoopPolicy`, which a build with no policy uses. A policy that bounds none of the classes (image level `any`, no registry list, hostPath allowed, no secret ban, no replica, storage, cpu or memory maximum) refuses no definition. The classes `resources` and `claimSpec` (go-kure/launcher#1833) are bounded by a cpu or memory maximum and a storage maximum, so a definition written before them is refused under such a policy until it states both. |
@@ -542,7 +542,7 @@ wrapped in an `*oam.CapabilityError`, which `errors.As` finds in the error that
 `Transform`, `TransformWithPolicy`, `EvaluateProfile` and
 `ValidateAuthoredPropertiesWithCapabilities` return. Its `Capability` field is the key the text
 names, so a caller that adds context reads the field and never the message. The key is a
-`ClusterProfile` key, `<type>` or `<type>.<scope>`. Four refusals carry the trait type instead,
+`ClusterProfile` key, `<type>` or `<type>.<scope>`. Four refusals carry the Trait Kind instead,
 because they cannot see which binding matched: the three by the policy's
 `ForbiddenCapabilities`, `AllowedCapabilities` and `RequiredCapabilities` lists (class
 `RefusalTraitCapability`), and the `expose` rule's "ext-auth is not offered on this platform"

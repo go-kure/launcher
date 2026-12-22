@@ -9,18 +9,18 @@ type ScaleTarget struct {
 	Kind       string
 }
 
-// DefaultScaleTarget is the target of a scaler with no component type to read: a
+// DefaultScaleTarget is the target of a scaler with no Component Kind to read: a
 // handler's Apply called outside a transform, and a config built directly. It is
 // what the scaler targeted before it admitted a StatefulSet.
 var DefaultScaleTarget = ScaleTarget{APIVersion: "apps/v1", Kind: "Deployment"}
 
-// scalerTargets maps a settled component type to the workload its scaler scales
+// scalerTargets maps a settled Component Kind to the workload its scaler scales
 // (go-kure/launcher#1268). It is the one table behind both questions about a
-// scaler: which component types admit it (traitComponentRestrictions["scaler"] is
-// derived from its keys) and what its HorizontalPodAutoscaler targets, so a type
-// cannot be admitted without a target or the reverse. The types are the settled
+// scaler: which Component Kinds admit it (traitComponentRestrictions["scaler"] is
+// derived from its keys) and what its HorizontalPodAutoscaler targets, so a Kind
+// cannot be admitted without a target or the reverse. The Kinds are the settled
 // ones: webservice and worker are lowering rules that settle to a Deployment, but
-// the type the engine stamps on a trait is the one the component settled to, and
+// the Kind the engine stamps on a trait is the one the component settled to, and
 // those two stay in the table because they are admitted as authored.
 var scalerTargets = map[string]ScaleTarget{
 	"webservice":      DefaultScaleTarget,
@@ -37,7 +37,7 @@ func ScalerTargetFor(componentType string) (ScaleTarget, bool) {
 	return t, ok
 }
 
-// ScalerComponentTypes returns the component types that admit a scaler, sorted.
+// ScalerComponentTypes returns the Component Kinds that admit a scaler, sorted.
 func ScalerComponentTypes() []string {
 	types := make([]string, 0, len(scalerTargets))
 	for t := range scalerTargets {

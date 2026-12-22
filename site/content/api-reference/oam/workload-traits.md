@@ -13,7 +13,7 @@ because each operation here has its own policy check.
 Each trait takes **one entry** of the component's own property of the same meaning: `env`,
 `envFrom`, `volumes`, `sidecars` and `initContainers` of a `webservice` or `worker`. The component
 and the trait read the entry with one parser, so a key means the same on both, and a key the entry
-does not have is refused by name. Several entries are several traits. The trait types of two of
+does not have is refused by name. Several entries are several traits. The Trait Kinds of two of
 them are written with a hyphen, `env-from` and `init-container`; the component's properties are
 `envFrom` and `initContainers`.
 
@@ -219,8 +219,8 @@ A forbid, allow or require list of the environment policy judges these traits as
 trait, by the plain name (`sidecar`) or the full identity (`sidecar.launcher.gokure.dev@v1`). It
 judges a trait that a trait document asks for through `carrierTraits` too. So a policy that
 forbids `sidecar` refuses an application that reaches it through a trait document, and an allow
-list that names the document's trait must name `sidecar` as well. The list refusal names the trait
-type only.
+list that names the document's trait must name `sidecar` as well. The list refusal names the Trait
+Kind only.
 
 When the objects are generated, the engine compares the pod with the one the component's own
 config builds, and holds what the traits added or changed to the gates a component's own container

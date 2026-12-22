@@ -7,7 +7,7 @@ import (
 	"github.com/go-kure/launcher/pkg/oam/netpol"
 )
 
-// ComponentHandler handles transformation of a specific OAM component type
+// ComponentHandler handles transformation of a specific OAM Component Kind
 // into a kure ApplicationConfig.
 //
 // The component's properties belong to the caller. The caller must not change
@@ -18,7 +18,7 @@ type ComponentHandler interface {
 	ToApplicationConfig(component *Component, namespace string) (stack.ApplicationConfig, error)
 }
 
-// TraitHandler handles application of a specific OAM trait type to a kure
+// TraitHandler handles application of a specific OAM Trait Kind to a kure
 // Application and Bundle. Apply mutates the application it is given and may
 // append sub-applications to the bundle; it must not replace, remove or rename
 // a component's application there, which the transform refuses: the
@@ -228,15 +228,15 @@ type ContractMetadata struct {
 	DeprecationMessage string
 }
 
-// TypeLevel is the level of a component type (ContractMetadata.Level).
+// TypeLevel is the level of a Component Kind (ContractMetadata.Level).
 type TypeLevel string
 
 const (
-	// LevelBase is a type a component handler builds: the handler turns the
-	// component into its objects directly and composes no other component type.
-	// The kind-named types, the types named for one product kind, manifests,
+	// LevelBase is a Component Kind a component handler builds: the handler turns the
+	// component into its objects directly and composes no other Component Kind.
+	// The kind-named ones, those named for one product kind, manifests,
 	// helmtemplate and the component definitions (go-kure/launcher#1871). Each
-	// type states its own level; one another program registers may state none.
+	// Kind states its own level; one another program registers may state none.
 	LevelBase TypeLevel = "base"
 	// LevelComposite is a type a component lowering rule builds: the rule
 	// turns the component into components of other types, which are built in
@@ -317,14 +317,14 @@ const (
 // version, required capability keys, prerequisites, platform needs, readiness, and deprecation info. Queryable at
 // registration time alongside PropertySchema(), through
 // Transformer.HandlerContracts() — the HandlerSchemas-shaped accessor covering all
-// six registries a component, trait or policy type can be claimed by (the three
+// six registries a Component, Trait or Policy Kind can be claimed by (the three
 // handler maps and the three lowering-rule maps; see HandlerSchemas' own comments
 // for why the lowering-rule registries must be included, not just the dispatchable
 // maps). Metadata rides the existing registration mechanism — there is no separate
 // contract registry. Consumers: schema publication, artifact provenance in a
 // downstream consumer, deprecation tooling. A lowering rule that also implements
 // ContractDescriber has its Version folded into the lowering-rule identity
-// Origin.Rule records (lowering.go), e.g. "trait/expose@v1alpha1", once: a type
+// Origin.Rule records (lowering.go), e.g. "trait/expose@v1alpha1", once: a Kind
 // whose key already ends in it, a model's `name@version`, takes no second suffix.
 // Every built-in handler and rule implements it (go-kure/launcher#789), and so do a
 // configuration model's rule and a component definition's handler

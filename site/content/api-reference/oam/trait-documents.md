@@ -66,16 +66,16 @@ objects the `web` component generates.
 A trait document goes in the same two places as a component model: every `*.yaml` file of the
 `models/` directory next to `app.yaml`, and each `--model <file>`. The `kind` of the file says
 which loader reads it. Files load together, in the order the names require: a trait registers
-after the models its components name and the trait types its components and carrier traits ask for,
+after the models its components name and the Trait Kinds its components and carrier traits ask for,
 and a model that puts the trait on one of its components registers after the trait. Documents that name each
 other in a cycle are refused, naming the files. A file is read as written: `kurel.yaml`
 parameters are not substituted in it.
 
 ## What the document says
 
-- `spec.supports` is required. It lists the component types the trait fits, as a type is written
-  in `app.yaml` (`webservice`) or as a member type (`role-deployment`). The one entry `"*"`
-  fits every type. A carrier that is not on the list is refused when the trait is lowered, with
+- `spec.supports` is required. It lists the Component Kinds the trait fits, as a Kind is written
+  in `app.yaml` (`webservice`) or as a member Component Kind (`role-deployment`). The one entry `"*"`
+  fits every Kind. A carrier that is not on the list is refused when the trait is lowered, with
   an error that names the carrier and the list.
 - `spec.components` are components the trait adds. `spec.carrierTraits` are traits the trait asks for
   on its carrier: a built-in one such as `metadata`, which stamps labels and annotations, or
@@ -100,7 +100,7 @@ identity to write. `@v1` and `@v1.0.0` are the same identity.
 The policy's forbid, allow and require lists judge the trait an author wrote, and also each
 built-in trait the document asks for, as they judge the traits of a model's components. A policy that
 forbids `metadata` therefore refuses an application that reaches it through a trait document. A
-policy that allows only some trait types must allow what the trait writes as well as the trait.
+policy that allows only some Trait Kinds must allow what the trait writes as well as the trait.
 The objects a trait adds are held to the limits of the policy and to the object kind policy, as
 any object is. A built-in or library trait that writes a container or a volume into the pod of
 the carrier is held to the pod gates of the policy when the carrier generates, and a refusal names that

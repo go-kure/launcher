@@ -71,7 +71,7 @@ object name as `serviceAccountName` (the component name, unless
 so it runs as that account and generates none of its own. The output is unchanged: the same ServiceAccount,
 in the same place, so every golden builds byte-identically. One consequence
 for a library caller: a registry that lowers `webservice` or `worker` must
-register a `serviceaccount` component handler too, or the build fails with
+register a `serviceaccount` component handler or lowering rule too, or the build fails with
 `lowers into Component Kind "serviceaccount", which is not registered`.
 
 **Both rules turn each claim a `pvc` volume describes into a synthesized

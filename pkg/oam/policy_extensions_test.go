@@ -10,7 +10,7 @@ type consumerDeliverySettings struct {
 }
 
 // consumerDeliveryPolicyHandler is a policy handler a consumer registers for its
-// own policy type. It records its result under its own key in
+// own Policy Kind. It records its result under its own key in
 // PolicyResult.Extensions.
 type consumerDeliveryPolicyHandler struct {
 	key    string

@@ -12,7 +12,7 @@ import (
 // documentEnvelope is the minimal, LENIENT probe LowerRaws runs before deciding
 // whether a raw input is its business at all: the two fields every authored document
 // has regardless of its kind-specific spec shape. It is decoded without
-// KnownFields(true) on purpose — a higher-level kind's own fields are unknown here by
+// KnownFields(true) on purpose — the fields of a document kind of its own are unknown here by
 // definition, and a document this pass does not claim must never be rejected by this
 // pass. It mirrors the kind probe a downstream consumer runs at the same seam,
 // extended to also read metadata.name.

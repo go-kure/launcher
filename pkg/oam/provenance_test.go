@@ -541,8 +541,8 @@ func sortedKeys[V any](m map[string]V) []string {
 // TestProvenance_Completeness: for every component and trait, the reported paths
 // are exactly the non-null leaf paths of the properties it ended with (test 19).
 // It runs over every fixture app: the scenarios, the sibling group and the
-// lowering-rule outputs. The fixtures keep a trait type unique within a same-name
-// group, so a trait is told apart by its component name and type alone.
+// lowering-rule outputs. The fixtures keep a Trait Kind unique within a same-name
+// group, so a trait is told apart by its component name and Kind alone.
 func TestProvenance_Completeness(t *testing.T) {
 	for _, s := range provScenarios() {
 		t.Run(s.name, func(t *testing.T) {

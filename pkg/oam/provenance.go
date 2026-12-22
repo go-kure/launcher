@@ -90,12 +90,12 @@ const (
 type PropertySource struct {
 	// Component is the component's name.
 	Component string `json:"component" yaml:"component"`
-	// Member is the component type of a member of a same-name sibling group, whose
+	// Member is the Component Kind of a member of a same-name sibling group, whose
 	// members share a name; empty for every other component. An entry under the
 	// name of the component a rule lowered is then read under the plain owner of
-	// its type (Transformer.ComponentPlainOwners).
+	// its Kind (Transformer.ComponentPlainOwners).
 	Member string `json:"member,omitempty" yaml:"member,omitempty"`
-	// Trait is the trait type, empty for a property of the component itself.
+	// Trait is the Trait Kind, empty for a property of the component itself.
 	Trait string `json:"trait,omitempty" yaml:"trait,omitempty"`
 	// TraitIndex is the trait's index among its component's traits (among its
 	// member's traits for a sibling group member); 0 when Trait is empty.

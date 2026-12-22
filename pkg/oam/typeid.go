@@ -10,7 +10,7 @@ import (
 	"github.com/go-kure/launcher/pkg/errors"
 )
 
-// Type identity (go-kure/launcher#1258): a component, trait or policy type, or
+// Type identity (go-kure/launcher#1258): a Component, Trait or Policy Kind, or
 // a configuration-defined model, is identified by `name@version`, lowercase.
 // The grammar and the resolution rule are in README.md, "Type identity".
 

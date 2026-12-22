@@ -539,7 +539,7 @@ func TestTraitsTo_AModelTargetWithoutItRefuses(t *testing.T) {
 	requireError(t, err, model.ErrTraitsUnsupported, "inner.acme.example@v1", `"env"`)
 }
 
-// A trait type written as an identity is known on every path: the build and both queries.
+// A Trait Kind written as an identity is known on every path: the build and both queries.
 func TestTraitsTo_ATraitTypeWrittenAsAnIdentity(t *testing.T) {
 	for name, doc := range map[string]string{"with traitsTo": targetedDoc(), "without": untargetedDoc()} {
 		t.Run(name, func(t *testing.T) {

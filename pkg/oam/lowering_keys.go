@@ -5,12 +5,12 @@ import (
 	"strings"
 )
 
-// LoweredKey is one place the value of a property of a lowered component or trait
-// type lands in what its lowering rule emits. The provenance report
-// (TransformWithProvenance) has no entry for the lowered type itself: it speaks
+// LoweredKey is one place the value of a property of a lowered Component or Trait
+// Kind lands in what its lowering rule emits. The provenance report
+// (TransformWithProvenance) has no entry for the lowered Kind itself: it speaks
 // at these places.
 type LoweredKey struct {
-	// Member is the component type of the emitted member the value lands on. It
+	// Member is the Component Kind of the emitted member the value lands on. It
 	// is PropertySource.Member inside a same-name sibling group. Outside one the
 	// report names the component with no member: the place is the same, read
 	// under the plain owner (Transformer.ComponentPlainOwners). That holds for
@@ -19,9 +19,9 @@ type LoweredKey struct {
 	//
 	// On a place of a trait lowering rule Member is empty: the emitted trait sits
 	// on whichever member of the component holds it, so the place is matched by
-	// component, trait type and path, whatever member the report names.
+	// Component, Trait Kind and path, whatever member the report names.
 	Member string `json:"member" yaml:"member"`
-	// Trait is the type of the trait the value lands in: a trait a component rule
+	// Trait is the Trait Kind of the trait the value lands in: a trait a component rule
 	// attaches to that member, or the trait a trait rule emits. It is empty when
 	// the value lands in a member's own properties.
 	Trait string `json:"trait,omitempty" yaml:"trait,omitempty"`
@@ -112,26 +112,26 @@ type LoweringKeyDeclarer interface {
 }
 
 // ComponentLoweringKeys returns the key map of every registered component
-// lowering rule that implements LoweringKeyDeclarer, by component type. A rule
-// that does not implement it is omitted: its type publishes no map. The result
+// lowering rule that implements LoweringKeyDeclarer, by Component Kind. A rule
+// that does not implement it is omitted: its Kind publishes no map. The result
 // is always non-nil and the caller's own: writing to it reaches no rule.
 func (t *Transformer) ComponentLoweringKeys() map[string]map[string][]LoweredKey {
 	return loweringKeysOf(t.componentLoweringRules)
 }
 
-// PlainOwner names the member of a lowered component type that is emitted under
+// PlainOwner names the member of a lowered Component Kind that is emitted under
 // the input component's own name in every document the rule lowers. It is the
 // member's name that is meant: an authored objectName can still name the object
 // the member generates otherwise. The provenance report names no member for an
 // entry of that component whose emitted members form no same-name sibling group,
-// and a LoweredKey of that type is then read under this member. A member the rule
+// and a LoweredKey of that Kind is then read under this member. A member the rule
 // emits under another name (a generated source, a Pooler, a database) is a
 // component of its own, and the report speaks of it by that name.
 //
 // The ObjectStore a postgresql backup adds is emitted under the component's name
 // too, in some documents; the plain owner is the member that is in all of them.
 type PlainOwner struct {
-	// Member is the component type of the member.
+	// Member is the Component Kind of the member.
 	Member string `json:"member" yaml:"member"`
 	// When limits the owner to components whose properties meet every one of the
 	// conditions, as LoweredKey.When does. Empty means every component: a type
@@ -156,7 +156,7 @@ type PlainOwnerDeclarer interface {
 }
 
 // ComponentPlainOwners returns the plain owner of every registered component
-// lowering rule that implements PlainOwnerDeclarer, by component type. A rule
+// lowering rule that implements PlainOwnerDeclarer, by Component Kind. A rule
 // that does not implement it is omitted. The result is always non-nil and the
 // caller's own: writing to it reaches no rule.
 func (t *Transformer) ComponentPlainOwners() map[string][]PlainOwner {
@@ -176,7 +176,7 @@ func (t *Transformer) ComponentPlainOwners() map[string][]PlainOwner {
 }
 
 // TraitLoweringKeys is ComponentLoweringKeys for the registered trait lowering
-// rules, by the trait type each claims.
+// rules, by the Trait Kind each claims.
 func (t *Transformer) TraitLoweringKeys() map[string]map[string][]LoweredKey {
 	return loweringKeysOf(t.traitLoweringRules)
 }

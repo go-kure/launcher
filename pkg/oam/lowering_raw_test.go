@@ -15,7 +15,7 @@ import (
 
 // --- fixtures --------------------------------------------------------------
 
-// testRawDoc is a whole-noun higher-level kind: its spec carries authored fields
+// testRawDoc is a whole-noun document kind of its own: its spec carries authored fields
 // (image, hostname, database.version) that have no ApplicationSpec home at all, so a
 // document of this shape cannot survive Parse/ParseWithExtraTypes and is reachable
 // only from LowerRaws.
@@ -117,7 +117,7 @@ func (r testRawRule) LowerDocument(doc any, lctx LoweringContext) (LoweringResul
 		if err != nil {
 			return LoweringResult{}, err
 		}
-		// Every authored field of the higher-level kind lands in the emitted
+		// Every authored field of that document kind lands in the emitted
 		// component's properties — the whole point of the raw entry point.
 		props := map[string]any{"image": src.Spec.Image}
 		if src.Spec.Hostname != "" {

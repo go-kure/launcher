@@ -209,7 +209,7 @@ func TestLowerRaws_RawRuleReservedNullInMapSharedWithComponentReachesTransform(t
 	if len(out) != 1 {
 		t.Fatalf("expected 1 output document, got %d", len(out))
 	}
-	// The parser knows the built-in component types and the lowerable ones; open-sink
+	// The parser knows the built-in Component Kinds and the lowerable ones; open-sink
 	// is a test handler, so it is passed the way a consumer passes its own.
 	lowerable := tr.LowerableTypes()
 	lowerable.ComponentTypes = append(lowerable.ComponentTypes, "open-sink")

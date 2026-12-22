@@ -115,7 +115,7 @@ func supportsType(supports []string, types ...string) bool {
 // carrier traits. The carrier is lctx.Component: the component the trait is written on, as the
 // engine holds it when it lowers the trait. An input the trait does not set takes its default. An
 // emitted component is named "<carrier>-<name>" by the allocator of the run, as one of a model is.
-// Component types and trait types stay as the document wrote them: the engine lowers them in the
+// Component Kinds and Trait Kinds stay as the document wrote them: the engine lowers them in the
 // next round, and the policy judges each trait the document writes
 // (oam.Transformer.recordRuleTraits), because the rule is registered as no built-in of launcher's.
 func (r *TraitRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.LoweringResult, error) {

@@ -199,13 +199,13 @@ func (t *Transformer) isPolicyKey(name string) bool {
 	return h || r
 }
 
-// DeclareComponentTypes declares the identity of component types already
+// DeclareComponentTypes declares the identity of Component Kinds already
 // registered, a handler or a lowering rule, keyed by the plain type name each is
 // registered under. registry.ComponentTypeIDs returns the built-ins'. It is
 // refused as a whole, and the Transformer left as it was, for a name with no
 // handler or rule, a name declared twice, an invalid identity, or one that
 // conflicts with another (a version declared twice, a short name that equals
-// another type's qualified name).
+// another Kind's qualified name).
 func (t *Transformer) DeclareComponentTypes(ids map[string]TypeID) error {
 	ix, err := t.componentTypes.with("component", ids, false, t.isComponentKey)
 	if err != nil {
@@ -222,20 +222,20 @@ func (t *Transformer) CheckComponentTypes(ids map[string]TypeID) error {
 	return err
 }
 
-// DeclareTraitTypes is DeclareComponentTypes for trait types.
+// DeclareTraitTypes is DeclareComponentTypes for Trait Kinds.
 func (t *Transformer) DeclareTraitTypes(ids map[string]TypeID) error {
 	return t.declareTraitTypes(ids, false)
 }
 
-// DeclareIdentityOnlyTraitTypes is DeclareTraitTypes for trait types that must be written
+// DeclareIdentityOnlyTraitTypes is DeclareTraitTypes for Trait Kinds that must be written
 // by their full identity, `<name>.<domain>@<version>` (`@v1` still equals `@v1.0.0`). A
 // document, ResolveTraitType and ResolveTypes refuse the short name, a name with no
 // version, and the registered key where it is neither, with ErrTypeIdentityRequired
-// naming the identity. Only the types of ids are flagged: a type declared by
+// naming the identity. Only the Kinds of ids are flagged: a Kind declared by
 // DeclareTraitTypes, before or after, keeps its short name, but every version of one
 // qualified name is flagged or none is: a declaration that mixes both is refused as
 // ErrTypeRegistration. A plain registered name
-// that a lowering rule emits stays as it is (resolveEmitted), as it does for any type.
+// that a lowering rule emits stays as it is (resolveEmitted), as it does for any Kind.
 func (t *Transformer) DeclareIdentityOnlyTraitTypes(ids map[string]TypeID) error {
 	return t.declareTraitTypes(ids, true)
 }
@@ -264,7 +264,7 @@ func (t *Transformer) declareTraitTypes(ids map[string]TypeID, identityOnly bool
 	return nil
 }
 
-// DeclarePolicyTypes is DeclareComponentTypes for policy types.
+// DeclarePolicyTypes is DeclareComponentTypes for Policy Kinds.
 func (t *Transformer) DeclarePolicyTypes(ids map[string]TypeID) error {
 	ix, err := t.policyTypes.with("policy", ids, false, t.isPolicyKey)
 	if err != nil {
@@ -274,26 +274,26 @@ func (t *Transformer) DeclarePolicyTypes(ids map[string]TypeID) error {
 	return nil
 }
 
-// ResolveComponentType resolves an authored component type, ref, to the declared
+// ResolveComponentType resolves an authored Component Kind, ref, to the declared
 // identity it names: `name`, or `name@version`, with a short or a qualified name
 // (README.md "Type identity"). The result carries the exact version resolved to.
 func (t *Transformer) ResolveComponentType(ref string) (TypeID, error) {
 	return t.componentTypes.resolve(ref)
 }
 
-// ResolveTraitType is ResolveComponentType for trait types.
+// ResolveTraitType is ResolveComponentType for Trait Kinds.
 func (t *Transformer) ResolveTraitType(ref string) (TypeID, error) {
 	return t.traitTypes.resolve(ref)
 }
 
-// ResolvePolicyType is ResolveComponentType for policy types.
+// ResolvePolicyType is ResolveComponentType for Policy Kinds.
 func (t *Transformer) ResolvePolicyType(ref string) (TypeID, error) {
 	return t.policyTypes.resolve(ref)
 }
 
-// componentKey returns the plain type name an authored component type is
+// componentKey returns the plain type name an authored Component Kind is
 // registered under, and whether there is one. A declared identity or short name
-// resolves first, so a name that more than one type or version claims has no key
+// resolves first, so a name that more than one Kind or version claims has no key
 // even when a handler is registered under it. A plain name nobody declared an
 // identity for, registered as it is, stays itself and behaves as it always did.
 func (t *Transformer) componentKey(ref string) (string, bool) {
@@ -314,9 +314,9 @@ func (t *Transformer) componentKey(ref string) (string, bool) {
 	return "", false
 }
 
-// traitsByKey returns comp with each trait type that resolves to a declared identity
+// traitsByKey returns comp with each Trait Kind that resolves to a declared identity
 // written as the plain name it is registered under, as the transform writes it before
-// a component lowering rule reads it. A type that does not resolve stays as written.
+// a component lowering rule reads it. A Kind that does not resolve stays as written.
 // comp and its traits are not changed.
 func (t *Transformer) traitsByKey(comp *Component) *Component {
 	var traits []Trait
@@ -352,9 +352,9 @@ func (t *Transformer) refuseClaimedComponentName(typeName string) {
 	}
 }
 
-// ComponentHandlerFor returns the handler of the component type ref names, an
+// ComponentHandlerFor returns the handler of the Component Kind ref names, an
 // authored plain name or identity (ResolveComponentType), and false when the
-// type has none: unknown, ambiguous, or one a lowering rule claims.
+// Kind has none: unknown, ambiguous, or one a lowering rule claims.
 func (t *Transformer) ComponentHandlerFor(ref string) (ComponentHandler, bool) {
 	key, ok := t.componentKey(ref)
 	if !ok {
@@ -364,9 +364,9 @@ func (t *Transformer) ComponentHandlerFor(ref string) (ComponentHandler, bool) {
 	return h, ok
 }
 
-// ComponentLoweringRuleFor returns the lowering rule of the component type ref
-// names, and false when the type has none. A type is a handler or a rule, never
-// both, so exactly one of this and ComponentHandlerFor answers for a type.
+// ComponentLoweringRuleFor returns the lowering rule of the Component Kind ref
+// names, and false when the Kind has none. A Kind is a handler or a rule, never
+// both, so exactly one of this and ComponentHandlerFor answers for a Kind.
 func (t *Transformer) ComponentLoweringRuleFor(ref string) (ComponentLoweringRule, bool) {
 	key, ok := t.componentKey(ref)
 	if !ok {
@@ -569,13 +569,13 @@ func (ids *typeIdentities) resolveAt(app *Application, form typeForm) (*Applicat
 }
 
 // ResolveTypes is the type resolution Transform and TransformWithPolicy run
-// first, with each declared type written as its identity (`name@version`, the
+// first, with each declared Kind written as its identity (`name@version`, the
 // version as declared) rather than the plain name the engine dispatches on: app
-// with every component, trait and policy type that a declaration names resolved,
-// as a copy when anything changed. A type nobody declared an identity for stays
+// with every Component, Trait and Policy Kind that a declaration names resolved,
+// as a copy when anything changed. A Kind nobody declared an identity for stays
 // as written. A caller that reads Component.Type itself, rather than going through
 // a handler lookup, resolves first. The result is valid input to Transform, which
-// resolves an identity again to the same type.
+// resolves an identity again to the same Kind.
 //
 // A reference that does not resolve is a ValidationError whose Cause is the
 // resolver's error, as Parse and Transform return it, so errors.Is still matches

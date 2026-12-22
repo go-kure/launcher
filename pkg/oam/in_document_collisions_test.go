@@ -542,7 +542,7 @@ func TestCheckInDocumentCollisions_AfterTransform(t *testing.T) {
 	}
 	shapes := []struct {
 		name string
-		// second is the second component's type. tiers annotates web into the
+		// second is the second component's Component Kind. tiers annotates web into the
 		// apps tier and the second component into infra, which gives a group per
 		// tier; dependency orders web after the second component.
 		second     string

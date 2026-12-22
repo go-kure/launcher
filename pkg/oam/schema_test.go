@@ -77,7 +77,7 @@ func TestHandlerSchemas(t *testing.T) {
 }
 
 // schemaLoweringRule is a stub TraitLoweringRule (D5, trait position) that also
-// declares a property schema, modeling ExposeRule: a trait type reachable only
+// declares a property schema, modeling ExposeRule: a Trait Kind reachable only
 // through RegisterTraitLowering, never RegisterTrait/RegisterBuiltinTrait.
 type schemaLoweringRule struct{ typ string }
 
@@ -133,7 +133,7 @@ func (r schemaComponentLoweringRule) PropertySchema() map[string]PropertySchema 
 // PropertySchemaProvider into set.Traits but had no matching loop for
 // t.componentLoweringRules into set.Components — the identical C6-class bug, just
 // unaddressed on the component side. A downstream validator could not check a
-// higher-level component's user-facing properties before its lowering rule ran.
+// Composite Component's user-facing properties before its lowering rule ran.
 func TestHandlerSchemas_IncludesComponentLoweringRules(t *testing.T) {
 	tr := NewTransformer(nil, nil)
 	tr.RegisterComponentLowering(schemaComponentLoweringRule{typ: "widget"})
@@ -382,8 +382,8 @@ func (r contractTraitLoweringRule) ContractMetadata() ContractMetadata {
 }
 
 // TestHandlerContracts_IncludesTraitLoweringRules is the ContractDescriber/
-// HandlerContracts mirror of TestHandlerSchemas_IncludesTraitLoweringRules: a trait
-// type claimed exclusively by a TraitLoweringRule (like ExposeRule claims "expose")
+// HandlerContracts mirror of TestHandlerSchemas_IncludesTraitLoweringRules: a Trait
+// Kind claimed exclusively by a TraitLoweringRule (like ExposeRule claims "expose")
 // must still appear in set.Traits, not just a dispatchable TraitHandler.
 func TestHandlerContracts_IncludesTraitLoweringRules(t *testing.T) {
 	tr := NewTransformer(nil, nil)
@@ -413,7 +413,7 @@ func (r contractComponentLoweringRule) ContractMetadata() ContractMetadata {
 }
 
 // TestHandlerContracts_IncludesComponentLoweringRules is the component-position
-// mirror of TestHandlerSchemas_IncludesComponentLoweringRules above: a component type
+// mirror of TestHandlerSchemas_IncludesComponentLoweringRules above: a Component Kind
 // claimed exclusively by a ComponentLoweringRule must still appear in set.Components.
 func TestHandlerContracts_IncludesComponentLoweringRules(t *testing.T) {
 	tr := NewTransformer(nil, nil)

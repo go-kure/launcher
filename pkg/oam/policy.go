@@ -17,7 +17,7 @@ import (
 // receives.
 //
 // The 23 typed accessor methods correspond to every piece of data that handlers
-// currently access via the downstream runtime's own policy type. See the
+// currently access via the downstream runtime's own Policy Kind. See the
 // finalized design in docs/oam/options-policy-interface.md (Option A).
 //
 // When no policy is supplied the runtime passes NoopPolicy, so handlers always
@@ -49,12 +49,12 @@ type EnvironmentPolicy interface {
 	AllowHostIPC() bool
 	AllowHostPathVolumes() bool
 
-	// Capability constraints — nil means unconstrained. They judge the trait types
+	// Capability constraints — nil means unconstrained. They judge the Trait Kinds
 	// an author wrote and those a component-position lowering rule wrote onto a part
 	// it emitted, so an emitted trait also counts toward RequiredCapabilities.
 	// Launcher's own component rules (RegisterBuiltinComponentLowering) are exempt:
 	// their traits are launcher's opinions. The output of a built-in trait-position
-	// rule is not judged: its authored type is. A rule registered with
+	// rule is not judged: its authored Kind is. A rule registered with
 	// RegisterTraitLowering, such as a `kind: Trait` document's, is judged for each
 	// trait it writes.
 	AllowedCapabilities() []string
@@ -62,7 +62,7 @@ type EnvironmentPolicy interface {
 	RequiredCapabilities() []string
 
 	// Container capability constraints — Linux capabilities on a container's
-	// securityContext.capabilities.add, NOT the OAM trait-type strings the three
+	// securityContext.capabilities.add, NOT the OAM Trait Kind strings the three
 	// methods above gate. Default-allow, mirroring AllowedRegistries: nil or empty
 	// Allowed means no restriction (any capability may be added); nil or empty
 	// Forbidden means no forbids. Forbidden wins when both are set and overlap.
@@ -223,8 +223,8 @@ func InternalSourceHostsOf(policy EnvironmentPolicy) []string {
 // build may emit, and whether it may emit cluster-scoped objects
 // (go-kure/launcher#922). It gates what the build emits, whatever emitted it: a
 // kind component, a trait, the passthrough and manifests components, a chart
-// rendered at build time. The capability lists above keep their meaning, trait
-// types only.
+// rendered at build time. The capability lists above keep their meaning, Trait
+// Kinds only.
 //
 // A kind is matched by its API group and kind, in any version. An entry whose
 // Kind is "*" matches every kind of its group; the core group is "". An entry

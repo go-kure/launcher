@@ -71,7 +71,7 @@ type Origin struct {
 	Namespace     string
 	Component     string // authored component name; "" at document position and for an authored policy
 	ComponentType string
-	TraitType     string // authored trait type; "" unless the origin is a trait
+	TraitType     string // authored Trait Kind; "" unless the origin is a trait
 	PolicyName    string // authored policy name; "" unless the origin is a policy
 	Index         int    // index in the authored parent slice
 
@@ -505,7 +505,7 @@ func (l LoweringContext) WithCapabilities(m map[string]CapabilityBinding) Loweri
 // terminal-type shared element only — see EmitOrAdopt).
 type NameAllocator struct {
 	taken map[string]nameClaim
-	// emittedTraitTypes collects the type of every trait a component-position
+	// emittedTraitTypes collects the Trait Kind of every trait a component-position
 	// rule wrote itself onto a part it emitted, so the capability check judges the
 	// output as well as the input. Made on the first write: a run whose rules emit
 	// no trait of their own allocates nothing for it.
@@ -562,7 +562,7 @@ type nameClaim struct {
 	identity string
 }
 
-// recordEmittedTrait notes the type of a trait a component-position rule wrote
+// recordEmittedTrait notes the Trait Kind of a trait a component-position rule wrote
 // onto a part it emitted. The capability check reads the set once lowering is done.
 func (a *NameAllocator) recordEmittedTrait(typ string) {
 	if a.emittedTraitTypes == nil {
@@ -771,8 +771,8 @@ type DocumentLoweringRule interface {
 }
 
 // RawDocumentLoweringRule lowers a whole authored document whose field set does NOT
-// fit ApplicationSpec — a whole-noun higher-level kind carrying its own authored
-// fields. Such a document cannot survive ParseWithExtraTypes at all, so this rule is
+// fit ApplicationSpec — a whole-noun document kind with authored fields
+// of its own. Such a document cannot survive ParseWithExtraTypes at all, so this rule is
 // reachable ONLY from LowerRaws, which hands it the authored bytes and lets it choose
 // its own decode target.
 //
@@ -837,9 +837,9 @@ type AuthoredTraitEmitter interface {
 
 // AuthoredComponentEmitter is an optional interface for a ComponentLoweringRule whose
 // emitted components carry the author's own property values, with at most the defaults
-// the rule fills itself, and nothing rendered from the platform: the higher-level types
-// over a kind (go-kure/launcher#1631) are the case. Such a component is not marked
-// synthesized, so what the engine does for the authored component of its type applies
+// the rule fills itself, and nothing rendered from the platform: the composite Component Kinds
+// over a base one (go-kure/launcher#1631) are the case. Such a component is not marked
+// synthesized, so what the engine does for the authored component of its Component Kind applies
 // to it as it does to the plain kind: the handler's capability defaults and capability
 // fill, and the authored property checks, the platform-reserved refusal included, which
 // also runs on the emitted components before emission validation strips a null.
@@ -1275,15 +1275,15 @@ type LowerableTypes struct {
 	TraitTypes     []string
 	PolicyTypes    []string
 
-	// policyHandlerTypes is the policy types a Transformer has a handler for. They are
+	// policyHandlerTypes is the Policy Kinds a Transformer has a handler for. They are
 	// terminal, so unlike PolicyTypes they stay in the settled document; Parse accepts
 	// them as it accepts validPolicyTypes. Set only by Transformer.LowerableTypes.
 	policyHandlerTypes []string
 
-	// authoredHandlerTypes is the component types registered with
+	// authoredHandlerTypes is the Component Kinds registered with
 	// Transformer.RegisterAuthoredComponent. They are terminal, so they are not in
 	// ComponentTypes: Parse accepts one without deferring the check of which
-	// component types a trait supports. Set only by Transformer.LowerableTypes.
+	// Component Kinds a trait supports. Set only by Transformer.LowerableTypes.
 	authoredHandlerTypes []string
 
 	// identities is the type identities a Transformer declared (typeid.go), so that
@@ -1458,14 +1458,14 @@ func (t *Transformer) runLowering(seed []loweringDoc, ctx TransformContext) ([]l
 // and stays the document's.
 //
 // The check runs against a LowerableTypes carrying no *Kinds* or *TraitTypes* — a
-// document kind or component/trait type still present after the fixpoint settles is,
+// document kind or Component/Trait Kind still present after the fixpoint settles is,
 // for those two positions, by construction not claimed by any registered rule, so it
-// is a non-terminating rule's leftover rather than a legitimate terminal type. Custom
-// trait types from --capability-def stay accepted via customTraitTypes: they are
-// terminal handler types, not lowering claims. ComponentTypes is populated below with
-// every registered ComponentHandler type for the identical reason customTraitTypes
+// is a non-terminating rule's leftover rather than a legitimate terminal Kind. Custom
+// Trait Kinds from --capability-def stay accepted via customTraitTypes: they are
+// terminal handler Kinds, not lowering claims. ComponentTypes is populated below with
+// the Component Kind of every registered ComponentHandler for the identical reason customTraitTypes
 // exists on the trait side (see the loop below) — a registered component handler is
-// a terminal type whether or not a CapabilityDefinition matches it.
+// a terminal Kind whether or not a CapabilityDefinition matches it.
 //
 // allowedAPIVersion is the one API group besides SupportedAPIVersion doc may settle
 // under (loweringDoc.apiVersion). runLowering serves only the in-transform path, whose
@@ -1485,8 +1485,8 @@ func (t *Transformer) validateSettled(doc *Application, allowedAPIVersion string
 	for name := range t.traitHandlers {
 		customTraitTypes[name] = true
 	}
-	// Mirror the trait-handler allowlist above for registered ComponentHandler types —
-	// same rationale: a custom component type accepted via ParseWithExtraTypes and
+	// Mirror the trait-handler allowlist above for registered ComponentHandlers —
+	// same rationale: a custom Component Kind accepted via ParseWithExtraTypes and
 	// backed by a registered handler is terminal, and must not be rejected purely
 	// because some OTHER lowering rule routes execution through validateSettled.
 	//
@@ -1501,7 +1501,7 @@ func (t *Transformer) validateSettled(doc *Application, allowedAPIVersion string
 	for name := range t.componentHandlers {
 		customComponentTypes[name] = true
 	}
-	// A registered PolicyHandler is a terminal policy type for the same reason, and goes
+	// A registered PolicyHandler is a terminal Policy Kind for the same reason, and goes
 	// the same way: through customPolicyTypes, so the empty LowerableTypes below still
 	// holds.
 	customPolicyTypes := make(map[string]bool, len(t.policyHandlers))
@@ -1755,11 +1755,11 @@ func (t *Transformer) lowerDocumentOnce(doc *Application, ctx TransformContext, 
 	return []*Application{doc}, changed, steps, nil
 }
 
-// lowerDocumentBody lowers, in place on doc, one round's worth of component-type
+// lowerDocumentBody lowers, in place on doc, one round's worth of Component Kind
 // lowering (or else trait lowering on components left unmatched), and one round's
 // worth of policy lowering. Elements emitted this round are appended unprocessed —
 // they get their own turn next round, which is what makes recursion (e.g. a component
-// rule emitting a still-higher-level component) work.
+// rule emitting another Composite Component) work.
 func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, namer *NameAllocator, round int) (bool, []LoweringStep, error) {
 	// Origin doctrine (see Origin): every element in this document inherits the
 	// document's AUTHORED provenance. Once a document-position rule has renamed a
@@ -2018,9 +2018,9 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 					key := buildCapabilityKey(trait)
 					return false, steps, atOrigin(withCapability(key, errors.Wrapf(ErrMissingCapability, "capability %q not found in ClusterProfile", key)), traitOrigin)
 				}
-				// For a custom (non-built-in) trait type whose capability rendering
+				// For a custom (non-built-in) Trait Kind whose capability rendering
 				// resolved in the profile, warn or (under SetStrictCapabilities) error
-				// when no CapabilityDefinition was loaded for the type — the same check
+				// when no CapabilityDefinition was loaded for the Kind — the same check
 				// applyTraits performs for a dispatchable TraitHandler (transform.go). A
 				// TraitLoweringRule never runs through applyTraits, so without this it
 				// silently bypasses strict mode entirely for a lowering-rule-consumed
@@ -2233,8 +2233,8 @@ func (t *Transformer) recordRuleTraits(namer *NameAllocator, claimed string, tra
 // constructs comp with Go struct literals, from a different package — it cannot set
 // the unexported Trait.sealed field itself — so a nested trait it hard-codes into an
 // emitted component is, without this, silently indistinguishable from an authored
-// one. If that nested trait's type has no registered TraitLoweringRule (most cases:
-// it is a terminal, dispatchable-only type), it flows unprocessed straight through to
+// one. If the Trait Kind of that nested trait has no registered TraitLoweringRule (most cases:
+// it is a terminal, dispatchable-only Kind), it flows unprocessed straight through to
 // the settled document and then to applyTraits (transform.go), which — with sealed
 // left false — merges capability rendering into it exactly as it would for an
 // authored trait: a rendering the emitting rule already accounted for once, an
@@ -2423,11 +2423,11 @@ func forwardableTraits(traits []Trait) []Trait {
 	return out
 }
 
-// objectWideTraits are the trait types that cover every object a component generates. Where a
+// objectWideTraits are the Trait Kinds that cover every object a component generates. Where a
 // component becomes several components, each generates its own objects, so each takes these.
 var objectWideTraits = map[string]bool{"metadata": true, "prune-protection": true, "force-replace": true}
 
-// IsObjectWideTrait reports whether traitType, a trait type as it is registered (not an
+// IsObjectWideTrait reports whether traitType, a Trait Kind as it is registered (not an
 // identity), covers every object of a component: `metadata`, `prune-protection` and
 // `force-replace`. A rule that lowers one component to several gives such a trait to each.
 func IsObjectWideTrait(traitType string) bool { return objectWideTraits[traitType] }

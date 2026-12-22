@@ -137,8 +137,8 @@ func TestValidateAuthoredProperties(t *testing.T) {
 }
 
 // TestValidateAuthoredProperties_ConsultsLoweringRuleSchemas pins the fallback that
-// makes the check reach higher-level kinds: when no terminal handler claims an
-// authored type, the ComponentLoweringRule / TraitLoweringRule that will consume it
+// makes the check reach kinds a lowering rule claims: when no terminal handler claims an
+// authored Kind, the ComponentLoweringRule / TraitLoweringRule that will consume it
 // supplies the schema. Without this the whole D5 lowerable surface would be exempt —
 // exactly the kinds whose properties are most likely to be mistyped, since they are
 // the newest.
@@ -294,13 +294,13 @@ func (h sharedSchemaTrait) PropertySchema() map[string]PropertySchema           
 // TestValidateAuthoredProperties_EngineScopeIsAcceptedOnAnyTrait is the regression
 // test for the defect this check introduced and then had to fix: `scope` is read by
 // the transform ENGINE off every authored trait (buildCapabilityKey builds
-// "<type>.<scope>" for every trait type), not by the trait's handler, so validating a
+// "<type>.<scope>" for every Trait Kind), not by the trait's handler, so validating a
 // trait against its handler's schema alone rejected documents that build correctly.
 //
 // The gap was invisible in the existing tests because the only traits exercised with
 // a `scope` (transform_test.go's ingress cases) belong to the three handlers —
 // expose, ingress, httproute — that happen to declare `scope` themselves, for the
-// unrelated purpose of disambiguating sub-application names. Every other trait type
+// unrelated purpose of disambiguating sub-application names. Every other Trait Kind
 // was broken. See testdata/pvc-trait-scoped in pkg/cmd/kurel for the end-to-end half:
 // it pins that the SCOPED capability binding is the one that renders.
 func TestValidateAuthoredProperties_EngineScopeIsAcceptedOnAnyTrait(t *testing.T) {
