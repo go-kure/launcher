@@ -296,7 +296,7 @@ func refuseUnreadAutoGomemlimit(a *monitoringv1.AutoGomemlimitSpec) error {
 	default:
 		return nil
 	}
-	return errors.Errorf("autoGomemlimit.%s: the Prometheus operator passes it to Alertmanager only where autoGomemlimit.enabled is true; set enabled to true, which needs version v0.35.0 or later, or leave it unset", field)
+	return errors.Errorf("autoGomemlimit.%s: the Prometheus operator passes it to Alertmanager only where autoGomemlimit.enabled is true; set enabled to true, which needs version v0.35.0 or later, or leave autoGomemlimit unset", field)
 }
 
 // validateAlertmanager refuses, with or without an environment policy, the

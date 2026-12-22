@@ -1141,6 +1141,8 @@ func TestPrometheus_Name(t *testing.T) {
 			`prometheus "` + strings.Repeat("a", 40) + `": the component name is the Prometheus's name, and the Prometheus operator names the StatefulSet "prometheus-` + strings.Repeat("a", 40) + `-shard-1", of 59 characters, and the StatefulSet controller labels each of its pods controller-revision-hash with that name, a - and a hash of up to 10 characters, which the API refuses beyond 63 characters; the StatefulSet's name must be at most 52`},
 		"34 characters and two shards": {strings.Repeat("a", 34), map[string]any{"shards": 2},
 			`the Prometheus operator names the StatefulSet "prometheus-` + strings.Repeat("a", 34) + `-shard-1", of 53 characters`},
+		"64 characters, no replica's pod and a named template": {"web", map[string]any{oam.ObjectNameProperty: strings.Repeat("a", 64), "replicas": 0, "storage": map[string]any{"volumeClaimTemplate": map[string]any{"metadata": map[string]any{"name": "data"}, "spec": amClaim}}},
+			`the Prometheus operator puts that name, of 64 characters, in a label its StatefulSet selects by`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := policyFreeTransform("prometheus", h, nil, oam.Component{Name: tc.component, Properties: tc.props})
@@ -1156,10 +1158,11 @@ func TestPrometheus_Name(t *testing.T) {
 		// The rule ConfigMap volume prometheus-<41>-rulefiles-2 is 64
 		// characters, which the operator shortens.
 		"41 characters": {strings.Repeat("a", 41), nil},
-		"40 characters and eleven rule ConfigMaps": {strings.Repeat("a", 40), map[string]any{"ruleConfigMapsMinimumCount": 11}},
-		"33 characters and two shards":             {strings.Repeat("a", 33), map[string]any{"shards": 2}},
-		"31 characters, 1000 shards of 10":         {strings.Repeat("a", 31), map[string]any{"shards": 1000, "replicas": 10}},
-		"40 characters, no replica's pod":          {strings.Repeat("a", 40), map[string]any{"shards": 1000, "replicas": 0}},
+		"40 characters and eleven rule ConfigMaps":             {strings.Repeat("a", 40), map[string]any{"ruleConfigMapsMinimumCount": 11}},
+		"33 characters and two shards":                         {strings.Repeat("a", 33), map[string]any{"shards": 2}},
+		"31 characters, 1000 shards of 10":                     {strings.Repeat("a", 31), map[string]any{"shards": 1000, "replicas": 10}},
+		"40 characters, no replica's pod":                      {strings.Repeat("a", 40), map[string]any{"shards": 1000, "replicas": 0}},
+		"63 characters, no replica's pod and a named template": {"web", map[string]any{oam.ObjectNameProperty: strings.Repeat("a", 63), "replicas": 0, "storage": map[string]any{"volumeClaimTemplate": map[string]any{"metadata": map[string]any{"name": "data"}, "spec": amClaim}}}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := policyFreeTransform("prometheus", h, nil, oam.Component{Name: tc.component, Properties: tc.props}); err != nil {

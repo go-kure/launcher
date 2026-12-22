@@ -250,10 +250,14 @@ func (f thanosRulerNeverRead) refusal(remedy string) error {
 // refuseThanosRulerWorkloadIdentityOnly refuses an azureAd whose only method is
 // workloadIdentity, the first row of thanosRulerNeverReadFields. Unsetting it
 // alone would leave an azureAd with no method: below Thanos 0.32.0, which does
-// not read azureAd, the whole of it is to be unset, and from there on the
+// not read azureAd, the whole of it is to be unset, below
+// thanosRulerMinRemoteWrite the whole of remoteWrite, and from 0.32.0 on the
 // methods that take its place are named.
 func refuseThanosRulerWorkloadIdentityOnly(v semver.Version) error {
 	f := thanosRulerNeverReadFields[0]
+	if v.LT(semver.MustParse(thanosRulerMinRemoteWrite)) {
+		return f.refusal("leave remoteWrite unset")
+	}
 	if v.LT(semver.MustParse("0.32.0")) {
 		return f.refusal("leave remoteWrite[].azureAd unset")
 	}

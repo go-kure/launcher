@@ -371,8 +371,10 @@ fail late and out of sight. Each is refused, under any policy and none, at
   `controller-revision-hash` with that name, a `-` and a hash of up to 10
   characters, a label value the API refuses beyond 63 characters. So a name has
   no dot and at most 39 characters. The hostname and the label do not apply
-  where `replicas` is 0, with no pod to name or label. The refusal names the
-  component, or `objectName` where that set the name.
+  where `replicas` is 0, with no pod to name or label; a name over 63 characters
+  is refused even then, since the operator puts it in a label its StatefulSet
+  selects by. The refusal names the component, or `objectName` where that set
+  the name.
 
 **The API's expression rules are not checked.** The types the spec reaches state
 four: an `updateStrategy` with a `rollingUpdate` must have the type
@@ -853,7 +855,9 @@ it**, as on `alertmanager`, under any policy and none, at
   (`pkg/thanos/rules.go:86-104`, `pkg/operator/rules.go:363-365`), and the data
   volume's (:135, :243-297, :377-398, :452-469; `volumes[0] "tls-assets": the
   name is a volume the Prometheus operator adds to every ThanosRuler's pods;
-  …`). The web TLS credentials' volumes are left to the API.
+  …`). The volumes whose names the operator hashes are left to the API: those of
+  the web TLS and `googleIAM` credentials, and that of a rule ConfigMap whose
+  name it shortens.
 - an entry of `volumeMounts` at a path the operator mounts a volume at in the
   thanos-ruler container: `/thanos/data`, `/etc/thanos/certs`,
   `/etc/thanos/web_config/web-config.yaml`, `/etc/thanos/config/<volume>` of
@@ -894,9 +898,11 @@ it**, as on `alertmanager`, under any policy and none, at
   pod's hostname, `thanos-ruler-<name>-<ordinal>`, must be a DNS-1123 label; and
   the StatefulSet's name, `thanos-ruler-<name>`, must be at most 52 characters,
   since the StatefulSet controller labels each pod `controller-revision-hash`
-  with it and a hash. So a name has no dot and at most 39 characters, or 45 where
-  `replicas` is 0, with no pod to name or label. The volume of a rule ConfigMap
-  binds no name: from prometheus-operator v0.96.0 the operator shortens one over
+  with it and a hash. So a name has no dot and at most 39 characters. Where
+  `replicas` is 0, with no pod to name or label, the data volume allows 45, and a
+  name over 63 is refused whatever names that volume, since the operator puts it
+  in a label its StatefulSet selects by. The volume of a rule ConfigMap binds no
+  name: from prometheus-operator v0.96.0 the operator shortens one over
   63 characters. The refusal names the component, or `objectName` where that set
   the name.
 - a field the operator reads only from some Thanos version on, where `version`
@@ -1283,7 +1289,9 @@ under any policy and none, at `pkg/prometheus/common.go` and
   The volumes of the web TLS credentials are not checked, as on `alertmanager`:
   the operator names each after the credential's source with a hash appended,
   which the kind does not derive, so an entry under one of those names is left
-  to the API to refuse.
+  to the API to refuse. So are the volumes of `googleIAM` credentials, hashed
+  too, and that of a rule ConfigMap whose name the operator shortens with a
+  hash.
 - an entry of `volumeMounts` at a path the operator mounts a volume at in the
   prometheus container: `/prometheus`, `/etc/prometheus/config_out`,
   `/etc/prometheus/certs`, `/etc/prometheus/web_config/web-config.yaml`,
@@ -1416,8 +1424,8 @@ under any policy and none, at `pkg/prometheus/common.go` and
     volume. Its content is not seen here, an `initContainer` may write it, and a
     link in it may lead to a writable volume, which Prometheus follows, opening
     the file for appending (`util/logging/file.go:43` at v3.7.0). The web TLS
-    credentials' volumes are named with a hash the kind does not derive, so an
-    author's mount of one counts as writable.
+    and `googleIAM` credentials' volumes are named with a hash the kind does not
+    derive, so an author's mount of one counts as writable.
   - A regular file: a mount of a `hostPath` volume of `type: File` or
     `FileOrCreate`. The kubelet checks the path is a regular file, following
     links (`pkg/volume/hostpath/host_path.go:488-493`,
@@ -1675,8 +1683,9 @@ under any policy and none, at `pkg/prometheus/common.go` and
   that name, a `-` and a hash of up to 10 characters, a label value the API
   refuses beyond 63 characters. So a name has no dot and at most 41 characters,
   33 with 2 to 10 shards, and fewer with more. Neither applies where `replicas`
-  is 0, with no pod to name or label. The volume of a rule ConfigMap binds no
-  name: from prometheus-operator v0.96.0 the operator shortens one over 63
+  is 0, with no pod to name or label; a name over 63 characters is refused even
+  then, since the operator puts it in a label its StatefulSet selects by. The
+  volume of a rule ConfigMap binds no name: from prometheus-operator v0.96.0 the operator shortens one over 63
   characters. The refusal names the component, or `objectName` where that set
   the name.
 
