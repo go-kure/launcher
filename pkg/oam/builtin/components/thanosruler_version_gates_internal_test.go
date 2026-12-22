@@ -438,6 +438,7 @@ func TestThanosRulerWorkloadIdentityOnly_Remedy(t *testing.T) {
 	props := thanosRulerNeverReadFixtures()["remoteWrite[].azureAd.workloadIdentity"]
 	const unsetAzure = " in its place, or leave remoteWrite[].azureAd unset"
 	for version, want := range map[string]string{
+		"v0.23.0": "; leave remoteWrite unset",
 		"v0.31.0": "; leave remoteWrite[].azureAd unset",
 		"v0.32.0": "; set managedIdentity with a clientId or oauth" + unsetAzure,
 		"v0.36.0": "; set managedIdentity with a clientId, oauth or sdk" + unsetAzure,

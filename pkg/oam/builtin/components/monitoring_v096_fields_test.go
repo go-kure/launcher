@@ -83,7 +83,7 @@ func TestAlertmanager_AutoGomemlimitUnread(t *testing.T) {
 		"ratio disabled":           {map[string]any{"enabled": false, "ratio": "0.8"}, "autoGomemlimit.ratio"},
 		"refreshInterval disabled": {map[string]any{"enabled": false, "refreshInterval": "1m"}, "autoGomemlimit.refreshInterval"},
 	} {
-		want := tc.path + ": the Prometheus operator passes it to Alertmanager only where autoGomemlimit.enabled is true; set enabled to true, which needs version v0.35.0 or later, or leave it unset"
+		want := tc.path + ": the Prometheus operator passes it to Alertmanager only where autoGomemlimit.enabled is true; set enabled to true, which needs version v0.35.0 or later, or leave autoGomemlimit unset"
 		_, err := alertmanagerThrough(t, v096Alertmanager(map[string]any{"autoGomemlimit": tc.limit}))
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: err = %v, want one mentioning %q", name, err, want)
@@ -225,7 +225,7 @@ func TestPrometheus_V096Refusals(t *testing.T) {
 	logFile["queryLogFile"] = "/etc/prometheus/google-iam/gcp/query.log"
 	logFile["containers"] = []any{map[string]any{"name": "prometheus", "securityContext": map[string]any{"readOnlyRootFilesystem": false}}}
 	for want, props := range map[string]map[string]any{
-		`remoteWrite[0].mode: "" is not a mode`:                       v096Entry(map[string]any{"mode": ""}),
+		`remoteWrite[0].mode: "" is not a mode, and the API refuses it; write None, Stateless or StatelessST, which need version v3.17.0 or later, or leave it unset`: v096Entry(map[string]any{"mode": ""}),
 		"under the read-only mount at /etc/prometheus/google-iam/gcp": logFile,
 	} {
 		_, err := (&components.PrometheusHandler{}).ToApplicationConfig(&oam.Component{Name: "fast", Type: "prometheus", Properties: v096Prometheus(props)}, "monitoring")

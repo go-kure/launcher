@@ -1109,6 +1109,8 @@ func TestAlertmanager_Name(t *testing.T) {
 			`the Prometheus operator names the StatefulSet "alertmanager-` + strings.Repeat("a", 40) + `", of 53 characters, and the StatefulSet controller labels each of its pods controller-revision-hash with that name, a - and a hash of up to 10 characters, which the API refuses beyond 63 characters; the StatefulSet's name must be at most 52`},
 		"48 characters and a named template": {strings.Repeat("a", 48), named,
 			`the Prometheus operator names the StatefulSet "alertmanager-` + strings.Repeat("a", 48) + `", of 61 characters`},
+		"64 characters, no replica's pod and a named template": {"web", map[string]any{oam.ObjectNameProperty: strings.Repeat("a", 64), "replicas": 0, "storage": named["storage"]},
+			`the Prometheus operator puts that name, of 64 characters, in a label its StatefulSet selects by`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			err := alertmanagerNamed(h, tc.component, tc.props)
@@ -1121,10 +1123,11 @@ func TestAlertmanager_Name(t *testing.T) {
 		component string
 		props     map[string]any
 	}{
-		"39 characters":                      {strings.Repeat("a", 39), nil},
-		"39 characters and a named template": {strings.Repeat("a", 39), named},
-		"47 characters of no replica's pod":  {strings.Repeat("a", 47), map[string]any{"replicas": 0}},
-		"a dotted name of no replica's pod":  {"web", map[string]any{oam.ObjectNameProperty: "alerts.example", "replicas": 0, "storage": named["storage"]}},
+		"39 characters":                                        {strings.Repeat("a", 39), nil},
+		"39 characters and a named template":                   {strings.Repeat("a", 39), named},
+		"47 characters of no replica's pod":                    {strings.Repeat("a", 47), map[string]any{"replicas": 0}},
+		"63 characters, no replica's pod and a named template": {"web", map[string]any{oam.ObjectNameProperty: strings.Repeat("a", 63), "replicas": 0, "storage": named["storage"]}},
+		"a dotted name of no replica's pod":                    {"web", map[string]any{oam.ObjectNameProperty: "alerts.example", "replicas": 0, "storage": named["storage"]}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if err := alertmanagerNamed(h, tc.component, tc.props); err != nil {

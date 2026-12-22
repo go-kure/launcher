@@ -1056,6 +1056,8 @@ func TestThanosRuler_Name(t *testing.T) {
 			`"rules.example" is not a valid name for this ThanosRuler: the Prometheus operator names the data volume "thanos-ruler-rules.example-data"`},
 		"a dotted objectName and a named claim template": {"web", map[string]any{oam.ObjectNameProperty: "rules.example", "storage": named["storage"]},
 			`the pod of the last replica takes the hostname "thanos-ruler-rules.example-0"`},
+		"64 characters, no replica's pod and a named template": {"web", map[string]any{oam.ObjectNameProperty: strings.Repeat("a", 64), "storage": named["storage"], "replicas": 0},
+			`the Prometheus operator puts that name, of 64 characters, in a label its StatefulSet selects by`},
 		"a rule ConfigMap's volume of the objectName": {"web", trVolume(map[string]any{oam.ObjectNameProperty: "rules"}, "thanos-ruler-rules-rulefiles-0"),
 			`volumes[0] "thanos-ruler-rules-rulefiles-0": the name is a volume the Prometheus operator adds for a rule ConfigMap it generates`},
 	} {
@@ -1072,9 +1074,10 @@ func TestThanosRuler_Name(t *testing.T) {
 	}{
 		// The rule ConfigMap volume thanos-ruler-<39>-rulefiles-0 is 64
 		// characters, which the operator shortens.
-		"39 characters":                      {strings.Repeat("a", 39), nil},
-		"39 characters and a named template": {strings.Repeat("a", 39), named},
-		"45 characters, no replica's pod":    {strings.Repeat("a", 45), map[string]any{"replicas": 0}},
+		"39 characters":                                        {strings.Repeat("a", 39), nil},
+		"39 characters and a named template":                   {strings.Repeat("a", 39), named},
+		"45 characters, no replica's pod":                      {strings.Repeat("a", 45), map[string]any{"replicas": 0}},
+		"63 characters, no replica's pod and a named template": {"web", map[string]any{oam.ObjectNameProperty: strings.Repeat("a", 63), "storage": named["storage"], "replicas": 0}},
 		// The component's name is not the object's.
 		"a rule ConfigMap's volume of the component name": {"web", trVolume(map[string]any{oam.ObjectNameProperty: "rules"}, "thanos-ruler-web-rulefiles-0")},
 	} {

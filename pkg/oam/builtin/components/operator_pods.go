@@ -375,7 +375,9 @@ const maxRevisedStatefulSetName = content.LabelValueMaxLength - 1 - 10
 // refuses a volume name and a pod hostname that is not a DNS-1123 label: at
 // most 63 characters, and no dot; and a pod whose controller-revision-hash
 // label is over 63 characters, so a StatefulSet name over
-// maxRevisedStatefulSetName.
+// maxRevisedStatefulSetName. With or without pods, the operator puts the
+// object's name in a label its StatefulSet selects by, so a name over 63
+// characters is refused.
 //
 // The claim template's name, where it is set, is the name the operator mounts
 // the data volume under, whatever arm is in use. On the claim template arm it
@@ -417,6 +419,9 @@ func validateOperatorObjectName(n operatorObjectName) error {
 	}
 	if len(n.statefulSet) > maxRevisedStatefulSetName {
 		return refuse("the Prometheus operator names the StatefulSet %q, of %d characters, and the StatefulSet controller labels each of its pods controller-revision-hash with that name, a - and a hash of up to 10 characters, which the API refuses beyond %d characters; the StatefulSet's name must be at most %d", n.statefulSet, len(n.statefulSet), content.LabelValueMaxLength, maxRevisedStatefulSetName)
+	}
+	if len(n.name) > content.LabelValueMaxLength {
+		return refuse("the Prometheus operator puts that name, of %d characters, in a label its StatefulSet selects by, and the API refuses a label value over %d", len(n.name), content.LabelValueMaxLength)
 	}
 	for i, v := range n.volumes {
 		if v.Name != volume {

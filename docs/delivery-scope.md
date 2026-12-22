@@ -1977,7 +1977,8 @@ and by scope, whatever component or trait emits it.
     or whose StatefulSet `alertmanager-<name>` is over 52 characters, which the
     StatefulSet controller's `controller-revision-hash` pod label carries with a hash of
     up to 10 (so at most 39 characters; the hostname and the label only where a replica
-    runs), are each refused. The line: what the CRD's
+    runs), or which is over 63 characters, the limit of the label its StatefulSet selects
+    by, are each refused. The line: what the CRD's
     own schema refuses when the Alertmanager is applied is left to the API, as it shows
     at once; what the CRD admits but the operator or the API then refuses on the
     StatefulSet or the pods is refused here, as it would fail late and out of sight.
@@ -2042,7 +2043,8 @@ and by scope, whatever component or trait emits it.
     go-kure/launcher#1050); `dnsPolicy: None` without a
     nameserver, which the operator copies into the pods; and a name whose data volume or
     pod hostname is not a DNS-1123 label, or whose StatefulSet name is over 52
-    characters (no dot, at most 39 characters where a replica runs)
+    characters (no dot, at most 39 characters where a replica runs), or which is over 63
+    characters, the limit of the label its StatefulSet selects by,
     are each refused. So is a field the operator reads only from some Thanos version on,
     where `version` is below it, or the operator's default v0.42.5 where it is unset
     (go-kure/launcher#976); `web-config` stays reserved whatever `version` names. A remote
@@ -2197,8 +2199,8 @@ and by scope, whatever component or trait emits it.
     written differently, one writable makes it writable, and they are a directory only
     where every one is; the path to a mount resolves to that mount; a link redirected by a
     later, deeper mount is not modelled (a refusal there may be false, and an admit there
-    may fail at runtime, as an admit of unseen content may)); the web TLS credentials'
-    volumes, whose names are hashed, count as
+    may fail at runtime, as an admit of unseen content may)); the web TLS and `googleIAM`
+    credentials' volumes, whose names are hashed, count as
     writable, so the check refuses only where it knows Prometheus cannot open the file
     for writing: the file or its directory is read-only, its directory is a regular file,
     its path is a directory mounted there or above a mount, or it is absolute and ends in
@@ -2215,7 +2217,8 @@ and by scope, whatever component or trait emits it.
     label (no dot), or whose last shard's StatefulSet name is over 52 characters (so at
     most 41 characters with one shard, fewer with more), which the StatefulSet
     controller's `controller-revision-hash` pod label carries with a hash of up to 10
-    (the hostname and the label only where a replica runs). The volume of a rule
+    (the hostname and the label only where a replica runs), or which is over 63
+    characters, the limit of the label its StatefulSet selects by. The volume of a rule
     ConfigMap binds no name: from prometheus-operator v0.96.0 the operator shortens one
     over 63 characters.
     The operator mounts `ruleConfigMapsMinimumCount` rule ConfigMaps, or three, and
