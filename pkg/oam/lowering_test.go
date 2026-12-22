@@ -125,9 +125,9 @@ spec:
 `
 
 // TestParseWithExtraTypes_DefersTraitRestrictionForLowerableComponent proves that a
-// trait restricted to specific Component Kinds ("scaler": webservice/worker/deployment only,
-// traitComponentRestrictions in validate.go) is NOT rejected against a lowerable
-// Component Kind's authored Kind. web-and-cache is not terminal — a registered
+// trait restricted to specific Component Kinds ("scaler", traitComponentRestrictions in
+// validate.go) is NOT rejected against the authored Kind of a lowerable component.
+// web-and-cache is not terminal — a registered
 // ComponentLoweringRule would rewrite it before the fixpoint settles, so validating
 // the restriction against "web-and-cache" here would check the wrong Component Kind.
 // validateSettled re-runs this same restriction after lowering, against whatever

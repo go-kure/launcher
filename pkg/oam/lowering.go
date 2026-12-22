@@ -1457,15 +1457,13 @@ func (t *Transformer) runLowering(seed []loweringDoc, ctx TransformContext) ([]l
 // version, kind, name or namespace of the document, no components) returns the zero ref
 // and stays the document's.
 //
-// The check runs against a LowerableTypes carrying no *Kinds* or *TraitTypes* — a
-// document kind or Component/Trait Kind still present after the fixpoint settles is,
-// for those two positions, by construction not claimed by any registered rule, so it
-// is a non-terminating rule's leftover rather than a legitimate terminal Kind. Custom
-// Trait Kinds from --capability-def stay accepted via customTraitTypes: they are
-// terminal handler Kinds, not lowering claims. ComponentTypes is populated below with
-// the Component Kind of every registered ComponentHandler for the identical reason customTraitTypes
-// exists on the trait side (see the loop below) — a registered component handler is
-// a terminal Kind whether or not a CapabilityDefinition matches it.
+// The check runs against an empty LowerableTypes, so a document kind, Component Kind or
+// Trait Kind that only a lowering rule claims, still present after the fixpoint settles,
+// is a non-terminating rule's leftover and is refused. What is terminal is accepted
+// through the custom sets built below: the Trait Kinds from --capability-def and those
+// of every registered TraitHandler, and the Component and Policy Kinds of every
+// registered ComponentHandler and PolicyHandler. A registered handler counts whether or
+// not a CapabilityDefinition matches it.
 //
 // allowedAPIVersion is the one API group besides SupportedAPIVersion doc may settle
 // under (loweringDoc.apiVersion). runLowering serves only the in-transform path, whose
