@@ -44,7 +44,9 @@ decoded strictly at every depth: an unknown key is refused wherever it sits
   Launcher cannot see the gate, so the component builds either way.
   `privateKey.size` selects the parameter set: `44` (the default), `65` or
   `87`. Leave `signatureAlgorithm` unset. Unset `usages` are
-  `digital signature` alone, and cert-manager refuses `key encipherment`.
+  `digital signature`, plus `cert sign` with `isCA: true`. For this key
+  cert-manager refuses `key encipherment`, `data encipherment`,
+  `key agreement`, `encipher only` and `decipher only`.
   `privateKey.encoding` is ignored: the key is always encoded as `PKCS8`.
 - **A duration is carried in Go's spelling.** `duration`, `renewBefore` and
   the other durations of these types are authored as a Go duration string
