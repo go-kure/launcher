@@ -122,16 +122,16 @@ func (h *CertificateHandler) declaredSchema() map[string]oam.PropertySchema {
 		},
 		"usages": withEnum(oam.PropertySchema{
 			Type:        oam.PropertyTypeArray,
-			Description: spec + "usages: the requested key usages and extended key usages. Unset, cert-manager requests `digital signature` and `key encipherment`.",
+			Description: spec + "usages: the requested key usages and extended key usages. Unset, cert-manager requests `digital signature` and `key encipherment`, or `digital signature` alone for an ECDSA, Ed25519 or MLDSA key.",
 			Items:       names("One usage, as cert-manager names it (\"server auth\", \"client auth\", \"digital signature\")."),
 		}, orEmpty(certificateUsages)...),
 		"privateKey": {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true,
-			Description: spec + "privateKey: the private key's options: algorithm (RSA, ECDSA or Ed25519), size, encoding (PKCS1 or PKCS8) and rotationPolicy (Always, the default since cert-manager v1.18, or Never)." + decoded + "CertificatePrivateKey in its API reference.",
+			Description: spec + "privateKey: the private key's options: algorithm (RSA, ECDSA, Ed25519 or MLDSA), size, encoding (PKCS1 or PKCS8) and rotationPolicy (Always, the default since cert-manager v1.18, or Never). MLDSA needs the MLDSAPrivateKeys feature gate (alpha, off by default); its size is 44, 65 or 87." + decoded + "CertificatePrivateKey in its API reference.",
 		},
 		"signatureAlgorithm": withEnum(oam.PropertySchema{
 			Type:        oam.PropertyTypeString,
-			Description: spec + "signatureAlgorithm: the signature algorithm to request, one that fits the key: SHA256WithRSA, SHA384WithRSA, SHA512WithRSA, ECDSAWithSHA256, ECDSAWithSHA384, ECDSAWithSHA512 or PureEd25519.",
+			Description: spec + "signatureAlgorithm: the signature algorithm to request, one that fits the key: SHA256WithRSA, SHA384WithRSA, SHA512WithRSA, ECDSAWithSHA256, ECDSAWithSHA384, ECDSAWithSHA512 or PureEd25519. Left unset for an MLDSA key.",
 		}, orEmpty(certificateSignatureAlgorithms)...),
 		"encodeUsagesInRequest": {
 			Type:        oam.PropertyTypeBoolean,
@@ -171,9 +171,6 @@ var certificateKind = &policyHeldKind[certv1.CertificateSpec]{
 		upstream: "cert-manager.io/v1 CertificateSpec",
 		required: generatedKindRequired("certificate"),
 		validate: func(spec *certv1.CertificateSpec) error {
-			if spec.PrivateKey != nil && spec.PrivateKey.Algorithm == certv1.MLDSAKeyAlgorithm {
-				return refuseNotOffered("privateKey.algorithm: MLDSA", "cert-manager v1.22.0")
-			}
 			if spec.Renewal == nil {
 				return nil
 			}

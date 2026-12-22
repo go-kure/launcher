@@ -2253,7 +2253,6 @@ func TestPolicyFreeKinds_Refusals(t *testing.T) {
 			{"keystore without create", certificateWith("keystores", map[string]any{"jks": map[string]any{"passwordSecretRef": map[string]any{"name": "keystore"}}}), "keystores.jks.create: required"},
 			{"keystore reference without a name", certificateWith("keystores", map[string]any{"pkcs12": map[string]any{"create": true, "passwordSecretRef": map[string]any{"key": "password"}}}), "keystores.pkcs12.passwordSecretRef.name: required"},
 			// The type leaves either field of a renewal window out when it is empty.
-			{"a private key of the algorithm cert-manager v1.22.0 added", certificateWith("privateKey", map[string]any{"algorithm": "MLDSA"}), "privateKey.algorithm: MLDSA: not offered yet: added in cert-manager v1.22.0"},
 			{"renewal window without a cron expression", certificateWith("renewal", renewalWindows(map[string]any{"windowDuration": "2h"})), "renewal.windows[0].cron: required"},
 			{"renewal window with an empty cron expression", certificateWith("renewal", renewalWindows(map[string]any{"cron": "", "windowDuration": "2h"})), "renewal.windows[0].cron: required"},
 			{"renewal window without a duration", certificateWith("renewal", renewalWindows(map[string]any{"cron": "0 2 * * *"})), "renewal.windows[0].windowDuration: required"},
