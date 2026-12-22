@@ -13,9 +13,10 @@ import (
 // unfiltered: launcher has no handler for a Kind kurel leaves out. So
 // app-dependency, which orders one application after others while a
 // single-application build has nothing to order it against, keeps failing with
-// "no handler for Policy Kind"; so do reconciliation and health-checks, and the
-// fluxcd-patches and fluxcd-postbuild traits: they configure delivery, which
-// kurel does not do (go-kure/launcher#781), and the error says so.
+// "no handler for Policy Kind"; so do reconciliation and health-checks. The
+// fluxcd-patches and fluxcd-postbuild traits fail with "no handler for Trait
+// Kind". For those four the error says that they configure delivery, which
+// kurel does not do (go-kure/launcher#781).
 
 // builtinComponentHandlers returns the built-in component handlers keyed by type.
 func builtinComponentHandlers() map[string]oam.ComponentHandler {

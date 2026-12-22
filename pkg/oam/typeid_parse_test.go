@@ -79,7 +79,7 @@ func TestParseWithExtraTypes_ChecksTheRestrictionOnTheResolvedType(t *testing.T)
 	}
 	_, err := ParseWithExtraTypes(identityDoc("configmap@v1", "scaler@v1"), nil, lowerable)
 	if err == nil || !strings.Contains(err.Error(), `Component Kind "configmap"`) {
-		t.Errorf("scaler on configmap@v1: error %v, want a refusal naming component type \"configmap\"", err)
+		t.Errorf("scaler on configmap@v1: error %v, want a refusal naming Component Kind \"configmap\"", err)
 	}
 }
 
