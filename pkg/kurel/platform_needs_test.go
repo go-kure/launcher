@@ -121,7 +121,7 @@ func TestBuiltins_ComponentPlatformNeedsFollowWhatTheyEmit(t *testing.T) {
 				return
 			}
 			if loweringOnlyTypes[typ] {
-				// A member the role rules lower into: a Deployment, a base type.
+				// A member the role rules lower into: a Deployment, a built-in Kubernetes kind.
 				if len(got) != 0 {
 					t.Errorf("%s declares %v, want none", typ, got)
 				}
