@@ -1,6 +1,62 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## [0.2.0-beta.22] - 2026-12-22
+
+### Added
+
+- **Breaking:** Rename the component type levels to base and composite
+- **Breaking:** Rename the environment policy interface to EnvironmentPolicy
+
+### Build
+
+- Update dependency goreleaser to v2.20.7
+
+### Changed
+
+- Add pkg/kurel, the build pipeline as a library
+- Move library-behaviour tests into pkg/kurel (2/8)
+- Move library-behaviour tests into pkg/kurel (3/8)
+- Move library-behaviour tests into pkg/kurel (4/8)
+- Move library-behaviour tests into pkg/kurel (5/8)
+- Move library-behaviour tests into pkg/kurel (6/8)
+- Move library-behaviour tests into pkg/kurel (7/8)
+- Move library-behaviour tests into pkg/kurel (8/8)
+- Finish the move, repoint the docs, remove the temporary copies (9/9)
+- Move the tests that build one application document into pkg/kurel
+
+### Document Format
+
+- Hold the Thanos ruler Service ports to the pod's whole port set
+- Read every container of the pod for the Thanos ruler Service ports
+- Hold the probes of the alertmanager and prometheus kinds to the web port's number
+- Hold the Service ports of the alertmanager and prometheus kinds to the pod's whole port set
+- Read the init containers in the operator's order and leave an explicit probe handler to its author
+- Leave an explicit thanosruler readiness handler in app.yaml to its author
+- App.yaml cnpg kinds accept six cloudnative-pg v1.31.0 fields
+- App.yaml monitoring kinds accept the prometheus-operator v0.96.0 fields
+- Correct the monitoring kinds' name, mount and remedy checks
+- Bound monitoring object names without pods and fix remedies
+- App.yaml certificate accepts privateKey.algorithm MLDSA
+- State the usages of a CA and every usage an ML-DSA key refuses
+- App.yaml cnpg-databaserole accepts password
+- Read password.renewBefore seconds as CEL does
+- A kind: Model document names where outer traits go (spec.traitsTo)
+- **Breaking:** Kind Model and kind Trait documents name spec.components and spec.locals
+- Component count refusals name the carrier traits they count
+
+### Documentation
+
+- State the Thanos ruler Service port checks in the components README
+- Add a terms page for the OAM vocabulary
+- Say which types carry a level
+- Name EnvironmentPolicy where the rename missed it
+
+### Testing
+
+- Report no fixture for a Thanos ruler gate with no version below it
+- Build the chart URL from the request in the helmtemplate test
+
 ## [0.2.0-beta.21] - 2026-12-21
 
 ### Added
