@@ -54,7 +54,6 @@ var alertmanagerGateRows = func() []gateRow {
 		// The two strategies that enforce a namespace choose the syntax of
 		// the matcher they add by the version.
 		enforcerSyntax = "chooses the syntax of the matchers the operator adds for alertmanagerConfigMatcherStrategy; every strategy is read at every version"
-		notOffered     = "a field the kind refuses until it publishes it, so the object never authors it"
 	)
 	gate := func(file, fn, cond string, paths ...string) gateRow {
 		return gateRow{file: file, fn: fn, cond: cond, paths: paths}
@@ -80,11 +79,8 @@ var alertmanagerGateRows = func() []gateRow {
 		gate(sts, pods, `version.GTE(semver.MustParse("0.24.0"))`, "clusterTLS"),
 		{file: sts, fn: pods, cond: `version.GTE(semver.MustParse("0.30.0"))`, ordinal: 2,
 			not: "the POD_NAME variable of the alertmanager container, which the default peer name of the clusterPeerName gate reads; no field"},
-		// Two fields prometheus-operator v0.96.0 added, which the kind refuses
-		// as not offered yet (validateAlertmanagerAt), so no authored object
-		// reaches these gates.
-		not(sts, pods, `version.GTE(semver.MustParse("0.34.2")) && web != nil && web.CORSOrigin != nil`, notOffered+" (web.corsOrigin)"),
-		not(sts, pods, `version.GTE(semver.MustParse("0.35.0")) && autoGomemlimit != nil`, notOffered+" (autoGomemlimit)"),
+		gate(sts, pods, `version.GTE(semver.MustParse("0.34.2")) && web != nil && web.CORSOrigin != nil`, "web.corsOrigin"),
+		gate(sts, pods, `version.GTE(semver.MustParse("0.35.0")) && autoGomemlimit != nil`, "autoGomemlimit"),
 
 		// getEnforcer reads alertmanagerConfigMatcherStrategy, so each of its
 		// comparisons is classified on its own: a new one fails the test.
@@ -224,6 +220,8 @@ func alertmanagerGateFixtures() map[string]map[string]any {
 		"limits.maxSilences":        {"limits": map[string]any{"maxSilences": 100}},
 		"limits.maxPerSilenceBytes": {"limits": map[string]any{"maxPerSilenceBytes": "1MB"}},
 		"clusterPeerName":           {"clusterPeerName": "$(POD_NAME)"},
+		"web.corsOrigin":            {"web": map[string]any{"corsOrigin": "https://ui.example.com"}},
+		"autoGomemlimit":            {"autoGomemlimit": map[string]any{"enabled": true}},
 
 		"alertmanagerConfiguration.global.httpConfig.authorization":        http(map[string]any{"authorization": map[string]any{"credentials": ref("token", "token")}}),
 		"alertmanagerConfiguration.global.httpConfig.oauth2":               oauth2(nil),
@@ -279,10 +277,13 @@ func TestAlertmanagerVersionGates_Refused(t *testing.T) {
 				t.Fatalf("no fixture authors %s", g.path)
 			}
 			minimum := semver.MustParse(g.minimum)
-			if minimum.Major != 0 || minimum.Patch != 0 || minimum.Minor <= 15 {
-				t.Fatalf("minimum %s: the case takes the minor version under it, which must be a supported one", g.minimum)
+			if minimum.Major != 0 || minimum.Minor <= 15 {
+				t.Fatalf("minimum %s: the case takes the version under it, which must be a supported one", g.minimum)
 			}
 			below := fmt.Sprintf("v0.%d.0", minimum.Minor-1)
+			if minimum.Patch != 0 {
+				below = fmt.Sprintf("v0.%d.%d", minimum.Minor, minimum.Patch-1)
+			}
 			want := fmt.Sprintf("%s: read by the Prometheus operator only for Alertmanager %s and later; at version %s it ", g.path, g.minimum, below)
 			if err := build(props, below); err == nil || !strings.Contains(err.Error(), want) {
 				t.Errorf("at %s: err = %v, want one mentioning %q", below, err, want)

@@ -29,7 +29,6 @@ var prometheusUnfixtured = map[string]string{
 	"sha":         "refused when not empty; an empty one writes nothing (TestPrometheus_DeprecatedImageFields)",
 	"hostNetwork": "true is refused under the policy the fixture is built under, and the type omits false (TestPrometheus_HostNetwork)",
 
-	"ruleConfigMapsMinimumCount": "not in the schema; refused as not offered yet, added in prometheus-operator v0.96.0 (TestMonitoringKinds_NotOfferedYet)",
 	"allowOverlappingBlocks": "true is refused from version 2.39.0, below the version the fixture's other fields need, and the type omits false " +
 		"(TestPrometheusVersionGates_Refused)",
 }
@@ -187,6 +186,7 @@ func prometheusFull() map[string]any {
 		"serviceName":                        "prometheus",
 		"runtime":                            map[string]any{"goGC": 75},
 		"terminationGracePeriodSeconds":      0,
+		"ruleConfigMapsMinimumCount":         0,
 		"hostUsers":                          false,
 		"retention":                          "15d",
 		"retentionSize":                      "8GB",
@@ -777,7 +777,8 @@ func prometheusRefusals(notA string) []struct {
 			"containers": []any{map[string]any{"name": "prometheus", "volumeMounts": []any{map[string]any{"name": "v", "mountPath": "/etc/prometheus/web_config/web-config.yaml"}}}}},
 			`queryLogFile: "/etc/prometheus/web_config/web-config.yaml" is the read-only mount at /etc/prometheus/web_config/web-config.yaml in the prometheus container, so Prometheus cannot write the file`},
 		// The operator mounts each rule ConfigMap read-only at
-		// /etc/prometheus/rules/<ConfigMap>, at least three of them.
+		// /etc/prometheus/rules/<ConfigMap>, at least three of them where
+		// ruleConfigMapsMinimumCount is unset.
 		{"a log file in a rule ConfigMap's mount on a writable root filesystem", map[string]any{"queryLogFile": "/etc/prometheus/rules/prometheus-fast-rulefiles-0/q.log",
 			"containers": []any{map[string]any{"name": "prometheus", "securityContext": map[string]any{"readOnlyRootFilesystem": false}}}},
 			`queryLogFile: "/etc/prometheus/rules/prometheus-fast-rulefiles-0/q.log" is in /etc/prometheus/rules/prometheus-fast-rulefiles-0, under the read-only mount at /etc/prometheus/rules/prometheus-fast-rulefiles-0 in the prometheus container, so Prometheus cannot create the file; the Prometheus operator mounts the volume at /etc/prometheus/rules/prometheus-fast-rulefiles-0`},

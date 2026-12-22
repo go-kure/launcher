@@ -398,6 +398,7 @@ var prometheusVersionGates = func() []idGate[monitoringv1.PrometheusSpec] {
 		alertmanager("sigv4.useFIPSSTSEndpoint", "2.54.0", promKeyDropped, func(a *am) bool {
 			return a.Sigv4 != nil && a.Sigv4.UseFIPSSTSEndpoint != nil
 		}),
+		alertmanager("sigv4.serviceName", "3.5.0", promKeyDropped, func(a *am) bool { return a.Sigv4 != nil && a.Sigv4.ServiceName != "" }),
 		alertmanager("apiVersion", "2.11.0", promKeyDropped, func(a *am) bool { return promAlertmanagerAPIVersion(a) != "" }),
 		alertmanager("alertRelabelings", "2.51.0", promKeyDropped, func(a *am) bool { return len(a.AlertRelabelConfigs) > 0 }),
 
@@ -415,6 +416,8 @@ var prometheusVersionGates = func() []idGate[monitoringv1.PrometheusSpec] {
 		remoteWrite("headers", "2.15.0", promKeyDropped, func(r *rw) bool { return len(r.Headers) > 0 }),
 		remoteWrite("name", "2.15.0", promKeyDropped, func(r *rw) bool { return r.Name != nil && *r.Name != "" }),
 		remoteWrite("messageVersion", "2.54.0", promKeyDropped, func(r *rw) bool { return r.MessageVersion != nil }),
+		remoteWrite("mode", "3.17.0", promKeyDropped, func(r *rw) bool { return r.Mode != nil }),
+		remoteWrite("googleIAM", "2.55.0", promRefused, func(r *rw) bool { return r.GoogleIAM != nil }),
 		remoteWrite("sendExemplars", "2.27.0", promKeyDropped, func(r *rw) bool { return r.SendExemplars != nil }),
 		remoteWrite("sendNativeHistograms", "2.40.0", promKeyDropped, func(r *rw) bool { return r.SendNativeHistograms != nil }),
 		remoteWrite("authorization", "2.26.0", promAuthorizationPanics, func(r *rw) bool { return r.Authorization != nil }),
@@ -424,6 +427,7 @@ var prometheusVersionGates = func() []idGate[monitoringv1.PrometheusSpec] {
 		remoteWrite("sigv4.useFIPSSTSEndpoint", "2.54.0", promKeyDropped, func(r *rw) bool {
 			return r.Sigv4 != nil && r.Sigv4.UseFIPSSTSEndpoint != nil
 		}),
+		remoteWrite("sigv4.serviceName", "3.5.0", promKeyDropped, func(r *rw) bool { return r.Sigv4 != nil && r.Sigv4.ServiceName != "" }),
 		// The first gate missed is the one refused: the operator refuses an
 		// authentication method below its version at reconcile, before it
 		// generates any configuration, so those gates precede azureAd's own,
@@ -451,6 +455,9 @@ var prometheusVersionGates = func() []idGate[monitoringv1.PrometheusSpec] {
 		}),
 		remoteWrite("queueConfig.sampleAgeLimit", "2.50.0", promKeyDropped, func(r *rw) bool {
 			return r.QueueConfig != nil && r.QueueConfig.SampleAgeLimit != nil
+		}),
+		remoteWrite("queueConfig.shardByLabels", "3.17.0", promKeyDropped, func(r *rw) bool {
+			return r.QueueConfig != nil && len(r.QueueConfig.ShardByLabels) > 0
 		}),
 		remoteWrite("metadataConfig", "2.23.0", promKeyDropped, func(r *rw) bool { return r.MetadataConfig != nil }),
 		remoteWrite("metadataConfig.maxSamplesPerSend", "2.29.0", promKeyDropped, func(r *rw) bool {

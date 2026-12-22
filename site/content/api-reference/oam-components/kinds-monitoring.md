@@ -197,7 +197,8 @@ fail late and out of sight. Each is refused, under any policy and none, at
   `web.getConcurrency` and `web.timeout` (0.17.0), `web.tlsConfig` and
   `web.httpConfig` (0.22.0), `clusterTLS` (0.24.0), `clusterLabel` (0.26.0),
   `enableFeatures` (0.27.0), `limits.maxSilences` and
-  `limits.maxPerSilenceBytes` (0.28.0), `clusterPeerName` (0.30.0). Under
+  `limits.maxPerSilenceBytes` (0.28.0), `clusterPeerName` (0.30.0),
+  `web.corsOrigin` (0.34.2), `autoGomemlimit` (0.35.0). Under
   `alertmanagerConfiguration.global`: `httpConfig.authorization`,
   `httpConfig.oauth2` and `httpConfig.followRedirects` (0.22.0); `telegram`
   (0.24.0); `webex`, `httpConfig.enableHttp2`, `httpConfig.tlsConfig.minVersion`
@@ -207,6 +208,10 @@ fail late and out of sight. Each is refused, under any policy and none, at
   `rocketChat` and `smtp.tlsConfig` (0.28.0); `smtp.forceImplicitTLS`,
   `telegram.botToken` and `telegram.botTokenFile` (0.31.0); `mattermost`
   (0.32.0).
+- `autoGomemlimit.ratio` or `autoGomemlimit.refreshInterval` without
+  `autoGomemlimit.enabled: true`, at every `version`: the operator passes neither
+  then. `web.corsOrigin` is written as authored and no policy reads it; a regular
+  expression such as `.*` admits every origin.
 - an `enableFeatures` Alertmanager exits on at startup, at `version` (unset, the
   operator's default v0.35.1). The operator passes the list from 0.27.0 on,
   joined with `,`, as `--enable-feature` (statefulset.go:311-315), and
@@ -371,10 +376,9 @@ fail late and out of sight. Each is refused, under any policy and none, at
 
 **The API's expression rules are not checked.** The types the spec reaches state
 four: an `updateStrategy` with a `rollingUpdate` must have the type
-`RollingUpdate`; the ratio of `autoGomemlimit` and the regular expression of
-`web.corsOrigin`, both fields the kind refuses as not offered yet; and the
-Telegram `botToken` and `botTokenFile` of the global configuration exclude each
-other. The build reads no CRD (the linked module ships none; the
+`RollingUpdate`; the ratio of `autoGomemlimit` must be above 0 and at most 1;
+`web.corsOrigin` must be a valid regular expression; and the Telegram `botToken`
+and `botTokenFile` of the global configuration exclude each other. The build reads no CRD (the linked module ships none; the
 operator's CRD vendored for the tests is test data), so the rules are not checked
 at build: they are listed (`alertmanagerRulesLeft`) and left to the API server,
 which refuses the object at apply, and `TestMonitoringWorkloadKinds_RulesListed`
@@ -853,9 +857,10 @@ it**, as on `alertmanager`, under any policy and none, at
 - an entry of `volumeMounts` at a path the operator mounts a volume at in the
   thanos-ruler container: `/thanos/data`, `/etc/thanos/certs`,
   `/etc/thanos/web_config/web-config.yaml`, `/etc/thanos/config/<volume>` of
-  each Secret key's volume above, and
+  each Secret key's volume above,
   `/etc/thanos/rules/thanos-ruler-<name>-rulefiles-<n>` (:297-302, :394,
-  :441-471, :601-626).
+  :441-471, :601-626), and `/etc/thanos/google-iam/<secret>` of each
+  `remoteWrite` entry's `googleIAM` credentials, whatever `version` names.
 - an entry of `volumeMounts` that breaks a rule of a mount: a `subPath` beside a
   `subPathExpr`, either one absolute or holding a `..` element, a
   `mountPropagation` that is not `None`, `HostToContainer` or `Bidirectional`, a
@@ -920,11 +925,12 @@ it**, as on `alertmanager`, under any policy and none, at
   `tlsConfig.maxVersion` and the `keepequal` and `dropequal` actions (0.31.0),
   `noProxy`, `proxyFromEnvironment`, `proxyConnectHeader`, `azureAd`,
   `azureAd.oauth` and the proxy and TLS settings of `oauth2` (0.32.0),
-  `queueConfig.sampleAgeLimit` and `azureAd.sdk` (0.36.0), `messageVersion` and
-  `sigv4.useFIPSSTSEndpoint` (0.37.0), `roundRobinDNS` (0.38.0), and an
-  `azureAd.managedIdentity` without `clientId` (0.40.0). The operator refuses
-  an `azureAd` method below its version at reconcile (`oauth`, `sdk`, a
-  managed identity without `clientId`), and a `writeRelabelConfigs` action
+  `queueConfig.sampleAgeLimit` and `azureAd.sdk` (0.36.0), `messageVersion`,
+  `googleIAM` and `sigv4.useFIPSSTSEndpoint` (0.37.0), `roundRobinDNS` (0.38.0),
+  and `sigv4.serviceName` and an `azureAd.managedIdentity` without `clientId`
+  (0.40.0). The operator refuses `googleIAM` and an `azureAd` method below its
+  version at reconcile (`oauth`, `sdk`, a managed identity without `clientId`),
+  and a `writeRelabelConfigs` action
   (`lowercase`, `uppercase`, `keepequal`, `dropequal`) below its version, or a
   `targetLabel` or `replacement` outside the legacy label-name scheme at an
   equivalent Prometheus version below 3.0.0 (Thanos below 0.38.0); it drops
@@ -943,21 +949,26 @@ it**, as on `alertmanager`, under any policy and none, at
   oauth or sdk (the operator does not pass workloadIdentity to Thanos), or leave
   azureAd unset`, below it a `managedIdentity with a clientId`, and below 0.36.0
   no `sdk`.
-- a remote write entry's `azureAd.workloadIdentity`, `azureAd.scope`,
-  `queueConfig.maxRetries` or `sigv4.externalId` with a `roleArn`, at every
-  `version` the operator can parse, after the gates above of `remoteWrite` and
+- a remote write entry's `azureAd.workloadIdentity`, `azureAd.scope`, `mode`,
+  `queueConfig.shardByLabels`, `queueConfig.maxRetries` or `sigv4.externalId`
+  with a `roleArn`, at every `version` the operator can parse, after the gates above of `remoteWrite` and
   of `azureAd`, whose miss leads the operator to refuse the object or may
   (`remoteWrite` below 0.24.0, a managed identity without a `clientId` below
   0.40.0, a method it refuses), and ahead of the other gates. The Prometheus
   version equivalent to the newest Thanos version is 3.5.1: the operator
-  refuses a `workloadIdentity` there (it needs 3.7.0), and `scope` (3.9.0) and
-  `externalId` (3.11.0) are not written, while `maxRetries` is written only
+  refuses a `workloadIdentity` there (it needs 3.7.0), and `scope` (3.9.0),
+  `externalId` (3.11.0), `mode` and `shardByLabels` (3.17.0) are not written,
+  while `maxRetries` is written only
   below Prometheus 2.11.0, under every equivalent, so the ruler writes without
   them. The refusal reads `remoteWrite[].azureAd.scope: the Prometheus
   operator does not pass it to Thanos at any version: it drops it from the
   remote write configuration, and the ruler writes without it; leave
   remoteWrite[].azureAd.scope unset`. An `externalId` without a `roleArn` is
-  left to the API server, which refuses it (below).
+  left to the API server, which refuses it (below). An `azureAd` whose only
+  method is `workloadIdentity` is refused first of all, since no version clears
+  it: from 0.32.0, which reads `azureAd`, the refusal names the methods that take
+  its place (`set managedIdentity, oauth or sdk in its place, or leave
+  remoteWrite[].azureAd unset`, narrower below 0.40.0 as above).
 
 **Not checked of what the operator refuses:** a ThanosRuler with neither
 `queryConfig` nor `queryEndpoints` (:141-143), a `version` it cannot parse
@@ -966,8 +977,8 @@ it**, as on `alertmanager`, under any policy and none, at
 (`webconfig.New`, :383-386). Each fails the reconcile, and is left to the
 operator. So is a remote write entry that `validateRemoteWriteSpec`
 (`pkg/prometheus/operator.go`) refuses for more than its authentication method
-being absent: two of `basicAuth`, `oauth2`, `authorization`, `sigv4` and
-`azureAd`, two `azureAd` methods, or an `oauth` `clientId` that is not a UUID.
+being absent: two of `basicAuth`, `oauth2`, `authorization`, `sigv4`,
+`googleIAM` and `azureAd`, two `azureAd` methods, or an `oauth` `clientId` that is not a UUID.
 Where one applies, a refusal above that says the ruler runs or writes without a
 field is given all the same.
 
@@ -976,8 +987,8 @@ field is given all the same.
 `rollingUpdate` must have the type `RollingUpdate`; the `externalId` of a
 remote write entry's `sigv4` needs a `roleArn`; of a remote write entry's
 `queueConfig`, `minShards` must not exceed `maxShards` (50 where it is unset or
-zero); and two rules on a `mode` other than `None`, which the kind refuses as
-not offered yet. The kind refuses an `externalId` only with a `roleArn`, as one
+zero); and two rules on a `mode` other than `None`, which the kind refuses at
+every `version` the operator can parse. The kind refuses an `externalId` only with a `roleArn`, as one
 the operator passes to Thanos at no version, so the second rule still decides
 one without.
 
@@ -1255,7 +1266,8 @@ under any policy and none, at `pkg/prometheus/common.go` and
   without a directory, or `queryLogFile` is one and `scrapeFailureLogFile` is
   unset; `thanos-prometheus-http-client-file` where `thanos` is set, whatever
   `thanos.version` names; any `prometheus-<name>-rulefiles-<n>`, the volumes of
-  the rule ConfigMaps, of which the operator mounts at least three whatever the
+  the rule ConfigMaps, of which the operator mounts at least
+  `ruleConfigMapsMinimumCount`, or three where it is unset, whatever the
   rules (`<n>` a decimal without a leading zero, as the operator writes it:
   `rulefiles-01` is not reserved); the name the operator derives for each of
   `secrets` and `configMaps` (`secret-<name>`, `configmap-<name>`); and the data
@@ -1272,7 +1284,9 @@ under any policy and none, at `pkg/prometheus/common.go` and
   prometheus container: `/prometheus`, `/etc/prometheus/config_out`,
   `/etc/prometheus/certs`, `/etc/prometheus/web_config/web-config.yaml`,
   `/var/log/prometheus` where `log-file` is added,
-  `/etc/prometheus/rules/prometheus-<name>-rulefiles-<n>`, and
+  `/etc/prometheus/rules/prometheus-<name>-rulefiles-<n>`,
+  `/etc/prometheus/google-iam/<secret>` of each `remoteWrite` entry's `googleIAM`
+  credentials, whatever `version` names, and
   `/etc/prometheus/secrets/<name>` and `/etc/prometheus/configmaps/<name>` for
   each entry of `secrets` and `configMaps`. The mounts of the web TLS
   credentials, under `/etc/prometheus/web_config/`, are left to the API, as
@@ -1374,7 +1388,9 @@ under any policy and none, at `pkg/prometheus/common.go` and
   - Read-only, the operator's: the certificate, secret and configMap mounts;
     each rule ConfigMap's at
     `/etc/prometheus/rules/prometheus-<name>-rulefiles-<n>`, of which the
-    operator mounts at least three (server/statefulset.go:514-534); and, from
+    operator mounts at least `ruleConfigMapsMinimumCount`, or three where it is
+    unset (server/statefulset.go:514-534), the check knowing the first 1000, so
+    that a log file in a later one is admitted; and, from
     Prometheus v2.24.0 (server/statefulset.go:196), the web configuration and
     the web TLS credentials' directories under `/etc/prometheus/web_config/`
     (`secret/<keySecret>-key`, and `secret/` or `configmap/` `<name>-cert` and
@@ -1531,7 +1547,8 @@ under any policy and none, at `pkg/prometheus/common.go` and
     `enableFeatures` (2.25.0), `extraScrapeMetrics: true` (2.32.0; the operator
     passes it as a feature flag up to 3.9 and writes it to the configuration
     from 3.10.0), `enableRemoteWriteReceiver` (2.33.0), `enableOTLPReceiver`
-    (2.47.0), `remoteWriteReceiverMessageVersions` (2.54.0).
+    (2.47.0), `remoteWriteReceiverMessageVersions` (2.54.0). `googleIAM` of a
+    remote write entry is refused at reconcile below 2.55.0.
   - the configuration: `queryLogFile` (2.16.0), `exemplars` (2.29.0),
     `tsdb.outOfOrderTimeWindow` (2.39.0), `bodySizeLimit`, `sampleLimit`,
     `targetLimit`, `labelLimit`, `labelNameLengthLimit` and
@@ -1564,7 +1581,7 @@ under any policy and none, at `pkg/prometheus/common.go` and
   - an Alertmanager endpoint: `apiVersion` (2.11.0), `basicAuth` and
     `authorization` (2.26.0), `enableHttp2` (2.35.0), `sigv4` (2.48.0),
     `alertRelabelings` (2.51.0), `sigv4.useFIPSSTSEndpoint` (2.54.0),
-    `sigv4.externalId` (3.11.0).
+    `sigv4.serviceName` (3.5.0), `sigv4.externalId` (3.11.0).
   - a remote read entry: `name` (2.15.0), `headers`, `authorization` and
     `followRedirects` (2.26.0), `oauth2` (2.27.0), `filterExternalLabels`
     (2.34.0).
@@ -1575,7 +1592,8 @@ under any policy and none, at `pkg/prometheus/common.go` and
     `enableHTTP2` (2.35.0), `sendNativeHistograms` (2.40.0), `azureAd` (2.45.0),
     `queueConfig.sampleAgeLimit` (2.50.0), `messageVersion` and
     `sigv4.useFIPSSTSEndpoint` (2.54.0), `roundRobinDNS` (3.1.0),
-    `sigv4.externalId` (3.11.0); under `azureAd`, refused at reconcile: `oauth`
+    `sigv4.serviceName` (3.5.0), `sigv4.externalId` (3.11.0), `mode` and
+    `queueConfig.shardByLabels` (3.17.0); under `azureAd`, refused at reconcile: `oauth`
     (2.48.0), `sdk` (2.52.0), a `managedIdentity` without `clientId` (3.5.0),
     `workloadIdentity` (3.7.0); and `azureAd.scope` (3.9.0).
   - `apiserverConfig.authorization` (2.26.0); the `minVersion` (2.35.0) and
@@ -1641,21 +1659,24 @@ under any policy and none, at `pkg/prometheus/common.go` and
   object storage and without `disableCompaction` the operator reads `blockSize`
   at no version; that is not held here.
 - a name the operator's objects cannot be named after: the data volume
-  `prometheus-<name>-db`, the volume of the third rule ConfigMap
-  `prometheus-<name>-rulefiles-2`, and the hostname of the last pod of the last
+  `prometheus-<name>-db`, the volume of the last rule ConfigMap the operator
+  mounts whatever the rules, `prometheus-<name>-rulefiles-2` where
+  `ruleConfigMapsMinimumCount` is unset (none where it is 0), and the hostname of the last pod of the last
   shard, `prometheus-<name>-<replicas-1>` or
   `prometheus-<name>-shard-<shards-1>-<replicas-1>`, must each be a DNS-1123
   label; and the name of the last shard's StatefulSet, `prometheus-<name>` or
   `prometheus-<name>-shard-<shards-1>`, must be at most 52 characters: the
   StatefulSet controller labels each of its pods `controller-revision-hash` with
   that name, a `-` and a hash of up to 10 characters, a label value the API
-  refuses beyond 63 characters. So a name has no dot and at most 40 characters,
-  33 with 2 to 10 shards, and fewer with more. Neither applies where `replicas`
-  is 0, with no pod to name or label. The operator mounts three rule ConfigMaps
-  whatever the rules (server/rules.go:119), and more only where the
-  PrometheusRules it selects outgrow three of half a MiB each; the name of an
-  eleventh, `rulefiles-10`, depends on the cluster's rules and is not checked.
-  The refusal names the component, or `objectName` where that set the name.
+  refuses beyond 63 characters. So a name has no dot and at most 40 characters
+  where `ruleConfigMapsMinimumCount` is unset (41 where it is 0, 39 from 11 to
+  100), 33 with 2 to 10 shards, and fewer with more. Neither applies where `replicas`
+  is 0, with no pod to name or label. The operator mounts
+  `ruleConfigMapsMinimumCount` rule ConfigMaps, or three, whatever the rules
+  (server/rules.go:117), and more only where the PrometheusRules it selects
+  outgrow them at half a MiB each; the name of one of those depends on the
+  cluster's rules and is not checked. The refusal names the component, or
+  `objectName` where that set the name.
 
 **The API's expression rules are not checked.** They are listed
 (`prometheusRulesLeft`) and left to the API server: with the sharding strategy
@@ -1664,7 +1685,7 @@ mode `Topology`, `shards` must be at least the number of topology values, and
 the type `RollingUpdate`; and the `externalId` of a `sigv4`, a remote write
 entry's or an Alertmanager endpoint's, needs a `roleArn`. The rules of a remote
 write entry's `queueConfig` (`minShards` must not exceed `maxShards`, 50 where it
-is unset or zero) and of its `mode` (which the kind refuses as not offered yet)
+is unset or zero) and of its `mode`
 are listed too, with the two rules that tie `mode` to `enableFeatures` on the
 spec itself.
 

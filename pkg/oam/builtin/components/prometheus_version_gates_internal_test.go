@@ -84,11 +84,10 @@ func prometheusGateRows(t *testing.T, src *vendoredPromOp) []gateRow {
 		val = "pkg/prometheus/validation/validator.go"
 		cg  = "(*ConfigGenerator)."
 
-		notOffered = "a field the kind refuses until it publishes it (added in prometheus-operator v0.96.0), so the object never authors it"
-		monitor    = "a field of a ServiceMonitor, PodMonitor or Probe object, which this kind does not author"
-		scrape     = "a field of a ScrapeConfig object, which this kind does not author"
-		spelling   = "chooses how the operator spells a flag or a setting it passes at every version; no field of this kind is dropped"
-		retention  = "chooses whether retention and retentionSize are passed as flags or written to the configuration; read at every version"
+		monitor   = "a field of a ServiceMonitor, PodMonitor or Probe object, which this kind does not author"
+		scrape    = "a field of a ScrapeConfig object, which this kind does not author"
+		spelling  = "chooses how the operator spells a flag or a setting it passes at every version; no field of this kind is dropped"
+		retention = "chooses whether retention and retentionSize are passed as flags or written to the configuration; read at every version"
 	)
 	gate := func(file, fn, cond string, paths ...string) gateRow {
 		return gateRow{file: file, fn: fn, cond: cond, paths: paths}
@@ -262,14 +261,15 @@ func prometheusGateRows(t *testing.T, src *vendoredPromOp) []gateRow {
 		rw("generateRemoteWriteConfig", `cg.WithMinimumVersion("2.29.0").AppendMapItem(metadataConfig, "max_samples_per_send", *spec.MetadataConfig.MaxSamplesPerSend)`, "metadataConfig.maxSamplesPerSend"),
 		rw("generateRemoteWriteConfig", `cg.WithMinimumVersion("2.23.0").AppendMapItem(cfg, "metadata_config", metadataConfig)`, "metadataConfig"),
 		rw("generateRemoteWriteConfig", `cg.WithMinimumVersion("3.1.0").AppendMapItem(cfg, "round_robin_dns", spec.RoundRobinDNS)`, "roundRobinDNS"),
-		not(cfg, cg+"generateRemoteWriteConfig", `cg.WithMinimumVersion("3.17.0").AppendMapItem(cfg, "mode", toRemoteWriteMode(*spec.Mode))`, notOffered+" (remoteWrite[].mode)"),
-		not(cfg, cg+"generateRemoteWriteConfig", `cg.WithMinimumVersion("3.17.0").AppendMapItem(queueConfig, "shard_by_labels", spec.QueueConfig.ShardByLabels)`,
-			notOffered+" (remoteWrite[].queueConfig.shardByLabels)"),
-		not(cfg, cg+"generateRemoteWriteConfig", `cg.WithMinimumVersion(GoogleIAMMinVersion).AppendMapItem(cfg, "google_iam", googleIAM)`, notOffered+" (remoteWrite[].googleIAM)"),
-		not(cfg, cg+"addSigv4ToYaml", `cg.WithMinimumVersion("3.5.0").AppendMapItem(sigv4Cfg, "service_name", sigv4.ServiceName)`,
-			notOffered+" (sigv4.serviceName of an alerting endpoint and of a remote write)"),
-		not(op, cg+"validateRemoteWriteSpec", `spec.GoogleIAM != nil && !cg.WithMinimumVersion(GoogleIAMMinVersion).IsCompatible()`, notOffered+" (remoteWrite[].googleIAM)"),
-		not(sts, "makeStatefulSetSpec", `cg.WithMinimumVersion(prompkg.GoogleIAMMinVersion).IsCompatible()`, notOffered+" (remoteWrite[].googleIAM)"),
+		rw("generateRemoteWriteConfig", `cg.WithMinimumVersion("3.17.0").AppendMapItem(cfg, "mode", toRemoteWriteMode(*spec.Mode))`, "mode"),
+		rw("generateRemoteWriteConfig", `cg.WithMinimumVersion("3.17.0").AppendMapItem(queueConfig, "shard_by_labels", spec.QueueConfig.ShardByLabels)`,
+			"queueConfig.shardByLabels"),
+		rw("generateRemoteWriteConfig", `cg.WithMinimumVersion(GoogleIAMMinVersion).AppendMapItem(cfg, "google_iam", googleIAM)`, "googleIAM"),
+		gate(cfg, cg+"addSigv4ToYaml", `cg.WithMinimumVersion("3.5.0").AppendMapItem(sigv4Cfg, "service_name", sigv4.ServiceName)`,
+			"alerting.alertmanagers[].sigv4.serviceName", "remoteWrite[].sigv4.serviceName"),
+		gate(op, cg+"validateRemoteWriteSpec", `spec.GoogleIAM != nil && !cg.WithMinimumVersion(GoogleIAMMinVersion).IsCompatible()`, "remoteWrite[].googleIAM"),
+		not(sts, "makeStatefulSetSpec", `cg.WithMinimumVersion(prompkg.GoogleIAMMinVersion).IsCompatible()`,
+			"mounts the credentials of remoteWrite[].googleIAM from the version the configuration names them at; the rows of generateRemoteWriteConfig and validateRemoteWriteSpec are its gate"),
 
 		// Below 2.53.0 the operator passes runtime.goGC, the one field of
 		// runtime, as the GOGC variable of the container instead
@@ -594,6 +594,7 @@ func prometheusGateFixtures() map[string]promGateFixture {
 		"alerting.alertmanagers[].sigv4.externalId": f(am(m{"sigv4": m{"region": "eu-west-1", "roleArn": "arn:aws:iam::123456789012:role/alerts", "externalId": "payments"}}),
 			"v3.10.0"),
 		"alerting.alertmanagers[].sigv4.useFIPSSTSEndpoint": f(am(m{"sigv4": m{"region": "eu-west-1", "useFIPSSTSEndpoint": true}}), "v2.53.0"),
+		"alerting.alertmanagers[].sigv4.serviceName":        f(am(m{"sigv4": m{"region": "eu-west-1", "serviceName": "aps"}}), "v3.4.0"),
 		"alerting.alertmanagers[].apiVersion":               f(am(m{"apiVersion": "v2"}), "v2.10.0"),
 		"alerting.alertmanagers[].alertRelabelings": f(am(m{"alertRelabelings": []any{m{"action": "drop", "sourceLabels": []any{"severity"}, "regex": "none"}}}),
 			"v2.50.0"),
@@ -605,17 +606,21 @@ func prometheusGateFixtures() map[string]promGateFixture {
 		"remoteRead[].oauth2":               f(rr(m{"oauth2": oauth2(nil)}), "v2.26.0"),
 		"remoteRead[].filterExternalLabels": f(rr(m{"filterExternalLabels": false}), "v2.33.0"),
 
-		"remoteWrite[].headers":                  f(rw(m{"headers": m{"X-Scope-OrgID": "payments"}}), "v2.14.0"),
-		"remoteWrite[].name":                     f(rw(m{"name": "primary"}), "v2.14.0"),
-		"remoteWrite[].messageVersion":           f(rw(m{"messageVersion": "V2.0"}), "v2.53.0"),
-		"remoteWrite[].sendExemplars":            f(rw(m{"sendExemplars": true}), "v2.26.0"),
-		"remoteWrite[].sendNativeHistograms":     f(rw(m{"sendNativeHistograms": true}), "v2.39.0"),
-		"remoteWrite[].authorization":            f(rw(m{"authorization": credentials}), "v2.25.0"),
-		"remoteWrite[].oauth2":                   f(rw(m{"oauth2": oauth2(nil)}), "v2.26.0"),
-		"remoteWrite[].sigv4":                    f(rw(m{"sigv4": m{"region": "eu-west-1"}}), "v2.25.0"),
-		"remoteWrite[].sigv4.externalId":         f(rw(m{"sigv4": m{"region": "eu-west-1", "roleArn": "arn:aws:iam::123456789012:role/metrics", "externalId": "payments"}}), "v3.10.0"),
-		"remoteWrite[].sigv4.useFIPSSTSEndpoint": f(rw(m{"sigv4": m{"region": "eu-west-1", "useFIPSSTSEndpoint": true}}), "v2.53.0"),
-		"remoteWrite[].azureAd":                  f(azure(m{"managedIdentity": m{"clientId": "00000000-0000-0000-0000-000000000000"}}), "v2.44.0"),
+		"remoteWrite[].headers":                   f(rw(m{"headers": m{"X-Scope-OrgID": "payments"}}), "v2.14.0"),
+		"remoteWrite[].name":                      f(rw(m{"name": "primary"}), "v2.14.0"),
+		"remoteWrite[].messageVersion":            f(rw(m{"messageVersion": "V2.0"}), "v2.53.0"),
+		"remoteWrite[].sendExemplars":             f(rw(m{"sendExemplars": true}), "v2.26.0"),
+		"remoteWrite[].sendNativeHistograms":      f(rw(m{"sendNativeHistograms": true}), "v2.39.0"),
+		"remoteWrite[].authorization":             f(rw(m{"authorization": credentials}), "v2.25.0"),
+		"remoteWrite[].oauth2":                    f(rw(m{"oauth2": oauth2(nil)}), "v2.26.0"),
+		"remoteWrite[].sigv4":                     f(rw(m{"sigv4": m{"region": "eu-west-1"}}), "v2.25.0"),
+		"remoteWrite[].sigv4.externalId":          f(rw(m{"sigv4": m{"region": "eu-west-1", "roleArn": "arn:aws:iam::123456789012:role/metrics", "externalId": "payments"}}), "v3.10.0"),
+		"remoteWrite[].sigv4.useFIPSSTSEndpoint":  f(rw(m{"sigv4": m{"region": "eu-west-1", "useFIPSSTSEndpoint": true}}), "v2.53.0"),
+		"remoteWrite[].sigv4.serviceName":         f(rw(m{"sigv4": m{"region": "eu-west-1", "serviceName": "aps"}}), "v3.4.0"),
+		"remoteWrite[].mode":                      f(rw(m{"mode": "None"}), "v3.16.0"),
+		"remoteWrite[].googleIAM":                 f(rw(m{"googleIAM": m{}}), "v2.54.0"),
+		"remoteWrite[].queueConfig.shardByLabels": f(rw(m{"queueConfig": m{"shardByLabels": []any{"cluster"}}}), "v3.16.0"),
+		"remoteWrite[].azureAd":                   f(azure(m{"managedIdentity": m{"clientId": "00000000-0000-0000-0000-000000000000"}}), "v2.44.0"),
 		"remoteWrite[].azureAd.oauth": f(azure(m{"oauth": m{
 			"clientId": "00000000-0000-0000-0000-000000000000", "clientSecret": ref("azure", "secret"), "tenantId": "00000000-0000-0000-0000-000000000001",
 		}}), "v2.47.0"),

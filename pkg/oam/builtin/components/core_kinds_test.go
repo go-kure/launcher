@@ -79,10 +79,9 @@ var coreKindSchemas = []struct {
 	excluded map[string]string
 }{
 	{"alertmanager", reflect.TypeFor[monitoringv1.AlertmanagerSpec](), &components.AlertmanagerHandler{}, map[string]string{
-		"autoGomemlimit": "refused: not offered yet, added in prometheus-operator v0.96.0",
-		"baseImage":      "deprecated upstream; the operator composes the image it yields outside what the object states, so the kind cannot say which image runs",
-		"tag":            "deprecated upstream; the operator composes the image it yields outside what the object states, so the kind cannot say which image runs",
-		"sha":            "deprecated upstream; the operator composes the image it yields outside what the object states, so the kind cannot say which image runs",
+		"baseImage": "deprecated upstream; the operator composes the image it yields outside what the object states, so the kind cannot say which image runs",
+		"tag":       "deprecated upstream; the operator composes the image it yields outside what the object states, so the kind cannot say which image runs",
+		"sha":       "deprecated upstream; the operator composes the image it yields outside what the object states, so the kind cannot say which image runs",
 	}},
 	{"apiservice", reflect.TypeFor[apiregistrationv1.APIServiceSpec](), &components.APIServiceHandler{}, nil},
 	{"artifactgenerator", reflect.TypeFor[swv1beta1.ArtifactGeneratorSpec](), &components.ArtifactGeneratorHandler{}, map[string]string{
@@ -193,10 +192,9 @@ var coreKindSchemas = []struct {
 	}},
 	{"priorityclass", reflect.TypeFor[schedulingv1.PriorityClass](), &components.PriorityClassHandler{}, objectIdentityExcluded("a scheduling.k8s.io/v1 PriorityClass")},
 	{"prometheus", reflect.TypeFor[monitoringv1.PrometheusSpec](), &components.PrometheusHandler{}, map[string]string{
-		"ruleConfigMapsMinimumCount": "refused: not offered yet, added in prometheus-operator v0.96.0",
-		"baseImage":                  "deprecated upstream; the operator composes the image it yields outside what the object states, so the kind cannot say which image runs",
-		"tag":                        "deprecated upstream; the operator composes the image it yields outside what the object states, so the kind cannot say which image runs",
-		"sha":                        "deprecated upstream; the operator composes the image it yields outside what the object states, so the kind cannot say which image runs",
+		"baseImage": "deprecated upstream; the operator composes the image it yields outside what the object states, so the kind cannot say which image runs",
+		"tag":       "deprecated upstream; the operator composes the image it yields outside what the object states, so the kind cannot say which image runs",
+		"sha":       "deprecated upstream; the operator composes the image it yields outside what the object states, so the kind cannot say which image runs",
 	}},
 	{"prometheus-probe", reflect.TypeFor[monitoringv1.ProbeSpec](), &components.PrometheusProbeHandler{}, nil},
 	{"prometheusrule", reflect.TypeFor[monitoringv1.PrometheusRuleSpec](), &components.PrometheusRuleHandler{}, nil},

@@ -152,7 +152,8 @@ func (h *AlertmanagerHandler) PropertySchema() map[string]oam.PropertySchema {
 		"hostAliases": objects("hostAliases: further entries of the pods' hosts file.",
 			"One entry: ip and hostnames, both required."),
 		"hostNetwork":               flag("hostNetwork: true runs the pods in the node's network namespace. Refused under an EnvironmentPolicy that does not allow the host network."),
-		"web":                       object("web: the web server's settings: tlsConfig and httpConfig, getConcurrency and timeout. A tlsConfig the operator refuses is refused: one without a certificate or a key, or naming one twice." + decoded + "AlertmanagerWebSpec in its API reference."),
+		"web":                       object("web: the web server's settings: tlsConfig and httpConfig, getConcurrency, timeout and corsOrigin. A tlsConfig the operator refuses is refused: one without a certificate or a key, or naming one twice. corsOrigin is a regular expression, anchored at both ends, of the origins a browser may call the API from, so .* admits every origin; refused where version is under v0.34.2, which the operator does not pass it to." + decoded + "AlertmanagerWebSpec in its API reference."),
+		"autoGomemlimit":            object("autoGomemlimit: sets the GOMEMLIMIT of Alertmanager from the memory limit of its container: enabled, and with it ratio and refreshInterval. ratio and refreshInterval are refused unless enabled is true, since the operator passes neither otherwise. Refused where version is under v0.35.0, which the operator does not pass it to." + decoded + "AutoGomemlimitSpec in its API reference."),
 		"limits":                    object("limits: the limits Alertmanager is started with: maxSilences and maxPerSilenceBytes. Refused where version is under v0.28.0, which the operator does not pass them to." + decoded + "AlertmanagerLimitsSpec in its API reference."),
 		"clusterTLS":                object("clusterTLS: the mutual TLS configuration of the gossip protocol: server and client, both required. Refused where version is under v0.24.0, for which the operator mounts no cluster TLS configuration. A server or client the operator refuses is refused: a server without a certificate or a key, a client without a certificate, or either naming one twice." + decoded + "ClusterTLSConfig in its API reference."),
 		"alertmanagerConfiguration": object("alertmanagerConfiguration: the Alertmanager configuration, taken from the AlertmanagerConfig object `name` names in the same namespace, with global parameters and notification templates; it takes precedence over configSecret. A template whose key an earlier one names is refused: the operator skips it. Experimental upstream. Every credential in it is the key of a Secret." + decoded + "AlertmanagerConfiguration in its API reference."),
@@ -272,12 +273,30 @@ var alertmanagerRequiredText = requiredFields(map[string]string{ //nolint:gosec 
 var alertmanagerRulesLeft = map[string]string{
 	"updateStrategy": "!(self.type != 'RollingUpdate' && has(self.rollingUpdate)) (rollingUpdate requires type to be RollingUpdate)",
 
-	// The rules of two fields the kind refuses as not offered yet
-	// (validateAlertmanagerAt), which the walk of the type still reaches.
 	"autoGomemlimit": "!has(self.ratio) || (quantity(string(self.ratio)).compareTo(quantity('0')) > 0 && quantity(string(self.ratio)).compareTo(quantity('1')) <= 0) (ratio must be greater than 0 and less than or equal to 1)",
 	"web.corsOrigin": "''.matches('^(?:'+self+')$') || !''.matches('^(?:'+self+')$') (corsOrigin must be a valid regular expression)",
 
 	"alertmanagerConfiguration.global.telegram": "!has(self.botToken) || !has(self.botTokenFile) (botToken and botTokenFile are mutually exclusive.)",
+}
+
+// refuseUnreadAutoGomemlimit refuses a ratio or a refreshInterval of
+// autoGomemlimit without enabled: true: the operator passes each flag only
+// beside --auto-gomemlimit, at every version
+// (pkg/alertmanager/statefulset.go).
+func refuseUnreadAutoGomemlimit(a *monitoringv1.AutoGomemlimitSpec) error {
+	if a == nil || (a.Enabled != nil && *a.Enabled) {
+		return nil
+	}
+	var field string
+	switch {
+	case a.Ratio != nil:
+		field = "ratio"
+	case a.RefreshInterval != nil:
+		field = "refreshInterval"
+	default:
+		return nil
+	}
+	return errors.Errorf("autoGomemlimit.%s: the Prometheus operator passes it to Alertmanager only where autoGomemlimit.enabled is true; set enabled to true, or leave it unset", field)
 }
 
 // validateAlertmanager refuses, with or without an environment policy, the
@@ -312,11 +331,8 @@ func validateAlertmanagerAt(spec *monitoringv1.AlertmanagerSpec, level oam.Image
 			return errors.Errorf("%s: not authorable: the Prometheus operator deprecates the field, and composes the image it yields outside what the object states; use image", field.path)
 		}
 	}
-	if spec.AutoGomemlimit != nil {
-		return refuseNotOffered("autoGomemlimit", promOpSince096)
-	}
-	if spec.Web != nil && spec.Web.CORSOrigin != nil {
-		return refuseNotOffered("web.corsOrigin", promOpSince096)
+	if err := refuseUnreadAutoGomemlimit(spec.AutoGomemlimit); err != nil {
+		return err
 	}
 	if mode := spec.AlertmanagerConfigFileSystemMode; mode != nil && *mode == monitoringv1.AllowAllAlertmanagerConfigFileSystemMode {
 		return errors.New("alertmanagerConfigFileSystemMode: AllowAll is not authorable: it lets every AlertmanagerConfig object read the files of the alertmanager container, which loosens the operator's default (FromAlertmanagerConfigMatcherStrategy); use DenyAll or FromAlertmanagerConfigMatcherStrategy, or leave it unset (go-kure/launcher#1300)")

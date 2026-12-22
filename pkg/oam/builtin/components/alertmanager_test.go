@@ -26,8 +26,6 @@ var alertmanagerUnfixtured = map[string]string{
 	"tag":         "not in the schema; refused when not empty, and an empty one writes nothing (TestAlertmanager_DeprecatedImageFields)",
 	"sha":         "not in the schema; refused when not empty, and an empty one writes nothing (TestAlertmanager_DeprecatedImageFields)",
 	"hostNetwork": "true is refused under the policy the fixture is built under, and the type omits false (TestAlertmanager_HostNetwork)",
-
-	"autoGomemlimit": "not in the schema; refused as not offered yet, added in prometheus-operator v0.96.0 (TestMonitoringKinds_NotOfferedYet)",
 }
 
 // alertmanagerFull sets every other top-level field of the spec, inside
@@ -45,10 +43,11 @@ func alertmanagerFull() map[string]any {
 			"annotations": map[string]any{"example.com/owner": "sre"},
 		},
 		// The version the operator reads every field below at, the latest
-		// minimum being 0.30.0 (alertmanagerVersionGates).
-		"image":            "registry.example/prometheus/alertmanager:v0.30.0",
+		// minimum being 0.35.0 (alertmanagerVersionGates).
+		"image":            "registry.example/prometheus/alertmanager:v0.35.0",
 		"imagePullPolicy":  "IfNotPresent",
-		"version":          "v0.30.0",
+		"version":          "v0.35.0",
+		"autoGomemlimit":   map[string]any{"enabled": true, "ratio": "0.8", "refreshInterval": "1m"},
 		"imagePullSecrets": []any{map[string]any{"name": "registry-credentials"}},
 		"secrets":          []any{"alertmanager-tls"},
 		"configMaps":       []any{"alertmanager-templates"},
@@ -130,7 +129,7 @@ func alertmanagerFull() map[string]any {
 		"hostAliases":                         []any{map[string]any{"ip": "192.0.2.20", "hostnames": []any{"smtp.internal"}}},
 		"web": map[string]any{
 			"tlsConfig": webTLS, "httpConfig": map[string]any{"http2": true},
-			"getConcurrency": 0, "timeout": 30,
+			"getConcurrency": 0, "timeout": 30, "corsOrigin": "https://ui.example.com",
 		},
 		"limits": map[string]any{"maxSilences": 100, "maxPerSilenceBytes": "1MB"},
 		"clusterTLS": map[string]any{

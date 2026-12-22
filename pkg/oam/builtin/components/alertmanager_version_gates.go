@@ -126,6 +126,13 @@ var alertmanagerVersionGates = []versionGate[monitoringv1.AlertmanagerSpec]{
 	{"clusterPeerName", "0.30.0", amFlagDropped, func(s *monitoringv1.AlertmanagerSpec) bool {
 		return set(s.ClusterPeerName)
 	}},
+	{"web.corsOrigin", "0.34.2", amFlagDropped, func(s *monitoringv1.AlertmanagerSpec) bool {
+		return s.Web != nil && s.Web.CORSOrigin != nil
+	}},
+	// Without enabled the block passes no flag (refuseUnreadAutoGomemlimit).
+	{"autoGomemlimit", "0.35.0", amFlagDropped, func(s *monitoringv1.AlertmanagerSpec) bool {
+		return s.AutoGomemlimit != nil && s.AutoGomemlimit.Enabled != nil
+	}},
 
 	// The global block of alertmanagerConfiguration, as the operator converts
 	// it (convertGlobalConfig) and then checks it
