@@ -1179,7 +1179,7 @@ and by scope, whatever component or trait emits it.
   - The CRDs carry 46 expression rules. 34 that read one document are checked: a
     catalog's one image per major version and one component image per key; a role's
     reserved names, `ensure: absent`, a password Secret beside `disablePassword: true`,
-    a client certificate without `login: true`, the six on its `duration` and
+    an enabled client certificate without `login: true`, the six on its `duration` and
     `renewBefore`, and the thirteen on its `password`; a publication's choice between all
     tables and a list of objects, an object's between a schema's tables and one table,
     and a column list beside a schema's tables. The other 12 refuse a change of the

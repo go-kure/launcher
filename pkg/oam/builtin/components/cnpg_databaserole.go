@@ -71,13 +71,13 @@ func (h *CnpgDatabaseRoleHandler) declaredSchema() map[string]oam.PropertySchema
 		},
 		"password": {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true,
-			Description: spec + "password: has the operator manage the password: mode (required: generate, secret, external or setNull); secret, a Secret's name (required for secret; unset, generate uses <object name>-password); for generate only: criteria, duration (at least 1m) and renewBefore (at most half of duration). Not with passwordSecret or disablePassword: true.",
+			Description: spec + "password: has the operator manage the password: mode (required: generate, secret, external or setNull); secret, a Secret's name (required for secret; unset, generate uses <object name>-password); for generate only: criteria, duration (at least 1m) and renewBefore (at most half of duration, in whole seconds, only with it). Not with passwordSecret or disablePassword: true.",
 		},
 		"connectionLimit": {
 			Type:        oam.PropertyTypeInteger,
 			Description: spec + "connectionLimit: how many concurrent connections the role can make. Unset, the API's default applies: -1, no limit. An authored 0 is refused: the API type omits it, and the default would apply in its place.",
 		},
-		"validUntil": str("validUntil: the date and time after which the role's password is no longer valid, in RFC 3339 form (\"2030-01-01T00:00:00Z\"), to the second; it is written in UTC. A fraction of a second and the zero time (0001-01-01T00:00:00Z) are refused: the API type cannot write them. Unset, the password never expires."),
+		"validUntil": str("validUntil: the date and time after which the role's password is no longer valid, in RFC 3339 form (\"2030-01-01T00:00:00Z\"), to the second; it is written in UTC. A fraction of a second and the zero time (0001-01-01T00:00:00Z) are refused: the API type cannot write them. Unset, the password never expires, unless password.duration gives a generated one a lifetime."),
 		"inRoles": {
 			Type:        oam.PropertyTypeArray,
 			Description: spec + "inRoles: the existing roles the role is a member of.",
@@ -228,7 +228,9 @@ func validateCnpgRolePassword(password *cnpgv1.PasswordConfiguration) error {
 		return errors.Errorf("password.duration: must be at least 1m (a rule of the DatabaseRole CRD), got %s", duration.Duration)
 	case renew != nil && duration == nil:
 		return errors.New("password.renewBefore: requires password.duration (a rule of the DatabaseRole CRD)")
-	case renew != nil && int64(renew.Duration/time.Second)*2 > int64(duration.Duration/time.Second):
+	// CEL's getSeconds() truncates the duration's float64 Seconds(), which
+	// rounds differently from an integer division.
+	case renew != nil && int64(renew.Duration.Seconds())*2 > int64(duration.Duration.Seconds()):
 		return errors.Errorf("password.renewBefore: must be at most half of duration (a rule of the DatabaseRole CRD), got %s of %s", renew.Duration, duration.Duration)
 	}
 	if password.Criteria != nil {
@@ -262,7 +264,7 @@ func validateCnpgPasswordCriteria(criteria *cnpgv1.PasswordCriteria) error {
 		letters = 26
 	}
 	switch {
-	// Compared without adding, so that no authored count overflows.
+	// Compared without adding, so that no count of zero or more overflows.
 	case digits > length || symbols > length-digits:
 		return errors.Errorf("password.criteria: digits and symbols ask for more characters than the length: %d digits and %d symbols in %d", digits, symbols, length)
 	case criteria.AllowRepeat:

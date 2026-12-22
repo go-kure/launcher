@@ -354,8 +354,13 @@ var cnpgFurtherKinds = []struct {
 						breaks: []map[string]any{cnpgFurtherPassword("generate", "renewBefore", "1h")},
 					},
 					{
-						want:   "password.renewBefore: must be at most half of duration",
-						breaks: []map[string]any{cnpgFurtherPassword("generate", "duration", "1h", "renewBefore", "31m")},
+						want: "password.renewBefore: must be at most half of duration",
+						breaks: []map[string]any{
+							cnpgFurtherPassword("generate", "duration", "1h", "renewBefore", "31m"),
+							// CEL takes the seconds of a duration as a float64, which rounds
+							// this renewBefore up to 20000000.
+							cnpgFurtherPassword("generate", "duration", "39999999s", "renewBefore", "19999999.999999999s"),
+						},
 					},
 				},
 				[]map[string]any{

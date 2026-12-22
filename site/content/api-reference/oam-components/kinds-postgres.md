@@ -238,8 +238,9 @@ refused by it.
 **Not checked**, and the API server's or the operator's to refuse:
 - a role's `password.mode: ""`; any other value than the four modes and the
   empty one is refused by the property's schema;
-- a role's `password.criteria`: a `length` outside 8 to 1024, a negative
-  `digits` or `symbols`, a `symbolCharacters` that is empty or holds anything but
+- a role's `password.criteria`: a `length` outside 8 to 1024 (`length: 0` is
+  refused, since the type omits it and the CRD's default `24` would apply), a
+  negative `digits` or `symbols`, a `symbolCharacters` that is empty or holds anything but
   ASCII punctuation, and more distinct symbols than its distinct characters
   provide, which the CRD's rules admit;
 - the number of a catalog's images (one to eight) and of its component images
@@ -1394,10 +1395,11 @@ server would have; a test derives that list from the CRD too. An authored
 `ensure: ""` there is refused by its path (`schemas[0].ensure: "" is refused by
 the Database CRD, …`) rather than written as `present`, since the CRD's enum
 refuses it as written; an explicit null is absence and takes the default.
-`permissions` (on the database: `all`, `connect`, `create`, `temporary`) and
-`schemas[].permissions` (`usage`, `create`) are lists of `name` and `type`
-(`grant`, the default, or `revoke`; an authored `type: ""` is refused, and
-another value is the API server's to refuse). The role
+`permissions` (on the database, under `all`, `connect`, `create` and
+`temporary`) and `schemas[].permissions` (under `usage` and `create`) hold
+lists of entries with a `name` and a `type` (`grant`, the default, or `revoke`;
+an authored `type: ""` is refused, and another value is the API server's to
+refuse). The role
 `public` is PostgreSQL's `PUBLIC`, and removing an entry does not undo what it
 granted or revoked. A role listed twice for one privilege, or both granted and
 revoked it, is the operator webhook's to refuse, and an authored `name: ""` the
