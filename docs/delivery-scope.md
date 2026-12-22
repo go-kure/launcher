@@ -2041,7 +2041,8 @@ and by scope, whatever component or trait emits it.
     entry written alike (a path written otherwise is admitted, as on `alertmanager`,
     go-kure/launcher#1050); `dnsPolicy: None` without a
     nameserver, which the operator copies into the pods; and a name whose data volume or
-    first rule ConfigMap volume is not a DNS-1123 label (no dot, at most 38 characters)
+    pod hostname is not a DNS-1123 label, or whose StatefulSet name is over 52
+    characters (no dot, at most 39 characters where a replica runs)
     are each refused. So is a field the operator reads only from some Thanos version on,
     where `version` is below it, or the operator's default v0.42.5 where it is unset
     (go-kure/launcher#976); `web-config` stays reserved whatever `version` names. A remote
@@ -2210,16 +2211,16 @@ and by scope, whatever component or trait emits it.
     (as `/dev/stdout`) is judged by the pod's mounts alone, like any other; nor is a log
     file below the version it is read from judged, which the version gate
     refuses instead; a negative request or limit; and a
-    name whose data volume, last rule ConfigMap volume mounted whatever the rules
-    (`prometheus-<name>-rulefiles-2` where `ruleConfigMapsMinimumCount` is unset)
-    or last pod hostname of the last shard is not a DNS-1123 label (no dot, at most 40
-    characters at that default, fewer where the authored shards and replicas make the hostname longer),
-    or whose last shard's StatefulSet name is over 52 characters, which the StatefulSet
+    name whose data volume or last pod hostname of the last shard is not a DNS-1123
+    label (no dot), or whose last shard's StatefulSet name is over 52 characters (so at
+    most 41 characters with one shard, fewer with more), which the StatefulSet
     controller's `controller-revision-hash` pod label carries with a hash of up to 10
-    (the hostname and the label only where a replica runs).
-    The operator mounts `ruleConfigMapsMinimumCount` rule ConfigMaps, or three, whatever
-    the rules, and more only for large rule sets the object does not name, whose names
-    are not checked; the log file checks know the first 1000 of them.
+    (the hostname and the label only where a replica runs). The volume of a rule
+    ConfigMap binds no name: from prometheus-operator v0.96.0 the operator shortens one
+    over 63 characters.
+    The operator mounts `ruleConfigMapsMinimumCount` rule ConfigMaps, or three, and
+    never none, whatever the rules, and more only for large rule sets the object does
+    not name; the log file checks know the first 1000 of them.
   - **An `excludedFromEnforcement` entry that leaves `group` out is written with
     `monitoring.coreos.com`,** and an authored empty group is refused by the entry's
     index: the Go type writes the field even when empty, and the API admits only that

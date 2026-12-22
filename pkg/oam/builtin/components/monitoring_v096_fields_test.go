@@ -83,7 +83,7 @@ func TestAlertmanager_AutoGomemlimitUnread(t *testing.T) {
 		"ratio disabled":           {map[string]any{"enabled": false, "ratio": "0.8"}, "autoGomemlimit.ratio"},
 		"refreshInterval disabled": {map[string]any{"enabled": false, "refreshInterval": "1m"}, "autoGomemlimit.refreshInterval"},
 	} {
-		want := tc.path + ": the Prometheus operator passes it to Alertmanager only where autoGomemlimit.enabled is true"
+		want := tc.path + ": the Prometheus operator passes it to Alertmanager only where autoGomemlimit.enabled is true; set enabled to true, which needs version v0.35.0 or later, or leave it unset"
 		_, err := alertmanagerThrough(t, v096Alertmanager(map[string]any{"autoGomemlimit": tc.limit}))
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: err = %v, want one mentioning %q", name, err, want)
@@ -175,8 +175,8 @@ func TestThanosRuler_V096NeverRead(t *testing.T) {
 }
 
 // TestPrometheus_RuleConfigMapsMinimumCount: the operator mounts at least that
-// many rule ConfigMaps, 3 where it is unset, so the name check and the log file
-// checks follow the count. The log file checks know the first 1000.
+// many rule ConfigMaps, 3 where it is unset and always the first, so the log
+// file checks follow the count. They know the first 1000.
 func TestPrometheus_RuleConfigMapsMinimumCount(t *testing.T) {
 	build := func(component string, count *int, extra map[string]any) error {
 		props := v096Prometheus(extra)
@@ -188,32 +188,12 @@ func TestPrometheus_RuleConfigMapsMinimumCount(t *testing.T) {
 	}
 
 	for name, tc := range map[string]struct {
-		length int
-		count  *int
-		volume string // the rule ConfigMap volume the refusal names, or "" where it builds
-	}{
-		"41 characters, none mounted":   {41, new(0), ""},
-		"41 characters, one mounted":    {41, new(1), "-rulefiles-0"},
-		"41 characters, unset":          {41, nil, "-rulefiles-2"},
-		"40 characters, unset":          {40, nil, ""},
-		"40 characters, eleven of them": {40, new(11), "-rulefiles-10"},
-	} {
-		component := strings.Repeat("a", tc.length)
-		err := build(component, tc.count, nil)
-		switch {
-		case tc.volume == "" && err != nil:
-			t.Errorf("%s: err = %v, want it built", name, err)
-		case tc.volume != "" && (err == nil || !strings.Contains(err.Error(), `"prometheus-`+component+tc.volume+`", which must be a DNS-1123 label`)):
-			t.Errorf("%s: err = %v, want the volume %s refused", name, err, tc.volume)
-		}
-	}
-
-	for name, tc := range map[string]struct {
 		count   *int
 		ordinal int
 		refused bool
 	}{
-		"none mounted":                 {new(0), 0, false},
+		"a count of 0, the first":      {new(0), 0, true},
+		"a count of 0, the second":     {new(0), 1, false},
 		"one mounted, the first":       {new(1), 0, true},
 		"one mounted, the second":      {new(1), 1, false},
 		"unset, the third":             {nil, 2, true},
@@ -234,6 +214,23 @@ func TestPrometheus_RuleConfigMapsMinimumCount(t *testing.T) {
 			t.Errorf("%s: err = %v, want it built", name, err)
 		case tc.refused && (err == nil || !strings.Contains(err.Error(), want)):
 			t.Errorf("%s: err = %v, want one mentioning %q", name, err, want)
+		}
+	}
+}
+
+// TestPrometheus_V096Refusals: an empty mode, which the API refuses, and a log
+// file in the read-only mount of a googleIAM credential.
+func TestPrometheus_V096Refusals(t *testing.T) {
+	logFile := v096Entry(map[string]any{"googleIAM": v096GoogleIAM})
+	logFile["queryLogFile"] = "/etc/prometheus/google-iam/gcp/query.log"
+	logFile["containers"] = []any{map[string]any{"name": "prometheus", "securityContext": map[string]any{"readOnlyRootFilesystem": false}}}
+	for want, props := range map[string]map[string]any{
+		`remoteWrite[0].mode: "" is not a mode`:                       v096Entry(map[string]any{"mode": ""}),
+		"under the read-only mount at /etc/prometheus/google-iam/gcp": logFile,
+	} {
+		_, err := (&components.PrometheusHandler{}).ToApplicationConfig(&oam.Component{Name: "fast", Type: "prometheus", Properties: v096Prometheus(props)}, "monitoring")
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("err = %v, want one mentioning %q", err, want)
 		}
 	}
 }

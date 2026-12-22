@@ -1035,11 +1035,11 @@ func TestThanosRuler_PodMetadata(t *testing.T) {
 }
 
 // TestThanosRuler_Name: the operator names the data volume
-// thanos-ruler-<name>-data, unless a claim template's name names it, and the
-// first rule ConfigMap and its volume thanos-ruler-<name>-rulefiles-0; the API
-// refuses a volume name that is not a DNS-1123 label. A name either breaks is
-// refused, naming the component or the objectName it came from; the longest
-// the rule ConfigMap's volume allows, 38 characters, builds.
+// thanos-ruler-<name>-data, unless a claim template's name names it, and each
+// pod takes the hostname of its StatefulSet, thanos-ruler-<name>, and an
+// ordinal, and a label of that StatefulSet's name and a hash. A name one of
+// these breaks is refused, naming the component or the objectName it came
+// from; the longest the label allows, 39 characters, builds.
 func TestThanosRuler_Name(t *testing.T) {
 	h := &components.ThanosRulerHandler{}
 	named := trStorage(map[string]any{"volumeClaimTemplate": map[string]any{"metadata": map[string]any{"name": "data"}, "spec": trClaim}})
@@ -1048,14 +1048,14 @@ func TestThanosRuler_Name(t *testing.T) {
 		props     map[string]any
 		want      string
 	}{
-		"a component name over 38 characters": {strings.Repeat("a", 39), nil,
-			`thanosruler "` + strings.Repeat("a", 39) + `": the component name is the ThanosRuler's name, and the Prometheus operator names the volume of the first rule ConfigMap "thanos-ruler-` + strings.Repeat("a", 39) + `-rulefiles-0", which must be a DNS-1123 label`},
+		"a component name over 39 characters": {strings.Repeat("a", 40), nil,
+			`thanosruler "` + strings.Repeat("a", 40) + `": the component name is the ThanosRuler's name, and the Prometheus operator names the StatefulSet "thanos-ruler-` + strings.Repeat("a", 40) + `", of 53 characters`},
 		"a component name over 45 characters": {strings.Repeat("a", 46), nil,
 			`the Prometheus operator names the data volume "thanos-ruler-` + strings.Repeat("a", 46) + `-data", which must be a DNS-1123 label`},
 		"a dotted objectName": {"web", map[string]any{oam.ObjectNameProperty: "rules.example"},
 			`"rules.example" is not a valid name for this ThanosRuler: the Prometheus operator names the data volume "thanos-ruler-rules.example-data"`},
 		"a dotted objectName and a named claim template": {"web", map[string]any{oam.ObjectNameProperty: "rules.example", "storage": named["storage"]},
-			`the Prometheus operator names the volume of the first rule ConfigMap "thanos-ruler-rules.example-rulefiles-0"`},
+			`the pod of the last replica takes the hostname "thanos-ruler-rules.example-0"`},
 		"a rule ConfigMap's volume of the objectName": {"web", trVolume(map[string]any{oam.ObjectNameProperty: "rules"}, "thanos-ruler-rules-rulefiles-0"),
 			`volumes[0] "thanos-ruler-rules-rulefiles-0": the name is a volume the Prometheus operator adds for a rule ConfigMap it generates`},
 	} {
@@ -1070,8 +1070,11 @@ func TestThanosRuler_Name(t *testing.T) {
 		component string
 		props     map[string]any
 	}{
-		"38 characters":                      {strings.Repeat("a", 38), nil},
-		"38 characters and a named template": {strings.Repeat("a", 38), named},
+		// The rule ConfigMap volume thanos-ruler-<39>-rulefiles-0 is 64
+		// characters, which the operator shortens.
+		"39 characters":                      {strings.Repeat("a", 39), nil},
+		"39 characters and a named template": {strings.Repeat("a", 39), named},
+		"45 characters, no replica's pod":    {strings.Repeat("a", 45), map[string]any{"replicas": 0}},
 		// The component's name is not the object's.
 		"a rule ConfigMap's volume of the component name": {"web", trVolume(map[string]any{oam.ObjectNameProperty: "rules"}, "thanos-ruler-web-rulefiles-0")},
 	} {
