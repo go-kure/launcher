@@ -1923,8 +1923,9 @@ and by scope, whatever component or trait emits it.
   - **The module ships no CRD.** The required fields are held to the markers of its
     source. The build reads no CRD (the one vendored for the tests, go-kure/launcher#883,
     is test data), so the expression rules the spec reaches (an `updateStrategy` with
-    a `rollingUpdate` must be of type `RollingUpdate`, and those of the fields the kind
-    refuses as not offered yet) are not checked at build: they are listed
+    a `rollingUpdate` must be of type `RollingUpdate`, the range of
+    `autoGomemlimit.ratio` and the regular expression of `web.corsOrigin`) are not
+    checked at build: they are listed
     (`alertmanagerRulesLeft`) and left to the API server, which refuses the object at apply. On a listed container, init container or volume, and on a patch of one of
     the operator's own containers too, the kind refuses what the pod kinds refuse: an
     authored `0` on a probe timing, an empty string the API server defaults, and a
@@ -1987,6 +1988,9 @@ and by scope, whatever component or trait emits it.
     and each is held to the list. An unset `version` is judged against the operator
     release launcher vendors (v0.96.0, default v0.35.1), as the deployed operator's
     default is unknown at build time; at v0.35.1 no field is refused.
+    `autoGomemlimit.ratio` or `.refreshInterval` without `enabled: true` is refused at
+    every version, as the operator passes neither then. `web.corsOrigin` is written as
+    authored and no policy reads it; a regular expression such as `.*` admits every origin.
 - **Shipped: `thanosruler`, the ThanosRuler of the same API** (`thanosruler.go`, on
   what `monitoring_workload.go` shares): the strict projection of `ThanosRulerSpec`, built
   on `policyHeldKind`, namespaced, declaring its object and taking `objectName`. Launcher
@@ -2032,7 +2036,8 @@ and by scope, whatever component or trait emits it.
     named as a volume the operator adds (`tls-assets`, `web-config`,
     `remote-write-config`, each Secret key's, the rule ConfigMaps'
     `thanos-ruler-<name>-rulefiles-<n>`, the data volume); an entry of `volumeMounts` at
-    a path it mounts at in the thanos-ruler container, or at the path of an earlier
+    a path it mounts at in the thanos-ruler container (the Secret of each `googleIAM`
+    credential, at `/etc/thanos/google-iam/<secret>`, among them), or at the path of an earlier
     entry written alike (a path written otherwise is admitted, as on `alertmanager`,
     go-kure/launcher#1050); `dnsPolicy: None` without a
     nameserver, which the operator copies into the pods; and a name whose data volume or
@@ -2045,9 +2050,11 @@ and by scope, whatever component or trait emits it.
     states for it. Where the gates admit `azureAd` (0.32.0 on), an entry's `azureAd` with
     no authentication method, which the operator refuses whatever it drops, is refused,
     naming the methods it passes to Thanos there. At every `version` the operator can
-    parse, an entry's `azureAd.workloadIdentity`, `azureAd.scope`,
-    `queueConfig.maxRetries` and a `sigv4.externalId` with a `roleArn`, which it passes
-    to Thanos at no version (it refuses the first), are refused
+    parse, an entry's `azureAd.workloadIdentity`, `azureAd.scope`, `mode`,
+    `queueConfig.shardByLabels`, `queueConfig.maxRetries` and a `sigv4.externalId`
+    with a `roleArn`, which it passes to Thanos at no version (it refuses the first;
+    where no other `azureAd` method is named, the refusal names those that take its
+    place), are refused
     (go-kure/launcher#1020), unless the missing method or a gate of `remoteWrite` or of
     `azureAd` is refused first. Left to
     the operator, which fails the reconcile on each: neither
@@ -2136,7 +2143,8 @@ and by scope, whatever component or trait emits it.
     volume), and two entries of `secrets` or of `configMaps` the operator gives one
     volume name, or one whose volume name the operator cuts to 63 characters after a
     `-`; an entry of `volumeMounts` at a path the operator mounts at in the
-    prometheus container (the web TLS credentials' volumes and mounts excepted, which
+    prometheus container (the Secret of each `googleIAM` credential, at
+    `/etc/prometheus/google-iam/<secret>`, among them; the web TLS credentials' volumes and mounts excepted, which
     are left to the API, as on the Alertmanager), and of `thanos.volumeMounts` at one it mounts at in the sidecar
     (`/prometheus` where object storage is configured, `/etc/thanos/config`, which it
     mounts from Thanos 0.24.0, whatever version is named), or with any field but `name`
@@ -2202,14 +2210,16 @@ and by scope, whatever component or trait emits it.
     (as `/dev/stdout`) is judged by the pod's mounts alone, like any other; nor is a log
     file below the version it is read from judged, which the version gate
     refuses instead; a negative request or limit; and a
-    name whose data volume, third rule ConfigMap volume `prometheus-<name>-rulefiles-2`
+    name whose data volume, last rule ConfigMap volume mounted whatever the rules
+    (`prometheus-<name>-rulefiles-2` where `ruleConfigMapsMinimumCount` is unset)
     or last pod hostname of the last shard is not a DNS-1123 label (no dot, at most 40
-    characters, fewer where the authored shards and replicas make the hostname longer),
+    characters at that default, fewer where the authored shards and replicas make the hostname longer),
     or whose last shard's StatefulSet name is over 52 characters, which the StatefulSet
     controller's `controller-revision-hash` pod label carries with a hash of up to 10
     (the hostname and the label only where a replica runs).
-    The operator mounts three rule ConfigMaps whatever the rules and more only for large
-    rule sets the object does not name; the name of an eleventh is not checked.
+    The operator mounts `ruleConfigMapsMinimumCount` rule ConfigMaps, or three, whatever
+    the rules, and more only for large rule sets the object does not name, whose names
+    are not checked; the log file checks know the first 1000 of them.
   - **An `excludedFromEnforcement` entry that leaves `group` out is written with
     `monitoring.coreos.com`,** and an authored empty group is refused by the entry's
     index: the Go type writes the field even when empty, and the API admits only that

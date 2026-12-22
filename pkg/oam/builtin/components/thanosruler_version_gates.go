@@ -213,6 +213,12 @@ var thanosRulerNeverReadFields = []thanosRulerNeverRead{
 	{"remoteWrite[].azureAd.scope", thanosRulerRemoteWriteDropped, func(r *monitoringv1.RemoteWriteSpec) bool {
 		return r.AzureAD != nil && r.AzureAD.Scope != nil
 	}},
+	{"remoteWrite[].mode", thanosRulerRemoteWriteDropped, func(r *monitoringv1.RemoteWriteSpec) bool {
+		return r.Mode != nil
+	}},
+	{"remoteWrite[].queueConfig.shardByLabels", thanosRulerRemoteWriteDropped, func(r *monitoringv1.RemoteWriteSpec) bool {
+		return r.QueueConfig != nil && len(r.QueueConfig.ShardByLabels) > 0
+	}},
 	// Without a roleArn the API server refuses the object at apply
 	// (thanosRulerRulesLeft), and the operator never reads it.
 	{"remoteWrite[].sigv4.externalId", thanosRulerRemoteWriteDropped, func(r *monitoringv1.RemoteWriteSpec) bool {
@@ -230,10 +236,27 @@ var thanosRulerNeverReadFields = []thanosRulerNeverRead{
 func refuseThanosRulerNeverRead(spec *monitoringv1.ThanosRulerSpec) error {
 	for _, f := range thanosRulerNeverReadFields {
 		if anyOf(spec.RemoteWrite, f.authored) {
-			return errors.Errorf("%s: the Prometheus operator does not pass it to Thanos at any version: it %s; leave %s unset", f.path, f.below, f.path)
+			return f.refusal("leave " + f.path + " unset")
 		}
 	}
 	return nil
+}
+
+// refusal refuses f, with remedy as what the author does instead.
+func (f thanosRulerNeverRead) refusal(remedy string) error {
+	return errors.Errorf("%s: the Prometheus operator does not pass it to Thanos at any version: it %s; %s", f.path, f.below, remedy)
+}
+
+// refuseThanosRulerWorkloadIdentityOnly refuses an azureAd whose only method is
+// workloadIdentity, the first row of thanosRulerNeverReadFields. From Thanos
+// 0.32.0, which reads azureAd, unsetting it alone would leave no method, so the
+// methods that take its place are named.
+func refuseThanosRulerWorkloadIdentityOnly(v semver.Version) error {
+	f := thanosRulerNeverReadFields[0]
+	if v.LT(semver.MustParse("0.32.0")) {
+		return f.refusal("leave " + f.path + " unset")
+	}
+	return f.refusal("set " + thanosRulerAzureADMethodsAt(v) + " in its place, or leave remoteWrite[].azureAd unset")
 }
 
 // validateThanosRulerVersion refuses a field of thanosRulerVersionGates that
@@ -280,7 +303,7 @@ func refuseThanosRulerAtVersion(spec *monitoringv1.ThanosRulerSpec, v semver.Ver
 		return err
 	}
 	if anyOf(spec.RemoteWrite, thanosRulerWorkloadIdentityOnly) {
-		return refuseThanosRulerNeverRead(spec)
+		return refuseThanosRulerWorkloadIdentityOnly(v)
 	}
 	if misses := gateMisses(spec, v, at, "Thanos", gatesOf(thanosRulerAllVersionGates)); len(misses) > 1 {
 		return refuseVersionMisses(misses, authoredRange(spec, gatesOf(thanosRulerAllVersionGates), nil), at, "version")
@@ -315,10 +338,10 @@ func thanosRulerWorkloadIdentityOnly(r *monitoringv1.RemoteWriteSpec) bool {
 
 // thanosRulerRefusingGate reports whether the gate of path is one whose miss
 // leads the operator to refuse the object at reconcile, or may: remoteWrite
-// itself, every gate of an entry's azureAd and every relabeling action the
-// operator's validator refuses below its version.
+// itself, every gate of an entry's azureAd and googleIAM and every relabeling
+// action the operator's validator refuses below its version.
 func thanosRulerRefusingGate(path string) bool {
-	return path == "remoteWrite" || strings.HasPrefix(path, "remoteWrite[].azureAd") || strings.HasPrefix(path, "remoteWrite[].writeRelabelConfigs[].action")
+	return path == "remoteWrite" || path == "remoteWrite[].googleIAM" || strings.HasPrefix(path, "remoteWrite[].azureAd") || strings.HasPrefix(path, "remoteWrite[].writeRelabelConfigs[].action")
 }
 
 // thanosRulerAzureADMethodsAt names the authentication methods of azureAd the

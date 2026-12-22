@@ -66,7 +66,7 @@ func thanosRulerGateRows() []gateRow {
 		gate(sts, mss, `version.GTE(semver.MustParse("0.21.0"))`, "web.tlsConfig", "web.httpConfig"),
 		{
 			file: sts, fn: mss, cond: `operator.PrometheusVersionForThanos(version).GTE(semver.MustParse(prompkg.GoogleIAMMinVersion))`,
-			not: "mounts the credentials of remoteWrite[].googleIAM, a field the kind refuses until it publishes it (added in prometheus-operator v0.96.0), so the object never authors it",
+			not: "mounts the credentials of remoteWrite[].googleIAM from the Prometheus equivalent the configuration names them at; the field's gate is the prometheus kind's, moved to Thanos (thanosRulerRemoteWriteGates)",
 		},
 	}
 }
@@ -306,8 +306,10 @@ func thanosRulerNeverReadFixtures() map[string]map[string]any {
 		"remoteWrite[].azureAd.workloadIdentity": rw(m{"azureAd": m{"cloud": "AzurePublic", "workloadIdentity": m{
 			"clientId": "00000000-0000-0000-0000-000000000000", "tenantId": "00000000-0000-0000-0000-000000000001",
 		}}}),
-		"remoteWrite[].azureAd.scope":          rw(m{"azureAd": m{"managedIdentity": managed, "scope": "https://monitor.azure.com/.default"}}),
-		"remoteWrite[].queueConfig.maxRetries": rw(m{"queueConfig": m{"maxRetries": 3}}),
+		"remoteWrite[].azureAd.scope":             rw(m{"azureAd": m{"managedIdentity": managed, "scope": "https://monitor.azure.com/.default"}}),
+		"remoteWrite[].queueConfig.maxRetries":    rw(m{"queueConfig": m{"maxRetries": 3}}),
+		"remoteWrite[].mode":                      rw(m{"mode": "None"}),
+		"remoteWrite[].queueConfig.shardByLabels": rw(m{"queueConfig": m{"shardByLabels": []any{"cluster"}}}),
 		"remoteWrite[].sigv4.externalId": rw(m{"sigv4": m{
 			"region": "eu-west-1", "roleArn": "arn:aws:iam::123456789012:role/metrics", "externalId": "payments",
 		}}),
@@ -334,9 +336,11 @@ func TestThanosRulerNeverRead_Refused(t *testing.T) {
 		"remoteWrite[].azureAd.workloadIdentity": func(e map[string]any) {
 			e["azureAd"] = map[string]any{"managedIdentity": map[string]any{"clientId": "00000000-0000-0000-0000-000000000000"}}
 		},
-		"remoteWrite[].azureAd.scope":          func(e map[string]any) { delete(e["azureAd"].(map[string]any), "scope") },
-		"remoteWrite[].sigv4.externalId":       func(e map[string]any) { delete(e["sigv4"].(map[string]any), "externalId") },
-		"remoteWrite[].queueConfig.maxRetries": func(e map[string]any) { delete(e, "queueConfig") },
+		"remoteWrite[].azureAd.scope":             func(e map[string]any) { delete(e["azureAd"].(map[string]any), "scope") },
+		"remoteWrite[].sigv4.externalId":          func(e map[string]any) { delete(e["sigv4"].(map[string]any), "externalId") },
+		"remoteWrite[].queueConfig.maxRetries":    func(e map[string]any) { delete(e, "queueConfig") },
+		"remoteWrite[].mode":                      func(e map[string]any) { delete(e, "mode") },
+		"remoteWrite[].queueConfig.shardByLabels": func(e map[string]any) { delete(e, "queueConfig") },
 	}
 	for _, f := range thanosRulerNeverReadFields {
 		props, ok := fixtures[f.path]
@@ -346,6 +350,11 @@ func TestThanosRulerNeverRead_Refused(t *testing.T) {
 				t.Fatalf("no fixture authors %s", f.path)
 			}
 			want := fmt.Sprintf("%s: the Prometheus operator does not pass it to Thanos at any version: it %s; leave %s unset", f.path, f.below, f.path)
+			if f.path == "remoteWrite[].azureAd.workloadIdentity" {
+				// The fixture names no other method, so the remedy depends on
+				// the version (TestThanosRulerWorkloadIdentityOnly_Remedy).
+				want = fmt.Sprintf("%s: the Prometheus operator does not pass it to Thanos at any version: it %s; ", f.path, f.below)
+			}
 			for _, version := range []string{"", "v0.32.0", "v0.42.4", "v1.0.0"} {
 				if err := trBuild(props, version); err == nil || !strings.Contains(err.Error(), want) {
 					t.Errorf("at %q: err = %v, want one mentioning %q", version, err, want)
@@ -419,6 +428,24 @@ func TestThanosRulerNeverRead_Refused(t *testing.T) {
 	}}
 	if err := trBuild(scopeThenWorkload, ""); err == nil || !strings.HasPrefix(err.Error(), "remoteWrite[].azureAd.workloadIdentity: ") {
 		t.Errorf("a scope ahead of a workloadIdentity-only azureAd: err = %v, want the workloadIdentity refused", err)
+	}
+}
+
+// TestThanosRulerWorkloadIdentityOnly_Remedy: an azureAd whose only method is
+// workloadIdentity is told the methods that take its place, from the version
+// that reads azureAd.
+func TestThanosRulerWorkloadIdentityOnly_Remedy(t *testing.T) {
+	props := thanosRulerNeverReadFixtures()["remoteWrite[].azureAd.workloadIdentity"]
+	const unsetAzure = " in its place, or leave remoteWrite[].azureAd unset"
+	for version, want := range map[string]string{
+		"v0.31.0": "; leave remoteWrite[].azureAd.workloadIdentity unset",
+		"v0.32.0": "; set managedIdentity with a clientId or oauth" + unsetAzure,
+		"v0.36.0": "; set managedIdentity with a clientId, oauth or sdk" + unsetAzure,
+		"":        "; set managedIdentity, oauth or sdk" + unsetAzure,
+	} {
+		if err := trBuild(props, version); err == nil || !strings.HasSuffix(err.Error(), want) {
+			t.Errorf("at %q: err = %v, want one ending %q", version, err, want)
+		}
 	}
 }
 

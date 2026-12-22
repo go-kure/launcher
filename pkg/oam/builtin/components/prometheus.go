@@ -141,12 +141,12 @@ func (h *PrometheusHandler) PropertySchema() map[string]oam.PropertySchema {
 		"externalUrl": text("externalUrl: the URL under which Prometheus is reached from outside, which the URLs it generates are built from."),
 		"routePrefix": text("routePrefix: the path prefix Prometheus registers its HTTP handlers under."),
 		"storage":     object("storage: where the Prometheus pods keep their data: emptyDir, ephemeral or volumeClaimTemplate, in that order of precedence. Unset, the storage is the operator's to decide: no storage default of the policy is applied. The storage a claim template requests is held to the EnvironmentPolicy's storage maximum; the size limit of an emptyDir is not. A key the consumer reserves is refused in the labels and annotations of volumeClaimTemplate where it is the arm in use, which the operator copies onto its StatefulSet's volume claim template; beside emptyDir or ephemeral they are not read, nor those of the ephemeral arm's claim template. No claim template takes a component label." + decoded + "StorageSpec in its API reference."),
-		"volumes": objects("volumes: further volumes of the Prometheus pods, beside the ones the operator generates. Two entries of one name are refused. The web TLS credentials' volumes, whose names the operator hashes, are left to the API. Held to the EnvironmentPolicy as a pod's volumes are: hostPath, the storage a generic ephemeral volume's claim requests, the registry of an image volume.",
+		"volumes": objects("volumes: further volumes of the Prometheus pods, beside the ones the operator generates. Two entries of one name are refused. The volumes of the web TLS credentials and of googleIAM credentials, whose names the operator hashes, are left to the API. Held to the EnvironmentPolicy as a pod's volumes are: hostPath, the storage a generic ephemeral volume's claim requests, the registry of an image volume.",
 			"One volume."+core+"Volume in the Kubernetes API reference."),
 		// The rule for mount paths the kubelet reads as equal is
 		// go-kure/launcher#1050, and the subPath rule is go-kure/launcher#1211.
 		// Neither number belongs in the description, which consumers publish.
-		"volumeMounts": objects("volumeMounts: further volume mounts of the prometheus container. An entry at the path of an earlier entry written alike is refused, as the API refuses a container with two mounts at one path. A path written otherwise than another entry's, or than a path the operator mounts at, as /data/ or data beside /data, or /etc/prometheus/config_out/, is admitted: both mounts are made, and one may hide the other, the operator's included; where the kubelet makes the two paths equal (a relative path and its absolute form), CRI-O makes only one of them. The mounts of the web TLS credentials are left to the API. A subPath or subPathExpr of an entry must be relative with no '..' element.",
+		"volumeMounts": objects("volumeMounts: further volume mounts of the prometheus container. An entry at the path of an earlier entry written alike is refused, as the API refuses a container with two mounts at one path. A path written otherwise than another entry's, or than a path the operator mounts at, as /data/ or data beside /data, or /etc/prometheus/config_out/, is admitted: both mounts are made, and one may hide the other, the operator's included; where the kubelet makes the two paths equal (a relative path and its absolute form), CRI-O makes only one of them. A mount path /etc/prometheus/google-iam/<secret> of a remoteWrite entry's googleIAM credentials is refused whatever version names, since the operator mounts that Secret there. The mounts of the web TLS credentials are left to the API. A subPath or subPathExpr of an entry must be relative with no '..' element.",
 			"One volume mount."+core+"VolumeMount in the Kubernetes API reference."),
 		"persistentVolumeClaimRetentionPolicy": object("persistentVolumeClaimRetentionPolicy: whether the claims of the StatefulSets are deleted when they are deleted (whenDeleted) or scaled down (whenScaled): Retain, the default, or Delete." + core + "StatefulSetPersistentVolumeClaimRetentionPolicy in the Kubernetes API reference."),
 		"web":                                  object("web: the web server's settings: tlsConfig, httpConfig, pageTitle and maxConnections." + decoded + "PrometheusWebSpec in its API reference."),
@@ -164,7 +164,7 @@ func (h *PrometheusHandler) PropertySchema() map[string]oam.PropertySchema {
 			"One toleration."+core+"Toleration in the Kubernetes API reference."),
 		"topologySpreadConstraints": objects("topologySpreadConstraints: how the pods are spread over topology domains.",
 			"One constraint, and additionalLabelSelectors."+decoded+"TopologySpreadConstraint in its API reference."),
-		"remoteWrite": objects("remoteWrite: the remote write endpoints Prometheus sends its series to. An entry's azureAd must set one authentication method (managedIdentity, oauth, sdk or workloadIdentity): one without is refused at every version of major 2 or 3, as the operator refuses it at reconcile wherever it generates the configuration (not with every monitor selector unset, unless it is run with unmanaged configuration disabled). The deprecated bearerToken of an entry is refused under an EnvironmentPolicy that forbids explicit secrets; every other credential of an entry is the key of a Secret or the path of a file in the container. Launcher does not read a credential written into a header or a URL.",
+		"remoteWrite": objects("remoteWrite: the remote write endpoints Prometheus sends its series to. An entry's azureAd must set one authentication method (managedIdentity, oauth, sdk or workloadIdentity): one without is refused at every version of major 2 or 3, as the operator refuses it at reconcile wherever it generates the configuration (not with every monitor selector unset, unless it is run with unmanaged configuration disabled). The deprecated bearerToken of an entry is refused under an EnvironmentPolicy that forbids explicit secrets; every other credential of an entry is the key of a Secret or the path of a file in the container. googleIAM with no credentials uses the pod's own identity; the operator refuses googleIAM beside another authentication method. Launcher does not read a credential written into a header or a URL.",
 			"One endpoint: url, required. An empty action of a writeRelabelConfigs rule is refused, since the API server would replace it with replace."+decoded+"RemoteWriteSpec in its API reference."),
 		"otlp":                object("otlp: the settings of the OTLP receiver, which they turn on. Requires Prometheus v2.55.0 or later, and several of its fields a later one: each is refused below the version the operator writes it from (the components README lists them)." + decoded + "OTLPConfig in its API reference."),
 		"securityContext":     object("securityContext: the pod-level security attributes of the pods. Its windowsOptions.hostProcess is refused under an EnvironmentPolicy that does not allow privileged containers." + core + "PodSecurityContext in the Kubernetes API reference."),
@@ -246,6 +246,7 @@ func (h *PrometheusHandler) PropertySchema() map[string]oam.PropertySchema {
 			"One reference: ruleNamespace and ruleName, both required."),
 		"ruleSelector":                  object("ruleSelector: the PrometheusRule objects evaluated, by their labels. Unset, none; an empty selector, all." + selector),
 		"ruleNamespaceSelector":         object("ruleNamespaceSelector: the namespaces PrometheusRule objects are read from, by their labels. Unset, the Prometheus's own namespace only; an empty selector, all." + selector),
+		"ruleConfigMapsMinimumCount":    number("ruleConfigMapsMinimumCount: how many rule ConfigMap volumes each pod mounts at least, so that a change in the number of rule ConfigMaps does not roll the pods. Unset, the operator uses 3; 0 mounts only the ones it generates. At least 0."),
 		"query":                         object("query: the settings of the query engine: lookbackDelta, maxConcurrency, maxSamples and timeout." + decoded + "QuerySpec in its API reference."),
 		"alerting":                      object("alerting: the Alertmanager endpoints alerts are sent to, under alertmanagers. Every credential of an endpoint is the key of a Secret or the path of a file in the container. An empty action of an endpoint's relabelings or alertRelabelings rule is refused, since the API server would replace it with replace. Below Prometheus v3.0.0, a rule's targetLabel must be a legacy label name ([a-zA-Z_][a-zA-Z0-9_]*) for a replace, hashmod, lowercase, uppercase, keepequal or dropequal action, and a labelmap rule's replacement, where set, such a name in which $var and ${var} references may stand for any part: the operator refuses another at reconcile." + decoded + "AlertingSpec in its API reference."),
 		"additionalAlertRelabelConfigs": object("additionalAlertRelabelConfigs: the Secret key that holds further alert relabeling configurations, appended to the ones the operator generates as they are." + secretKey),
@@ -445,9 +446,6 @@ func validatePrometheusAt(spec *monitoringv1.PrometheusSpec, level oam.ImageRefe
 			return refused(field)
 		}
 	}
-	if err := refuseNotOfferedPrometheus(spec); err != nil {
-		return err
-	}
 	if t := spec.Thanos; t != nil {
 		for _, field := range []part{{"thanos.baseImage", "thanos.image", t.BaseImage}, {"thanos.sha", "thanos.image", t.SHA}, {"thanos.tag", "thanos.image", t.Tag}} {
 			if field.value != nil {
@@ -523,49 +521,18 @@ func refuseAzureADWithoutMethod(entries []monitoringv1.RemoteWriteSpec, set stri
 	return nil
 }
 
-// promOpSince096 is the module version that added the monitoring fields the
-// kinds refuse as not offered yet (refuseNotOffered): the coverage tests list
-// each as excluded with the same reason.
-const promOpSince096 = "prometheus-operator v0.96.0"
-
-// refuseNotOfferedRemoteWrite refuses the fields of a remote write entry that
-// prometheus-operator v0.96.0 added and the prometheus and thanosruler kinds
-// do not publish yet: googleIAM, mode, queueConfig.shardByLabels and
-// sigv4.serviceName. Each kind calls it ahead of its version gates.
-func refuseNotOfferedRemoteWrite(entries []monitoringv1.RemoteWriteSpec) error {
-	for i := range entries {
-		e := &entries[i]
-		at := fmt.Sprintf("remoteWrite[%d].", i)
-		switch {
-		case e.GoogleIAM != nil:
-			return refuseNotOffered(at+"googleIAM", promOpSince096)
-		case e.Mode != nil:
-			return refuseNotOffered(at+"mode", promOpSince096)
-		case e.QueueConfig != nil && e.QueueConfig.ShardByLabels != nil:
-			return refuseNotOffered(at+"queueConfig.shardByLabels", promOpSince096)
-		case e.Sigv4 != nil && e.Sigv4.ServiceName != "":
-			return refuseNotOffered(at+"sigv4.serviceName", promOpSince096)
+// googleIAMMounts maps the path the operator mounts the Secret of each
+// remote write's googleIAM credentials at, under dir, to what a refusal of an
+// authored mount there says of it. The operator mounts the Secret whatever the
+// version names (pkg/prometheus/common.go), so every entry is reserved.
+func googleIAMMounts(dir string, entries []monitoringv1.RemoteWriteSpec) map[string]string {
+	mounts := map[string]string{}
+	for _, e := range entries {
+		if g := e.GoogleIAM; g != nil && g.Credentials != nil {
+			mounts[path.Join(dir, g.Credentials.Name)] = "the path the Prometheus operator mounts the Secret of a googleIAM credential at"
 		}
 	}
-	return nil
-}
-
-// refuseNotOfferedPrometheus refuses the fields of the prometheus kind that
-// prometheus-operator v0.96.0 added and the kind does not publish yet:
-// ruleConfigMapsMinimumCount, an Alertmanager endpoint's sigv4.serviceName,
-// and the remote write fields refuseNotOfferedRemoteWrite lists.
-func refuseNotOfferedPrometheus(spec *monitoringv1.PrometheusSpec) error {
-	if spec.RuleConfigMapsMinimumCount != nil {
-		return refuseNotOffered("ruleConfigMapsMinimumCount", promOpSince096)
-	}
-	if spec.Alerting != nil {
-		for i, am := range spec.Alerting.Alertmanagers {
-			if am.Sigv4 != nil && am.Sigv4.ServiceName != "" {
-				return refuseNotOffered(fmt.Sprintf("alerting.alertmanagers[%d].sigv4.serviceName", i), promOpSince096)
-			}
-		}
-	}
-	return refuseNotOfferedRemoteWrite(spec.RemoteWrite)
+	return mounts
 }
 
 // refusePrometheusExternalURL refuses a nonempty externalUrl Prometheus exits
@@ -871,7 +838,8 @@ func prometheusPathWritable(name string, spec *monitoringv1.PrometheusSpec, p st
 // rest are read-only: the certificates, secrets, configMaps and web
 // configuration, Secret, ConfigMap or projected volumes; each rule ConfigMap
 // at /etc/prometheus/rules/<ConfigMap>, of which the operator mounts at least
-// prometheusRuleFiles (server/statefulset.go:514-534, server/rules.go:99-119);
+// prometheusRuleFiles (server/statefulset.go:514-534, server/rules.go:99-119),
+// the first prometheusRuleMountsChecked of them listed here;
 // and the web server's TLS credentials (prometheusWebTLSMounts). The web
 // configuration and its TLS credentials are mounted only from Prometheus
 // v2.24.0 (prometheusMountsWebConfig).
@@ -982,7 +950,7 @@ func prometheusMounts(name string, spec *monitoringv1.PrometheusSpec) []promethe
 		{mount: corev1.VolumeMount{MountPath: prometheusConfigOutDirectory, ReadOnly: true}, generated: true, writable: true, dir: true},
 		{mount: corev1.VolumeMount{MountPath: "/etc/prometheus/certs"}, generated: true, dir: true},
 	}
-	for i := range prometheusRuleFiles {
+	for i := range min(prometheusRuleFiles(spec), prometheusRuleMountsChecked) {
 		entries = append(entries, entry{mount: corev1.VolumeMount{MountPath: fmt.Sprintf("/etc/prometheus/rules/%s-rulefiles-%d", prefix, i)}, generated: true, dir: true})
 	}
 	if prometheusMountsWebConfig(spec) {
@@ -1243,17 +1211,26 @@ func usesLogFileVolume(spec *monitoringv1.PrometheusSpec) bool {
 
 // prometheusRuleFiles is how many rule ConfigMaps the operator mounts at
 // least, whether or not it has rules for them, so that a change in their
-// number does not roll the pods (AppendConfigMapNames, pkg/operator/rules.go:
-// 343-361; createOrUpdateRuleConfigMaps, pkg/prometheus/server/rules.go:99-119,
-// the 3 at :119, at prometheus-operator v0.94.1). It names them
-// prometheus-<name>-rulefiles-<i>, and the volume of each after its ConfigMap
-// (appendServerVolumes, pkg/prometheus/server/statefulset.go:514-526). It
-// creates more only where the PrometheusRules it selects outgrow three
-// ConfigMaps of half a MiB each (makeConfigMapsFromRules and
-// MaxConfigMapDataSize, pkg/operator/rules.go:440-465 and :58-62), which the
-// object does not say; an eleventh's volume, rulefiles-10, is one character
-// longer than rulefiles-2 and is not checked.
-const prometheusRuleFiles = 3
+// number does not roll the pods: ruleConfigMapsMinimumCount, or 3 where it is
+// unset (createOrUpdateRuleConfigMaps, pkg/prometheus/server/rules.go:117 at
+// prometheus-operator v0.96.0; AppendConfigMapNames, pkg/operator/rules.go). A
+// negative count, which the API refuses, adds none. It names them
+// prometheus-<name>-rulefiles-<i>, from 0, and the volume of each after its
+// ConfigMap (appendServerVolumes, pkg/prometheus/server/statefulset.go). It
+// creates more only where the PrometheusRules it selects outgrow them, at half
+// a MiB each, which the object does not say: the volume of one of those is not
+// checked.
+func prometheusRuleFiles(spec *monitoringv1.PrometheusSpec) int {
+	if n := spec.RuleConfigMapsMinimumCount; n != nil {
+		return max(int(*n), 0)
+	}
+	return 3
+}
+
+// prometheusRuleMountsChecked bounds the rule ConfigMap mounts the log file
+// checks know, so that a huge ruleConfigMapsMinimumCount does not make the
+// build list billions: a log file in a later one is admitted.
+const prometheusRuleMountsChecked = 1000
 
 // validatePrometheusName refuses a Prometheus name the operator's objects
 // cannot be named after, a data volume the pods would not get, and an entry of
@@ -1270,10 +1247,11 @@ const prometheusRuleFiles = 3
 // v0.94.1); beside emptyDir or ephemeral it creates the data volume under that
 // name (pkg/prometheus/server/statefulset.go:105-128). The longest hostname is
 // the last pod's of the last shard, the replica and shard counts as the
-// operator reads them (prometheusPods). The volume of the third rule
-// ConfigMap, prometheus-<name>-rulefiles-2, which the operator mounts
-// whatever the rules, is longer than the hostname of a Prometheus of one shard,
-// and must be a DNS-1123 label too. The pods of the last shard carry a
+// operator reads them (prometheusPods). The volume of the last rule ConfigMap
+// the operator mounts whatever the rules (prometheusRuleFiles),
+// prometheus-<name>-rulefiles-2 where ruleConfigMapsMinimumCount is unset, is
+// longer than the hostname of a Prometheus of one shard, and must be a
+// DNS-1123 label too; a count of 0 names none. The pods of the last shard carry a
 // controller-revision-hash label of its StatefulSet's name, which binds that
 // name to maxRevisedStatefulSetName characters; only where there is more than
 // one shard is it longer than the rule ConfigMap's volume allows.
@@ -1293,7 +1271,9 @@ const prometheusRuleFiles = 3
 // configMaps (:286-326), /var/log/prometheus where usesLogFileVolume,
 // /etc/prometheus/web_config/web-config.yaml, and
 // /etc/prometheus/rules/<ConfigMap> for each rule ConfigMap
-// (server/statefulset.go:528-534); /etc/prometheus/config is the reloaders'
+// (server/statefulset.go:528-534), and, from prometheus-operator v0.96.0,
+// /etc/prometheus/google-iam/<secret> for each googleIAM credential
+// (googleIAMMounts); /etc/prometheus/config is the reloaders'
 // only (CreateConfigReloaderVolumeMounts, common.go:471-480). A rule
 // ConfigMap's ordinal is written in decimal without a leading zero
 // (configMapNameAt, pkg/operator/rules.go:363-365), so only such a name is
@@ -1325,8 +1305,9 @@ func validatePrometheusName(name, componentName string, spec *monitoringv1.Prome
 		n.derived = append(n.derived, derivedName{"the pod of the last replica of the last shard takes the hostname", fmt.Sprintf("%s-%d", statefulSet, replicas-1)})
 		n.statefulSet = statefulSet
 	}
-	ruleFiles := fmt.Sprintf("%s-rulefiles-%d", prefix, prometheusRuleFiles-1)
-	n.derived = append(n.derived, derivedName{"the Prometheus operator names the volume of a rule ConfigMap it mounts", ruleFiles})
+	if count := prometheusRuleFiles(spec); count > 0 {
+		n.derived = append(n.derived, derivedName{"the Prometheus operator names the volume of a rule ConfigMap it mounts", fmt.Sprintf("%s-rulefiles-%d", prefix, count-1)})
+	}
 	if err := validateOperatorObjectName(n); err != nil {
 		return err
 	}
@@ -1336,7 +1317,7 @@ func validatePrometheusName(name, componentName string, spec *monitoringv1.Prome
 	for _, v := range []string{"config", "tls-assets", "config-out", "web-config"} {
 		volumes[v] = "a volume the Prometheus operator adds to every Prometheus's pods"
 	}
-	mounts := map[string]string{}
+	mounts := googleIAMMounts("/etc/prometheus/google-iam", spec.RemoteWrite)
 	for _, p := range []string{"/prometheus", "/etc/prometheus/config_out", "/etc/prometheus/certs", "/etc/prometheus/web_config/web-config.yaml"} {
 		mounts[p] = "a path the Prometheus operator mounts a volume at in every prometheus container"
 	}
