@@ -10,10 +10,10 @@ tiers and dependency edges are two of the three declarations that order an appli
 components (the third is a lowering rule's own order, see `pkg/oam`), and the order decides
 how components are grouped into bundles and which bundle depends on which.
 
-Handlers are registered with the transformer (in `pkg/cmd/kurel`, as by any consumer) via
+Handlers are registered with the transformer (in `pkg/kurel`, as by any consumer) via
 `RegisterPolicy(type, handler)`, from `PolicyHandlers()` in `pkg/oam/builtin/registry`. A
 Policy Kind with no
-registered handler fails the transform with `no handler for Policy Kind "<kind>" (policy
+registered handler and no lowering rule fails the transform with `no handler for Policy Kind "<kind>" (policy
 "<name>")`. Every
 handler also implements `oam.PropertySchemaProvider` (`PropertySchema()`), with a
 `Description` on every node, so a consumer can publish and check the property surface;

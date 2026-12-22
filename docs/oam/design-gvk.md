@@ -266,8 +266,8 @@ the component level, or a stray `spec.traits`, fails there.
 `Trait.Properties` and `ApplicationPolicy.Properties` (`pkg/oam/types.go`)
 are each `map[string]any`, so YAML strictness stops at the envelope and any key at all decodes
 successfully. Those maps are instead checked against the handler's own declared
-`PropertySchema` by `Transformer.ValidateAuthoredPropertiesWithCapabilities`, which the build
-calls after parsing and evaluating the profile (`pkg/cmd/kurel/build.go`). For a policy, the handler is the `PolicyHandler`
+`PropertySchema` by `Transformer.ValidateAuthoredPropertiesForTargetWithGates`, which the build
+calls after parsing and evaluating the profile (`pkg/kurel/render.go`). For a policy, the handler is the `PolicyHandler`
 registered for its Kind, or the `PolicyLoweringRule` claiming it; the built-in handlers
 `kurel build` registers (`dependency` and `placement`, in
 `pkg/oam/builtin/policies`) each declare one. A Policy Kind with nothing registered for it is

@@ -1100,8 +1100,8 @@ an unchanged place an authored value is `copied` from `authored`.
 
 ### The "no handler" error
 
-A Kind with no registered handler fails the transform, and the message names where
-the element is: `no handler for Component Kind "x" (component "web")`, `no handler
+A Kind with no registered handler and no lowering rule fails the transform, and the
+message names where the element is: `no handler for Component Kind "x" (component "web")`, `no handler
 for Trait Kind "x" (on component "web")`, `no handler for Policy Kind "x" (policy
 "first")`. For an element a lowering rule emitted, it also names the rule and the
 authored component it lowered:
