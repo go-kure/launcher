@@ -983,7 +983,7 @@ func TestTransform_FluxSources(t *testing.T) {
 		}
 	}
 
-	// The transform reads the whole Policy, so the rest comes from NoopPolicy.
+	// The transform reads the whole EnvironmentPolicy, so the rest comes from NoopPolicy.
 	policy := fluxSrcPolicy{EnvironmentPolicy: &oam.NoopPolicy{}, allowed: []string{"charts.example.com", "ghcr.io", "github.com"}} // not the bucket endpoint
 	_, err = oam.NewTransformer(handlers, nil).Transform(app(), oam.TransformContext{Policy: policy})
 	if err == nil || !strings.Contains(err.Error(), `component "bucket": bucket: endpoint: `) || !strings.Contains(err.Error(), "minio.example.com:9000") {

@@ -322,7 +322,7 @@ type EnvironmentPolicy interface {
 - `pkg/oam`: types, parser, validator (go-kure/launcher#43)
 - `pkg/oam`: handler interfaces (ComponentHandler, TraitHandler, CapabilityAware) (go-kure/launcher#44)
 - `pkg/oam`: ClusterProfile and CapabilityBinding types (go-kure/launcher#45)
-- `pkg/oam`: Policy interface, Enforceable interface, NoopPolicy (go-kure/launcher#46)
+- `pkg/oam`: EnvironmentPolicy interface, Enforceable interface, NoopPolicy (go-kure/launcher#46)
 - `pkg/oam`: OAM runtime skeleton (Transformer, handler registry, TransformContext) (go-kure/launcher#47)
 - `pkg/oam`: transform pipeline (capability wiring, policy application) (go-kure/launcher#53)
 - Fixture parity and regression coverage (go-kure/launcher#54)

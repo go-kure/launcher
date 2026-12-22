@@ -854,7 +854,7 @@ func TestTransform_NilPolicyNormalized(t *testing.T) {
 		nil,
 	)
 	app := makeApp("myapp", makeComponent("web", "webservice"))
-	// nil Policy must not panic — normalized to NoopPolicy.
+	// A nil TransformContext.Policy must not panic — normalized to NoopPolicy.
 	_, err := tr.Transform(app, TransformContext{Policy: nil})
 	if err != nil {
 		t.Fatalf("unexpected error with nil policy: %v", err)

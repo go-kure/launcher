@@ -31,7 +31,7 @@ import (
 // function of the policy, not of the document alone.
 //
 // No fixture covers that. `kurel build` passes no policy, TransformWithPolicy
-// normalizes a nil Policy to &NoopPolicy{}, and NoopPolicy.DefaultReplicas()
+// normalizes a nil TransformContext.Policy to &NoopPolicy{}, and NoopPolicy.DefaultReplicas()
 // returns nil (policy.go), so every golden runs with no default replicas — the
 // one case where the policy cannot change the count and the coupling is
 // invisible. A change that broke the coupling would leave all of them passing.
