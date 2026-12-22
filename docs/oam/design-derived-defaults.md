@@ -304,7 +304,7 @@ page does not pick the names; each type gets one when its rows are chosen.
 - The components README holds a table generated from the rows, listing each higher-level type, its
   kind and the paths it fills, and a test holds the two equal.
 - `Transformer.TypeCatalog()` lists every type with its qualified name and, where the type states
-  one, its level (component types do; policies and built-in traits state none): `base` for a kind,
+  one, its level (launcher's own component types do; policies and built-in traits state none): `base` for a kind,
   `composite` for a type that adds an opinion (`oam.ContractMetadata.Level`). A client shows both,
   as the maintainer asked.
 

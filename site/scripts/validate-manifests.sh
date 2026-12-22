@@ -11,7 +11,7 @@
 # beside it, and examples/s3-access and examples/workload-model, which
 # use the models that ship in the binary. Two are deliberately excluded, each echoed below:
 #   - 12-daemonset.yaml: mounts a hostPath volume, which is default-deny. `kurel
-#     build` supplies no Policy, transform normalizes that to NoopPolicy
+#     build` supplies no EnvironmentPolicy, transform normalizes that to NoopPolicy
 #     (pkg/oam/transform.go:489), and NoopPolicy.AllowHostPathVolumes() is false
 #     (pkg/oam/policy.go:89), so enforceHostPathVolumes rejects it
 #     (pkg/oam/builtin/components/enforce.go:155). That is by design, not a bug: the
@@ -75,7 +75,7 @@ declare -A APP_PROFILE=(
   [workload-model/app.yaml]=minimal
 )
 
-echo "Skipping 12-daemonset.yaml: mounts a hostPath volume, which is default-deny under NoopPolicy (by design — kurel build supplies no Policy)"
+echo "Skipping 12-daemonset.yaml: mounts a hostPath volume, which is default-deny under NoopPolicy (by design — kurel build supplies no EnvironmentPolicy)"
 echo "Skipping examples/custom-capability/app.yaml: no Go-registered handler for its custom trait (documented library-extension example)"
 
 if [[ ! -x "$KUREL_BIN" ]]; then
