@@ -17,7 +17,7 @@ import (
 // receives.
 //
 // The 23 typed accessor methods correspond to every piece of data that handlers
-// currently access via the downstream runtime's own Policy Kind. See the
+// currently access via the downstream runtime's own policy type. See the
 // finalized design in docs/oam/options-policy-interface.md (Option A).
 //
 // When no policy is supplied the runtime passes NoopPolicy, so handlers always

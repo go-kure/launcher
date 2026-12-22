@@ -221,8 +221,9 @@ section for the full accessor list and rationale.
 ### Refusal classes
 
 Whatever an `ApplyPolicy` returns reaches the caller as a `*ViolationError` naming the
-component, and so does a Trait Kind constraint of the policy (`ForbiddenCapabilities`,
-`AllowedCapabilities`, `RequiredCapabilities`). Its `Class` says what the refusal is about, so
+component. A Trait Kind constraint of the policy (`ForbiddenCapabilities`,
+`AllowedCapabilities`, `RequiredCapabilities`) is refused with one too, which carries the
+application's name in place of a component's. Its `Class` says what the refusal is about, so
 a consumer that reports a security refusal differently from a resource limit does not match
 error text:
 
@@ -253,7 +254,7 @@ A `RefusalClass` is a string, and the value is what a consumer may log or store.
 | `RefusalStorageMaximum` | `storage-maximum` | A storage request, or the capacity of a PersistentVolume, over `MaxStorageSize`. |
 | `RefusalReplicaMaximum` | `replica-maximum` | A replica count, an autoscaler's `maxReplicas` or a database cluster's instance count over `MaxReplicas`. |
 | `RefusalExplicitSecret` | `explicit-secret` | Secret material the document carries itself, under a policy that forbids explicit secrets (`ExplicitSecretPolicy`): a `secret` component or trait, a Secret that `passthrough` or a `manifests` source carries, `secretValues`, a `certificate`'s keystore password, a `fluxcd-provider` `address` that is the credential, and a credential or the `fake` provider's data written into a `secretstore` or `clustersecretstore`; and the same credential in an object of such a kind that `passthrough` or a `manifests` source carries (go-kure/launcher#1830). |
-| `RefusalTraitCapability` | `trait-capability` | A Trait Kind the policy forbids or does not list as allowed, and one it requires that the application does not use. |
+| `RefusalTraitCapability` | `trait-capability` | A Trait Kind the policy forbids or does not list as allowed, one it requires that the application does not use, and a list entry refused as ambiguous or as naming an identity-only Trait Kind any way but by its full identity. |
 | `RefusalUnreadableObject` | `unreadable-object` | An object written elsewhere (rendered by a chart, carried by `passthrough` or by a `manifests` source) that the build cannot read, so that it cannot be held to the policy and is refused instead of passed. |
 | `RefusalObjectKind` | `object-kind` | An object of a kind the policy forbids or does not list as allowed, or a cluster-scoped one (or one of unknown scope, whatever namespace it states) under a policy that does not allow cluster-scoped objects (`ObjectKindPolicy`), whatever component or trait emits it; and an object whose kind cannot be told. Refused at generation. |
 | `RefusalMarkerClassUnstated` | `marker-class-unstated` | A component definition (`pkg/oam/definition`) that does not state, in `spec.markerClasses`, a marker class the policy bounds (go-kure/launcher#1818): the build cannot tell whether the kind holds a field of that class, so it refuses instead of passing. `NoopPolicy` bounds `image` and `hostPath`, so a definition with no `markerClasses` is refused under `NoopPolicy`, which a build with no policy uses. A policy that bounds none of the classes (image level `any`, no registry list, hostPath allowed, no secret ban, no replica, storage, cpu or memory maximum) refuses no definition. The classes `resources` and `claimSpec` (go-kure/launcher#1833) are bounded by a cpu or memory maximum and a storage maximum, so a definition written before them is refused under such a policy until it states both. |

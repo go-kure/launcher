@@ -274,8 +274,8 @@ func (t *Transformer) DeclarePolicyTypes(ids map[string]TypeID) error {
 	return nil
 }
 
-// ResolveComponentType resolves an authored Component Kind, ref, to the declared
-// identity it names: `name`, or `name@version`, with a short or a qualified name
+// ResolveComponentType resolves ref, an authored type reference to a Component Kind, to the
+// declared identity it names: `name`, or `name@version`, with a short or a qualified name
 // (README.md "Type identity"). The result carries the exact version resolved to.
 func (t *Transformer) ResolveComponentType(ref string) (TypeID, error) {
 	return t.componentTypes.resolve(ref)
@@ -291,8 +291,8 @@ func (t *Transformer) ResolvePolicyType(ref string) (TypeID, error) {
 	return t.policyTypes.resolve(ref)
 }
 
-// componentKey returns the plain type name an authored Component Kind is
-// registered under, and whether there is one. A declared identity or short name
+// componentKey returns the plain type name of the Component Kind that ref, an authored
+// type reference, names, and whether there is one. A declared identity or short name
 // resolves first, so a name that more than one Kind or version claims has no key
 // even when a handler is registered under it. A plain name nobody declared an
 // identity for, registered as it is, stays itself and behaves as it always did.
@@ -314,9 +314,9 @@ func (t *Transformer) componentKey(ref string) (string, bool) {
 	return "", false
 }
 
-// traitsByKey returns comp with each Trait Kind that resolves to a declared identity
+// traitsByKey returns comp with each trait's type reference that resolves to a declared identity
 // written as the plain name it is registered under, as the transform writes it before
-// a component lowering rule reads it. A Kind that does not resolve stays as written.
+// a component lowering rule reads it. A reference that does not resolve stays as written.
 // comp and its traits are not changed.
 func (t *Transformer) traitsByKey(comp *Component) *Component {
 	var traits []Trait

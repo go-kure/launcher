@@ -724,7 +724,7 @@ existing registration mechanism; there is no separate contract registry.
 order and by plain name within a position, as a `TypeCatalogEntry`: `position`, `key` (the
 plain name the Kind is registered under), `qualifiedName` (the declared identity,
 `certificate.cert-manager.io@v1`, or the plain name for a Kind that declared none),
-`shortName` and, for a Component Kind, `level`. A client shows `qualifiedName` and `level`
+`shortName` and `level`, where the Component or Trait Kind states one. A client shows `qualifiedName` and `level`
 together, so a base and a composite Component Kind that share a short name read as two things.
 The JSON form is `{"position":"component","key":"tls-certificate","qualifiedName":"tls-certificate.launcher.gokure.dev@v1","shortName":"tls-certificate","level":"composite"}`.
 
@@ -1078,7 +1078,7 @@ it by Component Kind, beside the key maps, as a list of `PlainOwner` (`Member`, 
 `When` as a place's conditions, read by `PlainOwner.LiveFor`): the owners live for one
 document are exactly one. A rule declares it with `PlainOwners()` (`oam.PlainOwnerDeclarer`)
 beside its `LoweringKeys()`, and a rule that declares none is left out. Every built-in
-Kind with a key map has one:
+Component Kind with a key map has one:
 
 | Type | Plain owner | Why only it |
 |------|-------------|-------------|
