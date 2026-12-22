@@ -146,7 +146,7 @@ metadata:
   version: v1
 spec:
   celEnv: "1"
-  supports: [webservice, role-deployment]   # required; ["*"] names every component type
+  supports: [webservice, role-deployment]   # required; ["*"] names every Component Kind
   inputs:
     path: {type: string, default: /metrics}
   components:
