@@ -38,10 +38,11 @@ image, an extension, a plugin configuration, a target's object).
   configuration the type embeds: `name`, `comment`, `ensure`, `passwordSecret`,
   `disablePassword`, `connectionLimit`, `validUntil`, `inRoles`, `inherit`,
   `superuser`, `createdb`, `createrole`, `login`, `replication` and `bypassrls`.
-  The type's `password` is not offered and is refused (`password: not offered
-  yet: added in cloudnative-pg v1.31.0`). `clientCertificate` takes `enabled`,
-  `duration` and `renewBefore`; the two times are written as Go prints a
-  duration (`2160h` as `2160h0m0s`).
+  `password` takes `mode`, `secret`, `duration`, `renewBefore` and `criteria`
+  (`length`, `digits`, `symbols`, `symbolCharacters`, `noUpper`, `allowRepeat`)
+  and holds no password value (see **A role's password** below).
+  `clientCertificate` takes `enabled`, `duration` and `renewBefore`. The times of
+  both blocks are written as Go prints a duration (`2160h` as `2160h0m0s`).
 - `cnpg-publication` (`PublicationSpec`): `cluster`, `name`, `dbname`,
   `parameters`, `target` (`allTables`, or `objects`, each a `tablesInSchema` or
   a `table` with its `name`, `schema`, `only` and `columns`) and
@@ -66,6 +67,26 @@ of the other six.
 - **No default is filled.** An unauthored `method`, `ensure`, `inherit`,
   `backupOwnerReference` or reclaim policy is left out and the API server fills
   its own.
+
+**A role's password** is a Secret you provide (`passwordSecret`), disabled
+(`disablePassword: true`), or managed by the operator (`password`); a role takes
+at most one of the three. `password.mode` says what the operator does:
+- `generate`: it generates the password into a Secret it owns, named by
+  `secret` or else `<object name>-password`, and leaves a Secret of that name it
+  does not own unchanged. `duration` rotates it, `renewBefore` sets how long
+  before the end, and `criteria` shapes it (unauthored: 24 characters, a quarter
+  of them digits up to 10, no symbols). Criteria can allow exactly one password
+  (`digits: 0`, `symbols` equal to `length`, one character in
+  `symbolCharacters`, `allowRepeat: true`): the document then determines it, and
+  the build does not refuse that.
+- `secret`: it reads the password from the existing Secret `secret` names, and
+  never writes to it.
+- `external`: it stops managing the password. A password it had generated is
+  set to NULL and its Secret deleted; any other is left as it is.
+- `setNull`: it sets the role's password to NULL.
+
+Once set, `password` cannot be removed from the object; change its `mode`
+instead. launcher emits no Secret in any mode.
 
 **A Backup is a one-shot request.** The operator takes the backup once, when the
 object is created, and the API refuses every later change of its `spec`. A
@@ -132,8 +153,8 @@ Each must be authored (`images[1].major: required (…)`):
 - a plugin configuration's `name`, on a `cnpg-backup` and a
   `cnpg-scheduledbackup` that author one;
 - a `cnpg-scheduledbackup`'s `schedule`;
-- a `cnpg-databaserole`'s `name`, and the `name` of an authored
-  `passwordSecret`;
+- a `cnpg-databaserole`'s `name`, the `name` of an authored `passwordSecret`
+  and the `mode` of an authored `password`;
 - a `cnpg-publication`'s `name`, `dbname` and `target`, and the `name` of a
   target's `table`;
 - a `cnpg-subscription`'s `name`, `dbname`, `publicationName` and
@@ -154,7 +175,7 @@ and `cnpg-database`; a role's `name: ""` breaks a rule of its CRD (below); and a
 catalog's `image: ""`, on an image or a component image, is no image reference
 and is refused by the tag rule (below).
 
-**The CRDs' expression rules.** The seven CRDs declare 46. The build checks 21
+**The CRDs' expression rules.** The seven CRDs declare 46. The build checks 34
 of those that read one document, each a comparison of authored fields with each
 other or with a value the CRD itself states, so a document that breaks one could
 never be admitted:
@@ -163,7 +184,7 @@ never be admitted:
   each major version once`), and no two component images of one `key`. The
   component images are a list keyed on `key`, so the API server refuses a key
   held twice by its schema as well as by the rule;
-- a role (fourteen): a `name` that is empty, `postgres` or `streaming_replica`, or
+- a role (twenty-seven): a `name` that is empty, `postgres` or `streaming_replica`, or
   that starts with `pg_` or `cnpg_` (`name "postgres": reserved, the
   DatabaseRole CRD refuses it`); `ensure: absent`, which the API does not take
   on a DatabaseRole (a role is removed by deleting the object with
@@ -179,7 +200,16 @@ never be admitted:
   times: a `duration` under `1m`; a `renewBefore` under `30s`, over half of
   `duration`, or without one; and either written in other than Go's units. The
   build reads each time as the object will hold it, so a negative one is refused
-  as under its minimum, and a day (`90d`) does not decode;
+  as under its minimum, and a day (`90d`) does not decode. The other thirteen
+  read `password`: it beside `passwordSecret` or `disablePassword: true`;
+  `validUntil` beside its `duration` in mode `generate`; mode `secret` without
+  `secret`; `secret` in mode `external` or `setNull`; `criteria`, `duration` or
+  `renewBefore` in any mode but `generate`; a `duration` under `1m`; a
+  `renewBefore` without one or over half of it, in whole seconds; `digits` and
+  `symbols` beyond `length`; and, without `allowRepeat`, more letters than 52
+  (26 with `noUpper`), more than 10 `digits`, or more `symbols` than
+  `symbolCharacters` has characters (30 by default). An empty `secret` counts
+  as none, since the type omits it;
 - a publication (three): a `target` that publishes neither or both of
   `allTables: true` and `objects` (`target: one of allTables: true and objects
   is required`); an object that is neither or both of `tablesInSchema` and
@@ -194,8 +224,7 @@ never be admitted:
   accepted as authored and refused by the build, since the object written holds
   neither.
 
-Of the other 25, 13 read a role's `password`, which the kind refuses. The
-remaining 12 refuse a change of the stored object, which a build does not have,
+The other 12 refuse a change of the stored object, which a build does not have,
 and stay the API server's: a Backup's whole `spec`; the `cluster` of a
 ScheduledBackup, a DatabaseRole, a Publication and a Subscription; the `name` of
 a role, and the removal of its `password`; the `name` and the `dbname` of a
@@ -207,6 +236,12 @@ from the new one: a target moved from `allTables` to `objects`, or back, is not
 refused by it.
 
 **Not checked**, and the API server's or the operator's to refuse:
+- a role's `password.mode: ""`; any other value than the four modes and the
+  empty one is refused by the property's schema;
+- a role's `password.criteria`: a `length` outside 8 to 1024, a negative
+  `digits` or `symbols`, a `symbolCharacters` that is empty or holds anything but
+  ASCII punctuation, and more distinct symbols than its distinct characters
+  provide, which the CRD's rules admit;
 - the number of a catalog's images (one to eight) and of its component images
   (at most 32), a `major` below 10, and the forms of a `key`, of an extension's
   `name` and of an `env` name;
@@ -960,10 +995,10 @@ counts as authored and is not overwritten by a default — including an empty
 authored `0` is refused, since the type omits it and the CRD's default `30` would
 apply) and `resourcesUpdateStrategy` (`recreate` or `inPlace`; `inPlace` needs
 Kubernetes 1.33 or later, which the build does not check), and on the other kinds
-`permissions` and `schemas[].permissions` of a `cnpg-database` and
+`permissions` and `schemas[].permissions` of a `cnpg-database` and `password`,
 `clientCertificate.duration` and `.renewBefore` of a `cnpg-databaserole`, are
 read by CloudNativePG 1.31 or later. The build cannot see the cluster: **an older
-CRD prunes such a field without an error**, so publishing it here is no guarantee
+CRD can prune such a field without an error**, so publishing it here is no guarantee
 that the operator applies it. Check the installed version, and read the applied
 object back.
 
@@ -1361,7 +1396,8 @@ the Database CRD, …`) rather than written as `present`, since the CRD's enum
 refuses it as written; an explicit null is absence and takes the default.
 `permissions` (on the database: `all`, `connect`, `create`, `temporary`) and
 `schemas[].permissions` (`usage`, `create`) are lists of `name` and `type`
-(`grant`, the default, or `revoke`; an authored `type: ""` is refused). The role
+(`grant`, the default, or `revoke`; an authored `type: ""` is refused, and
+another value is the API server's to refuse). The role
 `public` is PostgreSQL's `PUBLIC`, and removing an entry does not undo what it
 granted or revoked. A role listed twice for one privilege, or both granted and
 revoked it, is the operator webhook's to refuse, and an authored `name: ""` the

@@ -46,13 +46,13 @@ names.
     each, and fails on a rule that is added, dropped or reworded. ["All 46" are
     the 46 expression rules of the seven CRDs, which the reference page counts,
     and the test is in `cnpg_further_kinds_internal_test.go`.]
-  - It holds each of the 21 to the API server's own expression validator, run
+  - It holds each of the 34 to the API server's own expression validator, run
     over the linked CRD after the defaults the API server fills: with every
     other rule set aside, the validator refuses the properties that break the
     rule, and with every rule it accepts the ones next to them and the object
     the build writes for them; the build answers the same on both. ["It" is
     `TestCnpgFurtherKinds_ExpressionRules`, which the previous entry names, "the
-    21" are the 21 rules the build checks, which the reference page names,
+    34" are the 34 rules the build checks, which the reference page names,
     and the test is in `cnpg_further_kinds_internal_test.go`.]
   - `TestImageTagRule_CnpgImageCatalogs` holds the three, on both kinds. ["The
     three" are the three fields of a catalog that name an image, which the

@@ -1176,14 +1176,13 @@ and by scope, whatever component or trait emits it.
     API server answers a row of each type that holds a generated field. The five kinds
     that refer to a Cluster hold `cluster.name` to a name a
     Cluster can have, as `cnpg-pooler` and `cnpg-database` do.
-  - The CRDs carry 46 expression rules. 21 that read one document are checked: a
+  - The CRDs carry 46 expression rules. 34 that read one document are checked: a
     catalog's one image per major version and one component image per key; a role's
     reserved names, `ensure: absent`, a password Secret beside `disablePassword: true`,
-    a client certificate without `login: true` and the six on its `duration` and
-    `renewBefore`; a publication's choice between all
+    a client certificate without `login: true`, the six on its `duration` and
+    `renewBefore`, and the thirteen on its `password`; a publication's choice between all
     tables and a list of objects, an object's between a schema's tables and one table,
-    and a column list beside a schema's tables. Of the other 25, 13 read a role's
-    `password`, which the kind refuses, and 12 refuse a change of the
+    and a column list beside a schema's tables. The other 12 refuse a change of the
     stored object, which a build does not have. A test fails on a rule of the linked
     CRDs that is neither listed as checked nor as left, and holds each checked rule to
     the API server's own expression validator, run over the linked CRD after its
