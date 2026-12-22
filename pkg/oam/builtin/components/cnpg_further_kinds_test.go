@@ -1,7 +1,9 @@
 package components_test
 
 import (
+	"encoding/json"
 	"maps"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -88,11 +90,25 @@ func cnpgDatabaseRoleMinimal() map[string]any {
 	return map[string]any{"cluster": cnpgCluster(), "name": "app"}
 }
 
+// cnpgDatabaseRolePassword is a password block of mode generate that authors
+// every field of the type. Its two times are in Go's spelling, which the object
+// holds.
+func cnpgDatabaseRolePassword() map[string]any {
+	return map[string]any{
+		"mode": "generate", "secret": "app-generated", "duration": "720h0m0s", "renewBefore": "24h0m0s",
+		"criteria": map[string]any{
+			"length": 40, "digits": 8, "symbols": 4, "symbolCharacters": "!@#$%",
+			"noUpper": true, "allowRepeat": true,
+		},
+	}
+}
+
 // cnpgDatabaseRoleFull sets every top-level field of a DatabaseRole's spec
-// that one role can hold. `disablePassword` is null, an unauthored field: the
-// API takes it or `passwordSecret`, and the type leaves out a false one, so no
-// value of it can stand beside the Secret. cnpgDatabaseRoleWithoutPassword
-// authors it.
+// that one role can hold. `disablePassword` and `password` are null, unauthored
+// fields: the API takes one of the two and `passwordSecret` at most, and the
+// type leaves out a false `disablePassword`, so no value of either can stand
+// beside the Secret. cnpgDatabaseRoleWithoutPassword and
+// cnpgDatabaseRoleGenerated author them.
 func cnpgDatabaseRoleFull() map[string]any {
 	return map[string]any{
 		"cluster":                   cnpgCluster(),
@@ -101,6 +117,7 @@ func cnpgDatabaseRoleFull() map[string]any {
 		"ensure":                    "present",
 		"passwordSecret":            map[string]any{"name": "app-password"},
 		"disablePassword":           nil,
+		"password":                  nil,
 		"connectionLimit":           20,
 		"validUntil":                "2030-01-01T00:00:00Z",
 		"inRoles":                   []any{"pg_monitor", "readers"},
@@ -121,6 +138,13 @@ func cnpgDatabaseRoleFull() map[string]any {
 func cnpgDatabaseRoleWithoutPassword() map[string]any {
 	role := cnpgDatabaseRoleMinimal()
 	role["disablePassword"] = true
+	return role
+}
+
+// cnpgDatabaseRoleGenerated is a role whose password is generated.
+func cnpgDatabaseRoleGenerated() map[string]any {
+	role := cnpgDatabaseRoleMinimal()
+	role["password"] = cnpgDatabaseRolePassword()
 	return role
 }
 
@@ -292,12 +316,15 @@ func cnpgFurtherKindRefusals() map[string][]cnpgRefusal {
 			{"no name", cnpgWithout(role, "name"), "name: required"},
 			{"null name", cnpgWith(role, "name", nil), "name: required"},
 			{"password secret without a name", cnpgWith(role, "passwordSecret", map[string]any{}), "passwordSecret.name: required"},
-			{"password, added in v1.31.0", cnpgWith(role, "password", map[string]any{"mode": "generate"}), "password: not offered yet: added in cloudnative-pg v1.31.0"},
+			{"an empty password secret in mode secret", cnpgWith(role, "password", map[string]any{"mode": "secret", "secret": ""}), "password.secret: required when password.mode is secret"},
+			{"a generated password of length zero", cnpgWith(role, "password", map[string]any{"mode": "generate", "criteria": map[string]any{"length": 0}}), "password.criteria.length: 0 cannot be carried"},
 			{"a client certificate shorter than a minute", cnpgWith(cnpgWith(role, "login", true), "clientCertificate", map[string]any{"duration": "59s"}), "clientCertificate.duration: must be at least 1m (a rule of the DatabaseRole CRD), got 59s"},
 			{"a renewBefore with no duration", cnpgWith(cnpgWith(role, "login", true), "clientCertificate", map[string]any{"renewBefore": "1h"}), "clientCertificate.renewBefore: requires clientCertificate.duration (a rule of the DatabaseRole CRD)"},
 			{"a renewBefore under thirty seconds", cnpgWith(cnpgWith(role, "login", true), "clientCertificate", map[string]any{"duration": "1h", "renewBefore": "29s"}), "clientCertificate.renewBefore: must be at least 30s (a rule of the DatabaseRole CRD), got 29s"},
 			{"a renewBefore past half the duration", cnpgWith(cnpgWith(role, "login", true), "clientCertificate", map[string]any{"duration": "1h", "renewBefore": "31m"}), "clientCertificate.renewBefore: must be at most half of duration (a rule of the DatabaseRole CRD), got 31m0s of 1h0m0s"},
-			{"password without a mode", cnpgWith(role, "password", map[string]any{}), "password: not offered yet: added in cloudnative-pg v1.31.0"},
+			{"password without a mode", cnpgWith(role, "password", map[string]any{}), "password.mode: required"},
+			// The block takes no password value.
+			{"a password value in the block", cnpgWith(role, "password", map[string]any{"mode": "generate", "value": "hunter2"}), notA},
 			// The other rules of the CRD that read one document.
 			{"an empty name", cnpgWith(role, "name", ""), "name: empty, the DatabaseRole CRD refuses a role with no name"},
 			{"the superuser's name", cnpgWith(role, "name", "postgres"), `name "postgres": reserved, the DatabaseRole CRD refuses it`},
@@ -331,7 +358,7 @@ func cnpgFurtherKindRefusals() map[string][]cnpgRefusal {
 			{"validUntil with a one-digit hour and a fraction past the ninth digit", cnpgWith(role, "validUntil", "2030-01-01T0:00:00.0000000001Z"), `validUntil "2030-01-01T0:00:00.0000000001Z": a fraction of a second cannot be carried`},
 			// The decode matches a key in another case to the field, and so does the check.
 			{"validUntil spelled in another case, with a fraction", cnpgWith(role, "ValidUntil", "2030-01-01T00:00:00.5Z"), `validUntil "2030-01-01T00:00:00.5Z": a fraction of a second cannot be carried`},
-			{"unknown key", cnpgWith(role, "password", "hunter2"), notA + "postgresql.cnpg.io/v1 DatabaseRoleSpec"},
+			{"a password as a string", cnpgWith(role, "password", "hunter2"), notA + "postgresql.cnpg.io/v1 DatabaseRoleSpec"},
 			{"the object's spec", map[string]any{"spec": role}, notA},
 			{"the embedded type's name", cnpgWith(role, "RoleConfiguration", map[string]any{"login": true}), notA},
 			{"validUntil not a time", cnpgWith(role, "validUntil", "next year"), notA},
@@ -488,6 +515,33 @@ func TestCnpgFurtherKinds_AuthoredValuesArriveTyped(t *testing.T) {
 	// -1 is the API's own default, no limit; only a zero cannot be carried.
 	if unlimited := roles.generate(t, "app", cnpgWith(cnpgDatabaseRoleMinimal(), "connectionLimit", -1)).(*cnpgv1.DatabaseRole); unlimited.Spec.ConnectionLimit != -1 {
 		t.Errorf("connectionLimit = %d, want the authored -1", unlimited.Spec.ConnectionLimit)
+	}
+	// The password block arrives as authored, in each of its modes.
+	for mode, password := range map[cnpgv1.PasswordMode]map[string]any{
+		cnpgv1.PasswordModeGenerate: cnpgDatabaseRoleGenerated()["password"].(map[string]any),
+		cnpgv1.PasswordModeSecret:   {"mode": "secret", "secret": "app-password"},
+		cnpgv1.PasswordModeExternal: {"mode": "external"},
+		cnpgv1.PasswordModeSetNull:  {"mode": "setNull"},
+	} {
+		built := roles.generate(t, "app", cnpgWith(cnpgDatabaseRoleMinimal(), "password", password)).(*cnpgv1.DatabaseRole)
+		written, err := json.Marshal(built.Spec.Password)
+		if err != nil {
+			t.Fatalf("%s: %v", mode, err)
+		}
+		authored, err := json.Marshal(password)
+		if err != nil {
+			t.Fatalf("%s: %v", mode, err)
+		}
+		var got, want map[string]any
+		if err := json.Unmarshal(written, &got); err != nil {
+			t.Fatalf("%s: %v", mode, err)
+		}
+		if err := json.Unmarshal(authored, &want); err != nil {
+			t.Fatalf("%s: %v", mode, err)
+		}
+		if built.Spec.Password.Mode != mode || !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: password = %s, want the authored %s", mode, written, authored)
+		}
 	}
 	// A certificate that is authored off asks nothing of login.
 	off := roles.generate(t, "app", cnpgWith(cnpgDatabaseRoleMinimal(), "clientCertificate", map[string]any{"enabled": false})).(*cnpgv1.DatabaseRole)

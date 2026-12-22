@@ -1178,6 +1178,7 @@ var kindRequiredPaths = map[string][]string{
 	"cnpg-databaserole": {
 		"cluster",
 		"name",
+		"password.mode",
 		"passwordSecret.name",
 	},
 	"cnpg-imagecatalog": {

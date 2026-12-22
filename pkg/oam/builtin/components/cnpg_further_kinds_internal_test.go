@@ -40,10 +40,25 @@ func cnpgFurtherRefused(want string, breaks ...map[string]any) []cnpgFurtherRefu
 	return []cnpgFurtherRefusal{{want: want, breaks: breaks}}
 }
 
-// cnpgFurtherTransitionRule is why a rule that reads oldSelf is left to the
-// API server: it compares the object with the stored one, and a build has
-// none.
-const cnpgFurtherPasswordNotOffered = "it reads password, which the kind refuses: added in cloudnative-pg v1.31.0, not offered yet"
+// cnpgFurtherPassword is the properties of a cnpg-databaserole whose password
+// authors the mode and the given fields, as name and value in turn.
+func cnpgFurtherPassword(mode string, fields ...any) map[string]any {
+	password := map[string]any{"mode": mode}
+	for i := 0; i+1 < len(fields); i += 2 {
+		password[fields[i].(string)] = fields[i+1]
+	}
+	return cnpgFurtherRole("password", password)
+}
+
+// cnpgFurtherCriteria is a cnpg-databaserole with a generated password whose
+// criteria author the given fields, as name and value in turn.
+func cnpgFurtherCriteria(fields ...any) map[string]any {
+	criteria := map[string]any{}
+	for i := 0; i+1 < len(fields); i += 2 {
+		criteria[fields[i].(string)] = fields[i+1]
+	}
+	return cnpgFurtherPassword("generate", "criteria", criteria)
+}
 
 // cnpgFurtherCertificate is the properties of a cnpg-databaserole with a
 // login and a client certificate that authors the given fields, as name and
@@ -56,6 +71,9 @@ func cnpgFurtherCertificate(fields ...string) map[string]any {
 	return cnpgFurtherRole("clientCertificate", certificate, "login", true)
 }
 
+// cnpgFurtherTransitionRule is why a rule that reads oldSelf is left to the
+// API server: it compares the object with the stored one, and a build has
+// none.
 const cnpgFurtherTransitionRule = "a transition rule: it compares a field with its value on the stored object, which a build does not have"
 
 // cnpgFurtherKinds lists seven kind components of the CloudNativePG API
@@ -234,25 +252,172 @@ var cnpgFurtherKinds = []struct {
 				},
 				[]map[string]any{cnpgFurtherCertificate("duration", "336h", "renewBefore", "168h")},
 			},
+			// The rules that read `password`: two of the spec beside another
+			// field, one beside validUntil, six of the block on its mode and its
+			// two times, and four of its criteria.
+			"spec: !has(self.password) || !has(self.passwordSecret)": {
+				cnpgFurtherRefused("password and passwordSecret are both set; the API takes at most one",
+					cnpgFurtherRole("password", map[string]any{"mode": "external"}, "passwordSecret", map[string]any{"name": "app-password"}),
+				),
+				[]map[string]any{
+					cnpgFurtherPassword("external"),
+					cnpgFurtherRole("password", nil, "passwordSecret", map[string]any{"name": "app-password"}),
+				},
+			},
+			"spec: !has(self.password) || !has(self.disablePassword) || !self.disablePassword": {
+				cnpgFurtherRefused("password and disablePassword: true are both set; the API takes at most one",
+					cnpgFurtherRole("password", map[string]any{"mode": "external"}, "disablePassword", true),
+				),
+				[]map[string]any{
+					cnpgFurtherRole("password", map[string]any{"mode": "external"}, "disablePassword", false),
+					cnpgFurtherRole("password", nil, "disablePassword", true),
+				},
+			},
+			"spec: !has(self.validUntil) || !has(self.password) || self.password.mode != 'generate' || !has(self.password.duration)": {
+				cnpgFurtherRefused("validUntil: cannot be set beside password.duration in mode generate",
+					cnpgFurtherRole("validUntil", "2030-01-01T00:00:00Z", "password", map[string]any{"mode": "generate", "duration": "24h"}),
+				),
+				[]map[string]any{
+					cnpgFurtherRole("validUntil", "2030-01-01T00:00:00Z", "password", map[string]any{"mode": "generate"}),
+					cnpgFurtherRole("validUntil", "2030-01-01T00:00:00Z", "password", map[string]any{"mode": "external"}),
+					cnpgFurtherPassword("generate", "duration", "24h"),
+				},
+			},
+			"spec.password: self.mode != 'secret' || has(self.secret)": {
+				cnpgFurtherRefused("password.secret: required when password.mode is secret",
+					cnpgFurtherPassword("secret"),
+				),
+				[]map[string]any{
+					cnpgFurtherPassword("secret", "secret", "app-password"),
+					cnpgFurtherPassword("generate"),
+					cnpgFurtherPassword("external"),
+					cnpgFurtherPassword("setNull"),
+				},
+			},
+			"spec.password: self.mode == 'generate' || self.mode == 'secret' || !has(self.secret)": {
+				cnpgFurtherRefused("password.secret: only a password.mode of generate or secret takes it",
+					cnpgFurtherPassword("external", "secret", "app-password"),
+					cnpgFurtherPassword("setNull", "secret", "app-password"),
+				),
+				[]map[string]any{
+					cnpgFurtherPassword("generate", "secret", "app-password"),
+					cnpgFurtherPassword("secret", "secret", "app-password"),
+					cnpgFurtherPassword("external", "secret", nil),
+				},
+			},
+			"spec.password: self.mode == 'generate' || !has(self.criteria)": {
+				cnpgFurtherRefused("password.criteria: only a password.mode of generate takes it",
+					cnpgFurtherPassword("secret", "secret", "app-password", "criteria", map[string]any{}),
+					cnpgFurtherPassword("external", "criteria", map[string]any{}),
+					cnpgFurtherPassword("setNull", "criteria", map[string]any{"length": 32}),
+				),
+				[]map[string]any{
+					cnpgFurtherCriteria(),
+					cnpgFurtherPassword("external", "criteria", nil),
+				},
+			},
+			"spec.password: self.mode == 'generate' || (!has(self.duration) && !has(self.renewBefore))": {
+				[]cnpgFurtherRefusal{
+					{
+						want: "password.duration: only a password.mode of generate takes it",
+						breaks: []map[string]any{
+							cnpgFurtherPassword("secret", "secret", "app-password", "duration", "24h"),
+							cnpgFurtherPassword("external", "duration", "24h"),
+						},
+					},
+					{
+						want:   "password.renewBefore: only a password.mode of generate takes it",
+						breaks: []map[string]any{cnpgFurtherPassword("setNull", "renewBefore", "1h")},
+					},
+				},
+				[]map[string]any{
+					cnpgFurtherPassword("generate", "duration", "24h", "renewBefore", "1h"),
+					cnpgFurtherPassword("external", "duration", nil),
+				},
+			},
+			"spec.password: !has(self.duration) || duration(self.duration) >= duration('1m')": {
+				cnpgFurtherRefused("password.duration: must be at least 1m",
+					cnpgFurtherPassword("generate", "duration", "59s"),
+					cnpgFurtherPassword("generate", "duration", "0s"),
+					cnpgFurtherPassword("generate", "duration", "-1h"),
+				),
+				[]map[string]any{
+					cnpgFurtherPassword("generate", "duration", "1m"),
+					cnpgFurtherPassword("generate", "duration", "2160h"),
+					cnpgFurtherPassword("generate"),
+				},
+			},
+			"spec.password: !has(self.renewBefore) || (has(self.duration) && duration(self.renewBefore).getSeconds() * 2 <= duration(self.duration).getSeconds())": {
+				[]cnpgFurtherRefusal{
+					{
+						want:   "password.renewBefore: requires password.duration",
+						breaks: []map[string]any{cnpgFurtherPassword("generate", "renewBefore", "1h")},
+					},
+					{
+						want:   "password.renewBefore: must be at most half of duration",
+						breaks: []map[string]any{cnpgFurtherPassword("generate", "duration", "1h", "renewBefore", "31m")},
+					},
+				},
+				[]map[string]any{
+					cnpgFurtherPassword("generate", "duration", "1h", "renewBefore", "30m"),
+					// The rule counts whole seconds: 30.9s is 30 of the 61.
+					cnpgFurtherPassword("generate", "duration", "61s", "renewBefore", "30.9s"),
+					cnpgFurtherPassword("generate", "duration", "1h"),
+				},
+			},
+			"spec.password.criteria: (has(self.digits) ? self.digits : (self.length / 4 > 10 ? 10 : self.length / 4)) + (has(self.symbols) ? self.symbols : 0) <= self.length": {
+				cnpgFurtherRefused("password.criteria: digits and symbols ask for more characters than the length",
+					cnpgFurtherCriteria("length", 8, "digits", 9, "allowRepeat", true),
+					cnpgFurtherCriteria("length", 8, "symbols", 9, "allowRepeat", true),
+					// The unauthored digits are a quarter of the length, 2.
+					cnpgFurtherCriteria("length", 8, "symbols", 7),
+					cnpgFurtherCriteria("symbols", 19),
+				),
+				[]map[string]any{
+					cnpgFurtherCriteria("length", 8, "symbols", 6),
+					cnpgFurtherCriteria("length", 8, "digits", 8),
+					cnpgFurtherCriteria("symbols", 18),
+					cnpgFurtherCriteria("length", 8, "digits", 0, "symbols", 8, "symbolCharacters", "!", "allowRepeat", true),
+				},
+			},
+			"spec.password.criteria: (has(self.allowRepeat) && self.allowRepeat) || self.length - (has(self.digits) ? self.digits : (self.length / 4 > 10 ? 10 : self.length / 4)) - (has(self.symbols) ? self.symbols : 0) <= ((has(self.noUpper) && self.noUpper) ? 26 : 52)": {
+				cnpgFurtherRefused("password.criteria: without allowRepeat the password cannot hold more letters than",
+					cnpgFurtherCriteria("length", 63),
+					cnpgFurtherCriteria("length", 36, "noUpper", true),
+				),
+				[]map[string]any{
+					cnpgFurtherCriteria("length", 62),
+					cnpgFurtherCriteria("length", 34, "noUpper", true),
+					cnpgFurtherCriteria("length", 63, "allowRepeat", true),
+				},
+			},
+			"spec.password.criteria: (has(self.allowRepeat) && self.allowRepeat) || !has(self.digits) || self.digits <= 10": {
+				cnpgFurtherRefused("password.criteria.digits: must be at most 10 without allowRepeat",
+					cnpgFurtherCriteria("digits", 11),
+				),
+				[]map[string]any{
+					cnpgFurtherCriteria("digits", 10),
+					cnpgFurtherCriteria("digits", 11, "allowRepeat", true),
+				},
+			},
+			"spec.password.criteria: (has(self.allowRepeat) && self.allowRepeat) || !has(self.symbols) || self.symbols <= (has(self.symbolCharacters) ? size(self.symbolCharacters) : 30)": {
+				cnpgFurtherRefused("password.criteria.symbols: without allowRepeat the password cannot hold more symbols than",
+					cnpgFurtherCriteria("symbols", 4, "symbolCharacters", "!@#"),
+					cnpgFurtherCriteria("length", 60, "symbols", 31),
+				),
+				[]map[string]any{
+					cnpgFurtherCriteria("symbols", 3, "symbolCharacters", "!@#"),
+					cnpgFurtherCriteria("length", 60, "symbols", 30),
+					// The rule counts the characters written, repeats included.
+					cnpgFurtherCriteria("symbols", 4, "symbolCharacters", "!!!!"),
+					cnpgFurtherCriteria("symbols", 4, "symbolCharacters", "!", "allowRepeat", true),
+				},
+			},
 		},
 		left: map[string]string{
-			"spec.cluster: self == oldSelf":   cnpgFurtherTransitionRule,
-			"spec: self.name == oldSelf.name": cnpgFurtherTransitionRule,
-			// The rules that read `password`, which the kind refuses.
-			"spec.password.criteria: (has(self.allowRepeat) && self.allowRepeat) || !has(self.digits) || self.digits <= 10":                                                                                                                                                     cnpgFurtherPasswordNotOffered,
-			"spec.password.criteria: (has(self.allowRepeat) && self.allowRepeat) || !has(self.symbols) || self.symbols <= (has(self.symbolCharacters) ? size(self.symbolCharacters) : 30)":                                                                                      cnpgFurtherPasswordNotOffered,
-			"spec.password.criteria: (has(self.allowRepeat) && self.allowRepeat) || self.length - (has(self.digits) ? self.digits : (self.length / 4 > 10 ? 10 : self.length / 4)) - (has(self.symbols) ? self.symbols : 0) <= ((has(self.noUpper) && self.noUpper) ? 26 : 52)": cnpgFurtherPasswordNotOffered,
-			"spec.password.criteria: (has(self.digits) ? self.digits : (self.length / 4 > 10 ? 10 : self.length / 4)) + (has(self.symbols) ? self.symbols : 0) <= self.length":                                                                                                  cnpgFurtherPasswordNotOffered,
-			"spec.password: !has(self.duration) || duration(self.duration) >= duration('1m')":                                                                                                                                                                                   cnpgFurtherPasswordNotOffered,
-			"spec.password: !has(self.renewBefore) || (has(self.duration) && duration(self.renewBefore).getSeconds() * 2 <= duration(self.duration).getSeconds())":                                                                                                              cnpgFurtherPasswordNotOffered,
-			"spec.password: self.mode != 'secret' || has(self.secret)":                                                               cnpgFurtherPasswordNotOffered,
-			"spec.password: self.mode == 'generate' || !has(self.criteria)":                                                          cnpgFurtherPasswordNotOffered,
-			"spec.password: self.mode == 'generate' || (!has(self.duration) && !has(self.renewBefore))":                              cnpgFurtherPasswordNotOffered,
-			"spec.password: self.mode == 'generate' || self.mode == 'secret' || !has(self.secret)":                                   cnpgFurtherPasswordNotOffered,
-			"spec: !has(oldSelf.password) || has(self.password)":                                                                     cnpgFurtherTransitionRule,
-			"spec: !has(self.password) || !has(self.disablePassword) || !self.disablePassword":                                       cnpgFurtherPasswordNotOffered,
-			"spec: !has(self.password) || !has(self.passwordSecret)":                                                                 cnpgFurtherPasswordNotOffered,
-			"spec: !has(self.validUntil) || !has(self.password) || self.password.mode != 'generate' || !has(self.password.duration)": cnpgFurtherPasswordNotOffered,
+			"spec.cluster: self == oldSelf":                      cnpgFurtherTransitionRule,
+			"spec: self.name == oldSelf.name":                    cnpgFurtherTransitionRule,
+			"spec: !has(oldSelf.password) || has(self.password)": cnpgFurtherTransitionRule,
 		},
 	},
 	{
@@ -663,8 +828,8 @@ func TestCnpgFurtherKinds_ExpressionRules(t *testing.T) {
 		})
 	}
 	// Vacuity guard: the walk reads the rules of all seven CRDs.
-	if total != 46 || checked != 21 {
-		t.Errorf("the seven CRDs declare %d expression rules and the kinds check %d, want 46 and 21", total, checked)
+	if total != 46 || checked != 34 {
+		t.Errorf("the seven CRDs declare %d expression rules and the kinds check %d, want 46 and 34", total, checked)
 	}
 }
 

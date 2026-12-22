@@ -130,8 +130,8 @@ runs `UnknownCiliumKeyPath` on them.
 
 A field or enum value that a module bump adds upstream, and that launcher does not publish yet,
 is listed as excluded with the reason `added in <module> <version>, not offered yet`, and the
-kind refuses it (`refuseNotOffered`: `<path>: not offered yet: added in <module> <version>`), so
-a bump adds no behaviour; publishing one is go-kure/launcher#2044.
+kind refuses it (`<path>: not offered yet: added in <module> <version>`), so a bump adds no
+behaviour; publishing one is go-kure/launcher#2044.
 
 `VolSyncRendering` and `PVCRendering` carry platform-supplied storage-class defaults
 (`storageClassName`, plus `volumeSnapshotClassName` for volsync) that a ClusterProfile capability

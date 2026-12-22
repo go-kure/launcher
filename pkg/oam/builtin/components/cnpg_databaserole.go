@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	cnpgv1 "github.com/cloudnative-pg/cloudnative-pg/api/v1"
 	kurecnpg "github.com/go-kure/kure/pkg/kubernetes/cnpg"
@@ -66,7 +67,11 @@ func (h *CnpgDatabaseRoleHandler) declaredSchema() map[string]oam.PropertySchema
 		"ensure":  withEnum(str("ensure: present. The API refuses absent on a DatabaseRole: a role is removed by deleting the object with databaseRoleReclaimPolicy: delete. Unset, the API's default applies: present."), cnpgEnsureOptions...),
 		"passwordSecret": {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true,
-			Description: spec + "passwordSecret: the Secret that holds the role's password: {name: <secret>}, a kubernetes.io/basic-auth Secret with a username and a password. Not with disablePassword: true. launcher emits no Secret for it.",
+			Description: spec + "passwordSecret: the Secret that holds the role's password: {name: <secret>}, a kubernetes.io/basic-auth Secret with a username and a password. Not with password or disablePassword: true. launcher emits no Secret for it.",
+		},
+		"password": {
+			Type: oam.PropertyTypeObject, AdditionalProperties: true,
+			Description: spec + "password: has the operator manage the password: mode (required: generate, secret, external or setNull); secret, a Secret's name (required for secret; unset, generate uses <object name>-password); for generate only: criteria, duration (at least 1m) and renewBefore (at most half of duration). Not with passwordSecret or disablePassword: true.",
 		},
 		"connectionLimit": {
 			Type:        oam.PropertyTypeInteger,
@@ -79,7 +84,7 @@ func (h *CnpgDatabaseRoleHandler) declaredSchema() map[string]oam.PropertySchema
 			Items:       &oam.PropertySchema{Type: oam.PropertyTypeString, Description: "The name of one role."},
 		},
 		"inherit":                   boolean("inherit: whether the role inherits the privileges of the roles it is a member of. Unset, the API's default applies: true."),
-		"disablePassword":           boolean("disablePassword: true, the role's password is set to NULL in PostgreSQL. Not with passwordSecret."),
+		"disablePassword":           boolean("disablePassword: true, the role's password is set to NULL in PostgreSQL. Not with passwordSecret or password."),
 		"superuser":                 boolean("superuser: whether the role is a superuser. Unset or false, it is not."),
 		"createdb":                  boolean("createdb: whether the role may create databases. Unset or false, it may not."),
 		"createrole":                boolean("createrole: whether the role may create, alter and drop other roles. Unset or false, it may not."),
@@ -118,11 +123,12 @@ var cnpgDatabaseRoleRequiredText = requiredFields(
 )
 
 // cnpgDatabaseRoleKind is the cnpg-databaserole kind: see policyFreeKind. A
-// DatabaseRole runs no pod and names no image, and its password is a
-// reference to a Secret, never a value. The CRD's expression rules that
-// compare a field with its value on the stored object say nothing of a new
-// one; they and the API's value rules are left to the API server. Its rules on
-// `password` are not reached: the field is refused. The others are validate's.
+// DatabaseRole runs no pod and names no image, and it holds no password value:
+// `passwordSecret` names a Secret, and `password` holds a mode, a Secret's name
+// and the criteria of a generated one. The CRD's expression rules that compare
+// a field with its value on the stored object say nothing of a new one; they
+// and the API's value rules are left to the API server. The others are
+// validate's.
 var cnpgDatabaseRoleKind = &policyFreeKind[cnpgv1.DatabaseRoleSpec]{
 	upstream:       "postgresql.cnpg.io/v1 DatabaseRoleSpec",
 	required:       generatedKindRequired("cnpg-databaserole"),
@@ -136,10 +142,10 @@ var cnpgDatabaseRoleKind = &policyFreeKind[cnpgv1.DatabaseRoleSpec]{
 }
 
 // validateCnpgDatabaseRole refuses a spec the DatabaseRole CRD refuses on
-// creation: each of its expression rules that read one document only and no
-// `password`. They are comparisons of authored fields with each other or with
-// values the CRD itself states, and a document that breaks one can never be
-// admitted, so the build says so, as cnpg-database does for its reserved names.
+// creation: each of its expression rules that read one document only. They are
+// comparisons of authored fields with each other or with values the CRD itself
+// states, and a document that breaks one can never be admitted, so the build
+// says so, as cnpg-database does for its reserved names.
 // A client certificate is enabled where its block is authored and `enabled` is
 // not false: the API fills true into an omitted one before it evaluates the
 // rule. Its two times are checked as the object will hold them, in Go's
@@ -169,8 +175,18 @@ func validateCnpgDatabaseRole(spec *cnpgv1.DatabaseRoleSpec) error {
 	if spec.Ensure == cnpgv1.EnsureAbsent {
 		return errors.New("ensure: absent is not supported for a DatabaseRole, the CRD refuses it; delete the object with databaseRoleReclaimPolicy: delete instead")
 	}
-	if spec.Password != nil {
-		return refuseNotOffered("password", cnpgSince131)
+	if password := spec.Password; password != nil {
+		switch {
+		case spec.PasswordSecret != nil:
+			return errors.New("password and passwordSecret are both set; the API takes at most one")
+		case spec.DisablePassword:
+			return errors.New("password and disablePassword: true are both set; the API takes at most one")
+		case spec.ValidUntil != nil && password.Mode == cnpgv1.PasswordModeGenerate && password.Duration != nil:
+			return errors.New("validUntil: cannot be set beside password.duration in mode generate (a rule of the DatabaseRole CRD): both say when the password expires")
+		}
+		if err := validateCnpgRolePassword(password); err != nil {
+			return err
+		}
 	}
 	if spec.PasswordSecret != nil && spec.DisablePassword {
 		return errors.New("passwordSecret and disablePassword: true are both set; the API takes at most one")
@@ -189,8 +205,82 @@ func validateCnpgDatabaseRole(spec *cnpgv1.DatabaseRoleSpec) error {
 	return nil
 }
 
-// The DatabaseRole CRD's minima of a client certificate's two times.
+// validateCnpgRolePassword holds a password block to the DatabaseRole CRD's
+// rules on it: the mode each field goes with, and the two times, which the CRD
+// compares in whole seconds.
+func validateCnpgRolePassword(password *cnpgv1.PasswordConfiguration) error {
+	generate := password.Mode == cnpgv1.PasswordModeGenerate
+	switch {
+	case password.Mode == cnpgv1.PasswordModeSecret && password.Secret == "":
+		return errors.New("password.secret: required when password.mode is secret")
+	case !generate && password.Mode != cnpgv1.PasswordModeSecret && password.Secret != "":
+		return errors.New("password.secret: only a password.mode of generate or secret takes it")
+	case !generate && password.Criteria != nil:
+		return errors.New("password.criteria: only a password.mode of generate takes it")
+	case !generate && password.Duration != nil:
+		return errors.New("password.duration: only a password.mode of generate takes it")
+	case !generate && password.RenewBefore != nil:
+		return errors.New("password.renewBefore: only a password.mode of generate takes it")
+	}
+	duration, renew := password.Duration, password.RenewBefore
+	switch {
+	case duration != nil && duration.Duration < cnpgMinPasswordDuration:
+		return errors.Errorf("password.duration: must be at least 1m (a rule of the DatabaseRole CRD), got %s", duration.Duration)
+	case renew != nil && duration == nil:
+		return errors.New("password.renewBefore: requires password.duration (a rule of the DatabaseRole CRD)")
+	case renew != nil && int64(renew.Duration/time.Second)*2 > int64(duration.Duration/time.Second):
+		return errors.Errorf("password.renewBefore: must be at most half of duration (a rule of the DatabaseRole CRD), got %s of %s", renew.Duration, duration.Duration)
+	}
+	if password.Criteria != nil {
+		return validateCnpgPasswordCriteria(password.Criteria)
+	}
+	return nil
+}
+
+// validateCnpgPasswordCriteria holds the criteria of a generated password to
+// the DatabaseRole CRD's rules on them. The values the rules read for unauthored
+// fields are theirs: the CRD's default length, a quarter of it in digits up to
+// 10, no symbol, and 30 symbol characters. symbolCharacters counts as written,
+// repeats included.
+func validateCnpgPasswordCriteria(criteria *cnpgv1.PasswordCriteria) error {
+	length := criteria.Length
+	if length == 0 {
+		length = 24
+	}
+	digits, symbols, characters := min(length/4, 10), 0, 30
+	if criteria.Digits != nil {
+		digits = *criteria.Digits
+	}
+	if criteria.Symbols != nil {
+		symbols = *criteria.Symbols
+	}
+	if criteria.SymbolCharacters != nil {
+		characters = utf8.RuneCountInString(*criteria.SymbolCharacters)
+	}
+	letters := 52
+	if criteria.NoUpper {
+		letters = 26
+	}
+	switch {
+	// Compared without adding, so that no authored count overflows.
+	case digits > length || symbols > length-digits:
+		return errors.Errorf("password.criteria: digits and symbols ask for more characters than the length: %d digits and %d symbols in %d", digits, symbols, length)
+	case criteria.AllowRepeat:
+		return nil
+	case length-digits-symbols > letters:
+		return errors.Errorf("password.criteria: without allowRepeat the password cannot hold more letters than %d, and this length leaves %d: shorten it, ask for more digits and symbols, or set allowRepeat", letters, length-digits-symbols)
+	case digits > 10:
+		return errors.Errorf("password.criteria.digits: must be at most 10 without allowRepeat, got %d", digits)
+	case symbols > characters:
+		return errors.Errorf("password.criteria.symbols: without allowRepeat the password cannot hold more symbols than symbolCharacters has (30 by default): %d symbols of %d characters", symbols, characters)
+	}
+	return nil
+}
+
+// The DatabaseRole CRD's minima of a generated password's lifetime and of a
+// client certificate's two times.
 const (
+	cnpgMinPasswordDuration       = time.Minute
 	cnpgMinCertificateDuration    = time.Minute
 	cnpgMinCertificateRenewBefore = 30 * time.Second
 )

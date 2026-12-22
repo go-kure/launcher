@@ -124,9 +124,7 @@ var coreKindSchemas = []struct {
 	{"cnpg-backup", reflect.TypeFor[cnpgv1.BackupSpec](), &components.CnpgBackupHandler{}, nil},
 	// A ClusterImageCatalog and an ImageCatalog share one spec type.
 	{"cnpg-clusterimagecatalog", reflect.TypeFor[cnpgv1.ImageCatalogSpec](), &components.CnpgClusterImageCatalogHandler{}, nil},
-	{"cnpg-databaserole", reflect.TypeFor[cnpgv1.DatabaseRoleSpec](), &components.CnpgDatabaseRoleHandler{}, map[string]string{
-		"password": "added in cloudnative-pg v1.31.0, not offered yet; it carries a credential, so a rule against explicit secrets comes before it",
-	}},
+	{"cnpg-databaserole", reflect.TypeFor[cnpgv1.DatabaseRoleSpec](), &components.CnpgDatabaseRoleHandler{}, nil},
 	{"cnpg-imagecatalog", reflect.TypeFor[cnpgv1.ImageCatalogSpec](), &components.CnpgImageCatalogHandler{}, nil},
 	{"cnpg-publication", reflect.TypeFor[cnpgv1.PublicationSpec](), &components.CnpgPublicationHandler{}, nil},
 	{"cnpg-scheduledbackup", reflect.TypeFor[cnpgv1.ScheduledBackupSpec](), &components.CnpgScheduledBackupHandler{}, nil},
