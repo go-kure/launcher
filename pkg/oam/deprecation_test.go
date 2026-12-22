@@ -85,10 +85,10 @@ func TestTransform_DeprecatedTypesWarnOncePerAuthoredUse(t *testing.T) {
 		deprecationComponent("d", "legacy"),
 	)
 	want := []string{
-		`component "a": type webservice is deprecated: use web2`,
-		`component "a": trait type old is deprecated`,
-		`component "b": trait type old is deprecated`,
-		`component "d": type legacy is deprecated: use webservice`,
+		`component "a": Component Kind webservice is deprecated: use web2`,
+		`component "a": Trait Kind old is deprecated`,
+		`component "b": Trait Kind old is deprecated`,
+		`component "d": Component Kind legacy is deprecated: use webservice`,
 	}
 	entryPoints := map[string]func(*Transformer) error{
 		"Transform": func(tr *Transformer) error {
@@ -185,7 +185,7 @@ func TestLowerRaws_DeprecatedTypeWarnsOnceInTransform(t *testing.T) {
 		t.Fatalf("expected one warning per emitted webservice component, got %q", got)
 	}
 	for _, msg := range got {
-		if !strings.HasSuffix(msg, `: type webservice is deprecated: use web2`) {
+		if !strings.HasSuffix(msg, `: Component Kind webservice is deprecated: use web2`) {
 			t.Errorf("unexpected warning %q", msg)
 		}
 	}

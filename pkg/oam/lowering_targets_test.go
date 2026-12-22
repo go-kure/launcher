@@ -152,9 +152,9 @@ func TestSeal_RefusesARuleWhoseTargetsAreNotRegistered(t *testing.T) {
 	}})
 
 	const want = `registry incomplete: ` +
-		`lowering rule component/role lowers into component type "kind-b", which is not registered; ` +
-		`lowering rule component/role lowers into policy type "order", which is not registered; ` +
-		`lowering rule component/role lowers into trait type "spread", which is not registered`
+		`lowering rule component/role lowers into Component Kind "kind-b", which is not registered; ` +
+		`lowering rule component/role lowers into Policy Kind "order", which is not registered; ` +
+		`lowering rule component/role lowers into Trait Kind "spread", which is not registered`
 	err := tr.Seal()
 	if err == nil || err.Error() != want {
 		t.Fatalf("Seal() = %v\nwant     %s", err, want)
@@ -173,7 +173,7 @@ func TestTransform_RefusesAnIncompleteRegistry(t *testing.T) {
 	tr.RegisterComponentLowering(targetComponentRule{typ: "role", emit: []string{"kind-a", "kind-b"},
 		targets: LoweringTargets{ComponentTypes: []string{"kind-a", "kind-b"}}})
 
-	const want = `registry incomplete: lowering rule component/role lowers into component type "kind-b", which is not registered`
+	const want = `registry incomplete: lowering rule component/role lowers into Component Kind "kind-b", which is not registered`
 	// The document holds no "role" component at all.
 	doc := terminalApp(Component{Name: "plain", Type: "kind-a", Properties: map[string]any{}})
 	for name, transform := range map[string]func() error{
@@ -264,7 +264,7 @@ func TestSeal_EveryRulePositionIsChecked(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			tr := NewTransformer(nil, nil)
 			tc.register(tr)
-			want := `registry incomplete: lowering rule ` + tc.rule + ` lowers into component type "gone", which is not registered`
+			want := `registry incomplete: lowering rule ` + tc.rule + ` lowers into Component Kind "gone", which is not registered`
 			if err := tr.Seal(); err == nil || err.Error() != want {
 				t.Errorf("Seal() = %v\nwant     %s", err, want)
 			}
@@ -294,7 +294,7 @@ func TestTransform_MissingComponentHandlerNamesTheComponentAndTheRule(t *testing
 	t.Run("authored", func(t *testing.T) {
 		tr := NewTransformer(nil, nil)
 		_, err := tr.Transform(terminalApp(Component{Name: "web", Type: "kind-b", Properties: map[string]any{}}), TransformContext{})
-		const want = `no handler for component type "kind-b" (component "web")`
+		const want = `no handler for Component Kind "kind-b" (component "web")`
 		if err == nil || err.Error() != want {
 			t.Errorf("err = %v\nwant  %s", err, want)
 		}
@@ -307,7 +307,7 @@ func TestTransform_MissingComponentHandlerNamesTheComponentAndTheRule(t *testing
 		tr := NewTransformer(nil, nil)
 		tr.RegisterComponentLowering(undeclaredComponentRule{typ: "role", emit: "service"})
 		_, err := tr.Transform(terminalApp(Component{Name: "web", Type: "role", Properties: map[string]any{}}), TransformContext{})
-		const want = `no handler for component type "service" (component "web", emitted by lowering rule component/role ` +
+		const want = `no handler for Component Kind "service" (component "web", emitted by lowering rule component/role ` +
 			`for component "web" (type "role") in document "app" (kind "Application"))`
 		if err == nil || err.Error() != want {
 			t.Errorf("err = %v\nwant  %s", err, want)
@@ -323,7 +323,7 @@ func TestTransform_MissingTraitHandlerNamesTheComponentAndTheRule(t *testing.T) 
 		tr := NewTransformer(handlers, nil)
 		_, err := tr.Transform(terminalApp(Component{Name: "web", Type: "kind-a", Properties: map[string]any{},
 			Traits: []Trait{{Type: "spread", Properties: map[string]any{}}}}), TransformContext{})
-		const want = `no handler for trait type "spread" (on component "web")`
+		const want = `no handler for Trait Kind "spread" (on component "web")`
 		if err == nil || err.Error() != want {
 			t.Errorf("err = %v\nwant  %s", err, want)
 		}
@@ -332,7 +332,7 @@ func TestTransform_MissingTraitHandlerNamesTheComponentAndTheRule(t *testing.T) 
 		tr := NewTransformer(handlers, nil)
 		tr.RegisterComponentLowering(undeclaredComponentRule{typ: "role", emit: "kind-a", traits: []string{"topology-spread"}})
 		_, err := tr.Transform(terminalApp(Component{Name: "web", Type: "role", Properties: map[string]any{}}), TransformContext{})
-		const want = `no handler for trait type "topology-spread" (on component "web", emitted by lowering rule component/role ` +
+		const want = `no handler for Trait Kind "topology-spread" (on component "web", emitted by lowering rule component/role ` +
 			`for component "web" (type "role") in document "app" (kind "Application"))`
 		if err == nil || err.Error() != want {
 			t.Errorf("err = %v\nwant  %s", err, want)
@@ -346,7 +346,7 @@ func TestTransform_MissingTraitHandlerNamesTheComponentAndTheRule(t *testing.T) 
 		tr.RegisterComponentLowering(renamingForwardRule{typ: "role", emit: "kind-a"})
 		_, err := tr.Transform(terminalApp(Component{Name: "web", Type: "role", Properties: map[string]any{},
 			Traits: []Trait{{Type: "configmap", Properties: map[string]any{}}}}), TransformContext{})
-		const want = `no handler for trait type "configmap" (on component "web-rendered", itself emitted by lowering rule component/role ` +
+		const want = `no handler for Trait Kind "configmap" (on component "web-rendered", itself emitted by lowering rule component/role ` +
 			`for component "web" (type "role") in document "app" (kind "Application"))`
 		if err == nil || err.Error() != want {
 			t.Errorf("err = %v\nwant  %s", err, want)
@@ -366,7 +366,7 @@ func TestTransform_MissingTraitHandlerNamesTheComponentAndTheRule(t *testing.T) 
 				app := forwardingDocApp("configmap", map[string]any{})
 				app.Kind = "Moving"
 				_, err := tr.Transform(app, TransformContext{})
-				const want = `no handler for trait type "configmap" (on component "worker", authored on component "web" ` +
+				const want = `no handler for Trait Kind "configmap" (on component "worker", authored on component "web" ` +
 					`(type "webservice") in document "myapp" (kind "Moving"))`
 				if err == nil || err.Error() != want {
 					t.Errorf("err = %v\nwant  %s", err, want)
@@ -380,7 +380,7 @@ func TestTransform_MissingTraitHandlerNamesTheComponentAndTheRule(t *testing.T) 
 		tr.RegisterComponentLowering(undeclaredComponentRule{typ: "role", emit: "kind-a", forward: true})
 		_, err := tr.Transform(terminalApp(Component{Name: "web", Type: "role", Properties: map[string]any{},
 			Traits: []Trait{{Type: "configmap", Properties: map[string]any{}}}}), TransformContext{})
-		const want = `no handler for trait type "configmap" (on component "web")`
+		const want = `no handler for Trait Kind "configmap" (on component "web")`
 		if err == nil || err.Error() != want {
 			t.Errorf("err = %v\nwant  %s", err, want)
 		}
@@ -389,7 +389,7 @@ func TestTransform_MissingTraitHandlerNamesTheComponentAndTheRule(t *testing.T) 
 		tr := NewTransformer(handlers, nil)
 		_, err := tr.Transform(terminalApp(Component{Name: "web", Type: "kind-a", Properties: map[string]any{},
 			Traits: []Trait{{Type: "fluxcd-patches", Properties: map[string]any{}}}}), TransformContext{})
-		const want = `no handler for trait type "fluxcd-patches" (on component "web"): it configures delivery, ` +
+		const want = `no handler for Trait Kind "fluxcd-patches" (on component "web"): it configures delivery, ` +
 			`which launcher leaves to the consumer that delivers the application; ` +
 			`a consumer that delivers through Flux registers its own handler`
 		if err == nil || err.Error() != want {
@@ -405,7 +405,7 @@ func TestTransform_MissingPolicyHandlerNamesThePolicy(t *testing.T) {
 	app := terminalApp(Component{Name: "web", Type: "kind-a", Properties: map[string]any{}})
 	app.Spec.Policies = []ApplicationPolicy{{Name: "first", Type: "order"}}
 	_, err := tr.Transform(app, TransformContext{})
-	const want = `no handler for policy type "order" (policy "first")`
+	const want = `no handler for Policy Kind "order" (policy "first")`
 	if err == nil || err.Error() != want {
 		t.Errorf("err = %v\nwant  %s", err, want)
 	}

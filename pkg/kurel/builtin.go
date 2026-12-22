@@ -10,10 +10,10 @@ import (
 // The five functions below are kurel's registration: NewBuiltinTransformer and
 // the handler-schema tests read them. Each returns the library's exported set
 // (pkg/oam/builtin/registry), which holds every built-in launcher implements,
-// unfiltered: launcher has no handler for a type kurel leaves out. So
+// unfiltered: launcher has no handler for a Kind kurel leaves out. So
 // app-dependency, which orders one application after others while a
 // single-application build has nothing to order it against, keeps failing with
-// "no handler for policy type"; so do reconciliation and health-checks, and the
+// "no handler for Policy Kind"; so do reconciliation and health-checks, and the
 // fluxcd-patches and fluxcd-postbuild traits: they configure delivery, which
 // kurel does not do (go-kure/launcher#781), and the error says so.
 

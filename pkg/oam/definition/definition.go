@@ -877,10 +877,10 @@ func Register(t *oam.Transformer, h *Handler) (err error) {
 	_, registered := t.ComponentHandlerFor(h.typeName)
 	if resolveErr == nil {
 		// A declared type answers to the name, a model's short name for one: say which.
-		return errors.Errorf("component definition: the type %q is already declared, as %s", h.typeName, held)
+		return errors.Errorf("component definition: the Component Kind %q is already declared, as %s", h.typeName, held)
 	}
 	if registered {
-		return errors.Errorf("component definition: the type %q is already declared", h.typeName)
+		return errors.Errorf("component definition: the Component Kind %q is already declared", h.typeName)
 	}
 	// The identity is also known by its short name and by its qualified name, which would
 	// take over a plain key of that name, a handler or a lowering rule, that no declared
@@ -888,10 +888,10 @@ func Register(t *oam.Transformer, h *Handler) (err error) {
 	// and the resolver and CheckComponentTypes judge that.
 	short := h.identity.ShortName()
 	if holdsUnclaimedPlainKey(t, short) {
-		return errors.Errorf("component definition %q: the short name %q of %s is a type that is already registered", h.typeName, short, h.identity)
+		return errors.Errorf("component definition %q: the short name %q of %s is a Component Kind that is already registered", h.typeName, short, h.identity)
 	}
 	if name := h.identity.Name; name != short && holdsUnclaimedPlainKey(t, name) {
-		return errors.Errorf("component definition %q: the qualified name %q of %s is a type that is already registered", h.typeName, name, h.identity)
+		return errors.Errorf("component definition %q: the qualified name %q of %s is a Component Kind that is already registered", h.typeName, name, h.identity)
 	}
 	ids := map[string]oam.TypeID{h.typeName: h.identity}
 	if err := t.CheckComponentTypes(ids); err != nil {

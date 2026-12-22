@@ -128,13 +128,13 @@ func TestSiblingGroup_Refusals(t *testing.T) {
 		handlers: []*siblingStubHandler{stubHandler("a", 0)},
 		rules:    []emitRule{{"pair", pair("a", "a")}},
 		doc:      siblingDoc(Component{Name: "web", Type: "pair"}),
-		want:     `sibling group "web": more than one member of type "a"`,
+		want:     `sibling group "web": more than one member of Component Kind "a"`,
 	}, {
 		name:     "a member a later round would lower again",
 		handlers: []*siblingStubHandler{stubHandler("a", 0)},
 		rules:    []emitRule{{"pair", pair("a", "inner")}, {"inner", pair("a")}},
 		doc:      siblingDoc(Component{Name: "web", Type: "pair"}),
-		want:     `member type "inner" has no component handler`,
+		want:     `member Component Kind "inner" has no component handler`,
 	}, {
 		name:     "one name from two invocations",
 		handlers: []*siblingStubHandler{stubHandler("a", 0)},

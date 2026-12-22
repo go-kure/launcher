@@ -39,7 +39,7 @@ func TestAuthoredComponent_TraitRestrictionStillApplies(t *testing.T) {
 	tr.RegisterAuthoredComponent("spark", &stubComponentHandler{typ: "spark"})
 
 	_, err := ParseWithExtraTypes(authoredTestApp("spark", "    traits:\n    - type: scaler\n"), nil, tr.LowerableTypes())
-	if want := `trait "scaler" is not supported on component type "spark"`; err == nil || !strings.Contains(err.Error(), want) {
+	if want := `trait "scaler" is not supported on Component Kind "spark"`; err == nil || !strings.Contains(err.Error(), want) {
 		t.Errorf("got %v, want an error holding %q", err, want)
 	}
 }

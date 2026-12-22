@@ -494,7 +494,7 @@ func validateTrait(t *Trait, componentName, componentType string, componentProps
 			}
 			slices.Sort(supportedTypes)
 			return oamValidationError("type", fmt.Sprintf(
-				"trait %q is not supported on component type %q (component %q); supported types: %s",
+				"trait %q is not supported on Component Kind %q (component %q); supported Component Kinds: %s",
 				t.Type, componentType, componentName, strings.Join(supportedTypes, ", ")))
 		}
 	}

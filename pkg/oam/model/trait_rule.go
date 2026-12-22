@@ -134,7 +134,7 @@ func (r *TraitRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.
 				member = fmt.Sprintf(" (member %q)", carrier.Type)
 			}
 		}
-		return oam.LoweringResult{}, errors.Errorf("model: %s: component %q of type %q%s does not support this trait; supported types: %s",
+		return oam.LoweringResult{}, errors.Errorf("model: %s: component %q of Component Kind %q%s does not support this trait; supported Component Kinds: %s",
 			r.t.Key(), carrier.Name, shown, member, strings.Join(r.t.Spec.Supports, ", "))
 	}
 	exp, budget, err := r.r.renderFor(carrier.Name, trait.Properties, traitSelf(carrier.Name, lctx.Application()), lctx)

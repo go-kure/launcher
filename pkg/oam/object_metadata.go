@@ -189,7 +189,7 @@ func withObjectMetadata(component Component, handler ComponentHandler, labelKey 
 				continue
 			}
 			if _, own := p.PropertySchema()[property]; !own {
-				return component, errors.Errorf("%s is not supported on component type %q: it sets the %s of the one object of a kind component, and this type generates no single object named after the component",
+				return component, errors.Errorf("%s is not supported on Component Kind %q: it sets the %s of the one object of a kind component, and this Component Kind generates no single object named after the component",
 					property, component.Type, property)
 			}
 		}

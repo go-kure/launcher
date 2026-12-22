@@ -12,14 +12,14 @@ how components are grouped into bundles and which bundle depends on which.
 
 Handlers are registered with the transformer (in `pkg/cmd/kurel`, as by any consumer) via
 `RegisterPolicy(type, handler)`, from `PolicyHandlers()` in `pkg/oam/builtin/registry`. A
-policy type with no
-registered handler fails the transform with `no handler for policy type "<type>" (policy
+Policy Kind with no
+registered handler fails the transform with `no handler for Policy Kind "<kind>" (policy
 "<name>")`. Every
 handler also implements `oam.PropertySchemaProvider` (`PropertySchema()`), with a
 `Description` on every node, so a consumer can publish and check the property surface;
 `Transformer.HandlerSchemas()` returns each registered policy's schema under `Policies`.
 Every handler implements `oam.ContractDescriber` too (go-kure/launcher#789): family is the
-policy type, version is `builtin.ContractVersion` (`v1alpha1`), and
+Policy Kind, version is `builtin.ContractVersion` (`v1alpha1`), and
 `Transformer.HandlerContracts()` returns it under `Policies`.
 
 ## Policy catalog
@@ -106,11 +106,11 @@ policies:
 `reconciliation` and `health-checks` configured how Flux delivers an application: the
 reconciliation parameters of its Kustomizations and extra health-check entries. Launcher
 sets no Flux delivery field on the bundles it returns (go-kure/launcher#781; see
-`docs/delivery-scope.md`), so it has no handler for either type and `kurel build` fails a
+`docs/delivery-scope.md`), so it has no handler for either Policy Kind and `kurel build` fails a
 document using one:
 
 ```text
-no handler for policy type "reconciliation" (policy "<name>"): it configures delivery, which launcher leaves to the consumer that delivers the application; a consumer that delivers through Flux registers its own handler
+no handler for Policy Kind "reconciliation" (policy "<name>"): it configures delivery, which launcher leaves to the consumer that delivers the application; a consumer that delivers through Flux registers its own handler
 ```
 
 A consumer that delivers through Flux registers its own handler for the type
@@ -160,8 +160,8 @@ A policy that orders one application after other applications has no meaning ins
 single-application build, which is what launcher performs: there is nothing to order the
 application against, and `PolicyResult.AppDependsOn` is not read by the transform.
 Registering a handler for it would accept the policy and drop it silently, so `kurel build`
-keeps rejecting it with `no handler for policy type "app-dependency" (policy "<name>")`. A caller that
-orchestrates several applications registers its own handler for that type and reads
+keeps rejecting it with `no handler for Policy Kind "app-dependency" (policy "<name>")`. A caller that
+orchestrates several applications registers its own handler for that Kind and reads
 `AppDependsOn` itself.
 
 See [pkg.go.dev](https://pkg.go.dev/github.com/go-kure/launcher/pkg/oam/builtin/policies)

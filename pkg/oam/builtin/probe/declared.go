@@ -88,7 +88,7 @@ func CheckDeclaredDefaults(tr *oam.Transformer, probes []Probe) []string {
 		seen := map[string]bool{}
 		for _, comp := range p.Components {
 			if _, ok := schemas[comp.Type]; !ok {
-				add("probe %q: no schema is registered under the component type %q, so no declared default was checked", p.Name, comp.Type)
+				add("probe %q: no schema is registered under the Component Kind %q, so no declared default was checked", p.Name, comp.Type)
 				continue
 			}
 			for _, d := range declaredDefaults(comp, schemas[comp.Type]) {

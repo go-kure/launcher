@@ -55,10 +55,10 @@ spec:
   is one). A rule at trait position changes nothing of the carrier itself: `loweringPositionRules` lets it emit
   Traits, Components and Policies and nothing else. A trait it emits is applied by that trait's own handler, or
   lowered by its own rule, and a handler can change the carrier (decision 1).
-- **A `CapabilityDefinition` does not define a trait.** It declares the rendering schema for a custom trait type that
+- **A `CapabilityDefinition` does not define a trait.** It declares the rendering schema for a custom Trait Kind that
   a Go handler implements (`pkg/oam/types.go`, `CapabilityDefinition`). The example `examples/custom-capability`
   says so in its own comment: the `redis-sidecar` trait is "implemented by the downstream consumer's handler".
-  A trait type that has neither a handler nor a lowering rule fails with "no handler for trait type"; a
+  A Trait Kind that has neither a handler nor a lowering rule fails with "no handler for Trait Kind"; a
   `CapabilityDefinition` provides neither.
 - **A model defines a component type, and could not carry a trait on its own component** when this page was
   written: `refuseTraits` refused one (go-kure/launcher#1528). go-kure/launcher#2051 forwards such a trait to

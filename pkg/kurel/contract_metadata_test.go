@@ -324,7 +324,7 @@ func TestTransform_WebserviceWithoutServiceIsRefused(t *testing.T) {
 		tr.RegisterBuiltinTrait(name, h)
 	}
 
-	const want = `registry incomplete: lowering rule component/webservice@v1alpha1 lowers into component type "service", which is not registered`
+	const want = `registry incomplete: lowering rule component/webservice@v1alpha1 lowers into Component Kind "service", which is not registered`
 	if err := tr.Seal(); err == nil || err.Error() != want {
 		t.Errorf("Seal() = %v\nwant     %s", err, want)
 	}

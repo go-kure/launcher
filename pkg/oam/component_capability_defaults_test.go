@@ -242,7 +242,7 @@ func TestComponentCapabilityDefaults_ValidatedAgainstComponent(t *testing.T) {
 		{name: "no schema, trait handler that does not validate",
 			handler: &keyedDefaultsHandler{key: "store", keys: []string{"class"}}, trait: true,
 			rendering: map[string]any{"class": "fast"},
-			wantErr:   []string{`component "data"`, `capability "store" defaults: nothing validates rendering keys ["class"]`, `no trait handler or trait lowering rule for type "store" validates the rendering`}},
+			wantErr:   []string{`component "data"`, `capability "store" defaults: nothing validates rendering keys ["class"]`, `no trait handler or trait lowering rule for Trait Kind "store" validates the rendering`}},
 		{name: "no schema, trait lowering rule that does not validate",
 			handler: &keyedDefaultsHandler{key: "store-trait", keys: []string{"class"}}, rule: true,
 			rendering: map[string]any{"class": "fast"},

@@ -264,7 +264,7 @@ spec:
 			if err == nil {
 				t.Fatalf("build succeeded, want an error\noutput:\n%s", out)
 			}
-			for _, want := range []string{fmt.Sprintf("no handler for %s type %q", tc.position, tc.name), hint} {
+			for _, want := range []string{fmt.Sprintf("no handler for %s Kind %q", map[string]string{"policy": "Policy", "trait": "Trait"}[tc.position], tc.name), hint} {
 				if !strings.Contains(err.Error(), want) {
 					t.Errorf("error = %q, want to contain %q", err, want)
 				}

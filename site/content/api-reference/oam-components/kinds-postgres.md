@@ -758,7 +758,7 @@ now sets the ObjectStore's retention. `backup: {}` is refused too
 handlers itself: the rule now also lowers into `cnpg-scheduledbackup`, so a
 registry with `PostgresqlRule` and without a `cnpg-scheduledbackup` handler
 fails every transform at `Seal`, whatever the document (`registry incomplete: …
-lowers into component type "cnpg-scheduledbackup", which is not registered`);
+lowers into Component Kind "cnpg-scheduledbackup", which is not registered`);
 the built-in set registers it. Until go-kure/launcher#643 the plugin entry named
 a plugin CloudNativePG does not register (`barman-cloud.barmancloud.cnpg.io`)
 under a key the plugin does not read (`objectStoreName`), and `serverName` went

@@ -2,7 +2,7 @@
 
 [![Go Reference](https://pkg.go.dev/badge/github.com/go-kure/launcher/pkg/oam/definition.svg)](https://pkg.go.dev/github.com/go-kure/launcher/pkg/oam/definition)
 
-A `ComponentDefinition` declares a component type for one custom resource kind, with no Go code.
+A `ComponentDefinition` declares a Component Kind for one custom resource kind, with no Go code.
 It names the kind it emits and a CustomResourceDefinition file, pinned by SHA-256. `kurel build`
 loads the documents of `<app dir>/definitions/` (see the
 [kurel CLI reference](https://github.com/go-kure/launcher/blob/main/pkg/cmd/kurel/README.md#component-definitions)); a library caller uses
@@ -11,7 +11,7 @@ this package directly.
 ```go
 h, err := definition.Load("definitions/batchjob.yaml") // reads the CRD and checks its digest
 if err != nil { /* refused: names the file and the reason */ }
-err = definition.Register(transformer, h)              // the type is now authorable
+err = definition.Register(transformer, h)              // the Kind is now authorable
 ```
 
 `LoadFS(fsys, name)` is `Load` for a definition in a file system, with its CRD read from the same
@@ -23,12 +23,12 @@ be registered on several transformers and used by them at once.
 
 `Load` refuses a document with a field it does not know, a `crd` path that leaves the definition's
 directory (by `..`, an absolute path or a symlink), a digest that differs, a CRD whose `spec.scope` is neither `Namespaced` nor `Cluster`, a CRD that does not define the emitted kind in a served
-version, and a schema that is not structural. `Register` refuses a type name the transformer
-already holds (the error names the declared type that holds it), and an identity that would take
-over a registered type, a handler or a lowering rule: its short name or its qualified name is the
-plain name of one, and no declared type claims that name. A name a declared type claims is not
-refused here: it resolves to that type, or is reported ambiguous where a document uses it. A declared
-type of the same qualified name is another version, which is accepted. It then declares the type's identity, `<kind>.<group>@<version>`, so a model can name it in `spec.components`. It uses `Transformer.RegisterAuthoredComponent`, so a document may author the type.
+version, and a schema that is not structural. `Register` refuses a Component Kind name the transformer
+already holds (the error names the declared Kind that holds it), and an identity that would take
+over a registered Kind, a handler or a lowering rule: its short name or its qualified name is the
+plain name of one, and no declared Kind claims that name. A name a declared Kind claims is not
+refused here: it resolves to that Kind, or is reported ambiguous where a document uses it. A declared
+Kind of the same qualified name is another version, which is accepted. It then declares the Kind's identity, `<kind>.<group>@<version>`, so a model can name it in `spec.components`. It uses `Transformer.RegisterAuthoredComponent`, so a document may author the Kind.
 
 The handler states its contract (`oam.ContractDescriber`, go-kure/launcher#1871): level `base`,
 because the handler builds one object of the emitted kind from the authored properties and composes

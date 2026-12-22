@@ -52,7 +52,7 @@ func TestTraitSupports_Webservice(t *testing.T) {
 				t.Fatalf("supports %s: accepted, want a refusal", tc.list)
 			}
 			list := strings.Trim(tc.list, "[]")
-			for _, want := range []string{"does not support this trait", `component "web" of type "webservice" (member "role-deployment")`, "supported types: " + list} {
+			for _, want := range []string{"does not support this trait", `component "web" of Component Kind "webservice" (member "role-deployment")`, "supported Component Kinds: " + list} {
 				if !strings.Contains(err.Error(), want) {
 					t.Fatalf("supports %s: error %q does not hold %q", tc.list, err, want)
 				}
@@ -83,7 +83,7 @@ func TestTraitSupports_CarrierNoRuleClaims(t *testing.T) {
 			if err == nil {
 				t.Fatalf("supports %s: accepted, want a refusal", tc.list)
 			}
-			if want := `component "orders" of type "configmap" does not support this trait; supported types: service`; !strings.Contains(err.Error(), want) {
+			if want := `component "orders" of Component Kind "configmap" does not support this trait; supported Component Kinds: service`; !strings.Contains(err.Error(), want) {
 				t.Fatalf("error %q does not hold %q", err, want)
 			}
 		})
@@ -177,7 +177,7 @@ func TestTraitSupports_ModelPartCarrier(t *testing.T) {
 			if err == nil {
 				t.Fatalf("supports %s: accepted, want a refusal", tc.list)
 			}
-			if want := `of type "webapp.acme.example@v1.0.0" (member "configmap") does not support this trait; supported types: service`; !strings.Contains(err.Error(), want) {
+			if want := `of Component Kind "webapp.acme.example@v1.0.0" (member "configmap") does not support this trait; supported Component Kinds: service`; !strings.Contains(err.Error(), want) {
 				t.Fatalf("error %q does not hold %q", err, want)
 			}
 		})

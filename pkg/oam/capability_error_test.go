@@ -169,7 +169,7 @@ func capabilityRefusals() []capabilityRefusal {
 				return err
 			}},
 		{name: "defaults, nothing validates the rendering", key: "store",
-			text: `component "data": capability "store" defaults: nothing validates rendering keys ["class"]: the component handler declares no PropertySchema, and no trait handler or trait lowering rule for type "store" validates the rendering (none implements ValidateAndApplyDefaults, and no CapabilityDefinition applies to it); implement PropertySchemaProvider on the component handler, or ValidateAndApplyDefaults on the trait`,
+			text: `component "data": capability "store" defaults: nothing validates rendering keys ["class"]: the component handler declares no PropertySchema, and no trait handler or trait lowering rule for Trait Kind "store" validates the rendering (none implements ValidateAndApplyDefaults, and no CapabilityDefinition applies to it); implement PropertySchemaProvider on the component handler, or ValidateAndApplyDefaults on the trait`,
 			build: store(&keyedDefaultsHandler{key: "store", keys: []string{"class"}},
 				map[string]any{"class": "fast"}, map[string]any{})},
 		{name: "defaults, key the component does not declare", key: "store",

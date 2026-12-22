@@ -75,7 +75,7 @@ table) also implement `oam.LoweringTargetDeclarer`, naming every type they lower
 
 `Transformer.Seal`, which every transform runs first, refuses a registry that holds a rule
 without all of its targets, whatever the document: `registry incomplete: lowering rule
-component/webservice@v1alpha1 lowers into component type "service", which is not registered`.
+component/webservice@v1alpha1 lowers into Component Kind "service", which is not registered`.
 **Breaking library change**: a consumer that registers one of these rules with only the
 handlers its own documents reach (a `postgresql` without the pooler, say) now fails at the
 first transform, and registers the rest. See Contract metadata in

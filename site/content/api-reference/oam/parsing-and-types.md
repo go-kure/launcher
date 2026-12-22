@@ -32,15 +32,15 @@ carrying its own authored fields still belongs to the raw lowering entry point.
 
 A policy `type` is checked the same way. Standalone parsing accepts `dependency` and
 `placement` (the built-in handlers) and `app-dependency`, `health-checks` and
-`reconciliation`, the delivery types that launcher has no handler for and that a
-consumer's own handler answers; any other policy type is refused, with the supported
-types listed. The last three stay accepted so that a document naming one reaches the
-`no handler for policy type` refusal at build, which says why, and not a parse error.
-A policy type of a consumer's own handler parses when the caller passes it as
+`reconciliation`, the delivery Kinds that launcher has no handler for and that a
+consumer's own handler answers; any other Policy Kind is refused, with the supported
+Kinds listed. The last three stay accepted so that a document naming one reaches the
+`no handler for Policy Kind` refusal at build, which says why, and not a parse error.
+A Policy Kind of a consumer's own handler parses when the caller passes it as
 `LowerableTypes.PolicyTypes`, or passes `Transformer.LowerableTypes()` of a transformer
 that registered the handler with `RegisterPolicy`. The check after lowering reads the
 registered handlers the same way. An authored identity (`name@version`) is checked as
-the plain type it resolves to. A `name@version` that no declaration resolves is refused,
+the plain Policy Kind it resolves to. A `name@version` that no declaration resolves is refused,
 unless the caller claimed that literal text (in `LowerableTypes.PolicyTypes`, or as the
 name of a handler it registered): where no policy identity is declared, a literal name is
 kept as written.

@@ -253,7 +253,7 @@ func TestScalerStatefulSet_KindTableAgreesWithAdmission(t *testing.T) {
 		t.Run(typ, func(t *testing.T) {
 			comp := sssComponent("x", typ, nil, sssScaler())
 			cluster, err := disruptionTransformer().Transform(sssApp(comp), oam.TransformContext{})
-			refused := err != nil && strings.Contains(err.Error(), "not supported on component type")
+			refused := err != nil && strings.Contains(err.Error(), "not supported on Component Kind")
 			kind, admitted := want[typ]
 			switch {
 			case admitted && refused:

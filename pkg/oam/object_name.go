@@ -119,7 +119,7 @@ func withObjectName(component Component, handler ComponentHandler, namespace, fl
 	provider, takes := handler.(ComponentObjectProvider)
 	if !takes {
 		if component.emitted() && component.objectName != "" {
-			return component, errors.Errorf("a lowering rule named the object of this component %q%s, and component type %q generates no single object named after the component",
+			return component, errors.Errorf("a lowering rule named the object of this component %q%s, and Component Kind %q generates no single object named after the component",
 				component.objectName, emittedBy(component.origin), component.Type)
 		}
 		// The property is then the handler's own business, as any other key is: one
@@ -127,7 +127,7 @@ func withObjectName(component Component, handler ComponentHandler, namespace, fl
 		// declares it, or no schema at all, reads it itself.
 		if p, declares := handler.(PropertySchemaProvider); present && declares {
 			if _, own := p.PropertySchema()[ObjectNameProperty]; !own {
-				return component, errors.Errorf("%s is not supported on component type %q: it names the one object of a kind component, and this type generates no single object named after the component",
+				return component, errors.Errorf("%s is not supported on Component Kind %q: it names the one object of a kind component, and this Component Kind generates no single object named after the component",
 					ObjectNameProperty, component.Type)
 			}
 		}
@@ -165,7 +165,7 @@ func withObjectName(component Component, handler ComponentHandler, namespace, fl
 	case ObjectScopeCluster:
 		spec.ClusterScoped = true
 	default:
-		return component, errors.Errorf("component type %q declares an unknown object scope %d", component.Type, scope)
+		return component, errors.Errorf("Component Kind %q declares an unknown object scope %d", component.Type, scope)
 	}
 	if present {
 		spec.Property, spec.Authored = fmt.Sprintf("properties.%s", ObjectNameProperty), authored

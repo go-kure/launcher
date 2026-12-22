@@ -295,8 +295,8 @@ own handlers for them.
 ### 4.4 OAM policies
 
 Each `spec.policies` entry is dispatched by `type` to a `PolicyHandler` in
-`pkg/oam/builtin/policies/`; a type with no handler fails the build with
-`no handler for policy type`. A policy shapes how the application is grouped and
+`pkg/oam/builtin/policies/`; a Policy Kind with no handler fails the build with
+`no handler for Policy Kind`. A policy shapes how the application is grouped and
 ordered, not which objects it emits:
 
 | type | description |

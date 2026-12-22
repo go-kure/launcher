@@ -316,7 +316,7 @@ func TestResolveMemberName_TypeWithNoObject(t *testing.T) {
 	tr, _ = memberTransformer(rule)
 	_, _, err := tr.TransformWithPolicy(siblingDoc(probe("web", map[string]any{"memberName": "mine"})), TransformContext{})
 	const want = `a lowering rule named the object of this component "mine"`
-	if err == nil || !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), `component type "a" generates no single object named after the component`) {
+	if err == nil || !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), `Component Kind "a" generates no single object named after the component`) {
 		t.Fatalf("err = %v\nwant one containing %s", err, want)
 	}
 }

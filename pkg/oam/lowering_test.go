@@ -754,21 +754,21 @@ func TestRegisterRawDocumentLowering_RejectsDuplicateKind(t *testing.T) {
 // PolicyType() was silently accepted and registered under the empty string.
 func TestRegisterComponentLowering_RejectsEmptyType(t *testing.T) {
 	tr := NewTransformer(nil, nil)
-	mustPanicContaining(t, "empty type", func() {
+	mustPanicContaining(t, "empty Component Kind", func() {
 		tr.RegisterComponentLowering(extraTypesComponentRule{typeName: ""})
 	})
 }
 
 func TestRegisterTraitLowering_RejectsEmptyType(t *testing.T) {
 	tr := NewTransformer(nil, nil)
-	mustPanicContaining(t, "empty type", func() {
+	mustPanicContaining(t, "empty Trait Kind", func() {
 		tr.RegisterTraitLowering(extraTypesTraitRule{typeName: ""})
 	})
 }
 
 func TestRegisterPolicyLowering_RejectsEmptyType(t *testing.T) {
 	tr := NewTransformer(nil, nil)
-	mustPanicContaining(t, "empty type", func() {
+	mustPanicContaining(t, "empty Policy Kind", func() {
 		tr.RegisterPolicyLowering(extraTypesPolicyRule{typeName: ""})
 	})
 }
@@ -867,7 +867,7 @@ func TestLower_StrictCapabilities_MissingDefinitionRejected(t *testing.T) {
 // consumedCapNoopIngressHandler is a trivial no-op TraitHandler for "ingress" —
 // capAwareTraitLoweringRule.LowerTrait unconditionally emits a terminal
 // {Type: "ingress"} trait, so applyTraits needs a registered handler for it or
-// TransformWithPolicy fails with "no handler for trait type" before ever
+// TransformWithPolicy fails with "no handler for Trait Kind" before ever
 // returning a PolicyResult.
 type consumedCapNoopIngressHandler struct{}
 
