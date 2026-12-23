@@ -112,14 +112,14 @@ A class is one real instance on the cluster, under its real name. Its `type` is 
 - `serves` takes the aliases of the
   [vocabulary](https://github.com/go-kure/launcher/blob/main/docs/oam/vocabulary.md) for the
   class's type. A store has no aliases.
-- Within one property set an alias is served by one class, and one class is the default. So
-  `public` is one Gateway or one IngressClass, never both.
+- Within one property set an alias is served by at most one class, and at most one class is the
+  default. So `public` is never both a Gateway and an IngressClass.
 - `tls` says who holds a Gateway's certificates. It takes `gateway`, the Gateway's own
   listener. `listenerSet` is designed and not built yet.
 - `preferred` is one of the class's own `*.` wildcards in `hostnames`.
 - `trafficFrom` lists where the router connects from: each source a `namespace` and, optionally,
   a `podSelector` with `matchLabels`.
-- A setting that the type does not take is refused, also when it is empty.
+- A setting that the type does not take is refused, also when it is an empty list.
 
 ### `networkPolicies`, `metrics` and `facts`
 
@@ -130,6 +130,9 @@ A class is one real instance on the cluster, under its real name. Its `type` is 
 - `facts` takes the well-known names of the
   [vocabulary](https://github.com/go-kure/launcher/blob/main/docs/oam/vocabulary.md). Any other
   fact goes under `facts.custom`.
+
+In `apis`, `classes`, `metrics`, `networkPolicies` and `facts` an empty string reads as left out,
+and a `null` is refused, also a key or a list entry with nothing after it.
 
 ### Field reference
 
