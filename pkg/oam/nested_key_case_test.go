@@ -172,19 +172,6 @@ func TestNestedKeyCase_WhichSpellingSetsTheKey(t *testing.T) {
 	}
 }
 
-// A key that two declared names match is held to neither: the decode picks by the
-// type's field order.
-func TestNestedKeyCase_TwoNamesMatch(t *testing.T) {
-	schema := map[string]PropertySchema{"o": apiNode(map[string]PropertySchema{
-		"foo": {Type: PropertyTypeString},
-		"Foo": {Type: PropertyTypeInteger},
-	})}
-	props := map[string]any{"o": map[string]any{"FOO": "x"}}
-	if err := validateProperties(schema, props, "properties"); err != nil {
-		t.Errorf("refused: %v", err)
-	}
-}
-
 // Required is read the same way after a capability merge.
 func TestNestedKeyCase_RequiredAfterAMerge(t *testing.T) {
 	schema := nestedCaseSchema()

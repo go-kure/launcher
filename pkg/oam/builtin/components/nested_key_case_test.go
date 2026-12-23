@@ -119,6 +119,15 @@ func (w *foldWalk) node(path string, typ reflect.Type, node oam.PropertySchema) 
 			return
 		}
 		w.seen[path] = true
+		// A schema holds no field order, so of two names that differ only in case
+		// the check could hold a key to the one the decode does not fill.
+		lower := map[string]bool{}
+		for _, name := range slices.Sorted(maps.Keys(node.Properties)) {
+			if lower[strings.ToLower(name)] {
+				w.defects = append(w.defects, path+"."+name+": differs from another name only in case")
+			}
+			lower[strings.ToLower(name)] = true
+		}
 	}
 	switch {
 	case typ.Kind() == reflect.Struct:
