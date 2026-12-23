@@ -6,6 +6,8 @@ version: "2"
 
 run:
   modules-download-mode: readonly
+  # A second golangci-lint on the same host waits instead of failing.
+  allow-serial-runners: true
 
 linters:
   enable:

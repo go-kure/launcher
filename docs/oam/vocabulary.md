@@ -3,8 +3,8 @@
 <!-- Written by `mise run gen-vocabulary` from pkg/oam/vocabulary.go. Do not edit. -->
 
 The names that mean the same on every cluster: the aliases an application can ask a class by, and the facts
-a cluster states about itself. Launcher does not read them yet: no document is checked against this page
-(go-kure/launcher#2074).
+a cluster states about itself. A Cluster Profile is refused when it uses another alias or fact name. A build
+does not read them yet (go-kure/launcher#2074).
 
 ## Class aliases
 

@@ -44,8 +44,8 @@ separate question: see
 ## In a package (design, not built)
 
 The words of the [Kurel Design](https://github.com/go-kure/launcher/blob/main/docs/kurel/design.md),
-which launcher does not build yet. The `Package` and `ClusterProfile` documents launcher reads today
-have another format.
+which launcher does not build yet. The `Package` document launcher reads today has another format.
+A `ClusterProfile` can state what the cluster serves in the design's form; no build reads that yet.
 
 | Term | What it is | In a document |
 |---|---|---|
@@ -65,7 +65,7 @@ have another format.
 | Image input | An input that holds registry, repository, tag and digest of one container image. | `type: image` |
 | Schema | A named object type a package declares once and uses as the type of several inputs. | `kind: Schema` |
 | Check | A rule over several inputs that must hold. | `spec.checks` |
-| Vocabulary | The one table in launcher of every alias, per API kind, and every well-known fact. Launcher has the table and reads no document against it yet. | no document defines it |
+| Vocabulary | The one table in launcher of every alias, per API kind, and every well-known fact. Launcher holds a Cluster Profile's aliases and facts to it. | no document defines it |
 | `secret` trait | A trait that says its component reads a Kubernetes Secret with these keys. | `type: secret@v1` |
 | Platform function | A function an expression calls to ask the Cluster Profile a question. | `platform.hasAPI('...')` |
 | Application name | The name given to one build. | `self.name` |

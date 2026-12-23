@@ -126,6 +126,7 @@ ACCEPT_PATHS=(
   pkg/oam/parser.go
   pkg/oam/package.go
   pkg/oam/profile.go
+  pkg/oam/profile_classes.go
   pkg/oam/vocabulary.go
   pkg/oam/property_validate.go
   pkg/oam/property_validate_authored.go

@@ -983,6 +983,10 @@ a component needs is reported but never checked (`pkg/oam/pipeline.go`: "Nothing
 A tool that writes `apis` from what it found (an installed CRD, a rendered release) writes a promise the
 profile owner makes: it may list a found kind where it knows a controller acts on it.
 
+*To settle in the build: what a question less precise than an entry answers, such as
+`platform.hasAPI('postgresql.cnpg.io')` on a profile that lists only `postgresql.cnpg.io/v1`.*
+`ClusterProfileSpec.ServesAPI` takes one `group/version/Kind`, so it does not meet the case.
+
 **A class's type is a served API.** It needs no line in `apis`. The objects the build writes for a
 class are covered by the API group and version of that class's type:
 
@@ -1139,7 +1143,7 @@ guessing there breaks the application or exposes it.
 | `storage.k8s.io/v1/StorageClass` | `shared` | Mounted by many pods at once. It also sets `accessModes` to ReadWriteMany, unless the author wrote `accessModes`; ReadWriteMany with another alias is an error, "ReadWriteMany needs class shared" | A build error: a single-pod class cannot do it |
 | `gateway.networking.k8s.io/v1/Gateway`, `networking.k8s.io/v1/IngressClass` | `public` | Reachable from the internet | A build error: the default might be internal, and the application would be unreachable |
 | `gateway.networking.k8s.io/v1/Gateway`, `networking.k8s.io/v1/IngressClass` | `internal` | Reachable only inside the organisation | A build error: the default might be public, and the application would be exposed |
-| `cert-manager.io/v1/ClusterIssuer` | `public` | Trusted by browsers | A build error: a private CA certificate fails in browsers |
+| `cert-manager.io/v1/ClusterIssuer` | `public` | Trusted by browsers | A build error: browsers trust a private CA only where it is installed |
 | `cert-manager.io/v1/ClusterIssuer` | `internal` | From the organisation's own CA | The default, with a line in the build report |
 | `external-secrets.io/v1/ClusterSecretStore` | (none) | Stores have no aliases: the profile marks one `default: true`, and the user may pick another per secret in the values (§7.2) | |
 | any | no class written | The cluster's default for the types the property accepts | A build error only for a trait that cannot work without a class (`certificate`, `expose`), as today |

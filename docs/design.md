@@ -239,7 +239,7 @@ PR go-kure/launcher#58 closed issues go-kure/launcher#36 (package spec), go-kure
 |---|---|---|
 | API group and version | `launcher.gokure.dev/v1alpha1` for all native docs | `design-gvk.md` |
 | Parser strictness | Strict — unknown fields are a build error | `design-gvk.md` |
-| ClusterProfile format | `cluster.yaml` carries `rendering` only; no `parameters` | `design-cluster-profile.md` |
+| ClusterProfile format | A capability binding in `cluster.yaml` carries `rendering` only; no `parameters` | `design-cluster-profile.md` |
 | Parameter syntax | **Option A** — `${var}` placeholders; typed schema in `kurel.yaml` | `options-param-syntax.md` |
 | Policy interface | **Option A** — typed accessor interface (23 methods) | `options-policy-interface.md` |
 | Package composition | **Deferred to Phase 2** — no optional sections in Phase 1 | `options-package-composition.md` |

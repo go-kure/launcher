@@ -1,7 +1,7 @@
 package oam
 
 // The vocabulary is the one list of class aliases and well-known cluster facts (go-kure/launcher#2074).
-// docs/oam/vocabulary.md is written from it. Launcher reads no document against it yet.
+// docs/oam/vocabulary.md is written from it. ParseClusterProfile holds a profile's aliases and facts to it.
 
 // ClassFallback says what is to happen when no class of a cluster serves an alias. Nothing acts on it yet.
 type ClassFallback string
@@ -31,43 +31,37 @@ type WellKnownFact struct {
 
 // ClassAliases returns every class alias. The caller owns the result.
 func ClassAliases() []ClassAlias {
-	const (
-		storageClass  = "storage.k8s.io/v1/StorageClass"
-		gateway       = "gateway.networking.k8s.io/v1/Gateway"
-		ingressClass  = "networking.k8s.io/v1/IngressClass"
-		clusterIssuer = "cert-manager.io/v1/ClusterIssuer"
-	)
 	return []ClassAlias{
 		{
-			Name: "fast", APIKinds: []string{storageClass},
+			Name: "fast", APIKinds: []string{storageClassKind},
 			Meaning: "Low latency: databases, queues", Fallback: FallbackDefault,
 		},
 		{
-			Name: "bulk", APIKinds: []string{storageClass},
+			Name: "bulk", APIKinds: []string{storageClassKind},
 			Meaning: "Large and cheap: backups, media", Fallback: FallbackDefault,
 		},
 		{
-			Name: "shared", APIKinds: []string{storageClass},
+			Name: "shared", APIKinds: []string{storageClassKind},
 			Meaning: "Mounted by many pods at once", Fallback: FallbackError,
 			Refusal: "a single-pod class cannot do it",
 		},
 		{
-			Name: "public", APIKinds: []string{gateway, ingressClass},
+			Name: "public", APIKinds: []string{gatewayKind, ingressClassKind},
 			Meaning: "Reachable from the internet", Fallback: FallbackError,
 			Refusal: "the default might be internal, and the application would be unreachable",
 		},
 		{
-			Name: "internal", APIKinds: []string{gateway, ingressClass},
+			Name: "internal", APIKinds: []string{gatewayKind, ingressClassKind},
 			Meaning: "Reachable only inside the organisation", Fallback: FallbackError,
 			Refusal: "the default might be public, and the application would be exposed",
 		},
 		{
-			Name: "public", APIKinds: []string{clusterIssuer},
+			Name: "public", APIKinds: []string{clusterIssuerKind},
 			Meaning: "Trusted by browsers", Fallback: FallbackError,
 			Refusal: "browsers trust a private CA only where it is installed",
 		},
 		{
-			Name: "internal", APIKinds: []string{clusterIssuer},
+			Name: "internal", APIKinds: []string{clusterIssuerKind},
 			Meaning: "From the organisation's own CA", Fallback: FallbackDefault,
 		},
 	}

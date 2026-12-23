@@ -1,12 +1,10 @@
-# Design: Platform Profile — ClusterProfile
+# Cluster Profile
 
-> **Superseded for the Cluster Profile format** by [Kurel Design](https://github.com/go-kure/launcher/blob/main/docs/kurel/design.md).
-> Launcher builds what this page describes until the new format is released.
-
-*Status: published prerelease | Issue: [go-kure/launcher#37](https://github.com/go-kure/launcher/issues/37)*
+*Status: published prerelease | Issue: [go-kure/launcher#2074](https://github.com/go-kure/launcher/issues/2074)*
 
 | Version | Date | Summary |
 |---|---|---|
+| 1.2 | 2026-12-23 | The profile states what the cluster serves: `apis`, `classes`, `metrics`, `networkPolicies`, `facts` |
 | 1.1 | 2026-05-14 | Remove `parameters` field; update GVK to `launcher.gokure.dev/v1alpha1`; add strictness rule; add migration guide |
 | 1.0 | 2026-04-19 | Initial draft |
 
@@ -14,31 +12,124 @@
 
 ## 1. Purpose
 
-A `ClusterProfile` tells the launcher runtime how the platform implements each trait.
-It is an environment-level document, written once per cluster by the platform operator and
-shared across all applications deployed to that cluster.
+A `ClusterProfile` describes one cluster: what it serves, and how it implements each trait.
+The platform team writes it once per cluster, and every application deployed to that cluster
+is built against it. An application says what it needs; the profile says what that is here.
 
-The separation it enforces: an Application says "I need ingress" — the `ClusterProfile`
-says "ingress on this cluster means a Gateway API `HTTPRoute`." The application spec is
-portable; the profile is not.
+**A build reads `capabilities`, `kubernetesVersion` and `featureGates`.** `apis`, `classes`,
+`metrics`, `networkPolicies` and `facts` are checked when the profile is read, and nothing acts
+on them at build time yet. `capabilities` and `gitopsEngine` leave the format when classes take
+over, so build nothing new on them. The whole design is in
+[Kurel Design](https://github.com/go-kure/launcher/blob/main/docs/kurel/design.md), §5.1.
 
 ---
 
 ## 2. Schema
 
+What a cluster states about itself. A build today also needs its capability bindings (§5).
+
 ```yaml
 apiVersion: launcher.gokure.dev/v1alpha1
 kind: ClusterProfile
 metadata:
-  name: <string>       # cluster identifier, e.g. "prod-eu-west"
+  name: production
 spec:
-  gitopsEngine: fluxcd # optional; default "fluxcd". Names the engine whose delivery CRs built-in components emit.
-  kubernetesVersion: "1.35" # optional. The cluster's Kubernetes release; absent means unknown and nothing is checked.
-  capabilities:
-    <trait-type>:      # e.g. "expose", "certificate", "external-secret"
-      rendering:       # values injected into trait properties at build time
-        <key>: <value>
+  kubernetesVersion: "1.35"
+  apis:                                  # only what no class type covers
+    - networking.k8s.io/v1/NetworkPolicy # the network plugin enforces policies
+    - postgresql.cnpg.io                 # any version, any kind
+    - operator.victoriametrics.com/v1beta1/VMServiceScrape # one kind only
+  classes:
+    - name: ssd-replicated
+      type: storage.k8s.io/v1/StorageClass
+      default: true
+    - name: nvme-local
+      type: storage.k8s.io/v1/StorageClass
+      serves: [fast]
+    - name: public
+      type: gateway.networking.k8s.io/v1/Gateway
+      namespace: gateway-system
+      default: true
+      serves: [public]
+      tls: gateway
+      hostnames: ["*.example.com", "*.example.net"]
+      preferred: "*.example.com"
+      trafficFrom:
+        - namespace: gateway-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: envoy
+    - name: letsencrypt
+      type: cert-manager.io/v1/ClusterIssuer
+      default: true
+      serves: [public]
+      zones: [example.com, example.net]
+    - name: vault
+      type: external-secrets.io/v1/ClusterSecretStore
+      default: true
+      keyPattern: "apps/{namespace}/{name}/{secret}"
+  metrics:
+    trafficFrom:
+      - namespace: monitoring
+        podSelector:
+          matchLabels:
+            app.kubernetes.io/name: vmagent
+  facts:
+    clusterName: prod-eu-1
+    environment: production
+    custom:
+      costCenter: cc-4711
 ```
+
+### Served APIs: `apis`
+
+An entry is a `group`, a `group/version` or a `group/version/Kind`. Listing an API says that a
+controller acts on its objects, not only that the CRD is installed. A kind that the API server
+alone serves is never listed.
+
+The type of every class is served too, by its API group and version, so a class needs no line
+here. `networking.k8s.io/v1/NetworkPolicy` is the exception: only that exact entry counts,
+because a cluster stores a NetworkPolicy whether or not anything enforces it. A class of type
+`IngressClass` and the entry `networking.k8s.io/v1` do not imply it.
+
+A library caller asks with `ClusterProfileSpec.ServesAPI`, which takes one
+`group/version/Kind`.
+
+### Classes: `classes`
+
+A class is one real instance on the cluster, under its real name. Its `type` is one of five:
+
+| `type` | Settings beside `name`, `type`, `serves` and `default` | Property set |
+|---|---|---|
+| `storage.k8s.io/v1/StorageClass` | none | storage |
+| `gateway.networking.k8s.io/v1/Gateway` | `namespace` (required), `tls` (required), `hostnames`, `preferred`, `trafficFrom` | route |
+| `networking.k8s.io/v1/IngressClass` | `hostnames`, `preferred`, `trafficFrom` | route |
+| `cert-manager.io/v1/ClusterIssuer` | `zones` | issuer |
+| `external-secrets.io/v1/ClusterSecretStore` | `keyPattern` | store |
+
+- `name`, `type` and `namespace` together are unique. A StorageClass `standard` and an
+  IngressClass `standard` are two classes.
+- `serves` takes the aliases of the
+  [vocabulary](https://github.com/go-kure/launcher/blob/main/docs/oam/vocabulary.md) for the
+  class's type. A store has no aliases.
+- Within one property set an alias is served by one class, and one class is the default. So
+  `public` is one Gateway or one IngressClass, never both.
+- `tls` says who holds a Gateway's certificates. It takes `gateway`, the Gateway's own
+  listener. `listenerSet` is designed and not built yet.
+- `preferred` is one of the class's own `*.` wildcards in `hostnames`.
+- `trafficFrom` lists where the router connects from: each source a `namespace` and, optionally,
+  a `podSelector` with `matchLabels`.
+- A setting that the type does not take is refused, also when it is empty.
+
+### `networkPolicies`, `metrics` and `facts`
+
+- `networkPolicies: unenforced` says that the cluster stores NetworkPolicies and enforces none.
+  It is the only value, and it cannot stand beside the NetworkPolicy entry in `apis`.
+- `metrics.trafficFrom` lists where the metrics collector connects from, in the same form as a
+  class's `trafficFrom`. A `metrics` block needs at least one source.
+- `facts` takes the well-known names of the
+  [vocabulary](https://github.com/go-kure/launcher/blob/main/docs/oam/vocabulary.md). Any other
+  fact goes under `facts.custom`.
 
 ### Field reference
 
@@ -48,6 +139,11 @@ spec:
 | `spec.gitopsEngine` | string | GitOps engine whose delivery CRs the built-in components emit. Accepted: `"fluxcd"` (default, optional). |
 | `spec.kubernetesVersion` | string | The Kubernetes release the cluster runs, optional: `1.35`, `v1.35` or `v1.35.2`, the forms `helm template --kube-version` takes; a patch level is read and ignored, and only major `1` is accepted. When set, `kurel build` refuses an authored property whose Kubernetes feature gate is off by default at that release (see "Target Kubernetes version" below). Absent means unknown: nothing is checked and the build is what it was before the field existed. A release newer than the `k8s.io/api` version launcher is built against is a valid target and reads as every known gate on. |
 | `spec.featureGates` | map of string to bool | Optional. Overrides, per gate, the state `spec.kubernetesVersion` implies, for a cluster that sets a gate other than the release default. A gate set `true` is on and a gate set `false` is off, at any version. A name outside the gate table (see "Target Kubernetes version" below) is refused with the known names, and the field needs `spec.kubernetesVersion`: a profile that sets one without the other is refused with `spec.featureGates needs spec.kubernetesVersion`. |
+| `spec.apis` | list of strings | Optional. The APIs a controller on the cluster acts on (above). |
+| `spec.classes` | list | Optional. The cluster's classes (above). Not read by a build yet. |
+| `spec.metrics.trafficFrom` | list | Optional. Where the metrics collector connects from. Not read by a build yet. |
+| `spec.networkPolicies` | string | Optional. `unenforced`, or absent. Not read by a build yet. |
+| `spec.facts` | map | Optional. Well-known facts by name, others under `custom`. Not read by a build yet. |
 | `spec.capabilities` | map | Keys are trait types; values are capability bindings |
 | `capabilities.<type>.rendering` | map | Platform values merged into trait properties before handler invocation, and into the listed properties of a component whose handler implements `ComponentCapabilityDefaults` (the `persistentvolumeclaim` kind reads `pvc`'s `storageClassName`). A value `ComponentCapabilityDefaults` fills into a component is validated against that component's own property schema; a component handler with no schema is refused unless the trait handler or rule registered for the capability's type validates the rendering, by implementing `ValidateAndApplyDefaults` or, for a type that is not built in, through a loaded `CapabilityDefinition` (go-kure/launcher#751, go-kure/launcher#772). A lowering rule may read a binding through `LoweringContext.Capability`: `webservice` and `worker` fill `pvc`'s `storageClassName` into the claims their `pvc` volumes describe (go-kure/launcher#746). A component handler may read one through `ComponentCapabilityFiller`: `statefulset` fills it into its `volumeClaimTemplates` entries (go-kure/launcher#761) |
 
@@ -159,7 +255,7 @@ same string works in both.
 
 ### Capability schema
 
-`cluster.yaml` does not carry capability schema — it only carries rendering values.
+`cluster.yaml` does not carry capability schema — a binding carries only rendering values.
 The schema of what keys a given capability accepts (types, required fields, descriptions)
 is separate from the profile itself.
 
@@ -382,7 +478,7 @@ Handlers that do not implement `CapabilityAware`, or whose `CapabilityRequired()
 ## 7. Migrating from a downstream cluster profile
 
 A downstream platform runtime may define its own richer `ClusterProfile` that a launcher
-`cluster.yaml` is derived from. Launcher consumes only the capability model above:
+`cluster.yaml` is derived from. A build consumes the capability model above:
 `spec.capabilities` and its per-capability `rendering` values map across unchanged.
 
 Everything else — delivery-layer wiring, catalog/registry references, component-variant
