@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-kure/launcher/pkg/errors"
 )
@@ -153,6 +154,118 @@ func TestOptMapCountsAsABind(t *testing.T) {
 	}
 	mustCompile(t, oneValue(t, nest(maxBindDepth)))
 	wantRefusal(t, oneValue(t, nest(maxBindDepth+1)), "spec.locals[0].expr", "nesting")
+}
+
+// A merge adds keys that the check of two keys with one text does not see, so it is refused:
+// {1: a, <<: {"1": b}} would give a or b by the order of the Go map.
+func TestYAMLMergeKeyRefused(t *testing.T) {
+	for _, expr := range []string{
+		`yaml.parse('{1: first, <<: {"1": second}}').hasValue()`,
+		`yaml.parse('a: {<<: {b: 1}}').hasValue()`,
+		`yaml.parse('<<: [{b: 1}]').hasValue()`,
+		`yaml.parse('!!merge <<: {b: 1}').hasValue()`,
+	} {
+		if _, err := evalValue(t, expr); err == nil || !strings.Contains(err.Error(), "merge key") {
+			t.Errorf("%s gave %v, want the merge key refusal", expr, err)
+		}
+	}
+	// a quoted "<<" is a key like any other
+	got, err := evalValue(t, `yaml.parse('"<<": 1').value()['<<']`)
+	if err != nil || got != int64(1) {
+		t.Errorf("got %v, %v, want 1", got, err)
+	}
+}
+
+// The error names the first value in key order that has no place in a document.
+func TestEncodeErrorIsStable(t *testing.T) {
+	const expr = "json.encode({'b': timestamp('2026-01-01T00:00:00Z'), 'a': duration('1h'), 'c': 0.0 / 0.0})"
+	for range 30 {
+		if _, err := evalValue(t, expr); err == nil || !strings.Contains(err.Error(), "Duration") {
+			t.Fatalf("got %v, want the refusal of the duration at key a", err)
+		}
+	}
+}
+
+// What the two parsers give for the texts that README.md names.
+func TestParseLimitsOfTheText(t *testing.T) {
+	cases := []struct {
+		name, expr string
+		want       any
+	}{
+		// above int64, cel-go gives a double and the last digits are lost
+		{"json above int64", "string(json.parse('18446744073709551615').value())", "1.8446744073709552e+19"},
+		{"yaml above int64", "string(yaml.parse('18446744073709551615').value())", "1.8446744073709552e+19"},
+		{"a date", `yaml.parse('d: 2026-01-01').value().d`, "2026-01-01T00:00:00Z"},
+		{"a quoted date", `yaml.parse('d: "2026-01-01"').value().d`, "2026-01-01"},
+		{"a date as a key", `yaml.parse('2026-01-01: x').value()['2026-01-01 00:00:00 +0000 UTC']`, "x"},
+		{"a second document", `yaml.parse('a: 1\n---\nb: 2').orValue('-')`, "-"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := evalValue(t, tc.expr)
+			if err != nil || got != tc.want {
+				t.Errorf("got %#v, %v, want %#v", got, err, tc.want)
+			}
+		})
+	}
+}
+
+// yaml.v3 compares the keys of a mapping in pairs, and makes one error for each pair of keys
+// that are no scalars, and compares %TAG directives in pairs too.
+func TestYAMLParseOfAHostileText(t *testing.T) {
+	eval := func(t *testing.T, text string) (any, error) {
+		t.Helper()
+		s := stdScope()
+		s.Inputs["image"] = text
+		got, _, err := mustCompile(t, oneValue(t, "${yaml.parse(inputs.image).hasValue()}")).Eval("spec.locals[0].expr", s)
+		return got, err
+	}
+	keys := func(n int) string {
+		var b strings.Builder
+		for i := range n {
+			fmt.Fprintf(&b, "k%d: 1\n", i)
+		}
+		return b.String()
+	}
+	t.Run("10,000 keys", func(t *testing.T) {
+		if got, err := eval(t, keys(10000)); err != nil || got != true {
+			t.Errorf("got %v, %v, want true", got, err)
+		}
+	})
+	t.Run("30,000 keys", func(t *testing.T) {
+		got, err := eval(t, keys(30000))
+		wantCostLimit(t, got, err)
+	})
+	// one hole that spends the whole limit on the densest text; -v shows how long it takes
+	t.Run("a dense text many times", func(t *testing.T) {
+		s := stdScope()
+		s.Inputs["image"] = "[" + strings.Repeat("1,", 499000) + "1]"
+		c := mustCompile(t, oneValue(t, "${lists.range(1000).all(i, yaml.parse(inputs.image).hasValue())}"))
+		start := time.Now()
+		got, _, err := c.Eval("spec.locals[0].expr", s)
+		t.Logf("one hole took %v", time.Since(start))
+		wantCostLimit(t, got, err)
+	})
+	t.Run("keys that are lists", func(t *testing.T) {
+		var got any
+		var err error
+		mb := allocMB(func() { got, err = eval(t, strings.Repeat("? [1]\n: 1\n", 2000)) })
+		if err != nil || got != false {
+			t.Errorf("got %v, %v, want false", got, err)
+		}
+		if !raceEnabled && mb > 50 {
+			t.Errorf("allocated %d MB, want at most 50", mb)
+		}
+	})
+	t.Run("tag directives", func(t *testing.T) {
+		var b strings.Builder
+		for i := range 17 {
+			fmt.Fprintf(&b, "%%TAG !a%d! x\n", i)
+		}
+		if _, err := eval(t, b.String()+"---\na: 1"); err == nil || !strings.Contains(err.Error(), "%TAG") {
+			t.Errorf("got %v, want the refusal of the directives", err)
+		}
+	})
 }
 
 // cel-go selects a field of an optional value without syntax of its own, and gives no value

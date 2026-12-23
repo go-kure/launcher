@@ -289,12 +289,23 @@ fails when the list changes. No other library is available, so `sets` is refused
 | `json.parse`, `yaml.parse` | The value of a text, as an optional value: none when the text does not parse |
 
 `json.encode` and `yaml.encode` are written by launcher, because cel-go writes map entries in Go
-map order. A map key must be a string. A timestamp, a duration, a type and an optional value are
-refused: write `string(value)`. `NaN` and an infinity are refused. A bytes value is base64 text.
-`yaml.encode` indents by two spaces and ends with a newline. `json.parse` gives an int for a number
-without a point or an exponent and a double for any other. `yaml.parse` gives an int for every whole
-number, also for `1.0`. `json.parse` gives none for a text that is no JSON. `yaml.parse` refuses an
-alias, and a map with two keys that have the same text, such as `1` and `"1"`.
+map order. A map key must be a string. A timestamp, a duration and a type are refused: write
+`string(value)`. An optional value is refused: take its value with `.orValue(x)` or `.value()`.
+`NaN` and an infinity are refused. A bytes value is base64 text. `yaml.encode` indents by two spaces
+and ends with a newline.
+
+**Parsed values.**
+
+- `json.parse` gives an int for a number without a point or an exponent and a double for any other.
+  `yaml.parse` gives an int for every whole number, also for `1.0`. A whole number above the int
+  range (9223372036854775807) is a double from both, so its last digits are lost with no error: write
+  such a number as a string in the text.
+- `yaml.parse` gives an unquoted date as a time text: `d: 2026-01-01` gives
+  `2026-01-01T00:00:00Z`, and a date as a map key gives `2026-01-01 00:00:00 +0000 UTC`. Quote the
+  date in the text to keep it as written.
+- `yaml.parse` gives none for a text with a second document (`---`), so `.orValue({})` hides it.
+- `json.parse` gives none for a text that is no JSON. `yaml.parse` refuses an alias, a merge key
+  (`<<`), and a map with two keys that have the same text, such as `1` and `"1"`.
 
 **Optional values.** A document holds no optional value, so a hole that gives one, at any depth, is
 refused: end it with `.orValue(x)`. The optional syntax (`.?key`, `[?key]`, `[?x]`, `{?k: v}`) is
@@ -688,10 +699,14 @@ so that the calls are read again when cel-go moves. Since v0.33 each cel-go node
 so every replacement node reports its cost to the cost tracker of the evaluation with the operands and the result that cel-go's node would pass.
 
 **The added functions.** cel-go prices `json` and `yaml` as unbounded, so none of them would run
-under the cost limit. Launcher sets their cost: one unit for each 32 bytes of a parsed text, so one
-site parses about 32 MB at most, and the usual cost of its length for an encoded text. `json.encode`
-and `yaml.encode` pay one step of the budget for each value they visit, and stop before they write
-more than 1,000,000 bytes. `regex.replace` stops before it builds a result over that size, by a
+under the cost limit. Launcher sets their cost: one unit for each 32 bytes of a JSON text and for
+each 4 bytes of a YAML text, so one site parses about 32 MB of JSON or 4 MB of YAML at most, and the
+usual cost of its length for an encoded text. `json.encode` pays one step of the budget for each
+value it visits and `yaml.encode` four, and both stop before they write more than 1,000,000 bytes,
+by a bound that can refuse a value whose text is somewhat smaller. yaml.v3 compares the keys of a
+mapping in pairs, so `yaml.parse` also pays one step for each 256 pairs: one mapping holds at most
+about 22,600 keys. It gives none for a key that is a map or a list, and refuses a text with more
+than 16 `%TAG` directives. `regex.replace` stops before it builds a result over that size, by a
 bound that is loose where the replacement holds `\1`. The three `regex` functions refuse a match
 that would cost more than the limit before it runs, as `matches` does. `math.greatest` and
 `math.least` of a list pay one step for each element, because cel-go charges one step where the type
