@@ -196,6 +196,58 @@ func TestResultErrorIsStable(t *testing.T) {
 	}
 }
 
+// cel-go plans or and orValue as a choice between the operands, a node that reports no cost, so
+// each pays a step of the budget: a chain of them would run without any charge.
+func TestOptionalChoicesSpendTheBudget(t *testing.T) {
+	t.Run("or", func(t *testing.T) {
+		chain := "o" + strings.Repeat(".or(o)", 40) + ".hasValue()"
+		got, err := evalValue(t, "cel.bind(o, optional.of(1), lists.range(30000).all(i, "+chain+"))")
+		wantCostLimit(t, got, err)
+	})
+	// orValue chains where the optional holds an optional
+	t.Run("orValue", func(t *testing.T) {
+		nest := []string{"1"}
+		for range 20 {
+			nest = append(nest, "optional.of("+nest[len(nest)-1]+")")
+		}
+		chain := "n"
+		for k := len(nest) - 2; k >= 0; k-- {
+			chain += ".orValue(" + nest[k] + ")"
+		}
+		got, err := evalValue(t, "cel.bind(n, "+nest[20]+", lists.range(60000).all(i, "+chain+" == 1))")
+		wantCostLimit(t, got, err)
+	})
+}
+
+// A parsed text that would give another value than it says is refused.
+func TestParsedTextThatWouldChange(t *testing.T) {
+	for _, tc := range []struct{ parser, text, want string }{
+		// one key of the value and two keys of the text: -0.0 is written -0
+		{"yaml", `{-0.0: first, "-0": second}`, "same text"},
+		{"yaml", "a: !!binary /w==", "not UTF-8"},
+		{"yaml", "? !!binary /w==\n: 1", "not UTF-8"},
+		// no value of a document, so the parse would give none and hide the whole text
+		{"yaml", "a: .inf", "no number"},
+		{"yaml", "[.NaN]", "no number"},
+		{"json", `{"a": 1, "a": 2}`, "same name"},
+		{"json", `[{"b": {"a": 1, "\u0061": 2}}]`, "same name"},
+	} {
+		got, err := evalValue(t, fmt.Sprintf("%s.parse(%q).hasValue()", tc.parser, tc.text))
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s %q: got %v, %v, want an error with %q", tc.parser, tc.text, got, err, tc.want)
+		}
+	}
+	for _, tc := range []struct{ parser, text, want string }{
+		{"yaml", "a: !!binary aGk=", `{"a":"hi"}`},
+		{"json", `[{"a": "\"a\": {"}, {"a": ["a", ":", {"a": 2}]}]`, `[{"a":"\"a\": {"},{"a":["a",":",{"a":2}]}]`},
+	} {
+		got, err := evalValue(t, fmt.Sprintf("json.encode(%s.parse(%q).value())", tc.parser, tc.text))
+		if err != nil || got != tc.want {
+			t.Errorf("%s %q: got %v, %v, want %s", tc.parser, tc.text, got, err, tc.want)
+		}
+	}
+}
+
 // What the two parsers give for the texts that README.md names.
 func TestParseLimitsOfTheText(t *testing.T) {
 	cases := []struct {
