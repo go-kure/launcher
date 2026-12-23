@@ -255,9 +255,13 @@ func (t *Transformer) resolveTraitClasses(owner classOwner, trait Trait, schema 
 		if done.Class != "" {
 			set(key, done.Class, source)
 		} else {
-			// No default to stand in: the property is left out.
+			// No default to stand in: the property is left out, and so is a name
+			// a rule set, which the written class took precedence over.
 			set(key, nil, source)
 			delete(trait.Properties, key)
+			if slices.Contains(s.Of, storageClassKind) {
+				trait.storageClass = nil
+			}
 		}
 		if done.How == ClassFellBack && t.warnHandler != nil {
 			taken := fmt.Sprintf("the default class %q stands in", done.Class)
