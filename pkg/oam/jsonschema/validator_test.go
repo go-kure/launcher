@@ -5,6 +5,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/go-kure/kure/pkg/stack"
@@ -114,6 +115,9 @@ func TestSchemaAgainstValidator(t *testing.T) {
 		{"an integer above the int range", one(S{Type: oam.PropertyTypeInteger}), value(uint64(math.MaxInt64) + 1), false, true,
 			"looser: launcher cannot hold the number"},
 		{"a whole float below the int range", one(S{Type: oam.PropertyTypeInteger}), value(-1e20), true, true, ""},
+		{"both keys of a group, on an API type",
+			one(S{Type: oam.PropertyTypeObject, GoValue: true, AdditionalProperties: true, Properties: ab, Exclusive: []oam.ExclusiveGroup{group}}),
+			value(map[string]any{"a": "x", "b": "y"}), false, false, ""},
 		{"a second key of a group in another letter case, on an API type",
 			one(S{Type: oam.PropertyTypeObject, GoValue: true, AdditionalProperties: true, Properties: ab, Exclusive: []oam.ExclusiveGroup{group}}),
 			value(map[string]any{"a": "x", "B": "y"}), false, true,
@@ -172,8 +176,20 @@ var refusedAsWritten = map[string]struct{ key, reason string }{
 	},
 }
 
+// unreadExamples names each example this test cannot read, and why. An example
+// that drops out and is not named here fails the test.
+var unreadExamples = map[string]string{
+	"../../../examples/custom-capability/app.yaml": "its trait is declared by the package's own capability definition",
+	"../../../examples/custom-component/app.yaml":  "its component is declared by the package's own definition",
+	"../../../examples/custom-model/app.yaml":      "its component is declared by the package's own model",
+	"../../../examples/custom-trait/app.yaml":      "its trait is declared by the package's own model",
+	"../../../examples/redis-trait/app.yaml":       "its trait is declared by the package's own model",
+}
+
 // TestAcceptedDocumentsPass holds every component, trait and policy of the
 // repository's documents that launcher accepts against its type's schema.
+//
+// A test document launcher refuses is left out: many are written to be refused.
 func TestAcceptedDocumentsPass(t *testing.T) {
 	tr := registered(t)
 	all, err := jsonschema.Types(tr)
@@ -228,6 +244,17 @@ func TestAcceptedDocumentsPass(t *testing.T) {
 			t.Errorf("%s: %v", where, err)
 		}
 	}
+	unread := map[string]bool{}
+	skip := func(file string, err error) {
+		t.Helper()
+		if !strings.HasPrefix(file, "../../../examples/") {
+			return
+		}
+		unread[file] = true
+		if _, ok := unreadExamples[file]; !ok {
+			t.Errorf("%s is not checked: %v", file, err)
+		}
+	}
 	for _, file := range files {
 		data, err := os.ReadFile(file)
 		if err != nil {
@@ -235,10 +262,12 @@ func TestAcceptedDocumentsPass(t *testing.T) {
 		}
 		app, err := oam.ParseWithExtraTypes(data, nil, tr.LowerableTypes())
 		if err != nil {
+			skip(file, err)
 			continue
 		}
 		accepted, err := tr.ValidateAuthoredProperties(app)
 		if err != nil {
+			skip(file, err)
 			continue
 		}
 		t.Run(file, func(t *testing.T) {
@@ -257,6 +286,11 @@ func TestAcceptedDocumentsPass(t *testing.T) {
 				check(t, all.Policies[key], file+": policy "+policy.Name, app.Spec.Policies[i].Properties)
 			}
 		})
+	}
+	for file, reason := range unreadExamples {
+		if !unread[file] {
+			t.Errorf("unreadExamples names %s, which the test reads or does not find (%s)", file, reason)
+		}
 	}
 	for where := range refusedAsWritten {
 		if !excepted[where] {

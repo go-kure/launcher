@@ -203,9 +203,10 @@ func TestDeclarationIsNotShared(t *testing.T) {
 	paths := map[string]string{"p": "gate"}
 	values := map[string]map[string]string{"p": {"v": "gate"}}
 	bounded := []oam.RefusalClass{"other"}
+	enum := []any{list}
 	tr := oam.NewTransformer(nil, nil)
 	tr.RegisterComponent("probe", probe{properties: map[string]oam.PropertySchema{
-		"l": {Type: oam.PropertyTypeArray, Default: list, Enum: []any{list}},
+		"l": {Type: oam.PropertyTypeArray, Default: list, Enum: enum},
 		"o": {
 			Type: oam.PropertyTypeObject, Default: object, GatedPaths: paths,
 			ValueGatedPaths: values, ValueGates: paths, BoundedBy: bounded,
@@ -215,8 +216,13 @@ func TestDeclarationIsNotShared(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A map or list of the declaration's own type is one scribble passes over.
+	for key, document := range all.Components {
+		plainOnly(t, key, document)
+	}
 	scribble(all.Components)
 	for name, pair := range map[string][2]any{
+		"enum":              {enum, []any{[]any{"a"}}},
 		"default list":      {list, []any{"a"}},
 		"default object":    {object, map[string]any{"k": []any{"v"}}},
 		"gated paths":       {paths, map[string]string{"p": "gate"}},
