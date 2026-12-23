@@ -80,11 +80,8 @@ type Component struct {
 	// emissions marks, outermost first, each rule invocation this component came
 	// out of beside another: a component rule that emitted more than one, and a
 	// trait rule. A rule that only rewrites or renames a component adds none.
-	// traitMade marks a component a trait rule emitted, or one lowered from such
-	// a component. Both say which pods a part with none of its own fronts
-	// (podPart).
-	emissions []*Origin
-	traitMade bool
+	// They say which pods a part with none of its own fronts (podPart).
+	emissions []emission
 	// rendered records the PlatformReserved values a lowering rule rendered into
 	// Properties (RenderReserved, rendered_reserved.go): a reserved key holding the
 	// recorded value at its own path is exempt from the D3 check even on a component
