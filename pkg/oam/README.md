@@ -21,7 +21,7 @@ consumer-owned group via `RawDocumentAPIVersioner` (see [Lowering](/site/content
 ## Vocabulary
 
 `ClassAliases()` and `WellKnownFacts()` return the one table of class aliases and well-known cluster
-facts, listed in [Vocabulary](/docs/oam/vocabulary.md). Launcher reads no document against it yet.
+facts, listed in [Vocabulary](/concepts/vocabulary/). Launcher reads no document against it yet.
 
 ## Parts
 
