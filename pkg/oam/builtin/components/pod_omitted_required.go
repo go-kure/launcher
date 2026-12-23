@@ -16,8 +16,8 @@ import (
 // pod spec's, for the refusal.
 //
 // It is for a kind whose CRD publishes the pod spec's schema. The kinds of the
-// built-in pod types do not call it: no linked module shows that the API
-// server refuses these omissions on a Pod.
+// built-in pod types do not call it: a kind that publishes the pod spec to full
+// depth requires these fields in its schema (apiRequired).
 func refuseOmittedPodSpecFields(path string, spec *corev1.PodSpec) error {
 	for i := range spec.Containers {
 		if err := refuseOmittedRestartRuleFields(fmt.Sprintf("%s.containers[%d]", path, i), spec.Containers[i].RestartPolicyRules); err != nil {

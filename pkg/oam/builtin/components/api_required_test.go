@@ -13,6 +13,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/builtin/components"
 	"github.com/go-kure/launcher/pkg/oam/builtin/registry"
 )
 
@@ -102,6 +103,60 @@ func completed(value any, node oam.PropertySchema, path []string) any {
 	}
 	// A number, or a union that takes one.
 	return 1
+}
+
+// TestAPIRequired_IsPublishedAtEveryPosition holds that a field of the table is
+// marked Required wherever a full-depth kind publishes it below a top-level
+// property, and that each row is published somewhere. It walks the Go types, so
+// it takes nothing from the marks it checks.
+func TestAPIRequired_IsPublishedAtEveryPosition(t *testing.T) {
+	handlers := registry.ComponentHandlers()
+	published := map[string]bool{}
+	var walk func(string, reflect.Type, oam.PropertySchema)
+	walk = func(at string, typ reflect.Type, node oam.PropertySchema) {
+		typ = components.BaseType(typ)
+		switch {
+		case node.Items != nil && typ.Kind() == reflect.Slice:
+			walk(at+"[]", typ.Elem(), *node.Items)
+		case node.AdditionalPropertiesSchema != nil && typ.Kind() == reflect.Map:
+			walk(at+".k", typ.Elem(), *node.AdditionalPropertiesSchema)
+		case node.Properties != nil && typ.Kind() == reflect.Struct:
+			components.EachJSONField(typ, func(owner reflect.Type, name string, f reflect.StructField) {
+				field, ok := node.Properties[name]
+				if !ok || slices.Contains(components.APIUnchecked[owner], name) {
+					return
+				}
+				if slices.Contains(components.APIRequired[owner], name) {
+					published[owner.String()+"."+name] = true
+					if !field.Required {
+						t.Errorf("%s.%s: published without Required, and %s requires it", at, name, owner)
+					}
+				}
+				walk(at+"."+name, f.Type, field)
+			})
+		}
+	}
+	for _, kind := range slices.Sorted(maps.Keys(components.APIDepthKinds)) {
+		provider, ok := handlers[kind].(oam.PropertySchemaProvider)
+		if !ok {
+			t.Fatalf("%s: no component handler with a schema", kind)
+		}
+		schema := provider.PropertySchema()
+		components.EachJSONField(components.APIDepthKinds[kind], func(_ reflect.Type, name string, f reflect.StructField) {
+			if prop, ok := schema[name]; ok {
+				walk(kind+" "+name, f.Type, prop)
+			}
+		})
+	}
+	// No kind takes an ephemeral container (podSpecRejectedKeys).
+	const unpublished = "v1.EphemeralContainerCommon.name"
+	for typ, names := range components.APIRequired {
+		for _, name := range names {
+			if row := typ.String() + "." + name; published[row] == (row == unpublished) {
+				t.Errorf("%s: published %v, want %v", row, published[row], row != unpublished)
+			}
+		}
+	}
 }
 
 // TestAPIRequired_NoBuildFillsARequiredField holds that no kind writes a value

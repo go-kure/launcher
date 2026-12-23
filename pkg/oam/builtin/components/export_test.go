@@ -5,6 +5,16 @@ import "github.com/go-kure/launcher/pkg/oam"
 // CloneSchemas is the copy the schema cache hands out.
 var CloneSchemas = cloneSchemas
 
+// The table of nested required fields, the kinds it applies to and the walk
+// over a type's fields, for the test of what the schemas publish.
+var (
+	APIRequired   = apiRequired
+	APIUnchecked  = apiUnchecked
+	APIDepthKinds = apiDepthKinds
+	BaseType      = baseType
+	EachJSONField = eachJSONField
+)
+
 // APIFieldsCalls counts the derivations of a struct type's fields so far.
 func APIFieldsCalls() uint64 { return apiFieldsCalls.Load() }
 

@@ -39,7 +39,7 @@ var apiAccepted = map[reflect.Type]map[string]string{
 }
 
 const (
-	behindGate = "a server without the feature gate drops the field that holds it"
+	behindGate = "its parent is behind a feature gate that is off by default"
 	notRead    = "the server accepts the object without it"
 )
 
