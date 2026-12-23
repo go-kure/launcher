@@ -13,6 +13,8 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/intstr"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 	"sigs.k8s.io/yaml"
 )
@@ -193,6 +195,32 @@ func TestReferenceMutations(t *testing.T) {
 				return objects
 			},
 			want: []string{`routes.0.tlsHosts: want ["hello.dev.example.internal"], got ["hello.dev.example.internal","entry with no secretName"]`},
+		},
+		{
+			name: "every namespace beside the same namespace", in: "notes-prod",
+			mutate: func(t *testing.T, objects []referenceObject) []referenceObject {
+				policy := onlyObject[*networkingv1.NetworkPolicy](t, objects)
+				pods := &metav1.LabelSelector{MatchLabels: map[string]string{"app": "x"}}
+				policy.Spec.Ingress[0].From = append(policy.Spec.Ingress[0].From,
+					networkingv1.NetworkPolicyPeer{NamespaceSelector: &metav1.LabelSelector{}, PodSelector: pods},
+					networkingv1.NetworkPolicyPeer{PodSelector: pods})
+				return objects
+			},
+			want: []string{`network.app.8080: want [{"namespace":{"kubernetes.io/metadata.name":"gateway-system"},"pods":{"app.kubernetes.io/name":"envoy"}},{"namespace":{"kubernetes.io/metadata.name":"monitoring"},"pods":{"app.kubernetes.io/name":"vmagent"}}], got [{"namespace":null,"pods":{"app":"x"}},{"namespace":{"kubernetes.io/metadata.name":"gateway-system"},"pods":{"app.kubernetes.io/name":"envoy"}},{"namespace":{"kubernetes.io/metadata.name":"monitoring"},"pods":{"app.kubernetes.io/name":"vmagent"}},{"namespace":{},"pods":{"app":"x"}}]`},
+		},
+		{
+			name: "scrape with no port name", in: "notes-prod",
+			mutate: func(t *testing.T, objects []referenceObject) []referenceObject {
+				onlyObject[*corev1.Service](t, objects).Spec.Ports[0].Name = ""
+				endpoint := &onlyObject[*referenceVMServiceScrape](t, objects).Spec.Endpoints[0]
+				nowhere := intstr.FromString("nowhere")
+				endpoint.Port, endpoint.TargetPort = "", &nowhere
+				return objects
+			},
+			want: []string{
+				`scrapes.0.port: want 8080, got 0`,
+				`scrapes.0.workload: want "app", got "endpoint with no port name"`,
+			},
 		},
 	}
 	for _, mutation := range mutations {
