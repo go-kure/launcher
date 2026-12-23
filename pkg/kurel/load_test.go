@@ -292,6 +292,16 @@ func TestLoadRefuses(t *testing.T) {
 			[]string{"spec.examples." + strings.Repeat("n", 64) + "....profile"},
 		},
 	}
+	// The name of a document is a string. The Package's own name has a stricter
+	// form, checked after decoding.
+	for _, kind := range []string{"Model", "Trait", "ComponentDefinition"} {
+		for _, value := range []string{"null", "123"} {
+			c := cases["no Package"]
+			c.files = map[string]string{"p.yaml": valid, "d.yaml": "apiVersion: launcher.gokure.dev/v1alpha1\nkind: " + kind + "\nmetadata: {name: " + value + "}\n"}
+			c.want = []string{"d.yaml: line 1: metadata.name is required and is a string that holds no space"}
+			cases[kind+" named "+value] = c
+		}
+	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			pkg, err := kurel.Load(context.Background(), mapFS(c.files))
