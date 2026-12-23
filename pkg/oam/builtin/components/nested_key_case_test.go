@@ -59,6 +59,26 @@ func TestNestedKeyCase_DerivedNodesOfAKind(t *testing.T) {
 			"daemonset", template("Spec", map[string]any{"dnsPolicy": "nonsense"}),
 			"properties.template.Spec.dnsPolicy",
 		},
+		// The two below are read from the fields a kind published to full depth
+		// takes over from its API type (go-kure/launcher#2069).
+		"a kind published to full depth": {
+			"ingress",
+			map[string]any{"rules": []any{map[string]any{"host": "example.com", "http": map[string]any{"paths": []any{
+				map[string]any{
+					"path": "/", "PathType": "Regex",
+					"backend": map[string]any{"service": map[string]any{"name": "web", "port": map[string]any{"number": 80}}},
+				},
+			}}}}},
+			"properties.rules[0].http.paths[0].PathType",
+		},
+		"below a list declared by hand": {
+			"validatingwebhookconfiguration",
+			map[string]any{"webhooks": []any{map[string]any{
+				"name": "check.example.com", "SideEffects": "nonsense", "admissionReviewVersions": []any{"v1"},
+				"clientConfig": map[string]any{"url": "https://example.com/check"},
+			}}},
+			"properties.webhooks[0].SideEffects",
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			handler := registry.ComponentHandlers()[tc.kind]

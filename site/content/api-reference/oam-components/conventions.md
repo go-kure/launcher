@@ -55,9 +55,9 @@ and the `data` and `stringData` of a `secret` declare no value type: their parse
 entry by name, and the schema check would drop it first. `apiservice.service` is described by hand, as
 its Go types carry no description. The `configmap`, `secret` and `pvc` traits publish their
 kind's properties and gain the same. The schema check therefore refuses a wrongly typed value or a
-value outside a fixed set at any depth, where it was left to the build or the API server before. It
-reads a nested key in its declared spelling only, so a key in another letter case is not checked
-(go-kure/launcher#2044).
+value outside a fixed set at any depth, where it was left to the build or the API server before. On
+an open derived object with no value schema it reads a declared key in any letter case, as the
+build does.
 `TestComponentSchemas_FullDepth` fails on a property tree of any Component Kind that stops short,
 unless `testdata/full_depth_gaps.txt` or its left-out list names the path.
 
@@ -655,7 +655,10 @@ value to that key's schema (see [Schemas and contract](../oam/schemas-and-contra
 declared by hand still reads a key by its exact spelling, and the nested required fields of this
 section sit under such nodes: one authored in another case (`Name` for `name`), which the
 decoder would read, is refused by schema validation as missing. Any other key of such a node
-written in another case is not checked against the declared one.
+written in another case is not checked against the declared one. The exception is an open node
+with no value schema that was declared by hand and takes over the fields of the API type, in the
+kinds published to full depth: it reads a declared key, a required one included, in any letter
+case.
 
 A field
 the handler does not otherwise describe is declared with the type its API gives it
