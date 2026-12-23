@@ -178,8 +178,6 @@ func TestCompileRefusals(t *testing.T) {
 		{"blank hole", func(t *testing.T) *Model { return oneValue(t, "${  }") }, "spec.locals[0].expr", "empty"},
 		{"has on an optional input", func(t *testing.T) *Model { return oneValue(t, "${has(inputs.nick) ? 1 : 2}") }, "spec.locals[0].expr", "== null"},
 		{"has on a required input", func(t *testing.T) *Model { return oneValue(t, "${has(inputs.image)}") }, "spec.locals[0].expr", "== null"},
-		{"math extension is not in the environment", func(t *testing.T) *Model { return oneValue(t, "${math.greatest(1, 2)}") }, "spec.locals[0].expr", "math"},
-		{"encoders extension is not in the environment", func(t *testing.T) *Model { return oneValue(t, "${base64.encode(b'a')}") }, "spec.locals[0].expr", "base64"},
 		{"sets extension is not in the environment", func(t *testing.T) *Model { return oneValue(t, "${sets.contains([1], [1])}") }, "spec.locals[0].expr", "sets"},
 		{"when is not a bool", func(t *testing.T) *Model { return partWhen(t, "${inputs.image}") }, "spec.components[0].when", "bool"},
 		{"when without a hole", func(t *testing.T) *Model { return partWhen(t, "inputs.replicas > 1") }, "spec.components[0].when", "exactly one"},

@@ -15,11 +15,17 @@ _<_: scalar-out
 _==_: scalar-out
 _>=_: scalar-out
 _>_: scalar-out
+_?._: bounded (gives one element; scanForm refuses the syntax that calls it)
 _?_:_: bounded (gives one of its branches)
+_[?_]: bounded (gives one element; scanForm refuses the syntax that calls it)
 _[_]: bounded (gives one element)
 __not_strictly_false__ [disabled]: scalar-out
 _in_ [disabled]: scalar-out
 _||_: scalar-out
+base64.decode: bounded (at most three quarters of its operand)
+base64.decodeUrl: bounded (at most three quarters of its operand)
+base64.encode: bounded (a third longer than its operand, then charged by the result cap)
+base64.encodeUrl: bounded (a third longer than its operand, then charged by the result cap)
 bool: scalar-out
 bytes: bounded (same size as its operand)
 cel.@block: bounded (gives its body)
@@ -42,14 +48,43 @@ getMilliseconds: scalar-out
 getMinutes: scalar-out
 getMonth: scalar-out
 getSeconds: scalar-out
+hasValue: scalar-out
 in [disabled]: scalar-out
 indexOf: bounded (budgetedSearch in charge.go refuses a search that cel-go would charge over the cost limit before it runs; TestSearchIsRefusedBeforeItRuns)
 int: scalar-out
 join: amplifying (budgetedJoin in equality.go checks every element before it writes and stops before the buffer passes the cap; TestChargeStopsBeforeTheAllocation, TestChargeFailAfterWorkSweep)
+json.encode: amplifying (budgetedEncode in functions.go walks with a byte and a step budget; TestLibraryFunctionsAreBounded)
+json.parse: amplifying (budgetedParse in functions.go; the cost is by the length of the text; TestLibraryFunctionsAreBounded)
 lastIndexOf: bounded (budgetedSearch in charge.go refuses a search that cel-go would charge over the cost limit before it runs; TestSearchIsRefusedBeforeItRuns)
 lists.range: amplifying (cel-go caps it at 1000000 elements and charges it by size; TestReplaceGrowth pins the cap)
 lowerAscii: bounded (same size as its operand)
 matches: bounded (budgetedMatches in charge.go refuses a match that cel-go would charge over the cost limit before it runs; TestMatchesIsRefusedBeforeItRuns)
+math.@max: bounded (gives one of its operands; budgetedExtremum in functions.go pays for a list; TestBudgetCoversEveryCallThatTakesAList)
+math.@min: bounded (gives one of its operands; budgetedExtremum in functions.go pays for a list; TestBudgetCoversEveryCallThatTakesAList)
+math.abs: scalar-out
+math.bitAnd: scalar-out
+math.bitNot: scalar-out
+math.bitOr: scalar-out
+math.bitShiftLeft: scalar-out
+math.bitShiftRight: scalar-out
+math.bitXor: scalar-out
+math.ceil: scalar-out
+math.floor: scalar-out
+math.isFinite: scalar-out
+math.isInf: scalar-out
+math.isNaN: scalar-out
+math.round: scalar-out
+math.sign: scalar-out
+math.sqrt: scalar-out
+math.trunc: scalar-out
+optional.none: bounded (holds nothing)
+optional.of: bounded (holds its operand)
+optional.ofNonZeroValue: bounded (holds its operand)
+or: bounded (gives one of its operands)
+orValue: bounded (gives the held value or its operand)
+regex.extract: bounded (a part of the text; budgetedRegex in functions.go checks the match before it runs; TestLibraryFunctionsAreBounded)
+regex.extractAll: bounded (parts of the text; budgetedRegex in functions.go checks the match before it runs)
+regex.replace: amplifying (budgetedRegex in functions.go refuses a result over the cap before it is built; TestLibraryFunctionsAreBounded)
 replace: amplifying (budgetedReplace in charge.go stops before it builds a result over the cap; TestChargeReplaceStopsBeforeTheAllocation)
 reverse: bounded (same elements as its operand; chargedCall in charge.go pays a step for each element of a reversed list; TestBudgetStopsTheThreeCalls)
 size: scalar-out
@@ -65,3 +100,6 @@ trim: bounded (no more bytes than its operand)
 type: scalar-out
 uint: scalar-out
 upperAscii: bounded (same size as its operand)
+value: bounded (gives the held value)
+yaml.encode: amplifying (budgetedEncode in functions.go walks with a byte and a step budget; TestLibraryFunctionsAreBounded)
+yaml.parse: amplifying (budgetedParse in functions.go refuses an alias; the cost is by the length of the text; TestLibraryFunctionsAreBounded)

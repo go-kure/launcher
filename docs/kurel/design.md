@@ -2209,11 +2209,12 @@ What an expression can read:
 | `files['<path>']`, `filesBase64['<path>']` | A data file (§3.7). |
 | the loop variable | Inside a component with `forEach`. |
 
-**The function list.** Today launcher enables CEL's standard library plus three cel-go extensions,
-strings (version 5), lists (version 3) and bindings (version 1), each pinned so that a cel-go upgrade
+**The function list.** Today launcher enables CEL's standard library, cel-go's optional values
+(version 0) and six cel-go extensions: strings (version 5), lists (version 3), bindings (version 1),
+encoders (version 2), math (version 3) and regex (version 0), each pinned so that a cel-go upgrade
 cannot change what a document means (`pkg/oam/model/celenv.go`, `newEnv`). cel-go v0.33.5, the
 version launcher requires (`go.mod`), ships more extensions in its `ext` directory, among them
-`encoders.go`, `math.go`, `regex.go`, `sets.go`, `network.go` and `comprehensions.go`. Kubernetes has
+`sets.go`, `network.go` and `comprehensions.go`. Kubernetes has
 its own CEL libraries (`k8s.io/apiserver/pkg/cel/library`: quantity, semver, URLs, IP and CIDR,
 format), but they are built on the old cel-go module path: `quantity.go` imports
 `github.com/google/cel-go/cel`, while launcher uses `cel.dev/cel-go`. A Kubernetes function therefore
@@ -2230,11 +2231,11 @@ library). Every function keeps the build deterministic.
 | `upper`, `lower`, `trim`, `replace`, `split`, `join`, `substr`, `contains`, `hasPrefix`, `hasSuffix`, `quote`, `printf` | `upperAscii`, `lowerAscii`, `trim`, `replace`, `split`, `join`, `substring`, `contains`, `startsWith`, `endsWith`, `strings.quote`, `format` | Today: standard library and strings v5 |
 | `first`, `last`, `rest`, `uniq`, `sortAlpha`, `concat`, `until`, `has` on a list | `x[0]`, `x[size(x) - 1]`, `slice`, `distinct`, `sort`, `+`, `lists.range`, `in` | Today: indexing and lists v3 (exact list in `pkg/oam/model/testdata/celenv1-functions.txt`) |
 | `regexMatch` | `matches` | Today: standard library |
-| `regexFind`, `regexFindAll`, `regexReplaceAll` | `regex.extract`, `regex.extractAll`, `regex.replace` | **Add**: cel-go Regex (`ext/regex.go`) |
-| `max`, `min`, `floor`, `ceil`, `round`, `abs` | `math.greatest`, `math.least`, `math.floor`, `math.ceil`, `math.round`, `math.abs` | **Add**: cel-go Math (`ext/math.go`) |
-| `b64enc`, `b64dec` | `base64.encode`, `base64.decode` (bytes in, bytes out: `base64.encode(bytes(s))`) | **Add**: cel-go Encoders (`ext/encoders.go`) |
-| `toYaml`, `fromYaml`, `fromJson` | `yaml.encode`, `yaml.parse`, `json.parse` | **Add**: cel-go Encoders, version 2 |
-| `toJson` | `json.encode`, map keys sorted | **Launcher's own**: cel-go's `json.encode` writes map entries in the map's iteration order (`ext/encoders.go`, `jsonEncodeMap`), which is not a fixed order |
+| `regexFind`, `regexFindAll`, `regexReplaceAll` | `regex.extract`, `regex.extractAll`, `regex.replace` | Today: cel-go Regex (`ext/regex.go`) |
+| `max`, `min`, `floor`, `ceil`, `round`, `abs` | `math.greatest`, `math.least`, `math.floor`, `math.ceil`, `math.round`, `math.abs` | Today: cel-go Math (`ext/math.go`) |
+| `b64enc`, `b64dec` | `base64.encode`, `base64.decode` (bytes in, bytes out: `base64.encode(bytes(s))`) | Today: cel-go Encoders (`ext/encoders.go`) |
+| `fromYaml`, `fromJson` | `yaml.parse`, `json.parse` | Today: cel-go Encoders, version 2 |
+| `toJson`, `toYaml` | `json.encode`, `yaml.encode`, map keys sorted | Today: **launcher's own**. cel-go's write map entries in the map's iteration order (`ext/encoders.go`, `jsonEncodeMap`), which is not a fixed order |
 | `sha256sum` | `sha256(string or bytes)`, 64 hex characters | **Launcher's own** |
 | `dict`, `merge`, `pick`, `omit`, `keys`, `values`, `dig` | map literals, `filter`, `map`, `transformMap`, `transformList` | Today: macros; **add** cel-go two-variable comprehensions (`ext/comprehensions.go`) |
 | `semverCompare` (Sprig) | Later | A port, when a package needs it |
@@ -2249,12 +2250,11 @@ library). Every function keeps the build deterministic.
 | `tpl`, `include` | **Never**: a value is data; models replace `include` | §1 |
 
 - An input needs neither `has()` nor CEL's optional-field syntax: every declared field is present,
-  with `null` where it may stay unset (§3.3). Encoders version 2 and Regex still need
-  `cel.OptionalTypes()` in the environment (the doc comments of `ext/encoders.go` and `ext/regex.go`
-  say so).
-- `yaml.encode` turns the value into JSON, decodes that into a Go map and writes it with yaml.v3
-  (`ext/encoders.go`, `yamlEncodeValue`). yaml.v3 writes a Go map with its keys sorted, so the output
-  is stable, and the golden test below pins it.
+  with `null` where it may stay unset (§3.3). The optional syntax is refused. Encoders version 2 and
+  Regex give optional values, so the environment has `cel.OptionalTypes()`: end such a value with
+  `.orValue(x)`, because a document cannot hold it.
+- `json.encode` and `yaml.encode` write map keys in byte order at every depth, so the output is
+  stable.
 - Each added library is pinned to a version, as today, and the stored function list
   (`pkg/oam/model/testdata/celenv1-functions.txt`) is updated in the same change and fails on any
   later drift.

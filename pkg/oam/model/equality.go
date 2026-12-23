@@ -91,6 +91,15 @@ func (b *compareBudget) equal(l, r ref.Val) (v ref.Val, ok bool) {
 			return b.equalMaps(lm, rm)
 		}
 	}
+	// cel-go compares what two optional values hold with its own Equal, outside this budget
+	if lo, lok := l.(*types.Optional); lok {
+		if ro, rok := r.(*types.Optional); rok {
+			if !lo.HasValue() || !ro.HasValue() {
+				return types.Bool(lo.HasValue() == ro.HasValue()), true
+			}
+			return b.equal(lo.GetValue(), ro.GetValue())
+		}
+	}
 	if n := scalarSize(l); n >= compareBytesPerStep {
 		if b.left -= n / compareBytesPerStep; b.left < 0 {
 			return nil, false
