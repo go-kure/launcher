@@ -1001,22 +1001,36 @@ func TestOwnedConfig_ComponentLabelSelectorRulesOut(t *testing.T) {
 }
 
 // TestOwnedConfig_SelectorRulesOutOneLabelBesideTheOther: launcher writes two
-// labels, and a selector that requires one and rules out the other matches the
-// template only once the first is there (go-kure/launcher#2075).
+// labels, and a selector may rule one out only once the other is on the pods, or
+// only before it is (go-kure/launcher#2075).
 func TestOwnedConfig_SelectorRulesOutOneLabelBesideTheOther(t *testing.T) {
 	scope := selectorScope{domain: ownershipScope.domain, application: "shop"}
-	d := &appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Name: "w"}}
-	d.Spec.Selector = &metav1.LabelSelector{
-		MatchLabels: map[string]string{ApplicationLabelKeyForDomain(scope.domain): "shop"},
-		MatchExpressions: []metav1.LabelSelectorRequirement{
-			{Key: ownershipKey, Operator: metav1.LabelSelectorOpDoesNotExist},
-		},
+	appKey := ApplicationLabelKeyForDomain(scope.domain)
+	absent := func(key string) metav1.LabelSelectorRequirement {
+		return metav1.LabelSelectorRequirement{Key: key, Operator: metav1.LabelSelectorOpDoesNotExist}
 	}
-	inner := &ownershipObjectsConfig{objects: []client.Object{d}}
-	_, err := stack.NewApplication("web", "ns", wrapOwnedConfig(inner, "web", scope)).Generate()
-	var refused *ComponentLabelError
-	if !errors.As(err, &refused) || refused.Refused != ComponentLabelSelectorRulesOut || refused.Key != ownershipKey {
-		t.Fatalf("Generate = %v, want the component label ruled out", err)
+	for name, tc := range map[string]struct {
+		selector metav1.LabelSelector
+		key      string
+	}{
+		"requires the one, rules out the other": {metav1.LabelSelector{
+			MatchLabels:      map[string]string{appKey: "shop"},
+			MatchExpressions: []metav1.LabelSelectorRequirement{absent(ownershipKey)},
+		}, ownershipKey},
+		"rules out both": {metav1.LabelSelector{
+			MatchExpressions: []metav1.LabelSelectorRequirement{absent(appKey), absent(ownershipKey)},
+		}, appKey},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := &appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Name: "w"}}
+			d.Spec.Selector = &tc.selector
+			inner := &ownershipObjectsConfig{objects: []client.Object{d}}
+			_, err := stack.NewApplication("web", "ns", wrapOwnedConfig(inner, "web", scope)).Generate()
+			var refused *ComponentLabelError
+			if !errors.As(err, &refused) || refused.Refused != ComponentLabelSelectorRulesOut || refused.Key != tc.key {
+				t.Fatalf("Generate = %v, want the label %q ruled out", err, tc.key)
+			}
+		})
 	}
 }
 
