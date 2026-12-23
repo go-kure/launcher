@@ -69,12 +69,15 @@ func (h *ConfigMapHandler) ToApplicationConfig(component *oam.Component, namespa
 		return nil, err
 	}
 	c.Namespace = namespace
+	c.selectorLabels = component.SelectorLabels()
 	return c, nil
 }
 
 // ConfigMapConfig implements stack.ApplicationConfig for configmap components.
 type ConfigMapConfig struct {
-	Name string
+	// selectorLabels is oam.Component.SelectorLabels, read at parse.
+	selectorLabels map[string]string
+	Name           string
 	// ObjectName names the ConfigMap (oam.Component.ObjectName); its labels
 	// keep Name. Empty for the application's name.
 	ObjectName string
@@ -90,7 +93,7 @@ type ConfigMapConfig struct {
 
 // Generate creates the ConfigMap.
 func (c *ConfigMapConfig) Generate(app *stack.Application) ([]*client.Object, error) {
-	objs, err := GenerateConfigMap(*c, kindObjectName(c.ObjectName, app.Name), app.Namespace, appLabels(app.Name))
+	objs, err := GenerateConfigMap(*c, kindObjectName(c.ObjectName, app.Name), app.Namespace, componentSelectorLabels(c.selectorLabels, app.Name))
 	if err != nil {
 		return nil, err
 	}

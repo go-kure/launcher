@@ -2,6 +2,7 @@ apiVersion: external-secrets.io/v1
 kind: ClusterExternalSecret
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: team-credentials
   name: team-credentials
 spec:
@@ -29,6 +30,7 @@ apiVersion: external-secrets.io/v1
 kind: ClusterExternalSecret
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: ca
   name: shared-ca
 spec:

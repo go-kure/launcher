@@ -2,6 +2,7 @@ apiVersion: v1
 kind: LimitRange
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: container-defaults
   name: container-defaults
   namespace: default
@@ -28,6 +29,7 @@ apiVersion: v1
 kind: LimitRange
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: enforces-nothing
   name: enforces-nothing
   namespace: default

@@ -2,6 +2,7 @@ apiVersion: monitoring.coreos.com/v1
 kind: Prometheus
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: metrics
     team: payments
   name: metrics
@@ -60,6 +61,7 @@ apiVersion: monitoring.coreos.com/v1
 kind: Prometheus
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: defaults
   name: defaults
   namespace: default

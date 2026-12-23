@@ -2,6 +2,7 @@ apiVersion: image.toolkit.fluxcd.io/v1
 kind: ImageUpdateAutomation
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: images
   name: images
   namespace: default
@@ -19,6 +20,7 @@ apiVersion: image.toolkit.fluxcd.io/v1
 kind: ImageUpdateAutomation
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: shop-images
   name: shop-image-updates
   namespace: default

@@ -153,7 +153,7 @@ func TestSynthesizeForBundle_AddsNetworkPolicyApp(t *testing.T) {
 	if err := synthesizeForBundle(bundle, reg); err != nil {
 		t.Fatalf("synthesizeForBundle: %v", err)
 	}
-	if err := reg.emitComponents(ComponentLabel); err != nil {
+	if err := reg.emitComponents(selectorScope{}); err != nil {
 		t.Fatalf("emitComponents: %v", err)
 	}
 	reg.flush()
@@ -180,7 +180,7 @@ func TestSynthesizeForBundle_NoSynthesisWithoutSources(t *testing.T) {
 	if err := synthesizeForBundle(bundle, reg); err != nil {
 		t.Fatalf("synthesizeForBundle: %v", err)
 	}
-	if err := reg.emitComponents(ComponentLabel); err != nil {
+	if err := reg.emitComponents(selectorScope{}); err != nil {
 		t.Fatalf("emitComponents: %v", err)
 	}
 	reg.flush()
@@ -209,7 +209,7 @@ func TestSynthesizeForBundle_TwoCollectorsSameComponent(t *testing.T) {
 	if err := synthesizeForBundle(bundle, reg); err != nil {
 		t.Fatalf("synthesizeForBundle: %v", err)
 	}
-	if err := reg.emitComponents(ComponentLabel); err != nil {
+	if err := reg.emitComponents(selectorScope{}); err != nil {
 		t.Fatalf("emitComponents: %v", err)
 	}
 	reg.flush()
@@ -285,78 +285,31 @@ func TestComponentAllowPolicyConfig_Generate(t *testing.T) {
 	}
 }
 
-// TestComponentAllowPolicyConfig_PodSelectorKey verifies the top-level podSelector key:
-// empty defaults to gokure.dev/component, and a non-empty PodSelectorKey wins (e.g. a
-// non-downstream caller opting back to "app").
-func TestComponentAllowPolicyConfig_PodSelectorKey(t *testing.T) {
-	cases := []struct {
-		name    string
-		key     string
-		wantKey string
-	}{
-		{"default", "", "gokure.dev/component"},
-		{"override_app", "app", "app"},
-		{"override_custom", "example.com/name", "example.com/name"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			cfg := &componentAllowPolicyConfig{
-				ComponentName:  "web",
-				PodSelectorKey: tc.key,
-				Rules: []trafficRule{{
-					Sources: []netpol.TrafficSource{{Namespace: "ingress-nginx"}},
-					Ports:   []intstr.IntOrString{intstr.FromInt32(80)},
-				}},
-			}
-			np := generatedNetworkPolicy(t, cfg)
-			if got := np.Spec.PodSelector.MatchLabels[tc.wantKey]; got != "web" {
-				t.Errorf("podSelector[%q] = %q, want web (labels=%v)", tc.wantKey, got, np.Spec.PodSelector.MatchLabels)
-			}
-			if len(np.Spec.PodSelector.MatchLabels) != 1 {
-				t.Errorf("podSelector should have exactly one label, got %v", np.Spec.PodSelector.MatchLabels)
-			}
-		})
-	}
-}
-
-// TestSynthesizedPolicy_RenamedEntryUnderTheAppKey is go-kure/launcher#790: under
-// the key `app` the kinds label an entry a lowering rule emitted under a name of
-// its own with the entry's value, so the entry's inbound and egress policies
-// select that value beside the owner's. Under any other key, for an entry named
-// as its component, and for an entry whose value is the component's (a long name
-// and its projection) they select the owner's value alone.
-func TestSynthesizedPolicy_RenamedEntryUnderTheAppKey(t *testing.T) {
-	long := longNetpolComponentName(t, "web")
-	in := func(values ...string) metav1.LabelSelector {
-		return metav1.LabelSelector{MatchExpressions: []metav1.LabelSelectorRequirement{{
-			Key: "app", Operator: metav1.LabelSelectorOpIn, Values: values,
-		}}}
-	}
-	only := func(key, value string) metav1.LabelSelector {
-		return metav1.LabelSelector{MatchLabels: map[string]string{key: value}}
-	}
+// TestPolicyConfigs_SelectBothLabels: the pods a synthesized policy protects are
+// picked by the application and component labels of the owning component, under
+// the domain of the transform.
+func TestPolicyConfigs_SelectBothLabels(t *testing.T) {
 	for _, tc := range []struct {
-		name, key, owner, entry string
-		want                    metav1.LabelSelector
+		name, owner string
+		selectors   selectorScope
+		want        map[string]string
 	}{
-		{"renamed, app", "app", "api", "api-renamed", in("api", "api-renamed")},
-		{"renamed, the default key", "", "api", "api-renamed", only(ComponentLabel, "api")},
-		{"renamed, another key", "example.com/owner", "api", "api-renamed", only("example.com/owner", "api")},
-		{"the component's name, app", "app", "api", "api", only("app", "api")},
-		{"no owner, app", "app", "", "api", only("app", "api")},
-		{"the projection of a long name, app", "app", long, ComponentLabelValue(long), only("app", ComponentLabelValue(long))},
-		{"renamed from a long name, app", "app", long, "api", in(ComponentLabelValue(long), "api")},
+		{"no application", "", selectorScope{}, map[string]string{ComponentLabel: "web"}},
+		{"with an application", "", selectorScope{application: "shop"},
+			map[string]string{ComponentLabel: "web", "gokure.dev/application": "shop"}},
+		{"owner and domain", "api", selectorScope{domain: "example.com", application: "shop"},
+			map[string]string{"example.com/component": "api", "example.com/application": "shop"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ingress := generatedNetworkPolicy(t, &componentAllowPolicyConfig{
-				ComponentName: tc.entry, Owner: tc.owner, PodSelectorKey: tc.key,
+				ComponentName: "web", Owner: tc.owner, Selectors: tc.selectors,
 				Rules: []trafficRule{{
 					Sources: []netpol.TrafficSource{{Namespace: "ingress-nginx"}},
 					Ports:   []intstr.IntOrString{intstr.FromInt32(80)},
 				}},
 			})
 			egress := generatedNetworkPolicy(t, &componentEgressPolicyConfig{
-				ComponentName: tc.entry, Owner: tc.owner, PodSelectorKey: tc.key,
+				ComponentName: "web", Owner: tc.owner, Selectors: tc.selectors,
 				Peers: []netpol.EgressPeer{{
 					Namespace:   "data",
 					PodSelector: &metav1.LabelSelector{MatchLabels: map[string]string{"app": "pg"}},
@@ -364,8 +317,8 @@ func TestSynthesizedPolicy_RenamedEntryUnderTheAppKey(t *testing.T) {
 				}},
 			})
 			for side, np := range map[string]*networkingv1.NetworkPolicy{"inbound": ingress, "egress": egress} {
-				if !reflect.DeepEqual(np.Spec.PodSelector, tc.want) {
-					t.Errorf("%s podSelector = %+v, want %+v", side, np.Spec.PodSelector, tc.want)
+				if want := (metav1.LabelSelector{MatchLabels: tc.want}); !reflect.DeepEqual(np.Spec.PodSelector, want) {
+					t.Errorf("%s podSelector = %+v, want %+v", side, np.Spec.PodSelector, want)
 				}
 			}
 		})
@@ -410,7 +363,7 @@ func TestSynthesizeNetworkPolicies_ExternalBackend_MultiBundle_SameSelector_Sing
 		})
 	}
 	cluster := twoLeafBundleCluster(mk("router-a"), mk("router-b"))
-	if err := synthesizeNetworkPolicies(cluster, nil, ComponentLabel); err != nil {
+	if err := synthesizeNetworkPolicies(cluster, nil, selectorScope{}); err != nil {
 		t.Fatalf("synthesizeNetworkPolicies: %v", err)
 	}
 	if got := countClusterApps(cluster, "external-svc-allow-ingress-traffic"); got != 1 {
@@ -433,7 +386,7 @@ func TestSynthesizeNetworkPolicies_ExternalBackend_MultiBundle_ConflictingSelect
 		})
 	}
 	cluster := twoLeafBundleCluster(mk("router-a", "external"), mk("router-b", "other"))
-	if err := synthesizeNetworkPolicies(cluster, nil, ComponentLabel); err == nil {
+	if err := synthesizeNetworkPolicies(cluster, nil, selectorScope{}); err == nil {
 		t.Fatal("expected an error for one external Service given different selectors across bundles")
 	}
 }
@@ -463,7 +416,7 @@ func TestSynthesizeNetworkPolicies_ExternalConflict_LeavesClusterUnmutated(t *te
 		{Bundle: &stack.Bundle{Applications: []*stack.Application{web, mkRouter("router-a", "external")}}},
 		{Bundle: &stack.Bundle{Applications: []*stack.Application{mkRouter("router-b", "other")}}},
 	}}}
-	if err := synthesizeNetworkPolicies(cluster, nil, ComponentLabel); err == nil {
+	if err := synthesizeNetworkPolicies(cluster, nil, selectorScope{}); err == nil {
 		t.Fatal("expected a cross-bundle selector conflict error")
 	}
 	if got := countClusterApps(cluster, "web-allow-ingress-traffic"); got != 0 {
@@ -555,7 +508,7 @@ func TestSynthesizeNetworkPolicies_CrossBundleRetarget_LandsInBackendBundle(t *t
 		targets:   []netpol.BackendTarget{{ServiceName: "backend", Ports: []intstr.IntOrString{intstr.FromInt32(9000)}}},
 	})
 	cluster, bundleA, bundleB, componentMap := crossBundleCluster(router, backend)
-	if err := synthesizeNetworkPolicies(cluster, componentMap, ComponentLabel); err != nil {
+	if err := synthesizeNetworkPolicies(cluster, componentMap, selectorScope{}); err != nil {
 		t.Fatalf("synthesizeNetworkPolicies: %v", err)
 	}
 	if !bundleHasApp(bundleB, "backend-allow-ingress-traffic") {
@@ -591,7 +544,7 @@ func TestSynthesizeNetworkPolicies_CrossBundle_MergesWithBackendOwnRules(t *test
 		targets:   []netpol.BackendTarget{{ServiceName: "backend", Ports: []intstr.IntOrString{intstr.FromInt32(9000)}}},
 	})
 	cluster, _, bundleB, componentMap := crossBundleCluster(router, backend)
-	if err := synthesizeNetworkPolicies(cluster, componentMap, ComponentLabel); err != nil {
+	if err := synthesizeNetworkPolicies(cluster, componentMap, selectorScope{}); err != nil {
 		t.Fatalf("synthesizeNetworkPolicies: %v", err)
 	}
 	if got := countClusterApps(cluster, "backend-allow-ingress-traffic"); got != 1 {
@@ -621,7 +574,7 @@ func TestSynthesizeNetworkPolicies_CrossBundle_UnresolvedNoSelector_LeavesAuthor
 		targets:   []netpol.BackendTarget{{ServiceName: "nonexistent", Ports: []intstr.IntOrString{intstr.FromInt32(9000)}}},
 	})
 	cluster, _, _, componentMap := crossBundleCluster(router, backend)
-	if err := synthesizeNetworkPolicies(cluster, componentMap, ComponentLabel); err != nil {
+	if err := synthesizeNetworkPolicies(cluster, componentMap, selectorScope{}); err != nil {
 		t.Fatalf("synthesizeNetworkPolicies: %v", err)
 	}
 	if countClusterApps(cluster, "nonexistent-allow-ingress-traffic") != 0 {
@@ -643,7 +596,7 @@ func TestSynthesizeNetworkPolicies_CrossBundleBackendSelector_Ignored(t *testing
 		}},
 	})
 	cluster, bundleA, bundleB, componentMap := crossBundleCluster(router, backend)
-	if err := synthesizeNetworkPolicies(cluster, componentMap, ComponentLabel); err != nil {
+	if err := synthesizeNetworkPolicies(cluster, componentMap, selectorScope{}); err != nil {
 		t.Fatalf("synthesizeNetworkPolicies: %v", err)
 	}
 	np := synthesizedNPInBundle(t, bundleB, "backend-allow-ingress-traffic")
@@ -662,7 +615,7 @@ func TestSynthesizeNetworkPolicies_AmbiguousServiceName_SameBackendServiceName_E
 	bundle := &stack.Bundle{Applications: []*stack.Application{appA, appB}}
 	cluster := &stack.Cluster{Node: &stack.Node{Bundle: bundle}}
 	componentMap := map[string]componentEntry{"comp-a": {app: appA}, "comp-b": {app: appB}}
-	if err := synthesizeNetworkPolicies(cluster, componentMap, ComponentLabel); err == nil {
+	if err := synthesizeNetworkPolicies(cluster, componentMap, selectorScope{}); err == nil {
 		t.Fatal("expected an error for two components sharing a Service name")
 	}
 }
@@ -675,7 +628,7 @@ func TestSynthesizeNetworkPolicies_AmbiguousServiceName_NameEqualsOtherBackendSe
 	bundle := &stack.Bundle{Applications: []*stack.Application{appA, appB}}
 	cluster := &stack.Cluster{Node: &stack.Node{Bundle: bundle}}
 	componentMap := map[string]componentEntry{"shared": {app: appA}, "comp-b": {app: appB}}
-	if err := synthesizeNetworkPolicies(cluster, componentMap, ComponentLabel); err == nil {
+	if err := synthesizeNetworkPolicies(cluster, componentMap, selectorScope{}); err == nil {
 		t.Fatal("expected an error: component name collides with another's BackendServiceName")
 	}
 }
@@ -697,7 +650,7 @@ func TestSynthesizeNetworkPolicies_ServicelessComponent_DoesNotShadowExternalBac
 	cluster, bundleA, _, componentMap := crossBundleCluster(router, worker) // maps "backend"→worker; add "worker" too
 	componentMap["worker"] = componentEntry{app: worker}
 	delete(componentMap, "backend")
-	if err := synthesizeNetworkPolicies(cluster, componentMap, ComponentLabel); err != nil {
+	if err := synthesizeNetworkPolicies(cluster, componentMap, selectorScope{}); err != nil {
 		t.Fatalf("synthesizeNetworkPolicies: %v", err)
 	}
 	np := synthesizedNPInBundle(t, bundleA, "worker-allow-ingress-traffic") // external → router's bundle
@@ -715,7 +668,7 @@ func TestSynthesizeNetworkPolicies_ServicelessComponent_NoFalseAmbiguity(t *test
 	bundle := &stack.Bundle{Applications: []*stack.Application{appA, appB}}
 	cluster := &stack.Cluster{Node: &stack.Node{Bundle: bundle}}
 	componentMap := map[string]componentEntry{"db-headless": {app: appA}, "db": {app: appB}}
-	if err := synthesizeNetworkPolicies(cluster, componentMap, ComponentLabel); err != nil {
+	if err := synthesizeNetworkPolicies(cluster, componentMap, selectorScope{}); err != nil {
 		t.Fatalf("a Service-less component name must not collide with a real Service name: %v", err)
 	}
 }
@@ -732,7 +685,7 @@ func TestSynthesizeNetworkPolicies_ZeroPortComponent_NotAServiceOwner(t *testing
 	cluster, _, _, componentMap := crossBundleCluster(router, backend)
 	componentMap["zero"] = componentEntry{app: backend}
 	delete(componentMap, "backend")
-	if err := synthesizeNetworkPolicies(cluster, componentMap, ComponentLabel); err != nil {
+	if err := synthesizeNetworkPolicies(cluster, componentMap, selectorScope{}); err != nil {
 		t.Fatalf("synthesizeNetworkPolicies: %v", err)
 	}
 	// Not registered as a Service owner → backendRef unresolved → no selector → nothing synthesized.

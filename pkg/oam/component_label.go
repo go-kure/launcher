@@ -10,9 +10,9 @@ import (
 const ComponentLabelDigestLength = ShortenNameDigestLength
 
 // ComponentLabelValue returns the label value that identifies the component
-// named name: the value of the `app` label the built-in handlers generate, of
-// every selector that picks out a component's objects or pods by that label,
-// and of the `<domain>/component` selector the synthesized NetworkPolicies use.
+// named name: the value of the `<domain>/component` label, and of every selector
+// that picks out a component's pods. The `<domain>/application` label holds the
+// application's name, projected the same way.
 //
 // A component name is a DNS-1123 subdomain (up to 253 characters, validated in
 // validate.go), but a label value is at most 63 characters
@@ -30,7 +30,7 @@ const ComponentLabelDigestLength = ShortenNameDigestLength
 // computed by this one function from the same component name, so they always
 // agree. Any code that stamps a component's identity into a label value — a
 // built-in handler, a platform that stamps `<domain>/component` on the pods it
-// renders (see TransformContext.ComponentLabelKey), or a consumer of
+// renders (see ComponentLabelKeyForDomain), or a consumer of
 // ComponentNamed — must pass the name through this function rather than use it
 // verbatim, or its selector and its label drift apart once a name exceeds 63
 // characters.
@@ -58,7 +58,7 @@ func ComponentLabelValue(name string) string {
 // share a ComponentLabelValue. The projection's output is itself a valid name
 // of 63 characters or fewer, which ComponentLabelValue returns unchanged, so a
 // component named exactly like another component's projection would carry the
-// same `app` label, and the selectors generated for either (a NetworkPolicy
+// same component label, and the selectors generated for either (a NetworkPolicy
 // podSelector, a PodDisruptionBudget, a Service) would also pick out the
 // other's pods. Distinct names are already enforced, so this only fails for
 // such a name, or for two long names whose trimmed prefix and 40-bit digest

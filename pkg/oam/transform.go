@@ -35,9 +35,14 @@ type ValidateAndApplyDefaults interface {
 
 // TransformContext carries per-transform state passed to the pipeline.
 type TransformContext struct {
-	ClusterID     string
-	TenantID      string
-	Environment   string
+	ClusterID   string
+	TenantID    string
+	Environment string
+	// PackageName is the name of the package the application was built from. Set,
+	// the generated objects carry the app.kubernetes.io labels, plain ones no
+	// selector names (plain_labels.go). AppVersion is that package's version,
+	// their version label; "" for none.
+	PackageName   string
 	AppVersion    string
 	TeamID        string
 	Namespace     string // overrides OAM metadata.namespace when set; a DNS-1123 label
@@ -78,50 +83,36 @@ type TransformContext struct {
 	// all-ports form (EgressPeer.AllPorts, go-kure/launcher#1851), which only this
 	// input supplies.
 	EgressPeers map[string][]netpol.EgressPeer
-	// ComponentLabelKey overrides the pod-label key that synthesized NetworkPolicies
-	// target (the component's own pods: ingress recipients / egress sources). Empty
-	// => the domain-derived key ComponentLabelKeyForDomain(Domain). Takes precedence over
-	// Domain. Validated as a Kubernetes qualified label key. Non-authorable platform input,
-	// like EgressPeers. It is also the key of the label the transform puts on every
-	// object a component owns and on its pod templates, valued ComponentLabelValue(component)
-	// as the selector is, so the selector matches the component's pods with no caller
-	// labelling anything (go-kure/launcher#788).
-	//
-	// The label is authoritative (go-kure/launcher#790): the key must be one nothing
-	// else writes. On the objects launcher generates, a value already under the key
-	// is the component's own, or generation fails, wherever the object holds labels
-	// that reach pods: its own, a pod template's, and the metadata an operator puts
-	// on its pods (a CloudNativePG Cluster's spec.inheritedMetadata, a Pooler's
-	// template, spec.podMetadata of the Prometheus operator's kinds, the
-	// moverPodLabels of a VolSync mover, the pod template of a cert-manager
-	// issuer's HTTP01 solvers, a Gateway's spec.infrastructure). A workload
-	// whose selector requires another value for the key is refused too, and so is
-	// one whose selector rules the label out of a pod template that carries no
-	// value for it (DoesNotExist on the key, NotIn with the component's value):
-	// its pods could carry no component label, so no synthesized policy would
-	// select them. A workload selector the check cannot read fails generation, as
-	// an error that is no *ComponentLabelError. Where the
-	// key is absent launcher writes it, on the object and its pod template. One
-	// value besides the component's passes, under the key "app" only: the one the
-	// kinds write for an entry a lowering rule emitted under a name of its own,
-	// whose pods then carry that entry's value; that entry's synthesized policies
-	// select it beside the component's. Under that key the transform refuses a document in
-	// which such an entry's value is another component's. Each of these refusals,
-	// and the one of a kind component's `labels` property that holds another
-	// value under the key, is a *ComponentLabelError and answers to
-	// ErrComponentLabelValue.
-	//
-	// A HelmRelease's post-renderer is not checked; it overwrites: with a
-	// ComponentLabelKey that a Flux-installed chart's own selectors use ("app",
-	// "app.kubernetes.io/name"), the post-renderer replaces the value the chart set under
-	// it. Where a chart's selector does not accept the component's value, that parts the
-	// selector from the chart's pods and the cluster refuses the workload. Use a key no
-	// chart sets, such as the default.
-	ComponentLabelKey string
 	// Domain is the label/annotation domain for derived platform keys (<domain>/tier,
-	// <domain>/component). Empty => DefaultDomain ("gokure.dev"). Non-authorable platform
-	// input; a downstream platform embedding launcher sets its own domain. Validated as a
-	// DNS-1123 subdomain — an invalid value fails the transform.
+	// <domain>/application, <domain>/component). Empty => DefaultDomain ("gokure.dev").
+	// Non-authorable platform input; a downstream platform embedding launcher sets its own
+	// domain. Validated as a DNS-1123 subdomain — an invalid value fails the transform.
+	//
+	// "<domain>/application" and "<domain>/component" are what every selector launcher
+	// writes picks pods by (go-kure/launcher#2075), and the transform puts them on what it
+	// generates and on the pod templates among it: the application label on everything,
+	// valued with the application's name, the component label on what a component owns,
+	// valued with the authored component's name (go-kure/launcher#788). Both values are
+	// ComponentLabelValue of the name.
+	//
+	// Both labels are authoritative (go-kure/launcher#790). On the objects launcher
+	// generates, a value already under either key is the one launcher would write, or
+	// generation fails, wherever the object holds labels that reach pods: its own, a pod
+	// template's, and the metadata an operator puts on its pods (a CloudNativePG
+	// Cluster's spec.inheritedMetadata, a Pooler's template, spec.podMetadata of the
+	// Prometheus operator's kinds, the moverPodLabels of a VolSync mover, the pod
+	// template of a cert-manager issuer's HTTP01 solvers, a Gateway's
+	// spec.infrastructure). A workload whose selector requires another value for either
+	// key is refused too, and so is one whose selector rules a label out of a pod
+	// template that carries no value for it (DoesNotExist on the key, NotIn with the
+	// value): its pods could not carry the label, so no selector launcher writes would
+	// pick them. A workload selector the check cannot read fails generation, as an error
+	// that is no *ComponentLabelError. Each of these refusals, and the one of a kind
+	// component's `labels` property that holds another value under either key, is a
+	// *ComponentLabelError and answers to ErrComponentLabelValue.
+	//
+	// A HelmRelease's post-renderer is not checked; it overwrites what the chart set
+	// under either key.
 	Domain string
 	// IngressPeers carries platform-supplied, graph-derived target-side allows keyed by OAM
 	// component name (the endpoint owner). Each IngressPeer names an endpoint (selector +
@@ -188,8 +179,8 @@ type TransformContext struct {
 	// cert-manager issuer's HTTP01 solvers, and on a Gateway's
 	// spec.infrastructure.
 	//
-	// The keys launcher writes itself are not refused: the `app` label, the
-	// component label (ComponentLabelKey), and an annotation the platform sets on
+	// The keys launcher writes itself are not refused: the application and the
+	// component label (Domain), and an annotation the platform sets on
 	// an Ingress (the `ingress` trait's platform-reserved platformAnnotations,
 	// which the `expose` trait fills), with the value it set. What is
 	// added after generation is not read: the labels and annotations of a bundle,
@@ -837,7 +828,11 @@ func (t *Transformer) capabilityValidators(typeName string) (vad ValidateAndAppl
 // generated name (the pooler endpoint of a postgresql component) carries the author's
 // name or the default. A consumer that sets Naming calls ComponentEndpointsNamed.
 func (t *Transformer) ComponentEndpoints(comp *Component) ([]netpol.Endpoint, error) {
-	return t.componentEndpoints(comp, "", nil, nil, false, "")
+	var scope selectorScope
+	if comp != nil {
+		scope = comp.selectors
+	}
+	return t.componentEndpoints(comp, "", nil, nil, false, "", scope)
 }
 
 // ComponentEndpointsNamed is ComponentEndpoints for a consumer that sets
@@ -863,9 +858,22 @@ func (t *Transformer) ComponentEndpoints(comp *Component) ([]netpol.Endpoint, er
 // application is the name of the document comp is authored in, as the transform puts
 // it in that request (NameRequest.Application): the document's metadata.name, or,
 // where a DocumentLoweringRule renames the document, the name it has after lowering.
-// A nil naming makes this ComponentEndpoints.
+// A nil naming asks no hook.
+//
+// An endpoint selector picks pods by Component.SelectorLabels: application names
+// the application label, and a consumer that sets TransformContext.Domain passes
+// comp.WithDomain with it. Without an application, as through
+// ComponentEndpoints, the selector names the component alone and matches that
+// component in every application.
 func (t *Transformer) ComponentEndpointsNamed(application string, comp *Component, naming func(NameRequest) (string, bool)) ([]netpol.Endpoint, error) {
-	return t.componentEndpoints(comp, application, naming, nil, false, "")
+	var scope selectorScope
+	if comp != nil {
+		scope = comp.selectors
+	}
+	if application != "" {
+		scope.application = application
+	}
+	return t.componentEndpoints(comp, application, naming, nil, false, "", scope)
 }
 
 // ComponentEndpointsWithin is ComponentEndpointsNamed for a rule that asks about a component it
@@ -875,14 +883,21 @@ func (t *Transformer) ComponentEndpointsNamed(application string, comp *Componen
 // the query spends too, and a chain of rules that each ask about the next cannot spend more than
 // one build may. It claims nothing, as the other queries do.
 func (t *Transformer) ComponentEndpointsWithin(lctx LoweringContext, comp *Component, naming func(NameRequest) (string, bool)) ([]netpol.Endpoint, error) {
-	return t.componentEndpoints(comp, lctx.Application(), naming, lctx.Namer, true, lctx.sourceLevel)
+	// What comp emits selects the pods of the component lctx lowers.
+	scope := lctx.selectors
+	scope.application = lctx.Application()
+	// A query within a query already holds the authored component.
+	if scope.component == "" && lctx.Component != nil {
+		scope.component = authoredComponent(*lctx.Component)
+	}
+	return t.componentEndpoints(comp, lctx.Application(), naming, lctx.Namer, true, lctx.sourceLevel, scope)
 }
 
 // componentEndpoints answers for comp. parent, when it is not nil, is the allocator of the run the
 // query belongs to: the allocator of the query shares its run state. emitted says comp is one a
 // rule emits (queryProvider); sourceLevel is the source reference level of that run, empty for
 // the default.
-func (t *Transformer) componentEndpoints(comp *Component, application string, naming func(NameRequest) (string, bool), parent *NameAllocator, emitted bool, sourceLevel ImageReferenceLevel) ([]netpol.Endpoint, error) {
+func (t *Transformer) componentEndpoints(comp *Component, application string, naming func(NameRequest) (string, bool), parent *NameAllocator, emitted bool, sourceLevel ImageReferenceLevel, scope selectorScope) ([]netpol.Endpoint, error) {
 	provider, comp, ok, err := t.queryProvider(comp, application, naming, emitted, declaresEndpoints)
 	if err != nil || !ok {
 		return nil, err
@@ -892,6 +907,7 @@ func (t *Transformer) componentEndpoints(comp *Component, application string, na
 	// loosest, on a copy (the caller's component may be its own). An outputs query
 	// takes the level of its own context instead (componentOutputs).
 	query := comp.WithImageLevel(ImageLevelAny)
+	query.selectors = scope
 	comp = &query
 	var eps []netpol.Endpoint
 	if named, ok := provider.(NamedEndpointProvider); ok {
@@ -906,7 +922,7 @@ func (t *Transformer) componentEndpoints(comp *Component, application string, na
 			namer.runState = parent.runState
 			namer.modelBuildTimeout = parent.modelBuildTimeout
 		}
-		eps, err = named.EndpointsNamed(comp, LoweringContext{Component: comp, Namer: namer, application: application, imageLevel: ImageLevelAny, sourceLevel: sourceLevel})
+		eps, err = named.EndpointsNamed(comp, LoweringContext{Component: comp, Namer: namer, application: application, imageLevel: ImageLevelAny, sourceLevel: sourceLevel, selectors: scope})
 	} else if ep, ok := provider.(EndpointProvider); ok {
 		eps, err = ep.Endpoints(comp)
 	} else {
@@ -992,9 +1008,9 @@ func (t *Transformer) queryProvider(comp *Component, application string, naming 
 			delete(named.Properties, ObjectNameProperty)
 		}
 		// Its `labels` and `annotations` are read off it too, so the handler is
-		// handed the properties it is handed in the transform. There is no
-		// component label key here to hold the labels to.
-		named, nameErr = withObjectMetadata(named, handler, "")
+		// handed the properties it is handed in the transform. No application
+		// is named here to hold the labels to.
+		named, nameErr = withObjectMetadata(named, handler, selectorScope{})
 		if nameErr != nil {
 			return nil, nil, false, errors.Wrapf(nameErr, "component %q", comp.Name)
 		}
@@ -1115,18 +1131,11 @@ func (t *Transformer) transform(app *Application, ctx TransformContext, hook *tr
 		ctx.podLayers = podLayerSet{}
 	}
 
-	// Validate + normalize the platform domain (and the optional full-key override) once,
-	// fail-fast before building anything. ComponentLabelKey takes precedence over Domain,
-	// so it is validated here too — a behavioral tightening (previously any string was
-	// accepted). ctx is a value copy, so normalizing ctx.Domain here is local to this call.
+	// Validate + normalize the platform domain once, fail-fast before building anything.
+	// ctx is a value copy, so normalizing ctx.Domain here is local to this call.
 	ctx.Domain = domainOrDefault(ctx.Domain)
 	if errs := validation.IsDNS1123Subdomain(ctx.Domain); len(errs) > 0 {
 		return nil, nil, errors.Errorf("invalid TransformContext.Domain %q: %s", ctx.Domain, strings.Join(errs, "; "))
-	}
-	if ctx.ComponentLabelKey != "" {
-		if errs := validation.IsQualifiedName(ctx.ComponentLabelKey); len(errs) > 0 {
-			return nil, nil, errors.Errorf("invalid TransformContext.ComponentLabelKey %q: %s", ctx.ComponentLabelKey, strings.Join(errs, "; "))
-		}
 	}
 	reservedKeys, err := parseReservedMetadataKeys(ctx.ReservedMetadataKeys)
 	if err != nil {
@@ -1201,6 +1210,11 @@ func (t *Transformer) transform(app *Application, ctx TransformContext, hook *tr
 			app.Metadata.Name, len(docs))
 	}
 	app = docs[0]
+	// The application's name is the value of the application label, which every
+	// selector needs.
+	if app.Metadata.Name == "" {
+		return nil, nil, errors.New("the application has no metadata.name")
+	}
 	// Created after lowering: a document rule may rename the document, and
 	// NameRequest.Application is the name the defaults are built from. The only
 	// names resolved before this point are the ones lowering rules resolved
@@ -1309,7 +1323,7 @@ func (t *Transformer) transform(app *Application, ctx TransformContext, hook *tr
 			return cluster, policyResult, nil
 		}
 	}
-	labelKey := ctx.componentLabelKey()
+	scope := ctx.selectorScope(app.Metadata.Name)
 	// A peer key that names an emitted entry of one component and the authored name of another
 	// would give the peers to the wrong pods (go-kure/launcher#1829).
 	peerKeys := make([]string, 0, len(ctx.EgressPeers)+len(ctx.IngressPeers))
@@ -1322,12 +1336,12 @@ func (t *Transformer) transform(app *Application, ctx TransformContext, hook *tr
 	if err := checkPeerKeys(componentMap, peerKeys); err != nil {
 		return nil, nil, err
 	}
-	if err := synthesizeNetworkPolicies(cluster, componentMap, labelKey); err != nil {
+	if err := synthesizeNetworkPolicies(cluster, componentMap, scope); err != nil {
 		return nil, nil, err
 	}
 	// Egress synthesis fails fast on a malformed non-authorable peer (ported but selector-less):
 	// a producer bug should fail the build, not silently emit a namespace-wide egress allow.
-	if err := synthesizeEgressNetworkPolicies(cluster, componentMap, ctx.EgressPeers, labelKey); err != nil {
+	if err := synthesizeEgressNetworkPolicies(cluster, componentMap, ctx.EgressPeers, scope); err != nil {
 		return nil, nil, err
 	}
 	synthesizeEndpointIngressNetworkPolicies(cluster, componentMap, ctx.IngressPeers)
@@ -1361,8 +1375,11 @@ func (t *Transformer) transform(app *Application, ctx TransformContext, hook *tr
 	// generates with its component (go-kure/launcher#788) and holds it to the
 	// consumer's reserved metadata keys (go-kure/launcher#790) and to the
 	// policy's object kinds (go-kure/launcher#922).
-	if err := markComponentOwnership(cluster, order, *ctx.traitSubApps, labelKey, reservedKeys, objectKinds, ctx.TargetVersion, ctx.FeatureGates, ctx.podLayers); err != nil {
+	if err := markComponentOwnership(cluster, order, *ctx.traitSubApps, scope, reservedKeys, objectKinds, ctx.TargetVersion, ctx.FeatureGates, ctx.podLayers); err != nil {
 		return nil, nil, err
+	}
+	if ctx.PackageName != "" {
+		labelPlainly(cluster, plainLabels{packageName: ctx.PackageName, version: ctx.AppVersion, application: app.Metadata.Name})
 	}
 
 	if len(ctx.consumedCapabilities) > 0 {
@@ -1424,14 +1441,11 @@ func (t *Transformer) platformNeeds(app *Application) []string {
 	return names
 }
 
-// componentLabelKey returns the key of the component label: ComponentLabelKey,
-// else the one derived from Domain, which the transform has normalized by the
-// time it reads this.
-func (ctx TransformContext) componentLabelKey() string {
-	if ctx.ComponentLabelKey != "" {
-		return ctx.ComponentLabelKey
-	}
-	return ComponentLabelKeyForDomain(ctx.Domain)
+// selectorScope is what the selector labels of the application named application
+// are made of, under Domain, which the transform has normalized by the time it
+// reads this.
+func (ctx TransformContext) selectorScope(application string) selectorScope {
+	return selectorScope{domain: ctx.Domain, application: application}
 }
 
 // createApplications converts OAM components to stack applications, applies
@@ -1474,7 +1488,7 @@ func (t *Transformer) createApplications(app *Application, namespace string, ctx
 		}
 		component = named
 		// The same for the object's labels and annotations (go-kure/launcher#790).
-		labelled, err := withObjectMetadata(component, handler, ctx.componentLabelKey())
+		labelled, err := withObjectMetadata(component, handler, ctx.selectorScope(app.Metadata.Name))
 		if err != nil {
 			return nil, &TransformError{Message: fmt.Sprintf("component %q", component.Name), Cause: err}
 		}
@@ -1544,6 +1558,7 @@ func (t *Transformer) createApplications(app *Application, namespace string, ctx
 		// the default level, and the policy's level holds its config below, so it
 		// can be stricter but never looser (go-kure/launcher#1644).
 		component.imageLevel = ctx.imageLevel
+		component.selectors = ctx.selectorScope(app.Metadata.Name)
 		config, err := handler.ToApplicationConfig(&component, namespace)
 		if err != nil {
 			return nil, &TransformError{Message: fmt.Sprintf("component %q", component.Name), Cause: err}
@@ -2136,6 +2151,8 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 				member = entry.component.Type
 			}
 			readers := fluxInputReaders(e, fluxMembers, entry.app, ctx.generatedSourceReaders)
+			resolved.selectors = ctx.selectorScope(app.Metadata.Name)
+			resolved.selectors.component = authoredComponent(entry.component)
 			resolved.naming = ctx.names.forTrait(entry.component.Name, member, trait, step.first+position)
 			if resolved.naming != nil {
 				resolved.naming.objectName = entry.component.ObjectName()

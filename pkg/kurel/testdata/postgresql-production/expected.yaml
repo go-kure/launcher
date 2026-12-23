@@ -2,6 +2,7 @@ apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata:
   labels:
+    launcher.gokure.dev/application: test-db-prod
     launcher.gokure.dev/component: main-db
   name: main-db
   namespace: production

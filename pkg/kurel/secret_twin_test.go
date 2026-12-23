@@ -19,7 +19,7 @@ import (
 // (go-kure/launcher#790): the same properties build the same Secret on both
 // paths, through the real `kurel build` entry point, and both are refused for
 // the same reasons, the environment policy's included. Only the ownership
-// fields may differ: the Secret's `app` label names the owning component on the
+// fields may differ: the Secret's component label names the owning component on the
 // trait path and the Secret itself on the kind path.
 
 // secretTwinApp returns an Application holding the Secret both ways: the kind
@@ -88,8 +88,8 @@ func TestSecretTwin_SameSecretBothWays(t *testing.T) {
 			kindSecret := secretDoc(t, kindDocs, "creds")
 			traitSecret := secretDoc(t, traitDocs, "creds")
 
-			// The ownership fields: both labels name whoever owns the Secret.
-			for _, label := range []string{"app", kurelComponentLabel} {
+			// The ownership fields: the component label names whoever owns the Secret.
+			for _, label := range []string{kurelComponentLabel} {
 				if got := labelOf(kindSecret, label); got != "creds" {
 					t.Errorf("kind Secret label %s = %q, want %q", label, got, "creds")
 				}
@@ -99,7 +99,6 @@ func TestSecretTwin_SameSecretBothWays(t *testing.T) {
 			}
 			for _, s := range []map[string]any{kindSecret, traitSecret} {
 				labels := s["metadata"].(map[string]any)["labels"].(map[string]any)
-				delete(labels, "app")
 				delete(labels, kurelComponentLabel)
 			}
 

@@ -59,7 +59,7 @@ func kindObject(apiVersion, kind, namespace string) *unstructured.Unstructured {
 // for component under p's object kind rules.
 func generateUnderKinds(t *testing.T, p EnvironmentPolicy, component string, objs ...client.Object) error {
 	t.Helper()
-	cfg := wrapOwnedEntryConfigKinds(&ownershipObjectsConfig{objects: objs}, component, component, ownershipKey, nil, mustKindRules(t, p))
+	cfg := wrapOwnedEntryConfigKinds(&ownershipObjectsConfig{objects: objs}, component, component, ownershipScope, nil, mustKindRules(t, p))
 	_, err := stack.NewApplication("web", "ns", cfg).Generate()
 	return err
 }
@@ -198,7 +198,7 @@ func TestObjectKindPolicy_AugmentedLayout(t *testing.T) {
 	policy := &kindPolicy{forbidden: []schema.GroupKind{{Group: "batch", Kind: "Job"}}}
 	for _, owner := range []struct{ component, entry string }{{"web", "web"}, {"", "shop-source-1"}} {
 		added := []client.Object{kindObject("v1", "ConfigMap", "ns"), kindObject("batch/v1", "Job", "ns")}
-		cfg := wrapOwnedEntryConfigKinds(&kindAugmenter{added: added}, owner.component, owner.entry, ownershipKey, nil, mustKindRules(t, policy))
+		cfg := wrapOwnedEntryConfigKinds(&kindAugmenter{added: added}, owner.component, owner.entry, ownershipScope, nil, mustKindRules(t, policy))
 		aug, ok := cfg.(layout.LayoutAugmenter)
 		if !ok {
 			t.Fatal("a wrapped augmenter is no LayoutAugmenter")
@@ -210,13 +210,13 @@ func TestObjectKindPolicy_AugmentedLayout(t *testing.T) {
 	// A cluster-scoped object the augmenter adds, under a policy that allows
 	// every kind but no cluster-scoped object.
 	added := []client.Object{kindObject("v1", "ConfigMap", "ns"), kindObject("rbac.authorization.k8s.io/v1", "ClusterRole", "")}
-	aug := wrapOwnedEntryConfigKinds(&kindAugmenter{added: added}, "web", "web", ownershipKey, nil, mustKindRules(t, &kindPolicy{})).(layout.LayoutAugmenter)
+	aug := wrapOwnedEntryConfigKinds(&kindAugmenter{added: added}, "web", "web", ownershipScope, nil, mustKindRules(t, &kindPolicy{})).(layout.LayoutAugmenter)
 	wantKindRefusal(t, aug.AugmentLayout(&layout.ManifestLayout{}), "web", `ClusterRole "thing"`, "cluster-scoped")
 
 	// The objects that were on the layout passed through Generate and are not
 	// read again.
 	there := &layout.ManifestLayout{Resources: []client.Object{kindObject("batch/v1", "Job", "ns")}}
-	aug = wrapOwnedEntryConfigKinds(&kindAugmenter{}, "web", "web", ownershipKey, nil, mustKindRules(t, policy)).(layout.LayoutAugmenter)
+	aug = wrapOwnedEntryConfigKinds(&kindAugmenter{}, "web", "web", ownershipScope, nil, mustKindRules(t, policy)).(layout.LayoutAugmenter)
 	if err := aug.AugmentLayout(there); err != nil {
 		t.Errorf("AugmentLayout = %v, want what was on the layout left to Generate", err)
 	}
@@ -254,7 +254,7 @@ func TestObjectKindPolicy_AugmenterEditsItsOwnList(t *testing.T) {
 
 	generated := list()
 	cfg := wrapOwnedEntryConfigKinds(&listGrowingAugmenter{ownershipObjectsConfig: ownershipObjectsConfig{objects: []client.Object{generated}}, member: role},
-		"web", "web", ownershipKey, nil, mustKindRules(t, policy))
+		"web", "web", ownershipScope, nil, mustKindRules(t, policy))
 	objs, err := cfg.Generate(stack.NewApplication("web", "ns", cfg))
 	if err != nil {
 		t.Fatalf("Generate = %v, want the list of a ConfigMap generated", err)
@@ -269,7 +269,7 @@ func TestObjectKindPolicy_AugmenterEditsItsOwnList(t *testing.T) {
 
 	// A list on the layout that this wrapper did not generate is the caller's,
 	// and is not read (AugmentLayout).
-	cfg = wrapOwnedEntryConfigKinds(&listGrowingAugmenter{member: role}, "web", "web", ownershipKey, nil, mustKindRules(t, policy))
+	cfg = wrapOwnedEntryConfigKinds(&listGrowingAugmenter{member: role}, "web", "web", ownershipScope, nil, mustKindRules(t, policy))
 	if err := cfg.(layout.LayoutAugmenter).AugmentLayout(&layout.ManifestLayout{Resources: []client.Object{list()}}); err != nil {
 		t.Errorf("AugmentLayout = %v, want a caller's object left unread", err)
 	}
@@ -288,7 +288,7 @@ func TestObjectKindPolicy_EmittedHoldsOneGeneration(t *testing.T) {
 		}}
 	}
 	inner := &listGrowingAugmenter{member: kindObject("rbac.authorization.k8s.io/v1", "Role", "ns").Object}
-	cfg := wrapOwnedEntryConfigKinds(inner, "web", "web", ownershipKey, nil, mustKindRules(t, policy))
+	cfg := wrapOwnedEntryConfigKinds(inner, "web", "web", ownershipScope, nil, mustKindRules(t, policy))
 	owned := cfg.(*augmentingOwnedConfig).ownedConfig
 
 	first, second := list(), list()
@@ -433,7 +433,7 @@ func (c *generatorAugmenter) AugmentLayout(l *layout.ManifestLayout) error {
 func TestObjectKindPolicy_AddedGenerator(t *testing.T) {
 	policy := &kindPolicy{forbidden: []schema.GroupKind{{Kind: "ConfigMap"}}}
 	augment := func(l *layout.ManifestLayout) error {
-		cfg := wrapOwnedEntryConfigKinds(&generatorAugmenter{}, "web", "web", ownershipKey, nil, mustKindRules(t, policy))
+		cfg := wrapOwnedEntryConfigKinds(&generatorAugmenter{}, "web", "web", ownershipScope, nil, mustKindRules(t, policy))
 		return cfg.(layout.LayoutAugmenter).AugmentLayout(l)
 	}
 	wantKindRefusal(t, augment(&layout.ManifestLayout{Namespace: "ns"}), "web", `ConfigMap "values" (core/ConfigMap)`)
@@ -447,7 +447,7 @@ func TestObjectKindPolicy_AddedGenerator(t *testing.T) {
 // a whole owns is held to the policy too, and its refusal names its entry.
 func TestObjectKindPolicy_DocumentOwnedApplication(t *testing.T) {
 	policy := &kindPolicy{forbidden: []schema.GroupKind{{Kind: "ConfigMap"}}, allowCluster: true}
-	cfg := wrapOwnedEntryConfigKinds(&ownershipObjectsConfig{objects: []client.Object{kindObject("v1", "ConfigMap", "ns")}}, "", "shop-source-1", ownershipKey, nil, mustKindRules(t, policy))
+	cfg := wrapOwnedEntryConfigKinds(&ownershipObjectsConfig{objects: []client.Object{kindObject("v1", "ConfigMap", "ns")}}, "", "shop-source-1", ownershipScope, nil, mustKindRules(t, policy))
 	_, err := stack.NewApplication("shop-source-1", "ns", cfg).Generate()
 	wantKindRefusal(t, err, "shop-source-1", `ConfigMap "thing"`)
 }
@@ -485,7 +485,7 @@ func TestObjectKindPolicy_WithoutTheInterface(t *testing.T) {
 	for _, component := range []string{"web", ""} {
 		obj := kindObject("example.io/v1", "Widget", "")
 		before := obj.DeepCopy()
-		cfg := wrapOwnedEntryConfigKinds(&ownershipObjectsConfig{objects: []client.Object{obj}}, component, component, ownershipKey, nil, nil)
+		cfg := wrapOwnedEntryConfigKinds(&ownershipObjectsConfig{objects: []client.Object{obj}}, component, component, ownershipScope, nil, nil)
 		if _, err := stack.NewApplication("web", "ns", cfg).Generate(); err != nil {
 			t.Fatalf("component %q: Generate = %v, want the object generated", component, err)
 		}

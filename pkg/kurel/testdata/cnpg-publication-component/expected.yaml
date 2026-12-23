@@ -2,6 +2,7 @@ apiVersion: postgresql.cnpg.io/v1
 kind: Publication
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: sales
   name: sales
   namespace: default
@@ -25,6 +26,7 @@ apiVersion: postgresql.cnpg.io/v1
 kind: Publication
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: everything
   name: postgres-everything
   namespace: default

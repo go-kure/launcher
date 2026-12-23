@@ -2,6 +2,7 @@ apiVersion: cilium.io/v2
 kind: CiliumNodeConfig
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: edge
   name: edge
   namespace: default
@@ -23,6 +24,7 @@ apiVersion: cilium.io/v2
 kind: CiliumNodeConfig
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: all
   name: every-node
   namespace: default

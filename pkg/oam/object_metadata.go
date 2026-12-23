@@ -125,7 +125,7 @@ func annotationsSize(annotations map[string]string) int {
 var (
 	objectLabelsSchema = PropertySchema{
 		Type: PropertyTypeObject, AdditionalProperties: true,
-		Description: "Labels for the object this component generates, as a map of strings. They go on the object's own metadata only: a pod template the object holds is not labelled by them (a kind that takes `podMetadata` labels its pod template with that). Refused: a key or value that is no valid label, `app` with another value than the component's, and the component label key with another value than the component's. A label that names another object is written as authored and does not follow a rename of that object.",
+		Description: "Labels for the object this component generates, as a map of strings. They go on the object's own metadata only: a pod template the object holds is not labelled by them (a kind that takes `podMetadata` labels its pod template with that). Refused: a key or value that is no valid label, the application or component label key with another value than the one launcher writes. A label that names another object is written as authored and does not follow a rename of that object.",
 	}
 	objectAnnotationsSchema = PropertySchema{
 		Type: PropertyTypeObject, AdditionalProperties: true,
@@ -152,8 +152,8 @@ func withObjectProperties(handler any, schema map[string]PropertySchema) map[str
 // withObjectMetadata returns component with the labels and annotations authored
 // for its object read, checked and recorded (Component.ObjectMetadata), and the
 // two properties removed from its properties, which are copied first when they
-// hold either. labelKey is the transform's component label key, "" where there
-// is none to hold the labels to.
+// hold either. selectors is what the two labels the labels are held to are made
+// of; its zero value holds them to neither.
 //
 // Only a type that declares its object takes the two properties, and takes them
 // on every component of it: an authored one, and a member a lowering rule
@@ -168,15 +168,12 @@ func withObjectProperties(handler any, schema map[string]PropertySchema) map[str
 //   - a value that is no string map; a null entry is an absent one;
 //   - a key or value the API server refuses: a label key or value that is none,
 //     an annotation key that is none, annotations over its size limit;
-//   - the `app` label with another value than the component's, which the kinds
-//     that set it select by; where `app` is the component label's key, as the
-//     component label's refusal;
-//   - the component label with another value than the one launcher gives the
-//     component: the ownership wrapper refuses that value on every object
-//     (checkComponentLabel), and this names the property that holds it. It is
-//     a *ComponentLabelError as the wrapper's is, and answers to
+//   - the application or the component label with another value than the one
+//     launcher gives the component: the ownership wrapper refuses that value on
+//     every object (checkComponentLabel), and this names the property that holds
+//     it. It is a *ComponentLabelError as the wrapper's is, and answers to
 //     ErrComponentLabelValue.
-func withObjectMetadata(component Component, handler ComponentHandler, labelKey string) (Component, error) {
+func withObjectMetadata(component Component, handler ComponentHandler, selectors selectorScope) (Component, error) {
 	rawLabels, hasLabels := component.Properties[ObjectLabelsProperty]
 	rawAnnotations, hasAnnotations := component.Properties[ObjectAnnotationsProperty]
 	if _, takes := handler.(ComponentObjectProvider); !takes {
@@ -210,33 +207,25 @@ func withObjectMetadata(component Component, handler ComponentHandler, labelKey 
 	if err := checkObjectLabels(labels); err != nil {
 		return component, err
 	}
-	if got, authored := labels[appLabelKey]; authored && got != ComponentLabelValue(component.Name) {
-		if labelKey == appLabelKey {
-			// The `app` label is then the component label, and its refusal
-			// is the component label's.
-			return component, &ComponentLabelError{
-				Refused:   ComponentLabelInLabelsProperty,
-				Component: component.Name,
-				Path:      ObjectLabelsProperty,
-				Key:       appLabelKey,
-				Value:     got,
-				Want:      ComponentLabelValue(component.Name),
-			}
-		}
-		return component, errors.Errorf("%s[%q]: %q is not the `app` label of component %q (%q): the kinds that set that label select by it; remove the label, or write that value",
-			ObjectLabelsProperty, appLabelKey, got, component.Name, ComponentLabelValue(component.Name))
+	owner := authoredComponent(component)
+	var want map[string]string
+	if selectors != (selectorScope{}) {
+		want = selectors.labels(owner)
 	}
-	if labelKey != "" {
-		owner := authoredComponent(component)
-		if got, authored := labels[labelKey]; authored && got != ComponentLabelValue(owner) {
-			return component, &ComponentLabelError{
+	for _, key := range slices.Sorted(maps.Keys(want)) {
+		if got, authored := labels[key]; authored && got != want[key] {
+			refusal := &ComponentLabelError{
 				Refused:   ComponentLabelInLabelsProperty,
 				Component: owner,
 				Path:      ObjectLabelsProperty,
-				Key:       labelKey,
+				Key:       key,
 				Value:     got,
-				Want:      ComponentLabelValue(owner),
+				Want:      want[key],
 			}
+			if key == ApplicationLabelKeyForDomain(selectors.domain) {
+				refusal.Application = selectors.application
+			}
+			return component, refusal
 		}
 	}
 	if err := checkObjectAnnotations(annotations); err != nil {
@@ -317,13 +306,13 @@ func checkObjectAnnotations(annotations map[string]string) error {
 
 // ReadObjectMetadata is the check the engine makes of the labels and annotations of
 // a kind component before it asks the component's handler an endpoint or output
-// question (withObjectMetadata, with no component label key to hold the labels to):
+// question (withObjectMetadata, with no application to hold the labels to):
 // component comes back with the two properties read, checked and removed, or the
 // refusal the engine gives. A lowering rule that answers such a question for the kind
 // it emits (DerivedDefaultsRule) calls it on the member it builds, so its answer
 // refuses what the kind's refuses. handler is the kind's.
 func ReadObjectMetadata(component Component, handler ComponentHandler) (Component, error) {
-	return withObjectMetadata(component, handler, "")
+	return withObjectMetadata(component, handler, selectorScope{})
 }
 
 // authoredStringMap reads raw, the value of property, as a map of strings. An

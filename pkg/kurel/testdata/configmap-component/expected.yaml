@@ -9,7 +9,7 @@ immutable: true
 kind: ConfigMap
 metadata:
   labels:
-    app: settings
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: settings
   name: settings
   namespace: default

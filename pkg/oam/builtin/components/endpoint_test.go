@@ -28,8 +28,8 @@ func TestWebserviceHandler_Endpoints(t *testing.T) {
 				t.Fatalf("expected 1 endpoint, got %d", len(eps))
 			}
 			sel := eps[0].PodSelector
-			if sel == nil || sel.MatchLabels["app"] != "api" || len(sel.MatchLabels) != 1 {
-				t.Errorf("selector = %v, want app=api", sel)
+			if sel == nil || sel.MatchLabels[clComponentKey] != "api" || len(sel.MatchLabels) != 1 {
+				t.Errorf("selector = %v, want component api", sel)
 			}
 			if len(eps[0].Ports) != 1 || eps[0].Ports[0].IntVal != tt.wantPort {
 				t.Errorf("ports = %v, want [%d]", eps[0].Ports, tt.wantPort)

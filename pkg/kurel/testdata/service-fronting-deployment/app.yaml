@@ -12,6 +12,9 @@ spec:
           matchLabels:
             app: api-server
         template:
+          metadata:
+            labels:
+              app: api-server
           spec:
             containers:
               - name: api-server

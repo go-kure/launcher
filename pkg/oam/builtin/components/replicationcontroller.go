@@ -18,8 +18,8 @@ import (
 // corev1.ReplicationControllerSpec, decoded strictly (decodeKindSpec). It emits
 // the ReplicationController, named after the component in the build namespace,
 // with the authored spec. One thing is added, as on the replicaset kind: the
-// `app` label on the pod template, beside the authored labels
-// (podTemplateAppLabels). The selector stays as authored, an unset one
+// selector labels on the pod template, beside the authored labels
+// (podTemplateSelectorLabels). The selector stays as authored, an unset one
 // included, and the object itself gets no label, no annotation and no default
 // of launcher's. TestCoreKindSchemas_CoverSpec keeps the published key set
 // equal to the upstream json tags.
@@ -39,12 +39,12 @@ func (h *ReplicationControllerHandler) PropertySchema() map[string]oam.PropertyS
 
 // schema derives what PropertySchema publishes.
 func (h *ReplicationControllerHandler) schema() map[string]oam.PropertySchema {
-	template := podTemplateSchema("Required. ReplicationController spec.template: the pods the controller creates. Its spec is held to what the pod kind holds its own to (containers required, the image rule, ephemeralContainers, priority and overhead refused) and to the environment policy; activeDeadlineSeconds is refused. metadata.labels gains the `app` label; an authored `app` with another value is refused.", "activeDeadlineSeconds")
+	template := podTemplateSchema("Required. ReplicationController spec.template: the pods the controller creates. Its spec is held to what the pod kind holds its own to (containers required, the image rule, ephemeralContainers, priority and overhead refused) and to the environment policy; activeDeadlineSeconds is refused. metadata.labels gains the application and component labels; an authored value of either that differs is refused.", "activeDeadlineSeconds")
 	template.Required = true
 	return withAPIDepth("replicationcontroller", oam.DeclareBounds(map[string]oam.PropertySchema{
 		"replicas":        {Type: oam.PropertyTypeInteger, Description: "ReplicationController spec.replicas: the number of pods. The API server defaults it to 1. Held to the environment policy's replica maximum; no policy default is filled."},
 		"minReadySeconds": {Type: oam.PropertyTypeInteger, Description: "ReplicationController spec.minReadySeconds: seconds a new pod must be ready, without a container crashing, to count as available. The API server defaults it to 0."},
-		"selector":        {Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: "ReplicationController spec.selector: the labels of the pods the controller owns, as a map of label to value. It must match the template's labels. Unset, the API server defaults it to the template's labels, the `app` label launcher adds included."},
+		"selector":        {Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: "ReplicationController spec.selector: the labels of the pods the controller owns, as a map of label to value. It must match the template's labels. Unset, the API server defaults it to the template's labels, the labels launcher adds included."},
 		"template":        template,
 	}, podTemplateBounds(true)))
 }
@@ -70,6 +70,7 @@ func (h *ReplicationControllerHandler) ToApplicationConfig(component *oam.Compon
 		return nil, err
 	}
 	cfg := &ReplicationControllerConfig{Name: component.Name, ObjectName: componentObjectName(component), Metadata: component.ObjectMetadata(), Namespace: namespace, Spec: *spec, imageLevel: level}
+	cfg.selectorLabels = component.SelectorLabels()
 	if _, err := cfg.validate(component.Name); err != nil {
 		return nil, err
 	}
@@ -80,7 +81,9 @@ func (h *ReplicationControllerHandler) ToApplicationConfig(component *oam.Compon
 // replicationcontroller components. Spec is the decoded
 // ReplicationControllerSpec exactly as authored.
 type ReplicationControllerConfig struct {
-	Name string
+	// selectorLabels is oam.Component.SelectorLabels, read at parse.
+	selectorLabels map[string]string
+	Name           string
 	// ObjectName names the ReplicationController (oam.Component.ObjectName);
 	// its labels keep Name. Empty for the application's name.
 	ObjectName string
@@ -101,9 +104,9 @@ type ReplicationControllerConfig struct {
 // returns the labels of its pod template. template must be authored: there is
 // no pod to describe without it, and the API server requires it. The template
 // is held to validateControllerPodTemplateAt and its labels to
-// podTemplateAppLabels.
+// podTemplateSelectorLabels.
 //
-// The selector needs no check against the `app` label, unlike a ReplicaSet's:
+// The selector needs no check against the selector labels, unlike a ReplicaSet's:
 // it is a map of label to value, which a label added to the template cannot
 // stop from matching. The API's other value rules are left to the API server.
 func (c *ReplicationControllerConfig) validate(component string) (map[string]string, error) {
@@ -113,7 +116,7 @@ func (c *ReplicationControllerConfig) validate(component string) (map[string]str
 	if err := validateControllerPodTemplateAt(c.Spec.Template, imageLevelOrTagged(c.imageLevel)); err != nil {
 		return nil, err
 	}
-	return podTemplateAppLabels(component, c.Spec.Template.Labels)
+	return podTemplateSelectorLabels(componentSelectorLabels(c.selectorLabels, component), c.Spec.Template.Labels), nil
 }
 
 // ServiceAccountName implements oam.ServiceAccountNamer: the account the
@@ -153,7 +156,7 @@ func (c *ReplicationControllerConfig) ApplyPolicy(p oam.EnvironmentPolicy) error
 }
 
 // Generate emits the ReplicationController: kure's identity-only constructor,
-// a deep copy of the spec, and the `app` label on the pod template. The
+// a deep copy of the spec, and the selector labels on the pod template. The
 // parse-time refusals the typed spec can show are repeated, since the config
 // is exported and the label is valued from app.Name.
 func (c *ReplicationControllerConfig) Generate(app *stack.Application) ([]*client.Object, error) {

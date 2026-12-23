@@ -117,7 +117,7 @@ func TestSynthesizeEgress_FallsBackToTheAuthoredComponent(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cluster, componentMap := peerFixture(tc.entries...)
-			if err := synthesizeEgressNetworkPolicies(cluster, componentMap, tc.peers, ComponentLabel); err != nil {
+			if err := synthesizeEgressNetworkPolicies(cluster, componentMap, tc.peers, selectorScope{}); err != nil {
 				t.Fatalf("synthesizeEgressNetworkPolicies: %v", err)
 			}
 			got := synthesizedNames(cluster, "-allow-egress-traffic")
@@ -199,7 +199,7 @@ func TestSynthesizeEgress_AnEntryKeepsItsOwnPeers(t *testing.T) {
 	own := dbEgressPeer
 	own.Namespace = "own"
 	peers := map[string][]netpol.EgressPeer{"shop": {dbEgressPeer}, "shop-worker": {own}}
-	if err := synthesizeEgressNetworkPolicies(cluster, componentMap, peers, ComponentLabel); err != nil {
+	if err := synthesizeEgressNetworkPolicies(cluster, componentMap, peers, selectorScope{}); err != nil {
 		t.Fatalf("synthesizeEgressNetworkPolicies: %v", err)
 	}
 	got := map[string]string{}
@@ -214,34 +214,6 @@ func TestSynthesizeEgress_AnEntryKeepsItsOwnPeers(t *testing.T) {
 	want := map[string]string{"shop-app": "data", "shop-worker": "own"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("destinations = %v, want %v", got, want)
-	}
-}
-
-// TestSynthesizeEgress_UnderTheAppKeyEachPartSelectsItsOwnPods: with ComponentLabelKey "app" a part
-// keeps its own label value beside the authored component's, so each part's policy selects both
-// and the sibling parts are all allowed out (go-kure/launcher#1834 review).
-func TestSynthesizeEgress_UnderTheAppKeyEachPartSelectsItsOwnPods(t *testing.T) {
-	cluster, componentMap := peerFixture(peerEntry{"shop-app", "shop", true}, peerEntry{"shop-worker", "shop", true})
-	peers := map[string][]netpol.EgressPeer{"shop": {dbEgressPeer}}
-	if err := synthesizeEgressNetworkPolicies(cluster, componentMap, peers, appLabelKey); err != nil {
-		t.Fatalf("synthesizeEgressNetworkPolicies: %v", err)
-	}
-	seen := map[string][]string{}
-	for _, a := range cluster.Node.Bundle.Applications {
-		cfg, ok := a.Config.(*componentEgressPolicyConfig)
-		if !ok {
-			continue
-		}
-		np := egressPolicyFromGenerate(t, cfg)
-		if len(np.Spec.PodSelector.MatchExpressions) != 1 {
-			t.Fatalf("%s selector = %+v, want one In expression", a.Name, np.Spec.PodSelector)
-		}
-		seen[cfg.ComponentName] = np.Spec.PodSelector.MatchExpressions[0].Values
-	}
-	for part, want := range map[string][]string{"shop-app": {"shop", "shop-app"}, "shop-worker": {"shop", "shop-worker"}} {
-		if !slices.Equal(seen[part], want) {
-			t.Errorf("%s selects %v, want %v", part, seen[part], want)
-		}
 	}
 }
 

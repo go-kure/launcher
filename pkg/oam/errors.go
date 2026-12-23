@@ -25,14 +25,13 @@ var ErrPlatformReserved = errors.New("oam: property is platform-reserved")
 var ErrReservedMetadataKey = errors.New("oam: metadata key is reserved")
 
 // ErrComponentLabelValue is returned when what a component generates holds the
-// component label's key (TransformContext.ComponentLabelKey) with a value that
-// is not the component's, or could not carry the component's. Generation
-// returns it for a value on an object and for a workload selector that requires
-// another value; the transform returns it for a kind component's `labels`
-// property that holds such a value, and for an entry a lowering rule emitted
-// whose `app` label value is another component's. The error that answers to it
-// is a *ComponentLabelError, which errors.As finds and which says which of the
-// four it is, the component, the object, the path, the key and the value. A
+// application or the component label's key with a value that is not the one
+// launcher writes, or could not carry that one. Generation returns it for a
+// value on an object and for a workload selector that requires another value;
+// the transform returns it for a kind component's `labels` property that holds
+// such a value. The error that answers to it is a *ComponentLabelError, which
+// errors.As finds and which says which of the three it is, the component, the
+// object, the path, the key and the value. A
 // withheld one, of an object that can repeat a sensitive value
 // (SensitiveRenderer), is that type too and says which it is, the component and
 // the key, not the object, the path or the value.

@@ -2,7 +2,7 @@ apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   labels:
-    app: media
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: media
   name: media
   namespace: default
@@ -18,7 +18,7 @@ apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   labels:
-    app: raw
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: raw
   name: raw
   namespace: default
@@ -35,7 +35,7 @@ apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   labels:
-    app: archive
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: archive
   name: archive
   namespace: default
@@ -61,7 +61,7 @@ apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   labels:
-    app: restored
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: restored
   name: restored
   namespace: default

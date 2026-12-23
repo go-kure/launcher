@@ -194,7 +194,7 @@ func TestReservedMetadataKeyError(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			inner := &ownershipObjectsConfig{objects: []client.Object{tc.obj}}
-			wrapped := wrapOwnedConfigReserving(inner, tc.component, ownershipKey, mustReserve(t, reservedForTest...))
+			wrapped := wrapOwnedConfigReserving(inner, tc.component, ownershipScope, mustReserve(t, reservedForTest...))
 			_, err := stack.NewApplication("app", "ns", wrapped).Generate()
 
 			var got *ReservedMetadataKeyError
@@ -220,7 +220,7 @@ func TestReservedMetadataKeyError_ToldApart(t *testing.T) {
 	reserved := mustReserve(t, reservedForTest...)
 	generate := func(obj client.Object) error {
 		inner := &ownershipObjectsConfig{objects: []client.Object{obj}}
-		_, err := stack.NewApplication("app", "ns", wrapOwnedConfigReserving(inner, "web", ownershipKey, reserved)).Generate()
+		_, err := stack.NewApplication("app", "ns", wrapOwnedConfigReserving(inner, "web", ownershipScope, reserved)).Generate()
 		return err
 	}
 

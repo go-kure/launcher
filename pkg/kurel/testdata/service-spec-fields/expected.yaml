@@ -2,6 +2,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   labels:
+    launcher.gokure.dev/application: hello
     launcher.gokure.dev/component: web
   name: web
   namespace: default
@@ -14,6 +15,7 @@ spec:
     metadata:
       labels:
         app: web
+        launcher.gokure.dev/application: hello
         launcher.gokure.dev/component: web
     spec:
       containers:
@@ -25,7 +27,7 @@ apiVersion: v1
 kind: Service
 metadata:
   labels:
-    app: web-lb
+    launcher.gokure.dev/application: hello
     launcher.gokure.dev/component: web-lb
   name: web-lb
   namespace: default
@@ -62,7 +64,7 @@ apiVersion: v1
 kind: Service
 metadata:
   labels:
-    app: db
+    launcher.gokure.dev/application: hello
     launcher.gokure.dev/component: db
   name: db
   namespace: default

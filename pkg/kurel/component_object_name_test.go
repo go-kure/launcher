@@ -132,7 +132,7 @@ func TestObjectName_RenamesTheObjectAlone(t *testing.T) {
 			}
 			n := checkComponentLabelInvariant(t, docs, component)
 			if fx.labelled {
-				requireAppLabel(t, n, typ+" with objectName")
+				requireComponentLabel(t, n, typ+" with objectName")
 			}
 			if n.selectors < fx.selectors {
 				t.Errorf("%s with objectName matched %d pod selectors against its pod template, want at least %d", typ, n.selectors, fx.selectors)

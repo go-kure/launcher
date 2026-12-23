@@ -101,7 +101,7 @@ func TestReplicationControllerHandler_EmitsAuthoredSpec(t *testing.T) {
 	if err := yaml.UnmarshalStrict([]byte(rcRich), &want); err != nil {
 		t.Fatalf("decoding the test spec: %v", err)
 	}
-	want.Template.Labels["app"] = "web"
+	want.Template.Labels[clComponentKey] = "web"
 	rc := rcGenerate(t, "web", ptObject(t, rcRich), ptStrictPolicy(), nil)
 	if rc.APIVersion != "v1" || rc.Kind != "ReplicationController" {
 		t.Errorf("GVK = %s %s, want v1 ReplicationController", rc.APIVersion, rc.Kind)
@@ -110,22 +110,19 @@ func TestReplicationControllerHandler_EmitsAuthoredSpec(t *testing.T) {
 		t.Errorf("namespace = %q, want the build namespace %q", rc.Namespace, coreKindNamespace)
 	}
 	if !reflect.DeepEqual(rc.Spec, want) {
-		t.Errorf("spec differs from the authored one plus the app label:\n got %+v\nwant %+v", rc.Spec, want)
+		t.Errorf("spec differs from the authored one plus the component label:\n got %+v\nwant %+v", rc.Spec, want)
 	}
 	if q := rc.Spec.Template.Spec.Containers[0].Resources.Limits[corev1.ResourceCPU]; q.String() != "1" {
 		t.Errorf("cpu limit = %s, want 1", q.String())
 	}
 }
 
-// TestReplicationControllerHandler_AppLabel: the pod template carries the
-// `app` label every workload kind gives its pods, with the component's label
-// value: the name itself up to 63 characters, its projection beyond. The
-// authored labels stay, and so does the selector, an unset one included: the
-// API server then defaults it to the template's labels.
-func TestReplicationControllerHandler_AppLabel(t *testing.T) {
+// TestReplicationControllerHandler_SelectorLabels: the pod template carries the
+// component label beside the authored labels.
+func TestReplicationControllerHandler_SelectorLabels(t *testing.T) {
 	for _, name := range []string{"web", "web-" + strings.Repeat("a", 63)} {
 		rc := rcGenerate(t, name, ptObject(t, rcPlain(htPlainPod)), nil)
-		want := map[string]string{"tier": "web", "app": oam.ComponentLabelValue(name)}
+		want := map[string]string{"tier": "web", clComponentKey: oam.ComponentLabelValue(name)}
 		if !maps.Equal(rc.Spec.Template.Labels, want) {
 			t.Errorf("%s: template labels = %v, want %v", name, rc.Spec.Template.Labels, want)
 		}
@@ -139,7 +136,7 @@ func TestReplicationControllerHandler_AppLabel(t *testing.T) {
 	if rc.Spec.Selector != nil {
 		t.Errorf("selector = %v, want it unset as authored", rc.Spec.Selector)
 	}
-	if want := map[string]string{"app": "web"}; !maps.Equal(rc.Spec.Template.Labels, want) {
+	if want := map[string]string{clComponentKey: "web"}; !maps.Equal(rc.Spec.Template.Labels, want) {
 		t.Errorf("template labels = %v, want %v", rc.Spec.Template.Labels, want)
 	}
 }
@@ -165,17 +162,16 @@ func rcLabelled(selector, labels map[string]any) map[string]any {
 	return props
 }
 
-// TestReplicationControllerHandler_AuthoredAppLabel: an authored template
-// label `app` is kept when it is the component's own label value and refused,
-// naming the component, when it is another. A selector on the `app` label's
-// own value is satisfied by the label launcher adds; one that matches no
-// template label is the API server's to refuse.
-func TestReplicationControllerHandler_AuthoredAppLabel(t *testing.T) {
+// TestReplicationControllerHandler_AuthoredSelectorLabel: an authored component
+// label with the component's own value is kept. A selector on that value is
+// satisfied by the label launcher adds; one that matches no template label is
+// the API server's to refuse.
+func TestReplicationControllerHandler_AuthoredSelectorLabel(t *testing.T) {
 	long := "web-" + strings.Repeat("a", 63)
 	for _, name := range []string{"web", long} {
 		value := oam.ComponentLabelValue(name)
-		rc := rcGenerate(t, name, rcLabelled(map[string]any{"app": value}, map[string]any{"app": value}), nil)
-		if want := map[string]string{"app": value}; !maps.Equal(rc.Spec.Template.Labels, want) {
+		rc := rcGenerate(t, name, rcLabelled(map[string]any{clComponentKey: value}, map[string]any{clComponentKey: value}), nil)
+		if want := map[string]string{clComponentKey: value}; !maps.Equal(rc.Spec.Template.Labels, want) {
 			t.Errorf("%s: template labels = %v, want %v", name, rc.Spec.Template.Labels, want)
 		}
 	}
@@ -186,14 +182,9 @@ func TestReplicationControllerHandler_AuthoredAppLabel(t *testing.T) {
 		labels    map[string]any
 		want      string // "" when the component builds
 	}{
-		"another value": {"web", map[string]any{"tier": "web"}, map[string]any{"tier": "web", "app": "frontend"},
-			"template.metadata.labels.app: \"frontend\" is not the `app` label of component \"web\" (\"web\")"},
-		// The raw name of a long component is not its label value.
-		"the raw long name": {long, nil, map[string]any{"app": long},
-			"is not the `app` label of component \"" + long + "\" (\"" + oam.ComponentLabelValue(long) + "\")"},
-		"selector on the label value":       {"web", map[string]any{"app": "web"}, nil, ""},
+		"selector on the label value":       {"web", map[string]any{clComponentKey: "web"}, nil, ""},
 		"selector matching no label":        {"web", map[string]any{"tier": "db"}, map[string]any{"tier": "web"}, ""},
-		"selector on another app, no label": {"web", map[string]any{"app": "frontend"}, nil, ""},
+		"selector on another app, no label": {"web", map[string]any{clComponentKey: "frontend"}, nil, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			err := coreKindErr(&components.ReplicationControllerHandler{}, "replicationcontroller", tc.component, rcLabelled(tc.selector, tc.labels))
@@ -319,8 +310,6 @@ func TestReplicationControllerConfig_GenerateRepeatsTheRefusals(t *testing.T) {
 			corev1.PodSpec{Containers: []corev1.Container{app}, Overhead: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("100m")}})}, "template.spec.overhead: not authorable"},
 		"untagged image": {corev1.ReplicationControllerSpec{Template: template(tier,
 			corev1.PodSpec{Containers: []corev1.Container{{Name: "app", Image: "nginx"}}})}, `template.spec.containers[0] "app": image "nginx" rejected`},
-		"another app label": {corev1.ReplicationControllerSpec{Template: template(map[string]string{"tier": "web", "app": "frontend"},
-			corev1.PodSpec{Containers: []corev1.Container{app}})}, "template.metadata.labels.app: \"frontend\" is not the `app` label of component \"web\""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			cfg := &components.ReplicationControllerConfig{Name: "web", Namespace: coreKindNamespace, Spec: tc.spec}
@@ -352,7 +341,7 @@ func TestReplicationControllerConfig_GenerateLeavesTheConfigAlone(t *testing.T) 
 		if rc.Spec.Template == cfg.Spec.Template {
 			t.Fatalf("%s: the emitted controller shares the config's template", name)
 		}
-		if want := map[string]string{"tier": "web", "app": name}; !maps.Equal(rc.Spec.Template.Labels, want) {
+		if want := map[string]string{"tier": "web", clComponentKey: name}; !maps.Equal(rc.Spec.Template.Labels, want) {
 			t.Errorf("%s: template labels = %v, want %v", name, rc.Spec.Template.Labels, want)
 		}
 	}

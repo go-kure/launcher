@@ -2,6 +2,7 @@ apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: web-budget
   name: web-budget
   namespace: default
@@ -21,6 +22,7 @@ apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: quorum
   name: quorum
   namespace: default
@@ -34,6 +36,7 @@ apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: no-eviction
   name: no-eviction
   namespace: default
@@ -45,6 +48,7 @@ apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: minimal
   name: minimal
   namespace: default

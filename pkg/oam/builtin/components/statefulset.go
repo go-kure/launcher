@@ -23,10 +23,10 @@ import (
 // Its properties are the top-level json fields of appsv1.StatefulSetSpec,
 // decoded strictly (decodeKindSpec), as the deployment kind's are. It emits the
 // StatefulSet, named after the component in the build namespace, with the
-// authored spec. Launcher adds the `app` label on the pod template, beside the
+// authored spec. Launcher adds the selector labels on the pod template, beside the
 // authored labels, which every workload kind gives its pods and its traits and
-// Services select on (podTemplateAppLabels), the selector over that label where
-// none is authored (appSelector), and the platform's storage class on each claim
+// Services select on (podTemplateSelectorLabels), the selector over those labels where
+// none is authored (podSelector), and the platform's storage class on each claim
 // template that authors none (FillCapabilityDefaults). An authored selector
 // stays as written, and the object itself gets no label, no annotation and no
 // other default of launcher's. The reshaped form, with the main container at the
@@ -49,10 +49,10 @@ func (h *StatefulsetHandler) PropertySchema() map[string]oam.PropertySchema {
 
 // schema derives what PropertySchema publishes.
 func (h *StatefulsetHandler) schema() map[string]oam.PropertySchema {
-	selector := podObjectSchema("StatefulSet spec.selector: the label selector over the pods the StatefulSet owns, matching the template's labels; immutable once the object exists. Left out, it is `matchLabels` with the `app` label launcher adds to the template. An authored one that rules out that label is refused.", "LabelSelector")
-	template := podTemplateSchema("Required. StatefulSet spec.template: the pods the StatefulSet creates. Its spec is held to what the pod kind holds its own to (containers required, the image rule, ephemeralContainers, priority and overhead refused) and to the environment policy; activeDeadlineSeconds is refused. metadata.labels gains the `app` label; an authored `app` with another value is refused.", "activeDeadlineSeconds")
+	selector := podObjectSchema("StatefulSet spec.selector: the label selector over the pods the StatefulSet owns, matching the template's labels; immutable once the object exists. Left out, it is `matchLabels` with the application and component labels launcher adds to the template. An authored one that does not match the labels the template ends with is refused.", "LabelSelector")
+	template := podTemplateSchema("Required. StatefulSet spec.template: the pods the StatefulSet creates. Its spec is held to what the pod kind holds its own to (containers required, the image rule, ephemeralContainers, priority and overhead refused) and to the environment policy; activeDeadlineSeconds is refused. metadata.labels gains the application and component labels; an authored value of either that differs is refused.", "activeDeadlineSeconds")
 	template.Required = true
-	selector.Derived, selector.DerivedKind = derivedAppSelector, oam.DerivedValue
+	selector.Derived, selector.DerivedKind = derivedSelector, oam.DerivedValue
 	return withAPIDepth("statefulset", oam.DeclareBounds(withNestedEnums("statefulset", map[string]oam.PropertySchema{
 		"replicas":    {Type: oam.PropertyTypeInteger, Description: "StatefulSet spec.replicas: the number of pods. The API server defaults it to 1. Held to the environment policy's replica maximum; no policy default is filled. Left out of the object when the component carries a scaler trait, whose HorizontalPodAutoscaler owns the count."},
 		"selector":    selector,
@@ -182,7 +182,7 @@ func (h *StatefulsetHandler) Endpoints(component *oam.Component) ([]netpol.Endpo
 	if len(containers) == 0 {
 		return nil, nil
 	}
-	return containerPortEndpoints(component.Name, containers[0].Ports), nil
+	return containerPortEndpoints(component.SelectorLabels(), containers[0].Ports), nil
 }
 
 // ToApplicationConfig decodes an OAM statefulset component into a
@@ -216,6 +216,7 @@ func (h *StatefulsetHandler) ToApplicationConfig(component *oam.Component, names
 
 		imageLevel: level,
 	}
+	cfg.selectorLabels = component.SelectorLabels()
 	if _, err := cfg.validate(component.Name); err != nil {
 		return nil, err
 	}
@@ -225,7 +226,9 @@ func (h *StatefulsetHandler) ToApplicationConfig(component *oam.Component, names
 // StatefulsetConfig implements stack.ApplicationConfig for statefulset
 // components. Spec is the decoded StatefulSetSpec exactly as authored.
 type StatefulsetConfig struct {
-	Name string
+	// selectorLabels is oam.Component.SelectorLabels, read at parse.
+	selectorLabels map[string]string
+	Name           string
 	// ObjectName names the StatefulSet (oam.Component.ObjectName), and with it
 	// the pods and volume claims the controller names after it; its labels keep
 	// Name. Empty for the application's name.
@@ -253,9 +256,9 @@ type StatefulsetConfig struct {
 // labels of its pod template. serviceName names the governing Service, which the
 // component does not emit, so it is held to the Service-name rule
 // (validateServiceName); unset, it stays empty. The template is held to
-// validateControllerPodTemplateAt, its labels to podTemplateAppLabels, and an
-// authored selector must keep matching the template once the `app` label is on
-// it (refuseSelectorAgainstAppLabel, which passes an unset one). The claim
+// validateControllerPodTemplateAt, its labels to podTemplateSelectorLabels, and an
+// authored selector must keep matching the template once the selector labels are on
+// it (refuseSelectorAgainstPodLabels, which passes an unset one). The claim
 // templates are held to checkClaimTemplateCollisions. The API's other value
 // rules are left to the API server.
 func (c *StatefulsetConfig) validate(component string) (map[string]string, error) {
@@ -275,11 +278,8 @@ func (c *StatefulsetConfig) validate(component string) (map[string]string, error
 			return nil, err
 		}
 	}
-	labelled, err := podTemplateAppLabels(component, c.Spec.Template.Labels)
-	if err != nil {
-		return nil, err
-	}
-	if err := refuseSelectorAgainstAppLabel(component, c.Spec.Selector, c.Spec.Template.Labels, labelled); err != nil {
+	labelled := podTemplateSelectorLabels(componentSelectorLabels(c.selectorLabels, component), c.Spec.Template.Labels)
+	if err := refuseSelectorAgainstPodLabels(component, c.Spec.Selector, c.Spec.Template.Labels, labelled); err != nil {
 		return nil, err
 	}
 	return labelled, nil
@@ -354,7 +354,7 @@ func (c *StatefulsetConfig) ApplyPolicy(p oam.EnvironmentPolicy) error {
 }
 
 // Generate emits the StatefulSet: kure's identity-only constructor, a deep copy
-// of the spec, the `app` label on the pod template and, where no selector is
+// of the spec, the selector labels on the pod template and, where no selector is
 // authored, the selector over that label. Under a scaler the
 // StatefulSet is built without spec.replicas. The parse-time refusals the typed
 // spec can show are repeated, since the config is exported and the label is
@@ -369,7 +369,7 @@ func (c *StatefulsetConfig) Generate(app *stack.Application) ([]*client.Object, 
 	c.Spec.DeepCopyInto(&sts.Spec)
 	sts.Spec.Template.Labels = labelled
 	if sts.Spec.Selector == nil {
-		sts.Spec.Selector = appSelector(app.Name)
+		sts.Spec.Selector = podSelector(c.selectorLabels, app.Name)
 	}
 	if c.scaled {
 		sts.Spec.Replicas = nil

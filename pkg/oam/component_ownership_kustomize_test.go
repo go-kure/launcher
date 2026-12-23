@@ -130,7 +130,7 @@ spec:
 // the chart's output. It returns the chart's objects by name.
 func applyComponentLabelPostRenderer(t *testing.T, key, value string) map[string]map[string]any {
 	t.Helper()
-	pr, err := componentLabelPostRenderer(key, value)
+	pr, err := componentLabelPostRenderer(map[string]string{key: value})
 	if err != nil {
 		t.Fatalf("componentLabelPostRenderer: %v", err)
 	}

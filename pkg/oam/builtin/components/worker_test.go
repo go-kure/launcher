@@ -178,7 +178,7 @@ func TestWorkerRule_EmitsDeployment(t *testing.T) {
 			"preferredDuringSchedulingIgnoredDuringExecution": []any{map[string]any{
 				"weight": int64(100),
 				"podAffinityTerm": map[string]any{
-					"labelSelector": map[string]any{"matchLabels": map[string]any{"app": "app"}},
+					"labelSelector": map[string]any{"matchLabels": map[string]any{clComponentKey: "app"}},
 					"topologyKey":   "kubernetes.io/hostname",
 				},
 			}},

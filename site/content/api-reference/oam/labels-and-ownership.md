@@ -11,7 +11,7 @@ The implementation, history and tests of the sections below are on the
 Every application of a transformed document belongs to one authored component, or to the
 document as a whole. The transform records that as its last step, and
 two things follow from it: each application reports its owner, and each object it generates
-carries the owner's component label.
+carries the application label and the owner's component label.
 
 | Application | Owner |
 |-------------|-------|
@@ -34,9 +34,23 @@ concrete config, or a contract of its own, reads `UnwrapConfig(app.Config)`; the
 (`WrappedApplicationConfig()`). An application a caller adds to the cluster itself has no
 wrapper and reports its `ComponentNamed` answer, else its name, as before.
 
-**The label.** `<key>: ComponentLabelValue(<owner>)`, with the key the synthesized
-NetworkPolicies select (`TransformContext.ComponentLabelKey`, else `<Domain>/component`),
-goes on:
+**The labels.** Every selector launcher writes (a workload's, a Service's, a
+PodDisruptionBudget's, a monitoring resource's, a NetworkPolicy's and its peers') picks pods by
+two labels (go-kure/launcher#2075):
+
+- `<Domain>/application`: `ComponentLabelValue(<application name>)`;
+- `<Domain>/component`: `ComponentLabelValue(<owner>)`.
+
+`<Domain>` is `TransformContext.Domain`, else `gokure.dev`; `kurel` sets
+`launcher.gokure.dev`. A component name is unique only within its application, so it takes both
+to keep apart two applications in one namespace that have a component of the same name. A
+handler builds a selector from `Component.SelectorLabels()` or `Trait.SelectorLabels(name)`. A
+consumer that sets its own `Domain` asks `ComponentEndpointsNamed` about
+`comp.WithDomain(domain)`. Two pod-running objects of one component get the same selector and so
+select each other's pods: no built-in type or shipped model does that, a user's model or a
+consumer's lowering rule can.
+
+The component label goes on:
 
 - every object the application generates, in `metadata.labels`;
 - the pod template of a `Deployment`, `StatefulSet`, `DaemonSet`, `Job`, `ReplicaSet`,
@@ -50,15 +64,27 @@ goes on:
   is: the layout walker puts there what the application generated, which carries the label;
 - nothing an application without an owner generates.
 
-**The label is authoritative**. Before it writes the label, the
-wrapper holds every object the application generates to it: a value the object already holds
-under the key is the owner's, or generation fails. That holds whatever wrote the value: a
-`manifests` or `passthrough` document, an authored pod label, a kind's property, a chart
-rendered at build time. The synthesized NetworkPolicies select by the label, so a pod that
-carried another component's value would be let in wherever that component's pods are. The
+The application label goes on the same places, and on what the document as a whole owns. A
+transform of an application with no name is refused.
+
+**Recommended labels.** An application built from a package (`TransformContext.PackageName`;
+`kurel build` sets it from `kurel.yaml`) also carries `app.kubernetes.io/name` (the package),
+`app.kubernetes.io/instance` (the application), `app.kubernetes.io/component` (the owner),
+`app.kubernetes.io/version` (the package version without a leading `v`, `+` written `_`, left
+out when there is none) and `app.kubernetes.io/managed-by: kurel`. Pod templates and job
+templates take name, instance and component only, so a new package version restarts no pods.
+These are plain labels: no selector names one, a value already there stays, nothing is refused
+over them, and the pod templates of a chart Flux renders get none.
+
+**Both labels are authoritative**. Before it writes them, the
+wrapper holds every object the application generates to them: a value the object already holds
+under either key is the one launcher would write, or generation fails. That holds whatever wrote
+the value: a `manifests` or `passthrough` document, an authored pod label, a kind's property, a
+chart rendered at build time. The synthesized NetworkPolicies select by the labels, so a pod
+that carried another component's value would be let in wherever that component's pods are. The
 kinds' `labels` property refuses the same value in the transform ([`labels` and
-`annotations`: the metadata of a kind component's object](names-and-overrides.md#labels-and-annotations-the-metadata-of-a-kind-components-object)). The key must therefore be
-one nothing else writes.
+`annotations`: the metadata of a kind component's object](names-and-overrides.md#labels-and-annotations-the-metadata-of-a-kind-components-object)). Both keys must therefore be
+ones nothing else writes.
 
 The value is read, on every object and on each member of an unstructured list envelope:
 
@@ -129,9 +155,14 @@ label, by a `DoesNotExist` on the key or a `NotIn` holding the component's value
 refuses a workload whose selector does not match its template, so launcher could not write the
 label there, and no synthesized policy would select its pods. The refusal names the selector
 (`spec.selector`, a CronJob's `spec.jobTemplate.spec.selector`) and says to take the label out
-of it. A selector that rules out only another value, or that does not match the template in
-the first place, is not refused, nor is a `ReplicationController`'s, a plain label map that a
-further label on its pods never fails.
+of it. A selector that rules out only another value is not refused by this check, nor is a
+`ReplicationController`'s, a plain label map that a further label on its pods never fails.
+
+**A workload's selector has to match its pod template.** Whatever the key, a selector that
+does not match the labels the template ends with is refused, on a kind component's workload and
+on one a passthrough component hands over: the cluster refuses such a workload. Those labels are
+the author's, a `metadata` trait's `podMetadata` labels and launcher's own. Launcher adds no
+`app` label, so a selector on `app: <name>` needs that label written on the pods.
 
 The refusal names the object, the path and the component, and its text is the document
 author's to read:
@@ -164,19 +195,16 @@ if errors.As(err, &refused) {
 | `ComponentLabelSelectorRequiresAnother` | the values a workload's selector requires | generation | the object, `Path` (the selector, `spec.selector`), `Required` |
 | `ComponentLabelSelectorRulesOut` | a workload's selector that rules the label out | generation | the object, `Path` (the selector, `spec.selector`) |
 | `ComponentLabelInLabelsProperty` | a value a kind component's `labels` property holds under the key | the transform | `Path` (`labels`), `Value` |
-| `ComponentLabelOfAnotherComponent` | an entry whose `app` value is another component's (below) | the transform | `Entry`, `Other`, `Value` |
 
-`Component` is the owning component, `Key` the component label's key and `Want` the
-component's value for it. The object is `Kind` (group and kind), `Namespace`, `Name` and
+`Component` is the owning component, `Key` the refused label's key and `Want` launcher's value
+for it; `Application` is the application's name where the key is the application label's. The
+object is `Kind` (group and kind), `Namespace`, `Name` and
 `Object` (the object as the text names it), read as the reserved-key refusal's are: the
 namespace is empty when the object states none, and on a list envelope they are the
 member's. They are empty where the transform refuses, which has no object yet: for a
 property and for an entry. A reserved-key refusal is not one, and neither is metadata the
 check cannot read or a label value that is no string, which fail generation with another
-error. Under the key `app`, a `labels` property is held first to the `app` value the kinds
-write, that of the name of the component after lowering, then to the owner's as under any key:
-a refused value there is `ComponentLabelInLabelsProperty` too, with the name it fails as
-`Component` and that name's value as `Want`.
+error.
 
 **A withheld refusal.** The objects of a config that implements `SensitiveRenderer` (a
 `helmtemplate` chart rendered with `secretValues`) can repeat a sensitive value, so a
@@ -222,23 +250,6 @@ component and not the member. Where the group cannot generate a member again, or
 renders sensitive values yields no objects without them, the group renders none and they withhold
 what they would otherwise quote. A group's own failure to generate reaches the caller as it came.
 
-**One value besides the owner's, under the key `app` only.** `app` is the label the built-in
-kinds and traits write themselves, valued with the name of the component after lowering they
-generate for. That is the owner's, except for an entry a lowering rule emitted under a name
-of its own. With `ComponentLabelKey: "app"` such an entry's objects carry the entry's value,
-which launcher wrote and no document can change, so the wrapper accepts it on that entry's
-objects (and on what the entry's traits and policies generate), and nowhere else. It admits
-no other component's value: under this key the transform refuses a document in which a rule
-emitted, for one component, an entry whose label value is another component's (the refusal
-names both components and the entry, and says to rename one of the two; it is a
-`*ComponentLabelError` too, `Refused: ComponentLabelOfAnotherComponent`). The check compares
-label values, not names: a name over 63 characters is projected onto a shorter value
-(`ComponentLabelValue`), and an entry named as that projection carries the component's
-label. Lowering's own name checks do not see either case where the other component is itself
-lowered into entries under other names.
-Under this key a renamed entry's pods carry the entry's value, so the policies synthesized for
-that entry select it beside the owner's ("What a synthesized policy selects" below).
-
 The label is written into a label map of the object's, or the pod template's, own. A config
 that uses one map for an object's labels, its selector and its pod template keeps that map
 as it is, so a selector never gains the key.
@@ -281,12 +292,9 @@ the chart's other Pods. So a policy that selects the component label, the all-po
 included, selects them too. Another helm-controller version is not verified: there such a Pod
 may carry no component label.
 
-The patch sets the pod template's label and touches no selector, and launcher does not look
-into a chart. With a `ComponentLabelKey` that a Flux-installed chart's own selectors use
-(`app`, `app.kubernetes.io/name`), the post-renderer replaces the value the chart set under
-it. Where a chart's selector does not accept the component's value, that parts the selector
-from the chart's pods and the cluster refuses the workload. Use a key no chart sets, such as
-the default.
+The patch sets the pod template's labels and touches no selector, and launcher does not look
+into a chart. The post-renderer replaces a value the chart set under `<Domain>/application` or
+`<Domain>/component`; no chart should set either.
 
 A chart rendered at build time
 (`helm` under `delivery: template`, `helmtemplate`) yields objects launcher generates, which
@@ -295,30 +303,19 @@ it sets under the key that is not the component's is **refused under template de
 overwritten when Flux installs**. Either way the key is one no chart should set.
 
 **What a synthesized policy selects.** A synthesized inbound or egress policy selects the
-value its entry's objects carry: the authored component's, also for an entry a lowering rule
+application label and the authored component's label, also for an entry a lowering rule
 emitted under a name of its own. The policy keeps the entry's name. A rule that emits several
 pod-running entries from one component therefore gets policies that each select the pods of
 all of them, as a sibling group's does.
-
-With `ComponentLabelKey: "app"` the kinds write the entry's own value on a renamed entry's
-pods (the paragraph on the key `app` above), and the owner's value would leave them out. So
-under that key, and only where the entry's value differs from the owner's, the entry's
-inbound and egress policies select both: `matchExpressions: [{key: app, operator: In,
-values: [<owner>, <entry>]}]`. Each such policy then selects the pods stamped with the
-owner's value and that entry's own pods, not those of a sibling entry under a third name,
-which its own policies select. Under any other key the selector is `matchLabels` with the
-owner's value, as before.
 
 No built-in rule emits a pod-running entry under another name: `webservice` and `worker`
 emit theirs under the component's own name, as a same-name sibling group. The `postgresql`
 pooler, `<component>-pooler`, is an entry under another name, but it runs no pods launcher
 generates: the operator creates the Pooler's pods, and `postgresql` writes no labels on the
-Pooler's pod template, so those pods carry no component label under any key. The entry owns
-no Service and so gets no synthesized inbound policy; it gets an egress policy only where
-the consumer supplies egress peers under the entry's name, and under the key `app` that
-policy's selector names both values and still selects none of the Pooler's pods. The
-endpoint-ingress policy selects them by `cnpg.io/poolerName`. The databases run no pods. The
-case of pods selected is reached only through a consumer's own lowering rule.
+Pooler's pod template, so those pods carry neither label. The entry owns no Service and so
+gets no synthesized inbound policy; it gets an egress policy only where the consumer supplies
+egress peers under the entry's name, and that policy selects none of the Pooler's pods. The
+endpoint-ingress policy selects them by `cnpg.io/poolerName`. The databases run no pods.
 
 **What the label does not reach.**
 
@@ -328,6 +325,24 @@ case of pods selected is reached only through a consumer's own lowering rule.
   reason. Where the custom resource does hand labels on to its pods, another component's
   value there is refused (the table above).
 - Pods of a kind the post-renderer has no patch for in a Flux-installed chart.
+
+**Breaking library changes** (two selector labels, go-kure/launcher#2075):
+
+- Output: every selector launcher writes names `<Domain>/application` and `<Domain>/component`,
+  and launcher writes no `app` label. A `Deployment`'s, `StatefulSet`'s or `DaemonSet`'s selector
+  is immutable, so one a cluster holds from before must be deleted and created again.
+- A raw workload kind whose authored selector matched only the `app` label launcher added no
+  longer matches its pod template. Write the label in `template.metadata.labels`.
+- An authored selector on `app: <name>` (a `service` component's `selector`, a `networkpolicy`
+  peer, a monitoring resource's selector) no longer matches another component's pods, because
+  they carry no `app` label. Select the two selector labels, or a label the workload authors.
+- A value under the application key that is not the application's is refused, as one under the
+  component key is.
+- Removed: `TransformContext.ComponentLabelKey` (`Domain` alone names both keys) and
+  `ComponentLabelOfAnotherComponent`.
+- New: `Component.SelectorLabels`, `Component.WithDomain`, `Trait.SelectorLabels`,
+  `ApplicationLabelKeyForDomain`, `ComponentLabelError.Application` and
+  `TransformContext.PackageName`.
 
 **Breaking library changes**:
 
@@ -362,14 +377,7 @@ case of pods selected is reached only through a consumer's own lowering rule.
   `spec.podMetadata` of a Prometheus operator kind, the `moverPodLabels` of a VolSync mover,
   the pod template of a cert-manager issuer's HTTP01 solver or a Gateway's
   `spec.infrastructure`, or as the value a workload's selector requires. Before, such a
-  value stayed as written. The key must be one nothing else writes:
-  a consumer that set `ComponentLabelKey` to a key its documents or charts also set (`app`,
-  `app.kubernetes.io/name`) moves to a key of its own, such as the default.
-- With `ComponentLabelKey: "app"`, what the built-in kinds and traits write still builds
-  (the entry's own value, above). A chart rendered at build time, or an authored object,
-  that sets `app` to anything but its component's value, or on a renamed entry that entry's,
-  does not. Nor does a document in which a lowering rule emits, for one component, an entry
-  whose label value is another component's: the transform refuses it.
+  value stayed as written.
 - The reserved metadata keys are read in five more places, which the two checks share: a
   `Pooler`'s pod template, `spec.podMetadata` of a `Prometheus`, `PrometheusAgent`,
   `Alertmanager` or `ThanosRuler`, the `moverPodLabels` of each mover of a VolSync
@@ -425,26 +433,16 @@ case of pods selected is reached only through a consumer's own lowering rule.
 - New exported API: `ComponentLabelSelectorRulesOut`, the `ComponentLabelRefusal` of that
   refusal.
 
-**Breaking library changes** (a renamed entry under the key `app`):
-
-- Output: with `ComponentLabelKey: "app"`, the synthesized inbound and egress NetworkPolicies
-  of an entry a lowering rule emitted under a name whose label value differs from its
-  component's select `app In [<component>, <entry>]` (`matchExpressions`) instead of
-  `matchLabels` with the component's value. The entry's own pods, which the kinds label
-  with the entry's value, are now inside them. No other key and no other entry changes.
-
 **New exported API** (the authoritative label): the sentinel
 `ErrComponentLabelValue`, the error type `ComponentLabelError`, the type
 `ComponentLabelRefusal` with its values `ComponentLabelForeignValue`,
-`ComponentLabelSelectorRequiresAnother`, `ComponentLabelInLabelsProperty` and
-`ComponentLabelOfAnotherComponent`, five values of `ReservedKeyHolder`:
-`ReservedKeyInPodMetadata`, `ReservedKeyInMoverPodLabels`,
+`ComponentLabelSelectorRequiresAnother` and `ComponentLabelInLabelsProperty`, five values of
+`ReservedKeyHolder`: `ReservedKeyInPodMetadata`, `ReservedKeyInMoverPodLabels`,
 `ReservedKeyInSolverPodTemplate`, `ReservedKeyInInfrastructure` and
 `ReservedKeyInCommonMetadata`, and the field `ReservedMetadataKeyError.Path`. The refusal of
 a kind component's `labels` property that holds another value under the key, which the
 transform returned before as an error of no type, is a `*ComponentLabelError` now, with the
-same text. Under the key `app` the kinds' own `app` check refused such a value first, with a
-text of its own; that refusal is the component label's now, text included.
+same text.
 
 **New exported API** (metadata that reaches no pods): nine values of
 `ReservedKeyHolder`: `ReservedKeyInSolverIngressTemplate`, `ReservedKeyInSolverHTTPRoute`,
@@ -616,7 +614,7 @@ Flux applies it (a `List`, or an envelope with `items`):
   before any map below it, keys in sorted order, list elements in order. So a chart value that only shares its name with a reserved
   key (an entry of its own, such as `team`) is refused too; rename the value, or render the
   chart at build time (`delivery: template`), where the rendered objects are read instead. The
-  `app` and component label exemption below is of labels, and does not reach a values tree.
+  application and component label exemption below is of labels, and does not reach a values tree.
   The `helm` component's `values` and `secretValues` are read the same way when the component
   is lowered, before `valuesMode: configMap` or `secretValues` moves them into the ConfigMap or
   the Secret its HelmRelease reads through `valuesFrom`; that refusal names the authored
@@ -678,15 +676,13 @@ object named, and is not read as holding no key.
 
 **What launcher writes itself is exempt.**
 
-- The `app` label and the component label key
-  (`TransformContext.ComponentLabelKey`, else `<Domain>/component`), as label keys, wherever
-  the check reads labels. The built-in components and traits write the first on what they
-  generate, and a consumer may well configure the second under a prefix it reserves. Both
-  stay checked as annotation keys, and another key under the same prefix stays reserved.
-  The exemption is of the key: the component label's value is held to the component's by the
-  wrapper's other check.
-- The component label the wrapper stamps, and a bundle's labels and annotations, are added
-  after the check and never read.
+- The application and component label keys (`<Domain>/application`, `<Domain>/component`), as
+  label keys, wherever the check reads labels: a consumer may well set a `Domain` under a prefix
+  it reserves. Both stay checked as annotation keys, and another key under the same prefix stays
+  reserved. The exemption is of the key: the value is held to launcher's by the wrapper's other
+  check.
+- The labels the wrapper stamps, and a bundle's labels and annotations, are added after the
+  check and never read.
 - The annotations the platform sets on an Ingress: the ones the `expose` rule writes from a
   capability value or one of its typed properties (`cert-manager.io/cluster-issuer`,
   `nginx.ingress.kubernetes.io/ssl-redirect`, `force-ssl-redirect`, `auth-url`,

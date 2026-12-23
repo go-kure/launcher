@@ -192,7 +192,7 @@ func TestWebserviceRule_AffinityShorthandBecomesRaw(t *testing.T) {
 			"preferredDuringSchedulingIgnoredDuringExecution": []any{map[string]any{
 				"weight": int64(100),
 				"podAffinityTerm": map[string]any{
-					"labelSelector": map[string]any{"matchLabels": map[string]any{"app": "web"}},
+					"labelSelector": map[string]any{"matchLabels": map[string]any{clComponentKey: "web"}},
 					"topologyKey":   "kubernetes.io/hostname",
 				},
 			}},
@@ -307,9 +307,9 @@ func TestWebserviceRule_Endpoints(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Endpoints: %v", err)
 	}
-	if len(eps) != 1 || !reflect.DeepEqual(eps[0].PodSelector.MatchLabels, map[string]string{"app": "web"}) ||
+	if len(eps) != 1 || !reflect.DeepEqual(eps[0].PodSelector.MatchLabels, map[string]string{clComponentKey: "web"}) ||
 		!reflect.DeepEqual(eps[0].Ports, []intstr.IntOrString{intstr.FromInt32(8080)}) {
-		t.Errorf("Endpoints = %+v, want app=web on 8080", eps)
+		t.Errorf("Endpoints = %+v, want component web on 8080", eps)
 	}
 	if _, err := (components.WebserviceRule{}).Endpoints(&oam.Component{Name: "web", Type: "webservice",
 		Properties: map[string]any{"image": "nginx:1", "port": "8080"}}); err == nil {

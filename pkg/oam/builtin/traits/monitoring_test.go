@@ -123,7 +123,7 @@ func nested(t *testing.T, o *unstructured.Unstructured, fields ...string) any {
 
 // TestMonitoring_WebserviceWritesAServiceScrape: a webservice has a Service, so
 // the scrape is a VMServiceScrape that selects that Service by the component's
-// `app` label and scrapes the Service's named port.
+// selector labels and scrapes the Service's named port.
 func TestMonitoring_WebserviceWritesAServiceScrape(t *testing.T) {
 	objs, err := monitoringObjects(t, nil, disruptionComponent("web", "webservice",
 		monitoringTrait(map[string]any{"path": "/stats", "interval": "30s"})))
@@ -137,8 +137,8 @@ func TestMonitoring_WebserviceWritesAServiceScrape(t *testing.T) {
 	if scrape.GetAPIVersion() != vmGroup+"/"+vmVersion || scrape.GetName() != "web" || scrape.GetNamespace() != "default" {
 		t.Errorf("object is %s %s/%s, want %s/%s default/web", scrape.GetAPIVersion(), scrape.GetNamespace(), scrape.GetName(), vmGroup, vmVersion)
 	}
-	if got := nested(t, scrape, "spec", "selector", "matchLabels", "app"); got != "web" {
-		t.Errorf("selector app = %v, want web", got)
+	if got := nested(t, scrape, "spec", "selector", "matchLabels", "gokure.dev/component"); got != "web" {
+		t.Errorf("selector component = %v, want web", got)
 	}
 	eps, _ := nested(t, scrape, "spec", "endpoints").([]any)
 	if len(eps) != 1 {
@@ -263,7 +263,7 @@ func TestMonitoring_ExternalNameNeedsANumber(t *testing.T) {
 }
 
 // TestMonitoring_WorkerWritesAPodScrape: a worker has no Service, so the scrape
-// is a VMPodScrape that selects its pods by the `app` label, on the port the
+// is a VMPodScrape that selects its pods by the selector labels, on the port the
 // author names (a worker declares no ports of its own).
 func TestMonitoring_WorkerWritesAPodScrape(t *testing.T) {
 	objs, err := monitoringObjects(t, nil, disruptionComponent("jobs", "worker", monitoringTrait(map[string]any{"port": 9100, "interval": "1m"})))
@@ -277,8 +277,8 @@ func TestMonitoring_WorkerWritesAPodScrape(t *testing.T) {
 	if scrape.GetName() != "jobs" {
 		t.Errorf("name = %q, want jobs", scrape.GetName())
 	}
-	if got := nested(t, scrape, "spec", "selector", "matchLabels", "app"); got != "jobs" {
-		t.Errorf("selector app = %v, want jobs", got)
+	if got := nested(t, scrape, "spec", "selector", "matchLabels", "gokure.dev/component"); got != "jobs" {
+		t.Errorf("selector component = %v, want jobs", got)
 	}
 	ep := nested(t, scrape, "spec", "podMetricsEndpoints").([]any)[0].(map[string]any)
 	if got, ok := ep["portNumber"].(int64); !ok || got != 9100 || ep["interval"] != "1m" {

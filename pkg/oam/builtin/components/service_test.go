@@ -79,8 +79,8 @@ func TestServiceHandler_Generate_FrontsDifferentlyNamedWorkload(t *testing.T) {
 	if svc.Name != "api" || svc.Namespace != "default" {
 		t.Errorf("metadata = %s/%s, want default/api", svc.Namespace, svc.Name)
 	}
-	if len(svc.Labels) != 1 || svc.Labels["app"] != "api" {
-		t.Errorf("labels = %v, want app=api", svc.Labels)
+	if len(svc.Labels) != 1 || svc.Labels[clComponentKey] != "api" {
+		t.Errorf("labels = %v, want component api", svc.Labels)
 	}
 	if len(svc.Spec.Selector) != 1 || svc.Spec.Selector["app"] != "api-server" {
 		t.Errorf("selector = %v, want app=api-server", svc.Spec.Selector)
@@ -106,8 +106,8 @@ func TestServiceHandler_Generate_Defaults(t *testing.T) {
 	svc := generateService(t, "web", map[string]any{
 		"ports": []any{map[string]any{"port": 8080}},
 	})
-	if len(svc.Spec.Selector) != 1 || svc.Spec.Selector["app"] != "web" {
-		t.Errorf("default selector = %v, want app=web", svc.Spec.Selector)
+	if len(svc.Spec.Selector) != 1 || svc.Spec.Selector[clComponentKey] != "web" {
+		t.Errorf("default selector = %v, want component web", svc.Spec.Selector)
 	}
 	if len(svc.Spec.Ports) != 1 {
 		t.Fatalf("ports = %+v, want one", svc.Spec.Ports)
@@ -490,8 +490,8 @@ func TestServiceHandler_Headless(t *testing.T) {
 			if svc.Spec.ClusterIP != "None" || len(svc.Spec.Ports) != 0 {
 				t.Errorf("clusterIP/ports = %q/%+v, want None and no ports", svc.Spec.ClusterIP, svc.Spec.Ports)
 			}
-			if got := svc.Spec.Selector; len(got) != 1 || got["app"] != "db" {
-				t.Errorf("selector = %v, want the default app: db", got)
+			if got := svc.Spec.Selector; len(got) != 1 || got[clComponentKey] != "db" {
+				t.Errorf("selector = %v, want the default component: db", got)
 			}
 			cfg := serviceConfig(t, "db", props)
 			if pp, ok := cfg.(interface{ ServicePort() int32 }); !ok || pp.ServicePort() != 0 {

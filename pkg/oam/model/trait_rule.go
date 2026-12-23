@@ -28,7 +28,7 @@ type TraitRule struct {
 
 // traitModel is the model a trait is built as. It has the inputs, locals and components of the
 // trait, publishes nothing, and carries the carrier traits where the compile and the expansion read
-// them. Its Kind is TraitKind, which is what gives its scope `self.appLabel`.
+// them. Its Kind is TraitKind.
 func traitModel(t *Trait) *Model {
 	return &Model{
 		APIVersion: t.APIVersion,
@@ -45,12 +45,6 @@ func traitModel(t *Trait) *Model {
 	}
 }
 
-// traitSelf is `self` for a trait: the component that carries it and its application, with the
-// value of the `app` label that the carrier's pods carry.
-func traitSelf(carrier, application string) Self {
-	return Self{Name: carrier, Application: application, AppLabel: oam.ComponentLabelValue(carrier)}
-}
-
 // CompileTrait compiles t as a Registry does, as the model it is built as, so that the result can be
 // given to (*Compiled).ManifestInlines with a TraitScope. It registers nothing.
 func CompileTrait(t *Trait) (*Compiled, error) { return Compile(traitModel(t)) }
@@ -58,7 +52,8 @@ func CompileTrait(t *Trait) (*Compiled, error) { return Compile(traitModel(t)) }
 // TraitScope is the Scope a lowering builds for t written with properties on the component named
 // carrier, in the application named application: Inputs holds the default of every input that has
 // one, overlaid with properties (an explicit null reads as absent and never overwrites a default),
-// and Self names the carrier, the application and the carrier's appLabel. Ctx is nil: set it to
+// and Self names the carrier and the application, its Selector nil (set it where the
+// transform's domain is not the default). Ctx is nil: set it to
 // stop a call early. The limits of the build are those of the call that takes the scope.
 //
 // It validates nothing: not the properties against the inputs, not the exclusive groups, and not
@@ -67,7 +62,7 @@ func CompileTrait(t *Trait) (*Compiled, error) { return Compile(traitModel(t)) }
 // pass the properties as the engine hands them to the rule where that matters. properties is not
 // changed.
 func TraitScope(t *Trait, properties map[string]any, carrier, application string) Scope {
-	return Scope{Inputs: scopeInputs(t.Spec.Inputs, properties), Self: traitSelf(carrier, application)}
+	return Scope{Inputs: scopeInputs(t.Spec.Inputs, properties), Self: Self{Name: carrier, Application: application}}
 }
 
 // TraitType is the registry key of the trait.
@@ -136,7 +131,8 @@ func (r *TraitRule) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.
 		return oam.LoweringResult{}, errors.Errorf("model: %s: component %q of Component Kind %q%s does not support this trait; supported Component Kinds: %s",
 			r.t.Key(), carrier.Name, shown, member, strings.Join(r.t.Spec.Supports, ", "))
 	}
-	exp, budget, err := r.r.renderFor(carrier.Name, trait.Properties, traitSelf(carrier.Name, lctx.Application()), lctx)
+	self := Self{Name: carrier.Name, Application: lctx.Application(), Selector: carrier.SelectorLabels()}
+	exp, budget, err := r.r.renderFor(carrier.Name, trait.Properties, self, lctx)
 	if err != nil {
 		return oam.LoweringResult{}, err
 	}

@@ -157,39 +157,6 @@ func TestComponentEgressPolicyConfig_Generate_Shape(t *testing.T) {
 	}
 }
 
-// TestComponentEgressPolicyConfig_PodSelectorKey verifies the top-level podSelector key
-// (the egress source pods): empty defaults to gokure.dev/component, and a non-empty
-// PodSelectorKey wins (e.g. a non-downstream caller opting back to "app").
-func TestComponentEgressPolicyConfig_PodSelectorKey(t *testing.T) {
-	cases := []struct {
-		name    string
-		key     string
-		wantKey string
-	}{
-		{"default", "", "gokure.dev/component"},
-		{"override_app", "app", "app"},
-		{"override_custom", "example.com/name", "example.com/name"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			cfg := &componentEgressPolicyConfig{
-				ComponentName:  "web",
-				PodSelectorKey: tc.key,
-				Peers: []netpol.EgressPeer{
-					{Namespace: "db", PodSelector: &metav1.LabelSelector{MatchLabels: map[string]string{"app": "postgres"}}, Ports: []intstr.IntOrString{intstr.FromInt32(5432)}},
-				},
-			}
-			np := egressPolicyFromGenerate(t, cfg)
-			if got := np.Spec.PodSelector.MatchLabels[tc.wantKey]; got != "web" {
-				t.Errorf("podSelector[%q] = %q, want web (labels=%v)", tc.wantKey, got, np.Spec.PodSelector.MatchLabels)
-			}
-			if len(np.Spec.PodSelector.MatchLabels) != 1 {
-				t.Errorf("podSelector should have exactly one label, got %v", np.Spec.PodSelector.MatchLabels)
-			}
-		})
-	}
-}
-
 // TestComponentEgressPolicyConfig_Generate_SkipsEmptyPortPeer guards the security
 // invariant at the Generate boundary: a directly-built config with an empty-port
 // peer must not emit an all-ports egress rule.
@@ -231,7 +198,7 @@ func TestSynthesizeEgress_ErrorsOnInvalidSelector(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			cluster, componentMap, _ := egressFixture("web", "default")
 			peers := map[string][]netpol.EgressPeer{"web": {tc.peer}}
-			err := synthesizeEgressNetworkPolicies(cluster, componentMap, peers, ComponentLabel)
+			err := synthesizeEgressNetworkPolicies(cluster, componentMap, peers, selectorScope{})
 			if tc.wantErr && err == nil {
 				t.Errorf("expected error for %s, got nil", tc.name)
 			}
@@ -250,7 +217,7 @@ func TestSynthesizeEgress_ErrorsOnUnmatchedComponent(t *testing.T) {
 	peers := map[string][]netpol.EgressPeer{
 		"other": {{Namespace: "db", Ports: []intstr.IntOrString{intstr.FromInt32(5432)}}}, // ported, selector-less
 	}
-	if err := synthesizeEgressNetworkPolicies(cluster, componentMap, peers, ComponentLabel); err == nil {
+	if err := synthesizeEgressNetworkPolicies(cluster, componentMap, peers, selectorScope{}); err == nil {
 		t.Error("expected error for malformed peer on unmatched component, got nil")
 	}
 }
@@ -301,7 +268,7 @@ func TestSynthesizeEgress_AppendsPolicy(t *testing.T) {
 		"web": {{Namespace: "db", PodSelector: &metav1.LabelSelector{MatchLabels: map[string]string{"app": "postgres"}}, Ports: []intstr.IntOrString{intstr.FromInt32(5432)}}},
 	}
 
-	if err := synthesizeEgressNetworkPolicies(cluster, componentMap, peers, ComponentLabel); err != nil {
+	if err := synthesizeEgressNetworkPolicies(cluster, componentMap, peers, selectorScope{}); err != nil {
 		t.Fatalf("synthesizeEgressNetworkPolicies: %v", err)
 	}
 
@@ -323,7 +290,7 @@ func TestSynthesizeEgress_AppendsPolicy(t *testing.T) {
 
 func TestSynthesizeEgress_NoOpWhenNoPeers(t *testing.T) {
 	cluster, componentMap, _ := egressFixture("web", "default")
-	if err := synthesizeEgressNetworkPolicies(cluster, componentMap, nil, ComponentLabel); err != nil {
+	if err := synthesizeEgressNetworkPolicies(cluster, componentMap, nil, selectorScope{}); err != nil {
 		t.Fatalf("synthesizeEgressNetworkPolicies: %v", err)
 	}
 	if n := len(cluster.Node.Bundle.Applications); n != 1 {
@@ -337,7 +304,7 @@ func TestSynthesizeEgress_NoOpWhenNoComponentMatch(t *testing.T) {
 	peers := map[string][]netpol.EgressPeer{
 		"other": {{Namespace: "db", PodSelector: &metav1.LabelSelector{MatchLabels: map[string]string{"app": "postgres"}}, Ports: []intstr.IntOrString{intstr.FromInt32(5432)}}},
 	}
-	if err := synthesizeEgressNetworkPolicies(cluster, componentMap, peers, ComponentLabel); err != nil {
+	if err := synthesizeEgressNetworkPolicies(cluster, componentMap, peers, selectorScope{}); err != nil {
 		t.Fatalf("synthesizeEgressNetworkPolicies: %v", err)
 	}
 	if n := len(cluster.Node.Bundle.Applications); n != 1 {
@@ -361,7 +328,7 @@ func TestSynthesizeEgress_IdentityGuard(t *testing.T) {
 		"web": {{Namespace: "db", PodSelector: &metav1.LabelSelector{MatchLabels: map[string]string{"app": "postgres"}}, Ports: []intstr.IntOrString{intstr.FromInt32(5432)}}},
 	}
 
-	if err := synthesizeEgressNetworkPolicies(cluster, componentMap, peers, ComponentLabel); err != nil {
+	if err := synthesizeEgressNetworkPolicies(cluster, componentMap, peers, selectorScope{}); err != nil {
 		t.Fatalf("synthesizeEgressNetworkPolicies: %v", err)
 	}
 

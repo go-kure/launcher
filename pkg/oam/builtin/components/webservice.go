@@ -34,14 +34,14 @@ import (
 //     except `port`, `topologySpread` and `affinity`, plus the main
 //     container's one port, `{name: http, containerPort: <port>}`. The four-key
 //     `affinity` shorthand is evaluated as worker evaluates it (buildAffinity,
-//     over the component's own app label) and emitted as the raw corev1 shape
+//     over the component's selector labels) and emitted as the raw corev1 shape
 //     `deployment` publishes; `topologySpread` becomes a synthesized
 //     `topology-spread` trait in front of the role-deployment member's traits (none
 //     when it is false), the innermost decorator, where the handler applied its
 //     constraints;
 //   - the service member, with one port `{name: http, port: <port>}` (its
 //     `targetPort` defaults to the same number, its protocol to TCP) and the
-//     default selector `app: <component name>`, the role-deployment member's pod
+//     default selector, the role-deployment member's selector
 //     labels;
 //   - unless `serviceAccountName` is authored, the serviceaccount member
 //     (roleServiceAccount): the component's own ServiceAccount, with
@@ -111,7 +111,7 @@ type WebserviceRule struct{}
 func (WebserviceRule) ComponentType() string { return "webservice" }
 
 // Endpoints implements oam.EndpointProvider: a webservice's in-cluster endpoint is its own pods
-// (labelled app=<component name>) on the declared container/service port. This lets a downstream
+// (selected by Component.SelectorLabels) on the declared container/service port. This lets a downstream
 // platform consumer synthesize generic app→app connections whose target is a webservice, the same
 // way it does for a postgresql target. The webservice's single `port` property drives both the
 // container port and the Service port (TargetPort == Port), so there is one endpoint per component.
@@ -128,7 +128,7 @@ func (WebserviceRule) Endpoints(component *oam.Component) ([]netpol.Endpoint, er
 		return nil, err
 	}
 	return []netpol.Endpoint{{
-		PodSelector: selectorFrom(appLabels(component.Name)),
+		PodSelector: selectorFrom(component.SelectorLabels()),
 		Ports:       []intstr.IntOrString{intstr.FromInt32(opinions.port)},
 	}}, nil
 }
@@ -203,7 +203,7 @@ func (r WebserviceRule) LowerComponent(comp *oam.Component, lctx oam.LoweringCon
 	// (roleKeys, which the key map the rule publishes is built from).
 	depProps := r.keys().forward(comp.Properties)
 	depProps["ports"] = []any{map[string]any{"name": webservicePortName, "containerPort": int(opinions.port)}}
-	if affinity := buildAffinity(opinions.affinity, appLabels(comp.Name)); affinity != nil {
+	if affinity := buildAffinity(opinions.affinity, comp.SelectorLabels()); affinity != nil {
 		raw, err := runtime.DefaultUnstructuredConverter.ToUnstructured(affinity)
 		if err != nil {
 			return oam.LoweringResult{}, errors.Wrap(err, "affinity: converting the evaluated shorthand")

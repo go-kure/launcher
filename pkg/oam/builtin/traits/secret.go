@@ -77,9 +77,10 @@ func (h *SecretHandler) Apply(trait *oam.Trait, app *stack.Application, bundle *
 		return errors.Wrapf(err, "secret trait %q", name)
 	}
 	cfg := &SecretConfig{
-		Name:          name,
-		componentName: app.Name,
-		Secret:        secret,
+		Name:           name,
+		componentName:  app.Name,
+		selectorLabels: trait.SelectorLabels(app.Name),
+		Secret:         secret,
 	}
 	subAppName, err := resolveSubApplicationName(trait, name)
 	if err != nil {
@@ -91,6 +92,8 @@ func (h *SecretHandler) Apply(trait *oam.Trait, app *stack.Application, bundle *
 
 // SecretConfig implements stack.ApplicationConfig for secret traits.
 type SecretConfig struct {
+	// selectorLabels is oam.Trait.SelectorLabels, read at Apply.
+	selectorLabels map[string]string
 	// Name is the Secret's name.
 	Name          string
 	componentName string
@@ -139,7 +142,7 @@ func (c *SecretConfig) Generate(app *stack.Application) ([]*client.Object, error
 	if name == "" {
 		name = app.Name
 	}
-	return components.GenerateSecret(c.Secret, name, app.Namespace, componentLabels(c.componentName))
+	return components.GenerateSecret(c.Secret, name, app.Namespace, componentLabels(c.selectorLabels, c.componentName))
 }
 
 var _ oam.Enforceable = (*SecretConfig)(nil)

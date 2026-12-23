@@ -24,8 +24,7 @@ import (
 // `<component>`, and it counts those places. Every other leaf must be equal as it is.
 //
 // The model's Deployment parts are the raw `deployment` kind (go-kure/launcher#1629): the upstream
-// spec, with the labels, the selector, the container and its name written out, and no fill of
-// launcher's. The worker's builtin resource fallbacks (cpu request 100m, memory request and limit
+// spec, with the container and its name written out. The labels and the selector are launcher's. The worker's builtin resource fallbacks (cpu request 100m, memory request and limit
 // 128Mi) are therefore the model's own `resources` input default, so the two agree for a worker
 // that authors no resources.
 //
@@ -77,10 +76,7 @@ spec:
       type: deployment.apps@v1
       when: "${inputs.topologySpread}"
       properties:
-        labels: {app: "${self.name}-spread"}
         replicas: "${inputs.replicas}"
-        selector:
-          matchLabels: {app: "${self.name}-spread"}
         template:
           spec:
             serviceAccountName: "${self.name}-sa"
@@ -97,10 +93,7 @@ spec:
       type: deployment.apps@v1
       when: "${!inputs.topologySpread}"
       properties:
-        labels: {app: "${self.name}-plain"}
         replicas: "${inputs.replicas}"
-        selector:
-          matchLabels: {app: "${self.name}-plain"}
         template:
           spec:
             serviceAccountName: "${self.name}-sa"
@@ -286,19 +279,12 @@ func requireParity(t *testing.T, props map[string]any, wantMapped []string) {
 // for a Deployment with the topology constraints and for one without. Written out, never counted.
 var (
 	plainPaths = []string{
-		"Deployment orders.metadata.labels.app",
 		"Deployment orders.metadata.name",
-		"Deployment orders.spec.selector.matchLabels.app",
-		"Deployment orders.spec.template.metadata.labels.app",
 		"Deployment orders.spec.template.spec.containers[0].name",
 		"Deployment orders.spec.template.spec.serviceAccountName",
-		"ServiceAccount orders.metadata.labels.app",
 		"ServiceAccount orders.metadata.name",
 	}
-	spreadPaths = append([]string{
-		"Deployment orders.spec.template.spec.topologySpreadConstraints[0].labelSelector.matchLabels.app",
-		"Deployment orders.spec.template.spec.topologySpreadConstraints[1].labelSelector.matchLabels.app",
-	}, plainPaths...)
+	spreadPaths = plainPaths
 )
 
 // The default worker: a Deployment with the two topology constraints and a ServiceAccount, both
@@ -398,11 +384,11 @@ func TestWorkerParity_ComparerControls(t *testing.T) {
 	// A selector that names another part must fail, though it maps to the same string.
 	wrongSel := parityRender(t, tr, "worker-cfg.acme.example@v1", props)
 	sel := wrongSel[[2]string{"Deployment", parityComponent + "-spread"}]["spec"].(map[string]any)["selector"].(map[string]any)["matchLabels"].(map[string]any)
-	sel["app"] = parityComponent + "-sa"
+	sel[componentKey] = parityComponent + "-sa"
 	if problems, _ := parityCompare(goObjs, wrongSel); len(problems) == 0 {
 		t.Error("the comparer passed a selector that names another part")
 	}
-	// Two changes that cancel in the count must still fail: a selector that lost its part name
+	// Two changes that cancel in the count must still fail: a container that lost its part name
 	// (it now equals Go's) beside an environment value that gained one. The count stays the same,
 	// and the places do not.
 	envProps := map[string]any{"image": "nginx:1.27", "replicas": 3,
@@ -410,14 +396,14 @@ func TestWorkerParity_ComparerControls(t *testing.T) {
 	envGo := parityRender(t, expandTransformer(t), "worker", envProps)
 	swapped := parityRender(t, tr, "worker-cfg.acme.example@v1", envProps)
 	sw := swapped[[2]string{"Deployment", parityComponent + "-spread"}]["spec"].(map[string]any)
-	sw["selector"].(map[string]any)["matchLabels"].(map[string]any)["app"] = parityComponent
+	sw["template"].(map[string]any)["spec"].(map[string]any)["containers"].([]any)[0].(map[string]any)["name"] = parityComponent
 	sw["template"].(map[string]any)["spec"].(map[string]any)["containers"].([]any)[0].(map[string]any)["env"].([]any)[0].(map[string]any)["value"] = parityComponent + "-spread"
 	problems, mapped := parityCompare(envGo, swapped)
 	if len(problems) > 0 || len(mapped) != len(spreadPaths) {
 		t.Fatalf("test bug: the swap must leave the comparer silent with the same count: %v, %d places", problems, len(mapped))
 	}
 	if reflect.DeepEqual(mapped, sortedCopy(spreadPaths)) {
-		t.Error("the places of a swapped selector and environment value equal the expected places")
+		t.Error("the places of a swapped container name and environment value equal the expected places")
 	}
 	// A mapped leaf in a place where Go carries something else must fail.
 	skewed := parityRender(t, tr, "worker-cfg.acme.example@v1", props)

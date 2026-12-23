@@ -69,6 +69,9 @@ var duplicateShapes = []struct {
           matchLabels:
             app: agent
         template:
+          metadata:
+            labels:
+              app: agent
           spec:
             containers:
               - name: agent

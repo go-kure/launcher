@@ -53,7 +53,7 @@ func TestFluxSourceConfigs_LongTimeoutKeepsObjectMetadata(t *testing.T) {
 func TestDeploymentConfig_ObjectMetadataStaysOffThePodTemplate(t *testing.T) {
 	cfg := &components.RoleDeploymentConfig{Name: "web", Image: "ghcr.io/example/web:v1.0.0", Replicas: 1,
 		Metadata: oam.ObjectMetadata{
-			Labels:      map[string]string{"example.com/team": "payments", "app": "web"},
+			Labels:      map[string]string{"example.com/team": "payments", clComponentKey: "web"},
 			Annotations: map[string]string{"example.com/owner": "x"},
 		}}
 	objs, err := cfg.Generate(stack.NewApplication("web", "default", cfg))
@@ -64,7 +64,7 @@ func TestDeploymentConfig_ObjectMetadataStaysOffThePodTemplate(t *testing.T) {
 	if !ok {
 		t.Fatalf("emitted %T, want *appsv1.Deployment", *objs[0])
 	}
-	if dep.Labels["example.com/team"] != "payments" || dep.Labels["app"] != "web" || dep.Annotations["example.com/owner"] != "x" {
+	if dep.Labels["example.com/team"] != "payments" || dep.Labels[clComponentKey] != "web" || dep.Annotations["example.com/owner"] != "x" {
 		t.Errorf("the Deployment carries labels %v and annotations %v, want the authored ones beside app", dep.Labels, dep.Annotations)
 	}
 	if _, has := dep.Spec.Template.Labels["example.com/team"]; has || len(dep.Spec.Template.Annotations) != 0 {
@@ -75,14 +75,14 @@ func TestDeploymentConfig_ObjectMetadataStaysOffThePodTemplate(t *testing.T) {
 	}
 }
 
-// A config handed an `app` label with another value than the one its kind
+// A config handed a component label with another value than the one its kind
 // writes refuses to generate: the engine refuses it first on a component, and
 // a config built directly is held to the same.
-func TestDeploymentConfig_ObjectMetadataCannotReplaceTheAppLabel(t *testing.T) {
+func TestDeploymentConfig_ObjectMetadataCannotReplaceTheComponentLabel(t *testing.T) {
 	cfg := &components.RoleDeploymentConfig{Name: "web", Image: "ghcr.io/example/web:v1.0.0", Replicas: 1,
-		Metadata: oam.ObjectMetadata{Labels: map[string]string{"app": "other"}}}
+		Metadata: oam.ObjectMetadata{Labels: map[string]string{clComponentKey: "other"}}}
 	_, err := cfg.Generate(stack.NewApplication("web", "default", cfg))
-	if err == nil || !strings.Contains(err.Error(), `labels["app"]: "other" is not the value the component sets on its object ("web")`) {
-		t.Fatalf("err = %v\nwant the app label refused", err)
+	if err == nil || !strings.Contains(err.Error(), `labels["gokure.dev/component"]: "other" is not the value the component sets on its object ("web")`) {
+		t.Fatalf("err = %v\nwant the component label refused", err)
 	}
 }

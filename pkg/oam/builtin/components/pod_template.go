@@ -16,7 +16,7 @@ import (
 // This file holds what the kind components share whose spec carries a pod
 // template as its `template` property (go-kure/launcher#790): the pod spec in
 // it is held to what the pod kind holds its own to, and the pods a controller
-// creates from it carry the `app` label.
+// creates from it carry the selector labels.
 
 // podTemplateSchema is the schema of a `template` property: an open object
 // decoded strictly into corev1.PodTemplateSpec, with the fields of the template
@@ -165,40 +165,28 @@ func validateControllerPodTemplateAt(t *corev1.PodTemplateSpec, level oam.ImageR
 	return nil
 }
 
-// podTemplateAppLabels returns the labels of the pods a controller component
-// creates: the authored template labels and the `app` label every workload
-// kind gives its pods (appLabels), which launcher's traits and Services select
-// on. The map is the caller's own; authored is not written.
+// podTemplateSelectorLabels returns the labels of the pods a controller
+// component creates: want, the component's selector labels
+// (componentSelectorLabels), which launcher's selectors and traits pick the
+// pods by, and the authored template labels. want is written and returned;
+// authored is not written.
 //
-// An authored `app` with another value is refused: kept, the component's
-// NetworkPolicies and a Service fronting it would select no pod of it, and
-// overwritten, an authored selector on that label would stop matching the
-// template. An authored `app` with the component's value is the label itself.
-func podTemplateAppLabels(component string, authored map[string]string) (map[string]string, error) {
-	return podTemplateAppLabelsAt("template", component, authored)
-}
-
-// podTemplateAppLabelsAt is podTemplateAppLabels for a pod template that sits
-// at the path template in the component's properties: the refusal names
-// template.metadata.labels.app under it.
-func podTemplateAppLabelsAt(template, component string, authored map[string]string) (map[string]string, error) {
-	want := appLabels(component)
-	if got, ok := authored["app"]; ok && got != want["app"] {
-		return nil, errors.Errorf("%s.metadata.labels.app: %q is not the `app` label of component %q (%q): launcher sets that label on the component's pods, and its traits and Services select them by it; remove the label, or write that value", template, got, component, want["app"])
-	}
+// An authored value of one of those keys wins here: the component label check
+// (pkg/oam) refuses one that is not launcher's, on every generated object.
+func podTemplateSelectorLabels(want, authored map[string]string) map[string]string {
 	maps.Copy(want, authored)
-	return want, nil
+	return want
 }
 
-// refuseSelectorAgainstAppLabel refuses a label selector that matches the
-// authored template labels and stops matching once the `app` label is added:
-// one that requires `app` to be absent or to have another value. The
+// refuseSelectorAgainstPodLabels refuses a label selector that matches the
+// authored template labels and stops matching once launcher's labels are added:
+// one that requires such a label to be absent or to have another value. The
 // controller would be refused by the API server for a label the author did not
 // write. A selector that does not match the authored labels either is the API
 // server's to refuse. One that cannot be read as a selector at all (an unknown
 // operator, a key or value that is no label) cannot be compared, and is
 // refused with the reason apimachinery gives.
-func refuseSelectorAgainstAppLabel(component string, selector *metav1.LabelSelector, authored, labelled map[string]string) error {
+func refuseSelectorAgainstPodLabels(component string, selector *metav1.LabelSelector, authored, labelled map[string]string) error {
 	sel, err := metav1.LabelSelectorAsSelector(selector)
 	if err != nil {
 		return errors.Wrap(err, "selector")
@@ -206,5 +194,5 @@ func refuseSelectorAgainstAppLabel(component string, selector *metav1.LabelSelec
 	if !sel.Matches(labels.Set(authored)) || sel.Matches(labels.Set(labelled)) {
 		return nil
 	}
-	return errors.Errorf("selector: rules out the label `app: %s`, which launcher sets on the pods of component %q, so the selector would not match the pod template; select on other labels", labelled["app"], component)
+	return errors.Errorf("selector: rules out a label launcher sets on the pods of component %q, so the selector would not match the pod template; select on other labels", component)
 }

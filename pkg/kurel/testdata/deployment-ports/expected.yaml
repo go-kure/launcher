@@ -2,6 +2,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: api
   name: api
   namespace: default
@@ -14,6 +15,7 @@ spec:
     metadata:
       labels:
         app: api
+        launcher.gokure.dev/application: my-app
         launcher.gokure.dev/component: api
     spec:
       containers:

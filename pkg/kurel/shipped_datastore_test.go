@@ -4,6 +4,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/go-kure/launcher/pkg/oam"
 )
 
 // These tests pin the data store model that launcher ships in the binary
@@ -118,7 +120,7 @@ func TestShippedDatastoreMinimal(t *testing.T) {
 	if got := datastoreAt(t, sts, "spec", "serviceName"); got != "orders-headless" {
 		t.Errorf("serviceName = %v, want orders-headless", got)
 	}
-	want := map[string]any{"app.kubernetes.io/instance": "orders"}
+	want := map[string]any{oam.ApplicationLabelKeyForDomain(kurelDomain): "shop", kurelComponentLabel: "orders"}
 	if got := datastoreAt(t, sts, "spec", "selector", "matchLabels"); !reflect.DeepEqual(got, want) {
 		t.Errorf("StatefulSet selector = %v, want %v", got, want)
 	}
@@ -129,8 +131,8 @@ func TestShippedDatastoreMinimal(t *testing.T) {
 		t.Errorf("client selector = %v, want %v", got, want)
 	}
 	labels := datastoreAt(t, sts, "spec", "template", "metadata", "labels").(map[string]any)
-	if labels["app.kubernetes.io/instance"] != "orders" {
-		t.Errorf("pod labels %v lack the instance label", labels)
+	if labels[kurelComponentLabel] != "orders" {
+		t.Errorf("pod labels %v lack the component label", labels)
 	}
 	if got := datastoreAt(t, sts, "spec", "template", "spec", "automountServiceAccountToken"); got != false {
 		t.Errorf("automountServiceAccountToken = %v, want false", got)
@@ -167,7 +169,7 @@ func TestShippedDatastoreAllParts(t *testing.T) {
 	if got := datastoreAt(t, pdb, "spec", "maxUnavailable"); got != 1 {
 		t.Errorf("maxUnavailable = %v, want 1", got)
 	}
-	want := map[string]any{"app.kubernetes.io/instance": "orders"}
+	want := map[string]any{oam.ApplicationLabelKeyForDomain(kurelDomain): "shop", kurelComponentLabel: "orders"}
 	if got := datastoreAt(t, pdb, "spec", "selector", "matchLabels"); !reflect.DeepEqual(got, want) {
 		t.Errorf("budget selector = %v, want %v", got, want)
 	}

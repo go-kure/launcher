@@ -2,6 +2,7 @@ apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata:
   labels:
+    launcher.gokure.dev/application: test-db
     launcher.gokure.dev/component: postgres
   name: postgres
   namespace: default
@@ -50,6 +51,7 @@ apiVersion: barmancloud.cnpg.io/v1
 kind: ObjectStore
 metadata:
   labels:
+    launcher.gokure.dev/application: test-db
     launcher.gokure.dev/component: postgres
   name: postgres
   namespace: default
@@ -72,6 +74,7 @@ apiVersion: postgresql.cnpg.io/v1
 kind: Pooler
 metadata:
   labels:
+    launcher.gokure.dev/application: test-db
     launcher.gokure.dev/component: postgres
   name: postgres-pooler
   namespace: default

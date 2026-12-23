@@ -161,7 +161,7 @@ func TestObjectName_ReferencesLauncherWritesFollow(t *testing.T) {
 		hpa := namedDoc(t, docs, "HorizontalPodAutoscaler", "api-hpa")
 		wantNestedString(t, hpa, "api-renamed", "spec", "scaleTargetRef", "name")
 		pdb := namedDoc(t, docs, "PodDisruptionBudget", "api-pdb")
-		wantNestedString(t, pdb, "api", "spec", "selector", "matchLabels", "app")
+		wantNestedString(t, pdb, "api", "spec", "selector", "matchLabels", kurelComponentLabel)
 	})
 
 	t.Run("a route's implicit backend is the renamed Service", func(t *testing.T) {

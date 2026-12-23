@@ -2,6 +2,7 @@ apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
   labels:
+    launcher.gokure.dev/application: monitoring
     launcher.gokure.dev/component: prometheus
   name: prometheus
   namespace: default
@@ -27,6 +28,7 @@ spec:
             template:
               metadata:
                 labels:
+                  launcher.gokure.dev/application: monitoring
                   launcher.gokure.dev/component: prometheus
         target:
           group: apps
@@ -41,6 +43,7 @@ spec:
             template:
               metadata:
                 labels:
+                  launcher.gokure.dev/application: monitoring
                   launcher.gokure.dev/component: prometheus
         target:
           group: apps
@@ -55,6 +58,7 @@ spec:
             template:
               metadata:
                 labels:
+                  launcher.gokure.dev/application: monitoring
                   launcher.gokure.dev/component: prometheus
         target:
           group: apps
@@ -69,6 +73,7 @@ spec:
             template:
               metadata:
                 labels:
+                  launcher.gokure.dev/application: monitoring
                   launcher.gokure.dev/component: prometheus
         target:
           group: batch
@@ -83,11 +88,13 @@ spec:
             jobTemplate:
               metadata:
                 labels:
+                  launcher.gokure.dev/application: monitoring
                   launcher.gokure.dev/component: prometheus
               spec:
                 template:
                   metadata:
                     labels:
+                      launcher.gokure.dev/application: monitoring
                       launcher.gokure.dev/component: prometheus
         target:
           group: batch
@@ -102,6 +109,7 @@ spec:
             template:
               metadata:
                 labels:
+                  launcher.gokure.dev/application: monitoring
                   launcher.gokure.dev/component: prometheus
         target:
           group: apps
@@ -116,6 +124,7 @@ spec:
             template:
               metadata:
                 labels:
+                  launcher.gokure.dev/application: monitoring
                   launcher.gokure.dev/component: prometheus
         target:
           group: ^$
@@ -129,6 +138,7 @@ spec:
           template:
             metadata:
               labels:
+                launcher.gokure.dev/application: monitoring
                 launcher.gokure.dev/component: prometheus
         target:
           group: ^$
@@ -139,6 +149,7 @@ spec:
           kind: Pod
           metadata:
             labels:
+              launcher.gokure.dev/application: monitoring
               launcher.gokure.dev/component: prometheus
             name: component-label
         target:

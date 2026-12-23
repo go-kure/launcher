@@ -2,6 +2,7 @@ apiVersion: postgresql.cnpg.io/v1
 kind: Backup
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: before-upgrade
   name: before-upgrade
   namespace: default
@@ -19,6 +20,7 @@ apiVersion: postgresql.cnpg.io/v1
 kind: Backup
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: snapshot
   name: postgres-snapshot
   namespace: default

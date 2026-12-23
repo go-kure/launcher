@@ -761,7 +761,7 @@ var labelSelectorKinds = []labelSelectorKind{
 		},
 		expressions: true,
 		excluded: map[string]string{
-			"selector": "refused already, and wholly: the kind reads it as apimachinery does to compare it with the `app` label (refuseSelectorAgainstAppLabel), which refuses an expression without a key, with an operator that is none of the four or with the wrong number of values, in apimachinery's words (TestReplicaSetSelector_RefusedAsAPIMachineryReadsIt)",
+			"selector": "refused already, and wholly: the kind reads it as apimachinery does to compare it with the pod labels (refuseSelectorAgainstPodLabels), which refuses an expression without a key, with an operator that is none of the four or with the wrong number of values, in apimachinery's words (TestReplicaSetSelector_RefusedAsAPIMachineryReadsIt)",
 		},
 	},
 	{
@@ -775,7 +775,7 @@ var labelSelectorKinds = []labelSelectorKind{
 		},
 		expressions: true,
 		excluded: map[string]string{
-			"selector": "refused already, and wholly: the kind reads it as apimachinery does to compare it with the `app` label (refuseSelectorAgainstAppLabel), which refuses an expression without a key, with an operator that is none of the four or with the wrong number of values, in apimachinery's words (TestReplicaSetSelector_RefusedAsAPIMachineryReadsIt)",
+			"selector": "refused already, and wholly: the kind reads it as apimachinery does to compare it with the pod labels (refuseSelectorAgainstPodLabels), which refuses an expression without a key, with an operator that is none of the four or with the wrong number of values, in apimachinery's words (TestReplicaSetSelector_RefusedAsAPIMachineryReadsIt)",
 		},
 	},
 	{
@@ -789,7 +789,7 @@ var labelSelectorKinds = []labelSelectorKind{
 		},
 		expressions: true,
 		excluded: map[string]string{
-			"selector": "refused already, and wholly: the kind reads it as apimachinery does to compare it with the `app` label (refuseSelectorAgainstAppLabel), which refuses an expression without a key, with an operator that is none of the four or with the wrong number of values, in apimachinery's words (TestReplicaSetSelector_RefusedAsAPIMachineryReadsIt)",
+			"selector": "refused already, and wholly: the kind reads it as apimachinery does to compare it with the pod labels (refuseSelectorAgainstPodLabels), which refuses an expression without a key, with an operator that is none of the four or with the wrong number of values, in apimachinery's words (TestReplicaSetSelector_RefusedAsAPIMachineryReadsIt)",
 		},
 	},
 	{
@@ -799,7 +799,7 @@ var labelSelectorKinds = []labelSelectorKind{
 		},
 		expressions: true,
 		excluded: map[string]string{
-			"selector": "refused already, and wholly: the kind reads it as apimachinery does to compare it with the `app` label (refuseSelectorAgainstAppLabel), which refuses an expression without a key, with an operator that is none of the four or with the wrong number of values, in apimachinery's words (TestReplicaSetSelector_RefusedAsAPIMachineryReadsIt)",
+			"selector": "refused already, and wholly: the kind reads it as apimachinery does to compare it with the pod labels (refuseSelectorAgainstPodLabels), which refuses an expression without a key, with an operator that is none of the four or with the wrong number of values, in apimachinery's words (TestReplicaSetSelector_RefusedAsAPIMachineryReadsIt)",
 		},
 	},
 	{
@@ -826,7 +826,7 @@ var labelSelectorKinds = []labelSelectorKind{
 		},
 		expressions: true,
 		excluded: map[string]string{
-			"selector": "refused already, and wholly: the kind reads it as apimachinery does to compare it with the `app` label (refuseSelectorAgainstAppLabel), which refuses an expression without a key, with an operator that is none of the four or with the wrong number of values, in apimachinery's words (TestReplicaSetSelector_RefusedAsAPIMachineryReadsIt)",
+			"selector": "refused already, and wholly: the kind reads it as apimachinery does to compare it with the pod labels (refuseSelectorAgainstPodLabels), which refuses an expression without a key, with an operator that is none of the four or with the wrong number of values, in apimachinery's words (TestReplicaSetSelector_RefusedAsAPIMachineryReadsIt)",
 		},
 	},
 	{

@@ -2,6 +2,7 @@ apiVersion: metallb.io/v1beta1
 kind: BFDProfile
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: fast
   name: fast
   namespace: metallb-system
@@ -18,6 +19,7 @@ apiVersion: metallb.io/v1beta1
 kind: BFDProfile
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: defaults
   name: unset
   namespace: metallb-system

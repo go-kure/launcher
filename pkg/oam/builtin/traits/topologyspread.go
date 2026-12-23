@@ -225,7 +225,7 @@ func (c *topologySpreadConfig) Generate(app *stack.Application) ([]*client.Objec
 //
 // The selector labels are the Deployment's own spec.selector.matchLabels —
 // for the deployment, webservice and worker kinds that is the same
-// `app: <name>` map the role kinds pass to BuildTopologySpreadConstraints. A
+// selector-label map the role kinds pass to BuildTopologySpreadConstraints. A
 // selector that is missing, has no matchLabels, or also carries
 // matchExpressions cannot be expressed through that helper without widening
 // it, so it is refused rather than approximated. The selector is checked

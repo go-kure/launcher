@@ -86,7 +86,7 @@ func TestOwnedConfig_WithholdsSensitiveTraitRefusal(t *testing.T) {
 		{name: "no sensitive value", cfg: &sensitiveList{build: build}, asItCame: trait},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			wrapped := wrapOwnedEntryConfigSensitive(refusingTrait{inner: tc.cfg, refusal: trait}, "web", "web", ownershipKey, nil, nil, nil, nil, tc.cfg)
+			wrapped := wrapOwnedEntryConfigSensitive(refusingTrait{inner: tc.cfg, refusal: trait}, "web", "web", ownershipScope, nil, nil, nil, nil, tc.cfg)
 			objects, err := wrapped.Generate(nil)
 			if err == nil || objects != nil {
 				t.Fatalf("Generate = %v, %v, want a refusal and no object", objects, err)
@@ -109,7 +109,7 @@ func TestOwnedConfig_WithholdsSensitiveTraitRefusal(t *testing.T) {
 	// A source the document as a whole owns is named by its entry.
 	t.Run("a document-owned source", func(t *testing.T) {
 		cfg := &sensitiveList{build: build, sensitive: true}
-		wrapped := wrapOwnedEntryConfigSensitive(refusingTrait{inner: cfg, refusal: trait}, "", "src", ownershipKey, nil, nil, nil, nil, cfg)
+		wrapped := wrapOwnedEntryConfigSensitive(refusingTrait{inner: cfg, refusal: trait}, "", "src", ownershipScope, nil, nil, nil, nil, cfg)
 		_, err := wrapped.Generate(nil)
 		want := `component "src": ` + withheld[len(`component "web": `):]
 		if err == nil || err.Error() != want {
@@ -145,7 +145,7 @@ func TestOwnedConfig_ReturnsTheComponentsOwnError(t *testing.T) {
 	own := errors.New("render templates failed")
 	for _, sensitive := range []bool{true, false} {
 		cfg := &sensitiveList{sensitive: sensitive, fails: own}
-		wrapped := wrapOwnedEntryConfigSensitive(diagnosingTrait{inner: cfg}, "web", "web", ownershipKey, nil, nil, nil, nil, cfg)
+		wrapped := wrapOwnedEntryConfigSensitive(diagnosingTrait{inner: cfg}, "web", "web", ownershipScope, nil, nil, nil, nil, cfg)
 		_, err := wrapped.Generate(nil)
 		if err == nil || err.Error() != own.Error() {
 			t.Fatalf("sensitive %t: err = %v, want %q", sensitive, err, own)
@@ -173,11 +173,11 @@ func (w declaredWrapper) WrappedApplicationConfig() stack.ApplicationConfig { re
 // wrapper too, and none for an application whose wrapper holds none.
 func TestGenerateApplications_CarriesTheSensitiveRenderer(t *testing.T) {
 	cfg := &sensitiveList{build: func(v string) []client.Object { return []client.Object{wrConfigMap(v, nil)} }}
-	owned := wrapOwnedEntryConfigSensitive(cfg, "web", "web", ownershipKey, nil, nil, nil, nil, cfg)
+	owned := wrapOwnedEntryConfigSensitive(cfg, "web", "web", ownershipScope, nil, nil, nil, nil, cfg)
 	cluster := &stack.Cluster{Node: &stack.Node{Bundle: &stack.Bundle{Applications: []*stack.Application{
 		stack.NewApplication("web", "ns", owned),
 		stack.NewApplication("wrapped", "ns", declaredWrapper{declaredWrapper{owned}}),
-		stack.NewApplication("sub", "ns", wrapOwnedConfig(&ownershipObjectsConfig{}, "web", ownershipKey)),
+		stack.NewApplication("sub", "ns", wrapOwnedConfig(&ownershipObjectsConfig{}, "web", ownershipScope)),
 		stack.NewApplication("bare", "ns", &ownershipObjectsConfig{}),
 	}}}}
 	apps, err := GenerateApplications(cluster)
@@ -384,7 +384,7 @@ func TestWarnForcedVolumes_WithholdsSensitiveNames(t *testing.T) {
 // annotations.
 func bundleInventory(t *testing.T, labels, annotations map[string]string, cfg *sensitiveObjects) []GeneratedApplication {
 	t.Helper()
-	owned := wrapOwnedEntryConfigSensitive(cfg, "web", "web", ownershipKey, nil, nil, nil, nil, cfg)
+	owned := wrapOwnedEntryConfigSensitive(cfg, "web", "web", ownershipScope, nil, nil, nil, nil, cfg)
 	cluster := &stack.Cluster{Node: &stack.Node{Bundle: &stack.Bundle{
 		Labels: labels, Annotations: annotations,
 		Applications: []*stack.Application{stack.NewApplication("web", "shop", owned)},

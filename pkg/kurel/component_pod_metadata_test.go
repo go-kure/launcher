@@ -120,7 +120,7 @@ func TestPodMetadata_Refusals(t *testing.T) {
 		podMetadata any
 		want        string
 	}{
-		{"app label with another value", map[string]any{"labels": map[string]any{"app": "other"}}, `podMetadata.labels["app"]`},
+		{"component label with another value", map[string]any{"labels": map[string]any{kurelComponentLabel: "other"}}, kurelComponentLabel},
 		{"unknown key beside labels", map[string]any{"selector": map[string]any{}}, `unsupported field "selector"`},
 		{"label value not a string", map[string]any{"labels": map[string]any{"example.com/n": 3}}, "podMetadata.labels"},
 		{"invalid label key", map[string]any{"labels": map[string]any{"-bad": "x"}}, "podMetadata.labels"},

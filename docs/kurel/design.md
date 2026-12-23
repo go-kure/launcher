@@ -1724,11 +1724,11 @@ With `mountPath`, the `pvc` trait also mounts its claim on the component's conta
 
 **The `monitoring` trait** is a companion trait that exists today
 (`pkg/oam/builtin/traits/monitoring.go`): it writes a VictoriaMetrics `VMServiceScrape` for the
-component's Service, with `path`, `port` and `interval`, and optional alert rules. Two changes:
+component's Service, with `path`, `port` and `interval`, and optional alert rules. It selects the
+two selector labels of §9 item 9, like every other selector. One change:
 
 | Change | Today | In this design |
 |---|---|---|
-| Its selector | `app: <component>` (`monitoring.go`) | the two selector labels of §9 item 9, like every other selector |
 | Its NetworkPolicy allowance | none: a NetworkPolicy on the component blocks the scrape | `<component>-allow-metrics` from the profile's `metrics.trafficFrom`, wherever a NetworkPolicy the build writes selects the component's pods (§5.1, §6.4) |
 
 It has no class property: the monitoring API is an `apis` line, and a package guards the trait with
@@ -2442,13 +2442,12 @@ does not generate itself.
                  gokure.dev/component: shop-web
    ```
 
-   Why: today workloads and Services select on `app: <component>` and the generated NetworkPolicies
-   on `gokure.dev/component` alone (`pkg/oam/builtin/components/common.go`,
-   `pkg/oam/netpol_synthesis.go`); uniqueness is checked only inside one application
-   (`pkg/oam/component_label.go`). In a shared namespace a Deployment `web` of one application
-   and a StatefulSet `web` of another build without an error, and each one's Service, PDB and
-   NetworkPolicies also select the other's pods. A selector cannot be changed after a workload is
-   created, so this lands before the first release; nothing is released, so no migration is needed.
+   Why: before go-kure/launcher#2075 workloads and Services selected on `app: <component>` and the
+   generated NetworkPolicies on the component label alone, while uniqueness is checked only inside
+   one application (`pkg/oam/component_label.go`). In a shared namespace a Deployment `web` of one
+   application and a StatefulSet `web` of another built without an error, and each one's Service, PDB
+   and NetworkPolicies also selected the other's pods. A selector cannot be changed after a workload
+   is created, so this lands before the first release; nothing is released, so no migration is needed.
 
 ---
 

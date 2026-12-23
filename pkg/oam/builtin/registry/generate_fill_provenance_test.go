@@ -141,7 +141,7 @@ func TestGenerateTimeFills_ReportDoesNotChangeTheOutput(t *testing.T) {
 			app := &oam.Application{
 				APIVersion: oam.SupportedAPIVersion,
 				Kind:       "Application",
-				Metadata:   oam.Metadata{Name: "pkg", Namespace: "default"},
+				Metadata:   oam.Metadata{Name: "probe", Namespace: "default"},
 				Spec:       oam.ApplicationSpec{Components: []oam.Component{workload("web", k.typ, k.extra)}},
 			}
 			cluster, _, err := newTransformer().TransformWithPolicy(app, oam.TransformContext{Namespace: "default", Policy: &defaultsPolicy{}})

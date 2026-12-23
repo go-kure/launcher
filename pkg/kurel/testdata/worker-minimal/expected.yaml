@@ -2,7 +2,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   labels:
-    app: backend
+    launcher.gokure.dev/application: my-worker
     launcher.gokure.dev/component: backend
   name: backend
   namespace: default
@@ -10,12 +10,13 @@ spec:
   replicas: 1
   selector:
     matchLabels:
-      app: backend
+      launcher.gokure.dev/application: my-worker
+      launcher.gokure.dev/component: backend
   strategy: {}
   template:
     metadata:
       labels:
-        app: backend
+        launcher.gokure.dev/application: my-worker
         launcher.gokure.dev/component: backend
     spec:
       containers:
@@ -34,7 +35,7 @@ automountServiceAccountToken: false
 kind: ServiceAccount
 metadata:
   labels:
-    app: backend
+    launcher.gokure.dev/application: my-worker
     launcher.gokure.dev/component: backend
   name: backend
   namespace: default

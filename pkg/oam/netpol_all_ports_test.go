@@ -244,7 +244,7 @@ func TestEndpointIngress_PortedAndAllPortsOnOneSelectorAreTwoPolicies(t *testing
 func TestSynthesizeEgress_AllPortsPeerKeptAndEmitted(t *testing.T) {
 	cluster, componentMap, _ := egressFixture("web", "default")
 	peers := map[string][]netpol.EgressPeer{"web": {allPortsPeer()}}
-	if err := synthesizeEgressNetworkPolicies(cluster, componentMap, peers, ComponentLabel); err != nil {
+	if err := synthesizeEgressNetworkPolicies(cluster, componentMap, peers, selectorScope{}); err != nil {
 		t.Fatalf("synthesizeEgressNetworkPolicies: %v", err)
 	}
 	var cfg *componentEgressPolicyConfig
@@ -286,7 +286,7 @@ func TestSynthesizeEgress_AllPortsBoundaryErrors(t *testing.T) {
 	for name, peer := range cases {
 		t.Run(name, func(t *testing.T) {
 			cluster, componentMap, _ := egressFixture("web", "default")
-			err := synthesizeEgressNetworkPolicies(cluster, componentMap, map[string][]netpol.EgressPeer{"web": {peer}}, ComponentLabel)
+			err := synthesizeEgressNetworkPolicies(cluster, componentMap, map[string][]netpol.EgressPeer{"web": {peer}}, selectorScope{})
 			if err == nil || !strings.Contains(err.Error(), `component "web"`) {
 				t.Errorf("err = %v, want a build error naming component \"web\"", err)
 			}
@@ -303,7 +303,7 @@ func TestSynthesizeEgress_EmptyPortsStillSkipped(t *testing.T) {
 	cluster, componentMap, _ := egressFixture("web", "default")
 	skipped := allPortsPeer()
 	skipped.AllPorts = false
-	if err := synthesizeEgressNetworkPolicies(cluster, componentMap, map[string][]netpol.EgressPeer{"web": {skipped}}, ComponentLabel); err != nil {
+	if err := synthesizeEgressNetworkPolicies(cluster, componentMap, map[string][]netpol.EgressPeer{"web": {skipped}}, selectorScope{}); err != nil {
 		t.Fatalf("synthesizeEgressNetworkPolicies: %v", err)
 	}
 	if n := len(cluster.Node.Bundle.Applications); n != 1 {

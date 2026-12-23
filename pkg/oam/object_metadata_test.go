@@ -128,7 +128,7 @@ func TestObjectMetadata_LeavesTheAuthoredPropertiesAlone(t *testing.T) {
 }
 
 func TestObjectMetadata_Refusals(t *testing.T) {
-	const ownerKey = "example.org/owner"
+	const ownerKey = "example.org/component"
 	tests := []struct {
 		name  string
 		props map[string]any
@@ -156,14 +156,15 @@ func TestObjectMetadata_Refusals(t *testing.T) {
 		{name: "annotations over the size limit",
 			props: map[string]any{"annotations": map[string]any{"a": strings.Repeat("x", 200_000), "b": strings.Repeat("x", 70_000)}},
 			want:  []string{"annotations:", "270002 bytes", "262144-byte limit"}},
-		{name: "the app label with another value", props: map[string]any{"labels": map[string]any{"app": "other"}},
-			want: []string{`labels["app"]`, `"other" is not the `, `component "web" ("web")`}},
+		{name: "the application label with another value",
+			props: map[string]any{"labels": map[string]any{ApplicationLabelKeyForDomain(""): "other"}},
+			want:  []string{`labels["` + ApplicationLabelKeyForDomain("") + `"]`, `"other" is not the application label of application`}},
 		{name: "the component label with another value, under the default key",
 			props: map[string]any{"labels": map[string]any{ComponentLabelKeyForDomain(""): "other"}},
 			want:  []string{`labels["` + ComponentLabelKeyForDomain("") + `"]`, `"other" is not the component label of component "web" ("web")`}},
-		{name: "the component label with another value, under the consumer's key",
+		{name: "the component label with another value, under the consumer's domain",
 			props: map[string]any{"labels": map[string]any{ownerKey: "other"}},
-			ctx:   TransformContext{Domain: "example.org", ComponentLabelKey: ownerKey},
+			ctx:   TransformContext{Domain: "example.org"},
 			want:  []string{`labels["` + ownerKey + `"]`, `"other" is not the component label of component "web" ("web")`}},
 	}
 	for _, tt := range tests {
@@ -188,9 +189,9 @@ func TestObjectMetadata_Refusals(t *testing.T) {
 
 // The component label is the one refused label that is not refused by its key
 // alone: the value launcher writes is accepted, under either key, and so is the
-// default key with any value once the consumer chose another.
+// default domain's key with any value once the consumer chose another domain.
 func TestObjectMetadata_TheComponentLabelWithItsOwnValue(t *testing.T) {
-	const ownerKey = "example.org/owner"
+	const ownerKey = "example.org/component"
 	for _, tt := range []struct {
 		name   string
 		labels map[string]any
@@ -198,11 +199,11 @@ func TestObjectMetadata_TheComponentLabelWithItsOwnValue(t *testing.T) {
 	}{
 		{name: "the default key", labels: map[string]any{ComponentLabelKeyForDomain(""): "web"}},
 		{name: "the consumer's key", labels: map[string]any{ownerKey: "web"},
-			ctx: TransformContext{Domain: "example.org", ComponentLabelKey: ownerKey}},
+			ctx: TransformContext{Domain: "example.org"}},
 		{name: "another domain's key is a label like any other", labels: map[string]any{ComponentLabelKeyForDomain("other.example"): "x"}},
-		{name: "the default key with another value, once the consumer chose its own",
-			labels: map[string]any{ComponentLabelKeyForDomain("example.org"): "other"},
-			ctx:    TransformContext{Domain: "example.org", ComponentLabelKey: ownerKey}},
+		{name: "the default domain's key with another value, once the consumer chose its own",
+			labels: map[string]any{ComponentLabelKeyForDomain(""): "other"},
+			ctx:    TransformContext{Domain: "example.org"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			h := newMetaKind()
@@ -218,9 +219,9 @@ func TestObjectMetadata_TheComponentLabelWithItsOwnValue(t *testing.T) {
 }
 
 // A member a component lowering rule emitted takes the two properties as an
-// authored component does: its labels are its rule's to write. Its `app` label
-// is held to the member's own name and its component label to the authored
-// component it came from.
+// authored component does: its labels are its rule's to write. Its component
+// label is held to the authored component it came from, and `app` is a label
+// like any other.
 func TestObjectMetadata_EmittedMember(t *testing.T) {
 	transform := func(labels map[string]any) (*metaKind, error) {
 		h := newMetaKind()
@@ -234,21 +235,18 @@ func TestObjectMetadata_EmittedMember(t *testing.T) {
 	}
 
 	key := ComponentLabelKeyForDomain("")
-	h, err := transform(map[string]any{"team": "payments", "app": "web-store", key: "web"})
+	h, err := transform(map[string]any{"team": "payments", "app": "anything", key: "web"})
 	if err != nil {
 		t.Fatalf("transform: %v", err)
 	}
 	got := h.meta["web-store"]
-	if !maps.Equal(got.Labels, map[string]string{"team": "payments", "app": "web-store", key: "web"}) || got.Annotations["example.com/by"] != "rule" {
+	if !maps.Equal(got.Labels, map[string]string{"team": "payments", "app": "anything", key: "web"}) || got.Annotations["example.com/by"] != "rule" {
 		t.Errorf("the member's handler was handed %+v, want what the rule wrote", got)
 	}
 	if held := h.held["web-store"]; len(held) != 0 {
 		t.Errorf("the member's handler was handed the properties %v", held)
 	}
 
-	if _, err := transform(map[string]any{"app": "web"}); err == nil || !strings.Contains(err.Error(), `labels["app"]`) {
-		t.Errorf("err = %v\nwant the app label held to the member's own name", err)
-	}
 	if _, err := transform(map[string]any{key: "web-store"}); err == nil || !strings.Contains(err.Error(), `is not the component label of component "web" ("web")`) {
 		t.Errorf("err = %v\nwant the component label held to the authored component", err)
 	}

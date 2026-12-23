@@ -48,7 +48,21 @@ See [Pipeline](/site/content/api-reference/oam/pipeline.md#pipeline).
 Every application of a transformed document belongs to one authored component, or to the
 document as a whole (go-kure/launcher#788). The transform records that as its last step, and
 two things follow from it: each application reports its owner, and each object it generates
-carries the owner's component label.
+carries the application label and the owner's component label.
+
+Every selector launcher writes (workload, Service, PodDisruptionBudget, monitoring, NetworkPolicy
+and its peers) picks pods by exactly those two, `<Domain>/application` and `<Domain>/component`
+(go-kure/launcher#2075), so two applications in one namespace with a component of the same name
+never select each other's pods. Launcher writes no `app` label, and an authored value under either
+key that is not launcher's is refused. A handler builds its selectors from
+`Component.SelectorLabels()` or `Trait.SelectorLabels(name)`; a consumer with its own
+`TransformContext.Domain` asks `ComponentEndpointsNamed` about `comp.WithDomain(domain)`. A
+workload whose own selector does not match the labels its pod template ends with is refused when
+the application generates.
+
+With `TransformContext.PackageName` set, objects also carry `app.kubernetes.io/name`, `instance`,
+`component`, `version` (from `AppVersion`) and `managed-by`, and pod templates the first three.
+These are plain labels: no selector names them and nothing is refused over them.
 
 A component config whose objects can repeat a sensitive value implements `SensitiveRenderer`:
 a check of the ownership wrapper that refuses one of them withholds the object's name and the
@@ -133,8 +147,8 @@ derived-defaults Kinds) prepares its member as the engine prepares a plain kind:
 reads and checks the member's `labels` and `annotations` as the engine does for the kind.
 `ParseObjectMetadata` is the narrower reader under it: it takes the two raw property values and
 returns the `ObjectMetadata` after the shape, label, annotation-key and size checks, and nothing about
-the component (no `app` label check, which `ReadObjectMetadata` adds; neither holds the labels to the
-configurable component label key, which the transform's own kind check does). The `metadata`
+the component (neither holds the labels to the selector label keys, which the transform's own kind
+check does). The `metadata`
 trait of `pkg/oam/builtin/traits` reads its `labels` and `annotations` through it, so the trait and
 the kinds refuse the same input with the same text. `AppliedSelfAndMembers` returns an object and the
 objects Flux applies in its place (the members of an unstructured list envelope, recursively), which

@@ -206,10 +206,9 @@ the run) and the same reads of `components.<id>.name`:
   (`scrape.acme.example@v1.0.0`), as it names any other trait by its registered Trait Kind. The trait does
   not implement `CapabilityRequired`: a profile that lacks the binding is not an error by itself.
 - `self.name` is the name of the carrier, `self.application` the name of its document, and
-  `self.appLabel` the value of the `app` label that the carrier's pods carry,
-  `oam.ComponentLabelValue(self.name)`: the name itself up to 63 characters and a shortened form
-  after, so a selector built from it matches the pods. `self.appLabel` is declared for a trait only;
-  a model that reads it is refused when it compiles.
+  `self.selector` the map of the two labels launcher selects the carrier's pods by,
+  `<domain>/application` and `<domain>/component`, so `matchLabels: "${ self.selector }"` matches
+  them. A model declares it too, for the component it lowers.
 - Each entry of `spec.components` is a component the engine builds in the next round, and each carrier trait is a trait the
   engine applies to the carrier. The `metadata` trait as a carrier trait stamps the labels and
   annotations its author chose on the objects the carrier generates. A carrier trait counts as one component
@@ -289,7 +288,7 @@ so `x in list` and `k in map` compile. The golden file marks each disabled funct
 
 A variable has a type from the input schema. `inputs.<name>` has the type of its schema. An
 `object` input is `map(string, dyn)` and a `types` union is `dyn`. A list inside an object
-input is therefore `dyn`. `self.name` and `self.application` are strings, and so is `self.appLabel`, which a trait has and a model has not. `locals.<name>` has
+input is therefore `dyn`. `self.name` and `self.application` are strings, and `self.selector` is a map of strings. `locals.<name>` has
 the type of its expression. A local reads inputs and earlier locals only.
 
 A comment in a hole runs from `//` to the end of the line, as in CEL. A `}` or a quote inside a
@@ -409,7 +408,7 @@ lowering builds for the trait written with `properties` on the component named `
 (`<carrier>-<name>`, shortened by the one rule for generated names where it is too long).
 The scope holds the default of every input that has one, overlaid with `properties` (an explicit
 null reads as absent and never overwrites a default), and `self` names the carrier, the application
-and `appLabel`; `scope.Ctx` is nil until the caller sets it. `TraitScope` validates nothing: not
+and `selector`; `scope.Ctx` is nil until the caller sets it. `TraitScope` validates nothing: not
 the properties against the inputs, not the `exclusive` groups, and not whether the trait supports
 the carrier's type. It merges no capability binding, which the engine does before it lowers a trait,
 so an input that only a binding supplies reads as null; pass the properties as the engine hands
@@ -765,7 +764,7 @@ identity names one definition: a changed model under the same identity must use 
 | `(*Registry).TraitRule(key)` | Returns the trait rule registered under a `(*Trait).Key()`, or nil. |
 | `(*TraitRule).LowerTrait(trait, lctx)` | Lowers a trait on a component into the components of its `spec.components` and the traits of its carrier traits. |
 | `model.CompileTrait(t)` | Compiles a trait as a `Registry` does, so that its `Compiled` can be given to `ManifestInlines` with a `TraitScope`. It registers nothing. |
-| `model.TraitScope(t, properties, carrier, application)` | The `Scope` a lowering builds for a trait written with `properties` on the component named `carrier`: the defaults of the inputs overlaid with `properties`, and `self` with its `appLabel`. It validates nothing and merges no capability binding. |
+| `model.TraitScope(t, properties, carrier, application)` | The `Scope` a lowering builds for a trait written with `properties` on the component named `carrier`: the defaults of the inputs overlaid with `properties`, and `self` with its `selector`. It validates nothing and merges no capability binding. |
 | `(*TraitRule).ContractMetadata()` | The trait's contract (`oam.ContractDescriber`): its identity as family and canonical version, and no level. |
 | `(*Trait).Identity()`, `(*Trait).Key()` | As for a model: the identity as written, and with the version in the canonical form. |
 | `(*Model).Identity()` | The model identity as written in `metadata`. |

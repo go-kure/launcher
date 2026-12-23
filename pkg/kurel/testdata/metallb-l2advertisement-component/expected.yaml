@@ -2,6 +2,7 @@ apiVersion: metallb.io/v1beta1
 kind: L2Advertisement
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: edge
   name: edge
   namespace: metallb-system
@@ -44,6 +45,7 @@ apiVersion: metallb.io/v1beta1
 kind: L2Advertisement
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: everything
   name: every-pool
   namespace: metallb-system

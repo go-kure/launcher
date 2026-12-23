@@ -120,7 +120,7 @@ func TestStatefulSetSpec_UnauthoredStaysUnset(t *testing.T) {
 }
 
 // TestStatefulSetSpec_SelectorIsAuthored: an authored `selector` is emitted
-// untouched, with no `app` entry added to it. One left out is derived
+// untouched, with no component label added to it. One left out is derived
 // (TestKindSelector_DerivedWhenUnauthored).
 func TestStatefulSetSpec_SelectorIsAuthored(t *testing.T) {
 	sts := statefulSetFrom(t, map[string]any{
@@ -134,7 +134,7 @@ func TestStatefulSetSpec_SelectorIsAuthored(t *testing.T) {
 	if got == nil || len(got.MatchLabels) != 2 || got.MatchLabels["tier"] != "db" || got.MatchLabels["role"] != "primary" || len(got.MatchExpressions) != 0 {
 		t.Errorf("Selector = %v, want the authored tier and role labels only", got)
 	}
-	if sts.Spec.Template.Labels["app"] != "db" {
-		t.Errorf("template labels = %v, want the app label added", sts.Spec.Template.Labels)
+	if sts.Spec.Template.Labels[clComponentKey] != "db" {
+		t.Errorf("template labels = %v, want the component label added", sts.Spec.Template.Labels)
 	}
 }

@@ -91,7 +91,7 @@ func TestCronjobHandler_EmitsAuthoredSpec(t *testing.T) {
 	if err := yaml.UnmarshalStrict([]byte(cronjobRich), &want); err != nil {
 		t.Fatalf("decoding the test spec: %v", err)
 	}
-	want.JobTemplate.Spec.Template.Labels["app"] = "nightly"
+	want.JobTemplate.Spec.Template.Labels[clComponentKey] = "nightly"
 	cj := cronjobGenerate(t, "nightly", ptObject(t, cronjobRich), ptStrictPolicy(), nil)
 	if cj.APIVersion != "batch/v1" || cj.Kind != "CronJob" {
 		t.Errorf("GVK = %s %s, want batch/v1 CronJob", cj.APIVersion, cj.Kind)
@@ -100,20 +100,18 @@ func TestCronjobHandler_EmitsAuthoredSpec(t *testing.T) {
 		t.Errorf("namespace = %q, want the build namespace %q", cj.Namespace, coreKindNamespace)
 	}
 	if !reflect.DeepEqual(cj.Spec, want) {
-		t.Errorf("spec differs from the authored one plus the app label:\n got %+v\nwant %+v", cj.Spec, want)
+		t.Errorf("spec differs from the authored one plus the component label:\n got %+v\nwant %+v", cj.Spec, want)
 	}
 	if got := cj.Spec.JobTemplate.Labels; !maps.Equal(got, map[string]string{"team": "data"}) {
 		t.Errorf("jobTemplate labels = %v, want the authored ones only", got)
 	}
 }
 
-// TestCronjobHandler_AppLabel: the pod template of the job template carries
-// the `app` label every workload kind gives its pods, with the component's
-// label value: the name itself up to 63 characters, its projection beyond. The
-// authored labels stay, and no selector is made up.
-func TestCronjobHandler_AppLabel(t *testing.T) {
+// TestCronjobHandler_SelectorLabels: the pod template of the job template
+// carries the component label beside the authored labels.
+func TestCronjobHandler_SelectorLabels(t *testing.T) {
 	cj := cronjobGenerate(t, "nightly", ptObject(t, cronjobPlain(htPlainPod)), nil)
-	want := map[string]string{"tier": "batch", "app": oam.ComponentLabelValue("nightly")}
+	want := map[string]string{"tier": "batch", clComponentKey: oam.ComponentLabelValue("nightly")}
 	if got := cj.Spec.JobTemplate.Spec.Template.Labels; !maps.Equal(got, want) {
 		t.Errorf("template labels = %v, want %v", got, want)
 	}
@@ -161,25 +159,14 @@ func TestCronjobHandler_WorkingDir_NonString_Error(t *testing.T) {
 	}
 }
 
-// TestCronjobHandler_AuthoredAppLabel: an authored `app` label on the pod
-// template is kept when it is the component's own label value and refused,
-// naming the component and the path, when it is another. One on the job
-// template's own metadata labels the Job object, which nothing selects, and
-// stays as authored.
-func TestCronjobHandler_AuthoredAppLabel(t *testing.T) {
+// TestCronjobHandler_AuthoredSelectorLabel: an authored component label with
+// the component's own value is kept. A label on the job template's own metadata
+// labels the Job object, which nothing selects, and stays as authored.
+func TestCronjobHandler_AuthoredSelectorLabel(t *testing.T) {
 	value := oam.ComponentLabelValue("nightly")
-	cj := cronjobGenerate(t, "nightly", cronjobLabelled(map[string]any{"app": value}), nil)
-	if want := map[string]string{"app": value}; !maps.Equal(cj.Spec.JobTemplate.Spec.Template.Labels, want) {
+	cj := cronjobGenerate(t, "nightly", cronjobLabelled(map[string]any{clComponentKey: value}), nil)
+	if want := map[string]string{clComponentKey: value}; !maps.Equal(cj.Spec.JobTemplate.Spec.Template.Labels, want) {
 		t.Errorf("template labels = %v, want %v", cj.Spec.JobTemplate.Spec.Template.Labels, want)
-	}
-	for name, authored := range map[string]string{"another value": "frontend", "empty": ""} {
-		t.Run(name, func(t *testing.T) {
-			err := coreKindErr(&components.CronjobHandler{}, "cronjob", "nightly", cronjobLabelled(map[string]any{"tier": "batch", "app": authored}))
-			want := "jobTemplate.spec.template.metadata.labels.app: " + `"` + authored + `"` + " is not the `app` label of component \"nightly\""
-			if err == nil || !strings.Contains(err.Error(), want) {
-				t.Fatalf("err = %v, want one mentioning %q", err, want)
-			}
-		})
 	}
 	props := cronjobLabelled(map[string]any{"tier": "batch"})
 	props["jobTemplate"].(map[string]any)["metadata"] = map[string]any{"labels": map[string]any{"app": "elsewhere"}}

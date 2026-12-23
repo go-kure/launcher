@@ -2,6 +2,7 @@ apiVersion: apps/v1
 kind: DaemonSet
 metadata:
   labels:
+    launcher.gokure.dev/application: my-daemon
     launcher.gokure.dev/component: agent
   name: agent
   namespace: default
@@ -13,6 +14,7 @@ spec:
     metadata:
       labels:
         app: agent
+        launcher.gokure.dev/application: my-daemon
         launcher.gokure.dev/component: agent
     spec:
       containers:

@@ -601,7 +601,7 @@ For `pvc` the kind's code path is `components.ParseClaimProperties`,
 
 - **Name**: the trait's `name` property, against the kind's component name. Both are
   held to the DNS-1123 subdomain rule.
-- **`app` label**: the owning component, against the claim itself.
+- **Selector labels**: the owning component's, against the claim itself.
 - **Namespace**: the owner's. Claims stay in the application namespace under a Flux
   namespace (go-kure/launcher#740 moves only the objects a moved Flux object reads by
   name).
@@ -619,7 +619,7 @@ the `spec.storageClassName` of a claim template that authors none (the entry is 
 PersistentVolumeClaim since go-kure/launcher#1629).
 
 `pkg/kurel/pvc_twin_test.go` builds each intent both ways. It requires identical
-claims apart from the `app` label, the same capability default on both paths, on
+claims apart from the selector labels, the same capability default on both paths, on
 a role kind's `pvc` volume and on a claim template, the
 same refusals for malformed properties on both paths, and a delivery trait on the owner
 that covers the trait's claim.
@@ -628,7 +628,7 @@ For `configmap` the kind's code path is `components.ParseConfigMapProperties` an
 `GenerateConfigMap`, and these are the ownership fields:
 
 - **Name**: the trait's `name` property, against the kind's component name.
-- **`app` label**: the owning component, against the ConfigMap itself.
+- **Selector labels**: the owning component's, against the ConfigMap itself.
 - **Namespace**: the owner's. Under a Flux namespace the trait's ConfigMap follows
   the owner's Flux object when that object reads it by name (go-kure/launcher#740);
   the kind's ConfigMap stays in the application namespace.
@@ -643,7 +643,7 @@ refuses a number or boolean it used to stringify. `helm`'s synthesized values
 unaffected.
 
 `pkg/kurel/configmap_twin_test.go` builds each intent both ways. It requires
-identical ConfigMaps apart from the `app` label, the same refusals for malformed
+identical ConfigMaps apart from the selector labels, the same refusals for malformed
 properties on both paths, a decorator on the owner that reaches the trait's
 ConfigMap, and an unchanged `helm` values ConfigMap.
 

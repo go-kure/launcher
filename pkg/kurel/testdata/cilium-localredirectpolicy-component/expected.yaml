@@ -2,6 +2,7 @@ apiVersion: cilium.io/v2
 kind: CiliumLocalRedirectPolicy
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: metadata
   name: metadata
   namespace: default
@@ -34,6 +35,7 @@ apiVersion: cilium.io/v2
 kind: CiliumLocalRedirectPolicy
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: dns
   name: node-local-dns
   namespace: default

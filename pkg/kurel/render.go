@@ -25,6 +25,12 @@ type RenderInput struct {
 	// file path). It reads only in messages.
 	ApplicationSource string
 
+	// PackageName and PackageVersion are the metadata of the package the
+	// application comes from, "" for a bare application. With a name, the
+	// objects carry the app.kubernetes.io labels (oam.TransformContext).
+	PackageName    string
+	PackageVersion string
+
 	// Profile is the parsed ClusterProfile.
 	Profile *oam.ClusterProfile
 	// ProfileSource names the profile in error text, as ApplicationSource does.
@@ -111,6 +117,8 @@ func Render(t *oam.Transformer, in RenderInput) (*RenderResult, error) {
 		Namespace:    in.Namespace,
 		Capabilities: evaluatedProfile.Spec.Capabilities,
 		Domain:       kurelDomain,
+		PackageName:  in.PackageName,
+		AppVersion:   in.PackageVersion,
 		// The same release the gate pass judged the authored properties by: the
 		// objects generated from them are held to it too (go-kure/launcher#1230).
 		TargetVersion: target,

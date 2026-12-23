@@ -120,8 +120,8 @@ func assertWorkloadReferences(t *testing.T, docs []map[string]any, component str
 	t.Helper()
 
 	deployment := namedDoc(t, docs, "Deployment", names.deployment)
-	wantNestedString(t, deployment, component, "spec", "selector", "matchLabels", "app")
-	wantNestedString(t, deployment, component, "spec", "template", "metadata", "labels", "app")
+	wantNestedString(t, deployment, component, "spec", "selector", "matchLabels", kurelComponentLabel)
+	wantNestedString(t, deployment, component, "spec", "template", "metadata", "labels", kurelComponentLabel)
 	wantNestedString(t, deployment, names.account, "spec", "template", "spec", "serviceAccountName")
 
 	// The scaler scales the Deployment, whatever the Service and the account
@@ -130,7 +130,7 @@ func assertWorkloadReferences(t *testing.T, docs []map[string]any, component str
 	wantNestedString(t, hpa, "Deployment", "spec", "scaleTargetRef", "kind")
 	wantNestedString(t, hpa, names.deployment, "spec", "scaleTargetRef", "name")
 	pdb := namedDoc(t, docs, "PodDisruptionBudget", component+"-pdb")
-	wantNestedString(t, pdb, component, "spec", "selector", "matchLabels", "app")
+	wantNestedString(t, pdb, component, "spec", "selector", "matchLabels", kurelComponentLabel)
 
 	namedDoc(t, docs, "ServiceAccount", names.account)
 	namedDoc(t, docs, "Role", component)
@@ -146,7 +146,7 @@ func assertWorkloadReferences(t *testing.T, docs []map[string]any, component str
 		return
 	}
 	service := namedDoc(t, docs, "Service", names.service)
-	wantNestedString(t, service, component, "spec", "selector", "app")
+	wantNestedString(t, service, component, "spec", "selector", kurelComponentLabel)
 	route := namedDoc(t, docs, "HTTPRoute", component+"-httproute")
 	rules, _, _ := unstructured.NestedSlice(route, "spec", "rules")
 	if len(rules) != 1 {

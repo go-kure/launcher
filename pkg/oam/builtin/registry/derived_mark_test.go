@@ -238,10 +238,10 @@ func derivedRows() []derivedRow {
 			write: func(n string) any { return map[string]any{"sizeLimit": derivedSize(n)} }, other: map[string]any{"sizeLimit": "20Gi"}},
 
 		{types: kinds, path: "selector", doc: derivedWorkload,
-			write: func(n string) any { return map[string]any{"matchLabels": map[string]any{"app": n}} },
+			write: func(n string) any { return map[string]any{"matchLabels": derivedSelectorLabels(n)} },
 			other: map[string]any{"matchLabels": map[string]any{"tier": "web"}}},
 		{types: []string{"service"}, path: "selector", doc: derivedOf("service", map[string]any{"ports": []any{map[string]any{"port": 80}}}),
-			write: func(n string) any { return map[string]any{"app": n} }, other: map[string]any{"app": "elsewhere"}},
+			write: func(n string) any { return derivedSelectorLabels(n) }, other: map[string]any{"app": "elsewhere"}},
 		{types: []string{"service"}, path: "ports[].targetPort", doc: derivedOf("service", map[string]any{"ports": []any{map[string]any{"port": 80}}}),
 			write: derivedFixed(80), other: 81},
 		{types: []string{"tls-certificate"}, path: "secretName", named: true,
@@ -381,6 +381,12 @@ func derivedRows() []derivedRow {
 		{trait: true, types: []string{"external-secret"}, path: "data[].remoteRef.key", doc: derivedOnTrait(secret), write: derivedFixed("default/db"), other: "elsewhere"},
 		{trait: true, types: []string{"external-secret"}, path: "data[].remoteRef.property", doc: derivedOnTrait(secret), write: derivedFixed("password"), other: "elsewhere"},
 	}
+}
+
+// derivedSelectorLabels is the selector of component n in derivedObjects'
+// application.
+func derivedSelectorLabels(n string) map[string]any {
+	return map[string]any{"gokure.dev/application": "probe", "gokure.dev/component": n}
 }
 
 // derivedObjects runs comps as one application and returns the generated objects.

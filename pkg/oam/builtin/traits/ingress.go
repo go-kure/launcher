@@ -256,6 +256,7 @@ func (h *IngressHandler) Apply(trait *oam.Trait, app *stack.Application, bundle 
 	if err != nil {
 		return err
 	}
+	config.selectorLabels = trait.SelectorLabels(app.Name)
 
 	def := config.Name
 	if def == "" {
@@ -677,8 +678,10 @@ func (h *IngressHandler) parseProperties(props map[string]any, app *stack.Applic
 
 // IngressConfig implements stack.ApplicationConfig for ingress traits.
 type IngressConfig struct {
-	Name  string
-	Scope string // optional; sub-app name becomes {component}-ingress-{scope} when set and Name is empty
+	// selectorLabels is oam.Trait.SelectorLabels, read at Apply.
+	selectorLabels map[string]string
+	Name           string
+	Scope          string // optional; sub-app name becomes {component}-ingress-{scope} when set and Name is empty
 	// objectName is the Ingress's name as Apply resolved it: Name, else the
 	// naming hook's, else the default. "" on a config built directly
 	// (routingObjectNameOr).
@@ -787,7 +790,7 @@ type IngressTLS struct {
 // Generate creates a Kubernetes Ingress resource.
 func (c *IngressConfig) Generate(app *stack.Application) ([]*client.Object, error) {
 	ingress := kubernetes.CreateIngress(routingObjectNameOr(c.objectName, app), app.Namespace)
-	ingress.Labels = componentLabels(c.componentName)
+	ingress.Labels = componentLabels(c.selectorLabels, c.componentName)
 	ingress.Annotations = c.annotations()
 	if c.IngressClassName != "" {
 		kubernetes.SetIngressClassName(ingress, c.IngressClassName)

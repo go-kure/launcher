@@ -2,6 +2,7 @@ apiVersion: source.toolkit.fluxcd.io/v1
 kind: OCIRepository
 metadata:
   labels:
+    launcher.gokure.dev/application: platform
     launcher.gokure.dev/component: podinfo
   name: podinfo
   namespace: platform
@@ -15,6 +16,7 @@ apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
   labels:
+    launcher.gokure.dev/application: platform
     launcher.gokure.dev/component: podinfo
   name: podinfo
   namespace: platform
@@ -30,6 +32,7 @@ apiVersion: source.toolkit.fluxcd.io/v1
 kind: OCIRepository
 metadata:
   labels:
+    launcher.gokure.dev/application: platform
     launcher.gokure.dev/component: ingress
   name: ingress
   namespace: platform
@@ -43,6 +46,7 @@ apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
   labels:
+    launcher.gokure.dev/application: platform
     launcher.gokure.dev/component: ingress
   name: ingress
   namespace: platform
@@ -67,6 +71,7 @@ apiVersion: source.toolkit.fluxcd.io/v1
 kind: OCIRepository
 metadata:
   labels:
+    launcher.gokure.dev/application: platform
     launcher.gokure.dev/component: monitoring
   name: monitoring
   namespace: platform
@@ -80,6 +85,7 @@ apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
   labels:
+    launcher.gokure.dev/application: platform
     launcher.gokure.dev/component: monitoring
   name: monitoring
   namespace: platform

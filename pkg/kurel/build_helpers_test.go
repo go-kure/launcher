@@ -43,11 +43,13 @@ func buildInto(stdout, stderr io.Writer, appPath, profilePath, valuesPath string
 	if err != nil {
 		return errors.Wrapf(err, "reading application file %q", appPath)
 	}
+	var packageMeta oam.PackageMetadata
 	if kurelData, err := os.ReadFile(filepath.Join(appDir, "kurel.yaml")); err == nil {
 		pkg, err := oam.ParsePackage(kurelData)
 		if err != nil {
 			return errors.Wrap(err, "parsing the package file")
 		}
+		packageMeta = pkg.Metadata
 		supplied := map[string]any{}
 		if valuesPath != "" {
 			data, err := os.ReadFile(valuesPath)
@@ -93,6 +95,8 @@ func buildInto(stdout, stderr io.Writer, appPath, profilePath, valuesPath string
 	res, err := Render(transformer, RenderInput{
 		Application:       app,
 		ApplicationSource: appPath,
+		PackageName:       packageMeta.Name,
+		PackageVersion:    packageMeta.Version,
 		Profile:           profile,
 		ProfileSource:     profilePath,
 		ClusterID:         "local",

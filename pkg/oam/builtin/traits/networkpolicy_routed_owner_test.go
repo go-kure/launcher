@@ -126,7 +126,7 @@ func TestTransform_SelfRoutedServiceOwnedByNoComponent_StaysOnTheRouter(t *testi
 		t.Run(r.name, func(t *testing.T) {
 			cluster := transformOwnerCase(t, r.caps, apiRouter(r.trait))
 			assertAllow(t, synthesizedNetworkPolicy(t, cluster, "api-allow-ingress-traffic"),
-				map[string]string{"gokure.dev/component": "api"}, intstr.FromInt32(80))
+				map[string]string{"gokure.dev/application": "myapp", "gokure.dev/component": "api"}, intstr.FromInt32(80))
 		})
 	}
 }
@@ -209,7 +209,7 @@ func TestTransform_RouteToTheGroupsRenamedService_AllowsTheGroup(t *testing.T) {
 		t.Run(r.name, func(t *testing.T) {
 			cluster := transformMetrics(t, r, 9090)
 			assertAllow(t, synthesizedNetworkPolicy(t, cluster, "metrics-allow-ingress-traffic"),
-				map[string]string{"gokure.dev/component": "metrics"}, intstr.FromInt32(9090))
+				map[string]string{"gokure.dev/application": "myapp", "gokure.dev/component": "metrics"}, intstr.FromInt32(9090))
 		})
 	}
 }

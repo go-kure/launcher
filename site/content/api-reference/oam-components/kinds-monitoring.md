@@ -1891,8 +1891,8 @@ dependency bump that adds, drops or moves one fails
 
 **The selector, the prober and the targets are the author's.** Launcher points
 none at a component and looks for none in the document. To scrape a workload
-component's pods, select their `app` label (`matchLabels: {app: <component>}`,
-valued as ["The `app` label"](conventions.md#the-app-label) describes); to
+component's pods, select their two selector labels (as
+["The selector labels"](conventions.md#the-selector-labels) describes); to
 scrape a `service` component's Service, select a label its object carries (the
 component label, see "Component label and ownership" in the OAM model). A Secret
 or ConfigMap an object refers to is read by the operator in the object's

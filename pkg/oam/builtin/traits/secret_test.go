@@ -114,7 +114,7 @@ func TestSecretHandler_Generate(t *testing.T) {
 	if secret.Kind != "Secret" || secret.APIVersion != "v1" {
 		t.Errorf("TypeMeta = %s %s, want v1 Secret", secret.APIVersion, secret.Kind)
 	}
-	if want := map[string]string{"app": oam.ComponentLabelValue("api")}; !maps.Equal(secret.Labels, want) {
+	if want := map[string]string{"gokure.dev/component": oam.ComponentLabelValue("api")}; !maps.Equal(secret.Labels, want) {
 		t.Errorf("labels = %v, want %v", secret.Labels, want)
 	}
 	if len(secret.Data) != 2 || string(secret.Data["password"]) != secretSentinel || string(secret.Data["token"]) != "raw\x00bytes" {

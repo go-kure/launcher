@@ -2,6 +2,7 @@ apiVersion: gateway.networking.k8s.io/v1
 kind: ListenerSet
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: shop
   name: shop
   namespace: default
@@ -26,6 +27,7 @@ apiVersion: gateway.networking.k8s.io/v1
 kind: ListenerSet
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: metrics
   name: metrics-listeners
   namespace: default

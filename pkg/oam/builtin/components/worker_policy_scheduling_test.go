@@ -122,18 +122,18 @@ func topologyKeys(tscs []corev1.TopologySpreadConstraint) []string {
 	return keys
 }
 
-// assertAppSelector asserts sel is EXACTLY the selector this package builds for
-// a scheduling position — selectorFrom(appLabels(name)) (common.go), i.e. the
-// single label app=<name> and no match expressions.
+// assertComponentSelector asserts sel is EXACTLY the selector this package builds for
+// a scheduling position — selectorFrom(componentSelectorLabels(set, name)) (common.go), i.e. the
+// component label and no match expressions.
 //
-// Exact, not "contains app=<name>": the generated pods carry only that one
+// Exact, not "contains the component label": the generated pods carry only that one
 // label (deployment.go, dep.Spec.Template.Labels = deploymentComponentLabels(app.Name)), so a
 // selector that additionally required, say, tier=<name> would select no pods at
 // all — the constraint silently stops constraining anything — while a
 // membership check on app alone still reads green.
-func assertAppSelector(t *testing.T, sel *metav1.LabelSelector, name, where string) {
+func assertComponentSelector(t *testing.T, sel *metav1.LabelSelector, name, where string) {
 	t.Helper()
-	if want := map[string]string{"app": name}; !maps.Equal(sel.MatchLabels, want) {
+	if want := map[string]string{clComponentKey: name}; !maps.Equal(sel.MatchLabels, want) {
 		t.Errorf("%s: LabelSelector.MatchLabels = %v, want exactly %v", where, sel.MatchLabels, want)
 	}
 	if len(sel.MatchExpressions) != 0 {
@@ -143,18 +143,18 @@ func assertAppSelector(t *testing.T, sel *metav1.LabelSelector, name, where stri
 		// sets MatchLabels and nothing else (common.go), so ANY expression here
 		// is unauthored, and an unauthored requirement can only narrow — down to
 		// selecting no pods at all, which silently disarms the constraint.
-		t.Errorf("%s: LabelSelector.MatchExpressions = %v, want none — selectorFrom builds MatchLabels only, so any expression here is unauthored and can only narrow past app=%s",
+		t.Errorf("%s: LabelSelector.MatchExpressions = %v, want none — selectorFrom builds MatchLabels only, so any expression here is unauthored and can only narrow past component %s",
 			where, sel.MatchExpressions, name)
 	}
 }
 
-// appSelector returns the selector this package builds for a scheduling
+// componentSelector returns the selector this package builds for a scheduling
 // position, for use as the expected value in a whole-object comparison. It
-// mirrors selectorFrom(appLabels(name)) (common.go) and is deliberately a
+// mirrors selectorFrom(componentSelectorLabels(set, name)) (common.go) and is deliberately a
 // separate literal rather than a call into the production helper: a test whose
 // expected value is computed by the code under test asserts nothing.
-func appSelector(name string) *metav1.LabelSelector {
-	return &metav1.LabelSelector{MatchLabels: map[string]string{"app": name}}
+func componentSelector(name string) *metav1.LabelSelector {
+	return &metav1.LabelSelector{MatchLabels: map[string]string{clComponentKey: name}}
 }
 
 // TestWorkerTopologySpread_FollowsPolicyDefaultedReplicas pins that the
@@ -207,11 +207,11 @@ func TestWorkerTopologySpread_FollowsPolicyDefaultedReplicas(t *testing.T) {
 			// it disarms the constraint rather than widening it.
 			t.Fatalf("constraint[%d].LabelSelector is nil; apimachinery maps nil to labels.Nothing(), so the constraint would count no pods and spread nothing", i)
 		}
-		assertAppSelector(t, tsc.LabelSelector, "backend", fmt.Sprintf("constraint[%d]", i))
+		assertComponentSelector(t, tsc.LabelSelector, "backend", fmt.Sprintf("constraint[%d]", i))
 	}
 
 	// The assertions above are a SUBSET of the constraint, and a subset oracle
-	// is the same weakness assertAppSelector exists to avoid one level down.
+	// is the same weakness assertComponentSelector exists to avoid one level down.
 	// TopologySpreadConstraint also carries MinDomains,
 	// NodeAffinityPolicy, NodeTaintsPolicy and MatchLabelKeys; a regression
 	// setting any of them leaves every assertion above green while changing
@@ -234,13 +234,13 @@ func TestWorkerTopologySpread_FollowsPolicyDefaultedReplicas(t *testing.T) {
 			MaxSkew:           1,
 			TopologyKey:       "kubernetes.io/hostname",
 			WhenUnsatisfiable: corev1.DoNotSchedule,
-			LabelSelector:     appSelector("backend"),
+			LabelSelector:     componentSelector("backend"),
 		},
 		{
 			MaxSkew:           1,
 			TopologyKey:       "topology.kubernetes.io/zone",
 			WhenUnsatisfiable: corev1.ScheduleAnyway,
-			LabelSelector:     appSelector("backend"),
+			LabelSelector:     componentSelector("backend"),
 		},
 	}
 	if !reflect.DeepEqual(tscs, want) {
@@ -414,7 +414,7 @@ func TestWorkerAffinity_IndependentOfPolicy(t *testing.T) {
 				return &corev1.Affinity{
 					PodAntiAffinity: &corev1.PodAntiAffinity{
 						RequiredDuringSchedulingIgnoredDuringExecution: []corev1.PodAffinityTerm{{
-							LabelSelector: appSelector("backend"),
+							LabelSelector: componentSelector("backend"),
 							TopologyKey:   "topology.kubernetes.io/zone",
 						}},
 					},
@@ -432,7 +432,7 @@ func TestWorkerAffinity_IndependentOfPolicy(t *testing.T) {
 				if required[0].LabelSelector == nil {
 					t.Fatalf("%s: LabelSelector is nil", where)
 				}
-				assertAppSelector(t, required[0].LabelSelector, "backend", where)
+				assertComponentSelector(t, required[0].LabelSelector, "backend", where)
 				if n := len(aff.PodAntiAffinity.PreferredDuringSchedulingIgnoredDuringExecution); n != 0 {
 					t.Errorf("%s: got %d preferred anti-affinity terms, want 0 for podAntiAffinityType: required", where, n)
 				}
@@ -456,7 +456,7 @@ func TestWorkerAffinity_IndependentOfPolicy(t *testing.T) {
 						PreferredDuringSchedulingIgnoredDuringExecution: []corev1.WeightedPodAffinityTerm{{
 							Weight: 100,
 							PodAffinityTerm: corev1.PodAffinityTerm{
-								LabelSelector: appSelector("backend"),
+								LabelSelector: componentSelector("backend"),
 								// parseAffinity's default, not authored above.
 								TopologyKey: "kubernetes.io/hostname",
 							},
@@ -490,7 +490,7 @@ func TestWorkerAffinity_IndependentOfPolicy(t *testing.T) {
 				if preferred[0].PodAffinityTerm.LabelSelector == nil {
 					t.Fatalf("%s: preferred[0].LabelSelector is nil", where)
 				}
-				assertAppSelector(t, preferred[0].PodAffinityTerm.LabelSelector, "backend", where)
+				assertComponentSelector(t, preferred[0].PodAffinityTerm.LabelSelector, "backend", where)
 				if n := len(aff.PodAntiAffinity.RequiredDuringSchedulingIgnoredDuringExecution); n != 0 {
 					t.Errorf("%s: got %d required anti-affinity terms, want 0 for podAntiAffinityType: preferred", where, n)
 				}

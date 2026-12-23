@@ -74,11 +74,10 @@ func generateSecretApp(fluxNS string, policy oam.EnvironmentPolicy, comp oam.Com
 }
 
 // componentLabels are the labels of an object the named component owns: the
-// `app` label its handler or trait writes and the component label the
-// transform adds.
+// application and component labels, of the application named "app".
 func componentLabels(name string) map[string]string {
 	v := oam.ComponentLabelValue(name)
-	return map[string]string{"app": v, kurelComponentLabel: v}
+	return map[string]string{oam.ApplicationLabelKeyForDomain(kurelDomain): "app", kurelComponentLabel: v}
 }
 
 // objectYAML is obj as it is written into a manifest file.

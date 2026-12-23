@@ -1667,7 +1667,7 @@ func TestPrometheus_ExternalLabels(t *testing.T) {
 	if err != nil {
 		t.Fatalf("transform: %v", err)
 	}
-	if got, want := p.GetLabels(), map[string]string{"team": "payments", key: "web"}; !maps.Equal(got, want) {
+	if got, want := p.GetLabels(), map[string]string{"team": "payments", oam.ApplicationLabelKeyForDomain(""): "shop", key: "web"}; !maps.Equal(got, want) {
 		t.Errorf("the object's labels = %v, want the authored labels and the component label: %v", got, want)
 	}
 	if got, want := p.Spec.ExternalLabels, map[string]string{"cluster": "eu-1", key: "other"}; !maps.Equal(got, want) {
@@ -2017,7 +2017,7 @@ func TestPrometheus_PodMetadata(t *testing.T) {
 			if tc.want == nil && p.Spec.PodMetadata != nil || tc.want != nil && (p.Spec.PodMetadata == nil || !maps.Equal(p.Spec.PodMetadata.Labels, tc.want.Labels)) {
 				t.Errorf("podMetadata = %+v, want it as authored: %+v", p.Spec.PodMetadata, tc.want)
 			}
-			if got := p.GetLabels(); !maps.Equal(got, map[string]string{key: "web"}) {
+			if got := p.GetLabels(); !maps.Equal(got, map[string]string{oam.ApplicationLabelKeyForDomain(""): "shop", key: "web"}) {
 				t.Errorf("the object's labels = %v, want the component label alone", got)
 			}
 		})

@@ -32,7 +32,7 @@ const (
       type: configmap@v1
       properties:
         data:
-          app: "${ self.appLabel }"
+          app: "${ self.selector['gokure.dev/component'] }"
           carrier: "${ self.name }"
   carrierTraits:
     - id: stamp
@@ -95,9 +95,9 @@ func TestTraitRule_InputOverridesTheDefault(t *testing.T) {
 	}
 }
 
-// self.appLabel is the value of the `app` label that the carrier's objects carry, which is the
+// self.selector holds the labels that the carrier's objects carry, the component label in the
 // shortened form for a name over 63 characters.
-func TestTraitRule_AppLabelForALongName(t *testing.T) {
+func TestTraitRule_SelectorForALongName(t *testing.T) {
 	tr, _ := registeredTrait(t, traitHeader+stampParts)
 	for _, name := range []string{"orders", strings.Repeat("a", 70)} {
 		t.Run(strconv.Itoa(len(name)), func(t *testing.T) {
@@ -111,30 +111,30 @@ func TestTraitRule_AppLabelForALongName(t *testing.T) {
 				t.Fatalf("no ConfigMap %s-extra: %v", name, names(objs, "ConfigMap"))
 			}
 			if got := prop(t, extra, "data", "app"); got != want {
-				t.Fatalf("self.appLabel = %v, want %s", got, want)
+				t.Fatalf("self.selector component = %v, want %s", got, want)
 			}
-			if got := prop(t, objs[[2]string{"ConfigMap", name}], "metadata", "labels", "app"); got != want {
-				t.Fatalf("the carrier's app label is %v, want %s, the value self.appLabel gives", got, want)
+			if got := prop(t, objs[[2]string{"ConfigMap", name}], "metadata", "labels", "gokure.dev/component"); got != want {
+				t.Fatalf("the carrier's component label is %v, want %s, the value self.selector gives", got, want)
 			}
 		})
 	}
 }
 
-// A model reads no self.appLabel: it is declared for a trait only.
-func TestScope_AppLabelOnlyForTraits(t *testing.T) {
+// A model reads self.selector as a trait does.
+func TestScope_SelectorInModels(t *testing.T) {
 	m, err := model.Load([]byte(modelHeader + `
     - id: cfg
       name: cfg
       type: configmap@v1
       properties:
         data:
-          app: "${ self.appLabel }"
+          app: "${ self.selector['gokure.dev/component'] }"
 `))
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if _, err := model.Compile(m); err == nil || !strings.Contains(err.Error(), "appLabel") {
-		t.Fatalf("Compile of a model that reads self.appLabel = %v, want a refusal naming it", err)
+	if _, err := model.Compile(m); err != nil {
+		t.Fatalf("Compile of a model that reads self.selector: %v", err)
 	}
 }
 

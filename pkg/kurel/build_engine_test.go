@@ -507,6 +507,9 @@ spec:
           matchLabels:
             app: api
         template:
+          metadata:
+            labels:
+              app: api
           spec:
             containers:
               - name: api
@@ -532,6 +535,9 @@ spec:
           matchLabels:
             app: web
         template:
+          metadata:
+            labels:
+              app: web
           spec:
             containers:
               - name: web

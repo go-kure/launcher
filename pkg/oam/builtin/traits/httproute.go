@@ -34,6 +34,7 @@ func (h *HTTPRouteHandler) Apply(trait *oam.Trait, app *stack.Application, bundl
 	if err != nil {
 		return err
 	}
+	config.selectorLabels = trait.SelectorLabels(app.Name)
 
 	def := config.Name
 	if def == "" {
@@ -1005,8 +1006,10 @@ func isAllowedRedirectStatus(code int) bool {
 
 // HTTPRouteConfig implements stack.ApplicationConfig for httproute traits.
 type HTTPRouteConfig struct {
-	Name  string // optional, overrides sub-app name for multi-httproute components
-	Scope string // optional; sub-app name becomes {component}-httproute-{scope} when set and Name is empty
+	// selectorLabels is oam.Trait.SelectorLabels, read at Apply.
+	selectorLabels map[string]string
+	Name           string // optional, overrides sub-app name for multi-httproute components
+	Scope          string // optional; sub-app name becomes {component}-httproute-{scope} when set and Name is empty
 	// objectName is the HTTPRoute's name as Apply resolved it: Name, else the
 	// naming hook's, else the default. "" on a config built directly
 	// (routingObjectNameOr).
@@ -1213,7 +1216,7 @@ type BackendRef struct {
 // Generate creates a Gateway API HTTPRoute resource.
 func (c *HTTPRouteConfig) Generate(app *stack.Application) ([]*client.Object, error) {
 	route := kubernetes.CreateHTTPRoute(routingObjectNameOr(c.objectName, app), app.Namespace)
-	route.Labels = componentLabels(c.componentName)
+	route.Labels = componentLabels(c.selectorLabels, c.componentName)
 	// A map per result: the config keeps c.Annotations, and the caller owns the route.
 	route.Annotations = maps.Clone(c.Annotations)
 

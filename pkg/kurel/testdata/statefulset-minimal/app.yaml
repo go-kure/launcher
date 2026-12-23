@@ -13,6 +13,9 @@ spec:
             app: db
         serviceName: db-headless
         template:
+          metadata:
+            labels:
+              app: db
           spec:
             containers:
               - name: db

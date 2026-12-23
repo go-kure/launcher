@@ -2,6 +2,7 @@ apiVersion: batch/v1
 kind: CronJob
 metadata:
   labels:
+    launcher.gokure.dev/application: my-cronjob
     launcher.gokure.dev/component: cleanup
   name: cleanup
   namespace: default
@@ -9,13 +10,14 @@ spec:
   jobTemplate:
     metadata:
       labels:
+        launcher.gokure.dev/application: my-cronjob
         launcher.gokure.dev/component: cleanup
     spec:
       activeDeadlineSeconds: 900
       template:
         metadata:
           labels:
-            app: cleanup
+            launcher.gokure.dev/application: my-cronjob
             launcher.gokure.dev/component: cleanup
         spec:
           activeDeadlineSeconds: 600

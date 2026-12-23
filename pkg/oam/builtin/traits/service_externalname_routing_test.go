@@ -375,8 +375,8 @@ func TestSiblingGroup_ClusterIPMemberSameRouteKeepsComponentPolicy(t *testing.T)
 		t.Fatalf("synthesized allows = %v, want only db-allow-ingress-traffic", allows)
 	}
 	np := synthesizedNetworkPolicy(t, cluster, "db-allow-ingress-traffic")
-	if sel := np.Spec.PodSelector.MatchLabels; len(sel) != 1 || sel[componentLabelKey] != "db" {
-		t.Errorf("podSelector = %v, want only the component label of db", sel)
+	if sel := np.Spec.PodSelector.MatchLabels; len(sel) != 2 || sel[componentLabelKey] != "db" {
+		t.Errorf("podSelector = %v, want the application and component labels of db", sel)
 	}
 	if len(np.Spec.Ingress) != 1 || len(np.Spec.Ingress[0].Ports) != 1 ||
 		np.Spec.Ingress[0].Ports[0].Port.IntVal != 5432 || *np.Spec.Ingress[0].Ports[0].Protocol != corev1.ProtocolTCP {

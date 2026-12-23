@@ -3,11 +3,11 @@ package oam
 import (
 	"encoding/json"
 	"fmt"
-	"maps"
 	"slices"
 	"strings"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	utiljson "k8s.io/apimachinery/pkg/util/json"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -435,7 +435,8 @@ func readGeneratedObject(obj client.Object) (generatedObject, error) {
 // so a reserved key is refused as one (ErrReservedMetadataKey) whatever the
 // labels beside it hold.
 func (o *ownedConfig) check(obj client.Object) error {
-	if o.reserved == nil && o.component == "" && o.kinds == nil && o.target == nil {
+	labels := o.ownLabelKeys()
+	if o.reserved == nil && len(labels) == 0 && o.kinds == nil && o.target == nil {
 		return nil
 	}
 	if err := o.checkObjectKinds(obj); err != nil {
@@ -445,7 +446,7 @@ func (o *ownedConfig) check(obj client.Object) error {
 		return err
 	}
 	checked := appliedSelfAndMembers(obj)
-	if o.reserved == nil && o.component == "" {
+	if o.reserved == nil && len(labels) == 0 {
 		return nil
 	}
 	// An object that cannot be read is refused by the first check that reads it.
@@ -466,92 +467,50 @@ func (o *ownedConfig) check(obj client.Object) error {
 		}
 		generated = append(generated, g)
 	}
-	if o.component == "" {
-		return nil
-	}
-	for _, g := range generated {
-		if err := o.checkComponentLabel(g); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// componentLabelValues returns the values the component label's key may hold on
-// what the config generates: the owning component's.
-//
-// With ComponentLabelKey "app" there is a second one. The kinds write the `app`
-// label themselves, valued with the name of the component after lowering they
-// generate for, which is the owner's except for an entry a lowering rule
-// emitted under a name of its own. That value is launcher's own output, and no
-// document can change it, so it is accepted on that entry's objects. It is no
-// other component's value: the transform refuses a document in which it would
-// be (checkEntryLabelValues). Such an entry's pods then carry the entry's value,
-// and the NetworkPolicies synthesized for the entry select it beside the
-// owner's (componentPodSelector).
-func (o *ownedConfig) componentLabelValues() []string {
-	values := []string{ComponentLabelValue(o.component)}
-	if o.labelKey == appLabelKey && o.entry != "" && o.entry != o.component {
-		values = append(values, ComponentLabelValue(o.entry))
-	}
-	return values
-}
-
-// checkEntryLabelValues refuses, under the component label key `app`, a document
-// in which a lowering rule emitted an entry for one component under a name
-// whose label value is another component's. The kinds label such an entry's
-// objects with the entry's value (componentLabelValues), which would be the
-// value the other component's NetworkPolicies select by. Lowering's own name
-// checks do not see it where the other component was itself lowered into
-// entries under other names. owners holds the authored component of every
-// entry after lowering, by the entry's name; "" is the document as a whole.
-//
-// It compares label values, not names: a name over 63 characters is projected
-// onto a shorter value (ComponentLabelValue), and an entry named as that
-// projection carries the same label as the component.
-func checkEntryLabelValues(owners map[string]string, labelKey string) error {
-	if labelKey != appLabelKey {
-		return nil
-	}
-	byValue := map[string]string{}
-	for _, component := range owners {
-		if component != "" {
-			byValue[ComponentLabelValue(component)] = component
-		}
-	}
-	for _, entry := range slices.Sorted(maps.Keys(owners)) {
-		component := owners[entry]
-		if component == "" || entry == component {
-			continue
-		}
-		if other, taken := byValue[ComponentLabelValue(entry)]; taken && other != component {
-			return &ComponentLabelError{
-				Refused:   ComponentLabelOfAnotherComponent,
-				Component: component,
-				Key:       labelKey,
-				Value:     ComponentLabelValue(entry),
-				Want:      ComponentLabelValue(component),
-				Entry:     entry,
-				Other:     other,
+	for _, label := range labels {
+		for _, g := range generated {
+			if err := o.checkComponentLabel(g, label); err != nil {
+				return err
 			}
 		}
 	}
 	return nil
 }
 
-// checkComponentLabel refuses g when it carries the component label's key with
-// a value that is not the owning component's (componentLabelValues), in any
-// place it holds metadata in (metadataHolders) but metadata that reaches no
-// pods, whoever wrote it there: a passthrough or manifests object, a rendered
-// chart, a kind's own property. An absent key is not refused: the wrapper
-// writes the label where it writes one at all (stampComponentLabel). A null
-// value is the empty string the cluster reads it as, and a value that is no
-// string is refused as such.
+// ownLabelKey is one label the wrapper writes and holds what the config
+// generates to.
+type ownLabelKey struct {
+	key, value string
+	// application is the application's name on the application label, "" on the
+	// component label.
+	application string
+}
+
+// ownLabelKeys returns the labels the wrapper writes, the application label
+// first: none of the component's on an application the document as a whole owns,
+// and no application label where the wrapper was given no application name.
+func (o *ownedConfig) ownLabelKeys() []ownLabelKey {
+	var keys []ownLabelKey
+	if name := o.selectors.application; name != "" {
+		keys = append(keys, ownLabelKey{key: ApplicationLabelKeyForDomain(o.selectors.domain), value: ComponentLabelValue(name), application: name})
+	}
+	if o.component != "" {
+		keys = append(keys, ownLabelKey{key: ComponentLabelKeyForDomain(o.selectors.domain), value: ComponentLabelValue(o.component)})
+	}
+	return keys
+}
+
+// checkComponentLabel refuses g when it carries the key of one of the wrapper's
+// labels with another value than the wrapper's, in any place it holds metadata
+// in (metadataHolders) but metadata that reaches no pods, whoever wrote it there:
+// a passthrough or manifests object, a rendered chart, a kind's own property. An
+// absent key is not refused: the wrapper writes the label where it writes one at
+// all (stampComponentLabel). A null value is the empty string the cluster reads
+// it as, and a value that is no string is refused as such.
 //
 // A workload whose own selector requires another value for the key is refused
 // too (checkWorkloadSelector).
-func (o *ownedConfig) checkComponentLabel(g generatedObject) error {
-	accepted := o.componentLabelValues()
+func (o *ownedConfig) checkComponentLabel(g generatedObject, label ownLabelKey) error {
 	for _, h := range metadataHolders(g.group, g.kind) {
 		if h.noPods {
 			continue
@@ -565,28 +524,28 @@ func (o *ownedConfig) checkComponentLabel(g generatedObject) error {
 			if err != nil {
 				return errors.Errorf("component label: %s: %s: %w", g.where, held.path, err)
 			}
-			raw, carried := labels[o.labelKey]
+			raw, carried := labels[label.key]
 			if !carried {
 				continue
 			}
 			got, isString := raw.(string)
 			if raw != nil && !isString {
-				return errors.Errorf("component label: %s: %s[%q] is a %T, not a string", g.where, held.labels, o.labelKey, raw)
+				return errors.Errorf("component label: %s: %s[%q] is a %T, not a string", g.where, held.labels, label.key, raw)
 			}
-			if !slices.Contains(accepted, got) {
-				refusal := o.componentLabelRefusal(g, ComponentLabelForeignValue, held.labels)
+			if got != label.value {
+				refusal := o.componentLabelRefusal(g, label, ComponentLabelForeignValue, held.labels)
 				refusal.Value = got
 				return refusal
 			}
 		}
 	}
-	return o.checkWorkloadSelector(g, accepted)
+	return o.checkWorkloadSelector(g, label)
 }
 
 // checkWorkloadSelector refuses a workload whose own selector requires, for the
-// component label's key, values of which none is accepted: its pods could not
-// carry the component's value, and the cluster refuses a workload whose
-// selector does not match its pod template.
+// label's key, values of which none is the label's: its pods could not carry
+// the wrapper's value, and the cluster refuses a workload whose selector does
+// not match its pod template.
 //
 // It refuses too a workload whose pod template carries no value for the key
 // and whose selector rules the label out (selectorRulesOut): the label could
@@ -599,7 +558,7 @@ func (o *ownedConfig) checkComponentLabel(g generatedObject) error {
 // held to the label. The kinds refuse such a selector at their strict decode,
 // and a passthrough document is refused when the environment policy reads it,
 // both before generation; a consumer's own config passes through neither.
-func (o *ownedConfig) checkWorkloadSelector(g generatedObject, accepted []string) error {
+func (o *ownedConfig) checkWorkloadSelector(g generatedObject, label ownLabelKey) error {
 	for _, k := range podTemplateKinds {
 		// A PodTemplate has no spec around its template and no selector.
 		if g.group != k.group || g.kind != k.kind || len(k.spec) == 0 {
@@ -623,18 +582,18 @@ func (o *ownedConfig) checkWorkloadSelector(g generatedObject, accepted []string
 		var decoded *metav1.LabelSelector
 		var required [][]string
 		if k.labelMapSelector {
-			required, err = labelMapRequiredValues(selector, o.labelKey)
+			required, err = labelMapRequiredValues(selector, label.key)
 		} else if decoded, err = decodeLabelSelector(selector); err == nil {
-			required = requiredLabelValues(decoded, o.labelKey)
+			required = requiredLabelValues(decoded, label.key)
 		}
 		if err != nil {
 			return errors.Errorf("component label: %s: %s: %w", g.where, path, err)
 		}
 		for _, required := range required {
-			if slices.ContainsFunc(required, func(v string) bool { return slices.Contains(accepted, v) }) {
+			if slices.Contains(required, label.value) {
 				continue
 			}
-			refusal := o.componentLabelRefusal(g, ComponentLabelSelectorRequiresAnother, path)
+			refusal := o.componentLabelRefusal(g, label, ComponentLabelSelectorRequiresAnother, path)
 			refusal.Required = slices.Clone(required)
 			return refusal
 		}
@@ -643,22 +602,86 @@ func (o *ownedConfig) checkWorkloadSelector(g generatedObject, accepted []string
 		if k.labelMapSelector {
 			continue
 		}
-		rulesOut, err := o.selectorRulesOutLabel(spec, decoded)
+		rulesOut, err := selectorRulesOutLabel(spec, decoded, label)
 		if err != nil {
 			return errors.Errorf("component label: %s: %w", g.where, err)
 		}
 		if rulesOut {
-			return o.componentLabelRefusal(g, ComponentLabelSelectorRulesOut, path)
+			return o.componentLabelRefusal(g, label, ComponentLabelSelectorRulesOut, path)
 		}
 	}
 	return nil
+}
+
+// checkSelectorSelectsTemplate refuses a workload whose own selector does not
+// match the labels of its pod template, on obj and every object it stands for.
+// The API server refuses such a workload, and launcher adds no label beyond its
+// own that the selector may have counted on (go-kure/launcher#2075). It reads
+// the labels obj ends with: the author's, a trait's and launcher's. A workload
+// with no selector or no pod template is not this check's.
+func (o *ownedConfig) checkSelectorSelectsTemplate(obj client.Object) error {
+	for _, applied := range appliedSelfAndMembers(obj) {
+		g, err := readGeneratedObject(applied)
+		if err != nil {
+			return errors.Errorf("selector: %s: %w", g.where, err)
+		}
+		for _, k := range podTemplateKinds {
+			if g.group != k.group || g.kind != k.kind || len(k.spec) == 0 {
+				continue
+			}
+			selector, podLabels, err := selectorAndPodLabels(g.content, k.spec, k.labelMapSelector)
+			if err != nil {
+				return errors.Errorf("selector: %s: %w", g.where, err)
+			}
+			if selector != nil && !selector.Matches(podLabels) {
+				return errors.Errorf("component %q: %s: the selector %q does not match the pod template labels %v: the cluster refuses such a workload; put the labels it selects on the pod template, or select by labels the pods carry",
+					o.reportedComponent(), g.where, selector.String(), podLabels)
+			}
+		}
+	}
+	return nil
+}
+
+// selectorAndPodLabels reads the selector and the pod template labels of the
+// workload spec at path in content. The selector is nil where the spec is
+// absent, has no selector or no template, or the selector cannot be read.
+// labelMap says the selector is a plain label map (ReplicationController).
+func selectorAndPodLabels(content map[string]any, path []string, labelMap bool) (labels.Selector, labels.Set, error) {
+	spec, found, err := nestedObject(content, path...)
+	if err != nil || !found {
+		return nil, nil, err
+	}
+	selector, found, err := objectField(spec, "selector")
+	if err != nil || !found {
+		return nil, nil, err
+	}
+	template, found, err := objectField(spec, "template")
+	if err != nil || !found {
+		return nil, nil, err
+	}
+	podLabels, err := labelsOf(template)
+	if err != nil {
+		return nil, nil, errors.Errorf("template: %w", err)
+	}
+	if labelMap {
+		selector = map[string]any{"matchLabels": selector}
+	}
+	// A selector that cannot be read matches nothing the pods could be held to:
+	// it is the API server's to refuse, as its other value rules are.
+	decoded, decodeErr := decodeLabelSelector(selector)
+	if decodeErr == nil {
+		if matcher, convertErr := metav1.LabelSelectorAsSelector(decoded); convertErr == nil {
+			return matcher, podLabels, nil
+		}
+	}
+	return nil, podLabels, nil
 }
 
 // selectorRulesOutLabel reports whether the workload spec's selector rules out
 // the label the wrapper would write on its pod template (selectorRulesOut). A
 // template that carries the key already is held to its value instead
 // (checkComponentLabel), and an absent or null one has no pods to label.
-func (o *ownedConfig) selectorRulesOutLabel(spec map[string]any, selector *metav1.LabelSelector) (bool, error) {
+func selectorRulesOutLabel(spec map[string]any, selector *metav1.LabelSelector, label ownLabelKey) (bool, error) {
 	template, found, err := objectField(spec, "template")
 	if err != nil || !found {
 		return false, err
@@ -667,10 +690,10 @@ func (o *ownedConfig) selectorRulesOutLabel(spec map[string]any, selector *metav
 	if err != nil {
 		return false, errors.Errorf("template: %w", err)
 	}
-	if _, carried := podLabels[o.labelKey]; carried {
+	if _, carried := podLabels[label.key]; carried {
 		return false, nil
 	}
-	return selectorRulesOut(selector, podLabels, o.labelKey, ComponentLabelValue(o.component)), nil
+	return selectorRulesOut(selector, podLabels, label.key, label.value), nil
 }
 
 // decodeLabelSelector reads a workload's label selector as the API server
@@ -694,84 +717,77 @@ func decodeLabelSelector(selector map[string]any) (*metav1.LabelSelector, error)
 // componentLabelRefusal is the refusal of g for the owning component, with what
 // every refusal of an object says. The caller adds the value, or the values a
 // selector requires.
-func (o *ownedConfig) componentLabelRefusal(g generatedObject, refused ComponentLabelRefusal, path string) *ComponentLabelError {
+func (o *ownedConfig) componentLabelRefusal(g generatedObject, label ownLabelKey, refused ComponentLabelRefusal, path string) *ComponentLabelError {
 	return &ComponentLabelError{
-		Refused:   refused,
-		Component: o.component,
-		Kind:      schema.GroupKind{Group: g.group, Kind: g.kind},
-		Namespace: g.obj.GetNamespace(),
-		Name:      g.obj.GetName(),
-		Object:    g.where,
-		Path:      path,
-		Key:       o.labelKey,
-		Want:      ComponentLabelValue(o.component),
+		Refused:     refused,
+		Component:   o.reportedComponent(),
+		Application: label.application,
+		Kind:        schema.GroupKind{Group: g.group, Kind: g.kind},
+		Namespace:   g.obj.GetNamespace(),
+		Name:        g.obj.GetName(),
+		Object:      g.where,
+		Path:        path,
+		Key:         label.key,
+		Want:        label.value,
 	}
 }
 
-// ComponentLabelError is the refusal of a component label value that is not the
-// component's (go-kure/launcher#790). Refused says which of five it is: a value
-// an object holds, the values a workload's selector requires, a workload's
-// selector that rules the label out, the value a kind component's `labels`
-// property holds, or the value the kinds would write for an entry a lowering
-// rule emitted.
+// ComponentLabelError is the refusal of a value under the component label's or
+// the application label's key that is not the one launcher writes
+// (go-kure/launcher#790, go-kure/launcher#2075). Refused says which of four it
+// is: a value an object holds, the values a workload's selector requires, a
+// workload's selector that rules the label out, or the value a kind component's
+// `labels` property holds.
 //
-// Generation returns the first three and the transform the other two, each on its
+// Generation returns the first three and the transform the last one, each on its
 // own or wrapped, so it is found with errors.As. It answers to
 // ErrComponentLabelValue under errors.Is, which it unwraps to.
 //
 // One refusal is withheld: of an object that can repeat a sensitive value, when
 // the render without those values is not refused in the same words
-// (SensitiveRenderer, go-kure/launcher#1784). It holds Refused, Component, Key,
-// Want and, for an object of a type the decode knows, Kind. Every other field is
-// empty, and Error returns a text that names neither the object nor what it
-// holds.
+// (SensitiveRenderer, go-kure/launcher#1784). It holds Refused, Component,
+// Application, Key, Want and, for an object of a type the decode knows, Kind.
+// Every other field is empty, and Error returns a text that names neither the
+// object nor what it holds.
 type ComponentLabelError struct {
 	// Refused says what is refused.
 	Refused ComponentLabelRefusal
-	// Component is the component that owns the object, the property or the
-	// entry. For ComponentLabelInLabelsProperty under the key `app`, the
-	// property is held first to the `app` value the kinds write, that of the
-	// name of the component after lowering, then to the owner's: Component and
-	// Want are those of the one the value fails.
+	// Component is the component that owns the object or the property. On an
+	// object the document as a whole owns it is the component the object came
+	// from.
 	Component string
+	// Application is the application's name where Key is the application
+	// label's, empty where it is the component label's.
+	Application string
 	// Kind is the object's group and kind: the ones it states, else, for a typed
 	// object of a kind the check reads more than the metadata of, its Go type's.
 	// It is zero for any other typed object that states no kind, and where no
-	// object is refused: for a property and for an entry.
+	// object is refused: for a property.
 	Kind schema.GroupKind
 	// Namespace is the object's namespace as it was generated, empty when the
 	// object states none. The text does not print it.
 	Namespace string
 	// Name is the object's name. On a member of a list envelope, Kind, Namespace
-	// and Name are the member's. It is empty for a property and for an entry.
+	// and Name are the member's. It is empty for a property.
 	Name string
 	// Object is the object as the text names it: `Deployment "web"`, with the Go
-	// type in place of the kind when Kind is zero. It is empty for a property
-	// and for an entry.
+	// type in place of the kind when Kind is zero. It is empty for a property.
 	Object string
 	// Path is where what is refused is held: an object's labels
 	// ("spec.template.metadata.labels", and with the element's index where
 	// they are in a list, "spec.acme.solvers[0].http01.ingress.podTemplate.metadata.labels")
-	// or selector ("spec.selector"), or the property ("labels"). It is empty
-	// for an entry.
+	// or selector ("spec.selector"), or the property ("labels").
 	Path string
-	// Key is the component label's key.
+	// Key is the label's key.
 	Key string
 	// Value is the value refused: the one the object or the property holds under
-	// Key, or the one the kinds would write for the entry. It is empty for a
-	// selector.
+	// Key. It is empty for a selector.
 	Value string
 	// Required is the values a selector requires Key to have one of, none of
-	// which is the component's. It is nil otherwise.
+	// which is Want. It is nil otherwise.
 	Required []string
-	// Want is the component label's value for Component.
+	// Want is the value launcher writes under Key.
 	Want string
-	// Entry is the name of the component after lowering whose value is refused,
-	// for an entry; empty otherwise.
-	Entry string
-	// Other is the component whose label value the entry's is, for an entry;
-	// empty otherwise.
-	Other string
 	// withheld is the text of a refusal that is withheld, empty otherwise.
 	withheld string
 }
@@ -780,29 +796,24 @@ type ComponentLabelError struct {
 type ComponentLabelRefusal string
 
 const (
-	// ComponentLabelForeignValue is an object that holds the component label's
-	// key with a value that is not its component's, in its own labels, a pod
-	// template's, or the metadata an operator hands on to its pods.
+	// ComponentLabelForeignValue is an object that holds the label's key with a
+	// value that is not launcher's, in its own labels, a pod template's, or the
+	// metadata an operator hands on to its pods.
 	ComponentLabelForeignValue ComponentLabelRefusal = "foreign value"
 	// ComponentLabelSelectorRequiresAnother is a workload whose own selector
-	// requires, for the component label's key, values none of which is its
-	// component's.
+	// requires, for the label's key, values none of which is launcher's.
 	ComponentLabelSelectorRequiresAnother ComponentLabelRefusal = "selector requires another value"
 	// ComponentLabelSelectorRulesOut is a workload whose own selector rules the
-	// component label out of a pod template that carries no value for it: by a
-	// DoesNotExist on the key, or a NotIn that holds the component's value. The
-	// label could not be written there, so no NetworkPolicy generated for the
-	// component would select its pods.
+	// label out of a pod template that carries no value for it: by a
+	// DoesNotExist on the key, or a NotIn that holds launcher's value. The label
+	// could not be written there, so no selector launcher writes would pick its
+	// pods.
 	ComponentLabelSelectorRulesOut ComponentLabelRefusal = "selector rules the label out"
 	// ComponentLabelInLabelsProperty is a kind component whose `labels`
-	// property holds the component label's key with a value that is not its
-	// component's. The transform refuses it (withObjectMetadata), before there
-	// is an object to name.
+	// property holds the label's key with a value that is not launcher's. The
+	// transform refuses it (withObjectMetadata), before there is an object to
+	// name.
 	ComponentLabelInLabelsProperty ComponentLabelRefusal = "labels property holds a foreign value"
-	// ComponentLabelOfAnotherComponent is an entry a lowering rule emitted for
-	// one component whose `app` label value is another component's, under the
-	// component label key `app`. The transform refuses it.
-	ComponentLabelOfAnotherComponent ComponentLabelRefusal = "entry carries another component's value"
 )
 
 // Error returns the refusal's text, which the document's author reads: what
@@ -811,21 +822,22 @@ func (e *ComponentLabelError) Error() string {
 	if e.withheld != "" {
 		return e.withheld
 	}
+	label := fmt.Sprintf("the component label of component %q (%q)", e.Component, e.Want)
+	if e.Application != "" {
+		label = fmt.Sprintf("the application label of application %q (%q)", e.Application, e.Want)
+	}
 	switch e.Refused {
 	case ComponentLabelSelectorRequiresAnother:
-		return fmt.Sprintf("%s: %s requires %s for the label %q, not the component label of component %q (%q): launcher sets that label on the pod template, and the NetworkPolicies generated for the component select by it; take the label out of the selector, or require that value",
-			e.Object, e.Path, quotedValues(e.Required), e.Key, e.Component, e.Want)
+		return fmt.Sprintf("%s: %s requires %s for the label %q, not %s: launcher sets that label on the pod template, and the selectors it writes pick the pods by it; take the label out of the selector, or require that value",
+			e.Object, e.Path, quotedValues(e.Required), e.Key, label)
 	case ComponentLabelSelectorRulesOut:
-		return fmt.Sprintf("%s: %s rules out the label %q with the component label of component %q (%q): launcher sets that label on the pod template, and the NetworkPolicies generated for the component select by it, so the pods would be outside them; take the label out of the selector",
-			e.Object, e.Path, e.Key, e.Component, e.Want)
-	case ComponentLabelOfAnotherComponent:
-		return fmt.Sprintf("component %q: its lowering emitted %q, whose `app` label value %q is the component label of component %q: with the component label key %q the objects of %q would carry the label the NetworkPolicies generated for %q select by; rename one of the two components",
-			e.Component, e.Entry, e.Value, e.Other, e.Key, e.Entry, e.Other)
+		return fmt.Sprintf("%s: %s rules out the label %q with %s: launcher sets that label on the pod template, and the selectors it writes pick the pods by it, so they would miss these; take the label out of the selector",
+			e.Object, e.Path, e.Key, label)
 	default:
 		// A value an object or the property holds: ComponentLabelForeignValue
 		// and ComponentLabelInLabelsProperty.
-		text := fmt.Sprintf("%s[%q]: %q is not the component label of component %q (%q): launcher sets that label on everything the component generates, and the NetworkPolicies generated for the component select by it; remove the label, or write that value",
-			e.Path, e.Key, e.Value, e.Component, e.Want)
+		text := fmt.Sprintf("%s[%q]: %q is not %s: launcher sets that label on what it generates, and the selectors it writes pick pods by it; remove the label, or write that value",
+			e.Path, e.Key, e.Value, label)
 		if e.Refused == ComponentLabelInLabelsProperty {
 			// The property is the component's: there is no object to name.
 			return text

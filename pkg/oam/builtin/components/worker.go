@@ -35,7 +35,7 @@ import (
 // only:
 //
 //   - `affinity`: the four-key shorthand is evaluated exactly as worker
-//     evaluated it (buildAffinity, over the component's own app label) and
+//     evaluated it (buildAffinity, over the component's selector labels) and
 //     emitted as the raw corev1 shape `deployment` publishes; omitted when the
 //     shorthand evaluates to nothing.
 //
@@ -137,7 +137,7 @@ func (r WorkerRule) LowerComponent(comp *oam.Component, lctx oam.LoweringContext
 	// Every declared key the rule does not evaluate itself, as written
 	// (roleKeys, which the key map the rule publishes is built from).
 	props := r.keys().forward(comp.Properties)
-	if affinity := buildAffinity(opinions.affinity, appLabels(comp.Name)); affinity != nil {
+	if affinity := buildAffinity(opinions.affinity, comp.SelectorLabels()); affinity != nil {
 		raw, err := runtime.DefaultUnstructuredConverter.ToUnstructured(affinity)
 		if err != nil {
 			return oam.LoweringResult{}, errors.Wrap(err, "affinity: converting the evaluated shorthand")

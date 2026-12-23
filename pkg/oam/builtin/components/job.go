@@ -15,9 +15,9 @@ import (
 // Its properties are the top-level json fields of batchv1.JobSpec, decoded
 // strictly (decodeKindSpec), as the replicaset kind's are. It emits the Job,
 // named after the component in the build namespace, with the authored spec.
-// One thing is added: the `app` label on the pod template, beside the authored
+// One thing is added: the selector labels on the pod template, beside the authored
 // labels, which every workload kind gives its pods and launcher's traits and
-// Services select on (podTemplateAppLabels). The object itself gets no label,
+// Services select on (podTemplateSelectorLabels). The object itself gets no label,
 // no annotation and no default of launcher's. A selector is the author's
 // alone: the job controller generates one when none is written.
 // TestCoreKindSchemas_CoverSpec keeps the published key set equal to the
@@ -38,7 +38,7 @@ func (h *JobHandler) PropertySchema() map[string]oam.PropertySchema {
 
 // schema derives what PropertySchema publishes.
 func (h *JobHandler) schema() map[string]oam.PropertySchema {
-	template := podTemplateSchema("Required. Job spec.template: the pod the Job runs. Its spec is held to what the pod kind holds its own to (containers required, the image rule, ephemeralContainers, priority and overhead refused) and to the environment policy; restartPolicy must be Never or OnFailure, which the API server checks when the object is applied. metadata.labels gains the `app` label; an authored `app` with another value is refused.")
+	template := podTemplateSchema("Required. Job spec.template: the pod the Job runs. Its spec is held to what the pod kind holds its own to (containers required, the image rule, ephemeralContainers, priority and overhead refused) and to the environment policy; restartPolicy must be Never or OnFailure, which the API server checks when the object is applied. metadata.labels gains the application and component labels; an authored value of either that differs is refused.")
 	template.Required = true
 	return withAPIDepth("job", oam.DeclareBounds(map[string]oam.PropertySchema{
 		"template":                template,
@@ -54,7 +54,7 @@ func (h *JobHandler) schema() map[string]oam.PropertySchema {
 		"podReplacementPolicy":    withEnum(oam.PropertySchema{Type: oam.PropertyTypeString, Description: "Job spec.podReplacementPolicy: when a terminating pod is replaced, TerminatingOrFailed or Failed."}, orEmpty(podReplacements)...),
 		"managedBy":               {Type: oam.PropertyTypeString, Description: "Job spec.managedBy: the controller that syncs this Job, instead of the built-in one."},
 		"manualSelector":          {Type: oam.PropertyTypeBoolean, Description: "Job spec.manualSelector: true takes the authored selector as it is. Without it the API server adds a controller-uid label to the selector and to the template's labels."},
-		"selector":                podObjectSchema("Job spec.selector: the label selector over the pods the Job owns. Leave it out and the job controller generates one. An authored selector that rules out the `app` label launcher adds to the template is refused.", "LabelSelector"),
+		"selector":                podObjectSchema("Job spec.selector: the label selector over the pods the Job owns. Leave it out and the job controller generates one. An authored selector that does not match the labels the template ends with is refused.", "LabelSelector"),
 		"podFailurePolicy":        podObjectSchema("Job spec.podFailurePolicy: what the Job does about a failed pod, by exit code or pod condition.", "PodFailurePolicy"),
 		"successPolicy":           podObjectSchema("Job spec.successPolicy: when an Indexed job counts as succeeded.", "SuccessPolicy"),
 		"scheduling":              podObjectSchema("Job spec.scheduling: the pod placement of a suspended Job, which a controller may update before it starts.", "JobSchedulingConfiguration"),
@@ -97,6 +97,7 @@ func (h *JobHandler) ToApplicationConfig(component *oam.Component, namespace str
 	if err := validateJobNameAllowsCompletions(kindObjectName(cfg.ObjectName, component.Name), component.Name, cfg.Spec); err != nil {
 		return nil, err
 	}
+	cfg.selectorLabels = component.SelectorLabels()
 	if _, err := cfg.validate(component.Name); err != nil {
 		return nil, err
 	}
@@ -106,7 +107,9 @@ func (h *JobHandler) ToApplicationConfig(component *oam.Component, namespace str
 // JobConfig implements stack.ApplicationConfig for job components. Spec is the
 // decoded JobSpec exactly as authored.
 type JobConfig struct {
-	Name string
+	// selectorLabels is oam.Component.SelectorLabels, read at parse.
+	selectorLabels map[string]string
+	Name           string
 	// ObjectName names the Job (oam.Component.ObjectName); its labels keep
 	// Name. Empty for the application's name.
 	ObjectName string
@@ -124,20 +127,17 @@ type JobConfig struct {
 
 // validate refuses a spec the Job cannot be emitted from and returns the
 // labels of its pod template. The template is held to
-// validateBatchPodTemplateAt, its labels to podTemplateAppLabels, and an authored
-// selector must keep matching the template once the `app` label is on it
-// (refuseSelectorAgainstAppLabel). The API's other value rules are left to the
+// validateBatchPodTemplateAt, its labels to podTemplateSelectorLabels, and an authored
+// selector must keep matching the template once the selector labels are on it
+// (refuseSelectorAgainstPodLabels). The API's other value rules are left to the
 // API server.
 func (c *JobConfig) validate(component string) (map[string]string, error) {
 	if err := validateBatchPodTemplateAt("template.", &c.Spec.Template, imageLevelOrTagged(c.imageLevel)); err != nil {
 		return nil, err
 	}
-	labelled, err := podTemplateAppLabels(component, c.Spec.Template.Labels)
-	if err != nil {
-		return nil, err
-	}
+	labelled := podTemplateSelectorLabels(componentSelectorLabels(c.selectorLabels, component), c.Spec.Template.Labels)
 	if c.Spec.Selector != nil {
-		if err := refuseSelectorAgainstAppLabel(component, c.Spec.Selector, c.Spec.Template.Labels, labelled); err != nil {
+		if err := refuseSelectorAgainstPodLabels(component, c.Spec.Selector, c.Spec.Template.Labels, labelled); err != nil {
 			return nil, err
 		}
 	}
@@ -166,7 +166,7 @@ func (c *JobConfig) ApplyPolicy(p oam.EnvironmentPolicy) error {
 
 // Generate emits the Job, and nothing beside it: no ServiceAccount and no
 // claim (go-kure/launcher#702). It is kure's identity-only constructor, a deep
-// copy of the spec, and the `app` label on the pod template. The parse-time
+// copy of the spec, and the selector labels on the pod template. The parse-time
 // refusals the typed spec can show are repeated, since the config is exported
 // and the label and the name are valued from app.Name.
 func (c *JobConfig) Generate(app *stack.Application) ([]*client.Object, error) {

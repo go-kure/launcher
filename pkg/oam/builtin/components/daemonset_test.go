@@ -99,7 +99,7 @@ func TestDaemonsetHandler_EmitsAuthoredSpec(t *testing.T) {
 	if err := yaml.UnmarshalStrict([]byte(dsRich), &want); err != nil {
 		t.Fatalf("decoding the test spec: %v", err)
 	}
-	want.Template.Labels["app"] = "agent"
+	want.Template.Labels[clComponentKey] = "agent"
 	ds := dsGenerate(t, "agent", ptObject(t, dsRich), ptStrictPolicy(), nil)
 	if ds.APIVersion != "apps/v1" || ds.Kind != "DaemonSet" {
 		t.Errorf("GVK = %s %s, want apps/v1 DaemonSet", ds.APIVersion, ds.Kind)
@@ -108,7 +108,7 @@ func TestDaemonsetHandler_EmitsAuthoredSpec(t *testing.T) {
 		t.Errorf("name/namespace = %q/%q, want agent/%q", ds.Name, ds.Namespace, coreKindNamespace)
 	}
 	if !reflect.DeepEqual(ds.Spec, want) {
-		t.Errorf("spec differs from the authored one plus the app label:\n got %+v\nwant %+v", ds.Spec, want)
+		t.Errorf("spec differs from the authored one plus the component label:\n got %+v\nwant %+v", ds.Spec, want)
 	}
 }
 
@@ -235,13 +235,13 @@ func TestDaemonsetHandler_ActiveDeadlineReasonNamesTheKind(t *testing.T) {
 	}
 }
 
-// TestDaemonsetHandler_SelectorAndTheAppLabel: a selector that matches the
-// authored template labels and stops matching once the `app` label is on them is
-// refused, and an authored `app` label with another value is refused too.
-func TestDaemonsetHandler_SelectorAndTheAppLabel(t *testing.T) {
+// TestDaemonsetHandler_SelectorAndTheSelectorLabels: a selector that matches the
+// authored template labels and stops matching once launcher's labels are on them
+// is refused.
+func TestDaemonsetHandler_SelectorAndTheSelectorLabels(t *testing.T) {
 	rules := func(op string) map[string]any {
 		return map[string]any{
-			"selector": map[string]any{"matchExpressions": []any{map[string]any{"key": "app", "operator": op}}},
+			"selector": map[string]any{"matchExpressions": []any{map[string]any{"key": clComponentKey, "operator": op}}},
 			"template": map[string]any{
 				"metadata": map[string]any{"labels": map[string]any{"tier": "agent"}},
 				"spec":     map[string]any{"containers": []any{map[string]any{"name": "app", "image": "registry.example/team/app:1.2.3"}}},
@@ -249,20 +249,14 @@ func TestDaemonsetHandler_SelectorAndTheAppLabel(t *testing.T) {
 		}
 	}
 	err := coreKindErr(&components.DaemonsetHandler{}, "daemonset", "agent", rules("DoesNotExist"))
-	if err == nil || !strings.Contains(err.Error(), "selector: rules out the label `app: agent`") {
-		t.Errorf("DoesNotExist: err = %v, want the app-label refusal", err)
+	if err == nil || !strings.Contains(err.Error(), "selector: rules out a label launcher sets") {
+		t.Errorf("DoesNotExist: err = %v, want the selector refusal", err)
 	}
 	if err := coreKindErr(&components.DaemonsetHandler{}, "daemonset", "agent", rules("Exists")); err != nil {
 		t.Errorf("Exists: refused: %v", err)
 	}
-	other := ptObject(t, dsPlain(htPlainPod))
-	other["template"].(map[string]any)["metadata"].(map[string]any)["labels"].(map[string]any)["app"] = "frontend"
-	err = coreKindErr(&components.DaemonsetHandler{}, "daemonset", "agent", other)
-	if err == nil || !strings.Contains(err.Error(), "template.metadata.labels.app: \"frontend\" is not the `app` label of component \"agent\"") {
-		t.Errorf("another app label: err = %v, want the refusal", err)
-	}
-	if ds := dsGenerate(t, "agent", ptObject(t, dsPlain(htPlainPod))); ds.Spec.Template.Labels["app"] != "agent" {
-		t.Errorf("template labels = %v, want the app label", ds.Spec.Template.Labels)
+	if ds := dsGenerate(t, "agent", ptObject(t, dsPlain(htPlainPod))); ds.Spec.Template.Labels[clComponentKey] != "agent" {
+		t.Errorf("template labels = %v, want the component label", ds.Spec.Template.Labels)
 	}
 }
 
@@ -369,7 +363,7 @@ func TestDaemonsetConfig_GenerateRepeatsTheParseRefusals(t *testing.T) {
 	if _, err := cfg.Generate(stack.NewApplication("agent", coreKindNamespace, cfg)); err != nil {
 		t.Fatalf("Generate of a valid config: %v", err)
 	}
-	if _, ok := cfg.Spec.Template.Labels["app"]; ok {
+	if _, ok := cfg.Spec.Template.Labels[clComponentKey]; ok {
 		t.Errorf("Generate wrote the app label into the config's template labels: %v", cfg.Spec.Template.Labels)
 	}
 

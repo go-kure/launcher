@@ -41,7 +41,7 @@ func TestServiceHandler_Generate_LoadBalancerFields(t *testing.T) {
 	})
 	want := corev1.ServiceSpec{
 		Type:     corev1.ServiceTypeLoadBalancer,
-		Selector: map[string]string{"app": "api"},
+		Selector: map[string]string{clComponentKey: "api"},
 		Ports: []corev1.ServicePort{
 			{Name: "http", Port: 80, TargetPort: intstr.FromInt32(8080), Protocol: corev1.ProtocolTCP, NodePort: 30080, AppProtocol: new("http")},
 			{Name: "grpc", Port: 9090, TargetPort: intstr.FromInt32(9090), Protocol: corev1.ProtocolTCP, AppProtocol: new("kubernetes.io/h2c")},
@@ -71,7 +71,7 @@ func TestServiceHandler_Generate_NewFieldsUnsetByDefault(t *testing.T) {
 	svc := generateService(t, "api", map[string]any{"ports": []any{map[string]any{"port": 80}}})
 	want := corev1.ServiceSpec{
 		Type:     corev1.ServiceTypeClusterIP,
-		Selector: map[string]string{"app": "api"},
+		Selector: map[string]string{clComponentKey: "api"},
 		Ports:    []corev1.ServicePort{{Port: 80, TargetPort: intstr.FromInt32(80), Protocol: corev1.ProtocolTCP}},
 	}
 	if !reflect.DeepEqual(svc.Spec, want) {
@@ -266,8 +266,8 @@ func TestServiceHandler_ExternalName(t *testing.T) {
 	if !reflect.DeepEqual(bare.Spec, want) {
 		t.Errorf("spec = %+v\nwant %+v", bare.Spec, want)
 	}
-	if len(bare.Labels) != 1 || bare.Labels["app"] != "db" {
-		t.Errorf("labels = %v, want app=db", bare.Labels)
+	if len(bare.Labels) != 1 || bare.Labels[clComponentKey] != "db" {
+		t.Errorf("labels = %v, want component db", bare.Labels)
 	}
 
 	// A trailing dot marks the name fully qualified and is kept as authored.

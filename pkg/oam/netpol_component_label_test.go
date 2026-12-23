@@ -71,7 +71,7 @@ func TestSynthesizeNetworkPolicies_LongComponentName_ProjectsSelector(t *testing
 		"edge":  {app: retarget},
 	}
 	const key = "launcher.gokure.dev/component"
-	if err := synthesizeNetworkPolicies(cluster, componentMap, key); err != nil {
+	if err := synthesizeNetworkPolicies(cluster, componentMap, selectorScope{domain: "launcher.gokure.dev"}); err != nil {
 		t.Fatalf("synthesizeNetworkPolicies: %v", err)
 	}
 	assertComponentSelector(t, synthesizedNPInBundle(t, bundle, self+"-allow-ingress-traffic").Spec.PodSelector, key, self)
@@ -86,7 +86,7 @@ func TestSynthesizeEgress_LongComponentName_ProjectsSelector(t *testing.T) {
 	peers := map[string][]netpol.EgressPeer{
 		name: {{Namespace: "db", PodSelector: &metav1.LabelSelector{MatchLabels: map[string]string{"app": "postgres"}}, Ports: []intstr.IntOrString{intstr.FromInt32(5432)}}},
 	}
-	if err := synthesizeEgressNetworkPolicies(cluster, componentMap, peers, ComponentLabel); err != nil {
+	if err := synthesizeEgressNetworkPolicies(cluster, componentMap, peers, selectorScope{}); err != nil {
 		t.Fatalf("synthesizeEgressNetworkPolicies: %v", err)
 	}
 	np := synthesizedNPInBundle(t, cluster.Node.Bundle, name+"-allow-egress-traffic")

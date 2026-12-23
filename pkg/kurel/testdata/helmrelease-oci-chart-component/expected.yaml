@@ -2,6 +2,7 @@ apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
   labels:
+    launcher.gokure.dev/application: podinfo
     launcher.gokure.dev/component: podinfo
   name: podinfo
   namespace: default
@@ -32,6 +33,7 @@ spec:
             template:
               metadata:
                 labels:
+                  launcher.gokure.dev/application: podinfo
                   launcher.gokure.dev/component: podinfo
         target:
           group: apps
@@ -46,6 +48,7 @@ spec:
             template:
               metadata:
                 labels:
+                  launcher.gokure.dev/application: podinfo
                   launcher.gokure.dev/component: podinfo
         target:
           group: apps
@@ -60,6 +63,7 @@ spec:
             template:
               metadata:
                 labels:
+                  launcher.gokure.dev/application: podinfo
                   launcher.gokure.dev/component: podinfo
         target:
           group: apps
@@ -74,6 +78,7 @@ spec:
             template:
               metadata:
                 labels:
+                  launcher.gokure.dev/application: podinfo
                   launcher.gokure.dev/component: podinfo
         target:
           group: batch
@@ -88,11 +93,13 @@ spec:
             jobTemplate:
               metadata:
                 labels:
+                  launcher.gokure.dev/application: podinfo
                   launcher.gokure.dev/component: podinfo
               spec:
                 template:
                   metadata:
                     labels:
+                      launcher.gokure.dev/application: podinfo
                       launcher.gokure.dev/component: podinfo
         target:
           group: batch
@@ -107,6 +114,7 @@ spec:
             template:
               metadata:
                 labels:
+                  launcher.gokure.dev/application: podinfo
                   launcher.gokure.dev/component: podinfo
         target:
           group: apps
@@ -121,6 +129,7 @@ spec:
             template:
               metadata:
                 labels:
+                  launcher.gokure.dev/application: podinfo
                   launcher.gokure.dev/component: podinfo
         target:
           group: ^$
@@ -134,6 +143,7 @@ spec:
           template:
             metadata:
               labels:
+                launcher.gokure.dev/application: podinfo
                 launcher.gokure.dev/component: podinfo
         target:
           group: ^$
@@ -144,6 +154,7 @@ spec:
           kind: Pod
           metadata:
             labels:
+              launcher.gokure.dev/application: podinfo
               launcher.gokure.dev/component: podinfo
             name: component-label
         target:

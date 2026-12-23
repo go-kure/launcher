@@ -2,6 +2,7 @@ apiVersion: cilium.io/v2
 kind: CiliumCIDRGroup
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: partners
   name: partners
 spec:
@@ -13,6 +14,7 @@ apiVersion: cilium.io/v2
 kind: CiliumCIDRGroup
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: none
   name: no-peers
 spec:

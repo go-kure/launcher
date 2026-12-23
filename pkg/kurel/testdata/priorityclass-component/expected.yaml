@@ -3,6 +3,7 @@ description: Workloads that must not be preempted.
 kind: PriorityClass
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: critical
   name: critical
 preemptionPolicy: Never
@@ -12,6 +13,7 @@ apiVersion: scheduling.k8s.io/v1
 kind: PriorityClass
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: batch
   name: batch
 value: -100
@@ -21,6 +23,7 @@ description: A class that authors no value carries 0.
 kind: PriorityClass
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: unvalued
   name: unvalued
 value: 0

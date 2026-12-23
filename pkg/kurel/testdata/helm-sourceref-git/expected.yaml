@@ -2,6 +2,7 @@ apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
   labels:
+    launcher.gokure.dev/application: monitoring
     launcher.gokure.dev/component: podinfo
   name: podinfo
   namespace: default
@@ -27,6 +28,7 @@ spec:
             template:
               metadata:
                 labels:
+                  launcher.gokure.dev/application: monitoring
                   launcher.gokure.dev/component: podinfo
         target:
           group: apps
@@ -41,6 +43,7 @@ spec:
             template:
               metadata:
                 labels:
+                  launcher.gokure.dev/application: monitoring
                   launcher.gokure.dev/component: podinfo
         target:
           group: apps
@@ -55,6 +58,7 @@ spec:
             template:
               metadata:
                 labels:
+                  launcher.gokure.dev/application: monitoring
                   launcher.gokure.dev/component: podinfo
         target:
           group: apps
@@ -69,6 +73,7 @@ spec:
             template:
               metadata:
                 labels:
+                  launcher.gokure.dev/application: monitoring
                   launcher.gokure.dev/component: podinfo
         target:
           group: batch
@@ -83,11 +88,13 @@ spec:
             jobTemplate:
               metadata:
                 labels:
+                  launcher.gokure.dev/application: monitoring
                   launcher.gokure.dev/component: podinfo
               spec:
                 template:
                   metadata:
                     labels:
+                      launcher.gokure.dev/application: monitoring
                       launcher.gokure.dev/component: podinfo
         target:
           group: batch
@@ -102,6 +109,7 @@ spec:
             template:
               metadata:
                 labels:
+                  launcher.gokure.dev/application: monitoring
                   launcher.gokure.dev/component: podinfo
         target:
           group: apps
@@ -116,6 +124,7 @@ spec:
             template:
               metadata:
                 labels:
+                  launcher.gokure.dev/application: monitoring
                   launcher.gokure.dev/component: podinfo
         target:
           group: ^$
@@ -129,6 +138,7 @@ spec:
           template:
             metadata:
               labels:
+                launcher.gokure.dev/application: monitoring
                 launcher.gokure.dev/component: podinfo
         target:
           group: ^$
@@ -139,6 +149,7 @@ spec:
           kind: Pod
           metadata:
             labels:
+              launcher.gokure.dev/application: monitoring
               launcher.gokure.dev/component: podinfo
             name: component-label
         target:
@@ -151,6 +162,7 @@ apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
   labels:
+    launcher.gokure.dev/application: monitoring
     launcher.gokure.dev/component: exporter
   name: exporter
   namespace: default
@@ -175,6 +187,7 @@ spec:
             template:
               metadata:
                 labels:
+                  launcher.gokure.dev/application: monitoring
                   launcher.gokure.dev/component: exporter
         target:
           group: apps
@@ -189,6 +202,7 @@ spec:
             template:
               metadata:
                 labels:
+                  launcher.gokure.dev/application: monitoring
                   launcher.gokure.dev/component: exporter
         target:
           group: apps
@@ -203,6 +217,7 @@ spec:
             template:
               metadata:
                 labels:
+                  launcher.gokure.dev/application: monitoring
                   launcher.gokure.dev/component: exporter
         target:
           group: apps
@@ -217,6 +232,7 @@ spec:
             template:
               metadata:
                 labels:
+                  launcher.gokure.dev/application: monitoring
                   launcher.gokure.dev/component: exporter
         target:
           group: batch
@@ -231,11 +247,13 @@ spec:
             jobTemplate:
               metadata:
                 labels:
+                  launcher.gokure.dev/application: monitoring
                   launcher.gokure.dev/component: exporter
               spec:
                 template:
                   metadata:
                     labels:
+                      launcher.gokure.dev/application: monitoring
                       launcher.gokure.dev/component: exporter
         target:
           group: batch
@@ -250,6 +268,7 @@ spec:
             template:
               metadata:
                 labels:
+                  launcher.gokure.dev/application: monitoring
                   launcher.gokure.dev/component: exporter
         target:
           group: apps
@@ -264,6 +283,7 @@ spec:
             template:
               metadata:
                 labels:
+                  launcher.gokure.dev/application: monitoring
                   launcher.gokure.dev/component: exporter
         target:
           group: ^$
@@ -277,6 +297,7 @@ spec:
           template:
             metadata:
               labels:
+                launcher.gokure.dev/application: monitoring
                 launcher.gokure.dev/component: exporter
         target:
           group: ^$
@@ -287,6 +308,7 @@ spec:
           kind: Pod
           metadata:
             labels:
+              launcher.gokure.dev/application: monitoring
               launcher.gokure.dev/component: exporter
             name: component-label
         target:

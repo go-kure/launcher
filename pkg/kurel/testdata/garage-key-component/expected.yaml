@@ -2,6 +2,7 @@ apiVersion: garage.rajsingh.info/v1beta1
 kind: GarageKey
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: backups-s3
   name: backups-s3
   namespace: storage
@@ -23,6 +24,7 @@ apiVersion: garage.rajsingh.info/v1beta1
 kind: GarageKey
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: restore
   name: restore-s3
   namespace: storage

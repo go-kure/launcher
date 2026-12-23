@@ -2,6 +2,7 @@ apiVersion: external-secrets.io/v1
 kind: ClusterSecretStore
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: vault-cluster-store
   name: vault-cluster-store
 spec:
@@ -29,6 +30,7 @@ apiVersion: external-secrets.io/v1
 kind: ClusterSecretStore
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: aws
   name: aws-parameters
 spec:

@@ -2,6 +2,7 @@ apiVersion: monitoring.coreos.com/v1
 kind: Probe
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: websites
   name: websites
   namespace: default
@@ -29,6 +30,7 @@ apiVersion: monitoring.coreos.com/v1
 kind: Probe
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: ingresses
   name: ingresses
   namespace: default
@@ -48,6 +50,7 @@ apiVersion: monitoring.coreos.com/v1
 kind: Probe
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: prober-only
   name: prober-only
   namespace: default

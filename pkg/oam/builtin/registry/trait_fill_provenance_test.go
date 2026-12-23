@@ -271,7 +271,7 @@ func traitFillApplication(t *testing.T, c traitFillCase, doc traitDoc) (*oam.App
 	app := &oam.Application{
 		APIVersion: oam.SupportedAPIVersion,
 		Kind:       "Application",
-		Metadata:   oam.Metadata{Name: "pkg", Namespace: "default"},
+		Metadata:   oam.Metadata{Name: "probe", Namespace: "default"},
 		Spec:       oam.ApplicationSpec{Components: []oam.Component{comp}},
 	}
 	validated, err := newTransformer().ValidateAuthoredProperties(app)

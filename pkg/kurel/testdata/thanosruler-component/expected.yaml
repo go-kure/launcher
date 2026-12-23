@@ -2,6 +2,7 @@ apiVersion: monitoring.coreos.com/v1
 kind: ThanosRuler
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: rules
     team: payments
   name: rules
@@ -46,6 +47,7 @@ apiVersion: monitoring.coreos.com/v1
 kind: ThanosRuler
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: defaults
   name: defaults
   namespace: default

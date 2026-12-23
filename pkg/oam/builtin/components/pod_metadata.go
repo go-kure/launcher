@@ -27,7 +27,7 @@ import (
 // The kind writes its labels first, the authored ones are added beside them, and
 // an authored key the kind set to another value is refused (mergePodMetadata),
 // as oam.ObjectMetadata.ApplyTo does for the object. The selector of the kind is
-// a map of its own (appLabels, deploymentComponentLabels), so nothing authored
+// a map of its own (componentSelectorLabels), so nothing authored
 // here reaches it.
 //
 // What is left to the checks that already read every generated pod template
@@ -55,8 +55,8 @@ func schemaPodMetadata(kind string) oam.PropertySchema {
 		Description: "Labels and annotations of the " + kind + "'s pod template, so of every pod it creates. " +
 			"They go on the pod template only, never on the object (use `labels` and `annotations` for that) and never in the selector. " +
 			"A change to either is a pod template change: the controller's update strategy decides whether it reaches existing pods (a CronJob only changes the Jobs it creates later; the API server refuses the change on a Job that is not suspended). Refused: a key or value that is no valid label or annotation, " +
-			"annotations over the size the API server accepts, `app` with another value than the component's, " +
-			"and the component label key with another value than the component's. A key the platform reserves is refused as on any pod template.",
+			"annotations over the size the API server accepts, the application or the component label with another value than launcher's." +
+			" A key the platform reserves is refused as on any pod template.",
 		Properties: map[string]oam.PropertySchema{
 			"labels":      {Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: "Labels for the pod template, as a map of strings."},
 			"annotations": {Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: "Annotations for the pod template, as a map of strings."},

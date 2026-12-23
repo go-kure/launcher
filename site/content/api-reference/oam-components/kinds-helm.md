@@ -91,7 +91,7 @@ see `valuesConfigMapName` below). Empty or absent `values` add no trait and no
 entry; `values` that are not a JSON object, a non-finite number in them, or a
 `valuesFrom` that is not a list are `helm:` build errors. Being an ordinary
 `configmap` trait, it is checked by that trait (a key it refuses, or data over
-the ConfigMap size limit, fails the build), labelled `app: <label value>` like
+the ConfigMap size limit, fails the build), labelled like
 the trait's other ConfigMaps, emitted after the HelmRelease, and moved with the
 release into the Flux namespace, since its `valuesFrom` names it. The trait
 builds its ConfigMap through the `configmap` kind's own code; the values travel
@@ -164,7 +164,7 @@ valuesKey: values.yaml}` is placed after the values ConfigMap's entry and before
 the authored entries, so the order is: values ConfigMap, values Secret,
 authored. No value of `secretValues` is written to the HelmRelease or to the
 values ConfigMap. Being an ordinary `secret` trait, it is checked by that trait
-(the 1 MiB limit), labelled `app: <label value>`, emitted after the HelmRelease,
+(the 1 MiB limit), labelled like the trait's other Secrets, emitted after the HelmRelease,
 and moved with the release into the Flux namespace. A change in `secretValues`
 renames the Secret and so changes the HelmRelease, which is what makes Flux
 upgrade the release at once (under this default name; see `valuesSecretName`

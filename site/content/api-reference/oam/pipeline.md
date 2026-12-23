@@ -541,31 +541,25 @@ each a **separate** additive resource (the authored `networkpolicy` /
      `endpoints` property refuses an `allPorts` key as unknown.
 
 The inbound/egress families select the component's own pods (the ingress recipients / the egress
-source pods) via a **derived `<domain>/component`** label by default — the domain comes
-from `TransformContext.Domain` (empty ⇒ the library default `gokure.dev`; the kurel CLI
-uses `launcher.gokure.dev`). The full key is overridable per transform through
-`TransformContext.ComponentLabelKey` (precedence: `ComponentLabelKey` > `<Domain>/component`
-> `gokure.dev/component`). Launcher puts that label on every object a component owns and on
+source pods) via the two derived labels, `<domain>/application` and `<domain>/component`; the
+domain comes from `TransformContext.Domain` (empty ⇒ the library default `gokure.dev`; the kurel
+CLI uses `launcher.gokure.dev`). Launcher puts both labels on every object a component owns and on
 its pod templates itself ([Component label and
 ownership](labels-and-ownership.md#component-label-and-ownership)), so the selector matches the component's pods
-with no caller labelling anything. The label is authoritative: a value an object already
-holds under the key is the component's own, or generation fails, so `ComponentLabelKey` must
-be a key nothing else writes.
+with no caller labelling anything, and no other application's. The labels are authoritative: a
+value an object already holds under either key is the one launcher writes, or generation fails.
 
-The selector **value** is `ComponentLabelValue(name)` of the authored component, not the raw
-component name, and the label launcher adds has the same value. A component name is a DNS-1123
-subdomain (up to 253 characters), a label value at most 63: `ComponentLabelValue` returns a
-name of 63 characters or fewer unchanged and projects a longer one onto a readable prefix of at
-most 52 characters (its first 52, with trailing `-`/`.` trimmed) plus `-` and the first 10 hex
-characters of its sha256. The projection is deterministic, so every component-identity label and
-selector that uses it gets the same value for one component. The `app` label and the `app`
-selectors the built-in components and traits generate to identify a component use the same
-function; authored
-labels and selectors (a `service` component's `selector`, a `networkpolicy` peer) are emitted as
-written, and a Kind that emits authored objects (`passthrough`, for one) adds no `app` label.
-Selectors under an operator's own label and naming contract — the `postgresql` endpoints'
-`cnpg.io/cluster` and `cnpg.io/poolerName` — carry the operator's values and are not
-component-identity labels.
+Each selector **value** is `ComponentLabelValue` of a name (the application's, the authored
+component's), not the raw name, and the labels launcher adds have the same values. A component
+name is a DNS-1123 subdomain (up to 253 characters), a label value at most 63:
+`ComponentLabelValue` returns a name of 63 characters or fewer unchanged and projects a longer
+one onto a readable prefix of at most 52 characters (its first 52, with trailing `-`/`.`
+trimmed) plus `-` and the first 10 hex characters of its sha256. The projection is
+deterministic, so every label and selector that uses it gets the same value for one name.
+Launcher writes no `app` label. Authored labels and selectors (a `service` component's
+`selector`, a `networkpolicy` peer) are emitted as written. Selectors under an operator's own
+label and naming contract — the `postgresql` endpoints' `cnpg.io/cluster` and
+`cnpg.io/poolerName` — carry the operator's values and are not component-identity labels.
 It is a projection rather than a refusal because the label is an identifier, not the object's
 name: several Component Kinds (`manifests`, `oci`,
 `crd`, `passthrough`) and their traits accept a name over 63 characters. It is the 63-character
@@ -573,7 +567,7 @@ case of the one shortening rule, [Names and overrides](names-and-overrides.md#na
 Because a projected value is itself a valid component name, validation rejects an Application
 in which two components share a `ComponentLabelValue` — a component named exactly like another
 component's projection, or two long names whose prefix and digest both coincide — since their
-`app` labels and every selector built from them would match both components' pods.
+component labels and every selector built from them would match both components' pods.
 
 One exception on the inbound side: a component whose config reports a routing target — the
 `service` kind, whose Service fronts pods another component owns — gets its

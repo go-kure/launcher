@@ -2,6 +2,7 @@ apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata:
   labels:
+    launcher.gokure.dev/application: test-db
     launcher.gokure.dev/component: postgres
   name: postgres
   namespace: default
@@ -28,6 +29,7 @@ apiVersion: barmancloud.cnpg.io/v1
 kind: ObjectStore
 metadata:
   labels:
+    launcher.gokure.dev/application: test-db
     launcher.gokure.dev/component: postgres
   name: postgres-store
   namespace: default
@@ -63,6 +65,7 @@ apiVersion: postgresql.cnpg.io/v1
 kind: ScheduledBackup
 metadata:
   labels:
+    launcher.gokure.dev/application: test-db
     launcher.gokure.dev/component: postgres
   name: postgres-nightly
   namespace: default
@@ -80,6 +83,7 @@ apiVersion: postgresql.cnpg.io/v1
 kind: ScheduledBackup
 metadata:
   labels:
+    launcher.gokure.dev/application: test-db
     launcher.gokure.dev/component: postgres
   name: postgres-weekly
   namespace: default

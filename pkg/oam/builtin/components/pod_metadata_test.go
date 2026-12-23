@@ -16,20 +16,20 @@ func TestDeploymentConfig_PodTemplateLabelsHoldTheAuthoredOnes(t *testing.T) {
 	cfg := &components.RoleDeploymentConfig{Name: "web", Image: "ghcr.io/example/web:v1.0.0", Replicas: 1,
 		PodMetadata: components.PodMetadata{Labels: map[string]string{"example.com/team": "payments"}}}
 	got := cfg.PodTemplateLabels()
-	if got["example.com/team"] != "payments" || got["app"] != "web" {
-		t.Errorf("PodTemplateLabels = %v, want the authored label beside app", got)
+	if got["example.com/team"] != "payments" || got[clComponentKey] != "web" {
+		t.Errorf("PodTemplateLabels = %v, want the authored label beside the component label", got)
 	}
 }
 
 // A config built directly is held to the same rule as a parsed one: an authored
 // key the kind set to another value refuses to generate, and nothing is written
 // to the Deployment.
-func TestDeploymentConfig_PodMetadataCannotReplaceTheAppLabel(t *testing.T) {
+func TestDeploymentConfig_PodMetadataCannotReplaceTheComponentLabel(t *testing.T) {
 	cfg := &components.RoleDeploymentConfig{Name: "web", Image: "ghcr.io/example/web:v1.0.0", Replicas: 1,
-		PodMetadata: components.PodMetadata{Labels: map[string]string{"app": "other"}}}
+		PodMetadata: components.PodMetadata{Labels: map[string]string{clComponentKey: "other"}}}
 	_, err := cfg.Generate(stack.NewApplication("web", "default", cfg))
-	if err == nil || !strings.Contains(err.Error(), `podMetadata.labels["app"]: "other" is not the value the component sets on its pod template ("web")`) {
-		t.Fatalf("err = %v\nwant the app label refused", err)
+	if err == nil || !strings.Contains(err.Error(), `podMetadata.labels["gokure.dev/component"]: "other" is not the value the component sets on its pod template ("web")`) {
+		t.Fatalf("err = %v\nwant the component label refused", err)
 	}
 }
 

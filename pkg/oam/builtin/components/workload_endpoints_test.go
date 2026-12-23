@@ -28,7 +28,7 @@ func endpointWorkloads() []endpointWorkload {
 
 // The raw `daemonset` kind reports its endpoints the way the raw `deployment`
 // kind does: one per port of the first template container, in the authored
-// order, none without ports, and the pods' `app` label as the selector
+// order, none without ports, and the pods' component label as the selector
 // (go-kure/launcher#1629).
 func TestWorkloadEndpoints_RawDaemonsetReadsTheFirstContainer(t *testing.T) {
 	h := &components.DaemonsetHandler{}
@@ -51,8 +51,8 @@ func TestWorkloadEndpoints_RawDaemonsetReadsTheFirstContainer(t *testing.T) {
 		t.Errorf("endpoint[1] = %+v, want dns UDP 53", eps[1])
 	}
 	for i, ep := range eps {
-		if sel := ep.PodSelector; sel == nil || len(sel.MatchLabels) != 1 || sel.MatchLabels["app"] != "shop" || len(sel.MatchExpressions) != 0 {
-			t.Errorf("endpoint[%d] selector = %v, want app=shop only", i, sel)
+		if sel := ep.PodSelector; sel == nil || len(sel.MatchLabels) != 1 || sel.MatchLabels[clComponentKey] != "shop" || len(sel.MatchExpressions) != 0 {
+			t.Errorf("endpoint[%d] selector = %v, want the component label shop only", i, sel)
 		}
 	}
 	// A sidecar-style second container declares no service surface.
@@ -144,8 +144,8 @@ func TestWorkloadEndpoints_OnePerPort(t *testing.T) {
 				if len(ep.Ports) != 1 || ep.Ports[0].IntVal != wantPorts[i] || ep.Ports[0].StrVal != "" {
 					t.Errorf("endpoint[%d] ports = %v, want the number %d only", i, ep.Ports, wantPorts[i])
 				}
-				if sel := ep.PodSelector; sel == nil || len(sel.MatchLabels) != 1 || sel.MatchLabels["app"] != "shop" || len(sel.MatchExpressions) != 0 {
-					t.Errorf("endpoint[%d] selector = %v, want app=shop only", i, sel)
+				if sel := ep.PodSelector; sel == nil || len(sel.MatchLabels) != 1 || sel.MatchLabels[clComponentKey] != "shop" || len(sel.MatchExpressions) != 0 {
+					t.Errorf("endpoint[%d] selector = %v, want the component label shop only", i, sel)
 				}
 			}
 		})
@@ -243,7 +243,7 @@ func TestWorkloadEndpoints_RefusedInTheParsesWords(t *testing.T) {
 }
 
 // The selector is the component's pod label, never the object name: with `objectName` set the
-// endpoint still selects app=<component name>. Asked through the transformer, which gives the
+// endpoint still selects the component label. Asked through the transformer, which gives the
 // handler the object name it gives the build.
 func TestWorkloadEndpoints_SelectorIgnoresObjectName(t *testing.T) {
 	for _, k := range endpointWorkloads() {
@@ -258,8 +258,8 @@ func TestWorkloadEndpoints_SelectorIgnoresObjectName(t *testing.T) {
 			if err != nil || len(eps) != 1 {
 				t.Fatalf("endpoints = %+v, err = %v; want one", eps, err)
 			}
-			if got := eps[0].PodSelector.MatchLabels["app"]; got != "shop" {
-				t.Errorf("selector app = %q, want shop", got)
+			if got := eps[0].PodSelector.MatchLabels[clComponentKey]; got != "shop" {
+				t.Errorf("selector component = %q, want shop", got)
 			}
 			if _, ok := comp.Properties["objectName"]; !ok {
 				t.Error("the caller's component lost its objectName")
@@ -269,7 +269,7 @@ func TestWorkloadEndpoints_SelectorIgnoresObjectName(t *testing.T) {
 }
 
 // A consumer's Naming hook is asked for a workload's object name, as the transform asks it, and
-// the answer does not reach the selector: the endpoint still selects app=<component name>.
+// the answer does not reach the selector: the endpoint still selects the component label.
 func TestWorkloadEndpoints_NamingHookIsPure(t *testing.T) {
 	for _, k := range endpointWorkloads() {
 		t.Run(k.typ, func(t *testing.T) {
@@ -285,8 +285,8 @@ func TestWorkloadEndpoints_NamingHookIsPure(t *testing.T) {
 			if err != nil || len(eps) != 1 {
 				t.Fatalf("endpoints = %+v, err = %v; want one", eps, err)
 			}
-			if got := eps[0].PodSelector.MatchLabels["app"]; got != "shop" {
-				t.Errorf("selector app = %q, want shop", got)
+			if got := eps[0].PodSelector.MatchLabels[clComponentKey]; got != "shop" {
+				t.Errorf("selector component = %q, want shop", got)
 			}
 			if len(asked) == 0 {
 				t.Fatal("the hook was not asked for the object name")

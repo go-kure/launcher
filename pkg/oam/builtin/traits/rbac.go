@@ -61,6 +61,7 @@ func (h *RBACHandler) Apply(trait *oam.Trait, app *stack.Application, bundle *st
 	if err != nil {
 		return err
 	}
+	config.selectorLabels = trait.SelectorLabels(app.Name)
 	if err := config.resolveNames(trait); err != nil {
 		return errors.Wrap(err, "rbac")
 	}
@@ -197,7 +198,9 @@ func (r rbacRule) policyRule() rbacv1.PolicyRule {
 }
 
 type rbacTraitConfig struct {
-	componentName string
+	// selectorLabels is oam.Trait.SelectorLabels, read at Apply.
+	selectorLabels map[string]string
+	componentName  string
 	// objectName is the authored name of every object the trait generates and
 	// of both bindings' roleRef; "" leaves them named after the component.
 	objectName string
@@ -290,14 +293,14 @@ func (c *rbacTraitConfig) Generate(app *stack.Application) ([]*client.Object, er
 	// the package on objects a caller owns and edits, and a shared map turns a
 	// label added to the Role into a label on the RoleBinding as well.
 	role := kubernetes.CreateRole(c.nameOf("Role"), c.Namespace)
-	role.Labels = componentLabels(c.componentName)
+	role.Labels = componentLabels(c.selectorLabels, c.componentName)
 	role.Annotations = nil
 	for _, r := range c.Rules {
 		kubernetes.AddRoleRule(role, r.policyRule())
 	}
 
 	rb := kubernetes.CreateRoleBinding(c.nameOf("RoleBinding"), c.Namespace)
-	rb.Labels = componentLabels(c.componentName)
+	rb.Labels = componentLabels(c.selectorLabels, c.componentName)
 	rb.Annotations = nil
 	rb.RoleRef = rbacv1.RoleRef{
 		APIGroup: rbacv1.GroupName,
@@ -319,14 +322,14 @@ func (c *rbacTraitConfig) Generate(app *stack.Application) ([]*client.Object, er
 	}
 
 	cr := kubernetes.CreateClusterRole(c.nameOf("ClusterRole"))
-	cr.Labels = componentLabels(c.componentName)
+	cr.Labels = componentLabels(c.selectorLabels, c.componentName)
 	cr.Annotations = nil
 	for _, r := range c.Rules {
 		kubernetes.AddClusterRoleRule(cr, r.policyRule())
 	}
 
 	crb := kubernetes.CreateClusterRoleBinding(c.nameOf("ClusterRoleBinding"))
-	crb.Labels = componentLabels(c.componentName)
+	crb.Labels = componentLabels(c.selectorLabels, c.componentName)
 	crb.Annotations = nil
 	crb.RoleRef = rbacv1.RoleRef{
 		APIGroup: rbacv1.GroupName,

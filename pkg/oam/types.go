@@ -123,6 +123,10 @@ type Component struct {
 	// one, and kept by every copy of the component, so a wrapper that copies the
 	// component it was handed passes the level on (go-kure/launcher#1644).
 	imageLevel ImageReferenceLevel
+	// selectors is what SelectorLabels is made of (selector_labels.go), empty on a
+	// component built by hand. The Transformer sets it on the copy it hands a
+	// lowering rule or a handler, as it does imageLevel.
+	selectors selectorScope
 }
 
 // Origin returns the component's authored provenance and whether the lowering engine
@@ -200,6 +204,9 @@ type Trait struct {
 	// hands a handler's Apply; nil on any other trait, whose ResolveName then
 	// consults no hook and claims nothing.
 	naming *traitNaming
+	// selectors is Component.selectors for a trait, set on the copy the
+	// Transformer hands a handler's Apply.
+	selectors selectorScope
 }
 
 // Origin returns the trait's authored provenance and whether the lowering engine ever
