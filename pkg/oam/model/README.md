@@ -770,6 +770,8 @@ identity names one definition: a changed model under the same identity must use 
 | `(*Trait).Identity()`, `(*Trait).Key()` | As for a model: the identity as written, and with the version in the canonical form. |
 | `(*Model).Identity()` | The model identity as written in `metadata`. |
 | `(*Model).Key()` | The identity with the version in the canonical form (`name@v2.0.0`). The registry returns a version as it was registered, so compare and store this form (`oam.TypeID.Canonical`). |
+| `model.RefuseIndirection(n)` | Fails on the first anchor, alias or merge key of a YAML node tree, naming its line. It is the check `Load` makes, for a loader of another document with the same rule (`pkg/kurel`). |
+| `model.RefuseNullElements(n, doc)` | Fails on a null element of a typed list of the document node `n`, which decodes into the type `doc`, and on two keys of free-form content that YAML reads as one. It is the check `Load` makes, for the same use. |
 
 `Load` returns the first failure. The YAML, `apiVersion` and `kind` checks come first. Then come the
 null and duplicate-key checks, the metadata, `spec.celEnv`, the inputs in alphabetical order of

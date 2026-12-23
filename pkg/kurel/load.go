@@ -370,10 +370,13 @@ func (l *loader) addDocument(name string, data []byte, index int, node *yaml.Nod
 	}
 	var documentName string
 	if metadata != nil {
-		documentName = scalarField(metadata, "name")
+		// A null or a number reads as its text, which is not a name.
+		if v := field(metadata, "name"); v != nil && v.ShortTag() == "!!str" {
+			documentName = v.Value
+		}
 	}
 	if documentName == "" || strings.ContainsFunc(documentName, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) {
-		l.fail(name, line, "metadata.name is required and holds no space")
+		l.fail(name, line, "metadata.name is required and is a string that holds no space")
 		return
 	}
 	l.documents = append(l.documents, packageDocument{kind: kind, name: documentName, path: name, line: line, node: node})
