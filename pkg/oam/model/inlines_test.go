@@ -183,6 +183,72 @@ func inlinesAsEmitted(t *testing.T, naming func(oam.NameRequest) (string, bool))
 	return got
 }
 
+// A model reads a nested default and a nested field nobody wrote. With ModelScope the inline is the
+// one the build emits; a scope built by hand is not filled, so the same read fails there.
+func TestManifestInlines_ModelScopeMatchesTheEmittedInline(t *testing.T) {
+	doc := strings.Replace(modelHeader, "  components:\n", `  inputs:
+    db:
+      type: object
+      properties:
+        size: {type: string}
+        tier: {type: string, default: small}
+        owner: {type: string}
+  components:
+`, 1) + `
+    - id: cfg
+      name: cfg
+      type: manifests.launcher.gokure.dev@v1
+      properties:
+        inline: |
+          apiVersion: v1
+          kind: ConfigMap
+          metadata:
+            name: "${ self.name }"
+          data:
+            size: "${ string(inputs.db.size) }"
+            tier: "${ string(inputs.db.tier) }"
+            owner: "${ inputs.db.owner == null ? 'none' : string(inputs.db.owner) }"
+`
+	properties := map[string]any{"db": map[string]any{"size": "big"}}
+
+	tr, _ := registered(t, doc)
+	var emitted []model.ManifestInline
+	comps := []oam.Component{{Name: "orders", Type: webappType, Properties: properties}}
+	if _, err := objectsWith(t, tr, comps, nil, func(e oam.ModelEmit) error {
+		s, _ := e.Properties["inline"].(string)
+		emitted = append(emitted, model.ManifestInline{ComponentID: e.ComponentID, Inline: s})
+		return nil
+	}); err != nil {
+		t.Fatalf("Transform: %v", err)
+	}
+
+	m, err := model.Load([]byte(doc))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	c, err := model.Compile(m)
+	if err != nil {
+		t.Fatalf("Compile: %v", err)
+	}
+	got, err := c.ManifestInlines(expandTransformer(t), model.ModelScope(m, properties, "orders", "shop"), nil, nil, 0)
+	if err != nil {
+		t.Fatalf("ManifestInlines: %v", err)
+	}
+	if !reflect.DeepEqual(got, emitted) {
+		t.Fatalf("ManifestInlines = %+v\nemitted        = %+v", got, emitted)
+	}
+	for _, want := range []string{`tier: "small"`, `owner: "none"`} {
+		if !strings.Contains(got[0].Inline, want) {
+			t.Errorf("inline holds no %q: %q", want, got[0].Inline)
+		}
+	}
+
+	byHand := model.Scope{Inputs: properties, Self: model.Self{Name: "orders", Application: "shop"}}
+	if _, err := c.ManifestInlines(expandTransformer(t), byHand, nil, nil, 0); err == nil || !strings.Contains(err.Error(), "no such key: tier") {
+		t.Errorf("a scope built by hand: err = %v, want no such key: tier", err)
+	}
+}
+
 // A context the caller cancelled stops the call, though no expression is left to notice it: the
 // parts here hold literal text only.
 func TestManifestInlines_CancelledContextStopsTheCall(t *testing.T) {

@@ -961,7 +961,7 @@ func (c *converter) toGo(v ref.Val) (any, error) {
 		// in key order, the error names the same value in every build
 		slices.Sort(keys)
 		for _, k := range keys {
-			if !c.keepNulls && slices.Contains(nulls, string(k)) {
+			if _, null := nulls[string(k)]; null && !c.keepNulls {
 				continue
 			}
 			if len(k) > maxValueSize {
