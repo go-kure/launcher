@@ -204,6 +204,10 @@ LEFT_OUT_PATHS=(
   pkg/oam/provenance.go
   pkg/oam/routed_backend.go
   pkg/oam/schema_bounds.go
+  # They say which labels launcher writes on what it generates (go-kure/launcher#2075): they refuse
+  # nothing in a document.
+  pkg/oam/plain_labels.go
+  pkg/oam/selector_labels.go
 )
 
 # The builtin component, trait and policy handlers refuse and build in one method, and their
