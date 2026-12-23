@@ -143,10 +143,10 @@ spec:
       type: object
       properties:
         port: {types: [string, integer]}
-        path: {type: string}
-        interval: {type: string}
-        scrapeName: {type: string}
-        ruleName: {type: string}
+        path: {type: string, default: /metrics}
+        interval: {type: string, default: 30s}
+        scrapeName: {type: string, default: scrape}
+        ruleName: {type: string, default: rules}
         rules:
           type: array
           items:
@@ -184,11 +184,11 @@ spec:
       type: postgresql@v1
       when: ${ inputs.database != null }
       properties:
-        storageSize: "${ 'storageSize' in inputs.database ? inputs.database.storageSize : null }"
-        version: "${ 'version' in inputs.database ? inputs.database.version : null }"
-        backup: "${ 'backup' in inputs.database ? inputs.database.backup : null }"
-        databases: "${ 'databases' in inputs.database ? inputs.database.databases : null }"
-        managedRoles: "${ 'managedRoles' in inputs.database ? inputs.database.managedRoles : null }"
+        storageSize: "${ inputs.database.storageSize }"
+        version: "${ inputs.database.version }"
+        backup: "${ inputs.database.backup }"
+        databases: "${ inputs.database.databases }"
+        managedRoles: "${ inputs.database.managedRoles }"
 
     # The four workload entries share one property list. An entry cannot choose its type from an
     # input, so the mode picks an entry, and so does the exposure: `svcx` is `svc` with the `expose`
@@ -218,10 +218,10 @@ spec:
         - type: scaler.launcher.gokure.dev@v1
           when: ${ inputs.scaling != null }
           properties:
-            minReplicas: "${ 'minReplicas' in inputs.scaling ? inputs.scaling.minReplicas : null }"
-            maxReplicas: "${ 'maxReplicas' in inputs.scaling ? inputs.scaling.maxReplicas : null }"
-            cpuUtilization: "${ 'cpuUtilization' in inputs.scaling ? inputs.scaling.cpuUtilization : null }"
-            memoryUtilization: "${ 'memoryUtilization' in inputs.scaling ? inputs.scaling.memoryUtilization : null }"
+            minReplicas: "${ inputs.scaling.minReplicas }"
+            maxReplicas: "${ inputs.scaling.maxReplicas }"
+            cpuUtilization: "${ inputs.scaling.cpuUtilization }"
+            memoryUtilization: "${ inputs.scaling.memoryUtilization }"
 
     - id: svcx
       name: app
@@ -248,10 +248,10 @@ spec:
         - type: scaler.launcher.gokure.dev@v1
           when: ${ inputs.scaling != null }
           properties:
-            minReplicas: "${ 'minReplicas' in inputs.scaling ? inputs.scaling.minReplicas : null }"
-            maxReplicas: "${ 'maxReplicas' in inputs.scaling ? inputs.scaling.maxReplicas : null }"
-            cpuUtilization: "${ 'cpuUtilization' in inputs.scaling ? inputs.scaling.cpuUtilization : null }"
-            memoryUtilization: "${ 'memoryUtilization' in inputs.scaling ? inputs.scaling.memoryUtilization : null }"
+            minReplicas: "${ inputs.scaling.minReplicas }"
+            maxReplicas: "${ inputs.scaling.maxReplicas }"
+            cpuUtilization: "${ inputs.scaling.cpuUtilization }"
+            memoryUtilization: "${ inputs.scaling.memoryUtilization }"
 
     - id: wrk
       name: app
@@ -274,10 +274,10 @@ spec:
         - type: scaler.launcher.gokure.dev@v1
           when: ${ inputs.scaling != null }
           properties:
-            minReplicas: "${ 'minReplicas' in inputs.scaling ? inputs.scaling.minReplicas : null }"
-            maxReplicas: "${ 'maxReplicas' in inputs.scaling ? inputs.scaling.maxReplicas : null }"
-            cpuUtilization: "${ 'cpuUtilization' in inputs.scaling ? inputs.scaling.cpuUtilization : null }"
-            memoryUtilization: "${ 'memoryUtilization' in inputs.scaling ? inputs.scaling.memoryUtilization : null }"
+            minReplicas: "${ inputs.scaling.minReplicas }"
+            maxReplicas: "${ inputs.scaling.maxReplicas }"
+            cpuUtilization: "${ inputs.scaling.cpuUtilization }"
+            memoryUtilization: "${ inputs.scaling.memoryUtilization }"
 
     - id: job
       name: app
@@ -306,10 +306,10 @@ spec:
         - type: scaler.launcher.gokure.dev@v1
           when: ${ inputs.scaling != null }
           properties:
-            minReplicas: "${ 'minReplicas' in inputs.scaling ? inputs.scaling.minReplicas : null }"
-            maxReplicas: "${ 'maxReplicas' in inputs.scaling ? inputs.scaling.maxReplicas : null }"
-            cpuUtilization: "${ 'cpuUtilization' in inputs.scaling ? inputs.scaling.cpuUtilization : null }"
-            memoryUtilization: "${ 'memoryUtilization' in inputs.scaling ? inputs.scaling.memoryUtilization : null }"
+            minReplicas: "${ inputs.scaling.minReplicas }"
+            maxReplicas: "${ inputs.scaling.maxReplicas }"
+            cpuUtilization: "${ inputs.scaling.cpuUtilization }"
+            memoryUtilization: "${ inputs.scaling.memoryUtilization }"
 
     # The volume backup is the `volsync` trait. An entry of its own carries it, from before a trait
     # could be conditional, and a later change can fold it. The carrier is a ServiceAccount, which
@@ -317,7 +317,7 @@ spec:
     # referenced and never built.
     - id: backup
       type: serviceaccount@v1
-      when: ${ inputs.volume != null && 'backup' in inputs.volume }
+      when: ${ inputs.volume != null && inputs.volume.backup != null }
       traits:
         - type: volsync.launcher.gokure.dev@v1
           properties:
@@ -328,7 +328,7 @@ spec:
     # Monitoring follows the property shape of the `monitoring` trait. A component the model emits is
     # always named <component>-<name of its entry>, so scrapeName and ruleName are suffixes.
     - id: scrape
-      name: "${ 'scrapeName' in inputs.monitoring ? inputs.monitoring.scrapeName : 'scrape' }"
+      name: "${ inputs.monitoring.scrapeName }"
       type: vmservicescrape.operator.victoriametrics.com@v1beta1
       when: ${ inputs.monitoring != null && inputs.mode == 'service' }
       properties:
@@ -336,34 +336,34 @@ spec:
           matchLabels: "${ self.selector }"
         endpoints:
           - >-
-            ${ 'port' in inputs.monitoring && type(inputs.monitoring.port) == int ?
+            ${ type(inputs.monitoring.port) == int ?
             {'targetPort': inputs.monitoring.port,
-             'path': 'path' in inputs.monitoring ? inputs.monitoring.path : '/metrics',
-             'interval': 'interval' in inputs.monitoring ? inputs.monitoring.interval : '30s'} :
-            {'port': 'port' in inputs.monitoring ? inputs.monitoring.port : 'http',
-             'path': 'path' in inputs.monitoring ? inputs.monitoring.path : '/metrics',
-             'interval': 'interval' in inputs.monitoring ? inputs.monitoring.interval : '30s'} }
+             'path': inputs.monitoring.path, 'interval': inputs.monitoring.interval} :
+            {'port': inputs.monitoring.port != null ? inputs.monitoring.port : 'http',
+             'path': inputs.monitoring.path, 'interval': inputs.monitoring.interval} }
 
     - id: podscrape
-      name: "${ 'scrapeName' in inputs.monitoring ? inputs.monitoring.scrapeName : 'scrape' }"
+      name: "${ inputs.monitoring.scrapeName }"
       type: vmpodscrape.operator.victoriametrics.com@v1beta1
       when: ${ inputs.monitoring != null && inputs.mode != 'service' }
       properties:
         selector:
           matchLabels: "${ self.selector }"
+        # Outside service mode there is no port to default to. A model cannot state a check yet
+        # (spec.checks, go-kure/launcher#2072), so a missing port is read as a key that names the
+        # reason: the build fails with "no such key: port is required in worker and job mode".
         podMetricsEndpoints:
           - >-
-            ${ type(inputs.monitoring.port) == int ?
+            ${ inputs.monitoring.port == null ? inputs.monitoring['port is required in worker and job mode'] :
+            type(inputs.monitoring.port) == int ?
             {'portNumber': inputs.monitoring.port,
-             'path': 'path' in inputs.monitoring ? inputs.monitoring.path : '/metrics',
-             'interval': 'interval' in inputs.monitoring ? inputs.monitoring.interval : '30s'} :
+             'path': inputs.monitoring.path, 'interval': inputs.monitoring.interval} :
             {'port': inputs.monitoring.port,
-             'path': 'path' in inputs.monitoring ? inputs.monitoring.path : '/metrics',
-             'interval': 'interval' in inputs.monitoring ? inputs.monitoring.interval : '30s'} }
+             'path': inputs.monitoring.path, 'interval': inputs.monitoring.interval} }
 
     - id: rules
-      name: "${ 'ruleName' in inputs.monitoring ? inputs.monitoring.ruleName : 'rules' }"
+      name: "${ inputs.monitoring.ruleName }"
       type: vmrule.operator.victoriametrics.com@v1beta1
-      when: ${ inputs.monitoring != null && 'rules' in inputs.monitoring }
+      when: ${ inputs.monitoring != null && inputs.monitoring.rules != null }
       properties:
         groups: "${ inputs.monitoring.rules }"

@@ -291,9 +291,11 @@ items too, and before any expression runs.
 | neither | `null` | test with `inputs.smtp.user == null` |
 
 `default` together with `required: true` is refused by `validate`: a field with a default is never
-missing. Today only top-level defaults are applied, and a nested `default` is accepted and then
-ignored (`pkg/oam/model/rule.go`, `scopeInputs`); a top-level input with neither is already
-nullable and tested with `== null` (`pkg/oam/model/schematype.go`).
+missing. This rule is built (`pkg/oam/model/fill.go`, go-kure/launcher#2072). A field that is
+null only because nobody wrote it is read by expressions and is not written into a component's
+properties, so an object passed on whole adds no `key: null` to an object the target leaves open.
+Until rule 2 is built, a group that nobody wrote and that has no default is null as a whole, so a
+model reads a field of it behind `inputs.<group> != null`.
 
 **Rule 2: a group is always there. A group that is a feature declares `enabledByDefault`.**
 
@@ -2270,9 +2272,9 @@ nor required). The user wrote `database.enabled: true` and `database.size: 20Gi`
 
 | The author wants | Today | With this design |
 |---|---|---|
-| The database version, 17 if the user gave none | `inputs.database.version` fails with "no such key": a default below the top level is ignored. The author repeats it by hand: `'version' in inputs.database ? inputs.database.version : '17'` | `inputs.database.version` gives `"17"` |
+| The database version, 17 if the user gave none | Built: `inputs.database.version` gives `"17"` once `database` is written; a group nobody wrote is null until features are built | `inputs.database.version` gives `"17"` |
 | To know whether the user asked for a database | The natural test, CEL's `has()` on the input, is refused (`pkg/oam/model/compile.go`). The author writes `inputs.database != null` | `inputs.database.enabled` |
-| The backup bucket if given, otherwise an empty string | `inputs.database.backupBucket` fails with "no such key". The author writes `'backupBucket' in inputs.database ? inputs.database.backupBucket : ''` | `inputs.database.backupBucket == null ? '' : inputs.database.backupBucket` |
+| The backup bucket if given, otherwise an empty string | Built: `inputs.database.backupBucket == null ? '' : inputs.database.backupBucket`, once `database` is written | `inputs.database.backupBucket == null ? '' : inputs.database.backupBucket` |
 | To name a computed value and the parts of a model | Built: `spec.locals` with `locals.x`; `spec.components` with `components.web` | The same words in a `Package`, a `Model` and a `Trait` |
 
 Why `locals` and not `values`: in a package, "values" already means the user's values files,

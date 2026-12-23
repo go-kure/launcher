@@ -84,6 +84,10 @@ type Scope struct {
 	// direct Eval or Expand has none.
 	budget *buildBudget
 
+	// filled records the keys of Inputs, and of the locals taken from them, that hold a filled
+	// null. A result that is written into a property leaves them out.
+	filled *filled
+
 	// ignoreWhen makes an expansion treat the when of every entry as true. Only ManifestInlines
 	// sets it: an emit never does.
 	ignoreWhen bool
@@ -698,7 +702,16 @@ func stringKeys(t *cel.Type) error {
 // Eval runs the expression site named by path and returns the Go value and the actual
 // cost. A single hole gives int64, uint64, float64, bool, string, []byte, []any,
 // map[string]any or nil. A template with text gives a string. A failure names the site.
+//
+// A map of the inputs that the result passes on holds the fields the input wrote and those that
+// have a default, and not the declared fields that are null.
 func (c *Compiled) Eval(path string, sc Scope) (any, int64, error) {
+	return c.eval(path, sc, false)
+}
+
+// eval is Eval. With keepNulls the result stays something an expression reads again (a local, the
+// list of a forEach), so it keeps the filled nulls and its maps are recorded as filled.
+func (c *Compiled) eval(path string, sc Scope, keepNulls bool) (any, int64, error) {
 	s := c.sites[path]
 	if s == nil {
 		return nil, 0, errors.Errorf("model: %s is not an expression site", path)
@@ -759,7 +772,8 @@ func (c *Compiled) Eval(path string, sc Scope) (any, int64, error) {
 			return nil, cost, errors.Wrapf(err, "model: evaluate %s", path)
 		}
 		if s.single {
-			out, err := toGo(val)
+			conv := converter{left: maxResultElements, filled: sc.filled, keepNulls: keepNulls}
+			out, err := conv.toGo(val)
 			if errors.Is(err, errResultSize) {
 				return nil, cost, errors.Errorf("%w: %s: the result holds more than %d elements or bytes", ErrCostLimit, path, maxResultElements)
 			}
@@ -844,6 +858,10 @@ type converter struct {
 	encoding      bool
 	text          int
 	indent, depth int
+	// filled names the keys of an input map that hold a filled null. The copy leaves them out,
+	// or with keepNulls keeps them and is recorded the same way.
+	filled    *filled
+	keepNulls bool
 }
 
 // write counts n bytes of the written form that hold newlines line breaks.
@@ -922,6 +940,7 @@ func (c *converter) toGo(v ref.Val) (any, error) {
 		out := map[string]any{}
 		c.depth++
 		defer func() { c.depth-- }()
+		nulls := c.filled.nulls(x.Value())
 		// every key is read before either error, so the Go map order does not choose between them.
 		// The walk is paid before it fails: || drops an error, so a loop could walk the map again
 		var keys []types.String
@@ -942,6 +961,9 @@ func (c *converter) toGo(v ref.Val) (any, error) {
 		// in key order, the error names the same value in every build
 		slices.Sort(keys)
 		for _, k := range keys {
+			if !c.keepNulls && slices.Contains(nulls, string(k)) {
+				continue
+			}
 			if len(k) > maxValueSize {
 				return nil, errors.Errorf("%w: a map key holds more than %d bytes", ErrCostLimit, maxValueSize)
 			}
@@ -958,6 +980,9 @@ func (c *converter) toGo(v ref.Val) (any, error) {
 				return nil, err
 			}
 			out[string(k)] = e
+		}
+		if c.keepNulls {
+			c.filled.record(out, nulls)
 		}
 		return out, nil
 	case traits.Lister:

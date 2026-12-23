@@ -265,8 +265,8 @@ const optionalSyntax = "optional syntax (.?key, [?key]) is not available in expr
 // author wrote a default, and the default for a misspelled key.
 //
 // has() is refused. An input is a qualified variable and not a map field, so has() has
-// nothing to test. A model tests an optional input with `== null`, and a key of an object
-// input with `'key' in inputs.obj`.
+// nothing to test. A model tests an optional input and a declared field of an object with
+// `== null`, and a key an object does not declare with `'key' in inputs.obj`.
 //
 // A read of a local that is not computed yet (a later local, or the local itself) would
 // otherwise fail as an undeclared `locals`, which hides the cause. The walk follows the
@@ -297,7 +297,7 @@ func scanForm(e celast.Expr, st scanState, forms *formScope) string {
 	case celast.SelectKind:
 		sel := e.AsSelect()
 		if sel.IsTestOnly() {
-			return "has() is not available in expressions: compare an optional input with null (inputs.x == null), and test a key of an object input with 'key' in inputs.obj"
+			return "has() is not available in expressions: compare an optional input or a declared field of an object input with null (inputs.x == null, inputs.obj.key == null), and test a key the object does not declare with 'key' in inputs.obj"
 		}
 		op := sel.Operand()
 		if !st.hidesLocals && op.Kind() == celast.IdentKind && op.AsIdent() == "locals" && forms.notYet[sel.FieldName()] {

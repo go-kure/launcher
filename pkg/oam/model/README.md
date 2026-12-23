@@ -105,7 +105,8 @@ or set to `equals` (a string or a boolean). The loader refuses a malformed rule 
 object: a key the object does not declare, the property itself, a `required` property, or an `equals`
 of another type than the key's or outside its `enum`. It refuses a `requiredWhen` on a node that is
 no property of an object (an input itself, an array's `items`, an `additionalPropertiesSchema`), which
-has no sibling to name.
+has no sibling to name. A node that sets both `default` and `required: true` is refused with its
+path: a field with a default is never missing.
 A null entry in a list of strings or of objects with fixed fields is refused with its path,
 because YAML would drop it. Examples are `types`, `locals`, `components`, `traits`, `exclusive` and the
 `keys` of an exclusive group. A list of free-form items keeps its nulls. Examples are `enum` and
@@ -354,15 +355,29 @@ the bytes form of each (`b'...'`, `br'...'`) and an identifier in backticks, suc
 `` {'a//b': 1}.`a//b` ``. An escaped identifier ends at the next backtick. It holds no quote, brace or
 new line, so one that is not closed before the end of the line or text leaves the hole not closed.
 
-An optional input has no default and is not required. It is null when absent. Test it with
-`inputs.x == null`. `has(inputs.x)` is refused, because an input is a variable and not a map
-field. A null input in an operator or a method call, such as `inputs.x + 'a'`, compiles and fails
-at run time.
+**The three states of a field.** A field has a `default`, or `required: true`, or neither; with
+neither it is null when the component does not write it. An explicit null reads as not written. This
+holds at every depth: every declared field of an object is there as its written value, its default
+or null, and so are the fields of the values of an `additionalPropertiesSchema` and of the items of
+a list. A default that is itself an object or a list is filled the same way. So an expression reads
+`inputs.obj.key` and tests it with `inputs.obj.key == null`; `'key' in inputs.obj` is always true
+for a declared key, and still tests a key that an open object does not declare. `has(inputs.x)` is
+refused, because an input is a variable and not a map field. A null in an operator or a method
+call, such as `inputs.x + 'a'`, compiles and fails at run time.
 
-A key of an object input is tested with `in`: `'key' in inputs.obj`, and
-`'key' in inputs.obj ? inputs.obj.key : null` reads it. `inputs.obj.key == null` is not the same
-test: it fails with `no such key: key` when the key is absent, and is true only when the key is
-present with a null value.
+An object that nobody wrote and that has no default is null as a whole: `inputs.obj.key` fails on
+it, so test `inputs.obj != null` first. Writing it, as `obj: {}` does, fills its fields. A nested
+field is `dyn`, so a `when` cannot be the bare field: write `${ inputs.obj.flag == true }`.
+
+A field that is null only because the input did not write it is not written into a property. A
+model can pass an input object on whole (`resources: ${ inputs.resources }`), and the component
+gets what was written and what has a default, with no new `key: null`, which an open object such as
+a chart's values would read as a value. A null under a key that the object does not declare stays.
+
+The groups of an object (`exclusive`, `atLeastOne`, `requiredWhen`, `required`) judge what the
+component wrote, before anything is filled. A filled default does travel with an object passed on,
+and the component that receives it reads it as written. A default whose type does not match its
+field is not checked when the model loads.
 
 A local that is exactly one reference to an input or to an earlier local has the declared type
 of that reference. If the input is optional, the local is also nullable, so `locals.x == null`
@@ -459,8 +474,8 @@ lowering builds for the trait written with `properties` on the component named `
 `ManifestInlines` takes both. To match an emit, `componentName` gives an entry the name that
 `oam.GeneratedName(carrier, name)` gives, which is the name the name allocator gives it
 (`<carrier>-<name>`, shortened by the one rule for generated names where it is too long).
-The scope holds the default of every input that has one, overlaid with `properties` (an explicit
-null reads as absent and never overwrites a default), and `self` names the carrier, the application
+The scope holds every input as `properties` writes it, filled with the defaults at every depth
+(an explicit null reads as absent and never overwrites a default), and `self` names the carrier, the application
 and `selector`; `scope.Ctx` is nil until the caller sets it. `TraitScope` validates nothing: not
 the properties against the inputs, not the `exclusive` groups, and not whether the trait supports
 the carrier's type. It merges no capability binding, which the engine does before it lowers a trait,
@@ -502,7 +517,8 @@ suffix.
 
 A component of the model type lowers into the components of its `spec.components`.
 
-- An input that the component does not set, or sets to an explicit null, takes its default. `self.name` is the component name and
+- A field that the component does not set, or sets to an explicit null, takes its default, or is
+  null without one, at every depth. `self.name` is the component name and
   `self.application` is the name of its document.
 - An emitted component is named `<component>-<name>`, where `<name>` is the `name` of its entry, or
   the `id` where the entry sets none. The name allocator of the run gives it, so two that want one
@@ -660,7 +676,9 @@ the form of CEL `string(x)`: `1.0` gives `1`, `0.1` gives `0.1`, `100000000.0` g
 bool do not join with `+`: `'a' + 1.0` is a compile error, and `'a' + string(1.0)` works.
 
 **Null.** A single hole keeps null: the result is `nil` and a property with a null value stays
-null downstream, no key is dropped. An input that is absent from `Scope.Inputs` is null. Null in
+null downstream. The one key that a result drops is a declared field of an input object that is
+null because the input did not write it (see "The three states of a field"). An input that is
+absent from `Scope.Inputs` is null. Null in
 mixed text is an error that names the site, never the text `null` and never an empty string.
 
 **Numbers.** A NaN or an infinity has no place in a document. A single hole, or a list or map
@@ -848,7 +866,7 @@ identity names one definition: a changed model under the same identity must use 
 | `(*Registry).TraitRule(key)` | Returns the trait rule registered under a `(*Trait).Key()`, or nil. |
 | `(*TraitRule).LowerTrait(trait, lctx)` | Lowers a trait on a component into the components of its `spec.components` and the traits of its carrier traits. |
 | `model.CompileTrait(t)` | Compiles a trait as a `Registry` does, so that its `Compiled` can be given to `ManifestInlines` with a `TraitScope`. It registers nothing. |
-| `model.TraitScope(t, properties, carrier, application)` | The `Scope` a lowering builds for a trait written with `properties` on the component named `carrier`: the defaults of the inputs overlaid with `properties`, and `self` with its `selector`. It validates nothing and merges no capability binding. |
+| `model.TraitScope(t, properties, carrier, application)` | The `Scope` a lowering builds for a trait written with `properties` on the component named `carrier`: the inputs as `properties` writes them, filled with their defaults, and `self` with its `selector`. It validates nothing and merges no capability binding. |
 | `(*TraitRule).ContractMetadata()` | The trait's contract (`oam.ContractDescriber`): its identity as family and canonical version, and no level. |
 | `(*Trait).Identity()`, `(*Trait).Key()` | As for a model: the identity as written, and with the version in the canonical form. |
 | `(*Model).Identity()` | The model identity as written in `metadata`. |

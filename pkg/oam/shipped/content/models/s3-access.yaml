@@ -2,7 +2,7 @@
 # settings and, by the credentials route the application picks, a Secret, an ExternalSecret or nothing.
 # `format` names the keys the credentials take (pkg/oam/shipped/README.md has the table and its sources).
 # It is an input of the two routes that write the credentials: the model cannot re-key a Secret it did not
-# write, so over `existingSecret` there is no format. A nested default is not applied, so it is read below.
+# write, so over `existingSecret` there is no format.
 apiVersion: launcher.gokure.dev/v1alpha1
 kind: Model
 metadata:
@@ -87,13 +87,11 @@ spec:
                 secretAccessKey: {type: string, required: true}
   locals:
     - name: route
-      expr: "${ 'existingSecret' in inputs.credentials ? 'existing' : 'values' in inputs.credentials ? 'secret' : 'external' }"
+      expr: "${ inputs.credentials.existingSecret != null ? 'existing' : inputs.credentials.values != null ? 'secret' : 'external' }"
     - name: format
       expr: |-
-        ${ 'values' in inputs.credentials
-             ? ('format' in inputs.credentials.values ? inputs.credentials.values.format : 'plain')
-           : 'externalSecret' in inputs.credentials
-             ? ('format' in inputs.credentials.externalSecret ? inputs.credentials.externalSecret.format : 'plain')
+        ${ inputs.credentials.values != null ? inputs.credentials.values.format
+           : inputs.credentials.externalSecret != null ? inputs.credentials.externalSecret.format
            : 'plain' }
     # What each credential is in the Secret's text: the value itself on the secret route, and the
     # template token of the ExternalSecret's data entry on the other.
@@ -136,7 +134,7 @@ spec:
       properties:
         secretStoreRef:
           name: "${inputs.credentials.externalSecret.storeRef.name}"
-          kind: "${'kind' in inputs.credentials.externalSecret.storeRef ? inputs.credentials.externalSecret.storeRef.kind : 'ClusterSecretStore'}"
+          kind: "${inputs.credentials.externalSecret.storeRef.kind}"
         target:
           template:
             engineVersion: v2
@@ -157,7 +155,7 @@ spec:
           prefix: "${inputs.prefix}"
           path-style: "${string(inputs.pathStyle)}"
           ca-secret-name: "${inputs.caSecret == null ? '' : inputs.caSecret.name}"
-          ca-secret-key: "${inputs.caSecret == null ? '' : ('key' in inputs.caSecret ? inputs.caSecret.key : 'ca.crt')}"
+          ca-secret-key: "${inputs.caSecret == null ? '' : inputs.caSecret.key}"
           credentials-secret: |-
             ${ locals.route == 'existing' ? inputs.credentials.existingSecret
                : locals.route == 'secret' ? components.explicit.name

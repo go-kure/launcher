@@ -82,7 +82,7 @@ func (r *Rule) ExclusiveProperties() []oam.ExclusiveGroup { return r.m.Spec.Excl
 func (*Rule) EmitsAuthoredTraits() bool { return true }
 
 // LowerComponent expands one component of the model's Kind into the components of its
-// spec.components. An input the component does not set takes its default. An emitted component is
+// spec.components. A field the component does not set takes its default, or is null. An emitted component is
 // named "<component>-<name>" by the allocator of the run, the name being its entry's name, or the
 // id where the entry sets none, so a name that two entries want fails the build, and an entry is
 // read as a record: `components.<id>.name` is the name the build gives its object and
@@ -237,23 +237,25 @@ func (r *Rule) needNamer(lctx oam.LoweringContext) error {
 	return nil
 }
 
-// scopeInputs is what the inputs of a build read: the default of every input that has one,
-// overlaid with props. An explicit null reads as absent (the authored path keeps the key, the
-// emitted path deletes it), so it never overwrites a default. props is not changed.
-func scopeInputs(schemas map[string]oam.PropertySchema, props map[string]any) map[string]any {
+// scopeInputs is what the inputs of a build read: every declared input as props writes it, filled
+// with the defaults at every depth (filled.value). An explicit null reads as absent (the authored
+// path keeps the key, the emitted path deletes it), so it never overwrites a default. An input
+// that is null has no entry. It also gives the record of the keys that hold a filled null. props
+// is not changed.
+func scopeInputs(schemas map[string]oam.PropertySchema, props map[string]any) (map[string]any, *filled) {
 	inputs := make(map[string]any, len(schemas))
-	for key, s := range schemas {
-		if s.Default != nil {
-			inputs[key] = s.Default
-		}
-	}
+	record := &filled{}
 	for k, v := range props {
-		if oam.IsNullValue(v) {
-			continue
+		if !oam.IsNullValue(v) {
+			inputs[k] = v
 		}
-		inputs[k] = v
 	}
-	return inputs
+	for key, s := range schemas {
+		if v := record.value(s, props[key]); v != nil {
+			inputs[key] = v
+		}
+	}
+	return inputs, record
 }
 
 // renderFor is render for the element a document names: the component, or for a trait the
@@ -264,14 +266,14 @@ func (r *Rule) renderFor(name string, props map[string]any, self Self, lctx oam.
 	if err := r.needNamer(lctx); err != nil {
 		return nil, nil, err
 	}
-	inputs := scopeInputs(r.m.Spec.Inputs, props)
+	inputs, record := scopeInputs(r.m.Spec.Inputs, props)
 	// The limits of the build are kept by the run, so every model of one Transform spends from
 	// the same budget. The context stops a long comprehension at the deadline of the build.
 	budget := lctx.RunState(budgetKey{}, func() any { return newBuildBudget(lctx.ModelBuildTimeout()) }).(*buildBudget)
 	ctx, cancel := context.WithTimeout(context.Background(), max(budget.remaining(), time.Nanosecond))
 	defer cancel()
 	// The application is the name a Naming hook is asked in the build.
-	sc := Scope{Inputs: inputs, Self: self, Ctx: ctx, budget: budget}
+	sc := Scope{Inputs: inputs, Self: self, Ctx: ctx, budget: budget, filled: record}
 	// The queries about the components share the run of the build, so a chain of models that each ask
 	// about the next spends from the one budget.
 	sc.queryOutputs = func(c *oam.Component, naming func(oam.NameRequest) (string, bool)) ([]oam.Output, error) {

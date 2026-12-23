@@ -364,9 +364,14 @@ func validateNonProperty(path string, s oam.PropertySchema) error {
 // document states (go-kure/launcher#1580). A null is the key left out. It
 // refuses derived for the same reason (go-kure/launcher#1956), and of, which
 // belongs to a class property that an input cannot be (go-kure/launcher#2074).
+// A node sets a default or required, never both: a field has one of three
+// states (go-kure/launcher#2072).
 func validateSchema(path string, s oam.PropertySchema) error {
 	if s.Of != nil {
 		return invalid(path, "of is not supported on an input of a model or a trait: an input cannot be a class property")
+	}
+	if s.Required && s.Default != nil {
+		return invalid(path, "default and required are both set, want one: a field with a default is never missing")
 	}
 	if s.BoundedBy != nil {
 		return invalid(path, "boundedBy is not supported on an input of a model or a trait: the document cannot declare which refusals by the environment policy bound its inputs")

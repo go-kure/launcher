@@ -50,10 +50,11 @@ func traitModel(t *Trait) *Model {
 func CompileTrait(t *Trait) (*Compiled, error) { return Compile(traitModel(t)) }
 
 // TraitScope is the Scope a lowering builds for t written with properties on the component named
-// carrier, in the application named application: Inputs holds the default of every input that has
-// one, overlaid with properties (an explicit null reads as absent and never overwrites a default),
-// and Self names the carrier and the application, its Selector nil (set it where the
-// transform's domain is not the default). Ctx is nil: set it to
+// carrier, in the application named application: Inputs holds every input as properties writes
+// it, filled with the defaults at every depth (an explicit null reads as absent and never
+// overwrites a default; every declared field of a written object is there, null where it has
+// neither a value nor a default), and Self names the carrier and the application, its Selector
+// nil (set it where the transform's domain is not the default). Ctx is nil: set it to
 // stop a call early. The limits of the build are those of the call that takes the scope.
 //
 // It validates nothing: not the properties against the inputs, not the exclusive groups, and not
@@ -62,7 +63,8 @@ func CompileTrait(t *Trait) (*Compiled, error) { return Compile(traitModel(t)) }
 // pass the properties as the engine hands them to the rule where that matters. properties is not
 // changed.
 func TraitScope(t *Trait, properties map[string]any, carrier, application string) Scope {
-	return Scope{Inputs: scopeInputs(t.Spec.Inputs, properties), Self: Self{Name: carrier, Application: application}}
+	inputs, record := scopeInputs(t.Spec.Inputs, properties)
+	return Scope{Inputs: inputs, Self: Self{Name: carrier, Application: application}, filled: record}
 }
 
 // TraitType is the registry key of the trait.

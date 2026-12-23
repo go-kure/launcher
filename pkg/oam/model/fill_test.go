@@ -1,0 +1,273 @@
+package model_test
+
+import (
+	"errors"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/model"
+)
+
+// These tests pin the three field states of an input (go-kure/launcher#2072): every declared
+// field is there at every depth, as its written value, its default or null, and a key that only
+// the filling added is not written into a property.
+
+const fillInputs = `  inputs:
+    obj:
+      type: object
+      properties:
+        set: {type: string}
+        def: {type: string, default: d}
+        none: {type: string}
+        flag: {type: boolean}
+        deeper:
+          type: object
+          properties:
+            a: {type: string, default: z}
+            b: {type: string}
+        preset:
+          type: object
+          default: {a: written}
+          properties:
+            a: {type: string}
+            b: {type: string}
+            c: {type: string, default: y}
+    other:
+      type: object
+      properties:
+        a: {type: string}
+    list:
+      type: array
+      items:
+        type: object
+        properties:
+          n: {type: string, required: true}
+          p: {type: string, default: TCP}
+          q: {type: string}
+    byName:
+      type: object
+      additionalPropertiesSchema:
+        type: object
+        properties:
+          v: {type: string, default: dv}
+          w: {type: string}
+    open:
+      type: object
+      additionalProperties: true
+      properties:
+        k: {type: string}
+`
+
+func fillDoc(parts string) string {
+	return strings.Replace(modelHeader, "  components:\n", fillInputs+"  components:\n", 1) + parts
+}
+
+var errCaptured = errors.New("captured")
+
+// emitted builds one component of the model with props and returns the properties of each
+// component it emits, as the model wrote them: the hook stops the build at the last wanted one,
+// so no handler judges them.
+func emitted(t *testing.T, doc string, props map[string]any, want int) []map[string]any {
+	t.Helper()
+	tr, _ := registered(t, doc)
+	comps := orders()
+	comps[0].Properties = props
+	var got []map[string]any
+	err := transformWith(tr, comps, func(e oam.ModelEmit) error {
+		got = append(got, e.Properties)
+		if len(got) == want {
+			return errCaptured
+		}
+		return nil
+	})
+	if !errors.Is(err, errCaptured) {
+		t.Fatalf("Transform: %v (emitted %d, want %d)", err, len(got), want)
+	}
+	return got
+}
+
+func dataPart(data string) string {
+	return "    - id: cfg\n      name: cfg\n      type: configmap@v1\n      properties:\n        data:\n" + data
+}
+
+func wantData(t *testing.T, got map[string]any, want map[string]any) {
+	t.Helper()
+	data, _ := got["data"].(map[string]any)
+	for k, w := range want {
+		v, ok := data[k]
+		if !ok {
+			t.Errorf("data.%s is not there", k)
+			continue
+		}
+		if !reflect.DeepEqual(v, w) {
+			t.Errorf("data.%s = %#v, want %#v", k, v, w)
+		}
+	}
+}
+
+func TestRule_EveryDeclaredFieldIsThere(t *testing.T) {
+	doc := fillDoc(dataPart(`          set: "${ inputs.obj.set }"
+          def: "${ inputs.obj.def }"
+          none: "${ inputs.obj.none }"
+          deeperA: "${ inputs.obj.deeper.a }"
+          deeperB: "${ inputs.obj.deeper.b }"
+          presetA: "${ inputs.obj.preset.a }"
+          presetB: "${ inputs.obj.preset.b }"
+          presetC: "${ inputs.obj.preset.c }"
+          itemP: "${ inputs.list[0].p }"
+          itemQ: "${ inputs.list[0].q }"
+          namedV: "${ inputs.byName['x'].v }"
+          namedW: "${ inputs.byName['x'].w }"
+          has: "${ 'none' in inputs.obj }"
+`))
+	got := emitted(t, doc, map[string]any{
+		"obj":    map[string]any{"set": "s", "deeper": map[string]any{}},
+		"list":   []any{map[string]any{"n": "one"}},
+		"byName": map[string]any{"x": map[string]any{}},
+	}, 1)
+	wantData(t, got[0], map[string]any{
+		"set": "s", "def": "d", "none": nil,
+		"deeperA": "z", "deeperB": nil,
+		"presetA": "written", "presetB": nil, "presetC": "y",
+		"itemP": "TCP", "itemQ": nil,
+		"namedV": "dv", "namedW": nil,
+		"has": true,
+	})
+}
+
+// An object nobody wrote and with no default stays null. An explicit null reads as not written.
+func TestRule_AnUnwrittenObjectStaysNull(t *testing.T) {
+	doc := fillDoc(dataPart(`          obj: "${ inputs.other == null }"
+          deeper: "${ inputs.obj.deeper == null }"
+          def: "${ inputs.obj.def }"
+`))
+	got := emitted(t, doc, map[string]any{"obj": map[string]any{"def": nil, "deeper": nil}}, 1)
+	wantData(t, got[0], map[string]any{"obj": true, "deeper": true, "def": "d"})
+}
+
+func TestRule_AFilledNullIsNotWritten(t *testing.T) {
+	parts := dataPart(`          whole: "${ inputs.obj }"
+          list: "${ inputs.list }"
+          byName: "${ inputs.byName }"
+          open: "${ inputs.open }"
+          wrapped: "${ {'o': inputs.other, 'l': [inputs.other] + [inputs.other]} }"
+          local: "${ locals.o }"
+          localRead: "${ locals.o.none }"
+          written: "${ {'k': inputs.obj.none} }"
+`) + `    - id: each
+      name: "each-${ string(item.n) }"
+      type: configmap@v1
+      forEach:
+        as: item
+        in: "${ inputs.list }"
+      properties:
+        data:
+          item: "${ item }"
+          q: "${ item.q }"
+`
+	doc := strings.Replace(fillDoc(parts), "  components:\n", "  locals:\n    - name: o\n      expr: \"${ inputs.obj }\"\n  components:\n", 1)
+	got := emitted(t, doc, map[string]any{
+		// "none" is written as null under a declared key, "extra" under an undeclared one.
+		"obj":    map[string]any{"set": "s", "none": nil},
+		"other":  map[string]any{},
+		"list":   []any{map[string]any{"n": "one"}},
+		"byName": map[string]any{"x": map[string]any{}},
+		"open":   map[string]any{"k": nil, "extra": nil, "sub": map[string]any{"k": nil}},
+	}, 2)
+	obj := map[string]any{"set": "s", "def": "d", "preset": map[string]any{"a": "written", "c": "y"}}
+	item := map[string]any{"n": "one", "p": "TCP"}
+	wantData(t, got[0], map[string]any{
+		"whole":     obj,
+		"list":      []any{item},
+		"byName":    map[string]any{"x": map[string]any{"v": "dv"}},
+		"open":      map[string]any{"extra": nil, "sub": map[string]any{"k": nil}},
+		"wrapped":   map[string]any{"o": map[string]any{}, "l": []any{map[string]any{}, map[string]any{}}},
+		"local":     obj,
+		"localRead": nil,
+		"written":   map[string]any{"k": nil},
+	})
+	wantData(t, got[1], map[string]any{"item": item, "q": nil})
+}
+
+// A nested read is dyn, which a when refuses, so an unwritten nested boolean cannot open an
+// entry by itself; compared with true it skips the entry.
+func TestRule_AWhenOnAnUnwrittenNestedBooleanSkips(t *testing.T) {
+	gated := func(when string) string {
+		return fillDoc("    - id: gated\n      name: gated\n      type: configmap@v1\n      when: \"${ " + when + " }\"\n      properties: {}\n" +
+			dataPart("          x: \"y\"\n"))
+	}
+	wantInvalid(t, compileDoc(t, gated("inputs.obj.flag")), "spec.components[0].when", "must give a bool")
+	got := emitted(t, gated("inputs.obj.flag == true"), map[string]any{"obj": map[string]any{}}, 1)
+	wantData(t, got[0], map[string]any{"x": "y"})
+}
+
+// Filling writes neither the caller's properties nor the default of the schema.
+func TestRule_FillingChangesNothingShared(t *testing.T) {
+	tr, reg := registered(t, fillDoc(dataPart("          x: \"${ inputs.obj.preset.a }\"\n")))
+	props := map[string]any{
+		"obj":  map[string]any{},
+		"list": []any{map[string]any{"n": "one"}},
+	}
+	comps := orders()
+	comps[0].Properties = props
+	if err := transformWith(tr, comps, nil); err != nil {
+		t.Fatalf("Transform: %v", err)
+	}
+	want := map[string]any{"obj": map[string]any{}, "list": []any{map[string]any{"n": "one"}}}
+	if !reflect.DeepEqual(props, want) {
+		t.Errorf("the properties became %#v", props)
+	}
+	schema := reg.Rule("webapp.acme.example@v1.0.0").PropertySchema()
+	if got := schema["obj"].Properties["preset"].Default; !reflect.DeepEqual(got, map[string]any{"a": "written"}) {
+		t.Errorf("the default became %#v", got)
+	}
+}
+
+// The groups of an object judge what the author wrote, not what was filled in.
+func TestRule_ANestedGroupJudgesTheWrittenKeys(t *testing.T) {
+	inputs := `  inputs:
+    obj:
+      type: object
+      exclusive: [{keys: [a, b]}]
+      properties:
+        a: {type: string, default: x}
+        b: {type: string}
+`
+	doc := strings.Replace(modelHeader, "  components:\n", inputs+"  components:\n", 1) +
+		dataPart("          got: \"${ inputs.obj.a + inputs.obj.b }\"\n")
+	got := emitted(t, doc, map[string]any{"obj": map[string]any{"b": "y"}}, 1)
+	wantData(t, got[0], map[string]any{"got": "xy"})
+}
+
+// A trait's inputs are filled the same way.
+func TestTraitScope_FillsNestedFields(t *testing.T) {
+	tr := &model.Trait{Spec: model.TraitSpec{Inputs: map[string]oam.PropertySchema{
+		"obj": {Type: oam.PropertyTypeObject, Properties: map[string]oam.PropertySchema{
+			"def":  {Type: oam.PropertyTypeString, Default: "d"},
+			"none": {Type: oam.PropertyTypeString},
+		}},
+	}}}
+	sc := model.TraitScope(tr, map[string]any{"obj": map[string]any{}}, "app", "shop")
+	want := map[string]any{"def": "d", "none": nil}
+	if !reflect.DeepEqual(sc.Inputs["obj"], want) {
+		t.Errorf("obj = %#v, want %#v", sc.Inputs["obj"], want)
+	}
+}
+
+func TestLoad_RefusesADefaultOnARequiredInput(t *testing.T) {
+	for name, tc := range map[string]struct{ schema, path string }{
+		"an input":       {"{type: string, required: true, default: x}", "spec.inputs.v"},
+		"a property":     {"{type: object, properties: {a: {type: string, required: true, default: x}}}", "spec.inputs.v.properties.a"},
+		"an item":        {"{type: array, items: {type: object, properties: {a: {type: string, required: true, default: x}}}}", "spec.inputs.v.items.properties.a"},
+		"a value schema": {"{type: object, additionalPropertiesSchema: {type: object, properties: {a: {type: string, required: true, default: x}}}}", "spec.inputs.v.additionalPropertiesSchema.properties.a"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			doc := strings.Replace(modelHeader, "  components:\n", "  inputs:\n    v: "+tc.schema+"\n  components:\n", 1) +
+				dataPart("          x: y\n")
+			_, err := model.Load([]byte(doc))
+			wantInvalid(t, err, tc.path, "default and required")
+		})
+	}
+}
