@@ -115,7 +115,7 @@ files and flags, and `Render` in `pkg/kurel/render.go`, which takes the parsed d
 - **Documents.** All use `apiVersion: launcher.gokure.dev/v1alpha1`. `Application` (`app.yaml`,
   `pkg/oam/parser.go`), `Package` (`kurel.yaml`, `pkg/oam/package.go`; the new form of the same kind, which
   `kurel.Load` reads and no command yet does, is `pkg/kurel/package.go`), `ClusterProfile`
-  (`pkg/oam/profile.go`, its served APIs and classes in `pkg/oam/profile_classes.go`), `EnvironmentSet` (`environments.yaml`, `pkg/cmd/kurel/environment.go`),
+  (`pkg/oam/profile.go`), `EnvironmentSet` (`environments.yaml`, `pkg/cmd/kurel/environment.go`),
   `CapabilityDefinition` (`pkg/oam/capability.go`), `ComponentDefinition` (`pkg/oam/definition`,
   loaded by `kurel build` from `definitions/`), and `Model` (`pkg/oam/model`; `kurel build` loads
   it through `pkg/cmd/kurel/models.go`). The binary also ships definitions and models of its own
