@@ -9,7 +9,11 @@
 // Render is the transitional entry point that the moved tests and the command
 // share, and a later Build may replace it.
 //
+// Load and LoadDocuments read a kurel package: one Package document, in any file
+// layout, with its data files. The command does not use them yet.
+//
 // The package imports pkg/oam, the built-ins under it and pkg/errors, and never
 // pkg/cmd. The end-to-end tests of the library live here: each fixture under
-// testdata is an Application document with the output it must build to.
+// testdata that holds an app.yaml is an Application document with the output it
+// must build to.
 package kurel

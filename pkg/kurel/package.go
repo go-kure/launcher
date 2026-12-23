@@ -1,0 +1,138 @@
+package kurel
+
+import (
+	"encoding/base64"
+	"regexp"
+	"strings"
+
+	"gopkg.in/yaml.v3"
+
+	"github.com/go-kure/launcher/pkg/errors"
+	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/model"
+)
+
+// PackageKind is the document kind of a package. A package holds exactly one
+// document of it.
+const PackageKind = "Package"
+
+// Package is a loaded kurel package: its one Package document and the data
+// files beside it. Load and LoadDocuments return it.
+//
+// A loaded package does not depend on its layout: whether the documents sit in
+// one stream or in several files, and whether a data file is on disk or inline,
+// gives the same exported fields.
+type Package struct {
+	APIVersion string          `yaml:"apiVersion"`
+	Kind       string          `yaml:"kind"`
+	Metadata   PackageMetadata `yaml:"metadata"`
+	Spec       PackageSpec     `yaml:"spec"`
+
+	// Files holds every data file of the package by its path: the files on
+	// disk and the entries of spec.files alike.
+	Files map[string][]byte `yaml:"-"`
+
+	// documents holds every package document, the Package included, ordered by
+	// kind and name. The documents of the other kinds are decoded by the step
+	// that registers them.
+	documents []packageDocument
+}
+
+// packageDocument is one package document, with where it was read from.
+type packageDocument struct {
+	kind, name string
+	path       string
+	line       int
+	node       *yaml.Node
+}
+
+// PackageMetadata names a package. Name is `<name>.<domain>` and Version is
+// `v<major>.<minor>.<patch>`.
+type PackageMetadata struct {
+	Name        string `yaml:"name"`
+	Version     string `yaml:"version"`
+	Description string `yaml:"description,omitempty"`
+	// Annotations takes one key, launcher.gokure.dev/path.
+	Annotations map[string]string `yaml:"annotations,omitempty"`
+}
+
+// PackageSpec is the body of a Package document.
+type PackageSpec struct {
+	// Inputs maps an input name to its declaration, as written. The loader does
+	// not check inside a declaration.
+	Inputs    map[string]any       `yaml:"inputs,omitempty"`
+	Exclusive []oam.ExclusiveGroup `yaml:"exclusive,omitempty"`
+	// Files holds the inline data files as written. It is nil on a loaded
+	// package: Package.Files holds them.
+	Files      map[string]*InlineFile    `yaml:"files,omitempty"`
+	Locals     []model.Local             `yaml:"locals,omitempty"`
+	Checks     []PackageCheck            `yaml:"checks,omitempty"`
+	Components []model.Component         `yaml:"components"`
+	Policies   []oam.ApplicationPolicy   `yaml:"policies,omitempty"`
+	Examples   map[string]PackageExample `yaml:"examples,omitempty"`
+}
+
+// PackageCheck is one rule a build of the package must hold.
+type PackageCheck struct {
+	Expr    string `yaml:"expr"`
+	Message string `yaml:"message"`
+}
+
+// PackageExample is one named example build of a package. Values and Profile
+// are paths of data files of the package.
+type PackageExample struct {
+	Values    []string `yaml:"values,omitempty"`
+	Profile   string   `yaml:"profile"`
+	Namespace string   `yaml:"namespace,omitempty"`
+	Name      string   `yaml:"name,omitempty"`
+}
+
+// InlineFile is one entry of spec.files: a string is a text file, and a mapping
+// with the one key base64 is a binary file.
+type InlineFile []byte
+
+// UnmarshalYAML decodes the two forms of an inline file.
+func (f *InlineFile) UnmarshalYAML(n *yaml.Node) error {
+	switch {
+	case n.Kind == yaml.ScalarNode && n.ShortTag() == "!!str":
+		*f = InlineFile(n.Value)
+		return nil
+	case n.Kind == yaml.MappingNode && len(n.Content) == 2 && n.Content[0].Value == "base64" && n.Content[1].ShortTag() == "!!str":
+		data, err := base64.StdEncoding.DecodeString(n.Content[1].Value)
+		if err != nil {
+			return errors.Errorf("line %d: base64: %w", n.Content[1].Line, err)
+		}
+		*f = data
+		return nil
+	}
+	return errors.Errorf("line %d: an inline file is a string or a mapping with the one key base64", n.Line)
+}
+
+// pathAnnotation records the file a document of a packed package came from.
+const pathAnnotation = "launcher.gokure.dev/path"
+
+var packageVersionRe = regexp.MustCompile(`^v(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}$`)
+
+// checkMetadata returns what is wrong with the metadata of a package.
+func checkMetadata(md PackageMetadata) []error {
+	var found []error
+	switch {
+	case md.Name == "":
+		found = append(found, errors.New("metadata.name: is required"))
+	case !strings.Contains(md.Name, "."):
+		found = append(found, errors.Errorf("metadata.name: %q has no domain, want <name>.<domain>", md.Name))
+	default:
+		if _, err := oam.ValidateTypeIdentity(md.Name + "@v1"); err != nil {
+			found = append(found, errors.Errorf("metadata.name: %w", err))
+		}
+	}
+	if !packageVersionRe.MatchString(md.Version) {
+		found = append(found, errors.Errorf("metadata.version: %q is not v<major>.<minor>.<patch>", md.Version))
+	}
+	for key := range md.Annotations {
+		if key != pathAnnotation {
+			found = append(found, errors.Errorf("metadata.annotations: %q is not supported, only %s", key, pathAnnotation))
+		}
+	}
+	return found
+}

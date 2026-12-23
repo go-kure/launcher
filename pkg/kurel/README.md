@@ -27,12 +27,39 @@ honour; generates the applications; checks them for two objects with one identit
 and encodes the objects as YAML. The errors keep the texts `kurel build` prints, which name a
 Component Kind, a Trait Kind or a Policy Kind (`docs/terms.md`).
 
-`RenderInput.Warn` receives each warning (nil drops them). The package prints nothing, reads no file and
-never exits.
+`RenderInput.Warn` receives each warning (nil drops them). The package prints nothing and never exits.
+`Render` reads no file.
+
+## Loading a package
+
+`Load` reads a kurel package from a file system, in any file layout. `LoadDocuments` reads one stored as YAML
+documents, with its data files inline. Both give the same `*Package`. `kurel build` does not use them yet: it
+still reads `app.yaml` and `kurel.yaml`.
+
+```go
+pkg, err := kurel.Load(ctx, os.DirFS("./hello"))
+// pkg.Metadata, pkg.Spec, pkg.Files
+```
+
+- A **package document** is a YAML document with `apiVersion: launcher.gokure.dev/v1alpha1` and kind `Package`,
+  `Model`, `Trait` or `ComponentDefinition`, in a `.yaml`, `.yml` or `.json` file. A file that holds one holds
+  nothing else. A package holds exactly one `Package`. `PackagePart` and `Schema` are refused: they are not
+  supported yet.
+- Every other file is a **data file** of at most 1 MiB. `spec.files` holds data files inline, each a string or
+  `{base64: ...}`. A path is on disk or inline, never both.
+- A file or directory whose name starts with `.` is not part of the package. A symlink or any other special
+  file is refused.
+- A `ClusterProfile` document stands only in a data file that an example names as its `profile`.
+- A `.yaml` file that does not parse is a data file, unless it names `launcher.gokure.dev`.
+- In a package document anchors, aliases, merge keys, keys that are not strings, tags of its own, NaN and Inf
+  are refused. The `Package` is also decoded strictly: an unknown field is refused. Its input declarations
+  (`spec.inputs`) are kept as written and not checked yet. A document of another kind is checked for its group,
+  kind and name only. No expression is evaluated.
+- The error names every failure, with its path and line.
 
 ## What it must not do
 
-Import `pkg/cmd`. `TestKurelLibraryImportRule` in `architecture_map_test.go` holds the rule: this package
+Read the host's files on its own (`Load` reads the file system it is given), or import `pkg/cmd`. `TestKurelLibraryImportRule` in `architecture_map_test.go` holds the rule: this package
 imports `pkg/oam`, the built-ins under it and `pkg/errors`.
 
 ## Tests
@@ -43,7 +70,7 @@ helpers in `build_helpers_test.go`), not the command. `TestFixtures` builds ever
 (`UPDATE_GOLDEN=1 go test ./pkg/kurel -run TestFixtures` rewrites them). The architecture-rule tests (type
 identity, naming, object ownership, the kind lists) sit here too, and so do the tests of the shipped
 workload, datastore and s3-access models that build one application document. The tests of flags, files,
-exit codes and output destinations stay in `pkg/cmd/kurel`. So do the tests that read a package
-directory (a `models/` or `definitions/` directory, an environment, the trait documents, the example
-directories): the directory is read by the command today, so they move when the library has an entry
-point that loads one.
+exit codes and output destinations stay in `pkg/cmd/kurel`. So do the tests of a build from a directory
+(a `models/` or `definitions/` directory, an environment, the trait documents, the example directories): the
+directory is read by the command today. `load_test.go` tests `Load` and `LoadDocuments` on packages built in
+memory and on the two packages under `testdata/packages/`.

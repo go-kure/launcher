@@ -321,6 +321,10 @@ planned:
     name: Describe a cluster
     does: State what a cluster serves, its facts and its classes, so one package builds on every cluster.
     issue: go-kure/launcher#2074
+  - id: package-format
+    name: Write a package
+    does: Write a package as one Package document with typed inputs, features, expressions, components and checks.
+    issue: go-kure/launcher#2071
 internal:
   # Prints a shell completion script.
   - /completion
