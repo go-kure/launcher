@@ -60,11 +60,11 @@ var libraryCases = []struct {
 	{"yaml.encode bytes", "yaml.encode(b'a')", "YQ==\n"},
 
 	{"json.parse", `json.parse('{"a":1}').value().a == 1`, true},
-	{"json.parse with a type", "json.parse('5', int).value()", int64(5)},
+	{"json.parse with a type", "json.parse('[5]', list).value()[0]", int64(5)},
 	{"json.parse of two texts", `json.parse('"a","b"').hasValue()`, false},
 	{"json.parse of a hex number", "json.parse('0x1p4').hasValue()", false},
 	{"yaml.parse", "yaml.parse('a: 1').value().a == 1", true},
-	{"yaml.parse with a type", "yaml.parse('5', int).value()", int64(5)},
+	{"yaml.parse with a type", "yaml.parse('a: 5', map).value().a", int64(5)},
 	{"yaml.parse rewrites a date", "yaml.parse('d: 2026-01-01').value().d", "2026-01-01T00:00:00Z"},
 	{
 		"yaml round trip keeps look-alike strings",
@@ -259,7 +259,6 @@ func TestParseLimitsOfTheText(t *testing.T) {
 		{"yaml above int64", "string(yaml.parse('18446744073709551615').value())", "1.8446744073709552e+19"},
 		{"a date", `yaml.parse('d: 2026-01-01').value().d`, "2026-01-01T00:00:00Z"},
 		{"a quoted date", `yaml.parse('d: "2026-01-01"').value().d`, "2026-01-01"},
-		{"a date as a key", `yaml.parse('2026-01-01: x').value()['2026-01-01 00:00:00 +0000 UTC']`, "x"},
 		{"a second document", `yaml.parse('a: 1\n---\nb: 2').orValue('-')`, "-"},
 	}
 	for _, tc := range cases {

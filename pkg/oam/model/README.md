@@ -286,7 +286,7 @@ fails when the list changes. No other library is available, so `sets` is refused
 | `math.greatest`, `math.least`, `math.abs`, `math.sign`, `math.sqrt`, `math.ceil`, `math.floor`, `math.round`, `math.trunc`, `math.isNaN`, `math.isInf`, `math.isFinite`, `math.bit*` | The math of cel-go |
 | `regex.extract`, `regex.extractAll`, `regex.replace` | A part, all parts, or a replacement by an RE2 pattern. `regex.extract` gives an optional value |
 | `json.encode`, `yaml.encode` | The text of a value, with map keys in byte order at every depth |
-| `json.parse`, `yaml.parse` | The value of a text, as an optional value: none when the text does not parse |
+| `json.parse`, `yaml.parse` | The value of a text, as an optional value: none when the text does not parse. A second argument, `list` or `map`, gives none for a text of another kind |
 
 `json.encode` and `yaml.encode` are written by launcher, because cel-go writes map entries in Go
 map order. A map key must be a string. A timestamp, a duration and a type are refused: write
@@ -303,18 +303,23 @@ as they are. `yaml.encode` indents by two spaces and ends with a newline.
 - `yaml.parse` reads a number as YAML does: `010` is 8, `0x1A` is 26 and `1_000` is 1000. Quote a
   text such as a postal code to keep it.
 - `json.parse` reads a `\u` escape of half a surrogate pair as U+FFFD.
+- `json.parse` refuses a number written with more than 100 characters: its text is converted again
+  at every read, which the price of the parse does not cover.
 - `yaml.parse` gives an unquoted date as a time text: `d: 2026-01-01` gives
-  `2026-01-01T00:00:00Z`, and a date as a map key gives `2026-01-01 00:00:00 +0000 UTC`. Quote the
-  date in the text to keep it as written.
+  `2026-01-01T00:00:00Z`. Quote the date in the text to keep it as written. A map key that YAML
+  reads as a date or a time is refused: quote it.
 - `yaml.parse` gives none for a text with a second document (`---`), so `.orValue({})` hides it.
 - `json.parse` gives none for a text that is no JSON. It refuses an object with two members of one
   name. `yaml.parse` refuses an alias, a merge key (`<<`), a map with two keys that have the same
   text or value, such as `1` and `"1"`, `.inf` and `.nan`, and a `!!binary` value that is not UTF-8
   text. It gives that error wherever the refused part stands, in a later document and inside a key
-  that is a map or a list too.
-- A text that is null gives none where the type given is `list` or `map`: cel-go would give an empty
-  one. Below the top a null stays a null. `yaml.parse` gives none for a text with no document (empty,
-  blank or comments only), with a type and without one.
+  that is a map or a list too. An alias whose anchor does not exist is a text that does not parse,
+  so it gives none.
+- The second argument of `json.parse` and `yaml.parse` is `list` or `map`, written as such: the
+  compile refuses another type. For another type, convert the value: `int(json.parse(x).value())`.
+  A text of another kind gives none, a null included: cel-go would give an empty list or map. Below
+  the top a null stays a null. `yaml.parse` gives none for a text with no document (empty, blank or
+  comments only), with a type and without one.
 
 **Optional values.** A document holds no optional value, so a hole that gives one, at any depth, is
 refused: end it with `.orValue(x)`. Where the type of the hole shows the optional value, `Compile`
@@ -721,8 +726,8 @@ about 22,600 keys. It gives none for a key that is a map or a list, and refuses 
 every node that uses it. `regex.replace` stops before it builds a result over that size, by a
 bound that is loose where the replacement holds `\1`. The limit of 1,000,000 bytes is on the values
 an expression holds: inside one call, the text being written can be up to six times as long before
-the call refuses it (`json.encode` and `yaml.encode` of control characters), four thirds as long for
-`base64.encode`, and cel-go's `yaml.parse` builds a JSON text of up to six times the YAML text,
+the call refuses it (`json.encode` and `yaml.encode` of control characters), about seven times for
+`yaml.encode` of long numbers, four thirds as long for `base64.encode`, and cel-go's `yaml.parse` builds a JSON text of up to six times the YAML text,
 which the price of the parse covers. `math.greatest` and
 `math.least` of a list pay one step for each element, because cel-go charges one step where the type
 of the list is not known. An optional value is compared by the value it holds, under the same budget.
@@ -734,7 +739,8 @@ characters such as `(?:a?){1000}` compile to about 2,000 instructions. So `match
 cost limit is refused before it runs, and the part that the price by length leaves out is paid on
 the budget. `regex.extractAll` and `regex.replace` also search again after every match, and one
 search can read to the end of the text, as `a*b|a` does, so they pay matches × characters of the
-text × size of the program ÷ 800 steps before they search, whatever the `count` of the replace is.
+text × size of the program ÷ 800 steps before they search, whatever the `count` of the replace is
+above 0.
 `a*b|a` over 100,000 characters is refused, and a replace in a text of 12,000 characters with ten
 matches pays a few thousand steps. One hole that spends the budget took 1.3 s with a large program
 and 4.7 s with many matches on a CI-sized runner.
