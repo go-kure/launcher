@@ -19,6 +19,20 @@ const vocabularyPage = "../../docs/oam/vocabulary.md"
 // apiKindForm is group/version/Kind. Every class of the vocabulary has a group.
 var apiKindForm = regexp.MustCompile(`^[a-z0-9.-]+\.[a-z]+/v[a-z0-9]+/[A-Z][A-Za-z0-9]*$`)
 
+// The forms of an alias name and a fact name leave no room for a space, so two names that look alike are one name.
+var (
+	aliasNameForm = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+	factNameForm  = regexp.MustCompile(`^[a-z][A-Za-z0-9]*$`)
+)
+
+// secretStoreKind takes no alias, which the page says in a sentence of its own.
+const secretStoreKind = "external-secrets.io/v1/ClusterSecretStore"
+
+// sameText is a meaning without the differences a reader of the page cannot see.
+func sameText(meaning string) string {
+	return strings.ToLower(strings.Join(strings.Fields(meaning), " "))
+}
+
 // vocabularyProblems reports every way a table breaks the rules of the vocabulary.
 func vocabularyProblems(aliases []oam.ClassAlias, facts []oam.WellKnownFact) []string {
 	var problems []string
@@ -29,6 +43,9 @@ func vocabularyProblems(aliases []oam.ClassAlias, facts []oam.WellKnownFact) []s
 		id := fmt.Sprintf("alias %q of %s", alias.Name, strings.Join(alias.APIKinds, ", "))
 		if alias.Name == "" || len(alias.APIKinds) == 0 || alias.Meaning == "" {
 			problem("%s: it needs a name, an API kind and a meaning", id)
+		}
+		if !aliasNameForm.MatchString(alias.Name) {
+			problem("%s: the name is not one lower-case word", id)
 		}
 		switch alias.Fallback {
 		case oam.FallbackDefault:
@@ -43,7 +60,7 @@ func vocabularyProblems(aliases []oam.ClassAlias, facts []oam.WellKnownFact) []s
 			problem("%s: its fallback chain has no end: fallback %q is neither %q nor %q",
 				id, alias.Fallback, oam.FallbackDefault, oam.FallbackError)
 		}
-		meaning := strings.ToLower(alias.Meaning)
+		meaning := sameText(alias.Meaning)
 		if other, ok := aliasMeaning[meaning]; ok {
 			problem("%s: it has the same meaning as %s", id, other)
 		}
@@ -51,6 +68,9 @@ func vocabularyProblems(aliases []oam.ClassAlias, facts []oam.WellKnownFact) []s
 		for _, kind := range alias.APIKinds {
 			if !apiKindForm.MatchString(kind) {
 				problem("%s: API kind %q is not group/version/Kind", id, kind)
+			}
+			if kind == secretStoreKind {
+				problem("%s: %s takes no alias", id, kind)
 			}
 			if key := kind + " " + alias.Name; named[key] {
 				problem("%s: the name is listed twice for %s", id, kind)
@@ -69,7 +89,10 @@ func vocabularyProblems(aliases []oam.ClassAlias, facts []oam.WellKnownFact) []s
 			problem("fact %q: the name is listed twice", fact.Name)
 		}
 		factNames[fact.Name] = true
-		meaning := strings.ToLower(fact.Meaning)
+		if !factNameForm.MatchString(fact.Name) {
+			problem("fact %q: the name is not one camel-case word", fact.Name)
+		}
+		meaning := sameText(fact.Meaning)
 		if other, ok := factMeaning[meaning]; ok {
 			problem("fact %q: it has the same meaning as fact %q", fact.Name, other)
 		}
@@ -111,6 +134,12 @@ func TestVocabularyProblemsAreFound(t *testing.T) {
 		"unknown fallback": {func(a []oam.ClassAlias, _ []oam.WellKnownFact) { a[0].Fallback = "two" }, "has no end"},
 		"one meaning":      {func(a []oam.ClassAlias, _ []oam.WellKnownFact) { a[1].Meaning = "first" }, "same meaning"},
 		"one name twice":   {func(a []oam.ClassAlias, _ []oam.WellKnownFact) { a[1].Name = "one" }, "listed twice"},
+		"spaced meaning":   {func(a []oam.ClassAlias, _ []oam.WellKnownFact) { a[1].Meaning = " first " }, "same meaning"},
+		"spaced name":      {func(a []oam.ClassAlias, _ []oam.WellKnownFact) { a[1].Name = "one " }, "lower-case word"},
+		"spaced fact name": {func(_ []oam.ClassAlias, f []oam.WellKnownFact) { f[1].Name = "a " }, "camel-case word"},
+		"secret store": {func(a []oam.ClassAlias, _ []oam.WellKnownFact) {
+			a[0].APIKinds = []string{"external-secrets.io/v1/ClusterSecretStore"}
+		}, "takes no alias"},
 		"no API kind":      {func(a []oam.ClassAlias, _ []oam.WellKnownFact) { a[0].APIKinds = nil }, "needs a name"},
 		"bad API kind":     {func(a []oam.ClassAlias, _ []oam.WellKnownFact) { a[0].APIKinds = []string{"StorageClass"} }, "group/version/Kind"},
 		"no refusal":       {func(a []oam.ClassAlias, _ []oam.WellKnownFact) { a[1].Refusal = "" }, "needs the refusal"},
@@ -150,7 +179,7 @@ func renderVocabulary(aliases []oam.ClassAlias, facts []oam.WellKnownFact) strin
 		fmt.Fprintf(&page, "| `%s` | `%s` | %s | %s |\n",
 			strings.Join(alias.APIKinds, "`, `"), alias.Name, alias.Meaning, unserved)
 	}
-	page.WriteString("\n`external-secrets.io/v1/ClusterSecretStore` has no aliases.\n\n" +
+	page.WriteString("\n`" + secretStoreKind + "` has no aliases.\n\n" +
 		"## Well-known cluster facts\n\n" +
 		"| Fact | Means | Example |\n" +
 		"|---|---|---|\n")
