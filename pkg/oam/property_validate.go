@@ -89,7 +89,7 @@ func validateTopLevelProperties(schema map[string]PropertySchema, groups keyGrou
 	if err := checkObjectGroups(schema, groups, path); err != nil {
 		return err
 	}
-	return validateObjectProperties(schema, groups, false, nil, props, path)
+	return validateObjectProperties(schema, groups, false, nil, false, props, path)
 }
 
 // validateObjectProperties is validateProperties widened with additionalAllowed and
@@ -102,10 +102,16 @@ func validateTopLevelProperties(schema map[string]PropertySchema, groups keyGrou
 // malformed key group is reported first, as the schema's error rather than the
 // document's; the groups are then checked with Required, before any value: both are
 // rules of which keys are set.
-func validateObjectProperties(schema map[string]PropertySchema, groups keyGroups, additionalAllowed bool, valueSchema *PropertySchema, props map[string]any, path string) error {
+//
+// folds is foldsKeys of the object's node, false at the top level. Where it holds,
+// a declared key written in another letter case sets that key and is held to its
+// schema. Its value is checked on a copy and left as written: nothing is renamed,
+// normalized or removed under it (go-kure/launcher#2044).
+func validateObjectProperties(schema map[string]PropertySchema, groups keyGroups, additionalAllowed bool, valueSchema *PropertySchema, folds bool, props map[string]any, path string) error {
 	if err := checkGroups(groups, schema, path); err != nil {
 		return err
 	}
+	set := asDeclared(schema, props, folds)
 	for _, key := range slices.Sorted(maps.Keys(schema)) {
 		if !schema[key].Required {
 			continue
@@ -118,23 +124,25 @@ func validateObjectProperties(schema map[string]PropertySchema, groups keyGroups
 		// or map (`[]any(nil)`, `map[string]any(nil)`) produces an `any` whose
 		// interface value is non-nil even though the data it holds is, and that
 		// value still serializes to JSON `null` — so isNullValue is needed here too.
-		if v, present := props[key]; !present || isNullValue(v) {
+		if v, present := set[key]; !present || isNullValue(v) {
 			return requiredError(path, key, "")
 		}
 	}
-	if err := checkExclusive(groups.exclusive, schema, props, true, path, ""); err != nil {
+	if err := checkExclusive(groups.exclusive, schema, set, true, path, ""); err != nil {
 		return err
 	}
-	if err := checkAtLeastOne(groups.atLeastOne, schema, props, path, ""); err != nil {
+	if err := checkAtLeastOne(groups.atLeastOne, schema, set, path, ""); err != nil {
 		return err
 	}
 	// After the groups, as checkNestedRequired orders them: a document that sets both
 	// members of a group is told that before it is told a conditional key is missing.
-	if err := checkRequiredWhen(schema, props, path, ""); err != nil {
+	if err := checkRequiredWhen(schema, set, path, ""); err != nil {
 		return err
 	}
 	for _, key := range slices.Sorted(maps.Keys(props)) {
-		field, ok := schema[key]
+		name, ok := declaredName(schema, key, folds)
+		field := schema[name]
+		miscased := ok && name != key
 		if !ok {
 			switch {
 			case valueSchema != nil:
@@ -185,16 +193,79 @@ func validateObjectProperties(schema map[string]PropertySchema, groups keyGroups
 		// this on the element's own copy (validateEmittedProperties), so the strip
 		// cannot reach another element sharing the map an element was emitted with.
 		if isNullValue(props[key]) {
-			delete(props, key)
+			if !miscased {
+				delete(props, key)
+			}
 			continue
 		}
-		normalized, err := validatePropertyValue(field, props[key], path+"."+key)
+		value := props[key]
+		if miscased {
+			value = copyPropertyMap(map[string]any{key: value})[key]
+		}
+		normalized, err := validatePropertyValue(field, value, path+"."+key)
 		if err != nil {
 			return withUnsupportedFieldParent(err, key)
 		}
-		props[key] = normalized
+		if !miscased {
+			props[key] = normalized
+		}
 	}
 	return nil
+}
+
+// foldsKeys reports whether the keys schema declares are read in any letter case:
+// an open node derived from a Go API type, whose keys are that type's fields. The
+// build decodes such an object into the type, which matches a field name ignoring
+// case. A node with a value schema is a map, whose keys are data.
+func foldsKeys(schema PropertySchema) bool {
+	return schema.GoValue && schema.AdditionalProperties && schema.AdditionalPropertiesSchema == nil
+}
+
+// declaredName returns the key of schema that an authored key names: key itself,
+// else, where folds, the first in sorted order that differs from it only in letter
+// case.
+func declaredName(schema map[string]PropertySchema, key string, folds bool) (string, bool) {
+	if _, ok := schema[key]; ok {
+		return key, true
+	}
+	found, ok := "", false
+	if folds {
+		for name := range schema {
+			if strings.EqualFold(name, key) && (!ok || name < found) {
+				found, ok = name, true
+			}
+		}
+	}
+	return found, ok
+}
+
+// asDeclared returns props as the rules of which keys are set read it, and nothing
+// else reads it. Where folds and props writes a declared key in another letter
+// case, it is a copy that also holds that value under the declared key: the first
+// non-null spelling in sorted order, and never in place of a non-null value under
+// the declared one. Otherwise it is props itself.
+func asDeclared(schema map[string]PropertySchema, props map[string]any, folds bool) map[string]any {
+	if !folds {
+		return props
+	}
+	var miscased []string
+	for key, value := range props {
+		if name, ok := declaredName(schema, key, true); ok && name != key && !isNullValue(value) {
+			miscased = append(miscased, key)
+		}
+	}
+	if len(miscased) == 0 {
+		return props
+	}
+	slices.Sort(miscased)
+	out := maps.Clone(props)
+	for _, key := range miscased {
+		name, _ := declaredName(schema, key, true)
+		if v, present := out[name]; !present || isNullValue(v) {
+			out[name] = props[key]
+		}
+	}
+	return out
 }
 
 // checkNestedRequired reports the first Required key missing (absent, or a null as
@@ -402,6 +473,7 @@ func checkRequiredIn(field PropertySchema, value any, path, capability string) e
 			return err
 		}
 		if len(field.Properties) > 0 {
+			obj = asDeclared(field.Properties, obj, foldsKeys(field))
 			for _, key := range slices.Sorted(maps.Keys(field.Properties)) {
 				if !field.Properties[key].Required {
 					continue
@@ -869,7 +941,7 @@ func validatePropertyValue(schema PropertySchema, value any, path string) (any, 
 		// decides whether that is accepted. Skipping the call
 		// here previously let AdditionalProperties:false silently accept anything when
 		// a handler declared an object-typed field with no sub-schema at all.
-		if err := validateObjectProperties(schema.Properties, schema.groups(), schema.AdditionalProperties, schema.AdditionalPropertiesSchema, obj, path); err != nil {
+		if err := validateObjectProperties(schema.Properties, schema.groups(), schema.AdditionalProperties, schema.AdditionalPropertiesSchema, foldsKeys(schema), obj, path); err != nil {
 			return value, err
 		}
 		value = obj
@@ -1115,7 +1187,7 @@ func joinPropertyTypes(types []PropertyType) string {
 // element passes the zero value, and its refusal carries the kind and no position,
 // as every emission refusal does (go-kure/launcher#1469).
 func enforcePlatformReserved(schema map[string]PropertySchema, props map[string]any, rendered renderedValues, path string, where PropertyError) error {
-	err := enforceReservedObject(schema, nil, props, rendered, "", path)
+	err := enforceReservedObject(schema, nil, false, props, rendered, "", path)
 	if err != nil && where.Position != "" {
 		return locate(err, path, where)
 	}
@@ -1128,15 +1200,18 @@ func enforcePlatformReserved(schema map[string]PropertySchema, props map[string]
 // reserved key is exempt only while it holds the value rendered records at its path.
 // valueSchema is the object's AdditionalPropertiesSchema, nil when it has none: a key
 // the object leaves open is walked against it, and an undeclared key is otherwise
-// validateProperties' business.
-func enforceReservedObject(schema map[string]PropertySchema, valueSchema *PropertySchema, props map[string]any, rendered renderedValues, at, path string) error {
+// validateProperties' business. folds, set for an open nested object with no value
+// schema, derived from an API type or not, reserves a declared key in any letter
+// case (go-kure/launcher#2044).
+func enforceReservedObject(schema map[string]PropertySchema, valueSchema *PropertySchema, folds bool, props map[string]any, rendered renderedValues, at, path string) error {
 	if (len(schema) == 0 && valueSchema == nil) || len(props) == 0 {
 		return nil
 	}
 	// Sorted, like validateObjectProperties: a props map with several violations must
 	// always report the same one rather than a different one per run.
 	for _, key := range slices.Sorted(maps.Keys(props)) {
-		field, ok := schema[key]
+		name, ok := declaredName(schema, key, folds)
+		field := schema[name]
 		if !ok {
 			if valueSchema == nil {
 				continue
@@ -1177,7 +1252,8 @@ func enforceReservedValue(field PropertySchema, value any, rendered renderedValu
 			// Not an object: validatePropertyValue reports the type mismatch.
 			return nil
 		}
-		return enforceReservedObject(field.Properties, field.AdditionalPropertiesSchema, obj, rendered, at, path)
+		folds := field.AdditionalProperties && field.AdditionalPropertiesSchema == nil
+		return enforceReservedObject(field.Properties, field.AdditionalPropertiesSchema, folds, obj, rendered, at, path)
 	case PropertyTypeArray:
 		if field.Items == nil {
 			return nil

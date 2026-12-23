@@ -25,11 +25,11 @@ func TestCheckGatedProperties_ReachesTheValueOfAnOpenKey(t *testing.T) {
 	schema := appsOf(gatedValue())
 	props := map[string]any{"apps": map[string]any{"web": map[string]any{"policy": "x"}}}
 
-	err := checkGatedProperties(schema, nil, props, "properties", below)
+	err := checkGatedProperties(schema, nil, false, props, "properties", below)
 	if err == nil || !strings.Contains(err.Error(), "properties.apps.web.policy") {
 		t.Fatalf("want the gated field below the open key refused at its path, got: %v", err)
 	}
-	if err := checkGatedProperties(schema, nil, props, "properties", at); err != nil {
+	if err := checkGatedProperties(schema, nil, false, props, "properties", at); err != nil {
 		t.Errorf("the gate is on at the release, got: %v", err)
 	}
 }
@@ -39,7 +39,7 @@ func TestCheckGatedProperties_ValueSchemaOnAnObjectWithNoProperties(t *testing.T
 	below := gateTarget{version: KubernetesVersion{Major: 1, Minor: 34}}
 	schema := appsOf(PropertySchema{Type: PropertyTypeObject, AdditionalPropertiesSchema: ptrSchema(gatedValue())})
 	props := map[string]any{"apps": map[string]any{"web": map[string]any{"blue": map[string]any{"policy": "x"}}}}
-	if err := checkGatedProperties(schema, nil, props, "properties", below); err == nil {
+	if err := checkGatedProperties(schema, nil, false, props, "properties", below); err == nil {
 		t.Fatal("want the gated field two open keys down refused, got none")
 	}
 }

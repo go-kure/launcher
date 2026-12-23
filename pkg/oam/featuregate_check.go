@@ -48,13 +48,13 @@ func (t *Transformer) ValidateAuthoredPropertiesForTargetWithGates(app *Applicat
 	for i := range resolved.Spec.Components {
 		comp := &resolved.Spec.Components[i]
 		path := fmt.Sprintf("component %q (type %q): properties", comp.Name, comp.Type)
-		if err := checkGatedProperties(t.componentSchemaOf(comp.Type), nil, comp.Properties, path, gt); err != nil {
+		if err := checkGatedProperties(t.componentSchemaOf(comp.Type), nil, false, comp.Properties, path, gt); err != nil {
 			return nil, err
 		}
 		for j := range comp.Traits {
 			trait := &comp.Traits[j]
 			path := fmt.Sprintf("component %q: trait %q: properties", comp.Name, trait.Type)
-			if err := checkGatedProperties(t.traitSchemaOf(trait.Type), nil, trait.Properties, path, gt); err != nil {
+			if err := checkGatedProperties(t.traitSchemaOf(trait.Type), nil, false, trait.Properties, path, gt); err != nil {
 				return nil, err
 			}
 		}
@@ -62,7 +62,7 @@ func (t *Transformer) ValidateAuthoredPropertiesForTargetWithGates(app *Applicat
 	for i := range resolved.Spec.Policies {
 		pol := &resolved.Spec.Policies[i]
 		path := fmt.Sprintf("policy %q (type %q): properties", pol.Name, pol.Type)
-		if err := checkGatedProperties(t.policySchemaOf(pol.Type), nil, pol.Properties, path, gt); err != nil {
+		if err := checkGatedProperties(t.policySchemaOf(pol.Type), nil, false, pol.Properties, path, gt); err != nil {
 			return nil, err
 		}
 	}
@@ -117,10 +117,11 @@ func schemaOf(handler any) map[string]PropertySchema {
 // declare is held to valueSchema, the object's AdditionalPropertiesSchema, when it has
 // one; with none it is not this check's business (the authored validation refused it
 // already or, as an open key, left it as written), and neither is a value of the
-// wrong shape.
-func checkGatedProperties(schema map[string]PropertySchema, valueSchema *PropertySchema, props map[string]any, path string, target gateTarget) error {
+// wrong shape. folds is foldsKeys of the object's node, false at the top level.
+func checkGatedProperties(schema map[string]PropertySchema, valueSchema *PropertySchema, folds bool, props map[string]any, path string, target gateTarget) error {
 	for _, key := range slices.Sorted(maps.Keys(props)) {
-		field, ok := schema[key]
+		name, ok := declaredName(schema, key, folds)
+		field := schema[name]
 		if !ok {
 			// A key the object leaves open and types is held to its value schema.
 			if valueSchema == nil {
@@ -167,7 +168,7 @@ func checkGatedValue(field PropertySchema, value any, path string, target gateTa
 	}
 	if len(field.Properties) > 0 || field.AdditionalPropertiesSchema != nil {
 		if obj, ok := asObjectValue(value); ok {
-			return checkGatedProperties(field.Properties, field.AdditionalPropertiesSchema, obj, path, target)
+			return checkGatedProperties(field.Properties, field.AdditionalPropertiesSchema, foldsKeys(field), obj, path, target)
 		}
 	}
 	if items, ok := asArrayValue(value); ok && field.Items != nil {
