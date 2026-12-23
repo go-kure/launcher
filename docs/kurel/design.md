@@ -2305,3 +2305,354 @@ does not generate itself.
 
 ---
 
+## 9. Build guarantees
+
+1. **A pure function.** A build depends on five things only: the package, the merged values, the
+   Cluster Profile, the application name and the namespace. No config file, no environment variable.
+   Without `-n` the namespace is `default`, as kubectl does, with a line in the report.
+2. **No network.** A component that would fetch at build time (`manifests` or `crd` with a `url`)
+   is refused, also inside a model. Such content is copied into the package.
+3. **No Helm.** The kinds `helm` and `helmtemplate` are refused in a package build
+   (`pkg/oam/builtin/registry/registry.go` registers both). So is any generated object of Flux's
+   Helm API (HelmRelease, HelmRepository, HelmChart), whatever wrote it, raw YAML included.
+4. **One namespace.** Every namespaced object is in the build's namespace; an object that carries
+   another one is an error. Cluster-scoped objects are allowed.
+5. **Deterministic limits.** A cost and size budget, not a clock, bounds a build.
+6. **Stable order.** The edges are the reads of
+   `components.<id>` (§3.5) and the declared dependencies (§3.6). The output order is a topological
+   sort over those edges: at each step, of the components whose predecessors are all placed, the
+   one with the smallest `id` comes next. The entries of one `forEach` share an `id` and come in the
+   order of the list. Document order and file paths never count: a `PackagePart` has no name, and
+   moving a component to another file must not change the output. Inside a component, its objects come in the order its code writes them, and a test pins
+   that order; a synthesized NetworkPolicy comes after the objects of the component it selects. An
+   object two components share (one `ExternalSecret` for one secret) goes with the first component
+   that declares it, in build order. There is no placement key: it had no shape.
+7. **A package digest.** SHA-256 over sorted lines, each ending in a newline: one line
+   `doc <kind> <name> <sha256 of the document as compact JSON with sorted keys>` per package
+   document (a `PackagePart`, which has no name, writes `-` as its name), without the
+   `launcher.gokure.dev/path` annotation and without `spec.files`, and one line
+   `file <path> <sha256 of the file's bytes>` per data file. A data file
+   is a `file` line wherever it sits, on disk or inline in `spec.files` (an inline text is hashed as
+   its UTF-8 bytes, a `base64:` entry as its decoded bytes), and an example's values and profile are
+   data files in both forms. Comments, key order, block or flow style, and which file a document sits
+   in do not change it. `Load` computes the digest while it reads the package, so every loaded package
+   has one, in the first release; `pack` and `unpack` come later. So a directory and its packed file
+   have the same digest (§3.9). Because output order never depends on files (item 6), two packages
+   with the same digest give the same output for the same values, profile, name and namespace.
+8. **All or nothing.** An error prints nothing to stdout.
+9. **Selectors that cannot collide.** Every selector launcher writes, on a workload, a Service, a
+   PodDisruptionBudget, a monitoring object (the `monitoring` trait's scrape), and a NetworkPolicy with its peers, uses two labels that
+   only launcher writes:
+
+   | Label | Value | Unique because |
+   |---|---|---|
+   | `<domain>/application` | the application name: `shop` | one application name per namespace: two builds with one name are the same application |
+   | `<domain>/component` | the component name: `shop-api` | launcher refuses two components with one value inside an application |
+
+   The domain is `gokure.dev` by default; a platform that builds through the library may give its own.
+   `app.kubernetes.io/version` is the package version without its `v`; the image tag can
+   differ and is not a label.
+   Launcher treats both keys as its own and refuses another value under them (the authoritative rule
+   of today's component label, `pkg/oam/transform.go`, go-kure/launcher#790). The recommended
+   `app.kubernetes.io/*` labels are written as plain labels, never in a selector. No `app` label is
+   written.
+
+   ```yaml {check="snippet"}
+   apiVersion: apps/v1
+   kind: Deployment
+   metadata:
+     name: shop-api
+     labels:
+       gokure.dev/application: shop          # selector
+       gokure.dev/component: shop-api        # selector
+       app.kubernetes.io/name: shop          # the package
+       app.kubernetes.io/instance: shop      # this install
+       app.kubernetes.io/component: api      # the component id
+       app.kubernetes.io/version: 1.0.0      # the package version without "v"
+       app.kubernetes.io/managed-by: kurel
+   spec:
+     selector:
+       matchLabels:
+         gokure.dev/application: shop
+         gokure.dev/component: shop-api
+     template:
+       metadata:
+         labels:
+           gokure.dev/application: shop
+           gokure.dev/component: shop-api
+           app.kubernetes.io/name: shop
+           app.kubernetes.io/instance: shop
+           app.kubernetes.io/component: api
+   ---
+   apiVersion: networking.k8s.io/v1
+   kind: NetworkPolicy
+   metadata:
+     name: shop-api-ingress
+   spec:
+     podSelector:
+       matchLabels:
+         gokure.dev/application: shop
+         gokure.dev/component: shop-api
+     ingress:
+       - from:
+           - podSelector:                    # written from "component: web" (§6.4)
+               matchLabels:
+                 gokure.dev/application: shop
+                 gokure.dev/component: shop-web
+   ```
+
+   Why: today workloads and Services select on `app: <component>` and the generated NetworkPolicies
+   on `gokure.dev/component` alone (`pkg/oam/builtin/components/common.go`,
+   `pkg/oam/netpol_synthesis.go`); uniqueness is checked only inside one application
+   (`pkg/oam/component_label.go`). In a shared namespace a Deployment `web` of one application
+   and a StatefulSet `web` of another build without an error, and each one's Service, PDB and
+   NetworkPolicies also select the other's pods. A selector cannot be changed after a workload is
+   created, so this lands before the first release; nothing is released, so no migration is needed.
+
+---
+
+## 10. Commands
+
+| Command | Reads | Writes |
+|---|---|---|
+| `kurel build <package>` | The package, `--values`, `--set`, `--profile` | YAML to stdout, or to `-f <file>`; to stderr the Secrets or store keys to fill and the Secrets whose change restarts nothing |
+| `kurel validate <package>` | The package; builds every entry of `spec.examples`, each with its profile, name and namespace | Findings to stderr; exit code |
+| `kurel describe <package>` | The package, `--profile`, `--values`, `--set`, `--name`, `-n` | Two modes. **Without values: what is possible.** Inputs (features with their default state, class inputs with their kinds and aliases), preset groups, every class property with its kinds and the aliases it may take, every `secret` trait with the feature or condition it depends on, every component that depends on a `when` with that condition, the platform questions, the file each part came from (§3.8); with `--profile` also the class each possible alias gets, the hosts usable for each exposure alias (§5.1) and the answer to each platform question. **With values and a profile: what this install produces, and why.** Each component on or off, with the condition and the value that decided it; each class property with the one class it gets and the rule (`serves`, or which fallback); each Secret or store key to fill, with `{namespace}` and `{name}` filled where `-n` and `--name` are given; each fact with its source. It builds nothing to stdout. Both modes are in the first release. The command prints what the library returns (§11): without values `Describe`; with values and a profile the build report of `Build`, the same pipeline as `kurel build`, with no object written. |
+| `kurel images <package>` | The package, `--values` | Every `image` input with its reference after the values, one per line; `-o yaml` gives the parts (§3.3.1) |
+| `kurel pack <dir>` (later, §12.3) | A package directory | The packed file, to `-o <file>` or stdout (§3.9) |
+| `kurel unpack <file>` (later, §12.3) | A packed file | The directory `-o <dir>`; refuses a directory that is not empty (§3.9) |
+| `kurel explain <kind>` | Nothing, or `--package <dir>` | The schema of a kind, or of a package's `Schema` |
+| `kurel profile discover` | A cluster, read-only (§5.5) | A draft platform file to stdout |
+| `kurel init <dir> --name <package name>` | Nothing | The smallest package of §3.2 (one `image` input and one `webservice` component), a `values.yaml` with that image, and one example with an empty profile. Nothing else. |
+
+Every command that reads a package takes either form, a directory or a packed file.
+
+`kurel build` flags: `--name` (default: the first label of the package name), `-n/--namespace`
+(default `default`), `--values <file>` and `--set <path>=<value>` (repeatable, in order),
+`--profile <file>` (default: the empty profile), `-f <file>`. Every choice about the application is a
+value; the flags only give values, the build's identity and the platform file.
+
+`kurel validate --values ... --profile ...` runs one full build and discards the output: it says
+whether a package can go to a given cluster.
+
+---
+
+## 11. Library surface for a platform service
+
+A platform service calls the library, not the command. The package `pkg/kurel` exists with a
+transitional `Render` (`pkg/kurel/render.go`). This design adds:
+
+| Call | Does |
+|---|---|
+| `Load(fs.FS)` and `LoadDocuments([][]byte)` | Reads a package from files, or from documents a service stores. Returns the package and its digest (§9 item 7), computed while loading (first release). |
+| `Describe(pkg[, profileSpec])` | Inputs schema, preset groups, the class properties and class inputs with their kinds and aliases, the `secret` traits with their assumed Secret names and store keys, the platform questions (every `platform.*` call with its literal argument, a `platform.domain` over a class input listed once per alias), every `image` input with its default; with a profile, the answer to each question. No values. First release: `kurel describe` prints its result and computes nothing of its own. |
+| `Pack(pkg)`, `Unpack(documents)` | The two forms of §3.9. *Later (§12.3).* |
+| `Expand(pkg, name, namespace, values, profileSpec)` | Checks the values and evaluates the package into an OAM Application. |
+| `Build(...)` | `Expand`, the pipeline with every built-in registered, the checks on the final objects. Returns the objects and a report. |
+| A fill check (its name is settled in the build) | Answers whether a profile can fill a trait type: true when a class of the profile has a `type` in the `of` list of the trait's class property, or, for a trait with no class property, when the API it needs stands in `apis`. |
+| A JSON Schema conversion | Turns a property schema, and the whole schema of a trait or a component, into JSON Schema 2020-12 (below). |
+
+**The JSON Schema.** Launcher publishes the JSON Schema of what it defines, so a consumer copies no
+schema field by field. Launcher publishes the facts it owns under `x-launcher-*` keys; the exact key
+names are settled in the build. The facts:
+
+- the type's qualified name and level;
+- the contract's family, version and deprecation;
+- the platform-reserved flag, on exactly the nodes where launcher enforces it (a declared property,
+  an object's value schema and an array item's properties), `BoundedBy`, `Derived` and `DerivedKind`;
+- a class property's `of`, and a trait's API kinds: the `group/version/Kind`s it writes outside
+  Kubernetes' own groups.
+
+JSON Schema has no class type, so a class property appears as `type: string` plus the key that
+carries its `of` list. A consumer adds its own facts by walking the output, under its own keys.
+
+What a service can rely on:
+
+1. **Same inputs, same output, through `Build`.** A conformance suite pins it: each case is a
+   package, values, a profile and the expected YAML or error.
+2. **`Expand` gives the same OAM Application.** A service that runs it through its own pipeline
+   changes the objects only by its own settings. The refusals of §9 (network, Helm) belong to
+   `Build`; such a service decides them for itself.
+3. **The report says what the build depended on:** every platform question with its answer, every
+   class property and the class it got (by `serves` or by fallback), every API kind needed, every
+   Secret or store key to fill, every Secret whose change restarts no pod, every preset path skipped,
+   every synthesized NetworkPolicy written or omitted. `kurel describe` with values and a profile
+   prints this report (§10), so the command and a service read the same answers.
+
+**A library option, not part of the package format: a consumer's own API group.** The package
+format and the kurel command accept `launcher.gokure.dev` only. A service that uses launcher as a
+library may keep documents of its own in its own API group (`apiVersion: apps.example.org/v1`): the
+library's parser takes the accepted group as a parameter, so the service reuses launcher's types
+and does not copy them. kurel does not read such a document. Today the validator accepts launcher's
+group only (`pkg/oam/validate.go`). The label domain of §9 item 9 is the other library option.
+
+---
+
+## 12. What changes in launcher
+
+### 12.1 The list
+
+| # | Area | Change | Today |
+|---|---|---|---|
+| 1 | Model engine | Rename `spec.values` to `spec.locals` and `spec.parts` to `spec.components` in `Model` and `Trait`, the shipped models, examples and docs. Remove `spec.celEnv`. | the two renames are built; `celEnv` is still there (`pkg/oam/model/types.go`, `load.go`) |
+| 2 | Model engine | Every declared field present at every depth, in list items too: its value, its default, or `null`. `default` with `required` refused. | `pkg/oam/model/rule.go`, `schematype.go` |
+| 3 | Model engine | Features: the group key `enabledByDefault`, the reserved field `enabled`, the implied `requiredWhen` on the group's required fields, the guard check for reads of those fields, `exclusive` counting enabled features. | `pkg/oam/schema.go`, `property_validate.go` |
+| 4 | Model engine | `spec.checks` in `Model`, `Trait` and `Package`. | new |
+| 5 | Models | `spec.traitsTo`; forward outer traits; object-wide traits to every component of any model. A code comment at the routing site names the routing table per trait kind as the planned extension (§6.2). | built (go-kure/launcher#2058), `pkg/oam/model/traits.go` |
+| 6 | Profile | Add `apis` (three precisions) and `facts` (well-known, and `custom`); replace `capabilities` by `classes`, a list of entries with `name`, full `type`, `serves`, `default` and the type's settings (`namespace`, `tls`, `hostnames` on a Gateway; `zones` on an issuer; `keyPattern` on a store); a class's type counts as a served API; the `reloader` section; the `metrics` section with `trafficFrom`; remove `gitopsEngine`. | `pkg/oam/profile.go` |
+| 7 | Traits, schema | The schema type `class` with `of`, on trait properties, model properties and package inputs. Each built-in trait declares its class property this way; `scope` and the `CapabilityDefaults` key lists go. Aliases from the vocabulary per API kind; the fallback table; an alias outside the list is a load error. Alias `shared` sets ReadWriteMany unless `accessModes` is written. | `pkg/oam/transform.go`, `pkg/oam/builtin/components/persistentvolumeclaim.go` |
+| 8 | Build | Check final objects against `apis` and the class types; one namespace; refuse fetches, the Helm kinds and Flux's Helm objects in a package build; check each route host against the Gateway class's `hostnames` or the issuer class's `zones`, by TLS mode. | `pkg/oam/pipeline.go` |
+| 9 | Package | The new `Package` document; the any-layout loader; the `platform.hasAPI`, `platform.hasClass` (API kind and alias), `platform.domain` and `platform.fact` functions with literal arguments; `files` (text and base64, inline and on disk), `examples` (with profile, name and namespace), `self.*`; preset groups selected by the value `presets`, with the no-overlap check, and presets that fill only enabled features; the `secrets` value with `store`, `secretName`, `remoteKey` and `properties`; the `facts` value, which may add a fact the profile does not state and is refused for a fact the profile states, with the source of each fact in the report. | `pkg/oam/package.go` |
+| 10 | Library | `Load` (with the digest, row 25), `LoadDocuments`, `Describe`, `Expand`, `Build`, the report, the conformance suite; the fill check. `kurel describe` consumes `Describe` and the report. | `pkg/kurel/render.go` |
+| 11 | Command | `build` takes a package only; new `validate`, `describe` (with `--name`, `-n`), `explain`, `init`. | `pkg/cmd/kurel/` |
+| 12 | Removed | `${name}` substitution into `app.yaml` (`pkg/oam/resolver.go`), the two-file package, `kind: EnvironmentSet` and `--environment`, `--model`, `--capability-def`, `kurel config`; a component's `annotations` field. | |
+| 13 | Docs | A terms page with the names of §2; `EnvironmentPolicy`, `base` and `composite` as names in code. | the page exists (`docs/terms.md`) and marks the names of this design as not built; `oam.EnvironmentPolicy` is the Go name |
+| 14 | Profile | `spec.policy`: the document form of the existing policy interface (§5.6). | `pkg/oam/policy.go` |
+| 15 | Command | `kurel profile discover`, writing each class with its exact type and the TLS mode of each Gateway (§5.5). | new |
+| 16 | Library | The accepted API group as a parser parameter (§11). | `pkg/oam/validate.go` |
+| 17 | Model engine | Enable cel-go's Encoders, Math, Regex, Sets, Network and two-variable comprehensions at pinned versions, with optional types; launcher's own `sha256`, sorted `json.encode`, and `quantity` with `string(quantity)`; the stored function list updated; a twice-built byte comparison per function (§8.1). | `pkg/oam/model/celenv.go`, `testdata/celenv1-functions.txt` |
+| 18 | Build | The automatic `checksum/<name>` pod annotation for a ConfigMap or Secret the build generates, over the exact bytes of §8.4, on Deployments, StatefulSets and DaemonSets only; the `reloader` section for `secret` traits; the report lines for Jobs and for a Secret whose change restarts nothing (§8.4). | new; no checksum code in `pkg/oam` today |
+| 19 | Docs | An "Expressions" page on the docs site, with the Helm comparison (§8.3). | only `pkg/oam/model/README.md` |
+| 20 | Traits | The `secret@v1` trait: one Secret per name, the equality rule for two declarations, per-key `env` and `file` delivery, an `ExternalSecret` through the existing `external-secret` code where the profile has a store, the printed list otherwise; the store chosen by the values or the profile default; the key order values, `keyPattern`, default; the printed "put ... at ... in store ..." line (§7). | `pkg/oam/builtin/traits/external_secret.go` |
+| 21 | Vocabulary | One table of aliases (API kinds, meaning, fallback) and well-known facts; `kurel validate` checks against it; the docs page "Vocabulary" is generated from it (§5.1). | new, suggested `pkg/oam/vocabulary.go` |
+| 22 | Inputs | The built-in input type `image`: parts, `.ref`, a string split into parts, merge by part; the `allowedRegistries` check on the `registry` part; `kurel images`; the `validate` warning for an image not read from an image input (§3.3.1). | new |
+| 23 | Package | The `Schema` kind, usable as an input type in a `Package` and a `Model` (§3.3.2). | new |
+| 24 | Package | `PackagePart` and its merge rules; locals computed in the order their reads need; component order as a topological sort over reads and declared dependencies, smallest `id` first, `forEach` entries in list order, never by document or file (§3.8, §9 item 6). | new; locals are ordered today (`pkg/oam/model/types.go`) |
+| 25 | Library | The content digest of §9 item 7, computed in `Load`. `kurel pack` and `kurel unpack`, `Pack` and `Unpack` (§3.9) come later (§12.3). | new |
+| 26 | Labels | Every selector on `<domain>/application` plus `<domain>/component`, in every built-in kind and in the synthesized NetworkPolicies and their peers; the authoritative rule for the new application key; `app.kubernetes.io/*` as plain labels; no `app` label; `TransformContext.ComponentLabelKey` removed (it has no partner for the application key) (§9 item 9). | `pkg/oam/builtin/components/common.go`, `pkg/oam/netpol_synthesis.go`, `pkg/oam/transform.go` |
+| 27 | Traits | An object a trait creates is named `<component>-<trait name>` (§3.4). | `pkg/oam/builtin/traits/configmap.go` |
+| 28 | Traits | Exposure through a Gateway in mode `gateway` (HTTPRoute only) or `listenerSet` (ListenerSet, Certificate, HTTPRoute on the ListenerSet) (§5.1). | new |
+| 29 | Model engine | `components.<own id>` readable in a component's own traits (§3.5). | new |
+| 30 | Profile | A kind that only an add-on acts on (`networking.k8s.io/v1/NetworkPolicy`) counts only with its exact `apis` entry, never through a class type, a `group` or a `group/version` entry; launcher keeps that list (§5.1, §5.4). The domain of a Gateway class: its only wildcard, or `preferred` (§5.1, §5.3). | new |
+| 31 | Command | `kurel describe` in two modes: without values (what is possible) and with values and a profile (what this install produces, and why) (§10). Both print what the library returns: `Describe`, or the report of `Build`. | `pkg/cmd/kurel` |
+| 32 | Profile, build | `spec.networkPolicies: unenforced`; the five cases of §5.1 (synthesized omitted with a report line, authored an error, neither an error, both a profile error); `platform.hasAPI` false under `unenforced`. | new |
+| 33 | Profile, traits | `trafficFrom` on Gateway and IngressClass classes, replacing the trait setting `networkPolicy.trafficSources`; `discover` writes it (§5.1, §5.5); peers by `component: <id>` in the `networkpolicy` trait (§6.4). | `pkg/oam/builtin/traits/networkpolicy_auto.go` |
+| 34 | Model engine | `components.<id>` readable from locals; the implied order edge of a read, none from own traits or peers; the read-cycle error; the four guard places (§3.3, §3.5). | `pkg/oam/model/README.md` |
+| 35 | Build | Every failing check reported (§3.6); the shared Secret's labels (§7.1); the `expose` object and listener names (§3.4); `app.kubernetes.io/version` from the package version (§9 item 9). | |
+| 36 | Inputs | `enabledByDefault` on the input only, refused in a `Schema` (§3.3.2); an image string replaces every part (§3.3.1); `kurel images` lists a built-in model's own image (§3.3.1). | |
+| 37 | Traits, build | The `monitoring` trait selects by the two selector labels; the synthesized `<component>-allow-metrics` from the profile's `metrics.trafficFrom` on the scrape's pod port, wherever a written NetworkPolicy selects the component's pods; omitted with a report line under `unenforced`; a build error without `metrics.trafficFrom`; `trafficFrom: []` a profile error (§5.1, §6.3, §6.4). | `pkg/oam/builtin/traits/monitoring.go` (selector); no allowance today |
+| 38 | Package | `platform.domain` takes a class input as its first argument; `describe` lists it once per alias (§5.3). | new |
+| 39 | Library | The JSON Schema conversion with its `x-launcher-*` keys (§11). The class step adds the keys for a class property's `of` and a trait's API kinds. | new |
+
+### 12.2 Order
+
+| Step | Content (rows of 12.1) | Needs |
+|---|---|---|
+| 1 | Renames and the `celEnv` removal (1) | Nothing. Do it first: every later example uses the new names. |
+| 2 | Inputs and expressions: field states, features, checks, the new functions, own-component reads, reads from locals and their order, the Expressions page (2, 3, 4, 17, 19, 29, 34) | Step 1 |
+| 2a | The JSON Schema conversion (39), with no class part | Nothing; it comes before the class step |
+| 3 | The vocabulary (21), profile and classes (6, 7, 30), the final-object checks (8), the NetworkPolicy cases and `trafficFrom` (32, 33), the selector labels (26), trait object names (27), the `monitoring` trait and its allowance (37) | Nothing |
+| 4 | Outer traits on models (5): done, go-kure/launcher#2058 | Nothing |
+| 5 | The package and the library (9, 10, 38), the `secret` trait (20), the two TLS modes (28), image inputs, `Schema`, `PackagePart` (22, 23, 24, 36), the build details (35), the digest in `Load` (25) | Steps 1 to 4 |
+| 6 | Restart on change (18) | Steps 2 and 5 |
+| 7 | The commands and the removals (11, 12, 13), the two modes of `describe` over the library (31) | Step 5 |
+| 8 | Policy in the profile (14) | Step 5 |
+| 9 | `kurel profile discover` (15) | Step 3 |
+| 10 | The API group parameter (16) | Independent |
+
+Steps 1 to 4 each improve models on their own and can merge before the package exists. The selector
+change (26) goes before the first release, because a selector cannot change on a live workload. The
+terms page (row 13) exists for the names in use today (go-kure/launcher#2050).
+
+### 12.3 Later, on purpose
+
+| Not now | Comes back when |
+|---|---|
+| A converter from a Helm chart to a kurel package | Users ask for help moving a chart. kurel itself never reads a chart. |
+| More aliases or well-known facts in the vocabulary (§5.1) | A real package needs a distinction the list lacks. |
+| A map of every file under a directory; `semver`, `toml.encode` and the other "Later" functions of §8.1 | A real package needs one. |
+| A routing table per trait kind, routing by role (§6.2) | One target per model proves too little. |
+| Distribution, dependencies between packages, a package inside a package (go-kure/launcher#35): packages and shared schemas as **OCI artifacts in a registry**, with their own media type (§3.3.2, §3.9) | After the format is stable. |
+| Launcher-shipped schemas (a database connection, a mail server) in the vocabulary; schemas from another package (§3.3.2) | Two real packages need the same object, or package dependencies exist. |
+| A kurel manager in Renovate, if its Helm values manager does not find image inputs (§3.3.1) | The first package repository wants automatic image updates. |
+| `kurel pack` and `kurel unpack` (§3.9) | The package format has settled. The digest of §9 item 7 is built now, in `Load`, so both forms will compare. |
+| `madeBy: <component id>` on the `secret` trait: a Secret another component of the build makes, such as the database operator's login Secret | Users ask for dev installs with nothing to create by hand. |
+| A `default` member of an `exclusive` group, switched off when another member is enabled | Switching between two members takes users more than the lines the build error names. |
+| The other "later" rows of §14 (Gateway mode `listenerSet`, the `reloader` section, Sets and Network functions, `explain`, `discover`, the API group parameter, presets, `Schema`, `PackagePart`, policy in the profile) | The event in each row of §14. |
+| A function that returns every usable domain of a class as a list (§5.3) | A package needs more than one domain of a class. |
+| A new `apiVersion` with another function list (§8.3) | A function must change meaning after the first stable release. |
+
+---
+
+## 13. To settle in the build
+
+Each line is decided in the pull request that builds it, against the code.
+
+- The names of the `x-launcher-*` keys and of the fill check (§11).
+- Whether Renovate's Helm values manager finds an image map below `inputs.<name>.default` (§3.3.1).
+- Whether a map with true and false as keys works in a launcher expression (§3.6).
+
+- That a component's outputs depend only on its name, for `components.<own id>` in its traits (§3.5).
+- Whether a part of a model can be named as a traffic peer (§6.4).
+- A router whose traffic has no namespace or pod to select (§5.1, `trafficFrom`); the same for a
+  metrics collector (`metrics.trafficFrom`).
+- Whether `kurel profile discover` can propose `metrics.trafficFrom` from a well-known collector's
+  labels (§5.1).
+- One ListenerSet listener per host name or per wildcard; whether a wildcard matches more than one
+  label (§5.1).
+- Whether a missing optional property fails an ExternalSecret's sync, and the exact volume form of
+  an optional key (§7.3).
+
+---
+
+## 14. First release
+
+The test for each feature is the rule at the top of this page. A second test makes "useful"
+concrete: the first release must build the two reference packages, a simple web application with
+exposure and configuration ([`hello-web`](https://github.com/go-kure/launcher/tree/main/docs/kurel/examples/hello-web))
+and a realistic application with a database, persistent storage, secrets and monitoring
+([`notes`](https://github.com/go-kure/launcher/tree/main/docs/kurel/examples/notes)). The `shop`
+application in this page's examples is not the measure: it uses every feature on purpose, and a
+normal package uses a subset.
+
+| Feature | Decision | Why | § |
+|---|---|---|---|
+| Renames (`locals`, `components`), no `celEnv` | **first** | one word per thing in every kind; cheap now, a breaking change later | 8.2, 8.3 |
+| Three field states, defaults at every depth | **first** | removes the hand-repeated defaults (`'version' in x ? ... : '17'`) | 3.3 |
+| Features: `enabledByDefault`, `enabled`, implied `requiredWhen`, the guard check | **first** | removes the on/off plumbing; prevents a read of an unset field | 3.3 |
+| `when`, `forEach`, `exclusive`, `spec.checks` (every failure reported) | **first** | the core of a package; checks prevent a bad combination | 3.5, 3.6 |
+| Locals, also reading `components.<id>`; order from reads | **first** | a value written once (the database address); no order to repeat by hand | 3.5 |
+| `dependency` policy, output order only | **first** | exists today; the order a reader and a diff see | 3.6 |
+| `image` input type, `kurel images` | **first** | every image visible to a reader and an update bot | 3.3.1 |
+| Data files: `files`, `filesBase64` | **first** | a config file stays a file | 3.7 |
+| Examples, `kurel validate`, a warning for an input field no expression reads | **first** | catches an input that reaches nothing, such as a database name no expression reads | 3.2, 3.3 |
+| Profile: `apis`, classes with full type, aliases, the vocabulary, well-known and custom facts | **first** | the portability itself: one package on every cluster | 5.1 |
+| `platform.hasAPI`, `hasClass`, `fact`, `domain`; `hostnames` and the host check | **first** | removes per-cluster values; prevents an unreachable host | 5.1, 5.3, 5.4 |
+| `platform.domain` with a class input as its argument | **first** | removes a local with one branch per alias, which both reference packages would need for a default host | 5.3 |
+| Exposure: Ingress, and Gateway mode `gateway` | **first** | both reference packages expose a component | 5.1 |
+| Gateway mode `listenerSet` | later | an Extended Gateway API feature that a Gateway must opt into; mode `gateway` covers the reference packages | 5.1 |
+| Selector labels on application and component; no `app` label | **first** | a selector cannot change on a live workload; prevents two applications selecting each other's pods | 9 item 9 |
+| NetworkPolicy rules, `unenforced`, `trafficFrom`, peers by component id | **first** | prevents a false promise of isolation; synthesized policies need a source once `rendering` goes | 5.1, 6.4 |
+| `monitoring` trait on the two selector labels; the metrics collector allowance from the profile's `metrics.trafficFrom` | **first** | the realistic package needs monitoring; prevents a production NetworkPolicy that silently blocks scraping | 5.1, 6.3, 6.4 |
+| `secret` trait, ExternalSecret, the printed list | **first** | the realistic package needs secrets; prevents secret values in values files | 7 |
+| Automatic `checksum/` for ConfigMaps and Secrets the build makes | **first** | removes the annotation every Helm chart writes by hand | 8.4 |
+| The `reloader` section | later | needs a reloader on the cluster; the report already names the Secrets that restart nothing | 8.4 |
+| Expression functions: Encoders, Math, Regex, `quantity`, `sha256`, sorted `json.encode` | **first** | the Helm functions real charts use most; each one pinned and tested | 8.1 |
+| Sets, Network, two-variable comprehensions | later | only the shop needs them; added when a package does | 8.1 |
+| Outer traits on models, Trait Models, `carrierTraits` | **first** | built (go-kure/launcher#2058) or existing | 6 |
+| `kurel build`, `validate`, `describe` without values, `init`; the build report | **first** | the build report already says what this install produced and why | 10 |
+| `describe` with values and a profile | **first** | reuses the build report: the same pipeline, nothing written; a user asks "what will this install do" before building | 10, 11 |
+| `kurel explain`, `kurel profile discover` | later | a profile is short to write by hand; `discover` removes the platform owner's work, not the author's | 5.5, 10 |
+| Library: `Load`, `Expand`, `Build`, the report, the conformance suite | **first** | a platform service builds through it | 11 |
+| Library: `Describe`, consumed by `kurel describe` | **first** | one implementation: the command and a service give the same answers | 11 |
+| Library: the JSON Schema conversion with its `x-launcher-*` keys, and the fill check | **first** | a consumer publishes launcher's schemas without copying them field by field | 11 |
+| Library: the API group parameter | later | when a service asks | 11 |
+| Presets (groups, no-overlap check) | later | a user can pass two values files; presets mostly save the user work, not the author | 3.6 |
+| `Schema` | later | removes work only when two inputs share a shape; the reference packages have none | 3.3.2 |
+| `PackagePart` | later | the reference packages fit in one `Package`; models already sit in files of their own | 3.8 |
+| Package digest, computed in `Load` | **first** | every loaded package has an identity from the start; a service can tell two packages apart | 9 item 7, 11 |
+| `pack`, `unpack` | later | needed once packages are distributed as one file | 3.9 |
+| Policy in the profile | later | kurel builds without limits today; a platform service passes its own | 5.6 |
+| `madeBy` on the `secret` trait | later | removes the hand-made database login on dev installs; the printed list already says what to create | 7, 12.3 |
+| A default member of an `exclusive` group | later | saves one line when switching to the external database; the build error already names it | 3.5, 12.3 |
+
+No decided feature fails the rule outright: every "later" row removes work or prevents a mistake for
+some package, just not for the two reference packages. A "later" feature comes back on the event in
+§12.3, and the format already leaves room for it, so none of them changes what a first-release
+package means.
+
+**What the cut saves.** Rows of §12.1 that leave the first release: 14 (policy), 15 (discover), 16
+(API group), 23 (`Schema`), and parts of 9 (presets), 17 (three libraries), 18 (the reloader), 24
+(`PackagePart`), 25 (`pack` and `unpack`; the digest stays) and 28 (`listenerSet`). Rows 31
+(`describe`, both modes), 37 (`monitoring` and its allowance) and 38 (`platform.domain` over a class
+input) are first release in full, and so is row 39 (the JSON Schema conversion).
