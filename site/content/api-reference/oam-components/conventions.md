@@ -64,10 +64,11 @@ build does.
 unless `testdata/full_depth_gaps.txt` or its left-out list names the path.
 
 The ten Gateway API kinds publish their fields to the full depth the same way. The Gateway API
-types describe nothing themselves, so their descriptions and fixed sets are generated from the
-experimental-channel CRDs of the linked module, and a field only that channel has is published
-too. A value outside such a set is refused by the schema check, where the build took it and only
-the API server refused it before:
+types describe nothing themselves, so the descriptions and fixed sets launcher does not state
+itself are generated from the experimental-channel CRDs of the linked module, and a field only
+that channel has is published too. A value outside a set is refused by the schema check at any
+depth; further down than the kind declares, the build took such a value before and only the API
+server refused it:
 
 ```text
 properties.rules[0].matches[0].path.type: value Foo not in allowed set [Exact PathPrefix RegularExpression ]

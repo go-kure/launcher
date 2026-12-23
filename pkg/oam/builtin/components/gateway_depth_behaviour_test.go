@@ -25,6 +25,12 @@ func depthRoute(path, backend, rule map[string]any) map[string]any {
 	return map[string]any{"parentRefs": []any{map[string]any{"name": "public"}}, "rules": []any{body}}
 }
 
+// depthRedirect is the field of a rule that redirects with the status code, an
+// int as a document's reader gives a number.
+func depthRedirect(code int) map[string]any {
+	return map[string]any{"filters": []any{map[string]any{"type": "RequestRedirect", "requestRedirect": map[string]any{"statusCode": code}}}}
+}
+
 func depthGateway(validationMode any) map[string]any {
 	return map[string]any{
 		"gatewayClassName": "example",
@@ -53,6 +59,8 @@ func TestGatewayDepth_Documents(t *testing.T) {
 		{name: "an empty value of a set", kind: "httproute", props: depthRoute(map[string]any{"type": ""}, nil, nil)},
 		{name: "an empty value the kind refuses", kind: "gateway", props: depthGateway(""), check: "tls.frontend.default.validation.mode"},
 		{name: "a value of that set", kind: "gateway", props: depthGateway("AllowInsecureFallback")},
+		{name: "a number of a set", kind: "httproute", props: depthRoute(nil, nil, depthRedirect(302))},
+		{name: "a number outside a set", kind: "httproute", props: depthRoute(nil, nil, depthRedirect(418)), check: "requestRedirect.statusCode: value 418 not in allowed set"},
 		{name: "a wrong type", kind: "httproute", props: depthRoute(map[string]any{"type": 5}, nil, nil), check: "path.type"},
 		{name: "a wrong type under another key case", kind: "httproute", props: depthRoute(map[string]any{"type": nil, "Type": 5}, nil, nil), check: "path."},
 		{name: "a string as a port", kind: "httproute", props: depthRoute(nil, map[string]any{"port": "80"}, nil), check: "backendRefs[0].port"},
