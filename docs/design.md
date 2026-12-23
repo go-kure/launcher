@@ -51,6 +51,9 @@ The following code from kure moved to this repository as the starting point:
 
 ## 3. Core Concept: The Kurel Package
 
+> **Superseded for the package format** by [Kurel Design](https://github.com/go-kure/launcher/blob/main/docs/kurel/design.md).
+> Launcher builds what this page describes until the new format is released.
+
 A **kurel package** is a bundle of OAM specs that can be instantiated with parameters. It represents a reusable, shareable application pattern — think "a web application with ingress, TLS, and external secret injection" as a single distributable unit.
 
 ### 3.1 Package Contents

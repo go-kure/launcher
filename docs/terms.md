@@ -41,6 +41,36 @@ another program registers may state none. Whether a name says a Kubernetes kind 
 separate question: see
 [Two Axes of a Type](https://github.com/go-kure/launcher/blob/main/docs/oam/design-gvk.md#two-axes-of-a-type-and-the-naming-rule).
 
+## In a package (design, not built)
+
+The words of the [Kurel Design](https://github.com/go-kure/launcher/blob/main/docs/kurel/design.md),
+which launcher does not build yet. The `Package` and `ClusterProfile` documents launcher reads today
+have another format.
+
+| Term | What it is | In a document |
+|---|---|---|
+| Package | One application, ready to build: a `Package` document plus the models and data files it uses. | `kind: Package` |
+| Package part | A document that holds some sections of the `Package` spec, so a large package can be split into files. | `kind: PackagePart` |
+| Packed package | The whole package as one YAML stream. | one file |
+| Cluster Profile | The document that says what one cluster offers. A platform file is a file that holds one. | `kind: ClusterProfile` |
+| Served API | An API group, version or kind the cluster accepts and acts on. | `cert-manager.io/v1` |
+| Class | One real instance on the cluster, named by its real name, whose type is a full API kind (`group/version/Kind`). | `nvme-local`, a `storage.k8s.io/v1/StorageClass` |
+| Alias | A word from launcher's fixed list that a package or a value writes instead of a real class name. | `fast`, `public` |
+| Class property | A trait property, or a package input, of the type `class`, with the API kinds it takes (`of`). | `type: class` |
+| Cluster fact | Something true of the cluster that no object can tell. | `clusterName` |
+| Domain | A host name, or a `*.` wildcard, that a Gateway class accepts and an issuer class can prove. | `*.apps.example.com` |
+| Feature | A settings group that can be switched on or off. | `enabledByDefault`, `enabled` |
+| Preset, preset group | A named set of values the package ships; a group of presets of which the user picks at most one. | the value `presets` |
+| Input, Values | A typed parameter a package or model declares; the plain data a user gives for the inputs. | `spec.inputs` |
+| Image input | An input that holds registry, repository, tag and digest of one container image. | `type: image` |
+| Schema | A named object type a package declares once and uses as the type of several inputs. | `kind: Schema` |
+| Check | A rule over several inputs that must hold. | `spec.checks` |
+| Vocabulary | The one table in launcher of every alias, per API kind, and every well-known fact. | no document defines it |
+| `secret` trait | A trait that says its component reads a Kubernetes Secret with these keys. | `type: secret@v1` |
+| Platform function | A function an expression calls to ask the Cluster Profile a question. | `platform.hasAPI('...')` |
+| Application name | The name given to one build. | `self.name` |
+| Inner trait, outer trait | A trait the model author writes inside a model; a trait the package author writes on a model component. | `traits` |
+
 ## Other words
 
 | Term | What it is | Today | Implemented by |

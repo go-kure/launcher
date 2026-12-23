@@ -1,5 +1,8 @@
 # Design: Platform Profile — ClusterProfile
 
+> **Superseded for the Cluster Profile format** by [Kurel Design](https://github.com/go-kure/launcher/blob/main/docs/kurel/design.md).
+> Launcher builds what this page describes until the new format is released.
+
 *Status: published prerelease | Issue: [go-kure/launcher#37](https://github.com/go-kure/launcher/issues/37)*
 
 | Version | Date | Summary |

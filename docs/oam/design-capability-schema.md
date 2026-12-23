@@ -1,5 +1,8 @@
 # Design: Capability Rendering Schema
 
+> **Superseded for the Cluster Profile format** by [Kurel Design](https://github.com/go-kure/launcher/blob/main/docs/kurel/design.md).
+> Launcher builds what this page describes until the new format is released.
+
 *Status: published prerelease | Issue: [go-kure/launcher#60](https://github.com/go-kure/launcher/issues/60)*
 
 | Version | Date | Summary |
