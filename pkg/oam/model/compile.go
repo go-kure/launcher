@@ -222,7 +222,7 @@ func scanForm(e celast.Expr, st scanState, forms *formScope) string {
 	case celast.SelectKind:
 		sel := e.AsSelect()
 		if sel.IsTestOnly() {
-			return "has() is not available in expressions:compare an optional input with null (inputs.x == null), and test a key of an object input with 'key' in inputs.obj"
+			return "has() is not available in expressions: compare an optional input with null (inputs.x == null), and test a key of an object input with 'key' in inputs.obj"
 		}
 		op := sel.Operand()
 		if !st.hidesLocals && op.Kind() == celast.IdentKind && op.AsIdent() == "locals" && forms.notYet[sel.FieldName()] {
