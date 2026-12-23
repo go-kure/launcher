@@ -19,10 +19,10 @@ type filled struct {
 
 type filledMap struct {
 	m     map[string]any
-	nulls []string
+	nulls map[string]struct{}
 }
 
-func (f *filled) record(m map[string]any, nulls []string) {
+func (f *filled) record(m map[string]any, nulls map[string]struct{}) {
 	if f == nil || len(nulls) == 0 {
 		return
 	}
@@ -33,7 +33,7 @@ func (f *filled) record(m map[string]any, nulls []string) {
 }
 
 // nulls gives the keys recorded for m.
-func (f *filled) nulls(m any) []string {
+func (f *filled) nulls(m any) map[string]struct{} {
 	native, ok := m.(map[string]any)
 	if f == nil || !ok {
 		return nil
@@ -59,11 +59,11 @@ func (f *filled) value(s oam.PropertySchema, v any) any {
 			return x
 		}
 		out := make(map[string]any, max(len(x), len(s.Properties)))
-		var nulls []string
+		nulls := map[string]struct{}{}
 		set := func(key string, ks oam.PropertySchema) {
 			out[key] = f.value(ks, x[key])
 			if out[key] == nil {
-				nulls = append(nulls, key)
+				nulls[key] = struct{}{}
 			}
 		}
 		for key, e := range x {

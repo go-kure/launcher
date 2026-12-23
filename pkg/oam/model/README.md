@@ -456,7 +456,10 @@ limits stop it whatever `scope.Ctx` holds, and `scope.Ctx`, where set, stops it 
 `inline` (one that sets a `url`) gives no entry, and an `inline` that is not a string is refused. A
 failure returns no output. `naming` is the Naming hook of the build, and the outputs of a component are
 asked as an emit asks them, about a member the model emits, so a read of `components.<id>.name` holds
-the name an emit gives. It applies no image policy: an image reference is held to no level, so a
+the name an emit gives. The `scope` of a model comes from
+`model.ModelScope(m, properties, component, application)`, which fills the inputs as the lowering does;
+a `Scope` built by hand is not filled, so a read of a declared field that the component did not write
+fails there although the build works. It applies no image policy: an image reference is held to no level, so a
 component that an emit under a stricter level would refuse does not stop the call. Three limits, each
 fail-closed:
 
@@ -866,6 +869,7 @@ identity names one definition: a changed model under the same identity must use 
 | `(*Registry).TraitRule(key)` | Returns the trait rule registered under a `(*Trait).Key()`, or nil. |
 | `(*TraitRule).LowerTrait(trait, lctx)` | Lowers a trait on a component into the components of its `spec.components` and the traits of its carrier traits. |
 | `model.CompileTrait(t)` | Compiles a trait as a `Registry` does, so that its `Compiled` can be given to `ManifestInlines` with a `TraitScope`. It registers nothing. |
+| `model.ModelScope(m, properties, component, application)` | The `Scope` a lowering builds for a model written with `properties` as the component named `component`: the inputs filled with their defaults, and `self`. Give it to `ManifestInlines`; a `Scope` built by hand is not filled. It validates nothing and merges no capability binding. |
 | `model.TraitScope(t, properties, carrier, application)` | The `Scope` a lowering builds for a trait written with `properties` on the component named `carrier`: the inputs as `properties` writes them, filled with their defaults, and `self` with its `selector`. It validates nothing and merges no capability binding. |
 | `(*TraitRule).ContractMetadata()` | The trait's contract (`oam.ContractDescriber`): its identity as family and canonical version, and no level. |
 | `(*Trait).Identity()`, `(*Trait).Key()` | As for a model: the identity as written, and with the version in the canonical form. |

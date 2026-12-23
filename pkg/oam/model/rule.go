@@ -216,7 +216,7 @@ func (r *Rule) render(comp *oam.Component, lctx oam.LoweringContext) (*expansion
 			return nil, nil, err
 		}
 	}
-	exp, budget, err := r.renderFor(comp.Name, comp.Properties, Self{Name: comp.Name, Application: lctx.Application(), Selector: comp.SelectorLabels()}, lctx)
+	exp, budget, err := r.renderFor(comp.Name, comp.Properties, selfOf(comp.Name, lctx.Application(), comp.SelectorLabels()), lctx)
 	if err != nil {
 		if len(r.m.Spec.TraitsTo) > 0 && errors.Is(err, errNothingEmitted) {
 			return nil, nil, r.noTarget(comp.Name, 0)
@@ -235,6 +235,23 @@ func (r *Rule) needNamer(lctx oam.LoweringContext) error {
 		return errors.Errorf("model: %s: no name allocator in the lowering context", r.m.Key())
 	}
 	return nil
+}
+
+// ModelScope is the Scope a lowering builds for m written with properties as the component named
+// component, in the application named application, as TraitScope is for a trait: Inputs filled with
+// the defaults at every depth, Self with its Selector nil (set it where the transform's domain is
+// not the default) and Ctx nil. A caller of (*Compiled).ManifestInlines takes the scope of a model
+// from here: a Scope built by hand is not filled, so a read of a declared field that the component
+// did not write fails there. It validates nothing and merges no capability binding, and properties
+// is not changed.
+func ModelScope(m *Model, properties map[string]any, component, application string) Scope {
+	inputs, record := scopeInputs(m.Spec.Inputs, properties)
+	return Scope{Inputs: inputs, Self: selfOf(component, application, nil), filled: record}
+}
+
+// selfOf is `self` in a model built for the component named name.
+func selfOf(name, application string, selector map[string]string) Self {
+	return Self{Name: name, Application: application, Selector: selector}
 }
 
 // scopeInputs is what the inputs of a build read: every declared input as props writes it, filled
