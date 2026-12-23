@@ -707,6 +707,12 @@ fixed, so the note is historical rather than a live caveat:
   classification, so a typed nil reads as omission on every path that reaches it,
   the same as an untyped one.
 
+## JSON Schema
+
+`pkg/oam/jsonschema` writes the schema of every registered type as JSON Schema 2020-12, with the facts no keyword
+states under `x-launcher-` keys. The keys, and each place where such a schema and the validator differ, are in the
+[package reference](../oam-jsonschema.md).
+
 ## Contract metadata
 
 Handlers and lowering rules may implement `ContractDescriber` (`ContractMetadata()

@@ -53,6 +53,9 @@ packages:
   - path: pkg/oam/shipped
     readme: pkg/oam/shipped/README.md
     mount: {target: api-reference/oam-shipped.md, title: Shipped Definitions, weight: 25, group: OAM, desc: "Definitions and models that launcher ships in the binary, and the refusal of a clash"}
+  - path: pkg/oam/jsonschema
+    readme: pkg/oam/jsonschema/README.md
+    mount: {target: api-reference/oam-jsonschema.md, title: JSON Schema Export, weight: 27, group: OAM, desc: "The property schemas and type facts of registered types as JSON Schema 2020-12"}
   - path: pkg/oam/builtin/components
     readme: pkg/oam/builtin/components/README.md
     mount: {target: api-reference/oam-components/_index.md, title: Component Handlers, weight: 22, group: OAM, desc: "Built-in component types (webservice, worker, cronjob, helm, helmrelease, helmtemplate, …)"}

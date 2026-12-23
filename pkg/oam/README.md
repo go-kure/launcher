@@ -185,6 +185,9 @@ The check counts a declaration only from a handler marked with `Transformer.Mark
 (go-kure/launcher#1758). A counted scope that is not `apiextv1.NamespaceScoped` is taken as cluster-scoped.
 The rule is under [Policy and capability](/site/content/api-reference/oam/policy-and-capability.md).
 
+[`pkg/oam/jsonschema`](/pkg/oam/jsonschema/README.md) writes the property schemas and type facts of a
+`Transformer`'s registered types as JSON Schema 2020-12.
+
 A path that a document names, such as an environment binding's profile or a component
 definition's CRD file, is read through `ResolveInside(dir, rel)`. It resolves every symlink and
 returns `ErrPathOutsideDirectory` for a target outside `dir`, which the text of a relative path

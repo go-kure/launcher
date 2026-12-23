@@ -1,0 +1,69 @@
+# pkg/oam/jsonschema
+
+Writes launcher's property schemas, and what launcher holds about each type, as JSON Schema 2020-12, for an
+editor, a form or another program to read. It changes nothing about which documents launcher accepts.
+
+```go
+import "github.com/go-kure/launcher/pkg/oam/jsonschema"
+
+all, err := jsonschema.Types(transformer) // every type registered on the transformer
+expose := all.Traits["expose"]            // by registered key; also all.Components and all.Policies
+
+object, err := jsonschema.Object(properties, exclusive, atLeastOne) // a declared property map and its key groups
+property, err := jsonschema.Property(schema)                        // one oam.PropertySchema
+```
+
+`Types` covers the types of `Transformer.TypeCatalog`, so what a program registers (handlers, lowering rules,
+definitions, models) comes out with the rest. A type that declares no property schema is an open object; a type
+that declares an empty one accepts no property.
+
+The result is `map[string]any` and `[]any` all the way down, new on every call: a caller may add its own facts and
+change what it gets.
+
+## The keys
+
+JSON Schema keywords carry types, descriptions, defaults, enums, properties, required keys, items, open and closed
+objects, key groups and conditionally required keys (`allOf`). What no keyword states is under an extension key; a
+validator ignores those. Each has a constant in the package.
+
+On a type:
+
+| Key | Value |
+|---|---|
+| `x-launcher-type` | `name`, the qualified type name; `level`, `base` or `composite`, where the type states one |
+| `x-launcher-contract` | `family`, `version` and `deprecationMessage` of the handler's contract, each where stated |
+| `deprecated` | the standard keyword, `true` where the contract says so |
+
+On a property:
+
+| Key | `oam.PropertySchema` field |
+|---|---|
+| `x-launcher-platform-reserved` | `PlatformReserved`: a user may not write it |
+| `x-launcher-gate`, `x-launcher-gated-paths`, `x-launcher-value-gated-paths`, `x-launcher-value-gates` | `Gate`, `GatedPaths`, `ValueGatedPaths`, `ValueGates` |
+| `x-launcher-bounded-by` | `BoundedBy` |
+| `x-launcher-derived`, `x-launcher-derived-kind` | `Derived`, `DerivedKind` |
+
+A number in `default`, `enum` or a condition's `const` is a `json.Number`, so that it keeps its exact text. A caller
+that writes the schema as YAML uses `sigs.k8s.io/yaml`, which goes through JSON and writes a number (an integer
+above the `uint64` range loses digits). `gopkg.in/yaml.v3` writes a `json.Number` as a quoted string.
+
+## Where the schema and launcher differ
+
+A schema holds one element of a document as written. Passing it is not passing a build: the handler's own checks,
+the environment policy and the version gates come after.
+
+The schema **refuses** what launcher accepts:
+
+| Written | Why |
+|---|---|
+| `null` at an optional key that has a type, or under a map key whose value schema has one | launcher drops it as if the key were not written |
+| a required key left out that a capability binding, or a component's capability default, would supply | the schema describes the whole element |
+| no key of a required exclusive group, or of an at-least-one group, at the top level of a type | as above |
+| `scope` on a trait that does not declare it | launcher reads it on any trait to pick a capability binding |
+
+The schema **accepts** what launcher refuses:
+
+| Written | Why |
+|---|---|
+| a platform-reserved key | the same schema describes the platform's own rendering, which writes it; read `x-launcher-platform-reserved` |
+| a property or value a version gate refuses | the refusal needs the cluster profile; read the gate keys |
