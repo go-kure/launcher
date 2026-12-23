@@ -30,7 +30,8 @@ import (
 // The bytes of a text that a parse reads for one unit of cost. One hole, also with a loop, so
 // parses at most maxExpressionCost times this, and one value more: 32 MB of JSON and 4 MB of
 // YAML. YAML has the smaller number because yaml.parse reads the text more than once and builds
-// a node for every value of it.
+// a node for every value of it. One hole that spends the limit on a dense YAML list took 4.6 s
+// on a CI-sized runner; at 32 bytes for each unit it took over 30 s.
 const (
 	jsonBytesPerCost = 32
 	yamlBytesPerCost = 4
