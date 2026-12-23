@@ -15,7 +15,7 @@ a cluster states about itself. Launcher does not read them yet: no document is c
 | `storage.k8s.io/v1/StorageClass` | `shared` | Mounted by many pods at once | Build error: a single-pod class cannot do it |
 | `gateway.networking.k8s.io/v1/Gateway`, `networking.k8s.io/v1/IngressClass` | `public` | Reachable from the internet | Build error: the default might be internal, and the application would be unreachable |
 | `gateway.networking.k8s.io/v1/Gateway`, `networking.k8s.io/v1/IngressClass` | `internal` | Reachable only inside the organisation | Build error: the default might be public, and the application would be exposed |
-| `cert-manager.io/v1/ClusterIssuer` | `public` | Trusted by browsers | Build error: a private CA certificate fails in browsers |
+| `cert-manager.io/v1/ClusterIssuer` | `public` | Trusted by browsers | Build error: browsers trust a private CA only where it is installed |
 | `cert-manager.io/v1/ClusterIssuer` | `internal` | From the organisation's own CA | The default class, with a line in the build report |
 
 `external-secrets.io/v1/ClusterSecretStore` has no aliases.

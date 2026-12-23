@@ -3,13 +3,13 @@ package oam
 // The vocabulary is the one list of class aliases and well-known cluster facts (go-kure/launcher#2074).
 // docs/oam/vocabulary.md is written from it. Launcher reads no document against it yet.
 
-// ClassFallback says what a build does when no class of a cluster serves an alias.
+// ClassFallback says what is to happen when no class of a cluster serves an alias. Nothing acts on it yet.
 type ClassFallback string
 
 const (
-	// FallbackDefault takes the cluster's default class and writes a line in the build report.
+	// FallbackDefault: the cluster's default class is to be taken, with a line in the build report.
 	FallbackDefault ClassFallback = "default"
-	// FallbackError fails the build.
+	// FallbackError: the build is to fail.
 	FallbackError ClassFallback = "error"
 )
 
@@ -64,7 +64,7 @@ func ClassAliases() []ClassAlias {
 		{
 			Name: "public", APIKinds: []string{clusterIssuer},
 			Meaning: "Trusted by browsers", Fallback: FallbackError,
-			Refusal: "a private CA certificate fails in browsers",
+			Refusal: "browsers trust a private CA only where it is installed",
 		},
 		{
 			Name: "internal", APIKinds: []string{clusterIssuer},
