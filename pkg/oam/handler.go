@@ -80,7 +80,8 @@ type ComponentCapabilityDefaults interface {
 // ComponentCapabilityDefaults and returns the properties ToApplicationConfig
 // receives. It runs on every component, one a lowering rule synthesized included,
 // so that a claim a rule or model builds takes the default class; lctx binds no
-// capability for such a component. A value already in props stays. On a kind component
+// capability for such a component. A value already in props stays, and a typed Go
+// value a rule built is in props as the maps and lists of its JSON. On a kind component
 // (ComponentObjectProvider) props no longer holds `objectName`, which the engine
 // took out. It must not mutate props: it returns
 // props itself when it fills nothing, and copies what it changes. It reads a
