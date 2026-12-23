@@ -1,5 +1,0 @@
-# values for the laptop example: small database, small volume
-database:
-  size: 5Gi
-attachments:
-  size: 1Gi

@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -291,6 +293,24 @@ func TestLoadRefuses(t *testing.T) {
 			map[string]string{"p.yaml": valid + "  examples:\n    " + strings.Repeat("n", 500) + ": {profile: none}\n"},
 			[]string{"spec.examples." + strings.Repeat("n", 64) + "....profile"},
 		},
+		// A digest line is split at spaces and newlines: no name or path may make
+		// one line read as two.
+		"newline in a file name": {
+			map[string]string{"p.yaml": valid, "a\nfile b": "x"},
+			[]string{`"a\nfile b": the name holds a control character`},
+		},
+		"newline in an inline path": {
+			map[string]string{"p.yaml": valid + "  files:\n    \"a\\nfile b\": x\n"},
+			[]string{`spec.files: "a\nfile b" is outside the package`},
+		},
+		"newline in a document name": {
+			map[string]string{"p.yaml": valid, "m.yaml": strings.Replace(modelDocument, "db.example.org", `"a\nfile b"`, 1)},
+			[]string{"metadata.name is required and is a string that holds no space"},
+		},
+		"newline in the package name": {
+			map[string]string{"p.yaml": strings.Replace(valid, "hello.example.org", `"hello.example.org\nfile b"`, 1)},
+			[]string{"metadata.name:"},
+		},
 	}
 	// The name of a document is a string. The Package's own name has a stricter
 	// form, checked after decoding.
@@ -423,7 +443,25 @@ func TestLoadLocatesEveryError(t *testing.T) {
 	}
 }
 
-// The two reference packages of the design load from their directories.
+// inOneStream writes the package directory fsys as the one document a service
+// would store: its Package with every data file inline. It appends to the text
+// of package.yaml, whose last key is spec: writing the YAML anew would change
+// its folded texts.
+func inOneStream(t *testing.T, fsys fs.FS, files map[string][]byte) []byte {
+	t.Helper()
+	data, err := fs.ReadFile(fsys, "package.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := string(data) + "  files:\n"
+	for _, name := range slices.Sorted(maps.Keys(files)) {
+		out += "    " + strconv.Quote(name) + ": " + strconv.Quote(string(files[name])) + "\n"
+	}
+	return []byte(out)
+}
+
+// The two reference packages of the design load from their directories, and have
+// the same digest as one document.
 func TestLoadReferencePackages(t *testing.T) {
 	cases := map[string]struct {
 		name       string
@@ -434,10 +472,17 @@ func TestLoadReferencePackages(t *testing.T) {
 	}
 	for dir, c := range cases {
 		t.Run(dir, func(t *testing.T) {
-			var fsys fs.FS = os.DirFS(filepath.Join("testdata", "packages", dir))
+			fsys := os.DirFS(filepath.Join("..", "..", "docs", "kurel", "examples", dir, "kurel"))
 			pkg, err := kurel.Load(context.Background(), fsys)
 			if err != nil {
 				t.Fatalf("Load: %v", err)
+			}
+			stored, err := kurel.LoadDocuments(context.Background(), [][]byte{inOneStream(t, fsys, pkg.Files)})
+			if err != nil {
+				t.Fatalf("LoadDocuments: %v", err)
+			}
+			if !digestRe.MatchString(pkg.Digest) || stored.Digest != pkg.Digest {
+				t.Errorf("Digest = %q, of one document %q", pkg.Digest, stored.Digest)
 			}
 			if pkg.Metadata.Name != c.name {
 				t.Errorf("name = %q, want %q", pkg.Metadata.Name, c.name)

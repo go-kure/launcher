@@ -117,8 +117,18 @@ shop/
 
 Smaller rules, each closing one trap:
 
+- A package document is looked for in `.yaml`, `.yml` and `.json` files only. A file that holds one
+  holds nothing else.
+- A file or directory whose name starts with `.` is not part of the package, and no inline path may
+  hold such a name. A symlink or any other special file is refused.
+- A `.yaml` file that does not parse is a data file, unless it names `launcher.gokure.dev`. A file,
+  on disk or inline, that writes the `apiVersion` or `kind` of this group through an alias or a merge
+  key is refused.
 - A `.yaml`, `.yml` or `.json` file that is neither a package document nor named by one is an error
   in `kurel validate`. This catches a model whose `apiVersion` has a typo.
+- In a package document anchors, aliases, merge keys, keys that are not strings, tags of its own,
+  NaN and Inf are refused, each with its line.
+- The errors of a load are collected and ordered by path and line.
 - A `ClusterProfile` document may sit in a package only at a path that an example names (§3.2). It
   is loaded as a profile for that example, never as part of the package. For the digest it is a
   data file (§9 item 7); in a packed file it is an inline file (§3.9).
@@ -161,7 +171,7 @@ ServiceAccount named `hello-web`.
 
 | Field | Meaning | Also in a Model? |
 |---|---|---|
-| `metadata.name`, `.version`, `.description` | Identity. The version is `v<major>.<minor>.<patch>`. | yes |
+| `metadata.name`, `.version`, `.description` | Identity. The name of every package document is a string that holds no space. The version is `v<major>.<minor>.<patch>`. | yes |
 | `spec.inputs`, `spec.exclusive` | Input name to schema (§3.3); groups of inputs of which a user sets at most one, or exactly one (§3.6). | yes |
 | `spec.presets` | Groups of named value sets; the value `presets` picks one per group (§3.6). | no |
 | `spec.files` | Inline data files (§3.7). | no |
@@ -706,7 +716,9 @@ policies:
 ### 3.7 Files that are not package documents
 
 `files['conf/nginx.conf']` gives the text of that file. The path is a literal, so a missing file is
-a load error. A data file is never evaluated. It holds at most 1 MiB, the limit of a ConfigMap.
+a load error. A data file is never evaluated. It holds at most 1 MiB, the limit of a ConfigMap, on
+disk and inline alike. A path is relative, with no `.` or `..` element and no control character. An
+inline `.yaml`, `.yml` or `.json` file that holds a package document is refused.
 
 A file is on disk in the package directory, or inline for a package stored as one document. A path
 may exist in one of the two places only.
@@ -2346,7 +2358,18 @@ does not generate itself.
    is a `file` line wherever it sits, on disk or inline in `spec.files` (an inline text is hashed as
    its UTF-8 bytes, a `base64:` entry as its decoded bytes), and an example's values and profile are
    data files in both forms. Comments, key order, block or flow style, and which file a document sits
-   in do not change it. `Load` computes the digest while it reads the package, so every loaded package
+   in do not change it. Lines and object keys are sorted by their bytes, lists keep their order, and
+   every hash is 64 lowercase hex digits. The compact JSON is UTF-8 with no space between tokens. In
+   a string, `"` and `\` are written `\"` and `\\`; backspace, form feed, newline, carriage return and
+   tab as `\b`, `\f`, `\n`, `\r` and `\t`; any other character below U+0020, and U+2028 and U+2029,
+   as `\u` and four lowercase hex digits; every other character stands as itself, `<`, `>` and `&`
+   included. A null is `null`. A number, a boolean or a date stands as its YAML type, a space and its
+   text as written (`!!int 0x1A`, `!!float 1.50`, `!!bool True`), because the same text loads
+   differently into a text field and a number field. So `0x1A` and `26` differ. The type is the one
+   `gopkg.in/yaml.v3` gives the scalar, or the tag written on it. An `annotations` map or a `spec`
+   that is empty, null, or held only what is removed is left out. The digest is written
+   `sha256:<64 hex>`. No name or path holds a newline or another control character, so no line can be
+   read as two; a space in a path does no harm, as the hash at the end has a fixed length. `Load` computes the digest while it reads the package, so every loaded package
    has one, in the first release; `pack` and `unpack` come later. So a directory and its packed file
    have the same digest (§3.9). Because output order never depends on files (item 6), two packages
    with the same digest give the same output for the same values, profile, name, namespace and label domain.
@@ -2576,7 +2599,7 @@ terms page (row 13) exists for the names in use today (go-kure/launcher#2050).
 | Distribution, dependencies between packages, a package inside a package (go-kure/launcher#35): packages and shared schemas as **OCI artifacts in a registry**, with their own media type (§3.3.2, §3.9) | After the format is stable. |
 | Launcher-shipped schemas (a database connection, a mail server) in the vocabulary; schemas from another package (§3.3.2) | Two real packages need the same object, or package dependencies exist. |
 | A kurel manager in Renovate, if its Helm values manager does not find image inputs (§3.3.1) | The first package repository wants automatic image updates. |
-| `kurel pack` and `kurel unpack` (§3.9) | The package format has settled. The digest of §9 item 7 is built now, in `Load`, so both forms will compare. |
+| `kurel pack` and `kurel unpack` (§3.9) | The package format has settled. The digest of §9 item 7 is built now, in `Load`, so both forms will compare. `pack` cannot write a parsed YAML tree as it is: `gopkg.in/yaml.v3` adds a line break inside a folded `>-` text. |
 | `madeBy: <component id>` on the `secret` trait: a Secret another component of the build makes, such as the database operator's login Secret | Users ask for dev installs with nothing to create by hand. |
 | A `default` member of an `exclusive` group, switched off when another member is enabled | Switching between two members takes users more than the lines the build error names. |
 | The other "later" rows of §14 (Gateway mode `listenerSet`, the `reloader` section, Sets and Network functions, `explain`, `discover`, the API group parameter, presets, `Schema`, `PackagePart`, policy in the profile) | The event in each row of §14. |

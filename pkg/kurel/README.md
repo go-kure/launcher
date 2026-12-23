@@ -38,8 +38,13 @@ still reads `app.yaml` and `kurel.yaml`.
 
 ```go
 pkg, err := kurel.Load(ctx, os.DirFS("./hello"))
-// pkg.Metadata, pkg.Spec, pkg.Files
+// pkg.Metadata, pkg.Spec, pkg.Files, pkg.Digest
 ```
+
+`Digest` identifies the content, as `sha256:<64 hex>` (the format is `docs/kurel/design.md` §9 item 7). It
+covers every package document and data file. Comments, key order, block or flow style, the name of the file a
+document sits in, and inline against on disk do not change it; the path of a data file does. A number, a boolean
+or a date counts as it is written, so `1.5` and `1.50` differ.
 
 - A **package document** is a YAML document with `apiVersion: launcher.gokure.dev/v1alpha1` and kind `Package`,
   `Model`, `Trait` or `ComponentDefinition`, in a `.yaml`, `.yml` or `.json` file. A file that holds one holds
@@ -79,4 +84,4 @@ workload, datastore and s3-access models that build one application document. Th
 exit codes and output destinations stay in `pkg/cmd/kurel`. So do the tests of a build from a directory
 (a `models/` or `definitions/` directory, an environment, the trait documents, the example directories): the
 directory is read by the command today. `load_test.go` tests `Load` and `LoadDocuments` on packages built in
-memory and on the two packages under `testdata/packages/`.
+memory and on the two example packages under `docs/kurel/examples/`; `digest_test.go` tests the digest.
