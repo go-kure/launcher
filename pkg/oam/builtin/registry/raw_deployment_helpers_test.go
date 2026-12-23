@@ -12,14 +12,16 @@ import "github.com/go-kure/launcher/pkg/oam"
 const rawImage = "ghcr.io/org/app:v1"
 
 // rawDeploymentProps is the smallest `deployment` the raw kind takes: a selector
-// on the `app` label and one container named app. overrides is merged over it
-// key by key, maps recursively, anything else replacing: {"replicas": 3} sets
-// the replicas, {"template": {"spec": {"serviceAccountName": "x"}}} adds to the
-// pod spec and keeps its containers.
+// on the `app` label, the template that carries it, and one container named app.
+// overrides is merged over it key by key, maps recursively, anything else
+// replacing: {"replicas": 3} sets the replicas,
+// {"template": {"spec": {"serviceAccountName": "x"}}} adds to the pod spec and
+// keeps its containers.
 func rawDeploymentProps(name, image string, overrides map[string]any) map[string]any {
 	base := map[string]any{
 		"selector": map[string]any{"matchLabels": map[string]any{"app": name}},
 		"template": map[string]any{
+			"metadata": map[string]any{"labels": map[string]any{"app": name}},
 			"spec": map[string]any{"containers": []any{
 				map[string]any{"name": "app", "image": image},
 			}},
@@ -48,7 +50,7 @@ func rawWorkload(container, pod map[string]any, more []any, traits ...oam.Trait)
 	}
 	return oam.Component{Name: "app", Type: "deployment", Traits: traits, Properties: map[string]any{
 		"selector": map[string]any{"matchLabels": map[string]any{"app": "app"}},
-		"template": map[string]any{"spec": spec},
+		"template": map[string]any{"metadata": map[string]any{"labels": map[string]any{"app": "app"}}, "spec": spec},
 	}}
 }
 
