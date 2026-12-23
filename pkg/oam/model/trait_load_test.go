@@ -266,6 +266,7 @@ func TestLoadTrait_SharedRules(t *testing.T) {
 		{"version missing", "  version: v1\n", "", "metadata.version"},
 		{"input name with a hyphen", "    path:\n", "    my-path:\n", "spec.inputs"},
 		{"input without a type", "      type: integer\n      required: true\n", "      required: true\n", "spec.inputs.port"},
+		{"default on a required input", "      required: true\n", "      required: true\n      default: 80\n", "spec.inputs.port: default and required are both set"},
 		{"exclusive group of one key", "  locals:\n", "  exclusive:\n    - keys: [path]\n  locals:\n", "spec.exclusive"},
 		{"exclusive group names no input", "  locals:\n", "  exclusive:\n    - keys: [path, other]\n  locals:\n", "spec.exclusive"},
 		{"value name twice", "  components:\n", "    - name: target\n      expr: \"${1}\"\n  components:\n", "spec.locals[1].name"},
