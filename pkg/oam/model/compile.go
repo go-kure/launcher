@@ -183,6 +183,9 @@ func checkHole(env *cel.Env, path, inner string, forms *formScope, declared map[
 	if holdsOptional(checked.OutputType()) {
 		return nil, nil, invalid(path, "the result is an optional value, which a document cannot hold: write .orValue(x) to give it a default")
 	}
+	if holdsQuantity(checked.OutputType()) {
+		return nil, nil, invalid(path, "the result is or holds a quantity, which a document cannot hold: write string(value)")
+	}
 	if parsesAsOtherType(checked.NativeRep()) {
 		return nil, nil, invalid(path, "the type given to json.parse and yaml.parse is list or map, written as such: for another type, parse the text without it and convert the value, as in int(json.parse(x).value())")
 	}
@@ -197,6 +200,12 @@ func checkHole(env *cel.Env, path, inner string, forms *formScope, declared map[
 // holdsOptional reports whether a value of type t is or holds an optional value.
 func holdsOptional(t *cel.Type) bool {
 	return isOptional(t) || slices.ContainsFunc(t.Parameters(), holdsOptional)
+}
+
+// holdsQuantity reports whether a value of type t is or holds a quantity.
+func holdsQuantity(t *cel.Type) bool {
+	return t.Kind() == types.OpaqueKind && t.TypeName() == quantityType.TypeName() ||
+		slices.ContainsFunc(t.Parameters(), holdsQuantity)
 }
 
 func isOptional(t *cel.Type) bool {

@@ -1,0 +1,223 @@
+# Expressions
+
+An expression is a small formula in a `Model` or `Trait` document, written between `${` and `}`.
+The build computes it and puts the result in its place. The formula language is
+[CEL](https://cel.dev), the language Kubernetes uses for its validation rules. It can compare,
+calculate, and pick from lists and maps. It cannot loop forever, read a clock, make a random number,
+or reach the environment or the cluster.
+
+This page describes what works now. The page "Kurel Design" describes what is planned.
+
+## Where an expression stands
+
+- A string that is exactly one `${ ... }` keeps the type of the result: `replicas: "${ inputs.replicas }"`
+  becomes `replicas: 3`.
+- A string with text around it is a string: `"${ self.name }-web"`.
+- `$${` writes a literal `${`.
+- `locals[].expr`, `when` and `forEach.in` take exactly one expression and no other text.
+
+## What an expression reads
+
+| Name | Holds |
+|---|---|
+| `inputs.<name>` | An input, typed by its schema: the value written, else its default, else `null` |
+| `locals.<name>` | A local declared earlier |
+| `self.name`, `self.application` | The name of the component (for a trait, of the component that carries it) and of its application |
+| `self.selector` | The two labels that select the pods of that component |
+| `components.<id>.name`, `components.<id>.<key>.name` | The name of an object an earlier component generates. Not readable from a local |
+| the loop variable | The element, inside a component with `forEach` |
+
+An optional input without a default is `null` when it is not written: test it with
+`inputs.x == null`. CEL's `has()` is refused. A default applies to the input itself, not to a key
+inside an object input: a key that was not written is not there, so test it with `in`, as in
+`'size' in inputs.database ? inputs.database.size : '10Gi'`.
+
+## Functions
+
+CEL's standard library, cel-go's optional values and six of its extension libraries (strings,
+lists, bindings, encoders, math and regex), each at a pinned version, and launcher's own `sha256`,
+quantities, `json.encode` and `yaml.encode`. Every expression in the tables below gives the value
+beside it.
+
+### Numbers, text and types
+
+| Expression | Gives |
+|---|---|
+| `int('42') + 1` | `43` |
+| `uint(7)` | `uint(7)` |
+| `double(3) / 2.0` | `1.5` |
+| `string(3) + 'x'` | `'3x'` |
+| `bool('true')` | `true` |
+| `bytes('ab')` | `b'ab'` |
+| `type(1) == int` | `true` |
+| `size('abc')` | `3` |
+| `'web-1'.contains('b-')` | `true` |
+| `'web-1'.startsWith('web')` | `true` |
+| `'web-1'.endsWith('-1')` | `true` |
+| `'web-1'.matches('^web-[0-9]+$')` | `true` |
+| `'web'.charAt(1)` | `'e'` |
+| `'a.b.c'.indexOf('.')` | `1` |
+| `'a.b.c'.lastIndexOf('.')` | `3` |
+| `'Web'.lowerAscii()` | `'web'` |
+| `'Web'.upperAscii()` | `'WEB'` |
+| `'a-b'.replace('-', '_')` | `'a_b'` |
+| `'a,b'.split(',')` | `['a', 'b']` |
+| `'registry/app'.substring(9)` | `'app'` |
+| `'  x '.trim()` | `'x'` |
+| `'%s-%d'.format(['web', 3])` | `'web-3'` |
+| `strings.quote('a"b')` | `'"a\\"b"'` |
+
+### Lists and maps
+
+| Expression | Gives |
+|---|---|
+| `[1, 2, 3][0]` | `1` |
+| `size({'a': 1, 'b': 2})` | `2` |
+| `'b' in ['a', 'b']` | `true` |
+| `[1, 2] + [3]` | `[1, 2, 3]` |
+| `['a', 'b'].join(',')` | `'a,b'` |
+| `lists.range(3)` | `[0, 1, 2]` |
+| `[1, 2, 3, 4].slice(1, 3)` | `[2, 3]` |
+| `[[1], [2, 3]].flatten()` | `[1, 2, 3]` |
+| `[1, 2, 2].distinct()` | `[1, 2]` |
+| `[3, 1, 2].sort()` | `[1, 2, 3]` |
+| `[1, 2, 3].reverse()` | `[3, 2, 1]` |
+| `['bb', 'a'].sortBy(s, s.size())` | `['a', 'bb']` |
+| `[1, 2, 3].map(x, x * 2)` | `[2, 4, 6]` |
+| `[1, 2, 3].filter(x, x > 1)` | `[2, 3]` |
+| `[1, 2, 3].all(x, x > 0)` | `true` |
+| `[1, 2, 3].exists(x, x == 2)` | `true` |
+| `[1, 2, 3].exists_one(x, x > 2)` | `true` |
+| `cel.bind(x, inputs.replicas * 2, x + x)` | `12` |
+
+A comprehension (`map`, `filter`, `all`, `exists`) goes over a list, not over a map.
+
+### Math
+
+| Expression | Gives |
+|---|---|
+| `math.greatest(1, 2)` | `2` |
+| `math.least([3, 1, 2])` | `1` |
+| `math.abs(-3)` | `3` |
+| `math.sign(-3)` | `-1` |
+| `math.sqrt(4.0)` | `2.0` |
+| `math.ceil(1.5)` | `2.0` |
+| `math.floor(1.5)` | `1.0` |
+| `math.round(1.5)` | `2.0` |
+| `math.trunc(1.5)` | `1.0` |
+| `math.isNaN(0.0 / 0.0)` | `true` |
+| `math.isInf(1.0 / 0.0)` | `true` |
+| `math.isFinite(1.0)` | `true` |
+| `math.bitAnd(6, 3)` | `2` |
+| `math.bitOr(6, 3)` | `7` |
+| `math.bitXor(6, 3)` | `5` |
+| `math.bitNot(0)` | `-1` |
+| `math.bitShiftLeft(1, 3)` | `8` |
+| `math.bitShiftRight(8, 3)` | `1` |
+
+A result that is `NaN` or infinite cannot go into a document.
+
+### Encoding, hashing and patterns
+
+| Expression | Gives |
+|---|---|
+| `base64.encode(bytes('ab'))` | `'YWI='` |
+| `base64.decode('YWI=')` | `b'ab'` |
+| `base64.encodeUrl(b'\xfb\xff')` | `'-_8='` |
+| `base64.decodeUrl('-_8=')` | `b'\xfb\xff'` |
+| `sha256('abc')` | `'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'` |
+| `json.encode({'b': 1, 'a': 2})` | `'{"a":2,"b":1}'` |
+| `yaml.encode({'b': 1, 'a': 2})` | `'a: 2\nb: 1\n'` |
+| `json.parse('{"a": 1}').value().a` | `1` |
+| `yaml.parse('a: 1').value().a` | `1` |
+| `json.parse('not json').orValue('none')` | `'none'` |
+| `regex.extract('item-A', 'item-([A-Z]+)').orValue('')` | `'A'` |
+| `regex.extractAll('a1 b2', '[0-9]')` | `['1', '2']` |
+| `regex.replace('banana', 'a', 'o')` | `'bonono'` |
+
+`sha256` takes a string or bytes and gives 64 hex characters. `json.encode` and `yaml.encode` write
+map keys in byte order, so the same value gives the same text in every build.
+
+### Quantities
+
+Kubernetes quantities, with the functions of the Kubernetes CEL library, ported, and `string` added.
+
+| Expression | Gives |
+|---|---|
+| `string(quantity('80Gi').add(quantity('80Gi')))` | `'160Gi'` |
+| `string(quantity('1Gi').sub(quantity('512Mi')))` | `'512Mi'` |
+| `string(quantity('1k').add(24))` | `'1024'` |
+| `string(quantity('1000m'))` | `'1'` |
+| `quantity('20Gi').isGreaterThan(quantity('10Gi'))` | `true` |
+| `quantity('1Gi').isLessThan(quantity('1G'))` | `false` |
+| `quantity('200m').compareTo(quantity('0.2'))` | `0` |
+| `quantity('1Gi') == quantity('1024Mi')` | `true` |
+| `sign(quantity('-2'))` | `-1` |
+| `quantity('1Ki').isInteger()` | `true` |
+| `quantity('1Ki').asInteger()` | `1024` |
+| `quantity('1500m').asApproximateFloat()` | `1.5` |
+| `isQuantity('1GiB')` | `false` |
+
+- A document holds no quantity, so a hole and a local end with `string(value)`.
+- A quantity outside the signed 64-bit range is refused, also as the result of `add` or `sub`, and so
+  is a text of more than 100 characters.
+- `isInteger` and `asInteger` follow the Kubernetes library, where the answer depends on how the
+  quantity is held: both say no for `1000m`, `1.0` and a number of 19 digits.
+
+### Times and durations
+
+| Expression | Gives |
+|---|---|
+| `timestamp('2026-03-04T05:06:07.008Z').getFullYear()` | `2026` |
+| `timestamp('2026-03-04T05:06:07.008Z').getMonth()` | `2` |
+| `timestamp('2026-03-04T05:06:07.008Z').getDate()` | `4` |
+| `timestamp('2026-03-04T05:06:07.008Z').getDayOfMonth()` | `3` |
+| `timestamp('2026-03-04T05:06:07.008Z').getDayOfWeek()` | `3` |
+| `timestamp('2026-03-04T05:06:07.008Z').getDayOfYear()` | `62` |
+| `timestamp('2026-03-04T05:06:07.008Z').getHours()` | `5` |
+| `timestamp('2026-03-04T05:06:07.008Z').getMinutes()` | `6` |
+| `timestamp('2026-03-04T05:06:07.008Z').getSeconds()` | `7` |
+| `timestamp('2026-03-04T05:06:07.008Z').getMilliseconds()` | `8` |
+| `string(duration('90m'))` | `'5400s'` |
+
+An expression cannot ask for the current time. A timestamp or a duration goes into a document as
+`string(value)`.
+
+## Optional values
+
+Some functions give an *optional* value, one that may be absent: `json.parse`, `yaml.parse` and
+`regex.extract`. A document cannot hold one, so end it with `.orValue(x)`.
+
+| Expression | Gives |
+|---|---|
+| `optional.of(1).value()` | `1` |
+| `optional.of(1).hasValue()` | `true` |
+| `optional.none().orValue(2)` | `2` |
+| `optional.ofNonZeroValue('').hasValue()` | `false` |
+| `optional.none().or(optional.of(3)).value()` | `3` |
+| `optional.of(1).optMap(v, v + 1).value()` | `2` |
+
+CEL's optional syntax (`.?key`, `[?key]`) is refused: each would give a default for a misspelled key.
+
+## Coming from Helm
+
+| A Helm author writes | In kurel |
+|---|---|
+| `default`, `empty`, `coalesce` | A default in the schema; `x == null ? a : x` for a field that may stay unset |
+| `ternary`, `if` | `cond ? a : b`; `when` on a component or a trait |
+| `upper`, `lower`, `trim`, `replace`, `split`, `join`, `substr`, `contains`, `hasPrefix`, `hasSuffix`, `quote`, `printf` | `upperAscii`, `lowerAscii`, `trim`, `replace`, `split`, `join`, `substring`, `contains`, `startsWith`, `endsWith`, `strings.quote`, `format` |
+| `first`, `last`, `rest`, `uniq`, `sortAlpha`, `concat`, `until`, `has` on a list | `x[0]`, `x[size(x) - 1]`, `slice`, `distinct`, `sort`, `+`, `lists.range`, `in` |
+| `regexMatch`, `regexFind`, `regexFindAll`, `regexReplaceAll` | `matches`, `regex.extract`, `regex.extractAll`, `regex.replace` |
+| `max`, `min`, `floor`, `ceil`, `round`, `abs` | `math.greatest`, `math.least`, `math.floor`, `math.ceil`, `math.round`, `math.abs` |
+| `b64enc`, `b64dec` | `base64.encode`, `base64.decode` (`encode` takes bytes: `base64.encode(bytes(s))`) |
+| `fromYaml`, `fromJson`, `toYaml`, `toJson` | `yaml.parse`, `json.parse`, `yaml.encode`, `json.encode` |
+| `sha256sum` | `sha256` |
+| `indent`, `nindent` | Never needed: an expression stands in a value, not in YAML text |
+| `now`, `randAlphaNum`, `uuidv4`, `lookup`, `env` | Never: a build gives the same result every time and reads nothing but the package |
+| `tpl`, `include` | Never: a value is data, and a model replaces `include` |
+
+## Limits
+
+An expression has at most 4096 characters. One that does too much work, or builds too large a
+value, stops the build with an error that names it. The exact rules, including what each parser
+refuses, are in the Component Models reference, section "CEL environment".

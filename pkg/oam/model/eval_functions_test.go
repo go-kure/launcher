@@ -80,6 +80,33 @@ var libraryCases = []struct {
 	{"== on optional values", "optional.of([1]) == optional.of([1])", true},
 	{"!= on optional values", "optional.of([1]) != optional.of([2])", true},
 	{"== of an optional and none", "optional.of(1) == optional.none()", false},
+
+	{"sha256 of a string", "sha256('abc')", "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"},
+	{"sha256 of bytes", "sha256(b'abc')", "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"},
+	{"sha256 of nothing", "sha256('')", "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
+
+	{"string of a quantity", "string(quantity('1000m'))", "1"},
+	{"quantity add", "string(quantity('80Gi').add(quantity('80Gi')))", "160Gi"},
+	{"quantity add to zero", "string(quantity('0').add(quantity('80Gi')))", "80Gi"},
+	{"quantity add of an int", "string(quantity('1k').add(24))", "1024"},
+	{"quantity sub", "string(quantity('1Gi').sub(quantity('512Mi')))", "512Mi"},
+	{"quantity sub of an int", "string(quantity('1k').sub(1))", "999"},
+	{
+		"quantity add and sub leave the operand",
+		"cel.bind(q, quantity('1000m'), [string(q), string(q.add(1)), string(q), string(q.sub(quantity('1'))), string(q)])",
+		[]any{"1", "2", "1", "0", "1"},
+	},
+	{"quantity sign", "sign(quantity('-2'))", int64(-1)},
+	{"quantity isGreaterThan", "quantity('1Gi').isGreaterThan(quantity('1G'))", true},
+	{"quantity isLessThan", "quantity('1Gi').isLessThan(quantity('1G'))", false},
+	{"quantity compareTo", "quantity('200m').compareTo(quantity('0.2'))", int64(0)},
+	{"quantity asApproximateFloat", "quantity('1500m').asApproximateFloat()", float64(1.5)},
+	{"quantity asInteger", "quantity('1Ki').asInteger()", int64(1024)},
+	{"quantity isInteger", "[quantity('1Ki').isInteger(), quantity('1500m').isInteger()]", []any{true, false}},
+	{"== on quantities", "quantity('1Gi') == quantity('1024Mi')", true},
+	{"!= on lists of quantities", "[quantity('1Gi')] != [quantity('1G')]", true},
+	{"type of a quantity", "type(quantity('1')) == type(quantity('2Gi'))", true},
+	{"isQuantity", "[isQuantity('1Gi'), isQuantity('1GiB')]", []any{true, false}},
 }
 
 func TestLibraryFunctionsEvaluate(t *testing.T) {
@@ -427,6 +454,10 @@ func TestLibraryFunctionsAreBounded(t *testing.T) {
 		{"replace with many references", fmt.Sprintf("cel.bind(s, %s, regex.replace(s, '(x+)', %s).size())", long100k, "'"+strings.Repeat(`\\1`, 20)+"'")},
 		{"json.parse in a loop", fmt.Sprintf("cel.bind(s, '\"' + %s + '\"', lists.range(1000).all(i, json.parse(s).hasValue()))", long100k)},
 		{"yaml.parse in a loop", fmt.Sprintf("cel.bind(s, %s, lists.range(1000).all(i, yaml.parse(s).hasValue()))", long100k)},
+		{"sha256 of a long text in a loop", fmt.Sprintf("cel.bind(s, %s, lists.range(1000).all(i, sha256(s) != ''))", long100k)},
+		{"sha256 of long bytes in a loop", fmt.Sprintf("cel.bind(s, bytes(%s), lists.range(1000).all(i, sha256(s) != ''))", long100k)},
+		// the checked type picks no overload, which cel-go prices as one step
+		{"sha256 of a text of an unknown type in a loop", fmt.Sprintf("cel.bind(s, %s, lists.range(1000).all(i, sha256([s, 1][0]) != ''))", long100k)},
 	}
 	for _, tc := range stopped {
 		t.Run(tc.name, func(t *testing.T) {

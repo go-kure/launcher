@@ -126,6 +126,8 @@ func chargeDecorator(i interpreter.Interpretable) (interpreter.Interpretable, er
 			call = &budgetedMatches{InterpretableCall: x}
 		case "format":
 			call = &budgetedFormat{InterpretableCall: x}
+		case "sha256":
+			call = &budgetedHash{InterpretableCall: x}
 		case "json.encode", "yaml.encode":
 			call = &budgetedEncode{InterpretableCall: x}
 		case "json.parse", "yaml.parse":
