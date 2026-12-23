@@ -76,6 +76,15 @@ var enumOpenSets = map[string]string{
 	"k8s.io/api/core/v1.ResourceName":                               "a resource name may be a domain-prefixed extended resource",
 }
 
+// enumOpenFields lists, per "<component>.<path>", a field whose type has a fixed
+// set and that takes any value here: its CRD puts no set on it
+// (TestGatewaySchemas_SetsTakeWhatTheCRDTakes holds that).
+var enumOpenFields = map[string]bool{
+	"gateway.allowedListeners.namespaces.selector.matchExpressions[].operator":              true,
+	"gateway.listeners[].allowedRoutes.namespaces.selector.matchExpressions[].operator":     true,
+	"listenerset.listeners[].allowedRoutes.namespaces.selector.matchExpressions[].operator": true,
+}
+
 // enumOverrides lists, per "<component>.<path>", a field that accepts fewer values
 // than its type has constants: the values it accepts, and who refuses the others.
 var enumOverrides = map[string]struct {
@@ -166,6 +175,11 @@ func TestKindEnums_DeclareEveryFixedSet(t *testing.T) {
 	for _, name := range slices.Sorted(maps.Keys(enumOpenSets)) {
 		if !used[name] {
 			t.Errorf("enumOpenSets names %s, which no published field has", name)
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(enumOpenFields)) {
+		if !used[name] {
+			t.Errorf("enumOpenFields names %s, which the walk did not reach", name)
 		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(enumOverrides)) {
@@ -478,6 +492,13 @@ func (w *enumWalk) set(path string, owner reflect.Type, field string, typ reflec
 		return
 	}
 	key := w.kind + "." + path
+	if enumOpenFields[key] {
+		w.used[key] = true
+		if len(enum) > 0 {
+			w.defects = append(w.defects, fmt.Sprintf("%s: declares an enum, but its CRD takes any value", path))
+		}
+		return
+	}
 	o, ok := enumOverrides[key]
 	if !ok {
 		for suffix, s := range enumSuffixOverrides {

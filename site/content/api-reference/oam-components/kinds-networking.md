@@ -1096,9 +1096,10 @@ listener, a certificate reference, a validation).
   an unset one is, the API accepts neither, and the kind refuses both (below).
   Of the strings the types omit when empty, the CRDs default one: the `mode` of
   a Gateway's frontend TLS validation (`AllowValidOnly`), so an authored `mode:
-  ""` would be left out and defaulted, and it is refused
-  (`tls.frontend.default.validation.mode: "" cannot be carried by the Gateway
-  API types (…)`). A listener request filter's
+  ""` would be left out and defaulted, and it is refused by the schema check, as a
+  value outside the field's set
+  (`tls.frontend.default.validation.mode: value … not in allowed set …`). A listener
+  request filter's
   `externalAuth.forwardBody.maxSize` is omitted when zero too; the CRD gives it
   no default, and by the API unset and `0` both forward no body.
 

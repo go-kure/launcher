@@ -28,7 +28,8 @@ listener's `protocol`, a Gateway address's `type` and `routability`,
 `validation.wellKnownCACertificates` of a BackendTLSPolicy, a LimitRange's `limits[].type`, an
 `emptyDir.medium`, a namespace's `finalizers`, a readiness gate's `conditionType` and a resource
 name (an extended resource is domain-prefixed; a container's `resizePolicy[].resourceName` takes
-`cpu` or `memory`). The
+`cpu` or `memory`). Nor does the `operator` of a namespace selector's match expression on a
+`gateway` or a `listenerset`: their CRDs put no set on it. The
 values are in `fixed_sets.go` and `nested_sets.go`
 (`pkg/oam/builtin/components`), and `TestKindEnums_DeclareEveryFixedSet` fails on a fixed set
 without an `enum` and on an `enum` that differs from its source.

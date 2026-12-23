@@ -31,6 +31,16 @@ func depthRedirect(code int) map[string]any {
 	return map[string]any{"filters": []any{map[string]any{"type": "RequestRedirect", "requestRedirect": map[string]any{"statusCode": code}}}}
 }
 
+// depthListener is a gateway whose one listener is named under nameKey and
+// selects the namespaces of its routes by one expression with operator.
+func depthListener(nameKey, operator string) map[string]any {
+	expression := map[string]any{"key": "team", "operator": operator, "values": []any{"a"}}
+	return map[string]any{"gatewayClassName": "public", "listeners": []any{map[string]any{
+		nameKey: "web", "port": 80, "protocol": "HTTP",
+		"allowedRoutes": map[string]any{"namespaces": map[string]any{"from": "Selector", "selector": map[string]any{"matchExpressions": []any{expression}}}},
+	}}}
+}
+
 func depthGateway(validationMode any) map[string]any {
 	return map[string]any{
 		"gatewayClassName": "example",
@@ -59,6 +69,10 @@ func TestGatewayDepth_Documents(t *testing.T) {
 		{name: "an empty value of a set", kind: "httproute", props: depthRoute(map[string]any{"type": ""}, nil, nil)},
 		{name: "an empty value the kind refuses", kind: "gateway", props: depthGateway(""), check: "tls.frontend.default.validation.mode"},
 		{name: "a value of that set", kind: "gateway", props: depthGateway("AllowInsecureFallback")},
+		// The CRDs put no set on a namespace selector's operator, and a listener's
+		// required key is read in any letter case, as the build reads it.
+		{name: "an operator of a namespace selector", kind: "gateway", props: depthListener("name", "Other")},
+		{name: "a required key in another letter case", kind: "gateway", props: depthListener("Name", "In")},
 		{name: "a number of a set", kind: "httproute", props: depthRoute(nil, nil, depthRedirect(302))},
 		{name: "a number outside a set", kind: "httproute", props: depthRoute(nil, nil, depthRedirect(418)), check: "requestRedirect.statusCode: value 418 not in allowed set"},
 		{name: "a wrong type", kind: "httproute", props: depthRoute(map[string]any{"type": 5}, nil, nil), check: "path.type"},

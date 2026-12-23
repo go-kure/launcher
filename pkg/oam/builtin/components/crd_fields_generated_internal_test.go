@@ -58,6 +58,74 @@ func crdFieldRows() []crdFieldRow {
 	return rows
 }
 
+// TestGatewaySchemas_SetsTakeWhatTheCRDTakes holds each set a Gateway API kind
+// publishes to the CRD: a set refuses every other value, so it stands only where
+// the CRD has one, and lists every member of it. A set of a Kubernetes type, or
+// of one of the same name, would otherwise narrow a field the API leaves open.
+func TestGatewaySchemas_SetsTakeWhatTheCRDTakes(t *testing.T) {
+	handlers := map[string]oam.PropertySchemaProvider{
+		"backendtlspolicy": &BackendTLSPolicyHandler{},
+		"gateway":          &GatewayHandler{},
+		"gatewayclass":     &GatewayClassHandler{},
+		"grpcroute":        &GRPCRouteHandler{},
+		"httproute":        &HTTPRouteHandler{},
+		"listenerset":      &ListenerSetHandler{},
+		"referencegrant":   &ReferenceGrantHandler{},
+		"tcproute":         &TCPRouteHandler{},
+		"tlsroute":         &TLSRouteHandler{},
+		"udproute":         &UDPRouteHandler{},
+	}
+	sets := 0
+	var walk func(published oam.PropertySchema, node apiextensionsv1.JSONSchemaProps, path string)
+	walk = func(published oam.PropertySchema, node apiextensionsv1.JSONSchemaProps, path string) {
+		if len(published.Enum) > 0 {
+			sets++
+			var listed []string
+			for _, member := range published.Enum {
+				listed = append(listed, fmt.Sprint(member))
+			}
+			if len(node.Enum) == 0 {
+				t.Errorf("%s publishes the set %q, and the CRD takes any value", path, listed)
+			}
+			for _, raw := range node.Enum {
+				if member := strings.Trim(string(raw.Raw), `"`); !slices.Contains(listed, member) {
+					t.Errorf("%s does not list %q, which the CRD takes", path, member)
+				}
+			}
+		}
+		for name, field := range published.Properties {
+			if child, ok := node.Properties[name]; ok {
+				walk(field, child, path+"."+name)
+			}
+		}
+		if published.Items != nil && node.Items != nil && node.Items.Schema != nil {
+			walk(*published.Items, *node.Items.Schema, path+"[]")
+		}
+		if published.AdditionalPropertiesSchema != nil && node.AdditionalProperties != nil && node.AdditionalProperties.Schema != nil {
+			walk(*published.AdditionalPropertiesSchema, *node.AdditionalProperties.Schema, path+".*")
+		}
+	}
+	for _, row := range crdFieldRows() {
+		if !row.sets {
+			continue
+		}
+		handler, ok := handlers[row.component]
+		if !ok {
+			t.Errorf("%s has a row and no handler here", row.component)
+			continue
+		}
+		crd, version := generatedKindCRDOf(t, row.component), generatedKindCRDVersion(row.component)
+		at := slices.IndexFunc(crd.Spec.Versions, func(v apiextensionsv1.CustomResourceDefinitionVersion) bool { return v.Name == version })
+		if at < 0 {
+			t.Fatalf("the CRD of %s serves no %s", row.component, version)
+		}
+		walk(oam.PropertySchema{Properties: handler.PropertySchema()}, crd.Spec.Versions[at].Schema.OpenAPIV3Schema.Properties["spec"], row.component)
+	}
+	if sets == 0 {
+		t.Error("no published set was read")
+	}
+}
+
 // crdFieldOverrides are launcher's own texts, by type and json name, for a field
 // the CRD leaves without one, or that two CRD schemas describe in different
 // words. An entry neither of the two needs fails the generator.
@@ -108,7 +176,9 @@ func (r crdFieldReader) walk(typ reflect.Type, node apiextensionsv1.JSONSchemaPr
 		r.walk(elem, item, path+"[]", sets)
 	case typ.Kind() == reflect.Map && node.AdditionalProperties != nil && node.AdditionalProperties.Schema != nil:
 		r.walk(typ.Elem(), *node.AdditionalProperties.Schema, path+".*", sets)
-	case typ.Kind() == reflect.Struct && len(node.Properties) > 0:
+	// A type the CRD describes is compared even where the CRD names no field of
+	// it; one that describes itself is read only where there is something below.
+	case typ.Kind() == reflect.Struct && (len(node.Properties) > 0 || !describesItself(typ)):
 		named := map[string]bool{}
 		eachJSONField(typ, func(owner reflect.Type, name string, f reflect.StructField) {
 			child, ok := node.Properties[name]
