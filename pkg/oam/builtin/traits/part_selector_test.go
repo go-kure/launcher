@@ -431,6 +431,34 @@ func TestPartSelector_ServiceOfOneTraitBesideTheJobOfAnother(t *testing.T) {
 	wantSelects(t, selectors, pods, "app-api", "app-backup")
 }
 
+// Nor where the search goes on past the trait's own emission: to the split its
+// part came out of, or to the trait rule that made the part.
+func TestPartSelector_TwoTraitsOfASplitPart(t *testing.T) {
+	expose, backup := oam.Trait{Type: "expose-lowered"}, oam.Trait{Type: "backup-lowered"}
+	config := oam.Component{Name: "app-config", Type: "configmap", Properties: map[string]any{"data": map[string]any{"a": "b"}}}
+	backedUp := config
+	backedUp.Traits = []oam.Trait{backup}
+	made := apiPart()
+	made.Traits = []oam.Trait{expose, backup}
+	cases := []struct {
+		name  string
+		parts []oam.Component
+	}{
+		{"a config map beside", []oam.Component{apiPart(expose, backup), config}},
+		{"the backup on the other part", []oam.Component{apiPart(expose), backedUp}},
+		{"both traits on a trait-made part", []oam.Component{config, {Name: "app-seed", Type: "configmap", Properties: config.Properties, Traits: []oam.Trait{{Type: "api-lowered"}}}}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			tr := partsTransformer(c.parts...)
+			tr.RegisterTraitLowering(emitLowering{name: "expose-lowered", parts: []oam.Component{servicePart()}})
+			tr.RegisterTraitLowering(emitLowering{name: "api-lowered", parts: []oam.Component{made}})
+			selectors, pods := selectorsAndPods(t, appObjects(t, tr, oam.Component{Name: "app", Type: "parts"}))
+			wantSelects(t, selectors, pods, "app-api", "app-backup")
+		})
+	}
+}
+
 // A Service and a Job that one trait rule emits together find each other.
 func TestPartSelector_ServiceAndJobOfOneTrait(t *testing.T) {
 	job := oam.Component{Name: "app-batch", Type: "cronjob", Properties: rawCronjobProps("ghcr.io/org/batch:v1", map[string]any{"restartPolicy": "OnFailure"})}
