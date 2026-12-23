@@ -51,7 +51,8 @@ So an override label (`pin-impact-ack`, `docs-skip`) takes effect when somebody 
 gate again: add the label, wait for the run to end, then re-run its failed jobs
 (`gh run rerun <run-id> --failed`, or "Re-run failed jobs" in the Actions UI). That runs the failed
 gate and `build`, not the whole suite, and both gates read the labels live. The gate's own output says
-the same. On a fork PR, `pin-impact-ack` is never honoured; `docs-skip` works the same way there.
+the same. On a fork PR, `pin-impact-ack` is never honoured. `docs-skip` is: a maintainer adds it and re-runs the
+failed jobs, as on any other pull request.
 
 **Removing a label still starts a run** (`unlabeled`), so that removing an override turns a green
 `build` red without anybody acting. It does so for every label, not only the two override ones. The
