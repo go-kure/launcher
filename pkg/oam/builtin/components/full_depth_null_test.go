@@ -19,25 +19,23 @@ var nullMapSeeds = []struct {
 	kind, under, at string
 	value           any
 }{
-	{"cnpg-pooler", "preferredDuringSchedulingIgnoredDuringExecution", "template/spec/affinity/podAffinity/preferredDuringSchedulingIgnoredDuringExecution[]/podAffinityTerm/topologyKey", "kubernetes.io/hostname"},
-	{"cnpg-pooler", "preferredDuringSchedulingIgnoredDuringExecution", "template/spec/affinity/podAffinity/preferredDuringSchedulingIgnoredDuringExecution[]/weight", 1},
-	{"cnpg-pooler", "preferredDuringSchedulingIgnoredDuringExecution", "template/spec/affinity/podAntiAffinity/preferredDuringSchedulingIgnoredDuringExecution[]/podAffinityTerm/topologyKey", "kubernetes.io/hostname"},
-	{"cnpg-pooler", "preferredDuringSchedulingIgnoredDuringExecution", "template/spec/affinity/podAntiAffinity/preferredDuringSchedulingIgnoredDuringExecution[]/weight", 1},
-	{"cnpg-pooler", "requiredDuringSchedulingIgnoredDuringExecution", "template/spec/affinity/podAffinity/requiredDuringSchedulingIgnoredDuringExecution[]/topologyKey", "kubernetes.io/hostname"},
-	{"cnpg-pooler", "requiredDuringSchedulingIgnoredDuringExecution", "template/spec/affinity/podAntiAffinity/requiredDuringSchedulingIgnoredDuringExecution[]/topologyKey", "kubernetes.io/hostname"},
-	{"cnpg-pooler", "topologySpreadConstraints", "template/spec/topologySpreadConstraints[]/maxSkew", 1},
-	{"cnpg-pooler", "topologySpreadConstraints", "template/spec/topologySpreadConstraints[]/topologyKey", "kubernetes.io/hostname"},
-	{"cnpg-pooler", "topologySpreadConstraints", "template/spec/topologySpreadConstraints[]/whenUnsatisfiable", "DoNotSchedule"},
-	{"cnpg-pooler", "volumes[]", "template/spec/volumes[]/name", "data"},
-	{"cnpg-pooler", "csi/", "template/spec/volumes[]/csi/driver", "csi.example.com"},
-	{"cnpg-pooler", "flexVolume/", "template/spec/volumes[]/flexVolume/driver", "example.com/driver"},
-	{"cnpg-pooler", "ephemeral/volumeClaimTemplate/metadata", "template/spec/volumes[]/ephemeral/volumeClaimTemplate/spec/accessModes", []any{"ReadWriteOnce"}},
-	{"cnpg-pooler", "ephemeral/volumeClaimTemplate/metadata", "template/spec/volumes[]/ephemeral/volumeClaimTemplate/spec/resources/requests/storage", "1Gi"},
-	{"cnpg-pooler", "clusterTrustBundle", "template/spec/volumes[]/projected/sources[]/clusterTrustBundle/name", "bundle"},
-	{"cnpg-pooler", "clusterTrustBundle", "template/spec/volumes[]/projected/sources[]/clusterTrustBundle/path", "ca.pem"},
-	{"cnpg-pooler", "podCertificate", "template/spec/volumes[]/projected/sources[]/podCertificate/signerName", "example.com/signer"},
-	{"cnpg-pooler", "podCertificate", "template/spec/volumes[]/projected/sources[]/podCertificate/keyType", "ED25519"},
-	{"cnpg-pooler", "podCertificate", "template/spec/volumes[]/projected/sources[]/podCertificate/credentialBundlePath", "cert.pem"},
+	{"horizontalpodautoscaler", "external/", "metrics[]/type", "External"},
+	{"horizontalpodautoscaler", "external/", "metrics[]/external/metric/name", "queue"},
+	{"horizontalpodautoscaler", "external/", "metrics[]/external/target/type", "Value"},
+	{"horizontalpodautoscaler", "external/", "metrics[]/external/target/value", "1"},
+	{"horizontalpodautoscaler", "object/", "metrics[]/type", "Object"},
+	{"horizontalpodautoscaler", "object/", "metrics[]/object/describedObject/kind", "Service"},
+	{"horizontalpodautoscaler", "object/", "metrics[]/object/describedObject/name", "web"},
+	{"horizontalpodautoscaler", "object/", "metrics[]/object/metric/name", "requests"},
+	{"horizontalpodautoscaler", "object/", "metrics[]/object/target/type", "Value"},
+	{"horizontalpodautoscaler", "object/", "metrics[]/object/target/value", "1"},
+	{"horizontalpodautoscaler", "pods/", "metrics[]/type", "Pods"},
+	{"horizontalpodautoscaler", "pods/", "metrics[]/pods/metric/name", "requests"},
+	{"horizontalpodautoscaler", "pods/", "metrics[]/pods/target/type", "AverageValue"},
+	{"horizontalpodautoscaler", "pods/", "metrics[]/pods/target/averageValue", "1"},
+	{"persistentvolume", "csi/", "csi/driver", "csi.example.com"},
+	{"persistentvolume", "csi/", "csi/volumeHandle", "volume-1"},
+	{"persistentvolume", "flexVolume/", "flexVolume/driver", "example.com/driver"},
 	{"endpointslice", "endpoints[]", "endpoints[]/addresses", []any{"10.0.0.1"}},
 	{"limitrange", "limits[]", "limits[]/type", "Container"},
 	{"mutatingadmissionpolicybinding", "paramRef/selector", "paramRef/selector/matchExpressions", []any{map[string]any{"key": "tier", "operator": "Exists"}}},
@@ -48,6 +46,47 @@ var nullMapSeeds = []struct {
 	{"persistentvolumeclaim", "selector", "selector/matchExpressions", []any{map[string]any{"key": "tier", "operator": "Exists"}}},
 	{"persistentvolumeclaim", "selector", "size", "1Gi"},
 	{"volumeattributesclass", "parameters", "driverName", "csi.example.com"},
+}
+
+// podSpecAt is where the kinds that carry a pod spec write it.
+var podSpecAt = map[string]string{
+	"cnpg-pooler":           "template/spec/",
+	"cronjob":               "jobTemplate/spec/template/spec/",
+	"daemonset":             "template/spec/",
+	"deployment":            "template/spec/",
+	"job":                   "template/spec/",
+	"pod":                   "",
+	"podtemplate":           "template/spec/",
+	"replicaset":            "template/spec/",
+	"replicationcontroller": "template/spec/",
+	"statefulset":           "template/spec/",
+}
+
+// podSpecSeeds are nullMapSeeds below a pod spec, the same for every kind of
+// podSpecAt: the fields the API requires beside the map.
+var podSpecSeeds = []struct {
+	under, at string
+	value     any
+}{
+	{"preferredDuringSchedulingIgnoredDuringExecution", "affinity/podAffinity/preferredDuringSchedulingIgnoredDuringExecution[]/podAffinityTerm/topologyKey", "kubernetes.io/hostname"},
+	{"preferredDuringSchedulingIgnoredDuringExecution", "affinity/podAffinity/preferredDuringSchedulingIgnoredDuringExecution[]/weight", 1},
+	{"preferredDuringSchedulingIgnoredDuringExecution", "affinity/podAntiAffinity/preferredDuringSchedulingIgnoredDuringExecution[]/podAffinityTerm/topologyKey", "kubernetes.io/hostname"},
+	{"preferredDuringSchedulingIgnoredDuringExecution", "affinity/podAntiAffinity/preferredDuringSchedulingIgnoredDuringExecution[]/weight", 1},
+	{"requiredDuringSchedulingIgnoredDuringExecution", "affinity/podAffinity/requiredDuringSchedulingIgnoredDuringExecution[]/topologyKey", "kubernetes.io/hostname"},
+	{"requiredDuringSchedulingIgnoredDuringExecution", "affinity/podAntiAffinity/requiredDuringSchedulingIgnoredDuringExecution[]/topologyKey", "kubernetes.io/hostname"},
+	{"topologySpreadConstraints", "topologySpreadConstraints[]/maxSkew", 1},
+	{"topologySpreadConstraints", "topologySpreadConstraints[]/topologyKey", "kubernetes.io/hostname"},
+	{"topologySpreadConstraints", "topologySpreadConstraints[]/whenUnsatisfiable", "DoNotSchedule"},
+	{"volumes[]", "volumes[]/name", "data"},
+	{"csi/", "volumes[]/csi/driver", "csi.example.com"},
+	{"flexVolume/", "volumes[]/flexVolume/driver", "example.com/driver"},
+	{"ephemeral/volumeClaimTemplate/metadata", "volumes[]/ephemeral/volumeClaimTemplate/spec/accessModes", []any{"ReadWriteOnce"}},
+	{"ephemeral/volumeClaimTemplate/metadata", "volumes[]/ephemeral/volumeClaimTemplate/spec/resources/requests/storage", "1Gi"},
+	{"clusterTrustBundle", "volumes[]/projected/sources[]/clusterTrustBundle/name", "bundle"},
+	{"clusterTrustBundle", "volumes[]/projected/sources[]/clusterTrustBundle/path", "ca.pem"},
+	{"podCertificate", "volumes[]/projected/sources[]/podCertificate/signerName", "example.com/signer"},
+	{"podCertificate", "volumes[]/projected/sources[]/podCertificate/keyType", "ED25519"},
+	{"podCertificate", "volumes[]/projected/sources[]/podCertificate/credentialBundlePath", "cert.pem"},
 }
 
 // nullMapSiblings are the maps a kind refuses empty, with the one entry each
@@ -63,6 +102,13 @@ func nullMapDocument(kind, path string, value map[string]any) map[string]any {
 	for _, seed := range nullMapSeeds {
 		if seed.kind == kind && strings.Contains(path, seed.under) {
 			setAtPath(props, strings.Split(seed.at, "/"), seed.value)
+		}
+	}
+	if spec, ok := podSpecAt[kind]; ok && strings.HasPrefix(path, spec) {
+		for _, seed := range podSpecSeeds {
+			if strings.Contains(path, seed.under) {
+				setAtPath(props, strings.Split(spec+seed.at, "/"), seed.value)
+			}
 		}
 	}
 	value = maps.Clone(value)

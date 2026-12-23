@@ -1,0 +1,309 @@
+package components_test
+
+import (
+	"encoding/json"
+	"maps"
+	"reflect"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/go-kure/kure/pkg/stack"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/builtin/registry"
+)
+
+// requiredBelow appends the path of every required field at or below node, "[]"
+// after the key of a list and "k" for the key of a map.
+func requiredBelow(path []string, node oam.PropertySchema, out *[][]string) {
+	for _, key := range slices.Sorted(maps.Keys(node.Properties)) {
+		field := node.Properties[key]
+		at := append(slices.Clone(path), key)
+		if field.Required {
+			*out = append(*out, at)
+		}
+		requiredBelow(at, field, out)
+	}
+	if node.Items != nil {
+		at := slices.Clone(path)
+		at[len(at)-1] += "[]"
+		requiredBelow(at, *node.Items, out)
+	}
+	if node.AdditionalPropertiesSchema != nil {
+		requiredBelow(append(slices.Clone(path), "k"), *node.AdditionalPropertiesSchema, out)
+	}
+}
+
+// valueAtPath is the value at path in value, taking the first entry of each list.
+func valueAtPath(value any, path []string) (any, bool) {
+	for _, segment := range path {
+		name, isList := strings.CutSuffix(segment, "[]")
+		object, ok := value.(map[string]any)
+		if !ok {
+			return nil, false
+		}
+		if value, ok = object[name]; !ok {
+			return nil, false
+		}
+		if isList {
+			list, ok := value.([]any)
+			if !ok || len(list) == 0 {
+				return nil, false
+			}
+			value = list[0]
+		}
+	}
+	return value, true
+}
+
+// completed is value with every field node requires that it lacks, and the same
+// along path, whose parents it writes. A nil value is written anew.
+func completed(value any, node oam.PropertySchema, path []string) any {
+	switch {
+	case node.Items != nil:
+		list, _ := value.([]any)
+		if len(list) == 0 {
+			list = []any{nil}
+		}
+		list[0] = completed(list[0], *node.Items, path)
+		return list
+	case node.Type == oam.PropertyTypeObject:
+		object, ok := value.(map[string]any)
+		if !ok {
+			object = map[string]any{}
+		}
+		for key, field := range node.Properties {
+			if _, held := object[key]; !held && field.Required {
+				object[key] = completed(nil, field, nil)
+			}
+		}
+		if len(path) > 0 {
+			key := strings.TrimSuffix(path[0], "[]")
+			field, declared := node.Properties[key]
+			if !declared {
+				field = *node.AdditionalPropertiesSchema
+			}
+			object[key] = completed(object[key], field, path[1:])
+		}
+		return object
+	case value != nil:
+		return value
+	case len(node.Enum) > 0:
+		return node.Enum[0]
+	case node.Type == oam.PropertyTypeBoolean:
+		return true
+	case node.Type == oam.PropertyTypeString:
+		return "a"
+	case node.Type == oam.PropertyTypeArray:
+		return []any{}
+	}
+	// A number, or a union that takes one.
+	return 1
+}
+
+// TestAPIRequired_NoBuildFillsARequiredField holds that no kind writes a value
+// for a nested required field the document leaves out: requiring one of those
+// would refuse a document that built a complete object.
+func TestAPIRequired_NoBuildFillsARequiredField(t *testing.T) {
+	handlers := registry.ComponentHandlers()
+	built, refused := 0, 0
+	for _, kind := range slices.Sorted(maps.Keys(enumKindTypes(t))) {
+		provider, ok := handlers[kind].(oam.PropertySchemaProvider)
+		pkg := enumKindTypes(t)[kind][0].PkgPath()
+		if !ok || fullDepthOwnShape[kind] || !(strings.HasPrefix(pkg, "k8s.io/") || strings.HasPrefix(pkg, "sigs.k8s.io/gateway-api/")) {
+			continue
+		}
+		root := oam.PropertySchema{Type: oam.PropertyTypeObject, Properties: provider.PropertySchema()}
+		var paths [][]string
+		for _, key := range slices.Sorted(maps.Keys(root.Properties)) {
+			requiredBelow([]string{key}, root.Properties[key], &paths)
+		}
+		for _, path := range paths {
+			// The parent is written, with every other field it and its parents
+			// require, and the field is taken out of it again.
+			parent, field := path[:len(path)-1], path[len(path)-1]
+			props := completed(enumBase(kind), root, parent).(map[string]any)
+			if kind == "service" && path[0] == "sessionAffinityConfig" {
+				props["sessionAffinity"] = "ClientIP" // the only affinity that takes it
+			}
+			holder, ok := valueAtPath(props, parent)
+			if !ok {
+				t.Fatalf("%s %s: the document does not hold the parent", kind, strings.Join(path, "."))
+			}
+			delete(holder.(map[string]any), strings.TrimSuffix(field, "[]"))
+
+			name := kind + " " + strings.Join(path, ".")
+			var objects []*client.Object
+			config, err := handlers[kind].ToApplicationConfig(&oam.Component{Name: "web", Type: kind, Properties: props}, "data")
+			if err == nil {
+				objects, err = config.Generate(stack.NewApplication("web", "data", config))
+			}
+			if err != nil {
+				// A build that refuses the field fills nothing. One that refuses
+				// another part of the document has checked nothing.
+				at, _, _ := strings.Cut(err.Error(), ": ")
+				at, left := listIndex.ReplaceAllString(at, ""), listIndex.ReplaceAllString(strings.Join(path, "."), "")
+				if !strings.HasPrefix(left, at) && !strings.HasPrefix(at, left) {
+					t.Errorf("%s: left out, the build refuses another field: %v", name, err)
+				}
+				refused++
+				continue
+			}
+			found := false
+			for _, object := range objects {
+				data, err := json.Marshal(*object)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var written map[string]any
+				if err := json.Unmarshal(data, &written); err != nil {
+					t.Fatal(err)
+				}
+				for _, root := range []any{written["spec"], written} {
+					if _, ok := valueAtPath(root, parent); !ok {
+						continue
+					}
+					found = true
+					value, ok := valueAtPath(root, path)
+					if ok && !isZeroValue(value) {
+						t.Errorf("%s: left out, the build writes %v", name, value)
+					}
+					break
+				}
+			}
+			if !found {
+				t.Errorf("%s: no built object holds the parent", name)
+			}
+			built++
+		}
+	}
+	// Vacuity guard: the walk finds required fields and the builds write their
+	// parents.
+	if built < 500 {
+		t.Errorf("held %d required fields to a built object, want the fields of the pod specs and more", built)
+	}
+	t.Logf("%d required fields held to a built object, %d refused by the build", built, refused)
+}
+
+// listIndex is the index of a list element in a refusal, or the mark of one in a
+// schema path.
+var listIndex = regexp.MustCompile(`\[[0-9]*\]`)
+
+// isZeroValue says value is what a field nobody set writes: nothing, a zero
+// scalar, an empty list, or an object of those.
+func isZeroValue(value any) bool {
+	switch v := value.(type) {
+	case nil:
+		return true
+	case map[string]any:
+		for _, entry := range v {
+			if !isZeroValue(entry) {
+				return false
+			}
+		}
+		return true
+	case []any:
+		return len(v) == 0
+	}
+	return reflect.ValueOf(value).IsZero()
+}
+
+// A nested field its kind's API requires is required by the published schema
+// whenever its parent is written, under an optional parent too, and a parent left
+// out asks for nothing (go-kure/launcher#2069).
+func TestAPIRequired_UnderOptionalParents(t *testing.T) {
+	handlers := registry.ComponentHandlers()
+	// A selector expression with neither key nor operator.
+	selector := map[string]any{"matchExpressions": []any{map[string]any{}}}
+	claim := func(extra map[string]any) map[string]any {
+		out := map[string]any{"size": "1Gi"}
+		maps.Copy(out, extra)
+		return out
+	}
+	backend := map[string]any{"service": map[string]any{"name": "web", "port": map[string]any{"number": 80}}}
+	ingress := func(path map[string]any) map[string]any {
+		return map[string]any{"rules": []any{map[string]any{"http": map[string]any{"paths": []any{path}}}}}
+	}
+	gateway := func(extra map[string]any) map[string]any {
+		out := map[string]any{
+			"gatewayClassName": "example",
+			"listeners":        []any{map[string]any{"name": "web", "port": 80, "protocol": "HTTP"}},
+		}
+		maps.Copy(out, extra)
+		return out
+	}
+	for name, tc := range map[string]struct {
+		kind  string
+		props map[string]any
+		// want is nil where the document is accepted.
+		want []string
+	}{
+		"a path without pathType": {
+			"ingress", ingress(map[string]any{"path": "/", "backend": backend}),
+			[]string{"properties.rules[0].http.paths[0]", `"pathType" is required`},
+		},
+		"a path with a null pathType": {
+			"ingress", ingress(map[string]any{"path": "/", "pathType": nil, "backend": backend}),
+			[]string{"properties.rules[0].http.paths[0]", `"pathType" is required`},
+		},
+		"a path without backend": {
+			"ingress", ingress(map[string]any{"path": "/", "pathType": "Prefix"}),
+			[]string{"properties.rules[0].http.paths[0]", `"backend" is required`},
+		},
+		"a required key in another letter case": {
+			"ingress", ingress(map[string]any{"path": "/", "PathType": "Prefix", "Backend": backend}), nil,
+		},
+		"an optional parent left out": {
+			"ingress", map[string]any{"rules": []any{map[string]any{"host": "example.com"}}}, nil,
+		},
+		"a gateway reference without a name": {
+			"gateway", gateway(map[string]any{"tls": map[string]any{"backend": map[string]any{"clientCertificateRef": map[string]any{}}}}),
+			[]string{"properties.tls.backend.clientCertificateRef", `"name" is required`},
+		},
+		"a route parent without a name": {
+			"httproute", map[string]any{"parentRefs": []any{map[string]any{}}},
+			[]string{"properties.parentRefs[0]", `"name" is required`},
+		},
+		"a gateway without the optional parent": {"gateway", gateway(nil), nil},
+		"a selector expression without a key": {
+			"deployment", map[string]any{"selector": selector},
+			[]string{"properties.selector.matchExpressions[0]", `is required`},
+		},
+		// The API server does not validate a metric's selector.
+		"a metric selector expression without a key": {
+			"horizontalpodautoscaler",
+			map[string]any{
+				"maxReplicas":    2,
+				"scaleTargetRef": map[string]any{"apiVersion": "apps/v1", "kind": "Deployment", "name": "web"},
+				"metrics": []any{map[string]any{"type": "External", "external": map[string]any{
+					"metric": map[string]any{"name": "queue", "selector": selector},
+					"target": map[string]any{"type": "Value", "value": "1"},
+				}}},
+			},
+			nil,
+		},
+		"a claim data source reference without a name": {
+			"persistentvolumeclaim", claim(map[string]any{"dataSourceRef": map[string]any{"kind": "Foo"}}),
+			[]string{"properties.dataSourceRef", `"name" is required`},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			app := &oam.Application{Spec: oam.ApplicationSpec{Components: []oam.Component{{Name: "web", Type: tc.kind, Properties: tc.props}}}}
+			_, err := oam.NewTransformer(handlers, nil).ValidateAuthoredProperties(app)
+			if tc.want == nil {
+				if err != nil {
+					t.Fatalf("ValidateAuthoredProperties = %v, want the document accepted", err)
+				}
+				return
+			}
+			for _, want := range tc.want {
+				if err == nil || !strings.Contains(err.Error(), want) {
+					t.Fatalf("ValidateAuthoredProperties = %v, want a refusal containing %s", err, want)
+				}
+			}
+		})
+	}
+}

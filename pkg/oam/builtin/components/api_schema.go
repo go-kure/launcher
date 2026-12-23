@@ -37,8 +37,10 @@ import (
 // launcher adds to a type is stated here (the fixed value sets) or by the schema
 // that holds the fields (the fields a kind refuses, the feature gates).
 //
-// Every object is open and no field is required: the strict decode stays the one
-// check on which keys a document may write, in any spelling it reads.
+// Every object is open: the strict decode stays the one check on which keys a
+// document may write, in any spelling it reads. The derivation requires no
+// field; withAPIDepth marks those a kind's API requires (apiRequired,
+// nestedRequiredPaths).
 
 // descriptionCap is the most bytes a published description holds.
 const descriptionCap = 400
@@ -315,7 +317,8 @@ func withAPIDepth(kind string, schema map[string]oam.PropertySchema) map[string]
 	out := maps.Clone(schema)
 	eachJSONField(typ, func(owner reflect.Type, name string, f reflect.StructField) {
 		if prop, ok := out[name]; ok && !apiOpenMaps[kind+"."+name] {
-			out[name] = withAPIFields(prop, withFixedSets(owner, name, f.Type, derived[name]))
+			// The top level is what the kind declares: it fills some of it.
+			out[name] = withAPIRequired(f.Type, withAPIFields(prop, withFixedSets(owner, name, f.Type, derived[name])))
 		}
 	})
 	switch kind {
@@ -329,6 +332,11 @@ func withAPIDepth(kind string, schema map[string]oam.PropertySchema) map[string]
 		selectorTakesAnyOperator(out["listeners"].Items.Properties["allowedRoutes"].Properties["namespaces"])
 	case "listenerset":
 		selectorTakesAnyOperator(out["listeners"].Items.Properties["allowedRoutes"].Properties["namespaces"])
+	}
+	// The fields the kind's build refuses unauthored, under an optional parent
+	// too: the node is declared now, so there is no leaf to add.
+	for _, path := range slices.Sorted(maps.Keys(nestedRequiredPaths(kind))) {
+		out = requireAt(out, strings.Split(path, "."), nil)
 	}
 	return out
 }
