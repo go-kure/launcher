@@ -1,0 +1,52 @@
+# What a build of notes on the prod profile has to do, written by hand from
+# docs/kurel/examples/notes/build-report.txt and helm.yaml beside this file.
+uncounted: [NetworkPolicy]
+objects: {Cluster: 1, Deployment: 1, ExternalSecret: 2, HTTPRoute: 1, PersistentVolumeClaim: 1, Service: 1, ServiceAccount: 1, VMServiceScrape: 1}
+workloads:
+  app:
+    kind: Deployment
+    images: [ghcr.io/example/notes:3.2.0]
+    replicas: 2
+    ports: [8080]
+    env:
+      BASE_URL: https://notes.example.com
+      DATABASE_HOST: notes-db-rw
+      DATABASE_NAME: app
+      DATABASE_PORT: "5432"
+      DATABASE_SSLMODE: disable
+      STORAGE_PATH: /var/lib/notes
+      DATABASE_USER: secret notes-db/username
+      DATABASE_PASSWORD: secret notes-db/password
+      SESSION_SECRET: secret notes-app/sessionKey
+    mounts:
+      /var/lib/notes: claim ReadWriteMany cephfs 100Gi
+    secrets: [notes-app, notes-db]
+  db:
+    kind: Cluster
+    images: [ghcr.io/cloudnative-pg/postgresql:17]
+    replicas: 3
+    ports: [5432]
+    storage: ssd 50Gi
+    secrets: [notes-db]
+services:
+  - selects: [app]
+    ports: {"8080": 8080}
+routes:
+  - {kind: HTTPRoute, parent: gateway-system/public, hosts: [notes.example.com], backends: ["app:8080"]}
+network:
+  app:
+    "8080":
+      - {namespace: {kubernetes.io/metadata.name: gateway-system}, pods: {app.kubernetes.io/name: envoy}}
+      - {namespace: {kubernetes.io/metadata.name: monitoring}, pods: {app.kubernetes.io/name: vmagent}}
+  db:
+    "5432": [{anyone: true}]
+scrapes:
+  - {workload: app, port: 8080, path: /metrics}
+externalSecrets:
+  notes-db:
+    store: ClusterSecretStore/vault
+    data: {username: apps/notes-prod/notes/db#username, password: apps/notes-prod/notes/db#password}
+  notes-app:
+    store: ClusterSecretStore/vault
+    data: {sessionKey: apps/notes-prod/notes/app#sessionKey}
+report: {secretsToCreate: {}, omittedPolicies: [], unreadInputs: []}

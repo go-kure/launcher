@@ -1,0 +1,29 @@
+# What a build of hello-web on the dev profile has to do, written by hand from
+# docs/kurel/examples/hello-web/build-report.txt and helm.yaml beside this file.
+uncounted: [NetworkPolicy]
+objects: {ConfigMap: 1, Deployment: 1, Ingress: 1, Service: 1, ServiceAccount: 1}
+workloads:
+  app:
+    kind: Deployment
+    images: [ghcr.io/example/hello:1.4.0]
+    replicas: 1
+    ports: [8080]
+    env:
+      PUBLIC_URL: https://hello.dev.example.internal
+    mounts:
+      /etc/hello: configMap config.yaml
+    configMaps: [config.yaml]
+services:
+  - selects: [app]
+    ports: {"8080": 8080}
+routes:
+  - kind: Ingress
+    ingressClass: nginx
+    hosts: [hello.dev.example.internal]
+    tlsHosts: [hello.dev.example.internal]
+    issuer: office-ca
+    backends: ["app:8080"]
+network:
+  app:
+    "8080": [{anyone: true}]
+report: {secretsToCreate: {}, omittedPolicies: [], unreadInputs: []}

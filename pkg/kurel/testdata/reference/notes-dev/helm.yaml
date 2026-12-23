@@ -1,0 +1,184 @@
+---
+# Source: notes/templates/serviceaccount.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: notes
+  labels:
+    helm.sh/chart: notes-1.0.0
+    app.kubernetes.io/name: notes
+    app.kubernetes.io/instance: notes
+    app.kubernetes.io/version: "3.2.0"
+    app.kubernetes.io/managed-by: Helm
+
+---
+# Source: notes/templates/pvc.yaml
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: notes-attachments
+  labels:
+    helm.sh/chart: notes-1.0.0
+    app.kubernetes.io/name: notes
+    app.kubernetes.io/instance: notes
+    app.kubernetes.io/version: "3.2.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 10Gi
+
+---
+# Source: notes/templates/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: notes
+  labels:
+    helm.sh/chart: notes-1.0.0
+    app.kubernetes.io/name: notes
+    app.kubernetes.io/instance: notes
+    app.kubernetes.io/version: "3.2.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  selector:
+    app.kubernetes.io/name: notes
+    app.kubernetes.io/instance: notes
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+
+---
+# Source: notes/templates/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: notes
+  labels:
+    helm.sh/chart: notes-1.0.0
+    app.kubernetes.io/name: notes
+    app.kubernetes.io/instance: notes
+    app.kubernetes.io/version: "3.2.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: notes
+      app.kubernetes.io/instance: notes
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: notes
+        app.kubernetes.io/instance: notes
+    spec:
+      serviceAccountName: notes
+      containers:
+        - name: notes
+          image: "ghcr.io/example/notes:3.2.0"
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: BASE_URL
+              value: "https://notes.dev.example.internal"
+            - name: DATABASE_HOST
+              value: "notes-db-rw"
+            - name: DATABASE_NAME
+              value: app
+            - name: DATABASE_PORT
+              value: "5432"
+            - name: DATABASE_SSLMODE
+              value: disable
+            - name: STORAGE_PATH
+              value: /var/lib/notes
+            - name: DATABASE_USER
+              valueFrom:
+                secretKeyRef:
+                  name: notes-db
+                  key: username
+            - name: DATABASE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: notes-db
+                  key: password
+            - name: SESSION_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: notes-app
+                  key: sessionKey
+          resources:
+            limits:
+              memory: 256Mi
+            requests:
+              memory: 256Mi
+          volumeMounts:
+            - name: attachments
+              mountPath: /var/lib/notes
+      volumes:
+        - name: attachments
+          persistentVolumeClaim:
+            claimName: notes-attachments
+
+---
+# Source: notes/templates/ingress.yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: notes
+  labels:
+    helm.sh/chart: notes-1.0.0
+    app.kubernetes.io/name: notes
+    app.kubernetes.io/instance: notes
+    app.kubernetes.io/version: "3.2.0"
+    app.kubernetes.io/managed-by: Helm
+  annotations:
+    cert-manager.io/cluster-issuer: office-ca
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - "notes.dev.example.internal"
+      secretName: notes-tls
+  rules:
+    - host: "notes.dev.example.internal"
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: notes
+                port:
+                  name: http
+
+---
+# Source: notes/templates/postgresql.yaml
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: notes-db
+  labels:
+    helm.sh/chart: notes-1.0.0
+    app.kubernetes.io/name: notes
+    app.kubernetes.io/instance: notes
+    app.kubernetes.io/version: "3.2.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  instances: 1
+  imageName: ghcr.io/cloudnative-pg/postgresql:17
+  storage:
+    size: 5Gi
+  bootstrap:
+    initdb:
+      secret:
+        name: notes-db
+  inheritedMetadata:
+    labels:
+      app.kubernetes.io/name: notes
+      app.kubernetes.io/instance: notes
+      app.kubernetes.io/component: db

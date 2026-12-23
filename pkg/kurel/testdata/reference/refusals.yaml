@@ -1,0 +1,18 @@
+# Builds of notes that must be refused, with the text the refusal has to carry. The texts are those of
+# docs/kurel/examples/notes/build-report.txt. Paths are relative to docs/kurel/examples.
+- name: two replicas with no StorageClass that serves ReadWriteMany
+  package: notes
+  profile: profiles/dev.yaml
+  set: [replicas=2]
+  error: class "shared" (ReadWriteMany) is served by no StorageClass of profile dev-1
+- name: own database and external database both on
+  package: notes
+  profile: profiles/dev.yaml
+  set: [externalDatabase.enabled=true, externalDatabase.host=pg.example.org]
+  error: "exclusive [database, externalDatabase]: exactly one may be enabled; both are"
+- name: monitoring behind a NetworkPolicy with no metrics source
+  package: notes
+  profile: profiles/prod.yaml
+  profileWithout: metrics
+  values: notes/values/prod.yaml
+  error: has no metrics.trafficFrom

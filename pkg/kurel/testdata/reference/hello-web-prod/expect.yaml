@@ -1,0 +1,25 @@
+# What a build of hello-web on the prod profile has to do, written by hand from
+# docs/kurel/examples/hello-web/build-report.txt and helm.yaml beside this file.
+uncounted: [NetworkPolicy]
+objects: {ConfigMap: 1, Deployment: 1, HTTPRoute: 1, Service: 1, ServiceAccount: 1}
+workloads:
+  app:
+    kind: Deployment
+    images: [ghcr.io/example/hello:1.4.0]
+    replicas: 2
+    ports: [8080]
+    env:
+      PUBLIC_URL: https://hello.example.com
+    mounts:
+      /etc/hello: configMap config.yaml
+    configMaps: [config.yaml]
+services:
+  - selects: [app]
+    ports: {"8080": 8080}
+routes:
+  - {kind: HTTPRoute, parent: gateway-system/public, hosts: [hello.example.com], backends: ["app:8080"]}
+network:
+  app:
+    "8080":
+      - {namespace: {kubernetes.io/metadata.name: gateway-system}, pods: {app.kubernetes.io/name: envoy}}
+report: {secretsToCreate: {}, omittedPolicies: [], unreadInputs: []}
