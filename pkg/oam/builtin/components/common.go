@@ -4065,9 +4065,10 @@ func applyProbes(container *corev1.Container, probes ProbeConfig) {
 // componentSelectorLabels returns the labels of the pods of the component a
 // config was built for, which every selector launcher writes for them matches
 // on, as a fresh map on every call: set, what the config's ToApplicationConfig
-// read off the component (oam.Component.SelectorLabels: the application and the
-// component label), else, for a config built by hand, the component label of
-// name alone under the default domain.
+// read off the component (oam.Component.SelectorLabels, the application and the
+// component label; a workload reads PartSelectorLabels, which adds the part
+// label), else, for a config built by hand, the component label of name alone
+// under the default domain.
 //
 // The invariant it serves: no two fields of a generated object, and no two
 // generated objects, ever share one label map. These maps leave the package on
@@ -4087,7 +4088,7 @@ func componentSelectorLabels(set map[string]string, name string) map[string]stri
 }
 
 // derivedSelector is the derived mark of the `selector` that podSelector fills.
-const derivedSelector = "matchLabels with the component's `<domain>/application` and `<domain>/component` labels, which launcher puts on the pods."
+const derivedSelector = "matchLabels with the `<domain>/application`, `<domain>/component` and `<domain>/part` labels, which launcher puts on the pods."
 
 // podSelector is the selector launcher derives for a workload that authors
 // none: componentSelectorLabels.

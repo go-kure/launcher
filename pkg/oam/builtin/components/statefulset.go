@@ -217,7 +217,7 @@ func (h *StatefulsetHandler) ToApplicationConfig(component *oam.Component, names
 // StatefulsetConfig implements stack.ApplicationConfig for statefulset
 // components. Spec is the decoded StatefulSetSpec exactly as authored.
 type StatefulsetConfig struct {
-	// selectorLabels is oam.Component.SelectorLabels, read at parse.
+	// selectorLabels is oam.Component.PartSelectorLabels, read at parse.
 	selectorLabels map[string]string
 	Name           string
 	// ObjectName names the StatefulSet (oam.Component.ObjectName), and with it

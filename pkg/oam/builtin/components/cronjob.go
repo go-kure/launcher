@@ -162,7 +162,7 @@ func cronjobDefaultedZeros(spec *batchv1.CronJobSpec) defaultedZeroFields {
 // CronjobConfig implements stack.ApplicationConfig for cronjob components.
 // Spec is the decoded CronJobSpec exactly as authored.
 type CronjobConfig struct {
-	// selectorLabels is oam.Component.SelectorLabels, read at parse.
+	// selectorLabels is oam.Component.PartSelectorLabels, read at parse.
 	selectorLabels map[string]string
 	Name           string
 	// ObjectName names the CronJob (oam.Component.ObjectName); its labels keep

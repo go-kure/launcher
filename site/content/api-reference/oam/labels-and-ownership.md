@@ -48,15 +48,17 @@ these labels (go-kure/launcher#2075):
 A component name is unique only within its application, so it takes the first two
 to keep apart two applications in one namespace that have a component of the same name. The
 third keeps apart the parts of one component: a model or a lowering rule may emit several that
-run pods. A selector on a workload, a Service, a PodDisruptionBudget, a monitoring object, a pod
+run pods. The part is the emitted name, so the members of a same-name sibling group share it. A
+selector on a workload, a Service, a PodDisruptionBudget, a monitoring object, a pod
 anti-affinity or a spread term uses all three; a NetworkPolicy, its peers, `ComponentEndpoints`
 and a model's `self.selector` use the first two, and so mean the whole component. Which part a
 Service or a trait on a part without pods means is in ["The selector
 labels"](/api-reference/oam-components/conventions/#the-selector-labels).
 
-A handler that builds a workload, a Service or a budget reads
-`Component.PartSelectorLabels()` or `Trait.PartSelectorLabels(name)`; one that means the whole
-component reads `SelectorLabels()`. A consumer that sets its own `Domain` asks
+A handler that builds a workload reads `Component.PartSelectorLabels()`, and one that builds a
+budget `Trait.PartSelectorLabels(name)`; one that means the whole component reads
+`SelectorLabels()`. A config that fronts the pods of another part, as a Service does, implements
+`oam.DefaultSelectorSetter`: the transform hands it the selector. A consumer that sets its own `Domain` asks
 `ComponentEndpointsNamed` about `comp.WithDomain(domain)`. A config generated without the
 transform carries no part label: there the component label is the component's own name.
 
@@ -349,9 +351,10 @@ endpoint-ingress policy selects them by `cnpg.io/poolerName`. The databases run 
   that means one part's pods names it, so such a selector is another one and the object holding
   it, where immutable, must be deleted and created again. A value under the part key that is not
   launcher's is refused.
-- A consumer's own workload handler, Service or budget takes its selector and pod labels from
-  `Component.PartSelectorLabels()` or `Trait.PartSelectorLabels(name)`. One that still calls
-  `SelectorLabels()` keeps the overlap between the parts of one component.
+- A consumer's own workload handler takes its selector and pod labels from
+  `Component.PartSelectorLabels()`, and its budget trait from `Trait.PartSelectorLabels(name)`. A
+  Service-like config takes the selector the transform hands its `DefaultSelectorSetter`. One that
+  still calls `SelectorLabels()` keeps the overlap between the parts of one component.
 - New: `Component.PartSelectorLabels`, `Trait.PartSelectorLabels`, `Trait.EntrySelectorLabels`,
   `PartLabelKeyForDomain`, `ComponentLabelError.Part` and `DefaultSelectorSetter`.
 

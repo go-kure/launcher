@@ -59,8 +59,10 @@ func (c Component) WithDomain(domain string) Component {
 // SelectorLabels returns the labels that pick every pod of this component, in a
 // map of the caller's own: "<domain>/application" and "<domain>/component". It
 // is what a NetworkPolicy or an endpoint selects by. A handler that builds a
-// workload, a Service or a budget uses PartSelectorLabels instead: a selector
-// on these two alone also picks the pods of the component's other parts.
+// workload uses PartSelectorLabels instead, a budget trait
+// Trait.PartSelectorLabels, and a config that fronts another part's pods, such
+// as a Service, implements DefaultSelectorSetter: a selector on these two alone
+// also picks the pods of the component's other parts.
 //
 // The component is the authored one (Origin.Component), so every object the
 // lowering of one component emits shares these labels. On a component the

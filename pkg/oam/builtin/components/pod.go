@@ -386,7 +386,7 @@ func (h *PodHandler) ToApplicationConfig(component *oam.Component, namespace str
 // PodConfig implements stack.ApplicationConfig for pod components. Spec is the
 // decoded PodSpec exactly as authored.
 type PodConfig struct {
-	// selectorLabels is oam.Component.SelectorLabels, read at parse.
+	// selectorLabels is oam.Component.PartSelectorLabels, read at parse.
 	selectorLabels map[string]string
 	Name           string
 	// ObjectName names the Pod (oam.Component.ObjectName); its labels keep

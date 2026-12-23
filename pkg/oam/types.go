@@ -77,14 +77,13 @@ type Component struct {
 	// it: before a ComponentLoweringRule (lowerDocumentBody) and before a
 	// DocumentLoweringRule (enforceAuthoredReservations).
 	synthesized bool
-	// emittedBy is the name of the component whose lowering emitted this one
-	// under another name, and emission marks the one rule invocation that did;
-	// "" and nil on an authored component. A component emitted under its input's
-	// name keeps the input's. traitMade marks a component a trait rule emitted,
-	// or one lowered from such a component. All three say which pods a part with
-	// none of its own fronts (podPart).
-	emittedBy string
-	emission  *Origin
+	// emissions marks, outermost first, each rule invocation this component came
+	// out of beside another: a component rule that emitted more than one, and a
+	// trait rule. A rule that only rewrites or renames a component adds none.
+	// traitMade marks a component a trait rule emitted, or one lowered from such
+	// a component. Both say which pods a part with none of its own fronts
+	// (podPart).
+	emissions []*Origin
 	traitMade bool
 	// rendered records the PlatformReserved values a lowering rule rendered into
 	// Properties (RenderReserved, rendered_reserved.go): a reserved key holding the

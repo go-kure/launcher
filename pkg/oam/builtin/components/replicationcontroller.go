@@ -81,7 +81,7 @@ func (h *ReplicationControllerHandler) ToApplicationConfig(component *oam.Compon
 // replicationcontroller components. Spec is the decoded
 // ReplicationControllerSpec exactly as authored.
 type ReplicationControllerConfig struct {
-	// selectorLabels is oam.Component.SelectorLabels, read at parse.
+	// selectorLabels is oam.Component.PartSelectorLabels, read at parse.
 	selectorLabels map[string]string
 	Name           string
 	// ObjectName names the ReplicationController (oam.Component.ObjectName);

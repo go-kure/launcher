@@ -83,7 +83,7 @@ func (h *ReplicaSetHandler) ToApplicationConfig(component *oam.Component, namesp
 // ReplicaSetConfig implements stack.ApplicationConfig for replicaset
 // components. Spec is the decoded ReplicaSetSpec exactly as authored.
 type ReplicaSetConfig struct {
-	// selectorLabels is oam.Component.SelectorLabels, read at parse.
+	// selectorLabels is oam.Component.PartSelectorLabels, read at parse.
 	selectorLabels map[string]string
 	Name           string
 	// ObjectName names the ReplicaSet (oam.Component.ObjectName); its labels
