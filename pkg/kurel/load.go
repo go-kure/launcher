@@ -1,0 +1,504 @@
+package kurel
+
+import (
+	"bytes"
+	"cmp"
+	"context"
+	stderrors "errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"maps"
+	"math"
+	"path"
+	"reflect"
+	"slices"
+	"strings"
+	"unicode"
+
+	"gopkg.in/yaml.v3"
+
+	"github.com/go-kure/launcher/pkg/errors"
+	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/model"
+)
+
+// maxDataFile is the most a data file holds: the limit of a ConfigMap.
+const maxDataFile = 1 << 20
+
+// clusterProfileKind is the one other kind of the API group a package may hold:
+// as a data file that an example names.
+const clusterProfileKind = "ClusterProfile"
+
+// packageKinds holds the kinds of a package document. The value is false for a
+// kind that the format names and this loader does not read yet.
+var packageKinds = map[string]bool{
+	PackageKind:           true,
+	model.Kind:            true,
+	model.TraitKind:       true,
+	"ComponentDefinition": true,
+	"PackagePart":         false,
+	"Schema":              false,
+}
+
+// Load reads the package in fsys, whatever its file layout.
+//
+// A package document is a YAML document of the launcher API group with a package
+// kind, in a .yaml, .yml or .json file. A file that holds one holds nothing
+// else. Every other file is data, a file of another API group included. A file
+// or directory whose name starts with a dot is not part of the package, and a
+// symlink or any other special file is refused.
+//
+// The Package document is decoded strictly: an unknown field fails with its
+// line. A document of another kind is kept as written. No expression is
+// evaluated. Load reads all files before it fails, and the error names every
+// failure it found.
+func Load(ctx context.Context, fsys fs.FS) (*Package, error) {
+	l := newLoader()
+	err := fs.WalkDir(fsys, ".", func(name string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return errors.Wrapf(err, "reading %q", name)
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		switch {
+		case name == ".":
+			return nil
+		case strings.HasPrefix(d.Name(), "."):
+			if d.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
+		case d.IsDir():
+			return nil
+		case !d.Type().IsRegular():
+			l.fail(name, 0, "not a regular file: a package holds no symlink or other special file")
+			return nil
+		}
+		return l.readFile(fsys, name)
+	})
+	if err != nil {
+		return nil, errors.Wrap(err, "loading package")
+	}
+	return l.finish()
+}
+
+// LoadDocuments reads a package stored as documents: each element is a YAML
+// stream of package documents, and the data files are inline in the spec.files
+// of the Package. It gives the same package as Load, and names the element an
+// error is about as documents[i].
+func LoadDocuments(ctx context.Context, documents [][]byte) (*Package, error) {
+	l := newLoader()
+	for i, data := range documents {
+		if err := ctx.Err(); err != nil {
+			return nil, errors.Wrap(err, "loading package")
+		}
+		l.read(fmt.Sprintf("documents[%d]", i), data, true)
+	}
+	return l.finish()
+}
+
+// loader gathers the documents and data files of one package, and what is wrong
+// with them.
+type loader struct {
+	documents []packageDocument
+	// packages holds where each Package document stands, and passed says whether
+	// it passed the checks of its node tree.
+	packages []packageSource
+	data     map[string][]byte
+	onDisk   map[string]bool
+	// profiles lists the data files that hold a ClusterProfile.
+	profiles []string
+	failures []failure
+}
+
+// packageSource is one Package document in the stream it stands in.
+type packageSource struct {
+	path   string
+	line   int
+	data   []byte
+	index  int
+	node   *yaml.Node
+	passed bool
+}
+
+type failure struct {
+	path string
+	line int
+	msg  string
+}
+
+func newLoader() *loader {
+	return &loader{data: map[string][]byte{}, onDisk: map[string]bool{}}
+}
+
+func (l *loader) fail(path string, line int, format string, args ...any) {
+	l.failures = append(l.failures, failure{path: path, line: line, msg: fmt.Sprintf(format, args...)})
+}
+
+// failErr records err for path, reading the line out of a message that starts
+// with one.
+func (l *loader) failErr(path string, msg string) {
+	var line int
+	if _, err := fmt.Sscanf(msg, "line %d:", &line); err == nil {
+		_, msg, _ = strings.Cut(msg, ": ")
+	}
+	l.fail(path, line, "%s", msg)
+}
+
+// readFile reads one regular file of a package directory.
+func (l *loader) readFile(fsys fs.FS, name string) error {
+	l.onDisk[name] = true
+	if strings.ContainsFunc(name, unicode.IsControl) {
+		l.fail(fmt.Sprintf("%q", name), 0, "the name holds a control character")
+		return nil
+	}
+	f, err := fsys.Open(name)
+	if err != nil {
+		return errors.Wrapf(err, "reading %q", name)
+	}
+	defer func() { _ = f.Close() }()
+	var r io.Reader = f
+	isYAML := slices.Contains([]string{".yaml", ".yml", ".json"}, path.Ext(name))
+	if !isYAML {
+		// One byte more than a data file holds, so that a longer one is seen.
+		r = io.LimitReader(f, maxDataFile+1)
+	}
+	data, err := io.ReadAll(r)
+	if err != nil {
+		return errors.Wrapf(err, "reading %q", name)
+	}
+	if !isYAML {
+		l.addData(name, data)
+		return nil
+	}
+	l.read(name, data, false)
+	return nil
+}
+
+func (l *loader) addData(name string, data []byte) {
+	if len(data) > maxDataFile {
+		l.fail(name, 0, "a data file holds at most 1 MiB")
+		return
+	}
+	l.data[name] = data
+}
+
+// read sorts one YAML stream: package documents, or a data file. stored is true
+// for a stream that LoadDocuments was given, which holds package documents only.
+func (l *loader) read(name string, data []byte, stored bool) {
+	nodes, err := decodeStream(data)
+	if err != nil {
+		// A file that is no YAML is data, unless it is a broken package document.
+		if stored || bytes.Contains(data, []byte(kurelDomain)) {
+			l.failErr(name, err.Error())
+			return
+		}
+		l.addData(name, data)
+		return
+	}
+	type foreign struct {
+		line             int
+		apiVersion, kind string
+	}
+	var others []foreign
+	packageFile, profile := stored, false
+	for index, node := range nodes {
+		if isEmptyDocument(node) {
+			continue
+		}
+		line := node.Content[0].Line
+		apiVersion, kind := scalarField(node.Content[0], "apiVersion"), scalarField(node.Content[0], "kind")
+		ours := strings.HasPrefix(apiVersion, kurelDomain+"/")
+		loaded, known := packageKinds[kind]
+		switch {
+		case ours && apiVersion != oam.SupportedAPIVersion:
+			l.fail(name, line, "apiVersion %q, want %q", apiVersion, oam.SupportedAPIVersion)
+		case ours && known && !loaded:
+			packageFile = true
+			l.fail(name, line, "kind %q is not supported yet", kind)
+		case ours && known:
+			packageFile = true
+			l.addDocument(name, data, index, node, kind)
+		case ours && kind == clusterProfileKind && !stored:
+			profile = true
+			others = append(others, foreign{line, apiVersion, kind})
+		case ours:
+			l.fail(name, line, "kind %q is not a package kind", kind)
+		default:
+			others = append(others, foreign{line, apiVersion, kind})
+		}
+	}
+	if !packageFile {
+		if profile {
+			l.profiles = append(l.profiles, name)
+		}
+		l.addData(name, data)
+		return
+	}
+	for _, o := range others {
+		if o.apiVersion == oam.SupportedAPIVersion {
+			l.fail(name, o.line, "kind %q is not a package kind", o.kind)
+			continue
+		}
+		l.fail(name, o.line, "apiVersion %q is not the package API group: a file of package documents holds nothing else", o.apiVersion)
+	}
+}
+
+// addDocument checks one package document and keeps it.
+func (l *loader) addDocument(name string, data []byte, index int, node *yaml.Node, kind string) {
+	line := node.Content[0].Line
+	before := len(l.failures)
+	if err := model.RefuseIndirection(node); err != nil {
+		l.failErr(name, err.Error())
+	} else {
+		checkValues(node, func(line int, format string, args ...any) { l.fail(name, line, format, args...) })
+	}
+	passed := len(l.failures) == before
+	if kind == PackageKind {
+		l.packages = append(l.packages, packageSource{path: name, line: line, data: data, index: index, node: node, passed: passed})
+		return
+	}
+	var documentName string
+	if metadata := field(node.Content[0], "metadata"); metadata != nil {
+		documentName = scalarField(metadata, "name")
+	}
+	if documentName == "" || strings.ContainsFunc(documentName, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) {
+		l.fail(name, line, "metadata.name is required and holds no space")
+		return
+	}
+	l.documents = append(l.documents, packageDocument{kind: kind, name: documentName, path: name, line: line, node: node})
+}
+
+// finish decodes the Package document, joins the inline files with the files on
+// disk and checks every path a document states.
+func (l *loader) finish() (*Package, error) {
+	var pkg *Package
+	switch len(l.packages) {
+	case 0:
+		l.fail("", 0, "no Package document: a package holds exactly one")
+	case 1:
+		pkg = l.decodePackage(l.packages[0])
+	default:
+		places := make([]string, len(l.packages))
+		for i, p := range l.packages {
+			places[i] = fmt.Sprintf("%s line %d", p.path, p.line)
+		}
+		l.fail("", 0, "more than one Package document: %s", strings.Join(places, ", "))
+	}
+	if pkg != nil {
+		l.joinFiles(pkg)
+		l.checkExamples(pkg)
+	}
+	if len(l.failures) > 0 {
+		return nil, l.err()
+	}
+	slices.SortStableFunc(l.documents, func(a, b packageDocument) int {
+		return cmp.Or(cmp.Compare(a.kind, b.kind), cmp.Compare(a.name, b.name))
+	})
+	pkg.documents = l.documents
+	return pkg, nil
+}
+
+// decodePackage decodes the Package strictly. It returns nil where the document
+// did not pass the checks of its node tree or does not decode.
+func (l *loader) decodePackage(src packageSource) *Package {
+	if !src.passed {
+		return nil
+	}
+	if err := model.RefuseNullElements(src.node.Content[0], reflect.TypeFor[Package]()); err != nil {
+		l.failErr(src.path, err.Error())
+		return nil
+	}
+	// The whole stream is decoded again, so that an error names the line of the file.
+	dec := yaml.NewDecoder(bytes.NewReader(src.data))
+	dec.KnownFields(true)
+	for range src.index {
+		var skipped yaml.Node
+		if err := dec.Decode(&skipped); err != nil {
+			l.failErr(src.path, err.Error())
+			return nil
+		}
+	}
+	var pkg Package
+	if err := dec.Decode(&pkg); err != nil {
+		var typeErr *yaml.TypeError
+		if !stderrors.As(err, &typeErr) {
+			l.failErr(src.path, err.Error())
+			return nil
+		}
+		for _, msg := range typeErr.Errors {
+			l.failErr(src.path, msg)
+		}
+		return nil
+	}
+	for _, err := range checkMetadata(pkg.Metadata) {
+		l.fail(src.path, 0, "%s", err)
+	}
+	l.documents = append(l.documents, packageDocument{kind: PackageKind, name: pkg.Metadata.Name, path: src.path, line: src.line, node: src.node})
+	return &pkg
+}
+
+// joinFiles gives pkg the data files of the package: those on disk and those of
+// spec.files, which it then drops.
+func (l *loader) joinFiles(pkg *Package) {
+	for _, name := range slices.Sorted(maps.Keys(pkg.Spec.Files)) {
+		content := pkg.Spec.Files[name]
+		switch {
+		case !insidePackage(name):
+			l.fail("", 0, "spec.files: %q is outside the package", name)
+		case slices.ContainsFunc(strings.Split(name, "/"), func(s string) bool { return strings.HasPrefix(s, ".") }):
+			l.fail("", 0, "spec.files: %q holds a name that starts with a dot", name)
+		case l.onDisk[name]:
+			l.fail("", 0, "spec.files: %q is also a file on disk: a path is in one of the two places only", name)
+		case content == nil:
+			l.fail("", 0, "spec.files: %q: is null, want a string or a mapping with the one key base64", name)
+		case len(*content) > maxDataFile:
+			l.fail("", 0, "spec.files: %q: a data file holds at most 1 MiB", name)
+		default:
+			l.data[name] = *content
+		}
+	}
+	pkg.Spec.Files = nil
+	pkg.Files = l.data
+}
+
+// checkExamples checks that the paths the examples state name data files, and
+// that every ClusterProfile of the package is a profile of one.
+func (l *loader) checkExamples(pkg *Package) {
+	check := func(at, name string) {
+		_, isData := pkg.Files[name]
+		switch {
+		case !insidePackage(name):
+			l.fail("", 0, "%s: %q is outside the package", at, name)
+		case !isData:
+			l.fail("", 0, "%s: %q is no data file of the package", at, name)
+		}
+	}
+	profiles := map[string]bool{}
+	for _, name := range slices.Sorted(maps.Keys(pkg.Spec.Examples)) {
+		example := pkg.Spec.Examples[name]
+		at := "spec.examples." + name
+		for i, values := range example.Values {
+			check(fmt.Sprintf("%s.values[%d]", at, i), values)
+		}
+		if example.Profile == "" {
+			l.fail("", 0, "%s.profile: is required", at)
+			continue
+		}
+		check(at+".profile", example.Profile)
+		profiles[example.Profile] = true
+	}
+	for _, name := range l.profiles {
+		if !profiles[name] {
+			l.fail(name, 0, "holds a ClusterProfile, which a package may hold only at a path an example names as profile")
+		}
+	}
+}
+
+// err joins the failures, ordered by path and then line.
+func (l *loader) err() error {
+	slices.SortStableFunc(l.failures, func(a, b failure) int {
+		return cmp.Or(cmp.Compare(a.path, b.path), cmp.Compare(a.line, b.line))
+	})
+	found := make([]error, len(l.failures))
+	for i, f := range l.failures {
+		msg := f.msg
+		if f.line > 0 {
+			msg = fmt.Sprintf("line %d: %s", f.line, msg)
+		}
+		if f.path != "" {
+			msg = f.path + ": " + msg
+		}
+		found[i] = errors.New(msg)
+	}
+	return stderrors.Join(found...)
+}
+
+// insidePackage reports whether name is a path of a file of a package: relative,
+// with no `.` or `..` element and no control character.
+func insidePackage(name string) bool {
+	return name != "." && fs.ValidPath(name) && !strings.ContainsFunc(name, unicode.IsControl)
+}
+
+// decodeStream reads the documents of a YAML stream as node trees.
+func decodeStream(data []byte) ([]*yaml.Node, error) {
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	var nodes []*yaml.Node
+	for {
+		var node yaml.Node
+		switch err := dec.Decode(&node); {
+		case stderrors.Is(err, io.EOF):
+			return nodes, nil
+		case err != nil:
+			return nil, err
+		}
+		nodes = append(nodes, &node)
+	}
+}
+
+func isEmptyDocument(n *yaml.Node) bool {
+	return len(n.Content) == 0 || n.Content[0].Kind == yaml.ScalarNode && n.Content[0].ShortTag() == "!!null"
+}
+
+// field returns the value of the key name of the mapping n, or nil.
+func field(n *yaml.Node, name string) *yaml.Node {
+	if n.Kind != yaml.MappingNode {
+		return nil
+	}
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		if k := n.Content[i]; k.Kind == yaml.ScalarNode && k.Value == name {
+			return n.Content[i+1]
+		}
+	}
+	return nil
+}
+
+// scalarField returns the text of the scalar value of the key name, or "".
+func scalarField(n *yaml.Node, name string) string {
+	if v := field(n, name); v != nil && v.Kind == yaml.ScalarNode {
+		return v.Value
+	}
+	return ""
+}
+
+// checkValues reports what a package document may not hold, because it has no
+// JSON form: a key that is no string, a key written twice, a tag of its own,
+// NaN and Inf. The tree holds no alias.
+func checkValues(n *yaml.Node, report func(line int, format string, args ...any)) {
+	switch tag := n.ShortTag(); {
+	case n.Kind == yaml.MappingNode && tag != "!!map", n.Kind == yaml.SequenceNode && tag != "!!seq":
+		report(n.Line, "tag %q is not supported", tag)
+	case n.Kind == yaml.ScalarNode:
+		switch tag {
+		// A plain `<<` as a value is the string, although yaml.v3 tags it !!merge.
+		case "!!null", "!!bool", "!!int", "!!str", "!!timestamp", "!!merge":
+		case "!!float":
+			var f float64
+			if n.Decode(&f) == nil && (math.IsNaN(f) || math.IsInf(f, 0)) {
+				report(n.Line, "NaN and Inf are not supported")
+			}
+		default:
+			report(n.Line, "tag %q is not supported", tag)
+		}
+	}
+	if n.Kind != yaml.MappingNode {
+		for _, child := range n.Content {
+			checkValues(child, report)
+		}
+		return
+	}
+	seen := make(map[string]bool, len(n.Content)/2)
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		switch k := n.Content[i]; {
+		case k.Kind != yaml.ScalarNode || k.ShortTag() != "!!str":
+			report(k.Line, "a mapping key must be a string")
+		case seen[k.Value]:
+			report(k.Line, "duplicate mapping key %q", k.Value)
+		default:
+			seen[k.Value] = true
+		}
+		checkValues(n.Content[i+1], report)
+	}
+}

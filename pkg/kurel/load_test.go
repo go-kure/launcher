@@ -1,0 +1,353 @@
+package kurel_test
+
+import (
+	"context"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"github.com/go-kure/launcher/pkg/kurel"
+)
+
+const packageHead = `apiVersion: launcher.gokure.dev/v1alpha1
+kind: Package
+metadata:
+  name: hello.example.org
+  version: v1.0.0
+spec:
+`
+
+const packageBody = `  inputs:
+    replicas:
+      type: integer
+      default: 1
+  components:
+    - id: web
+      type: webservice@v1
+      properties:
+        image: "nginx:1.27"
+        port: 8080
+`
+
+const modelDocument = `apiVersion: launcher.gokure.dev/v1alpha1
+kind: Model
+metadata:
+  name: db.example.org
+  version: v1
+spec:
+  celEnv: "1"
+`
+
+const nginxConf = "server { listen 8080; }\n"
+
+func mapFS(files map[string]string) fstest.MapFS {
+	out := fstest.MapFS{}
+	for name, content := range files {
+		out[name] = &fstest.MapFile{Data: []byte(content)}
+	}
+	return out
+}
+
+func load(t *testing.T, files map[string]string) *kurel.Package {
+	t.Helper()
+	pkg, err := kurel.Load(context.Background(), mapFS(files))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	return pkg
+}
+
+// splitFiles is one package as three files.
+func splitFiles() map[string]string {
+	return map[string]string{
+		"package.yaml":    packageHead + packageBody,
+		"models/db.yaml":  modelDocument,
+		"conf/nginx.conf": nginxConf,
+	}
+}
+
+// oneStream is the package of splitFiles as one YAML stream, its data inline.
+const oneStream = packageHead + packageBody + `  files:
+    conf/nginx.conf: |
+      server { listen 8080; }
+---
+` + modelDocument
+
+func TestLoadGivesOnePackageForEveryLayout(t *testing.T) {
+	want := load(t, splitFiles())
+	if got := string(want.Files["conf/nginx.conf"]); got != nginxConf {
+		t.Fatalf("Files[conf/nginx.conf] = %q, want %q", got, nginxConf)
+	}
+	if got := kurel.DocumentNames(want); !slices.Equal(got, []string{"Model db.example.org", "Package hello.example.org"}) {
+		t.Fatalf("documents = %q", got)
+	}
+
+	// Another key order, comments, flow style, other file names and another
+	// order of the documents.
+	restyled := `# the model comes first
+{apiVersion: launcher.gokure.dev/v1alpha1, kind: Model, metadata: {version: v1, name: db.example.org}, spec: {celEnv: "1"}}
+---
+kind: Package   # any file name
+apiVersion: launcher.gokure.dev/v1alpha1
+spec:
+  components: [{type: webservice@v1, id: web, properties: {port: 8080, image: 'nginx:1.27'}}]
+  inputs: {replicas: {default: 1, type: integer}}
+metadata: {version: v1.0.0, name: hello.example.org}
+`
+	layouts := map[string]map[string]string{
+		"one stream":       {"shop.kurel.yaml": oneStream},
+		"other file names": {"a/b/c.yml": packageHead + packageBody, "m.json": modelDocument, "conf/nginx.conf": nginxConf},
+		"other styles":     {"all.yaml": restyled, "conf/nginx.conf": nginxConf},
+		"base64 inline":    {"p.yaml": packageHead + packageBody + "  files:\n    conf/nginx.conf: {base64: c2VydmVyIHsgbGlzdGVuIDgwODA7IH0K}\n---\n" + modelDocument},
+		"dot entries": {
+			"package.yaml": packageHead + packageBody, "models/db.yaml": modelDocument, "conf/nginx.conf": nginxConf,
+			".git/config": "[core]\n", "conf/.swp": "x",
+		},
+	}
+	for name, files := range layouts {
+		t.Run(name, func(t *testing.T) {
+			kurel.RequireSamePackage(t, want, load(t, files))
+		})
+	}
+
+	t.Run("documents", func(t *testing.T) {
+		got, err := kurel.LoadDocuments(context.Background(), [][]byte{
+			[]byte(modelDocument), []byte(packageHead + packageBody + "  files:\n    conf/nginx.conf: \"server { listen 8080; }\\n\"\n"),
+		})
+		if err != nil {
+			t.Fatalf("LoadDocuments: %v", err)
+		}
+		kurel.RequireSamePackage(t, want, got)
+	})
+}
+
+func TestLoadRefuses(t *testing.T) {
+	valid := packageHead + packageBody
+	profile := "apiVersion: launcher.gokure.dev/v1alpha1\nkind: ClusterProfile\nmetadata: {name: kind}\n"
+	other := "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: x}\n"
+	cases := map[string]struct {
+		files map[string]string
+		want  []string
+	}{
+		"no Package": {map[string]string{"m.yaml": modelDocument}, []string{"no Package document"}},
+		"two Packages": {
+			map[string]string{"a.yaml": valid, "b.yaml": valid},
+			[]string{"more than one Package document", "a.yaml line 1", "b.yaml line 1"},
+		},
+		"unknown kind": {
+			map[string]string{"p.yaml": valid, "x.yaml": "apiVersion: launcher.gokure.dev/v1alpha1\nkind: Application\n"},
+			[]string{`x.yaml: line 1: kind "Application" is not a package kind`},
+		},
+		"PackagePart": {
+			map[string]string{"p.yaml": valid, "x.yaml": "apiVersion: launcher.gokure.dev/v1alpha1\nkind: PackagePart\n"},
+			[]string{`x.yaml: line 1: kind "PackagePart" is not supported yet`},
+		},
+		"other version": {
+			map[string]string{"p.yaml": valid, "x.yaml": "apiVersion: launcher.gokure.dev/v1beta1\nkind: Model\n"},
+			[]string{`x.yaml: line 1: apiVersion "launcher.gokure.dev/v1beta1", want "launcher.gokure.dev/v1alpha1"`},
+		},
+		"other group in a package file": {
+			map[string]string{"p.yaml": valid + "---\n" + other},
+			[]string{`p.yaml: line `, `apiVersion "v1" is not the package API group`},
+		},
+		"example path outside": {
+			map[string]string{"p.yaml": valid + "  examples:\n    e: {values: [../v.yaml], profile: /p.yaml}\n"},
+			[]string{`spec.examples.e.values[0]: "../v.yaml" is outside the package`, `spec.examples.e.profile: "/p.yaml" is outside the package`},
+		},
+		"example path missing": {
+			map[string]string{"p.yaml": valid + "  examples:\n    e: {values: [v.yaml]}\n"},
+			[]string{`spec.examples.e.values[0]: "v.yaml" is no data file of the package`, "spec.examples.e.profile: is required"},
+		},
+		"inline path outside": {
+			map[string]string{"p.yaml": valid + "  files:\n    ../x: a\n    .env: b\n"},
+			[]string{`spec.files: "../x" is outside the package`, `spec.files: ".env" holds a name that starts with a dot`},
+		},
+		"file in two places": {
+			map[string]string{"p.yaml": valid + "  files:\n    conf/a: a\n", "conf/a": "a"},
+			[]string{`spec.files: "conf/a" is also a file on disk`},
+		},
+		"large file on disk": {
+			map[string]string{"p.yaml": valid, "big.bin": strings.Repeat("a", 1<<20+1)},
+			[]string{"big.bin: a data file holds at most 1 MiB"},
+		},
+		"large inline file": {
+			map[string]string{"p.yaml": valid + "  files:\n    big: " + strings.Repeat("a", 1<<20+1) + "\n"},
+			[]string{`spec.files: "big": a data file holds at most 1 MiB`},
+		},
+		"null inline file": {
+			map[string]string{"p.yaml": valid + "  files:\n    conf/a:\n"},
+			[]string{`spec.files: "conf/a": is null`},
+		},
+		"bad inline file": {
+			map[string]string{"p.yaml": valid + "  files:\n    conf/a: {text: a}\n"},
+			[]string{"an inline file is a string or a mapping with the one key base64"},
+		},
+		"profile no example names": {
+			map[string]string{"p.yaml": valid, "c.yaml": profile},
+			[]string{"c.yaml: holds a ClusterProfile"},
+		},
+		"unknown field": {
+			map[string]string{"p.yaml": valid + "  celEnv: \"1\"\n"},
+			[]string{"p.yaml: line ", "field celEnv not found"},
+		},
+		"anchor": {
+			map[string]string{"p.yaml": packageHead + "  locals: &l []\n" + packageBody},
+			[]string{"p.yaml: line 7: YAML anchors, aliases and merge keys are not supported"},
+		},
+		"null list element": {
+			map[string]string{"p.yaml": valid + "  checks: [null]\n"},
+			[]string{"spec.checks[0]", "is null"},
+		},
+		"number as a key": {
+			map[string]string{"p.yaml": valid + "        env: {1: a}\n"},
+			[]string{"a mapping key must be a string"},
+		},
+		"duplicate key": {
+			map[string]string{"p.yaml": valid + "        port: 1\n"},
+			[]string{`duplicate mapping key "port"`},
+		},
+		"not a number": {
+			map[string]string{"p.yaml": valid + "        ratio: .nan\n"},
+			[]string{"NaN and Inf are not supported"},
+		},
+		"custom tag": {
+			map[string]string{"p.yaml": valid + "        ratio: !x 1\n"},
+			[]string{`tag "!x" is not supported`},
+		},
+		"metadata": {
+			map[string]string{"p.yaml": strings.Replace(strings.Replace(valid, "hello.example.org", "hello", 1), "v1.0.0", "v1", 1)},
+			[]string{`metadata.name: "hello" has no domain`, `metadata.version: "v1" is not v<major>.<minor>.<patch>`},
+		},
+		"model without a name": {
+			map[string]string{"p.yaml": valid, "m.yaml": "apiVersion: launcher.gokure.dev/v1alpha1\nkind: Model\n"},
+			[]string{"m.yaml: line 1: metadata.name is required"},
+		},
+		"broken package document": {
+			map[string]string{"p.yaml": valid + "  inputs: [\n"},
+			[]string{"p.yaml: yaml:"},
+		},
+		"two errors at once": {
+			map[string]string{"p.yaml": valid + "  bogus: 1\n", "x.yaml": "apiVersion: launcher.gokure.dev/v1alpha1\nkind: Nope\n"},
+			[]string{"field bogus not found", `kind "Nope" is not a package kind`},
+		},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			pkg, err := kurel.Load(context.Background(), mapFS(c.files))
+			if err == nil {
+				t.Fatalf("Load succeeded: %+v", pkg)
+			}
+			for _, want := range c.want {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("error %q does not hold %q", err, want)
+				}
+			}
+		})
+	}
+}
+
+// Data files are read only when a document names them, so what they hold is not
+// the loader's to refuse.
+func TestLoadKeepsDataFiles(t *testing.T) {
+	files := map[string]string{
+		"p.yaml":                 packageHead + packageBody + "  examples:\n    e: {values: [v.yaml], profile: c.yaml}\n",
+		"v.yaml":                 "replicas: 2\n",
+		"c.yaml":                 "apiVersion: launcher.gokure.dev/v1alpha1\nkind: ClusterProfile\nmetadata: {name: kind}\n",
+		"crd.yaml":               "apiVersion: apiextensions.k8s.io/v1\nkind: CustomResourceDefinition\n",
+		"templates/notyaml.yaml": "{{ .Values.x }}: [\n",
+		"logo.bin":               "\x00\xff",
+	}
+	pkg := load(t, files)
+	if len(pkg.Files) != 5 {
+		t.Errorf("Files holds %d entries, want 5", len(pkg.Files))
+	}
+}
+
+func TestLoadRefusesASymlink(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "p.yaml"), []byte(packageHead+packageBody), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("p.yaml", filepath.Join(dir, "link.conf")); err != nil {
+		t.Fatal(err)
+	}
+	_, err := kurel.Load(context.Background(), os.DirFS(dir))
+	if err == nil || !strings.Contains(err.Error(), "link.conf: not a regular file") {
+		t.Errorf("Load = %v, want the symlink refused", err)
+	}
+}
+
+func TestLoadDocumentsRefuses(t *testing.T) {
+	cases := map[string]struct {
+		documents []string
+		want      string
+	}{
+		"nothing":     {nil, "no Package document"},
+		"other group": {[]string{packageHead + packageBody, "apiVersion: v1\nkind: ConfigMap\n"}, `documents[1]: line 1: apiVersion "v1" is not the package API group`},
+		"profile":     {[]string{packageHead + packageBody, "apiVersion: launcher.gokure.dev/v1alpha1\nkind: ClusterProfile\n"}, `documents[1]: line 1: kind "ClusterProfile" is not a package kind`},
+		"not YAML":    {[]string{packageHead + packageBody, "a: ["}, "documents[1]: yaml:"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			var documents [][]byte
+			for _, d := range c.documents {
+				documents = append(documents, []byte(d))
+			}
+			_, err := kurel.LoadDocuments(context.Background(), documents)
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Errorf("LoadDocuments = %v, want %q", err, c.want)
+			}
+		})
+	}
+}
+
+func TestLoadStopsOnACancelledContext(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := kurel.Load(ctx, mapFS(splitFiles())); !errors.Is(err, context.Canceled) {
+		t.Errorf("Load = %v, want context.Canceled", err)
+	}
+	if _, err := kurel.LoadDocuments(ctx, [][]byte{[]byte(oneStream)}); !errors.Is(err, context.Canceled) {
+		t.Errorf("LoadDocuments = %v, want context.Canceled", err)
+	}
+}
+
+// The two reference packages of the design load from their directories.
+func TestLoadReferencePackages(t *testing.T) {
+	cases := map[string]struct {
+		name       string
+		components []string
+	}{
+		"hello-web": {"hello.example.org", []string{"web"}},
+		"notes":     {"notes.example.org", []string{"db", "app"}},
+	}
+	for dir, c := range cases {
+		t.Run(dir, func(t *testing.T) {
+			var fsys fs.FS = os.DirFS(filepath.Join("testdata", "packages", dir))
+			pkg, err := kurel.Load(context.Background(), fsys)
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			if pkg.Metadata.Name != c.name {
+				t.Errorf("name = %q, want %q", pkg.Metadata.Name, c.name)
+			}
+			var ids []string
+			for _, component := range pkg.Spec.Components {
+				ids = append(ids, component.ID)
+			}
+			if !slices.Equal(ids, c.components) {
+				t.Errorf("components = %q, want %q", ids, c.components)
+			}
+			for _, path := range []string{"examples/laptop.yaml", "examples/kind-profile.yaml"} {
+				if len(pkg.Files[path]) == 0 {
+					t.Errorf("Files[%q] is empty", path)
+				}
+			}
+		})
+	}
+}

@@ -1,0 +1,166 @@
+# REFERENCE of kurel design 0.12: hand-written, never run through launcher.
+# Reference package 2: a realistic application with a database, persistent storage, secrets and
+# monitoring. Uses only features marked "first" in design 0.12 section 14 (decided 2026-12-22 23:47).
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: Package
+metadata:
+  name: notes.example.org
+  version: v1.0.0
+  description: A team notes service - one web process, PostgreSQL, file attachments, metrics.
+spec:
+  inputs:
+    image:
+      type: image
+      default:
+        registry: ghcr.io
+        repository: example/notes
+        tag: 3.2.0
+    replicas:
+      type: integer
+      default: 1
+    memory:
+      type: string
+      default: 256Mi
+    exposure:
+      type: class
+      of:
+        - gateway.networking.k8s.io/v1/Gateway
+        - networking.k8s.io/v1/IngressClass
+      default: internal
+    host:
+      type: string
+      description: Host name; default notes.<domain of the exposure>
+    attachments:
+      type: object
+      properties:
+        size:
+          type: string
+          default: 10Gi
+    database:                         # in-cluster PostgreSQL, on unless switched off
+      type: object
+      enabledByDefault: true
+      properties:
+        instances:
+          type: integer
+          default: 1
+        size:
+          type: string
+          default: 5Gi
+        version:
+          type: string
+          default: "17"
+    externalDatabase:                 # an existing server instead
+      type: object
+      enabledByDefault: false
+      properties:
+        host:
+          type: string
+          required: true              # required only while externalDatabase.enabled is true
+        port:
+          type: integer
+          default: 5432
+        name:
+          type: string
+          default: notes
+        sslMode:
+          type: string
+          default: require
+          enum:
+            - disable
+            - require
+            - verify-full
+    metrics:
+      type: boolean
+      default: true
+      description: Scrape /metrics where the cluster runs VictoriaMetrics
+
+  exclusive:
+    - keys:
+        - database
+        - externalDatabase
+      required: true                  # exactly one of the two is enabled
+
+  locals:
+    - name: host                      # platform.domain takes the class input itself (0.12, F1)
+      expr: "${ inputs.host != null ? inputs.host : 'notes.' + platform.domain(inputs.exposure, 'localtest.me') }"
+    - name: db                        # written once, read by the app; reads components.db: after db
+      # Each feature's fields are read behind that feature's own switch (3.3). The exclusive group
+      # makes the last branch unreachable, but the guard check reads expressions, not groups.
+      expr: >-
+        ${ inputs.database.enabled
+           ? {'host': components.db.name + '-rw', 'port': 5432, 'name': 'app', 'sslMode': 'disable'}
+           : inputs.externalDatabase.enabled
+             ? {'host': inputs.externalDatabase.host, 'port': inputs.externalDatabase.port,
+                'name': inputs.externalDatabase.name, 'sslMode': inputs.externalDatabase.sslMode}
+             : null }
+
+  checks:
+    - expr: "${ !inputs.database.enabled || !quantity(inputs.database.size).isLessThan(quantity('5Gi')) }"
+      message: "database.size must be at least 5Gi"
+
+  components:
+    - id: db
+      type: postgresql@v1
+      when: "${ inputs.database.enabled }"
+      properties:
+        version: "${ inputs.database.version }"
+        instances: "${ inputs.database.instances }"
+        storage:
+          size: "${ inputs.database.size }"
+          class: fast
+        credentialsSecret: "${ secrets.db.name }"
+
+    - id: app
+      type: webservice@v1
+      properties:
+        image: "${ inputs.image.ref }"
+        replicas: "${ inputs.replicas }"
+        port: 8080
+        memory: "${ inputs.memory }"
+        env:
+          BASE_URL: "${ 'https://' + locals.host }"
+          DATABASE_HOST: "${ locals.db.host }"
+          DATABASE_NAME: "${ locals.db.name }"
+          DATABASE_PORT: "${ string(locals.db.port) }"
+          DATABASE_SSLMODE: "${ locals.db.sslMode }"
+          STORAGE_PATH: /var/lib/notes
+      traits:
+        - type: secret@v1
+          properties:
+            name: db
+            description: Login for the database
+            keys:
+              - key: username
+                env: DATABASE_USER
+              - key: password
+                env: DATABASE_PASSWORD
+        - type: secret@v1
+          properties:
+            name: app
+            description: Session signing key
+            keys:
+              - key: sessionKey
+                env: SESSION_SECRET
+        - type: pvc@v1                # more than one pod needs a volume they can share
+          properties:
+            name: attachments
+            size: "${ inputs.attachments.size }"
+            mountPath: /var/lib/notes
+            class: "${ inputs.replicas > 1 ? 'shared' : 'bulk' }"
+        - type: expose@v1
+          properties:
+            class: "${ inputs.exposure }"
+            port: 8080
+            hostnames:
+              - "${ locals.host }"
+        - type: monitoring@v1         # VictoriaMetrics scrape, where the cluster has it; the build adds
+                                      # the collector's NetworkPolicy allowance from the profile (0.12, 6.4)
+          when: "${ inputs.metrics && platform.hasAPI('operator.victoriametrics.com/v1beta1/VMServiceScrape') }"
+          properties:
+            path: /metrics
+
+  examples:
+    laptop:
+      values:
+        - examples/laptop.yaml
+      profile: examples/kind-profile.yaml
