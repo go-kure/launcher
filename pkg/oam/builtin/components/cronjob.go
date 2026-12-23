@@ -92,7 +92,7 @@ func (h *CronjobHandler) CanHandle(componentType string) bool {
 func (h *CronjobHandler) PropertySchema() map[string]oam.PropertySchema {
 	jobTemplate := jobTemplateSchema("Required. CronJob spec.jobTemplate: the Job each run creates, its `metadata` and its `spec`. The pod template under spec.template is held to what the pod kind holds its own to (containers required, the image rule, ephemeralContainers, priority and overhead refused) and to the environment policy; its metadata.labels gains the `app` label, and an authored `app` with another value is refused. The Job's spec.selector and spec.manualSelector true are refused: the API server generates the selector.")
 	jobTemplate.Required = true
-	return oam.DeclareBounds(map[string]oam.PropertySchema{
+	return withAPIDepth("cronjob", oam.DeclareBounds(map[string]oam.PropertySchema{
 		"schedule":                   {Type: oam.PropertyTypeString, Required: true, Description: "Required. CronJob spec.schedule: a standard 5-field cron expression (e.g. \"0 2 * * *\"), an @-descriptor (@yearly, @annually, @monthly, @weekly, @daily, @midnight, @hourly), or \"@every <duration>\" (e.g. \"@every 1h30m\")."},
 		"jobTemplate":                jobTemplate,
 		"timeZone":                   {Type: oam.PropertyTypeString, Description: "CronJob spec.timeZone: an IANA time zone name the schedule is read in; \"Local\" and the empty string are refused. The API server reads the schedule in the controller's zone when it is unset."},
@@ -101,7 +101,7 @@ func (h *CronjobHandler) PropertySchema() map[string]oam.PropertySchema {
 		"suspend":                    {Type: oam.PropertyTypeBoolean, Description: "CronJob spec.suspend: true stops the CronJob from creating Jobs."},
 		"successfulJobsHistoryLimit": {Type: oam.PropertyTypeInteger, Description: "CronJob spec.successfulJobsHistoryLimit: the number of finished successful Jobs kept. The API server defaults it to 3."},
 		"failedJobsHistoryLimit":     {Type: oam.PropertyTypeInteger, Description: "CronJob spec.failedJobsHistoryLimit: the number of finished failed Jobs kept. The API server defaults it to 1."},
-	}, podTemplateBoundsOn("jobTemplate", false))
+	}, podTemplateBoundsOn("jobTemplate", false)))
 }
 
 // ToApplicationConfig decodes an OAM cronjob component into a CronjobConfig,

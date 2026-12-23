@@ -17,17 +17,17 @@ component exclusive nested exactly one	component "web" (type "perr"): properties
 component exclusive top mutual	component "web" (type "perr"): properties: "ex1" and "ex2" are mutually exclusive
 trait exclusive top mutual with capability	component "web": trait "perr-trait": properties: "ex1" and "ex2" are mutually exclusive; the trait merged with capability "perr-trait"'s rendering sets them together
 trait exclusive nested exactly one with capability	component "web": trait "perr-trait": properties.grp: exactly one of "h1" and "h2" is required; neither the trait nor capability "perr-trait"'s rendering sets one
-component type string	component "web" (type "perr"): properties.name: expected string, got int
+component type string	component "web" (type "perr"): properties.name: expected string, got int; quote the value
 component type boolean	component "web" (type "perr"): properties.on: expected boolean, got string
 component type integer	component "web" (type "perr"): properties.count: expected integer, got string (x)
 component type number	component "web" (type "perr"): properties.ratio: expected number, got string
 component type array	component "web" (type "perr"): properties.list: expected array, got string
 component type object	component "web" (type "perr"): properties.obj: expected object, got string
 component type union	component "web" (type "perr"): properties.u: expected one of string, integer, got bool
-component type array element	component "web" (type "perr"): properties.list[0]: expected string, got int
-trait type engine key on a schema handler	component "web": trait "perr-trait": properties.scope: expected string, got int
-trait type engine key on a handler with no schema	component "web": trait "perr-trait-bare": properties.scope: expected string, got int
-policy type string	policy "order" (type "perr-pol"): properties.name: expected string, got int
+component type array element	component "web" (type "perr"): properties.list[0]: expected string, got int; quote the value
+trait type engine key on a schema handler	component "web": trait "perr-trait": properties.scope: expected string, got int; quote the value
+trait type engine key on a handler with no schema	component "web": trait "perr-trait-bare": properties.scope: expected string, got int; quote the value
+policy type string	policy "order" (type "perr-pol"): properties.name: expected string, got int; quote the value
 component enum	component "web" (type "perr"): properties.mode: value c not in allowed set [a b]
 component range	component "web" (type "perr"): properties.count: integer 9223372036854775808 out of range (max 9223372036854775807)
 component null array element	component "web" (type "perr"): properties.list[0]: null is not a valid array element

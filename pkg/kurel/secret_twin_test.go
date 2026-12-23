@@ -145,6 +145,11 @@ func TestSecretTwin_SameRefusalsBothWays(t *testing.T) {
 		{name: "nested value", props: map[string]any{"stringData": map[string]any{"auth": map[string]any{"password": secretSentinel}}},
 			want: "stringData.auth: must be a string"},
 		{name: "invalid key", props: map[string]any{"stringData": map[string]any{"a/b": secretSentinel}}, want: `stringData: invalid key "a/b"`},
+		// A null entry is refused, not dropped, and its key is checked first.
+		{name: "null value", props: map[string]any{"stringData": map[string]any{"k": nil}}, want: "stringData.k: must be a string"},
+		{name: "null data value", props: map[string]any{"data": map[string]any{"k": nil}}, want: "data.k: must be a base64-encoded string"},
+		{name: "invalid key with a null value", props: map[string]any{"stringData": map[string]any{"a/b": nil}}, want: `stringData: invalid key "a/b"`},
+		{name: "invalid data key with a null value", props: map[string]any{"data": map[string]any{"a/b": nil}}, want: `data: invalid key "a/b"`},
 		{name: "data key also in stringData", props: map[string]any{
 			"stringData": map[string]any{"k": secretSentinel},
 			"data":       map[string]any{"k": base64.StdEncoding.EncodeToString([]byte(secretSentinel))},

@@ -32,7 +32,7 @@ func (h *VolumeAttributesClassHandler) CanHandle(componentType string) bool {
 // PropertySchema declares every authorable storagev1.VolumeAttributesClass
 // field by its json name.
 func (h *VolumeAttributesClassHandler) PropertySchema() map[string]oam.PropertySchema {
-	return map[string]oam.PropertySchema{
+	return withAPIDepth("volumeattributesclass", map[string]oam.PropertySchema{
 		"driverName": {
 			Type:        oam.PropertyTypeString,
 			Required:    true,
@@ -43,7 +43,7 @@ func (h *VolumeAttributesClassHandler) PropertySchema() map[string]oam.PropertyS
 			Required:    true,
 			Description: "Required, with at least one entry. VolumeAttributesClass parameters: string volume attributes passed to the CSI driver, which alone interprets them. Immutable once created.",
 		},
-	}
+	})
 }
 
 // volumeAttributesClassKind is the volumeattributesclass kind: see

@@ -43,7 +43,7 @@ func (h *DeploymentHandler) PropertySchema() map[string]oam.PropertySchema {
 	template := podTemplateSchema("Required. Deployment spec.template: the pods the Deployment creates. Its spec is held to what the pod kind holds its own to (containers required, the image rule, ephemeralContainers, priority and overhead refused) and to the environment policy; activeDeadlineSeconds is refused. metadata.labels gains the `app` label; an authored `app` with another value is refused.", "activeDeadlineSeconds")
 	template.Required = true
 	selector.Derived, selector.DerivedKind = derivedAppSelector, oam.DerivedValue
-	return oam.DeclareBounds(map[string]oam.PropertySchema{
+	return withAPIDepth("deployment", oam.DeclareBounds(map[string]oam.PropertySchema{
 		"replicas":                {Type: oam.PropertyTypeInteger, Description: "Deployment spec.replicas: the number of pods. The API server defaults it to 1. Held to the environment policy's replica maximum; no policy default is filled. Left out of the object when the component carries a scaler trait, whose HorizontalPodAutoscaler owns the count."},
 		"selector":                selector,
 		"template":                template,
@@ -52,7 +52,7 @@ func (h *DeploymentHandler) PropertySchema() map[string]oam.PropertySchema {
 		"revisionHistoryLimit":    {Type: oam.PropertyTypeInteger, Description: "Deployment spec.revisionHistoryLimit: the number of old ReplicaSets kept for rollback. The API server defaults it to 10."},
 		"paused":                  {Type: oam.PropertyTypeBoolean, Description: "Deployment spec.paused: true pauses the rollout of changes to the pod template."},
 		"progressDeadlineSeconds": {Type: oam.PropertyTypeInteger, Description: "Deployment spec.progressDeadlineSeconds: seconds the Deployment controller waits for progress before it reports the rollout as failed. The API server defaults it to 600."},
-	}, podTemplateBounds(true))
+	}, podTemplateBounds(true)))
 }
 
 // Endpoints implements oam.EndpointProvider: one endpoint per port the first

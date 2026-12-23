@@ -61,7 +61,7 @@ func (h *ValidatingAdmissionPolicyHandler) PropertySchema() map[string]oam.Prope
 			},
 		},
 	})
-	return withNestedEnums("validatingadmissionpolicy", props)
+	return withAPIDepth("validatingadmissionpolicy", withNestedEnums("validatingadmissionpolicy", props))
 }
 
 // validatingAdmissionPolicyKind is the validatingadmissionpolicy kind: see

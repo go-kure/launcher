@@ -32,7 +32,7 @@ func (h *CSIDriverHandler) CanHandle(componentType string) bool {
 // json name. The token requests are open objects whose content is checked by
 // the strict decode, not by this schema.
 func (h *CSIDriverHandler) PropertySchema() map[string]oam.PropertySchema {
-	return map[string]oam.PropertySchema{
+	return withAPIDepth("csidriver", map[string]oam.PropertySchema{
 		"attachRequired": {
 			Type:        oam.PropertyTypeBoolean,
 			Description: "CSIDriver spec.attachRequired: whether volumes of the driver need an attach operation before they are mounted; false skips it. Immutable once created.",
@@ -82,7 +82,7 @@ func (h *CSIDriverHandler) PropertySchema() map[string]oam.PropertySchema {
 			Type:        oam.PropertyTypeBoolean,
 			Description: "CSIDriver spec.preventPodSchedulingIfMissing: whether the scheduler keeps a pod that uses the driver off a node where the driver is not installed.",
 		},
-	}
+	})
 }
 
 // csiDriverKind is the csidriver kind: see policyFreeKind. The API requires no

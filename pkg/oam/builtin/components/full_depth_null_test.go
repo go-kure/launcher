@@ -1,0 +1,166 @@
+package components_test
+
+import (
+	"maps"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/go-kure/kure/pkg/stack"
+
+	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/builtin/registry"
+)
+
+// nullMapSeeds are what a map's document needs beside the fixture of its kind,
+// by a substring of the map's path: without them it is refused with no null in
+// it, and the case would tell nothing.
+var nullMapSeeds = []struct {
+	kind, under, at string
+	value           any
+}{
+	{"cnpg-pooler", "preferredDuringSchedulingIgnoredDuringExecution", "template/spec/affinity/podAffinity/preferredDuringSchedulingIgnoredDuringExecution[]/podAffinityTerm/topologyKey", "kubernetes.io/hostname"},
+	{"cnpg-pooler", "preferredDuringSchedulingIgnoredDuringExecution", "template/spec/affinity/podAffinity/preferredDuringSchedulingIgnoredDuringExecution[]/weight", 1},
+	{"cnpg-pooler", "preferredDuringSchedulingIgnoredDuringExecution", "template/spec/affinity/podAntiAffinity/preferredDuringSchedulingIgnoredDuringExecution[]/podAffinityTerm/topologyKey", "kubernetes.io/hostname"},
+	{"cnpg-pooler", "preferredDuringSchedulingIgnoredDuringExecution", "template/spec/affinity/podAntiAffinity/preferredDuringSchedulingIgnoredDuringExecution[]/weight", 1},
+	{"cnpg-pooler", "requiredDuringSchedulingIgnoredDuringExecution", "template/spec/affinity/podAffinity/requiredDuringSchedulingIgnoredDuringExecution[]/topologyKey", "kubernetes.io/hostname"},
+	{"cnpg-pooler", "requiredDuringSchedulingIgnoredDuringExecution", "template/spec/affinity/podAntiAffinity/requiredDuringSchedulingIgnoredDuringExecution[]/topologyKey", "kubernetes.io/hostname"},
+	{"cnpg-pooler", "topologySpreadConstraints", "template/spec/topologySpreadConstraints[]/maxSkew", 1},
+	{"cnpg-pooler", "topologySpreadConstraints", "template/spec/topologySpreadConstraints[]/topologyKey", "kubernetes.io/hostname"},
+	{"cnpg-pooler", "topologySpreadConstraints", "template/spec/topologySpreadConstraints[]/whenUnsatisfiable", "DoNotSchedule"},
+	{"cnpg-pooler", "volumes[]", "template/spec/volumes[]/name", "data"},
+	{"cnpg-pooler", "csi/", "template/spec/volumes[]/csi/driver", "csi.example.com"},
+	{"cnpg-pooler", "flexVolume/", "template/spec/volumes[]/flexVolume/driver", "example.com/driver"},
+	{"cnpg-pooler", "ephemeral/volumeClaimTemplate/metadata", "template/spec/volumes[]/ephemeral/volumeClaimTemplate/spec/accessModes", []any{"ReadWriteOnce"}},
+	{"cnpg-pooler", "ephemeral/volumeClaimTemplate/metadata", "template/spec/volumes[]/ephemeral/volumeClaimTemplate/spec/resources/requests/storage", "1Gi"},
+	{"cnpg-pooler", "clusterTrustBundle", "template/spec/volumes[]/projected/sources[]/clusterTrustBundle/name", "bundle"},
+	{"cnpg-pooler", "clusterTrustBundle", "template/spec/volumes[]/projected/sources[]/clusterTrustBundle/path", "ca.pem"},
+	{"cnpg-pooler", "podCertificate", "template/spec/volumes[]/projected/sources[]/podCertificate/signerName", "example.com/signer"},
+	{"cnpg-pooler", "podCertificate", "template/spec/volumes[]/projected/sources[]/podCertificate/keyType", "ED25519"},
+	{"cnpg-pooler", "podCertificate", "template/spec/volumes[]/projected/sources[]/podCertificate/credentialBundlePath", "cert.pem"},
+	{"endpointslice", "endpoints[]", "endpoints[]/addresses", []any{"10.0.0.1"}},
+	{"limitrange", "limits[]", "limits[]/type", "Container"},
+	{"mutatingadmissionpolicybinding", "paramRef/selector", "paramRef/selector/matchExpressions", []any{map[string]any{"key": "tier", "operator": "Exists"}}},
+	{"validatingadmissionpolicybinding", "paramRef/selector", "paramRef/selector/matchExpressions", []any{map[string]any{"key": "tier", "operator": "Exists"}}},
+	// The fixture of a binding names its parameter; a selector stands instead.
+	{"mutatingadmissionpolicybinding", "paramRef/selector", "paramRef/name", nil},
+	{"validatingadmissionpolicybinding", "paramRef/selector", "paramRef/name", nil},
+	{"persistentvolumeclaim", "selector", "selector/matchExpressions", []any{map[string]any{"key": "tier", "operator": "Exists"}}},
+	{"persistentvolumeclaim", "selector", "size", "1Gi"},
+	{"volumeattributesclass", "parameters", "driverName", "csi.example.com"},
+}
+
+// nullMapSiblings are the maps a kind refuses empty, with the one entry each
+// keeps beside the null.
+var nullMapSiblings = map[string]map[string]string{
+	"service selector":                 {"app": "web"},
+	"volumeattributesclass parameters": {"iops": "100"},
+}
+
+// nullMapDocument is the properties of kind with value at the map path.
+func nullMapDocument(kind, path string, value map[string]any) map[string]any {
+	props := enumBase(kind)
+	for _, seed := range nullMapSeeds {
+		if seed.kind == kind && strings.Contains(path, seed.under) {
+			setAtPath(props, strings.Split(seed.at, "/"), seed.value)
+		}
+	}
+	value = maps.Clone(value)
+	for key, entry := range nullMapSiblings[kind+" "+path] {
+		value[key] = entry
+	}
+	setAtPath(props, strings.Split(path, "/"), value)
+	return props
+}
+
+// typedMapPaths appends the path of every map at or below node that declares a
+// value schema, "/" between keys and "[]" after the key of a list.
+func typedMapPaths(path []string, node oam.PropertySchema, out *[]string) {
+	if node.AdditionalPropertiesSchema != nil {
+		*out = append(*out, strings.Join(path, "/"))
+	}
+	for _, key := range slices.Sorted(maps.Keys(node.Properties)) {
+		typedMapPaths(append(slices.Clone(path), key), node.Properties[key], out)
+	}
+	if node.Items != nil {
+		listPath := slices.Clone(path)
+		listPath[len(listPath)-1] += "[]"
+		typedMapPaths(listPath, *node.Items, out)
+	}
+}
+
+func schemaMapPaths(schema map[string]oam.PropertySchema) []string {
+	var out []string
+	for _, key := range slices.Sorted(maps.Keys(schema)) {
+		typedMapPaths([]string{key}, schema[key], &out)
+	}
+	return out
+}
+
+// TestFullDepth_NullMapEntries holds a null entry of every typed map to what the
+// parser says of it. The schema check drops the entry, so a parser that refuses
+// it would never see it, and the document would build without a word.
+func TestFullDepth_NullMapEntries(t *testing.T) {
+	null := map[string]any{"k": nil}
+	compared := 0
+
+	handlers := registry.ComponentHandlers()
+	for _, kind := range slices.Sorted(maps.Keys(enumKindTypes(t))) {
+		provider, ok := handlers[kind].(oam.PropertySchemaProvider)
+		if !ok || fullDepthOwnShape[kind] || !strings.HasPrefix(enumKindTypes(t)[kind][0].PkgPath(), "k8s.io/") {
+			continue
+		}
+		parse := func(props map[string]any) error {
+			config, err := handlers[kind].ToApplicationConfig(&oam.Component{Name: "web", Type: kind, Properties: props}, "data")
+			if err != nil {
+				return err
+			}
+			_, err = config.Generate(stack.NewApplication("web", "data", config))
+			return err
+		}
+		for _, path := range schemaMapPaths(provider.PropertySchema()) {
+			compared++
+			if checkErr, buildErr := buildDocument(kind, nullMapDocument(kind, path, map[string]any{})); checkErr != nil || buildErr != nil {
+				t.Errorf("%s %s: the case does not build without the null: %v %v", kind, path, checkErr, buildErr)
+				continue
+			}
+			if err := parse(nullMapDocument(kind, path, null)); err != nil {
+				if checkErr, buildErr := buildDocument(kind, nullMapDocument(kind, path, null)); checkErr == nil && buildErr == nil {
+					t.Errorf("%s %s: the parser refuses a null entry and the document builds: %v", kind, path, err)
+				}
+			}
+		}
+	}
+
+	traits := registry.TraitHandlers()
+	for _, name := range []string{"configmap", "pvc", "secret"} {
+		handler := traits[name]
+		apply := func(props map[string]any) error {
+			return handler.Apply(&oam.Trait{Type: name, Properties: props}, stack.NewApplication("web", "data", nil), &stack.Bundle{})
+		}
+		for _, path := range schemaMapPaths(handler.(oam.PropertySchemaProvider).PropertySchema()) {
+			compared++
+			document := func(value map[string]any) map[string]any {
+				props := map[string]any{"name": "data", "size": "1Gi"}
+				setAtPath(props, []string{"selector", "matchExpressions"}, []any{map[string]any{"key": "tier", "operator": "Exists"}})
+				setAtPath(props, strings.Split(path, "/"), maps.Clone(value))
+				return props
+			}
+			if err := apply(document(map[string]any{})); err != nil {
+				t.Errorf("trait %s %s: the case does not apply without the null: %v", name, path, err)
+				continue
+			}
+			if err := apply(document(null)); err != nil {
+				checked, checkErr := oam.ValidateTraitProperties(handler, document(null))
+				if checkErr == nil && apply(checked) == nil {
+					t.Errorf("trait %s %s: the parser refuses a null entry and the trait applies: %v", name, path, err)
+				}
+			}
+		}
+	}
+
+	// A walk that finds no map passes every case above.
+	if compared < 100 {
+		t.Errorf("compared %d typed maps, want the maps of the pod specs and more", compared)
+	}
+}

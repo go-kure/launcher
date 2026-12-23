@@ -32,7 +32,7 @@ func (h *RuntimeClassHandler) CanHandle(componentType string) bool {
 // json name. Structured fields are open objects whose content is checked by
 // the strict decode, not by this schema.
 func (h *RuntimeClassHandler) PropertySchema() map[string]oam.PropertySchema {
-	return map[string]oam.PropertySchema{
+	return withAPIDepth("runtimeclass", map[string]oam.PropertySchema{
 		"handler": {
 			Type:        oam.PropertyTypeString,
 			Required:    true,
@@ -46,7 +46,7 @@ func (h *RuntimeClassHandler) PropertySchema() map[string]oam.PropertySchema {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true,
 			Description: "RuntimeClass scheduling: the nodes that support the class (nodeSelector, tolerations); admission merges both into each pod of the class. Decoded strictly into the Kubernetes API type: see Scheduling in the Kubernetes API reference.",
 		},
-	}
+	})
 }
 
 // runtimeClassKind is the runtimeclass kind: see policyFreeKind. The API

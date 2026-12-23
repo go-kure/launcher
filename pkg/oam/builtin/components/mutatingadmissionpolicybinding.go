@@ -34,7 +34,7 @@ func (h *MutatingAdmissionPolicyBindingHandler) CanHandle(componentType string) 
 // admissionregistrationv1.MutatingAdmissionPolicyBindingSpec field by its
 // json name.
 func (h *MutatingAdmissionPolicyBindingHandler) PropertySchema() map[string]oam.PropertySchema {
-	return admissionPolicyBindingSchema("MutatingAdmissionPolicyBinding", "MutatingAdmissionPolicy")
+	return withAPIDepth("mutatingadmissionpolicybinding", admissionPolicyBindingSchema("MutatingAdmissionPolicyBinding", "MutatingAdmissionPolicy"))
 }
 
 // mutatingAdmissionPolicyBindingKind is the mutatingadmissionpolicybinding

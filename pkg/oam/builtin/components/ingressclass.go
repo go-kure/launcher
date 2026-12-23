@@ -32,7 +32,7 @@ func (h *IngressClassHandler) CanHandle(componentType string) bool {
 // by its json name. parameters is an open object whose content is checked by
 // the strict decode, not by this schema.
 func (h *IngressClassHandler) PropertySchema() map[string]oam.PropertySchema {
-	return map[string]oam.PropertySchema{
+	return withAPIDepth("ingressclass", map[string]oam.PropertySchema{
 		"controller": {
 			Type:        oam.PropertyTypeString,
 			Required:    true,
@@ -42,7 +42,7 @@ func (h *IngressClassHandler) PropertySchema() map[string]oam.PropertySchema {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true,
 			Description: "IngressClass spec.parameters: the object that holds the controller's configuration for this class: kind and name (both required by the API), apiGroup, scope (Cluster or Namespace; the API server defaults it to Cluster) and, for the Namespace scope, namespace. Decoded strictly into the Kubernetes API type: see IngressClassParametersReference in the Kubernetes API reference.",
 		},
-	}
+	})
 }
 
 // ingressClassKind is the ingressclass kind: see policyFreeKind. The API

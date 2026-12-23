@@ -32,13 +32,13 @@ func (h *NamespaceHandler) CanHandle(componentType string) bool {
 // PropertySchema declares every top-level corev1.NamespaceSpec field by its
 // json name.
 func (h *NamespaceHandler) PropertySchema() map[string]oam.PropertySchema {
-	return map[string]oam.PropertySchema{
+	return withAPIDepth("namespace", map[string]oam.PropertySchema{
 		"finalizers": {
 			Type:        oam.PropertyTypeArray,
 			Description: "Namespace spec.finalizers: the finalizers that must be removed before the namespace is deleted. The API server adds its own (kubernetes) when the field is unset.",
 			Items:       &oam.PropertySchema{Type: oam.PropertyTypeString, Description: "A finalizer name."},
 		},
-	}
+	})
 }
 
 // ToApplicationConfig decodes an OAM namespace component into a

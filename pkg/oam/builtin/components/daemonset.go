@@ -40,13 +40,13 @@ func (h *DaemonsetHandler) PropertySchema() map[string]oam.PropertySchema {
 	template := podTemplateSchema("Required. DaemonSet spec.template: the pods the DaemonSet runs, one per node it schedules to. Its spec is held to what the pod kind holds its own to (containers required, the image rule, ephemeralContainers, priority and overhead refused) and to the environment policy; activeDeadlineSeconds is refused. metadata.labels gains the `app` label; an authored `app` with another value is refused.", "activeDeadlineSeconds")
 	template.Required = true
 	selector.Derived, selector.DerivedKind = derivedAppSelector, oam.DerivedValue
-	return oam.DeclareBounds(map[string]oam.PropertySchema{
+	return withAPIDepth("daemonset", oam.DeclareBounds(map[string]oam.PropertySchema{
 		"selector":             selector,
 		"template":             template,
 		"updateStrategy":       withTypeEnum(podObjectSchema("DaemonSet spec.updateStrategy: `type` (RollingUpdate or OnDelete) and `rollingUpdate` (`maxUnavailable`, `maxSurge`). The API server defaults it to RollingUpdate.", "DaemonSetUpdateStrategy"), orEmpty(daemonSetUpdates)...),
 		"minReadySeconds":      {Type: oam.PropertyTypeInteger, Description: "DaemonSet spec.minReadySeconds: seconds a new pod must be ready, without a container crashing, to count as available. The API server defaults it to 0."},
 		"revisionHistoryLimit": {Type: oam.PropertyTypeInteger, Description: "DaemonSet spec.revisionHistoryLimit: the number of old ControllerRevisions kept for rollback. The API server defaults it to 10."},
-	}, podTemplateBounds(false))
+	}, podTemplateBounds(false)))
 }
 
 // Endpoints implements oam.EndpointProvider: one endpoint per port the first

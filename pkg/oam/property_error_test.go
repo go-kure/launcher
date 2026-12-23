@@ -45,15 +45,16 @@ func TestAuthoredPropertyRefusalsAreTyped(t *testing.T) {
 	}
 }
 
-// TestPropertyErrorMessageIsTheRefusalText: Error() is the text the refusal always had,
-// so a caller that logs or compares the message sees no change.
+// TestPropertyErrorMessageIsTheRefusalText: Error() is the refusal's own text, with
+// nothing added by the typed error, so a caller that logs or compares the message
+// needs no type assertion.
 func TestPropertyErrorMessageIsTheRefusalText(t *testing.T) {
 	_, err := newPerrTransformer().ValidateAuthoredProperties(perrApp(with(map[string]any{"name": 5})))
 	var pe *PropertyError
 	if !errors.As(err, &pe) {
 		t.Fatalf("not a *PropertyError: %v", err)
 	}
-	const want = `component "web" (type "perr"): properties.name: expected string, got int`
+	const want = `component "web" (type "perr"): properties.name: expected string, got int; quote the value`
 	if pe.Error() != want || err.Error() != want {
 		t.Errorf("Error() = %q, top-level %q, want %q", pe.Error(), err.Error(), want)
 	}

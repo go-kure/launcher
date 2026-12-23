@@ -30,13 +30,13 @@ func (h *ServiceCIDRHandler) CanHandle(componentType string) bool {
 // PropertySchema declares every top-level networkingv1.ServiceCIDRSpec field
 // by its json name.
 func (h *ServiceCIDRHandler) PropertySchema() map[string]oam.PropertySchema {
-	return map[string]oam.PropertySchema{
+	return withAPIDepth("servicecidr", map[string]oam.PropertySchema{
 		"cidrs": {
 			Type: oam.PropertyTypeArray, Required: true,
 			Description: "Required. ServiceCIDR spec.cidrs: the IP blocks, in CIDR notation, the API server assigns Service cluster IPs from: one, or two of different IP families. The API refuses a change to a block once the object exists; a single block may gain a second.",
 			Items:       &oam.PropertySchema{Type: oam.PropertyTypeString, Description: "An IP block in CIDR notation, e.g. 10.96.0.0/16 or fd00:10:96::/112."},
 		},
-	}
+	})
 }
 
 // serviceCIDRKind is the servicecidr kind: see policyFreeKind. The API

@@ -71,6 +71,7 @@ var enumOpenSets = map[string]string{
 	"sigs.k8s.io/gateway-api/apis/v1.GatewayAddressRoutabilityType": "a routability may be a domain-prefixed name",
 	"sigs.k8s.io/gateway-api/apis/v1.WellKnownCACertificatesType":   "a set of CA certificates may be a domain-prefixed name",
 	"k8s.io/api/core/v1.LimitType":                                  "a limit type may be a fully qualified name",
+	"k8s.io/api/core/v1.ResourceName":                               "a resource name may be a domain-prefixed extended resource",
 }
 
 // enumOverrides lists, per "<component>.<path>", a field that accepts fewer values
@@ -474,14 +475,6 @@ func (w *enumWalk) set(path string, owner reflect.Type, field string, typ reflec
 	if len(values) == 0 {
 		return
 	}
-	if _, open := enumOpenSets[typeName]; open {
-		w.used[typeName] = true
-		if len(enum) > 0 {
-			w.defects = append(w.defects, fmt.Sprintf("%s: declares an enum, but %s is an open set", path, typeName))
-		}
-		return
-	}
-	w.checked++
 	key := w.kind + "." + path
 	o, ok := enumOverrides[key]
 	if !ok {
@@ -491,6 +484,17 @@ func (w *enumWalk) set(path string, owner reflect.Type, field string, typ reflec
 			}
 		}
 	}
+	// An override narrows even an open type: one field of it takes a fixed set.
+	if _, open := enumOpenSets[typeName]; open {
+		w.used[typeName] = true
+		if !ok {
+			if len(enum) > 0 {
+				w.defects = append(w.defects, fmt.Sprintf("%s: declares an enum, but %s is an open set", path, typeName))
+			}
+			return
+		}
+	}
+	w.checked++
 	if ok {
 		w.used[key] = true
 		for _, v := range o.accepted {

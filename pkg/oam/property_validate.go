@@ -871,7 +871,14 @@ func validatePropertyValue(schema PropertySchema, value any, path string) (any, 
 		// schema built for a call site that leaves Type empty (flatschema.go).
 	case PropertyTypeString:
 		if !isStringValue(value) {
-			return value, propertyErrorf(PropertyErrorType, path, "expected string, got %T", value)
+			// A boolean or a number here is most often a string written
+			// without quotes. The text names the type, never the value: the
+			// property may hold a secret.
+			hint := ""
+			if isBooleanValue(value) || isNumberValue(value) {
+				hint = "; quote the value"
+			}
+			return value, propertyErrorf(PropertyErrorType, path, "expected string, got %T%s", value, hint)
 		}
 		value = unnamedScalar(value)
 	case PropertyTypeBoolean:
@@ -1028,14 +1035,21 @@ func shownEnumValue(value any) any {
 
 // isGoValue reports a value that no document decodes to and that says itself
 // how it is written: a struct or a pointer, a json.Marshaler (a json.RawMessage
-// among them) or a json.Number.
+// among them), a json.Number, or bytes, which are written as a base64 string.
 func isGoValue(value any) bool {
 	switch value.(type) {
 	case json.Marshaler, json.Number:
 		return true
 	}
-	kind := reflect.ValueOf(value).Kind()
-	return kind == reflect.Struct || kind == reflect.Pointer
+	v := reflect.ValueOf(value)
+	switch v.Kind() {
+	case reflect.Struct, reflect.Pointer:
+		return true
+	case reflect.Slice:
+		return v.Type().Elem().Kind() == reflect.Uint8
+	default:
+		return false
+	}
 }
 
 // validateUnionValue checks value against a Types union (go-kure/launcher#383): it is

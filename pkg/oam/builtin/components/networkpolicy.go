@@ -37,7 +37,7 @@ func (h *NetworkPolicyHandler) CanHandle(componentType string) bool {
 // by its json name. Structured fields are open objects whose content is
 // checked by the strict decode, not by this schema.
 func (h *NetworkPolicyHandler) PropertySchema() map[string]oam.PropertySchema {
-	return map[string]oam.PropertySchema{
+	return withAPIDepth("networkpolicy", map[string]oam.PropertySchema{
 		"podSelector": {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true,
 			Description: "NetworkPolicy spec.podSelector: the pods the policy applies to (matchLabels, matchExpressions). Unset or {} selects every pod of the namespace: no selector is defaulted to a component's pods, unlike the networkpolicy trait.",
@@ -63,7 +63,7 @@ func (h *NetworkPolicyHandler) PropertySchema() map[string]oam.PropertySchema {
 			Description: "NetworkPolicy spec.policyTypes: the directions the policy isolates. Unset, the API server derives it: Ingress always, Egress when an egress rule is authored. So an empty egress list alone isolates no egress, unlike on the networkpolicy trait: denying all egress takes policyTypes [Egress]. An empty list is refused: it is omitted, so the derived default would apply.",
 			Items:       &oam.PropertySchema{Type: oam.PropertyTypeString, Description: "A policy type: Ingress or Egress."},
 		}, orEmpty(policyTypes)...),
-	}
+	})
 }
 
 // networkPolicyLabelSelectors lists the label selectors of a

@@ -43,7 +43,7 @@ func (h *SecretHandler) CanHandle(componentType string) bool {
 
 // PropertySchema declares the secret component's user-facing properties.
 func (h *SecretHandler) PropertySchema() map[string]oam.PropertySchema {
-	return map[string]oam.PropertySchema{
+	return withAPIDepth("secret", map[string]oam.PropertySchema{
 		"stringData": {
 			Type:                 oam.PropertyTypeObject,
 			AdditionalProperties: true,
@@ -59,7 +59,7 @@ func (h *SecretHandler) PropertySchema() map[string]oam.PropertySchema {
 			Type:        oam.PropertyTypeBoolean,
 			Description: "When true, the API server refuses any later change to the entries; the Secret must be replaced instead.",
 		},
-	}
+	})
 }
 
 // ToApplicationConfig converts an OAM secret component to a

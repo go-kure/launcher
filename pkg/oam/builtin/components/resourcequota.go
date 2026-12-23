@@ -30,7 +30,7 @@ func (h *ResourceQuotaHandler) CanHandle(componentType string) bool {
 // its json name. Structured fields are open objects whose content is checked
 // by the strict decode, not by this schema.
 func (h *ResourceQuotaHandler) PropertySchema() map[string]oam.PropertySchema {
-	return map[string]oam.PropertySchema{
+	return withAPIDepth("resourcequota", map[string]oam.PropertySchema{
 		"hard": {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true,
 			Description: "ResourceQuota spec.hard: the hard limit per resource name, each a quantity (requests.cpu: \"4\", persistentvolumeclaims: 10).",
@@ -44,7 +44,7 @@ func (h *ResourceQuotaHandler) PropertySchema() map[string]oam.PropertySchema {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true,
 			Description: "ResourceQuota spec.scopeSelector: scopes selected by expression (matchExpressions of scopeName, operator, values), combined with scopes. Decoded strictly into the Kubernetes API type: see ScopeSelector in the Kubernetes API reference.",
 		},
-	}
+	})
 }
 
 // ToApplicationConfig decodes an OAM resourcequota component into a

@@ -123,7 +123,7 @@ func (h *ServiceHandler) PropertySchema() map[string]oam.PropertySchema {
 	}
 	// The ServiceSpec fields beyond the four above (service_spec.go).
 	maps.Copy(schema, schemaServiceSpec())
-	return schema
+	return withAPIDepth("service", schema)
 }
 
 // ToApplicationConfig converts an OAM service component to a ServiceConfig.

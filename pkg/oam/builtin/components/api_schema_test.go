@@ -32,6 +32,14 @@ var controllerLeftOut = []string{
 // jobLeftOut is controllerLeftOut for a template whose pods run to completion.
 var jobLeftOut = controllerLeftOut[:3]
 
+// cronJobLeftOut is jobLeftOut under a job template, which also leaves its
+// selector out.
+var cronJobLeftOut = []string{
+	"jobTemplate.spec.selector",
+	"jobTemplate.spec.template.spec.ephemeralContainers", "jobTemplate.spec.template.spec.priority",
+	"jobTemplate.spec.template.spec.overhead",
+}
+
 func TestPodSchemas_CoverAPITypes(t *testing.T) {
 	template := reflect.TypeFor[corev1.PodTemplateSpec]()
 	cases := []struct {
@@ -48,11 +56,7 @@ func TestPodSchemas_CoverAPITypes(t *testing.T) {
 		{"cnpg-pooler", "template", template, controllerLeftOut},
 		{"job", "template", template, jobLeftOut},
 		{"podtemplate", "template", template, jobLeftOut},
-		{"cronjob", "jobTemplate", reflect.TypeFor[batchv1.JobTemplateSpec](), []string{
-			"jobTemplate.spec.selector",
-			"jobTemplate.spec.template.spec.ephemeralContainers", "jobTemplate.spec.template.spec.priority",
-			"jobTemplate.spec.template.spec.overhead",
-		}},
+		{"cronjob", "jobTemplate", reflect.TypeFor[batchv1.JobTemplateSpec](), cronJobLeftOut},
 	}
 	handlers := registry.ComponentHandlers()
 	published := map[string]bool{}

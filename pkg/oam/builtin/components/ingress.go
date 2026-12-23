@@ -33,7 +33,7 @@ func (h *IngressHandler) CanHandle(componentType string) bool {
 // its json name. Structured fields are open objects whose content is checked
 // by the strict decode, not by this schema.
 func (h *IngressHandler) PropertySchema() map[string]oam.PropertySchema {
-	return map[string]oam.PropertySchema{
+	return withAPIDepth("ingress", map[string]oam.PropertySchema{
 		"ingressClassName": {
 			Type:        oam.PropertyTypeString,
 			Description: "Ingress spec.ingressClassName: the IngressClass whose controller serves this Ingress. Unset leaves the choice to the cluster's default class.",
@@ -58,7 +58,7 @@ func (h *IngressHandler) PropertySchema() map[string]oam.PropertySchema {
 				Description: "One rule: an optional `host` and its `http.paths`, each with `path`, `pathType` and `backend`. Decoded strictly into IngressRule.",
 			},
 		},
-	}
+	})
 }
 
 // ToApplicationConfig decodes an OAM ingress component into an IngressConfig,

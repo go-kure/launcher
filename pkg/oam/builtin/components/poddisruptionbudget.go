@@ -34,7 +34,7 @@ func (h *PodDisruptionBudgetHandler) CanHandle(componentType string) bool {
 // checked by the strict decode, not by this schema.
 func (h *PodDisruptionBudgetHandler) PropertySchema() map[string]oam.PropertySchema {
 	intOrPercent := []oam.PropertyType{oam.PropertyTypeInteger, oam.PropertyTypeString}
-	return map[string]oam.PropertySchema{
+	return withAPIDepth("poddisruptionbudget", map[string]oam.PropertySchema{
 		"minAvailable": {
 			Types:       intOrPercent,
 			Description: "PodDisruptionBudget spec.minAvailable: an eviction is allowed while at least this many of the selected pods stay available, a count or a percentage (\"50%\"). The API allows it or maxUnavailable, not both.",
@@ -51,7 +51,7 @@ func (h *PodDisruptionBudgetHandler) PropertySchema() map[string]oam.PropertySch
 			Type:        oam.PropertyTypeString,
 			Description: "PodDisruptionBudget spec.unhealthyPodEvictionPolicy: when a running pod that is not yet healthy may be evicted: IfHealthyBudget or AlwaysAllow. The API server reads an unset one as IfHealthyBudget.",
 		}, orEmpty(unhealthyEvictions)...),
-	}
+	})
 }
 
 // podDisruptionBudgetKind is the poddisruptionbudget kind: see policyFreeKind.
