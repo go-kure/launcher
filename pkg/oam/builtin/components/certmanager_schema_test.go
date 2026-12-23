@@ -44,10 +44,11 @@ var issuerKinds = map[string]interface {
 // properties are held to the schema, then the transform runs.
 func certBuild(componentType string, h oam.ComponentHandler, props map[string]any) error {
 	tr := oam.NewTransformer(map[string]oam.ComponentHandler{componentType: h}, nil)
-	if _, err := tr.ValidateAuthoredProperties(mfApp(componentType, props)); err != nil {
+	app, err := tr.ValidateAuthoredProperties(mfApp(componentType, props))
+	if err != nil {
 		return err
 	}
-	_, err := pvTransform(componentType, h, props, nil)
+	_, err = pvTransform(componentType, h, app.Spec.Components[0].Properties, nil)
 	return err
 }
 
@@ -78,7 +79,8 @@ func TestCertManagerSchemas_RefuseAValueOutsideACRDSet(t *testing.T) {
 }
 
 // The CRDs put no set on any field of a solver's pod template, or on its
-// serviceType: the API server takes any value there, and so does the build.
+// serviceType, so none is published and the build takes what the document says.
+// cert-manager's webhook still holds serviceType to "", ClusterIP and NodePort.
 func TestCertManagerSchemas_PodTemplateTakesWhatTheCRDTakes(t *testing.T) {
 	for kind, h := range issuerKinds {
 		http01 := issuerSolver(t, h).Properties["http01"].Properties
@@ -115,7 +117,9 @@ func TestCertManagerSchemas_PodTemplateTakesWhatTheCRDTakes(t *testing.T) {
 }
 
 // webhook.config is any JSON value. A node of type object would refuse the
-// scalar the API takes, so the schema declares none and webhook stays open.
+// scalar the API takes, so the schema declares none and webhook stays open. The
+// build still refuses a null element of a list there, as anywhere below
+// properties.
 func TestCertManagerSchemas_WebhookConfigTakesAnyJSON(t *testing.T) {
 	for kind, h := range issuerKinds {
 		webhook := issuerSolver(t, h).Properties["dns01"].Properties["webhook"]
@@ -135,18 +139,38 @@ func TestCertManagerSchemas_WebhookConfigTakesAnyJSON(t *testing.T) {
 
 // The sets launcher states by hand still list what they listed, MLDSA among them.
 func TestCertManagerSchemas_HandSetValuesStillBuild(t *testing.T) {
-	for name, extra := range map[string]map[string]any{
-		"an algorithm behind a feature gate": {"privateKey": map[string]any{"algorithm": "MLDSA"}},
-		"an empty encoding":                  {"privateKey": map[string]any{"encoding": ""}},
-		"an output format":                   {"additionalOutputFormats": []any{map[string]any{"type": "CombinedPEM"}}},
-		"a renewal policy":                   {"renewal": map[string]any{"policy": "Disabled"}},
+	spec := (&components.CertificateHandler{}).PropertySchema()
+	for name, tc := range map[string]struct {
+		node  oam.PropertySchema
+		value string
+		extra map[string]any
+	}{
+		"an algorithm behind a feature gate": {
+			spec["privateKey"].Properties["algorithm"], "MLDSA",
+			map[string]any{"privateKey": map[string]any{"algorithm": "MLDSA"}},
+		},
+		"an empty encoding": {
+			spec["privateKey"].Properties["encoding"], "",
+			map[string]any{"privateKey": map[string]any{"encoding": ""}},
+		},
+		"an output format": {
+			spec["additionalOutputFormats"].Items.Properties["type"], "CombinedPEM",
+			map[string]any{"additionalOutputFormats": []any{map[string]any{"type": "CombinedPEM"}}},
+		},
+		"a renewal policy": {
+			spec["renewal"].Properties["policy"], "Disabled",
+			map[string]any{"renewal": map[string]any{"policy": "Disabled"}},
+		},
 	} {
+		if !slices.Contains(tc.node.Enum, any(tc.value)) {
+			t.Errorf("%s: the set %v does not list %q", name, tc.node.Enum, tc.value)
+		}
 		props := map[string]any{
 			"secretName": "web-tls",
 			"issuerRef":  map[string]any{"name": "ca"},
 			"dnsNames":   []any{"a.example.com"},
 		}
-		maps.Copy(props, extra)
+		maps.Copy(props, tc.extra)
 		if err := certBuild("certificate", &components.CertificateHandler{}, props); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}

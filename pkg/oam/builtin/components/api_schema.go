@@ -205,12 +205,15 @@ func apiMetadata(desc string) oam.PropertySchema {
 // the API type, has and prop lacks, at every depth: the fields of an object, the
 // items of a list, the value schema of a map. What prop declares stays: its
 // description, enum, required keys, gates and bounds; a node with no enum takes
-// the derived one. A node derived from a type
-// already is left as it is: a field it lacks is one the kind refuses. prop is
-// not modified.
+// the derived one, and a node described only as one of its set takes the derived
+// text where there is one. A node derived from a type already is left as it is:
+// a field it lacks is one the kind refuses. prop is not modified.
 func withAPIFields(prop, derived oam.PropertySchema) oam.PropertySchema {
 	if prop.GoValue || prop.Type != derived.Type {
 		return prop
+	}
+	if (prop.Description == listedValueText || prop.Description == listedValuesText) && derived.Description != "" {
+		prop.Description = derived.Description
 	}
 	if prop.Enum == nil {
 		prop.Enum = derived.Enum

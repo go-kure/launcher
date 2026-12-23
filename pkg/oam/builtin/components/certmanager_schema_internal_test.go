@@ -1,6 +1,7 @@
 package components
 
 import (
+	"reflect"
 	"slices"
 	"testing"
 
@@ -19,6 +20,32 @@ func TestCertManagerSchemas_DroppedSetsStayOnPods(t *testing.T) {
 	tolerations := (&DeploymentHandler{}).schema()["template"].Properties["spec"].Properties["tolerations"]
 	if tolerations.Items == nil || len(tolerations.Items.Properties["operator"].Enum) == 0 {
 		t.Errorf("deployment template.spec.tolerations[].operator publishes no set: %+v", tolerations)
+	}
+}
+
+// withoutSetsAt copies each node on the way to a path and below it: the schema
+// it is given keeps its sets.
+func TestWithoutSetsAt_LeavesItsInput(t *testing.T) {
+	build := func() map[string]oam.PropertySchema {
+		leaf := func() *oam.PropertySchema {
+			return &oam.PropertySchema{Type: oam.PropertyTypeString, Enum: []any{"a"}}
+		}
+		template := oam.PropertySchema{Type: oam.PropertyTypeObject, Properties: map[string]oam.PropertySchema{
+			"field": *leaf(),
+			"list":  {Type: oam.PropertyTypeArray, Items: leaf()},
+			"map":   {Type: oam.PropertyTypeObject, AdditionalPropertiesSchema: leaf()},
+		}}
+		solver := oam.PropertySchema{Type: oam.PropertyTypeObject, Properties: map[string]oam.PropertySchema{"template": template}}
+		return map[string]oam.PropertySchema{"solvers": {Type: oam.PropertyTypeArray, Items: &solver}}
+	}
+	in := build()
+	out := withoutSetsAt(in, []string{"solvers[].template"})
+	if !reflect.DeepEqual(in, build()) {
+		t.Error("withoutSetsAt wrote into the schema it was given")
+	}
+	got := out["solvers"].Items.Properties["template"].Properties
+	if got["field"].Enum != nil || got["list"].Items.Enum != nil || got["map"].AdditionalPropertiesSchema.Enum != nil {
+		t.Errorf("a set is left below the path: %+v", got)
 	}
 }
 
