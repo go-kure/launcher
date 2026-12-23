@@ -222,25 +222,21 @@ func foldsKeys(schema PropertySchema) bool {
 }
 
 // declaredName returns the key of schema that an authored key names: key itself,
-// else, where folds, the one declared key that differs from it only in letter
-// case. Where two do, none is named: which of them the decode fills follows the
-// type's field order, which a schema does not hold.
+// else, where folds, the first in sorted order that differs from it only in letter
+// case. No built-in node declares two that do.
 func declaredName(schema map[string]PropertySchema, key string, folds bool) (string, bool) {
 	if _, ok := schema[key]; ok {
 		return key, true
 	}
-	found, matches := "", 0
+	found, ok := "", false
 	if folds {
 		for name := range schema {
-			if strings.EqualFold(name, key) {
-				found, matches = name, matches+1
+			if strings.EqualFold(name, key) && (!ok || name < found) {
+				found, ok = name, true
 			}
 		}
 	}
-	if matches != 1 {
-		return "", false
-	}
-	return found, true
+	return found, ok
 }
 
 // asDeclared returns props as the rules of which keys are set read it, and nothing
