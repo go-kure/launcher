@@ -1,6 +1,7 @@
 package components
 
 import (
+	"cmp"
 	"maps"
 	"reflect"
 	"slices"
@@ -291,6 +292,23 @@ func withTypedEnums(typ reflect.Type, schema map[string]oam.PropertySchema) map[
 	return schema
 }
 
+// listedValueText and listedValuesText describe a node, and a list, declared for
+// its fixed set alone: they say nothing the enum does not, so withAPIFields puts
+// the type's own text in their place.
+const (
+	listedValueText  = "One of the listed values."
+	listedValuesText = "A list of the listed values."
+)
+
+// ownFieldTexts describes, by "<Go type>.<json name>", the fields whose type's
+// text names a value the published set refuses: launcher's words stay there.
+var ownFieldTexts = map[string]string{
+	// The type spells the set's ReadOnly and ReadWrite as two words.
+	"AzureDiskVolumeSource.cachingMode": "The host caching mode, one of the listed values.",
+	// The type lists Unauthorized, which the API server refuses.
+	"Validation.reason": "Why the validation failed, one of the listed values.",
+}
+
 // withFieldEnums adds to node, an object over the struct type typ, a property
 // for each of its fields that is a fixed set, where node is open. A field
 // declared already gets the set where it has no `enum`, keeps the rest of its
@@ -323,10 +341,10 @@ func withFieldEnums(node oam.PropertySchema, typ reflect.Type) oam.PropertySchem
 			}
 			return
 		}
-		item := oam.PropertySchema{Type: oam.PropertyTypeString, Description: "One of the listed values.", Enum: set}
+		item := oam.PropertySchema{Type: oam.PropertyTypeString, Description: cmp.Or(ownFieldTexts[owner.Name()+"."+name], listedValueText), Enum: set}
 		switch {
 		case !declared && list:
-			field = oam.PropertySchema{Type: oam.PropertyTypeArray, Description: "A list of the listed values.", Items: &item}
+			field = oam.PropertySchema{Type: oam.PropertyTypeArray, Description: listedValuesText, Items: &item}
 		case !declared:
 			field = item
 		case list && field.Items != nil && len(field.Items.Enum) == 0:

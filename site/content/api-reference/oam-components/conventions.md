@@ -81,7 +81,7 @@ Gateway's `tls.frontend` refuse it, as they did before, and now with the schema 
 `issuer`, `clusterissuer` and `certificate` (and `tls-certificate`, which publishes the
 `certificate` schema) publish their fields to the full depth too, with descriptions and fixed sets
 generated from the cert-manager CRDs of the linked module in the same way
-(`acme.solvers[0].dns01.cnameStrategy` takes `None` or `Follow`). An ACME HTTP01 solver's
+(`acme.solvers[0].dns01.cnameStrategy` takes `None`, `Follow` or `""`, which is left unset). An ACME HTTP01 solver's
 `podTemplate` and `serviceType` carry no set: the CRDs put none there, so the sets of the
 Kubernetes types are not published below them. `dns01.webhook.config` is any JSON value: the schema
 declares no node for it, and `webhook` stays open. A set launcher states itself (a private key's

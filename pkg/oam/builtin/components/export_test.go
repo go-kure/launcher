@@ -11,8 +11,12 @@ var (
 	APIRequired   = apiRequired
 	APIUnchecked  = apiUnchecked
 	APIDepthKinds = apiDepthKinds
-	BaseType      = baseType
-	EachJSONField = eachJSONField
+	APIFields     = apiFields
+	// The descriptions of a node declared for its fixed set alone.
+	ListedValueText  = listedValueText
+	ListedValuesText = listedValuesText
+	BaseType         = baseType
+	EachJSONField    = eachJSONField
 )
 
 // IssuerUnsetPaths is the nodes of an issuer below which the schemas drop every
