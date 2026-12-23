@@ -4,6 +4,8 @@ import (
 	"maps"
 	"math"
 	"reflect"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -42,7 +44,11 @@ func shapeSteps(profile map[string]any) defaultSteps {
 
 // shapeFill runs rec.nestedFill the way fillComponentCapabilities does.
 func shapeFill(rec *ownerRecorder, props, filled map[string]any, reads map[string]struct{}) {
-	rec.nestedFill(indexOf(props), filled, reads)
+	rec.nestedFill(indexOf(props), filled, capabilitySource(reads))
+}
+
+func capabilitySource(reads map[string]struct{}) Source {
+	return Source{Kind: SourceCapability, Ref: strings.Join(slices.Sorted(maps.Keys(reads)), ",")}
 }
 
 // The report compares values across steps. Every shape a Go-built input can take in
@@ -355,7 +361,7 @@ func TestProvenance_InPlaceChangeKeepsOrigin(t *testing.T) {
 		rec.authored(props)
 		before := indexOf(props)
 		n = 2
-		rec.nestedFill(before, map[string]any{"v": &n}, map[string]struct{}{"k": {}})
+		rec.nestedFill(before, map[string]any{"v": &n}, capabilitySource(map[string]struct{}{"k": {}}))
 		want := map[string]Source{"v": {Kind: SourceCapability, Ref: "k"}}
 		if !reflect.DeepEqual(rec.entries, want) {
 			t.Fatalf("sources = %v, want %v", rec.entries, want)

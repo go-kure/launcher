@@ -8,11 +8,11 @@ import (
 )
 
 // The statefulset's nested fill writes volumeClaimTemplates[i].spec.storageClassName,
-// which the provenance report attributes to the capability the filler read, while
-// the sibling fields of the same authored list stay authored. Two statefulsets both
-// get the entry: the second reads a key the first already consumed.
+// which the provenance report attributes to the default class, while the sibling
+// fields of the same authored list stay authored. Two statefulsets both get the
+// entry.
 //
-// The raw kind fills nothing else, so the capability is the only non-authored
+// The raw kind fills nothing else, so the class is the only non-authored
 // source in the report: the former `storageClass`, `accessModes`, `resources` and
 // `replicas` fills the reshaped form reported are gone with the form.
 func TestStatefulsetHandler_ProvenanceNestedFill(t *testing.T) {
@@ -37,12 +37,12 @@ func TestStatefulsetHandler_ProvenanceNestedFill(t *testing.T) {
 		}},
 	}
 	tr := oam.NewTransformer(map[string]oam.ComponentHandler{"statefulset": &components.StatefulsetHandler{}}, nil)
-	_, result, prov, err := tr.TransformWithProvenance(app, oam.TransformContext{Capabilities: pvcBinding(map[string]any{"storageClassName": "platform-ssd"})})
+	_, result, prov, err := tr.TransformWithProvenance(app, oam.TransformContext{Classes: defaultStorage("platform-ssd")})
 	if err != nil {
 		t.Fatalf("TransformWithProvenance: %v", err)
 	}
-	if got := result.ConsumedCapabilities; len(got) != 1 || got[0] != "pvc" {
-		t.Errorf("consumed capabilities %v, want [pvc]", got)
+	if got := result.Classes; len(got) != 2 || got[0].Component != "db-a" || got[1].Component != "db-b" {
+		t.Errorf("classes %+v, want one for db-a and one for db-b", got)
 	}
 	bySource := map[string]map[string]oam.Source{}
 	for _, e := range prov.Entries {
@@ -54,13 +54,13 @@ func TestStatefulsetHandler_ProvenanceNestedFill(t *testing.T) {
 		}
 		bySource[e.Component][e.Path] = e.Source
 	}
-	capability := oam.Source{Kind: oam.SourceCapability, Ref: "pvc"}
+	defaulted := oam.Source{Kind: oam.SourceClass, Detail: string(oam.ClassDefaulted)}
 	authored := oam.Source{Kind: oam.SourceAuthored}
 	const class = "volumeClaimTemplates[0].spec.storageClassName"
 	for _, name := range []string{"db-a", "db-b"} {
 		got := bySource[name]
-		if got[class] != capability {
-			t.Errorf("%s: storageClassName = %+v, want %+v", name, got[class], capability)
+		if got[class] != defaulted {
+			t.Errorf("%s: storageClassName = %+v, want %+v", name, got[class], defaulted)
 		}
 		for _, p := range []string{"selector.matchLabels.tier", "volumeClaimTemplates[0].metadata.name", "volumeClaimTemplates[0].spec.resources.requests.storage"} {
 			if got[p] != authored {
@@ -69,7 +69,7 @@ func TestStatefulsetHandler_ProvenanceNestedFill(t *testing.T) {
 		}
 		for p, s := range got {
 			if s != authored && p != class {
-				t.Errorf("%s: %s = %+v, want authored: the capability fills only the class", name, p, s)
+				t.Errorf("%s: %s = %+v, want authored: the filler fills only the class", name, p, s)
 			}
 		}
 	}

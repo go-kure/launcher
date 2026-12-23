@@ -238,7 +238,7 @@ func (provMixedHandler) PropertySchema() map[string]PropertySchema {
 	return map[string]PropertySchema{"size": {Type: PropertyTypeString}, "class": {}, "volumes": {}}
 }
 func (provMixedHandler) FillCapabilityDefaults(props map[string]any, lctx LoweringContext) (map[string]any, error) {
-	b, ok := lctx.Capability("pvc")
+	b, ok := lctx.Capability("vol")
 	if !ok {
 		return props, nil
 	}
@@ -274,7 +274,7 @@ func TestProvenance_ProfileDetailInComponents(t *testing.T) {
 	profile := func() *ClusterProfile {
 		return &ClusterProfile{Spec: ClusterProfileSpec{Capabilities: map[string]CapabilityBinding{
 			"store": {Rendering: map[string]any{"class": map[string]any{"name": "platform"}}},
-			"pvc":   {Rendering: map[string]any{"storageClassName": "ssd"}},
+			"vol":   {Rendering: map[string]any{"storageClassName": "ssd"}},
 		}}}
 	}
 	build := func() (*Transformer, *Application, *provCapture) {
@@ -309,7 +309,7 @@ func TestProvenance_ProfileDetailInComponents(t *testing.T) {
 		"size":                    {Kind: SourceAuthored},
 		"class.name":              {Kind: SourceCapability, Ref: "store", Detail: detailProfile},
 		"class.kind":              {Kind: SourceCapability, Ref: "store", Detail: detailHandlerDefault},
-		"volumes[0].storageClass": {Kind: SourceCapability, Ref: "pvc"},
+		"volumes[0].storageClass": {Kind: SourceCapability, Ref: "vol"},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("opt-in evaluation: entries\n got %v\nwant %v", got, want)

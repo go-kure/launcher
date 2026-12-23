@@ -5,7 +5,7 @@
 Package `builtin` holds the rendering-schema types shared by the built-in capability
 handlers (e.g. `CertificateRendering`, `ExposeRendering`, `ExternalSecretRendering`,
 `NetworkPolicyRendering`, `ConfigmapRendering`, `SecretRendering`, `TopologySpreadRendering`, `MetadataRendering`,
-`VolSyncRendering`, `PVCRendering`) and the `DecodeStrict[T]` helper used by handlers to decode capability
+`VolSyncRendering`) and the `DecodeStrict[T]` helper used by handlers to decode capability
 properties.
 
 `DecodeStrict` decodes through yaml.v3, which keys on yaml tags and otherwise on the lowercased
@@ -133,10 +133,11 @@ is listed as excluded with the reason `added in <module> <version>, not offered 
 kind refuses it (`<path>: not offered yet: added in <module> <version>`), so a bump adds no
 behaviour; publishing one is go-kure/launcher#2044.
 
-`VolSyncRendering` and `PVCRendering` carry platform-supplied storage-class defaults
-(`storageClassName`, plus `volumeSnapshotClassName` for volsync) that a ClusterProfile capability
-can inject; both are overridable by the matching inline trait property and strict-decoded, so an
-operator typo in the rendering fails at profile-load.
+`VolSyncRendering` carries the platform-supplied storage-class defaults (`storageClassName` and
+`volumeSnapshotClassName`) that a ClusterProfile capability can inject; both are overridable by
+the matching inline trait property and strict-decoded, so an operator typo in the rendering fails
+at profile-load. A claim's own StorageClass is no capability: it comes from the profile's
+`classes`.
 
 `ExposeRendering` additionally carries `certManagerClusterIssuer` (platform-managed TLS on
 the ingress path), `allowedHostnameWildcard` (hostname constraint for both paths), the

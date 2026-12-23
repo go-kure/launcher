@@ -10,7 +10,6 @@ import (
 
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
-	"github.com/go-kure/launcher/pkg/oam/builtin"
 	"github.com/go-kure/launcher/pkg/oam/builtin/components"
 )
 
@@ -27,31 +26,31 @@ func (h *PVCHandler) CanHandle(traitType string) bool {
 	return traitType == "pvc"
 }
 
-// UnsupportedFieldHint gives the document check the reason the
-// persistentvolumeclaim kind refuses key with: the trait reads a claim through
-// that kind's parser, so its refusals are the trait's.
+// classInsteadHint says what the trait takes where a claim's StorageClass name,
+// or a capability scope, is written on it.
+const classInsteadHint = "the pvc trait names no StorageClass: write `class` (fast, bulk or shared), which the Cluster Profile's classes resolve"
+
+// UnsupportedFieldHint points a written storageClassName at `class`, and else
+// gives the document check the reason the persistentvolumeclaim kind refuses
+// key with: the trait reads a claim through that kind's parser, so its refusals
+// are the trait's.
 func (h *PVCHandler) UnsupportedFieldHint(key string) string {
+	if key == "storageClassName" {
+		return classInsteadHint
+	}
 	return (&components.PersistentVolumeClaimHandler{}).UnsupportedFieldHint(key)
 }
 
-// ValidateAndApplyDefaults accepts the pvc storageClassName rendering key and rejects
-// any other key, turning an operator typo into a profile-load error instead of a
-// silent pass-through. The class stays optional/overridable, so pvc is not
-// CapabilityRequired.
-func (h *PVCHandler) ValidateAndApplyDefaults(rendering map[string]any) (map[string]any, error) {
-	if _, err := builtin.DecodeStrict[builtin.PVCRendering](rendering); err != nil {
-		return nil, errors.Wrap(err, "pvc rendering")
-	}
-	return rendering, nil
-}
-
 // PropertySchema declares the pvc trait's user-facing properties: the
-// persistentvolumeclaim kind's, plus the claim's `name`. Both take the same
-// storageClassName default from the ClusterProfile `pvc` capability: the trait
-// through the engine's trait rendering merge, the kind through
-// CapabilityDefaults (go-kure/launcher#742).
+// persistentvolumeclaim kind's with a `class` alias in place of
+// storageClassName, plus the claim's `name`.
 func (h *PVCHandler) PropertySchema() map[string]oam.PropertySchema {
 	schema := maps.Clone((&components.PersistentVolumeClaimHandler{}).PropertySchema())
+	delete(schema, "storageClassName")
+	schema["class"] = oam.PropertySchema{
+		Type: oam.PropertyTypeClass, Of: []string{"storage.k8s.io/v1/StorageClass"},
+		Description: "The kind of storage the claim needs. Unwritten takes the Cluster Profile's default StorageClass class; shared also makes the claim ReadWriteMany.",
+	}
 	schema["name"] = oam.PropertySchema{Type: oam.PropertyTypeString, Required: true, Description: "Name of the PersistentVolumeClaim to create (a DNS-1123 subdomain)."}
 	// The trait's own bound: the kind this schema is taken from declares none.
 	return oam.DeclareBounds(schema, map[string][]oam.RefusalClass{"size": {oam.RefusalStorageMaximum}})
@@ -59,7 +58,7 @@ func (h *PVCHandler) PropertySchema() map[string]oam.PropertySchema {
 
 // Apply parses the trait properties and appends a standalone PVC to the bundle.
 func (h *PVCHandler) Apply(trait *oam.Trait, app *stack.Application, bundle *stack.Bundle) error {
-	config, err := h.parseProperties(trait.Properties, app)
+	config, err := h.parseProperties(trait, app)
 	if err != nil {
 		return err
 	}
@@ -83,7 +82,31 @@ func (h *PVCHandler) Apply(trait *oam.Trait, app *stack.Application, bundle *sta
 	return nil
 }
 
-func (h *PVCHandler) parseProperties(props map[string]any, app *stack.Application) (*PVCTraitConfig, error) {
+// claimProperties returns the trait's properties as the claim parser reads them:
+// the StorageClass name the engine resolved `class` to, or the one a lowering
+// rule set (oam.Trait.SetStorageClassName), as storageClassName.
+func claimProperties(trait *oam.Trait) (map[string]any, error) {
+	for _, key := range []string{"storageClassName", "scope"} {
+		if _, written := trait.Properties[key]; written {
+			return nil, errors.Errorf("%s: %s", key, classInsteadHint)
+		}
+	}
+	props := maps.Clone(trait.Properties)
+	class, written := props["class"]
+	delete(props, "class")
+	if written && class != nil {
+		props["storageClassName"] = class
+	} else if name, set := trait.StorageClassName(); set {
+		props["storageClassName"] = name
+	}
+	return props, nil
+}
+
+func (h *PVCHandler) parseProperties(trait *oam.Trait, app *stack.Application) (*PVCTraitConfig, error) {
+	props, err := claimProperties(trait)
+	if err != nil {
+		return nil, err
+	}
 	name, _ := props["name"].(string)
 	if name == "" {
 		return nil, errors.New("required property 'name' missing or not a string")

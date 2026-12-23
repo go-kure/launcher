@@ -1,7 +1,6 @@
 package components
 
 import (
-	"errors"
 	"maps"
 	"math"
 	"reflect"
@@ -2236,66 +2235,42 @@ func TestRoleClaims_InvalidDNS_Error(t *testing.T) {
 	}
 }
 
-// TestRoleClaims_CapabilityStorageClassDefault: a synthesized claim trait is
-// sealed, so the rule itself fills an unauthored storageClassName from the
-// ClusterProfile `pvc` capability (go-kure/launcher#746). Absent and null are
-// unauthored; an authored class, "" included, wins; a rendering that leaves
-// storageClassName absent or null fills nothing.
-func TestRoleClaims_CapabilityStorageClassDefault(t *testing.T) {
-	platform := map[string]oam.CapabilityBinding{"pvc": {Rendering: map[string]any{"storageClassName": "platform-ssd"}}}
+// TestRoleClaims_VolumeStorageClass: a volume's storageClass travels on the
+// claim trait, outside its properties, so no document can write it there; ""
+// included. Absent and null leave it unset, and the engine then gives the claim
+// the default class.
+func TestRoleClaims_VolumeStorageClass(t *testing.T) {
 	cases := []struct {
-		name  string
-		vol   map[string]any // merged over a pvc volume "data" of size 1Gi
-		caps  map[string]oam.CapabilityBinding
-		want  any // the trait's storageClassName; nil means absent
-		wantP bool
+		name string
+		vol  map[string]any // merged over a pvc volume "data" of size 1Gi
+		want string
+		set  bool
 	}{
-		{name: "no binding", caps: nil},
-		{name: "unset takes the platform class", caps: platform, want: "platform-ssd", wantP: true},
-		{name: "null takes the platform class", vol: map[string]any{"storageClass": nil}, caps: platform, want: "platform-ssd", wantP: true},
-		{name: "authored class wins", vol: map[string]any{"storageClass": "slow"}, caps: platform, want: "slow", wantP: true},
-		{name: "authored empty string wins", vol: map[string]any{"storageClass": ""}, caps: platform, want: "", wantP: true},
-		{name: "rendering without the key", caps: map[string]oam.CapabilityBinding{"pvc": {Rendering: map[string]any{"size": "9Gi"}}}},
-		{name: "rendering null", caps: map[string]oam.CapabilityBinding{"pvc": {Rendering: map[string]any{"storageClassName": nil}}}},
-		{name: "a scoped binding is not read", caps: map[string]oam.CapabilityBinding{"pvc.fast": {Rendering: map[string]any{"storageClassName": "platform-ssd"}}}},
+		{name: "unset"},
+		{name: "null", vol: map[string]any{"storageClass": nil}},
+		{name: "authored", vol: map[string]any{"storageClass": "slow"}, want: "slow", set: true},
+		{name: "authored empty", vol: map[string]any{"storageClass": ""}, set: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			vol := map[string]any{"name": "data", "type": "pvc", "mountPath": "/data", "size": "1Gi"}
 			maps.Copy(vol, tc.vol)
 			props := map[string]any{"volumes": []any{vol}}
-			traits, err := roleClaims(&oam.Component{Name: "api"}, props, oam.LoweringContext{}.WithCapabilities(tc.caps))
+			traits, err := roleClaims(&oam.Component{Name: "api"}, props, oam.LoweringContext{})
 			if err != nil {
 				t.Fatalf("roleClaims: %v", err)
 			}
 			if len(traits) != 1 {
 				t.Fatalf("roleClaims = %d traits, want 1", len(traits))
 			}
-			got, present := traits[0].Properties["storageClassName"]
-			if present != tc.wantP || got != tc.want {
-				t.Errorf("storageClassName = %#v (present %v), want %#v (present %v)", got, present, tc.want, tc.wantP)
+			got, set := traits[0].StorageClassName()
+			if set != tc.set || got != tc.want {
+				t.Errorf("StorageClassName() = %q, %v, want %q, %v", got, set, tc.want, tc.set)
+			}
+			if _, written := traits[0].Properties["storageClassName"]; written {
+				t.Errorf("the class is a property: %#v", traits[0].Properties)
 			}
 		})
-	}
-}
-
-// TestRoleClaims_CapabilityStorageClassMustBeAString: a rendering value the
-// claim cannot carry is refused by name rather than passed on, so no output
-// shares a value with the profile.
-func TestRoleClaims_CapabilityStorageClassMustBeAString(t *testing.T) {
-	caps := map[string]oam.CapabilityBinding{"pvc": {Rendering: map[string]any{"storageClassName": map[string]any{"tier": "fast"}}}}
-	props := map[string]any{"volumes": []any{map[string]any{"name": "data", "type": "pvc", "mountPath": "/data", "size": "1Gi"}}}
-	_, err := roleClaims(&oam.Component{Name: "api"}, props, oam.LoweringContext{}.WithCapabilities(caps))
-	if err == nil || !strings.Contains(err.Error(), `capability "pvc" storageClassName: expected string`) {
-		t.Fatalf("err = %v, want a refusal naming the capability key", err)
-	}
-	// The refusal carries that key (go-kure/launcher#1687), and its text is what it was.
-	var ce *oam.CapabilityError
-	if !errors.As(err, &ce) || ce.Capability != "pvc" {
-		t.Fatalf("want an *oam.CapabilityError with key %q in %T: %v", "pvc", err, err)
-	}
-	if want := `capability "pvc" storageClassName: expected string, got map[string]interface {}`; err.Error() != want {
-		t.Errorf("text = %q, want %q", err.Error(), want)
 	}
 }
 

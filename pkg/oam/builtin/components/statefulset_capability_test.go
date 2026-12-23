@@ -1,7 +1,6 @@
 package components_test
 
 import (
-	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -12,9 +11,14 @@ import (
 	"github.com/go-kure/launcher/pkg/oam/builtin/components"
 )
 
-// pvcBinding is a ClusterProfile capability set binding `pvc` to rendering.
-func pvcBinding(rendering map[string]any) map[string]oam.CapabilityBinding {
-	return map[string]oam.CapabilityBinding{"pvc": {Rendering: rendering}}
+// defaultStorage is a cluster whose default StorageClass class is name.
+func defaultStorage(name string) []oam.ClusterClass {
+	return []oam.ClusterClass{{Name: name, Type: "storage.k8s.io/v1/StorageClass", Default: true}}
+}
+
+// classContext is a filler's context over classes.
+func classContext(classes []oam.ClusterClass) oam.LoweringContext {
+	return oam.LoweringContext{}.WithClasses(classes)
 }
 
 // stsClaimSpec returns the spec of volumeClaimTemplates[i] of props, and whether
@@ -25,11 +29,11 @@ func stsClaimSpec(props map[string]any, i int) (map[string]any, bool) {
 }
 
 // A volumeClaimTemplates entry that leaves spec.storageClassName unauthored
-// (absent or null) takes the `pvc` capability's storageClassName
-// (go-kure/launcher#761); an authored value, "" included, wins, and a binding
-// that supplies no class fills nothing.
+// (absent or null) takes the cluster's default StorageClass class; an
+// authored value, "" included, wins, and a cluster with no default fills
+// nothing.
 func TestStatefulsetHandler_FillCapabilityDefaults(t *testing.T) {
-	platform := pvcBinding(map[string]any{"storageClassName": "platform-ssd"})
+	platform := defaultStorage("platform-ssd")
 	const absent = "<absent>"
 	// spec builds the entry's spec afresh, so the input and the copy kept to check
 	// it was not mutated share nothing.
@@ -43,27 +47,26 @@ func TestStatefulsetHandler_FillCapabilityDefaults(t *testing.T) {
 	}
 	noSpec := func() map[string]any { return map[string]any{"metadata": map[string]any{"name": "data"}} }
 	cases := []struct {
-		name  string
-		entry func() map[string]any
-		caps  map[string]oam.CapabilityBinding
-		want  any // the entry's spec.storageClassName after the fill; absent means no key
+		name    string
+		entry   func() map[string]any
+		classes []oam.ClusterClass
+		want    any // the entry's spec.storageClassName after the fill; absent means no key
 	}{
-		{name: "unset takes the platform class", entry: noClass, caps: platform, want: "platform-ssd"},
-		{name: "no spec takes the platform class", entry: noSpec, caps: platform, want: "platform-ssd"},
-		{name: "null takes the platform class", entry: withClass(nil), caps: platform, want: "platform-ssd"},
-		{name: "authored class wins", entry: withClass("slow"), caps: platform, want: "slow"},
-		{name: "authored empty string wins", entry: withClass(""), caps: platform, want: ""},
-		{name: "no binding", entry: noClass, caps: nil, want: absent},
-		{name: "rendering without the key", entry: noClass, caps: pvcBinding(map[string]any{"accessModes": []any{"ReadWriteOnce"}}), want: absent},
-		{name: "rendering null", entry: withClass(nil), caps: pvcBinding(map[string]any{"storageClassName": nil}), want: nil},
-		{name: "scoped binding is not read", entry: noClass, caps: map[string]oam.CapabilityBinding{"pvc.fast": {Rendering: map[string]any{"storageClassName": "fast"}}}, want: absent},
+		{name: "unset takes the platform class", entry: noClass, classes: platform, want: "platform-ssd"},
+		{name: "no spec takes the platform class", entry: noSpec, classes: platform, want: "platform-ssd"},
+		{name: "null takes the platform class", entry: withClass(nil), classes: platform, want: "platform-ssd"},
+		{name: "authored class wins", entry: withClass("slow"), classes: platform, want: "slow"},
+		{name: "authored empty string wins", entry: withClass(""), classes: platform, want: ""},
+		{name: "no classes", entry: noClass, want: absent},
+		{name: "no classes, null", entry: withClass(nil), want: nil},
+		{name: "no default", entry: noClass, classes: []oam.ClusterClass{{Name: "fast", Type: "storage.k8s.io/v1/StorageClass", Serves: []string{"fast"}}}, want: absent},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			props := map[string]any{"volumeClaimTemplates": []any{tc.entry()}}
 			before := map[string]any{"volumeClaimTemplates": []any{tc.entry()}}
 
-			got, err := (&components.StatefulsetHandler{}).FillCapabilityDefaults(props, oam.LoweringContext{}.WithCapabilities(tc.caps))
+			got, err := (&components.StatefulsetHandler{}).FillCapabilityDefaults(props, classContext(tc.classes))
 			if err != nil {
 				t.Fatalf("FillCapabilityDefaults: %v", err)
 			}
@@ -106,7 +109,7 @@ func TestStatefulsetHandler_FillCapabilityDefaults_PerEntry(t *testing.T) {
 		entry("wal"),
 		entry("logs", ""),
 	}}
-	got, err := (&components.StatefulsetHandler{}).FillCapabilityDefaults(props, oam.LoweringContext{}.WithCapabilities(pvcBinding(map[string]any{"storageClassName": "platform-ssd"})))
+	got, err := (&components.StatefulsetHandler{}).FillCapabilityDefaults(props, classContext(defaultStorage("platform-ssd")))
 	if err != nil {
 		t.Fatalf("FillCapabilityDefaults: %v", err)
 	}
@@ -125,7 +128,7 @@ func TestStatefulsetHandler_FillCapabilityDefaults_PerEntry(t *testing.T) {
 // the document used: it never adds a second spelling of a field the document
 // has (the decode refuses two), and an authored value in any spelling wins.
 func TestStatefulsetHandler_FillCapabilityDefaults_AnySpelling(t *testing.T) {
-	caps := pvcBinding(map[string]any{"storageClassName": "platform-ssd"})
+	classes := defaultStorage("platform-ssd")
 	storage := map[string]any{"requests": map[string]any{"storage": "1Gi"}}
 	cases := map[string]struct {
 		entry     map[string]any
@@ -154,7 +157,7 @@ func TestStatefulsetHandler_FillCapabilityDefaults_AnySpelling(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			tc.entry["metadata"] = map[string]any{"name": "data"}
 			props := map[string]any{"volumeClaimTemplates": []any{tc.entry}}
-			got, err := (&components.StatefulsetHandler{}).FillCapabilityDefaults(props, oam.LoweringContext{}.WithCapabilities(caps))
+			got, err := (&components.StatefulsetHandler{}).FillCapabilityDefaults(props, classContext(classes))
 			if err != nil {
 				t.Fatalf("FillCapabilityDefaults: %v", err)
 			}
@@ -183,7 +186,7 @@ func TestStatefulsetHandler_FillCapabilityDefaults_AnySpelling(t *testing.T) {
 // that would set the field twice and the decode would refuse the author for a
 // value the fill wrote.
 func TestStatefulsetHandler_FillCapabilityDefaults_NullBesideASetSpelling(t *testing.T) {
-	caps := pvcBinding(map[string]any{"storageClassName": "platform-ssd"})
+	classes := defaultStorage("platform-ssd")
 	for name, tc := range map[string]struct {
 		spec     map[string]any
 		wantFill bool
@@ -197,7 +200,7 @@ func TestStatefulsetHandler_FillCapabilityDefaults_NullBesideASetSpelling(t *tes
 			props := map[string]any{"volumeClaimTemplates": []any{map[string]any{
 				"metadata": map[string]any{"name": "data"}, "spec": tc.spec,
 			}}}
-			got, err := (&components.StatefulsetHandler{}).FillCapabilityDefaults(props, oam.LoweringContext{}.WithCapabilities(caps))
+			got, err := (&components.StatefulsetHandler{}).FillCapabilityDefaults(props, classContext(classes))
 			if err != nil {
 				t.Fatalf("FillCapabilityDefaults: %v", err)
 			}
@@ -218,54 +221,10 @@ func TestStatefulsetHandler_FillCapabilityDefaults_NullBesideASetSpelling(t *tes
 	}
 }
 
-func TestStatefulsetHandler_FillCapabilityDefaults_ClassMustBeAString(t *testing.T) {
-	props := map[string]any{"volumeClaimTemplates": []any{map[string]any{"metadata": map[string]any{"name": "data"}}}}
-	_, err := (&components.StatefulsetHandler{}).FillCapabilityDefaults(props, oam.LoweringContext{}.WithCapabilities(pvcBinding(map[string]any{"storageClassName": 3})))
-	if err == nil || !strings.Contains(err.Error(), `capability "pvc" storageClassName: expected string, got int`) {
-		t.Fatalf("err = %v, want the non-string storageClassName refused", err)
-	}
-	// The refusal carries the capability key it names (go-kure/launcher#1687), and
-	// its text is what it was.
-	var ce *oam.CapabilityError
-	if !errors.As(err, &ce) || ce.Capability != "pvc" {
-		t.Fatalf("want an *oam.CapabilityError with key %q in %T: %v", "pvc", err, err)
-	}
-	if want := `capability "pvc" storageClassName: expected string, got int`; err.Error() != want {
-		t.Errorf("text = %q, want %q", err.Error(), want)
-	}
-}
-
-// The same refusal, reached through Transform: the *oam.CapabilityError survives the
-// engine's own wrapping of a component handler's fill, with the text it had
-// (go-kure/launcher#1687).
-func TestStatefulsetHandler_FillCapabilityDefaults_ClassMustBeAString_ThroughTransform(t *testing.T) {
-	props := ptObject(t, stsPlain(htPlainPod))
-	props["volumeClaimTemplates"] = []any{stsClaim("data", "1Gi")}
-	app := &oam.Application{
-		APIVersion: oam.SupportedAPIVersion,
-		Kind:       "Application",
-		Metadata:   oam.Metadata{Name: "pkg", Namespace: "default"},
-		Spec:       oam.ApplicationSpec{Components: []oam.Component{{Name: "db", Type: "statefulset", Properties: props}}},
-	}
-	tr := oam.NewTransformer(map[string]oam.ComponentHandler{"statefulset": &components.StatefulsetHandler{}}, nil)
-	_, _, err := tr.TransformWithPolicy(app, oam.TransformContext{Capabilities: pvcBinding(map[string]any{"storageClassName": 3})})
-	if err == nil {
-		t.Fatal("want the non-string storageClassName refused")
-	}
-	var ce *oam.CapabilityError
-	if !errors.As(err, &ce) || ce.Capability != "pvc" {
-		t.Fatalf("want an *oam.CapabilityError with key %q in %T: %v", "pvc", err, err)
-	}
-	if !strings.Contains(err.Error(), `capability "pvc" storageClassName: expected string, got int`) {
-		t.Errorf("text = %q, want it to keep the refusal's own text", err.Error())
-	}
-}
-
-// A shape the parser refuses is left alone by the fill, whatever the binding, and
-// the platform's capability is not read for it: the parse refuses it in its own
-// words, and `pvc` is not recorded as consumed for a template that is not one.
+// A shape the parser refuses is left alone by the fill: the parse refuses it in
+// its own words.
 func TestStatefulsetHandler_FillCapabilityDefaults_LeavesRefusedShapesToTheParse(t *testing.T) {
-	platform := oam.LoweringContext{}.WithCapabilities(pvcBinding(map[string]any{"storageClassName": 3})) // a binding that would fail if it were read
+	platform := classContext(defaultStorage("platform-ssd"))
 	for name, props := range map[string]map[string]any{
 		"no claim templates":         {},
 		"null claim templates":       {"volumeClaimTemplates": nil},
@@ -287,17 +246,24 @@ func TestStatefulsetHandler_FillCapabilityDefaults_LeavesRefusedShapesToTheParse
 }
 
 // The engine calls FillCapabilityDefaults (ComponentCapabilityFiller), so
-// TransformWithPolicy lists `pvc` as consumed exactly when the statefulset
-// builds a claim template, and the template carries the platform class.
-func TestStatefulsetHandler_PVCCapabilityIsConsumed(t *testing.T) {
-	caps := pvcBinding(map[string]any{"storageClassName": "platform-ssd"})
+// TransformWithPolicy lists a class resolution exactly when the statefulset
+// takes the default class for a claim template, and the template carries it.
+func TestStatefulsetHandler_DefaultClassIsReported(t *testing.T) {
+	classes := defaultStorage("platform-ssd")
 	cases := map[string]struct {
 		templates    any
-		wantConsumed []string
+		wantResolved []oam.ClassResolution
 		wantClass    []string
 	}{
-		"claim template":    {templates: []any{stsClaim("data", "1Gi")}, wantConsumed: []string{"pvc"}, wantClass: []string{"platform-ssd"}},
-		"no claim template": {templates: nil, wantConsumed: nil, wantClass: nil},
+		"claim template": {
+			templates: []any{stsClaim("data", "1Gi")},
+			wantResolved: []oam.ClassResolution{{
+				Component: "db", Path: "volumeClaimTemplates[0].spec.storageClassName",
+				Kind: "storage.k8s.io/v1/StorageClass", Class: "platform-ssd", How: oam.ClassDefaulted,
+			}},
+			wantClass: []string{"platform-ssd"},
+		},
+		"no claim template": {templates: nil},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -312,12 +278,12 @@ func TestStatefulsetHandler_PVCCapabilityIsConsumed(t *testing.T) {
 				Spec:       oam.ApplicationSpec{Components: []oam.Component{{Name: "db", Type: "statefulset", Properties: props}}},
 			}
 			tr := oam.NewTransformer(map[string]oam.ComponentHandler{"statefulset": &components.StatefulsetHandler{}}, nil)
-			cluster, result, err := tr.TransformWithPolicy(app, oam.TransformContext{Capabilities: caps})
+			cluster, result, err := tr.TransformWithPolicy(app, oam.TransformContext{Classes: classes})
 			if err != nil {
 				t.Fatalf("transform: %v", err)
 			}
-			if got := result.ConsumedCapabilities; !reflect.DeepEqual(got, tc.wantConsumed) {
-				t.Errorf("consumed capabilities %v, want %v", got, tc.wantConsumed)
+			if got := result.Classes; !reflect.DeepEqual(got, tc.wantResolved) {
+				t.Errorf("classes %+v, want %+v", got, tc.wantResolved)
 			}
 			var classes []string
 			for _, b := range leafBundles(cluster.Node) {

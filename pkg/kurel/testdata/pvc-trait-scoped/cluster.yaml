@@ -1,17 +1,16 @@
-# Two pvc bindings, so the golden proves the SCOPED one was selected: an unscoped
-# fallback that would render slow-csi, and pvc.fast which the app.yaml `scope: fast`
-# selects. A regression that drops `scope` before resolution renders slow-csi and the
-# golden fails loudly, rather than silently rendering the right thing for the wrong
-# reason.
+# A default class and a class serving `fast`, so the golden proves the SERVING one
+# was selected: the app.yaml writes `class: fast`, and a build that dropped it
+# would render the default slow-csi and fail loudly, rather than silently render
+# the right thing for the wrong reason.
 apiVersion: launcher.gokure.dev/v1alpha1
 kind: ClusterProfile
 metadata:
   name: test-cluster
 spec:
-  capabilities:
-    pvc:
-      rendering:
-        storageClassName: slow-csi
-    pvc.fast:
-      rendering:
-        storageClassName: fast-csi
+  classes:
+    - name: slow-csi
+      type: storage.k8s.io/v1/StorageClass
+      default: true
+    - name: fast-csi
+      type: storage.k8s.io/v1/StorageClass
+      serves: [fast]

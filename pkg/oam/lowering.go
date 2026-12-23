@@ -355,6 +355,11 @@ type LoweringContext struct {
 	// reads it only through Capability, so every key it reads is recorded
 	// (go-kure/launcher#686).
 	capabilities map[string]CapabilityBinding
+	// classes is TransformContext.Classes, read through DefaultStorageClass.
+	classes []ClusterClass
+	// defaulted, where not nil, collects each default class a component's
+	// capability filler took.
+	defaulted *[]ClassResolution
 	// consumed is TransformContext.consumedCapabilities, the set Capability records a
 	// read key into. nil where nothing collects them (LowerRaws, a test driver).
 	consumed map[string]struct{}
@@ -407,7 +412,7 @@ func (l *LoweringContext) forComponent(comp *Component) {
 // are reachable without one, and they carry no capabilities. A field a query also
 // needs must be carried there too.
 func (ctx TransformContext) loweringContext() LoweringContext {
-	return LoweringContext{capabilities: ctx.Capabilities, consumed: ctx.consumedCapabilities, imageLevel: ctx.imageLevel, sourceLevel: ctx.sourceLevel, reserved: ctx.reservedKeys, selectors: selectorScope{domain: ctx.Domain}}
+	return LoweringContext{capabilities: ctx.Capabilities, classes: ctx.Classes, consumed: ctx.consumedCapabilities, imageLevel: ctx.imageLevel, sourceLevel: ctx.sourceLevel, reserved: ctx.reservedKeys, selectors: selectorScope{domain: ctx.Domain}}
 }
 
 // SourceLevel is the level the reference of an OCI source component is held to
@@ -504,6 +509,14 @@ func (l LoweringContext) NamingHook() func(NameRequest) (string, bool) {
 func (l LoweringContext) WithCapabilities(m map[string]CapabilityBinding) LoweringContext {
 	l.capabilities = m
 	l.consumed = nil
+	return l
+}
+
+// WithClasses returns a copy of l whose DefaultStorageClass reads classes, for a
+// test driver as WithCapabilities is. The copy records nothing.
+func (l LoweringContext) WithClasses(classes []ClusterClass) LoweringContext {
+	l.classes = classes
+	l.defaulted = nil
 	return l
 }
 
@@ -2073,6 +2086,14 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 				// Its Properties are final, so they are checked as they stand, a value
 				// the rule recorded with Trait.RenderReserved exempt.
 				if err := enforcePlatformReserved(p.PropertySchema(), trait.Properties, trait.rendered, "properties", PropertyError{Position: "trait", Component: comp.Name, Trait: trait.Type}); err != nil {
+					return false, steps, atOrigin(err, traitOrigin)
+				}
+			}
+			// The rule receives class names, as a handler does (applyTraits).
+			if declaresSchema {
+				var err error
+				owner := classOwner{component: comp.Name, trait: trait.Type}
+				if resolvedTrait, err = t.resolveTraitClasses(owner, resolvedTrait, p.PropertySchema(), ctx, inputSources); err != nil {
 					return false, steps, atOrigin(err, traitOrigin)
 				}
 			}
