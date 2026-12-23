@@ -16,7 +16,8 @@ func celType(s oam.PropertySchema) *cel.Type {
 		return cel.DynType
 	}
 	switch s.Type {
-	case oam.PropertyTypeString:
+	case oam.PropertyTypeString, oam.PropertyTypeClass:
+		// The loader refuses a class input; its value is a string where one is read.
 		return cel.StringType
 	case oam.PropertyTypeInteger:
 		return cel.IntType
