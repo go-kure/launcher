@@ -4,6 +4,7 @@ import (
 	"bytes"
 	stderrors "errors"
 	"io"
+	"maps"
 	"reflect"
 	"regexp"
 	"slices"
@@ -313,6 +314,7 @@ func validateInputs(inputs map[string]oam.PropertySchema) error {
 		names = append(names, name)
 	}
 	sort.Strings(names)
+	left := maxResultElements
 	for _, name := range names {
 		path := "spec.inputs." + name
 		if err := checkIdent(path, name); err != nil {
@@ -320,6 +322,80 @@ func validateInputs(inputs map[string]oam.PropertySchema) error {
 		}
 		if err := validateNonProperty(path, inputs[name]); err != nil {
 			return err
+		}
+		if err := checkDefaults(path, inputs[name], &left); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// checkDefaults expands every default at and below s the way the filling does (filled.value). A
+// required field that such a value leaves out would read as null, so it is refused. Nested
+// defaults multiply, so what all of them expand to together is bounded by left.
+func checkDefaults(path string, s oam.PropertySchema, left *int) error {
+	if s.Default != nil {
+		if err := expandDefault(path+".default", s, s.Default, left); err != nil {
+			return err
+		}
+	}
+	for _, k := range slices.Sorted(maps.Keys(s.Properties)) {
+		if err := checkDefaults(path+".properties."+k, s.Properties[k], left); err != nil {
+			return err
+		}
+	}
+	if s.AdditionalPropertiesSchema != nil {
+		if err := checkDefaults(path+".additionalPropertiesSchema", *s.AdditionalPropertiesSchema, left); err != nil {
+			return err
+		}
+	}
+	if s.Items != nil {
+		return checkDefaults(path+".items", *s.Items, left)
+	}
+	return nil
+}
+
+// expandDefault walks v, a default or a part of one, as a value of the schema s.
+func expandDefault(path string, s oam.PropertySchema, v any, left *int) error {
+	if *left--; *left < 0 {
+		return invalid(path, "the defaults of the inputs expand to more than %d values", maxResultElements)
+	}
+	if oam.IsNullValue(v) {
+		if v = s.Default; v == nil {
+			return nil
+		}
+	}
+	switch x := v.(type) {
+	case map[string]any:
+		for _, k := range slices.Sorted(maps.Keys(s.Properties)) {
+			if s.Properties[k].Required && oam.IsNullValue(x[k]) {
+				return invalid(path, "leaves out the required field %q: a required field always has a value", k)
+			}
+			if err := expandDefault(path+"."+k, s.Properties[k], x[k], left); err != nil {
+				return err
+			}
+		}
+		for _, k := range slices.Sorted(maps.Keys(x)) {
+			if _, declared := s.Properties[k]; declared {
+				continue
+			}
+			var ks oam.PropertySchema
+			if s.AdditionalPropertiesSchema != nil {
+				ks = *s.AdditionalPropertiesSchema
+			}
+			if err := expandDefault(path+"."+k, ks, x[k], left); err != nil {
+				return err
+			}
+		}
+	case []any:
+		var items oam.PropertySchema
+		if s.Items != nil {
+			items = *s.Items
+		}
+		for i, e := range x {
+			if err := expandDefault(path+"["+strconv.Itoa(i)+"]", items, e, left); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

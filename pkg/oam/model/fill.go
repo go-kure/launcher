@@ -1,6 +1,7 @@
 package model
 
 import (
+	"maps"
 	"reflect"
 
 	"github.com/go-kure/launcher/pkg/oam"
@@ -30,6 +31,15 @@ func (f *filled) record(m map[string]any, nulls map[string]struct{}) {
 		f.maps = map[uintptr]filledMap{}
 	}
 	f.maps[reflect.ValueOf(m).Pointer()] = filledMap{m: m, nulls: nulls}
+}
+
+// clone is a record that an expansion adds to without changing f, so that a Scope can be used
+// again and by two callers at once.
+func (f *filled) clone() *filled {
+	if f == nil {
+		return nil
+	}
+	return &filled{maps: maps.Clone(f.maps)}
 }
 
 // nulls gives the keys recorded for m.
@@ -70,10 +80,12 @@ func (f *filled) value(s oam.PropertySchema, v any) any {
 			if _, declared := s.Properties[key]; declared {
 				continue
 			}
-			if s.AdditionalPropertiesSchema != nil {
-				set(key, *s.AdditionalPropertiesSchema)
-			} else {
+			switch {
+			case s.AdditionalPropertiesSchema == nil:
 				out[key] = e
+			// Validation removes a null under a value schema before a build reads it.
+			case !oam.IsNullValue(e):
+				set(key, *s.AdditionalPropertiesSchema)
 			}
 		}
 		for key, ks := range s.Properties {

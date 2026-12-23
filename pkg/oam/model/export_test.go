@@ -16,6 +16,14 @@ func QueryOutputsWith(sc Scope, q func(*oam.Component, func(oam.NameRequest) (st
 	return sc
 }
 
+// FilledMaps is the number of maps the record of sc holds.
+func FilledMaps(sc Scope) int {
+	if sc.filled == nil {
+		return 0
+	}
+	return len(sc.filled.maps)
+}
+
 // ExpandedParts expands c and returns what a document may read (the bound outputs of each entry of
 // spec.components) and the ids of the entries whose outputs the build published.
 func ExpandedParts(c *Compiled, tr *oam.Transformer, sc Scope) (map[string]map[string]any, map[string]bool, error) {
