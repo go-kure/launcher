@@ -133,6 +133,8 @@ func narrowMatchFields(term map[string]oam.PropertySchema) {
 	operator := item.Properties["operator"]
 	// "" is listed as the strict decode takes it.
 	operator.Enum = enumValues(orEmpty([]corev1.NodeSelectorOperator{corev1.NodeSelectorOpIn, corev1.NodeSelectorOpNotIn}))
+	// The type's own text names the operators of a label expression.
+	operator.Description = "How the field is compared with the values: In or NotIn."
 	item.Properties["operator"] = operator
 	list.Items = &item
 	term["matchFields"] = list

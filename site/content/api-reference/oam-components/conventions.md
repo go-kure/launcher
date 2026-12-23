@@ -55,7 +55,9 @@ and the `data` and `stringData` of a `secret` declare no value type: their parse
 entry by name, and the schema check would drop it first. `apiservice.service` is described by hand, as
 its Go types carry no description. The `configmap`, `secret` and `pvc` traits publish their
 kind's properties and gain the same. The schema check therefore refuses a wrongly typed value or a
-value outside a fixed set at any depth, where it was left to the build or the API server before. On
+value outside a fixed set at any depth, where it was left to the build or the API server before. An
+unquoted date under a node with no fixed set is the exception: it passes the check, and the decode
+takes or refuses it. On
 an open derived object with no value schema it reads a declared key in any letter case, as the
 build does.
 `TestComponentSchemas_FullDepth` fails on a property tree of any Component Kind that stops short,

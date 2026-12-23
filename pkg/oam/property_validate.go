@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"k8s.io/apimachinery/pkg/util/validation"
+
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam/internal/requiredfields"
 )
@@ -144,6 +146,7 @@ func validateObjectProperties(schema map[string]PropertySchema, groups keyGroups
 		name, ok := declaredName(schema, key, folds)
 		field := schema[name]
 		miscased := ok && name != key
+		shown := key // key as a refusal writes it
 		if !ok {
 			switch {
 			case valueSchema != nil:
@@ -151,6 +154,11 @@ func validateObjectProperties(schema map[string]PropertySchema, groups keyGroups
 				// handled as a declared optional key from here: its null is stripped
 				// and its value validated against the value schema.
 				field = *valueSchema
+				// The decode hides a key of a map of an API type, and this
+				// check reads it first.
+				if field.GoValue {
+					shown = shownKey(key)
+				}
 			case additionalAllowed:
 				continue
 			default:
@@ -203,7 +211,7 @@ func validateObjectProperties(schema map[string]PropertySchema, groups keyGroups
 		if miscased {
 			value = copyPropertyMap(map[string]any{key: value})[key]
 		}
-		normalized, err := validatePropertyValue(field, value, path+"."+key)
+		normalized, err := validatePropertyValue(field, value, path+"."+shown)
 		if err != nil {
 			return withUnsupportedFieldParent(err, key)
 		}
@@ -1052,6 +1060,17 @@ func shownEnumValue(value any) any {
 		return v.String()
 	}
 	return requiredfields.UnreadableValue
+}
+
+// shownKey is how a refusal writes the key of a map derived from an API type: as
+// it is where it is Readable or a qualified name such as a label key, and not at
+// all otherwise, since such a key is any text and can be a URL with a password
+// (go-kure/launcher#1878).
+func shownKey(key string) string {
+	if requiredfields.Readable(key) || len(validation.IsQualifiedName(key)) == 0 {
+		return key
+	}
+	return requiredfields.UnreadableKey
 }
 
 // isByteSlice reports a slice of bytes, named or not.
