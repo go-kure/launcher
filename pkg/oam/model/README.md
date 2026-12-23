@@ -705,8 +705,9 @@ usual cost of its length for an encoded text. `json.encode` pays one step of the
 value it visits and `yaml.encode` four, and both stop before they write more than 1,000,000 bytes,
 by a bound that can refuse a value whose text is somewhat smaller. yaml.v3 compares the keys of a
 mapping in pairs, so `yaml.parse` also pays one step for each 256 pairs: one mapping holds at most
-about 22,600 keys. It gives none for a key that is a map or a list, and refuses a text with more
-than 16 `%TAG` directives. `regex.replace` stops before it builds a result over that size, by a
+about 22,600 keys. It gives none for a key that is a map or a list, and refuses a text with a
+`%TAG` directive, a line that starts with `%TAG`: the parser copies the prefix of the directive into
+every node that uses it. `regex.replace` stops before it builds a result over that size, by a
 bound that is loose where the replacement holds `\1`. The three `regex` functions refuse a match
 that would cost more than the limit before it runs, as `matches` does. `math.greatest` and
 `math.least` of a list pay one step for each element, because cel-go charges one step where the type

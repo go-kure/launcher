@@ -186,6 +186,16 @@ func TestEncodeErrorIsStable(t *testing.T) {
 	}
 }
 
+// The same holds for a map that a site gives as it is.
+func TestResultErrorIsStable(t *testing.T) {
+	const expr = "{'b': timestamp('2026-01-01T00:00:00Z'), 'a': duration('1h'), 'c': 0.0 / 0.0}"
+	for range 30 {
+		if _, err := evalValue(t, expr); err == nil || !strings.Contains(err.Error(), "Duration") {
+			t.Fatalf("got %v, want the refusal of the duration at key a", err)
+		}
+	}
+}
+
 // What the two parsers give for the texts that README.md names.
 func TestParseLimitsOfTheText(t *testing.T) {
 	cases := []struct {
@@ -257,13 +267,34 @@ func TestYAMLParseOfAHostileText(t *testing.T) {
 			t.Errorf("allocated %d MB, want at most 50", mb)
 		}
 	})
-	t.Run("tag directives", func(t *testing.T) {
-		var b strings.Builder
-		for i := range 17 {
-			fmt.Fprintf(&b, "%%TAG !a%d! x\n", i)
+	// the parser copies the prefix of a %TAG directive into every node that uses its handle
+	t.Run("a long tag prefix", func(t *testing.T) {
+		text := "%TAG !a! x:" + strings.Repeat("y", 100000) + "\n---\n[" + strings.Repeat("!a!b 1,", 2000) + "]"
+		var err error
+		mb := allocMB(func() { _, err = eval(t, text) })
+		if err == nil || !strings.Contains(err.Error(), "%TAG") {
+			t.Errorf("got %v, want the refusal of the directive", err)
 		}
-		if _, err := eval(t, b.String()+"---\na: 1"); err == nil || !strings.Contains(err.Error(), "%TAG") {
-			t.Errorf("got %v, want the refusal of the directives", err)
+		if !raceEnabled && mb > 50 {
+			t.Errorf("allocated %d MB, want at most 50", mb)
+		}
+	})
+	t.Run("a tag directive after other lines", func(t *testing.T) {
+		for _, br := range []string{"\n", "\r", "\u0085", "\u2028", "\u2029"} {
+			if _, err := eval(t, "# c"+br+"%TAG !a! x\n---\na: 1"); err == nil || !strings.Contains(err.Error(), "%TAG") {
+				t.Errorf("line break %q: got %v, want the refusal of the directive", br, err)
+			}
+		}
+	})
+	t.Run("%TAG inside a line", func(t *testing.T) {
+		if got, err := eval(t, "a: x %TAG y"); err != nil || got != true {
+			t.Errorf("got %v, %v, want true", got, err)
+		}
+	})
+	// yaml.v3 keeps one of the two: they are one key of a Go map
+	t.Run("zero and minus zero", func(t *testing.T) {
+		if _, err := eval(t, "{-0.0: a, 0.0: b}"); err == nil || !strings.Contains(err.Error(), "same text") {
+			t.Errorf("got %v, want the refusal of the two keys", err)
 		}
 	})
 }

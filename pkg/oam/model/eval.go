@@ -933,10 +933,8 @@ func (c *converter) toGo(v ref.Val) (any, error) {
 			}
 			keys = append(keys, k)
 		}
-		// in key order, an encoding names the same value in its error in every build
-		if c.encoding {
-			slices.Sort(keys)
-		}
+		// in key order, the error names the same value in every build
+		slices.Sort(keys)
 		for _, k := range keys {
 			if len(k) > maxValueSize {
 				return nil, errors.Errorf("%w: a map key holds more than %d bytes", ErrCostLimit, maxValueSize)
