@@ -288,7 +288,7 @@ func (c *Compiled) expand(tr *oam.Transformer, sc Scope, naming func(oam.NameReq
 	sc.published = map[string]publishedComponent{}
 	sc.Loop = nil
 	for i, v := range c.locals {
-		val, _, err := c.Eval("spec.locals["+strconv.Itoa(i)+"].expr", sc)
+		val, _, err := c.eval("spec.locals["+strconv.Itoa(i)+"].expr", sc, true)
 		if err != nil {
 			return nil, err
 		}
@@ -396,7 +396,7 @@ func (c *Compiled) expandComponent(tr *oam.Transformer, base string, p Component
 	}
 	instances := []any{nil}
 	if p.ForEach != nil {
-		in, _, err := c.Eval(base+".forEach.in", sc)
+		in, _, err := c.eval(base+".forEach.in", sc, true)
 		if err != nil {
 			return nil, err
 		}

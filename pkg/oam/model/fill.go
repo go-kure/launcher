@@ -1,0 +1,114 @@
+package model
+
+import (
+	"reflect"
+
+	"github.com/go-kure/launcher/pkg/oam"
+)
+
+// filled records the maps the filling of one scope built, and for each the declared keys that
+// hold null. Such a key is there for an expression to read, and is not written into a property:
+// in an object the target leaves open, a null is a value of its own.
+//
+// A CEL map gives back the Go map it was made from, so a map an expression passes on is found
+// again by its address. The record holds the map itself, so no other map takes that address
+// while the record lives. A nil record holds nothing.
+type filled struct {
+	maps map[uintptr]filledMap
+}
+
+type filledMap struct {
+	m     map[string]any
+	nulls []string
+}
+
+func (f *filled) record(m map[string]any, nulls []string) {
+	if f == nil || len(nulls) == 0 {
+		return
+	}
+	if f.maps == nil {
+		f.maps = map[uintptr]filledMap{}
+	}
+	f.maps[reflect.ValueOf(m).Pointer()] = filledMap{m: m, nulls: nulls}
+}
+
+// nulls gives the keys recorded for m.
+func (f *filled) nulls(m any) []string {
+	native, ok := m.(map[string]any)
+	if f == nil || !ok {
+		return nil
+	}
+	return f.maps[reflect.ValueOf(native).Pointer()].nulls
+}
+
+// value is what an expression reads for a value of the schema s written as v. A value that is
+// absent or null takes the default, and is null without one. Below that, every declared property
+// of an object is there, and so are those of the values of an open object with a value schema and
+// of the items of a list. Whatever it fills is a new map or list: neither v nor the default of s
+// is written.
+func (f *filled) value(s oam.PropertySchema, v any) any {
+	if oam.IsNullValue(v) {
+		if s.Default == nil {
+			return nil
+		}
+		v = copyValue(s.Default)
+	}
+	switch x := v.(type) {
+	case map[string]any:
+		if len(s.Properties) == 0 && s.AdditionalPropertiesSchema == nil {
+			return x
+		}
+		out := make(map[string]any, max(len(x), len(s.Properties)))
+		var nulls []string
+		set := func(key string, ks oam.PropertySchema) {
+			out[key] = f.value(ks, x[key])
+			if out[key] == nil {
+				nulls = append(nulls, key)
+			}
+		}
+		for key, e := range x {
+			if _, declared := s.Properties[key]; declared {
+				continue
+			}
+			if s.AdditionalPropertiesSchema != nil {
+				set(key, *s.AdditionalPropertiesSchema)
+			} else {
+				out[key] = e
+			}
+		}
+		for key, ks := range s.Properties {
+			set(key, ks)
+		}
+		f.record(out, nulls)
+		return out
+	case []any:
+		if s.Items == nil {
+			return x
+		}
+		out := make([]any, len(x))
+		for i, e := range x {
+			out[i] = f.value(*s.Items, e)
+		}
+		return out
+	}
+	return v
+}
+
+// copyValue copies the maps and lists of a default.
+func copyValue(v any) any {
+	switch x := v.(type) {
+	case map[string]any:
+		out := make(map[string]any, len(x))
+		for k, e := range x {
+			out[k] = copyValue(e)
+		}
+		return out
+	case []any:
+		out := make([]any, len(x))
+		for i, e := range x {
+			out[i] = copyValue(e)
+		}
+		return out
+	}
+	return v
+}

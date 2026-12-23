@@ -241,8 +241,7 @@ ExternalSecret creates (it takes the ExternalSecret's name). The model publishes
 its output `settings`.
 
 **Not shipped:** a session token; the Velero credentials format (not confirmed); a bucket; a mount of the
-CA. A nested input's schema default is not applied by the loader, so the model reads an absent `format`
-as `plain` itself.
+CA.
 
 ## The workload model
 
@@ -336,7 +335,7 @@ parse) and refuses them with its own text.
 - An input object must declare every key it takes. `env`, `envFrom`, `resources`, `monitoring.rules`
   and `database.backup`, `database.databases` and `database.managedRoles` declare theirs, and a key they do not declare is refused.
 - A `null` is written to a generic-route object, and the CRD refuses it. So `path` and `interval`
-  are written as `/metrics` and `30s` when unset. The `monitoring` trait leaves both out and lets
+  are inputs with the defaults `/metrics` and `30s`. The `monitoring` trait leaves both out and lets
   VictoriaMetrics' defaults apply.
 - An emitted component is named `<component>-<entry name>`, and `objectName` is refused on it. So `scrapeName` and
   `ruleName` are the suffix of the object name (defaults `<component>-scrape` and
@@ -345,7 +344,11 @@ parse) and refuses them with its own text.
   group, `replicas` and `scaling`. `exposure` and `port` are read in `service` mode only and are not
   read in another.
   `monitoring.port` is required in `worker` and `job` mode; without it the build fails with
-  `no such key: port` and names the entry of `spec.components`.
+  `no such key: port is required in worker and job mode` and names the entry of `spec.components`.
+  A model cannot state that check itself yet, so it reads a key that says why.
+- A group nobody wrote, such as `database`, `scaling` or `volume`, has no default and is null, so
+  the model switches its components on by `inputs.database != null`; an empty one (`database: {}`)
+  is written, and its fields are there.
 - The scrape selects the application and component labels (`self.selector`), so it does not depend
   on what the Deployment or the Job is named.
 

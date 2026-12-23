@@ -20,12 +20,12 @@ spec:
         properties:
           name: {type: string, required: true}
           port: {type: integer, required: true}
-          protocol: {type: string}
+          protocol: {type: string, default: TCP}
     storage:
       type: object
       properties:
         size: {type: string, required: true}
-        mountPath: {type: string}
+        mountPath: {type: string, default: /data}
     env:
       type: array
       items:
@@ -73,14 +73,14 @@ spec:
         clusterIP: None
         ports: >-
           ${ inputs.ports.map(p, {'name': p.name, 'port': p.port,
-          'protocol': 'protocol' in p ? p.protocol : 'TCP'}) }
+          'protocol': p.protocol}) }
 
     - id: client
       type: service@v1
       properties:
         ports: >-
           ${ inputs.ports.map(p, {'name': p.name, 'port': p.port,
-          'protocol': 'protocol' in p ? p.protocol : 'TCP'}) }
+          'protocol': p.protocol}) }
 
     - id: config
       type: configmap@v1
@@ -112,10 +112,10 @@ spec:
                 env: "${ inputs.env }"
                 ports: >-
                   ${ inputs.ports.map(p, {'name': p.name, 'containerPort': p.port,
-                  'protocol': 'protocol' in p ? p.protocol : 'TCP'}) }
+                  'protocol': p.protocol}) }
                 volumeMounts: >-
                   ${ (inputs.storage != null ?
-                  [{'name': 'data', 'mountPath': 'mountPath' in inputs.storage ? inputs.storage.mountPath : '/data'}] : []) +
+                  [{'name': 'data', 'mountPath': inputs.storage.mountPath}] : []) +
                   (inputs.config != null ?
                   [{'name': 'config', 'mountPath': inputs.config.mountPath}] : []) }
             volumes: >-

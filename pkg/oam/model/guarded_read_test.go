@@ -266,13 +266,14 @@ func TestCompile_AWhenThatReadsAnotherNameIsNoGuard(t *testing.T) {
 	}
 }
 
-// A key of an object input is tested with `in`, and has() is refused with that advice.
+// A declared field is compared with null and a key an object does not declare is tested with
+// `in`; has() is refused with that advice.
 func TestCompile_HasIsRefusedWithTheIdiom(t *testing.T) {
 	doc := strings.Replace(modelHeader, "  components:\n", "  inputs:\n    obj: {type: object}\n  components:\n", 1) +
 		reader("", "${ has(inputs.obj.key) }")
 	wantInvalid(t, compileDoc(t, doc),
-		"has() is not available in expressions: compare an optional input with null (inputs.x == null)",
-		"'key' in inputs.obj")
+		"has() is not available in expressions: compare an optional input or a declared field of an object input with null",
+		"inputs.obj.key == null", "'key' in inputs.obj")
 }
 
 func guardedScope(db bool) model.Scope {
