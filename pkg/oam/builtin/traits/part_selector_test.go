@@ -157,6 +157,12 @@ func passthroughPart() oam.Component {
 	}}}
 }
 
+func helmPart() oam.Component {
+	return oam.Component{Name: "app-chart", Type: "helmrelease", Properties: map[string]any{"chart": map[string]any{
+		"spec": map[string]any{"chart": "db", "sourceRef": map[string]any{"kind": "HelmRepository", "name": "charts"}},
+	}}}
+}
+
 // The selector of a Service that names none is the one part with pods beside it;
 // with nothing to name, or something launcher cannot see into, the component's.
 func TestPartSelector_ServiceWithoutPods(t *testing.T) {
@@ -169,6 +175,7 @@ func TestPartSelector_ServiceWithoutPods(t *testing.T) {
 		{"a trait's job is not fronted", []oam.Component{apiPart(oam.Trait{Type: "backup-lowered"}), servicePart()}, "app-api"},
 		{"no pod part", []oam.Component{servicePart()}, ""},
 		{"a passthrough beside one pod part", []oam.Component{apiPart(), passthroughPart(), servicePart()}, ""},
+		{"a Helm release beside a deployment part", []oam.Component{apiPart(), helmPart(), servicePart()}, ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -354,6 +361,55 @@ func TestPartSelector_TraitMadePartLoweredAgain(t *testing.T) {
 	tr.RegisterTraitLowering(workerLowering{})
 	selectors, pods := selectorsAndPods(t, appObjects(t, tr, oam.Component{Name: "app", Type: "parts"}))
 	wantSelects(t, selectors, pods, "app-api", "app-worker")
+}
+
+// emitLowering is a trait lowering rule of the type name that emits parts.
+type emitLowering struct {
+	name  string
+	parts []oam.Component
+}
+
+func (l emitLowering) TraitType() string { return l.name }
+
+func (l emitLowering) LowerTrait(_ *oam.Trait, _ oam.LoweringContext) (oam.LoweringResult, error) {
+	return oam.LoweringResult{Components: slices.Clone(l.parts)}, nil
+}
+
+// A rule keeps the input's name for the workload and names a Service beside it.
+// A trait on the workload makes pods too: the Service selects the workload.
+func TestPartSelector_ServiceBesideThePartThatKeptTheName(t *testing.T) {
+	workload := oam.Component{Name: "app", Type: "deployment", Properties: rawDeploymentProps("app", "ghcr.io/org/api:v1"),
+		Traits: []oam.Trait{{Type: "backup-lowered"}}}
+	tr := partsTransformer(workload, servicePart())
+	selectors, pods := selectorsAndPods(t, appObjects(t, tr, oam.Component{Name: "app", Type: "parts"}))
+	wantSelects(t, selectors, pods, "app", "app-backup")
+}
+
+// A part that a later rule lowers under its own name stays beside the Service
+// that was emitted with it.
+func TestPartSelector_ServiceBesideALoweredPart(t *testing.T) {
+	web := oam.Component{Name: "app-web", Type: "webservice", Properties: map[string]any{"image": "ghcr.io/org/web:v1", "port": 8080},
+		Traits: []oam.Trait{{Type: "backup-lowered"}}}
+	tr := partsTransformer(web, servicePart())
+	selectors, pods := selectorsAndPods(t, appObjects(t, tr, oam.Component{Name: "app", Type: "parts"}))
+	wantSelects(t, selectors, pods, "app-web", "app-backup")
+}
+
+// What one trait rule made is no part of what another made.
+func TestPartSelector_ServiceOfOneTraitBesideTheJobOfAnother(t *testing.T) {
+	tr := partsTransformer(apiPart(oam.Trait{Type: "expose-lowered"}, oam.Trait{Type: "backup-lowered"}))
+	tr.RegisterTraitLowering(emitLowering{name: "expose-lowered", parts: []oam.Component{servicePart()}})
+	selectors, pods := selectorsAndPods(t, appObjects(t, tr, oam.Component{Name: "app", Type: "parts"}))
+	wantSelects(t, selectors, pods, "app-api", "app-backup")
+}
+
+// A Service and a Job that one trait rule emits together find each other.
+func TestPartSelector_ServiceAndJobOfOneTrait(t *testing.T) {
+	job := oam.Component{Name: "app-batch", Type: "cronjob", Properties: rawCronjobProps("ghcr.io/org/batch:v1", map[string]any{"restartPolicy": "OnFailure"})}
+	tr := partsTransformer(apiPart(oam.Trait{Type: "batch-lowered"}))
+	tr.RegisterTraitLowering(emitLowering{name: "batch-lowered", parts: []oam.Component{job, servicePart()}})
+	selectors, pods := selectorsAndPods(t, appObjects(t, tr, oam.Component{Name: "app", Type: "parts"}))
+	wantSelects(t, selectors, pods, "app-batch", "app-api")
 }
 
 func TestPartSelector_TraitMadePodIsNotSelected(t *testing.T) {
