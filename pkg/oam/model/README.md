@@ -393,7 +393,9 @@ model can pass an input object on whole (`resources: ${ inputs.resources }`), an
 gets what was written and what has a default, with no new `key: null`, which an open object such as
 a chart's values would read as a value. A null under a key that the object does not declare stays.
 Under an `additionalPropertiesSchema` it reads as not written and the key is not there, as after the
-validation of a build.
+validation of a build. `json.encode` and `yaml.encode` leave out the same keys. A comparison,
+`size()`, `in` and a macro over an input see them, so `inputs.obj == {'a': 'z'}` is false where
+`obj` declares a second field that nobody wrote.
 
 The groups of an object (`exclusive`, `atLeastOne`, `requiredWhen`, `required`) judge what the
 component wrote, before anything is filled. A filled default does travel with an object passed on,

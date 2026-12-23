@@ -49,7 +49,11 @@ const compareBudgetName = "@compare-budget"
 var budgetedCalls = []string{operators.Equals, operators.NotEquals, operators.In, "distinct", "flatten", "join"}
 
 // compareBudget is the steps left to the comparisons of one site evaluation.
-type compareBudget struct{ left int }
+type compareBudget struct {
+	left int
+	// filled is the record of the scope, so that an encoder leaves out what the filling added.
+	filled *filled
+}
 
 func newCompareBudget() *compareBudget { return &compareBudget{left: maxCompareSteps} }
 
