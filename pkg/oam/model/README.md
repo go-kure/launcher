@@ -161,7 +161,8 @@ spec:
 `metadata`, `spec.inputs`, `spec.exclusive`, `spec.locals` and `spec.components` take the
 rules of the table above, including the refusal of `boundedBy` and `derived` on an input: neither a
 model nor a trait document can state what bounds an input or whether launcher computes it, because
-nothing holds such a statement (go-kure/launcher#1956). A trait differs from a model in three fields:
+nothing holds such a statement (go-kure/launcher#1956). A trait has no `spec.traitsTo`, and it
+differs from a model in three more fields:
 
 | Field | Rule |
 |---|---|
@@ -171,9 +172,10 @@ nothing holds such a statement (go-kure/launcher#1956). A trait differs from a m
 
 `model.LoadTrait` decodes strictly and checks as `model.Load` does: one document, no anchors,
 aliases or merge keys, an unknown field refused with its name and line, a null entry in a typed
-list refused with its path. Its checks run in document order: the metadata,
-`spec.supports`, the inputs in alphabetical order of their names, the exclusive groups, then the
-locals, the entries of `spec.components` and the carrier traits.
+list refused with its path. Its checks run in this order: the metadata,
+`spec.supports`, the inputs in alphabetical order of their names, the exclusive groups, the
+locals, then that the document has an entry of `spec.components` or a carrier trait, then the
+entries of `spec.components` and the carrier traits.
 
 ### Trait lowering
 
@@ -773,5 +775,5 @@ identity names one definition: a changed model under the same identity must use 
 
 `Load` returns the first failure. The YAML, `apiVersion` and `kind` checks come first. Then come the
 null and duplicate-key checks, the metadata, the inputs in alphabetical order of
-their names (a Go map keeps no document order), the locals and the entries of `spec.components` in document order, then
-the output keys in alphabetical order.
+their names (a Go map keeps no document order), `spec.exclusive`, the locals and the entries of
+`spec.components` in document order, `spec.traitsTo`, then the output keys in alphabetical order.
