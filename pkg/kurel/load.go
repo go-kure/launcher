@@ -416,6 +416,11 @@ func (l *loader) assemble() (*Package, error) {
 		return nil, l.err()
 	}
 	pkg.documents = l.documents
+	sum, err := digest(pkg.documents, pkg.Files)
+	if err != nil {
+		return nil, errors.Wrap(err, "loading package")
+	}
+	pkg.Digest = sum
 	return pkg, nil
 }
 

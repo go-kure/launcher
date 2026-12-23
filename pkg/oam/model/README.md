@@ -771,7 +771,7 @@ identity names one definition: a changed model under the same identity must use 
 | `(*Model).Identity()` | The model identity as written in `metadata`. |
 | `(*Model).Key()` | The identity with the version in the canonical form (`name@v2.0.0`). The registry returns a version as it was registered, so compare and store this form (`oam.TypeID.Canonical`). |
 | `model.RefuseIndirection(n)` | Fails on the first anchor, alias or merge key of a YAML node tree, naming its line. It is the check `Load` makes, for a loader of another document with the same rule (`pkg/kurel`). |
-| `model.RefuseNullElements(n, doc)` | Fails on a null element of a typed list of the document node `n`, which decodes into the type `doc`, and on two keys of free-form content that YAML reads as one. It is the check `Load` makes, for the same use. |
+| `model.RefuseNullElements(n, doc)` | Fails on a null element of a typed list of the content node `n` (the root of a document, not the document node), which decodes into the type `doc`, and on two keys of free-form content that YAML reads as one. A null element inside free-form content is kept. It is the check `Load` makes, for the same use. |
 
 `Load` returns the first failure. The YAML, `apiVersion` and `kind` checks come first. Then come the
 null and duplicate-key checks, the metadata, the inputs in alphabetical order of

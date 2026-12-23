@@ -16,10 +16,11 @@ func RefuseIndirection(n *yaml.Node) error {
 	return unprefixed(refuseIndirection(n), "model: ")
 }
 
-// RefuseNullElements fails on a null element of a typed list of the document
-// node n, which decodes into the type doc, and on two keys of free-form content
-// that YAML reads as one. It is the check Load makes of a model, for a loader of
-// another document that takes the same rule.
+// RefuseNullElements fails on a null element of a typed list of the content
+// node n (the root of a document, not the document node), which decodes into the
+// type doc, and on two keys of free-form content that YAML reads as one. A null
+// element inside free-form content is kept. It is the check Load makes of a
+// model, for a loader of another document that takes the same rule.
 func RefuseNullElements(n *yaml.Node, doc reflect.Type) error {
 	return unprefixed(refuseNullElements(n, doc, ""), ErrInvalid.Error()+": ")
 }

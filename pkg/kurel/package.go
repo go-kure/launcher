@@ -23,7 +23,7 @@ const PackageKind = "Package"
 //
 // A loaded package does not depend on its layout: whether the documents sit in
 // one stream or in several files, and whether a data file is on disk or inline,
-// gives the same exported fields.
+// gives the same exported fields, the digest included.
 type Package struct {
 	APIVersion string          `yaml:"apiVersion"`
 	Kind       string          `yaml:"kind"`
@@ -33,6 +33,10 @@ type Package struct {
 	// Files holds every data file of the package by its path: the files on
 	// disk and the entries of spec.files alike.
 	Files map[string][]byte `yaml:"-"`
+
+	// Digest identifies the content of the package, as "sha256:<64 hex>"
+	// (docs/kurel/design.md §9 item 7).
+	Digest string `yaml:"-"`
 
 	// documents holds every package document, the Package included, ordered by
 	// kind and name. The documents of the other kinds are decoded by the step
