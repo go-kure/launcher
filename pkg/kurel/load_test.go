@@ -235,6 +235,38 @@ func TestLoadRefuses(t *testing.T) {
 			map[string]string{"p.yaml": valid + "  bogus: 1\n", "x.yaml": "apiVersion: launcher.gokure.dev/v1alpha1\nkind: Nope\n"},
 			[]string{"field bogus not found", `kind "Nope" is not a package kind`},
 		},
+		"two documents of one name": {
+			map[string]string{"p.yaml": valid, "a.yaml": modelDocument, "b.yaml": modelDocument},
+			[]string{`more than one Model document named "db.example.org": a.yaml line 1, b.yaml line 1`},
+		},
+		"inline package document": {
+			map[string]string{"p.yaml": valid + "  files:\n    m.yaml: \"apiVersion: launcher.gokure.dev/v1alpha1\\nkind: Model\\n\"\n"},
+			[]string{`p.yaml: line 18: spec.files: "m.yaml": holds a launcher document of kind "Model"`},
+		},
+		"inline profile no example names": {
+			map[string]string{"p.yaml": valid + "  files:\n    c.yaml: \"apiVersion: launcher.gokure.dev/v1alpha1\\nkind: ClusterProfile\\n\"\n"},
+			[]string{"c.yaml: holds a ClusterProfile"},
+		},
+		"header behind an alias": {
+			map[string]string{"p.yaml": valid, "x.yaml": "v: &v launcher.gokure.dev/v1alpha1\napiVersion: *v\nkind: Model\n"},
+			[]string{"x.yaml: line ", "anchors, aliases and merge keys are not supported"},
+		},
+		"header behind a merge key": {
+			map[string]string{"p.yaml": valid, "x.yaml": "b: &b {apiVersion: launcher.gokure.dev/v1alpha1, kind: Model}\n<<: *b\n"},
+			[]string{"x.yaml: line ", "anchors, aliases and merge keys are not supported"},
+		},
+		"path annotation outside": {
+			map[string]string{"p.yaml": strings.Replace(valid, "  version: v1.0.0\n", "  version: v1.0.0\n  annotations: {launcher.gokure.dev/path: ../o.yaml}\n", 1)},
+			[]string{`metadata.annotations: launcher.gokure.dev/path "../o.yaml" is outside the package`},
+		},
+		"path annotation of a model outside": {
+			map[string]string{"p.yaml": valid, "m.yaml": strings.Replace(modelDocument, "  version: v1\n", "  version: v1\n  annotations: {launcher.gokure.dev/path: /etc/m.yaml}\n", 1)},
+			[]string{`m.yaml: line 1: metadata.annotations: launcher.gokure.dev/path "/etc/m.yaml" is outside the package`},
+		},
+		"long example name": {
+			map[string]string{"p.yaml": valid + "  examples:\n    " + strings.Repeat("n", 500) + ": {profile: none}\n"},
+			[]string{"spec.examples." + strings.Repeat("n", 64) + "....profile"},
+		},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -314,6 +346,44 @@ func TestLoadStopsOnACancelledContext(t *testing.T) {
 	}
 	if _, err := kurel.LoadDocuments(ctx, [][]byte{[]byte(oneStream)}); !errors.Is(err, context.Canceled) {
 		t.Errorf("LoadDocuments = %v, want context.Canceled", err)
+	}
+	if _, err := kurel.LoadDocuments(ctx, nil); !errors.Is(err, context.Canceled) {
+		t.Errorf("LoadDocuments of nothing = %v, want context.Canceled", err)
+	}
+	// Cancelled while the last file of the walk is read.
+	ctx, cancel = context.WithCancel(context.Background())
+	defer cancel()
+	fsys := cancelOnOpen{FS: mapFS(splitFiles()), name: "package.yaml", cancel: cancel}
+	if _, err := kurel.Load(ctx, fsys); !errors.Is(err, context.Canceled) {
+		t.Errorf("Load cancelled at the last file = %v, want context.Canceled", err)
+	}
+}
+
+// cancelOnOpen cancels a context when the file name is opened.
+type cancelOnOpen struct {
+	fs.FS
+	name   string
+	cancel context.CancelFunc
+}
+
+func (c cancelOnOpen) Open(name string) (fs.File, error) {
+	if name == c.name {
+		c.cancel()
+	}
+	return c.FS.Open(name)
+}
+
+// An error names the path and line it is about, and the errors are ordered by
+// them.
+func TestLoadLocatesEveryError(t *testing.T) {
+	_, err := kurel.Load(context.Background(), mapFS(map[string]string{
+		"a.yaml": "apiVersion: launcher.gokure.dev/v1alpha1\nkind: Nope\n",
+		"z.yaml": packageHead + packageBody + "  examples:\n    e: {profile: none}\n",
+	}))
+	want := "a.yaml: line 1: kind \"Nope\" is not a package kind\n" +
+		"z.yaml: line 18: spec.examples.e.profile: \"none\" is no data file of the package"
+	if err == nil || err.Error() != want {
+		t.Errorf("Load = %v, want %q", err, want)
 	}
 }
 

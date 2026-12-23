@@ -2,7 +2,9 @@ package kurel
 
 import (
 	"encoding/base64"
+	"maps"
 	"regexp"
+	"slices"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -129,7 +131,8 @@ func checkMetadata(md PackageMetadata) []error {
 	if !packageVersionRe.MatchString(md.Version) {
 		found = append(found, errors.Errorf("metadata.version: %q is not v<major>.<minor>.<patch>", md.Version))
 	}
-	for key := range md.Annotations {
+	// The path of the annotation is checked with that of every package document.
+	for _, key := range slices.Sorted(maps.Keys(md.Annotations)) {
 		if key != pathAnnotation {
 			found = append(found, errors.Errorf("metadata.annotations: %q is not supported, only %s", key, pathAnnotation))
 		}

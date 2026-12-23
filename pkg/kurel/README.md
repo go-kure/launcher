@@ -55,7 +55,11 @@ pkg, err := kurel.Load(ctx, os.DirFS("./hello"))
   are refused. The `Package` is also decoded strictly: an unknown field is refused. Its input declarations
   (`spec.inputs`) are kept as written and not checked yet. A document of another kind is checked for its group,
   kind and name only. No expression is evaluated.
-- The error names every failure, with its path and line.
+- Two documents of one kind and name are refused. The `launcher.gokure.dev/path` annotation of a document
+  must be a path inside the package.
+- An inline `.yaml`, `.yml` or `.json` file is data too: one that holds a package document is refused.
+- A file system error ends the load at once. Otherwise the error joins every failure the load found, ordered
+  by path and line. A document that fails one check is not checked further, so fixing it can show more.
 
 ## What it must not do
 
