@@ -53,6 +53,10 @@ func TestSchemaAgainstValidator(t *testing.T) {
 	ab := map[string]S{"a": str, "b": str}
 	group := oam.ExclusiveGroup{Keys: []string{"a", "b"}}
 	requiredGroup := oam.ExclusiveGroup{Keys: []string{"a", "b"}, Required: true}
+	// An open object a handler decodes into an API type, holding the key "a".
+	apiType := func(a S) S {
+		return S{Type: oam.PropertyTypeObject, GoValue: true, AdditionalProperties: true, Properties: map[string]S{"a": a}}
+	}
 	lists := map[string]S{"l": {Type: oam.PropertyTypeArray, Items: &str}, "m": {Type: oam.PropertyTypeArray, Items: &str}}
 	when := map[string]S{"mode": str, "name": {Type: oam.PropertyTypeString, RequiredWhen: &oam.RequiredWhen{Key: "mode", Equals: "named"}}}
 	whenWritten := map[string]S{"mode": str, "name": {Type: oam.PropertyTypeString, RequiredWhen: &oam.RequiredWhen{Key: "mode"}}}
@@ -107,12 +111,12 @@ func TestSchemaAgainstValidator(t *testing.T) {
 		{"a platform-reserved key", one(S{Type: oam.PropertyTypeString, PlatformReserved: true}), value("x"), false, true,
 			"looser: the same schema describes the platform's rendering, which writes the key"},
 		{"null at an optional key with an enum and no type", one(S{Enum: []any{"x"}}), value(nil), true, false, stricterNull},
-		{"a byte slice enum member", one(S{Type: oam.PropertyTypeArray, Enum: []any{[]byte{1, 2}}}), value([]any{1, 2}), true, false,
-			"stricter: JSON writes the member as base64 text"},
-		{"the short text of a float32 enum member", one(S{Type: oam.PropertyTypeNumber, Enum: []any{float32(0.1)}}), value(0.1), false, true,
-			"looser: launcher compares the widened float32"},
 		{"an integer above the int range", one(S{Type: oam.PropertyTypeInteger}), value(uint64(math.MaxInt64) + 1), false, true,
 			"looser: launcher cannot hold the number"},
+		{"a wrong value under a key in another letter case, on an API type", one(apiType(str)), value(map[string]any{"A": 1}), false, true,
+			"looser: JSON Schema matches names by their exact case"},
+		{"a required key in another letter case, on an API type", one(apiType(requiredStr)), value(map[string]any{"A": "1"}), true, false,
+			"stricter: JSON Schema matches names by their exact case"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

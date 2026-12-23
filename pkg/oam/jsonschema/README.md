@@ -57,7 +57,7 @@ The schema **refuses** what launcher accepts:
 | Written | Why |
 |---|---|
 | `null` at an optional key that has a type or an enum, or under a map key whose value schema has one | launcher treats it as not written |
-| a value equal to a `[]byte` enum member | the schema holds the base64 text JSON writes for the member |
+| a required key in another letter case, on an open object a handler decodes into an API type | launcher reads it as the declared key; JSON Schema has no case-insensitive names |
 | a required key left out that a capability binding, or a component's capability default, would supply | the schema describes the whole element |
 | no key of a required exclusive group, or of an at-least-one group, at the top level of a type | as above |
 | `scope` on a trait that does not declare it | launcher reads it on any trait to pick a capability binding |
@@ -69,5 +69,5 @@ The schema **accepts** what launcher refuses:
 | a platform-reserved key | the same schema describes the platform's own rendering, which writes it; read `x-launcher-platform-reserved` |
 | a property or value a version gate refuses | the refusal needs the cluster profile; read the gate keys |
 | an integer above `math.MaxInt` | launcher cannot hold it; the schema states no bound |
-| a `float32` enum member's short text, such as `0.1` | launcher compares the widened value, `0.10000000149011612` |
+| a wrong value, or a second key of a group, under a key in another letter case on such an object | the schema sees a key the object leaves open |
 | a `scope` that is no string, on a trait that declares no schema | launcher reads `scope` as a string on any trait |
