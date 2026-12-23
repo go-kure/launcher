@@ -698,7 +698,7 @@ to a `role-deployment` component, always take that selector. The raw `deployment
 the two labels to the template and keeps the authored selector as written. Left out, the
 selector is derived from the two labels. The compiler cannot check this field, so generation
 does: a selector that does not match the labels the pod template ends with is refused. An
-authored selector on any other label therefore needs that label on the pods, written in
+authored selector that requires any other label therefore needs that label on the pods, written in
 `template.metadata` or added by the `metadata` trait. The labels an author adds with
 `podMetadata` go on the pod template only, so on `webservice` and `worker` they cannot make the
 two disagree. A raw `job` takes its selector the same way,

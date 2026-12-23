@@ -683,8 +683,8 @@ func selectorAndPodLabels(content map[string]any, path []string, labelMap bool) 
 // (checkComponentLabel), and an absent or null one has no pods to label.
 //
 // The wrapper writes the labels of own one after the other, so a selector may
-// match the template only once another of them is there: label is judged on the
-// template with the others added.
+// match the template only before or only after another of them is there: label
+// is judged on the template as it is and with the others added.
 func selectorRulesOutLabel(spec map[string]any, selector *metav1.LabelSelector, label ownLabelKey, own []ownLabelKey) (bool, error) {
 	template, found, err := objectField(spec, "template")
 	if err != nil || !found {
@@ -696,6 +696,9 @@ func selectorRulesOutLabel(spec map[string]any, selector *metav1.LabelSelector, 
 	}
 	if _, carried := podLabels[label.key]; carried {
 		return false, nil
+	}
+	if selectorRulesOut(selector, podLabels, label.key, label.value) {
+		return true, nil
 	}
 	for _, other := range own {
 		if _, carried := podLabels[other.key]; !carried && other.key != label.key {
