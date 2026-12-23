@@ -103,6 +103,15 @@ func TestFullDepth_Documents(t *testing.T) {
 		},
 		{name: "a null nested key", kind: "ingress", props: depthPath(map[string]any{"path": nil})},
 		{
+			name: "a map key that is not readable", kind: "storageclass",
+			props: map[string]any{
+				"provisioner": "example.com/disk",
+				"parameters":  map[string]any{"https://user:hunter2@example.com": true},
+			},
+			check: "parameters.[a key that could not be read]",
+			hides: "hunter2",
+		},
+		{
 			name: "an invalid label key with a null value", kind: "persistentvolumeclaim",
 			props: map[string]any{"size": "1Gi", "selector": map[string]any{"matchLabels": map[string]any{"tier": "db", "not a key": nil}}},
 		},
@@ -185,6 +194,17 @@ func TestFullDepth_Documents(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The operator of a field selector describes the two it takes, not those of the
+// label expression whose Go type it shares.
+func TestFullDepth_FieldSelectorOperatorText(t *testing.T) {
+	schema := registry.ComponentHandlers()["persistentvolume"].(oam.PropertySchemaProvider).PropertySchema()
+	term := schema["nodeAffinity"].Properties["required"].Properties["nodeSelectorTerms"].Items
+	got := term.Properties["matchFields"].Items.Properties["operator"].Description
+	if strings.Contains(got, "Exists") || !strings.Contains(got, "In or NotIn") {
+		t.Errorf("matchFields operator description = %q", got)
 	}
 }
 
