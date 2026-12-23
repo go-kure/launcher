@@ -127,7 +127,8 @@ Smaller rules, each closing one trap:
 - A `.yaml`, `.yml` or `.json` file that is neither a package document nor named by one is an error
   in `kurel validate`. This catches a model whose `apiVersion` has a typo.
 - In a package document anchors, aliases, merge keys, keys that are not strings, tags of its own,
-  NaN and Inf are refused, each with its line.
+  NaN and Inf are refused, each with its line. A document with an anchor, an alias or a merge key
+  gets one error, for the first of them, and its other values are judged once it has none.
 - The errors of a load are collected and ordered by path and line.
 - A `ClusterProfile` document may sit in a package only at a path that an example names (§3.2). It
   is loaded as a profile for that example, never as part of the package. For the digest it is a
@@ -2353,7 +2354,7 @@ does not generate itself.
 7. **A package digest.** SHA-256 over sorted lines, each ending in a newline: one line
    `doc <kind> <name> <sha256 of the document as compact JSON with sorted keys>` per package
    document (a `PackagePart`, which has no name, writes `-` as its name), without the
-   `launcher.gokure.dev/path` annotation and without `spec.files`, and one line
+   `launcher.gokure.dev/path` annotation and, for the `Package`, without `spec.files`, and one line
    `file <path> <sha256 of the file's bytes>` per data file. A data file
    is a `file` line wherever it sits, on disk or inline in `spec.files` (an inline text is hashed as
    its UTF-8 bytes, a `base64:` entry as its decoded bytes), and an example's values and profile are
@@ -2365,11 +2366,14 @@ does not generate itself.
    as `\u` and four lowercase hex digits; every other character stands as itself, `<`, `>` and `&`
    included. A null is `null`. A number, a boolean or a date stands as its YAML type, a space and its
    text as written (`!!int 0x1A`, `!!float 1.50`, `!!bool True`), because the same text loads
-   differently into a text field and a number field. So `0x1A` and `26` differ. The type is the one
-   `gopkg.in/yaml.v3` gives the scalar, or the tag written on it. An `annotations` map or a `spec`
-   that is empty, null, or held only what is removed is left out. The digest is written
-   `sha256:<64 hex>`. No name or path holds a newline or another control character, so no line can be
-   read as two; a space in a path does no harm, as the hash at the end has a fixed length. `Load` computes the digest while it reads the package, so every loaded package
+   differently into a text field and a number field. So `0x1A` and `26` differ. That text is the
+   scalar as YAML reads it, without quotes and with its escapes resolved: `!!int "\x31"` stands as
+   `!!int 1`. The type is the one `gopkg.in/yaml.v3` gives the scalar, or the tag written on it; a
+   value tagged `!!merge`, which a plain `<<` is, counts as a string. `metadata.annotations` of any
+   document, and `spec` of the `Package`, are left out where they are empty or null, or held only
+   what is removed. The digest is written `sha256:<64 hex>`. No name or path holds a newline or
+   another control character, so no line can be read as two; a space in a path does no harm, as the
+   hash at the end has a fixed length. `Load` computes the digest while it reads the package, so every loaded package
    has one, in the first release; `pack` and `unpack` come later. So a directory and its packed file
    have the same digest (§3.9). Because output order never depends on files (item 6), two packages
    with the same digest give the same output for the same values, profile, name, namespace and label domain.
