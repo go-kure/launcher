@@ -287,6 +287,7 @@ func (c *Compiled) expand(tr *oam.Transformer, sc Scope, naming func(oam.NameReq
 	sc.Components = map[string]map[string]any{}
 	sc.published = map[string]publishedComponent{}
 	sc.Loop = nil
+	sc.filled = sc.filled.clone()
 	for i, v := range c.locals {
 		val, _, err := c.eval("spec.locals["+strconv.Itoa(i)+"].expr", sc, true)
 		if err != nil {

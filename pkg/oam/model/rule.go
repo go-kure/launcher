@@ -240,7 +240,8 @@ func (r *Rule) needNamer(lctx oam.LoweringContext) error {
 // ModelScope is the Scope a lowering builds for m written with properties as the component named
 // component, in the application named application, as TraitScope is for a trait: Inputs filled with
 // the defaults at every depth, Self with its Selector nil (set it where the transform's domain is
-// not the default) and Ctx nil. A caller of (*Compiled).ManifestInlines takes the scope of a model
+// not the default) and Ctx nil. For a model that another model emits, the build takes the Selector
+// from the component the document names, so set it to that component's labels. A caller of (*Compiled).ManifestInlines takes the scope of a model
 // from here: a Scope built by hand is not filled, so a read of a declared field that the component
 // did not write fails there. It validates nothing and merges no capability binding, and properties
 // is not changed.

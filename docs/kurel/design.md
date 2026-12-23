@@ -291,7 +291,7 @@ items too, and before any expression runs.
 | neither | `null` | test with `inputs.smtp.user == null` |
 
 `default` together with `required: true` is refused by `validate`: a field with a default is never
-missing. This rule is built (`pkg/oam/model/fill.go`, go-kure/launcher#2072). A field that is
+missing, and so is a default that leaves out a `required` field. This rule is built (`pkg/oam/model/fill.go`, go-kure/launcher#2072). A field that is
 null only because nobody wrote it is read by expressions and is not written into a component's
 properties, so an object passed on whole adds no `key: null` to an object the target leaves open.
 Until rule 2 is built, a group that nobody wrote and that has no default is null as a whole, so a

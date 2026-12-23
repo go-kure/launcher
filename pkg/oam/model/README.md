@@ -106,7 +106,9 @@ object: a key the object does not declare, the property itself, a `required` pro
 of another type than the key's or outside its `enum`. It refuses a `requiredWhen` on a node that is
 no property of an object (an input itself, an array's `items`, an `additionalPropertiesSchema`), which
 has no sibling to name. A node that sets both `default` and `required: true` is refused with its
-path: a field with a default is never missing.
+path: a field with a default is never missing. For the same reason a `default` that leaves out a
+`required` field of an object in it is refused. The defaults of all inputs, expanded with the
+defaults nested in them, hold at most 1,000,000 values together.
 A null entry in a list of strings or of objects with fixed fields is refused with its path,
 because YAML would drop it. Examples are `types`, `locals`, `components`, `traits`, `exclusive` and the
 `keys` of an exclusive group. A list of free-form items keeps its nulls. Examples are `enum` and
@@ -389,6 +391,8 @@ A field that is null only because the input did not write it is not written into
 model can pass an input object on whole (`resources: ${ inputs.resources }`), and the component
 gets what was written and what has a default, with no new `key: null`, which an open object such as
 a chart's values would read as a value. A null under a key that the object does not declare stays.
+Under an `additionalPropertiesSchema` it reads as not written and the key is not there, as after the
+validation of a build.
 
 The groups of an object (`exclusive`, `atLeastOne`, `requiredWhen`, `required`) judge what the
 component wrote, before anything is filled. A filled default does travel with an object passed on,
@@ -473,8 +477,10 @@ limits stop it whatever `scope.Ctx` holds, and `scope.Ctx`, where set, stops it 
 failure returns no output. `naming` is the Naming hook of the build, and the outputs of a component are
 asked as an emit asks them, about a member the model emits, so a read of `components.<id>.name` holds
 the name an emit gives. The `scope` of a model comes from
-`model.ModelScope(m, properties, component, application)`, which fills the inputs as the lowering does;
-a `Scope` built by hand is not filled, so a read of a declared field that the component did not write
+`model.ModelScope(m, properties, component, application)`, which fills the inputs as the lowering does.
+Its `self.selector` is the one of `component`; for a model that another model emits, set
+`scope.Self.Selector` to the labels of the component the document names. A `Scope` built by hand is not
+filled, so a read of a declared field that the component did not write
 fails there although the build works. It applies no image policy: an image reference is held to no level, so a
 component that an emit under a stricter level would refuse does not stop the call. Three limits, each
 fail-closed:

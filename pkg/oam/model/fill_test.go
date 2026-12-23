@@ -256,6 +256,77 @@ func TestTraitScope_FillsNestedFields(t *testing.T) {
 	}
 }
 
+// loadInput loads a model whose one input v has the schema.
+func loadInput(schema string) error {
+	doc := strings.Replace(modelHeader, "  components:\n", "  inputs:\n    v: "+schema+"\n  components:\n", 1) +
+		dataPart("          x: y\n")
+	_, err := model.Load([]byte(doc))
+	return err
+}
+
+// A required field always has a value, so an object default has to write it.
+func TestLoad_RefusesADefaultThatLeavesOutARequiredField(t *testing.T) {
+	const host = "properties: {host: {type: string, required: true}}"
+	for name, tc := range map[string]struct{ schema, path string }{
+		"an object default":    {"{type: object, default: {}, " + host + "}", "spec.inputs.v.default"},
+		"a nested default":     {"{type: object, properties: {a: {type: object, default: {}, " + host + "}}}", "spec.inputs.v.properties.a.default"},
+		"an item of a default": {"{type: array, default: [{}], items: {type: object, " + host + "}}", "spec.inputs.v.default[0]"},
+		"a default above it":   {"{type: object, default: {a: {}}, properties: {a: {type: object, " + host + "}}}", "spec.inputs.v.default.a"},
+		"a value of a default": {"{type: object, default: {k: {}}, additionalPropertiesSchema: {type: object, " + host + "}}", "spec.inputs.v.default.k"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			wantInvalid(t, loadInput(tc.schema), tc.path, `required field "host"`)
+		})
+	}
+	if err := loadInput("{type: object, default: {host: x}, " + host + "}"); err != nil {
+		t.Errorf("a default that writes the required field: %v", err)
+	}
+}
+
+// A default list of two, inside a default list of two, doubles at every level: a short document
+// must not make the build allocate without bound.
+func TestLoad_RefusesDefaultsThatExpandWithoutBound(t *testing.T) {
+	schema := "{type: string}"
+	for range 25 {
+		schema = "{type: array, default: [{}, {}], items: {type: object, properties: {n: " + schema + "}}}"
+	}
+	wantInvalid(t, loadInput(schema), "expand to more than 1000000 values")
+}
+
+// An expansion records the maps it builds in its own record: the scope it was given can be used
+// again, and by two callers at once.
+func TestExpand_LeavesTheRecordOfTheScope(t *testing.T) {
+	m, err := model.Load([]byte(strings.Replace(fillDoc(dataPart("          x: \"${ locals.copy.def }\"\n")),
+		"  components:\n", "  locals:\n    - name: copy\n      expr: \"${ inputs.obj }\"\n  components:\n", 1)))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	c, err := model.Compile(m)
+	if err != nil {
+		t.Fatalf("Compile: %v", err)
+	}
+	sc := model.ModelScope(m, map[string]any{"obj": map[string]any{}}, "orders", "shop")
+	before := model.FilledMaps(sc)
+	if _, err := c.Expand(expandTransformer(t), sc, nil, nil); err != nil {
+		t.Fatalf("Expand: %v", err)
+	}
+	if after := model.FilledMaps(sc); before == 0 || after != before {
+		t.Errorf("the record of the scope held %d maps before and %d after", before, after)
+	}
+}
+
+// Validation removes a null under a value schema before a build reads it, so it reads as not
+// written here too, and the value schema's default is not applied to it.
+func TestTraitScope_ANullUnderAValueSchemaIsNotWritten(t *testing.T) {
+	tr := &model.Trait{Spec: model.TraitSpec{Inputs: map[string]oam.PropertySchema{
+		"byName": {Type: oam.PropertyTypeObject, AdditionalPropertiesSchema: &oam.PropertySchema{Type: oam.PropertyTypeString, Default: "d"}},
+	}}}
+	sc := model.TraitScope(tr, map[string]any{"byName": map[string]any{"x": nil, "y": "1"}}, "app", "shop")
+	if want := map[string]any{"y": "1"}; !reflect.DeepEqual(sc.Inputs["byName"], want) {
+		t.Errorf("byName = %#v, want %#v", sc.Inputs["byName"], want)
+	}
+}
+
 func TestLoad_RefusesADefaultOnARequiredInput(t *testing.T) {
 	for name, tc := range map[string]struct{ schema, path string }{
 		"an input":       {"{type: string, required: true, default: x}", "spec.inputs.v"},
