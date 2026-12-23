@@ -1,0 +1,283 @@
+package oam_test
+
+import (
+	"errors"
+	"os"
+	"reflect"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+
+	"gopkg.in/yaml.v3"
+
+	kurelerrors "github.com/go-kure/launcher/pkg/errors"
+	"github.com/go-kure/launcher/pkg/oam"
+)
+
+// parseProfileSpec parses a profile whose spec is the given YAML.
+func parseProfileSpec(spec string) (*oam.ClusterProfile, error) {
+	return oam.ParseClusterProfile([]byte("apiVersion: launcher.gokure.dev/v1alpha1\n" +
+		"kind: ClusterProfile\nmetadata:\n  name: test-cluster\nspec:\n  " +
+		strings.ReplaceAll(spec, "\n", "\n  ") + "\n"))
+}
+
+const (
+	scType     = "storage.k8s.io/v1/StorageClass"
+	gwType     = "gateway.networking.k8s.io/v1/Gateway"
+	icType     = "networking.k8s.io/v1/IngressClass"
+	issuerType = "cert-manager.io/v1/ClusterIssuer"
+	storeType  = "external-secrets.io/v1/ClusterSecretStore"
+
+	// gwOK is the settings a Gateway class cannot do without.
+	gwOK = "type: " + gwType + ", namespace: gateway-system, tls: gateway"
+)
+
+func TestParseClusterProfile_Refusals(t *testing.T) {
+	cases := []struct {
+		name  string
+		spec  string
+		field string // empty for a refusal of the strict decoder
+		want  string
+	}{
+		{"type misspelt", "classes: [{name: a, type: storage.k8s.io/v1/Storageclass}]", "spec.classes[0].type", "has no class type"},
+		{"type of another version", "classes: [{name: a, type: storage.k8s.io/v1beta1/StorageClass}]", "spec.classes[0].type", "has no class type"},
+		{"type without a group", "classes: [{name: a, type: StorageClass}]", "spec.classes[0].type", "has no class type"},
+		{"no type", "classes: [{name: a}]", "spec.classes[0].type", "has no class type"},
+		{"no name", "classes: [{type: " + scType + "}]", "spec.classes[0].name", "needs a name"},
+
+		{"class twice", "classes: [{name: a, type: " + scType + "}, {name: a, type: " + scType + "}]", "spec.classes[1].name", "listed twice"},
+		{"Gateway twice", "classes: [{name: a, " + gwOK + "}, {name: a, " + gwOK + "}]", "spec.classes[1].name", "listed twice"},
+
+		{"unknown alias", "classes: [{name: a, type: " + scType + ", serves: [premium]}]", "spec.classes[0].serves", `takes the aliases fast, bulk, shared`},
+		{"alias of another type", "classes: [{name: a, " + gwOK + ", serves: [fast]}]", "spec.classes[0].serves", `takes the aliases public, internal`},
+		{"alias on a store", "classes: [{name: a, type: " + storeType + ", serves: [internal]}]", "spec.classes[0].serves", "takes no alias"},
+
+		{"alias served twice", "classes: [{name: a, type: " + scType + ", serves: [fast]}, {name: b, type: " + scType + ", serves: [fast]}]", "spec.classes[1].serves", "served twice"},
+		{"alias twice on one class", "classes: [{name: a, type: " + scType + ", serves: [fast, fast]}]", "spec.classes[0].serves", "served twice"},
+		{"alias served by a Gateway and an IngressClass", "classes: [{name: a, " + gwOK + ", serves: [public]}, {name: a, type: " + icType + ", serves: [public]}]", "spec.classes[1].serves", "served twice"},
+		{"issuer alias served twice", "classes: [{name: a, type: " + issuerType + ", serves: [public]}, {name: b, type: " + issuerType + ", serves: [public]}]", "spec.classes[1].serves", "served twice"},
+		{"two default StorageClasses", "classes: [{name: a, type: " + scType + ", default: true}, {name: b, type: " + scType + ", default: true}]", "spec.classes[1].default", "one default"},
+		{"default Gateway and IngressClass", "classes: [{name: a, " + gwOK + ", default: true}, {name: a, type: " + icType + ", default: true}]", "spec.classes[1].default", "one default"},
+		{"two default issuers", "classes: [{name: a, type: " + issuerType + ", default: true}, {name: b, type: " + issuerType + ", default: true}]", "spec.classes[1].default", "one default"},
+		{"two default stores", "classes: [{name: a, type: " + storeType + ", default: true}, {name: b, type: " + storeType + ", default: true}]", "spec.classes[1].default", "one default"},
+
+		{"zones on a StorageClass", "classes: [{name: a, type: " + scType + ", zones: [example.com]}]", "spec.classes[0].zones", "takes no zones"},
+		{"an empty list is still written", "classes: [{name: a, type: " + scType + ", zones: []}]", "spec.classes[0].zones", "takes no zones"},
+		{"namespace on an IngressClass", "classes: [{name: a, type: " + icType + ", namespace: x}]", "spec.classes[0].namespace", "takes no namespace"},
+		{"tls on an IngressClass", "classes: [{name: a, type: " + icType + ", tls: gateway}]", "spec.classes[0].tls", "takes no tls"},
+		{"hostnames on an issuer", "classes: [{name: a, type: " + issuerType + ", hostnames: [a.example.com]}]", "spec.classes[0].hostnames", "takes no hostnames"},
+		{"preferred on a StorageClass", "classes: [{name: a, type: " + scType + ", preferred: '*.example.com'}]", "spec.classes[0].preferred", "takes no preferred"},
+		{"trafficFrom on a store", "classes: [{name: a, type: " + storeType + ", trafficFrom: []}]", "spec.classes[0].trafficFrom", "takes no trafficFrom"},
+		{"keyPattern on a Gateway", "classes: [{name: a, " + gwOK + ", keyPattern: x}]", "spec.classes[0].keyPattern", "takes no keyPattern"},
+		{"tls listenerSet", "classes: [{name: a, type: " + gwType + ", namespace: x, tls: listenerSet}]", "spec.classes[0].tls", "not built yet"},
+		{"tls unknown", "classes: [{name: a, type: " + gwType + ", namespace: x, tls: terminate}]", "spec.classes[0].tls", `"tls: gateway"`},
+		{"Gateway without tls", "classes: [{name: a, type: " + gwType + ", namespace: x}]", "spec.classes[0].tls", `"tls: gateway"`},
+		{"Gateway without namespace", "classes: [{name: a, type: " + gwType + ", tls: gateway}]", "spec.classes[0].namespace", "needs a namespace"},
+		{"preferred not listed", "classes: [{name: a, " + gwOK + ", hostnames: ['*.example.com'], preferred: '*.example.net'}]", "spec.classes[0].preferred", "not a wildcard"},
+		{"preferred no wildcard", "classes: [{name: a, " + gwOK + ", hostnames: [a.example.com], preferred: a.example.com}]", "spec.classes[0].preferred", "not a wildcard"},
+		{"preferred without hostnames", "classes: [{name: a, type: " + icType + ", preferred: '*.example.com'}]", "spec.classes[0].preferred", "not a wildcard"},
+
+		{"networkPolicies unknown value", "networkPolicies: enforced", "spec.networkPolicies", `"unenforced"`},
+		{"unenforced beside the entry", "apis: [networking.k8s.io/v1/NetworkPolicy]\nnetworkPolicies: unenforced", "spec.networkPolicies", "contradict"},
+
+		{"metrics with an empty list", "metrics: {trafficFrom: []}", "spec.metrics.trafficFrom", "at least one source"},
+		{"metrics with nothing", "metrics: {}", "spec.metrics.trafficFrom", "at least one source"},
+		{"metrics source without namespace", "metrics: {trafficFrom: [{}]}", "spec.metrics.trafficFrom[0].namespace", "needs a namespace"},
+		{"class source without namespace", "classes: [{name: a, type: " + icType + ", trafficFrom: [{podSelector: {matchLabels: {a: b}}}]}]", "spec.classes[0].trafficFrom[0].namespace", "needs a namespace"},
+		{"podSelector without matchLabels", "metrics: {trafficFrom: [{namespace: a, podSelector: {}}]}", "spec.metrics.trafficFrom[0].podSelector", "needs matchLabels"},
+		{"null matchLabels", "metrics: {trafficFrom: [{namespace: a, podSelector: {matchLabels: null}}]}", "spec.metrics.trafficFrom[0].podSelector", "needs matchLabels"},
+		// A null selector decodes like an absent one, which selects the whole namespace.
+		{"null podSelector on the collector", "metrics: {trafficFrom: [{namespace: a, podSelector: null}]}", "spec.metrics.trafficFrom[0].podSelector", "is null"},
+		{"null podSelector on a class", "classes:\n- name: a\n  type: " + icType + "\n  trafficFrom:\n  - namespace: a\n    podSelector:", "spec.classes[0].trafficFrom[0].podSelector", "is null"},
+		{"unknown key in a source", "metrics: {trafficFrom: [{namespace: a, ipBlock: x}]}", "", "field ipBlock not found"},
+
+		{"empty API", `apis: [""]`, "spec.apis[0]", "group/version/Kind"},
+		{"API with an empty part", "apis: [a.example.com//Kind]", "spec.apis[0]", "group/version/Kind"},
+		{"API with four parts", "apis: [a.example.com/v1/Kind/x]", "spec.apis[0]", "group/version/Kind"},
+
+		{"fact outside the vocabulary", "facts: {costCenter: cc-1}", "", "field costCenter not found in type oam.ClusterFacts"},
+		{"reloader is later", "reloader: {name: stakater}", "", "field reloader not found"},
+		{"policy is later", "policy: {maxReplicas: 1}", "", "field policy not found"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := parseProfileSpec(tc.spec)
+			if err == nil {
+				t.Fatal("parsed, want a refusal")
+			}
+			if !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("error = %q, want it to say %q", err, tc.want)
+			}
+			if tc.field == "" {
+				return
+			}
+			var refusal *kurelerrors.ValidationError
+			if !errors.As(err, &refusal) {
+				t.Fatalf("error = %v, want a ValidationError", err)
+			}
+			if refusal.Field != tc.field {
+				t.Errorf("field = %q, want %q", refusal.Field, tc.field)
+			}
+		})
+	}
+}
+
+func TestParseClusterProfile_UnknownClassTypeNamesTheAccepted(t *testing.T) {
+	_, err := parseProfileSpec("classes: [{name: a, type: example.com/v1/Thing}]")
+	if err == nil {
+		t.Fatal("parsed, want a refusal")
+	}
+	for _, want := range []string{scType, gwType, icType, issuerType, storeType} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error = %q, want it to name %s", err, want)
+		}
+	}
+}
+
+func TestParseClusterProfile_Accepted(t *testing.T) {
+	cases := map[string]string{
+		"one name for two types": "classes: [{name: standard, type: " + scType + "}, {name: standard, type: " + icType + "}]",
+		"one name for Gateways of two namespaces": "classes: [{name: a, type: " + gwType + ", namespace: x, tls: gateway}, " +
+			"{name: a, type: " + gwType + ", namespace: y, tls: gateway}]",
+		"one default per set": "classes: [{name: a, type: " + scType + ", default: true}, {name: b, " + gwOK + ", default: true}, " +
+			"{name: c, type: " + issuerType + ", default: true}, {name: d, type: " + storeType + ", default: true}]",
+		"one alias name in two sets": "classes: [{name: a, " + gwOK + ", serves: [public, internal]}, " +
+			"{name: b, type: " + issuerType + ", serves: [public, internal]}]",
+		"an empty trafficFrom on a class": "classes: [{name: a, type: " + icType + ", trafficFrom: []}]",
+		"an IngressClass with a domain":   "classes: [{name: a, type: " + icType + ", hostnames: ['*.example.com'], preferred: '*.example.com'}]",
+		"a listener with no hostname":     "classes: [{name: a, " + gwOK + ", hostnames: ['*']}]",
+		"unenforced beside a wider entry": "apis: [networking.k8s.io/v1]\nclasses: [{name: a, type: " + icType + "}]\nnetworkPolicies: unenforced",
+		"a custom fact":                   "facts: {clusterName: c, custom: {costCenter: cc-1}}",
+	}
+	for name, spec := range cases {
+		t.Run(name, func(t *testing.T) {
+			if _, err := parseProfileSpec(spec); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestClusterProfileSpec_ServesAPI(t *testing.T) {
+	spec := oam.ClusterProfileSpec{
+		APIs: []string{
+			"postgresql.cnpg.io",
+			"operator.victoriametrics.com/v1beta1/VMServiceScrape",
+			"cilium.io/v2",
+			"networking.k8s.io",
+			"networking.k8s.io/v1",
+		},
+		Classes: []oam.ClusterClass{
+			{Name: "a", Type: icType},
+			{Name: "b", Type: gwType},
+			{Name: "c", Type: storeType},
+		},
+	}
+	cases := map[string]bool{
+		"postgresql.cnpg.io/v1/Cluster":                        true,
+		"cilium.io/v2/CiliumNetworkPolicy":                     true,
+		"cilium.io/v2alpha1/CiliumL2AnnouncementPolicy":        false,
+		"operator.victoriametrics.com/v1beta1/VMServiceScrape": true,
+		"operator.victoriametrics.com/v1beta1/VMPodScrape":     false,
+		"gateway.networking.k8s.io/v1/HTTPRoute":               true,
+		"gateway.networking.k8s.io/v1alpha2/TLSRoute":          false,
+		"external-secrets.io/v1/ExternalSecret":                true,
+		"cert-manager.io/v1/Certificate":                       false,
+		"networking.k8s.io/v1/Ingress":                         true,
+		"networking.k8s.io/v1/NetworkPolicy":                   false,
+		// Anything less precise than one kind is not a question it answers.
+		"postgresql.cnpg.io":             false,
+		"cilium.io/v2":                   false,
+		"cilium.io//CiliumNetworkPolicy": false,
+		"":                               false,
+	}
+	for api, want := range cases {
+		if got := spec.ServesAPI(api); got != want {
+			t.Errorf("ServesAPI(%q) = %v, want %v", api, got, want)
+		}
+	}
+	spec.APIs = append(spec.APIs, "networking.k8s.io/v1/NetworkPolicy")
+	if !spec.ServesAPI("networking.k8s.io/v1/NetworkPolicy") {
+		t.Error("the exact NetworkPolicy entry is not counted")
+	}
+}
+
+func TestExampleClusterProfilesParse(t *testing.T) {
+	for _, path := range []string{
+		"../../docs/kurel/examples/profiles/dev.yaml",
+		"../../docs/kurel/examples/profiles/prod.yaml",
+		"../../docs/kurel/examples/notes/kurel/examples/kind-profile.yaml",
+		"../../docs/kurel/examples/hello-web/kurel/examples/kind-profile.yaml",
+	} {
+		t.Run(path, func(t *testing.T) {
+			data, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			profile, err := oam.ParseClusterProfile(data)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(profile.Spec.Classes) == 0 {
+				t.Fatal("no classes were read")
+			}
+			// A service that stores a profile writes it out and reads it back.
+			out, err := yaml.Marshal(profile)
+			if err != nil {
+				t.Fatal(err)
+			}
+			again, err := oam.ParseClusterProfile(out)
+			if err != nil {
+				t.Fatalf("the written profile is refused: %v\n%s", err, out)
+			}
+			// `apis: []` and no apis say the same, and are written the same.
+			if len(profile.Spec.APIs) == 0 {
+				profile.Spec.APIs = nil
+			}
+			if !reflect.DeepEqual(profile, again) {
+				t.Errorf("the profile changed on the way:\n%s", out)
+			}
+		})
+	}
+}
+
+// Every whole Cluster Profile the page shows must be one launcher reads.
+func TestClusterProfilePageExamplesParse(t *testing.T) {
+	page, err := os.ReadFile("../../docs/oam/design-cluster-profile.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	withClasses := 0
+	for _, fence := range regexp.MustCompile("(?ms)^```yaml[^\n]*\n(.*?)^```").FindAllSubmatch(page, -1) {
+		if !strings.Contains(string(fence[1]), "kind: ClusterProfile") {
+			continue
+		}
+		profile, err := oam.ParseClusterProfile(fence[1])
+		if err != nil {
+			t.Errorf("%v\n%s", err, fence[1])
+			continue
+		}
+		if len(profile.Spec.Classes) > 0 {
+			withClasses++
+		}
+	}
+	if withClasses == 0 {
+		t.Error("the page shows no profile with classes")
+	}
+}
+
+func TestClusterFactsAreTheVocabulary(t *testing.T) {
+	var fields, facts []string
+	for field := range reflect.TypeFor[oam.ClusterFacts]().Fields() {
+		if name, _, _ := strings.Cut(field.Tag.Get("yaml"), ","); name != "custom" {
+			fields = append(fields, name)
+		}
+	}
+	for _, fact := range oam.WellKnownFacts() {
+		facts = append(facts, fact.Name)
+	}
+	if !slices.Equal(fields, facts) {
+		t.Errorf("ClusterFacts has the fields %v, the vocabulary the facts %v", fields, facts)
+	}
+}

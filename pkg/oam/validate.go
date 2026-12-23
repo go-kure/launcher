@@ -556,9 +556,9 @@ func validateApplicationPolicy(p *ApplicationPolicy, index int, seenNames map[st
 	return nil
 }
 
-// validateClusterProfile checks apiVersion, kind, and metadata.name on a
-// decoded ClusterProfile, mirroring the semantic validation that validate()
-// applies to Application documents.
+// validateClusterProfile checks a decoded ClusterProfile: apiVersion, kind and
+// metadata.name, mirroring the semantic validation that validate() applies to
+// Application documents, and then what the spec states.
 func validateClusterProfile(profile *ClusterProfile) error {
 	if profile.APIVersion != SupportedAPIVersion {
 		return profileValidationError("apiVersion", fmt.Sprintf("unsupported apiVersion %q, expected %q",
@@ -601,7 +601,7 @@ func validateClusterProfile(profile *ClusterProfile) error {
 			}
 		}
 	}
-	return nil
+	return validateClusterServes(profile.Spec)
 }
 
 // validParamTypes is the set of accepted ParameterDecl.Type values. An array or

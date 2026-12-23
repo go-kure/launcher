@@ -27,7 +27,8 @@ type ClusterProfileMetadata struct {
 	Name string `yaml:"name" json:"name"`
 }
 
-// ClusterProfileSpec holds the capability bindings for a cluster.
+// ClusterProfileSpec holds what a cluster states about itself. A build reads
+// Capabilities, KubernetesVersion and FeatureGates.
 type ClusterProfileSpec struct {
 	// GitopsEngine names the GitOps engine whose delivery CRs the built-in
 	// components emit. Accepted values: "fluxcd" (default). Empty string is normalized to
@@ -49,6 +50,19 @@ type ClusterProfileSpec struct {
 	// lifecycle table does not know is refused, and so is a map with no
 	// kubernetesVersion: ParseClusterProfile reports both.
 	FeatureGates map[string]bool `yaml:"featureGates,omitempty" json:"featureGates,omitempty"`
+	// APIs lists the APIs a controller on the cluster acts on, each as group,
+	// group/version or group/version/Kind. A class's type counts as served
+	// without a line here; see ServesAPI.
+	APIs []string `yaml:"apis,omitempty" json:"apis,omitempty"`
+	// Classes lists the instances a package can be built against.
+	Classes []ClusterClass `yaml:"classes,omitempty" json:"classes,omitempty"`
+	// Metrics is where the metrics collector connects from.
+	Metrics *ClusterMetrics `yaml:"metrics,omitempty" json:"metrics,omitempty"`
+	// NetworkPolicies is "unenforced" on a cluster that stores NetworkPolicies
+	// and enforces none, and empty otherwise.
+	NetworkPolicies string `yaml:"networkPolicies,omitempty" json:"networkPolicies,omitempty"`
+	// Facts are the cluster's facts.
+	Facts *ClusterFacts `yaml:"facts,omitempty" json:"facts,omitempty"`
 }
 
 // TargetVersion returns the parsed spec.kubernetesVersion, and false when the
@@ -87,6 +101,9 @@ func ParseClusterProfile(data []byte) (*ClusterProfile, error) {
 		return nil, errors.Wrap(err, "parsing ClusterProfile")
 	}
 	if err := validateClusterProfile(&profile); err != nil {
+		return nil, err
+	}
+	if err := refuseNullPodSelectors(data); err != nil {
 		return nil, err
 	}
 	return &profile, nil

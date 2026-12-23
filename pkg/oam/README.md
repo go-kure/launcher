@@ -15,13 +15,14 @@ consumer-owned group via `RawDocumentAPIVersioner` (see [Lowering](/site/content
 |------|------|---------|
 | `Application` | `Application` | The app: `components[]` (each with `type` + `properties`) and `traits[]`. |
 | `Package` | `Package` | A package's `kurel.yaml` descriptor: the declarations of its build-time parameters (`ParameterDecl`). The application is the separate `app.yaml`. |
-| `ClusterProfile` | `ClusterProfile` | Platform choices (trait implementations, capabilities) supplied at build time, and the cluster's Kubernetes release and per-gate feature-gate overrides (`spec.kubernetesVersion`, `spec.featureGates`; a library caller passes the overrides to `ValidateAuthoredPropertiesForTargetWithGates` and `TransformContext.FeatureGates`, see [Property schemas and contract metadata](/site/content/api-reference/oam/schemas-and-contract.md)). |
+| `ClusterProfile` | `ClusterProfile` | Platform choices (trait implementations, capabilities) supplied at build time, and the cluster's Kubernetes release and per-gate feature-gate overrides (`spec.kubernetesVersion`, `spec.featureGates`; a library caller passes the overrides to `ValidateAuthoredPropertiesForTargetWithGates` and `TransformContext.FeatureGates`, see [Property schemas and contract metadata](/site/content/api-reference/oam/schemas-and-contract.md)). It can also state what the cluster serves (`apis`, `classes`, `metrics`, `networkPolicies`, `facts`), which `ParseClusterProfile` checks and no build reads yet; `ClusterProfileSpec.ServesAPI` answers for one `group/version/Kind`. |
 | `CapabilityDefinition` | `CapabilityDefinition` | Declares the schema of a capability's rendering: the keys a `ClusterProfile` binding for it may hold. |
 
 ## Vocabulary
 
 `ClassAliases()` and `WellKnownFacts()` return the one table of class aliases and well-known cluster
-facts, listed in [Vocabulary](/concepts/vocabulary/). Launcher reads no document against it yet.
+facts, listed in [Vocabulary](https://github.com/go-kure/launcher/blob/main/docs/oam/vocabulary.md).
+`ParseClusterProfile` holds a profile's aliases and facts to it.
 
 ## Parts
 

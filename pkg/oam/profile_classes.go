@@ -1,0 +1,321 @@
+package oam
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"gopkg.in/yaml.v3"
+
+	"github.com/go-kure/launcher/pkg/errors"
+)
+
+// The parts of a Cluster Profile that state what the cluster serves
+// (docs/kurel/design.md §5.1, go-kure/launcher#2074). Nothing reads them at
+// build time yet: ParseClusterProfile checks them.
+
+// The API kinds a class of a Cluster Profile may have.
+const (
+	storageClassKind       = "storage.k8s.io/v1/StorageClass"
+	gatewayKind            = "gateway.networking.k8s.io/v1/Gateway"
+	ingressClassKind       = "networking.k8s.io/v1/IngressClass"
+	clusterIssuerKind      = "cert-manager.io/v1/ClusterIssuer"
+	clusterSecretStoreKind = "external-secrets.io/v1/ClusterSecretStore"
+)
+
+// networkPolicyKind counts as served only when `apis` names it: an API server
+// stores a NetworkPolicy whether or not anything enforces it.
+const networkPolicyKind = "networking.k8s.io/v1/NetworkPolicy"
+
+// classType is what one API kind allows a class to state.
+type classType struct {
+	kind string
+	// propertySet groups the types one class property accepts: within a set an
+	// alias is served by one class, and one class is the default.
+	propertySet string
+	settings    []string
+}
+
+func classTypes() []classType {
+	return []classType{
+		{storageClassKind, "storage", nil},
+		{gatewayKind, "route", []string{"namespace", "tls", "hostnames", "preferred", "trafficFrom"}},
+		{ingressClassKind, "route", []string{"hostnames", "preferred", "trafficFrom"}},
+		{clusterIssuerKind, "issuer", []string{"zones"}},
+		{clusterSecretStoreKind, "store", []string{"keyPattern"}},
+	}
+}
+
+// ServesAPI reports whether the cluster serves the API of one object, given as
+// group/version/Kind. An entry of `apis` covers it at its own precision (group,
+// group/version or the kind), and so does a class whose type has the same group
+// and version. A NetworkPolicy is served only by its exact entry.
+func (s ClusterProfileSpec) ServesAPI(api string) bool {
+	parts := strings.Split(api, "/")
+	if len(parts) != 3 || slices.Contains(parts, "") {
+		return false
+	}
+	if slices.Contains(s.APIs, api) {
+		return true
+	}
+	if api == networkPolicyKind {
+		return false
+	}
+	groupVersion := parts[0] + "/" + parts[1]
+	return slices.Contains(s.APIs, parts[0]) || slices.Contains(s.APIs, groupVersion) ||
+		slices.ContainsFunc(s.Classes, func(c ClusterClass) bool { return strings.HasPrefix(c.Type, groupVersion+"/") })
+}
+
+// validateClusterServes checks what the profile states about the cluster's APIs,
+// classes and metrics collector.
+func validateClusterServes(spec ClusterProfileSpec) error {
+	for i, api := range spec.APIs {
+		if parts := strings.Split(api, "/"); len(parts) > 3 || slices.Contains(parts, "") {
+			field := fmt.Sprintf("spec.apis[%d]", i)
+			return profileValidationError(field, fmt.Sprintf("%s: %q is not a group, group/version or group/version/Kind", field, api))
+		}
+	}
+	if err := validateClusterClasses(spec.Classes); err != nil {
+		return err
+	}
+	switch spec.NetworkPolicies {
+	case "":
+	case "unenforced":
+		if spec.ServesAPI(networkPolicyKind) {
+			return profileValidationError("spec.networkPolicies", fmt.Sprintf(
+				"spec.networkPolicies: unenforced and the %s entry of spec.apis contradict each other", networkPolicyKind))
+		}
+	default:
+		return profileValidationError("spec.networkPolicies", fmt.Sprintf(
+			"spec.networkPolicies: unsupported value %q; the only value is \"unenforced\"", spec.NetworkPolicies))
+	}
+	if spec.Metrics != nil {
+		if len(spec.Metrics.TrafficFrom) == 0 {
+			return profileValidationError("spec.metrics.trafficFrom", "spec.metrics.trafficFrom needs at least one source")
+		}
+		return validateTrafficSources("spec.metrics.trafficFrom", spec.Metrics.TrafficFrom)
+	}
+	return nil
+}
+
+// validateClusterClasses checks each class by itself, then the classes against
+// each other.
+func validateClusterClasses(classes []ClusterClass) error {
+	types := classTypes()
+	aliases := ClassAliases()
+	names := map[[3]string]bool{}
+	served := map[[2]string]string{} // property set and alias -> who serves it
+	defaults := map[string]string{}  // property set -> its default
+	for i, c := range classes {
+		at := fmt.Sprintf("spec.classes[%d]", i)
+		refuse := func(field, format string, args ...any) error {
+			return profileValidationError(at+"."+field, at+"."+field+": "+fmt.Sprintf(format, args...))
+		}
+		if c.Name == "" {
+			return refuse("name", "a class needs a name")
+		}
+		t := slices.IndexFunc(types, func(t classType) bool { return t.kind == c.Type })
+		if t < 0 {
+			known := make([]string, len(types))
+			for k := range types {
+				known[k] = types[k].kind
+			}
+			return refuse("type", "launcher has no class type %q; a class is one of %s", c.Type, strings.Join(known, ", "))
+		}
+		kind := types[t]
+		for _, setting := range c.settings() {
+			if !slices.Contains(kind.settings, setting) {
+				return refuse(setting, "a class of type %s takes no %s", c.Type, setting)
+			}
+		}
+		if c.Type == gatewayKind {
+			if c.Namespace == "" {
+				return refuse("namespace", "a Gateway class needs a namespace")
+			}
+			switch c.TLS {
+			case "gateway":
+			case "listenerSet":
+				return refuse("tls", "listenerSet is not built yet (design §14); write \"tls: gateway\"")
+			default:
+				return refuse("tls", "a Gateway class needs \"tls: gateway\", got %q", c.TLS)
+			}
+		}
+		if c.Preferred != "" && (!strings.HasPrefix(c.Preferred, "*.") || !slices.Contains(c.Hostnames, c.Preferred)) {
+			return refuse("preferred", "%q is not a wildcard of the class's hostnames", c.Preferred)
+		}
+		if err := validateTrafficSources(at+".trafficFrom", c.TrafficFrom); err != nil {
+			return err
+		}
+		id := [3]string{c.Type, c.Namespace, c.Name}
+		if names[id] {
+			return refuse("name", "the %s %q is listed twice", c.Type, c.Name)
+		}
+		names[id] = true
+
+		who := at + " (" + c.Name + ")"
+		for _, alias := range c.Serves {
+			if !slices.ContainsFunc(aliases, func(a ClassAlias) bool {
+				return a.Name == alias && slices.Contains(a.APIKinds, c.Type)
+			}) {
+				return refuse("serves", "unknown alias %q: %s", alias, aliasesOf(aliases, c.Type))
+			}
+			key := [2]string{kind.propertySet, alias}
+			if other := served[key]; other != "" {
+				return refuse("serves", "alias %q is served twice, by %s and %s", alias, other, who)
+			}
+			served[key] = who
+		}
+		if c.Default {
+			if other := defaults[kind.propertySet]; other != "" {
+				return refuse("default", "%s is already the default, and there is one default among the %s classes",
+					other, kind.propertySet)
+			}
+			defaults[kind.propertySet] = who
+		}
+	}
+	return nil
+}
+
+// settings names the type settings the class states. A list counts when it is
+// written, also when it is empty.
+func (c ClusterClass) settings() []string {
+	var stated []string
+	for _, s := range []struct {
+		name    string
+		written bool
+	}{
+		{"namespace", c.Namespace != ""},
+		{"tls", c.TLS != ""},
+		{"hostnames", c.Hostnames != nil},
+		{"preferred", c.Preferred != ""},
+		{"trafficFrom", c.TrafficFrom != nil},
+		{"zones", c.Zones != nil},
+		{"keyPattern", c.KeyPattern != ""},
+	} {
+		if s.written {
+			stated = append(stated, s.name)
+		}
+	}
+	return stated
+}
+
+// aliasesOf says which aliases a class of the type may serve.
+func aliasesOf(aliases []ClassAlias, kind string) string {
+	var names []string
+	for _, a := range aliases {
+		if slices.Contains(a.APIKinds, kind) {
+			names = append(names, a.Name)
+		}
+	}
+	if len(names) == 0 {
+		return kind + " takes no alias"
+	}
+	return kind + " takes the aliases " + strings.Join(names, ", ")
+}
+
+// validateTrafficSources holds a source to the rule the trait setting
+// networkPolicy.trafficSources has: a namespace, and matchLabels in a
+// podSelector.
+func validateTrafficSources(path string, sources []ClusterTrafficSource) error {
+	for i, s := range sources {
+		at := fmt.Sprintf("%s[%d]", path, i)
+		if s.Namespace == "" {
+			return profileValidationError(at+".namespace", at+".namespace: a traffic source needs a namespace")
+		}
+		if s.PodSelector != nil && s.PodSelector.MatchLabels == nil {
+			return profileValidationError(at+".podSelector", at+".podSelector: a podSelector needs matchLabels")
+		}
+	}
+	return nil
+}
+
+// refuseNullPodSelectors refuses a podSelector written as null. It decodes like
+// an absent one, which selects every pod of the namespace.
+func refuseNullPodSelectors(data []byte) error {
+	var written struct {
+		Spec struct {
+			Classes []struct {
+				TrafficFrom []map[string]any `yaml:"trafficFrom"`
+			} `yaml:"classes"`
+			Metrics struct {
+				TrafficFrom []map[string]any `yaml:"trafficFrom"`
+			} `yaml:"metrics"`
+		} `yaml:"spec"`
+	}
+	if err := yaml.Unmarshal(data, &written); err != nil {
+		return errors.Wrap(err, "parsing ClusterProfile")
+	}
+	check := func(path string, sources []map[string]any) error {
+		for i, source := range sources {
+			if selector, ok := source["podSelector"]; ok && selector == nil {
+				at := fmt.Sprintf("%s[%d].podSelector", path, i)
+				return profileValidationError(at, at+" is null; leave the key out to select every pod of the namespace")
+			}
+		}
+		return nil
+	}
+	for i, class := range written.Spec.Classes {
+		if err := check(fmt.Sprintf("spec.classes[%d].trafficFrom", i), class.TrafficFrom); err != nil {
+			return err
+		}
+	}
+	return check("spec.metrics.trafficFrom", written.Spec.Metrics.TrafficFrom)
+}
+
+// ClusterClass is one real instance on the cluster: a StorageClass, a Gateway, an
+// IngressClass, a ClusterIssuer or a ClusterSecretStore. A field that its type does
+// not take is refused.
+type ClusterClass struct {
+	// Name is the instance's name on the cluster.
+	Name string `yaml:"name" json:"name"`
+	// Type is the instance's API kind, as group/version/Kind.
+	Type string `yaml:"type" json:"type"`
+	// Serves lists the aliases of ClassAliases this class answers.
+	Serves []string `yaml:"serves,omitempty" json:"serves,omitempty"`
+	// Default marks the class used where a package names none.
+	Default bool `yaml:"default,omitempty" json:"default,omitempty"`
+	// Namespace is the namespace of a Gateway.
+	Namespace string `yaml:"namespace,omitempty" json:"namespace,omitempty"`
+	// TLS says who holds a Gateway's certificates: "gateway".
+	TLS string `yaml:"tls,omitempty" json:"tls,omitempty"`
+	// Hostnames are the host names a Gateway or an IngressClass accepts.
+	Hostnames []string `yaml:"hostnames,omitempty" json:"hostnames,omitempty"`
+	// Preferred is the wildcard of Hostnames that packages get as their domain.
+	Preferred string `yaml:"preferred,omitempty" json:"preferred,omitempty"`
+	// TrafficFrom is where the router of a Gateway or an IngressClass connects from.
+	TrafficFrom []ClusterTrafficSource `yaml:"trafficFrom,omitempty" json:"trafficFrom,omitempty"`
+	// Zones are the DNS zones a ClusterIssuer can prove.
+	Zones []string `yaml:"zones,omitempty" json:"zones,omitempty"`
+	// KeyPattern is how the keys of a ClusterSecretStore are named.
+	KeyPattern string `yaml:"keyPattern,omitempty" json:"keyPattern,omitempty"`
+}
+
+// ClusterTrafficSource is one source of traffic: a namespace and, optionally,
+// pods in it.
+type ClusterTrafficSource struct {
+	Namespace   string              `yaml:"namespace" json:"namespace"`
+	PodSelector *ClusterPodSelector `yaml:"podSelector,omitempty" json:"podSelector,omitempty"`
+}
+
+// ClusterPodSelector selects pods by their labels.
+type ClusterPodSelector struct {
+	// MatchLabels is written also when empty: a selector without it is refused.
+	MatchLabels map[string]string `yaml:"matchLabels" json:"matchLabels"`
+}
+
+// ClusterMetrics says where the cluster's metrics collector connects from.
+type ClusterMetrics struct {
+	TrafficFrom []ClusterTrafficSource `yaml:"trafficFrom,omitempty" json:"trafficFrom,omitempty"`
+}
+
+// ClusterFacts are what is true of a cluster that no object can tell. The fields
+// beside Custom are the names of WellKnownFacts.
+type ClusterFacts struct {
+	ClusterName string `yaml:"clusterName,omitempty" json:"clusterName,omitempty"`
+	Environment string `yaml:"environment,omitempty" json:"environment,omitempty"`
+	Region      string `yaml:"region,omitempty" json:"region,omitempty"`
+	BaseDomain  string `yaml:"baseDomain,omitempty" json:"baseDomain,omitempty"`
+	Provider    string `yaml:"provider,omitempty" json:"provider,omitempty"`
+	// Custom holds the facts a package author defines.
+	Custom map[string]string `yaml:"custom,omitempty" json:"custom,omitempty"`
+}
