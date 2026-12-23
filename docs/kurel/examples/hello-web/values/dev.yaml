@@ -1,0 +1,3 @@
+# What the user writes to install hello on cluster dev-1 (profiles/dev.yaml): nothing.
+# The package defaults (exposure internal, one replica) and the platform file are enough.
+{}

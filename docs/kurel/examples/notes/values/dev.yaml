@@ -1,0 +1,3 @@
+# What the user writes to install notes on cluster dev-1 (profiles/dev.yaml): nothing.
+# No secret store there: the build prints the two Secrets to create first.
+{}

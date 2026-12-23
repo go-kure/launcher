@@ -1,0 +1,4 @@
+# What the user writes to install hello on cluster prod-eu-1 (profiles/prod.yaml).
+# Everything else comes from the package defaults and the platform file.
+exposure: public
+replicas: 2

@@ -1,0 +1,60 @@
+kurel build reports for notes
+Expected build report, written by hand. launcher does not print it yet.
+Run from docs/kurel/examples.
+=================================================================================================
+
+$ kurel build ./notes/kurel --profile profiles/prod.yaml --values notes/values/prod.yaml -n notes-prod
+Package      notes.example.org v1.0.0     application notes, namespace notes-prod, profile prod-eu-1
+Features     database on (default)   externalDatabase off (default)   exclusive: exactly one, ok
+Values       defaults; notes/values/prod.yaml (exposure, replicas 2, database 3 x 50Gi, attachments 100Gi)
+Checks       1 of 1 hold
+Classes      db / storage.class    StorageClass  fast     -> ssd      serves
+             app / pvc attachments StorageClass  shared   -> cephfs   serves; ReadWriteMany (replicas 2 > 1)
+             app / expose          Gateway       public   -> public   serves (mode gateway: HTTPRoute only)
+Hosts        notes.example.com    matches *.example.com: ok
+Component order  1 db   2 app (reads components.db through locals.db)
+Put these values in the secret store "vault" before you apply:
+  apps/notes-prod/notes/db    properties: username, password   Login for the database (read by notes-db, notes-app)
+  apps/notes-prod/notes/app   properties: sessionKey           Session signing key (read by notes-app)
+Monitoring   app / monitoring: VMServiceScrape served, metrics true
+NetworkPolicies  notes-app-allow-ingress-traffic   synthesized for the route (from Gateway public's trafficFrom)
+                 notes-app-allow-metrics           synthesized for monitoring: port 8080 from metrics.trafficFrom
+                                                   (namespace monitoring, app.kubernetes.io/name=vmagent)
+Secrets whose change restarts nothing: notes-db, notes-app on notes-app (no reloader in the profile)
+Objects (11) Cluster notes-db, ServiceAccount notes-app, Deployment notes-app, Service notes-app,
+             PersistentVolumeClaim notes-app-attachments, ExternalSecret notes-db, ExternalSecret notes-app,
+             HTTPRoute notes-app, VMServiceScrape notes-app,
+             NetworkPolicy notes-app-allow-ingress-traffic, NetworkPolicy notes-app-allow-metrics
+
+$ kurel build ./notes/kurel --profile profiles/dev.yaml -n notes-dev
+Package      notes.example.org v1.0.0     application notes, namespace notes-dev, profile dev-1
+Features     database on (default)   externalDatabase off (default)
+Values       defaults only
+Classes      db / storage.class    StorageClass  fast     -> local-path   FALLBACK: no class serves fast
+             app / pvc attachments StorageClass  bulk     -> local-path   FALLBACK: no class serves bulk
+             app / expose          IngressClass  internal -> nginx        serves (Ingress and Certificate)
+Hosts        notes.dev.example.internal; issuer office-ca has no zones: not checked
+Create these Secrets in namespace notes-dev before you apply (no secret store in the platform file):
+  notes-db    keys: username, password   Login for the database (read by notes-db, notes-app)
+  notes-app   keys: sessionKey           Session signing key (read by notes-app)
+Monitoring   app / monitoring: skipped, no VMServiceScrape API
+NetworkPolicies  omitted notes-app-allow-ingress-traffic (networkPolicies: unenforced)
+                 no notes-app-allow-metrics: monitoring is off here, and networkPolicies: unenforced
+                 would omit it too
+Objects (7)  Cluster notes-db, ServiceAccount notes-app, Deployment notes-app, Service notes-app,
+             PersistentVolumeClaim notes-app-attachments, Ingress notes-app, Certificate notes-app-tls
+
+$ kurel build ./notes/kurel --profile profiles/dev.yaml --set replicas=2 -n notes-dev
+error: app / pvc attachments: class "shared" (ReadWriteMany) is served by no StorageClass of profile dev-1;
+       it has: local-path (default). A single-pod class cannot do it (5.1).
+
+$ kurel build ./notes/kurel --profile profiles/dev.yaml --set externalDatabase.enabled=true \
+      --set externalDatabase.host=pg.example.org -n notes-dev
+error: exclusive [database, externalDatabase]: exactly one may be enabled; both are
+       (database is on by default: set database.enabled=false)
+
+$ kurel build ./notes/kurel --profile prod-without-metrics.yaml --values notes/values/prod.yaml -n notes-prod
+  (prod-without-metrics.yaml: profiles/prod.yaml without its metrics section)
+error: app / monitoring: component notes-app carries monitoring and its pods get a NetworkPolicy
+       (notes-app-allow-ingress-traffic), but profile prod-eu-1 has no metrics.trafficFrom: the policy
+       would block scraping. Add metrics.trafficFrom to the profile (5.1).
