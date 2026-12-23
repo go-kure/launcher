@@ -52,7 +52,8 @@ the tests keep it exercised with a probe built for the purpose.
 
 No handler-built workload Component Kind is left: the raw `deployment`, `statefulset`, `daemonset`,
 `job` and `cronjob` (go-kure/launcher#1629) fill nothing, so their probes are raw documents
-(a pod template, with a selector and a restart policy where the kind needs one; for
+(a pod template, with a selector and a restart policy where the kind needs one; where there is a
+selector, the template writes the selected label itself, because launcher adds no such label; for
 `statefulset` also one with an init container, a second container and ports, and one with a
 claim template) that list no fill. Check B fails on any `policy` or `builtin` entry a probe does not
 list, so a fill that came back to the kind fails there. It also probes the Component Kinds that lower to other components: `webservice` and `worker`,
