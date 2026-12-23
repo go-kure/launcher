@@ -30,6 +30,11 @@ func (h *PriorityClassHandler) CanHandle(componentType string) bool {
 // PropertySchema declares every authorable schedulingv1.PriorityClass field by
 // its json name.
 func (h *PriorityClassHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("priorityclass", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *PriorityClassHandler) schema() map[string]oam.PropertySchema {
 	return withAPIDepth("priorityclass", map[string]oam.PropertySchema{
 		"value": {
 			Type:        oam.PropertyTypeInteger,

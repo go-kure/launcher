@@ -32,6 +32,11 @@ func (h *EndpointSliceHandler) CanHandle(componentType string) bool {
 // its json name. The endpoints and the ports are open objects whose content is
 // checked by the strict decode, not by this schema.
 func (h *EndpointSliceHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("endpointslice", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *EndpointSliceHandler) schema() map[string]oam.PropertySchema {
 	return withAPIDepth("endpointslice", withNestedEnums("endpointslice", map[string]oam.PropertySchema{
 		"addressType": withEnum(oam.PropertySchema{
 			Type:        oam.PropertyTypeString,

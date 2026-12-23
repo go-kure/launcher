@@ -33,6 +33,11 @@ func (h *PodDisruptionBudgetHandler) CanHandle(componentType string) bool {
 // field by its json name. The selector is an open object whose content is
 // checked by the strict decode, not by this schema.
 func (h *PodDisruptionBudgetHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("poddisruptionbudget", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *PodDisruptionBudgetHandler) schema() map[string]oam.PropertySchema {
 	intOrPercent := []oam.PropertyType{oam.PropertyTypeInteger, oam.PropertyTypeString}
 	return withAPIDepth("poddisruptionbudget", map[string]oam.PropertySchema{
 		"minAvailable": {

@@ -33,6 +33,11 @@ func (h *IngressHandler) CanHandle(componentType string) bool {
 // its json name. Structured fields are open objects whose content is checked
 // by the strict decode, not by this schema.
 func (h *IngressHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("ingress", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *IngressHandler) schema() map[string]oam.PropertySchema {
 	return withAPIDepth("ingress", map[string]oam.PropertySchema{
 		"ingressClassName": {
 			Type:        oam.PropertyTypeString,

@@ -30,6 +30,11 @@ func (h *ResourceQuotaHandler) CanHandle(componentType string) bool {
 // its json name. Structured fields are open objects whose content is checked
 // by the strict decode, not by this schema.
 func (h *ResourceQuotaHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("resourcequota", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *ResourceQuotaHandler) schema() map[string]oam.PropertySchema {
 	return withAPIDepth("resourcequota", map[string]oam.PropertySchema{
 		"hard": {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true,

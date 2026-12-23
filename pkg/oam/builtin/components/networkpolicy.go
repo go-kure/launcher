@@ -37,6 +37,11 @@ func (h *NetworkPolicyHandler) CanHandle(componentType string) bool {
 // by its json name. Structured fields are open objects whose content is
 // checked by the strict decode, not by this schema.
 func (h *NetworkPolicyHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("networkpolicy", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *NetworkPolicyHandler) schema() map[string]oam.PropertySchema {
 	return withAPIDepth("networkpolicy", map[string]oam.PropertySchema{
 		"podSelector": {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true,

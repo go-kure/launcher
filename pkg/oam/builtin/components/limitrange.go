@@ -31,6 +31,11 @@ func (h *LimitRangeHandler) CanHandle(componentType string) bool {
 // json name. The items are open objects whose content is checked by the strict
 // decode, not by this schema.
 func (h *LimitRangeHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("limitrange", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *LimitRangeHandler) schema() map[string]oam.PropertySchema {
 	return withAPIDepth("limitrange", map[string]oam.PropertySchema{
 		"limits": {
 			Type:        oam.PropertyTypeArray,

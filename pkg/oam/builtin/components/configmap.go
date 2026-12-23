@@ -38,6 +38,11 @@ func (h *ConfigMapHandler) CanHandle(componentType string) bool {
 
 // PropertySchema declares the configmap component's user-facing properties.
 func (h *ConfigMapHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("configmap", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *ConfigMapHandler) schema() map[string]oam.PropertySchema {
 	return withAPIDepth("configmap", map[string]oam.PropertySchema{
 		"data": {
 			Type:                 oam.PropertyTypeObject,

@@ -37,6 +37,11 @@ func (h *ValidatingAdmissionPolicyBindingHandler) CanHandle(componentType string
 // admissionregistrationv1.ValidatingAdmissionPolicyBindingSpec field by its
 // json name.
 func (h *ValidatingAdmissionPolicyBindingHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("validatingadmissionpolicybinding", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *ValidatingAdmissionPolicyBindingHandler) schema() map[string]oam.PropertySchema {
 	props := admissionPolicyBindingSchema("ValidatingAdmissionPolicyBinding", "ValidatingAdmissionPolicy")
 	maps.Copy(props, map[string]oam.PropertySchema{
 		"validationActions": withEnum(oam.PropertySchema{

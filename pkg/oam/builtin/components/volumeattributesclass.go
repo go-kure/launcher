@@ -32,6 +32,11 @@ func (h *VolumeAttributesClassHandler) CanHandle(componentType string) bool {
 // PropertySchema declares every authorable storagev1.VolumeAttributesClass
 // field by its json name.
 func (h *VolumeAttributesClassHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("volumeattributesclass", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *VolumeAttributesClassHandler) schema() map[string]oam.PropertySchema {
 	return withAPIDepth("volumeattributesclass", map[string]oam.PropertySchema{
 		"driverName": {
 			Type:        oam.PropertyTypeString,

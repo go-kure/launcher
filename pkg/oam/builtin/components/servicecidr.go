@@ -30,6 +30,11 @@ func (h *ServiceCIDRHandler) CanHandle(componentType string) bool {
 // PropertySchema declares every top-level networkingv1.ServiceCIDRSpec field
 // by its json name.
 func (h *ServiceCIDRHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("servicecidr", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *ServiceCIDRHandler) schema() map[string]oam.PropertySchema {
 	return withAPIDepth("servicecidr", map[string]oam.PropertySchema{
 		"cidrs": {
 			Type: oam.PropertyTypeArray, Required: true,

@@ -39,6 +39,11 @@ func (h *PersistentVolumeClaimHandler) CapabilityDefaults() (string, []string) {
 // PropertySchema declares the persistentvolumeclaim component's user-facing
 // properties.
 func (h *PersistentVolumeClaimHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("persistentvolumeclaim", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *PersistentVolumeClaimHandler) schema() map[string]oam.PropertySchema {
 	modes := make([]any, 0, len(validAccessModes))
 	for _, m := range []corev1.PersistentVolumeAccessMode{corev1.ReadWriteOnce, corev1.ReadOnlyMany, corev1.ReadWriteMany, corev1.ReadWriteOncePod} {
 		modes = append(modes, string(m))

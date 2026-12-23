@@ -36,6 +36,11 @@ func (h *MutatingAdmissionPolicyHandler) CanHandle(componentType string) bool {
 // PropertySchema declares every top-level
 // admissionregistrationv1.MutatingAdmissionPolicySpec field by its json name.
 func (h *MutatingAdmissionPolicyHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("mutatingadmissionpolicy", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *MutatingAdmissionPolicyHandler) schema() map[string]oam.PropertySchema {
 	props := admissionPolicySchema("MutatingAdmissionPolicy")
 	maps.Copy(props, map[string]oam.PropertySchema{
 		"mutations": {

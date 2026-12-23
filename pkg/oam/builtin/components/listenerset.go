@@ -33,6 +33,11 @@ func (h *ListenerSetHandler) CanHandle(componentType string) bool {
 // (withAPIDepth); the objects stay open, and an unknown key is left to the
 // strict decode.
 func (h *ListenerSetHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("listenerset", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *ListenerSetHandler) schema() map[string]oam.PropertySchema {
 	return withAPIDepth("listenerset", publishNestedRequired("listenerset", h.declaredSchema()))
 }
 

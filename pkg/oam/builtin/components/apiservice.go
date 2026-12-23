@@ -39,6 +39,11 @@ func (h *APIServiceHandler) CanHandle(componentType string) bool {
 // PropertySchema declares every top-level apiregistrationv1.APIServiceSpec
 // field by its json name.
 func (h *APIServiceHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("apiservice", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *APIServiceHandler) schema() map[string]oam.PropertySchema {
 	return withAPIDepth("apiservice", map[string]oam.PropertySchema{
 		"group": {
 			Type: oam.PropertyTypeString, Required: true,

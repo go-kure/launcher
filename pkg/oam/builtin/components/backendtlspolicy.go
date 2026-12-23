@@ -33,6 +33,11 @@ func (h *BackendTLSPolicyHandler) CanHandle(componentType string) bool {
 // (withAPIDepth); the objects stay open, and an unknown key is left to the
 // strict decode.
 func (h *BackendTLSPolicyHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("backendtlspolicy", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *BackendTLSPolicyHandler) schema() map[string]oam.PropertySchema {
 	return withAPIDepth("backendtlspolicy", publishNestedRequired("backendtlspolicy", h.declaredSchema()))
 }
 

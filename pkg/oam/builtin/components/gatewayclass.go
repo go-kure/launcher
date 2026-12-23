@@ -31,6 +31,11 @@ func (h *GatewayClassHandler) CanHandle(componentType string) bool {
 // (withAPIDepth); the objects stay open, and an unknown key is left to the
 // strict decode.
 func (h *GatewayClassHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("gatewayclass", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *GatewayClassHandler) schema() map[string]oam.PropertySchema {
 	return withAPIDepth("gatewayclass", h.declaredSchema())
 }
 

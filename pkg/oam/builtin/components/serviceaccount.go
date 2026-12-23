@@ -49,6 +49,11 @@ func (h *ServiceAccountHandler) CanHandle(componentType string) bool {
 
 // PropertySchema declares the serviceaccount component's user-facing properties.
 func (h *ServiceAccountHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("serviceaccount", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *ServiceAccountHandler) schema() map[string]oam.PropertySchema {
 	return withAPIDepth("serviceaccount", map[string]oam.PropertySchema{
 		"automountServiceAccountToken": {
 			Type:        oam.PropertyTypeBoolean,

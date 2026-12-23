@@ -45,6 +45,11 @@ type podTemplateProperties struct {
 // json name: an open object, closed by the strict decode, with the fields of the
 // template declared (go-kure/launcher#1946).
 func (h *PodTemplateHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("podtemplate", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *PodTemplateHandler) schema() map[string]oam.PropertySchema {
 	template := podTemplateSchema("Required. PodTemplate template: the pod the template describes. Its spec is held to what the pod kind holds its own to (containers required, the image rule, ephemeralContainers, priority and overhead refused) and to the environment policy. metadata is carried as authored; no label is added.")
 	template.Required = true
 	return withAPIDepth("podtemplate", oam.DeclareBounds(map[string]oam.PropertySchema{"template": template}, podTemplateBounds(false)))

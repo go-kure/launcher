@@ -43,6 +43,11 @@ func (h *SecretHandler) CanHandle(componentType string) bool {
 
 // PropertySchema declares the secret component's user-facing properties.
 func (h *SecretHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("secret", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *SecretHandler) schema() map[string]oam.PropertySchema {
 	return withAPIDepth("secret", map[string]oam.PropertySchema{
 		"stringData": {
 			Type:                 oam.PropertyTypeObject,

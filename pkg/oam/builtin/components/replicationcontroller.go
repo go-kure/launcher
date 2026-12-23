@@ -34,6 +34,11 @@ func (h *ReplicationControllerHandler) CanHandle(componentType string) bool {
 // field by its json name. Structured fields are open objects, closed by the strict decode; of them
 // only `template` declares its fields (go-kure/launcher#1946).
 func (h *ReplicationControllerHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("replicationcontroller", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *ReplicationControllerHandler) schema() map[string]oam.PropertySchema {
 	template := podTemplateSchema("Required. ReplicationController spec.template: the pods the controller creates. Its spec is held to what the pod kind holds its own to (containers required, the image rule, ephemeralContainers, priority and overhead refused) and to the environment policy; activeDeadlineSeconds is refused. metadata.labels gains the `app` label; an authored `app` with another value is refused.", "activeDeadlineSeconds")
 	template.Required = true
 	return withAPIDepth("replicationcontroller", oam.DeclareBounds(map[string]oam.PropertySchema{

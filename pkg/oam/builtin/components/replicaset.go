@@ -33,6 +33,11 @@ func (h *ReplicaSetHandler) CanHandle(componentType string) bool {
 // json name. Structured fields are open objects, closed by the strict decode; of them
 // only `template` declares its fields (go-kure/launcher#1946).
 func (h *ReplicaSetHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("replicaset", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *ReplicaSetHandler) schema() map[string]oam.PropertySchema {
 	selector := podObjectSchema("ReplicaSet spec.selector: the label selector over the pods the ReplicaSet owns, matching the template's labels; immutable once the object exists. Left out, it is `matchLabels` with the `app` label launcher adds to the template. An authored one that rules out that label is refused.", "LabelSelector")
 	template := podTemplateSchema("Required. ReplicaSet spec.template: the pods the ReplicaSet creates. Its spec is held to what the pod kind holds its own to (containers required, the image rule, ephemeralContainers, priority and overhead refused) and to the environment policy; activeDeadlineSeconds is refused. metadata.labels gains the `app` label; an authored `app` with another value is refused.", "activeDeadlineSeconds")
 	template.Required = true

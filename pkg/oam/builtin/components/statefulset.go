@@ -44,6 +44,11 @@ func (h *StatefulsetHandler) CanHandle(componentType string) bool {
 // json name. Structured fields are open objects, closed by the strict decode; of them
 // only `template` declares its fields (go-kure/launcher#1946).
 func (h *StatefulsetHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("statefulset", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *StatefulsetHandler) schema() map[string]oam.PropertySchema {
 	selector := podObjectSchema("StatefulSet spec.selector: the label selector over the pods the StatefulSet owns, matching the template's labels; immutable once the object exists. Left out, it is `matchLabels` with the `app` label launcher adds to the template. An authored one that rules out that label is refused.", "LabelSelector")
 	template := podTemplateSchema("Required. StatefulSet spec.template: the pods the StatefulSet creates. Its spec is held to what the pod kind holds its own to (containers required, the image rule, ephemeralContainers, priority and overhead refused) and to the environment policy; activeDeadlineSeconds is refused. metadata.labels gains the `app` label; an authored `app` with another value is refused.", "activeDeadlineSeconds")
 	template.Required = true

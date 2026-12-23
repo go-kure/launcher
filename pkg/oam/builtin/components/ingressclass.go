@@ -32,6 +32,11 @@ func (h *IngressClassHandler) CanHandle(componentType string) bool {
 // by its json name. parameters is an open object whose content is checked by
 // the strict decode, not by this schema.
 func (h *IngressClassHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("ingressclass", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *IngressClassHandler) schema() map[string]oam.PropertySchema {
 	return withAPIDepth("ingressclass", map[string]oam.PropertySchema{
 		"controller": {
 			Type:        oam.PropertyTypeString,

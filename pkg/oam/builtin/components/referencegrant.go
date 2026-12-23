@@ -33,6 +33,11 @@ func (h *ReferenceGrantHandler) CanHandle(componentType string) bool {
 // (withAPIDepth); the objects stay open, and an unknown key is left to the
 // strict decode.
 func (h *ReferenceGrantHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("referencegrant", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *ReferenceGrantHandler) schema() map[string]oam.PropertySchema {
 	return withAPIDepth("referencegrant", publishNestedRequired("referencegrant", h.declaredSchema()))
 }
 

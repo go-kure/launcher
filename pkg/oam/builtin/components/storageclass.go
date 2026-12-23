@@ -32,6 +32,11 @@ func (h *StorageClassHandler) CanHandle(componentType string) bool {
 // json name. The topology terms are open objects whose content is checked by
 // the strict decode, not by this schema.
 func (h *StorageClassHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("storageclass", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *StorageClassHandler) schema() map[string]oam.PropertySchema {
 	return withAPIDepth("storageclass", map[string]oam.PropertySchema{
 		"provisioner": {
 			Type:        oam.PropertyTypeString,
