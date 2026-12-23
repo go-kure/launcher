@@ -71,11 +71,23 @@ func (v quantityValue) compare(o resource.Quantity) int {
 // combine is v+o, or v-o. A result that quantity would not read back is refused, so the values
 // stay in the signed 64-bit range at every step.
 func (v quantityValue) combine(o resource.Quantity, subtract bool) ref.Val {
-	sum := quantityValue{v.q.DeepCopy()}
-	if subtract {
-		sum.q.Sub(o)
-	} else {
-		sum.q.Add(o)
+	apply := func(a, b resource.Quantity) quantityValue {
+		if subtract {
+			a.Sub(b)
+		} else {
+			a.Add(b)
+		}
+		return quantityValue{a}
+	}
+	sum := apply(v.q.DeepCopy(), o)
+	// resource.Quantity computes in an int64 where it can, which wraps where it negates the
+	// smallest one. The arbitrary-precision form has no int form (asInteger), so it is taken
+	// only where the two differ.
+	a, b := v.q.DeepCopy(), o.DeepCopy()
+	a.ToDec()
+	b.ToDec()
+	if exact := apply(a, b); sum.compare(exact.q) != 0 {
+		sum = exact
 	}
 	if _, err := builtin.ParseQuantity(sum.text()); err != nil {
 		return types.WrapErr(err)

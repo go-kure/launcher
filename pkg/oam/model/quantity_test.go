@@ -78,6 +78,69 @@ func TestIsQuantityAgreesWithQuantity(t *testing.T) {
 	}
 }
 
+// The smallest int64 has no negation in an int64, so subtracting it is where an int64
+// shortcut wraps.
+func TestQuantitySubtractionOfTheSmallestIntIsExact(t *testing.T) {
+	const min = "int('-9223372036854775808')"
+	// -9223372036854775808m: the smallest int64 at another scale. A number of 19 digits is
+	// held in the arbitrary-precision form from the start; a sum of shorter ones stays an int64.
+	const minMilli = "quantity('0').add(quantity('-9223372036854775000m')).add(quantity('-808m'))"
+	minMilliSummed := "quantity('0')" + strings.Repeat(".add(quantity('-999999999999999999m'))", 9) +
+		".add(quantity('-223372036854775817m'))"
+	for _, expr := range []string{
+		"quantity('1').sub(" + min + ")",
+		"quantity('0').sub(" + min + ")",
+		"quantity('0').sub(quantity('0').add(" + min + "))",
+	} {
+		got, err := evalValue(t, "string("+expr+")")
+		if err == nil || !strings.Contains(err.Error(), "outside the signed 64-bit range") {
+			t.Errorf("%s gave %v, %v, want a range refusal", expr, got, err)
+		}
+	}
+	for expr, want := range map[string]any{
+		"string(quantity('-1').sub(" + min + "))":                 "9223372036854775807",
+		"string(quantity('0').sub(" + minMilli + "))":             "9223372036854775808m",
+		"string(quantity('0').sub(" + minMilliSummed + "))":       "9223372036854775808m",
+		"string(quantity('0').add(" + min + "))":                  "-9223372036854775808",
+		"quantity('0').add(" + min + ").compareTo(quantity('1'))": int64(-1),
+		// a plain sum and difference keep their int form
+		"quantity('1').add(quantity('1')).asInteger()": int64(2),
+		"quantity('5').sub(1).asInteger()":             int64(4),
+	} {
+		if got, err := evalValue(t, expr); err != nil || got != want {
+			t.Errorf("%s gave %#v, %v, want %#v", expr, got, err, want)
+		}
+	}
+}
+
+// The entries of a map are walked in no fixed order, so format must not give the refusal of
+// whichever value it meets first.
+func TestFormatRefusesTheSameValueInEveryRun(t *testing.T) {
+	values := []string{"quantity('1')", "quantity('2')", "optional.none()", "optional.of(1)"}
+	exprs := []string{
+		"'%s'.format([[{'a': [optional.none()], 'b': {'c': quantity('1')}}, 1][0]])",
+		"'%s %s'.format([[{'a': optional.none()}, 1][0], [{'b': quantity('1')}, 1][0]])",
+	}
+	for _, a := range values {
+		for _, b := range values {
+			exprs = append(exprs, fmt.Sprintf("'%%s'.format([[{'a': %s, 'b': %s}, 1][0]])", a, b))
+		}
+	}
+	for _, expr := range exprs {
+		seen := map[string]bool{}
+		for range 100 {
+			got, err := evalValue(t, expr)
+			if err == nil {
+				t.Fatalf("%s gave %v, want a refusal", expr, got)
+			}
+			seen[err.Error()] = true
+		}
+		if len(seen) != 1 {
+			t.Errorf("%s gave %d different errors", expr, len(seen))
+		}
+	}
+}
+
 // add and sub refuse a result that quantity would not read back.
 func TestQuantityArithmeticStaysInInt64(t *testing.T) {
 	const cause = "outside the signed 64-bit range"
