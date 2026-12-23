@@ -131,7 +131,9 @@ func other(t *testing.T, v reflect.Value, depth int) {
 		}
 	case reflect.Struct:
 		for i := range v.NumField() {
-			if v.Type().Field(i).IsExported() {
+			// A declaration holds one of Type and Types: a filled one holds Type.
+			both := v.Type() == reflect.TypeFor[oam.PropertySchema]() && v.Type().Field(i).Name == "Types"
+			if v.Type().Field(i).IsExported() && !both {
 				other(t, v.Field(i), depth+1)
 			}
 		}

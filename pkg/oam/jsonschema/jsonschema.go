@@ -22,7 +22,8 @@ const (
 	// KeyContract holds a type's contract "family", "version" and
 	// "deprecationMessage", each where stated.
 	KeyContract = "x-launcher-contract"
-	// KeyPlatformReserved is true where a user may not write the property.
+	// KeyPlatformReserved is PropertySchema.PlatformReserved: true where the
+	// property is the platform's to write.
 	KeyPlatformReserved = "x-launcher-platform-reserved"
 	// KeyGate is PropertySchema.Gate.
 	KeyGate = "x-launcher-gate"
@@ -133,6 +134,9 @@ func facts(out map[string]any, entry oam.TypeCatalogEntry, contract oam.Contract
 // convert builds the schema of one node out of new maps and lists.
 func convert(s oam.PropertySchema) (map[string]any, error) {
 	out := map[string]any{}
+	if s.Type != "" && len(s.Types) > 0 {
+		return nil, errors.Errorf("declares both type %q and types %v; set exactly one", s.Type, s.Types)
+	}
 	switch {
 	case s.Type != "":
 		out["type"] = string(s.Type)

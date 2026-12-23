@@ -2,6 +2,7 @@ package jsonschema_test
 
 import (
 	"maps"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -57,7 +58,7 @@ func TestSchemaAgainstValidator(t *testing.T) {
 	whenWritten := map[string]S{"mode": str, "name": {Type: oam.PropertyTypeString, RequiredWhen: &oam.RequiredWhen{Key: "mode"}}}
 
 	const (
-		stricterNull = "stricter: a null there is dropped, as if the key were not written"
+		stricterNull = "stricter: launcher treats a null there as not written"
 		stricterAll  = "stricter: the schema describes the whole element"
 	)
 	cases := []struct {
@@ -105,6 +106,13 @@ func TestSchemaAgainstValidator(t *testing.T) {
 		{"a key in another letter case", one(object(ab)), value(map[string]any{"A": "1"}), false, false, ""},
 		{"a platform-reserved key", one(S{Type: oam.PropertyTypeString, PlatformReserved: true}), value("x"), false, true,
 			"looser: the same schema describes the platform's rendering, which writes the key"},
+		{"null at an optional key with an enum and no type", one(S{Enum: []any{"x"}}), value(nil), true, false, stricterNull},
+		{"a byte slice enum member", one(S{Type: oam.PropertyTypeArray, Enum: []any{[]byte{1, 2}}}), value([]any{1, 2}), true, false,
+			"stricter: JSON writes the member as base64 text"},
+		{"the short text of a float32 enum member", one(S{Type: oam.PropertyTypeNumber, Enum: []any{float32(0.1)}}), value(0.1), false, true,
+			"looser: launcher compares the widened float32"},
+		{"an integer above the int range", one(S{Type: oam.PropertyTypeInteger}), value(uint64(math.MaxInt64) + 1), false, true,
+			"looser: launcher cannot hold the number"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -164,7 +172,7 @@ func TestAcceptedDocumentsPass(t *testing.T) {
 		t.Fatal(err)
 	}
 	var files []string
-	for _, pattern := range []string{"../../../examples/*.yaml", "../../../examples/*/app.yaml", "../../kurel/testdata/*/app.yaml"} {
+	for _, pattern := range []string{"../../../examples/*.yaml", "../../../examples/*/app.yaml", "../../kurel/testdata/*/*.yaml"} {
 		found, err := filepath.Glob(pattern)
 		if err != nil {
 			t.Fatal(err)

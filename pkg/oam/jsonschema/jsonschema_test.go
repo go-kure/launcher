@@ -51,8 +51,43 @@ func TestNumberKeepsItsText(t *testing.T) {
 	}
 }
 
-// TestValueWithNoJSONForm pins the one error: a value a handler declares that
-// JSON cannot hold, named by where it stands.
+// bareTrait is a trait handler that declares no schema.
+type bareTrait struct{ bare }
+
+func (bareTrait) Apply(*oam.Trait, *stack.Application, *stack.Bundle) error { return nil }
+
+// TestOpenTraitTakesAnyScope pins the other side of `scope`: a trait with no
+// declared schema is an open object, and launcher still reads `scope` as a string.
+func TestOpenTraitTakesAnyScope(t *testing.T) {
+	written := map[string]any{"scope": 3}
+	if _, err := oam.ValidateTraitProperties(bareTrait{}, written); err == nil {
+		t.Fatal("validator accepts a scope that is no string")
+	}
+	tr := oam.NewTransformer(nil, nil)
+	tr.RegisterTrait("open", bareTrait{})
+	all, err := jsonschema.Types(tr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := compile(t, all.Traits["open"]).Validate(asRead(t, written)); err != nil {
+		t.Errorf("schema refuses it: %v", err)
+	}
+}
+
+// TestTypeAndTypesTogether pins the refusal of a declaration that holds both:
+// writing one of them would drop the other.
+func TestTypeAndTypesTogether(t *testing.T) {
+	_, err := jsonschema.Property(oam.PropertySchema{
+		Type:  oam.PropertyTypeString,
+		Types: []oam.PropertyType{oam.PropertyTypeInteger, oam.PropertyTypeBoolean},
+	})
+	if err == nil || !strings.Contains(err.Error(), "both type") {
+		t.Errorf("error = %v, want a refusal of both type and types", err)
+	}
+}
+
+// TestValueWithNoJSONForm pins a value a handler declares that JSON cannot hold,
+// named by where it stands.
 func TestValueWithNoJSONForm(t *testing.T) {
 	cycle := map[string]any{}
 	cycle["self"] = cycle

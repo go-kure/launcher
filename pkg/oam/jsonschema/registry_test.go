@@ -121,7 +121,14 @@ func TestEveryDefaultPassesItsProperty(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%s: %v", path, err)
 			}
-			if err := compile(t, document).Validate(asRead(t, s.Default)); err != nil {
+			written, ok := document["default"]
+			if !ok {
+				t.Fatalf("%s: the schema has no default", path)
+			}
+			if want, got := asRead(t, s.Default), asRead(t, written); !reflect.DeepEqual(want, got) {
+				t.Errorf("%s: default = %v, want %v", path, got, want)
+			}
+			if err := compile(t, document).Validate(asRead(t, written)); err != nil {
 				t.Errorf("%s: default %v: %v", path, s.Default, err)
 			}
 		}
@@ -199,14 +206,27 @@ func TestResultIsTheCallers(t *testing.T) {
 		}
 		return out
 	}
-	want, got := convert(), convert()
+	// Compared as bytes taken before the change: a map two results share would
+	// change in both and still compare equal.
+	text := func(result jsonschema.TypeSchemas) string {
+		data, err := json.Marshal(result)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	earlier, got := convert(), convert()
+	want := text(earlier)
 	for _, types := range []map[string]map[string]any{got.Components, got.Traits, got.Policies} {
 		for name, document := range types {
 			plainOnly(t, name, document)
 		}
 		scribble(types)
 	}
-	if again := convert(); !reflect.DeepEqual(want, again) {
+	if text(earlier) != want {
+		t.Error("changing a result changed an earlier one")
+	}
+	if text(convert()) != want {
 		t.Error("changing a result changed a later one")
 	}
 }
