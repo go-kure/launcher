@@ -729,7 +729,8 @@ the budget. `regex.extractAll` and `regex.replace` also search again after every
 search can read to the end of the text, as `a*b|a` does, so they pay matches × characters of the
 text × size of the program ÷ 800 steps before they search, whatever the `count` of the replace is.
 `a*b|a` over 100,000 characters is refused, and a replace in a text of 12,000 characters with ten
-matches pays a few thousand steps.
+matches pays a few thousand steps. One hole that spends the budget took 1.3 s with a large program
+and 4.7 s with many matches on a CI-sized runner.
 
 **Charge by size.** cel-go charges a call by the length of its operands and reads the cost after the call
 returns, so a value that many places share, or a call that builds a big output from small operands, ran

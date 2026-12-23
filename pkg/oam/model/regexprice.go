@@ -32,7 +32,8 @@ func (b *compareBudget) payMatch(str, pat string, extra int) int {
 }
 
 // bytesInstructionsPerStep is the number of characters times instructions that one step of the
-// budget pays for in a search for all matches.
+// budget pays for in a search for all matches. One hole that spends the budget so took 4.7 s on a
+// CI-sized runner.
 const bytesInstructionsPerStep = 800
 
 // countMatches is the number of matches of re in str, as regex.extractAll and regex.replace find
