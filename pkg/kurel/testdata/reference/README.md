@@ -18,9 +18,11 @@ ConfigMaps it reads; per Service its ports and which workload's pods its selecto
 who may reach which port of which pods; metrics scrapes; ExternalSecrets; the Secrets the user has to
 create.
 
-Object names are not compared, with two exceptions: Secret names, because the user creates those
-Secrets, and a name inside an env value (`DATABASE_HOST: notes-db-rw` holds the Cluster's name). The
-number of NetworkPolicies is not compared either. Also not compared: the namespace of an object;
+The names of the objects in a set are not compared, with two exceptions: Secret names, because the
+user creates those Secrets, and a name inside an env value (`DATABASE_HOST: notes-db-rw` holds the
+Cluster's name). Names of what the cluster already provides are compared: the Gateway, the
+IngressClass, the certificate issuer, the StorageClasses and the secret store. The number of
+NetworkPolicies is not compared either. Also not compared: the namespace of an object;
 labels and the Deployment's own selector; annotations other than the certificate issuer; command and
 arguments; probes; security context; resources; image pull policy; ConfigMap values; and the name of
 the TLS Secret an Ingress names, only that it names one.

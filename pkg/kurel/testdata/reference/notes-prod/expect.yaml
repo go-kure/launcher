@@ -1,6 +1,8 @@
 # What a build of notes on the prod profile has to do, written by hand from
 # docs/kurel/examples/notes/build-report.txt and helm.yaml beside this file.
 uncounted: [NetworkPolicy]
+# The class of a claim that names none: the prod profile's default.
+defaultStorageClass: ssd
 objects: {Cluster: 1, Deployment: 1, ExternalSecret: 2, HTTPRoute: 1, PersistentVolumeClaim: 1, Service: 1, ServiceAccount: 1, VMServiceScrape: 1}
 workloads:
   app:
