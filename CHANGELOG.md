@@ -1,6 +1,54 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## [0.2.0-beta.23] - 2026-12-23
+
+### Added
+
+- Add the vocabulary of class aliases and cluster facts
+
+### CI
+
+- Give the test job 35 minutes per package
+
+### Document Format
+
+- Check a nested key of an app.yaml component in any letter case
+- Fold to no key where two declared names match
+- Hold a key that two declared names match to one of them
+- Publish Kubernetes component kinds' fields to full depth
+- Keep what the build accepted and hide refused values at full depth
+- Take Go bytes and uintptr keys as before, and word a role's rules
+- Hide a map key the decode hid, and word the field selector operator
+
+### Documentation
+
+- Name Component, Trait and Policy Kinds in comments and pages
+- Correct comments and page sentences found in review
+- Say what LowerRaws runs, and rename one missed Kind
+- Add the package design, chapters 1 to 3: the package and its words
+- Add the package design, chapters 4 and 5: values and the Cluster Profile
+- Add the package design, chapters 6 to 8: traits, secrets and expressions
+- Add the package design, chapters 9 to 14: build rules, commands, library and first release
+- Add two example packages and two Cluster Profiles for the design
+- Mark the old package pages superseded and add the new terms
+- Correct what the design and its examples say about launcher today
+- Use launcher's postgresql property names and state the two gaps left
+- Link the vocabulary page where the site renders it
+- Say what the schema check does on a GoValue node
+
+### Fixed
+
+- Set the site language with locale instead of languageCode
+- Name Component, Trait and Policy Kinds in messages
+- Correct quoted refusals and test failure texts
+- Close the vocabulary table gaps found in review
+
+### Testing
+
+- Hold the full-depth kinds to keys in any letter case
+- Read the property error with errors.As
+
 ## [0.2.0-beta.22] - 2026-12-22
 
 ### Added
