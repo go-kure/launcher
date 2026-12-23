@@ -300,11 +300,13 @@ as they are. `yaml.encode` indents by two spaces and ends with a newline.
 `string(quantity('80Gi').add(quantity('80Gi')))` gives `160Gi`, the text form of
 `resource.Quantity`. `add` and `sub` take a quantity or an int. A quantity is read as a quantity
 property is: one outside the signed 64-bit range is refused, also as the result of `add` or `sub`,
-and a text of more than 100 characters is refused before it is parsed. `isQuantity` is true exactly
+and a text of more than 100 characters is refused before it is parsed. A result is held to what
+`quantity` reads back, so `-4Ei` plus `-4Ei`, whose text `-8Ei` it refuses, is refused. `format`
+prints no quantity. `isQuantity` is true exactly
 when `quantity` reads the text. A quantity lives inside one expression: a hole and a local hold no
 quantity, at any depth, so end it with `string(value)`. `isInteger` and `asInteger` follow the
 Kubernetes library, where the answer depends on how the quantity is held: both say no for `1000m`,
-`1.0` and a number of 19 digits.
+`1.0` and a number written with 19 digits.
 
 **Parsed values.**
 

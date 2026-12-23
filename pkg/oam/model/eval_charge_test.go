@@ -776,7 +776,7 @@ func TestFormatBoundIsAnUpperBound(t *testing.T) {
 			if !ok {
 				t.Fatalf("test bug: %v is no list", args)
 			}
-			if bound := formatBound(types.String(r.format), list, newCompareBudget()); bound < len(got) {
+			if bound, _ := formatBound(types.String(r.format), list, newCompareBudget()); bound < len(got) {
 				t.Errorf("bound %d is below the %d bytes that cel-go prints: %q", bound, len(got), got)
 			}
 		})

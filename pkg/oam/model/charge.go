@@ -394,7 +394,14 @@ func (e *budgetedFormat) run(f *interpreter.ExecutionFrame, vals []ref.Val) ref.
 	if str, ok := vals[0].(types.String); ok {
 		if list, ok := vals[1].(traits.Lister); ok {
 			b := budgetOf(f)
-			b.pay(formatBound(str, list, b) / compareBytesPerStep)
+			bound, holdsQuantity := formatBound(str, list, b)
+			b.pay(bound / compareBytesPerStep)
+			// cel-go prints no quantity and no optional value, and walks a map in no fixed
+			// order, so a map that holds both would give one of two errors. The quantity is
+			// refused here, after the whole walk.
+			if holdsQuantity {
+				return types.NewErr("format: a %s value cannot be printed: write string(value)", quantityType.TypeName())
+			}
 		}
 	}
 	prog, err := formatProgram()
@@ -429,19 +436,19 @@ var formatProgram = sync.OnceValues(func() (cel.Program, error) {
 // which is above the real size when the x is only text. A clause with a precision (cel-go allows up
 // to 100 digits), %f (six decimals), %b or %o prints a number in up to 130 bytes, so a format
 // string with such a clause counts every number that wide.
-func formatBound(str types.String, list traits.Lister, budget *compareBudget) int {
+func formatBound(str types.String, list traits.Lister, budget *compareBudget) (total int, holdsQuantity bool) {
 	factor := 1
 	if strings.ContainsAny(string(str), "xX") {
 		factor = 2
 	}
-	pr := printer{factor: factor, scalar: 20, budget: budget}
+	pr := printer{factor: factor, scalar: 20, budget: budget, quantity: &holdsQuantity}
 	if hasWideClause(string(str)) {
 		pr.scalar = 130
 	}
-	total := len(str)
+	total = len(str)
 	sz, ok := list.Size().(types.Int)
 	if !ok {
-		return total
+		return total, holdsQuantity
 	}
 	for i := types.IntZero; i < sz; i++ {
 		pr.bound(list.Get(i), &total)
@@ -449,15 +456,17 @@ func formatBound(str types.String, list traits.Lister, budget *compareBudget) in
 			chargeStop()
 		}
 	}
-	return total
+	return total, holdsQuantity
 }
 
 // printer holds what the walk of bound needs about one format string: factor is how many
-// characters a byte of a string or bytes argument prints, scalar is the most a number prints, and
-// budget is the steps of the evaluation, of which the walk spends one for each value it reads.
+// characters a byte of a string or bytes argument prints, scalar is the most a number prints,
+// budget is the steps of the evaluation, of which the walk spends one for each value it reads, and
+// quantity is set when the walk reads a quantity.
 type printer struct {
 	factor, scalar int
 	budget         *compareBudget
+	quantity       *bool
 }
 
 // hasWideClause reports whether str holds a clause that prints a number in more than 20 bytes: a
@@ -501,6 +510,9 @@ func (p printer) bound(v ref.Val, total *int) {
 		*total += p.factor * len(x)
 	case types.Double:
 		*total += 420
+	case quantityValue:
+		*p.quantity = true
+		*total += p.scalar
 	case types.Timestamp, types.Duration, *types.Type:
 		*total += 64
 	case traits.Lister:
