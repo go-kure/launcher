@@ -32,7 +32,7 @@ func (h *StorageClassHandler) CanHandle(componentType string) bool {
 // json name. The topology terms are open objects whose content is checked by
 // the strict decode, not by this schema.
 func (h *StorageClassHandler) PropertySchema() map[string]oam.PropertySchema {
-	return map[string]oam.PropertySchema{
+	return withAPIDepth("storageclass", map[string]oam.PropertySchema{
 		"provisioner": {
 			Type:        oam.PropertyTypeString,
 			Required:    true,
@@ -67,7 +67,7 @@ func (h *StorageClassHandler) PropertySchema() map[string]oam.PropertySchema {
 				Description: "One term: matchLabelExpressions, each a key and its values. Decoded strictly into the Kubernetes API type: see TopologySelectorTerm in the Kubernetes API reference.",
 			},
 		},
-	}
+	})
 }
 
 // storageClassKind is the storageclass kind: see policyFreeKind. The API

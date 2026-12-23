@@ -31,13 +31,13 @@ func (h *ClusterRoleHandler) CanHandle(componentType string) bool {
 // PropertySchema declares every authorable rbacv1.ClusterRole field by its
 // json name.
 func (h *ClusterRoleHandler) PropertySchema() map[string]oam.PropertySchema {
-	return map[string]oam.PropertySchema{
+	return withAPIDepth("clusterrole", map[string]oam.PropertySchema{
 		"rules": rbacRulesSchema("ClusterRole"),
 		"aggregationRule": {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true,
 			Description: "ClusterRole aggregationRule: clusterRoleSelectors, the label selectors, at least one, of the ClusterRoles whose rules the control plane writes into this one. A match expression's key and operator are required, the operator is one of In, NotIn, Exists and DoesNotExist, and In and NotIn take at least one value where Exists and DoesNotExist take none. With it, leave rules unauthored: the control plane fills them.",
 		},
-	}
+	})
 }
 
 // clusterRoleKind is the clusterrole kind: see policyFreeKind and

@@ -27,7 +27,7 @@ func (h *RoleHandler) CanHandle(componentType string) bool {
 // PropertySchema declares the one authorable rbacv1.Role field by its json
 // name.
 func (h *RoleHandler) PropertySchema() map[string]oam.PropertySchema {
-	return map[string]oam.PropertySchema{"rules": rbacRulesSchema("Role")}
+	return withAPIDepth("role", map[string]oam.PropertySchema{"rules": rbacRulesSchema("Role")})
 }
 
 // roleKind is the role kind: see policyFreeKind and rbac_common.go.

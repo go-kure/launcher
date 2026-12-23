@@ -38,7 +38,7 @@ func (h *ConfigMapHandler) CanHandle(componentType string) bool {
 
 // PropertySchema declares the configmap component's user-facing properties.
 func (h *ConfigMapHandler) PropertySchema() map[string]oam.PropertySchema {
-	return map[string]oam.PropertySchema{
+	return withAPIDepth("configmap", map[string]oam.PropertySchema{
 		"data": {
 			Type:                 oam.PropertyTypeObject,
 			AdditionalProperties: true,
@@ -53,7 +53,7 @@ func (h *ConfigMapHandler) PropertySchema() map[string]oam.PropertySchema {
 			Type:        oam.PropertyTypeBoolean,
 			Description: "When true, the API server refuses any later change to the data; the ConfigMap must be replaced instead.",
 		},
-	}
+	})
 }
 
 // ToApplicationConfig converts an OAM configmap component to a

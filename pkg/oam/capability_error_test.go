@@ -177,7 +177,7 @@ func capabilityRefusals() []capabilityRefusal {
 			build: store(&schemaDefaultsHandler{keyedDefaultsHandler{key: "store", keys: []string{"class", "tier"}}},
 				map[string]any{"class": "fast", "tier": "gold"}, map[string]any{})},
 		{name: "defaults, value fails the component schema", key: "store",
-			text: `component "data": capability "store" defaults: properties.class: expected string, got int`,
+			text: `component "data": capability "store" defaults: properties.class: expected string, got int; quote the value`,
 			build: store(&schemaDefaultsHandler{keyedDefaultsHandler{key: "store", keys: []string{"class"}}},
 				map[string]any{"class": 5}, map[string]any{})},
 		{name: "rendering key holds no property value", key: "store",

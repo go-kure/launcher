@@ -30,7 +30,7 @@ func (h *PriorityClassHandler) CanHandle(componentType string) bool {
 // PropertySchema declares every authorable schedulingv1.PriorityClass field by
 // its json name.
 func (h *PriorityClassHandler) PropertySchema() map[string]oam.PropertySchema {
-	return map[string]oam.PropertySchema{
+	return withAPIDepth("priorityclass", map[string]oam.PropertySchema{
 		"value": {
 			Type:        oam.PropertyTypeInteger,
 			Description: "PriorityClass value: the priority a pod receives when it names this class; a higher value is scheduled first and preempts lower ones. Unauthored, the object carries value: 0. Immutable once created.",
@@ -47,7 +47,7 @@ func (h *PriorityClassHandler) PropertySchema() map[string]oam.PropertySchema {
 			Type:        oam.PropertyTypeString,
 			Description: "PriorityClass preemptionPolicy: whether a pod of this class may preempt lower-priority pods: PreemptLowerPriority or Never. The API server defaults it to PreemptLowerPriority.",
 		}, orEmpty(preemptionPolicies)...),
-	}
+	})
 }
 
 // priorityClassKind is the priorityclass kind: see policyFreeKind. The API

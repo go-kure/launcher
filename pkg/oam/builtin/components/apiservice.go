@@ -39,7 +39,7 @@ func (h *APIServiceHandler) CanHandle(componentType string) bool {
 // PropertySchema declares every top-level apiregistrationv1.APIServiceSpec
 // field by its json name.
 func (h *APIServiceHandler) PropertySchema() map[string]oam.PropertySchema {
-	return map[string]oam.PropertySchema{
+	return withAPIDepth("apiservice", map[string]oam.PropertySchema{
 		"group": {
 			Type: oam.PropertyTypeString, Required: true,
 			Description: "Required. APIService spec.group: the API group the Service serves. The object's name, the component's or its objectName, must be <version>.<group>.",
@@ -51,6 +51,12 @@ func (h *APIServiceHandler) PropertySchema() map[string]oam.PropertySchema {
 		"service": {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true,
 			Description: "APIService spec.service: the Service the API server hands the group and version to: namespace (required), name (required), port. Written as authored, and not resolved at build. Unauthored, the group and version are served by the API server itself.",
+			// The kube-aggregator types describe none of their fields.
+			Properties: map[string]oam.PropertySchema{
+				"namespace": {Type: oam.PropertyTypeString, GoValue: true, Description: "The namespace of the Service. Required."},
+				"name":      {Type: oam.PropertyTypeString, GoValue: true, Description: "The name of the Service. Required."},
+				"port":      {Type: oam.PropertyTypeInteger, GoValue: true, Description: "The port of the Service, 1 to 65535. Unset is 443."},
+			},
 		},
 		"groupPriorityMinimum": {
 			Type: oam.PropertyTypeInteger, Required: true,
@@ -68,7 +74,7 @@ func (h *APIServiceHandler) PropertySchema() map[string]oam.PropertySchema {
 			Type:        oam.PropertyTypeString,
 			Description: "APIService spec.caBundle: the PEM-encoded CA bundle, base64-encoded, that verifies the Service's serving certificate.",
 		},
-	}
+	})
 }
 
 // apiServiceKind is the apiservice kind: see policyFreeKind. The Go type

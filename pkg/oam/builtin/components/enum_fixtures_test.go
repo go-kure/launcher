@@ -168,6 +168,9 @@ var enumFixtures = map[string]func() map[string]any{
 		return map[string]any{"image": "example.com/app:1.0.0"}
 	},
 	"statefulset": enumWorkload,
+	"runtimeclass": func() map[string]any {
+		return map[string]any{"handler": "runc"}
+	},
 	"storageclass": func() map[string]any {
 		return map[string]any{"provisioner": "example.com/disk"}
 	},

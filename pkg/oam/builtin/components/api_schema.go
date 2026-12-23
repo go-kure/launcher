@@ -7,10 +7,22 @@ import (
 	"strings"
 	"unicode"
 
+	admissionregistrationv1 "k8s.io/api/admissionregistration/v1"
+	appsv1 "k8s.io/api/apps/v1"
+	autoscalingv2 "k8s.io/api/autoscaling/v2"
+	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
+	discoveryv1 "k8s.io/api/discovery/v1"
+	networkingv1 "k8s.io/api/networking/v1"
+	nodev1 "k8s.io/api/node/v1"
+	policyv1 "k8s.io/api/policy/v1"
+	rbacv1 "k8s.io/api/rbac/v1"
+	schedulingv1 "k8s.io/api/scheduling/v1"
+	storagev1 "k8s.io/api/storage/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
+	apiregistrationv1 "k8s.io/kube-aggregator/pkg/apis/apiregistration/v1"
 
 	"github.com/go-kure/launcher/pkg/oam"
 )
@@ -52,6 +64,11 @@ func apiSchema(typ reflect.Type, desc string) oam.PropertySchema {
 		s.Type, s.AdditionalProperties = oam.PropertyTypeObject, true
 		s.Properties = apiFields(typ)
 	case reflect.Slice:
+		// Bytes are written as a base64 string (encoding/json), not as a list.
+		if typ.Elem().Kind() == reflect.Uint8 {
+			s.Type = oam.PropertyTypeString
+			return s
+		}
 		s.Type = oam.PropertyTypeArray
 		items := apiSchema(typ.Elem(), apiElementDoc(typ.Elem(), "One entry of the list."))
 		s.Items = &items
@@ -82,6 +99,10 @@ func apiFields(typ reflect.Type) map[string]oam.PropertySchema {
 		switch {
 		case name == "" && f.Anonymous:
 			maps.Copy(fields, apiFields(f.Type))
+		// The cluster writes a claim's status: what a claim template authors
+		// there is carried into the object and not checked, so no field of it
+		// is published.
+		case f.Type == reflect.TypeFor[corev1.PersistentVolumeClaimStatus]():
 		case name != "" && name != "-":
 			field := apiSchema(f.Type, shortDescription(docs[name]))
 			if set, ok := apiFieldEnums[typ.Name()+"."+name]; ok {
@@ -130,19 +151,158 @@ func apiMetadata(desc string) oam.PropertySchema {
 	}
 }
 
-// withAPIFields declares on prop, a structured property or a list of them, the
-// fields derived has for it. prop keeps its description, enum and gates; a
-// scalar property is returned as it is.
+// withAPIFields declares on prop what derived, the schema of the same field of
+// the API type, has and prop lacks, at every depth: the fields of an object, the
+// items of a list, the value schema of a map. What prop declares stays: its
+// description, enum, required keys, gates and bounds. A node derived from a type
+// already is left as it is: a field it lacks is one the kind refuses. prop is
+// not modified.
 func withAPIFields(prop, derived oam.PropertySchema) oam.PropertySchema {
+	if prop.GoValue || prop.Type != derived.Type {
+		return prop
+	}
 	switch {
-	case prop.Type == oam.PropertyTypeObject && derived.Properties != nil:
-		prop.Properties, prop.GoValue = derived.Properties, true
-	case prop.Type == oam.PropertyTypeArray && prop.Items != nil && derived.Items.Properties != nil:
-		item := *prop.Items
-		item.Properties, item.GoValue = derived.Items.Properties, true
+	case derived.Properties != nil:
+		fields := maps.Clone(derived.Properties)
+		for name, field := range prop.Properties {
+			if d, ok := fields[name]; ok {
+				field = withAPIFields(field, d)
+			}
+			fields[name] = field
+		}
+		prop.Properties, prop.GoValue = fields, true
+	case derived.AdditionalPropertiesSchema != nil:
+		value := *derived.AdditionalPropertiesSchema
+		if prop.AdditionalPropertiesSchema != nil {
+			value = withAPIFields(*prop.AdditionalPropertiesSchema, value)
+		}
+		prop.AdditionalPropertiesSchema, prop.GoValue = &value, true
+	case derived.Items != nil:
+		item := *derived.Items
+		if prop.Items != nil {
+			item = withAPIFields(*prop.Items, item)
+		}
 		prop.Items, prop.GoValue = &item, true
 	}
 	return prop
+}
+
+// apiDepthKinds is the API type whose fields each component kind publishes to
+// the full depth: the kinds of the Kubernetes API (go-kure/launcher#2069).
+var apiDepthKinds = map[string]reflect.Type{
+	"apiservice":                       reflect.TypeFor[apiregistrationv1.APIServiceSpec](),
+	"clusterrole":                      reflect.TypeFor[rbacv1.ClusterRole](),
+	"clusterrolebinding":               reflect.TypeFor[rbacv1.ClusterRoleBinding](),
+	"configmap":                        reflect.TypeFor[corev1.ConfigMap](),
+	"cronjob":                          reflect.TypeFor[batchv1.CronJobSpec](),
+	"csidriver":                        reflect.TypeFor[storagev1.CSIDriverSpec](),
+	"daemonset":                        reflect.TypeFor[appsv1.DaemonSetSpec](),
+	"deployment":                       reflect.TypeFor[appsv1.DeploymentSpec](),
+	"endpointslice":                    reflect.TypeFor[discoveryv1.EndpointSlice](),
+	"horizontalpodautoscaler":          reflect.TypeFor[autoscalingv2.HorizontalPodAutoscalerSpec](),
+	"ingress":                          reflect.TypeFor[networkingv1.IngressSpec](),
+	"ingressclass":                     reflect.TypeFor[networkingv1.IngressClassSpec](),
+	"job":                              reflect.TypeFor[batchv1.JobSpec](),
+	"limitrange":                       reflect.TypeFor[corev1.LimitRangeSpec](),
+	"mutatingadmissionpolicy":          reflect.TypeFor[admissionregistrationv1.MutatingAdmissionPolicySpec](),
+	"mutatingadmissionpolicybinding":   reflect.TypeFor[admissionregistrationv1.MutatingAdmissionPolicyBindingSpec](),
+	"mutatingwebhookconfiguration":     reflect.TypeFor[admissionregistrationv1.MutatingWebhookConfiguration](),
+	"namespace":                        reflect.TypeFor[corev1.NamespaceSpec](),
+	"networkpolicy":                    reflect.TypeFor[networkingv1.NetworkPolicySpec](),
+	"persistentvolume":                 reflect.TypeFor[corev1.PersistentVolumeSpec](),
+	"persistentvolumeclaim":            reflect.TypeFor[corev1.PersistentVolumeClaimSpec](),
+	"pod":                              reflect.TypeFor[corev1.PodSpec](),
+	"poddisruptionbudget":              reflect.TypeFor[policyv1.PodDisruptionBudgetSpec](),
+	"podtemplate":                      reflect.TypeFor[corev1.PodTemplate](),
+	"priorityclass":                    reflect.TypeFor[schedulingv1.PriorityClass](),
+	"replicaset":                       reflect.TypeFor[appsv1.ReplicaSetSpec](),
+	"replicationcontroller":            reflect.TypeFor[corev1.ReplicationControllerSpec](),
+	"resourcequota":                    reflect.TypeFor[corev1.ResourceQuotaSpec](),
+	"role":                             reflect.TypeFor[rbacv1.Role](),
+	"rolebinding":                      reflect.TypeFor[rbacv1.RoleBinding](),
+	"runtimeclass":                     reflect.TypeFor[nodev1.RuntimeClass](),
+	"secret":                           reflect.TypeFor[corev1.Secret](),
+	"service":                          reflect.TypeFor[corev1.ServiceSpec](),
+	"serviceaccount":                   reflect.TypeFor[corev1.ServiceAccount](),
+	"servicecidr":                      reflect.TypeFor[networkingv1.ServiceCIDRSpec](),
+	"statefulset":                      reflect.TypeFor[appsv1.StatefulSetSpec](),
+	"storageclass":                     reflect.TypeFor[storagev1.StorageClass](),
+	"validatingadmissionpolicy":        reflect.TypeFor[admissionregistrationv1.ValidatingAdmissionPolicySpec](),
+	"validatingadmissionpolicybinding": reflect.TypeFor[admissionregistrationv1.ValidatingAdmissionPolicyBindingSpec](),
+	"validatingwebhookconfiguration":   reflect.TypeFor[admissionregistrationv1.ValidatingWebhookConfiguration](),
+	"volumeattributesclass":            reflect.TypeFor[storagev1.VolumeAttributesClass](),
+}
+
+// apiOpenMaps are the maps, as kind.property, that take no value type. The
+// kind's parser refuses a null entry by name, and the schema check drops the
+// null entry of a typed map before the parser reads it.
+var apiOpenMaps = map[string]bool{
+	"configmap.binaryData": true,
+	"configmap.data":       true,
+	"secret.data":          true,
+	"secret.stringData":    true,
+}
+
+// withAPIDepth declares below each property of the component kind the fields of
+// the API type it lacks (withAPIFields), with their fixed sets; apiOpenMaps stay
+// as declared. A kind that is not in apiDepthKinds keeps its schema, and no
+// property is added at the top: a top-level field the schema lacks is one the
+// kind refuses.
+func withAPIDepth(kind string, schema map[string]oam.PropertySchema) map[string]oam.PropertySchema {
+	typ, ok := apiDepthKinds[kind]
+	if !ok {
+		return schema
+	}
+	derived := apiFields(typ)
+	out := maps.Clone(schema)
+	eachJSONField(typ, func(owner reflect.Type, name string, f reflect.StructField) {
+		if prop, ok := out[name]; ok && !apiOpenMaps[kind+"."+name] {
+			out[name] = withAPIFields(prop, withFixedSets(owner, name, f.Type, derived[name]))
+		}
+	})
+	if kind == "horizontalpodautoscaler" {
+		metricSelectorsTakeEmpty(out["metrics"])
+	}
+	return out
+}
+
+// metricSelectorsTakeEmpty adds "" to the operator set of each metric's label
+// selector in metrics, which it writes into: the handler reads no metric
+// selector, so a document with "" there builds.
+func metricSelectorsTakeEmpty(metrics oam.PropertySchema) {
+	for _, source := range []string{"external", "object", "pods"} {
+		selector := metrics.Items.Properties[source].Properties["metric"].Properties["selector"]
+		fields := selector.Properties["matchExpressions"].Items.Properties
+		operator := fields["operator"]
+		operator.Enum = append(operator.Enum, "")
+		fields["operator"] = operator
+	}
+}
+
+// withFixedSets declares on node, derived from the field name of owner whose
+// type is typ, the fixed set of that field and of every field below it
+// (fieldSet). A set node holds already stays.
+func withFixedSets(owner reflect.Type, name string, typ reflect.Type, node oam.PropertySchema) oam.PropertySchema {
+	typ = baseType(typ)
+	switch {
+	case node.Items != nil:
+		item := withFixedSets(owner, name, typ.Elem(), *node.Items)
+		node.Items = &item
+	case node.AdditionalPropertiesSchema != nil:
+		value := withFixedSets(owner, name, typ.Elem(), *node.AdditionalPropertiesSchema)
+		node.AdditionalPropertiesSchema = &value
+	case node.Properties != nil && typ.Kind() == reflect.Struct:
+		fields := maps.Clone(node.Properties)
+		eachJSONField(typ, func(owner reflect.Type, name string, f reflect.StructField) {
+			if field, ok := fields[name]; ok {
+				fields[name] = withFixedSets(owner, name, f.Type, field)
+			}
+		})
+		node.Properties = fields
+	case node.Type == oam.PropertyTypeString && node.Enum == nil:
+		node.Enum = fieldSet(owner, name, typ)
+	}
+	return node
 }
 
 // apiFieldDoc is the description of the field of typ whose json name is name.

@@ -45,7 +45,7 @@ func (h *ValidatingAdmissionPolicyBindingHandler) PropertySchema() map[string]oa
 			Items:       &oam.PropertySchema{Type: oam.PropertyTypeString, Description: "One validation action: Deny, Warn or Audit."},
 		}, orEmpty(validationActionSet)...),
 	})
-	return props
+	return withAPIDepth("validatingadmissionpolicybinding", props)
 }
 
 // validatingAdmissionPolicyBindingKind is the

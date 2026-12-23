@@ -12,9 +12,13 @@ mapping a component `type` string to a handler implementing `CanHandle` +
 user-facing properties so the downstream runtime can validate them before invocation. Nested
 Kubernetes shapes are modeled field-by-field at full fidelity — closed objects, enums where the
 API has them, and the same value validation real admission applies (ADR-036 L1: one PodSpec/
-Container projection shared by every kind). The kinds that take a Kubernetes pod spec (`pod`,
-every kind with a `template` or a `jobTemplate`) declare its fields at every depth, derived
-from the linked API types, and leave the objects open for the strict decode. Only genuine escape-hatch fields (`passthrough.object`,
+Container projection shared by every kind). Every component kind of the core Kubernetes API,
+`apiservice` among them, declares the fields of its API type at every depth, with type,
+description and fixed value sets, derived from the linked types (go-kure/launcher#2069); the
+data maps of `configmap` and `secret` alone declare no value type. The
+derived objects stay open and name no required field: an unknown key is left to the strict
+decode. A value outside a fixed set is refused by the schema check. The fields a kind refuses
+are not declared. Only genuine escape-hatch fields (`passthrough.object`,
 `manifests`/`crd` inline content) and key→value maps whose keys are data (`nodeSelector`,
 `resources.requests`/`limits`) stay open by design; the remaining open objects (`probes`,
 `lifecycle`, `volumes`) are a known gap, not the target shape; the

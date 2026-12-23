@@ -14,7 +14,8 @@ in its schema, so the build refuses a value outside the set and names the proper
 consumer can offer the values as a selection. That holds for every property the schema
 declares, and for the fields one level inside an object or list item it leaves open
 (`strategy.type`, `privateKey.algorithm`, `webhooks[].failurePolicy`): the schema declares
-those fields, and the object stays open for its other keys. A field further down that the
+those fields, and the object stays open for its other keys. A kind of the core Kubernetes API
+declares its fixed sets at every depth (below); on another kind, a field further down that the
 schema does not declare is left to the API server. The values are what the API server's
 validation accepts for that field: the CRD's enum, else the constants of the linked API type,
 narrowed where the validation takes fewer (a webhook's `sideEffects` is `None` or
@@ -25,7 +26,9 @@ listed (`role-deployment` keeps leaving `RestartAllContainers` out). `""` is lis
 kind accepts it. Sets that take other values too declare none: a Secret's `type`, a Gateway
 listener's `protocol`, a Gateway address's `type` and `routability`,
 `validation.wellKnownCACertificates` of a BackendTLSPolicy, a LimitRange's `limits[].type`, an
-`emptyDir.medium`, a namespace's `finalizers` and a readiness gate's `conditionType`. The
+`emptyDir.medium`, a namespace's `finalizers`, a readiness gate's `conditionType` and a resource
+name (an extended resource is domain-prefixed; a container's `resizePolicy[].resourceName` takes
+`cpu` or `memory`). The
 values are in `fixed_sets.go` and `nested_sets.go`
 (`pkg/oam/builtin/components`), and `TestKindEnums_DeclareEveryFixedSet` fails on a fixed set
 without an `enum` and on an `enum` that differs from its source.
@@ -42,6 +45,19 @@ writes. A template's and a claim template's `metadata` declare `labels` and `ann
 their other fields stay open. A dependency bump that adds a field below a pod's own properties
 publishes it with no code change (a new property of the pod spec itself is declared by hand);
 `TestPodSchemas_CoverAPITypes` fails where the schema and a type's documented fields differ.
+
+Every other Component Kind of the core Kubernetes API, `apiservice` among them, publishes the
+fields of its API type to the full depth the same way. A field the kind declares itself keeps its
+own description, `enum`, required keys and limits, and gains what it lacks below. The derived
+objects stay open and add no required field. A field a kind refuses is not declared, and neither
+is the `status` of a StatefulSet's claim template. The `data` and `binaryData` of a `configmap`
+and the `data` and `stringData` of a `secret` declare no value type: their parser refuses a null
+entry by name, and the schema check would drop it first. `apiservice.service` is described by hand, as
+its Go types carry no description. The `configmap`, `secret` and `pvc` traits publish their
+kind's properties and gain the same. The schema check therefore refuses a wrongly typed value or a
+value outside a fixed set at any depth, where it was left to the build or the API server before.
+`TestComponentSchemas_FullDepth` fails on a property tree of any Component Kind that stops short,
+unless `testdata/full_depth_gaps.txt` or its left-out list names the path.
 
 A property's `Description` says what the property means and what an author may set. It
 never names an issue or a pull request: a consumer publishes each description verbatim, for

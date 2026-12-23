@@ -176,6 +176,11 @@ func TestConfigMapTwin_SameRefusalsBothWays(t *testing.T) {
 		{name: "number value", props: map[string]any{"data": map[string]any{"n": 5}}, want: "data.n: must be a string"},
 		{name: "boolean value", props: map[string]any{"data": map[string]any{"b": true}}, want: "data.b: must be a string"},
 		{name: "invalid key", props: map[string]any{"data": map[string]any{"a/b": "v"}}, want: `data: invalid key "a/b"`},
+		// A null entry is refused, not dropped, and its key is checked first.
+		{name: "null value", props: map[string]any{"data": map[string]any{"k": nil}}, want: "data.k: must be a string"},
+		{name: "null binaryData value", props: map[string]any{"binaryData": map[string]any{"k": nil}}, want: "binaryData.k: must be a base64-encoded string"},
+		{name: "invalid key with a null value", props: map[string]any{"data": map[string]any{"a/b": nil}}, want: `data: invalid key "a/b"`},
+		{name: "invalid binaryData key with a null value", props: map[string]any{"binaryData": map[string]any{"a/b": nil}}, want: `binaryData: invalid key "a/b"`},
 		{name: "binaryData key also in data", props: map[string]any{
 			"data":       map[string]any{"k": "v"},
 			"binaryData": map[string]any{"k": "aGVsbG8="},

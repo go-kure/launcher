@@ -49,7 +49,7 @@ func (h *ServiceAccountHandler) CanHandle(componentType string) bool {
 
 // PropertySchema declares the serviceaccount component's user-facing properties.
 func (h *ServiceAccountHandler) PropertySchema() map[string]oam.PropertySchema {
-	return map[string]oam.PropertySchema{
+	return withAPIDepth("serviceaccount", map[string]oam.PropertySchema{
 		"automountServiceAccountToken": {
 			Type:        oam.PropertyTypeBoolean,
 			Description: "Whether pods running as this account get its API token mounted. Unset leaves it to Kubernetes, which mounts it; a pod's own automountServiceAccountToken overrides it.",
@@ -65,7 +65,7 @@ func (h *ServiceAccountHandler) PropertySchema() map[string]oam.PropertySchema {
 				},
 			},
 		},
-	}
+	})
 }
 
 // ToApplicationConfig converts an OAM serviceaccount component to a

@@ -1,0 +1,326 @@
+package components_test
+
+import (
+	"maps"
+	"os"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"k8s.io/apimachinery/pkg/api/resource"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/intstr"
+
+	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/builtin/registry"
+)
+
+// The test below holds every component type to publishing its fields to the full
+// depth (go-kure/launcher#2069). A kind that projects a Go type is compared with
+// that type; any other type, and a property a Go type has no field for, is held
+// by its schema alone: no object without declared fields or a value schema, and
+// no list without items.
+//
+// What is still open is listed in testdata/full_depth_gaps.txt, one line per
+// component type and topmost open path. The file only shrinks: an open path it
+// does not list fails, and so does a line that is no longer open.
+
+const fullDepthGapFile = "testdata/full_depth_gaps.txt"
+
+// fullDepthOwnShape are the component types whose schema is launcher's own
+// although enumKindTypes names types for them: the schema alone holds them.
+var fullDepthOwnShape = map[string]bool{"role-deployment": true}
+
+// fullDepthLeftOut are the fields a kind does not publish for good, per
+// "<component>.<path>", beyond those its table row or its pod template excludes.
+var fullDepthLeftOut = map[string]string{
+	"configmap.binaryData":                      leftOutNullEntry,
+	"configmap.data":                            leftOutNullEntry,
+	"secret.data":                               leftOutNullEntry,
+	"secret.stringData":                         leftOutNullEntry,
+	"configmap.apiVersion":                      leftOutTypeMeta,
+	"configmap.kind":                            leftOutTypeMeta,
+	"configmap.metadata":                        leftOutMetadata,
+	"secret.apiVersion":                         leftOutTypeMeta,
+	"secret.kind":                               leftOutTypeMeta,
+	"secret.metadata":                           leftOutMetadata,
+	"serviceaccount.apiVersion":                 leftOutTypeMeta,
+	"serviceaccount.kind":                       leftOutTypeMeta,
+	"serviceaccount.metadata":                   leftOutMetadata,
+	"serviceaccount.secrets":                    "refused (serviceAccountRejectedKeys)",
+	"service.clusterIPs":                        "refused: the cluster allocates them",
+	"service.externalIPs":                       "refused: deprecated, and it routes traffic the cluster does not manage",
+	"persistentvolumeclaim.dataSource":          "refused: dataSourceRef takes its place",
+	"persistentvolumeclaim.resources":           "refused: the request is authored as size",
+	"statefulset.volumeClaimTemplates[].status": "written by the cluster",
+}
+
+const (
+	leftOutNullEntry = "a null entry must be refused, and a typed map drops it"
+	leftOutTypeMeta  = "the kind writes apiVersion and kind"
+	leftOutMetadata  = "authored on the component, not in properties"
+)
+
+// fullDepthPodLeftOut are the paths the pod templates leave out, per component.
+var fullDepthPodLeftOut = map[string][]string{
+	"deployment":            controllerLeftOut,
+	"statefulset":           controllerLeftOut,
+	"daemonset":             controllerLeftOut,
+	"replicaset":            controllerLeftOut,
+	"replicationcontroller": controllerLeftOut,
+	"cnpg-pooler":           controllerLeftOut,
+	"job":                   jobLeftOut,
+	"podtemplate":           jobLeftOut,
+	"cronjob":               cronJobLeftOut,
+}
+
+func TestComponentSchemas_FullDepth(t *testing.T) {
+	typesOf := enumKindTypes(t)
+	excluded := map[string]map[string]string{}
+	for _, row := range coreKindSchemas {
+		excluded[row.component] = row.excluded
+	}
+	for _, row := range cnpgKindSchemas {
+		excluded[row.component] = row.excluded
+	}
+
+	schemas := map[string]any{}
+	for kind, h := range registry.ComponentHandlers() {
+		schemas[kind] = h
+	}
+	for kind, r := range registry.ComponentLoweringRules() {
+		schemas[kind] = r
+	}
+
+	var open []string
+	usedLeftOut := map[string]bool{}
+	for _, kind := range slices.Sorted(maps.Keys(schemas)) {
+		p, ok := schemas[kind].(oam.PropertySchemaProvider)
+		if !ok {
+			open = append(open, kind+" (no schema)")
+			continue
+		}
+		w := &depthWalk{t: t, kind: kind, leftOut: map[string]bool{}, used: map[string]bool{}}
+		for path := range excluded[kind] {
+			w.leftOut[path] = true
+		}
+		for _, path := range fullDepthPodLeftOut[kind] {
+			w.leftOut[path] = true
+		}
+		for key := range fullDepthLeftOut {
+			if path, ok := strings.CutPrefix(key, kind+"."); ok {
+				w.leftOut[path] = true
+			}
+		}
+		schema := p.PropertySchema()
+		types := typesOf[kind]
+		if len(types) != 1 || fullDepthOwnShape[kind] {
+			if len(types) > 1 && !fullDepthOwnShape[kind] {
+				t.Errorf("%s: %d types, and the walk compares with one", kind, len(types))
+			}
+			for _, name := range slices.Sorted(maps.Keys(schema)) {
+				w.shape(name, schema[name])
+			}
+		} else {
+			// The descriptions and types are held on the kinds of the Kubernetes
+			// API, which are complete; the others follow with their gaps.
+			w.described = strings.HasPrefix(types[0].PkgPath(), "k8s.io/")
+			props := map[string]oam.PropertySchema{}
+			for name, node := range schema {
+				if _, renamed := coreKindRenamedFields[kind][name]; !renamed {
+					props[name] = node
+				}
+			}
+			for name, field := range coreKindRenamedFields[kind] {
+				props[field] = schema[name]
+			}
+			w.fields("", types[0], props)
+		}
+		for _, path := range fullDepthPodLeftOut[kind] {
+			if !w.used[path] {
+				t.Errorf("%s: the pod template leaves out %s, which the walk did not reach", kind, path)
+			}
+		}
+		for path := range w.used {
+			usedLeftOut[kind+"."+path] = true
+		}
+		for _, path := range w.open {
+			open = append(open, kind+" "+path)
+		}
+	}
+	for key := range fullDepthLeftOut {
+		if !usedLeftOut[key] {
+			t.Errorf("fullDepthLeftOut names %s, which the walk did not reach", key)
+		}
+	}
+
+	listed := readDepthGaps(t)
+	slices.Sort(open)
+	for _, line := range open {
+		if !listed[line] {
+			t.Errorf("open: %s", line)
+		}
+	}
+	for _, line := range slices.Sorted(maps.Keys(listed)) {
+		if _, found := slices.BinarySearch(open, line); !found {
+			t.Errorf("%s lists %q, which is not open", fullDepthGapFile, line)
+		}
+	}
+}
+
+func readDepthGaps(t *testing.T) map[string]bool {
+	t.Helper()
+	data, err := os.ReadFile(fullDepthGapFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed := map[string]bool{}
+	for line := range strings.Lines(string(data)) {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		if listed[line] {
+			t.Errorf("%s lists %q twice", fullDepthGapFile, line)
+		}
+		listed[line] = true
+	}
+	return listed
+}
+
+// depthWalk collects the open paths of one component type's schema. It does not
+// descend below an open path.
+type depthWalk struct {
+	t    *testing.T
+	kind string
+	// described asks a type and a description of 1 to descriptionCap bytes of
+	// every node below the component's own properties.
+	described bool
+	leftOut   map[string]bool
+	used      map[string]bool
+	open      []string
+}
+
+// shape holds a node to its own schema, with no Go type to compare with.
+func (w *depthWalk) shape(path string, node oam.PropertySchema) {
+	if node.Type == oam.PropertyTypeObject || slices.Contains(node.Types, oam.PropertyTypeObject) {
+		if len(node.Properties) == 0 && node.AdditionalPropertiesSchema == nil {
+			w.open = append(w.open, path)
+			return
+		}
+		for _, name := range slices.Sorted(maps.Keys(node.Properties)) {
+			w.shape(path+"."+name, node.Properties[name])
+		}
+		if node.AdditionalPropertiesSchema != nil {
+			w.shape(path+".*", *node.AdditionalPropertiesSchema)
+		}
+	}
+	if node.Type == oam.PropertyTypeArray || slices.Contains(node.Types, oam.PropertyTypeArray) {
+		if node.Items == nil {
+			w.open = append(w.open, path)
+			return
+		}
+		w.shape(path+"[]", *node.Items)
+	}
+}
+
+// value holds a node to the Go type it decodes into.
+func (w *depthWalk) value(path string, typ reflect.Type, node oam.PropertySchema) {
+	for typ.Kind() == reflect.Pointer {
+		typ = typ.Elem()
+	}
+	// A top-level list's item is described by the kind itself, which may state
+	// more than the cap holds.
+	if w.described && strings.Contains(path, ".") {
+		if d := strings.TrimSpace(node.Description); d == "" || len(d) > 400 {
+			w.t.Errorf("%s %s: description of %d bytes, want 1 to 400", w.kind, path, len(d))
+		}
+		if node.Type == "" && len(node.Types) == 0 {
+			w.t.Errorf("%s %s: no type", w.kind, path)
+		}
+	}
+	switch typ {
+	case reflect.TypeFor[resource.Quantity](), reflect.TypeFor[intstr.IntOrString](),
+		reflect.TypeFor[metav1.Time](), reflect.TypeFor[metav1.MicroTime](), reflect.TypeFor[metav1.Duration](),
+		reflect.TypeFor[metav1.ObjectMeta]():
+		return
+	}
+	switch typ.Kind() {
+	case reflect.Struct:
+		// A type with no field (a choice written as `{}`) has nothing to name.
+		if len(node.Properties) == 0 && len(depthFieldTypes(typ)) > 0 {
+			w.open = append(w.open, path)
+			return
+		}
+		w.fields(path+".", typ, node.Properties)
+	case reflect.Slice, reflect.Array:
+		if typ.Elem().Kind() == reflect.Uint8 {
+			return
+		}
+		if node.Items == nil {
+			w.open = append(w.open, path)
+			return
+		}
+		w.value(path+"[]", typ.Elem(), *node.Items)
+	case reflect.Map:
+		if typ.Elem().Kind() == reflect.Interface {
+			return
+		}
+		if node.AdditionalPropertiesSchema == nil {
+			w.open = append(w.open, path)
+			return
+		}
+		w.value(path+".*", typ.Elem(), *node.AdditionalPropertiesSchema)
+	default: // A scalar has nothing below it.
+	}
+}
+
+// fields holds the published fields of the struct type typ. A property typ has
+// no field for is held by its shape.
+func (w *depthWalk) fields(prefix string, typ reflect.Type, got map[string]oam.PropertySchema) {
+	types := depthFieldTypes(typ)
+	for _, name := range slices.Sorted(maps.Keys(types)) {
+		path := prefix + name
+		node, declared := got[name]
+		if w.leftOut[path] {
+			w.used[path] = true
+			// A map left out is published open, with no value type; any other
+			// left-out field is not published at all.
+			if declared && (types[name].Kind() != reflect.Map || node.AdditionalPropertiesSchema != nil) {
+				w.t.Errorf("%s %s: left out, and published", w.kind, path)
+			}
+			continue
+		}
+		if !declared {
+			w.open = append(w.open, path)
+			continue
+		}
+		w.value(path, types[name], node)
+	}
+	for _, name := range slices.Sorted(maps.Keys(got)) {
+		if _, ok := types[name]; !ok {
+			w.shape(prefix+name, got[name])
+		}
+	}
+}
+
+// depthFieldTypes maps each json field name of typ to its Go type, the fields of
+// an embedded struct among them.
+func depthFieldTypes(typ reflect.Type) map[string]reflect.Type {
+	out := map[string]reflect.Type{}
+	for f := range typ.Fields() {
+		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+		switch {
+		case name == "" && f.Anonymous:
+			embedded := f.Type
+			for embedded.Kind() == reflect.Pointer {
+				embedded = embedded.Elem()
+			}
+			maps.Copy(out, depthFieldTypes(embedded))
+		case name != "" && name != "-" && f.IsExported():
+			out[name] = f.Type
+		}
+	}
+	return out
+}

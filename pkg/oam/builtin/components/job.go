@@ -35,7 +35,7 @@ func (h *JobHandler) CanHandle(componentType string) bool {
 func (h *JobHandler) PropertySchema() map[string]oam.PropertySchema {
 	template := podTemplateSchema("Required. Job spec.template: the pod the Job runs. Its spec is held to what the pod kind holds its own to (containers required, the image rule, ephemeralContainers, priority and overhead refused) and to the environment policy; restartPolicy must be Never or OnFailure, which the API server checks when the object is applied. metadata.labels gains the `app` label; an authored `app` with another value is refused.")
 	template.Required = true
-	return oam.DeclareBounds(map[string]oam.PropertySchema{
+	return withAPIDepth("job", oam.DeclareBounds(map[string]oam.PropertySchema{
 		"template":                template,
 		"parallelism":             {Type: oam.PropertyTypeInteger, Description: "Job spec.parallelism: the number of pods that may run at once. The API server defaults it to 1."},
 		"completions":             {Type: oam.PropertyTypeInteger, Description: "Job spec.completions: the number of pods that must finish successfully. An Indexed job requires it."},
@@ -53,7 +53,7 @@ func (h *JobHandler) PropertySchema() map[string]oam.PropertySchema {
 		"podFailurePolicy":        podObjectSchema("Job spec.podFailurePolicy: what the Job does about a failed pod, by exit code or pod condition.", "PodFailurePolicy"),
 		"successPolicy":           podObjectSchema("Job spec.successPolicy: when an Indexed job counts as succeeded.", "SuccessPolicy"),
 		"scheduling":              podObjectSchema("Job spec.scheduling: the pod placement of a suspended Job, which a controller may update before it starts.", "JobSchedulingConfiguration"),
-	}, podTemplateBounds(false))
+	}, podTemplateBounds(false)))
 }
 
 // ToApplicationConfig decodes an OAM job component into a JobConfig, under the

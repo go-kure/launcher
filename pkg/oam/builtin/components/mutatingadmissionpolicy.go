@@ -51,7 +51,7 @@ func (h *MutatingAdmissionPolicyHandler) PropertySchema() map[string]oam.Propert
 			Description: "Required. MutatingAdmissionPolicy spec.reinvocationPolicy: whether the policy runs again when a later admission plugin changes the object: Never or IfNeeded.",
 		}, reinvocationPolicies...),
 	})
-	return withNestedEnums("mutatingadmissionpolicy", props)
+	return withAPIDepth("mutatingadmissionpolicy", withNestedEnums("mutatingadmissionpolicy", props))
 }
 
 // mutatingAdmissionPolicyKind is the mutatingadmissionpolicy kind: see

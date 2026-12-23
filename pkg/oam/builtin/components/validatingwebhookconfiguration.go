@@ -35,8 +35,8 @@ func (h *ValidatingWebhookConfigurationHandler) CanHandle(componentType string) 
 // admissionregistrationv1.ValidatingWebhookConfiguration field by its json
 // name.
 func (h *ValidatingWebhookConfigurationHandler) PropertySchema() map[string]oam.PropertySchema {
-	return admissionWebhooksSchema("ValidatingWebhookConfiguration", "calls to admit or deny",
-		"name (required), clientConfig (required), sideEffects (required), admissionReviewVersions (required), rules, failurePolicy, matchPolicy, namespaceSelector, objectSelector, timeoutSeconds, matchConditions")
+	return withAPIDepth("validatingwebhookconfiguration", admissionWebhooksSchema("ValidatingWebhookConfiguration", "calls to admit or deny",
+		"name (required), clientConfig (required), sideEffects (required), admissionReviewVersions (required), rules, failurePolicy, matchPolicy, namespaceSelector, objectSelector, timeoutSeconds, matchConditions"))
 }
 
 // validatingWebhookConfigurationKind is the validatingwebhookconfiguration

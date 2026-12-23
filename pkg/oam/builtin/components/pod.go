@@ -55,7 +55,7 @@ func podListSchema(desc, item, apiType string) oam.PropertySchema {
 // its json name, and below a structured one the fields of its API type
 // (go-kure/launcher#1946).
 func (h *PodHandler) PropertySchema() map[string]oam.PropertySchema {
-	return oam.DeclareBounds(podFields(), podBounds())
+	return withAPIDepth("pod", oam.DeclareBounds(podFields(), podBounds()))
 }
 
 // podFields are the pod kind's properties without its bounds: what the pod kind

@@ -28,6 +28,7 @@ import (
 	autoscalingv2 "k8s.io/api/autoscaling/v2"
 	corev1 "k8s.io/api/core/v1"
 	discoveryv1 "k8s.io/api/discovery/v1"
+	networkingv1 "k8s.io/api/networking/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 
@@ -100,6 +101,14 @@ var typeSets = map[reflect.Type][]any{
 	reflect.TypeFor[corev1.ServiceType]():                     enumValues(orEmpty([]corev1.ServiceType{corev1.ServiceTypeClusterIP, corev1.ServiceTypeNodePort, corev1.ServiceTypeLoadBalancer, corev1.ServiceTypeExternalName})),
 	reflect.TypeFor[corev1.TerminationMessagePolicy]():        enumValues(orEmpty(terminationMessagePolicies)),
 	reflect.TypeFor[corev1.UnsatisfiableConstraintAction]():   enumValues(orEmpty([]corev1.UnsatisfiableConstraintAction{corev1.DoNotSchedule, corev1.ScheduleAnyway})),
+	reflect.TypeFor[corev1.ResourceQuotaScope]():              enumValues(orEmpty([]corev1.ResourceQuotaScope{corev1.ResourceQuotaScopeTerminating, corev1.ResourceQuotaScopeNotTerminating, corev1.ResourceQuotaScopeBestEffort, corev1.ResourceQuotaScopeNotBestEffort, corev1.ResourceQuotaScopePriorityClass, corev1.ResourceQuotaScopeCrossNamespacePodAffinity, corev1.ResourceQuotaScopeVolumeAttributesClass})),
+	reflect.TypeFor[corev1.ScopeSelectorOperator]():           enumValues(orEmpty([]corev1.ScopeSelectorOperator{corev1.ScopeSelectorOpIn, corev1.ScopeSelectorOpNotIn, corev1.ScopeSelectorOpExists, corev1.ScopeSelectorOpDoesNotExist})),
+	reflect.TypeFor[autoscalingv2.MetricTargetType]():         enumValues(orEmpty([]autoscalingv2.MetricTargetType{autoscalingv2.UtilizationMetricType, autoscalingv2.ValueMetricType, autoscalingv2.AverageValueMetricType})),
+	reflect.TypeFor[autoscalingv2.ScalingPolicySelect]():      enumValues(orEmpty([]autoscalingv2.ScalingPolicySelect{autoscalingv2.MaxChangePolicySelect, autoscalingv2.MinChangePolicySelect, autoscalingv2.DisabledPolicySelect})),
+	reflect.TypeFor[autoscalingv2.HPAScalingPolicyType]():     enumValues(orEmpty([]autoscalingv2.HPAScalingPolicyType{autoscalingv2.PodsScalingPolicy, autoscalingv2.PercentScalingPolicy})),
+	reflect.TypeFor[networkingv1.PathType]():                  enumValues(orEmpty([]networkingv1.PathType{networkingv1.PathTypeExact, networkingv1.PathTypePrefix, networkingv1.PathTypeImplementationSpecific})),
+	reflect.TypeFor[admissionregistrationv1.OperationType]():  enumValues(orEmpty([]admissionregistrationv1.OperationType{admissionregistrationv1.OperationAll, admissionregistrationv1.Create, admissionregistrationv1.Update, admissionregistrationv1.Delete, admissionregistrationv1.Connect})),
+	reflect.TypeFor[admissionregistrationv1.ScopeType]():      enumValues(orEmpty([]admissionregistrationv1.ScopeType{admissionregistrationv1.ClusterScope, admissionregistrationv1.NamespacedScope, admissionregistrationv1.AllScopes})),
 }
 
 // fieldSets are the fixed sets a CRD marker puts on one field, by the struct
