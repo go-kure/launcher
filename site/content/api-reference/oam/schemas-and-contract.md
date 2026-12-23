@@ -164,10 +164,17 @@ key still holds it (see [Lowering](transform-and-lowering.md#lowering)).
 
 A node may be marked `GoValue`, which is not published: its handler decodes it into a
 Kubernetes API type, so a Go struct, a pointer, a `json.Marshaler` or a `json.Number` that a
-lowering rule or a program puts there is taken as written and left to that decode. A value read from a document is a map, a list or a
-scalar and is validated as at any other node. The built-in schemas set it on the nodes they
+lowering rule or a program puts there is taken as written and left to that decode. So are Go bytes on a string
+with no fixed set, and a Go map keyed by integers. A value read from a document is a map, a list or a
+scalar and is validated as at any other node; the one exception is an unquoted date, which passes
+where the node has no fixed set. The built-in schemas set `GoValue` on the nodes they
 derive from the API types, the pod and pod-template fields and the `helmrelease` action blocks
 among them.
+
+Two refusals of the check write less on a `GoValue` node. A value that is not an integer, where one is
+expected, is named by its type only. A key of a map derived from an API type is written as it is where
+it is a plain name or a qualified name such as a label key, and as `[a key that could not be read]`
+otherwise. On any node, a boolean or a number refused for a string adds `; quote the value`.
 
 On such a node that is open and has no value schema (`additionalPropertiesSchema`), the check
 reads each declared key in any letter case, as the handler's decode does. The value is held to
