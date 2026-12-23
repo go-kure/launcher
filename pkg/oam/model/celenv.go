@@ -7,7 +7,7 @@ import (
 	"github.com/go-kure/launcher/pkg/errors"
 )
 
-// Limits of the celEnv 1 environment. They are start values, stated in the README as
+// Limits of the expression environment. They are start values, stated in the README as
 // such. Raising one later is cheap and lowering one breaks models.
 const (
 	// maxExpressionSize is the length of one expression in code points.
@@ -30,7 +30,8 @@ const (
 	maxResultElements = 1000000
 )
 
-// The versions of the cel-go extension libraries that celEnv 1 means. Each library
+// The versions of the cel-go extension libraries of the expression environment. The
+// apiVersion of a document fixes that environment, and no document names it. Each library
 // defaults to its newest version, so without a pin a cel-go upgrade would change what
 // a model means. These are the highest versions of cel-go v0.31.0 and v0.32.0. The golden file
 // testdata/celenv1-functions.txt freezes the resulting function set.
@@ -40,7 +41,7 @@ const (
 	bindingsVersion = 1
 )
 
-// newEnv builds the celEnv 1 environment: the CEL standard library and the strings,
+// newEnv builds the expression environment: the CEL standard library and the strings,
 // lists and bindings extensions at the pinned versions, the parser limits, and the
 // validators of this package. vars declare the variables of one scope.
 func newEnv(vars ...cel.EnvOption) (*cel.Env, error) {

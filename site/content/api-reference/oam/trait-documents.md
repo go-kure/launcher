@@ -23,7 +23,6 @@ metadata:
   name: stamp.example.org
   version: v1
 spec:
-  celEnv: "1"
   supports: [webservice]
   inputs:
     tier:

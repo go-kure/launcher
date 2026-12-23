@@ -16,13 +16,12 @@ type orderFault struct {
 
 // orderFaults lists the checks of Load in the order that the README and the Load doc
 // comment give: the apiVersion and kind checks, the null and duplicate-key checks, the
-// metadata, spec.celEnv, the inputs, the values and the parts.
+// metadata, the inputs, the values and the parts.
 var orderFaults = []orderFault{
 	{"apiVersion", "apiVersion: launcher.gokure.dev/v1alpha1", "apiVersion: nope", "apiVersion"},
 	{"kind", "kind: Model\n", "kind: Package\n", "kind"},
 	{"null entry", "    image:\n      type: string\n      required: true\n", "    image:\n      types: [string, null]\n", "spec.inputs.image.types[1]"},
 	{"metadata", "name: webapp.acme.example", "name: webapp", "metadata.name"},
-	{"celEnv", "celEnv: \"1\"", "celEnv: \"2\"", "spec.celEnv"},
 	{"input", "    replicas:\n      type: integer\n", "    replicas:\n      type: bogus\n", "spec.inputs.replicas"},
 	{"value", "    - name: full\n", "    - name: 1full\n", "spec.locals[0]"},
 	{"part", "    - id: app\n", "    - id: 1app\n", "spec.components[0]"},

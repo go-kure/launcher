@@ -53,8 +53,8 @@ func firstDifference(got, want string) string {
 	return "no difference"
 }
 
-// TestEnvFunctionSetIsFrozen compares the functions of the celEnv 1 environment with a
-// golden file. The golden file is the contract of `celEnv: "1"`: a cel-go upgrade that
+// TestEnvFunctionSetIsFrozen compares the functions of the expression environment with a
+// golden file. The golden file is the contract of the apiVersion: a cel-go upgrade that
 // adds a function or an overload must fail here, so a model written today means the
 // same later.
 //
@@ -87,7 +87,7 @@ func TestEnvFunctionSetIsFrozen(t *testing.T) {
 		t.Fatalf("read golden file: %v", err)
 	}
 	if got != string(want) {
-		t.Fatalf("the function set of celEnv 1 changed, first difference at %s", firstDifference(got, string(want)))
+		t.Fatalf("the function set of the environment changed, first difference at %s", firstDifference(got, string(want)))
 	}
 }
 

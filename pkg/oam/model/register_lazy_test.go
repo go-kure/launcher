@@ -28,7 +28,6 @@ metadata:
   name: lazy.acme.example
   version: v1
 spec:
-  celEnv: "1"
   inputs:
     greeting: {type: string, default: hi}
   outputs: {}

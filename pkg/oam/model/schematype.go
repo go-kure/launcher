@@ -10,7 +10,7 @@ import (
 //
 // An object is map(string, dyn), whatever its declared properties. A list inside an
 // object is then dyn, and a comprehension over it is refused. That is a limit of
-// celEnv 1 and not a goal. A union (types) is dyn.
+// the expression environment and not a goal. A union (types) is dyn.
 func celType(s oam.PropertySchema) *cel.Type {
 	if len(s.Types) > 0 {
 		return cel.DynType

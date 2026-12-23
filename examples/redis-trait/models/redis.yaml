@@ -4,7 +4,6 @@ metadata:
   name: redis.example.org
   version: v1
 spec:
-  celEnv: "1"
   # The trait fits a webservice, which builds one workload, so the sidecar below needs no
   # `workload`: it goes to that Deployment.
   supports: [webservice]

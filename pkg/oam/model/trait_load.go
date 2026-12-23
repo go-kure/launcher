@@ -14,9 +14,9 @@ import (
 // refused), and with the same refusals of a second document, anchors, aliases, merge keys, null
 // entries and duplicate keys. LoadTrait returns the first failure, and a nil trait with it. The
 // failure of a decoded document wraps ErrInvalid and names the field. The checks run in the
-// order Load documents, with spec.supports after spec.celEnv: the YAML, apiVersion and kind
-// checks, the null and duplicate-key checks, the metadata, spec.celEnv, spec.supports, the inputs
-// in alphabetical order of their names, the exclusive groups, then the locals and the components
+// order Load documents, with spec.supports after the metadata: the YAML, apiVersion and kind
+// checks, the null and duplicate-key checks, the metadata, spec.supports, the inputs in
+// alphabetical order of their names, the exclusive groups, then the locals and the components
 // in document order.
 func LoadTrait(data []byte) (*Trait, error) {
 	var t Trait
@@ -35,9 +35,6 @@ func LoadTrait(data []byte) (*Trait, error) {
 
 func validateTrait(t *Trait) error {
 	if err := validateMetadata(&t.Metadata); err != nil {
-		return err
-	}
-	if err := validateCELEnv(t.Spec.CELEnv); err != nil {
 		return err
 	}
 	if err := validateSupports(t.Spec.Supports); err != nil {

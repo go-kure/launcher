@@ -18,7 +18,6 @@ metadata:
   name: s3-access.launcher.gokure.dev
   version: ` + version + `
 spec:
-  celEnv: "1"
   outputs: {}
   components:
     - id: cm

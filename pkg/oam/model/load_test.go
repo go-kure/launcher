@@ -14,7 +14,6 @@ metadata:
   name: webapp.acme.example
   version: v2
 spec:
-  celEnv: "1"
   inputs:
     image:
       type: string
@@ -54,9 +53,6 @@ func TestLoad_Valid(t *testing.T) {
 	}
 	if m.Metadata.Name != "webapp.acme.example" || m.Metadata.Version != "v2" {
 		t.Fatalf("metadata = %+v", m.Metadata)
-	}
-	if m.Spec.CELEnv != "1" {
-		t.Fatalf("celEnv = %q", m.Spec.CELEnv)
 	}
 	if got := m.Spec.Inputs["image"]; got.Type != oam.PropertyTypeString || !got.Required {
 		t.Fatalf("input image = %+v", got)
@@ -134,8 +130,6 @@ func TestLoad_Refused(t *testing.T) {
 		{"launcher domain with an API version", func(t *testing.T) []byte {
 			return replace(t, "name: webapp.acme.example\n  version: v2", "name: webapp.launcher.gokure.dev\n  version: v1beta1")
 		}, "metadata"},
-		{"celEnv missing", func(t *testing.T) []byte { return replace(t, "  celEnv: \"1\"\n", "") }, "spec.celEnv"},
-		{"celEnv other value", func(t *testing.T) []byte { return replace(t, "celEnv: \"1\"", "celEnv: \"2\"") }, "spec.celEnv"},
 		{"input name with a hyphen", func(t *testing.T) []byte { return replace(t, "    image:\n", "    my-image:\n") }, "spec.inputs"},
 		{"input without a type", func(t *testing.T) []byte {
 			return replace(t, "      type: string\n      required: true\n", "      required: true\n")
@@ -183,7 +177,7 @@ func TestLoad_Refused(t *testing.T) {
 // A rule failure on a decoded document wraps ErrInvalid; an envelope failure
 // (YAML, apiVersion, kind) does not, so a caller can tell a bad file from a bad model.
 func TestLoad_ErrInvalid(t *testing.T) {
-	_, err := Load(replace(t, "celEnv: \"1\"", "celEnv: \"2\""))
+	_, err := Load(replace(t, "version: v2", "version: two"))
 	if !errors.Is(err, ErrInvalid) {
 		t.Fatalf("a rule failure must wrap ErrInvalid: %v", err)
 	}
@@ -194,10 +188,22 @@ func TestLoad_ErrInvalid(t *testing.T) {
 }
 
 func TestLoad_ReturnsFirstFailureInDocumentOrder(t *testing.T) {
-	doc := strings.Replace(validModel, "celEnv: \"1\"", "celEnv: \"2\"", 1)
+	doc := strings.Replace(validModel, "type: string", "type: bogus", 1)
 	doc = strings.Replace(doc, "id: cfg", "id: app", 1)
 	_, err := Load([]byte(doc))
-	if err == nil || !strings.Contains(err.Error(), "spec.celEnv") {
-		t.Fatalf("the first failure in document order is celEnv: %v", err)
+	if err == nil || !strings.Contains(err.Error(), "spec.inputs.image") {
+		t.Fatalf("the first failure in document order is the input: %v", err)
+	}
+}
+
+// The apiVersion fixes the expression environment, so no document names it: `celEnv` is an
+// unknown field like any other, refused with its line (go-kure/launcher#2073).
+func TestLoad_CELEnvIsAnUnknownField(t *testing.T) {
+	m, err := Load(replace(t, "spec:\n", "spec:\n  celEnv: \"1\"\n"))
+	if err == nil {
+		t.Fatalf("Load accepted celEnv: %+v", m)
+	}
+	if want := "line 7: field celEnv not found"; !strings.Contains(err.Error(), want) {
+		t.Fatalf("error %q does not hold %q", err, want)
 	}
 }

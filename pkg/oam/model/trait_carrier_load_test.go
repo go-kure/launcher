@@ -9,7 +9,7 @@ import (
 // carrierDoc is a trait document with the given parts and carrierTraits blocks, each already
 // indented as a field of spec.
 func carrierDoc(parts, carrier string) []byte {
-	return []byte("apiVersion: launcher.gokure.dev/v1alpha1\nkind: Trait\nmetadata:\n  name: scrape.acme.example\n  version: v1\nspec:\n  celEnv: \"1\"\n  supports: [webservice]\n" + parts + carrier)
+	return []byte("apiVersion: launcher.gokure.dev/v1alpha1\nkind: Trait\nmetadata:\n  name: scrape.acme.example\n  version: v1\nspec:\n  supports: [webservice]\n" + parts + carrier)
 }
 
 const (

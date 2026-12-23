@@ -25,7 +25,7 @@ const (
 
 // traitsToDoc is a model named name. traitsTo is the whole `  traitsTo:` line, or empty.
 func traitsToDoc(name, traitsTo, parts string) string {
-	head := "apiVersion: launcher.gokure.dev/v1alpha1\nkind: Model\nmetadata:\n  name: " + name + "\n  version: v1\nspec:\n  celEnv: \"1\"\n"
+	head := "apiVersion: launcher.gokure.dev/v1alpha1\nkind: Model\nmetadata:\n  name: " + name + "\n  version: v1\nspec:\n"
 	inputs := "  inputs:\n    off: {type: boolean, default: false}\n    alt: {type: boolean, default: false}\n    side: {type: boolean, default: false}\n"
 	outputs := "  outputs:\n    claim: \"${ components.data.name }\"\n"
 	return head + inputs + outputs + traitsTo + "  components:\n" + parts

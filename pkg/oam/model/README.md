@@ -14,7 +14,7 @@ models there relies on the evaluation budget: every call that copies a value pay
 including `format`, `sort` and `reverse`. The budget bounds the work of an evaluation, and not
 the memory it allocates in total (see "What the budgets bound").
 
-This release step covers the format, the CEL environment and the evaluation of one expression.
+This release step covers the format, the expression environment and the evaluation of one expression.
 `model.Load` decodes a document and checks its shape. It does not compile or run any expression.
 `model.LoadTrait` does the same for a `kind: Trait` document, which `kurel build` reads from `models/` and
 `--model` files (go-kure/launcher#1923).
@@ -37,7 +37,6 @@ metadata:
   name: webapp.acme.example   # <name>.<domain>
   version: v2                 # v<major>[.<minor>[.<patch>]]
 spec:
-  celEnv: "1"
   inputs:
     image: {type: string, required: true}
     replicas: {type: integer, default: 2}
@@ -61,7 +60,6 @@ spec:
 | `apiVersion`, `kind` | `launcher.gokure.dev/v1alpha1` and `Model`. |
 | `metadata.name` | `<name>.<domain>`. It must have a domain, so a model never takes the name of a Kubernetes kind. It follows the type identity grammar in `pkg/oam` (`oam.ValidateTypeIdentity`). |
 | `metadata.version` | `v<major>`, `v<major>.<minor>` or `v<major>.<minor>.<patch>`. A short version is exact: `v2` is `v2.0.0`. |
-| `spec.celEnv` | Required. It must be `"1"`. The value names a fixed set of CEL functions, so a model means the same later. |
 | `spec.inputs` | Map of input name to `oam.PropertySchema`. Each name is a CEL identifier. Each schema has a `type` or `types`. A schema may set `additionalPropertiesSchema`, the schema of the values of an object's open keys, on an object only; the loader checks it as it checks `properties` and `items`. A schema may not set `boundedBy`, at any depth, `additionalPropertiesSchema` included, an empty list included: a bound is published where a test holds it, and nothing holds one a model states (go-kure/launcher#1580). It may not set `derived` or `derivedKind` either (go-kure/launcher#1956). |
 | `spec.locals` | Ordered list of `{name, expr}`. A local reads inputs and earlier locals only. Each name is a CEL identifier and is unique. |
 | `spec.outputs` | Required: the key must be there, and a model with no `outputs` (left out, or `null`) is refused when it is registered, naming the model. `outputs: {}` says the model publishes nothing. Otherwise a map of output key to exactly one `${ }` hole that is one read of the name of a record of an entry of `spec.components`, `${ components.<id>.name }` or `${ components.<id>.<key>.name }` (see `components[].id`); text around the hole, a computed name, a read of a record itself and an entry with `when` or `forEach` are refused when the model compiles, and the error names `spec.outputs.<key>` and the two forms. A key is a CEL identifier and is neither `name` nor `kind`. The model publishes each as an output of its own component, with the kind and the name the emitted component publishes: a model that emits this one reads it as `components.<id>.<key>.name`. The build holds each against the component the model emitted. Computed outputs are not supported: a string carries no provenance, so the build could not tell two objects of one name apart. |
@@ -145,7 +143,6 @@ metadata:
   name: scrape.acme.example   # <name>.<domain>, as for a model
   version: v1
 spec:
-  celEnv: "1"
   supports: [webservice, role-deployment]   # required; ["*"] names every Component Kind
   inputs:
     path: {type: string, default: /metrics}
@@ -161,7 +158,7 @@ spec:
         labels: {team: acme}
 ```
 
-`metadata`, `spec.celEnv`, `spec.inputs`, `spec.exclusive`, `spec.locals` and `spec.components` take the
+`metadata`, `spec.inputs`, `spec.exclusive`, `spec.locals` and `spec.components` take the
 rules of the table above, including the refusal of `boundedBy` and `derived` on an input: neither a
 model nor a trait document can state what bounds an input or whether launcher computes it, because
 nothing holds such a statement (go-kure/launcher#1956). A trait differs from a model in three fields:
@@ -174,7 +171,7 @@ nothing holds such a statement (go-kure/launcher#1956). A trait differs from a m
 
 `model.LoadTrait` decodes strictly and checks as `model.Load` does: one document, no anchors,
 aliases or merge keys, an unknown field refused with its name and line, a null entry in a typed
-list refused with its path. Its checks run in document order: the metadata, `spec.celEnv`,
+list refused with its path. Its checks run in document order: the metadata,
 `spec.supports`, the inputs in alphabetical order of their names, the exclusive groups, then the
 locals, the entries of `spec.components` and the carrier traits.
 
@@ -270,9 +267,10 @@ and the refusal is gone once the row's one policy setting is relaxed. `TestBound
 holds that every such declared class has a row, and `TestBoundedBy_TraitUses` the uses above that publish
 none.
 
-## CEL environment (`celEnv: "1"`)
+## CEL environment
 
-The environment is the CEL standard library plus three extension libraries. Each library has a
+The `apiVersion` of a document fixes the environment, so no document names it: a model means the
+same later. The environment is the CEL standard library plus three extension libraries. Each library has a
 pinned version, because cel-go defaults every library to its newest version and a model would then
 change meaning on an upgrade. The versions are `ext.Strings` 5, `ext.Lists` 3 and `ext.Bindings` 1.
 A golden file lists every function and overload of the environment. A test fails when the list
@@ -329,10 +327,10 @@ Four rules keep an expression deterministic and bounded:
   The node limit is a defensive bound. No input was found that reaches it under the size limit,
   and that is not proven.
 - A bind nests at most 8 deep. The limit counts every macro that expands to a bind, not only the
-  `cel.bind` calls you write. In celEnv 1 these are `cel.bind` and `sortBy`. Chained `sortBy` calls
+  `cel.bind` calls you write. In this environment these are `cel.bind` and `sortBy`. Chained `sortBy` calls
   nest, because the target of each call is the initializer of the bind before it. So
   `[1].sortBy(x, x)` repeated 9 times is refused, and so are 4 `cel.bind` calls around 5 `sortBy`
-  calls. The `optMap` and `optFlatMap` macros expand to a bind too, and celEnv 1 does not load them.
+  calls. The `optMap` and `optFlatMap` macros expand to a bind too, and the environment does not load them.
 
 The four numbers are start values. Raising a limit later breaks no model. Lowering one can.
 
@@ -774,6 +772,6 @@ identity names one definition: a changed model under the same identity must use 
 | `model.RefuseNullElements(n, doc)` | Fails on a null element of a typed list of the document node `n`, which decodes into the type `doc`, and on two keys of free-form content that YAML reads as one. It is the check `Load` makes, for the same use. |
 
 `Load` returns the first failure. The YAML, `apiVersion` and `kind` checks come first. Then come the
-null and duplicate-key checks, the metadata, `spec.celEnv`, the inputs in alphabetical order of
+null and duplicate-key checks, the metadata, the inputs in alphabetical order of
 their names (a Go map keeps no document order), the locals and the entries of `spec.components` in document order, then
 the output keys in alphabetical order.

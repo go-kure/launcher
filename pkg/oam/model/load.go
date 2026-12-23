@@ -34,10 +34,9 @@ var ErrInvalid = errors.New("invalid model")
 // fails with its path, and so does a free-form mapping that holds two keys YAML
 // reads as one. Load returns the first
 // failure, and a nil model with it. The YAML, apiVersion and kind checks come
-// first, then the null and duplicate-key checks, then the metadata, then spec.celEnv,
-// then the inputs in alphabetical order of their names (a Go map keeps no document
-// order), then the locals and the components in document order, then the output keys in
-// alphabetical order.
+// first, then the null and duplicate-key checks, then the metadata, then the inputs in
+// alphabetical order of their names (a Go map keeps no document order), then the locals
+// and the components in document order, then the output keys in alphabetical order.
 func Load(data []byte) (*Model, error) {
 	var m Model
 	root, err := decodeDocument(data, &m)
@@ -213,9 +212,6 @@ func validate(m *Model) error {
 	if err := validateMetadata(&m.Metadata); err != nil {
 		return err
 	}
-	if err := validateCELEnv(m.Spec.CELEnv); err != nil {
-		return err
-	}
 	if err := validateInputs(m.Spec.Inputs); err != nil {
 		return err
 	}
@@ -258,17 +254,6 @@ func validateTraitsTo(traitsTo []string, components []Component) error {
 		if components[j].ForEach != nil {
 			return invalid(path, "spec.components entry %q repeats (forEach), and a target is one component", id)
 		}
-	}
-	return nil
-}
-
-// validateCELEnv checks spec.celEnv, which every document of this package pins.
-func validateCELEnv(env string) error {
-	if env == "" {
-		return invalid("spec.celEnv", "is required, want %q", CELEnvV1)
-	}
-	if env != CELEnvV1 {
-		return invalid("spec.celEnv", "%q is not a known environment, want %q", env, CELEnvV1)
 	}
 	return nil
 }

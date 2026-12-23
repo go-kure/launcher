@@ -16,7 +16,7 @@ import (
 // outputsDoc is a model named name with the given spec.outputs block (the lines below
 // `  outputs:`, or empty for no key at all) and the given parts.
 func outputsDoc(name, outputs, parts string) string {
-	head := "apiVersion: launcher.gokure.dev/v1alpha1\nkind: Model\nmetadata:\n  name: " + name + "\n  version: v1\nspec:\n  celEnv: \"1\"\n"
+	head := "apiVersion: launcher.gokure.dev/v1alpha1\nkind: Model\nmetadata:\n  name: " + name + "\n  version: v1\nspec:\n"
 	return head + outputs + "  components:\n" + parts
 }
 
@@ -41,9 +41,9 @@ func TestLoadOutputs_PresenceIsKept(t *testing.T) {
 		"null":          {outputsDoc("webapp.acme.example", "  outputs: null\n", pgOnlyParts), false},
 		"empty":         {outputsDoc("webapp.acme.example", "  outputs: {}\n", pgOnlyParts), true},
 		"one output":    {outputsDoc("webapp.acme.example", "  outputs:\n    own: \"${ components.creds.name }\"\n", pgOnlyParts), true},
-		"json empty":    {`{"apiVersion":"launcher.gokure.dev/v1alpha1","kind":"Model","metadata":{"name":"webapp.acme.example","version":"v1"},"spec":{"celEnv":"1","outputs":{},"components":[{"id":"creds","type":"` + secretType + `"}]}}`, true},
-		"json null":     {`{"apiVersion":"launcher.gokure.dev/v1alpha1","kind":"Model","metadata":{"name":"webapp.acme.example","version":"v1"},"spec":{"celEnv":"1","outputs":null,"components":[{"id":"creds","type":"` + secretType + `"}]}}`, false},
-		"json left out": {`{"apiVersion":"launcher.gokure.dev/v1alpha1","kind":"Model","metadata":{"name":"webapp.acme.example","version":"v1"},"spec":{"celEnv":"1","components":[{"id":"creds","type":"` + secretType + `"}]}}`, false},
+		"json empty":    {`{"apiVersion":"launcher.gokure.dev/v1alpha1","kind":"Model","metadata":{"name":"webapp.acme.example","version":"v1"},"spec":{"outputs":{},"components":[{"id":"creds","type":"` + secretType + `"}]}}`, true},
+		"json null":     {`{"apiVersion":"launcher.gokure.dev/v1alpha1","kind":"Model","metadata":{"name":"webapp.acme.example","version":"v1"},"spec":{"outputs":null,"components":[{"id":"creds","type":"` + secretType + `"}]}}`, false},
+		"json left out": {`{"apiVersion":"launcher.gokure.dev/v1alpha1","kind":"Model","metadata":{"name":"webapp.acme.example","version":"v1"},"spec":{"components":[{"id":"creds","type":"` + secretType + `"}]}}`, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			m, err := model.Load([]byte(tc.doc))

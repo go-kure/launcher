@@ -38,7 +38,6 @@ metadata:
   name: worker-cfg.acme.example
   version: v1
 spec:
-  celEnv: "1"
   outputs: {}
   inputs:
     image: {type: string, required: true}
