@@ -13,11 +13,11 @@ import (
 // an unknown field refused with its name and line (so `outputs`, which a trait does not have, is
 // refused), and with the same refusals of a second document, anchors, aliases, merge keys, null
 // entries and duplicate keys. LoadTrait returns the first failure, and a nil trait with it. The
-// failure of a decoded document wraps ErrInvalid and names the field. The checks run in the
-// order Load documents, with spec.supports after the metadata: the YAML, apiVersion and kind
-// checks, the null and duplicate-key checks, the metadata, spec.supports, the inputs in
-// alphabetical order of their names, the exclusive groups, then the locals and the components
-// in document order.
+// failure of a decoded document wraps ErrInvalid and names the field. The checks run in this
+// order: the YAML, apiVersion and kind checks, the null and duplicate-key checks, the metadata,
+// spec.supports, the inputs in alphabetical order of their names, the exclusive groups, the
+// locals in document order, then that the document has an entry of spec.components or a carrier
+// trait, then the components and the carrier traits in document order.
 func LoadTrait(data []byte) (*Trait, error) {
 	var t Trait
 	root, err := decodeDocument(data, &t)

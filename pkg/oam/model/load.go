@@ -35,8 +35,9 @@ var ErrInvalid = errors.New("invalid model")
 // reads as one. Load returns the first
 // failure, and a nil model with it. The YAML, apiVersion and kind checks come
 // first, then the null and duplicate-key checks, then the metadata, then the inputs in
-// alphabetical order of their names (a Go map keeps no document order), then the locals
-// and the components in document order, then the output keys in alphabetical order.
+// alphabetical order of their names (a Go map keeps no document order), then
+// spec.exclusive, then the locals and the components in document order, then
+// spec.traitsTo, then the output keys in alphabetical order.
 func Load(data []byte) (*Model, error) {
 	var m Model
 	root, err := decodeDocument(data, &m)

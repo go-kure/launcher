@@ -16,7 +16,8 @@ type orderFault struct {
 
 // orderFaults lists the checks of Load in the order that the README and the Load doc
 // comment give: the apiVersion and kind checks, the null and duplicate-key checks, the
-// metadata, the inputs, the values and the parts.
+// metadata, the inputs, the values and the parts. It holds no defect of spec.exclusive,
+// spec.traitsTo or the output keys.
 var orderFaults = []orderFault{
 	{"apiVersion", "apiVersion: launcher.gokure.dev/v1alpha1", "apiVersion: nope", "apiVersion"},
 	{"kind", "kind: Model\n", "kind: Package\n", "kind"},
