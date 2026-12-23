@@ -1589,3 +1589,719 @@ Example: with `policy.maxReplicas: 10` a package that asks 20 replicas fails the
 
 ---
 
+## 6. Traits
+
+### 6.1 Inner and outer traits
+
+A trait can be written in two places, by two different people:
+
+```yaml {check="snippet"}
+kind: Model                          # web.example.org
+spec:
+  components:
+    - id: app
+      type: webservice@v1
+      traits:
+        - type: expose@v1            # INNER: written by the model author
+          properties:
+            hostnames:
+              - "${ inputs.host }"
+---
+kind: Package
+spec:
+  components:
+    - id: shop
+      type: web.example.org@v1       # a component whose kind is that model
+      traits:
+        - type: sidecar@v1           # OUTER: written by the package author
+          properties:
+            name: proxy
+            image: "${ inputs.proxyImage.ref }"
+```
+
+An outer trait is something the model author did not foresee: a team label, a log shipper, one
+extra environment variable. Both work today, outer traits since go-kure/launcher#2058: a model has
+several components, so the model has to say which one an outer trait belongs to.
+
+### 6.2 How an outer trait reaches a model's components
+
+Two rules:
+
+1. **The model names its target.** `spec.traitsTo` lists the components that may carry outer traits.
+   Exactly one of them must be generated in a build; that one gets every outer trait.
+2. **Object-wide traits go everywhere.** `metadata` (labels and annotations), `prune-protection` and
+   `force-replace` apply to any object, so they go to every generated component of the model. They
+   work on every model, also one with no `traitsTo`.
+
+```yaml {check="snippet"}
+kind: Model
+spec:
+  traitsTo:                     # the model generates one of these, by its "mode" input
+    - svc
+    - wrk
+  components:
+    - id: claim
+      type: persistentvolumeclaim@v1
+      when: "${ inputs.volume.enabled }"
+    - id: svc
+      type: webservice@v1
+      when: "${ inputs.mode == 'service' }"
+    - id: wrk
+      type: worker@v1
+      when: "${ inputs.mode == 'worker' }"
+```
+
+| Outer trait on this model, in `mode: service` | Goes to | Result |
+|---|---|---|
+| `env` | `svc` | The variable is on the container. |
+| `metadata` with a label | `svc` and `claim` | Every object carries the label. |
+| `expose` | `svc` | A route to the Service. In `mode: worker` it fails as on a plain `worker`: no Service. |
+
+Why this shape: the target is usually a Go Component such as `webservice`, which already routes
+each trait to the right object. This section is built (go-kure/launcher#2058).
+
+Limits:
+
+- A target cannot have `forEach`. A model with no `traitsTo` refuses every outer trait that is not
+  object-wide. A target that is itself a model forwards again by its own `traitsTo`.
+- An outer trait that clashes with an inner one (two `expose` traits with one name) is refused by the
+  same checks as two traits on a plain component; the message does not say which of the two the
+  model wrote (as built in go-kure/launcher#2058).
+- A model that writes a field itself refuses an outer trait that would set it: the shipped workload
+  model refuses `scaler`, because it writes the replicas; its `scaling` input does that job.
+- An outer `metadata` trait reaches the target whole; every other component gets it without
+  `podMetadata`. A model with no `traitsTo` refuses a `metadata` trait that sets `podMetadata`,
+  because no component is the one that runs the pods.
+- The rule "exactly one target is generated" holds in every build, also when the component carries
+  no outer trait, so a model with a broken `traitsTo` fails at its first build.
+- A consumer's emit hook still reports the traits the model wrote, not the forwarded ones; the
+  forwarded ones are on the component the consumer authored.
+- A trait still meets the rules of the kind it lands on: `scaler` is refused on a `job`
+  (`pkg/oam/validate.go`).
+
+**Future extensions, not built now.** If one target per model proves too little, there are two known
+next steps. This note stays in the documentation, and a code comment at the routing site names the
+first one.
+
+| Extension | What the model would say | Example |
+|---|---|---|
+| A routing table per trait kind | Which component gets which kind of outer trait | `traitsTo` as a map: `expose` to `gateway`, `env` to `app`, `"*"` to `app` |
+| Routing by role | Each component states a role; a trait kind goes to the role it needs | `role: workload` gets pod traits, `role: service` gets exposure |
+
+### 6.3 Which traits fit which components, and their class properties
+
+Pod traits (`env`, `volume`, `sidecar`, `scaler`) need a workload. Exposure traits (`expose`,
+`ingress`, `httproute`) need a Service with a port. Object-wide traits need nothing. Companion
+traits (`certificate`, `pvc`, `configmap`, `external-secret`) build an object of their own, named
+`<component>-<trait name>` (§3.4). The `secret` trait (§7) is both: a pod trait for the delivery,
+and a companion trait for the `ExternalSecret` where the cluster has a store. (Full list:
+`pkg/oam/builtin/traits/README.md`.) Every trait takes `when` (§3.5).
+
+**The `monitoring` trait** is a companion trait that exists today
+(`pkg/oam/builtin/traits/monitoring.go`): it writes a VictoriaMetrics `VMServiceScrape` for the
+component's Service, with `path`, `port` and `interval`, and optional alert rules. Two changes:
+
+| Change | Today | In this design |
+|---|---|---|
+| Its selector | `app: <component>` (`monitoring.go`) | the two selector labels of §9 item 9, like every other selector |
+| Its NetworkPolicy allowance | none: a NetworkPolicy on the component blocks the scrape | `<component>-allow-metrics` from the profile's `metrics.trafficFrom`, wherever a NetworkPolicy the build writes selects the component's pods (§5.1, §6.4) |
+
+It has no class property: the monitoring API is an `apis` line, and a package guards the trait with
+`when: "${ platform.hasAPI('operator.victoriametrics.com/v1beta1/VMServiceScrape') }"`.
+
+**A class property is declared in the trait's schema**, as `type: class` with the API kinds it takes.
+The key name does not matter; a property of another type that happens to be called `class` is never
+looked up in the profile.
+
+```yaml {check="snippet"}
+# the schema of the pvc trait (built-in, shown as YAML)
+class:
+  type: class
+  of:
+    - storage.k8s.io/v1/StorageClass
+---
+# the schema of the expose trait: two kinds of class are accepted
+class:
+  type: class
+  of:
+    - gateway.networking.k8s.io/v1/Gateway
+    - networking.k8s.io/v1/IngressClass
+```
+
+| Trait | Its class property takes |
+|---|---|
+| `pvc` | `storage.k8s.io/v1/StorageClass` |
+| `expose` | `gateway.networking.k8s.io/v1/Gateway`, `networking.k8s.io/v1/IngressClass` |
+| `ingress` | `networking.k8s.io/v1/IngressClass` |
+| `httproute` | `gateway.networking.k8s.io/v1/Gateway` |
+| `certificate` | `cert-manager.io/v1/ClusterIssuer` |
+| `external-secret`, `secret` | `external-secrets.io/v1/ClusterSecretStore` (the store; chosen by the profile default or the values, §7.2) |
+
+A model's own schema declares its class properties the same way: the `postgresql` model declares
+`storage.class` as `type: class`. Any expression is allowed in a class property, because its result
+is typed and checked (§5.4), and `kurel describe` lists every class property with its kinds and the
+aliases it can become:
+
+```
+kurel describe ./shop
+  classes
+    api / expose           Gateway or IngressClass   input exposure (public | internal, default internal)
+    api / pvc uploads      StorageClass              input storageTier (fast | bulk | shared, default bulk)
+    api / pvc cache        StorageClass              computed: fast | bulk | shared
+```
+
+Without values this is what is possible: a computed class shows every alias it may become. With
+`--values` and `--profile`, `describe` shows the one class each property gets (§10).
+
+A **Trait Model** (`kind: Trait`) is a package's own shorthand: objects added beside a component and
+built-in traits put on it, written once and used on many components. The built-in traits it puts on
+its carrier go in launcher's existing field `spec.carrierTraits` (`pkg/oam/model/trait_types.go`);
+the list `supports` (which component types the trait fits) is required (`trait_types.go`).
+
+```yaml {check="snippet"}
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: Trait
+metadata:
+  name: nightly-backup.example.org
+  version: v1.0.0
+spec:
+  supports:
+    - postgresql
+  inputs:
+    schedule:
+      type: string
+      default: "0 2 * * *"
+  components:
+    - id: backup
+      type: cronjob@v1
+      properties:
+        schedule: "${ inputs.schedule }"
+  carrierTraits:
+    - id: stamp
+      type: metadata@v1
+      properties:
+        annotations:
+          backup.example.org/schedule: "${ inputs.schedule }"
+```
+
+### 6.4 Traffic between components
+
+Three kinds of NetworkPolicy reach a component's pods:
+
+| Kind | Who writes it | Its peers |
+|---|---|---|
+| **Synthesized**: `<component>-allow-ingress-traffic`, for every component a route (`expose`, `ingress`, `httproute`) sends traffic to | launcher, as today (`pkg/oam/netpol_synthesis.go`) | the `trafficFrom` of the class that serves the route (§5.1) |
+| **Authored**: the `networkpolicy` trait | the package author | other components, by id; a namespace or pod selector for anything outside the package |
+| **Synthesized for a trait's controller**: `<component>-allow-metrics` | launcher, for a component that carries `monitoring` where a policy of either kind above selects its pods | the profile's `metrics.trafficFrom` (§5.1), on the metrics port only |
+
+An authored rule names a component of the same package by its id, and launcher writes the two
+selector labels of §9 item 9. The author never spells out a label domain or a model's part name:
+
+```yaml {check="snippet"}
+traits:
+  - type: networkpolicy@v1
+    when: "${ platform.hasAPI('networking.k8s.io/v1/NetworkPolicy') }"   # optional on a cluster without enforcement
+    properties:
+      name: ingress
+      ingress:
+        - from:
+            - component: web             # launcher writes the application and component labels of web's pods
+          ports:
+            - port: 8080
+              protocol: TCP
+```
+
+- `component: <id>` names a component of the package. Where `<id>` is a Component Model, it means
+  every pod the model makes; *to settle in the build: whether a part of a model can be named
+  (`component: web/app`).*
+- A component whose `when` is false is dropped from the peer list, with a report line; a rule left
+  with no peer is dropped too, never widened to "from anywhere".
+- **A peer adds no order** (§3.5). `api` may let `web` in while `web` reads `components.api.name`
+  for its upstream: one read, one peer, no cycle.
+- On a cluster with `networkPolicies: unenforced` the synthesized policies are omitted and an
+  authored one fails the build unless its `when` switches it off (§5.1).
+- A synthesized policy comes after the objects of the component it selects (§9 item 6);
+  `<component>-allow-metrics` comes last, after `<component>-allow-ingress-traffic`.
+
+**A trait whose controller connects to the pods brings its own allowance.** A NetworkPolicy that selects a pod for ingress refuses every connection it does not name.
+The `monitoring` trait asks a controller outside the application, the metrics collector, to connect
+to the pods; so the trait that asks for that connection also writes the rule that lets it in. The
+package author never writes it, and never learns the collector's namespace:
+
+```yaml {check="snippet"}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: notes-app-allow-metrics
+spec:
+  podSelector:
+    matchLabels:
+      gokure.dev/application: notes
+      gokure.dev/component: notes-app
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:                              # the profile's metrics.trafficFrom
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: vmagent
+      ports:
+        - port: 8080                     # the pod port the scrape targets
+          protocol: TCP
+```
+
+- **The port is the pod port the scrape targets**, the one the trait already resolves from the
+  Service port (`resolvePodPort`, `monitoring.go`): a NetworkPolicy matches the pod's port, not the
+  Service's.
+- **It is a policy of its own, never a rule added to another policy.** NetworkPolicies add up, so a
+  separate policy changes no other one, and the report names it.
+- **It follows the policies it complements**: written where one of them is written, omitted with a
+  report line where `unenforced` omits them, and a build error where the profile has no
+  `metrics.trafficFrom` (§5.1).
+- **A scrape object written as a component brings no allowance.** A `vmservicescrape@v1beta1`
+  component is an object the author wrote; the author lets the collector in with a `networkpolicy`
+  rule, or uses the `monitoring` trait instead.
+
+---
+
+## 7. Secrets
+
+kurel never generates a secret value and never holds one. A package says exactly *which secret a
+component reads*, on that component, with the **`secret` trait**. What the build does with it
+depends on the cluster, and the user chooses nothing:
+
+| The platform file has a class of type `external-secrets.io/v1/ClusterSecretStore` | The build | The user |
+|---|---|---|
+| Yes | Writes one `ExternalSecret`. The External Secrets operator on the cluster then creates the Secret from the store. | Puts the values in the secret store, under the key kurel prints. |
+| No | Writes nothing for the secret, and prints the Secret to create. | Creates the Secret in the namespace before applying. |
+
+In both cases the workload reads a Secret with the same name and keys, so the rest of the build is
+the same.
+
+### 7.1 The trait
+
+```yaml {check="snippet"}
+components:
+  - id: api
+    type: webservice@v1
+    properties:
+      image: "${ inputs.image.ref }"
+    traits:
+      - type: secret@v1
+        properties:
+          name: db                           # the secret's name inside the package
+          description: Login for the database
+          keys:
+            - key: password
+              env: PGPASSWORD                # as an environment variable
+            - key: ca.crt
+              file: /etc/db/ca.crt           # as a mounted file
+              required: false
+```
+
+A secret belongs where it is used: on the component that reads it, like a volume or an
+environment variable.
+
+- **Two components that read one secret** each carry a `secret` trait with the same `name`. The
+  build makes one Secret (or one `ExternalSecret`), and each trait delivers the keys to its own
+  component. **What defines the Secret must be equal in every declaration**: `name`, `description`,
+  `optional`, and each key with its `required`. **How each component reads it** (`env`, `file`, or
+  not at all) is its own choice. A difference in the first group stops the load with an error that
+  names both components. The shared object goes with the first component that declares it, in build
+  order (§9 item 6). It carries the application labels only (`<domain>/application`,
+  `app.kubernetes.io/name`, `instance`, `version`, `managed-by`): no `<domain>/component` label and no
+  component's `metadata` trait content, so moving a declaration never changes the object.
+- **On a model component** the `secret` trait is an outer trait: it goes to the model's `traitsTo`
+  target like any pod trait (§6.2). A `Model` or `Trait` does not carry a `secret` trait itself:
+  the package decides which secrets exist, so a model stays usable in packages with other secret
+  layouts. A model that needs the Secret's name takes it as a property:
+  `secretName: "${ secrets.db.name }"`.
+- A key with no `env` and no `file` is not delivered; it is still part of the Secret.
+- A secret with `optional: true` is delivered only when the user's values name it
+  (a `secrets.smtp` entry, empty or not); without that it generates nothing.
+- **Relation to today's code.** Launcher has an `external-secret` trait that writes an
+  `ExternalSecret` with `data` entries of `remoteRef` key and property, takes `secretStoreRef` from
+  a capability rendering, and delivers the whole Secret through `envFrom` or `mountPath`
+  (`pkg/oam/builtin/traits/external_secret.go`).
+  `secret@v1` builds on that code for the store case. Delivering single keys as `env` and `file`
+  is new: the existing trait has no per-key delivery. The `external-secret` trait stays for an author who wants to write the `ExternalSecret`
+  in full.
+
+### 7.2 The names kurel assumes, and how to change them
+
+| What | Default | Changed by the platform file | Changed by the values |
+|---|---|---|---|
+| The store | The profile's `ClusterSecretStore` class with `default: true` | which store is the default | `store`: another store class of the profile, by its name |
+| The Secret the workload reads | `<application name>-<secret name>`: `shop-db` | | `secretName` |
+| The key in the store | `<application name>/<secret name>`: `shop/db` | `keyPattern` on the store class | `remoteKey` |
+| The property of each key in the store | the key's own name: `password` | | `properties` |
+
+The **key pattern** belongs to the store, because how a vault is laid out is a property of the
+cluster, not of the package or of one application. It is a string with three placeholders,
+`{namespace}`, `{name}` (the application name) and `{secret}`:
+
+```yaml {check="snippet"}
+# platform file
+classes:
+  - name: vault
+    type: external-secrets.io/v1/ClusterSecretStore
+    default: true
+    keyPattern: "apps/{namespace}/{name}/{secret}"      # shop in namespace prod: apps/prod/shop/db
+```
+
+**Several stores.** A cluster may have more than one secret store. The profile lists each as a
+class of type `external-secrets.io/v1/ClusterSecretStore`, each with its own optional `keyPattern`,
+and marks at most one `default: true` (§5.1). The package author never names a store: where the data
+lives is the user's business, not the application's. A user who keeps one application's secrets in
+another store says so per secret in the values. An unknown store name is a build error that lists
+the profile's stores. This is the one place where a values file names a real class.
+
+**The values change it for one application**, for a secret that already exists elsewhere, under
+the reserved key `secrets`:
+
+```yaml {check="snippet"}
+# values
+secrets:
+  db:
+    store: vault-team-a                    # another store of this profile (only with a store)
+    secretName: legacy-db-login            # the Secret the workload reads
+    remoteKey: teams/web/postgres          # the store key (only with a store)
+    properties:
+      password: pg_pass                    # the store property for key "password"
+```
+
+Order of the store key, first match wins: the values' `remoteKey`, then the `keyPattern` of the store
+in use, then the default. `kurel describe` and the report of a build say what to provide, in plain
+words:
+
+```
+# no secret store in the platform file
+Create these Secrets in namespace prod before you apply:
+  shop-db   keys: password, ca.crt (optional)   Login for the database
+
+# with the secret store "vault"
+Put these values in the secret store "vault" before you apply:
+  apps/prod/shop/db   properties: password, ca.crt (optional)   Login for the database
+```
+
+`kurel describe` takes `--name` and `-n`, as `build` does; without them it prints the pattern with
+the placeholder left in: `apps/{namespace}/shop/db`.
+
+Rules:
+
+- kurel cannot check that the Secret or the store key is there: a build reads no cluster.
+- `platform.hasClass('external-secrets.io/v1/ClusterSecretStore')` answers whether the profile has
+  any store at all.
+- A Secret a workload reads changes outside the build, so its pods restart only where the cluster
+  has a reloader (§8.4).
+- `secrets.<name>.name` in an expression gives the Secret's name after the overrides.
+
+### 7.3 Worked example: where the values of an ExternalSecret come from
+
+The `ExternalSecret` only says where the data is. The values themselves are put into the store by
+the user, once, out of band; the External Secrets operator then copies them into the Secret. Here
+is every step for application `shop` in namespace `prod`.
+
+The package, on the component that reads the secret:
+
+```yaml {check="snippet"}
+traits:
+  - type: secret@v1
+    properties:
+      name: db
+      description: Login for the database
+      keys:
+        - key: password
+          env: PGPASSWORD
+        - key: ca.crt
+          file: /etc/db/ca.crt
+          required: false
+```
+
+The platform file (two stores, `vault` is the default and has a key pattern):
+
+```yaml {check="snippet"}
+classes:
+  - name: vault
+    type: external-secrets.io/v1/ClusterSecretStore
+    default: true
+    keyPattern: "apps/{namespace}/{name}/{secret}"
+  - name: vault-team-a
+    type: external-secrets.io/v1/ClusterSecretStore
+```
+
+The values: none needed. What the build writes:
+
+```yaml {check="snippet"}
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: shop-db
+  namespace: prod
+spec:
+  secretStoreRef:
+    name: vault
+    kind: ClusterSecretStore
+  target:
+    name: shop-db
+  data:
+    - secretKey: password
+      remoteRef:
+        key: apps/prod/shop/db
+        property: password
+    - secretKey: ca.crt
+      remoteRef:
+        key: apps/prod/shop/db
+        property: ca.crt
+```
+
+What the build prints:
+
+```
+Put these values in store "vault" before you apply:
+  put password and ca.crt (optional) at apps/prod/shop/db in store vault   (Login for the database)
+```
+
+Each field, and where it comes from:
+
+| Field of the ExternalSecret | Comes from, first match wins |
+|---|---|
+| `metadata.name`, `spec.target.name` | The values' `secrets.db.secretName`, else `<application>-<secret>`: `shop-db` |
+| `spec.secretStoreRef` | The store class that `secrets.db.store` names, else the profile's `default: true` store: its `name`, and the `Kind` of its `type` |
+| `spec.data[].secretKey` | Each key the trait declares: `password`, `ca.crt` |
+| `spec.data[].remoteRef.key` | The values' `secrets.db.remoteKey`, else the store's `keyPattern` filled in, else `<application>/<secret>` |
+| `spec.data[].remoteRef.property` | The values' `secrets.db.properties[<key>]`, else the key's own name |
+| An optional key (`required: false`) | Its `data` entry is still written; whether a missing property fails the sync is the operator's behaviour (to settle in the build of row 20, §12.1) |
+
+With these values:
+
+```yaml {check="snippet"}
+secrets:
+  db:
+    store: vault-team-a
+    remoteKey: teams/web/postgres
+    properties:
+      password: pg_pass
+```
+
+the same build writes `secretStoreRef.name: vault-team-a`, `remoteRef.key: teams/web/postgres` on
+both entries and `property: pg_pass` for `password`, and prints "put pg_pass and ca.crt (optional)
+at teams/web/postgres in store vault-team-a".
+
+The apiVersion `external-secrets.io/v1` is the one the existing trait imports
+(`pkg/oam/builtin/traits/external_secret.go`, `externalsecrets/v1`).
+
+#### How the Secret and the workload are connected
+
+One `secret@v1` trait writes both halves, and both halves use one name: `shop-db`
+(`<application>-<secret>`, or `secrets.db.secretName` from the values, which changes both halves at
+once).
+
+| Half | When | What the build writes |
+|---|---|---|
+| 1. Where the Secret comes from | Only when the profile has a store | An `ExternalSecret` with `target.name: shop-db`; the operator creates and refreshes Secret `shop-db`. Without a store the build writes nothing here, and the user creates Secret `shop-db`. |
+| 2. How the workload reads it | Always | In the workload's pod template: for an `env` key, `env[].valueFrom.secretKeyRef` with `name: shop-db` and `key: password`; for a `file` key, a volume `secret.secretName: shop-db` with `items` and a `volumeMount`; and, where the profile has a reloader, its annotation naming `shop-db` (§8.4). |
+
+```yaml {check="snippet"}
+# half 1: ExternalSecret (store case)
+kind: ExternalSecret
+metadata:
+  name: shop-db
+spec:
+  target:
+    name: shop-db               # <── the shared name
+  data:
+    - secretKey: password       # <── the key
+    - secretKey: ca.crt
+---
+# half 2: the Deployment's pod template
+spec:
+  containers:
+    - name: app
+      env:
+        - name: PGPASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: shop-db     # <── the shared name
+              key: password     # <── the key
+      volumeMounts:
+        - name: secret-db
+          mountPath: /etc/db/ca.crt
+          subPath: ca.crt
+  volumes:
+    - name: secret-db
+      secret:
+        secretName: shop-db     # <── the shared name
+        items:
+          - key: ca.crt
+            path: ca.crt
+        optional: true          # ca.crt is optional
+```
+
+- **Two components with the same secret name**: one `ExternalSecret`, and both workloads point at
+  `shop-db`.
+- **An optional key** sets `optional: true` on its `secretKeyRef` or on the volume. The exact
+  semantics (a volume whose Secret exists but lacks the key, the mount path form with `subPath`)
+  are settled in the build of row 20 (§12.1).
+- The volume name `secret-db` is illustrative; the build checks it against the workload's other
+  volumes, as the existing trait does for `mountPath` (`external_secret.go`,
+  `checkVolumeCollision`).
+
+Today kurel has no secret declaration at all.
+
+---
+
+## 8. Expressions
+
+### 8.1 What an expression is
+
+An expression is a small formula in a package, written between `${` and `}`. kurel computes it
+during the build and puts the result in its place. `replicas: "${ inputs.replicas }"` becomes
+`replicas: 3`. The formula language is CEL, the same small language Kubernetes uses for its own
+validation rules. It can compare, calculate, pick from lists and maps, and nothing more: it cannot
+loop forever, read a clock, make a random number, or reach the environment or the cluster.
+
+- A string that is exactly one `${ ... }` keeps the type of the result (a number stays a number). A
+  string with text around it is a string: `"${ self.name }-web"`. `$${` writes a literal `${`.
+- An expression stands in a *value*, never in a key. So it can never break the YAML structure:
+  there is no indentation to manage and no quoting to get wrong.
+
+What an expression can read:
+
+| Name | Holds |
+|---|---|
+| `inputs.<name>` | An input, typed by its schema. Every declared field is there at every depth: its value, its default, or `null` (§3.3). A feature has `enabled`. An `image` input also has `.ref` (§3.3.1). A class input holds an alias. |
+| `locals.<name>` | A local. |
+| `secrets.<name>.name` | The name of the Secret of a `secret` trait, after the overrides (§7). |
+| `platform.hasAPI(...)`, `platform.hasClass(...)`, `platform.domain(...)`, `platform.fact(...)` | Questions to the platform file, with literal arguments; `platform.domain` also takes a class input (§5.3). `Package` only. |
+| `self.name`, `self.namespace`, `self.package.name`, `self.package.version` | The build and the package. |
+| `components.<id>.name` | The name of an object component `<id>` generates, and its outputs. The read orders `<id>` first; inside a component's own traits it reads its own and adds no order (§3.5). Readable from components and locals. |
+| `files['<path>']`, `filesBase64['<path>']` | A data file (§3.7). |
+| the loop variable | Inside a component with `forEach`. |
+
+**The function list.** Today launcher enables CEL's standard library plus three cel-go extensions,
+strings (version 5), lists (version 3) and bindings (version 1), each pinned so that a cel-go upgrade
+cannot change what a document means (`pkg/oam/model/celenv.go`, `newEnv`). cel-go v0.33.5, the
+version launcher requires (`go.mod`), ships more extensions in its `ext` directory, among them
+`encoders.go`, `math.go`, `regex.go`, `sets.go`, `network.go` and `comprehensions.go`. Kubernetes has
+its own CEL libraries (`k8s.io/apiserver/pkg/cel/library`: quantity, semver, URLs, IP and CIDR,
+format), but they are built on the old cel-go module path: `quantity.go` imports
+`github.com/google/cel-go/cel`, while launcher uses `cel.dev/cel-go`. A Kubernetes function therefore
+cannot be plugged in; it has to be ported.
+
+The list below compares with what a Helm chart author uses (Helm's template functions and the Sprig
+library). Every function keeps the build deterministic.
+
+| A Helm author writes | In kurel | Where it comes from |
+|---|---|---|
+| `default`, `empty`, `coalesce` | Defaults in the schema; `x == null ? a : x` for a field that may stay unset | §3.3 |
+| `ternary`, `if` | `cond ? a : b`; `when` on a component or a trait; `enabled` on a feature | CEL; §3.3, §3.5 |
+| `required`, `fail` | `required: true` on an input; `spec.checks` | §3.3, §3.6 |
+| `upper`, `lower`, `trim`, `replace`, `split`, `join`, `substr`, `contains`, `hasPrefix`, `hasSuffix`, `quote`, `printf` | `upperAscii`, `lowerAscii`, `trim`, `replace`, `split`, `join`, `substring`, `contains`, `startsWith`, `endsWith`, `strings.quote`, `format` | Today: standard library and strings v5 |
+| `first`, `last`, `rest`, `uniq`, `sortAlpha`, `concat`, `until`, `has` on a list | `x[0]`, `x[size(x) - 1]`, `slice`, `distinct`, `sort`, `+`, `lists.range`, `in` | Today: indexing and lists v3 (exact list in `pkg/oam/model/testdata/celenv1-functions.txt`) |
+| `regexMatch` | `matches` | Today: standard library |
+| `regexFind`, `regexFindAll`, `regexReplaceAll` | `regex.extract`, `regex.extractAll`, `regex.replace` | **Add**: cel-go Regex (`ext/regex.go`) |
+| `max`, `min`, `floor`, `ceil`, `round`, `abs` | `math.greatest`, `math.least`, `math.floor`, `math.ceil`, `math.round`, `math.abs` | **Add**: cel-go Math (`ext/math.go`) |
+| `b64enc`, `b64dec` | `base64.encode`, `base64.decode` (bytes in, bytes out: `base64.encode(bytes(s))`) | **Add**: cel-go Encoders (`ext/encoders.go`) |
+| `toYaml`, `fromYaml`, `fromJson` | `yaml.encode`, `yaml.parse`, `json.parse` | **Add**: cel-go Encoders, version 2 |
+| `toJson` | `json.encode`, map keys sorted | **Launcher's own**: cel-go's `json.encode` writes map entries in the map's iteration order (`ext/encoders.go`, `jsonEncodeMap`), which is not a fixed order |
+| `sha256sum` | `sha256(string or bytes)`, 64 hex characters | **Launcher's own** |
+| `dict`, `merge`, `pick`, `omit`, `keys`, `values`, `dig` | map literals, `filter`, `map`, `transformMap`, `transformList` | Today: macros; **add** cel-go two-variable comprehensions (`ext/comprehensions.go`) |
+| `semverCompare` (Sprig) | Later | A port, when a package needs it |
+| (Kubernetes CEL) `quantity` | `quantity('20Gi').isGreaterThan(quantity('10Gi'))`, `add`, `sub`, and `string(quantity)`, which gives Kubernetes' standard text form (`resource.Quantity.String()`): `string(quantity('80Gi').add(quantity('80Gi')))` gives `160Gi` | **Launcher's own**, a port of the Kubernetes library (its functions: `k8s.io/apiserver@v0.37.4/pkg/cel/library/quantity.go`, which has no way back to text); `string(quantity)` is launcher's addition |
+| (Kubernetes CEL) `ip`, `cidr` | `cidr('10.0.0.0/8').containsIP(ip(inputs.lbIP))` | **Add**: cel-go Network (`ext/network.go`) |
+| (none) | `sets.contains`, `sets.intersects`, `sets.equivalent` | **Add**: cel-go Sets (`ext/sets.go`): "every feature asked for is supported" |
+| `.Files.Get` | `files['p']`, `filesBase64['p']` | §3.7 |
+| `.Files.Glob`, `.AsConfig`, `.AsSecrets` | Later: one map of every file under a literal directory | When a package needs a ConfigMap of a whole directory |
+| `toToml`, `urlParse`, `base`, `dir`, `ext`, `kebabcase`, `snakecase`, `indent`, `nindent` | Later, one by one, when a real package needs one. `indent` is never needed: an expression stands in a value, never in YAML text | |
+| `now`, `date`, `randAlphaNum`, `uuidv4`, `genPrivateKey`, `genCA`, `genSelfSignedCert`, `htpasswd`, `derivePassword`, `encryptAES` | **Never**: not deterministic, or it makes a secret | §1 |
+| `lookup`, `getHostByName`, `env`, `expandenv` | **Never**: reads the cluster, the network or the environment | §9 |
+| `tpl`, `include` | **Never**: a value is data; models replace `include` | §1 |
+
+- An input needs neither `has()` nor CEL's optional-field syntax: every declared field is present,
+  with `null` where it may stay unset (§3.3). Encoders version 2 and Regex still need
+  `cel.OptionalTypes()` in the environment (the doc comments of `ext/encoders.go` and `ext/regex.go`
+  say so).
+- `yaml.encode` turns the value into JSON, decodes that into a Go map and writes it with yaml.v3
+  (`ext/encoders.go`, `yamlEncodeValue`). yaml.v3 writes a Go map with its keys sorted, so the output
+  is stable, and the golden test below pins it.
+- Each added library is pinned to a version, as today, and the stored function list
+  (`pkg/oam/model/testdata/celenv1-functions.txt`) is updated in the same change and fails on any
+  later drift.
+- A test builds each function twice and compares bytes: same content, same text, same hash.
+
+### 8.2 What changes for an author
+
+The story: a package has a database feature. Its input `database` declares `enabledByDefault:
+false`, with `size` (default `10Gi`), `version` (default `"17"`) and `backupBucket` (neither default
+nor required). The user wrote `database.enabled: true` and `database.size: 20Gi`.
+
+| The author wants | Today | With this design |
+|---|---|---|
+| The database version, 17 if the user gave none | `inputs.database.version` fails with "no such key": a default below the top level is ignored. The author repeats it by hand: `'version' in inputs.database ? inputs.database.version : '17'` | `inputs.database.version` gives `"17"` |
+| To know whether the user asked for a database | The natural test, CEL's `has()` on the input, is refused (`pkg/oam/model/compile.go`). The author writes `inputs.database != null` | `inputs.database.enabled` |
+| The backup bucket if given, otherwise an empty string | `inputs.database.backupBucket` fails with "no such key". The author writes `'backupBucket' in inputs.database ? inputs.database.backupBucket : ''` | `inputs.database.backupBucket == null ? '' : inputs.database.backupBucket` |
+| To name a computed value and the parts of a model | Built: `spec.locals` with `locals.x`; `spec.components` with `components.web` | The same words in a `Package`, a `Model` and a `Trait` |
+
+Why `locals` and not `values`: in a package, "values" already means the user's values files,
+which fill the inputs (§4). With both, `values.replicas` could mean the number the author computed or
+the number the user wrote. `locals` names only the first; "values" keeps meaning only the second.
+
+Nothing else changes. One engine serves `Package`, `Model` and `Trait`.
+
+### 8.3 Why no document writes `celEnv`
+
+A "CEL environment" is the list of functions an expression may call (`size()`, `filter()`,
+`startsWith()` and so on). Today every `Model` and `Trait` must carry `celEnv: "1"`
+(`pkg/oam/model/load.go`, `validateCELEnv`), and `"1"` is the only value that exists
+(`pkg/oam/model/types.go`). The functions come from cel-go, Google's CEL library: its standard
+library plus its strings, lists and bindings extensions. The `celEnv` field and the choice of
+extensions are launcher's own (`pkg/oam/model/celenv.go`).
+
+The field is dropped from every kind, models and packages alike. The function list is part of the
+document format, so the `apiVersion` of the document already pins it: `launcher.gokure.dev/v1alpha1`
+now, and `v1` freezes it at the first stable release. A later change of what an expression means is
+a new `apiVersion`, never a field. The test that compares the function list with a stored copy
+(`pkg/oam/model/testdata/celenv1-functions.txt`) stays and fails on any change.
+
+Every expression is compiled and type-checked when the package loads, without values.
+
+**Where it is documented.** Today the expression rules are described only in the model package's
+README (`pkg/oam/model/README.md`, section "CEL environment"). The docs site has a `celEnv` example
+and nothing more (`site/content/api-reference/oam/trait-documents.md`). An "Expressions" page on the
+site is part of this design (§12.1): what an expression can read, every function with an example,
+the Helm comparison table of §8.1, the three field states and `enabled`, the guard rule of §3.5, and
+the examples of §8.2.
+
+### 8.4 Restart when a ConfigMap or Secret changes
+
+A Deployment does not restart its pods when a ConfigMap or Secret it reads changes. The usual fix is
+an annotation on the pod template that holds a hash of the content: new content, new hash, new
+pods. kurel does this itself, where it can.
+
+| What the workload reads | Who knows the content | What the build does |
+|---|---|---|
+| A ConfigMap or Secret the same build generates (a `configmap` trait, a component, a data file) | kurel | Adds `checksum/<object name>: <sha256>` to the pod template of every workload that mounts it or reads it through `envFrom` or `env.valueFrom`. No author work. |
+| A Secret of a `secret` trait (§7), created by the user or by the External Secrets operator | Nobody at build time | Where the profile has a `reloader` section, adds its `annotation` to each workload that reads the Secret, with the value its `value` field names (§5.1). Otherwise the build report says: "pods of shop-api do not restart when Secret shop-db changes". |
+| Anything else (a ConfigMap made outside the package) | Nobody | Nothing; the author may write a `checksum/...` annotation with `sha256(...)` where the content is known. |
+
+**Which workloads get it.** A Job's pod template cannot be changed after the Job is created, so a
+changed checksum would make the next apply fail:
+
+| Kind | `checksum/...` | Reloader annotation | Build report |
+|---|---|---|---|
+| Deployment, StatefulSet, DaemonSet | yes | yes | |
+| Job, CronJob | no | no | "each run reads the current content" |
+| Any other kind (an operator's object) | no | no | "Secrets whose change restarts nothing" |
+
+**The exact bytes.** The checksum is the SHA-256 of compact JSON with sorted keys, no spaces, UTF-8:
+`{"binaryData":{...},"data":{...}}`. An empty map is `{}`. `binaryData` values are the base64 text
+the object holds. So the value is the same in every build, and in every tool, with the same content.
+An author never needs the functions of §8.1 for the common case; they are there for content kurel
+does not generate itself.
+
+---
+
