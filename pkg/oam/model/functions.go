@@ -151,7 +151,7 @@ func (e *budgetedEncode) run(b *compareBudget, v ref.Val) ref.Val {
 		if e.Function() == "yaml.encode" {
 			out, err = encodeYAML(data)
 		} else {
-			out, err = json.Marshal(data)
+			out, err = encodeJSON(data)
 		}
 	}
 	if err != nil {
@@ -161,6 +161,18 @@ func (e *budgetedEncode) run(b *compareBudget, v ref.Val) ref.Val {
 		return chargeStop()
 	}
 	return types.String(out)
+}
+
+// encodeJSON is json.Marshal with <, > and & written as they are: the text is no part of an HTML
+// page, and a URL with & stays readable.
+func encodeJSON(data any) ([]byte, error) {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(data); err != nil {
+		return nil, errors.Wrap(err, "write JSON")
+	}
+	return bytes.TrimSuffix(buf.Bytes(), []byte("\n")), nil
 }
 
 func encodeYAML(data any) ([]byte, error) {
@@ -438,8 +450,8 @@ func (e *budgetedExtremum) Exec(f *interpreter.ExecutionFrame) ref.Val {
 	})
 }
 
-// budgetedRegex is the three regex functions, with the work of the match checked before it runs
-// as budgetedMatches checks it, and the size of a replacement checked before it is built.
+// budgetedRegex is the three regex functions, with the work of the match checked and paid before
+// it runs (payMatch, countMatches), and the size of a replacement checked before it is built.
 type budgetedRegex struct{ interpreter.InterpretableCall }
 
 func (e *budgetedRegex) Eval(a interpreter.Activation) ref.Val {
@@ -447,23 +459,29 @@ func (e *budgetedRegex) Eval(a interpreter.Activation) ref.Val {
 }
 
 func (e *budgetedRegex) Exec(f *interpreter.ExecutionFrame) ref.Val {
-	return execCall(f, e, e.run)
+	return execCall(f, e, func(vals []ref.Val) ref.Val { return e.run(budgetOf(f), vals) })
 }
 
-func (e *budgetedRegex) run(vals []ref.Val) ref.Val {
+func (e *budgetedRegex) run(b *compareBudget, vals []ref.Val) ref.Val {
 	str, ok1 := vals[0].(types.String)
 	pat, ok2 := vals[1].(types.String)
+	size := 0
 	if ok1 && ok2 {
-		strCost := math.Ceil((1.0 + float64(utf8.RuneCountInString(string(str)))) * cost.StringTraversalCostFactor)
-		patCost := math.Ceil((1.0 + float64(utf8.RuneCountInString(string(pat)))) * cost.RegexStringLengthCostFactor)
-		if strCost*patCost > maxExpressionCost {
-			panic(interpreter.EvalCancelledError{Cause: interpreter.CostLimitExceeded, Message: "a match over more characters than the cost limit allows"})
+		size = b.payMatch(string(str), string(pat), 1)
+	}
+	// a pattern that does not compile is left to cel-go, which names the fault
+	all := func() (int, bool) {
+		re, err := regexp.Compile(string(pat))
+		if !ok1 || !ok2 || err != nil {
+			return 0, false
 		}
+		return b.countMatches(re, string(str), size), true
 	}
 	switch e.Function() {
 	case "regex.extract":
 		return celExtract(vals)
 	case "regex.extractAll":
+		all()
 		return celExtractAll(vals)
 	}
 	count := ref.Val(types.IntNegOne)
@@ -471,27 +489,24 @@ func (e *budgetedRegex) run(vals []ref.Val) ref.Val {
 		count = vals[3]
 	}
 	repl, ok3 := vals[2].(types.String)
-	if n, ok := count.(types.Int); ok && ok1 && ok2 && ok3 && replaceTooLarge(string(str), string(pat), string(repl), int64(n)) {
-		return chargeStop()
+	// with a count of 0 cel-go gives the text back; with any other it searches every match
+	if n, ok := count.(types.Int); ok && ok3 && n != 0 {
+		if matches, ok := all(); ok {
+			if n > 0 {
+				matches = int(min(int64(matches), int64(n)))
+			}
+			if replaceTooLarge(string(str), string(repl), matches) {
+				return chargeStop()
+			}
+		}
 	}
 	return celRegexReplace([]ref.Val{vals[0], vals[1], vals[2], count})
 }
 
 // replaceTooLarge bounds the result of regex.replace: the text, the replacement once for each
 // match, and for each \N in the replacement the text once more, because the matches do not
-// overlap. A pattern that does not compile is left to cel-go, which names the fault.
-func replaceTooLarge(str, pat, repl string, n int64) bool {
-	if n == 0 {
-		return false
-	}
-	re, err := regexp.Compile(pat)
-	if err != nil {
-		return false
-	}
-	if n < 0 || n > maxValueSize {
-		n = -1
-	}
-	count := len(re.FindAllStringIndex(str, int(n)))
+// overlap.
+func replaceTooLarge(str, repl string, count int) bool {
 	if count == 0 {
 		return false
 	}
