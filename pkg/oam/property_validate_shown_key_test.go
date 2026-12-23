@@ -3,6 +3,8 @@ package oam
 import (
 	"strings"
 	"testing"
+
+	"github.com/go-kure/launcher/pkg/errors"
 )
 
 // Under a map derived from an API type a refusal writes an author's key only
@@ -39,8 +41,9 @@ func TestRefusals_WriteNoSecretKeyOfADerivedMap(t *testing.T) {
 			if !strings.Contains(located.Error(), tc.want) {
 				t.Errorf("got %q, want it to hold %q", located, tc.want)
 			}
-			pe, ok := located.(*PropertyError)
-			if strings.Contains(located.Error(), "hunter2") || (ok && strings.Contains(pe.Field, "hunter2")) {
+			var pe *PropertyError
+			inField := errors.As(located, &pe) && strings.Contains(pe.Field, "hunter2")
+			if inField || strings.Contains(located.Error(), "hunter2") {
 				t.Errorf("the refusal writes the key: %q", located)
 			}
 		})
