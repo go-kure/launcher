@@ -83,6 +83,7 @@ func makesNoPods(kind schema.GroupKind) bool {
 type emittedPart struct {
 	component string // the authored component
 	emittedBy string
+	emission  *Origin
 	traitMade bool
 	pods      podState
 }
@@ -99,7 +100,8 @@ func resolvePartSelectors(entries []componentEntry) error {
 		name := e.component.Name
 		p, seen := parts[name]
 		if !seen {
-			p = &emittedPart{component: authoredComponent(e.component), emittedBy: e.component.emittedBy, traitMade: e.component.traitMade, pods: podsNone}
+			c := &e.component
+			p = &emittedPart{component: authoredComponent(*c), emittedBy: c.emittedBy, emission: c.emission, traitMade: c.traitMade, pods: podsNone}
 			parts[name], names = p, append(names, name)
 		}
 		// Of a sibling group, one member that runs pods is enough.
@@ -141,14 +143,20 @@ func podPart(name string, parts map[string]*emittedPart, names []string) (string
 	if self.pods != podsNone {
 		return name, nil
 	}
-	beside := func(p *emittedPart) bool { return self.emittedBy != "" && p.emittedBy == self.emittedBy }
+	// Beside: what the same rule invocation emitted, and the part that kept the
+	// name of its input. What a trait made and what it did not are never beside
+	// each other.
+	beside := func(other string, p *emittedPart) bool {
+		together := other == self.emittedBy || (self.emission != nil && p.emission == self.emission)
+		return together && p.traitMade == self.traitMade
+	}
 	// A part a trait made is not what the component's own objects front.
-	authored := func(p *emittedPart) bool { return !p.traitMade }
-	for _, in := range []func(*emittedPart) bool{beside, authored} {
+	authored := func(_ string, p *emittedPart) bool { return !p.traitMade }
+	for _, in := range []func(string, *emittedPart) bool{beside, authored} {
 		var running []string
 		for _, other := range names {
 			p := parts[other]
-			if other == name || p.component != self.component || !in(p) {
+			if other == name || p.component != self.component || !in(other, p) {
 				continue
 			}
 			switch p.pods {
