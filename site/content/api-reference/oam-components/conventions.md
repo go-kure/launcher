@@ -696,11 +696,12 @@ above; see [The selector labels](#the-selector-labels)). `webservice` and `worke
 to a `role-deployment` component, always take that selector. The raw `deployment`,
 `statefulset`, `daemonset` and `replicaset` take an authored `selector` too: the handler adds
 the two labels to the template and keeps the authored selector as written. Left out, the
-selector is derived from the two labels. This is the one field the compiler cannot check: a
-selector that disagrees with the template labels compiles and is refused by the apiserver at
-apply time. An authored selector on any other label needs that label in `template.metadata`.
-The labels an author adds with `podMetadata` go on the pod template only, so on `webservice`
-and `worker` they cannot make the two disagree. A raw `job` takes its selector the same way,
+selector is derived from the two labels. The compiler cannot check this field, so generation
+does: a selector that does not match the labels the pod template ends with is refused. An
+authored selector on any other label therefore needs that label on the pods, written in
+`template.metadata` or added by the `metadata` trait. The labels an author adds with
+`podMetadata` go on the pod template only, so on `webservice` and `worker` they cannot make the
+two disagree. A raw `job` takes its selector the same way,
 but may leave it out: the Job controller then fills `spec.selector` and its matching pod labels
 itself. A `cronjob`'s job template takes no selector at all, since the API server generates it.
 

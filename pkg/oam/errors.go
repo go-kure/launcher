@@ -27,10 +27,11 @@ var ErrReservedMetadataKey = errors.New("oam: metadata key is reserved")
 // ErrComponentLabelValue is returned when what a component generates holds the
 // application or the component label's key with a value that is not the one
 // launcher writes, or could not carry that one. Generation returns it for a
-// value on an object and for a workload selector that requires another value;
-// the transform returns it for a kind component's `labels` property that holds
-// such a value. The error that answers to it is a *ComponentLabelError, which
-// errors.As finds and which says which of the three it is, the component, the
+// value on an object and for a workload selector that requires another value or
+// rules the label out; the transform returns it for a kind component's `labels`
+// property that holds such a value. The error that answers to it is a
+// *ComponentLabelError, which errors.As finds and which says which of the four
+// it is, the component, the
 // object, the path, the key and the value. A
 // withheld one, of an object that can repeat a sensitive value
 // (SensitiveRenderer), is that type too and says which it is, the component and

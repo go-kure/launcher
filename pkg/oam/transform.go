@@ -86,7 +86,8 @@ type TransformContext struct {
 	// Domain is the label/annotation domain for derived platform keys (<domain>/tier,
 	// <domain>/application, <domain>/component). Empty => DefaultDomain ("gokure.dev").
 	// Non-authorable platform input; a downstream platform embedding launcher sets its own
-	// domain. Validated as a DNS-1123 subdomain — an invalid value fails the transform.
+	// domain. Validated as a DNS-1123 subdomain — an invalid value fails the transform,
+	// and so does app.kubernetes.io, under which the plain labels are.
 	//
 	// "<domain>/application" and "<domain>/component" are what every selector launcher
 	// writes picks pods by (go-kure/launcher#2075), and the transform puts them on what it
@@ -1136,6 +1137,9 @@ func (t *Transformer) transform(app *Application, ctx TransformContext, hook *tr
 	ctx.Domain = domainOrDefault(ctx.Domain)
 	if errs := validation.IsDNS1123Subdomain(ctx.Domain); len(errs) > 0 {
 		return nil, nil, errors.Errorf("invalid TransformContext.Domain %q: %s", ctx.Domain, strings.Join(errs, "; "))
+	}
+	if ctx.Domain == plainLabelDomain {
+		return nil, nil, errors.Errorf("invalid TransformContext.Domain %q: the labels under it are the plain ones, which no selector launcher writes may name", ctx.Domain)
 	}
 	reservedKeys, err := parseReservedMetadataKeys(ctx.ReservedMetadataKeys)
 	if err != nil {

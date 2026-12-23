@@ -1000,6 +1000,26 @@ func TestOwnedConfig_ComponentLabelSelectorRulesOut(t *testing.T) {
 	}
 }
 
+// TestOwnedConfig_SelectorRulesOutOneLabelBesideTheOther: launcher writes two
+// labels, and a selector that requires one and rules out the other matches the
+// template only once the first is there (go-kure/launcher#2075).
+func TestOwnedConfig_SelectorRulesOutOneLabelBesideTheOther(t *testing.T) {
+	scope := selectorScope{domain: ownershipScope.domain, application: "shop"}
+	d := &appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Name: "w"}}
+	d.Spec.Selector = &metav1.LabelSelector{
+		MatchLabels: map[string]string{ApplicationLabelKeyForDomain(scope.domain): "shop"},
+		MatchExpressions: []metav1.LabelSelectorRequirement{
+			{Key: ownershipKey, Operator: metav1.LabelSelectorOpDoesNotExist},
+		},
+	}
+	inner := &ownershipObjectsConfig{objects: []client.Object{d}}
+	_, err := stack.NewApplication("web", "ns", wrapOwnedConfig(inner, "web", scope)).Generate()
+	var refused *ComponentLabelError
+	if !errors.As(err, &refused) || refused.Refused != ComponentLabelSelectorRulesOut || refused.Key != ownershipKey {
+		t.Fatalf("Generate = %v, want the component label ruled out", err)
+	}
+}
+
 // renamedPartsRule lowers a "renamed-parts" component into a webservice named
 // "<name>-renamed" and a worker named "<name>-other".
 type renamedPartsRule struct{}

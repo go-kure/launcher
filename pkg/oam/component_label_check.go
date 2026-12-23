@@ -602,7 +602,7 @@ func (o *ownedConfig) checkWorkloadSelector(g generatedObject, label ownLabelKey
 		if k.labelMapSelector {
 			continue
 		}
-		rulesOut, err := selectorRulesOutLabel(spec, decoded, label)
+		rulesOut, err := selectorRulesOutLabel(spec, decoded, label, o.ownLabelKeys())
 		if err != nil {
 			return errors.Errorf("component label: %s: %w", g.where, err)
 		}
@@ -681,7 +681,11 @@ func selectorAndPodLabels(content map[string]any, path []string, labelMap bool) 
 // the label the wrapper would write on its pod template (selectorRulesOut). A
 // template that carries the key already is held to its value instead
 // (checkComponentLabel), and an absent or null one has no pods to label.
-func selectorRulesOutLabel(spec map[string]any, selector *metav1.LabelSelector, label ownLabelKey) (bool, error) {
+//
+// The wrapper writes the labels of own one after the other, so a selector may
+// match the template only once another of them is there: label is judged on the
+// template with the others added.
+func selectorRulesOutLabel(spec map[string]any, selector *metav1.LabelSelector, label ownLabelKey, own []ownLabelKey) (bool, error) {
 	template, found, err := objectField(spec, "template")
 	if err != nil || !found {
 		return false, err
@@ -692,6 +696,11 @@ func selectorRulesOutLabel(spec map[string]any, selector *metav1.LabelSelector, 
 	}
 	if _, carried := podLabels[label.key]; carried {
 		return false, nil
+	}
+	for _, other := range own {
+		if _, carried := podLabels[other.key]; !carried && other.key != label.key {
+			podLabels[other.key] = other.value
+		}
 	}
 	return selectorRulesOut(selector, podLabels, label.key, label.value), nil
 }

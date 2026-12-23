@@ -42,7 +42,8 @@ two labels (go-kure/launcher#2075):
 - `<Domain>/component`: `ComponentLabelValue(<owner>)`.
 
 `<Domain>` is `TransformContext.Domain`, else `gokure.dev`; `kurel` sets
-`launcher.gokure.dev`. A component name is unique only within its application, so it takes both
+`launcher.gokure.dev`. The domain `app.kubernetes.io` is refused: the plain labels are under it.
+A component name is unique only within its application, so it takes both
 to keep apart two applications in one namespace that have a component of the same name. A
 handler builds a selector from `Component.SelectorLabels()` or `Trait.SelectorLabels(name)`. A
 consumer that sets its own `Domain` asks `ComponentEndpointsNamed` about
