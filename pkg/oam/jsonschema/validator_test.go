@@ -1,0 +1,235 @@
+package jsonschema_test
+
+import (
+	"maps"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/go-kure/kure/pkg/stack"
+
+	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/jsonschema"
+)
+
+// probe is a handler that declares whatever a case gives it.
+type probe struct {
+	properties map[string]oam.PropertySchema
+	exclusive  []oam.ExclusiveGroup
+	atLeastOne []oam.AtLeastOneGroup
+	defaulted  []string
+}
+
+func (p probe) CanHandle(string) bool                         { return true }
+func (p probe) PropertySchema() map[string]oam.PropertySchema { return p.properties }
+func (p probe) ExclusiveProperties() []oam.ExclusiveGroup     { return p.exclusive }
+func (p probe) AtLeastOneProperties() []oam.AtLeastOneGroup   { return p.atLeastOne }
+func (p probe) CapabilityDefaults() (key string, properties []string) {
+	return "probe", p.defaulted
+}
+func (p probe) ToApplicationConfig(*oam.Component, string) (stack.ApplicationConfig, error) {
+	return nil, nil
+}
+
+type traitProbe struct{ probe }
+
+func (p traitProbe) CanHandle(string) bool { return true }
+func (p traitProbe) Apply(*oam.Trait, *stack.Application, *stack.Bundle) error {
+	return nil
+}
+
+// TestSchemaAgainstValidator holds the schema and the check of an authored
+// document side by side. Where they differ, the case says why; README.md lists
+// the same differences.
+func TestSchemaAgainstValidator(t *testing.T) {
+	type S = oam.PropertySchema
+	str := S{Type: oam.PropertyTypeString}
+	requiredStr := S{Type: oam.PropertyTypeString, Required: true}
+	object := func(properties map[string]S) S { return S{Type: oam.PropertyTypeObject, Properties: properties} }
+	one := func(s S) probe { return probe{properties: map[string]S{"p": s}} }
+	value := func(v any) map[string]any { return map[string]any{"p": v} }
+	integerOrString := S{Types: []oam.PropertyType{oam.PropertyTypeInteger, oam.PropertyTypeString}, Enum: []any{1, "a"}}
+	ab := map[string]S{"a": str, "b": str}
+	group := oam.ExclusiveGroup{Keys: []string{"a", "b"}}
+	requiredGroup := oam.ExclusiveGroup{Keys: []string{"a", "b"}, Required: true}
+	lists := map[string]S{"l": {Type: oam.PropertyTypeArray, Items: &str}, "m": {Type: oam.PropertyTypeArray, Items: &str}}
+	when := map[string]S{"mode": str, "name": {Type: oam.PropertyTypeString, RequiredWhen: &oam.RequiredWhen{Key: "mode", Equals: "named"}}}
+	whenWritten := map[string]S{"mode": str, "name": {Type: oam.PropertyTypeString, RequiredWhen: &oam.RequiredWhen{Key: "mode"}}}
+
+	const (
+		stricterNull = "stricter: a null there is dropped, as if the key were not written"
+		stricterAll  = "stricter: the schema describes the whole element"
+	)
+	cases := []struct {
+		name              string
+		handler           probe
+		written           map[string]any
+		validator, schema bool
+		differs           string
+	}{
+		{"null at an optional typed key", one(str), value(nil), true, false, stricterNull},
+		{"null at an optional untyped key", one(S{}), value(nil), true, true, ""},
+		{"null at a required typed key", one(requiredStr), value(nil), false, false, ""},
+		{"null at a required untyped key", one(S{Required: true}), value(nil), false, false, ""},
+		{"null item of a typed list", one(S{Type: oam.PropertyTypeArray, Items: &str}), value([]any{nil}), false, false, ""},
+		{"null item of an untyped item schema", one(S{Type: oam.PropertyTypeArray, Items: &S{}}), value([]any{nil}), false, false, ""},
+		{"null item of a list with no item schema", one(S{Type: oam.PropertyTypeArray}), value([]any{nil}), false, false, ""},
+		{"null under a typed map value", one(S{Type: oam.PropertyTypeObject, AdditionalPropertiesSchema: &str}), value(map[string]any{"k": nil}), true, false, stricterNull},
+		{"null under an open object", one(S{Type: oam.PropertyTypeObject, AdditionalProperties: true}), value(map[string]any{"k": nil}), true, true, ""},
+		{"1.0 for an integer", one(S{Type: oam.PropertyTypeInteger}), value(1.0), true, true, ""},
+		{"1.5 for an integer", one(S{Type: oam.PropertyTypeInteger}), value(1.5), false, false, ""},
+		{"enum member", one(S{Type: oam.PropertyTypeString, Enum: []any{"x"}}), value("x"), true, true, ""},
+		{"not an enum member", one(S{Type: oam.PropertyTypeString, Enum: []any{"x"}}), value("y"), false, false, ""},
+		{"union enum, integer member", one(integerOrString), value(1), true, true, ""},
+		{"union enum, string member", one(integerOrString), value("a"), true, true, ""},
+		{"union enum, other string", one(integerOrString), value("b"), false, false, ""},
+		{"union, neither type", one(integerOrString), value(true), false, false, ""},
+		{"a string that is no quantity", one(str), value("plenty"), true, true, ""},
+		{"wrong type", one(str), value(1), false, false, ""},
+		{"nested required key left out", one(object(map[string]S{"a": requiredStr})), value(map[string]any{}), false, false, ""},
+		{"top-level required key left out", one(requiredStr), map[string]any{}, false, false, ""},
+		{"required key a capability fills", probe{properties: map[string]S{"p": requiredStr}, defaulted: []string{"p"}}, map[string]any{}, true, false, stricterAll},
+		{"required exclusive group at top level, none set", probe{properties: ab, exclusive: []oam.ExclusiveGroup{requiredGroup}}, map[string]any{}, true, false, stricterAll},
+		{"at-least-one at top level, none set", probe{properties: ab, atLeastOne: []oam.AtLeastOneGroup{{Keys: []string{"a", "b"}}}}, map[string]any{}, true, false, stricterAll},
+		{"exclusive group at top level, both set", probe{properties: ab, exclusive: []oam.ExclusiveGroup{group}}, map[string]any{"a": "1", "b": "2"}, false, false, ""},
+		{"nested exclusive group, both set", one(S{Type: oam.PropertyTypeObject, Properties: ab, Exclusive: []oam.ExclusiveGroup{group}}), value(map[string]any{"a": "1", "b": "2"}), false, false, ""},
+		{"nested exclusive group, one set", one(S{Type: oam.PropertyTypeObject, Properties: ab, Exclusive: []oam.ExclusiveGroup{group}}), value(map[string]any{"a": "1"}), true, true, ""},
+		{"nested required exclusive group, none set", one(S{Type: oam.PropertyTypeObject, Properties: ab, Exclusive: []oam.ExclusiveGroup{requiredGroup}}), value(map[string]any{}), false, false, ""},
+		{"nested at-least-one, empty lists", one(S{Type: oam.PropertyTypeObject, Properties: lists, AtLeastOne: []oam.AtLeastOneGroup{{Keys: []string{"l", "m"}}}}), value(map[string]any{"l": []any{}}), false, false, ""},
+		{"nested at-least-one, one list", one(S{Type: oam.PropertyTypeObject, Properties: lists, AtLeastOne: []oam.AtLeastOneGroup{{Keys: []string{"l", "m"}}}}), value(map[string]any{"l": []any{"x"}}), true, true, ""},
+		{"required-when holds, key left out", one(object(when)), value(map[string]any{"mode": "named"}), false, false, ""},
+		{"required-when does not hold", one(object(when)), value(map[string]any{"mode": "other"}), true, true, ""},
+		{"required-when on any value, key left out", one(object(whenWritten)), value(map[string]any{"mode": "other"}), false, false, ""},
+		{"undeclared key of a closed object", one(object(ab)), value(map[string]any{"c": "1"}), false, false, ""},
+		{"any key of an open object", one(S{Type: oam.PropertyTypeObject, AdditionalProperties: true}), value(map[string]any{"c": "1"}), true, true, ""},
+		{"a key in another letter case", one(object(ab)), value(map[string]any{"A": "1"}), false, false, ""},
+		{"a platform-reserved key", one(S{Type: oam.PropertyTypeString, PlatformReserved: true}), value("x"), false, true,
+			"looser: the same schema describes the platform's rendering, which writes the key"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tr := oam.NewTransformer(nil, nil)
+			tr.RegisterComponent("probe", tc.handler)
+			app := &oam.Application{Spec: oam.ApplicationSpec{Components: []oam.Component{{Name: "c", Type: "probe", Properties: tc.written}}}}
+			_, err := tr.ValidateAuthoredProperties(app)
+			if got := err == nil; got != tc.validator {
+				t.Errorf("validator accepts = %v, want %v (%v)", got, tc.validator, err)
+			}
+			document, err := jsonschema.Object(tc.handler.properties, tc.handler.exclusive, tc.handler.atLeastOne)
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = compile(t, document).Validate(asRead(t, tc.written))
+			if got := err == nil; got != tc.schema {
+				t.Errorf("schema accepts = %v, want %v (%v)", got, tc.schema, err)
+			}
+			if (tc.validator != tc.schema) != (tc.differs != "") {
+				t.Errorf("a difference needs its reason, and only a difference: %q", tc.differs)
+			}
+		})
+	}
+}
+
+// TestSchemaRefusesUndeclaredScope pins the one engine key the schema does not
+// carry: launcher reads `scope` on any trait, to pick a capability binding.
+func TestSchemaRefusesUndeclaredScope(t *testing.T) {
+	handler := traitProbe{probe{properties: map[string]oam.PropertySchema{"a": {Type: oam.PropertyTypeString}}}}
+	written := map[string]any{"scope": "public"}
+	if _, err := oam.ValidateTraitProperties(handler, written); err != nil {
+		t.Fatalf("validator: %v", err)
+	}
+	document, err := jsonschema.Object(handler.properties, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if compile(t, document).Validate(asRead(t, written)) == nil {
+		t.Error("schema accepts an undeclared scope")
+	}
+}
+
+// refusedAsWritten names each entry of a document that launcher accepts and the
+// schema refuses, with the one key it is refused for.
+var refusedAsWritten = map[string]struct{ key, reason string }{
+	"../../kurel/testdata/pvc-trait-scoped/app.yaml: component api trait pvc": {
+		"scope", "launcher reads scope on any trait to pick a capability binding, and pvc does not declare it",
+	},
+}
+
+// TestAcceptedDocumentsPass holds every component, trait and policy of the
+// repository's documents that launcher accepts against its type's schema.
+func TestAcceptedDocumentsPass(t *testing.T) {
+	tr := registered(t)
+	all, err := jsonschema.Types(tr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var files []string
+	for _, pattern := range []string{"../../../examples/*.yaml", "../../../examples/*/app.yaml", "../../kurel/testdata/*/app.yaml"} {
+		found, err := filepath.Glob(pattern)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, found...)
+	}
+
+	checked, excepted := 0, map[string]bool{}
+	check := func(t *testing.T, document map[string]any, where string, properties map[string]any) {
+		t.Helper()
+		if document == nil {
+			return // a type the document's own package registers
+		}
+		if properties == nil {
+			properties = map[string]any{}
+		}
+		checked++
+		schema := compile(t, document)
+		if exception, ok := refusedAsWritten[where]; ok {
+			excepted[where] = true
+			if schema.Validate(asRead(t, properties)) == nil {
+				t.Errorf("%s passes as written: remove it from refusedAsWritten (%s)", where, exception.reason)
+			}
+			properties = maps.Clone(properties)
+			delete(properties, exception.key)
+		}
+		if err := schema.Validate(asRead(t, properties)); err != nil {
+			t.Errorf("%s: %v", where, err)
+		}
+	}
+	for _, file := range files {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		app, err := oam.Parse(data)
+		if err != nil {
+			continue
+		}
+		accepted, err := tr.ValidateAuthoredProperties(app)
+		if err != nil {
+			continue
+		}
+		t.Run(file, func(t *testing.T) {
+			for i, component := range accepted.Spec.Components {
+				written := app.Spec.Components[i]
+				where := file + ": component " + component.Name
+				check(t, all.Components[component.Type], where, written.Properties)
+				for j, trait := range component.Traits {
+					check(t, all.Traits[trait.Type], where+" trait "+trait.Type, written.Traits[j].Properties)
+				}
+			}
+			for i, policy := range accepted.Spec.Policies {
+				check(t, all.Policies[policy.Type], file+": policy "+policy.Name, app.Spec.Policies[i].Properties)
+			}
+		})
+	}
+	for where := range refusedAsWritten {
+		if !excepted[where] {
+			t.Errorf("refusedAsWritten names %s, which no accepted document holds", where)
+		}
+	}
+	// A floor, so that a moved directory cannot turn this test into a no-op.
+	if checked < 200 {
+		t.Errorf("checked %d entries of %d files, want at least 200", checked, len(files))
+	}
+	t.Logf("checked %d entries of %d files", checked, len(files))
+}
