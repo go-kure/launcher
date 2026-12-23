@@ -116,7 +116,7 @@ func (c *ReplicationControllerConfig) validate(component string) (map[string]str
 	if err := validateControllerPodTemplateAt(c.Spec.Template, imageLevelOrTagged(c.imageLevel)); err != nil {
 		return nil, err
 	}
-	return podTemplateSelectorLabels(componentSelectorLabels(c.selectorLabels, component), c.Spec.Template.Labels), nil
+	return podTemplateSelectorLabels("template", componentSelectorLabels(c.selectorLabels, component), c.Spec.Template.Labels)
 }
 
 // ServiceAccountName implements oam.ServiceAccountNamer: the account the

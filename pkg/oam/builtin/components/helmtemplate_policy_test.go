@@ -3,6 +3,7 @@ package components_test
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"reflect"
 	"strings"
@@ -492,7 +493,11 @@ func TestHelmTemplate_TraitDecoratesRenderedDeploymentOnEveryGenerate(t *testing
 	if err != nil {
 		t.Fatalf("transform: %v", err)
 	}
-	want := components.BuildTopologySpreadConstraints(2, map[string]string{"app": "web"})
+	// The chart's selector, and the two labels the transform stamps on its pods.
+	own := map[string]string{oam.ApplicationLabelKeyForDomain(""): "shop", oam.ComponentLabelKeyForDomain(""): "web"}
+	match := map[string]string{"app": "web"}
+	maps.Copy(match, own)
+	want := components.BuildTopologySpreadConstraints(2, match)
 	for _, run := range []string{"first", "second"} {
 		apps, err := oam.GenerateApplications(cluster)
 		if err != nil {
@@ -507,6 +512,11 @@ func TestHelmTemplate_TraitDecoratesRenderedDeploymentOnEveryGenerate(t *testing
 		}
 		if got := dep.Spec.Template.Spec.TopologySpreadConstraints; !reflect.DeepEqual(got, want) {
 			t.Errorf("%s generate: constraints %+v, want %+v", run, got, want)
+		}
+		for key, value := range own {
+			if got := dep.Spec.Template.Labels[key]; got != value {
+				t.Errorf("%s generate: pod label %s is %q, want %q: the spread selector counts no pod without it", run, key, got, value)
+			}
 		}
 	}
 }

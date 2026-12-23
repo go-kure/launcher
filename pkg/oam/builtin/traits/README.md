@@ -1051,9 +1051,12 @@ either trait order. A `scaler` that scales another Deployment does not
 count. At a `minReplicas` of 1 the trait applies no constraints.
 
 Each constraint's `labelSelector` is a copy of the Deployment's own
-`spec.selector.matchLabels` (the two selector labels for `webservice` and `worker`;
-whatever the author wrote for a `deployment`, and whatever the manifest declares
-for a `manifests` Deployment).
+`spec.selector.matchLabels` with the two selector labels added (the latter alone
+for `webservice` and `worker`; for a `deployment` also what its author wrote, and
+for a `manifests` Deployment what the manifest declares), so a constraint counts
+this component's pods and no other application's (go-kure/launcher#2075).
+Outside a transform (a handler and the trait called directly) the copy is the
+`matchLabels` alone: nothing puts the two labels on such a manifest's pods.
 
 Without a `scaler` that scales the Deployment (matched by name and namespace,
 as above), the replica count is the one the generated Deployment carries,

@@ -135,7 +135,10 @@ func (c *JobConfig) validate(component string) (map[string]string, error) {
 	if err := validateBatchPodTemplateAt("template.", &c.Spec.Template, imageLevelOrTagged(c.imageLevel)); err != nil {
 		return nil, err
 	}
-	labelled := podTemplateSelectorLabels(componentSelectorLabels(c.selectorLabels, component), c.Spec.Template.Labels)
+	labelled, err := podTemplateSelectorLabels("template", componentSelectorLabels(c.selectorLabels, component), c.Spec.Template.Labels)
+	if err != nil {
+		return nil, err
+	}
 	if c.Spec.Selector != nil {
 		if err := refuseSelectorAgainstPodLabels(component, c.Spec.Selector, c.Spec.Template.Labels, labelled); err != nil {
 			return nil, err

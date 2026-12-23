@@ -207,7 +207,7 @@ func (c *CronjobConfig) validate(component string) (map[string]string, error) {
 	if err := validateBatchPodTemplateAt("jobTemplate.spec.template.", &job.Template, imageLevelOrTagged(c.imageLevel)); err != nil {
 		return nil, err
 	}
-	return podTemplateSelectorLabels(componentSelectorLabels(c.selectorLabels, component), job.Template.Labels), nil
+	return podTemplateSelectorLabels("jobTemplate.spec.template", componentSelectorLabels(c.selectorLabels, component), job.Template.Labels)
 }
 
 // validateCronJobTimeZone refuses a time zone the API server refuses. An unset
