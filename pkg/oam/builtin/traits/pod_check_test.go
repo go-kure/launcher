@@ -104,7 +104,6 @@ metadata:
   name: redis.example.org
   version: v1
 spec:
-  celEnv: "1"
   supports: ["*"]
   carrierTraits:
     - id: writer

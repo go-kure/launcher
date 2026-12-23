@@ -7,12 +7,6 @@ import (
 // Kind is the document kind of a configuration-defined component model.
 const Kind = "Model"
 
-// CELEnvV1 is the only CEL environment a model may pin in release one. The value
-// names a fixed function set: the CEL standard library plus the strings (version 5),
-// lists (version 3) and bindings (version 1) extensions of cel-go. A golden file pins
-// the function list, so a model written today means the same later.
-const CELEnvV1 = "1"
-
 // Model is one configuration-defined component model: a YAML document that
 // declares inputs, computes locals with CEL, and lists the components (with their
 // traits) it expands to. A decoded Model is plain data. Loading checks its shape
@@ -34,8 +28,6 @@ type Metadata struct {
 
 // Spec is the body of a model.
 type Spec struct {
-	// CELEnv pins the CEL environment. It must be CELEnvV1.
-	CELEnv string `yaml:"celEnv"`
 	// Inputs maps an input name to the schema of the component property it
 	// declares. The rule publishes it as its own property schema.
 	Inputs map[string]oam.PropertySchema `yaml:"inputs,omitempty"`

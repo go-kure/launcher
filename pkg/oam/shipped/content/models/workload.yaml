@@ -7,7 +7,6 @@ metadata:
   name: workload.launcher.gokure.dev
   version: v1
 spec:
-  celEnv: "1"
   inputs:
     mode: {type: string, default: service, enum: [service, worker, job]}
     image: {type: string, required: true}

@@ -19,7 +19,7 @@ import (
 // that carries it, and its identity is identity-only.
 
 const (
-	traitHeader = "apiVersion: launcher.gokure.dev/v1alpha1\nkind: Trait\nmetadata:\n  name: stamp.acme.example\n  version: v1\nspec:\n  celEnv: \"1\"\n  supports: [\"*\"]\n"
+	traitHeader = "apiVersion: launcher.gokure.dev/v1alpha1\nkind: Trait\nmetadata:\n  name: stamp.acme.example\n  version: v1\nspec:\n  supports: [\"*\"]\n"
 	stampType   = "stamp.acme.example@v1"
 	// stampParts is a component part that reads self and a carrier trait that stamps the carrier.
 	stampParts = `  inputs:

@@ -1539,7 +1539,6 @@ func boundsTraitTransformer(t *testing.T) *oam.Transformer {
 // it was loaded.
 func registerBoundsTrait(t *testing.T, tr *oam.Transformer, spec map[string]any) (map[string]oam.PropertySchema, *model.Trait) {
 	t.Helper()
-	spec["celEnv"] = "1"
 	spec["supports"] = []any{"*"}
 	doc, err := yaml.Marshal(map[string]any{
 		"apiVersion": "launcher.gokure.dev/v1alpha1",

@@ -245,7 +245,7 @@ func TestBuildCommand_ComponentDefinitionIsNotShadowedByAModel(t *testing.T) {
 		if err := os.MkdirAll(filepath.Join(dir, "models"), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		model := "apiVersion: launcher.gokure.dev/v1alpha1\nkind: Model\nmetadata:\n  name: batch-job.example.org\n  version: v1\nspec:\n  celEnv: \"1\"\n  outputs: {}\n  components:\n  - id: settings\n    type: configmap@v1\n    properties:\n      data:\n        marker: wrong-handler\n"
+		model := "apiVersion: launcher.gokure.dev/v1alpha1\nkind: Model\nmetadata:\n  name: batch-job.example.org\n  version: v1\nspec:\n  outputs: {}\n  components:\n  - id: settings\n    type: configmap@v1\n    properties:\n      data:\n        marker: wrong-handler\n"
 		if err := os.WriteFile(filepath.Join(dir, "models", "shadow.yaml"), []byte(model), 0o644); err != nil {
 			t.Fatal(err)
 		}

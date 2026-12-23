@@ -14,7 +14,6 @@ metadata:
   name: scrape.acme.example
   version: v1
 spec:
-  celEnv: "1"
   supports:
     - webservice
     - role-deployment
@@ -78,9 +77,6 @@ func TestLoadTrait_Valid(t *testing.T) {
 	}
 	if tr.Metadata.Name != "scrape.acme.example" || tr.Metadata.Version != "v1" {
 		t.Fatalf("metadata = %+v", tr.Metadata)
-	}
-	if tr.Spec.CELEnv != CELEnvV1 {
-		t.Fatalf("celEnv = %q", tr.Spec.CELEnv)
 	}
 	if got := strings.Join(tr.Spec.Supports, ","); got != "webservice,role-deployment" {
 		t.Fatalf("supports = %q", got)
@@ -175,7 +171,7 @@ func TestLoadTrait_SupportsEntries(t *testing.T) {
 		{"entry with a space", "  supports: [\"web service\"]\n", "spec.supports[0]"},
 		{"duplicate", "  supports: [webservice, role-deployment, webservice]\n", "spec.supports[2]"},
 		{"null element", "  supports: [webservice, null]\n", "spec.supports[1]"},
-		{"scalar instead of a list", "  supports: webservice\n", "line 8"},
+		{"scalar instead of a list", "  supports: webservice\n", "line 7"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -268,8 +264,6 @@ func TestLoadTrait_SharedRules(t *testing.T) {
 	cases := []struct{ name, old, repl, want string }{
 		{"name without a domain", "scrape.acme.example", "scrape", "metadata.name"},
 		{"version missing", "  version: v1\n", "", "metadata.version"},
-		{"celEnv missing", "  celEnv: \"1\"\n", "", "spec.celEnv"},
-		{"celEnv other value", "celEnv: \"1\"", "celEnv: \"2\"", "spec.celEnv"},
 		{"input name with a hyphen", "    path:\n", "    my-path:\n", "spec.inputs"},
 		{"input without a type", "      type: integer\n      required: true\n", "      required: true\n", "spec.inputs.port"},
 		{"exclusive group of one key", "  locals:\n", "  exclusive:\n    - keys: [path]\n  locals:\n", "spec.exclusive"},
@@ -308,12 +302,24 @@ func TestLoadTrait_ExclusiveLoads(t *testing.T) {
 }
 
 func TestLoadTrait_ReturnsFirstFailureInDocumentOrder(t *testing.T) {
-	doc := strings.Replace(validTrait, "celEnv: \"1\"", "celEnv: \"2\"", 1)
+	doc := strings.Replace(validTrait, "version: v1", "version: two", 1)
 	doc = strings.Replace(doc, "  supports:\n    - webservice\n    - role-deployment\n", "", 1)
 	doc = strings.Replace(doc, "type: integer", "type: nonsense", 1)
-	loadTraitRefused(t, []byte(doc), "spec.celEnv")
-	doc = strings.Replace(doc, "celEnv: \"2\"", "celEnv: \"1\"", 1)
+	loadTraitRefused(t, []byte(doc), "metadata.version")
+	doc = strings.Replace(doc, "version: two", "version: v1", 1)
 	loadTraitRefused(t, []byte(doc), "spec.supports")
-	doc = strings.Replace(doc, "  celEnv: \"1\"\n", "  celEnv: \"1\"\n  supports: [webservice]\n", 1)
+	doc = strings.Replace(doc, "spec:\n", "spec:\n  supports: [webservice]\n", 1)
 	loadTraitRefused(t, []byte(doc), "spec.inputs.port")
+}
+
+// A trait names no expression environment either (go-kure/launcher#2073).
+func TestLoadTrait_CELEnvIsAnUnknownField(t *testing.T) {
+	doc := strings.Replace(validTrait, "spec:\n", "spec:\n  celEnv: \"1\"\n", 1)
+	tr, err := LoadTrait([]byte(doc))
+	if err == nil {
+		t.Fatalf("LoadTrait accepted celEnv: %+v", tr)
+	}
+	if want := "line 7: field celEnv not found"; !strings.Contains(err.Error(), want) {
+		t.Fatalf("error %q does not hold %q", err, want)
+	}
 }

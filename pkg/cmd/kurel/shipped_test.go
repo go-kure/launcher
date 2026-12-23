@@ -30,7 +30,6 @@ metadata:
   name: db.acme.example
   version: v1
 spec:
-  celEnv: "1"
   outputs: {}
   components:
     - id: db
@@ -52,7 +51,6 @@ metadata:
   name: alerts.acme.example
   version: v1
 spec:
-  celEnv: "1"
   outputs: {}
   components:
     - id: rule
@@ -146,7 +144,6 @@ metadata:
   name: vm-rule.acme.example
   version: v1
 spec:
-  celEnv: "1"
   outputs: {}
   components:
     - id: cm

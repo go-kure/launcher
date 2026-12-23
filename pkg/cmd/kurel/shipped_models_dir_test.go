@@ -32,7 +32,6 @@ metadata:
   name: workload.launcher.gokure.dev
   version: v1
 spec:
-  celEnv: "1"
   outputs: {}
   components:
     - id: cm
@@ -54,7 +53,6 @@ metadata:
   name: datastore.launcher.gokure.dev
   version: v1
 spec:
-  celEnv: "1"
   outputs: {}
   components:
     - id: cm
@@ -77,7 +75,6 @@ metadata:
   name: stack.acme.example
   version: v1
 spec:
-  celEnv: "1"
   outputs:
     address: "${ components.db.client.name }"
   components:

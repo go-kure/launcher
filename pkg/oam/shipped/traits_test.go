@@ -16,7 +16,6 @@ metadata:
   name: stamp.acme.example
   version: v1
 spec:
-  celEnv: "1"
   supports: ["*"]
   carrierTraits:
     - id: stamp

@@ -20,7 +20,6 @@ func celBase(t *testing.T) *Model {
 		Kind:       Kind,
 		Metadata:   Metadata{Name: "webapp.acme.example", Version: "v2"},
 		Spec: Spec{
-			CELEnv: CELEnvV1,
 			Inputs: map[string]oam.PropertySchema{
 				"image":    {Type: oam.PropertyTypeString, Required: true},
 				"replicas": {Type: oam.PropertyTypeInteger, Default: 2},
@@ -179,9 +178,9 @@ func TestCompileRefusals(t *testing.T) {
 		{"blank hole", func(t *testing.T) *Model { return oneValue(t, "${  }") }, "spec.locals[0].expr", "empty"},
 		{"has on an optional input", func(t *testing.T) *Model { return oneValue(t, "${has(inputs.nick) ? 1 : 2}") }, "spec.locals[0].expr", "== null"},
 		{"has on a required input", func(t *testing.T) *Model { return oneValue(t, "${has(inputs.image)}") }, "spec.locals[0].expr", "== null"},
-		{"math extension is not in celEnv 1", func(t *testing.T) *Model { return oneValue(t, "${math.greatest(1, 2)}") }, "spec.locals[0].expr", "math"},
-		{"encoders extension is not in celEnv 1", func(t *testing.T) *Model { return oneValue(t, "${base64.encode(b'a')}") }, "spec.locals[0].expr", "base64"},
-		{"sets extension is not in celEnv 1", func(t *testing.T) *Model { return oneValue(t, "${sets.contains([1], [1])}") }, "spec.locals[0].expr", "sets"},
+		{"math extension is not in the environment", func(t *testing.T) *Model { return oneValue(t, "${math.greatest(1, 2)}") }, "spec.locals[0].expr", "math"},
+		{"encoders extension is not in the environment", func(t *testing.T) *Model { return oneValue(t, "${base64.encode(b'a')}") }, "spec.locals[0].expr", "base64"},
+		{"sets extension is not in the environment", func(t *testing.T) *Model { return oneValue(t, "${sets.contains([1], [1])}") }, "spec.locals[0].expr", "sets"},
 		{"when is not a bool", func(t *testing.T) *Model { return partWhen(t, "${inputs.image}") }, "spec.components[0].when", "bool"},
 		{"when without a hole", func(t *testing.T) *Model { return partWhen(t, "inputs.replicas > 1") }, "spec.components[0].when", "exactly one"},
 		{"when does not see the loop variable", func(t *testing.T) *Model {
@@ -231,7 +230,7 @@ func TestLaterValueRefused(t *testing.T) {
 }
 
 // A comprehension over a map walks keys in an order the language does not fix. A
-// comprehension over a dyn value has no known element type. celEnv 1 allows a
+// comprehension over a dyn value has no known element type. The environment allows a
 // comprehension over a list only, so a typed list is the one range a model can use.
 func TestMapRangeRefused(t *testing.T) {
 	for _, expr := range []string{
@@ -242,7 +241,7 @@ func TestMapRangeRefused(t *testing.T) {
 		"{'a': 1}.map(k, k)",
 	} {
 		t.Run(expr, func(t *testing.T) {
-			wantRefusal(t, oneValue(t, "${"+expr+"}"), "spec.locals[0].expr", "ranges over a list in celEnv 1")
+			wantRefusal(t, oneValue(t, "${"+expr+"}"), "spec.locals[0].expr", "ranges over a list")
 		})
 	}
 }
@@ -253,7 +252,7 @@ func TestDynRangeRefused(t *testing.T) {
 		"inputs.config.items.exists(i, i == 'a')",
 	} {
 		t.Run(expr, func(t *testing.T) {
-			wantRefusal(t, oneValue(t, "${"+expr+"}"), "spec.locals[0].expr", "ranges over a list in celEnv 1")
+			wantRefusal(t, oneValue(t, "${"+expr+"}"), "spec.locals[0].expr", "ranges over a list")
 		})
 	}
 }
@@ -265,14 +264,14 @@ func TestDynCallRefused(t *testing.T) {
 		"[dyn(1)]",
 	} {
 		t.Run(expr, func(t *testing.T) {
-			wantRefusal(t, oneValue(t, "${"+expr+"}"), "spec.locals[0].expr", "dyn() is not available in celEnv 1")
+			wantRefusal(t, oneValue(t, "${"+expr+"}"), "spec.locals[0].expr", "dyn() is not available in expressions")
 		})
 	}
 	t.Run("in when", func(t *testing.T) {
-		wantRefusal(t, partWhen(t, "${dyn(true)}"), "spec.components[0].when", "dyn() is not available in celEnv 1")
+		wantRefusal(t, partWhen(t, "${dyn(true)}"), "spec.components[0].when", "dyn() is not available in expressions")
 	})
 	t.Run("in forEach.in", func(t *testing.T) {
-		wantRefusal(t, partIn(t, "${dyn([1])}"), "spec.components[0].forEach.in", "dyn() is not available in celEnv 1")
+		wantRefusal(t, partIn(t, "${dyn([1])}"), "spec.components[0].forEach.in", "dyn() is not available in expressions")
 	})
 }
 
@@ -348,7 +347,7 @@ func sortByChain(seed string, n int) string {
 }
 
 // The nesting limit counts every bind-shaped comprehension, not only the explicit
-// cel.bind calls. In celEnv 1 the macros that expand to one are cel.bind and sortBy; the
+// cel.bind calls. In the environment the macros that expand to one are cel.bind and sortBy; the
 // README names both. These rows pin that rule. The code already behaves this way, so
 // they guard the README and are not evidence for a code change.
 func TestBindDepthCountsGeneratedBinds(t *testing.T) {

@@ -25,11 +25,11 @@ const namesSpec = `  inputs:
         data: {first: "${components.first.name}"}
 `
 
-// namesCompile loads and compiles a document of kind whose spec is celEnv, supports for a
-// trait, and spec.
+// namesCompile loads and compiles a document of kind whose spec is supports, for a trait,
+// and spec.
 func namesCompile(kind, spec string) error {
 	doc := "apiVersion: launcher.gokure.dev/v1alpha1\nkind: " + kind +
-		"\nmetadata:\n  name: names.acme.example\n  version: v1\nspec:\n  celEnv: \"1\"\n"
+		"\nmetadata:\n  name: names.acme.example\n  version: v1\nspec:\n"
 	if kind == TraitKind {
 		t, err := LoadTrait([]byte(doc + "  supports: [webservice]\n" + spec))
 		if err != nil {

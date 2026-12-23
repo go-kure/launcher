@@ -17,7 +17,7 @@ func (rangeValidator) Name() string { return "launcher.model.comprehension_range
 func (rangeValidator) Validate(_ *cel.Env, _ cel.ValidatorConfig, a *celast.AST, iss *cel.Issues) {
 	root := celast.NavigateAST(a)
 	for _, c := range celast.MatchDescendants(root, celast.FunctionMatcher("dyn")) {
-		iss.ReportErrorAtID(c.ID(), "dyn() is not available in celEnv 1")
+		iss.ReportErrorAtID(c.ID(), "dyn() is not available in expressions")
 	}
 	for _, c := range celast.MatchDescendants(root, celast.KindMatcher(celast.ComprehensionKind)) {
 		rng := c.AsComprehension().IterRange()
@@ -27,7 +27,7 @@ func (rangeValidator) Validate(_ *cel.Env, _ cel.ValidatorConfig, a *celast.AST,
 			if t != nil {
 				got = t.String()
 			}
-			iss.ReportErrorAtID(rng.ID(), "a comprehension ranges over a list in celEnv 1, got %s", got)
+			iss.ReportErrorAtID(rng.ID(), "a comprehension ranges over a list, got %s", got)
 		}
 	}
 }

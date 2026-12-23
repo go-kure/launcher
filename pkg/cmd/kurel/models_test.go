@@ -22,7 +22,6 @@ metadata:
   name: settings.acme.example
   version: v1
 spec:
-  celEnv: "1"
   inputs:
     greeting: {type: string, required: true}
   outputs: {}
@@ -41,7 +40,6 @@ metadata:
   name: bundle.acme.example
   version: v1
 spec:
-  celEnv: "1"
   outputs: {}
   components:
     - id: inner

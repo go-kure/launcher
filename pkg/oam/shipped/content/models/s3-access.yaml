@@ -9,7 +9,6 @@ metadata:
   name: s3-access.launcher.gokure.dev
   version: v1
 spec:
-  celEnv: "1"
   inputs:
     endpoint: {type: string, required: true, description: "The endpoint URL, https://s3.example:9000"}
     region: {type: string, default: us-east-1}

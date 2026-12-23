@@ -39,8 +39,6 @@ func (t *Trait) Key() string {
 // that Supports is added and Outputs is not there, so a document that writes `outputs` is
 // refused as an unknown field.
 type TraitSpec struct {
-	// CELEnv pins the CEL environment. It must be CELEnvV1.
-	CELEnv string `yaml:"celEnv"`
 	// Supports lists the Component Kinds the trait may be attached to, as the author writes
 	// them in app.yaml (`webservice`) or as a member Component Kind (`role-deployment`):
 	// bare type names with no version. It is required. A trait that fits every component

@@ -27,7 +27,6 @@ metadata:
   name: stamp.acme.example
   version: v1
 spec:
-  celEnv: "1"
   supports: ` + supports + `
   inputs:
     tier:
@@ -200,7 +199,6 @@ metadata:
   name: stamp.acme.example
   version: v1
 spec:
-  celEnv: "1"
   supports: ["*"]
   inputs:
     tier:
@@ -220,7 +218,6 @@ metadata:
   name: shell.acme.example
   version: v1
 spec:
-  celEnv: "1"
   outputs: {}
   components:
     - id: web
@@ -240,7 +237,6 @@ metadata:
   name: stamp.acme.example
   version: v1
 spec:
-  celEnv: "1"
   supports: ["*"]
   inputs:
     tier:
@@ -301,10 +297,10 @@ func TestBuildCommand_TraitAndModelCycleRefusedNamingBothFiles(t *testing.T) {
 func TestLoadModels_ModelAndTraitOfOneIdentityAreNotOneName(t *testing.T) {
 	model := func(name, partType string) string {
 		return "apiVersion: launcher.gokure.dev/v1alpha1\nkind: Model\nmetadata:\n  name: " + name +
-			"\n  version: v1\nspec:\n  celEnv: \"1\"\n  outputs: {}\n  components:\n    - id: p\n      type: " + partType + "\n"
+			"\n  version: v1\nspec:\n  outputs: {}\n  components:\n    - id: p\n      type: " + partType + "\n"
 	}
 	trait := "apiVersion: launcher.gokure.dev/v1alpha1\nkind: Trait\nmetadata:\n  name: b.example.org\n  version: v1\n" +
-		"spec:\n  celEnv: \"1\"\n  supports: [\"*\"]\n  components:\n    - id: p\n      type: a.example.org@v1\n"
+		"spec:\n  supports: [\"*\"]\n  components:\n    - id: p\n      type: a.example.org@v1\n"
 	dir := modelPackage(t, traitApp(stampType), map[string]string{
 		"models/a.yaml":       model("a.example.org", "b.example.org@v1"),
 		"models/b-model.yaml": model("b.example.org", "configmap@v1"),

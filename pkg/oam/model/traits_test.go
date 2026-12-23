@@ -19,7 +19,6 @@ metadata:
   name: inner.acme.example
   version: v1
 spec:
-  celEnv: "1"
   outputs: {}
   components:
     - id: web
@@ -40,7 +39,6 @@ metadata:
   name: outer.acme.example
   version: v1
 spec:
-  celEnv: "1"
   outputs: {}
   components:
     - id: app

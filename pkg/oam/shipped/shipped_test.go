@@ -53,7 +53,6 @@ metadata:
   name: alerts.acme.example
   version: v1
 spec:
-  celEnv: "1"
   outputs: {}
   components:
     - id: rule
@@ -357,7 +356,6 @@ metadata:
   name: broken.acme.example
   version: v1
 spec:
-  celEnv: "1"
   outputs: {}
   components:
     - id: cm
@@ -491,7 +489,6 @@ metadata:
   name: probe.acme.example
   version: v1
 spec:
-  celEnv: "1"
   outputs: {}
   components:
     - id: p

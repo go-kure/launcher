@@ -35,7 +35,6 @@ func traitModel(t *Trait) *Model {
 		Kind:       TraitKind,
 		Metadata:   t.Metadata,
 		Spec: Spec{
-			CELEnv:        t.Spec.CELEnv,
 			Inputs:        t.Spec.Inputs,
 			Locals:        t.Spec.Locals,
 			Outputs:       map[string]string{},
