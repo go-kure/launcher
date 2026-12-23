@@ -545,7 +545,10 @@ func sources(policies []*networkingv1.NetworkPolicy, pod referencePod, number in
 			}
 			for _, peer := range rule.From {
 				source := referenceSource(peer)
-				found[fmt.Sprint(source)] = source
+				// JSON keeps a nil selector map and an empty one apart; fmt.Sprint does not. Strings
+				// and maps of strings always marshal.
+				key, _ := json.Marshal(source)
+				found[string(key)] = source
 			}
 		}
 	}
@@ -569,6 +572,10 @@ func (index referenceIndex) scrapes(scrape *referenceVMServiceScrape, pods []ref
 			path := endpoint.Path
 			if path == "" {
 				path = "/metrics"
+			}
+			if endpoint.Port == "" {
+				list = append(list, referenceScrape{Workload: "endpoint with no port name", Path: path})
+				continue
 			}
 			key, number := index.behind(name, intstr.FromString(endpoint.Port), pods)
 			list = append(list, referenceScrape{Workload: key, Port: number, Path: path})
