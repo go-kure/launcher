@@ -314,7 +314,8 @@ as they are. `yaml.encode` indents by two spaces and ends with a newline.
   text. It gives that error wherever the refused part stands, in a later document and inside a key
   that is a map or a list too.
 - A text that is null gives none where the type given is `list` or `map`: cel-go would give an empty
-  one. Below the top a null stays a null.
+  one. Below the top a null stays a null. `yaml.parse` gives none for a text with no document (empty,
+  blank or comments only), with a type and without one.
 
 **Optional values.** A document holds no optional value, so a hole that gives one, at any depth, is
 refused: end it with `.orValue(x)`. Where the type of the hole shows the optional value, `Compile`

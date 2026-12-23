@@ -61,6 +61,19 @@ func TestTypedParseOfNull(t *testing.T) {
 			t.Errorf("%s: got %v, %v, want false", expr, got, err)
 		}
 	}
+	// a YAML text with no document has no value, with a type and without one
+	for _, text := range []string{"", " ", "# a comment", "\n\n"} {
+		for _, expr := range []string{
+			"yaml.parse(inputs.image, list).hasValue()",
+			"yaml.parse(inputs.image, map).hasValue()",
+			"yaml.parse(inputs.image).hasValue()",
+		} {
+			got, err := evalText(t, expr, text)
+			if err != nil || got != false {
+				t.Errorf("%s of %q: got %v, %v, want false", expr, text, got, err)
+			}
+		}
+	}
 	for _, expr := range []string{
 		"json.parse('null').value() == null",
 		"json.parse('[null]', list).value() == [null]",
