@@ -756,6 +756,11 @@ func (t *Transformer) evaluateProfile(profile *ClusterProfile, stamp bool) (*Clu
 	if profile == nil {
 		return nil, nil
 	}
+	// Refused here with the text Transform refuses it with, so that a profile
+	// does not evaluate and then fail every transform.
+	if err := checkNoClaimCapability(profile.Spec.Capabilities); err != nil {
+		return nil, err
+	}
 	if len(profile.Spec.Capabilities) == 0 {
 		return profile, nil
 	}
@@ -1581,8 +1586,14 @@ func (t *Transformer) createApplications(app *Application, namespace string, ctx
 			}
 			component.Properties = filled
 		}
-		if f, ok := handler.(ComponentCapabilityFiller); ok && !component.synthesized {
-			filled, err := fillComponentCapabilities(f, component.Properties, component.Name, ctx, rec)
+		if f, ok := handler.(ComponentCapabilityFiller); ok {
+			// A claim a rule built takes the default class as an authored one does.
+			// It reads no binding: its properties are the rule's own output.
+			fillCtx := ctx
+			if component.synthesized {
+				fillCtx.Capabilities = nil
+			}
+			filled, err := fillComponentCapabilities(f, component.Properties, component.Name, fillCtx, rec)
 			if err != nil {
 				return nil, &TransformError{Message: fmt.Sprintf("component %q", component.Name), Cause: err}
 			}

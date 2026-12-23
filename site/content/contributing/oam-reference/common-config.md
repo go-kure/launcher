@@ -168,8 +168,8 @@ Text in square brackets is added here to say what a moved sentence refers to.
     fields, strictly decoded, with no launcher default, and claim templates as raw
     PersistentVolumeClaim objects. A breaking pre-GA change; the reshaped form of the kind is
     gone, and its reference page is the `statefulset` entry of "Kinds: core workloads". What the
-    kind still does itself: the selector labels on the pod template, the `pvc` capability's storage
-    class on a claim template that authors none, and the policy's bounds).
+    kind still does itself: the selector labels on the pod template, the cluster's default
+    StorageClass on a claim template that authors none, and the policy's bounds).
   - go-kure/launcher#343 (the kind-named `deployment` component).
   - go-kure/launcher#341 (`DeploymentSpec` parsed by `parseDeploymentSpec` into real `appsv1`
     types, from one fragment all three handlers compose).

@@ -167,7 +167,7 @@ func renderVocabulary(aliases []oam.ClassAlias, facts []oam.WellKnownFact) strin
 		"<!-- Written by `mise run gen-vocabulary` from pkg/oam/vocabulary.go. Do not edit. -->\n\n" +
 		"The names that mean the same on every cluster: the aliases an application can ask a class by, and the facts\n" +
 		"a cluster states about itself. A Cluster Profile is refused when it uses another alias or fact name. A build\n" +
-		"does not read them yet (go-kure/launcher#2074).\n\n" +
+		"resolves the StorageClass aliases; it does not read the facts yet (go-kure/launcher#2074).\n\n" +
 		"## Class aliases\n\n" +
 		"| API kind | Alias | Means | No class of the cluster serves it |\n" +
 		"|---|---|---|---|\n")
