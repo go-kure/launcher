@@ -493,8 +493,8 @@ func TestHelmTemplate_TraitDecoratesRenderedDeploymentOnEveryGenerate(t *testing
 	if err != nil {
 		t.Fatalf("transform: %v", err)
 	}
-	// The chart's selector, and the two labels the transform stamps on its pods.
-	own := map[string]string{oam.ApplicationLabelKeyForDomain(""): "shop", oam.ComponentLabelKeyForDomain(""): "web"}
+	// The chart's selector, and the three labels the transform stamps on its pods.
+	own := map[string]string{oam.ApplicationLabelKeyForDomain(""): "shop", oam.ComponentLabelKeyForDomain(""): "web", oam.PartLabelKeyForDomain(""): "web"}
 	match := map[string]string{"app": "web"}
 	maps.Copy(match, own)
 	want := components.BuildTopologySpreadConstraints(2, match)

@@ -317,7 +317,7 @@ func TestHorizontalPodAutoscalerPolicy_MaxReplicas(t *testing.T) {
 			if obj.GetName() != "web" || obj.GetNamespace() != "demo" {
 				t.Errorf("identity = %q/%q, want demo/web", obj.GetNamespace(), obj.GetName())
 			}
-			wantLabels := map[string]string{oam.ApplicationLabelKeyForDomain(""): "shop", oam.ComponentLabelKeyForDomain(""): "web"}
+			wantLabels := map[string]string{oam.ApplicationLabelKeyForDomain(""): "shop", oam.ComponentLabelKeyForDomain(""): "web", oam.PartLabelKeyForDomain(""): "web"}
 			if !reflect.DeepEqual(obj.GetLabels(), wantLabels) || len(obj.GetAnnotations()) != 0 {
 				t.Errorf("labels = %v, annotations = %v; want labels %v and no annotation", obj.GetLabels(), obj.GetAnnotations(), wantLabels)
 			}
@@ -400,7 +400,7 @@ func TestHorizontalPodAutoscalerHandler_ObjectName(t *testing.T) {
 			if obj.GetName() != tc.want || obj.GetNamespace() != "demo" {
 				t.Errorf("identity = %q/%q, want demo/%s", obj.GetNamespace(), obj.GetName(), tc.want)
 			}
-			wantLabels := map[string]string{oam.ApplicationLabelKeyForDomain(""): "shop", oam.ComponentLabelKeyForDomain(""): component}
+			wantLabels := map[string]string{oam.ApplicationLabelKeyForDomain(""): "shop", oam.ComponentLabelKeyForDomain(""): component, oam.PartLabelKeyForDomain(""): component}
 			if !reflect.DeepEqual(obj.GetLabels(), wantLabels) {
 				t.Errorf("labels = %v, want %v: the component label keeps the component's name", obj.GetLabels(), wantLabels)
 			}
