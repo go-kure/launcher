@@ -130,7 +130,7 @@ func (e *budgetedEncode) Exec(f *interpreter.ExecutionFrame) ref.Val {
 }
 
 func (e *budgetedEncode) run(b *compareBudget, v ref.Val) ref.Val {
-	c := converter{left: maxResultElements, encoding: true, text: maxValueSize}
+	c := converter{left: maxResultElements, encoding: true, text: maxValueSize, filled: b.filled}
 	if e.Function() == "yaml.encode" {
 		c.indent = yamlIndent
 	}

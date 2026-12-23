@@ -293,6 +293,49 @@ func TestLoad_RefusesDefaultsThatExpandWithoutBound(t *testing.T) {
 	wantInvalid(t, loadInput(schema), "expand to more than 1000000 values")
 }
 
+// The encoders write an input as a property is written: without the keys that only the filling
+// added. A comparison, size() and `in` see them.
+func TestRule_EncodersLeaveOutFilledNulls(t *testing.T) {
+	doc := fillDoc(dataPart(`          top: "${ json.encode(inputs.obj) }"
+          nested: "${ json.encode({'k': [inputs.obj.deeper]}) }"
+          yaml: "${ yaml.encode(inputs.obj.deeper) }"
+          list: "${ json.encode(inputs.list) }"
+          named: "${ json.encode(inputs.byName) }"
+          open: "${ json.encode(inputs.open) }"
+          throughLocal: "${ json.encode(locals.copy) }"
+          yamlLocal: "${ yaml.encode(locals.copy.deeper) }"
+          encodedInLocal: "${ locals.text }"
+          inText: "a=${ json.encode(inputs.obj.deeper) } b=${ yaml.encode(locals.copy.deeper) }"
+          size: "${ string(size(inputs.obj.deeper)) }"
+          equal: "${ inputs.obj.deeper == {'a': 'z'} ? 'yes' : 'no' }"
+`))
+	doc = strings.Replace(doc, "  components:\n",
+		"  locals:\n    - name: copy\n      expr: \"${ inputs.obj }\"\n"+
+			"    - name: text\n      expr: \"${ yaml.encode(inputs.obj.deeper) }\"\n  components:\n", 1)
+	got := emitted(t, doc, map[string]any{
+		"obj":    map[string]any{"set": "s", "deeper": map[string]any{}},
+		"list":   []any{map[string]any{"n": "one"}},
+		"byName": map[string]any{"x": map[string]any{}},
+		// a null that the component wrote under a key no schema declares is a value
+		"open": map[string]any{"free": nil},
+	}, 1)
+	whole := `{"deeper":{"a":"z"},"def":"d","preset":{"a":"written","c":"y"},"set":"s"}`
+	wantData(t, got[0], map[string]any{
+		"top":            whole,
+		"nested":         `{"k":[{"a":"z"}]}`,
+		"yaml":           "a: z\n",
+		"list":           `[{"n":"one","p":"TCP"}]`,
+		"named":          `{"x":{"v":"dv"}}`,
+		"open":           `{"free":null}`,
+		"throughLocal":   whole,
+		"yamlLocal":      "a: z\n",
+		"encodedInLocal": "a: z\n",
+		"inText":         "a={\"a\":\"z\"} b=a: z\n",
+		"size":           "2",
+		"equal":          "no",
+	})
+}
+
 // The defaults load, but the filling multiplies them by the items a component writes: the build
 // refuses that before it holds them all.
 func TestRule_RefusesInputsThatFillWithoutBound(t *testing.T) {

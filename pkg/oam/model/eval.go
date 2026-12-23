@@ -743,6 +743,7 @@ func (c *Compiled) eval(path string, sc Scope, keepNulls bool) (any, int64, erro
 		ctx = context.Background()
 	}
 	budget := newCompareBudget()
+	budget.filled = sc.filled
 	act[compareBudgetName] = budget
 	var cost int64
 	var text strings.Builder
