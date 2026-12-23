@@ -81,15 +81,21 @@ func TestGatewaySchemas_SetsTakeWhatTheCRDTakes(t *testing.T) {
 		if len(published.Enum) > 0 {
 			sets++
 			var listed []string
+			// Members are compared as JSON, so that the string "301" is not
+			// taken for the number 301.
 			for _, member := range published.Enum {
-				listed = append(listed, fmt.Sprint(member))
+				encoded, err := json.Marshal(member)
+				if err != nil {
+					t.Fatalf("%s: %v", path, err)
+				}
+				listed = append(listed, string(encoded))
 			}
 			if len(node.Enum) == 0 {
 				t.Errorf("%s publishes the set %q, and the CRD takes any value", path, listed)
 			}
 			for _, raw := range node.Enum {
-				if member := strings.Trim(string(raw.Raw), `"`); !slices.Contains(listed, member) {
-					t.Errorf("%s does not list %q, which the CRD takes", path, member)
+				if member := string(raw.Raw); !slices.Contains(listed, member) {
+					t.Errorf("%s does not list %s, which the CRD takes", path, member)
 				}
 			}
 		}
