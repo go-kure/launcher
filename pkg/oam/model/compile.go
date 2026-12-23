@@ -186,6 +186,9 @@ func checkHole(env *cel.Env, path, inner string, forms *formScope, declared map[
 	if holdsOptional(checked.OutputType()) {
 		return nil, nil, invalid(path, "the result is an optional value, which a document cannot hold: write .orValue(x) to give it a default")
 	}
+	if parsesAsOtherType(checked.NativeRep()) {
+		return nil, nil, invalid(path, "the type given to json.parse and yaml.parse is list or map, written as such: for another type, parse the text without it and convert the value, as in int(json.parse(x).value())")
+	}
 	if root := checked.NativeRep().Expr(); root.Kind() == celast.IdentKind {
 		if t := declared[root.AsIdent()]; t != nil {
 			return checked, t, nil
@@ -222,6 +225,36 @@ func selectsFromOptional(checked *celast.AST) bool {
 		found = found || isOptional(checked.GetType(operand.ID()))
 	}))
 	return found
+}
+
+// parsesAsOtherType reports whether the checked expression gives json.parse or yaml.parse a
+// second argument that is not list or map written as such. No text parses to the other types
+// that cel-go takes there, such as a timestamp, and the number 1 has one type by its text.
+func parsesAsOtherType(checked *celast.AST) bool {
+	found := false
+	celast.PreOrderVisit(checked.Expr(), celast.NewExprVisitor(func(e celast.Expr) {
+		if e.Kind() != celast.CallKind {
+			return
+		}
+		call := e.AsCall()
+		if fn := call.FunctionName(); (fn != "json.parse" && fn != "yaml.parse") || len(call.Args()) != 2 {
+			return
+		}
+		found = found || !namesListOrMap(checked, call.Args()[1])
+	}))
+	return found
+}
+
+// namesListOrMap reports whether e is the name list or map and stands for that type, which it
+// does not where a bind or loop variable of that name hides it.
+func namesListOrMap(checked *celast.AST, e celast.Expr) bool {
+	if e.Kind() != celast.IdentKind {
+		return false
+	}
+	kinds := map[string]types.Kind{"list": types.ListKind, "map": types.MapKind}
+	kind, ok := kinds[e.AsIdent()]
+	t := checked.GetType(e.ID())
+	return ok && t.Kind() == types.TypeKind && len(t.Parameters()) == 1 && t.Parameters()[0].Kind() == kind
 }
 
 // optionalSyntax is the refusal of .?key, [?key], [?x] and {?k: v}.
@@ -325,7 +358,11 @@ func scanForm(e celast.Expr, st scanState, forms *formScope) string {
 		}
 	case celast.StructKind:
 		for _, field := range e.AsStruct().Fields() {
-			if msg := first(field.AsStructField().Value()); msg != "" {
+			f := field.AsStructField()
+			if f.IsOptional() {
+				return optionalSyntax
+			}
+			if msg := first(f.Value()); msg != "" {
 				return msg
 			}
 		}

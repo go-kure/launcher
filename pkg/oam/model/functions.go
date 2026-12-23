@@ -108,15 +108,13 @@ func celCall(src string) func(vals []ref.Val) ref.Val {
 }
 
 var (
-	celJSONParse     = celCall("json.parse(a)")
-	celJSONParseType = celCall("json.parse(a, b)")
-	celYAMLParse     = celCall("yaml.parse(a)")
-	celYAMLParseType = celCall("yaml.parse(a, b)")
-	celExtract       = celCall("regex.extract(a, b)")
-	celExtractAll    = celCall("regex.extractAll(a, b)")
-	celRegexReplace  = celCall("regex.replace(a, b, c, d)")
-	celGreatest      = celCall("math.greatest(a)")
-	celLeast         = celCall("math.least(a)")
+	celJSONParse    = celCall("json.parse(a)")
+	celYAMLParse    = celCall("yaml.parse(a)")
+	celExtract      = celCall("regex.extract(a, b)")
+	celExtractAll   = celCall("regex.extractAll(a, b)")
+	celRegexReplace = celCall("regex.replace(a, b, c, d)")
+	celGreatest     = celCall("math.greatest(a)")
+	celLeast        = celCall("math.least(a)")
 )
 
 // budgetedEncode is json.encode and yaml.encode. It writes map keys in byte order at every depth
@@ -264,7 +262,6 @@ func (e *budgetedParse) Exec(f *interpreter.ExecutionFrame) ref.Val {
 func (e *budgetedParse) run(b *compareBudget, vals []ref.Val) ref.Val {
 	str, ok := vals[0].(types.String)
 	isYAML := e.Function() == "yaml.parse"
-	null := false // the text is a null
 	if ok {
 		if len(str) > maxValueSize {
 			return chargeStop()
@@ -276,7 +273,9 @@ func (e *budgetedParse) run(b *compareBudget, vals []ref.Val) ref.Val {
 			if name, ok := repeatedName(string(str)); ok {
 				return types.NewErr("json.parse: two members of one object have the same name: %.50q", name)
 			}
-			null = strings.TrimSpace(string(str)) == "null"
+			if hasLongNumber(string(str)) {
+				return types.NewErr("json.parse: a number is written with more than %d characters", maxNumberLength)
+			}
 		}
 		if isYAML {
 			if hasTagDirective(string(str)) {
@@ -287,7 +286,7 @@ func (e *budgetedParse) run(b *compareBudget, vals []ref.Val) ref.Val {
 			// cel-go, which gives no value for it
 			dec := yaml.NewDecoder(strings.NewReader(string(str)))
 			pairs, noValue := 0, false
-			for first := true; ; first = false {
+			for {
 				var doc yaml.Node
 				if dec.Decode(&doc) != nil {
 					break
@@ -300,9 +299,6 @@ func (e *budgetedParse) run(b *compareBudget, vals []ref.Val) ref.Val {
 				if err != nil {
 					return types.WrapErr(errors.Errorf("yaml.parse: %w", err))
 				}
-				if first {
-					null = isNullDocument(&doc)
-				}
 			}
 			if noValue {
 				return types.OptionalNone
@@ -310,33 +306,54 @@ func (e *budgetedParse) run(b *compareBudget, vals []ref.Val) ref.Val {
 			b.pay(pairs / keyPairsPerStep)
 		}
 	}
-	// cel-go reads a null as an empty list or map of the type it is given
-	if null && len(vals) == 2 {
-		if t, ok := vals[1].(ref.Type); ok && (t.TypeName() == "list" || t.TypeName() == "map") {
+	// cel-go's typed parse reads every number of a list or a map as a double, and a null as an
+	// empty one, so the text is parsed without the type and the kind of the value is compared
+	parse := celJSONParse
+	if isYAML {
+		parse = celYAMLParse
+	}
+	parsed := parse(vals[:1])
+	if len(vals) == 2 {
+		o, isOptional := parsed.(*types.Optional)
+		kind, isType := vals[1].(ref.Type)
+		if isOptional && isType && o.HasValue() && o.GetValue().Type().TypeName() != kind.TypeName() {
 			return types.OptionalNone
 		}
 	}
-	switch {
-	case isYAML && len(vals) == 2:
-		return celYAMLParseType(vals)
-	case isYAML:
-		return celYAMLParse(vals)
-	case len(vals) == 2:
-		return celJSONParseType(vals)
-	}
-	return celJSONParse(vals)
+	return parsed
 }
 
-// isNullDocument reports whether doc, a document that checkYAMLNode accepted, is a null.
-func isNullDocument(doc *yaml.Node) bool {
-	if len(doc.Content) != 1 || doc.Content[0].Kind != yaml.ScalarNode {
-		return false
+// maxNumberLength is the length of the longest number that json.parse reads.
+const maxNumberLength = 100
+
+// hasLongNumber reports whether s, which is valid JSON, holds a number written with more than
+// maxNumberLength characters. cel-go keeps the text of a number and converts it at every read,
+// so a long one would cost its length for each read, which the parse pays only once.
+func hasLongNumber(s string) bool {
+	run := 0 // the characters of a number read so far
+	for i := 0; i < len(s); i++ {
+		switch c := s[i]; {
+		case c == '"':
+			for i++; s[i] != '"'; i++ {
+				if s[i] == '\\' {
+					i++
+				}
+			}
+			run = 0
+		case '0' <= c && c <= '9' || c == '.' || c == '-' || c == '+' || c == 'e' || c == 'E':
+			run++
+			if run > maxNumberLength {
+				return true
+			}
+		default:
+			run = 0
+		}
 	}
-	var v any
-	return doc.Content[0].Decode(&v) == nil && v == nil
+	return false
 }
 
-// checkYAMLNode refuses an alias, a merge key and a mapping with two keys that have one text.
+// checkYAMLNode refuses an alias, a merge key, a key that is a timestamp and a mapping with two
+// keys that have one text.
 // A merge key adds the keys of another mapping, which the check of one mapping does not see.
 // It reads the nodes of go.yaml.in/yaml/v3, the parser of cel-go's yaml.parse, so both read one
 // document. It adds the pairs of keys of every mapping to pairs, and gives errNoValue for a key
@@ -359,6 +376,10 @@ func checkYAMLNode(n *yaml.Node, pairs *int) error {
 		for i := 0; i < len(n.Content); i += 2 {
 			if isMergeKey(n.Content[i]) {
 				return errors.New("a merge key (<<) is not allowed")
+			}
+			// cel-go would name it by the text Go prints, which follows the time zone of the machine
+			if n.Content[i].Kind == yaml.ScalarNode && n.Content[i].ShortTag() == "!!timestamp" {
+				return errors.Errorf("a map key that YAML reads as a timestamp is not allowed, quote it: %.50q", n.Content[i].Value)
 			}
 			var key any
 			if n.Content[i].Kind != yaml.ScalarNode || n.Content[i].Decode(&key) != nil {

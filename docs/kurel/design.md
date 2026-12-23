@@ -2217,7 +2217,7 @@ library). Every function keeps the build deterministic.
 | `regexFind`, `regexFindAll`, `regexReplaceAll` | `regex.extract`, `regex.extractAll`, `regex.replace` | Today: cel-go Regex (`ext/regex.go`) |
 | `max`, `min`, `floor`, `ceil`, `round`, `abs` | `math.greatest`, `math.least`, `math.floor`, `math.ceil`, `math.round`, `math.abs` | Today: cel-go Math (`ext/math.go`) |
 | `b64enc`, `b64dec` | `base64.encode`, `base64.decode` (`encode` takes bytes and gives text, `decode` the reverse: `base64.encode(bytes(s))`) | Today: cel-go Encoders (`ext/encoders.go`) |
-| `fromYaml`, `fromJson` | `yaml.parse`, `json.parse` | Today: cel-go Encoders, version 2 |
+| `fromYaml`, `fromJson` | `yaml.parse`, `json.parse`; a second argument, only `list` or `map`, asks for that kind | Today: cel-go Encoders, version 2 |
 | `toJson`, `toYaml` | `json.encode`, `yaml.encode`, map keys sorted | Today: **launcher's own**. cel-go's write map entries in the map's iteration order (`ext/encoders.go`, `jsonEncodeMap`), which is not a fixed order |
 | `sha256sum` | `sha256(string or bytes)`, 64 hex characters | **Launcher's own** |
 | `dict`, `merge`, `pick`, `omit`, `keys`, `values`, `dig` | map literals, `filter`, `map`, `transformMap`, `transformList` | Today: macros; **add** cel-go two-variable comprehensions (`ext/comprehensions.go`) |
