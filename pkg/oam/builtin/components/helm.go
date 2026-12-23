@@ -172,7 +172,12 @@ var helmDerivedValues = map[string]string{
 
 // PropertySchema declares the helm component's properties: exactly the keys
 // helmProperties decodes plus helmOwnedKeys. A test ties the two.
-func (HelmRule) PropertySchema() map[string]oam.PropertySchema {
+func (r HelmRule) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("helm", r.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (HelmRule) schema() map[string]oam.PropertySchema {
 	str := func(desc string) oam.PropertySchema {
 		return oam.PropertySchema{Type: oam.PropertyTypeString, Description: desc}
 	}

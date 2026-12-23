@@ -31,6 +31,11 @@ func (h *ClusterRoleBindingHandler) CanHandle(componentType string) bool {
 // PropertySchema declares every authorable rbacv1.ClusterRoleBinding field by
 // its json name.
 func (h *ClusterRoleBindingHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("clusterrolebinding", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *ClusterRoleBindingHandler) schema() map[string]oam.PropertySchema {
 	return withAPIDepth("clusterrolebinding", rbacBindingSchema("ClusterRoleBinding", "a ClusterRole"))
 }
 

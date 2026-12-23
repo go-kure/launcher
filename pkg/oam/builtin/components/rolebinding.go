@@ -29,6 +29,11 @@ func (h *RoleBindingHandler) CanHandle(componentType string) bool {
 // PropertySchema declares every authorable rbacv1.RoleBinding field by its
 // json name.
 func (h *RoleBindingHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("rolebinding", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *RoleBindingHandler) schema() map[string]oam.PropertySchema {
 	return withAPIDepth("rolebinding", rbacBindingSchema("RoleBinding", "a Role of the binding's namespace or a ClusterRole"))
 }
 

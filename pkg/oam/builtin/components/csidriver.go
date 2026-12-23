@@ -32,6 +32,11 @@ func (h *CSIDriverHandler) CanHandle(componentType string) bool {
 // json name. The token requests are open objects whose content is checked by
 // the strict decode, not by this schema.
 func (h *CSIDriverHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("csidriver", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *CSIDriverHandler) schema() map[string]oam.PropertySchema {
 	return withAPIDepth("csidriver", map[string]oam.PropertySchema{
 		"attachRequired": {
 			Type:        oam.PropertyTypeBoolean,

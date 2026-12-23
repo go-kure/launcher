@@ -42,6 +42,11 @@ func (h *ValidatingAdmissionPolicyHandler) AtLeastOneProperties() []oam.AtLeastO
 // admissionregistrationv1.ValidatingAdmissionPolicySpec field by its json
 // name.
 func (h *ValidatingAdmissionPolicyHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("validatingadmissionpolicy", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *ValidatingAdmissionPolicyHandler) schema() map[string]oam.PropertySchema {
 	props := admissionPolicySchema("ValidatingAdmissionPolicy")
 	maps.Copy(props, map[string]oam.PropertySchema{
 		"validations": {

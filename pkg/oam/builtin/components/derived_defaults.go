@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"strings"
+	"sync"
 
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
@@ -100,12 +101,18 @@ var derivedTypes = []derivedType{
 // It panics on a row that does not read, or on a kind that declares outputs of its
 // own, which the rule would have to forward: both are defects of the table.
 func DerivedDefaultsRules() map[string]oam.ComponentLoweringRule {
+	return maps.Clone(derivedDefaultsRules())
+}
+
+// derivedDefaultsRules builds the rules once: a rule is a value over the table,
+// and building one reads its kind's whole schema to check its rows.
+var derivedDefaultsRules = sync.OnceValue(func() map[string]oam.ComponentLoweringRule {
 	out := make(map[string]oam.ComponentLoweringRule, len(derivedTypes))
 	for _, t := range derivedTypes {
 		out[t.role] = newDerivedDefaultsRule(t)
 	}
 	return out
-}
+})
 
 // DerivedDefaultsRule is the one rule that applies a derivedType's rows.
 type DerivedDefaultsRule struct {

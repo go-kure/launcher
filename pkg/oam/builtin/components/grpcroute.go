@@ -36,6 +36,11 @@ func (h *GRPCRouteHandler) CanHandle(componentType string) bool {
 // json name. Below each property are the fields of its type (withAPIDepth);
 // the objects stay open, and an unknown key is left to the strict decode.
 func (h *GRPCRouteHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("grpcroute", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *GRPCRouteHandler) schema() map[string]oam.PropertySchema {
 	return withAPIDepth("grpcroute", h.declaredSchema())
 }
 

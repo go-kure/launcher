@@ -39,6 +39,11 @@ func (h *DeploymentHandler) CanHandle(componentType string) bool {
 // json name. Structured fields are open objects, closed by the strict decode; of them
 // only `template` declares its fields (go-kure/launcher#1946).
 func (h *DeploymentHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("deployment", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *DeploymentHandler) schema() map[string]oam.PropertySchema {
 	selector := podObjectSchema("Deployment spec.selector: the label selector over the pods the Deployment owns, matching the template's labels; immutable once the object exists. Left out, it is `matchLabels` with the `app` label launcher adds to the template. An authored one that rules out that label is refused.", "LabelSelector")
 	template := podTemplateSchema("Required. Deployment spec.template: the pods the Deployment creates. Its spec is held to what the pod kind holds its own to (containers required, the image rule, ephemeralContainers, priority and overhead refused) and to the environment policy; activeDeadlineSeconds is refused. metadata.labels gains the `app` label; an authored `app` with another value is refused.", "activeDeadlineSeconds")
 	template.Required = true

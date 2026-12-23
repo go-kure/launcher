@@ -35,6 +35,11 @@ func (h *HorizontalPodAutoscalerHandler) CanHandle(componentType string) bool {
 // fields are open objects whose content is checked by the strict decode, not
 // by this schema.
 func (h *HorizontalPodAutoscalerHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("horizontalpodautoscaler", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *HorizontalPodAutoscalerHandler) schema() map[string]oam.PropertySchema {
 	return withAPIDepth("horizontalpodautoscaler", oam.DeclareBounds(withNestedEnums("horizontalpodautoscaler", map[string]oam.PropertySchema{
 		"scaleTargetRef": {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true, Required: true,

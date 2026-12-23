@@ -129,6 +129,11 @@ func (h *CnpgPoolerHandler) Endpoints(component *oam.Component) ([]netpol.Endpoi
 // name. Scalars carry their type; structured fields are open objects whose
 // content is checked by the strict decode, not by this schema.
 func (h *CnpgPoolerHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("cnpg-pooler", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *CnpgPoolerHandler) schema() map[string]oam.PropertySchema {
 	return publishNestedRequired("cnpg-pooler", h.declaredSchema())
 }
 

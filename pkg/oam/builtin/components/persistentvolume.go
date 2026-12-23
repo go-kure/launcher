@@ -61,6 +61,11 @@ var persistentVolumeSources = []struct{ key, names, apiType string }{
 // open objects whose content is checked by the strict decode, not by this
 // schema.
 func (h *PersistentVolumeHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("persistentvolume", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *PersistentVolumeHandler) schema() map[string]oam.PropertySchema {
 	schema := map[string]oam.PropertySchema{
 		"capacity": {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true,

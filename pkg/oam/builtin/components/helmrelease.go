@@ -115,6 +115,11 @@ func (h *HelmReleaseHandler) CanHandle(componentType string) bool {
 // whole map strictly into HelmReleaseSpec, which refuses an unknown or
 // wrongly typed key at any depth. A test ties this key set to the struct.
 func (h *HelmReleaseHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("helmrelease", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *HelmReleaseHandler) schema() map[string]oam.PropertySchema {
 	object := func(desc string) oam.PropertySchema {
 		return oam.PropertySchema{Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: desc}
 	}

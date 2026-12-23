@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"unicode"
 
 	admissionregistrationv1 "k8s.io/api/admissionregistration/v1"
@@ -41,6 +42,10 @@ import (
 
 // descriptionCap is the most bytes a published description holds.
 const descriptionCap = 400
+
+// apiFieldsCalls counts the calls of apiFields, so that a test can tell that a
+// cached schema is not derived again.
+var apiFieldsCalls atomic.Uint64
 
 // apiSchema is the schema of a value of the API type typ, described by desc.
 func apiSchema(typ reflect.Type, desc string) oam.PropertySchema {
@@ -96,6 +101,7 @@ func apiSchema(typ reflect.Type, desc string) oam.PropertySchema {
 // apiFields are the schemas of the fields of the struct type typ, by json name,
 // an embedded struct's fields among them.
 func apiFields(typ reflect.Type) map[string]oam.PropertySchema {
+	apiFieldsCalls.Add(1)
 	docs := swaggerDoc(typ)
 	fields := map[string]oam.PropertySchema{}
 	for f := range typ.Fields() {

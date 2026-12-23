@@ -31,6 +31,11 @@ func (h *UDPRouteHandler) CanHandle(componentType string) bool {
 // json name. Below each property are the fields of its type (withAPIDepth);
 // the objects stay open, and an unknown key is left to the strict decode.
 func (h *UDPRouteHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("udproute", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *UDPRouteHandler) schema() map[string]oam.PropertySchema {
 	return withAPIDepth("udproute", publishNestedRequired("udproute", h.declaredSchema()))
 }
 

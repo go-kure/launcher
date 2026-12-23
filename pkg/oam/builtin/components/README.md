@@ -18,6 +18,8 @@ depth, with type, description and fixed value sets, derived from the linked type
 (go-kure/launcher#2069). The Gateway API types describe nothing themselves, so their
 descriptions, and the sets launcher does not state itself, are generated from the Gateway API
 CRDs (`zz_generated_crd_fields.go`).
+A derived schema is built once per process, and each `PropertySchema()` call returns its own copy,
+so a caller may change what it receives.
 The data maps of `configmap` and `secret` alone declare no value type. The
 derived objects stay open and name no required field: an unknown key is left to the strict
 decode. A value outside a fixed set is refused by the schema check. The fields a kind refuses

@@ -35,6 +35,11 @@ func (h *GatewayHandler) CanHandle(componentType string) bool {
 // json name. Below each property are the fields of its type (withAPIDepth);
 // the objects stay open, and an unknown key is left to the strict decode.
 func (h *GatewayHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("gateway", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *GatewayHandler) schema() map[string]oam.PropertySchema {
 	return withoutRefusedEmpty(withAPIDepth("gateway", publishNestedRequired("gateway", h.declaredSchema())), gatewayKind.defaultedZeros)
 }
 

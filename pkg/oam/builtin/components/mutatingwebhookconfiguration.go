@@ -34,6 +34,11 @@ func (h *MutatingWebhookConfigurationHandler) CanHandle(componentType string) bo
 // PropertySchema declares every authorable
 // admissionregistrationv1.MutatingWebhookConfiguration field by its json name.
 func (h *MutatingWebhookConfigurationHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("mutatingwebhookconfiguration", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *MutatingWebhookConfigurationHandler) schema() map[string]oam.PropertySchema {
 	return withAPIDepth("mutatingwebhookconfiguration", admissionWebhooksSchema("MutatingWebhookConfiguration", "calls to change, admit or deny objects",
 		"name (required), clientConfig (required), sideEffects (required), admissionReviewVersions (required), rules, failurePolicy, matchPolicy, namespaceSelector, objectSelector, timeoutSeconds, reinvocationPolicy, matchConditions"))
 }

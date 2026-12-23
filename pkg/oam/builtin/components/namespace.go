@@ -32,6 +32,11 @@ func (h *NamespaceHandler) CanHandle(componentType string) bool {
 // PropertySchema declares every top-level corev1.NamespaceSpec field by its
 // json name.
 func (h *NamespaceHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("namespace", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *NamespaceHandler) schema() map[string]oam.PropertySchema {
 	return withAPIDepth("namespace", map[string]oam.PropertySchema{
 		"finalizers": {
 			Type:        oam.PropertyTypeArray,

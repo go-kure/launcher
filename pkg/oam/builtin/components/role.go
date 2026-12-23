@@ -27,6 +27,11 @@ func (h *RoleHandler) CanHandle(componentType string) bool {
 // PropertySchema declares the one authorable rbacv1.Role field by its json
 // name.
 func (h *RoleHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("role", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *RoleHandler) schema() map[string]oam.PropertySchema {
 	return withAPIDepth("role", map[string]oam.PropertySchema{"rules": rbacRulesSchema("Role")})
 }
 

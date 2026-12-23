@@ -71,6 +71,11 @@ var servicePortKeys = []string{"name", "port", "targetPort", "protocol", "nodePo
 
 // PropertySchema declares the service component's user-facing properties.
 func (h *ServiceHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("service", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *ServiceHandler) schema() map[string]oam.PropertySchema {
 	typeEnum := make([]any, 0, len(serviceTypes))
 	for _, t := range serviceTypes {
 		typeEnum = append(typeEnum, string(t))
