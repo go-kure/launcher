@@ -127,6 +127,15 @@ func TestFullDepth_Documents(t *testing.T) {
 			props: map[string]any{"handler": "runc", "scheduling": map[string]any{"nodeSelector": map[int]string{1: "worker"}}},
 		},
 		{
+			// Written as base64, as the decode writes bytes.
+			name: "Go bytes under a derived string", kind: "ingress",
+			props: depthIngress(map[string]any{"host": []byte("abc")}),
+		},
+		{
+			name: "a Go map with uintptr keys", kind: "runtimeclass",
+			props: map[string]any{"handler": "runc", "scheduling": map[string]any{"nodeSelector": map[uintptr]string{1: "worker"}}},
+		},
+		{
 			name: "a string under an integer", kind: "deployment",
 			props: depthPodSecurity("runAsUser", "hunter2"),
 			check: "expected integer", hides: "hunter2",

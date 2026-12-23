@@ -840,6 +840,11 @@ func validatePropertyValue(schema PropertySchema, value any, path string) (any, 
 		// — see the doc comment above.
 		return value, nil
 	}
+	// Under a string with no Enum, Go bytes are left to the decode as well: it
+	// writes them as base64. Under a list they are read as their numbers.
+	if schema.GoValue && schema.Type == PropertyTypeString && len(schema.Enum) == 0 && isByteSlice(value) {
+		return value, nil
+	}
 	if schema.GoValue && isGoValue(value) {
 		// An unquoted date is a time.Time, written as a string that no fixed
 		// set holds, so under an Enum it goes on to the type check.
@@ -1049,9 +1054,15 @@ func shownEnumValue(value any) any {
 	return requiredfields.UnreadableValue
 }
 
-// isGoValue reports a value that no document decodes to and that says itself
-// how it is written: a struct or a pointer, a json.Marshaler (a json.RawMessage
-// among them) or a json.Number.
+// isByteSlice reports a slice of bytes, named or not.
+func isByteSlice(value any) bool {
+	v := reflect.ValueOf(value)
+	return v.Kind() == reflect.Slice && v.Type().Elem().Kind() == reflect.Uint8
+}
+
+// isGoValue reports a value that says itself how it is written: a struct or a
+// pointer, a json.Marshaler (a json.RawMessage among them) or a json.Number. Of
+// these a document decodes only to a time.Time, from an unquoted date.
 func isGoValue(value any) bool {
 	switch value.(type) {
 	case json.Marshaler, json.Number:
@@ -1068,7 +1079,7 @@ func isIntegerKeyedMap(value any) bool {
 		return false
 	}
 	k := v.Type().Key().Kind()
-	return k >= reflect.Int && k <= reflect.Uint64
+	return k >= reflect.Int && k <= reflect.Uintptr
 }
 
 // validateUnionValue checks value against a Types union (go-kure/launcher#383): it is
