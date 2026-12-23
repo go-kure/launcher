@@ -54,12 +54,14 @@ pkg, err := kurel.Load(ctx, os.DirFS("./hello"))
 - In a package document anchors, aliases, merge keys, keys that are not strings, tags of its own, NaN and Inf
   are refused. The `Package` is also decoded strictly: an unknown field is refused. Its input declarations
   (`spec.inputs`) are kept as written and not checked yet. A document of another kind is checked for its group,
-  kind and name only. No expression is evaluated.
+  kind, name and path annotation only. No expression is evaluated.
 - Two documents of one kind and name are refused. The `launcher.gokure.dev/path` annotation of a document
   must be a path inside the package.
-- An inline `.yaml`, `.yml` or `.json` file is data too: one that holds a package document is refused.
+- An inline `.yaml`, `.yml` or `.json` file is data too: one that holds a package document is refused. So is
+  any file, on disk or inline, that writes the `apiVersion` or `kind` of this group through an alias or a merge
+  key.
 - A file system error ends the load at once. Otherwise the error joins every failure the load found, ordered
-  by path and line. A document that fails one check is not checked further, so fixing it can show more.
+  by path and line. A `Package` that fails a check of its YAML is not decoded, so fixing it can show more.
 
 ## What it must not do
 
