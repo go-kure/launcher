@@ -443,8 +443,8 @@ one source, the one whose value stands, and `BuiltinDefaults()` is pure: the sam
 the config of each sub-application a trait adds, and on the config a decorating trait put in place
 of its component's, once every trait of the document has applied. The raw kinds (`deployment`,
 `daemonset`, `statefulset`, `job`, `cronjob`) take the upstream spec as authored and fill almost
-nothing: a `statefulset` claim template with no `spec.storageClassName` gets the platform's class
-from the `pvc` capability, reported at `volumeClaimTemplates[0].spec.storageClassName`. A lowering rule that fills a value the author left out marks the path on the component it emits
+nothing: a `statefulset` claim template with no `spec.storageClassName` gets the Cluster
+Profile's default class, reported as `class` at `volumeClaimTemplates[0].spec.storageClassName`. A lowering rule that fills a value the author left out marks the path on the component it emits
 (`Component.Filled`, path to reference), and the report then shows that path as `builtin` with that
 reference, not as `rendered` by the rule: the derived-defaults types of
 [`pkg/oam/builtin/components`](/pkg/oam/builtin/components/README.md) do. The contract, the fills of each workload kind and

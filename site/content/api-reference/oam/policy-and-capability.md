@@ -611,7 +611,7 @@ extension](transform-and-lowering.md#transform--extension)) gets the same preced
 Each value it fills is then validated against the component's own `PropertySchema`:
 a value the trait handler's schema accepted can still be
 refused here, with an error naming the component, the capability and the property
-(`component "data": capability "pvc" defaults: properties.storageClassName: expected
+(`component "data": capability "store" defaults: properties.tier: expected
 string, got int`). A component with no schema relies on the trait side, and its
 fill is refused when the component has no schema and no trait handler or trait
 lowering rule for the capability's type validates the rendering, meaning it
@@ -622,8 +622,7 @@ is refused there too. The
 error names the component, the capability and the rendering keys. **Pre-GA input
 change**: a fill that used to reach a component unvalidated is now refused when
 nothing validates it, and a value the component's schema does not accept is refused.
-No built-in component is affected: `persistentvolumeclaim`, the only built-in
-`ComponentCapabilityDefaults` implementation, declares a schema.
+No built-in component implements `ComponentCapabilityDefaults`.
 
 Both merges copy the rendering value they hand out, keeping its Go type: a `3` the
 profile decoded as `int` reaches the handler as `int`, and an `int64` above 2^53 keeps
@@ -638,7 +637,7 @@ number, list or string-keyed object, nested to any depth. `TransformWithPolicy`
 checks every binding in `TransformContext.Capabilities` before building anything,
 whether or not a document uses it, and refuses the transform with an error naming
 the capability key and the top-level rendering key
-(`capability "pvc" rendering key "limits": …`). A `null` top-level value is not
+(`capability "volsync" rendering key "limits": …`). A `null` top-level value is not
 refused: it reads as absent. **Pre-GA input change**: these renderings built before
 and are now refused:
 

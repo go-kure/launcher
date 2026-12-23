@@ -13,7 +13,7 @@ and what it does not cover. It links to the full text and repeats none of it.
 `Transformer.TransformWithProvenance(app, ctx)` returns, beside what `TransformWithPolicy`
 returns, a `*Provenance`: for each component and trait of the document, the source of every
 leaf value. The kinds are listed under "Property provenance" on
-[Transform, extension and lowering](transform-and-lowering.md#transform--extension). Four of
+[Transform, extension and lowering](transform-and-lowering.md#transform--extension). Five of
 them name a value the author did not write at that path:
 
 | Kind | Who supplied the value |
@@ -21,6 +21,7 @@ them name a value the author did not write at that path:
 | `policy` | A default of the `EnvironmentPolicy` the transform ran with. |
 | `builtin` | Launcher's own code, because nothing else held a value. |
 | `capability` | A `ClusterProfile` binding. |
+| `class` | A class of the `ClusterProfile`. |
 | `rendered` | A lowering rule added, changed or moved it. The value can still be one the author wrote under another key. |
 
 The report is about one run of one document. A path has an entry only where a value
@@ -99,8 +100,8 @@ list: they fill no default, so they have no `policy` or `builtin` entry (see the
 `selector` that `deployment`, `statefulset`, `daemonset` and `replicaset` derive when the
 author leaves it out, like the selector labels on their pod template, has no entry either; the
 property schema marks the `selector` as [derived](schemas-and-contract.md#derived-properties). A
-`statefulset` claim template that authors no `spec.storageClassName` takes the class of the
-ClusterProfile's `pvc` capability, and the report names that capability as the source, at
+`statefulset` claim template that authors no `spec.storageClassName` takes the Cluster
+Profile's default `StorageClass` class, and the report names the source `class`, at
 `volumeClaimTemplates[<n>].spec.storageClassName`.
 
 A fill can depend on the document. The `topology-spread` trait reports

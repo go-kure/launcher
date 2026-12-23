@@ -81,6 +81,7 @@ spec: {}
 	cluster, err := t.Transform(validated, oam.TransformContext{
 		ClusterID:    "local",
 		Capabilities: evaluated.Spec.Capabilities,
+		Classes:      evaluated.Spec.Classes,
 	})
 	if err != nil {
 		log.Fatal(err)

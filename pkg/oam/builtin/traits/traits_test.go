@@ -987,24 +987,30 @@ func TestPVCTraitConfig_Generate_OK(t *testing.T) {
 	}
 }
 
-// An authored storageClassName "" requests no class: the claim carries a
-// pointer to "" rather than no field, which would select the cluster's default
-// class. Absent and null stay unset (go-kure/launcher#702).
+// The claim's class is the `class` the engine resolved, or the name a rule
+// hands the trait. A handed "" requests no class: the claim carries a pointer
+// to "" rather than no field, which would select the cluster's default class
+// (go-kure/launcher#702, go-kure/launcher#2074).
 func TestPVCTraitConfig_Generate_StorageClassName(t *testing.T) {
 	for name, tc := range map[string]struct {
-		props map[string]any
-		want  *string
+		props  map[string]any
+		handed *string
+		want   *string
 	}{
-		"absent":         {map[string]any{}, nil},
-		"null":           {map[string]any{"storageClassName": nil}, nil},
-		"explicit empty": {map[string]any{"storageClassName": ""}, new("")},
-		"named":          {map[string]any{"storageClassName": "fast"}, new("fast")},
+		"none":           {nil, nil, nil},
+		"resolved class": {map[string]any{"class": "fast-csi"}, nil, new("fast-csi")},
+		"handed name":    {nil, new("fast-csi"), new("fast-csi")},
+		"handed empty":   {nil, new(""), new("")},
 	} {
 		t.Run(name, func(t *testing.T) {
 			props := map[string]any{"name": "shared-data", "size": "5Gi"}
 			maps.Copy(props, tc.props)
+			trait := &oam.Trait{Type: "pvc", Properties: props}
+			if tc.handed != nil {
+				trait.SetStorageClassName(*tc.handed)
+			}
 			bundle := newBundle()
-			if err := (&traits.PVCHandler{}).Apply(&oam.Trait{Type: "pvc", Properties: props}, newApp("api", "default"), bundle); err != nil {
+			if err := (&traits.PVCHandler{}).Apply(trait, newApp("api", "default"), bundle); err != nil {
 				t.Fatalf("Apply: %v", err)
 			}
 			objects, err := bundle.Applications[0].Generate()

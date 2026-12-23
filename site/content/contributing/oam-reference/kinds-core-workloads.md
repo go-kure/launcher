@@ -60,6 +60,9 @@ Text in square brackets is added here to say what a moved sentence refers to.
   - go-kure/launcher#741 (the `pvc` and `configmap` traits as twins of the kinds).
   - go-kure/launcher#742 (an unauthored `storageClassName` comes from the ClusterProfile `pvc`
     capability).
+  - go-kure/launcher#2074 (it comes from the profile's default `StorageClass` class instead, and
+    the `pvc` trait takes a `class` alias in place of `storageClassName`; a pre-GA format
+    change).
   - go-kure/launcher#790 (the four claim-spec fields `selector`, `dataSourceRef`, `volumeName`
     and `volumeAttributesClassName`).
   - go-kure/launcher#794 (`serviceaccount` and `configmap` have no `ApplyPolicy`,

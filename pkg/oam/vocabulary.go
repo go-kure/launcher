@@ -3,7 +3,7 @@ package oam
 // The vocabulary is the one list of class aliases and well-known cluster facts (go-kure/launcher#2074).
 // docs/oam/vocabulary.md is written from it. ParseClusterProfile holds a profile's aliases and facts to it.
 
-// ClassFallback says what is to happen when no class of a cluster serves an alias. Nothing acts on it yet.
+// ClassFallback says what is to happen when no class of a cluster serves an alias. A build applies it to storage aliases.
 type ClassFallback string
 
 const (
@@ -71,7 +71,7 @@ func ClassAliases() []ClassAlias {
 func WellKnownFacts() []WellKnownFact {
 	return []WellKnownFact{
 		{Name: "clusterName", Meaning: "The cluster's own name, unique in the organisation", Example: "prod-eu-1"},
-		{Name: "environment", Meaning: "The stage this cluster serves", Example: "production"},
+		{Name: "environment", Meaning: "The stage this cluster serves; leave it out when the cluster serves several stages", Example: "production"},
 		{Name: "region", Meaning: "Where the cluster runs, in the provider's words", Example: "eu-west"},
 		{Name: "baseDomain", Meaning: "The DNS domain under which applications on this cluster usually live", Example: "example.com"},
 		{Name: "provider", Meaning: "Who runs the machines", Example: "hetzner"},

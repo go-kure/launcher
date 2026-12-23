@@ -42,6 +42,7 @@ On a property:
 | `x-launcher-gate`, `x-launcher-gated-paths`, `x-launcher-value-gated-paths`, `x-launcher-value-gates` | `Gate`, `GatedPaths`, `ValueGatedPaths`, `ValueGates` |
 | `x-launcher-bounded-by` | `BoundedBy` |
 | `x-launcher-derived`, `x-launcher-derived-kind` | `Derived`, `DerivedKind` |
+| `x-launcher-of` | `Of`: the API kinds a `class` property may name a class of. Such a property is written as a `string` whose `enum` is the aliases of those kinds (`oam.ClassAliases`); a kind with no alias gets no `enum` |
 
 A number in `default`, `enum` or a condition's `const` is a `json.Number`, so that it keeps its exact text. A caller
 that writes the schema as YAML uses `sigs.k8s.io/yaml`, which goes through JSON and writes a number (an integer

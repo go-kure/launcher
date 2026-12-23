@@ -31,7 +31,7 @@ func rawStatefulsetPropsWith(extra map[string]any) map[string]any {
 
 // rawStatefulsetClaimTemplate is one raw claim template named name that asks for
 // storage and authors ReadWriteOnce, with no storage class: the kind fills none, and the
-// ClusterProfile `pvc` capability's class lands on a template that authors none.
+// ClusterProfile's default StorageClass class lands on a template that authors none.
 func rawStatefulsetClaimTemplate(name, storage string) map[string]any {
 	return map[string]any{
 		"metadata": map[string]any{"name": name},

@@ -72,17 +72,19 @@ type ComponentCapabilityDefaults interface {
 }
 
 // ComponentCapabilityFiller is an optional interface for ComponentHandlers whose
-// capability defaults land below the top level of their properties, where
-// ComponentCapabilityDefaults cannot reach: the statefulset kind's
-// volumeClaimTemplates entries take the `pvc` capability's storageClassName
-// (go-kure/launcher#761). FillCapabilityDefaults runs right after
+// platform defaults ComponentCapabilityDefaults cannot supply: a value below the
+// top level of their properties, or a claim's default StorageClass class, as the
+// statefulset kind's volumeClaimTemplates entries and the persistentvolumeclaim
+// kind take it (LoweringContext.DefaultStorageClass). FillCapabilityDefaults runs
+// right after
 // ComponentCapabilityDefaults, on unsynthesized components only, and returns the
 // properties ToApplicationConfig receives. On a kind component
 // (ComponentObjectProvider) props no longer holds `objectName`, which the engine
 // took out. It must not mutate props: it returns
 // props itself when it fills nothing, and copies what it changes. It reads a
-// binding only through lctx.Capability, which records the key as consumed; lctx
-// carries nothing else. An error fails the component.
+// binding only through lctx.Capability, which records the key as consumed, and a
+// default class only through lctx.DefaultStorageClass, which the result reports;
+// lctx carries nothing else. An error fails the component.
 type ComponentCapabilityFiller interface {
 	FillCapabilityDefaults(props map[string]any, lctx LoweringContext) (map[string]any, error)
 }

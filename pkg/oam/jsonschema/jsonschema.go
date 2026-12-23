@@ -39,6 +39,10 @@ const (
 	KeyDerived = "x-launcher-derived"
 	// KeyDerivedKind is PropertySchema.DerivedKind.
 	KeyDerivedKind = "x-launcher-derived-kind"
+	// KeyOf is PropertySchema.Of: the API kinds a class property may name a
+	// class of. The property is a string whose enum is the aliases of those
+	// kinds.
+	KeyOf = "x-launcher-of"
 )
 
 // TypeSchemas holds the schema of every registered type, by registered key.
@@ -138,6 +142,8 @@ func convert(s oam.PropertySchema) (map[string]any, error) {
 		return nil, errors.Errorf("declares both type %q and types %v; set exactly one", s.Type, s.Types)
 	}
 	switch {
+	case s.Type == oam.PropertyTypeClass:
+		writeClass(out, s)
 	case s.Type != "":
 		out["type"] = string(s.Type)
 	case len(s.Types) > 0:
@@ -165,6 +171,21 @@ func convert(s oam.PropertySchema) (map[string]any, error) {
 	}
 	writeFacts(out, s)
 	return out, nil
+}
+
+// writeClass writes a class property as the string it is in a document: one of
+// the aliases of its kinds, taken from oam.ClassAliases.
+func writeClass(out map[string]any, s oam.PropertySchema) {
+	out["type"] = string(oam.PropertyTypeString)
+	var aliases []string
+	for _, a := range oam.ClassAliases() {
+		if slices.ContainsFunc(a.APIKinds, func(kind string) bool { return slices.Contains(s.Of, kind) }) {
+			aliases = append(aliases, a.Name)
+		}
+	}
+	if len(aliases) > 0 {
+		out["enum"] = list(aliases)
+	}
 }
 
 func writeValues(out map[string]any, s oam.PropertySchema) error {
@@ -251,6 +272,9 @@ func writeFacts(out map[string]any, s oam.PropertySchema) {
 		out[KeyPlatformReserved] = true
 	}
 	setString(out, KeyGate, s.Gate)
+	if len(s.Of) > 0 {
+		out[KeyOf] = list(s.Of)
+	}
 	if len(s.GatedPaths) > 0 {
 		out[KeyGatedPaths] = stringMap(s.GatedPaths)
 	}

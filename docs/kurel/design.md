@@ -1180,10 +1180,11 @@ nothing is released, so the list can still change freely. The initial list is th
   the class each alias it may take gets on that profile, by `serves` or by a fallback. With
   `--values` as well, it prints the one class each property gets in this install, and why (§10).
 
-Today the class property is selected by key name: the profile entry is chosen by a trait property
-named `scope` (`pkg/oam/transform.go`, `buildCapabilityKey`), it exists on `expose`,
-`ingress` and `httproute` only, and a missing class silently gets the default one
-(`pkg/oam/transform.go`, `resolveCapability`). The store setting is the `secretStoreRef` the existing
+Today a class property is built for StorageClasses only: the `pvc` trait takes `class`, and the
+engine resolves it against the profile's `classes` (`pkg/oam/class.go`). Elsewhere the profile
+entry is still selected by key name: a trait property named `scope` (`pkg/oam/transform.go`,
+`buildCapabilityKey`) exists on `expose`, `ingress` and `httproute` only, and a missing entry
+silently gets the default one (`pkg/oam/transform.go`, `resolveCapability`). The store setting is the `secretStoreRef` the existing
 `external-secret` trait reads from a capability rendering (`pkg/oam/builtin/traits/external_secret.go`).
 
 **Exposure and TLS: two modes per Gateway class.** An Ingress holds its host names and the name of
@@ -1406,7 +1407,7 @@ facts are part of the vocabulary:
 | Fact | Means | Example |
 |---|---|---|
 | `clusterName` | The cluster's own name, unique in the organisation | `prod-eu-1` |
-| `environment` | The stage this cluster serves | `production`, `staging`, `dev` |
+| `environment` | The stage this cluster serves; leave it out when the cluster serves several stages | `production`, `staging`, `dev` |
 | `region` | Where the cluster runs, in the provider's words | `eu-west` |
 | `baseDomain` | The DNS domain under which applications on this cluster usually live | `example.com` |
 | `provider` | Who runs the machines | `hetzner`, `aws`, `on-prem` |

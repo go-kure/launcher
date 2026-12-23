@@ -1,0 +1,26 @@
+# `shared` takes the class that serves it and makes the claim ReadWriteMany.
+# `bulk` has no class serving it, so it takes the default class with a warning
+# (go-kure/launcher#2074).
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: Application
+metadata:
+  name: my-app
+  namespace: default
+spec:
+  components:
+    - name: api
+      type: webservice
+      properties:
+        image: ghcr.io/example/api:v1.0.0
+        port: 8080
+      traits:
+        - type: pvc
+          properties:
+            name: uploads
+            size: 5Gi
+            class: shared
+        - type: pvc
+          properties:
+            name: archive
+            size: 50Gi
+            class: bulk

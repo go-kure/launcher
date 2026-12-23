@@ -1,0 +1,12 @@
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: ClusterProfile
+metadata:
+  name: test-cluster
+spec:
+  classes:
+    - name: standard
+      type: storage.k8s.io/v1/StorageClass
+      default: true
+    - name: cephfs
+      type: storage.k8s.io/v1/StorageClass
+      serves: [shared]

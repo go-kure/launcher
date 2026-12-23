@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"math"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -81,6 +82,30 @@ func TestOpenTraitTakesAnyScope(t *testing.T) {
 		if err := compile(t, all.Traits["open"]).Validate(asRead(t, written)); err != nil {
 			t.Errorf("schema refuses scope %v: %v", scope, err)
 		}
+	}
+}
+
+// TestClassProperty pins how a class property is published: a string, the
+// aliases of its kinds as enum, and the kinds under KeyOf. The enum is held to
+// the vocabulary table, so an alias added there and missing here fails.
+func TestClassProperty(t *testing.T) {
+	const kind = "storage.k8s.io/v1/StorageClass"
+	got, err := jsonschema.Property(oam.PropertySchema{Type: oam.PropertyTypeClass, Of: []string{kind}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var aliases []any
+	for _, a := range oam.ClassAliases() {
+		if slices.Contains(a.APIKinds, kind) {
+			aliases = append(aliases, a.Name)
+		}
+	}
+	if len(aliases) == 0 {
+		t.Fatal("the vocabulary names no StorageClass alias")
+	}
+	want := map[string]any{"type": "string", "enum": aliases, jsonschema.KeyOf: []any{kind}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v, want %v", got, want)
 	}
 }
 

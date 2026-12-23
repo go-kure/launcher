@@ -2,6 +2,7 @@ package kurel
 
 import (
 	"bytes"
+	"maps"
 	"reflect"
 	"strings"
 	"testing"
@@ -112,14 +113,17 @@ func claimDoc(t *testing.T, docs []map[string]any, name string) map[string]any {
 // which names the owner there.
 func TestPVCTwin_SameClaimBothWays(t *testing.T) {
 	cases := []struct {
-		name        string
-		props       map[string]any
+		name  string
+		props map[string]any
+		// trait is the trait's spelling of the intent, where it differs.
+		trait       map[string]any
 		ownerTraits []string
 	}{
 		{name: "size only", props: map[string]any{"size": "5Gi"}},
-		{name: "storage class", props: map[string]any{"size": "5Gi", "storageClassName": "fast"}},
-		{name: "explicit empty storage class", props: map[string]any{"size": "1Gi", "storageClassName": ""}},
-		{name: "null storage class", props: map[string]any{"size": "1Gi", "storageClassName": nil}},
+		{name: "storage class", props: map[string]any{"size": "5Gi", "storageClassName": "fast-csi"},
+			trait: map[string]any{"size": "5Gi", "class": "fast"}},
+		{name: "null storage class", props: map[string]any{"size": "1Gi", "storageClassName": nil},
+			trait: map[string]any{"size": "1Gi", "class": nil}},
 		{name: "access modes", props: map[string]any{"size": "1Gi", "accessModes": []any{"ReadWriteMany", "ReadOnlyMany"}}},
 		{name: "read write once pod alone", props: map[string]any{"size": "1Gi", "accessModes": []any{"ReadWriteOncePod"}}},
 		{name: "null access modes", props: map[string]any{"size": "1Gi", "accessModes": nil}},
@@ -132,7 +136,7 @@ func TestPVCTwin_SameClaimBothWays(t *testing.T) {
 		{name: "data source ref", props: map[string]any{"size": "1Gi", "dataSourceRef": map[string]any{
 			"apiGroup": "snapshot.storage.k8s.io", "kind": "VolumeSnapshot", "name": "nightly",
 		}}},
-		{name: "volume name", props: map[string]any{"size": "1Gi", "storageClassName": "", "volumeName": "pv-archive-0"}},
+		{name: "volume name", props: map[string]any{"size": "1Gi", "volumeName": "pv-archive-0"}},
 		{name: "volume attributes class", props: map[string]any{"size": "1Gi", "volumeAttributesClassName": "gold"}},
 		{name: "null claim spec fields", props: map[string]any{
 			"size": "1Gi", "selector": nil, "dataSourceRef": nil, "volumeName": nil, "volumeAttributesClassName": nil,
@@ -142,11 +146,14 @@ func TestPVCTwin_SameClaimBothWays(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			kindDocs, kindErr, err := buildPVCDocs(t, pvcTwinApp(t, false, "data", tc.props, tc.ownerTraits...))
+			if tc.trait == nil {
+				tc.trait = tc.props
+			}
+			kindDocs, kindErr, err := buildPVCDocsWithProfile(t, pvcTwinApp(t, false, "data", tc.props, tc.ownerTraits...), twinClassClusterYAML)
 			if err != nil {
 				t.Fatalf("kind path: %v\n%s", err, kindErr)
 			}
-			traitDocs, traitErr, err := buildPVCDocs(t, pvcTwinApp(t, true, "data", tc.props, tc.ownerTraits...))
+			traitDocs, traitErr, err := buildPVCDocsWithProfile(t, pvcTwinApp(t, true, "data", tc.trait, tc.ownerTraits...), twinClassClusterYAML)
 			if err != nil {
 				t.Fatalf("trait path: %v\n%s", err, traitErr)
 			}
@@ -178,39 +185,46 @@ func TestPVCTwin_SameClaimBothWays(t *testing.T) {
 			// intent to.
 			assertTwinDeliveryIntent(t, "data", tc.ownerTraits,
 				pvcTwinApp(t, false, "data", tc.props, tc.ownerTraits...),
-				pvcTwinApp(t, true, "data", tc.props, tc.ownerTraits...))
+				pvcTwinApp(t, true, "data", tc.trait, tc.ownerTraits...))
 			assertNoFluxObjectKeys(t, kindClaim, traitClaim)
 		})
 	}
 }
 
-// pvcCapabilityClusterYAML is testClusterYAML plus a `pvc` capability that
-// supplies a platform storageClassName default.
-const pvcCapabilityClusterYAML = testClusterYAML + `    pvc:
-      rendering:
-        storageClassName: platform-ssd
+// twinClassClusterYAML is testClusterYAML plus a default StorageClass class and
+// one that serves `fast`.
+const twinClassClusterYAML = testClusterYAML + `  classes:
+    - name: platform-ssd
+      type: storage.k8s.io/v1/StorageClass
+      default: true
+    - name: fast-csi
+      type: storage.k8s.io/v1/StorageClass
+      serves: [fast]
 `
 
-// TestPVCTwin_CapabilityDefaultBothWays requires the kind and the trait to take
-// the same storageClassName under a ClusterProfile `pvc` binding
-// (go-kure/launcher#742): the platform class fills an unset or null value on
-// both paths, and an authored value, "" included, wins on both.
-func TestPVCTwin_CapabilityDefaultBothWays(t *testing.T) {
+// TestPVCTwin_DefaultClassBothWays requires the kind and the trait to take the
+// same storageClassName from the ClusterProfile's classes (go-kure/launcher#2074):
+// the default class fills an unset or null value on both paths, and the trait's
+// alias names the class the kind writes.
+func TestPVCTwin_DefaultClassBothWays(t *testing.T) {
 	cases := []struct {
-		name  string
-		props map[string]any
-		want  any // the claim's spec.storageClassName; nil means absent
+		name        string
+		kind, trait map[string]any
+		want        string // the claim's spec.storageClassName
 	}{
-		{name: "unset takes the platform class", props: map[string]any{"size": "1Gi"}, want: "platform-ssd"},
-		{name: "null takes the platform class", props: map[string]any{"size": "1Gi", "storageClassName": nil}, want: "platform-ssd"},
-		{name: "authored class wins", props: map[string]any{"size": "1Gi", "storageClassName": "slow"}, want: "slow"},
-		{name: "authored empty string wins", props: map[string]any{"size": "1Gi", "storageClassName": ""}, want: ""},
+		{name: "unset takes the default class", kind: map[string]any{"size": "1Gi"}, trait: map[string]any{"size": "1Gi"}, want: "platform-ssd"},
+		{name: "null takes the default class", kind: map[string]any{"size": "1Gi", "storageClassName": nil}, trait: map[string]any{"size": "1Gi", "class": nil}, want: "platform-ssd"},
+		{name: "a named class wins", kind: map[string]any{"size": "1Gi", "storageClassName": "fast-csi"}, trait: map[string]any{"size": "1Gi", "class": "fast"}, want: "fast-csi"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			var claims []map[string]any
 			for _, viaTrait := range []bool{false, true} {
-				docs, stderr, err := buildPVCDocsWithProfile(t, pvcTwinApp(t, viaTrait, "data", tc.props), pvcCapabilityClusterYAML)
+				props := tc.kind
+				if viaTrait {
+					props = tc.trait
+				}
+				docs, stderr, err := buildPVCDocsWithProfile(t, pvcTwinApp(t, viaTrait, "data", props), twinClassClusterYAML)
 				if err != nil {
 					t.Fatalf("viaTrait=%v: %v\n%s", viaTrait, err, stderr)
 				}
@@ -239,27 +253,19 @@ func TestPVCTwin_CapabilityDefaultBothWays(t *testing.T) {
 // roleVolumeTwinApp returns an Application with one role component "api" of
 // kind that mounts the claim "api-data" at /data either way: as a pvc volume
 // "data" describing the claim, or as an authored pvc trait "api-data" the
-// volume references by claimName. volumeProps are the claim fields as the
-// volume names them; the trait takes the same ones, storageClass renamed to
-// its storageClassName.
-func roleVolumeTwinApp(t *testing.T, kind string, viaTrait bool, volumeProps map[string]any) string {
+// volume references by claimName. props are the claim fields as the chosen way
+// names them.
+func roleVolumeTwinApp(t *testing.T, kind string, viaTrait bool, props map[string]any) string {
 	t.Helper()
 	vol := map[string]any{"name": "data", "type": "pvc", "mountPath": "/data"}
 	comp := map[string]any{"name": "api", "type": kind}
 	if viaTrait {
 		traitProps := map[string]any{"name": "api-data"}
-		for k, v := range volumeProps {
-			if k == "storageClass" {
-				k = "storageClassName"
-			}
-			traitProps[k] = v
-		}
+		maps.Copy(traitProps, props)
 		vol["claimName"] = "api-data"
 		comp["traits"] = []any{map[string]any{"type": "pvc", "properties": traitProps}}
 	} else {
-		for k, v := range volumeProps {
-			vol[k] = v
-		}
+		maps.Copy(vol, props)
 	}
 	comp["properties"] = map[string]any{"image": "ghcr.io/example/api:v1.0.0", "volumes": []any{vol}}
 	app := map[string]any{
@@ -275,29 +281,35 @@ func roleVolumeTwinApp(t *testing.T, kind string, viaTrait bool, volumeProps map
 	return string(out)
 }
 
-// TestPVCTwin_RoleVolumeTakesTheCapabilityDefault requires a webservice or
-// worker pvc volume and an authored pvc trait to build the same claim under a
-// ClusterProfile `pvc` binding (go-kure/launcher#746). The volume's claim is a
-// sealed trait the rule synthesizes, which the engine merges no rendering
-// into, so the rule fills the platform class itself: unset or null takes it,
-// and an authored class, "" included, wins, as on the trait.
-func TestPVCTwin_RoleVolumeTakesTheCapabilityDefault(t *testing.T) {
+// TestPVCTwin_RoleVolumeTakesTheDefaultClass requires a webservice or worker
+// pvc volume and an authored pvc trait to build the same claim on a cluster
+// with classes (go-kure/launcher#2074): unset or null takes the default class,
+// and a volume's storageClass is the name the trait's alias resolves to. A
+// volume's "" requests no class, which the trait cannot write.
+func TestPVCTwin_RoleVolumeTakesTheDefaultClass(t *testing.T) {
 	cases := []struct {
-		name  string
-		props map[string]any
-		want  any // the claim's spec.storageClassName; nil means absent
+		name          string
+		volume, trait map[string]any // trait nil: no spelling on the trait
+		want          string         // the claim's spec.storageClassName
 	}{
-		{name: "unset takes the platform class", props: map[string]any{"size": "1Gi"}, want: "platform-ssd"},
-		{name: "null takes the platform class", props: map[string]any{"size": "1Gi", "storageClass": nil}, want: "platform-ssd"},
-		{name: "authored class wins", props: map[string]any{"size": "1Gi", "storageClass": "slow"}, want: "slow"},
-		{name: "authored empty string wins", props: map[string]any{"size": "1Gi", "storageClass": ""}, want: ""},
+		{name: "unset takes the default class", volume: map[string]any{"size": "1Gi"}, trait: map[string]any{"size": "1Gi"}, want: "platform-ssd"},
+		{name: "null takes the default class", volume: map[string]any{"size": "1Gi", "storageClass": nil}, trait: map[string]any{"size": "1Gi", "class": nil}, want: "platform-ssd"},
+		{name: "a named class wins", volume: map[string]any{"size": "1Gi", "storageClass": "fast-csi"}, trait: map[string]any{"size": "1Gi", "class": "fast"}, want: "fast-csi"},
+		{name: "authored empty string wins", volume: map[string]any{"size": "1Gi", "storageClass": ""}, want: ""},
 	}
 	for _, kind := range []string{"webservice", "worker"} {
 		for _, tc := range cases {
 			t.Run(kind+"/"+tc.name, func(t *testing.T) {
 				var claims []map[string]any
 				for _, viaTrait := range []bool{false, true} {
-					docs, stderr, err := buildPVCDocsWithProfile(t, roleVolumeTwinApp(t, kind, viaTrait, tc.props), pvcCapabilityClusterYAML)
+					props := tc.volume
+					if viaTrait {
+						if tc.trait == nil {
+							continue
+						}
+						props = tc.trait
+					}
+					docs, stderr, err := buildPVCDocsWithProfile(t, roleVolumeTwinApp(t, kind, viaTrait, props), twinClassClusterYAML)
 					if err != nil {
 						t.Fatalf("viaTrait=%v: %v\n%s", viaTrait, err, stderr)
 					}
@@ -312,7 +324,7 @@ func TestPVCTwin_RoleVolumeTakesTheCapabilityDefault(t *testing.T) {
 					}
 					claims = append(claims, claim)
 				}
-				if !reflect.DeepEqual(claims[0], claims[1]) {
+				if len(claims) == 2 && !reflect.DeepEqual(claims[0], claims[1]) {
 					v, _ := yaml.Marshal(claims[0])
 					tr, _ := yaml.Marshal(claims[1])
 					t.Errorf("claims differ\nvolume:\n%s\ntrait:\n%s", v, tr)
@@ -352,25 +364,25 @@ func claimTemplateApp(t *testing.T, props map[string]any) string {
 	return string(out)
 }
 
-// TestPVCTwin_ClaimTemplateTakesTheCapabilityDefault requires a statefulset
-// volumeClaimTemplates entry to take the same storageClassName under a
-// ClusterProfile `pvc` binding as an authored pvc trait (go-kure/launcher#761):
-// the platform class fills an unset or null value, and an authored value, ""
+// TestPVCTwin_ClaimTemplateTakesTheDefaultClass requires a statefulset
+// volumeClaimTemplates entry to take the same storageClassName from the
+// ClusterProfile's classes as an authored pvc trait (go-kure/launcher#2074):
+// the default class fills an unset or null value, and an authored name, ""
 // included, wins. The template's spec is compared with the trait claim's spec.
-func TestPVCTwin_ClaimTemplateTakesTheCapabilityDefault(t *testing.T) {
+func TestPVCTwin_ClaimTemplateTakesTheDefaultClass(t *testing.T) {
 	cases := []struct {
-		name  string
-		props map[string]any
-		want  any // spec.storageClassName; nil means absent
+		name            string
+		template, trait map[string]any // trait nil: no spelling on the trait
+		want            string         // spec.storageClassName
 	}{
-		{name: "unset takes the platform class", props: map[string]any{"size": "1Gi"}, want: "platform-ssd"},
-		{name: "null takes the platform class", props: map[string]any{"size": "1Gi", "storageClassName": nil}, want: "platform-ssd"},
-		{name: "authored class wins", props: map[string]any{"size": "1Gi", "storageClassName": "slow"}, want: "slow"},
-		{name: "authored empty string wins", props: map[string]any{"size": "1Gi", "storageClassName": ""}, want: ""},
+		{name: "unset takes the default class", template: map[string]any{"size": "1Gi"}, trait: map[string]any{"size": "1Gi"}, want: "platform-ssd"},
+		{name: "null takes the default class", template: map[string]any{"size": "1Gi", "storageClassName": nil}, trait: map[string]any{"size": "1Gi", "class": nil}, want: "platform-ssd"},
+		{name: "a named class wins", template: map[string]any{"size": "1Gi", "storageClassName": "fast-csi"}, trait: map[string]any{"size": "1Gi", "class": "fast"}, want: "fast-csi"},
+		{name: "authored empty string wins", template: map[string]any{"size": "1Gi", "storageClassName": ""}, want: ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			docs, stderr, err := buildPVCDocsWithProfile(t, claimTemplateApp(t, tc.props), pvcCapabilityClusterYAML)
+			docs, stderr, err := buildPVCDocsWithProfile(t, claimTemplateApp(t, tc.template), twinClassClusterYAML)
 			if err != nil {
 				t.Fatalf("template: %v\n%s", err, stderr)
 			}
@@ -391,19 +403,18 @@ func TestPVCTwin_ClaimTemplateTakesTheCapabilityDefault(t *testing.T) {
 			}
 			templateSpec, _ := template["spec"].(map[string]any)
 
-			docs, stderr, err = buildPVCDocsWithProfile(t, pvcTwinApp(t, true, "data", tc.props), pvcCapabilityClusterYAML)
+			got, present := templateSpec["storageClassName"]
+			if !present || got != tc.want {
+				t.Errorf("template spec.storageClassName = %#v (present %v), want %q", got, present, tc.want)
+			}
+			if tc.trait == nil {
+				return
+			}
+			docs, stderr, err = buildPVCDocsWithProfile(t, pvcTwinApp(t, true, "data", tc.trait), twinClassClusterYAML)
 			if err != nil {
 				t.Fatalf("trait: %v\n%s", err, stderr)
 			}
 			traitSpec, _ := claimDoc(t, docs, "data")["spec"].(map[string]any)
-
-			got, present := templateSpec["storageClassName"]
-			if !present {
-				got = nil
-			}
-			if got != tc.want {
-				t.Errorf("template spec.storageClassName = %#v (present %v), want %#v", got, present, tc.want)
-			}
 			if !reflect.DeepEqual(templateSpec, traitSpec) {
 				ts, _ := yaml.Marshal(templateSpec)
 				tr, _ := yaml.Marshal(traitSpec)
@@ -433,12 +444,14 @@ func TestPVCTwin_SameRefusalsBothWays(t *testing.T) {
 		want  string
 		// wantEnd, when set, is what the refusal must end with.
 		wantEnd string
+		// kindOnly marks a property the trait does not have.
+		kindOnly bool
 	}{
 		{name: "non-string size", props: map[string]any{"size": 5}, want: "properties.size: expected string"},
 		{name: "zero size", props: map[string]any{"size": "0"}, want: "size: must be positive"},
 		{name: "invalid size", props: map[string]any{"size": "lots"}, want: "size: invalid quantity"},
-		{name: "non-string storage class", props: map[string]any{"size": "1Gi", "storageClassName": 3}, want: "properties.storageClassName: expected string"},
-		{name: "invalid storage class", props: map[string]any{"size": "1Gi", "storageClassName": "Fast_SSD"}, want: "storageClassName: invalid storageClass"},
+		{name: "non-string storage class", props: map[string]any{"size": "1Gi", "storageClassName": 3}, want: "properties.storageClassName: expected string", kindOnly: true},
+		{name: "invalid storage class", props: map[string]any{"size": "1Gi", "storageClassName": "Fast_SSD"}, want: "storageClassName: invalid storageClass", kindOnly: true},
 		{name: "non-array access modes", props: map[string]any{"size": "1Gi", "accessModes": "ReadWriteOnce"}, want: "properties.accessModes: expected array"},
 		{name: "empty access modes", props: map[string]any{"size": "1Gi", "accessModes": []any{}}, want: "accessModes: at least one access mode is required"},
 		{name: "empty access mode element", props: map[string]any{"size": "1Gi", "accessModes": []any{""}}, want: "properties.accessModes[0]: value  not in allowed set"},
@@ -461,6 +474,9 @@ func TestPVCTwin_SameRefusalsBothWays(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, viaTrait := range []bool{false, true} {
+				if viaTrait && tc.kindOnly {
+					continue
+				}
 				_, stderr, err := buildPVCDocs(t, pvcTwinApp(t, viaTrait, "data", tc.props))
 				if err == nil {
 					t.Errorf("viaTrait=%v: build succeeded, want a refusal containing %q", viaTrait, tc.want)
