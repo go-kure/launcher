@@ -69,7 +69,7 @@ functions:
     proof: pkg/kurel/secret_twin_test.go:TestSecretTwin_SameSecretBothWays
   - id: storage-and-backup
     name: Storage and backups
-    does: Describe disk storage, snapshots and VolSync backups, and mount a volume into a workload's containers. A claim takes a storage class by alias (fast, bulk or shared) or the Cluster Profile's default class.
+    does: Describe disks, snapshots and VolSync backups, mount volumes, and give a claim its storage class by alias or default.
     read: 2026-12-23
     surfaces:
       - /component/csidriver
