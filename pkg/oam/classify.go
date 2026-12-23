@@ -51,6 +51,12 @@ func ApplicationLabelKeyForDomain(domain string) string {
 	return domainOrDefault(domain) + "/application"
 }
 
+// PartLabelKeyForDomain returns the "<domain>/part" label key; empty domain uses
+// DefaultDomain. Pure derivation with no validation.
+func PartLabelKeyForDomain(domain string) string {
+	return domainOrDefault(domain) + "/part"
+}
+
 // validTiers is the set of valid tier values for annotation validation.
 var validTiers = map[Tier]bool{
 	TierInfra:    true,

@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: minimal
+    launcher.gokure.dev/part: minimal
   name: minimal
   namespace: default
 template:
@@ -11,6 +12,7 @@ template:
     labels:
       launcher.gokure.dev/application: my-app
       launcher.gokure.dev/component: minimal
+      launcher.gokure.dev/part: minimal
   spec:
     containers:
     - image: ghcr.io/example/app:v1.0.0
@@ -23,6 +25,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: batch
+    launcher.gokure.dev/part: batch
   name: batch
   namespace: default
 template:
@@ -32,6 +35,7 @@ template:
     labels:
       launcher.gokure.dev/application: my-app
       launcher.gokure.dev/component: batch
+      launcher.gokure.dev/part: batch
       tier: batch
   spec:
     activeDeadlineSeconds: 600

@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: web
+    launcher.gokure.dev/part: web
   name: web
   namespace: default
 spec:
@@ -11,12 +12,14 @@ spec:
     matchLabels:
       launcher.gokure.dev/application: my-app
       launcher.gokure.dev/component: web
+      launcher.gokure.dev/part: web
   strategy: {}
   template:
     metadata:
       labels:
         launcher.gokure.dev/application: my-app
         launcher.gokure.dev/component: web
+        launcher.gokure.dev/part: web
     spec:
       affinity:
         podAntiAffinity:
@@ -26,6 +29,7 @@ spec:
                 matchLabels:
                   launcher.gokure.dev/application: my-app
                   launcher.gokure.dev/component: web
+                  launcher.gokure.dev/part: web
               topologyKey: kubernetes.io/hostname
             weight: 100
       containers:
@@ -47,6 +51,7 @@ spec:
           matchLabels:
             launcher.gokure.dev/application: my-app
             launcher.gokure.dev/component: web
+            launcher.gokure.dev/part: web
         maxSkew: 1
         topologyKey: kubernetes.io/hostname
         whenUnsatisfiable: DoNotSchedule
@@ -57,6 +62,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: web
+    launcher.gokure.dev/part: web
   name: web
   namespace: default
 spec:
@@ -68,6 +74,7 @@ spec:
   selector:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: web
+    launcher.gokure.dev/part: web
   type: ClusterIP
 ---
 apiVersion: v1
@@ -77,6 +84,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: web
+    launcher.gokure.dev/part: web
   name: web
   namespace: default
 ---
@@ -86,6 +94,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: web
+    launcher.gokure.dev/part: web
   name: web-ingress
   namespace: default
 spec:
@@ -107,6 +116,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: web
+    launcher.gokure.dev/part: web
   name: web-hpa
   namespace: default
 spec:
@@ -130,6 +140,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: web
+    launcher.gokure.dev/part: web
   name: web-allow-ingress-traffic
   namespace: default
 spec:

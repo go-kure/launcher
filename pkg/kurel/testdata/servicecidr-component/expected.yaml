@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: extra-services
+    launcher.gokure.dev/part: extra-services
   name: extra-services
 spec:
   cidrs:
@@ -16,6 +17,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: single-family
+    launcher.gokure.dev/part: single-family
   name: services-v4
 spec:
   cidrs:

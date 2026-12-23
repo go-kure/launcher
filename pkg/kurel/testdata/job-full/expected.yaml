@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-job
     launcher.gokure.dev/component: migrate
+    launcher.gokure.dev/part: migrate
   name: migrate
   namespace: default
 spec:
@@ -27,6 +28,7 @@ spec:
       labels:
         launcher.gokure.dev/application: my-job
         launcher.gokure.dev/component: migrate
+        launcher.gokure.dev/part: migrate
     spec:
       containers:
       - image: ghcr.io/example/migrate:v1.0.0

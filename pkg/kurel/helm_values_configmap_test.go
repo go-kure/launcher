@@ -100,6 +100,7 @@ func TestHelmValuesConfigMap_Emitted(t *testing.T) {
 		want := map[string]string{
 			oam.ApplicationLabelKeyForDomain(kurelDomain): "app",
 			kurelComponentLabel:                           oam.ComponentLabelValue("podinfo"),
+			kurelPartLabel:                                oam.ComponentLabelValue("podinfo"),
 		}
 		if !maps.Equal(cm.Labels, want) {
 			t.Errorf("fluxNS %q: ConfigMap labels %v, want %v", fluxNS, cm.Labels, want)

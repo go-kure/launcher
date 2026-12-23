@@ -95,7 +95,7 @@ func (h *CronjobHandler) PropertySchema() map[string]oam.PropertySchema {
 
 // schema derives what PropertySchema publishes.
 func (h *CronjobHandler) schema() map[string]oam.PropertySchema {
-	jobTemplate := jobTemplateSchema("Required. CronJob spec.jobTemplate: the Job each run creates, its `metadata` and its `spec`. The pod template under spec.template is held to what the pod kind holds its own to (containers required, the image rule, ephemeralContainers, priority and overhead refused) and to the environment policy; its metadata.labels gains the application and component labels, and an authored value of either that differs is refused. The Job's spec.selector and spec.manualSelector true are refused: the API server generates the selector.")
+	jobTemplate := jobTemplateSchema("Required. CronJob spec.jobTemplate: the Job each run creates, its `metadata` and its `spec`. The pod template under spec.template is held to what the pod kind holds its own to (containers required, the image rule, ephemeralContainers, priority and overhead refused) and to the environment policy; its metadata.labels gains the application, component and part labels, and an authored value of any of them that differs is refused. The Job's spec.selector and spec.manualSelector true are refused: the API server generates the selector.")
 	jobTemplate.Required = true
 	return withAPIDepth("cronjob", oam.DeclareBounds(map[string]oam.PropertySchema{
 		"schedule":                   {Type: oam.PropertyTypeString, Required: true, Description: "Required. CronJob spec.schedule: a standard 5-field cron expression (e.g. \"0 2 * * *\"), an @-descriptor (@yearly, @annually, @monthly, @weekly, @daily, @midnight, @hourly), or \"@every <duration>\" (e.g. \"@every 1h30m\")."},
@@ -141,7 +141,7 @@ func (h *CronjobHandler) ToApplicationConfig(component *oam.Component, namespace
 
 		imageLevel: level,
 	}
-	cfg.selectorLabels = component.SelectorLabels()
+	cfg.selectorLabels = component.PartSelectorLabels()
 	if _, err := cfg.validate(component.Name); err != nil {
 		return nil, err
 	}

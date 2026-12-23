@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: upstream
+    launcher.gokure.dev/part: upstream
   name: upstream
   namespace: metallb-system
 spec:
@@ -41,6 +42,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: unnumbered
+    launcher.gokure.dev/part: unnumbered
   name: leaf
   namespace: metallb-system
 spec:

@@ -137,7 +137,7 @@ func (r WorkerRule) LowerComponent(comp *oam.Component, lctx oam.LoweringContext
 	// Every declared key the rule does not evaluate itself, as written
 	// (roleKeys, which the key map the rule publishes is built from).
 	props := r.keys().forward(comp.Properties)
-	if affinity := buildAffinity(opinions.affinity, comp.SelectorLabels()); affinity != nil {
+	if affinity := buildAffinity(opinions.affinity, comp.PartSelectorLabels()); affinity != nil {
 		raw, err := runtime.DefaultUnstructuredConverter.ToUnstructured(affinity)
 		if err != nil {
 			return oam.LoweringResult{}, errors.Wrap(err, "affinity: converting the evaluated shorthand")

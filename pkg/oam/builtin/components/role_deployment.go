@@ -129,7 +129,7 @@ func (h *RoleDeploymentHandler) Endpoints(component *oam.Component) ([]netpol.En
 func (h *RoleDeploymentHandler) ToApplicationConfig(component *oam.Component, namespace string) (stack.ApplicationConfig, error) {
 	level := component.ImageLevel()
 	config := &RoleDeploymentConfig{
-		selectorLabels: component.SelectorLabels(),
+		selectorLabels: component.PartSelectorLabels(),
 		Name:           component.Name,
 		ObjectName:     componentObjectName(component),
 		Metadata:       component.ObjectMetadata(),

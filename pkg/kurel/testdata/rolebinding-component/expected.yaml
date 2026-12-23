@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: pod-reader
+    launcher.gokure.dev/part: pod-reader
   name: pod-reader
   namespace: default
 rules:
@@ -21,6 +22,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: read-pods
+    launcher.gokure.dev/part: read-pods
   name: read-pods
   namespace: default
 roleRef:
@@ -40,6 +42,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: view
+    launcher.gokure.dev/part: view
   name: view
   namespace: default
 roleRef:

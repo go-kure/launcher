@@ -125,6 +125,7 @@ func TestConfigMapTwin_SameConfigMapBothWays(t *testing.T) {
 			for _, cm := range []map[string]any{kindCM, traitCM} {
 				labels := cm["metadata"].(map[string]any)["labels"].(map[string]any)
 				delete(labels, kurelComponentLabel)
+				delete(labels, kurelPartLabel)
 			}
 
 			if !reflect.DeepEqual(kindCM, traitCM) {

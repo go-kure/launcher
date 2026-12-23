@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: db-allow
+    launcher.gokure.dev/part: db-allow
   name: db-allow
   namespace: default
 spec:
@@ -40,6 +41,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: default-deny
+    launcher.gokure.dev/part: default-deny
   name: default-deny
   namespace: default
 spec:

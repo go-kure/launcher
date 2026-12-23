@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: team-a
+    launcher.gokure.dev/part: team-a
   name: team-a
 spec: {}
 ---
@@ -13,6 +14,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: team-b
+    launcher.gokure.dev/part: team-b
   name: team-b
 spec:
   finalizers:

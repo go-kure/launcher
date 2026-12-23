@@ -348,7 +348,7 @@ func (o *ownedConfig) checkReservedHolder(held heldMetadata, refusal ReservedMet
 		return errors.Errorf("reserved metadata keys: %s: %s%w", refusal.Object, in.prefix(), err)
 	}
 	for _, key := range slices.Sorted(maps.Keys(labels)) {
-		if key == ApplicationLabelKeyForDomain(o.selectors.domain) || key == ComponentLabelKeyForDomain(o.selectors.domain) {
+		if key == ApplicationLabelKeyForDomain(o.selectors.domain) || key == ComponentLabelKeyForDomain(o.selectors.domain) || key == PartLabelKeyForDomain(o.selectors.domain) {
 			continue
 		}
 		if entry, ok := o.reserved.entryFor(key); ok {

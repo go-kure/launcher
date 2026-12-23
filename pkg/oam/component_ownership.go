@@ -31,9 +31,9 @@ import (
 // a whole. The transform's last step records that on each application
 // (markComponentOwnership): it wraps the application's config in an ownedConfig,
 // which reports the owner (ComponentNamed, GeneratedApplication.Component) and
-// puts the application and component labels on every object the config
-// generates, and on the pod templates among them. They are the labels every
-// selector launcher writes picks pods by (selector_labels.go), so a selector
+// puts the application, component and part labels on every object the config
+// generates, and on the pod templates among them. They are the labels the
+// selectors launcher writes pick pods by (selector_labels.go), so a selector
 // for a component matches that component's pods without the caller labelling
 // anything.
 

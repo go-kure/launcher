@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: shop-tls
+    launcher.gokure.dev/part: shop-tls
   name: shop-tls
   namespace: default
 spec:
@@ -37,6 +38,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: internal
+    launcher.gokure.dev/part: internal
   name: internal
   namespace: default
 spec:

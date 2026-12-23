@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: media
+    launcher.gokure.dev/part: media
   name: media
   namespace: default
 spec:
@@ -20,6 +21,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: raw
+    launcher.gokure.dev/part: raw
   name: raw
   namespace: default
 spec:
@@ -37,6 +39,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: archive
+    launcher.gokure.dev/part: archive
   name: archive
   namespace: default
 spec:
@@ -63,6 +66,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: restored
+    launcher.gokure.dev/part: restored
   name: restored
   namespace: default
 spec:

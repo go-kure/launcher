@@ -1072,6 +1072,7 @@ var configContracts = map[string]configContract{
 	"identityPortMapper":           {method: "IdentityTargetPorts"},
 
 	"Enforceable":                   {notForwarded: "asserted as each config is created, before the wrap"},
+	"DefaultSelectorSetter":         {notForwarded: "asserted once every config is created, before any trait or the wrap"},
 	"LayoutKustomizationNameSetter": {notForwarded: "asserted where the bundle is built, before any trait or the wrap"},
 	"trafficSourceCollector":        {notForwarded: "a trait sub-application contract the NetworkPolicy synthesis reads before the wrap"},
 	"backendRefTargetCollector":     {notForwarded: "a trait sub-application contract the NetworkPolicy synthesis reads before the wrap"},

@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-worker
     launcher.gokure.dev/component: backend
+    launcher.gokure.dev/part: backend
   name: backend
   namespace: default
 spec:
@@ -12,12 +13,14 @@ spec:
     matchLabels:
       launcher.gokure.dev/application: my-worker
       launcher.gokure.dev/component: backend
+      launcher.gokure.dev/part: backend
   strategy: {}
   template:
     metadata:
       labels:
         launcher.gokure.dev/application: my-worker
         launcher.gokure.dev/component: backend
+        launcher.gokure.dev/part: backend
     spec:
       affinity:
         nodeAffinity:
@@ -38,6 +41,7 @@ spec:
               matchLabels:
                 launcher.gokure.dev/application: my-worker
                 launcher.gokure.dev/component: backend
+                launcher.gokure.dev/part: backend
             topologyKey: topology.kubernetes.io/zone
       containers:
       - image: ghcr.io/example/worker:v1.0.0
@@ -54,6 +58,7 @@ spec:
           matchLabels:
             launcher.gokure.dev/application: my-worker
             launcher.gokure.dev/component: backend
+            launcher.gokure.dev/part: backend
         maxSkew: 1
         topologyKey: kubernetes.io/hostname
         whenUnsatisfiable: DoNotSchedule
@@ -61,6 +66,7 @@ spec:
           matchLabels:
             launcher.gokure.dev/application: my-worker
             launcher.gokure.dev/component: backend
+            launcher.gokure.dev/part: backend
         maxSkew: 1
         topologyKey: topology.kubernetes.io/zone
         whenUnsatisfiable: ScheduleAnyway
@@ -72,5 +78,6 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-worker
     launcher.gokure.dev/component: backend
+    launcher.gokure.dev/part: backend
   name: backend
   namespace: default

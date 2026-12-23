@@ -171,6 +171,7 @@ func TestPVCTwin_SameClaimBothWays(t *testing.T) {
 			for _, claim := range []map[string]any{kindClaim, traitClaim} {
 				labels := claim["metadata"].(map[string]any)["labels"].(map[string]any)
 				delete(labels, kurelComponentLabel)
+				delete(labels, kurelPartLabel)
 			}
 
 			if !reflect.DeepEqual(kindClaim, traitClaim) {
@@ -239,6 +240,7 @@ func TestPVCTwin_DefaultClassBothWays(t *testing.T) {
 				}
 				labels := claim["metadata"].(map[string]any)["labels"].(map[string]any)
 				delete(labels, kurelComponentLabel)
+				delete(labels, kurelPartLabel)
 				claims = append(claims, claim)
 			}
 			if !reflect.DeepEqual(claims[0], claims[1]) {

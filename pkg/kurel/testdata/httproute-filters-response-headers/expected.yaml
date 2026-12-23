@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: vaultwarden
     launcher.gokure.dev/component: vaultwarden
+    launcher.gokure.dev/part: vaultwarden
   name: vaultwarden
   namespace: default
 spec:
@@ -12,12 +13,14 @@ spec:
     matchLabels:
       launcher.gokure.dev/application: vaultwarden
       launcher.gokure.dev/component: vaultwarden
+      launcher.gokure.dev/part: vaultwarden
   strategy: {}
   template:
     metadata:
       labels:
         launcher.gokure.dev/application: vaultwarden
         launcher.gokure.dev/component: vaultwarden
+        launcher.gokure.dev/part: vaultwarden
     spec:
       containers:
       - image: vaultwarden/server:1.32.0
@@ -40,6 +43,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: vaultwarden
     launcher.gokure.dev/component: vaultwarden
+    launcher.gokure.dev/part: vaultwarden
   name: vaultwarden
   namespace: default
 spec:
@@ -51,6 +55,7 @@ spec:
   selector:
     launcher.gokure.dev/application: vaultwarden
     launcher.gokure.dev/component: vaultwarden
+    launcher.gokure.dev/part: vaultwarden
   type: ClusterIP
 ---
 apiVersion: v1
@@ -60,6 +65,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: vaultwarden
     launcher.gokure.dev/component: vaultwarden
+    launcher.gokure.dev/part: vaultwarden
   name: vaultwarden
   namespace: default
 ---
@@ -69,6 +75,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: vaultwarden
     launcher.gokure.dev/component: vaultwarden
+    launcher.gokure.dev/part: vaultwarden
   name: vaultwarden-httproute
   namespace: default
 spec:

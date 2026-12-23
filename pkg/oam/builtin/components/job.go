@@ -38,7 +38,7 @@ func (h *JobHandler) PropertySchema() map[string]oam.PropertySchema {
 
 // schema derives what PropertySchema publishes.
 func (h *JobHandler) schema() map[string]oam.PropertySchema {
-	template := podTemplateSchema("Required. Job spec.template: the pod the Job runs. Its spec is held to what the pod kind holds its own to (containers required, the image rule, ephemeralContainers, priority and overhead refused) and to the environment policy; restartPolicy must be Never or OnFailure, which the API server checks when the object is applied. metadata.labels gains the application and component labels; an authored value of either that differs is refused.")
+	template := podTemplateSchema("Required. Job spec.template: the pod the Job runs. Its spec is held to what the pod kind holds its own to (containers required, the image rule, ephemeralContainers, priority and overhead refused) and to the environment policy; restartPolicy must be Never or OnFailure, which the API server checks when the object is applied. metadata.labels gains the application, component and part labels; an authored value of any of them that differs is refused.")
 	template.Required = true
 	return withAPIDepth("job", oam.DeclareBounds(map[string]oam.PropertySchema{
 		"template":                template,
@@ -97,7 +97,7 @@ func (h *JobHandler) ToApplicationConfig(component *oam.Component, namespace str
 	if err := validateJobNameAllowsCompletions(kindObjectName(cfg.ObjectName, component.Name), component.Name, cfg.Spec); err != nil {
 		return nil, err
 	}
-	cfg.selectorLabels = component.SelectorLabels()
+	cfg.selectorLabels = component.PartSelectorLabels()
 	if _, err := cfg.validate(component.Name); err != nil {
 		return nil, err
 	}

@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: rules
+    launcher.gokure.dev/part: rules
     team: payments
   name: rules
   namespace: default
@@ -49,6 +50,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: defaults
+    launcher.gokure.dev/part: defaults
   name: defaults
   namespace: default
 spec:

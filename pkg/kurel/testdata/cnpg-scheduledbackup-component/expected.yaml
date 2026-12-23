@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: nightly
+    launcher.gokure.dev/part: nightly
   name: nightly
   namespace: default
 spec:
@@ -23,6 +24,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: weekly
+    launcher.gokure.dev/part: weekly
   name: postgres-weekly
   namespace: default
 spec:

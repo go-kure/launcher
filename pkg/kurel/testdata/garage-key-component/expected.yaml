@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: backups-s3
+    launcher.gokure.dev/part: backups-s3
   name: backups-s3
   namespace: storage
 spec:
@@ -26,6 +27,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: restore
+    launcher.gokure.dev/part: restore
   name: restore-s3
   namespace: storage
 spec:

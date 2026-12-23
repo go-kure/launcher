@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: vault
+    launcher.gokure.dev/part: vault
   name: vault
 spec:
   vault:
@@ -24,6 +25,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: bootstrap
+    launcher.gokure.dev/part: bootstrap
   name: selfsigned-bootstrap
 spec:
   selfSigned: {}

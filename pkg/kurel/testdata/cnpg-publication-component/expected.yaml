@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: sales
+    launcher.gokure.dev/part: sales
   name: sales
   namespace: default
 spec:
@@ -28,6 +29,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: everything
+    launcher.gokure.dev/part: everything
   name: postgres-everything
   namespace: default
 spec:

@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: monitoring
     launcher.gokure.dev/component: prometheus
+    launcher.gokure.dev/part: prometheus
   name: prometheus
   namespace: default
 spec:
@@ -30,6 +31,7 @@ spec:
                 labels:
                   launcher.gokure.dev/application: monitoring
                   launcher.gokure.dev/component: prometheus
+                  launcher.gokure.dev/part: prometheus
         target:
           group: apps
           kind: Deployment
@@ -45,6 +47,7 @@ spec:
                 labels:
                   launcher.gokure.dev/application: monitoring
                   launcher.gokure.dev/component: prometheus
+                  launcher.gokure.dev/part: prometheus
         target:
           group: apps
           kind: StatefulSet
@@ -60,6 +63,7 @@ spec:
                 labels:
                   launcher.gokure.dev/application: monitoring
                   launcher.gokure.dev/component: prometheus
+                  launcher.gokure.dev/part: prometheus
         target:
           group: apps
           kind: DaemonSet
@@ -75,6 +79,7 @@ spec:
                 labels:
                   launcher.gokure.dev/application: monitoring
                   launcher.gokure.dev/component: prometheus
+                  launcher.gokure.dev/part: prometheus
         target:
           group: batch
           kind: Job
@@ -90,12 +95,14 @@ spec:
                 labels:
                   launcher.gokure.dev/application: monitoring
                   launcher.gokure.dev/component: prometheus
+                  launcher.gokure.dev/part: prometheus
               spec:
                 template:
                   metadata:
                     labels:
                       launcher.gokure.dev/application: monitoring
                       launcher.gokure.dev/component: prometheus
+                      launcher.gokure.dev/part: prometheus
         target:
           group: batch
           kind: CronJob
@@ -111,6 +118,7 @@ spec:
                 labels:
                   launcher.gokure.dev/application: monitoring
                   launcher.gokure.dev/component: prometheus
+                  launcher.gokure.dev/part: prometheus
         target:
           group: apps
           kind: ReplicaSet
@@ -126,6 +134,7 @@ spec:
                 labels:
                   launcher.gokure.dev/application: monitoring
                   launcher.gokure.dev/component: prometheus
+                  launcher.gokure.dev/part: prometheus
         target:
           group: ^$
           kind: ReplicationController
@@ -140,6 +149,7 @@ spec:
               labels:
                 launcher.gokure.dev/application: monitoring
                 launcher.gokure.dev/component: prometheus
+                launcher.gokure.dev/part: prometheus
         target:
           group: ^$
           kind: PodTemplate
@@ -151,6 +161,7 @@ spec:
             labels:
               launcher.gokure.dev/application: monitoring
               launcher.gokure.dev/component: prometheus
+              launcher.gokure.dev/part: prometheus
             name: component-label
         target:
           group: ^$

@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: replica-limit-prod
+    launcher.gokure.dev/part: replica-limit-prod
   name: replica-limit-prod
 spec:
   matchResources:
@@ -25,6 +26,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: replica-limit-teams
+    launcher.gokure.dev/part: replica-limit-teams
   name: replica-limit-teams.example.com
 spec:
   paramRef:

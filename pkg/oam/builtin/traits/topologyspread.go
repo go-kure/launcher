@@ -99,7 +99,11 @@ func (h *TopologySpreadHandler) Apply(trait *oam.Trait, app *stack.Application, 
 	}
 	config := &topologySpreadConfig{decoratorBase: decoratorBase{Inner: app.Config}, bundle: bundle, app: app, target: target}
 	if trait != nil {
-		config.selectorLabels = trait.SelectorLabels(app.Name)
+		selector, err := trait.PartSelectorLabels(app.Name)
+		if err != nil {
+			return err
+		}
+		config.selectorLabels = selector
 	}
 	app.Config = wrapIfAugmenter(config, app.Config)
 	return nil
@@ -118,7 +122,7 @@ type topologySpreadConfig struct {
 	app *stack.Application
 	// target names the Deployments the trait writes.
 	target targetSpec
-	// selectorLabels are the component's (oam.Trait.SelectorLabels).
+	// selectorLabels are the part's (oam.Trait.PartSelectorLabels).
 	selectorLabels map[string]string
 }
 

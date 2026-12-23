@@ -64,9 +64,8 @@ spec:
     client: "${ components.client.name }"
   components:
     # The governing Service of the StatefulSet: no virtual IP, so each pod has a stable DNS name.
-    # Neither Service nor the StatefulSet names a selector: each takes launcher's, the application
-    # and component labels the pods carry. The budget, which derives none, reads them as
-    # self.selector.
+    # Neither Service nor the StatefulSet names a selector: each takes launcher's, the labels of the
+    # store's pods (application, component and part).
     - id: headless
       type: service@v1
       properties:
@@ -88,8 +87,8 @@ spec:
       properties:
         data: "${ inputs.config.data }"
 
-    # The optional ConfigMap and budget are kind components switched by `when`, this model's choice (a
-    # `when` on a trait would keep the component and drop only the trait). The claim, the mounts
+    # The optional ConfigMap is a kind component switched by `when`, this model's choice. The budget
+    # is a trait on the store, so that it selects the store's pods alone. The claim, the mounts
     # and the volumes are written by the expressions below. The restart token is an annotation on
     # the pod template: a changed value rolls the pods, as a changed config hash would.
     - id: store
@@ -125,11 +124,9 @@ spec:
           ${ inputs.storage != null ?
           [{'metadata': {'name': 'data'},
           'spec': {'accessModes': ['ReadWriteOnce'], 'resources': {'requests': {'storage': inputs.storage.size}}}}] : [] }
-
-    - id: budget
-      type: poddisruptionbudget.policy@v1
-      when: ${ inputs.disruption != null }
-      properties:
-        maxUnavailable: "${ inputs.disruption.maxUnavailable }"
-        selector:
-          matchLabels: "${ self.selector }"
+      traits:
+        - type: disruption.launcher.gokure.dev@v1
+          when: ${ inputs.disruption != null }
+          properties:
+            maxUnavailable: "${ inputs.disruption.maxUnavailable }"
+            pdbName: "${ self.name }-budget"

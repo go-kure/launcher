@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: node-reader
+    launcher.gokure.dev/part: node-reader
     rbac.example.com/aggregate-to-monitoring: "true"
   name: node-reader
 rules:
@@ -30,5 +31,6 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: monitoring
+    launcher.gokure.dev/part: monitoring
   name: monitoring
 rules: null

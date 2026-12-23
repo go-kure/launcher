@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: test-db
     launcher.gokure.dev/component: postgres-pooler-ro
+    launcher.gokure.dev/part: postgres-pooler-ro
   name: postgres-pooler-ro
   namespace: default
 spec:

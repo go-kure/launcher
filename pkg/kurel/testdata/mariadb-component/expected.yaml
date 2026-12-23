@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: orders-db
+    launcher.gokure.dev/part: orders-db
   name: orders-db
   namespace: default
 spec:
@@ -35,6 +36,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: orders-backup
+    launcher.gokure.dev/part: orders-backup
   name: orders-backup
   namespace: default
 spec:
@@ -62,6 +64,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: orders-snapshot
+    launcher.gokure.dev/part: orders-snapshot
   name: orders-snapshot
   namespace: default
 spec:
@@ -83,6 +86,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: orders-restore
+    launcher.gokure.dev/part: orders-restore
   name: orders-restore
   namespace: default
 spec:
@@ -98,6 +102,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: orders-schema
+    launcher.gokure.dev/part: orders-schema
   name: orders-schema
   namespace: default
 spec:

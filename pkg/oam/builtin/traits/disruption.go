@@ -75,6 +75,9 @@ func (h *DisruptionHandler) Apply(trait *oam.Trait, app *stack.Application, bund
 		return err
 	}
 	config.selectorLabels = trait.SelectorLabels(app.Name)
+	if config.podSelector, err = trait.PartSelectorLabels(app.Name); err != nil {
+		return err
+	}
 	name, defaulted, err := resolveObjectName(trait, oam.NameRolePDB,
 		schema.GroupKind{Group: policyv1.GroupName, Kind: "PodDisruptionBudget"},
 		app.Namespace, "pdbName", config.PDBName, config.defaultPDBName())
@@ -227,7 +230,9 @@ type budgetOwner interface {
 // DisruptionConfig implements stack.ApplicationConfig for disruption traits.
 type DisruptionConfig struct {
 	// selectorLabels is oam.Trait.SelectorLabels, read at Apply.
-	selectorLabels             map[string]string
+	selectorLabels map[string]string
+	// podSelector is oam.Trait.PartSelectorLabels: what the budget selects.
+	podSelector                map[string]string
 	componentName              string
 	MinAvailable               *intstr.IntOrString
 	MaxUnavailable             *intstr.IntOrString
@@ -343,7 +348,7 @@ func (c *DisruptionConfig) Generate(app *stack.Application) ([]*client.Object, e
 		policy := *c.UnhealthyPodEvictionPolicy
 		pdb.Spec.UnhealthyPodEvictionPolicy = &policy
 	}
-	kubernetes.SetPDBSelector(pdb, &metav1.LabelSelector{MatchLabels: componentLabels(c.selectorLabels, c.componentName)})
+	kubernetes.SetPDBSelector(pdb, &metav1.LabelSelector{MatchLabels: componentLabels(c.podSelector, c.componentName)})
 	obj := client.Object(pdb)
 	return []*client.Object{&obj}, nil
 }

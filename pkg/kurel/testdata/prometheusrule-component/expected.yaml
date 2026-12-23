@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: availability
+    launcher.gokure.dev/part: availability
   name: availability
   namespace: default
 spec:
@@ -35,6 +36,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: no-groups
+    launcher.gokure.dev/part: no-groups
   name: no-groups
   namespace: default
 spec: {}

@@ -49,8 +49,8 @@ func (h *StatefulsetHandler) PropertySchema() map[string]oam.PropertySchema {
 
 // schema derives what PropertySchema publishes.
 func (h *StatefulsetHandler) schema() map[string]oam.PropertySchema {
-	selector := podObjectSchema("StatefulSet spec.selector: the label selector over the pods the StatefulSet owns, matching the template's labels; immutable once the object exists. Left out, it is `matchLabels` with the application and component labels launcher adds to the template. An authored one that does not match the labels the template ends with is refused.", "LabelSelector")
-	template := podTemplateSchema("Required. StatefulSet spec.template: the pods the StatefulSet creates. Its spec is held to what the pod kind holds its own to (containers required, the image rule, ephemeralContainers, priority and overhead refused) and to the environment policy; activeDeadlineSeconds is refused. metadata.labels gains the application and component labels; an authored value of either that differs is refused.", "activeDeadlineSeconds")
+	selector := podObjectSchema("StatefulSet spec.selector: the label selector over the pods the StatefulSet owns, matching the template's labels; immutable once the object exists. Left out, it is `matchLabels` with the application, component and part labels launcher adds to the template. An authored one that does not match the labels the template ends with is refused.", "LabelSelector")
+	template := podTemplateSchema("Required. StatefulSet spec.template: the pods the StatefulSet creates. Its spec is held to what the pod kind holds its own to (containers required, the image rule, ephemeralContainers, priority and overhead refused) and to the environment policy; activeDeadlineSeconds is refused. metadata.labels gains the application, component and part labels; an authored value of any of them that differs is refused.", "activeDeadlineSeconds")
 	template.Required = true
 	selector.Derived, selector.DerivedKind = derivedSelector, oam.DerivedValue
 	return withAPIDepth("statefulset", oam.DeclareBounds(withNestedEnums("statefulset", map[string]oam.PropertySchema{
@@ -207,7 +207,7 @@ func (h *StatefulsetHandler) ToApplicationConfig(component *oam.Component, names
 
 		imageLevel: level,
 	}
-	cfg.selectorLabels = component.SelectorLabels()
+	cfg.selectorLabels = component.PartSelectorLabels()
 	if _, err := cfg.validate(component.Name); err != nil {
 		return nil, err
 	}

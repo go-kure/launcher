@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: letsencrypt
+    launcher.gokure.dev/part: letsencrypt
   name: letsencrypt
   namespace: default
 spec:
@@ -40,6 +41,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: internal-ca
+    launcher.gokure.dev/part: internal-ca
   name: internal-ca
   namespace: default
 spec:
@@ -52,6 +54,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: selfsigned
+    launcher.gokure.dev/part: selfsigned
   name: selfsigned
   namespace: default
 spec:

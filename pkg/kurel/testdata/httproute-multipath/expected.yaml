@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: hello
     launcher.gokure.dev/component: web
+    launcher.gokure.dev/part: web
   name: web
   namespace: default
 spec:
@@ -12,12 +13,14 @@ spec:
     matchLabels:
       launcher.gokure.dev/application: hello
       launcher.gokure.dev/component: web
+      launcher.gokure.dev/part: web
   strategy: {}
   template:
     metadata:
       labels:
         launcher.gokure.dev/application: hello
         launcher.gokure.dev/component: web
+        launcher.gokure.dev/part: web
     spec:
       containers:
       - image: nginx:1.25
@@ -40,6 +43,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: hello
     launcher.gokure.dev/component: web
+    launcher.gokure.dev/part: web
   name: web
   namespace: default
 spec:
@@ -51,6 +55,7 @@ spec:
   selector:
     launcher.gokure.dev/application: hello
     launcher.gokure.dev/component: web
+    launcher.gokure.dev/part: web
   type: ClusterIP
 ---
 apiVersion: v1
@@ -60,6 +65,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: hello
     launcher.gokure.dev/component: web
+    launcher.gokure.dev/part: web
   name: web
   namespace: default
 ---
@@ -69,6 +75,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: hello
     launcher.gokure.dev/component: web
+    launcher.gokure.dev/part: web
   name: web-httproute
   namespace: default
 spec:

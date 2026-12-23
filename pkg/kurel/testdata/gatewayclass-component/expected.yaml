@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: public
+    launcher.gokure.dev/part: public
   name: public
 spec:
   controllerName: example.net/gateway-controller
@@ -20,6 +21,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: internal
+    launcher.gokure.dev/part: internal
   name: internal-gateways
 spec:
   controllerName: example.net/gateway-controller

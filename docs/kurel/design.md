@@ -1727,7 +1727,7 @@ With `mountPath`, the `pvc` trait also mounts its claim on the component's conta
 **The `monitoring` trait** is a companion trait that exists today
 (`pkg/oam/builtin/traits/monitoring.go`): it writes a VictoriaMetrics `VMServiceScrape` for the
 component's Service, with `path`, `port` and `interval`, and optional alert rules. It selects the
-two selector labels of §9 item 9, like every other selector. One change:
+selector labels of §9 item 9, like every other selector. One change:
 
 | Change | Today | In this design |
 |---|---|---|
@@ -1821,7 +1821,7 @@ Three kinds of NetworkPolicy reach a component's pods:
 | **Authored**: the `networkpolicy` trait | the package author | other components, by id; a namespace or pod selector for anything outside the package |
 | **Synthesized for a trait's controller**: `<component>-allow-metrics` | launcher, for a component that carries `monitoring` where a policy of either kind above selects its pods | the profile's `metrics.trafficFrom` (§5.1), on the metrics port only |
 
-An authored rule names a component of the same package by its id, and launcher writes the two
+An authored rule names a component of the same package by its id, and launcher writes the
 selector labels of §9 item 9. The author never spells out a label domain or a model's part name:
 
 ```yaml {check="snippet"}
@@ -2383,19 +2383,28 @@ does not generate itself.
    have the same digest (§3.9). Because output order never depends on files (item 6), two packages
    with the same digest give the same output for the same values, profile, name, namespace and label domain.
 8. **All or nothing.** An error prints nothing to stdout.
-9. **Selectors that cannot collide.** Every selector launcher writes, on a workload, a Service, a
-   PodDisruptionBudget, a monitoring object (the `monitoring` trait's scrape), and a NetworkPolicy with its peers, uses two labels that
-   only launcher writes:
+9. **Selectors that cannot collide.** Launcher writes three selector labels, and only launcher
+   writes them.
 
    | Label | Value | Unique because |
    |---|---|---|
    | `<domain>/application` | the application name: `shop` | one application name per namespace: two builds with one name are the same application |
    | `<domain>/component` | the component name: `shop-api` | launcher refuses two components with one value inside an application |
+   | `<domain>/part` | the name of the component launcher emitted: `shop-api`, or `shop-db-store` for a model's part | emitted names are distinct inside one build |
+
+   A selector that means one part's pods (on a workload, a Service, a PodDisruptionBudget, a
+   monitoring object, a pod anti-affinity or spread term) uses all three. A selector that means a
+   whole component (a NetworkPolicy and its peers, `ComponentEndpoints`, a model's
+   `self.selector`) uses the application and component labels. A Service with no `selector`, and a
+   trait's selector on a part that runs no pods, takes the pods of its own name, else the one part
+   with pods emitted beside it, else the one part with pods of the component. More than one is a
+   build error that names them; where launcher cannot see every pod of the component (a Helm
+   chart, a passthrough object), it selects the component.
 
    The domain is `gokure.dev` by default; a platform that builds through the library may give its own.
    `app.kubernetes.io/version` is the package version without its `v`; the image tag can
    differ and is not a label.
-   Launcher treats both keys as its own and refuses another value under them (the authoritative rule
+   Launcher treats all three keys as its own and refuses another value under them (the authoritative rule
    of today's component label, `pkg/oam/transform.go`, go-kure/launcher#790). The recommended
    `app.kubernetes.io/*` labels are written as plain labels, and launcher writes none of them into a
    selector; a peer selector the profile gives is written as it stands. No `app` label is written.
@@ -2561,7 +2570,7 @@ group only (`pkg/oam/validate.go`). The label domain of §9 item 9 is the other 
 | 23 | Package | The `Schema` kind, usable as an input type in a `Package` and a `Model` (§3.3.2). | new |
 | 24 | Package | `PackagePart` and its merge rules; locals computed in the order their reads need; component order as a topological sort over reads and declared dependencies, smallest `id` first, `forEach` entries in list order, never by document or file (§3.8, §9 item 6). | new; locals are ordered today (`pkg/oam/model/types.go`) |
 | 25 | Library | The content digest of §9 item 7, computed in `Load`. `kurel pack` and `kurel unpack`, `Pack` and `Unpack` (§3.9) come later (§12.3). | new |
-| 26 | Labels | Every selector on `<domain>/application` plus `<domain>/component`, in every built-in kind and in the synthesized NetworkPolicies and their component peers (a peer selector the profile gives is written as it stands); the authoritative rule for the new application key; `app.kubernetes.io/*` as plain labels; no `app` label; `TransformContext.ComponentLabelKey` removed (it has no partner for the application key) (§9 item 9). | `pkg/oam/builtin/components/common.go`, `pkg/oam/netpol_synthesis.go`, `pkg/oam/transform.go` |
+| 26 | Labels | Every selector on `<domain>/application` plus `<domain>/component`, and `<domain>/part` beside them where it means one part's pods, in every built-in kind; the synthesized NetworkPolicies and their component peers on the first two (a peer selector the profile gives is written as it stands); the authoritative rule for the application and part keys; `app.kubernetes.io/*` as plain labels; no `app` label; `TransformContext.ComponentLabelKey` removed (it has no partner for the application key) (§9 item 9). | `pkg/oam/builtin/components/common.go`, `pkg/oam/netpol_synthesis.go`, `pkg/oam/transform.go` |
 | 27 | Traits | An object a trait creates is named `<component>-<trait name>` (§3.4). | `pkg/oam/builtin/traits/configmap.go` |
 | 28 | Traits | Exposure through a Gateway in mode `gateway` (HTTPRoute only) or `listenerSet` (ListenerSet, Certificate, HTTPRoute on the ListenerSet) (§5.1). | new |
 | 29 | Model engine | `components.<own id>` readable in a component's own traits (§3.5). | new |
@@ -2572,7 +2581,7 @@ group only (`pkg/oam/validate.go`). The label domain of §9 item 9 is the other 
 | 34 | Model engine | `components.<id>` readable from locals; the implied order edge of a read, none from own traits or peers; the read-cycle error; the four guard places (§3.3, §3.5). | `pkg/oam/model/README.md` |
 | 35 | Build | Every failing check reported (§3.6); the shared Secret's labels (§7.1); the `expose` object and listener names (§3.4); `app.kubernetes.io/version` from the package version (§9 item 9). | |
 | 36 | Inputs | `enabledByDefault` on the input only, refused in a `Schema` (§3.3.2); an image string replaces every part (§3.3.1); `kurel images` lists a built-in model's own image (§3.3.1). | |
-| 37 | Traits, build | The `monitoring` trait selects by the two selector labels; the synthesized `<component>-allow-metrics` from the profile's `metrics.trafficFrom` on the scrape's pod port, wherever a written NetworkPolicy selects the component's pods; omitted with a report line under `unenforced`; a build error without `metrics.trafficFrom`; `trafficFrom: []` a profile error (§5.1, §6.3, §6.4). | `pkg/oam/builtin/traits/monitoring.go` (selector); no allowance today |
+| 37 | Traits, build | The `monitoring` trait selects by the selector labels; the synthesized `<component>-allow-metrics` from the profile's `metrics.trafficFrom` on the scrape's pod port, wherever a written NetworkPolicy selects the component's pods; omitted with a report line under `unenforced`; a build error without `metrics.trafficFrom`; `trafficFrom: []` a profile error (§5.1, §6.3, §6.4). | `pkg/oam/builtin/traits/monitoring.go` (selector); no allowance today |
 | 38 | Package | `platform.domain` takes a class input as its first argument; `describe` lists it once per alias (§5.3). | new |
 | 39 | Library | The JSON Schema conversion with its `x-launcher-*` keys (§11). The class step adds the keys for a class property's `of` and a trait's API kinds. | new |
 
@@ -2669,7 +2678,7 @@ normal package uses a subset.
 | Gateway mode `listenerSet` | later | an Extended Gateway API feature that a Gateway must opt into; mode `gateway` covers the reference packages | 5.1 |
 | Selector labels on application and component; no `app` label | **first** | a selector cannot change on a live workload; prevents two applications selecting each other's pods | 9 item 9 |
 | NetworkPolicy rules, `unenforced`, `trafficFrom`, peers by component id | **first** | prevents a false promise of isolation; synthesized policies need a source once `rendering` goes | 5.1, 6.4 |
-| `monitoring` trait on the two selector labels; the metrics collector allowance from the profile's `metrics.trafficFrom` | **first** | the realistic package needs monitoring; prevents a production NetworkPolicy that silently blocks scraping | 5.1, 6.3, 6.4 |
+| `monitoring` trait on the selector labels; the metrics collector allowance from the profile's `metrics.trafficFrom` | **first** | the realistic package needs monitoring; prevents a production NetworkPolicy that silently blocks scraping | 5.1, 6.3, 6.4 |
 | `secret` trait, ExternalSecret, the printed list | **first** | the realistic package needs secrets; prevents secret values in values files | 7 |
 | Automatic `checksum/` for ConfigMaps and Secrets the build makes | **first** | removes the annotation every Helm chart writes by hand | 8.4 |
 | The `reloader` section | later | needs a reloader on the cluster; the report already names the Secrets that restart nothing | 8.4 |

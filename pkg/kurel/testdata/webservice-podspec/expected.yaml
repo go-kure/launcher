@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: api
+    launcher.gokure.dev/part: api
   name: api
   namespace: default
 spec:
@@ -12,12 +13,14 @@ spec:
     matchLabels:
       launcher.gokure.dev/application: my-app
       launcher.gokure.dev/component: api
+      launcher.gokure.dev/part: api
   strategy: {}
   template:
     metadata:
       labels:
         launcher.gokure.dev/application: my-app
         launcher.gokure.dev/component: api
+        launcher.gokure.dev/part: api
     spec:
       automountServiceAccountToken: false
       containers:
@@ -105,6 +108,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: api
+    launcher.gokure.dev/part: api
   name: api
   namespace: default
 spec:
@@ -116,4 +120,5 @@ spec:
   selector:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: api
+    launcher.gokure.dev/part: api
   type: ClusterIP

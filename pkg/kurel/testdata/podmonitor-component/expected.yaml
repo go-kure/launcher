@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: worker-metrics
+    launcher.gokure.dev/part: worker-metrics
   name: worker-metrics
   namespace: default
 spec:
@@ -41,6 +42,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: selector-only
+    launcher.gokure.dev/part: selector-only
   name: selector-only
   namespace: default
 spec:

@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: hello
     launcher.gokure.dev/component: web
+    launcher.gokure.dev/part: web
   name: web
   namespace: default
 spec:
@@ -17,6 +18,7 @@ spec:
         app: web
         launcher.gokure.dev/application: hello
         launcher.gokure.dev/component: web
+        launcher.gokure.dev/part: web
     spec:
       containers:
       - image: ghcr.io/example/web:v1.0
@@ -29,6 +31,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: hello
     launcher.gokure.dev/component: web-lb
+    launcher.gokure.dev/part: web-lb
   name: web-lb
   namespace: default
 spec:
@@ -66,6 +69,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: hello
     launcher.gokure.dev/component: db
+    launcher.gokure.dev/part: db
   name: db
   namespace: default
 spec:

@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: vault
+    launcher.gokure.dev/part: vault
   name: vault
   namespace: default
 spec:
@@ -29,6 +30,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: aws
+    launcher.gokure.dev/part: aws
   name: aws-secrets
   namespace: default
 spec:

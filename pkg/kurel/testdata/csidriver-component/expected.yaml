@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: csi.example.com
+    launcher.gokure.dev/part: csi.example.com
   name: csi.example.com
 spec:
   attachRequired: false
@@ -25,5 +26,6 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: minimal.csi.example.com
+    launcher.gokure.dev/part: minimal.csi.example.com
   name: minimal.csi.example.com
 spec: {}

@@ -203,7 +203,7 @@ func (r WebserviceRule) LowerComponent(comp *oam.Component, lctx oam.LoweringCon
 	// (roleKeys, which the key map the rule publishes is built from).
 	depProps := r.keys().forward(comp.Properties)
 	depProps["ports"] = []any{map[string]any{"name": webservicePortName, "containerPort": int(opinions.port)}}
-	if affinity := buildAffinity(opinions.affinity, comp.SelectorLabels()); affinity != nil {
+	if affinity := buildAffinity(opinions.affinity, comp.PartSelectorLabels()); affinity != nil {
 		raw, err := runtime.DefaultUnstructuredConverter.ToUnstructured(affinity)
 		if err != nil {
 			return oam.LoweringResult{}, errors.Wrap(err, "affinity: converting the evaluated shorthand")

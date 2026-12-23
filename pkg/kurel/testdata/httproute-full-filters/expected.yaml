@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: secureapi
     launcher.gokure.dev/component: secureapi
+    launcher.gokure.dev/part: secureapi
   name: secureapi
   namespace: default
 spec:
@@ -12,12 +13,14 @@ spec:
     matchLabels:
       launcher.gokure.dev/application: secureapi
       launcher.gokure.dev/component: secureapi
+      launcher.gokure.dev/part: secureapi
   strategy: {}
   template:
     metadata:
       labels:
         launcher.gokure.dev/application: secureapi
         launcher.gokure.dev/component: secureapi
+        launcher.gokure.dev/part: secureapi
     spec:
       containers:
       - image: myorg/secureapi:v2.0.0
@@ -40,6 +43,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: secureapi
     launcher.gokure.dev/component: secureapi
+    launcher.gokure.dev/part: secureapi
   name: secureapi
   namespace: default
 spec:
@@ -51,6 +55,7 @@ spec:
   selector:
     launcher.gokure.dev/application: secureapi
     launcher.gokure.dev/component: secureapi
+    launcher.gokure.dev/part: secureapi
   type: ClusterIP
 ---
 apiVersion: v1
@@ -60,6 +65,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: secureapi
     launcher.gokure.dev/component: secureapi
+    launcher.gokure.dev/part: secureapi
   name: secureapi
   namespace: default
 ---
@@ -69,6 +75,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: secureapi
     launcher.gokure.dev/component: secureapi
+    launcher.gokure.dev/part: secureapi
   name: secureapi-httproute
   namespace: default
 spec:

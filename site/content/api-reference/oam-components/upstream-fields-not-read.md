@@ -84,7 +84,7 @@ that names the properties the field is authored as:
 
 | Upstream field | On | Authored as |
 |----------------|----|-------------|
-| the pod `template` | the pod-building kind | The component's own container and pod-level properties. Its metadata is authored as `podMetadata`: the kind's builder writes the application and component labels (see [The selector labels](conventions.md#the-selector-labels)) and what `podMetadata` holds, a package build adds its plain labels, and a trait may add more. |
+| the pod `template` | the pod-building kind | The component's own container and pod-level properties. Its metadata is authored as `podMetadata`: the kind's builder writes the selector labels (see [The selector labels](conventions.md#the-selector-labels)) and what `podMetadata` holds, a package build adds its plain labels, and a trait may add more. |
 | `containers` | the pod-building kind | The main container is the component's container properties; further ones are `sidecars` entries. |
 | the main container's `name` | the pod-building kind | Not authored: the container is named after the component. |
 | `livenessProbe`, `readinessProbe`, `startupProbe` | the pod-building kind | `probes.liveness`, `probes.readiness`, `probes.startup`. |

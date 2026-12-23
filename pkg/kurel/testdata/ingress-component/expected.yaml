@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: web
+    launcher.gokure.dev/part: web
   name: web
   namespace: default
 spec:
@@ -42,6 +43,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: default-only
+    launcher.gokure.dev/part: default-only
   name: default-only
   namespace: default
 spec:

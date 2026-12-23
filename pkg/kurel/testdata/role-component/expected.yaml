@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: pod-reader
+    launcher.gokure.dev/part: pod-reader
   name: pod-reader
   namespace: default
 rules:
@@ -31,6 +32,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: grants-nothing
+    launcher.gokure.dev/part: grants-nothing
   name: empty
   namespace: default
 rules: null

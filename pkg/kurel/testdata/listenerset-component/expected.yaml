@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: shop
+    launcher.gokure.dev/part: shop
   name: shop
   namespace: default
 spec:
@@ -29,6 +30,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: metrics
+    launcher.gokure.dev/part: metrics
   name: metrics-listeners
   namespace: default
 spec:

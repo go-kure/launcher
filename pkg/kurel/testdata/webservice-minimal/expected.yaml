@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: frontend
+    launcher.gokure.dev/part: frontend
   name: frontend
   namespace: default
 spec:
@@ -12,12 +13,14 @@ spec:
     matchLabels:
       launcher.gokure.dev/application: my-app
       launcher.gokure.dev/component: frontend
+      launcher.gokure.dev/part: frontend
   strategy: {}
   template:
     metadata:
       labels:
         launcher.gokure.dev/application: my-app
         launcher.gokure.dev/component: frontend
+        launcher.gokure.dev/part: frontend
     spec:
       containers:
       - image: ghcr.io/example/frontend:v1.0.0
@@ -40,6 +43,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: frontend
+    launcher.gokure.dev/part: frontend
   name: frontend
   namespace: default
 spec:
@@ -51,6 +55,7 @@ spec:
   selector:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: frontend
+    launcher.gokure.dev/part: frontend
   type: ClusterIP
 ---
 apiVersion: v1
@@ -60,5 +65,6 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: frontend
+    launcher.gokure.dev/part: frontend
   name: frontend
   namespace: default

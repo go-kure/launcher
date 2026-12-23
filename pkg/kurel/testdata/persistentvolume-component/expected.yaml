@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: shared-data
+    launcher.gokure.dev/part: shared-data
   name: shared-data
 spec:
   accessModes:
@@ -24,6 +25,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: block-data
+    launcher.gokure.dev/part: block-data
   name: block-data
 spec:
   accessModes:

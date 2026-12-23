@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: postgres
+    launcher.gokure.dev/part: postgres
   name: postgres
   namespace: default
 spec:
@@ -23,6 +24,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: tenants
+    launcher.gokure.dev/part: tenants
   name: tenants-passthrough
   namespace: default
 spec:

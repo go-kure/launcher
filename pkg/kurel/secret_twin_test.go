@@ -100,6 +100,7 @@ func TestSecretTwin_SameSecretBothWays(t *testing.T) {
 			for _, s := range []map[string]any{kindSecret, traitSecret} {
 				labels := s["metadata"].(map[string]any)["labels"].(map[string]any)
 				delete(labels, kurelComponentLabel)
+				delete(labels, kurelPartLabel)
 			}
 
 			if !reflect.DeepEqual(kindSecret, traitSecret) {

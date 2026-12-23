@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: team-credentials
+    launcher.gokure.dev/part: team-credentials
   name: team-credentials
 spec:
   externalSecretMetadata:
@@ -32,6 +33,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: ca
+    launcher.gokure.dev/part: ca
   name: shared-ca
 spec:
   externalSecretMetadata: {}

@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: compute
+    launcher.gokure.dev/part: compute
   name: compute
   namespace: default
 spec:
@@ -26,6 +27,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: limits-nothing
+    launcher.gokure.dev/part: limits-nothing
   name: limits-nothing
   namespace: default
 spec: {}

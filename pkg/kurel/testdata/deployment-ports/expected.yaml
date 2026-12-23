@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: api
+    launcher.gokure.dev/part: api
   name: api
   namespace: default
 spec:
@@ -17,6 +18,7 @@ spec:
         app: api
         launcher.gokure.dev/application: my-app
         launcher.gokure.dev/component: api
+        launcher.gokure.dev/part: api
     spec:
       containers:
       - image: ghcr.io/example/api:v1.0.0

@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: hello
     launcher.gokure.dev/component: db
+    launcher.gokure.dev/part: db
   name: db
   namespace: default
 spec:
@@ -17,6 +18,7 @@ spec:
         app: db
         launcher.gokure.dev/application: hello
         launcher.gokure.dev/component: db
+        launcher.gokure.dev/part: db
     spec:
       containers:
       - image: ghcr.io/example/db:v1.0
@@ -29,6 +31,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: hello
     launcher.gokure.dev/component: db-peers
+    launcher.gokure.dev/part: db-peers
   name: db-peers
   namespace: default
 spec:
@@ -48,6 +51,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: hello
     launcher.gokure.dev/component: db-discovery
+    launcher.gokure.dev/part: db-discovery
   name: db-discovery
   namespace: default
 spec:

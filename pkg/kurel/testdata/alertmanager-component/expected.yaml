@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: alerts
+    launcher.gokure.dev/part: alerts
   name: alerts
   namespace: default
 spec:
@@ -51,6 +52,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: defaults
+    launcher.gokure.dev/part: defaults
   name: defaults
   namespace: default
 spec:

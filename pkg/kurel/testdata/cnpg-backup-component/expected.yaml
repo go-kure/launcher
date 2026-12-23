@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: before-upgrade
+    launcher.gokure.dev/part: before-upgrade
   name: before-upgrade
   namespace: default
 spec:
@@ -22,6 +23,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: snapshot
+    launcher.gokure.dev/part: snapshot
   name: postgres-snapshot
   namespace: default
 spec:

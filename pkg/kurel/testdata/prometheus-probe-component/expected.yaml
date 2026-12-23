@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: websites
+    launcher.gokure.dev/part: websites
   name: websites
   namespace: default
 spec:
@@ -32,6 +33,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: ingresses
+    launcher.gokure.dev/part: ingresses
   name: ingresses
   namespace: default
 spec:
@@ -52,6 +54,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: prober-only
+    launcher.gokure.dev/part: prober-only
   name: prober-only
   namespace: default
 spec:
