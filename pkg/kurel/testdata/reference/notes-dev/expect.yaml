@@ -1,0 +1,53 @@
+# What a build of notes on the dev profile has to do, written by hand from
+# docs/kurel/examples/notes/build-report.txt and helm.yaml beside this file.
+uncounted: [NetworkPolicy]
+# The class of a claim that names none: the dev profile's default.
+defaultStorageClass: local-path
+objects: {Cluster: 1, Deployment: 1, Ingress: 1, PersistentVolumeClaim: 1, Service: 1, ServiceAccount: 1}
+workloads:
+  app:
+    kind: Deployment
+    images: [ghcr.io/example/notes:3.2.0]
+    replicas: 1
+    ports: [8080]
+    env:
+      BASE_URL: https://notes.dev.example.internal
+      DATABASE_HOST: notes-db-rw
+      DATABASE_NAME: app
+      DATABASE_PORT: "5432"
+      DATABASE_SSLMODE: disable
+      STORAGE_PATH: /var/lib/notes
+      DATABASE_USER: secret notes-db/username
+      DATABASE_PASSWORD: secret notes-db/password
+      SESSION_SECRET: secret notes-app/sessionKey
+    mounts:
+      /var/lib/notes: claim ReadWriteOnce local-path 10Gi
+    secrets: [notes-app, notes-db]
+  db:
+    kind: Cluster
+    images: [ghcr.io/cloudnative-pg/postgresql:17]
+    replicas: 1
+    ports: [5432]
+    storage: local-path 5Gi
+    secrets: [notes-db]
+services:
+  - selects: [app]
+    ports: {"8080": 8080}
+routes:
+  - kind: Ingress
+    ingressClass: nginx
+    hosts: [notes.dev.example.internal]
+    tlsHosts: [notes.dev.example.internal]
+    issuer: office-ca
+    backends: ["app:8080"]
+network:
+  app:
+    "8080": [{anyone: true}]
+  db:
+    "5432": [{anyone: true}]
+report:
+  secretsToCreate:
+    notes-db: [password, username]
+    notes-app: [sessionKey]
+  omittedPolicies: []
+  unreadInputs: []

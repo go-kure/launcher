@@ -1,0 +1,132 @@
+---
+# Source: hello/templates/serviceaccount.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: hello
+  labels:
+    helm.sh/chart: hello-1.0.0
+    app.kubernetes.io/name: hello
+    app.kubernetes.io/instance: hello
+    app.kubernetes.io/version: "1.4.0"
+    app.kubernetes.io/managed-by: Helm
+
+---
+# Source: hello/templates/configmap.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: hello-config
+  labels:
+    helm.sh/chart: hello-1.0.0
+    app.kubernetes.io/name: hello
+    app.kubernetes.io/instance: hello
+    app.kubernetes.io/version: "1.4.0"
+    app.kubernetes.io/managed-by: Helm
+data:
+  config.yaml: |
+    greeting: Hello
+    logLevel: info
+
+---
+# Source: hello/templates/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: hello
+  labels:
+    helm.sh/chart: hello-1.0.0
+    app.kubernetes.io/name: hello
+    app.kubernetes.io/instance: hello
+    app.kubernetes.io/version: "1.4.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  selector:
+    app.kubernetes.io/name: hello
+    app.kubernetes.io/instance: hello
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+
+---
+# Source: hello/templates/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hello
+  labels:
+    helm.sh/chart: hello-1.0.0
+    app.kubernetes.io/name: hello
+    app.kubernetes.io/instance: hello
+    app.kubernetes.io/version: "1.4.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: hello
+      app.kubernetes.io/instance: hello
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: hello
+        app.kubernetes.io/instance: hello
+      annotations:
+        checksum/config: 1bbb8dd76f5378a676f13f884bf71e1d1d2490027cd3fb9b9807a11e9128b769
+    spec:
+      serviceAccountName: hello
+      containers:
+        - name: hello
+          image: "ghcr.io/example/hello:1.4.0"
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: PUBLIC_URL
+              value: "https://hello.dev.example.internal"
+          resources:
+            limits:
+              memory: 128Mi
+            requests:
+              memory: 128Mi
+          volumeMounts:
+            - name: config
+              mountPath: /etc/hello
+      volumes:
+        - name: config
+          configMap:
+            name: hello-config
+
+---
+# Source: hello/templates/ingress.yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: hello
+  labels:
+    helm.sh/chart: hello-1.0.0
+    app.kubernetes.io/name: hello
+    app.kubernetes.io/instance: hello
+    app.kubernetes.io/version: "1.4.0"
+    app.kubernetes.io/managed-by: Helm
+  annotations:
+    cert-manager.io/cluster-issuer: office-ca
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - "hello.dev.example.internal"
+      secretName: hello-tls
+  rules:
+    - host: "hello.dev.example.internal"
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: hello
+                port:
+                  name: http
