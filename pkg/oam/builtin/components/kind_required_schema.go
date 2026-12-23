@@ -16,11 +16,12 @@ import (
 // the schema never announced.
 //
 // Two sources say what a kind refuses whatever else is authored: its generated
-// required list (kind_required.go), of which only the paths required whenever
-// the kind is built are published, and handRefusedRequired, the fields a
-// kind's own check refuses that the list does not hold. A path under an
-// optional parent stays with the build: publishing it would declare the whole
-// parent tree.
+// required list (kind_required.go) and handRefusedRequired, the fields a
+// kind's own check refuses that the list does not hold. A kind published to
+// full depth (apiDepthKinds) has the whole list published, since its parent
+// tree is declared (withAPIDepth). Another kind has only the paths required
+// whenever it is built: one under an optional parent stays with the build, as
+// publishing it would declare the whole parent tree.
 
 // handRefusedRequired lists, by kind component, the nested fields the kind's
 // own check refuses unauthored and the generated list does not hold, each with
@@ -141,11 +142,16 @@ func unconditionalPaths(paths []string) []string {
 
 // nestedRequiredPaths returns, by path, what the schema of a kind component
 // says of each field it publishes required below the top level: the kind's
-// unconditional generated paths and its handRefusedRequired ones.
+// generated paths, those under an optional parent only for a kind of
+// apiDepthKinds, and its handRefusedRequired ones.
 func nestedRequiredPaths(component string) map[string]string {
 	out := map[string]string{}
 	says := generatedKindRequired(component)
-	for _, path := range unconditionalPaths(kindRequiredPaths[component]) {
+	paths := kindRequiredPaths[component]
+	if _, deep := apiDepthKinds[component]; !deep {
+		paths = unconditionalPaths(paths)
+	}
+	for _, path := range paths {
 		out[path] = says[path]
 	}
 	maps.Copy(out, handRefusedRequired[component])

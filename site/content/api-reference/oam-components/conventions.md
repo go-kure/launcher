@@ -658,24 +658,38 @@ Secrets kinds' generated paths are held to the API server too, on their vendored
 A kind's published property schema declares its top-level properties, and leaves a structured one
 open: its content is checked by the strict decode and the required list. So that a request that
 passes schema validation is not refused later by the build in words the schema never announced,
-the schema also carries the nested fields the build refuses whenever the kind is built. They are
-the generated paths whose every ancestor is itself a generated path (`cnpg-pooler`
-`cluster.name`, `certificate` `issuerRef.name`), and the fields a kind's own check refuses
-that no generated list holds (the `cluster.name` of `cnpg-database`, `cnpg-databaserole`,
-`cnpg-publication` and `cnpg-subscription`, the `prober.url` of `prometheus-probe`, the
-`rules[].backendRefs` of the three route kinds). Each is `required` in its node, below the
-object or array element that holds it, so it is enforced where that parent is authored.
+the schema also carries the nested fields the build refuses whenever the kind is built. Each is
+`required` in its node, below the object or array element that holds it, so it is enforced where
+that parent is authored. A `null` there counts as left out and is refused too: an author whose
+value may be unset leaves out the parent instead.
+
+The kinds published to full depth (the core Kubernetes and Gateway API kinds) require, under an
+optional parent too:
+
+- every generated path and every field a kind's own check refuses (`gateway`
+  `tls.backend.clientCertificateRef.name`);
+- in the core kinds, every nested field the API type declares required and the API server
+  refuses an object without (`ingress` `rules[].http.paths[].pathType`, a volume's `name`). A
+  field the server accepts an object without, such as a volume's `iscsi.lun`, stays optional.
+  `TestAPIRequired_EveryCandidateIsClassified` holds the list to the types the module links, so
+  a field a new version declares required needs a verdict.
+
+The other kinds carry the generated paths whose every ancestor is itself a generated path
+(`cnpg-pooler` `cluster.name`, `certificate` `issuerRef.name`), and the fields a kind's own check
+refuses that no generated list holds (the `cluster.name` of `cnpg-database`,
+`cnpg-databaserole`, `cnpg-publication` and `cnpg-subscription`, the `prober.url` of
+`prometheus-probe`).
 
 At the top level the schema reads a key by its exact spelling. Below it, a node derived from the
 API type reads a declared key in any letter case, as the build's decoder does, and holds its
 value to that key's schema (see [Schemas and contract](../oam/schemas-and-contract.md)). A node
-declared by hand still reads a key by its exact spelling, and the nested required fields of this
-section sit under such nodes: one authored in another case (`Name` for `name`), which the
-decoder would read, is refused by schema validation as missing. Any other key of such a node
-written in another case is not checked against the declared one. The exception is an open node
-with no value schema that was declared by hand and takes over the fields of the API type, in the
-kinds published to full depth: it reads a declared key, a required one included, in any letter
-case.
+declared by hand still reads a key by its exact spelling, and the nested required fields of the
+kinds not published to full depth sit under such nodes: one authored in another case (`Name` for
+`name`), which the decoder would read, is refused by schema validation as missing. Any other key
+of such a node written in another case is not checked against the declared one. The exception is
+an open node with no value schema that was declared by hand and takes over the fields of the API
+type, in the kinds published to full depth: it reads a declared key, a required one included, in
+any letter case.
 
 A field
 the handler does not otherwise describe is declared with the type its API gives it
@@ -683,11 +697,11 @@ the handler does not otherwise describe is declared with the type its API gives 
 `TestKindSchemas_PublishNestedRequired` holds the schema to the generated and the hand-refused
 paths, and `TestNestedRequiredTypes_MatchTheAPI` holds each declared type to the API's.
 
-What the schema does not carry is a generated path under an optional parent (`cnpg-pooler`
-`pgbouncer.imageCatalogRef.key`, a field of a pod template): the build refuses it where the
-parent is authored, and publishing it would mean declaring the whole parent tree. A kind that
-has no generated list and refuses a nested field in its own check is carried only where
-`handRefusedRequired` names it.
+What the schema of a kind not published to full depth does not carry is a generated path under an
+optional parent (`cnpg-pooler` `pgbouncer.imageCatalogRef.key`, a field of a pod template): the
+build refuses it where the parent is authored, and publishing it would mean declaring the whole
+parent tree. Such a kind that has no generated list and refuses a nested field in its own check is
+carried only where `handRefusedRequired` names it.
 
 ### Every spec field is this package's to write
 
