@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam/internal/requiredfields"
@@ -840,7 +841,11 @@ func validatePropertyValue(schema PropertySchema, value any, path string) (any, 
 		return value, nil
 	}
 	if schema.GoValue && isGoValue(value) {
-		return value, nil
+		// An unquoted date is a time.Time, written as a string that no fixed
+		// set holds, so under an Enum it goes on to the type check.
+		if _, date := value.(time.Time); !date || len(schema.Enum) == 0 {
+			return value, nil
+		}
 	}
 
 	if schema.Type != "" && len(schema.Types) > 0 {
@@ -888,6 +893,12 @@ func validatePropertyValue(schema PropertySchema, value any, path string) (any, 
 		value = unnamedScalar(value)
 	case PropertyTypeInteger:
 		if !isIntegerValue(value) {
+			// A node derived from an API type reaches fields whose refusal came
+			// from the decode, which writes no value: the text names the type
+			// only, since a value put under the wrong key may be a secret.
+			if schema.GoValue {
+				return value, propertyErrorf(PropertyErrorType, path, "expected integer, got %T", value)
+			}
 			return value, propertyErrorf(PropertyErrorType, path, "expected integer, got %T (%v)", value, value)
 		}
 		normalized, err := normalizeIntegerValue(value, path)
@@ -939,6 +950,11 @@ func validatePropertyValue(schema PropertySchema, value any, path string) (any, 
 	case PropertyTypeObject:
 		obj, ok := asObjectValue(value)
 		if !ok {
+			// A Go map keyed by integers is written with those numbers as its
+			// keys, so a node derived from an API type leaves it to the decode.
+			if schema.GoValue && isIntegerKeyedMap(value) {
+				return value, nil
+			}
 			return value, propertyErrorf(PropertyErrorType, path, "expected object, got %T", value)
 		}
 		// Run unconditionally, even when schema.Properties is nil: a nil map has no
@@ -1035,21 +1051,24 @@ func shownEnumValue(value any) any {
 
 // isGoValue reports a value that no document decodes to and that says itself
 // how it is written: a struct or a pointer, a json.Marshaler (a json.RawMessage
-// among them), a json.Number, or bytes, which are written as a base64 string.
+// among them) or a json.Number.
 func isGoValue(value any) bool {
 	switch value.(type) {
 	case json.Marshaler, json.Number:
 		return true
 	}
+	kind := reflect.ValueOf(value).Kind()
+	return kind == reflect.Struct || kind == reflect.Pointer
+}
+
+// isIntegerKeyedMap reports a Go map whose keys are integers.
+func isIntegerKeyedMap(value any) bool {
 	v := reflect.ValueOf(value)
-	switch v.Kind() {
-	case reflect.Struct, reflect.Pointer:
-		return true
-	case reflect.Slice:
-		return v.Type().Elem().Kind() == reflect.Uint8
-	default:
+	if v.Kind() != reflect.Map {
 		return false
 	}
+	k := v.Type().Key().Kind()
+	return k >= reflect.Int && k <= reflect.Uint64
 }
 
 // validateUnionValue checks value against a Types union (go-kure/launcher#383): it is

@@ -62,11 +62,19 @@ func depthDeployment(maxSurge any) map[string]any {
 	}
 }
 
+// depthPodSecurity is a deployment whose pod security context sets one field.
+func depthPodSecurity(field string, value any) map[string]any {
+	props := depthDeployment(1)
+	spec := props["template"].(map[string]any)["spec"].(map[string]any)
+	spec["securityContext"] = map[string]any{field: value}
+	return props
+}
+
 // TestFullDepth_Documents holds what the schema check does with a document below
 // the levels the kinds declared before (go-kure/launcher#2069).
 // The case "an invalid label key with a null value" records what changed: the
 // schema check drops a null entry of a typed map, so parseLabelMap no longer
-// sees its key. The entry is absent from the output either way.
+// sees its key, and a document it refused builds without the entry.
 func TestFullDepth_Documents(t *testing.T) {
 	date := time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)
 	for _, c := range []struct {
@@ -75,6 +83,7 @@ func TestFullDepth_Documents(t *testing.T) {
 		props map[string]any
 		check string // part of the schema check's refusal
 		build string // part of the build's refusal
+		hides string // a value no refusal writes
 	}{
 		{name: "a whole path", kind: "ingress", props: depthPath(nil)},
 		{
@@ -111,6 +120,22 @@ func TestFullDepth_Documents(t *testing.T) {
 		},
 		{name: "bytes written as base64", kind: "mutatingwebhookconfiguration", props: depthWebhook("Y2E=")},
 		{name: "bytes as Go bytes", kind: "mutatingwebhookconfiguration", props: depthWebhook([]byte("ca"))},
+		{name: "bytes as a list of numbers", kind: "mutatingwebhookconfiguration", props: depthWebhook([]any{99, 97})},
+		{name: "Go bytes as a list of integers", kind: "deployment", props: depthPodSecurity("supplementalGroups", []uint8{10, 20})},
+		{
+			name: "a Go map with integer keys", kind: "runtimeclass",
+			props: map[string]any{"handler": "runc", "scheduling": map[string]any{"nodeSelector": map[int]string{1: "worker"}}},
+		},
+		{
+			name: "a string under an integer", kind: "deployment",
+			props: depthPodSecurity("runAsUser", "hunter2"),
+			check: "expected integer", hides: "hunter2",
+		},
+		{
+			name: "an unquoted date under a fixed set", kind: "ingress",
+			props: depthPath(map[string]any{"pathType": date}),
+			check: "expected string",
+		},
 		{
 			// A string property the kind declares itself takes no Go value.
 			name: "Go bytes under a plain string property", kind: "ingress",
@@ -145,6 +170,9 @@ func TestFullDepth_Documents(t *testing.T) {
 					t.Errorf("%s: %v", got.step, got.err)
 				case got.want != "" && (got.err == nil || !strings.Contains(got.err.Error(), got.want)):
 					t.Errorf("%s: error = %v, want one holding %q", got.step, got.err, got.want)
+				}
+				if c.hides != "" && got.err != nil && strings.Contains(got.err.Error(), c.hides) {
+					t.Errorf("%s: error writes the value: %v", got.step, got.err)
 				}
 			}
 		})

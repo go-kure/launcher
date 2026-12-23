@@ -53,6 +53,7 @@ var fullDepthLeftOut = map[string]string{
 	"service.externalIPs":                       "refused: deprecated, and it routes traffic the cluster does not manage",
 	"persistentvolumeclaim.dataSource":          "refused: dataSourceRef takes its place",
 	"persistentvolumeclaim.resources":           "refused: the request is authored as size",
+	"role.rules[].nonResourceURLs":              "refused: a Role takes no non-resource URL",
 	"statefulset.volumeClaimTemplates[].status": "written by the cluster",
 }
 

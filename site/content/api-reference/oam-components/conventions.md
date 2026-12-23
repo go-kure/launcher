@@ -55,7 +55,9 @@ and the `data` and `stringData` of a `secret` declare no value type: their parse
 entry by name, and the schema check would drop it first. `apiservice.service` is described by hand, as
 its Go types carry no description. The `configmap`, `secret` and `pvc` traits publish their
 kind's properties and gain the same. The schema check therefore refuses a wrongly typed value or a
-value outside a fixed set at any depth, where it was left to the build or the API server before.
+value outside a fixed set at any depth, where it was left to the build or the API server before. It
+reads a nested key in its declared spelling only, so a key in another letter case is not checked
+(go-kure/launcher#2044).
 `TestComponentSchemas_FullDepth` fails on a property tree of any Component Kind that stops short,
 unless `testdata/full_depth_gaps.txt` or its left-out list names the path.
 
