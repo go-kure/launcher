@@ -116,7 +116,7 @@ func (h *DeploymentHandler) ToApplicationConfig(component *oam.Component, namesp
 // DeploymentConfig implements stack.ApplicationConfig for deployment
 // components. Spec is the decoded DeploymentSpec exactly as authored.
 type DeploymentConfig struct {
-	// selectorLabels is oam.Component.SelectorLabels, read at parse.
+	// selectorLabels is oam.Component.PartSelectorLabels, read at parse.
 	selectorLabels map[string]string
 	Name           string
 	// ObjectName names the Deployment (oam.Component.ObjectName); its labels

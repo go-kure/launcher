@@ -1943,13 +1943,14 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 				}
 			}
 			names := make([]string, len(result.Components))
+			emissions := comp.emissions
+			if len(result.Components) > 1 {
+				emissions = append(slices.Clip(emissions), &compOrigin)
+			}
 			for j := range result.Components {
 				result.Components[j].origin = &compOrigin
 				result.Components[j].traitMade = comp.traitMade
-				result.Components[j].emittedBy, result.Components[j].emission = comp.Name, &compOrigin
-				if result.Components[j].Name == comp.Name {
-					result.Components[j].emittedBy, result.Components[j].emission = comp.emittedBy, comp.emission
-				}
+				result.Components[j].emissions = emissions
 				result.Components[j].ruleInput = compInput
 				result.Components[j].synthesized = inputChecked && !emitsAuthoredComponents(rule)
 				names[j] = result.Components[j].Name
@@ -2164,7 +2165,7 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 			newTraits = append(newTraits, result.Traits...)
 			for j := range result.Components {
 				result.Components[j].origin = &traitOrigin
-				result.Components[j].emittedBy, result.Components[j].emission = comp.Name, &traitOrigin
+				result.Components[j].emissions = append(slices.Clip(comp.emissions), &traitOrigin)
 				result.Components[j].traitMade = true
 				result.Components[j].ruleInput = traitInput
 				result.Components[j].synthesized = inputChecked

@@ -107,7 +107,7 @@ func (h *JobHandler) ToApplicationConfig(component *oam.Component, namespace str
 // JobConfig implements stack.ApplicationConfig for job components. Spec is the
 // decoded JobSpec exactly as authored.
 type JobConfig struct {
-	// selectorLabels is oam.Component.SelectorLabels, read at parse.
+	// selectorLabels is oam.Component.PartSelectorLabels, read at parse.
 	selectorLabels map[string]string
 	Name           string
 	// ObjectName names the Job (oam.Component.ObjectName); its labels keep

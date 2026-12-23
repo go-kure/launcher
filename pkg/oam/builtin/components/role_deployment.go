@@ -321,7 +321,7 @@ func (h *RoleDeploymentHandler) ToApplicationConfig(component *oam.Component, na
 
 // RoleDeploymentConfig implements stack.ApplicationConfig for deployment components.
 type RoleDeploymentConfig struct {
-	// selectorLabels is oam.Component.SelectorLabels, read at parse.
+	// selectorLabels is oam.Component.PartSelectorLabels, read at parse.
 	selectorLabels map[string]string
 	Name           string
 	// PolicyDefaultLog holds the defaults ApplyPolicy applied (oam.PolicyDefaultReporter).

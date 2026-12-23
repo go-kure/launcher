@@ -55,10 +55,12 @@ and its peers) picks pods by those two, `<Domain>/application` and `<Domain>/com
 (go-kure/launcher#2075), so two applications in one namespace with a component of the same name
 never select each other's pods. A selector that means one part's pods names `<Domain>/part` too,
 the name of the component launcher emitted. Launcher writes no `app` label, and an authored value
-under one of the three keys that is not launcher's is refused. A handler builds a workload, Service
-or budget selector from `Component.PartSelectorLabels()` or `Trait.PartSelectorLabels(name)`, and
-one for the whole component from `SelectorLabels()`; a consumer with its own
-`TransformContext.Domain` asks `ComponentEndpointsNamed` about `comp.WithDomain(domain)`. A
+under one of the three keys that is not launcher's is refused. A handler builds a workload's
+selector from `Component.PartSelectorLabels()`, a budget's from `Trait.PartSelectorLabels(name)`,
+and one for the whole component from `SelectorLabels()`. A config that fronts another part's pods,
+as a Service does, implements `DefaultSelectorSetter` and takes the selector it is handed. A
+consumer with its own `TransformContext.Domain` asks `ComponentEndpointsNamed` about
+`comp.WithDomain(domain)`. A
 workload whose own selector does not match the labels its pod template ends with is refused when
 the application generates.
 

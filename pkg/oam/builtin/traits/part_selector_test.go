@@ -395,6 +395,34 @@ func TestPartSelector_ServiceBesideALoweredPart(t *testing.T) {
 	wantSelects(t, selectors, pods, "app-web", "app-backup")
 }
 
+// typedLowering is a component lowering rule of the type typ that emits parts.
+type typedLowering struct {
+	typ   string
+	parts []oam.Component
+}
+
+func (l typedLowering) ComponentType() string { return l.typ }
+
+func (l typedLowering) LowerComponent(_ *oam.Component, _ oam.LoweringContext) (oam.LoweringResult, error) {
+	return oam.LoweringResult{Components: slices.Clone(l.parts)}, nil
+}
+
+// A part that a later rule renames, or splits under new names, stays beside the
+// Service that was emitted with it.
+func TestPartSelector_ServiceBesideARenamedPart(t *testing.T) {
+	job := oam.Component{Name: "app-backup-run", Type: "cronjob", Properties: rawCronjobProps("ghcr.io/org/backup:v1", map[string]any{"restartPolicy": "OnFailure"})}
+	other := oam.Component{Name: "app-backup-config", Type: "configmap", Properties: map[string]any{"data": map[string]any{"a": "b"}}}
+	for name, into := range map[string][]oam.Component{"renamed": {job}, "split": {job, other}} {
+		t.Run(name, func(t *testing.T) {
+			tr := partsTransformer(apiPart(oam.Trait{Type: "job-lowered"}))
+			tr.RegisterTraitLowering(emitLowering{name: "job-lowered", parts: []oam.Component{{Name: "app-backup", Type: "later"}, servicePart()}})
+			tr.RegisterComponentLowering(typedLowering{typ: "later", parts: into})
+			selectors, pods := selectorsAndPods(t, appObjects(t, tr, oam.Component{Name: "app", Type: "parts"}))
+			wantSelects(t, selectors, pods, "app-backup-run", "app-api")
+		})
+	}
+}
+
 // What one trait rule made is no part of what another made.
 func TestPartSelector_ServiceOfOneTraitBesideTheJobOfAnother(t *testing.T) {
 	tr := partsTransformer(apiPart(oam.Trait{Type: "expose-lowered"}, oam.Trait{Type: "backup-lowered"}))

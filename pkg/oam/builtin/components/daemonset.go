@@ -109,7 +109,7 @@ func (h *DaemonsetHandler) ToApplicationConfig(component *oam.Component, namespa
 // DaemonsetConfig implements stack.ApplicationConfig for daemonset components.
 // Spec is the decoded DaemonSetSpec exactly as authored.
 type DaemonsetConfig struct {
-	// selectorLabels is oam.Component.SelectorLabels, read at parse.
+	// selectorLabels is oam.Component.PartSelectorLabels, read at parse.
 	selectorLabels map[string]string
 	Name           string
 	// ObjectName names the DaemonSet (oam.Component.ObjectName); its labels
