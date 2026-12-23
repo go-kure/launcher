@@ -31,7 +31,7 @@ const networkPolicyKind = "networking.k8s.io/v1/NetworkPolicy"
 type classType struct {
 	kind string
 	// propertySet groups the types one class property accepts: within a set an
-	// alias is served by one class, and one class is the default.
+	// alias is served by at most one class, and at most one class is the default.
 	propertySet string
 	settings    []string
 }
@@ -229,37 +229,51 @@ func validateTrafficSources(path string, sources []ClusterTrafficSource) error {
 	return nil
 }
 
-// refuseNullPodSelectors refuses a podSelector written as null. It decodes like
-// an absent one, which selects every pod of the namespace.
-func refuseNullPodSelectors(data []byte) error {
+// refuseNulls refuses a null, as a key or as a value, in the fields that state
+// what the cluster serves. The typed decode reads a null as a key left out, and
+// drops a null list entry or a null map key: a `podSelector:` with no value
+// would then select every pod of the namespace.
+func refuseNulls(data []byte) error {
 	var written struct {
 		Spec struct {
-			Classes []struct {
-				TrafficFrom []map[string]any `yaml:"trafficFrom"`
-			} `yaml:"classes"`
-			Metrics struct {
-				TrafficFrom []map[string]any `yaml:"trafficFrom"`
-			} `yaml:"metrics"`
+			APIs            yaml.Node `yaml:"apis"`
+			Classes         yaml.Node `yaml:"classes"`
+			NetworkPolicies yaml.Node `yaml:"networkPolicies"`
+			Metrics         yaml.Node `yaml:"metrics"`
+			Facts           yaml.Node `yaml:"facts"`
 		} `yaml:"spec"`
 	}
 	if err := yaml.Unmarshal(data, &written); err != nil {
 		return errors.Wrap(err, "parsing ClusterProfile")
 	}
-	check := func(path string, sources []map[string]any) error {
-		for i, source := range sources {
-			if selector, ok := source["podSelector"]; ok && selector == nil {
-				at := fmt.Sprintf("%s[%d].podSelector", path, i)
-				return profileValidationError(at, at+" is null; leave the key out to select every pod of the namespace")
-			}
+	spec, seen := &written.Spec, map[*yaml.Node]bool{}
+	for _, n := range []*yaml.Node{&spec.APIs, &spec.Classes, &spec.NetworkPolicies, &spec.Metrics, &spec.Facts} {
+		if null := findNull(n, seen); null != nil {
+			return profileValidationError("spec",
+				fmt.Sprintf("line %d: null; give it a value or leave the key out", null.Line))
 		}
+	}
+	return nil
+}
+
+// findNull returns a null at or under n, or nil. seen ends a cycle of aliases.
+func findNull(n *yaml.Node, seen map[*yaml.Node]bool) *yaml.Node {
+	if n.Kind == yaml.AliasNode {
+		n = n.Alias
+	}
+	if seen[n] {
 		return nil
 	}
-	for i, class := range written.Spec.Classes {
-		if err := check(fmt.Sprintf("spec.classes[%d].trafficFrom", i), class.TrafficFrom); err != nil {
-			return err
+	seen[n] = true
+	if n.Kind == yaml.ScalarNode && n.ShortTag() == "!!null" {
+		return n
+	}
+	for _, child := range n.Content {
+		if null := findNull(child, seen); null != nil {
+			return null
 		}
 	}
-	return check("spec.metrics.trafficFrom", written.Spec.Metrics.TrafficFrom)
+	return nil
 }
 
 // ClusterClass is one real instance on the cluster: a StorageClass, a Gateway, an

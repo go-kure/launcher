@@ -31,6 +31,8 @@ const (
 
 	// gwOK is the settings a Gateway class cannot do without.
 	gwOK = "type: " + gwType + ", namespace: gateway-system, tls: gateway"
+	// nullRefusal is what a null in a field that states what is served draws.
+	nullRefusal = "null; give it a value or leave the key out"
 )
 
 func TestParseClusterProfile_Refusals(t *testing.T) {
@@ -88,13 +90,28 @@ func TestParseClusterProfile_Refusals(t *testing.T) {
 		{"podSelector without matchLabels", "metrics: {trafficFrom: [{namespace: a, podSelector: {}}]}", "spec.metrics.trafficFrom[0].podSelector", "needs matchLabels"},
 		{"null matchLabels", "metrics: {trafficFrom: [{namespace: a, podSelector: {matchLabels: null}}]}", "spec.metrics.trafficFrom[0].podSelector", "needs matchLabels"},
 		// A null selector decodes like an absent one, which selects the whole namespace.
-		{"null podSelector on the collector", "metrics: {trafficFrom: [{namespace: a, podSelector: null}]}", "spec.metrics.trafficFrom[0].podSelector", "is null"},
-		{"null podSelector on a class", "classes:\n- name: a\n  type: " + icType + "\n  trafficFrom:\n  - namespace: a\n    podSelector:", "spec.classes[0].trafficFrom[0].podSelector", "is null"},
+		{"null podSelector on the collector", "metrics: {trafficFrom: [{namespace: a, podSelector: null}]}", "spec", nullRefusal},
+		{"null podSelector on a class", "classes:\n- name: a\n  type: " + icType + "\n  trafficFrom:\n  - namespace: a\n    podSelector:", "spec", nullRefusal},
 		{"unknown key in a source", "metrics: {trafficFrom: [{namespace: a, ipBlock: x}]}", "", "field ipBlock not found"},
 
 		{"empty API", `apis: [""]`, "spec.apis[0]", "group/version/Kind"},
 		{"API with an empty part", "apis: [a.example.com//Kind]", "spec.apis[0]", "group/version/Kind"},
 		{"API with four parts", "apis: [a.example.com/v1/Kind/x]", "spec.apis[0]", "group/version/Kind"},
+
+		// Written with no value: the typed decode drops it or reads it as left out.
+		{"null networkPolicies", "networkPolicies:", "spec", nullRefusal},
+		{"null metrics", "metrics: null", "spec", nullRefusal},
+		{"null API", "apis: [null]", "spec", nullRefusal},
+		{"null class", "classes: [null]", "spec", nullRefusal},
+		{"null alias on a store", "classes: [{name: a, type: " + storeType + ", serves: [null]}]", "spec", nullRefusal},
+		{"null source", "metrics: {trafficFrom: [{namespace: a}, null]}", "spec", nullRefusal},
+		{"null fact name", "facts: {null: production}", "spec", nullRefusal},
+		{"null custom fact", "facts: {custom: {a: null}}", "spec", nullRefusal},
+		{"null under an alias", "capabilities: {expose: {rendering: {a: &none null}}}\napis: [*none]", "spec", nullRefusal},
+		{"null under a merge key", "classes: [{<<: {tls: null}, name: a, type: " + scType + "}]", "spec", nullRefusal},
+		{"null fact name under a merge key", "facts: {<<: {null: production}}", "spec", nullRefusal},
+		{"null key over an unhashable merge key", "facts:\n  null:\n    1: x\n    <<:\n      ? [a]\n      : b", "spec", nullRefusal},
+		{"an alias cycle that a merge overrides", "facts: {custom: {x: y, <<: {x: &loop [*loop, null]}}}", "spec", nullRefusal},
 
 		{"fact outside the vocabulary", "facts: {costCenter: cc-1}", "", "field costCenter not found in type oam.ClusterFacts"},
 		{"reloader is later", "reloader: {name: stakater}", "", "field reloader not found"},
@@ -144,11 +161,12 @@ func TestParseClusterProfile_Accepted(t *testing.T) {
 			"{name: c, type: " + issuerType + ", default: true}, {name: d, type: " + storeType + ", default: true}]",
 		"one alias name in two sets": "classes: [{name: a, " + gwOK + ", serves: [public, internal]}, " +
 			"{name: b, type: " + issuerType + ", serves: [public, internal]}]",
-		"an empty trafficFrom on a class": "classes: [{name: a, type: " + icType + ", trafficFrom: []}]",
-		"an IngressClass with a domain":   "classes: [{name: a, type: " + icType + ", hostnames: ['*.example.com'], preferred: '*.example.com'}]",
-		"a listener with no hostname":     "classes: [{name: a, " + gwOK + ", hostnames: ['*']}]",
-		"unenforced beside a wider entry": "apis: [networking.k8s.io/v1]\nclasses: [{name: a, type: " + icType + "}]\nnetworkPolicies: unenforced",
-		"a custom fact":                   "facts: {clusterName: c, custom: {costCenter: cc-1}}",
+		"an empty trafficFrom on a class":   "classes: [{name: a, type: " + icType + ", trafficFrom: []}]",
+		"an IngressClass with a domain":     "classes: [{name: a, type: " + icType + ", hostnames: ['*.example.com'], preferred: '*.example.com'}]",
+		"a listener with no hostname":       "classes: [{name: a, " + gwOK + ", hostnames: ['*']}]",
+		"unenforced beside a wider entry":   "apis: [networking.k8s.io/v1]\nclasses: [{name: a, type: " + icType + "}]\nnetworkPolicies: unenforced",
+		"a custom fact":                     "facts: {clusterName: c, custom: {costCenter: cc-1}}",
+		"an empty string reads as left out": "networkPolicies: ''\nfacts: {region: '', custom: {a: ''}}",
 	}
 	for name, spec := range cases {
 		t.Run(name, func(t *testing.T) {

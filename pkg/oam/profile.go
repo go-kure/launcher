@@ -103,7 +103,7 @@ func ParseClusterProfile(data []byte) (*ClusterProfile, error) {
 	if err := validateClusterProfile(&profile); err != nil {
 		return nil, err
 	}
-	if err := refuseNullPodSelectors(data); err != nil {
+	if err := refuseNulls(data); err != nil {
 		return nil, err
 	}
 	return &profile, nil
