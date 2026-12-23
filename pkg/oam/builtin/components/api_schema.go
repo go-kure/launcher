@@ -64,9 +64,11 @@ func apiSchema(typ reflect.Type, desc string) oam.PropertySchema {
 		s.Type, s.AdditionalProperties = oam.PropertyTypeObject, true
 		s.Properties = apiFields(typ)
 	case reflect.Slice:
-		// Bytes are written as a base64 string (encoding/json), not as a list.
+		// Bytes are written as a base64 string, and the decode takes a list of
+		// numbers as well (encoding/json).
 		if typ.Elem().Kind() == reflect.Uint8 {
-			s.Type = oam.PropertyTypeString
+			s.Types = []oam.PropertyType{oam.PropertyTypeString, oam.PropertyTypeArray}
+			s.Items = &oam.PropertySchema{Type: oam.PropertyTypeInteger, Description: "One byte.", GoValue: true}
 			return s
 		}
 		s.Type = oam.PropertyTypeArray
@@ -260,8 +262,12 @@ func withAPIDepth(kind string, schema map[string]oam.PropertySchema) map[string]
 			out[name] = withAPIFields(prop, withFixedSets(owner, name, f.Type, derived[name]))
 		}
 	})
-	if kind == "horizontalpodautoscaler" {
+	switch kind {
+	case "horizontalpodautoscaler":
 		metricSelectorsTakeEmpty(out["metrics"])
+	case "role":
+		// A Role takes no non-resource URL (validatePolicyRules).
+		delete(out["rules"].Items.Properties, "nonResourceURLs")
 	}
 	return out
 }
