@@ -318,8 +318,23 @@ func withAPIDepth(kind string, schema map[string]oam.PropertySchema) map[string]
 	case "role":
 		// A Role takes no non-resource URL (validatePolicyRules).
 		delete(out["rules"].Items.Properties, "nonResourceURLs")
+	case "gateway":
+		selectorTakesAnyOperator(out["allowedListeners"].Properties["namespaces"])
+		selectorTakesAnyOperator(out["listeners"].Items.Properties["allowedRoutes"].Properties["namespaces"])
+	case "listenerset":
+		selectorTakesAnyOperator(out["listeners"].Items.Properties["allowedRoutes"].Properties["namespaces"])
 	}
 	return out
+}
+
+// selectorTakesAnyOperator takes the operator set of the label selector type off
+// the namespace selector of namespaces, which it writes into: the Gateway API
+// CRDs put none there, so the value is the API server's to take.
+func selectorTakesAnyOperator(namespaces oam.PropertySchema) {
+	fields := namespaces.Properties["selector"].Properties["matchExpressions"].Items.Properties
+	operator := fields["operator"]
+	operator.Enum = nil
+	fields["operator"] = operator
 }
 
 // metricSelectorsTakeEmpty adds "" to the operator set of each metric's label

@@ -50,7 +50,7 @@ func (h *BackendTLSPolicyHandler) declaredSchema() map[string]oam.PropertySchema
 		},
 		"validation": {
 			Type: oam.PropertyTypeObject, Required: true, AdditionalProperties: true,
-			Description: "Required. " + spec + "validation: how the Gateway validates the certificate a backend presents. `hostname` is the name it sends as SNI and, where no `subjectAltNames` is given, matches the certificate against. It takes one of `caCertificateRefs` and `wellKnownCACertificates` (System).",
+			Description: "Required. " + spec + "validation: how the Gateway validates the certificate a backend presents. `hostname` is the name it sends as SNI and, where no `subjectAltNames` is given, matches the certificate against. It takes one of `caCertificateRefs` and `wellKnownCACertificates` (System, or an implementation's domain-prefixed name).",
 		},
 		"options": {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true,

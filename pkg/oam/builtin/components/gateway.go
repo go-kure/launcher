@@ -56,7 +56,7 @@ func (h *GatewayHandler) declaredSchema() map[string]oam.PropertySchema {
 			Description: spec + "addresses: the addresses requested for the Gateway, at most 16. Unset, the controller assigns one.",
 			Items: &oam.PropertySchema{
 				Type: oam.PropertyTypeObject, AdditionalProperties: true,
-				Description: "One address. Its `type` is IPAddress (the API's default), Hostname or a domain-prefixed one; `routability` is an experimental-channel field.",
+				Description: "One address. Its `type` is IPAddress (the API's default), Hostname, NamedAddress or a domain-prefixed one; `routability` is an experimental-channel field.",
 			},
 		},
 		"infrastructure": {
