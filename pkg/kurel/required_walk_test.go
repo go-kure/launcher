@@ -196,6 +196,8 @@ func sampleValue(field oam.PropertySchema) any {
 	switch typ {
 	case oam.PropertyTypeString:
 		return "x"
+	case oam.PropertyTypeClass:
+		return "fast" // a class property takes an alias
 	case oam.PropertyTypeInteger:
 		return 1
 	case oam.PropertyTypeNumber:

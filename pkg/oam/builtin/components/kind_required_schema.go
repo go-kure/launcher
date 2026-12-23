@@ -190,7 +190,7 @@ func requiredLeaf(typ oam.PropertyType, says string) *oam.PropertySchema {
 		leaf.AdditionalProperties = true
 	case oam.PropertyTypeArray:
 		leaf.Items = &oam.PropertySchema{Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: "One element of the list, an object."}
-	case oam.PropertyTypeString, oam.PropertyTypeInteger, oam.PropertyTypeBoolean, oam.PropertyTypeNumber:
+	case oam.PropertyTypeString, oam.PropertyTypeInteger, oam.PropertyTypeBoolean, oam.PropertyTypeNumber, oam.PropertyTypeClass:
 		// A scalar needs nothing beyond its type.
 	}
 	return &leaf

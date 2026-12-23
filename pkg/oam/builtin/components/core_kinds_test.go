@@ -367,7 +367,7 @@ func checkCoreKindProperty(t *testing.T, key string, prop oam.PropertySchema, ty
 			return
 		}
 		checkCoreKindProperty(t, key+"[]", *prop.Items, typ.Elem())
-	case oam.PropertyTypeString, oam.PropertyTypeInteger, oam.PropertyTypeBoolean, oam.PropertyTypeNumber:
+	case oam.PropertyTypeString, oam.PropertyTypeInteger, oam.PropertyTypeBoolean, oam.PropertyTypeNumber, oam.PropertyTypeClass:
 		// A scalar has no structure to hold beyond its type and description.
 	}
 }
