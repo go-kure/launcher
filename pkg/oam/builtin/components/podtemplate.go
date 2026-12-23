@@ -15,11 +15,12 @@ import (
 // A PodTemplate has no spec: beside its identity it holds one field,
 // `template`, and that is the component's one property, decoded strictly
 // (decodeKindSpec). It emits the PodTemplate, named after the component in the
-// build namespace, with the authored template. Nothing is added: no label, no
-// annotation and no default of launcher's.
+// build namespace, with the authored template. The handler adds nothing: no
+// label, no annotation and no default of launcher's.
 //
 // A PodTemplate is stored, not run: no controller creates pods from it. So the
-// template gets no selector labels, the component is not a target of the traits
+// handler puts no selector label on the template (a transform stamps them on
+// it, as on everything it generates), the component is not a target of the traits
 // that change a pod spec, and it reports no ServiceAccount. Its pod spec is
 // still held to what a pod may hold and to the environment policy, since
 // whatever reads the template creates pods from it.
@@ -50,7 +51,7 @@ func (h *PodTemplateHandler) PropertySchema() map[string]oam.PropertySchema {
 
 // schema derives what PropertySchema publishes.
 func (h *PodTemplateHandler) schema() map[string]oam.PropertySchema {
-	template := podTemplateSchema("Required. PodTemplate template: the pod the template describes. Its spec is held to what the pod kind holds its own to (containers required, the image rule, ephemeralContainers, priority and overhead refused) and to the environment policy. metadata is carried as authored; no label is added.")
+	template := podTemplateSchema("Required. PodTemplate template: the pod the template describes. Its spec is held to what the pod kind holds its own to (containers required, the image rule, ephemeralContainers, priority and overhead refused) and to the environment policy. metadata is carried as authored; a transform adds launcher's own labels to what it generates.")
 	template.Required = true
 	return withAPIDepth("podtemplate", oam.DeclareBounds(map[string]oam.PropertySchema{"template": template}, podTemplateBounds(false)))
 }

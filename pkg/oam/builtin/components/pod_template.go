@@ -171,11 +171,22 @@ func validateControllerPodTemplateAt(t *corev1.PodTemplateSpec, level oam.ImageR
 // pods by, and the authored template labels. want is written and returned;
 // authored is not written.
 //
-// An authored value of one of those keys wins here: the component label check
-// (pkg/oam) refuses one that is not launcher's, on every generated object.
-func podTemplateSelectorLabels(want, authored map[string]string) map[string]string {
+// An authored value of one of those keys wins here: under the transform the
+// component label check (pkg/oam) refuses one that is not launcher's, on every
+// generated object. Without the transform, which is when want holds no
+// application label, nothing checks the object and the selector would miss its
+// pods, so the value is refused here. template is the pod template's path in the
+// component's properties.
+func podTemplateSelectorLabels(template string, want, authored map[string]string) (map[string]string, error) {
+	if len(want) == 1 {
+		for key, value := range want {
+			if got, ok := authored[key]; ok && got != value {
+				return nil, errors.Errorf("%s.metadata.labels[%q]: %q is not %q, the value launcher selects the component's pods by; remove the label, or write that value", template, key, got, value)
+			}
+		}
+	}
 	maps.Copy(want, authored)
-	return want
+	return want, nil
 }
 
 // refuseSelectorAgainstPodLabels refuses a label selector that matches the

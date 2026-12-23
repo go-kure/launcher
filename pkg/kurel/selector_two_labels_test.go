@@ -158,6 +158,47 @@ func TestTwoApplicationsDatastoresSelectOnlyTheirOwnPods(t *testing.T) {
 	requireSelectsOnlyOwn(t, blog, shop, kinds)
 }
 
+// TestSpreadOfAnAuthoredSelectorCountsItsOwnPodsOnly: the selector the
+// topology-spread trait derives from a Deployment's authored one is launcher's,
+// so it carries the two labels as well.
+func TestSpreadOfAnAuthoredSelectorCountsItsOwnPodsOnly(t *testing.T) {
+	tier := map[string]any{"tier": "frontend"}
+	web := map[string]any{"name": "web", "type": "deployment",
+		"properties": rawDeploymentPropsWith(map[string]any{
+			"replicas": 3,
+			"selector": map[string]any{"matchLabels": tier},
+			"template": map[string]any{"metadata": map[string]any{"labels": tier},
+				"spec": map[string]any{"containers": []any{map[string]any{"name": "app", "image": "reg/web:1"}}}}}),
+		"traits": []any{map[string]any{"type": "topology-spread", "properties": map[string]any{}}}}
+	shop := renderLabelInvariant(t, twoLabelApp("shop", web))
+	blog := renderLabelInvariant(t, twoLabelApp("blog", web))
+	ownPods, _ := ownLabels(shop)
+	otherPods, _ := ownLabels(blog)
+	spreads := 0
+	for _, s := range selectorsAndTargets(t, shop) {
+		if !strings.Contains(s.where, "topologySpreadConstraints") {
+			continue
+		}
+		spreads++
+		sel, err := metav1.LabelSelectorAsSelector(s.selector)
+		if err != nil {
+			t.Fatalf("%s: %v", s.where, err)
+		}
+		if !slices.ContainsFunc(ownPods, func(l labels.Set) bool { return sel.Matches(l) }) {
+			t.Errorf("%s: selector %q matches nothing of its own application (%v)", s.where, sel, ownPods)
+		}
+		if slices.ContainsFunc(otherPods, func(l labels.Set) bool { return sel.Matches(l) }) {
+			t.Errorf("%s: selector %q also counts the other application's pods (%v)", s.where, sel, otherPods)
+		}
+		if s.selector.MatchLabels["tier"] != "frontend" {
+			t.Errorf("%s: selector %q lost the authored label", s.where, sel)
+		}
+	}
+	if spreads == 0 {
+		t.Fatal("no topology spread constraint was read")
+	}
+}
+
 // TestEndpointSelectorsUnderACustomDomain: a consumer that sets
 // TransformContext.Domain builds its policy peers from ComponentEndpointsNamed
 // for a component carrying that domain (Component.WithDomain), and the policy

@@ -97,9 +97,11 @@ func (h *TopologySpreadHandler) Apply(trait *oam.Trait, app *stack.Application, 
 	if err != nil {
 		return err
 	}
-	app.Config = wrapIfAugmenter(
-		&topologySpreadConfig{decoratorBase: decoratorBase{Inner: app.Config}, bundle: bundle, app: app, target: target},
-		app.Config)
+	config := &topologySpreadConfig{decoratorBase: decoratorBase{Inner: app.Config}, bundle: bundle, app: app, target: target}
+	if trait != nil {
+		config.selectorLabels = trait.SelectorLabels(app.Name)
+	}
+	app.Config = wrapIfAugmenter(config, app.Config)
 	return nil
 }
 
@@ -116,6 +118,20 @@ type topologySpreadConfig struct {
 	app *stack.Application
 	// target names the Deployments the trait writes.
 	target targetSpec
+	// selectorLabels are the component's (oam.Trait.SelectorLabels).
+	selectorLabels map[string]string
+}
+
+// stampedLabels returns the selector labels a transform puts on every pod
+// template it generates, nil outside one: a `manifests` Deployment generated
+// without the transform has neither on its pods, and a spread selector naming
+// them would count no pod. There is an application label only under a
+// transform.
+func (c *topologySpreadConfig) stampedLabels() map[string]string {
+	if len(c.selectorLabels) < 2 {
+		return nil
+	}
+	return c.selectorLabels
 }
 
 // deployments resolves the target among the generated objects and returns the Deployments it
@@ -202,7 +218,7 @@ func (c *topologySpreadConfig) Generate(app *stack.Application) ([]*client.Objec
 	all := make([][]corev1.TopologySpreadConstraint, len(deps))
 	for i, dep := range deps {
 		scaled, underScaler := c.scaledMinReplicas(app, dep)
-		if all[i], err = topologySpreadFor(dep, scaled, underScaler); err != nil {
+		if all[i], err = topologySpreadFor(dep, c.stampedLabels(), scaled, underScaler); err != nil {
 			return nil, err
 		}
 	}
@@ -223,17 +239,17 @@ func (c *topologySpreadConfig) Generate(app *stack.Application) ([]*client.Objec
 // role kind's own `topologySpread` default, and two sources for one field
 // would leave the result depending on which a reader assumed won.
 //
-// The selector labels are the Deployment's own spec.selector.matchLabels —
-// for the deployment, webservice and worker kinds that is the same
-// selector-label map the role kinds pass to BuildTopologySpreadConstraints. A
-// selector that is missing, has no matchLabels, or also carries
+// The spread selector is the Deployment's own spec.selector.matchLabels with
+// own, the labels a transform stamps on the pods (stampedLabels), added: a
+// selector a `deployment` author or a manifest wrote would else count other
+// applications' pods (go-kure/launcher#2075). A selector that is missing, has no matchLabels, or also carries
 // matchExpressions cannot be expressed through that helper without widening
 // it, so it is refused rather than approximated. The selector is checked
 // before the replica count is consulted: the count can come from the
 // environment policy, or from the scaler's minReplicas when one matches, and a
 // check that only ran once constraints were due would let one document build in
 // one environment and fail in another.
-func topologySpreadFor(dep *appsv1.Deployment, scaledMin int32, underScaler bool) ([]corev1.TopologySpreadConstraint, error) {
+func topologySpreadFor(dep *appsv1.Deployment, own map[string]string, scaledMin int32, underScaler bool) ([]corev1.TopologySpreadConstraint, error) {
 	if n := len(dep.Spec.Template.Spec.TopologySpreadConstraints); n > 0 {
 		return nil, errors.Errorf(
 			"topology-spread: Deployment %q already carries %d topologySpreadConstraints (authored on the component, or from its own topologySpread default); remove them, or set topologySpread: false, or drop the trait",
@@ -254,10 +270,12 @@ func topologySpreadFor(dep *appsv1.Deployment, scaledMin int32, underScaler bool
 	case dep.Spec.Replicas != nil:
 		replicas = *dep.Spec.Replicas
 	}
-	// BuildTopologySpreadConstraints copies the map it is given, so the
-	// constraints never alias the Deployment's own selector. It returns nil at
-	// one replica or fewer, which leaves the field unset.
-	return components.BuildTopologySpreadConstraints(replicas, sel.MatchLabels), nil
+	// The map is a new one, so the constraints never alias the Deployment's own
+	// selector. BuildTopologySpreadConstraints returns nil at one replica or
+	// fewer, which leaves the field unset.
+	match := maps.Clone(sel.MatchLabels)
+	maps.Copy(match, own)
+	return components.BuildTopologySpreadConstraints(replicas, match), nil
 }
 
 // BuiltinDefaults implements oam.BuiltinDefaultReporter: the constraints the
@@ -284,7 +302,7 @@ func (c *topologySpreadConfig) BuiltinDefaults() []oam.BuiltinDefault {
 	filled := false
 	for _, dep := range deps {
 		scaled, underScaler := c.scaledMinReplicas(c.app, dep)
-		constraints, err := topologySpreadFor(dep, scaled, underScaler)
+		constraints, err := topologySpreadFor(dep, c.stampedLabels(), scaled, underScaler)
 		if err != nil {
 			// Generate stops at the first refused Deployment and the build fails.
 			return nil

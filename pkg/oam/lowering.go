@@ -1888,7 +1888,7 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 				// named by the hook for the role object (withObjectName), so the query does not
 				// ask for it either. A rule among the emitted components keeps the whole hook.
 				outputsOf := func(c *Component) ([]Output, error) {
-					return t.componentOutputs(c, lctx.documentName(), namer.hook, namer, true, lctx.imageLevel, lctx.sourceLevel)
+					return t.componentOutputs(c, lctx.documentName(), namer.hook, namer, true, lctx.imageLevel, lctx.sourceLevel, withinScope(lctx))
 				}
 				if err := checkRuleOutputs(compName, declared, answered, namer.lowered[resolvedBefore:], result.Components, outputsOf); err != nil {
 					return false, steps, atOrigin(err, compOrigin)

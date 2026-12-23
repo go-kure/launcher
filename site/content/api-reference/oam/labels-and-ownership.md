@@ -184,11 +184,14 @@ var refused *oam.ComponentLabelError
 if errors.As(err, &refused) {
     // refused.Refused, refused.Component, refused.Kind, refused.Namespace,
     // refused.Name, refused.Object, refused.Path, refused.Key, refused.Value,
-    // refused.Required, refused.Want, refused.Entry, refused.Other
+    // refused.Required, refused.Want, refused.Application
 }
 ```
 
-`Refused` says which of five refusals it is, and all five answer to `ErrComponentLabelValue`:
+The refusal of a selector that does not match its pod template (above) is not one of these: it
+is an ordinary error.
+
+`Refused` says which of four refusals it is, and all four answer to `ErrComponentLabelValue`:
 
 | `Refused` | What is refused | Returned by | Fields beside `Component`, `Key` and `Want` |
 |-----------|-----------------|-------------|----------------------------------------------|
@@ -203,9 +206,8 @@ object is `Kind` (group and kind), `Namespace`, `Name` and
 `Object` (the object as the text names it), read as the reserved-key refusal's are: the
 namespace is empty when the object states none, and on a list envelope they are the
 member's. They are empty where the transform refuses, which has no object yet: for a
-property and for an entry. A reserved-key refusal is not one, and neither is metadata the
-check cannot read or a label value that is no string, which fail generation with another
-error.
+property. A reserved-key refusal is not one, and neither is metadata the check cannot read or
+a label value that is no string, which fail generation with another error.
 
 **A withheld refusal.** The objects of a config that implements `SensitiveRenderer` (a
 `helmtemplate` chart rendered with `secretValues`) can repeat a sensitive value, so a

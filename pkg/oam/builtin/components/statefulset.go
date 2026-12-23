@@ -278,7 +278,10 @@ func (c *StatefulsetConfig) validate(component string) (map[string]string, error
 			return nil, err
 		}
 	}
-	labelled := podTemplateSelectorLabels(componentSelectorLabels(c.selectorLabels, component), c.Spec.Template.Labels)
+	labelled, err := podTemplateSelectorLabels("template", componentSelectorLabels(c.selectorLabels, component), c.Spec.Template.Labels)
+	if err != nil {
+		return nil, err
+	}
 	if err := refuseSelectorAgainstPodLabels(component, c.Spec.Selector, c.Spec.Template.Labels, labelled); err != nil {
 		return nil, err
 	}

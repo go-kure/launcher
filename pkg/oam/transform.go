@@ -829,11 +829,7 @@ func (t *Transformer) capabilityValidators(typeName string) (vad ValidateAndAppl
 // generated name (the pooler endpoint of a postgresql component) carries the author's
 // name or the default. A consumer that sets Naming calls ComponentEndpointsNamed.
 func (t *Transformer) ComponentEndpoints(comp *Component) ([]netpol.Endpoint, error) {
-	var scope selectorScope
-	if comp != nil {
-		scope = comp.selectors
-	}
-	return t.componentEndpoints(comp, "", nil, nil, false, "", scope)
+	return t.componentEndpoints(comp, "", nil, nil, false, "", queryScope(comp, ""))
 }
 
 // ComponentEndpointsNamed is ComponentEndpoints for a consumer that sets
@@ -867,14 +863,7 @@ func (t *Transformer) ComponentEndpoints(comp *Component) ([]netpol.Endpoint, er
 // ComponentEndpoints, the selector names the component alone and matches that
 // component in every application.
 func (t *Transformer) ComponentEndpointsNamed(application string, comp *Component, naming func(NameRequest) (string, bool)) ([]netpol.Endpoint, error) {
-	var scope selectorScope
-	if comp != nil {
-		scope = comp.selectors
-	}
-	if application != "" {
-		scope.application = application
-	}
-	return t.componentEndpoints(comp, application, naming, nil, false, "", scope)
+	return t.componentEndpoints(comp, application, naming, nil, false, "", queryScope(comp, application))
 }
 
 // ComponentEndpointsWithin is ComponentEndpointsNamed for a rule that asks about a component it
@@ -884,14 +873,33 @@ func (t *Transformer) ComponentEndpointsNamed(application string, comp *Componen
 // the query spends too, and a chain of rules that each ask about the next cannot spend more than
 // one build may. It claims nothing, as the other queries do.
 func (t *Transformer) ComponentEndpointsWithin(lctx LoweringContext, comp *Component, naming func(NameRequest) (string, bool)) ([]netpol.Endpoint, error) {
-	// What comp emits selects the pods of the component lctx lowers.
+	return t.componentEndpoints(comp, lctx.Application(), naming, lctx.Namer, true, lctx.sourceLevel, withinScope(lctx))
+}
+
+// queryScope is the selector scope of a query about comp under the application
+// named application: the one comp carries, with that application where one is
+// named.
+func queryScope(comp *Component, application string) selectorScope {
+	var scope selectorScope
+	if comp != nil {
+		scope = comp.selectors
+	}
+	if application != "" {
+		scope.application = application
+	}
+	return scope
+}
+
+// withinScope is the selector scope of a query a rule makes about a component it
+// emits: what that component emits selects the pods of the component lctx lowers.
+func withinScope(lctx LoweringContext) selectorScope {
 	scope := lctx.selectors
 	scope.application = lctx.Application()
 	// A query within a query already holds the authored component.
 	if scope.component == "" && lctx.Component != nil {
 		scope.component = authoredComponent(*lctx.Component)
 	}
-	return t.componentEndpoints(comp, lctx.Application(), naming, lctx.Namer, true, lctx.sourceLevel, scope)
+	return scope
 }
 
 // componentEndpoints answers for comp. parent, when it is not nil, is the allocator of the run the
@@ -1497,6 +1505,7 @@ func (t *Transformer) createApplications(app *Application, namespace string, ctx
 			return nil, &TransformError{Message: fmt.Sprintf("component %q", component.Name), Cause: err}
 		}
 		component = labelled
+		component.selectors = ctx.selectorScope(app.Metadata.Name)
 		// A handler that declares outputs is held to them here, where the name the
 		// transform gave its object is known (go-kure/launcher#1259). It is asked
 		// the component as the handler is given it, labels and annotations already
@@ -1562,7 +1571,6 @@ func (t *Transformer) createApplications(app *Application, namespace string, ctx
 		// the default level, and the policy's level holds its config below, so it
 		// can be stricter but never looser (go-kure/launcher#1644).
 		component.imageLevel = ctx.imageLevel
-		component.selectors = ctx.selectorScope(app.Metadata.Name)
 		config, err := handler.ToApplicationConfig(&component, namespace)
 		if err != nil {
 			return nil, &TransformError{Message: fmt.Sprintf("component %q", component.Name), Cause: err}
