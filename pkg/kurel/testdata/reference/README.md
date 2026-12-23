@@ -1,8 +1,9 @@
 # Expected results of the reference packages
 
 What a build of the two reference packages (`docs/kurel/examples`) has to do, written by hand, and
-the manifests of two Helm charts that do the same job. `../../expect_test.go` compares a set of
-Kubernetes objects with an expectation by behaviour, not by bytes.
+the manifests of two Helm charts that do the same job. `../../expect_checker_test.go` compares a set
+of Kubernetes objects with an expectation by behaviour, not by bytes; `../../expect_test.go` shows it
+on the Helm renders and on mutated renders.
 
 - `<package>-<profile>/expect.yaml`: the expectation, from the package's build report and the render
   beside it.
@@ -19,9 +20,14 @@ create.
 
 Object names are not compared, with two exceptions: Secret names, because the user creates those
 Secrets, and a name inside an env value (`DATABASE_HOST: notes-db-rw` holds the Cluster's name). The
-number of NetworkPolicies is not compared either. Also not compared: labels, annotations other than
-the certificate issuer, resources, ConfigMap values and image pull policy. Egress is not modelled, so
-an egress rule is a difference, as is a kind the expectation does not list.
+number of NetworkPolicies is not compared either. Also not compared: the namespace of an object;
+labels and the Deployment's own selector; annotations other than the certificate issuer; command and
+arguments; probes; security context; resources; image pull policy; ConfigMap values; and the name of
+the TLS Secret an Ingress names, only that it names one.
+
+Egress is not modelled, so an egress rule is a difference, as is a kind the expectation does not
+list. So are a route match that is not a path prefix, an Ingress TLS entry without a `secretName`,
+and a claim mounted read-only.
 
 The expectations also list omitted policies and unread inputs. No object shows them; the step that
 adds the package build compares them with its report.
