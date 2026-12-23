@@ -50,7 +50,8 @@ above the `uint64` range loses digits). `gopkg.in/yaml.v3` writes a `json.Number
 ## Where the schema and launcher differ
 
 A schema holds one element of a document as written. Passing it is not passing a build: the handler's own checks,
-the environment policy and the version gates come after.
+the environment policy and the version gates come after. The two tables are the known differences between the published
+schema and the build, not a complete list; the build decides.
 
 The schema **refuses** what launcher accepts:
 
@@ -58,16 +59,17 @@ The schema **refuses** what launcher accepts:
 |---|---|
 | `null` at an optional key that has a type or an enum, or under a map key whose value schema has one | launcher treats it as not written |
 | a required key in another letter case, on an open object a handler decodes into an API type | launcher reads it as the declared key; JSON Schema has no case-insensitive names |
-| a required key left out that a capability binding, or a component's capability default, would supply | the schema describes the whole element |
+| a required key left out that a component's capability default would supply | the schema describes the whole element |
 | no key of a required exclusive group, or of an at-least-one group, at the top level of a type | as above |
-| `scope` on a trait that does not declare it | launcher reads it on any trait to pick a capability binding |
+| `scope` on a trait whose schema does not declare it | launcher reads it on any trait to pick a capability binding |
+| an unquoted date at a field that takes no string, decoded into an API type and declaring no enum | launcher leaves a date there to the decode; the schema holds it to the declared type |
 
 The schema **accepts** what launcher refuses:
 
 | Written | Why |
 |---|---|
 | a platform-reserved key | the same schema describes the platform's own rendering, which writes it; read `x-launcher-platform-reserved` |
-| a property or value a version gate refuses | the refusal needs the cluster profile; read the gate keys |
-| an integer above `math.MaxInt` | launcher cannot hold it; the schema states no bound |
+| a property a version gate refuses at build | the refusal comes from the cluster profile, which the schema does not have; read the gate keys |
+| an unsigned integer above `math.MaxInt` | launcher cannot hold it; the schema states no bound |
 | a wrong value, or a second key of a group, under a key in another letter case on such an object | the schema sees a key the object leaves open |
-| a `scope` that is no string, on a trait that declares no schema | launcher reads `scope` as a string on any trait |
+| a `scope` that is neither a string nor `null`, on a trait that declares no schema | launcher reads `scope` as a string on any trait |

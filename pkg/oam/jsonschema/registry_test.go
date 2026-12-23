@@ -173,6 +173,7 @@ func scribble(v any) {
 		for _, child := range v {
 			scribble(child)
 		}
+		v["scribbled"] = map[string]any{}
 	}
 }
 
