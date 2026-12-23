@@ -99,6 +99,10 @@ run = "make check-format-scope"
 description = "Write docs/functions-surfaces.txt from the registered types and commands"
 run = "make gen-functions"
 
+[tasks.gen-vocabulary]
+description = "Write docs/oam/vocabulary.md from the vocabulary table"
+run = "make gen-vocabulary"
+
 [tasks.vendor-k8s-defaulters]
 description = "Re-fetch the Kubernetes defaulter excerpt the components defaulted-zero tests read (mise run vendor-k8s-defaulters vX.Y.Z; never run by CI)"
 run = "bash scripts/vendor-k8s-defaulters.sh"

@@ -223,6 +223,7 @@ packages:
 extra_mounts:
   - {source: docs/oam/model-and-layers.md, target: concepts/oam-model.md, title: Model and Layers, weight: 5}
   - {source: docs/terms.md, target: concepts/terms.md, title: Terms, weight: 7}
+  - {source: docs/oam/vocabulary.md, target: concepts/vocabulary.md, title: Vocabulary, weight: 8}
   - {source: docs/design.md, target: concepts/design.md, title: Design, weight: 10}
   - {source: docs/delivery-scope.md, target: concepts/delivery-scope.md, title: Delivery Scope, weight: 15}
   - {source: docs/oam/design-gvk.md, target: concepts/oam-gvk.md, title: API Group & GVK, weight: 20}

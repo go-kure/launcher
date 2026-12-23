@@ -316,7 +316,11 @@ functions:
       - /trait/force-replace
       - /trait/prune-protection
     proof: pkg/kurel/policies_build_test.go:TestBuiltinDependencyPolicy_OrdersTheGroups
-planned: []
+planned:
+  - id: cluster-profile
+    name: Describe a cluster
+    does: State what a cluster serves, its facts and its classes, so one package builds on every cluster.
+    issue: go-kure/launcher#2074
 internal:
   # Prints a shell completion script.
   - /completion

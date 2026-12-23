@@ -262,6 +262,13 @@ definitions, so a pull request that changes only those runs the test too. What t
 The test cannot tell that a sentence is wrong, or that a type stands under the wrong function. Read
 the sentence against the product when you change what it describes.
 
+## The vocabulary
+
+`pkg/oam/vocabulary.go` holds every class alias and well-known cluster fact, and `docs/oam/vocabulary.md`
+is written from it. After you change the table, run `mise run gen-vocabulary` and commit both files.
+`pkg/oam/vocabulary_test.go` fails when the page is stale, and when an alias states no fallback or two
+aliases have one meaning.
+
 ## CI/CD Pipeline
 
 The project uses GitHub Actions workflows:
@@ -335,6 +342,7 @@ each other, not with upstream.
 - `info` - Display project information
 - `clean` - Clean build artifacts and caches
 - `gen-functions` - Write `docs/functions-surfaces.txt` (see "The list of functions")
+- `gen-vocabulary` - Write `docs/oam/vocabulary.md` (see "The vocabulary")
 
 ### Dependencies
 - `deps` - Download and tidy Go modules
