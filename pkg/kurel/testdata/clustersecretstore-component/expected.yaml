@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: vault-cluster-store
+    launcher.gokure.dev/part: vault-cluster-store
   name: vault-cluster-store
 spec:
   conditions:
@@ -32,6 +33,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: aws
+    launcher.gokure.dev/part: aws
   name: aws-parameters
 spec:
   provider:

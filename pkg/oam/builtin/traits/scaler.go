@@ -53,6 +53,12 @@ func (h *ScalerHandler) Apply(trait *oam.Trait, app *stack.Application, bundle *
 		return err
 	}
 	config.selectorLabels = trait.SelectorLabels(app.Name)
+	// Only the budget selects pods, so only it needs the part resolved.
+	if config.EnablePDB {
+		if config.podSelector, err = trait.PartSelectorLabels(app.Name); err != nil {
+			return err
+		}
+	}
 	if err := config.resolveNames(trait, app.Namespace); err != nil {
 		return err
 	}
@@ -250,7 +256,9 @@ type scaleTargetKinder interface {
 // ScalerConfig implements stack.ApplicationConfig for scaler traits.
 type ScalerConfig struct {
 	// selectorLabels is oam.Trait.SelectorLabels, read at Apply.
-	selectorLabels    map[string]string
+	selectorLabels map[string]string
+	// podSelector is oam.Trait.PartSelectorLabels: what the budget selects.
+	podSelector       map[string]string
 	componentName     string
 	MinReplicas       int32
 	MaxReplicas       int32
@@ -453,7 +461,7 @@ func (c *ScalerConfig) buildPDB(app *stack.Application, labels map[string]string
 	pdb.Annotations = nil
 	kubernetes.SetPDBMinAvailable(pdb, intstr.FromString("50%"))
 	kubernetes.SetPDBSelector(pdb, &metav1.LabelSelector{
-		MatchLabels: componentLabels(c.selectorLabels, c.componentName),
+		MatchLabels: componentLabels(c.podSelector, c.componentName),
 	})
 	return pdb
 }

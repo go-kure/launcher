@@ -100,8 +100,8 @@ func (h *ServiceHandler) schema() map[string]oam.PropertySchema {
 			Type:                 oam.PropertyTypeObject,
 			AdditionalProperties: true,
 			DerivedKind:          oam.DerivedValue,
-			Derived:              "the application and component labels of this component; none for type ExternalName.",
-			Description:          "Labels of the pods the Service routes to, as label key to string value. Defaults to the application and component labels, which every launcher workload kind puts on its own pods; set it when the Service fronts a workload component with a different name. Must name at least one label. Refused with type ExternalName.",
+			Derived:              "the selector labels of the pods of this component; none for type ExternalName.",
+			Description:          "Labels of the pods the Service routes to, as label key to string value. Defaults to the application, component and part labels of this component's pods, or the first two where launcher cannot see them all; set it when the Service fronts a workload component with a different name. Must name at least one label. Refused with type ExternalName.",
 		},
 		"ports": {
 			Type:        oam.PropertyTypeArray,
@@ -161,7 +161,29 @@ func (h *ServiceHandler) Endpoints(component *oam.Component) ([]netpol.Endpoint,
 	if len(ports) == 0 {
 		return nil, nil
 	}
-	return []netpol.Endpoint{{PodSelector: selectorFrom(c.Selector), Ports: ports}}, nil
+	return []netpol.Endpoint{{PodSelector: selectorFrom(c.reachSelector()), Ports: ports}}, nil
+}
+
+// reachSelector is the selector of the pods a NetworkPolicy opens for the
+// Service: the authored one, else the component's.
+func (c *ServiceConfig) reachSelector() map[string]string {
+	if c.componentSelector != nil {
+		return c.componentSelector
+	}
+	return c.Selector
+}
+
+// SetDefaultSelector implements oam.DefaultSelectorSetter: a Service whose
+// selector the author left out takes the selector of the part it fronts.
+func (c *ServiceConfig) SetDefaultSelector(selector map[string]string, err error) error {
+	if c.componentSelector == nil {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	c.Selector = selector
+	return nil
 }
 
 // ServiceConfig implements stack.ApplicationConfig for service components.
@@ -179,8 +201,12 @@ type ServiceConfig struct {
 	Type      corev1.ServiceType
 	// ClusterIP is "" (a virtual IP is allocated) or "None" (headless).
 	ClusterIP string
-	// Selector is the pod selector: authored, or the component's selector labels.
+	// Selector is the pod selector: authored, or launcher's part selector.
 	Selector map[string]string
+	// componentSelector is oam.Component.SelectorLabels where Selector is
+	// launcher's, nil where it was authored: what a NetworkPolicy and an
+	// endpoint reach the Service's pods by, which is the whole component.
+	componentSelector map[string]string
 	// Ports carries every port with its defaults applied (targetPort, protocol).
 	Ports []corev1.ServicePort
 
@@ -287,7 +313,7 @@ func (c *ServiceConfig) ServiceRoutingTarget(servicePorts []intstr.IntOrString) 
 			}
 		}
 	}
-	return selectorFrom(c.Selector), out
+	return selectorFrom(c.reachSelector()), out
 }
 
 // IdentityTargetPorts reports whether every port, whatever its protocol, targets
@@ -429,7 +455,7 @@ func parseService(component *oam.Component) (*ServiceConfig, error) {
 			return nil, errors.Errorf("selector: may not be set with type %s, which selects no pods", corev1.ServiceTypeExternalName)
 		}
 	} else {
-		c.Selector = component.SelectorLabels()
+		c.Selector, c.componentSelector = component.PartSelectorLabels(), component.SelectorLabels()
 	}
 	if raw, present, err := parseObjectField(props, "selector", "selector"); err != nil {
 		return nil, err
@@ -443,7 +469,7 @@ func parseService(component *oam.Component) (*ServiceConfig, error) {
 		if len(sel) == 0 {
 			return nil, errors.New("selector: must name at least one label; a selector-less Service is not supported")
 		}
-		c.Selector = sel
+		c.Selector, c.componentSelector = sel, nil
 	}
 
 	entries, present, err := parseObjectList(props, "ports")

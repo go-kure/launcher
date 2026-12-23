@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: v1beta1.metrics.example.com
+    launcher.gokure.dev/part: v1beta1.metrics.example.com
   name: v1beta1.metrics.example.com
 spec:
   caBundle: Y2EtYnVuZGxl
@@ -22,6 +23,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: custom-metrics
+    launcher.gokure.dev/part: custom-metrics
   name: v1beta2.custom.metrics.example.com
 spec:
   group: custom.metrics.example.com

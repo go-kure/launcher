@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: test-db-prod
     launcher.gokure.dev/component: main-db
+    launcher.gokure.dev/part: main-db
   name: main-db
   namespace: production
 spec:

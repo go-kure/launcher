@@ -139,27 +139,38 @@ edited.
 
 ### The selector labels
 
-Every selector this package generates for a component's pods matches two labels:
-`<domain>/application` and `<domain>/component`, valued at
-`oam.ComponentLabelValue(<name>)`, never the raw name (go-kure/launcher#2075). A handler reads
-them from `Component.SelectorLabels()`. A workload kind writes both on its pod template itself,
-and a derived `spec.selector` matches them. This package writes no `app` label. Authored values
+Every selector this package generates for a component's pods matches three labels:
+`<domain>/application`, `<domain>/component` and `<domain>/part`, valued at
+`oam.ComponentLabelValue(<name>)`, never the raw name (go-kure/launcher#2075). The first two name
+the authored component. The third names the component launcher emitted, which is another name
+where a component lowers into parts. A workload kind writes all three on its pod template
+itself, and a derived `spec.selector` matches them. This package writes no `app` label.
+
+A handler that builds a workload, a Service or a budget reads them from
+`Component.PartSelectorLabels()`. `Component.SelectorLabels()` returns the first two, for what
+means the whole component: a NetworkPolicy and an endpoint.
+
+A Service with no `selector`, and a trait's selector on a part that runs no pods, takes the pods
+of its own name, else the one part with pods emitted beside it, else the one part with pods of
+the component. More than one is a build error that names them. Where launcher cannot see every
+pod of the component (a Helm chart, a `passthrough` object), the selector names the component. Authored values
 are emitted as written: an authored `selector` on a `service` component replaces the generated
 one. A component name is a DNS-1123 subdomain (up to 253 characters), a label value at most 63:
 the function returns a name of 63 characters or fewer unchanged and projects a longer one onto a
 readable prefix of at most 52 characters (its first 52, with trailing `-` and `.` trimmed) plus
 `-` and a 10-hex-character sha256 digest. Object names are not projected.
 
-The transform adds the two labels to every other object a component's config generates, and to
+The transform adds the three labels to every other object a component's config generates, and to
 its pod templates, where the key is absent. Where a key is there with another value, the
 transform's output is refused when it is generated: that holds for what a component type of
 this package emits from authored objects or a rendered chart (`passthrough`, `manifests`,
-`helmtemplate`, `helm` under template delivery) as for any other, so both keys are ones nothing
-else writes. A lowered part named differently from its component (the `postgresql` pooler, a
-database, an object store) carries the component's value, not its own name. A source a lowering
+`helmtemplate`, `helm` under template delivery) as for any other, so the three keys are ones
+nothing else writes. A lowered part named differently from its component (the `postgresql`
+pooler, a database, an object store) carries the component's value under the component key and
+its own name under the part key. A source a lowering
 rule generates and the application bundle holds (the repository a `helm` component generates)
-carries no component label. A `HelmRelease` also gets a post-renderer that sets both labels on
-the chart's pod templates. See "Component label and ownership" in the
+carries no component label. A `HelmRelease` also gets a post-renderer that sets the three labels
+on the chart's pod templates. See "Component label and ownership" in the
 [OAM model](https://pkg.go.dev/github.com/go-kure/launcher/pkg/oam).
 
 ### The `app` label
@@ -258,7 +269,7 @@ it on the object through `kindObject`, the one helper every kind returns its obj
 kinds whose pod template the author does not write whole, `webservice` and `worker`, take a
 fourth property, `podMetadata`, for the pod template's own metadata: the rule hands it to
 its `role-deployment` member, so it lands on that Deployment's pod template and nowhere else. The
-Service a `webservice` generates selects on the two selector labels alone, so an authored
+Service a `webservice` generates selects on the selector labels alone, so an authored
 label is on the pods and not in the Service's selector. A document moves a workload between
 `webservice` and `worker` without renaming it. The kinds that take a pod template whole
 (`deployment`, `statefulset`, `daemonset`, `job`, `replicaset`, `replicationcontroller`) have
@@ -286,7 +297,7 @@ properties:
   or value that is no valid label; a value that is no string; an annotation key that is no valid
   annotation key; annotations over the size the API server accepts (counted again with the
   annotations the kind sets).
-- **Refused where the object is generated.** Either selector label, or any other key the kind
+- **Refused where the object is generated.** A selector label, or any other key the kind
   sets, with another value than the one written; writing the kind's own value is accepted.
 - **Checked as on any pod template.** A key the consumer reserves
   (`TransformContext.ReservedMetadataKeys`) is refused, and the selector labels are stamped and
@@ -720,11 +731,12 @@ come from one helper, `componentSelectorLabels` (a fresh map per call, per the o
 above; see [The selector labels](#the-selector-labels)). `webservice` and `worker`, which lower
 to a `role-deployment` component, always take that selector. The raw `deployment`,
 `statefulset`, `daemonset` and `replicaset` take an authored `selector` too: the handler adds
-the two labels to the template and keeps the authored selector as written. Left out, the
-selector is derived from the two labels. The compiler cannot check this field, so generation
+the selector labels to the template and keeps the authored selector as written. Left out, the
+selector is derived from the selector labels. The compiler cannot check this field, so generation
 does: a selector that does not match the labels the pod template ends with is refused. An
 authored selector that requires any other label therefore needs that label on the pods, written in
-`template.metadata` or added by the `metadata` trait. The labels an author adds with
+`template.metadata` or added by the `metadata` trait; in a package build with a name, the
+`app.kubernetes.io/name`, `instance` and `component` labels on the template count too. The labels an author adds with
 `podMetadata` go on the pod template only, so on `webservice` and `worker` they cannot make the
 two disagree. A raw `job` takes its selector the same way,
 but may leave it out: the Job controller then fills `spec.selector` and its matching pod labels

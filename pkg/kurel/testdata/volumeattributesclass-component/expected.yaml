@@ -5,6 +5,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: fast-io
+    launcher.gokure.dev/part: fast-io
   name: fast-io
 parameters:
   iops: "6000"
@@ -17,6 +18,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: slow-io
+    launcher.gokure.dev/part: slow-io
   name: slow-io
 parameters:
   iops: "1000"

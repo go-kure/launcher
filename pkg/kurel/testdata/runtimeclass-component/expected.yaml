@@ -5,6 +5,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: kata
+    launcher.gokure.dev/part: kata
   name: kata
 overhead:
   podFixed:
@@ -26,4 +27,5 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: runc
+    launcher.gokure.dev/part: runc
   name: runc

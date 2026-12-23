@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: runner
+    launcher.gokure.dev/part: runner
   name: runner
   namespace: default
 ---
@@ -16,5 +17,6 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: builder
+    launcher.gokure.dev/part: builder
   name: builder
   namespace: default

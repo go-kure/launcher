@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: data-nightly
+    launcher.gokure.dev/part: data-nightly
   name: data-nightly
   namespace: default
 spec:
@@ -39,6 +40,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: media-sync
+    launcher.gokure.dev/part: media-sync
   name: media-sync
   namespace: default
 spec:

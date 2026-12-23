@@ -39,7 +39,7 @@ func (h *ReplicationControllerHandler) PropertySchema() map[string]oam.PropertyS
 
 // schema derives what PropertySchema publishes.
 func (h *ReplicationControllerHandler) schema() map[string]oam.PropertySchema {
-	template := podTemplateSchema("Required. ReplicationController spec.template: the pods the controller creates. Its spec is held to what the pod kind holds its own to (containers required, the image rule, ephemeralContainers, priority and overhead refused) and to the environment policy; activeDeadlineSeconds is refused. metadata.labels gains the application and component labels; an authored value of either that differs is refused.", "activeDeadlineSeconds")
+	template := podTemplateSchema("Required. ReplicationController spec.template: the pods the controller creates. Its spec is held to what the pod kind holds its own to (containers required, the image rule, ephemeralContainers, priority and overhead refused) and to the environment policy; activeDeadlineSeconds is refused. metadata.labels gains the application, component and part labels; an authored value of any of them that differs is refused.", "activeDeadlineSeconds")
 	template.Required = true
 	return withAPIDepth("replicationcontroller", oam.DeclareBounds(map[string]oam.PropertySchema{
 		"replicas":        {Type: oam.PropertyTypeInteger, Description: "ReplicationController spec.replicas: the number of pods. The API server defaults it to 1. Held to the environment policy's replica maximum; no policy default is filled."},
@@ -70,7 +70,7 @@ func (h *ReplicationControllerHandler) ToApplicationConfig(component *oam.Compon
 		return nil, err
 	}
 	cfg := &ReplicationControllerConfig{Name: component.Name, ObjectName: componentObjectName(component), Metadata: component.ObjectMetadata(), Namespace: namespace, Spec: *spec, imageLevel: level}
-	cfg.selectorLabels = component.SelectorLabels()
+	cfg.selectorLabels = component.PartSelectorLabels()
 	if _, err := cfg.validate(component.Name); err != nil {
 		return nil, err
 	}

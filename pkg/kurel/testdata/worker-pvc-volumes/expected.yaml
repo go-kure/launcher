@@ -5,6 +5,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: queue-worker
+    launcher.gokure.dev/part: queue-worker
   name: queue-worker
   namespace: default
 spec:
@@ -13,12 +14,14 @@ spec:
     matchLabels:
       launcher.gokure.dev/application: my-app
       launcher.gokure.dev/component: queue-worker
+      launcher.gokure.dev/part: queue-worker
   strategy: {}
   template:
     metadata:
       labels:
         launcher.gokure.dev/application: my-app
         launcher.gokure.dev/component: queue-worker
+        launcher.gokure.dev/part: queue-worker
     spec:
       containers:
       - image: ghcr.io/example/worker:v1.0.0
@@ -40,6 +43,7 @@ spec:
           matchLabels:
             launcher.gokure.dev/application: my-app
             launcher.gokure.dev/component: queue-worker
+            launcher.gokure.dev/part: queue-worker
         maxSkew: 1
         topologyKey: kubernetes.io/hostname
         whenUnsatisfiable: DoNotSchedule
@@ -47,6 +51,7 @@ spec:
           matchLabels:
             launcher.gokure.dev/application: my-app
             launcher.gokure.dev/component: queue-worker
+            launcher.gokure.dev/part: queue-worker
         maxSkew: 1
         topologyKey: topology.kubernetes.io/zone
         whenUnsatisfiable: ScheduleAnyway
@@ -64,6 +69,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: queue-worker
+    launcher.gokure.dev/part: queue-worker
   name: queue-worker
   namespace: default
 ---
@@ -73,6 +79,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: queue-worker
+    launcher.gokure.dev/part: queue-worker
   name: queue--worker-shared
   namespace: default
 spec:

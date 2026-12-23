@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: fast
+    launcher.gokure.dev/part: fast
   name: fast
   namespace: metallb-system
 spec:
@@ -21,6 +22,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: defaults
+    launcher.gokure.dev/part: defaults
   name: unset
   namespace: metallb-system
 spec: {}

@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-daemon
     launcher.gokure.dev/component: agent
+    launcher.gokure.dev/part: agent
   name: agent
   namespace: default
 spec:
@@ -16,6 +17,7 @@ spec:
         app: agent
         launcher.gokure.dev/application: my-daemon
         launcher.gokure.dev/component: agent
+        launcher.gokure.dev/part: agent
     spec:
       containers:
       - image: ghcr.io/example/agent:v1.0.0

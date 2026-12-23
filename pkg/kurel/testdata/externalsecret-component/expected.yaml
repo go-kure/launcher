@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: app-credentials
+    launcher.gokure.dev/part: app-credentials
   name: app-credentials
   namespace: default
 spec:
@@ -34,6 +35,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: bundle
+    launcher.gokure.dev/part: bundle
   name: tls-bundle
   namespace: default
 spec:

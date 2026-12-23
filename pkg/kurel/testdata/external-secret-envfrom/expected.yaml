@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: api
+    launcher.gokure.dev/part: api
   name: api
   namespace: default
 spec:
@@ -12,12 +13,14 @@ spec:
     matchLabels:
       launcher.gokure.dev/application: my-app
       launcher.gokure.dev/component: api
+      launcher.gokure.dev/part: api
   strategy: {}
   template:
     metadata:
       labels:
         launcher.gokure.dev/application: my-app
         launcher.gokure.dev/component: api
+        launcher.gokure.dev/part: api
     spec:
       containers:
       - envFrom:
@@ -43,6 +46,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: api
+    launcher.gokure.dev/part: api
   name: api
   namespace: default
 spec:
@@ -54,6 +58,7 @@ spec:
   selector:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: api
+    launcher.gokure.dev/part: api
   type: ClusterIP
 ---
 apiVersion: v1
@@ -63,6 +68,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: api
+    launcher.gokure.dev/part: api
   name: api
   namespace: default
 ---
@@ -72,6 +78,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: api
+    launcher.gokure.dev/part: api
   name: api-credentials
   namespace: default
 spec:

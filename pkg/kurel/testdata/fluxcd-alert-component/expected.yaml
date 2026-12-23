@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: releases
+    launcher.gokure.dev/part: releases
   name: releases
   namespace: default
 spec:
@@ -19,6 +20,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: shop-failures
+    launcher.gokure.dev/part: shop-failures
   name: shop-kustomization-failures
   namespace: default
 spec:

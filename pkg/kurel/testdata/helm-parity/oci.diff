@@ -9,15 +9,16 @@
 +  name: cert-manager-source-1b8e2e802e
    namespace: default
  spec:
-@@ -16,4 +18,7 @@
+@@ -16,4 +18,8 @@
  kind: HelmRelease
  metadata:
 +  labels:
 +    launcher.gokure.dev/application: cert-manager
 +    launcher.gokure.dev/component: cert-manager
++    launcher.gokure.dev/part: cert-manager
    name: cert-manager
    namespace: default
-@@ -21,5 +26,146 @@
+@@ -21,5 +27,156 @@
    chartRef:
      kind: OCIRepository
 -    name: cert-manager
@@ -37,6 +38,7 @@
 +                labels:
 +                  launcher.gokure.dev/application: cert-manager
 +                  launcher.gokure.dev/component: cert-manager
++                  launcher.gokure.dev/part: cert-manager
 +        target:
 +          group: apps
 +          kind: Deployment
@@ -52,6 +54,7 @@
 +                labels:
 +                  launcher.gokure.dev/application: cert-manager
 +                  launcher.gokure.dev/component: cert-manager
++                  launcher.gokure.dev/part: cert-manager
 +        target:
 +          group: apps
 +          kind: StatefulSet
@@ -67,6 +70,7 @@
 +                labels:
 +                  launcher.gokure.dev/application: cert-manager
 +                  launcher.gokure.dev/component: cert-manager
++                  launcher.gokure.dev/part: cert-manager
 +        target:
 +          group: apps
 +          kind: DaemonSet
@@ -82,6 +86,7 @@
 +                labels:
 +                  launcher.gokure.dev/application: cert-manager
 +                  launcher.gokure.dev/component: cert-manager
++                  launcher.gokure.dev/part: cert-manager
 +        target:
 +          group: batch
 +          kind: Job
@@ -97,12 +102,14 @@
 +                labels:
 +                  launcher.gokure.dev/application: cert-manager
 +                  launcher.gokure.dev/component: cert-manager
++                  launcher.gokure.dev/part: cert-manager
 +              spec:
 +                template:
 +                  metadata:
 +                    labels:
 +                      launcher.gokure.dev/application: cert-manager
 +                      launcher.gokure.dev/component: cert-manager
++                      launcher.gokure.dev/part: cert-manager
 +        target:
 +          group: batch
 +          kind: CronJob
@@ -118,6 +125,7 @@
 +                labels:
 +                  launcher.gokure.dev/application: cert-manager
 +                  launcher.gokure.dev/component: cert-manager
++                  launcher.gokure.dev/part: cert-manager
 +        target:
 +          group: apps
 +          kind: ReplicaSet
@@ -133,6 +141,7 @@
 +                labels:
 +                  launcher.gokure.dev/application: cert-manager
 +                  launcher.gokure.dev/component: cert-manager
++                  launcher.gokure.dev/part: cert-manager
 +        target:
 +          group: ^$
 +          kind: ReplicationController
@@ -147,6 +156,7 @@
 +              labels:
 +                launcher.gokure.dev/application: cert-manager
 +                launcher.gokure.dev/component: cert-manager
++                launcher.gokure.dev/part: cert-manager
 +        target:
 +          group: ^$
 +          kind: PodTemplate
@@ -158,6 +168,7 @@
 +            labels:
 +              launcher.gokure.dev/application: cert-manager
 +              launcher.gokure.dev/component: cert-manager
++              launcher.gokure.dev/part: cert-manager
 +            name: component-label
 +        target:
 +          group: ^$

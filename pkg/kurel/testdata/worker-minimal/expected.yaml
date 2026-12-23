@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-worker
     launcher.gokure.dev/component: backend
+    launcher.gokure.dev/part: backend
   name: backend
   namespace: default
 spec:
@@ -12,12 +13,14 @@ spec:
     matchLabels:
       launcher.gokure.dev/application: my-worker
       launcher.gokure.dev/component: backend
+      launcher.gokure.dev/part: backend
   strategy: {}
   template:
     metadata:
       labels:
         launcher.gokure.dev/application: my-worker
         launcher.gokure.dev/component: backend
+        launcher.gokure.dev/part: backend
     spec:
       containers:
       - image: ghcr.io/example/worker:v1.0.0
@@ -37,5 +40,6 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-worker
     launcher.gokure.dev/component: backend
+    launcher.gokure.dev/part: backend
   name: backend
   namespace: default

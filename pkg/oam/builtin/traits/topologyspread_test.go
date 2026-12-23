@@ -360,7 +360,9 @@ func TestTopologySpread_WorkerThroughTheTransformer(t *testing.T) {
 		}
 		return oam.Component{Name: "api", Type: "worker", Properties: props, Traits: traits}
 	}
-	want := components.BuildTopologySpreadConstraints(3, map[string]string{"gokure.dev/application": "pkg", "gokure.dev/component": "api"})
+	want := components.BuildTopologySpreadConstraints(3, map[string]string{
+		"gokure.dev/application": "pkg", "gokure.dev/component": "api", "gokure.dev/part": "api",
+	})
 
 	for name, comp := range map[string]oam.Component{
 		"default":                      worker(3, nil),

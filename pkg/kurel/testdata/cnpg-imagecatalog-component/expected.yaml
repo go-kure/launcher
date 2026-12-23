@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: postgresql
+    launcher.gokure.dev/part: postgresql
   name: postgresql
   namespace: default
 spec:
@@ -31,6 +32,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: one
+    launcher.gokure.dev/part: one
   name: one-major
   namespace: default
 spec:

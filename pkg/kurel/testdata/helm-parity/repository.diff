@@ -9,15 +9,16 @@
 +  name: monitoring-source-3d12addc9a
    namespace: default
  spec:
-@@ -11,4 +13,7 @@
+@@ -11,4 +13,8 @@
  kind: HelmRelease
  metadata:
 +  labels:
 +    launcher.gokure.dev/application: monitoring
 +    launcher.gokure.dev/component: metrics
++    launcher.gokure.dev/part: metrics
    name: metrics
    namespace: default
-@@ -19,7 +24,148 @@
+@@ -19,7 +25,158 @@
        sourceRef:
          kind: HelmRepository
 -        name: metrics
@@ -38,6 +39,7 @@
 +                labels:
 +                  launcher.gokure.dev/application: monitoring
 +                  launcher.gokure.dev/component: metrics
++                  launcher.gokure.dev/part: metrics
 +        target:
 +          group: apps
 +          kind: Deployment
@@ -53,6 +55,7 @@
 +                labels:
 +                  launcher.gokure.dev/application: monitoring
 +                  launcher.gokure.dev/component: metrics
++                  launcher.gokure.dev/part: metrics
 +        target:
 +          group: apps
 +          kind: StatefulSet
@@ -68,6 +71,7 @@
 +                labels:
 +                  launcher.gokure.dev/application: monitoring
 +                  launcher.gokure.dev/component: metrics
++                  launcher.gokure.dev/part: metrics
 +        target:
 +          group: apps
 +          kind: DaemonSet
@@ -83,6 +87,7 @@
 +                labels:
 +                  launcher.gokure.dev/application: monitoring
 +                  launcher.gokure.dev/component: metrics
++                  launcher.gokure.dev/part: metrics
 +        target:
 +          group: batch
 +          kind: Job
@@ -98,12 +103,14 @@
 +                labels:
 +                  launcher.gokure.dev/application: monitoring
 +                  launcher.gokure.dev/component: metrics
++                  launcher.gokure.dev/part: metrics
 +              spec:
 +                template:
 +                  metadata:
 +                    labels:
 +                      launcher.gokure.dev/application: monitoring
 +                      launcher.gokure.dev/component: metrics
++                      launcher.gokure.dev/part: metrics
 +        target:
 +          group: batch
 +          kind: CronJob
@@ -119,6 +126,7 @@
 +                labels:
 +                  launcher.gokure.dev/application: monitoring
 +                  launcher.gokure.dev/component: metrics
++                  launcher.gokure.dev/part: metrics
 +        target:
 +          group: apps
 +          kind: ReplicaSet
@@ -134,6 +142,7 @@
 +                labels:
 +                  launcher.gokure.dev/application: monitoring
 +                  launcher.gokure.dev/component: metrics
++                  launcher.gokure.dev/part: metrics
 +        target:
 +          group: ^$
 +          kind: ReplicationController
@@ -148,6 +157,7 @@
 +              labels:
 +                launcher.gokure.dev/application: monitoring
 +                launcher.gokure.dev/component: metrics
++                launcher.gokure.dev/part: metrics
 +        target:
 +          group: ^$
 +          kind: PodTemplate
@@ -159,6 +169,7 @@
 +            labels:
 +              launcher.gokure.dev/application: monitoring
 +              launcher.gokure.dev/component: metrics
++              launcher.gokure.dev/part: metrics
 +            name: component-label
 +        target:
 +          group: ^$

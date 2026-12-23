@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: slowapi
     launcher.gokure.dev/component: slowapi
+    launcher.gokure.dev/part: slowapi
   name: slowapi
   namespace: default
 spec:
@@ -12,12 +13,14 @@ spec:
     matchLabels:
       launcher.gokure.dev/application: slowapi
       launcher.gokure.dev/component: slowapi
+      launcher.gokure.dev/part: slowapi
   strategy: {}
   template:
     metadata:
       labels:
         launcher.gokure.dev/application: slowapi
         launcher.gokure.dev/component: slowapi
+        launcher.gokure.dev/part: slowapi
     spec:
       containers:
       - image: myorg/slowapi:v1.0.0
@@ -40,6 +43,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: slowapi
     launcher.gokure.dev/component: slowapi
+    launcher.gokure.dev/part: slowapi
   name: slowapi
   namespace: default
 spec:
@@ -51,6 +55,7 @@ spec:
   selector:
     launcher.gokure.dev/application: slowapi
     launcher.gokure.dev/component: slowapi
+    launcher.gokure.dev/part: slowapi
   type: ClusterIP
 ---
 apiVersion: v1
@@ -60,6 +65,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: slowapi
     launcher.gokure.dev/component: slowapi
+    launcher.gokure.dev/part: slowapi
   name: slowapi
   namespace: default
 ---
@@ -69,6 +75,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: slowapi
     launcher.gokure.dev/component: slowapi
+    launcher.gokure.dev/part: slowapi
   name: slowapi-httproute
   namespace: default
 spec:

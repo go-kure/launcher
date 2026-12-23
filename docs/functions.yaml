@@ -18,7 +18,7 @@ functions:
   - id: workloads
     name: Workloads
     does: Describe a web service, worker, job, replicated store or pod template, and add env vars or containers to it.
-    read: 2026-12-20
+    read: 2026-12-23
     surfaces:
       - /component/cronjob
       - /component/daemonset

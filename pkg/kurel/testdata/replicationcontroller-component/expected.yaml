@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: minimal
+    launcher.gokure.dev/part: minimal
   name: minimal
   namespace: default
 spec:
@@ -12,6 +13,7 @@ spec:
       labels:
         launcher.gokure.dev/application: my-app
         launcher.gokure.dev/component: minimal
+        launcher.gokure.dev/part: minimal
     spec:
       containers:
       - image: ghcr.io/example/app:v1.0.0
@@ -24,6 +26,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: web
+    launcher.gokure.dev/part: web
   name: web
   namespace: default
 spec:
@@ -38,6 +41,7 @@ spec:
       labels:
         launcher.gokure.dev/application: my-app
         launcher.gokure.dev/component: web
+        launcher.gokure.dev/part: web
         tier: web
         track: stable
     spec:

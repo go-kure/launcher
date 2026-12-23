@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: dns
+    launcher.gokure.dev/part: dns
   name: dns
   namespace: default
 spec:
@@ -21,6 +22,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: syslog
+    launcher.gokure.dev/part: syslog
   name: syslog-collectors
   namespace: default
 spec:

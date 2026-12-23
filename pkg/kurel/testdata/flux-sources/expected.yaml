@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: sources
     launcher.gokure.dev/component: podinfo-charts
+    launcher.gokure.dev/part: podinfo-charts
   name: podinfo-charts
   namespace: sources
 spec:
@@ -16,6 +17,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: sources
     launcher.gokure.dev/component: podinfo-oci-charts
+    launcher.gokure.dev/part: podinfo-oci-charts
   name: podinfo-oci-charts
   namespace: sources
 spec:
@@ -29,6 +31,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: sources
     launcher.gokure.dev/component: podinfo-manifests
+    launcher.gokure.dev/part: podinfo-manifests
   name: podinfo-manifests
   namespace: sources
 spec:
@@ -43,6 +46,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: sources
     launcher.gokure.dev/component: podinfo-repo
+    launcher.gokure.dev/part: podinfo-repo
   name: podinfo-repo
   namespace: sources
 spec:
@@ -60,6 +64,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: sources
     launcher.gokure.dev/component: artifacts
+    launcher.gokure.dev/part: artifacts
   name: artifacts
   namespace: sources
 spec:
@@ -77,6 +82,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: sources
     launcher.gokure.dev/component: podinfo-chart
+    launcher.gokure.dev/part: podinfo-chart
   name: podinfo-chart
   namespace: sources
 spec:

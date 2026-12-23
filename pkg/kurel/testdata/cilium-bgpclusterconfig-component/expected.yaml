@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: rack-a
+    launcher.gokure.dev/part: rack-a
   name: rack-a
 spec:
   bgpInstances:
@@ -34,6 +35,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: every-node
+    launcher.gokure.dev/part: every-node
   name: cluster-wide
 spec:
   bgpInstances:

@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: test-db
     launcher.gokure.dev/component: postgres
+    launcher.gokure.dev/part: postgres
   name: postgres
   namespace: default
 spec:
@@ -25,6 +26,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: test-db
     launcher.gokure.dev/component: postgres
+    launcher.gokure.dev/part: postgres-myapp
   name: postgres-myapp
   namespace: default
 spec:
@@ -39,6 +41,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: test-db
     launcher.gokure.dev/component: postgres
+    launcher.gokure.dev/part: postgres-analytics
   name: postgres-analytics
   namespace: default
 spec:

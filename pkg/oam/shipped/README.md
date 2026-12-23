@@ -404,11 +404,12 @@ components:
 | StatefulSet | `orders-store` (pods `orders-store-0`, ...) | always |
 | PodDisruptionBudget | `orders-budget` | `disruption` is set |
 
-The StatefulSet selector, both Services and the budget select the application and component labels
-launcher puts on the pods; the model writes no selector label of its own. It sets
-`automountServiceAccountToken: false` on the pods. The budget and the ConfigMap are components of their own, each of a kind type,
-each switched by a `when` on `disruption` and `config`: this model's choice, because each is an object of its
-own and not a trait of the StatefulSet.
+The StatefulSet selector, both Services and the budget select the application, component and
+part labels launcher puts on the store's pods; the model writes no selector label of its own. It
+sets `automountServiceAccountToken: false` on the pods. The ConfigMap is a component of its own,
+of a kind type, switched by a `when` on `config`: this model's choice, because it is an object of
+its own. The budget is the `disruption` trait on the StatefulSet, switched by a `when` on
+`disruption`, so that it selects that part's pods and no other's.
 
 **Output.** The model publishes one output, `client`: the name of the client Service. A model that nests
 `datastore@v1` as a component reads it as `components.<id>.client.name`

@@ -1945,6 +1945,11 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 			names := make([]string, len(result.Components))
 			for j := range result.Components {
 				result.Components[j].origin = &compOrigin
+				result.Components[j].traitMade = comp.traitMade
+				result.Components[j].emittedBy = comp.Name
+				if result.Components[j].Name == comp.Name {
+					result.Components[j].emittedBy = comp.emittedBy
+				}
 				result.Components[j].ruleInput = compInput
 				result.Components[j].synthesized = inputChecked && !emitsAuthoredComponents(rule)
 				names[j] = result.Components[j].Name
@@ -2159,6 +2164,8 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 			newTraits = append(newTraits, result.Traits...)
 			for j := range result.Components {
 				result.Components[j].origin = &traitOrigin
+				result.Components[j].emittedBy = comp.Name
+				result.Components[j].traitMade = true
 				result.Components[j].ruleInput = traitInput
 				result.Components[j].synthesized = inputChecked
 				// A trait rule never forms a sibling group; a by-value copy of the

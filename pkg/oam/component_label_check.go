@@ -482,8 +482,10 @@ func (o *ownedConfig) check(obj client.Object) error {
 type ownLabelKey struct {
 	key, value string
 	// application is the application's name on the application label, "" on the
-	// component label.
+	// others.
 	application string
+	// part is the emitted component's name on the part label, "" on the others.
+	part string
 }
 
 // ownLabelKeys returns the labels the wrapper writes, the application label
@@ -496,6 +498,10 @@ func (o *ownedConfig) ownLabelKeys() []ownLabelKey {
 	}
 	if o.component != "" {
 		keys = append(keys, ownLabelKey{key: ComponentLabelKeyForDomain(o.selectors.domain), value: ComponentLabelValue(o.component)})
+		// Only under a transform, as selectorScope.partLabels says.
+		if o.entry != "" && o.selectors.application != "" {
+			keys = append(keys, ownLabelKey{key: PartLabelKeyForDomain(o.selectors.domain), value: ComponentLabelValue(o.entry), part: o.entry})
+		}
 	}
 	return keys
 }
@@ -734,6 +740,7 @@ func (o *ownedConfig) componentLabelRefusal(g generatedObject, label ownLabelKey
 		Refused:     refused,
 		Component:   o.reportedComponent(),
 		Application: label.application,
+		Part:        label.part,
 		Kind:        schema.GroupKind{Group: g.group, Kind: g.kind},
 		Namespace:   g.obj.GetNamespace(),
 		Name:        g.obj.GetName(),
@@ -769,8 +776,11 @@ type ComponentLabelError struct {
 	// from.
 	Component string
 	// Application is the application's name where Key is the application
-	// label's, empty where it is the component label's.
+	// label's, empty otherwise.
 	Application string
+	// Part is the emitted component's name where Key is the part label's, empty
+	// otherwise.
+	Part string
 	// Kind is the object's group and kind: the ones it states, else, for a typed
 	// object of a kind the check reads more than the metadata of, its Go type's.
 	// It is zero for any other typed object that states no kind, and where no
@@ -837,6 +847,9 @@ func (e *ComponentLabelError) Error() string {
 	label := fmt.Sprintf("the component label of component %q (%q)", e.Component, e.Want)
 	if e.Application != "" {
 		label = fmt.Sprintf("the application label of application %q (%q)", e.Application, e.Want)
+	}
+	if e.Part != "" {
+		label = fmt.Sprintf("the part label of %q in component %q (%q)", e.Part, e.Component, e.Want)
 	}
 	switch e.Refused {
 	case ComponentLabelSelectorRequiresAnother:

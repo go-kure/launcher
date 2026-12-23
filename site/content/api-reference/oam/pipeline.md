@@ -494,7 +494,9 @@ each a **separate** additive resource (the authored `networkpolicy` /
   valid rule is not emitted. A component's endpoints are declared by its handler, or by
   the `ComponentLoweringRule` claiming its type, via the optional `EndpointProvider` interface and read through `Transformer.ComponentEndpoints` (or `ComponentEndpointsNamed`, for a consumer that sets a `Naming` hook; see [Name roles and the `Naming` hook](names-and-overrides.md#name-roles-and-the-naming-hook)) — the
   producer half a downstream platform uses to learn the real selector (no hardcoding) and build
-  its dependency graph. One policy is emitted **per distinct endpoint**: a single-endpoint
+  its dependency graph. `ComponentEndpoints` knows no application, so its selector carries the
+  component label alone; a connection graph over several applications uses
+  `ComponentEndpointsNamed`. One policy is emitted **per distinct endpoint**: a single-endpoint
   component keeps the bare `{comp}-allow-endpoint-ingress` name, while a multi-endpoint component
   (e.g. a CloudNativePG cluster plus its pooler) suffixes each policy with a short content hash of
   the endpoint, so the names are distinct and stay stable across unrelated endpoint additions. The
@@ -543,11 +545,11 @@ each a **separate** additive resource (the authored `networkpolicy` /
 The inbound/egress families select the component's own pods (the ingress recipients / the egress
 source pods) via the two derived labels, `<domain>/application` and `<domain>/component`; the
 domain comes from `TransformContext.Domain` (empty ⇒ the library default `gokure.dev`; the kurel
-CLI uses `launcher.gokure.dev`). Launcher puts both labels on every object a component owns and on
+CLI uses `launcher.gokure.dev`). Launcher puts them on every object a component owns and on
 its pod templates itself ([Component label and
 ownership](labels-and-ownership.md#component-label-and-ownership)), so the selector matches the component's pods
 with no caller labelling anything, and no other application's. The labels are authoritative: a
-value an object already holds under either key is the one launcher writes, or generation fails.
+value an object already holds under one of the keys is the one launcher writes, or generation fails.
 
 Each selector **value** is `ComponentLabelValue` of a name (the application's, the authored
 component's), not the raw name, and the labels launcher adds have the same values. A component

@@ -1081,6 +1081,8 @@ type componentEntry struct {
 	// SensitiveRenderer; nil otherwise. On a collapsed sibling group it is the
 	// group's config, which asks its members (go-kure/launcher#2034).
 	sensitive SensitiveRenderer
+	// pods is what the component's handler config runs (podStateOf).
+	pods podState
 }
 
 // Transform converts an OAM Application to a kure Cluster.
@@ -1678,9 +1680,13 @@ func (t *Transformer) createApplications(app *Application, namespace string, ctx
 			app:       stackApp,
 			tier:      tier,
 			sensitive: sensitive,
+			pods:      podStateOf(handler, config),
 		})
 	}
 
+	if err := resolvePartSelectors(entries); err != nil {
+		return nil, err
+	}
 	return entries, nil
 }
 
@@ -2215,6 +2221,8 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 			readers := fluxInputReaders(e, fluxMembers, entry.app, ctx.generatedSourceReaders)
 			resolved.selectors = ctx.selectorScope(app.Metadata.Name)
 			resolved.selectors.component = authoredComponent(entry.component)
+			resolved.selectors.entry = entry.component.selectors.entry
+			resolved.selectors.part, resolved.selectors.partErr = entry.component.selectors.part, entry.component.selectors.partErr
 			resolved.naming = ctx.names.forTrait(entry.component.Name, member, trait, step.first+position)
 			if resolved.naming != nil {
 				resolved.naming.objectName = entry.component.ObjectName()

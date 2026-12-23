@@ -1818,7 +1818,11 @@ custom resource declare their group the same way, from the six exported constant
 
 ### The selector labels
 
-See [Conventions](/site/content/api-reference/oam-components/conventions.md#the-selector-labels).
+A workload handler builds its pod template and its selectors from
+`Component.PartSelectorLabels()` (application, component and part). The transform sets a
+`service`'s default selector (`oam.DefaultSelectorSetter`), and the endpoints it declares keep
+`Component.SelectorLabels()`, the two that name the whole component. See
+[Conventions](/site/content/api-reference/oam-components/conventions.md#the-selector-labels).
 
 ### The app label
 

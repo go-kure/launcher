@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: worker-1-bgp
+    launcher.gokure.dev/part: worker-1-bgp
   name: worker-1
 spec:
   bgpInstances:
@@ -22,6 +23,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: worker-2
+    launcher.gokure.dev/part: worker-2
   name: worker-2
 spec:
   bgpInstances:

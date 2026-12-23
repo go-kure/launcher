@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: metrics
+    launcher.gokure.dev/part: metrics
     team: payments
   name: metrics
   namespace: default
@@ -63,6 +64,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: defaults
+    launcher.gokure.dev/part: defaults
   name: defaults
   namespace: default
 spec:

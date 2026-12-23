@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: previews
+    launcher.gokure.dev/part: previews
   name: previews
   namespace: default
 spec:
@@ -31,6 +32,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: artifacts
+    launcher.gokure.dev/part: artifacts
   name: fleet-artifacts
   namespace: default
 spec:

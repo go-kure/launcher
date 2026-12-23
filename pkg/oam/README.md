@@ -51,11 +51,13 @@ two things follow from it: each application reports its owner, and each object i
 carries the application label and the owner's component label.
 
 Every selector launcher writes (workload, Service, PodDisruptionBudget, monitoring, NetworkPolicy
-and its peers) picks pods by exactly those two, `<Domain>/application` and `<Domain>/component`
+and its peers) picks pods by those two, `<Domain>/application` and `<Domain>/component`
 (go-kure/launcher#2075), so two applications in one namespace with a component of the same name
-never select each other's pods. Launcher writes no `app` label, and an authored value under either
-key that is not launcher's is refused. A handler builds its selectors from
-`Component.SelectorLabels()` or `Trait.SelectorLabels(name)`; a consumer with its own
+never select each other's pods. A selector that means one part's pods names `<Domain>/part` too,
+the name of the component launcher emitted. Launcher writes no `app` label, and an authored value
+under one of the three keys that is not launcher's is refused. A handler builds a workload, Service
+or budget selector from `Component.PartSelectorLabels()` or `Trait.PartSelectorLabels(name)`, and
+one for the whole component from `SelectorLabels()`; a consumer with its own
 `TransformContext.Domain` asks `ComponentEndpointsNamed` about `comp.WithDomain(domain)`. A
 workload whose own selector does not match the labels its pod template ends with is refused when
 the application generates.
@@ -137,7 +139,9 @@ Full text: [Names and overrides](/site/content/api-reference/oam/names-and-overr
 A Component Kind declares the in-cluster endpoints of its pods (a pod selector, ports and an
 optional name) with the optional `EndpointProvider` or `NamedEndpointProvider` interface, and a
 consumer reads them with `Transformer.ComponentEndpoints` (or `ComponentEndpointsNamed`, which takes
-the `Naming` hook) to build its connection graph. A lowering rule that renders other components,
+the `Naming` hook) to build its connection graph. `ComponentEndpoints` knows no application, so
+its selector carries the component label alone; a connection graph over several applications
+uses `ComponentEndpointsNamed`. A lowering rule that renders other components,
 such as a component model, asks about the ones it emitted with `Transformer.ComponentEndpointsWithin`
 (`ComponentOutputsWithin` for outputs): the query shares the run state and the build deadline of the
 rule's own lowering, so a chain of such rules spends from one budget. A model forwards the endpoints

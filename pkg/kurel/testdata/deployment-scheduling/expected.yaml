@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-deployment
     launcher.gokure.dev/component: backend
+    launcher.gokure.dev/part: backend
   name: backend
   namespace: default
 spec:
@@ -18,6 +19,7 @@ spec:
         app: backend
         launcher.gokure.dev/application: my-deployment
         launcher.gokure.dev/component: backend
+        launcher.gokure.dev/part: backend
     spec:
       affinity:
         nodeAffinity:

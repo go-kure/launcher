@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: db
+    launcher.gokure.dev/part: db
   name: db
   namespace: default
 spec:
@@ -17,6 +18,7 @@ spec:
         app: db
         launcher.gokure.dev/application: my-app
         launcher.gokure.dev/component: db
+        launcher.gokure.dev/part: db
     spec:
       containers:
       - image: ghcr.io/example/postgres:v15.0
@@ -36,6 +38,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: db
+    launcher.gokure.dev/part: db
   name: data
   namespace: default
 spec:
@@ -55,6 +58,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: db
+    launcher.gokure.dev/part: db
   name: data-backup
   namespace: default
 spec:
@@ -77,6 +81,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: db
+    launcher.gokure.dev/part: db
   name: data-restore
   namespace: default
 spec:

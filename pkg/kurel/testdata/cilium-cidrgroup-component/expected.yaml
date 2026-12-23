@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: partners
+    launcher.gokure.dev/part: partners
   name: partners
 spec:
   externalCIDRs:
@@ -16,6 +17,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: none
+    launcher.gokure.dev/part: none
   name: no-peers
 spec:
   externalCIDRs: []

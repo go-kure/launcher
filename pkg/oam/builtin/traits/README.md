@@ -1051,12 +1051,12 @@ either trait order. A `scaler` that scales another Deployment does not
 count. At a `minReplicas` of 1 the trait applies no constraints.
 
 Each constraint's `labelSelector` is a copy of the Deployment's own
-`spec.selector.matchLabels` with the two selector labels added (the latter alone
+`spec.selector.matchLabels` with the selector labels added (the latter alone
 for `webservice` and `worker`; for a `deployment` also what its author wrote, and
 for a `manifests` Deployment what the manifest declares), so a constraint counts
 this component's pods and no other application's (go-kure/launcher#2075).
 Outside a transform (a handler and the trait called directly) the copy is the
-`matchLabels` alone: nothing puts the two labels on such a manifest's pods.
+`matchLabels` alone: nothing puts the selector labels on such a manifest's pods.
 
 Without a `scaler` that scales the Deployment (matched by name and namespace,
 as above), the replica count is the one the generated Deployment carries,
@@ -1115,8 +1115,8 @@ The trait is strict in five ways, each an error at build time:
   at every replica count, including 1 and unset where no constraint would be
   written, so a document does not build in one environment and fail in
   another whose policy raises the count. `webservice` and
-  `worker` always select on the two selector labels; a `deployment` selects on what its
-  author wrote, or on the two where its author wrote none, and a
+  `worker` always select on the selector labels; a `deployment` selects on what its
+  author wrote, or on those where its author wrote none, and a
   `manifests` Deployment can declare any selector. A `deployment` or `manifests`
   selector is refused when it does not meet this rule.
 
@@ -1142,10 +1142,11 @@ traits:
 - **Strict properties.** `unhealthyPodEvictionPolicy` (`IfHealthyBudget` or
   `AlwaysAllow`) and `pdbName` are the only others. An unknown key is refused by
   name; the engine-owned keys pass.
-- **The selector** is the component's application and component labels, which the component
-  handlers put on the pod template, so it matches a Deployment, a StatefulSet
-  and the Deployment a `webservice` or `worker` lowers to. It is not
-  configurable.
+- **The selector** is the component's application, component and part labels
+  (`Trait.PartSelectorLabels`), which the component handlers put on the pod
+  template, so it matches a Deployment, a StatefulSet and the Deployment a
+  `webservice` or `worker` lowers to, and no other part of the component. It is
+  not configurable.
 - **One budget per component.** A `scaler` with `enablePDB: true` and a
   `disruption` trait on the same component both generate a PodDisruptionBudget,
   so the component is refused: the error names `enablePDB` and `disruption` and
@@ -1191,7 +1192,8 @@ traits:
 
 - **The scrape follows the component.** A component with a Service (a
   `webservice`, whose trait is routed to its Service member) gets a
-  `VMServiceScrape` that selects the Service by the component's selector labels and
+  `VMServiceScrape` that selects the Service by the component's application, component
+  and part labels and
   scrapes its port: the Service port's name, else the pod port behind it as
   `targetPort` (for a UDP or SCTP port, the Service port's number; see `port`
   below). A component without a Service (a `worker`) gets a `VMPodScrape` that
@@ -1443,7 +1445,7 @@ traits:
 - **A key already set is never replaced.** A key the component set to another value (a label of the
   kind, one set by another `metadata` trait) is refused with the key and the two values, and the same
   value is accepted as it stands, so the result does not depend on the order of the traits. The
-  two selector labels are launcher's: the ownership check refuses another value under either.
+  three selector labels are launcher's: the ownership check refuses another value under any of them.
 - **Reserved keys.** The label and annotation keys a consumer reserves
   (`TransformContext.ReservedMetadataKeys`) are refused at generation, on an object's metadata and on a
   pod template alike, with `oam.ReservedMetadataKeyError` (`oam.ErrReservedMetadataKey`), by the check
@@ -1969,8 +1971,17 @@ the `configmap`, `secret`, `pvc`, `rbac`, `scaler`, `ingress`, `httproute`, `net
 that pick the component's pods — comes from `Trait.SelectorLabels` (the application and
 component labels, valued by `oam.ComponentLabelValue`), through the unexported
 `componentLabels` (`labels.go`). Authored selectors, such as a `networkpolicy` peer's `podSelector`,
-are emitted as written. It is
-the same function the component handlers label their pods with, so a trait's selector
+are emitted as written.
+
+The PodDisruptionBudget (`disruption`, and `scaler` with `enablePDB`), the `monitoring` scrape and the
+topology spread constraints pick one part of the component and add the part label
+(`Trait.PartSelectorLabels`; `Trait.EntrySelectorLabels` for the scrape of the component's own
+Service). On a component whose own objects run no pods, the part is the one beside it that does; with
+two, the build fails and names them; where launcher cannot see every pod of the component, the
+selector keeps the two component labels
+(`site/content/api-reference/oam/labels-and-ownership.md`). NetworkPolicy selectors keep the two.
+
+The functions are the ones the component handlers label their pods with, so a trait's selector
 matches them. A component name may be up to 253 characters and a label value at most
 63; the function returns a name of 63 characters or fewer unchanged and projects a
 longer one onto a prefix of at most 52 characters plus a 10-hex-character digest

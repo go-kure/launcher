@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: tor
+    launcher.gokure.dev/part: tor
   name: tor
 spec:
   authSecretRef: bgp-tor
@@ -33,5 +34,6 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: defaults
+    launcher.gokure.dev/part: defaults
   name: api-defaults
 spec: {}

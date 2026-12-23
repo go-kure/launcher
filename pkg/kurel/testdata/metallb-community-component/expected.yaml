@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: aliases
+    launcher.gokure.dev/part: aliases
   name: aliases
   namespace: metallb-system
 spec:
@@ -21,6 +22,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: none
+    launcher.gokure.dev/part: none
   name: no-alias
   namespace: metallb-system
 spec: {}

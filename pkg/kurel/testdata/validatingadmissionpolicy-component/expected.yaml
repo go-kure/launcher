@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: replica-limit
+    launcher.gokure.dev/part: replica-limit
   name: replica-limit
 spec:
   auditAnnotations:
@@ -47,6 +48,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: audit-only
+    launcher.gokure.dev/part: audit-only
   name: audit-deletes.example.com
 spec:
   auditAnnotations:

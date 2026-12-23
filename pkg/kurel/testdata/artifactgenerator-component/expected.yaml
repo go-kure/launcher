@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: manifests
+    launcher.gokure.dev/part: manifests
   name: manifests
   namespace: default
 spec:
@@ -24,6 +25,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: shop-apps
+    launcher.gokure.dev/part: shop-apps
   name: shop-app-artifacts
   namespace: default
 spec:

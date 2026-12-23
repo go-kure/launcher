@@ -1,14 +1,15 @@
 --- helmchart
 +++ helm
-@@ -2,4 +2,7 @@
+@@ -2,4 +2,8 @@
  kind: HelmRelease
  metadata:
 +  labels:
 +    launcher.gokure.dev/application: monitoring
 +    launcher.gokure.dev/component: prometheus
++    launcher.gokure.dev/part: prometheus
    name: prometheus
    namespace: default
-@@ -14,3 +17,144 @@
+@@ -14,3 +18,154 @@
        version: 69.3.2
    interval: 1h0m0s
 +  postRenderers:
@@ -25,6 +26,7 @@
 +                labels:
 +                  launcher.gokure.dev/application: monitoring
 +                  launcher.gokure.dev/component: prometheus
++                  launcher.gokure.dev/part: prometheus
 +        target:
 +          group: apps
 +          kind: Deployment
@@ -40,6 +42,7 @@
 +                labels:
 +                  launcher.gokure.dev/application: monitoring
 +                  launcher.gokure.dev/component: prometheus
++                  launcher.gokure.dev/part: prometheus
 +        target:
 +          group: apps
 +          kind: StatefulSet
@@ -55,6 +58,7 @@
 +                labels:
 +                  launcher.gokure.dev/application: monitoring
 +                  launcher.gokure.dev/component: prometheus
++                  launcher.gokure.dev/part: prometheus
 +        target:
 +          group: apps
 +          kind: DaemonSet
@@ -70,6 +74,7 @@
 +                labels:
 +                  launcher.gokure.dev/application: monitoring
 +                  launcher.gokure.dev/component: prometheus
++                  launcher.gokure.dev/part: prometheus
 +        target:
 +          group: batch
 +          kind: Job
@@ -85,12 +90,14 @@
 +                labels:
 +                  launcher.gokure.dev/application: monitoring
 +                  launcher.gokure.dev/component: prometheus
++                  launcher.gokure.dev/part: prometheus
 +              spec:
 +                template:
 +                  metadata:
 +                    labels:
 +                      launcher.gokure.dev/application: monitoring
 +                      launcher.gokure.dev/component: prometheus
++                      launcher.gokure.dev/part: prometheus
 +        target:
 +          group: batch
 +          kind: CronJob
@@ -106,6 +113,7 @@
 +                labels:
 +                  launcher.gokure.dev/application: monitoring
 +                  launcher.gokure.dev/component: prometheus
++                  launcher.gokure.dev/part: prometheus
 +        target:
 +          group: apps
 +          kind: ReplicaSet
@@ -121,6 +129,7 @@
 +                labels:
 +                  launcher.gokure.dev/application: monitoring
 +                  launcher.gokure.dev/component: prometheus
++                  launcher.gokure.dev/part: prometheus
 +        target:
 +          group: ^$
 +          kind: ReplicationController
@@ -135,6 +144,7 @@
 +              labels:
 +                launcher.gokure.dev/application: monitoring
 +                launcher.gokure.dev/component: prometheus
++                launcher.gokure.dev/part: prometheus
 +        target:
 +          group: ^$
 +          kind: PodTemplate
@@ -146,6 +156,7 @@
 +            labels:
 +              launcher.gokure.dev/application: monitoring
 +              launcher.gokure.dev/component: prometheus
++              launcher.gokure.dev/part: prometheus
 +            name: component-label
 +        target:
 +          group: ^$

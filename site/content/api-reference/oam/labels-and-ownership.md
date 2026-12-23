@@ -36,20 +36,32 @@ wrapper and reports its `ComponentNamed` answer, else its name, as before.
 
 **The labels.** Every selector launcher writes for pods it generates (a workload's, a Service's, a
 PodDisruptionBudget's, a monitoring resource's, a NetworkPolicy's and its peers') picks pods by
-two labels (go-kure/launcher#2075):
+these labels (go-kure/launcher#2075):
 
 - `<Domain>/application`: `ComponentLabelValue(<application name>)`;
-- `<Domain>/component`: `ComponentLabelValue(<owner>)`.
+- `<Domain>/component`: `ComponentLabelValue(<owner>)`;
+- `<Domain>/part`: `ComponentLabelValue(<emitted component>)`, where the selector means one
+  part's pods.
 
 `<Domain>` is `TransformContext.Domain`, else `gokure.dev`; `kurel` sets
 `launcher.gokure.dev`. The domain `app.kubernetes.io` is refused: the plain labels are under it.
-A component name is unique only within its application, so it takes both
-to keep apart two applications in one namespace that have a component of the same name. A
-handler builds a selector from `Component.SelectorLabels()` or `Trait.SelectorLabels(name)`. A
-consumer that sets its own `Domain` asks `ComponentEndpointsNamed` about
-`comp.WithDomain(domain)`. Two pod-running objects of one component get the same selector and so
-select each other's pods: no built-in type or shipped model does that, a user's model or a
-consumer's lowering rule can.
+A component name is unique only within its application, so it takes the first two
+to keep apart two applications in one namespace that have a component of the same name. The
+third keeps apart the parts of one component: a model or a lowering rule may emit several that
+run pods. A selector on a workload, a Service, a PodDisruptionBudget, a monitoring object, a pod
+anti-affinity or a spread term uses all three; a NetworkPolicy, its peers, `ComponentEndpoints`
+and a model's `self.selector` use the first two, and so mean the whole component. Which part a
+Service or a trait on a part without pods means is in ["The selector
+labels"](/api-reference/oam-components/conventions/#the-selector-labels).
+
+A handler that builds a workload, a Service or a budget reads
+`Component.PartSelectorLabels()` or `Trait.PartSelectorLabels(name)`; one that means the whole
+component reads `SelectorLabels()`. A consumer that sets its own `Domain` asks
+`ComponentEndpointsNamed` about `comp.WithDomain(domain)`. A config generated without the
+transform carries no part label: there the component label is the component's own name.
+
+Both label values are shortened past 63 characters, as every label value is: a long application
+name is readable up to its first 52 characters and ends in a digest.
 
 The component label goes on:
 
@@ -66,7 +78,8 @@ The component label goes on:
 - nothing an application without an owner generates.
 
 The application label goes on the same places, and on what the document as a whole owns. A
-transform of an application with no name is refused.
+transform of an application with no name is refused. The part label goes on the same places as
+the component label.
 
 **Recommended labels.** An application built from a package (`TransformContext.PackageName`;
 `kurel build` sets it from `kurel.yaml`) also carries `app.kubernetes.io/name` (the package),
@@ -77,14 +90,14 @@ templates take name, instance and component only, so a new package version resta
 These are plain labels: no selector names one, a value already there stays, nothing is refused
 over them, and the pod templates of a chart Flux renders get none.
 
-**Both labels are authoritative**. Before it writes them, the
+**The three labels are authoritative**. Before it writes them, the
 wrapper holds every object the application generates to them: a value the object already holds
-under either key is the one launcher would write, or generation fails. That holds whatever wrote
+under one of the keys is the one launcher would write, or generation fails. That holds whatever wrote
 the value: a `manifests` or `passthrough` document, an authored pod label, a kind's property, a
 chart rendered at build time. The synthesized NetworkPolicies select by the labels, so a pod
 that carried another component's value would be let in wherever that component's pods are. The
 kinds' `labels` property refuses the same value in the transform ([`labels` and
-`annotations`: the metadata of a kind component's object](names-and-overrides.md#labels-and-annotations-the-metadata-of-a-kind-components-object)). Both keys must therefore be
+`annotations`: the metadata of a kind component's object](names-and-overrides.md#labels-and-annotations-the-metadata-of-a-kind-components-object)). The three keys must therefore be
 ones nothing else writes.
 
 The value is read, on every object and on each member of an unstructured list envelope:
@@ -298,7 +311,7 @@ may carry no component label.
 
 The patch sets the pod template's labels and touches no selector, and launcher does not look
 into a chart. The post-renderer replaces a value the chart set under `<Domain>/application` or
-`<Domain>/component`; no chart should set either.
+`<Domain>/component` or `<Domain>/part`; no chart should set any of them.
 
 A chart rendered at build time
 (`helm` under `delivery: template`, `helmtemplate`) yields objects launcher generates, which
@@ -329,6 +342,18 @@ endpoint-ingress policy selects them by `cnpg.io/poolerName`. The databases run 
   reason. Where the custom resource does hand labels on to its pods, another component's
   value there is refused (the table above).
 - Pods of a kind the post-renderer has no patch for in a Flux-installed chart.
+
+**Breaking library changes** (the part label, go-kure/launcher#2075):
+
+- Output: every object and pod template a component owns gains `<Domain>/part`, and a selector
+  that means one part's pods names it, so such a selector is another one and the object holding
+  it, where immutable, must be deleted and created again. A value under the part key that is not
+  launcher's is refused.
+- A consumer's own workload handler, Service or budget takes its selector and pod labels from
+  `Component.PartSelectorLabels()` or `Trait.PartSelectorLabels(name)`. One that still calls
+  `SelectorLabels()` keeps the overlap between the parts of one component.
+- New: `Component.PartSelectorLabels`, `Trait.PartSelectorLabels`, `Trait.EntrySelectorLabels`,
+  `PartLabelKeyForDomain`, `ComponentLabelError.Part` and `DefaultSelectorSetter`.
 
 **Breaking library changes** (two selector labels, go-kure/launcher#2075):
 
@@ -683,7 +708,7 @@ object named, and is not read as holding no key.
 
 **What launcher writes itself is exempt.**
 
-- The application and component label keys (`<Domain>/application`, `<Domain>/component`), as
+- The selector label keys (`<Domain>/application`, `<Domain>/component`, `<Domain>/part`), as
   label keys, wherever the check reads labels: a consumer may well set a `Domain` under a prefix
   it reserves. Both stay checked as annotation keys, and another key under the same prefix stays
   reserved. The exemption is of the key: the value is held to launcher's by the wrapper's other

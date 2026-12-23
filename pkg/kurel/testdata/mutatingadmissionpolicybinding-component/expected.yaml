@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: team-label-apps
+    launcher.gokure.dev/part: team-label-apps
   name: team-label-apps
 spec:
   matchResources:
@@ -33,6 +34,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: seen
+    launcher.gokure.dev/part: seen
   name: seen.example.com
 spec:
   policyName: seen.example.com

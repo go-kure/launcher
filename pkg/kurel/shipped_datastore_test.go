@@ -120,7 +120,7 @@ func TestShippedDatastoreMinimal(t *testing.T) {
 	if got := datastoreAt(t, sts, "spec", "serviceName"); got != "orders-headless" {
 		t.Errorf("serviceName = %v, want orders-headless", got)
 	}
-	want := map[string]any{oam.ApplicationLabelKeyForDomain(kurelDomain): "shop", kurelComponentLabel: "orders"}
+	want := map[string]any{oam.ApplicationLabelKeyForDomain(kurelDomain): "shop", kurelComponentLabel: "orders", kurelPartLabel: "orders-store"}
 	if got := datastoreAt(t, sts, "spec", "selector", "matchLabels"); !reflect.DeepEqual(got, want) {
 		t.Errorf("StatefulSet selector = %v, want %v", got, want)
 	}
@@ -169,7 +169,7 @@ func TestShippedDatastoreAllParts(t *testing.T) {
 	if got := datastoreAt(t, pdb, "spec", "maxUnavailable"); got != 1 {
 		t.Errorf("maxUnavailable = %v, want 1", got)
 	}
-	want := map[string]any{oam.ApplicationLabelKeyForDomain(kurelDomain): "shop", kurelComponentLabel: "orders"}
+	want := map[string]any{oam.ApplicationLabelKeyForDomain(kurelDomain): "shop", kurelComponentLabel: "orders", kurelPartLabel: "orders-store"}
 	if got := datastoreAt(t, pdb, "spec", "selector", "matchLabels"); !reflect.DeepEqual(got, want) {
 		t.Errorf("budget selector = %v, want %v", got, want)
 	}

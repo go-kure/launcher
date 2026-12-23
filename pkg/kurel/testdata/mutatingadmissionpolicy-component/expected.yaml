@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: team-label
+    launcher.gokure.dev/part: team-label
   name: team-label
 spec:
   failurePolicy: Ignore
@@ -42,6 +43,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: seen-annotation
+    launcher.gokure.dev/part: seen-annotation
   name: seen.example.com
 spec:
   matchConstraints:

@@ -133,6 +133,14 @@ func (h *MonitoringHandler) Apply(trait *oam.Trait, app *stack.Application, bund
 	if err := config.readService(app); err != nil {
 		return err
 	}
+	// A scrape of the Service selects the Service objects of the component the
+	// trait is on; a scrape of pods selects the pods of the part it means.
+	config.match = trait.EntrySelectorLabels(app.Name)
+	if !config.hasService {
+		if config.match, err = trait.PartSelectorLabels(app.Name); err != nil {
+			return err
+		}
+	}
 
 	def := oam.ShortenName(app.Name, oam.ShortenLimitSubdomain)
 	if config.scrapeName, config.scrapeNameFilled, err = resolveObjectName(trait, oam.NameRoleMonitoringScrape, config.scrapeKind(),
@@ -387,7 +395,9 @@ func parseStringMap(where string, v any) (map[string]any, error) {
 type MonitoringConfig struct {
 	// selectorLabels is oam.Trait.SelectorLabels, read at Apply.
 	selectorLabels map[string]string
-	componentName  string
+	// match is what the scrape selects, Service objects or pods.
+	match         map[string]string
+	componentName string
 
 	portName   string
 	portNumber int64
@@ -492,10 +502,10 @@ func (c *MonitoringConfig) newObject(app *stack.Application, kind schema.GroupKi
 }
 
 // selector is what the scrape selects: the Service or the pods that carry the
-// component's selector labels.
+// part's selector labels.
 func (c *MonitoringConfig) selector() map[string]any {
 	match := map[string]any{}
-	for key, value := range componentLabels(c.selectorLabels, c.componentName) {
+	for key, value := range componentLabels(c.match, c.componentName) {
 		match[key] = value
 	}
 	return map[string]any{"matchLabels": match}

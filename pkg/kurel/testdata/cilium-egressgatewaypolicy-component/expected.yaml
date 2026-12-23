@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: payments-egress
+    launcher.gokure.dev/part: payments-egress
   name: payments-egress
 spec:
   destinationCIDRs:
@@ -43,6 +44,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: least
+    launcher.gokure.dev/part: least
   name: every-pod
 spec:
   destinationCIDRs:

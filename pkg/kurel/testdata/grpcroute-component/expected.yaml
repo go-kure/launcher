@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: orders
+    launcher.gokure.dev/part: orders
   name: orders
   namespace: default
 spec:

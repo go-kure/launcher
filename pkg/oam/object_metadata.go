@@ -210,7 +210,7 @@ func withObjectMetadata(component Component, handler ComponentHandler, selectors
 	owner := authoredComponent(component)
 	var want map[string]string
 	if selectors != (selectorScope{}) {
-		want = selectors.labels(owner)
+		want = selectors.partLabels(owner, component.Name)
 	}
 	for _, key := range slices.Sorted(maps.Keys(want)) {
 		if got, authored := labels[key]; authored && got != want[key] {
@@ -224,6 +224,9 @@ func withObjectMetadata(component Component, handler ComponentHandler, selectors
 			}
 			if key == ApplicationLabelKeyForDomain(selectors.domain) {
 				refusal.Application = selectors.application
+			}
+			if key == PartLabelKeyForDomain(selectors.domain) {
+				refusal.Part = component.Name
 			}
 			return component, refusal
 		}

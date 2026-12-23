@@ -376,7 +376,7 @@ func (h *PodHandler) ToApplicationConfig(component *oam.Component, namespace str
 	if err := refuseUnauthoredRequired(props, labelSelectorRequired(podSpecLabelSelectors("")...)); err != nil {
 		return nil, err
 	}
-	cfg := &PodConfig{selectorLabels: component.SelectorLabels(), Name: component.Name, ObjectName: componentObjectName(component), Metadata: component.ObjectMetadata(), Namespace: namespace, Spec: *spec, imageLevel: level}
+	cfg := &PodConfig{selectorLabels: component.PartSelectorLabels(), Name: component.Name, ObjectName: componentObjectName(component), Metadata: component.ObjectMetadata(), Namespace: namespace, Spec: *spec, imageLevel: level}
 	if err := validateAuthoredPodSpecAt("", &cfg.Spec, true, level); err != nil {
 		return nil, err
 	}

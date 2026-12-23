@@ -1296,7 +1296,7 @@ Service from a port (use `webservice`, or a `service` component, for one).
 the first are not read): one endpoint per entry, in the authored order. An endpoint's `Name` is the port's
 `name` (empty when unnamed), its `Ports` hold the numeric `containerPort` alone,
 and its `Protocol` is the entry's (`TCP` when unset). Its selector is
-the two selector labels the pods carry, valued as
+the application and component labels the pods carry, valued as
 ["The selector labels"](conventions.md#the-selector-labels) says (a name over 63 characters is shortened), whatever
 `objectName` or a Naming hook names the object. The type's own parse runs first, so a component it
 refuses has no endpoint and is refused in the parse's words. Sidecar ports are
@@ -1322,7 +1322,7 @@ reshaped form (see [statefulset](kinds-core-workloads.md#statefulset)). To migra
   `port: N` becomes
   `template.spec.containers[0].ports: [{name: tcp, containerPort: N}]` on `statefulset`.
 - Author the Service as a `service` component that selects the pods
-  (`selector` naming the two selector labels). For a `statefulset`'s governing Service,
+  (`selector` naming the application and component labels). For a `statefulset`'s governing Service,
   set `clusterIP: None` and name it in `serviceName`.
 - `serviceName` no longer defaults to the component name: unset, the
   StatefulSet carries `serviceName: ""`. The API server refuses a change to
@@ -1382,14 +1382,14 @@ shorthand.** Its `affinity` is `template.spec.affinity`, the raw `corev1` shape,
 as on `deployment`, `daemonset`, `job` and `cronjob`,
 so `enablePodAntiAffinity`, `topologyKey`, `podAntiAffinityType` and
 `nodeSelector` under it are refused as unknown keys. To migrate, author
-what the shorthand built: a `podAntiAffinity` term selecting the two selector labels
+what the shorthand built: a `podAntiAffinity` term selecting the application and component labels
 (see [The selector labels](conventions.md#the-selector-labels)) over the topology key, `preferred` with
 weight 100 or `required`; and, for `nodeSelector`, a required `nodeAffinity`
 with one `In` requirement per label.
 
 - Nothing is defaulted on any of them: an unauthored key emits nothing, and a
   constraint or an affinity term selects only the pods its authored
-  `labelSelector` names. The pods a kind builds carry the two selector labels (see
+  `labelSelector` names. The pods a kind builds carry the three selector labels (see
   [The selector labels](conventions.md#the-selector-labels)).
 - **No policy check.** `tolerations` is accepted with no capability gate and no
   `EnvironmentPolicy` method on every kind that publishes it, so a component can tolerate

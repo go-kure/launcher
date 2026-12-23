@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: data-restore
+    launcher.gokure.dev/part: data-restore
   name: data-restore
   namespace: default
 spec:
@@ -27,6 +28,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: data-replica
+    launcher.gokure.dev/part: data-replica
   name: data-replica
   namespace: default
 spec:

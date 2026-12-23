@@ -17,6 +17,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: monitoring
     launcher.gokure.dev/component: podinfo
+    launcher.gokure.dev/part: podinfo
   name: podinfo
   namespace: default
 spec:
@@ -42,6 +43,7 @@ spec:
                 labels:
                   launcher.gokure.dev/application: monitoring
                   launcher.gokure.dev/component: podinfo
+                  launcher.gokure.dev/part: podinfo
         target:
           group: apps
           kind: Deployment
@@ -57,6 +59,7 @@ spec:
                 labels:
                   launcher.gokure.dev/application: monitoring
                   launcher.gokure.dev/component: podinfo
+                  launcher.gokure.dev/part: podinfo
         target:
           group: apps
           kind: StatefulSet
@@ -72,6 +75,7 @@ spec:
                 labels:
                   launcher.gokure.dev/application: monitoring
                   launcher.gokure.dev/component: podinfo
+                  launcher.gokure.dev/part: podinfo
         target:
           group: apps
           kind: DaemonSet
@@ -87,6 +91,7 @@ spec:
                 labels:
                   launcher.gokure.dev/application: monitoring
                   launcher.gokure.dev/component: podinfo
+                  launcher.gokure.dev/part: podinfo
         target:
           group: batch
           kind: Job
@@ -102,12 +107,14 @@ spec:
                 labels:
                   launcher.gokure.dev/application: monitoring
                   launcher.gokure.dev/component: podinfo
+                  launcher.gokure.dev/part: podinfo
               spec:
                 template:
                   metadata:
                     labels:
                       launcher.gokure.dev/application: monitoring
                       launcher.gokure.dev/component: podinfo
+                      launcher.gokure.dev/part: podinfo
         target:
           group: batch
           kind: CronJob
@@ -123,6 +130,7 @@ spec:
                 labels:
                   launcher.gokure.dev/application: monitoring
                   launcher.gokure.dev/component: podinfo
+                  launcher.gokure.dev/part: podinfo
         target:
           group: apps
           kind: ReplicaSet
@@ -138,6 +146,7 @@ spec:
                 labels:
                   launcher.gokure.dev/application: monitoring
                   launcher.gokure.dev/component: podinfo
+                  launcher.gokure.dev/part: podinfo
         target:
           group: ^$
           kind: ReplicationController
@@ -152,6 +161,7 @@ spec:
               labels:
                 launcher.gokure.dev/application: monitoring
                 launcher.gokure.dev/component: podinfo
+                launcher.gokure.dev/part: podinfo
         target:
           group: ^$
           kind: PodTemplate
@@ -163,6 +173,7 @@ spec:
             labels:
               launcher.gokure.dev/application: monitoring
               launcher.gokure.dev/component: podinfo
+              launcher.gokure.dev/part: podinfo
             name: component-label
         target:
           group: ^$
@@ -176,6 +187,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: monitoring
     launcher.gokure.dev/component: exporter
+    launcher.gokure.dev/part: exporter
   name: exporter
   namespace: default
 spec:
@@ -201,6 +213,7 @@ spec:
                 labels:
                   launcher.gokure.dev/application: monitoring
                   launcher.gokure.dev/component: exporter
+                  launcher.gokure.dev/part: exporter
         target:
           group: apps
           kind: Deployment
@@ -216,6 +229,7 @@ spec:
                 labels:
                   launcher.gokure.dev/application: monitoring
                   launcher.gokure.dev/component: exporter
+                  launcher.gokure.dev/part: exporter
         target:
           group: apps
           kind: StatefulSet
@@ -231,6 +245,7 @@ spec:
                 labels:
                   launcher.gokure.dev/application: monitoring
                   launcher.gokure.dev/component: exporter
+                  launcher.gokure.dev/part: exporter
         target:
           group: apps
           kind: DaemonSet
@@ -246,6 +261,7 @@ spec:
                 labels:
                   launcher.gokure.dev/application: monitoring
                   launcher.gokure.dev/component: exporter
+                  launcher.gokure.dev/part: exporter
         target:
           group: batch
           kind: Job
@@ -261,12 +277,14 @@ spec:
                 labels:
                   launcher.gokure.dev/application: monitoring
                   launcher.gokure.dev/component: exporter
+                  launcher.gokure.dev/part: exporter
               spec:
                 template:
                   metadata:
                     labels:
                       launcher.gokure.dev/application: monitoring
                       launcher.gokure.dev/component: exporter
+                      launcher.gokure.dev/part: exporter
         target:
           group: batch
           kind: CronJob
@@ -282,6 +300,7 @@ spec:
                 labels:
                   launcher.gokure.dev/application: monitoring
                   launcher.gokure.dev/component: exporter
+                  launcher.gokure.dev/part: exporter
         target:
           group: apps
           kind: ReplicaSet
@@ -297,6 +316,7 @@ spec:
                 labels:
                   launcher.gokure.dev/application: monitoring
                   launcher.gokure.dev/component: exporter
+                  launcher.gokure.dev/part: exporter
         target:
           group: ^$
           kind: ReplicationController
@@ -311,6 +331,7 @@ spec:
               labels:
                 launcher.gokure.dev/application: monitoring
                 launcher.gokure.dev/component: exporter
+                launcher.gokure.dev/part: exporter
         target:
           group: ^$
           kind: PodTemplate
@@ -322,6 +343,7 @@ spec:
             labels:
               launcher.gokure.dev/application: monitoring
               launcher.gokure.dev/component: exporter
+              launcher.gokure.dev/part: exporter
             name: component-label
         target:
           group: ^$

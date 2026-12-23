@@ -11,6 +11,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: fast
+    launcher.gokure.dev/part: fast
   name: fast
 mountOptions:
 - noatime
@@ -28,5 +29,6 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: local
+    launcher.gokure.dev/part: local
   name: local
 provisioner: kubernetes.io/no-provisioner

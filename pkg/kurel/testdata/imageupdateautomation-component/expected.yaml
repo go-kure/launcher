@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: images
+    launcher.gokure.dev/part: images
   name: images
   namespace: default
 spec:
@@ -22,6 +23,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: shop-images
+    launcher.gokure.dev/part: shop-images
   name: shop-image-updates
   namespace: default
 spec:

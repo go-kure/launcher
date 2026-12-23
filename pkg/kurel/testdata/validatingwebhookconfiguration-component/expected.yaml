@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: policy-check
+    launcher.gokure.dev/part: policy-check
   name: policy-check
 webhooks:
 - admissionReviewVersions:
@@ -43,6 +44,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: audit
+    launcher.gokure.dev/part: audit
   name: audit.example.com
 webhooks:
 - admissionReviewVersions:

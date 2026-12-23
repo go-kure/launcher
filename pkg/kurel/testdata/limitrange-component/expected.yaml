@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: container-defaults
+    launcher.gokure.dev/part: container-defaults
   name: container-defaults
   namespace: default
 spec:
@@ -31,6 +32,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: enforces-nothing
+    launcher.gokure.dev/part: enforces-nothing
   name: enforces-nothing
   namespace: default
 spec:

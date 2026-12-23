@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: external
+    launcher.gokure.dev/part: external
   name: external
 spec:
   controller: k8s.io/ingress-nginx
@@ -20,6 +21,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: internal
+    launcher.gokure.dev/part: internal
   name: internal
 spec:
   controller: k8s.io/ingress-nginx

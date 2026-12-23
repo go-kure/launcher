@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: backups
+    launcher.gokure.dev/part: backups
   name: backups
   namespace: storage
 spec:
@@ -32,6 +33,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: pages
+    launcher.gokure.dev/part: pages
   name: site
   namespace: storage
 spec:

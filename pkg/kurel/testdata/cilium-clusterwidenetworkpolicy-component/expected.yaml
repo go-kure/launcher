@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: host-firewall
+    launcher.gokure.dev/part: host-firewall
   name: host-firewall
 spec:
   description: Nodes of the edge role accept SSH from the bastion network only.
@@ -28,6 +29,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: metadata
+    launcher.gokure.dev/part: metadata
   name: deny-cloud-metadata
 specs:
 - egressDeny:

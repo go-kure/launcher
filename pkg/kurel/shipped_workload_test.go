@@ -360,6 +360,13 @@ func TestShippedWorkloadMonitoringMatchesTheTrait(t *testing.T) {
 		t.Fatalf("the trait built %d VMServiceScrape, want 1", len(traitScrapes))
 	}
 	want := traitScrapes[0]["spec"].(map[string]any)
+	// The trait selects its own component's Service and so names the part; the
+	// model's scrape selects the whole component (self.selector).
+	match := want["selector"].(map[string]any)["matchLabels"].(map[string]any)
+	if match[kurelPartLabel] != "orders" {
+		t.Fatalf("the trait's scrape selects %v, want the part orders", match)
+	}
+	delete(match, kurelPartLabel)
 
 	t.Run("set", func(t *testing.T) {
 		docs := mustBuildWorkload(t, workloadComponent("orders", "        image: reg/orders:1\n        monitoring: {path: /metrics, interval: 30s}\n"))

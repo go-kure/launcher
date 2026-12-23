@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: web-scaling
+    launcher.gokure.dev/part: web-scaling
   name: web-scaling
   namespace: default
 spec:
@@ -57,6 +58,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: minimal
+    launcher.gokure.dev/part: minimal
   name: minimal
   namespace: default
 spec:

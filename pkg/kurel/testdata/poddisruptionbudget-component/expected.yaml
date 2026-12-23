@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: web-budget
+    launcher.gokure.dev/part: web-budget
   name: web-budget
   namespace: default
 spec:
@@ -24,6 +25,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: quorum
+    launcher.gokure.dev/part: quorum
   name: quorum
   namespace: default
 spec:
@@ -38,6 +40,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: no-eviction
+    launcher.gokure.dev/part: no-eviction
   name: no-eviction
   namespace: default
 spec:
@@ -50,6 +53,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: minimal
+    launcher.gokure.dev/part: minimal
   name: minimal
   namespace: default
 spec: {}

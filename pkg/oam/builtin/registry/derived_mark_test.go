@@ -238,7 +238,12 @@ func derivedRows() []derivedRow {
 			write: func(n string) any { return map[string]any{"sizeLimit": derivedSize(n)} }, other: map[string]any{"sizeLimit": "20Gi"}},
 
 		{types: kinds, path: "selector", doc: derivedWorkload,
-			write: func(n string) any { return map[string]any{"matchLabels": derivedSelectorLabels(n)} },
+			write: func(n string) any {
+				// A workload selects its own part; a Service with no pods selects the component.
+				labels := derivedSelectorLabels(n)
+				labels["gokure.dev/part"] = n
+				return map[string]any{"matchLabels": labels}
+			},
 			other: map[string]any{"matchLabels": map[string]any{"tier": "web"}}},
 		{types: []string{"service"}, path: "selector", doc: derivedOf("service", map[string]any{"ports": []any{map[string]any{"port": 80}}}),
 			write: func(n string) any { return derivedSelectorLabels(n) }, other: map[string]any{"app": "elsewhere"}},

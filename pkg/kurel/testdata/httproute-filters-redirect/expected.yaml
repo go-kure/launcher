@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: shlink
     launcher.gokure.dev/component: shlink
+    launcher.gokure.dev/part: shlink
   name: shlink
   namespace: default
 spec:
@@ -12,12 +13,14 @@ spec:
     matchLabels:
       launcher.gokure.dev/application: shlink
       launcher.gokure.dev/component: shlink
+      launcher.gokure.dev/part: shlink
   strategy: {}
   template:
     metadata:
       labels:
         launcher.gokure.dev/application: shlink
         launcher.gokure.dev/component: shlink
+        launcher.gokure.dev/part: shlink
     spec:
       containers:
       - image: shlinkio/shlink:4.3
@@ -40,6 +43,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: shlink
     launcher.gokure.dev/component: shlink
+    launcher.gokure.dev/part: shlink
   name: shlink
   namespace: default
 spec:
@@ -51,6 +55,7 @@ spec:
   selector:
     launcher.gokure.dev/application: shlink
     launcher.gokure.dev/component: shlink
+    launcher.gokure.dev/part: shlink
   type: ClusterIP
 ---
 apiVersion: v1
@@ -60,6 +65,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: shlink
     launcher.gokure.dev/component: shlink
+    launcher.gokure.dev/part: shlink
   name: shlink
   namespace: default
 ---
@@ -69,6 +75,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: shlink
     launcher.gokure.dev/component: shlink
+    launcher.gokure.dev/part: shlink
   name: shlink-httproute
   namespace: default
 spec:

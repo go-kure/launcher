@@ -41,8 +41,8 @@ func (h *DaemonsetHandler) PropertySchema() map[string]oam.PropertySchema {
 
 // schema derives what PropertySchema publishes.
 func (h *DaemonsetHandler) schema() map[string]oam.PropertySchema {
-	selector := podObjectSchema("DaemonSet spec.selector: the label selector over the pods the DaemonSet owns, matching the template's labels; immutable once the object exists. Left out, it is `matchLabels` with the application and component labels launcher adds to the template. An authored one that does not match the labels the template ends with is refused.", "LabelSelector")
-	template := podTemplateSchema("Required. DaemonSet spec.template: the pods the DaemonSet runs, one per node it schedules to. Its spec is held to what the pod kind holds its own to (containers required, the image rule, ephemeralContainers, priority and overhead refused) and to the environment policy; activeDeadlineSeconds is refused. metadata.labels gains the application and component labels; an authored value of either that differs is refused.", "activeDeadlineSeconds")
+	selector := podObjectSchema("DaemonSet spec.selector: the label selector over the pods the DaemonSet owns, matching the template's labels; immutable once the object exists. Left out, it is `matchLabels` with the application, component and part labels launcher adds to the template. An authored one that does not match the labels the template ends with is refused.", "LabelSelector")
+	template := podTemplateSchema("Required. DaemonSet spec.template: the pods the DaemonSet runs, one per node it schedules to. Its spec is held to what the pod kind holds its own to (containers required, the image rule, ephemeralContainers, priority and overhead refused) and to the environment policy; activeDeadlineSeconds is refused. metadata.labels gains the application, component and part labels; an authored value of any of them that differs is refused.", "activeDeadlineSeconds")
 	template.Required = true
 	selector.Derived, selector.DerivedKind = derivedSelector, oam.DerivedValue
 	return withAPIDepth("daemonset", oam.DeclareBounds(map[string]oam.PropertySchema{
@@ -99,7 +99,7 @@ func (h *DaemonsetHandler) ToApplicationConfig(component *oam.Component, namespa
 
 		imageLevel: level,
 	}
-	cfg.selectorLabels = component.SelectorLabels()
+	cfg.selectorLabels = component.PartSelectorLabels()
 	if _, err := cfg.validate(component.Name); err != nil {
 		return nil, err
 	}

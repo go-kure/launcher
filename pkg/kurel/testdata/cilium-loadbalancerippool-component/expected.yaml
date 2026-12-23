@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: blue
+    launcher.gokure.dev/part: blue
   name: blue
 spec:
   allowFirstLastIPs: "No"
@@ -28,6 +29,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: everything
+    launcher.gokure.dev/part: everything
   name: default-pool
 spec:
   blocks:

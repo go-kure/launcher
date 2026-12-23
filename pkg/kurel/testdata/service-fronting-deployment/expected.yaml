@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: hello
     launcher.gokure.dev/component: api-server
+    launcher.gokure.dev/part: api-server
   name: api-server
   namespace: default
 spec:
@@ -17,6 +18,7 @@ spec:
         app: api-server
         launcher.gokure.dev/application: hello
         launcher.gokure.dev/component: api-server
+        launcher.gokure.dev/part: api-server
     spec:
       containers:
       - image: ghcr.io/example/api:v1.0
@@ -29,6 +31,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: hello
     launcher.gokure.dev/component: api
+    launcher.gokure.dev/part: api
   name: api
   namespace: default
 spec:
@@ -51,6 +54,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: hello
     launcher.gokure.dev/component: api
+    launcher.gokure.dev/part: api
   name: api-ingress
   namespace: default
 spec:

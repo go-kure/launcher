@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: metadata
+    launcher.gokure.dev/part: metadata
   name: metadata
   namespace: default
 spec:
@@ -37,6 +38,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: dns
+    launcher.gokure.dev/part: dns
   name: node-local-dns
   namespace: default
 spec:

@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-cronjob
     launcher.gokure.dev/component: cleanup
+    launcher.gokure.dev/part: cleanup
   name: cleanup
   namespace: default
 spec:
@@ -12,6 +13,7 @@ spec:
       labels:
         launcher.gokure.dev/application: my-cronjob
         launcher.gokure.dev/component: cleanup
+        launcher.gokure.dev/part: cleanup
     spec:
       activeDeadlineSeconds: 900
       template:
@@ -19,6 +21,7 @@ spec:
           labels:
             launcher.gokure.dev/application: my-cronjob
             launcher.gokure.dev/component: cleanup
+            launcher.gokure.dev/part: cleanup
         spec:
           activeDeadlineSeconds: 600
           containers:

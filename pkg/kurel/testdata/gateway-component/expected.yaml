@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: public
+    launcher.gokure.dev/part: public
   name: public
   namespace: default
 spec:
@@ -57,6 +58,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: internal
+    launcher.gokure.dev/part: internal
   name: internal-gateway
   namespace: default
 spec:

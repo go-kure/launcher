@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: legacy-db
+    launcher.gokure.dev/part: legacy-db
   name: db
   namespace: default
 spec:
@@ -34,6 +35,7 @@ metadata:
     kubernetes.io/service-name: db
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: legacy-db-endpoints
+    launcher.gokure.dev/part: legacy-db-endpoints
   name: legacy-db-endpoints
   namespace: default
 ports:
@@ -49,6 +51,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: unbound
+    launcher.gokure.dev/part: unbound
   name: unbound
   namespace: default
 ports: null

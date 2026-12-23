@@ -43,6 +43,10 @@ import (
 // launcher puts on every object a component owns and on its pod templates.
 const kurelComponentLabel = kurelDomain + "/component"
 
+// kurelPartLabel is the key of the part label, the name of the emitted
+// component (go-kure/launcher#2075).
+const kurelPartLabel = kurelDomain + "/part"
+
 // labelInvariantProfile carries every capability a fixture below needs. The
 // expose rendering also injects networkPolicy.trafficSources, so the routing
 // traits exercise the synthesized ingress NetworkPolicy and its component
@@ -1118,8 +1122,8 @@ func TestComponentLabelInvariant_RejectsUnlabelledStoredTemplate(t *testing.T) {
 	md := childMap(t, childMap(t, findDoc(t, docs, "PodTemplate"), "template"), "metadata")
 	lbls := childMap(t, md, "labels")
 	appKey := oam.ApplicationLabelKeyForDomain(kurelDomain)
-	if _, has := lbls[kurelComponentLabel]; !has || lbls[appKey] == nil || len(lbls) != 2 {
-		t.Fatalf("stored template labels = %v, want only %s and %s", lbls, appKey, kurelComponentLabel)
+	if lbls[kurelComponentLabel] == nil || lbls[kurelPartLabel] == nil || lbls[appKey] == nil || len(lbls) != 3 {
+		t.Fatalf("stored template labels = %v, want only %s, %s and %s", lbls, appKey, kurelComponentLabel, kurelPartLabel)
 	}
 	delete(md, "labels")
 

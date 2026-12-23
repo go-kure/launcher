@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: node-reader
+    launcher.gokure.dev/part: node-reader
   name: node-reader
 rules:
 - apiGroups:
@@ -20,6 +21,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: read-nodes
+    launcher.gokure.dev/part: read-nodes
   name: read-nodes
 roleRef:
   apiGroup: ""

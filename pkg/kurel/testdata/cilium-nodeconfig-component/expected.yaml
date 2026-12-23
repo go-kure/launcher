@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: edge
+    launcher.gokure.dev/part: edge
   name: edge
   namespace: default
 spec:
@@ -26,6 +27,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: all
+    launcher.gokure.dev/part: all
   name: every-node
   namespace: default
 spec:

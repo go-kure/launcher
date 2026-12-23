@@ -279,12 +279,19 @@ func requireParity(t *testing.T, props map[string]any, wantMapped []string) {
 // for a Deployment with the topology constraints and for one without. Written out, never counted.
 var (
 	plainPaths = []string{
+		"Deployment orders.metadata.labels.gokure.dev/part",
 		"Deployment orders.metadata.name",
+		"Deployment orders.spec.selector.matchLabels.gokure.dev/part",
+		"Deployment orders.spec.template.metadata.labels.gokure.dev/part",
 		"Deployment orders.spec.template.spec.containers[0].name",
 		"Deployment orders.spec.template.spec.serviceAccountName",
+		"ServiceAccount orders.metadata.labels.gokure.dev/part",
 		"ServiceAccount orders.metadata.name",
 	}
-	spreadPaths = plainPaths
+	spreadPaths = append([]string{
+		"Deployment orders.spec.template.spec.topologySpreadConstraints[0].labelSelector.matchLabels.gokure.dev/part",
+		"Deployment orders.spec.template.spec.topologySpreadConstraints[1].labelSelector.matchLabels.gokure.dev/part",
+	}, plainPaths...)
 )
 
 // The default worker: a Deployment with the two topology constraints and a ServiceAccount, both

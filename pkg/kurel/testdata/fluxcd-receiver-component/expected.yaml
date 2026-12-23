@@ -4,6 +4,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: push
+    launcher.gokure.dev/part: push
   name: push
   namespace: default
 spec:
@@ -22,6 +23,7 @@ metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: actions
+    launcher.gokure.dev/part: actions
   name: actions-oidc
   namespace: default
 spec:

@@ -48,6 +48,7 @@
 #   pkg/oam/netpol_synthesis.go            two components resolving one Service name; a backend selector
 #   pkg/oam/object_metadata.go             the authored labels and annotations properties
 #   pkg/oam/object_name.go                 the authored objectName property
+#   pkg/oam/part_selector.go               a selector that has two parts with pods to choose from
 #   pkg/oam/flatschema.go                  the parameter and capability-rendering schema documents
 #   pkg/oam/featuregates.go                spec.kubernetesVersion and the feature-gate lookup
 #   pkg/oam/service_name_gate.go           a Service name that starts with a digit
@@ -197,6 +198,7 @@ LEFT_OUT_PATHS=(
   # The refusal is decided elsewhere (go-kure/launcher#1362, go-kure/launcher#1367).
   pkg/oam/policy_refusal.go
   pkg/oam/hook_group_name.go
+  pkg/oam/part_selector.go
   pkg/oam/lowering_targets.go
   # No refusal of an authored document: the package comment, files that only pass on an
   # error they received, and a declaration that reads no document.

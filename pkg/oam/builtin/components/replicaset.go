@@ -38,8 +38,8 @@ func (h *ReplicaSetHandler) PropertySchema() map[string]oam.PropertySchema {
 
 // schema derives what PropertySchema publishes.
 func (h *ReplicaSetHandler) schema() map[string]oam.PropertySchema {
-	selector := podObjectSchema("ReplicaSet spec.selector: the label selector over the pods the ReplicaSet owns, matching the template's labels; immutable once the object exists. Left out, it is `matchLabels` with the application and component labels launcher adds to the template. An authored one that does not match the labels the template ends with is refused.", "LabelSelector")
-	template := podTemplateSchema("Required. ReplicaSet spec.template: the pods the ReplicaSet creates. Its spec is held to what the pod kind holds its own to (containers required, the image rule, ephemeralContainers, priority and overhead refused) and to the environment policy; activeDeadlineSeconds is refused. metadata.labels gains the application and component labels; an authored value of either that differs is refused.", "activeDeadlineSeconds")
+	selector := podObjectSchema("ReplicaSet spec.selector: the label selector over the pods the ReplicaSet owns, matching the template's labels; immutable once the object exists. Left out, it is `matchLabels` with the application, component and part labels launcher adds to the template. An authored one that does not match the labels the template ends with is refused.", "LabelSelector")
+	template := podTemplateSchema("Required. ReplicaSet spec.template: the pods the ReplicaSet creates. Its spec is held to what the pod kind holds its own to (containers required, the image rule, ephemeralContainers, priority and overhead refused) and to the environment policy; activeDeadlineSeconds is refused. metadata.labels gains the application, component and part labels; an authored value of any of them that differs is refused.", "activeDeadlineSeconds")
 	template.Required = true
 	selector.Derived, selector.DerivedKind = derivedSelector, oam.DerivedValue
 	return withAPIDepth("replicaset", oam.DeclareBounds(map[string]oam.PropertySchema{
@@ -73,7 +73,7 @@ func (h *ReplicaSetHandler) ToApplicationConfig(component *oam.Component, namesp
 		return nil, err
 	}
 	cfg := &ReplicaSetConfig{Name: component.Name, ObjectName: componentObjectName(component), Metadata: component.ObjectMetadata(), Namespace: namespace, Spec: *spec, imageLevel: level}
-	cfg.selectorLabels = component.SelectorLabels()
+	cfg.selectorLabels = component.PartSelectorLabels()
 	if _, err := cfg.validate(component.Name); err != nil {
 		return nil, err
 	}
