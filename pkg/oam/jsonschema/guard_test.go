@@ -12,7 +12,7 @@ import (
 
 // notWritten holds the fields that are not in the output, each with its reason.
 var notWritten = map[string]string{
-	"PropertySchema.GoValue":                  "says how a handler decodes a value, not what may be written",
+	"PropertySchema.GoValue":                  "says how a handler decodes a value; no keyword states the letter case it reads (README)",
 	"TypeCatalogEntry.Position":               "it is where the entry sits in TypeSchemas",
 	"TypeCatalogEntry.Key":                    "it is where the entry sits in TypeSchemas",
 	"TypeCatalogEntry.ShortName":              "it is the leading label of the qualified name",
