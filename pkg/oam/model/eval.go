@@ -909,16 +909,22 @@ func (c *converter) toGo(v ref.Val) (any, error) {
 		out := map[string]any{}
 		c.depth++
 		defer func() { c.depth-- }()
+		// every key is read before either error, so the Go map order does not choose between them.
+		// The walk is paid before it fails: || drops an error, so a loop could walk the map again
 		var keys []types.String
+		entries, stringKeys := 0, true
 		for it := x.Iterator(); it.HasNext() == types.True; {
-			if err := c.take(); err != nil {
-				return nil, err
-			}
 			k, ok := it.Next().(types.String)
-			if !ok {
-				return nil, errors.New("map keys must be strings")
-			}
+			entries++
+			stringKeys = stringKeys && ok
 			keys = append(keys, k)
+		}
+		err := c.takeN(entries)
+		if !stringKeys {
+			return nil, errors.New("map keys must be strings")
+		}
+		if err != nil {
+			return nil, err
 		}
 		// in key order, the error names the same value in every build
 		slices.Sort(keys)

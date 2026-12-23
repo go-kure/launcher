@@ -264,6 +264,7 @@ func (e *budgetedParse) Exec(f *interpreter.ExecutionFrame) ref.Val {
 func (e *budgetedParse) run(b *compareBudget, vals []ref.Val) ref.Val {
 	str, ok := vals[0].(types.String)
 	isYAML := e.Function() == "yaml.parse"
+	null := false // the text is a null
 	if ok {
 		if len(str) > maxValueSize {
 			return chargeStop()
@@ -275,24 +276,44 @@ func (e *budgetedParse) run(b *compareBudget, vals []ref.Val) ref.Val {
 			if name, ok := repeatedName(string(str)); ok {
 				return types.NewErr("json.parse: two members of one object have the same name: %.50q", name)
 			}
+			null = strings.TrimSpace(string(str)) == "null"
 		}
 		if isYAML {
 			if hasTagDirective(string(str)) {
 				return types.NewErr("yaml.parse: a %%TAG directive is not allowed")
 			}
-			// a text that does not parse is left to cel-go, which gives no value for it
-			var doc yaml.Node
-			if yaml.Unmarshal([]byte(str), &doc) == nil {
-				pairs := 0
+			// every document is checked, although cel-go gives no value for a text with two: what is
+			// refused gives the error wherever it stands. A text that does not parse is left to
+			// cel-go, which gives no value for it
+			dec := yaml.NewDecoder(strings.NewReader(string(str)))
+			pairs, noValue := 0, false
+			for first := true; ; first = false {
+				var doc yaml.Node
+				if dec.Decode(&doc) != nil {
+					break
+				}
 				err := checkYAMLNode(&doc, &pairs)
 				if errors.Is(err, errNoValue) {
-					return types.OptionalNone
+					noValue = true
+					continue
 				}
 				if err != nil {
 					return types.WrapErr(errors.Errorf("yaml.parse: %w", err))
 				}
-				b.pay(pairs / keyPairsPerStep)
+				if first {
+					null = isNullDocument(&doc)
+				}
 			}
+			if noValue {
+				return types.OptionalNone
+			}
+			b.pay(pairs / keyPairsPerStep)
+		}
+	}
+	// cel-go reads a null as an empty list or map of the type it is given
+	if null && len(vals) == 2 {
+		if t, ok := vals[1].(ref.Type); ok && (t.TypeName() == "list" || t.TypeName() == "map") {
+			return types.OptionalNone
 		}
 	}
 	switch {
@@ -306,11 +327,20 @@ func (e *budgetedParse) run(b *compareBudget, vals []ref.Val) ref.Val {
 	return celJSONParse(vals)
 }
 
+// isNullDocument reports whether doc, a document that checkYAMLNode accepted, is a null.
+func isNullDocument(doc *yaml.Node) bool {
+	if len(doc.Content) != 1 || doc.Content[0].Kind != yaml.ScalarNode {
+		return false
+	}
+	var v any
+	return doc.Content[0].Decode(&v) == nil && v == nil
+}
+
 // checkYAMLNode refuses an alias, a merge key and a mapping with two keys that have one text.
 // A merge key adds the keys of another mapping, which the check of one mapping does not see.
 // It reads the nodes of go.yaml.in/yaml/v3, the parser of cel-go's yaml.parse, so both read one
 // document. It adds the pairs of keys of every mapping to pairs, and gives errNoValue for a key
-// that has no value in cel-go.
+// that has no value in cel-go, only when it found nothing to refuse in the whole node.
 func checkYAMLNode(n *yaml.Node, pairs *int) error {
 	if n.Kind == yaml.AliasNode {
 		return errors.Errorf("an alias (*%s) is not allowed", n.Value)
@@ -320,6 +350,7 @@ func checkYAMLNode(n *yaml.Node, pairs *int) error {
 			return err
 		}
 	}
+	var noValue error
 	if n.Kind == yaml.MappingNode {
 		keys := len(n.Content) / 2
 		*pairs += keys * (keys - 1) / 2
@@ -331,7 +362,8 @@ func checkYAMLNode(n *yaml.Node, pairs *int) error {
 			}
 			var key any
 			if n.Content[i].Kind != yaml.ScalarNode || n.Content[i].Decode(&key) != nil {
-				return errNoValue
+				noValue = errNoValue
+				continue
 			}
 			text := fmt.Sprint(key)
 			if texts[text] || values[key] {
@@ -341,11 +373,16 @@ func checkYAMLNode(n *yaml.Node, pairs *int) error {
 		}
 	}
 	for _, c := range n.Content {
-		if err := checkYAMLNode(c, pairs); err != nil {
+		err := checkYAMLNode(c, pairs)
+		if errors.Is(err, errNoValue) {
+			noValue = err
+			continue
+		}
+		if err != nil {
 			return err
 		}
 	}
-	return nil
+	return noValue
 }
 
 // checkYAMLScalar refuses the two scalars that cel-go would not give as written: it writes the
