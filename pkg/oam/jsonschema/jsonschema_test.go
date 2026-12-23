@@ -72,6 +72,16 @@ func TestOpenTraitTakesAnyScope(t *testing.T) {
 	if err := compile(t, all.Traits["open"]).Validate(asRead(t, written)); err != nil {
 		t.Errorf("schema refuses it: %v", err)
 	}
+	// A string, or null, passes both: the difference is in neither.
+	for _, scope := range []any{"public", nil} {
+		written := map[string]any{"scope": scope}
+		if _, err := oam.ValidateTraitProperties(bareTrait{}, written); err != nil {
+			t.Errorf("validator refuses scope %v: %v", scope, err)
+		}
+		if err := compile(t, all.Traits["open"]).Validate(asRead(t, written)); err != nil {
+			t.Errorf("schema refuses scope %v: %v", scope, err)
+		}
+	}
 }
 
 // TestTypeAndTypesTogether pins the refusal of a declaration that holds both:

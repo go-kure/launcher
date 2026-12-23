@@ -710,7 +710,7 @@ fixed, so the note is historical rather than a live caveat:
 ## JSON Schema
 
 `pkg/oam/jsonschema` writes the schema of every registered type as JSON Schema 2020-12, with the facts no keyword
-states under `x-launcher-` keys. The keys, and each place where such a schema and the validator differ, are in the
+states under `x-launcher-` keys. The keys, and the known differences between such a schema and the build, are in the
 [package reference](../oam-jsonschema.md).
 
 ## Contract metadata

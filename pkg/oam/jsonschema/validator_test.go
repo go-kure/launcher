@@ -7,8 +7,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-kure/kure/pkg/stack"
+	"gopkg.in/yaml.v3"
 
 	"github.com/go-kure/launcher/pkg/oam"
 	"github.com/go-kure/launcher/pkg/oam/jsonschema"
@@ -114,7 +116,11 @@ func TestSchemaAgainstValidator(t *testing.T) {
 		{"null at an optional key with an enum and no type", one(S{Enum: []any{"x"}}), value(nil), true, false, stricterNull},
 		{"an integer above the int range", one(S{Type: oam.PropertyTypeInteger}), value(uint64(math.MaxInt64) + 1), false, true,
 			"looser: launcher cannot hold the number"},
+		{"a whole float above the int range", one(S{Type: oam.PropertyTypeInteger}), value(1e20), true, true, ""},
 		{"a whole float below the int range", one(S{Type: oam.PropertyTypeInteger}), value(-1e20), true, true, ""},
+		{"an unquoted date for an integer of an API type", one(S{Type: oam.PropertyTypeInteger, GoValue: true}),
+			value(time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)), true, false,
+			"stricter: launcher leaves a date there to the decode"},
 		{"both keys of a group, on an API type",
 			one(S{Type: oam.PropertyTypeObject, GoValue: true, AdditionalProperties: true, Properties: ab, Exclusive: []oam.ExclusiveGroup{group}}),
 			value(map[string]any{"a": "x", "b": "y"}), false, false, ""},
@@ -168,6 +174,26 @@ func TestSchemaRefusesUndeclaredScope(t *testing.T) {
 	}
 }
 
+// TestSchemaAcceptsGatedProperty pins the version gates: the build refuses a
+// property whose gate is off on the target, and the schema takes no target.
+func TestSchemaAcceptsGatedProperty(t *testing.T) {
+	handler := probe{properties: map[string]oam.PropertySchema{"a": {Type: oam.PropertyTypeString, Gate: "EnvFiles"}}}
+	written := map[string]any{"a": "x"}
+	tr := oam.NewTransformer(nil, nil)
+	tr.RegisterComponent("probe", handler)
+	app := &oam.Application{Spec: oam.ApplicationSpec{Components: []oam.Component{{Name: "c", Type: "probe", Properties: written}}}}
+	if _, err := tr.ValidateAuthoredPropertiesForTarget(app, nil, &oam.KubernetesVersion{Major: 1, Minor: 34}); err == nil {
+		t.Fatal("the build takes a property whose gate is off")
+	}
+	document, err := jsonschema.Object(handler.properties, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := compile(t, document).Validate(asRead(t, written)); err != nil {
+		t.Errorf("schema refuses it: %v", err)
+	}
+}
+
 // refusedAsWritten names each entry of a document that launcher accepts and the
 // schema refuses, with the one key it is refused for.
 var refusedAsWritten = map[string]struct{ key, reason string }{
@@ -176,8 +202,9 @@ var refusedAsWritten = map[string]struct{ key, reason string }{
 	},
 }
 
-// unreadExamples names each example this test cannot read, and why. An example
-// that drops out and is not named here fails the test.
+// unreadExamples names each example launcher cannot read without types the
+// package declares, and why. Only the entries of registered types are checked in
+// those; any other example that drops out fails the test.
 var unreadExamples = map[string]string{
 	"../../../examples/custom-capability/app.yaml": "its trait is declared by the package's own capability definition",
 	"../../../examples/custom-component/app.yaml":  "its component is declared by the package's own definition",
@@ -244,8 +271,32 @@ func TestAcceptedDocumentsPass(t *testing.T) {
 			t.Errorf("%s: %v", where, err)
 		}
 	}
+	// hold checks each entry of app. Where the package declares types of its own,
+	// an entry with no schema here is one of those and is left out.
+	hold := func(t *testing.T, file string, app *oam.Application, declares bool) {
+		t.Helper()
+		entry := func(document map[string]any, where string, properties map[string]any) {
+			t.Helper()
+			if document != nil || !declares {
+				check(t, document, where, properties)
+			}
+		}
+		for _, component := range app.Spec.Components {
+			where := file + ": component " + component.Name
+			key := keyOf(oam.PositionComponent, component.Type, tr.ResolveComponentType)
+			entry(all.Components[key], where, component.Properties)
+			for _, trait := range component.Traits {
+				key := keyOf(oam.PositionTrait, trait.Type, tr.ResolveTraitType)
+				entry(all.Traits[key], where+" trait "+trait.Type, trait.Properties)
+			}
+		}
+		for _, policy := range app.Spec.Policies {
+			key := keyOf(oam.PositionPolicy, policy.Type, tr.ResolvePolicyType)
+			entry(all.Policies[key], file+": policy "+policy.Name, policy.Properties)
+		}
+	}
 	unread := map[string]bool{}
-	skip := func(file string, err error) {
+	skip := func(file string, data []byte, err error) {
 		t.Helper()
 		if !strings.HasPrefix(file, "../../../examples/") {
 			return
@@ -253,7 +304,15 @@ func TestAcceptedDocumentsPass(t *testing.T) {
 		unread[file] = true
 		if _, ok := unreadExamples[file]; !ok {
 			t.Errorf("%s is not checked: %v", file, err)
+			return
 		}
+		// kurel builds it with the package's own types; its other entries are
+		// launcher's and are checked.
+		var app oam.Application
+		if err := yaml.Unmarshal(data, &app); err != nil {
+			t.Fatal(err)
+		}
+		t.Run(file, func(t *testing.T) { hold(t, file, &app, true) })
 	}
 	for _, file := range files {
 		data, err := os.ReadFile(file)
@@ -262,30 +321,14 @@ func TestAcceptedDocumentsPass(t *testing.T) {
 		}
 		app, err := oam.ParseWithExtraTypes(data, nil, tr.LowerableTypes())
 		if err != nil {
-			skip(file, err)
+			skip(file, data, err)
 			continue
 		}
-		accepted, err := tr.ValidateAuthoredProperties(app)
-		if err != nil {
-			skip(file, err)
+		if _, err := tr.ValidateAuthoredProperties(app); err != nil {
+			skip(file, data, err)
 			continue
 		}
-		t.Run(file, func(t *testing.T) {
-			for i, component := range accepted.Spec.Components {
-				written := app.Spec.Components[i]
-				where := file + ": component " + component.Name
-				key := keyOf(oam.PositionComponent, component.Type, tr.ResolveComponentType)
-				check(t, all.Components[key], where, written.Properties)
-				for j, trait := range component.Traits {
-					key := keyOf(oam.PositionTrait, trait.Type, tr.ResolveTraitType)
-					check(t, all.Traits[key], where+" trait "+trait.Type, written.Traits[j].Properties)
-				}
-			}
-			for i, policy := range accepted.Spec.Policies {
-				key := keyOf(oam.PositionPolicy, policy.Type, tr.ResolvePolicyType)
-				check(t, all.Policies[key], file+": policy "+policy.Name, app.Spec.Policies[i].Properties)
-			}
-		})
+		t.Run(file, func(t *testing.T) { hold(t, file, app, false) })
 	}
 	for file, reason := range unreadExamples {
 		if !unread[file] {
