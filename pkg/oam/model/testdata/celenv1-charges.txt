@@ -22,6 +22,9 @@ _[_]: bounded (gives one element)
 __not_strictly_false__ [disabled]: scalar-out
 _in_ [disabled]: scalar-out
 _||_: scalar-out
+add: scalar-out (a quantity in the 64-bit range, written from at most 100 characters)
+asApproximateFloat: scalar-out
+asInteger: scalar-out
 base64.decode: bounded (at most three quarters of its operand)
 base64.decodeUrl: bounded (at most three quarters of its operand)
 base64.encode: bounded (a third longer than its operand, then charged by the result cap)
@@ -30,6 +33,7 @@ bool: scalar-out
 bytes: bounded (same size as its operand)
 cel.@block: bounded (gives its body)
 charAt: bounded (one character)
+compareTo: scalar-out
 contains: scalar-out
 distinct: bounded (no more elements than its operand; budgeted by equality.go)
 double: scalar-out
@@ -52,6 +56,10 @@ hasValue: scalar-out
 in [disabled]: scalar-out
 indexOf: bounded (budgetedSearch in charge.go refuses a search that cel-go would charge over the cost limit before it runs; TestSearchIsRefusedBeforeItRuns)
 int: scalar-out
+isGreaterThan: scalar-out
+isInteger: scalar-out
+isLessThan: scalar-out
+isQuantity: scalar-out
 join: amplifying (budgetedJoin in equality.go checks every element before it writes and stops before the buffer passes the cap; TestChargeStopsBeforeTheAllocation, TestChargeFailAfterWorkSweep)
 json.encode: amplifying (budgetedEncode in functions.go walks with a byte and a step budget; TestLibraryFunctionsAreBounded)
 json.parse: amplifying (budgetedParse in functions.go; the cost is by the length of the text; TestLibraryFunctionsAreBounded)
@@ -82,11 +90,14 @@ optional.of: bounded (holds its operand)
 optional.ofNonZeroValue: bounded (holds its operand)
 or: bounded (gives one of its operands)
 orValue: bounded (gives the held value or its operand)
+quantity: scalar-out (a quantity in the 64-bit range, written from at most 100 characters)
 regex.extract: bounded (a part of the text; budgetedRegex in functions.go checks the match before it runs; TestLibraryFunctionsAreBounded)
 regex.extractAll: bounded (parts of the text; budgetedRegex in functions.go checks the match before it runs)
 regex.replace: amplifying (budgetedRegex in functions.go refuses a result over the cap before it is built; TestLibraryFunctionsAreBounded)
 replace: amplifying (budgetedReplace in charge.go stops before it builds a result over the cap; TestChargeReplaceStopsBeforeTheAllocation)
 reverse: bounded (same elements as its operand; chargedCall in charge.go pays a step for each element of a reversed list; TestBudgetStopsTheThreeCalls)
+sha256: scalar-out (64 characters; budgetedHash in functions.go prices the operand)
+sign: scalar-out
 size: scalar-out
 slice: bounded (no more elements than its operand)
 sort: bounded (budgetedSort in charge.go pays for the keys and their bytes before it sorts; TestBudgetStopsTheThreeCalls)
@@ -94,6 +105,7 @@ split: bounded (no more bytes than its operand)
 startsWith: scalar-out
 string: bounded (same size as its operand, or a number)
 strings.quote: bounded (at most six times its operand, then charged by the result cap)
+sub: scalar-out (a quantity in the 64-bit range, written from at most 100 characters)
 substring: bounded (no more bytes than its operand)
 timestamp: scalar-out
 trim: bounded (no more bytes than its operand)

@@ -284,6 +284,8 @@ fails when the list changes. No other library is available, so `sets` is refused
 |---|---|
 | `base64.encode`, `base64.decode`, `base64.encodeUrl`, `base64.decodeUrl` | Base64 text of bytes, and the bytes of a base64 text: `base64.encode(bytes(inputs.name))` |
 | `math.greatest`, `math.least`, `math.abs`, `math.sign`, `math.sqrt`, `math.ceil`, `math.floor`, `math.round`, `math.trunc`, `math.isNaN`, `math.isInf`, `math.isFinite`, `math.bit*` | The math of cel-go |
+| `sha256` | The SHA-256 of a string or of bytes, as 64 lower case hex characters |
+| `quantity`, `isQuantity`, `sign`, `isGreaterThan`, `isLessThan`, `compareTo`, `asInteger`, `isInteger`, `asApproximateFloat`, `add`, `sub`, `string` | Kubernetes quantities such as `80Gi` and `200m`, see below |
 | `regex.extract`, `regex.extractAll`, `regex.replace` | A part, all parts, or a replacement by an RE2 pattern. `regex.extract` gives an optional value |
 | `json.encode`, `yaml.encode` | The text of a value, with map keys in byte order at every depth |
 | `json.parse`, `yaml.parse` | The value of a text, as an optional value: none when the text does not parse. A second argument, `list` or `map`, gives none for a text of another kind |
@@ -294,12 +296,23 @@ map order. A map key must be a string. A timestamp, a duration and a type are re
 `NaN` and an infinity are refused. A bytes value is base64 text. `json.encode` writes `<`, `>` and `&`
 as they are. `yaml.encode` indents by two spaces and ends with a newline.
 
+**Quantities.** The functions are those of the Kubernetes CEL library, ported, with `string` added:
+`string(quantity('80Gi').add(quantity('80Gi')))` gives `160Gi`, the text form of
+`resource.Quantity`. `add` and `sub` take a quantity or an int. A quantity is read as a quantity
+property is: one outside the signed 64-bit range is refused, also as the result of `add` or `sub`,
+and a text of more than 100 characters is refused before it is parsed. `isQuantity` is true exactly
+when `quantity` reads the text. A quantity lives inside one expression: a hole and a local hold no
+quantity, at any depth, so end it with `string(value)`. `isInteger` and `asInteger` follow the
+Kubernetes library, where the answer depends on how the quantity is held: both say no for `1000m`,
+`1.0` and a number of 19 digits.
+
 **Parsed values.**
 
 - `json.parse` gives an int for a number without a point or an exponent and a double for any other.
   `yaml.parse` gives an int for every whole number, also for `1.0`. A whole number above the int
   range (9223372036854775807) is a double from both, so its last digits are lost with no error: write
-  such a number as a string in the text.
+  such a number as a string in the text. A number with a point is read as a double first, so
+  `yaml.parse` rounds `9007199254740993.0` to 9007199254740992.
 - `yaml.parse` reads a number as YAML does: `010` is 8, `0x1A` is 26 and `1_000` is 1000. Quote a
   text such as a postal code to keep it.
 - `json.parse` reads a `\u` escape of half a surrogate pair as U+FFFD.
@@ -727,10 +740,12 @@ every node that uses it. `regex.replace` stops before it builds a result over th
 bound that is loose where the replacement holds `\1`. The limit of 1,000,000 bytes is on the values
 an expression holds: inside one call, the text being written can be up to six times as long before
 the call refuses it (`json.encode` and `yaml.encode` of control characters), about seven times for
-`yaml.encode` of long numbers, four thirds as long for `base64.encode`, and cel-go's `yaml.parse` builds a JSON text of up to six times the YAML text,
-which the price of the parse covers. `math.greatest` and
-`math.least` of a list pay one step for each element, because cel-go charges one step where the type
-of the list is not known. An optional value is compared by the value it holds, under the same budget.
+`yaml.encode` and ten times for `json.encode` of a long list of large integers, four thirds as long
+for `base64.encode`, and cel-go's `yaml.parse` builds a JSON text of up to six times the YAML text,
+which the price of the parse covers. `math.greatest` and `math.least` of a list pay one step for
+each element, because cel-go charges one step where the type of the list is not known. `sha256` is
+priced by the length of its operand, also where its type is not known. An optional value is compared
+by the value it holds, under the same budget.
 
 **The price of a match.** cel-go prices a match by the length of the text times the length of the
 pattern, but the work is the length of the text times the size of the compiled program, and 12

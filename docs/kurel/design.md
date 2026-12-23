@@ -2220,7 +2220,8 @@ version launcher requires (`go.mod`), ships more extensions in its `ext` directo
 its own CEL libraries (`k8s.io/apiserver/pkg/cel/library`: quantity, semver, URLs, IP and CIDR,
 format), but they are built on the old cel-go module path: `quantity.go` imports
 `github.com/google/cel-go/cel`, while launcher uses `cel.dev/cel-go`. A Kubernetes function therefore
-cannot be plugged in; it has to be ported.
+cannot be plugged in; it has to be ported. Quantities are ported that way. Launcher's own are also
+`json.encode`, `yaml.encode` and `sha256`.
 
 The list below compares with what a Helm chart author uses (Helm's template functions and the Sprig
 library). Every function keeps the build deterministic.
@@ -2238,10 +2239,10 @@ library). Every function keeps the build deterministic.
 | `b64enc`, `b64dec` | `base64.encode`, `base64.decode` (`encode` takes bytes and gives text, `decode` the reverse: `base64.encode(bytes(s))`) | Today: cel-go Encoders (`ext/encoders.go`) |
 | `fromYaml`, `fromJson` | `yaml.parse`, `json.parse`; a second argument, only `list` or `map`, asks for that kind | Today: cel-go Encoders, version 2 |
 | `toJson`, `toYaml` | `json.encode`, `yaml.encode`, map keys sorted | Today: **launcher's own**. cel-go's write map entries in the map's iteration order (`ext/encoders.go`, `jsonEncodeMap`), which is not a fixed order |
-| `sha256sum` | `sha256(string or bytes)`, 64 hex characters | **Launcher's own** |
+| `sha256sum` | `sha256(string or bytes)`, 64 hex characters | Today: launcher's own |
 | `dict`, `merge`, `pick`, `omit`, `keys`, `values`, `dig` | map literals, `filter`, `map`, `transformMap`, `transformList` | Today: macros; **add** cel-go two-variable comprehensions (`ext/comprehensions.go`) |
 | `semverCompare` (Sprig) | Later | A port, when a package needs it |
-| (Kubernetes CEL) `quantity` | `quantity('20Gi').isGreaterThan(quantity('10Gi'))`, `add`, `sub`, and `string(quantity)`, which gives Kubernetes' standard text form (`resource.Quantity.String()`): `string(quantity('80Gi').add(quantity('80Gi')))` gives `160Gi` | **Launcher's own**, a port of the Kubernetes library (its functions: `k8s.io/apiserver@v0.37.4/pkg/cel/library/quantity.go`, which has no way back to text); `string(quantity)` is launcher's addition |
+| (Kubernetes CEL) `quantity` | `quantity('20Gi').isGreaterThan(quantity('10Gi'))`, `add`, `sub`, and `string(quantity)`, which gives Kubernetes' standard text form (`resource.Quantity.String()`): `string(quantity('80Gi').add(quantity('80Gi')))` gives `160Gi` | Today: **launcher's own**, a port of the Kubernetes library (its functions: `k8s.io/apiserver@v0.37.4/pkg/cel/library/quantity.go`, which has no way back to text); `string(quantity)` is launcher's addition |
 | (Kubernetes CEL) `ip`, `cidr` | `cidr('10.0.0.0/8').containsIP(ip(inputs.lbIP))` | **Add**: cel-go Network (`ext/network.go`) |
 | (none) | `sets.contains`, `sets.intersects`, `sets.equivalent` | **Add**: cel-go Sets (`ext/sets.go`): "every feature asked for is supported" |
 | `.Files.Get` | `files['p']`, `filesBase64['p']` | §3.7 |
@@ -2297,12 +2298,12 @@ a new `apiVersion`, never a field. The test that compares the function list with
 
 Every expression is compiled and type-checked when the package loads, without values.
 
-**Where it is documented.** Today the expression rules are described only in the model package's
-README (`pkg/oam/model/README.md`, section "CEL environment"), which the docs site publishes as its
-Component Models reference. An "Expressions" page on the
-site is part of this design (§12.1): what an expression can read, every function with an example,
-the Helm comparison table of §8.1, the three field states and `enabled`, the guard rule of §3.5, and
-the examples of §8.2.
+**Where it is documented.** The exact expression rules are in the model package's README
+(`pkg/oam/model/README.md`, section "CEL environment"), which the docs site publishes as its
+Component Models reference. The "Expressions" page of the site (`docs/kurel/expressions.md`) is for
+an author: what an expression can read, every function with an example, and the Helm comparison of
+§8.1, for what works today. A test evaluates its examples. The three field states and `enabled`,
+the guard rule of §3.5 and the examples of §8.2 join the page with what they describe (§12.1).
 
 ### 8.4 Restart when a ConfigMap or Secret changes
 

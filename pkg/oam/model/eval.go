@@ -916,8 +916,8 @@ func (c *converter) toGo(v ref.Val) (any, error) {
 			return nil, err
 		}
 		return append([]byte{}, x...), nil
-	case types.Timestamp, types.Duration:
-		return nil, errors.Errorf("a %s value has no place in a document: write string(value)", v.Type())
+	case types.Timestamp, types.Duration, quantityValue:
+		return nil, errors.Errorf("a %s value has no place in a document: write string(value)", v.Type().TypeName())
 	case traits.Mapper:
 		out := map[string]any{}
 		c.depth++

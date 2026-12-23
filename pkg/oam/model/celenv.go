@@ -65,6 +65,9 @@ func newEnv(vars ...cel.EnvOption) (*cel.Env, error) {
 		cel.ExpressionNodeLimit(maxNodeCount),
 		cel.ASTValidators(cel.ValidateBindNestingLimit(maxBindDepth), rangeValidator{}),
 	}
+	// after the libraries, whose string function gains an overload for a quantity
+	opts = append(opts, sha256Function())
+	opts = append(opts, quantityFunctions()...)
 	env, err := cel.NewEnv(append(opts, vars...)...)
 	if err != nil {
 		return nil, errors.Wrap(err, "model: build the CEL environment")

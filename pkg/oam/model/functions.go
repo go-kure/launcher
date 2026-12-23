@@ -2,7 +2,9 @@ package model
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -68,7 +70,52 @@ func callCosts() []cost.TrackerOption {
 	for _, id := range []string{"json_encode_dyn", "yaml_encode_dyn"} {
 		opts = append(opts, cost.OverloadTracker(id, encoded))
 	}
-	return opts
+	// a hash reads its whole operand and gives 64 characters for any (budgetedHash names the call)
+	hashed := func(args []ref.Val, _ ref.Val) *uint64 {
+		c := cost.CallCost + uint64(math.Ceil(float64(scalarSize(args[0]))*cost.StringTraversalCostFactor))
+		return &c
+	}
+	return append(opts, cost.OverloadTracker(sha256Overload, hashed))
+}
+
+// sha256Overload is the overload id by which sha256 is priced.
+const sha256Overload = "sha256_string"
+
+// sha256Function declares sha256 of a string or of bytes.
+func sha256Function() cel.EnvOption {
+	return cel.Function("sha256",
+		cel.Overload(sha256Overload, []*cel.Type{cel.StringType}, cel.StringType, cel.UnaryBinding(sha256Hex)),
+		cel.Overload("sha256_bytes", []*cel.Type{cel.BytesType}, cel.StringType, cel.UnaryBinding(sha256Hex)))
+}
+
+// sha256Hex is the sha256 of a string or of bytes, in lower case hex.
+func sha256Hex(v ref.Val) ref.Val {
+	var data []byte
+	switch x := v.(type) {
+	case types.String:
+		data = []byte(x)
+	case types.Bytes:
+		data = x
+	default:
+		return types.MaybeNoSuchOverloadErr(v)
+	}
+	h := sha256.Sum256(data)
+	return types.String(hex.EncodeToString(h[:]))
+}
+
+// budgetedHash is sha256. cel-go prices a call by its overload, and where the type of the operand
+// picks none, as for a value of type dyn, it prices one step for any length. So the node names one
+// overload whatever the operand is; both cost the same.
+type budgetedHash struct{ interpreter.InterpretableCall }
+
+func (e *budgetedHash) OverloadID() string { return sha256Overload }
+
+func (e *budgetedHash) Eval(a interpreter.Activation) ref.Val {
+	return interpreter.EvalActivation(a, e.Exec)
+}
+
+func (e *budgetedHash) Exec(f *interpreter.ExecutionFrame) ref.Val {
+	return execCall(f, e, func(vals []ref.Val) ref.Val { return sha256Hex(vals[0]) })
 }
 
 // celCall runs src, one call of a cel-go function over the variables a, b, c and d, on values
@@ -285,7 +332,8 @@ func (e *budgetedParse) run(b *compareBudget, vals []ref.Val) ref.Val {
 			// refused gives the error wherever it stands. A text that does not parse is left to
 			// cel-go, which gives no value for it
 			dec := yaml.NewDecoder(strings.NewReader(string(str)))
-			pairs, noValue := 0, false
+			// 64 bits wide also on a 32-bit platform, where the pairs of one large mapping overflow an int
+			pairs, noValue := int64(0), false
 			for {
 				var doc yaml.Node
 				if dec.Decode(&doc) != nil {
@@ -303,7 +351,8 @@ func (e *budgetedParse) run(b *compareBudget, vals []ref.Val) ref.Val {
 			if noValue {
 				return types.OptionalNone
 			}
-			b.pay(pairs / keyPairsPerStep)
+			// a text within maxValueSize has pairs that fit an int after the division
+			b.pay(int(pairs / keyPairsPerStep))
 		}
 	}
 	// cel-go's typed parse reads every number of a list or a map as a double, and a null as an
@@ -358,7 +407,7 @@ func hasLongNumber(s string) bool {
 // It reads the nodes of go.yaml.in/yaml/v3, the parser of cel-go's yaml.parse, so both read one
 // document. It adds the pairs of keys of every mapping to pairs, and gives errNoValue for a key
 // that has no value in cel-go, only when it found nothing to refuse in the whole node.
-func checkYAMLNode(n *yaml.Node, pairs *int) error {
+func checkYAMLNode(n *yaml.Node, pairs *int64) error {
 	if n.Kind == yaml.AliasNode {
 		return errors.Errorf("an alias (*%s) is not allowed", n.Value)
 	}
@@ -370,7 +419,7 @@ func checkYAMLNode(n *yaml.Node, pairs *int) error {
 	var noValue error
 	if n.Kind == yaml.MappingNode {
 		keys := len(n.Content) / 2
-		*pairs += keys * (keys - 1) / 2
+		*pairs += int64(keys) * int64(keys-1) / 2
 		// cel-go names a key by its text, and yaml.v3 holds the keys in a Go map
 		texts, values := map[string]bool{}, map[any]bool{}
 		for i := 0; i < len(n.Content); i += 2 {

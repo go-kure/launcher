@@ -22,6 +22,9 @@ _[_]: index_list,index_map,optional_list_index_int,optional_map_index_value
 __not_strictly_false__ [disabled]: __not_strictly_false__
 _in_ [disabled]: in_list,in_map
 _||_: logical_or
+add: quantity_add,quantity_add_int
+asApproximateFloat: quantity_get_float
+asInteger: quantity_get_int
 base64.decode: base64_decode_string
 base64.decodeUrl: base64_decode_url_string
 base64.encode: base64_encode_bytes
@@ -30,6 +33,7 @@ bool: bool_to_bool,string_to_bool
 bytes: bytes_to_bytes,string_to_bytes
 cel.@block: cel_block_list
 charAt: string_char_at_int
+compareTo: quantity_compare_to
 contains: contains_string
 distinct: list_distinct
 double: double_to_double,int64_to_double,string_to_double,uint64_to_double
@@ -52,6 +56,10 @@ hasValue: optional_hasValue
 in [disabled]: in_list,in_map
 indexOf: string_index_of_string,string_index_of_string_int
 int: double_to_int64,duration_to_int64,int64_to_int64,string_to_int64,timestamp_to_int64,uint64_to_int64
+isGreaterThan: quantity_is_greater_than
+isInteger: quantity_is_integer
+isLessThan: quantity_is_less_than
+isQuantity: is_quantity_string
 join: list_join,list_join_string
 json.encode: json_encode_dyn
 json.parse: json_parse_string,json_parse_string_type
@@ -82,18 +90,22 @@ optional.of: optional_of
 optional.ofNonZeroValue: optional_ofNonZeroValue
 or: optional_or_optional
 orValue: optional_orValue_value
+quantity: string_to_quantity
 regex.extract: regex_extract_string_string
 regex.extractAll: regex_extractAll_string_string
 regex.replace: regex_replace_string_string_string,regex_replace_string_string_string_int
 replace: string_replace_string_string,string_replace_string_string_int
 reverse: list_reverse,string_reverse
+sha256: sha256_bytes,sha256_string
+sign: quantity_sign
 size: bytes_size,list_size,map_size,size_bytes,size_list,size_map,size_string,string_size
 slice: list_slice
 sort: list_bool_sort,list_bytes_sort,list_double_sort,list_google.protobuf.Duration_sort,list_google.protobuf.Timestamp_sort,list_int_sort,list_string_sort,list_uint_sort
 split: string_split_string,string_split_string_int
 startsWith: starts_with_string
-string: bool_to_string,bytes_to_string,double_to_string,duration_to_string,int64_to_string,string_to_string,timestamp_to_string,uint64_to_string
+string: bool_to_string,bytes_to_string,double_to_string,duration_to_string,int64_to_string,quantity_to_string,string_to_string,timestamp_to_string,uint64_to_string
 strings.quote: strings_quote
+sub: quantity_sub,quantity_sub_int
 substring: string_substring_int,string_substring_int_int
 timestamp: int64_to_timestamp,string_to_timestamp,timestamp_to_timestamp
 trim: string_trim
