@@ -18,6 +18,11 @@ consumer-owned group via `RawDocumentAPIVersioner` (see [Lowering](/site/content
 | `ClusterProfile` | `ClusterProfile` | Platform choices (trait implementations, capabilities) supplied at build time, and the cluster's Kubernetes release and per-gate feature-gate overrides (`spec.kubernetesVersion`, `spec.featureGates`; a library caller passes the overrides to `ValidateAuthoredPropertiesForTargetWithGates` and `TransformContext.FeatureGates`, see [Property schemas and contract metadata](/site/content/api-reference/oam/schemas-and-contract.md)). |
 | `CapabilityDefinition` | `CapabilityDefinition` | Declares the schema of a capability's rendering: the keys a `ClusterProfile` binding for it may hold. |
 
+## Vocabulary
+
+`ClassAliases()` and `WellKnownFacts()` return the one table of class aliases and well-known cluster
+facts, listed in [Vocabulary](/docs/oam/vocabulary.md). Launcher reads no document against it yet.
+
 ## Parts
 
 The rest of this page is split into parts. Each part holds the full text of its sections.

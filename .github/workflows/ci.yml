@@ -155,6 +155,8 @@ jobs:
             - 'docs/functions.yaml'
             - 'docs/functions-surfaces.txt'
             - 'pkg/oam/shipped/content/**'
+            # A Go test holds this page to the vocabulary table, so an edit of the page alone runs it.
+            - 'docs/oam/vocabulary.md'
           docs:
             - 'site/**'
             - 'docs/**'

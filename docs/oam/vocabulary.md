@@ -1,0 +1,31 @@
+# Vocabulary
+
+<!-- Written by `mise run gen-vocabulary` from pkg/oam/vocabulary.go. Do not edit. -->
+
+The names that mean the same on every cluster: the aliases an application can ask a class by, and the facts
+a cluster states about itself. Launcher does not read them yet: no document is checked against this page
+(go-kure/launcher#2074).
+
+## Class aliases
+
+| API kind | Alias | Means | No class of the cluster serves it |
+|---|---|---|---|
+| `storage.k8s.io/v1/StorageClass` | `fast` | Low latency: databases, queues | The default class, with a line in the build report |
+| `storage.k8s.io/v1/StorageClass` | `bulk` | Large and cheap: backups, media | The default class, with a line in the build report |
+| `storage.k8s.io/v1/StorageClass` | `shared` | Mounted by many pods at once | Build error: a single-pod class cannot do it |
+| `gateway.networking.k8s.io/v1/Gateway`, `networking.k8s.io/v1/IngressClass` | `public` | Reachable from the internet | Build error: the default might be internal, and the application would be unreachable |
+| `gateway.networking.k8s.io/v1/Gateway`, `networking.k8s.io/v1/IngressClass` | `internal` | Reachable only inside the organisation | Build error: the default might be public, and the application would be exposed |
+| `cert-manager.io/v1/ClusterIssuer` | `public` | Trusted by browsers | Build error: a private CA certificate fails in browsers |
+| `cert-manager.io/v1/ClusterIssuer` | `internal` | From the organisation's own CA | The default class, with a line in the build report |
+
+`external-secrets.io/v1/ClusterSecretStore` has no aliases.
+
+## Well-known cluster facts
+
+| Fact | Means | Example |
+|---|---|---|
+| `clusterName` | The cluster's own name, unique in the organisation | `prod-eu-1` |
+| `environment` | The stage this cluster serves | `production` |
+| `region` | Where the cluster runs, in the provider's words | `eu-west` |
+| `baseDomain` | The DNS domain under which applications on this cluster usually live | `example.com` |
+| `provider` | Who runs the machines | `hetzner` |

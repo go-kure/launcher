@@ -429,6 +429,10 @@ sync-govulncheck-docs: ## Sync govulncheck doc mentions (docs/github-workflows.m
 gen-functions: ## Write docs/functions-surfaces.txt from the registered types and commands
 	$(GO) test ./pkg/cmd/kurel -count=1 -run '^TestFunctionSurfacesAreCurrent$$' -update-surfaces
 
+.PHONY: gen-vocabulary
+gen-vocabulary: ## Write docs/oam/vocabulary.md from the vocabulary table
+	$(GO) test ./pkg/oam -count=1 -run '^TestVocabularyPageIsCurrent$$' -update-vocabulary
+
 .PHONY: verify-merge
 verify-merge: ## Build and test a PR's merge ref (refs/pull/PR/merge), the tree its CI builds (PR=<n>)
 	@test -n "$(PR)" || { echo "usage: make verify-merge PR=<pr-number>" >&2; exit 64; }
