@@ -634,7 +634,7 @@ func (o *ownedConfig) checkSelectorSelectsTemplate(obj client.Object) error {
 				return errors.Errorf("selector: %s: %w", g.where, err)
 			}
 			if selector != nil && !selector.Matches(podLabels) {
-				return errors.Errorf("component %q: %s: the selector %q does not match the pod template labels %v: the cluster refuses such a workload; put the labels it selects on the pod template, or select by labels the pods carry",
+				return errors.Errorf("component %q: %s: the selector %q does not match the pod template labels %v: the cluster refuses such a workload; write the labels it selects under the pod template's metadata.labels, leave the selector out where the component fills it in, or select by labels the pods carry",
 					o.reportedComponent(), g.where, selector.String(), podLabels)
 			}
 		}

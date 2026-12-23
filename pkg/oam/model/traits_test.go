@@ -27,6 +27,8 @@ spec:
         selector:
           matchLabels: {app: orders-web}
         template:
+          metadata:
+            labels: {app: orders-web}
           spec:
             containers:
               - name: app

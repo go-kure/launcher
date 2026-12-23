@@ -38,7 +38,13 @@ func TestWorkloadSelectorMustSelectItsTemplate(t *testing.T) {
 
 	_, err := renderLabelInvariantErr(t, selectorApp(app, nil))
 	if err == nil || !strings.Contains(err.Error(), `does not match the pod template`) {
-		t.Errorf("selector on an unauthored label: err = %v, want a refusal", err)
+		t.Fatalf("selector on an unauthored label: err = %v, want a refusal", err)
+	}
+	// The refusal says what an author writes to repair it.
+	for _, repair := range []string{"under the pod template's metadata.labels", "leave the selector out"} {
+		if !strings.Contains(err.Error(), repair) {
+			t.Errorf("refusal %q does not say %q", err, repair)
+		}
 	}
 
 	for name, doc := range map[string]map[string]any{
