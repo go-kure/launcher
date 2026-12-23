@@ -26,7 +26,8 @@ without one, none.
 
 `Render`, in order: sets the capability definitions, strictness and warning handler on the transformer;
 evaluates the profile; checks the authored properties against the schema each handler declares
-(`ValidateAuthoredPropertiesForTargetWithGates`); transforms; refuses a layout augmenter a handler cannot
+(`ValidateAuthoredPropertiesForTargetWithGates`); transforms with the profile's capabilities and `classes`
+(go-kure/launcher#2074); refuses a layout augmenter a handler cannot
 honour; generates the applications; checks them for two objects with one identity; warns for forced volumes;
 and encodes the objects as YAML. The errors keep the texts `kurel build` prints, which name a
 Component Kind, a Trait Kind or a Policy Kind (`docs/terms.md`).
