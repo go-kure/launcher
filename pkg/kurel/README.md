@@ -18,6 +18,10 @@ res, err := kurel.Render(t, kurel.RenderInput{
 `Render` is the transitional entry point that the moved tests and the command share, and a later `Build`
 may replace it.
 
+`RenderInput.PackageName` and `PackageVersion` are the package an application was built from
+(`kurel.yaml`'s metadata). With a name set, the objects carry the plain `app.kubernetes.io/*` labels;
+without one, none.
+
 ## What it does
 
 `Render`, in order: sets the capability definitions, strictness and warning handler on the transformer;
@@ -26,10 +30,6 @@ evaluates the profile; checks the authored properties against the schema each ha
 honour; generates the applications; checks them for two objects with one identity; warns for forced volumes;
 and encodes the objects as YAML. The errors keep the texts `kurel build` prints, which name a
 Component Kind, a Trait Kind or a Policy Kind (`docs/terms.md`).
-
-`RenderInput.PackageName` and `PackageVersion` are the package an application was built from
-(`kurel.yaml`'s metadata). With a name set, the objects carry the plain `app.kubernetes.io/*` labels;
-without one, none.
 
 `RenderInput.Warn` receives each warning (nil drops them). The package prints nothing and never exits.
 `Render` reads no file.
