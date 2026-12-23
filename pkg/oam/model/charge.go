@@ -2,7 +2,6 @@ package model
 
 import (
 	"fmt"
-	"math"
 	"sort"
 	"strings"
 	"sync"
@@ -352,20 +351,16 @@ func (e *budgetedMatches) Eval(a interpreter.Activation) ref.Val {
 }
 
 func (e *budgetedMatches) Exec(f *interpreter.ExecutionFrame) ref.Val {
-	return execCall(f, e, e.run)
+	return execCall(f, e, func(vals []ref.Val) ref.Val { return e.run(budgetOf(f), vals) })
 }
 
-func (e *budgetedMatches) run(vals []ref.Val) ref.Val {
+func (e *budgetedMatches) run(b *compareBudget, vals []ref.Val) ref.Val {
 	str, ok1 := vals[0].(types.String)
 	pat, ok2 := vals[1].(types.String)
 	if !ok1 || !ok2 {
 		return types.NewErr("no such overload: %v.matches", vals[0].Type())
 	}
-	strCost := math.Ceil((1.0 + float64(utf8.RuneCountInString(string(str)))) * cost.StringTraversalCostFactor)
-	patCost := math.Ceil(float64(utf8.RuneCountInString(string(pat))) * cost.RegexStringLengthCostFactor)
-	if strCost*patCost > maxExpressionCost {
-		panic(interpreter.EvalCancelledError{Cause: interpreter.CostLimitExceeded, Message: "a match over more characters than the cost limit allows"})
-	}
+	b.payMatch(string(str), string(pat), 0)
 	return str.Match(pat)
 }
 

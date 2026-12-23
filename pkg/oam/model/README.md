@@ -291,8 +291,8 @@ fails when the list changes. No other library is available, so `sets` is refused
 `json.encode` and `yaml.encode` are written by launcher, because cel-go writes map entries in Go
 map order. A map key must be a string. A timestamp, a duration and a type are refused: write
 `string(value)`. An optional value is refused: take its value with `.orValue(x)` or `.value()`.
-`NaN` and an infinity are refused. A bytes value is base64 text. `yaml.encode` indents by two spaces
-and ends with a newline.
+`NaN` and an infinity are refused. A bytes value is base64 text. `json.encode` writes `<`, `>` and `&`
+as they are. `yaml.encode` indents by two spaces and ends with a newline.
 
 **Parsed values.**
 
@@ -715,10 +715,20 @@ mapping in pairs, so `yaml.parse` also pays one step for each 256 pairs: one map
 about 22,600 keys. It gives none for a key that is a map or a list, and refuses a text with a
 `%TAG` directive, a line that starts with `%TAG`: the parser copies the prefix of the directive into
 every node that uses it. `regex.replace` stops before it builds a result over that size, by a
-bound that is loose where the replacement holds `\1`. The three `regex` functions refuse a match
-that would cost more than the limit before it runs, as `matches` does. `math.greatest` and
+bound that is loose where the replacement holds `\1`. `math.greatest` and
 `math.least` of a list pay one step for each element, because cel-go charges one step where the type
 of the list is not known. An optional value is compared by the value it holds, under the same budget.
+
+**The price of a match.** cel-go prices a match by the length of the text times the length of the
+pattern, but the work is the length of the text times the size of the compiled program, and 12
+characters such as `(?:a?){1000}` compile to about 2,000 instructions. So `matches` and the three
+`regex` functions price a match by the size of the program where that is larger: a match over the
+cost limit is refused before it runs, and the part that the price by length leaves out is paid on
+the budget. `regex.extractAll` and `regex.replace` also search again after every match, and one
+search can read to the end of the text, as `a*b|a` does, so they pay matches × characters of the
+text × size of the program ÷ 800 steps before they search, whatever the `count` of the replace is.
+`a*b|a` over 100,000 characters is refused, and a replace in a text of 12,000 characters with ten
+matches pays a few thousand steps.
 
 **Charge by size.** cel-go charges a call by the length of its operands and reads the cost after the call
 returns, so a value that many places share, or a call that builds a big output from small operands, ran

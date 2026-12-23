@@ -49,7 +49,7 @@ var libraryCases = []struct {
 	{
 		"json.encode sorts keys at every depth",
 		"json.encode({'b': [{'d': 1, 'c': 2}], 'a': 'x<'})",
-		`{"a":"x\u003c","b":[{"c":2,"d":1}]}`,
+		`{"a":"x<","b":[{"c":2,"d":1}]}`,
 	},
 	{"json.encode bytes", "json.encode(b'a')", `"YQ=="`},
 	{"json.encode a whole double", "json.encode(2.0)", "2"},
