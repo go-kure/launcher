@@ -1,0 +1,70 @@
+# Kurel package format, design docs/kurel/design.md: launcher does not build this yet.
+# Platform file of a production cluster, using only first-release features (design section 14):
+# Gateway in mode gateway (no listenerSet), Cilium enforcing NetworkPolicies, CloudNativePG,
+# VictoriaMetrics, one secret store, three StorageClasses. Written once by the platform owner.
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: ClusterProfile
+metadata:
+  name: prod-eu-1
+spec:
+  kubernetesVersion: "1.35"
+  apis:
+    - postgresql.cnpg.io/v1
+    - operator.victoriametrics.com/v1beta1/VMServiceScrape
+    - networking.k8s.io/v1/NetworkPolicy
+    - cilium.io/v2
+  classes:
+    - name: ssd
+      type: storage.k8s.io/v1/StorageClass
+      default: true
+      serves:
+        - fast
+    - name: hdd
+      type: storage.k8s.io/v1/StorageClass
+      serves:
+        - bulk
+    - name: cephfs
+      type: storage.k8s.io/v1/StorageClass
+      serves:
+        - shared
+    - name: public
+      type: gateway.networking.k8s.io/v1/Gateway
+      namespace: gateway-system
+      serves:
+        - public
+      tls: gateway
+      hostnames:
+        - "*.example.com"
+      trafficFrom:
+        - namespace: gateway-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: envoy
+    - name: internal
+      type: gateway.networking.k8s.io/v1/Gateway
+      namespace: gateway-system
+      default: true
+      serves:
+        - internal
+      tls: gateway
+      hostnames:
+        - "*.apps.example.internal"
+      trafficFrom:
+        - namespace: gateway-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: envoy
+    - name: vault
+      type: external-secrets.io/v1/ClusterSecretStore
+      default: true
+      keyPattern: "apps/{namespace}/{name}/{secret}"
+  metrics:                          # the metrics collector: where it connects from (design 5.1)
+    trafficFrom:
+      - namespace: monitoring
+        podSelector:
+          matchLabels:
+            app.kubernetes.io/name: vmagent
+  facts:
+    clusterName: prod-eu-1
+    environment: production
+    region: eu-west

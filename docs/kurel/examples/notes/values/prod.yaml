@@ -1,0 +1,9 @@
+# What the user writes to install notes on cluster prod-eu-1 (profiles/prod.yaml).
+# Two replicas make the attachments volume "shared" (cephfs, ReadWriteMany) by themselves.
+exposure: public
+replicas: 2
+database:
+  instances: 3
+  size: 50Gi
+attachments:
+  size: 100Gi

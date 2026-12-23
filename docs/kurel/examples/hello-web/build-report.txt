@@ -1,0 +1,31 @@
+kurel build reports for hello-web
+Expected build report, written by hand. launcher does not print it yet.
+Run from docs/kurel/examples.
+=================================================================================================
+
+$ kurel build ./hello-web/kurel --profile profiles/prod.yaml --values hello-web/values/prod.yaml -n hello-prod
+Package      hello.example.org v1.0.0     application hello, namespace hello-prod, profile prod-eu-1
+Values       defaults; hello-web/values/prod.yaml (exposure public, replicas 2)
+Classes      web / expose   Gateway  public  -> public   serves (mode gateway: HTTPRoute only)
+Hosts        hello.example.com    matches *.example.com: ok   (platform.domain(inputs.exposure), exposure public)
+Restart      checksum/hello-web-config on hello-web
+NetworkPolicies  hello-web-allow-ingress-traffic   synthesized for the route; peers from trafficFrom of class public
+Objects (6)  ServiceAccount hello-web, ConfigMap hello-web-config, Deployment hello-web, Service hello-web,
+             HTTPRoute hello-web, NetworkPolicy hello-web-allow-ingress-traffic
+
+$ kurel build ./hello-web/kurel --profile profiles/dev.yaml -n hello-dev
+Package      hello.example.org v1.0.0     application hello, namespace hello-dev, profile dev-1
+Values       defaults only
+Classes      web / expose   IngressClass  internal -> nginx  serves (Ingress and Certificate)
+             web / expose   ClusterIssuer internal -> office-ca  serves
+Hosts        hello.dev.example.internal  (platform.domain(inputs.exposure), exposure internal: the only wildcard of class nginx)
+             issuer office-ca has no zones: host not checked
+Restart      checksum/hello-web-config on hello-web
+NetworkPolicies  profile: networkPolicies: unenforced
+             omitted  hello-web-allow-ingress-traffic   this cluster does not enforce NetworkPolicies
+Objects (6)  ServiceAccount hello-web, ConfigMap hello-web-config, Deployment hello-web, Service hello-web,
+             Ingress hello-web, Certificate hello-web-tls
+
+$ kurel validate ./hello-web/kurel
+example laptop   profile kind, 6 objects   ok   (host hello.localtest.me: class nginx has no hostnames)
+every input is read by an expression: ok
