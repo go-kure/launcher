@@ -1545,6 +1545,18 @@ func TestTransform_ComponentOwnership_Key(t *testing.T) {
 	}
 }
 
+// TestTransform_RefusesTheDomainOfThePlainLabels: under the domain
+// app.kubernetes.io the component label's key would be a plain label's, which no
+// selector launcher writes may name (go-kure/launcher#2075).
+func TestTransform_RefusesTheDomainOfThePlainLabels(t *testing.T) {
+	app := makeApp("shop", Component{Name: "web", Type: "webservice"})
+	app.APIVersion, app.Kind = SupportedAPIVersion, terminalDocumentKind
+	_, _, err := ownershipTransformer().TransformWithPolicy(app, TransformContext{Domain: "app.kubernetes.io"})
+	if err == nil || !strings.Contains(err.Error(), `invalid TransformContext.Domain "app.kubernetes.io"`) {
+		t.Fatalf("TransformWithPolicy = %v, want the domain refused", err)
+	}
+}
+
 // TestTransform_ComponentOwnership_LongName: the label value is the component's
 // projected label value, the one a synthesized policy selects.
 func TestTransform_ComponentOwnership_LongName(t *testing.T) {

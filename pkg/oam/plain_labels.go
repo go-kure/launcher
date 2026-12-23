@@ -17,6 +17,10 @@ import (
 // on a change that alters nothing they run. The pod templates of a Helm chart
 // take none: the chart sets its own and may select by them.
 const (
+	// plainLabelDomain is the prefix of the keys below. It is no platform's
+	// label domain: the component selector label's key would be a plain one.
+	plainLabelDomain = "app.kubernetes.io"
+
 	plainLabelName      = "app.kubernetes.io/name"
 	plainLabelInstance  = "app.kubernetes.io/instance"
 	plainLabelComponent = "app.kubernetes.io/component"
