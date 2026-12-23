@@ -16,16 +16,15 @@ Objects (6)  ServiceAccount hello-web, ConfigMap hello-web-config, Deployment he
 $ kurel build ./hello-web/kurel --profile profiles/dev.yaml -n hello-dev
 Package      hello.example.org v1.0.0     application hello, namespace hello-dev, profile dev-1
 Values       defaults only
-Classes      web / expose   IngressClass  internal -> nginx  serves (Ingress and Certificate)
+Classes      web / expose   IngressClass  internal -> nginx  serves (Ingress; cert-manager makes the certificate)
              web / expose   ClusterIssuer internal -> office-ca  serves
 Hosts        hello.dev.example.internal  (platform.domain(inputs.exposure), exposure internal: the only wildcard of class nginx)
              issuer office-ca has no zones: host not checked
 Restart      checksum/hello-web-config on hello-web
-NetworkPolicies  profile: networkPolicies: unenforced
-             omitted  hello-web-allow-ingress-traffic   this cluster does not enforce NetworkPolicies
-Objects (6)  ServiceAccount hello-web, ConfigMap hello-web-config, Deployment hello-web, Service hello-web,
-             Ingress hello-web, Certificate hello-web-tls
+NetworkPolicies  none for the route: class nginx has no trafficFrom
+Objects (5)  ServiceAccount hello-web, ConfigMap hello-web-config, Deployment hello-web, Service hello-web,
+             Ingress hello-web
 
 $ kurel validate ./hello-web/kurel
-example laptop   profile kind, 6 objects   ok   (host hello.localtest.me: class nginx has no hostnames)
+example laptop   profile kind, 5 objects   ok   (host hello.localtest.me: class nginx has no hostnames)
 every input is read by an expression: ok

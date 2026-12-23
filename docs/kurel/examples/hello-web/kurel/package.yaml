@@ -53,9 +53,12 @@ spec:
         image: "${ inputs.image.ref }"
         replicas: "${ inputs.replicas }"
         port: 8080
-        memory: "${ inputs.memory }"
+        resources:
+          requests:
+            memory: "${ inputs.memory }"
         env:
-          PUBLIC_URL: "${ 'https://' + locals.host }"
+          - name: PUBLIC_URL
+            value: "${ 'https://' + locals.host }"
       traits:
         - type: configmap@v1          # ConfigMap hello-web-config; checksum/ added by the build (8.4)
           properties:
@@ -66,7 +69,6 @@ spec:
         - type: expose@v1             # Ingress or HTTPRoute, as the profile's class says
           properties:
             class: "${ inputs.exposure }"
-            port: 8080
             hostnames:
               - "${ locals.host }"
 

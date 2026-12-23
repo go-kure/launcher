@@ -56,7 +56,7 @@ have another format.
 | Served API | An API group, version or kind the cluster accepts and acts on. | `cert-manager.io/v1` |
 | Class | One real instance on the cluster, named by its real name, whose type is a full API kind (`group/version/Kind`). | `nvme-local`, a `storage.k8s.io/v1/StorageClass` |
 | Alias | A word from launcher's fixed list that a package or a value writes instead of a real class name. | `fast`, `public` |
-| Class property | A trait property, or a package input, of the type `class`, with the API kinds it takes (`of`). | `type: class` |
+| Class property | A trait property, a model property or a package input, of the type `class`, with the API kinds it takes (`of`). | `type: class` |
 | Cluster fact | Something true of the cluster that no object can tell. | `clusterName` |
 | Domain | A host name, or a `*.` wildcard, that a Gateway class accepts and an issuer class can prove. | `*.apps.example.com` |
 | Feature | A settings group that can be switched on or off. | `enabledByDefault`, `enabled` |

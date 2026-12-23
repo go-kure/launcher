@@ -68,7 +68,7 @@ kurel uses launcher's names.
 | **Served API** | An API group, version or kind the cluster accepts and acts on (§5.1). | `cert-manager.io/v1` |
 | **Class** | One real instance on the cluster, named by its real name, whose **type** is a full API kind (`group/version/Kind`). The profile lists the classes (§5.1). | `nvme-local`, type `storage.k8s.io/v1/StorageClass` |
 | **Alias** | A word from launcher's fixed list that a package or a value writes instead of a real class name. Each class says which aliases it `serves` (§5.1). | `fast`, `public` |
-| **Class property** | A trait property, or a package input, of the declared type `type: class`, with the API kinds it takes (`of`). Only a class property is resolved through the profile (§3.3, §6.3). | `class` on `pvc@v1` |
+| **Class property** | A trait property, a model property or a package input, of the declared type `type: class`, with the API kinds it takes (`of`). Only a class property is resolved through the profile (§3.3, §6.3). | `class` on `pvc@v1` |
 | **Cluster fact** | Something true of the cluster that no object can tell (§5.1). | `clusterName: prod-eu-1` |
 | **Domain** | A host name, or a `*.` wildcard, that a Gateway class accepts and an issuer class can prove (§5.1). | `*.apps.example.com` |
 | **Feature** | A settings group that can be switched on or off. It declares `enabledByDefault`, and the user switches it with `enabled` (§3.3). | `database`, `metrics` |
@@ -98,10 +98,11 @@ each file is:
 1. **A package document** is a YAML document with `apiVersion: launcher.gokure.dev/v1alpha1` and
    `kind` `Package`, `PackagePart`, `Schema`, `Model`, `Trait` or `ComponentDefinition`. Every file
    that holds one or more of them (separated by `---`) is part of the package. There is exactly one
-   `Package`, and no two package documents share a `kind` and a name: that is a load error. The
+   `Package`, and no two named package documents share a `kind` and a name: that is a load error (a
+   `PackagePart` has no name, and several are allowed, §3.8). The
    package format and the kurel command know this API group and no other.
-2. **Every other file is data.** It is read only when a package document names it by a literal
-   relative path (§3.7).
+2. **Every other file is data.** Its content reaches the build only when a package document names
+   it by a literal relative path (§3.7). The digest covers every data file (§9 item 7).
 
 ```
 shop/
@@ -345,9 +346,9 @@ takes the same kinds (an `exposure` input in a `pvc` class is an error).
 
 #### 3.3.1 Container images: the input type `image`
 
-Every container image a package runs comes from an input of the
-built-in type `image`. So a reader, `kurel images` (§10) and an update bot see every image from the
-inputs alone, without building.
+A container image a package chooses comes from an input of the
+built-in type `image`. So a reader, `kurel images` (§10) and an update bot see it from the inputs
+alone, without building. A built-in model that picks its own image is the exception (below).
 
 ```yaml {check="snippet"}
 # package
@@ -525,7 +526,7 @@ components:
 | Rule | Why |
 |---|---|
 | A component whose `when` is false generates nothing, and its expressions are not evaluated. | A disabled feature cannot fail. |
-| **Every trait takes `when`**, with the same rules as a component's. Launcher has it already: `PartTrait.When` (`pkg/oam/model/types.go`) and `CarrierTrait.When` (`pkg/oam/model/trait_types.go`). | "A certificate only where cert-manager runs" needs no second component. |
+| **Every trait takes `when`**, with the same rules as a component's. Launcher has it already: `ComponentTrait.When` (`pkg/oam/model/types.go`) and `CarrierTrait.When` (`pkg/oam/model/trait_types.go`). | "A certificate only where cert-manager runs" needs no second component. |
 | A component or a local may read `components.<id>.name` (and its outputs) of a conditional component only where that condition holds, in one of the four guard places of §3.3 (the `when`, the true branch of `? :`, the right side of `!g \|\|` or of `g &&`), where the test holds every top-level `&&` term of that `when`. The terms are compared as text, so they are written the same way in both places (`pkg/oam/model/README.md`). | No read of something that is not there. |
 | **A read of `components.<id>` orders `<id>` first**. The reading component comes after `<id>` in the output; a local that reads it passes that order on to every component that reads the local. A read cycle is a load error that names each read. | The order follows the reads, so the author never repeats them in a policy. |
 | **Inside a component's own traits, `components.<own id>` is readable**: its name and its outputs, such as `components.db.rw_service.name` (`pkg/oam/model/README.md`). Such a read adds no order. | A trait does not rebuild the name by hand. *To settle in the build: that a component's outputs depend only on its name, because the traits run before its objects are finished.* |
@@ -548,8 +549,10 @@ components:
     type: webservice@v1
     properties:
       env:
-        DATABASE_ADDR: "${ locals.database.addr }"     # api comes after db: the local reads components.db
-        DATABASE_NAME: "${ locals.database.name }"
+        - name: DATABASE_ADDR
+          value: "${ locals.database.addr }"     # api comes after db: the local reads components.db
+        - name: DATABASE_NAME
+          value: "${ locals.database.name }"
 ```
 
 A `>-` block holds one expression on several lines; the result is still exactly one `${ ... }`.
@@ -769,7 +772,7 @@ spec:
 |---|---|---|
 | `inputs`, `presets` (per group), `files`, `examples` | By key. A key in two documents is a load error that names both files. | No silent override; the result does not depend on file names. |
 | `components`, `locals`, `checks`, `policies`, `exclusive` | Appended. A component `id` or a local `name` in two documents is a load error. | They are lists of named entries. |
-| `metadata` | Only in the `Package`. A part has no `metadata`. | One identity. |
+| `metadata` | Only in the `Package`. A part has no `metadata` of its own; the path annotation `pack` writes (§3.9) is the one exception. | One identity. |
 
 - **Order never depends on files.** A local may read a local of another part, so locals are
   computed in the order their reads need (a read cycle is a load error), not in document order. The
@@ -997,7 +1000,7 @@ of another version of the group (a `TLSRoute` in `v1alpha2`) still needs its own
 `networking.k8s.io/v1/NetworkPolicy` counts only with that exact `group/version/Kind` entry
 in `apis`. Nothing else implies it: not a class whose type shares its group and version (an
 IngressClass is `networking.k8s.io/v1/IngressClass`), and not a `group` or `group/version` entry
-(`networking.k8s.io` or `networking.k8s.io/v1`). Launcher keeps the list of such kinds; today it holds
+(`networking.k8s.io` or `networking.k8s.io/v1`). Launcher keeps the list of such kinds; the list starts with
 `networking.k8s.io/v1/NetworkPolicy`.
 
 | The profile has | NetworkPolicy enforced? |
@@ -1154,7 +1157,7 @@ Adding a name is a launcher pull request that changes the table, and with it the
 Renaming or removing a name after the first stable release needs a new `apiVersion`; before then
 nothing is released, so the list can still change freely. The initial list is the table above.
 
-- The values file never names a real class. A user picks among aliases where the package offers a
+- The values file never names a real class, except a secret store (§7.2). A user picks among aliases where the package offers a
   class input (§3.3); the result is still checked against the list.
 - `kurel describe ./shop --profile cluster.yaml` prints every class property and class input with
   the class each alias it may take gets on that profile, by `serves` or by a fallback. With
@@ -1177,7 +1180,7 @@ used; the package is the same in both.
 |---|---|---|---|
 | `gateway` | The Gateway's own listener, set up by the platform team | The HTTPRoute; no Certificate | Each host against the class's `hostnames` |
 | `listenerSet` | The application: a ListenerSet with its own listener per host, and a Certificate, in its own namespace | A ListenerSet, a Certificate and an HTTPRoute that attaches to the ListenerSet | Each host against the `zones` of the issuer class |
-| (an IngressClass class, no `tls` field) | The Ingress's own TLS Secret | An Ingress and a Certificate, as today | Each host against the `zones` of the issuer class |
+| (an IngressClass class, no `tls` field) | The Ingress's own TLS Secret | An Ingress with a TLS entry and the issuer's annotation, as today; cert-manager makes the Certificate | Each host against the `zones` of the issuer class |
 
 What kurel writes in mode `listenerSet`, for component `web-app` of application `shop`:
 
@@ -1434,7 +1437,7 @@ facts are part of the vocabulary:
 
 **Not in this format**, although today's profile has them: `gitopsEngine`, which only validation
 reads (`pkg/oam/validate.go`); `capabilities`, which `classes` replaces; and the class group words
-`pvc`, `expose`, `certificate`, `external-secret` and `reloader`.
+`pvc`, `expose`, `certificate` and `external-secret`.
 
 ### 5.2 One profile, usable by a platform service as it is
 
@@ -1574,8 +1577,9 @@ The draft goes to stdout, and the user finishes it by hand. Three limits, stated
 
 Launcher already has an environment policy, as a Go interface only (`oam.EnvironmentPolicy` in
 `pkg/oam/policy.go`). kurel passes none (`pkg/kurel/render.go`), so a kurel build
-has no limits. `spec.policy` is the document form of exactly what that interface has today. Nothing
-is added for any consumer.
+has no limits. `spec.policy` is the document form of exactly what that interface and two of its
+optional companions (`oam.ExplicitSecretPolicy`, `oam.ObjectKindPolicy`) hold today. Nothing is
+added for any consumer.
 
 | Group | Fields of `spec.policy` (each named after its Go method) |
 |---|---|
@@ -1664,7 +1668,7 @@ Limits:
 
 - A target cannot have `forEach`. A model with no `traitsTo` refuses every outer trait that is not
   object-wide. A target that is itself a model forwards again by its own `traitsTo`.
-- An outer trait that clashes with an inner one (two `expose` traits with one name) is refused by the
+- An outer trait that clashes with an inner one (an inner and an outer `expose` trait) is refused by the
   same checks as two traits on a plain component; the message does not say which of the two the
   model wrote (as built in go-kure/launcher#2058).
 - A model that writes a field itself refuses an outer trait that would set it: the shipped workload
@@ -1696,6 +1700,10 @@ traits (`certificate`, `pvc`, `configmap`, `external-secret`) build an object of
 `<component>-<trait name>` (§3.4). The `secret` trait (§7) is both: a pod trait for the delivery,
 and a companion trait for the `ExternalSecret` where the cluster has a store. (Full list:
 `pkg/oam/builtin/traits/README.md`.) Every trait takes `when` (§3.5).
+
+With `mountPath`, the `pvc` trait also mounts its claim on the component's containers, as
+`configmap` does with its ConfigMap. Today it only creates the claim
+(`pkg/oam/builtin/traits/pvc.go`).
 
 **The `monitoring` trait** is a companion trait that exists today
 (`pkg/oam/builtin/traits/monitoring.go`): it writes a VictoriaMetrics `VMServiceScrape` for the
@@ -1905,13 +1913,13 @@ components:
 A secret belongs where it is used: on the component that reads it, like a volume or an
 environment variable.
 
-- **Two components that read one secret** each carry a `secret` trait with the same `name`. The
-  build makes one Secret (or one `ExternalSecret`), and each trait delivers the keys to its own
-  component. **What defines the Secret must be equal in every declaration**: `name`, `description`,
+- **Two components that read one secret** each carry a `secret` trait with the same `name`. There
+  is one Secret: with a store the build writes one `ExternalSecret`, without a store the user
+  creates the Secret once. Each trait delivers the keys to its own component. **What defines the Secret must be equal in every declaration**: `name`, `description`,
   `optional`, and each key with its `required`. **How each component reads it** (`env`, `file`, or
   not at all) is its own choice. A difference in the first group stops the load with an error that
-  names both components. The shared object goes with the first component that declares it, in build
-  order (§9 item 6). It carries the application labels only (`<domain>/application`,
+  names both components. The shared `ExternalSecret` goes with the first component that declares it,
+  in build order (§9 item 6). It carries the application labels only (`<domain>/application`,
   `app.kubernetes.io/name`, `instance`, `version`, `managed-by`): no `<domain>/component` label and no
   component's `metadata` trait content, so moving a declaration never changes the object.
 - **On a model component** the `secret` trait is an outer trait: it goes to the model's `traitsTo`
@@ -2150,7 +2158,9 @@ spec:
   volumes, as the existing trait does for `mountPath` (`external_secret.go`,
   `checkVolumeCollision`).
 
-Today kurel has no secret declaration at all.
+Today launcher's `secret` trait writes a Secret from values the document carries
+(`pkg/oam/builtin/traits/secret.go`). The trait of this section replaces it under the same name,
+and never holds a value.
 
 ---
 
@@ -2307,8 +2317,9 @@ does not generate itself.
 
 ## 9. Build guarantees
 
-1. **A pure function.** A build depends on five things only: the package, the merged values, the
-   Cluster Profile, the application name and the namespace. No config file, no environment variable.
+1. **A pure function.** A build depends only on the package, the merged values, the Cluster
+   Profile, the application name, the namespace and, through the library, the label domain
+   (item 9). No config file, no environment variable.
    Without `-n` the namespace is `default`, as kubectl does, with a line in the report.
 2. **No network.** A component that would fetch at build time (`manifests` or `crd` with a `url`)
    is refused, also inside a model. Such content is copied into the package.
@@ -2326,7 +2337,7 @@ does not generate itself.
    moving a component to another file must not change the output. Inside a component, its objects come in the order its code writes them, and a test pins
    that order; a synthesized NetworkPolicy comes after the objects of the component it selects. An
    object two components share (one `ExternalSecret` for one secret) goes with the first component
-   that declares it, in build order. There is no placement key: it had no shape.
+   that declares it, in build order.
 7. **A package digest.** SHA-256 over sorted lines, each ending in a newline: one line
    `doc <kind> <name> <sha256 of the document as compact JSON with sorted keys>` per package
    document (a `PackagePart`, which has no name, writes `-` as its name), without the
@@ -2354,8 +2365,8 @@ does not generate itself.
    differ and is not a label.
    Launcher treats both keys as its own and refuses another value under them (the authoritative rule
    of today's component label, `pkg/oam/transform.go`, go-kure/launcher#790). The recommended
-   `app.kubernetes.io/*` labels are written as plain labels, never in a selector. No `app` label is
-   written.
+   `app.kubernetes.io/*` labels are written as plain labels, and launcher writes none of them into a
+   selector; a peer selector the profile gives is written as it stands. No `app` label is written.
 
    ```yaml {check="snippet"}
    apiVersion: apps/v1
@@ -2500,7 +2511,7 @@ group only (`pkg/oam/validate.go`). The label domain of §9 item 9 is the other 
 | 4 | Model engine | `spec.checks` in `Model`, `Trait` and `Package`. | new |
 | 5 | Models | `spec.traitsTo`; forward outer traits; object-wide traits to every component of any model. A code comment at the routing site names the routing table per trait kind as the planned extension (§6.2). | built (go-kure/launcher#2058), `pkg/oam/model/traits.go` |
 | 6 | Profile | Add `apis` (three precisions) and `facts` (well-known, and `custom`); replace `capabilities` by `classes`, a list of entries with `name`, full `type`, `serves`, `default` and the type's settings (`namespace`, `tls`, `hostnames` on a Gateway; `zones` on an issuer; `keyPattern` on a store); a class's type counts as a served API; the `reloader` section; the `metrics` section with `trafficFrom`; remove `gitopsEngine`. | `pkg/oam/profile.go` |
-| 7 | Traits, schema | The schema type `class` with `of`, on trait properties, model properties and package inputs. Each built-in trait declares its class property this way; `scope` and the `CapabilityDefaults` key lists go. Aliases from the vocabulary per API kind; the fallback table; an alias outside the list is a load error. Alias `shared` sets ReadWriteMany unless `accessModes` is written. | `pkg/oam/transform.go`, `pkg/oam/builtin/components/persistentvolumeclaim.go` |
+| 7 | Traits, schema | The schema type `class` with `of`, on trait properties, model properties and package inputs. Each built-in trait declares its class property this way; `scope` and the `CapabilityDefaults` key lists go. Aliases from the vocabulary per API kind; the fallback table; an alias outside the list is a load error. Alias `shared` sets ReadWriteMany unless `accessModes` is written. The `pvc` trait gains `mountPath` and mounts its claim, as `configmap` does. | `pkg/oam/transform.go`, `pkg/oam/builtin/components/persistentvolumeclaim.go`; the `pvc` trait only creates the claim (`pkg/oam/builtin/traits/pvc.go`) |
 | 8 | Build | Check final objects against `apis` and the class types; one namespace; refuse fetches, the Helm kinds and Flux's Helm objects in a package build; check each route host against the Gateway class's `hostnames` or the issuer class's `zones`, by TLS mode. | `pkg/oam/pipeline.go` |
 | 9 | Package | The new `Package` document; the any-layout loader; the `platform.hasAPI`, `platform.hasClass` (API kind and alias), `platform.domain` and `platform.fact` functions with literal arguments; `files` (text and base64, inline and on disk), `examples` (with profile, name and namespace), `self.*`; preset groups selected by the value `presets`, with the no-overlap check, and presets that fill only enabled features; the `secrets` value with `store`, `secretName`, `remoteKey` and `properties`; the `facts` value, which may add a fact the profile does not state and is refused for a fact the profile states, with the source of each fact in the report. | `pkg/oam/package.go` |
 | 10 | Library | `Load` (with the digest, row 25), `LoadDocuments`, `Describe`, `Expand`, `Build`, the report, the conformance suite; the fill check. `kurel describe` consumes `Describe` and the report. | `pkg/kurel/render.go` |
@@ -2513,7 +2524,7 @@ group only (`pkg/oam/validate.go`). The label domain of §9 item 9 is the other 
 | 17 | Model engine | Enable cel-go's Encoders, Math, Regex, Sets, Network and two-variable comprehensions at pinned versions, with optional types; launcher's own `sha256`, sorted `json.encode`, and `quantity` with `string(quantity)`; the stored function list updated; a twice-built byte comparison per function (§8.1). | `pkg/oam/model/celenv.go`, `testdata/celenv1-functions.txt` |
 | 18 | Build | The automatic `checksum/<name>` pod annotation for a ConfigMap or Secret the build generates, over the exact bytes of §8.4, on Deployments, StatefulSets and DaemonSets only; the `reloader` section for `secret` traits; the report lines for Jobs and for a Secret whose change restarts nothing (§8.4). | new; no checksum code in `pkg/oam` today |
 | 19 | Docs | An "Expressions" page on the docs site, with the Helm comparison (§8.3). | only `pkg/oam/model/README.md` |
-| 20 | Traits | The `secret@v1` trait: one Secret per name, the equality rule for two declarations, per-key `env` and `file` delivery, an `ExternalSecret` through the existing `external-secret` code where the profile has a store, the printed list otherwise; the store chosen by the values or the profile default; the key order values, `keyPattern`, default; the printed "put ... at ... in store ..." line (§7). | `pkg/oam/builtin/traits/external_secret.go` |
+| 20 | Traits | The `secret@v1` trait: one Secret per name, the equality rule for two declarations, per-key `env` and `file` delivery, an `ExternalSecret` through the existing `external-secret` code where the profile has a store, the printed list otherwise; the store chosen by the values or the profile default; the key order values, `keyPattern`, default; the printed "put ... at ... in store ..." line (§7). It replaces today's `secret` trait, which writes a Secret from values in the document. | `pkg/oam/builtin/traits/external_secret.go`, `pkg/oam/builtin/traits/secret.go` |
 | 21 | Vocabulary | One table of aliases (API kinds, meaning, fallback) and well-known facts; `kurel validate` checks against it; the docs page "Vocabulary" is generated from it (§5.1). | new, suggested `pkg/oam/vocabulary.go` |
 | 22 | Inputs | The built-in input type `image`: parts, `.ref`, a string split into parts, merge by part; the `allowedRegistries` check on the `registry` part; `kurel images`; the `validate` warning for an image not read from an image input (§3.3.1). | new |
 | 23 | Package | The `Schema` kind, usable as an input type in a `Package` and a `Model` (§3.3.2). | new |
@@ -2581,6 +2592,8 @@ Each line is decided in the pull request that builds it, against the code.
 - The names of the `x-launcher-*` keys and of the fill check (§11).
 - Whether Renovate's Helm values manager finds an image map below `inputs.<name>.default` (§3.3.1).
 - Whether a map with true and false as keys works in a launcher expression (§3.6).
+- The file `unpack` writes for a `PackagePart` that has no path annotation: a part has no name
+  (§3.9).
 
 - That a component's outputs depend only on its name, for `components.<own id>` in its traits (§3.5).
 - Whether a part of a model can be named as a traffic peer (§6.4).
@@ -2644,7 +2657,7 @@ normal package uses a subset.
 | `pack`, `unpack` | later | needed once packages are distributed as one file | 3.9 |
 | Policy in the profile | later | kurel builds without limits today; a platform service passes its own | 5.6 |
 | `madeBy` on the `secret` trait | later | removes the hand-made database login on dev installs; the printed list already says what to create | 7, 12.3 |
-| A default member of an `exclusive` group | later | saves one line when switching to the external database; the build error already names it | 3.5, 12.3 |
+| A default member of an `exclusive` group | later | saves one line when switching to the external database; the build error already names it | 3.6, 12.3 |
 
 No decided feature fails the rule outright: every "later" row removes work or prevents a mistake for
 some package, just not for the two reference packages. A "later" feature comes back on the event in
@@ -2652,7 +2665,8 @@ some package, just not for the two reference packages. A "later" feature comes b
 package means.
 
 **What the cut saves.** Rows of §12.1 that leave the first release: 14 (policy), 15 (discover), 16
-(API group), 23 (`Schema`), and parts of 9 (presets), 17 (three libraries), 18 (the reloader), 24
+(API group), 23 (`Schema`), and parts of 6 (the `reloader` section), 9 (presets), 11 (`explain`),
+17 (three libraries), 18 (the reloader), 36 (the `Schema` check), 24
 (`PackagePart`), 25 (`pack` and `unpack`; the digest stays) and 28 (`listenerSet`). Rows 31
 (`describe`, both modes), 37 (`monitoring` and its allowance) and 38 (`platform.domain` over a class
 input) are first release in full, and so is row 39 (the JSON Schema conversion).

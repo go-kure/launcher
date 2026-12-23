@@ -116,14 +116,22 @@ spec:
         image: "${ inputs.image.ref }"
         replicas: "${ inputs.replicas }"
         port: 8080
-        memory: "${ inputs.memory }"
+        resources:
+          requests:
+            memory: "${ inputs.memory }"
         env:
-          BASE_URL: "${ 'https://' + locals.host }"
-          DATABASE_HOST: "${ locals.db.host }"
-          DATABASE_NAME: "${ locals.db.name }"
-          DATABASE_PORT: "${ string(locals.db.port) }"
-          DATABASE_SSLMODE: "${ locals.db.sslMode }"
-          STORAGE_PATH: /var/lib/notes
+          - name: BASE_URL
+            value: "${ 'https://' + locals.host }"
+          - name: DATABASE_HOST
+            value: "${ locals.db.host }"
+          - name: DATABASE_NAME
+            value: "${ locals.db.name }"
+          - name: DATABASE_PORT
+            value: "${ string(locals.db.port) }"
+          - name: DATABASE_SSLMODE
+            value: "${ locals.db.sslMode }"
+          - name: STORAGE_PATH
+            value: /var/lib/notes
       traits:
         - type: secret@v1
           properties:
@@ -150,7 +158,6 @@ spec:
         - type: expose@v1
           properties:
             class: "${ inputs.exposure }"
-            port: 8080
             hostnames:
               - "${ locals.host }"
         - type: monitoring@v1         # VictoriaMetrics scrape, where the cluster has it; the build adds
