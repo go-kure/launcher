@@ -300,15 +300,22 @@ and ends with a newline.
   `yaml.parse` gives an int for every whole number, also for `1.0`. A whole number above the int
   range (9223372036854775807) is a double from both, so its last digits are lost with no error: write
   such a number as a string in the text.
+- `yaml.parse` reads a number as YAML does: `010` is 8, `0x1A` is 26 and `1_000` is 1000. Quote a
+  text such as a postal code to keep it.
+- `json.parse` reads a `\u` escape of half a surrogate pair as U+FFFD.
 - `yaml.parse` gives an unquoted date as a time text: `d: 2026-01-01` gives
   `2026-01-01T00:00:00Z`, and a date as a map key gives `2026-01-01 00:00:00 +0000 UTC`. Quote the
   date in the text to keep it as written.
 - `yaml.parse` gives none for a text with a second document (`---`), so `.orValue({})` hides it.
-- `json.parse` gives none for a text that is no JSON. `yaml.parse` refuses an alias, a merge key
-  (`<<`), and a map with two keys that have the same text, such as `1` and `"1"`.
+- `json.parse` gives none for a text that is no JSON. It refuses an object with two members of one
+  name. `yaml.parse` refuses an alias, a merge key (`<<`), a map with two keys that have the same
+  text or value, such as `1` and `"1"`, `.inf` and `.nan`, and a `!!binary` value that is not UTF-8
+  text.
 
 **Optional values.** A document holds no optional value, so a hole that gives one, at any depth, is
-refused: end it with `.orValue(x)`. The optional syntax (`.?key`, `[?key]`, `[?x]`, `{?k: v}`) is
+refused: end it with `.orValue(x)`. Where the type of the hole shows the optional value, `Compile`
+refuses it, and in a list or a map of mixed types the build does. Each `.or` and `.orValue` pays
+one step of the budget. The optional syntax (`.?key`, `[?key]`, `[?x]`, `{?k: v}`) is
 refused, and so is `.field` or `[k]` on an optional value: take the value with `.orValue(x)` or
 `.value()` first. Each would give a default for a misspelled key, and the first would give null for
 a field that nobody wrote. Where the compiler knows a value only as `dyn`, such as an optional value

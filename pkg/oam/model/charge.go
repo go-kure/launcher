@@ -1,6 +1,7 @@
 package model
 
 import (
+	"fmt"
 	"math"
 	"sort"
 	"strings"
@@ -150,7 +151,29 @@ func chargeDecorator(i interpreter.Interpretable) (interpreter.Interpretable, er
 		}
 		return &chargedAttr{InterpretableAttribute: x, fac: interpreter.NewAttributeFactory(nil, x.Adapter(), nil)}, nil
 	}
+	// cel-go plans or and orValue as nodes of types it does not export, which are no calls and
+	// report no cost. TestOptionalChoicesSpendTheBudget fails when the names change.
+	switch fmt.Sprintf("%T", i) {
+	case "*cel.evalOptionalOr", "*cel.evalOptionalOrValue":
+		if node, ok := i.(interpreter.InterpretableV2); ok {
+			return &chargedChoice{node}, nil
+		}
+	}
 	return i, nil
+}
+
+// chargedChoice is or or orValue of an optional value. It runs one operand and, only where
+// that has no value, the other, so a chain of them does work that no operand pays for: each
+// node pays one step.
+type chargedChoice struct{ interpreter.InterpretableV2 }
+
+func (c *chargedChoice) Exec(f *interpreter.ExecutionFrame) ref.Val {
+	budgetOf(f).pay(1)
+	return c.InterpretableV2.Exec(f)
+}
+
+func (c *chargedChoice) Eval(a interpreter.Activation) ref.Val {
+	return interpreter.EvalActivation(a, c.Exec)
 }
 
 // A wrapper embeds the node it wraps, and runs that node's own Exec, which reports the cost

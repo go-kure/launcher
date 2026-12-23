@@ -256,8 +256,13 @@ func (e *budgetedParse) run(b *compareBudget, vals []ref.Val) ref.Val {
 		if len(str) > maxValueSize {
 			return chargeStop()
 		}
-		if !isYAML && !json.Valid([]byte(str)) {
-			return types.OptionalNone
+		if !isYAML {
+			if !json.Valid([]byte(str)) {
+				return types.OptionalNone
+			}
+			if name, ok := repeatedName(string(str)); ok {
+				return types.NewErr("json.parse: two members of one object have the same name: %.50q", name)
+			}
 		}
 		if isYAML {
 			if hasTagDirective(string(str)) {
@@ -298,10 +303,16 @@ func checkYAMLNode(n *yaml.Node, pairs *int) error {
 	if n.Kind == yaml.AliasNode {
 		return errors.Errorf("an alias (*%s) is not allowed", n.Value)
 	}
+	if n.Kind == yaml.ScalarNode {
+		if err := checkYAMLScalar(n); err != nil {
+			return err
+		}
+	}
 	if n.Kind == yaml.MappingNode {
 		keys := len(n.Content) / 2
 		*pairs += keys * (keys - 1) / 2
-		seen := map[string]bool{}
+		// cel-go names a key by its text, and yaml.v3 holds the keys in a Go map
+		texts, values := map[string]bool{}, map[any]bool{}
 		for i := 0; i < len(n.Content); i += 2 {
 			if isMergeKey(n.Content[i]) {
 				return errors.New("a merge key (<<) is not allowed")
@@ -310,14 +321,11 @@ func checkYAMLNode(n *yaml.Node, pairs *int) error {
 			if n.Content[i].Kind != yaml.ScalarNode || n.Content[i].Decode(&key) != nil {
 				return errNoValue
 			}
-			if key == 0.0 {
-				key = 0.0 // -0.0 and 0.0 have two texts and are one key of a Go map
-			}
 			text := fmt.Sprint(key)
-			if seen[text] {
-				return errors.Errorf("two map keys have the same text %.50q", text)
+			if texts[text] || values[key] {
+				return errors.Errorf("two map keys have the same text or value: %.50q", text)
 			}
-			seen[text] = true
+			texts[text], values[key] = true, true
 		}
 	}
 	for _, c := range n.Content {
@@ -326,6 +334,64 @@ func checkYAMLNode(n *yaml.Node, pairs *int) error {
 		}
 	}
 	return nil
+}
+
+// checkYAMLScalar refuses the two scalars that cel-go would not give as written: it writes the
+// value as JSON, which changes bytes that are no UTF-8 and has no infinity and no NaN.
+func checkYAMLScalar(n *yaml.Node) error {
+	switch n.ShortTag() {
+	case "!!binary":
+		var s string
+		if n.Decode(&s) == nil && !utf8.ValidString(s) {
+			return errors.New("a !!binary value that is not UTF-8 text is not allowed")
+		}
+	case "!!float":
+		var f float64
+		if n.Decode(&f) == nil && (math.IsInf(f, 0) || math.IsNaN(f)) {
+			return errors.Errorf("%.20q is no number of a document", n.Value)
+		}
+	}
+	return nil
+}
+
+// repeatedName gives the first member name that one object of s has twice, of which cel-go
+// would keep the last value. s is valid JSON, so a string before a colon is a member name.
+func repeatedName(s string) (string, bool) {
+	var open []map[string]bool // the names of each object that is open
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '{':
+			open = append(open, nil)
+		case '}':
+			open = open[:len(open)-1]
+		case '"':
+			end := i + 1
+			for ; s[end] != '"'; end++ {
+				if s[end] == '\\' {
+					end++
+				}
+			}
+			literal := s[i : end+1]
+			i = end
+			if !strings.HasPrefix(strings.TrimLeft(s[end+1:], " \t\r\n"), ":") {
+				continue
+			}
+			name := literal[1 : len(literal)-1]
+			// two ways of writing one name, such as a and \u0061, are one name
+			if strings.ContainsRune(name, '\\') && json.Unmarshal([]byte(literal), &name) != nil {
+				continue
+			}
+			top := len(open) - 1
+			if open[top][name] {
+				return name, true
+			}
+			if open[top] == nil {
+				open[top] = map[string]bool{}
+			}
+			open[top][name] = true
+		}
+	}
+	return "", false
 }
 
 // hasTagDirective reports whether a line of s starts with %TAG, where yaml.v3 reads a
