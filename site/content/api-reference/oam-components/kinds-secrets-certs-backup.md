@@ -59,6 +59,14 @@ decoded strictly at every depth: an unknown key is refused wherever it sits
   applies when it reads the object (a key size, a rotation policy) reads
   the same type, in which an authored `0` and none are one value.
 
+**In the schema.** The three kinds publish these fields at every depth, each with
+its type, its description and, where cert-manager's CRD has one, its fixed set
+(see [conventions](conventions.md)). A value outside a set is refused by the
+schema check, with its path (`acme.solvers[0].dns01.cnameStrategy`,
+`renewal.policy`). The objects stay open, so an unknown key is still refused by
+the decode. A webhook solver's `config` is any JSON value and has no node of
+its own.
+
 **Required** is a field the API requires that the Go type writes whether or
 not it was authored, so that the object would not show the omission: the
 rule every kind follows (see the Prometheus operator's kinds). Each

@@ -28,6 +28,12 @@ import (
 // what the schema says of it. TestHandRefusedRequired_RefusedByBuild holds each
 // to the kind's refusal of the document without it.
 var handRefusedRequired = map[string]map[string]string{
+	// The CRD requires both, and the Go type leaves an unauthored one out, so
+	// the generated list does not hold them.
+	"certificate": {
+		"renewal.windows[].cron":           "the cron expression of the moments the window opens",
+		"renewal.windows[].windowDuration": "how long the window stays open from each moment the cron expression names",
+	},
 	"cnpg-database":     {"cluster.name": cnpgClusterRefText},
 	"cnpg-databaserole": {"cluster.name": cnpgClusterRefText},
 	"cnpg-publication":  {"cluster.name": cnpgClusterRefText},

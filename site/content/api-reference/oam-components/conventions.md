@@ -78,6 +78,15 @@ properties.rules[0].matches[0].path.type: value Foo not in allowed set [Exact Pa
 `""` is listed where the kind takes it. The two client certificate `validation.mode` fields of a
 Gateway's `tls.frontend` refuse it, as they did before, and now with the schema check's text.
 
+`issuer`, `clusterissuer` and `certificate` (and `tls-certificate`, which publishes the
+`certificate` schema) publish their fields to the full depth too, with descriptions and fixed sets
+generated from the cert-manager CRDs of the linked module in the same way
+(`acme.solvers[0].dns01.cnameStrategy` takes `None` or `Follow`). An ACME HTTP01 solver's
+`podTemplate` and `serviceType` carry no set: the CRDs put none there, so the sets of the
+Kubernetes types are not published below them. `dns01.webhook.config` is any JSON value: the schema
+declares no node for it, and `webhook` stays open. A set launcher states itself (a private key's
+`algorithm`, a certificate's `usages`) lists what it listed.
+
 A property's `Description` says what the property means and what an author may set. It
 never names an issue or a pull request: a consumer publishes each description verbatim, for
 example as JSON Schema text in a page or an editor tooltip, and a number tells its reader
@@ -653,8 +662,8 @@ the schema also carries the nested fields the build refuses whenever the kind is
 that parent is authored. A `null` there counts as left out and is refused too: an author whose
 value may be unset leaves out an optional parent instead.
 
-The kinds published to full depth (the core Kubernetes and Gateway API kinds) require, under an
-optional parent too:
+The kinds published to full depth (the core Kubernetes, Gateway API and cert-manager kinds)
+require, under an optional parent too:
 
 - every generated path and every field a kind's own check refuses (`gateway`
   `tls.backend.clientCertificateRef.name`);
@@ -667,7 +676,7 @@ optional parent too:
   a field a new version declares required needs a verdict.
 
 The other kinds carry the generated paths whose every ancestor is itself a generated path
-(`cnpg-pooler` `cluster.name`, `certificate` `issuerRef.name`), and the fields a kind's own check
+(`cnpg-pooler` `cluster.name`), and the fields a kind's own check
 refuses that no generated list holds (the `cluster.name` of `cnpg-database`,
 `cnpg-databaserole`, `cnpg-publication` and `cnpg-subscription`, the `prober.url` of
 `prometheus-probe`).

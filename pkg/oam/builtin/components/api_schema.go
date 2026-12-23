@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"unicode"
 
+	certv1 "github.com/cert-manager/cert-manager/pkg/apis/certmanager/v1"
 	admissionregistrationv1 "k8s.io/api/admissionregistration/v1"
 	appsv1 "k8s.io/api/apps/v1"
 	autoscalingv2 "k8s.io/api/autoscaling/v2"
@@ -20,6 +21,7 @@ import (
 	rbacv1 "k8s.io/api/rbac/v1"
 	schedulingv1 "k8s.io/api/scheduling/v1"
 	storagev1 "k8s.io/api/storage/v1"
+	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
@@ -115,6 +117,10 @@ func apiFields(typ reflect.Type) map[string]oam.PropertySchema {
 		// there is carried into the object and not checked, so no field of it
 		// is published.
 		case f.Type == reflect.TypeFor[corev1.PersistentVolumeClaimStatus]():
+		// Any JSON value (an ACME webhook solver's config): a node of one type
+		// would refuse the others, so none is published, and the object that
+		// holds it stays open.
+		case baseType(f.Type) == reflect.TypeFor[apiextensionsv1.JSON]():
 		case name != "" && name != "-":
 			field := apiSchema(f.Type, shortDescription(docs[name]))
 			set, ok := apiFieldEnums[typ.Name()+"."+name]
@@ -236,8 +242,8 @@ func withAPIFields(prop, derived oam.PropertySchema) oam.PropertySchema {
 }
 
 // apiDepthKinds is the API type whose fields each component kind publishes to
-// the full depth: the kinds of the Kubernetes API and of the Gateway API
-// (go-kure/launcher#2069).
+// the full depth: the kinds of the Kubernetes API, of the Gateway API and of
+// cert-manager (go-kure/launcher#2069).
 var apiDepthKinds = map[string]reflect.Type{
 	"backendtlspolicy": reflect.TypeFor[gatewayv1.BackendTLSPolicySpec](),
 	"gateway":          reflect.TypeFor[gatewayv1.GatewaySpec](),
@@ -249,6 +255,10 @@ var apiDepthKinds = map[string]reflect.Type{
 	"tcproute":         reflect.TypeFor[gatewayv1.TCPRouteSpec](),
 	"tlsroute":         reflect.TypeFor[gatewayv1.TLSRouteSpec](),
 	"udproute":         reflect.TypeFor[gatewayv1.UDPRouteSpec](),
+
+	"certificate":   reflect.TypeFor[certv1.CertificateSpec](),
+	"clusterissuer": reflect.TypeFor[certv1.IssuerSpec](),
+	"issuer":        reflect.TypeFor[certv1.IssuerSpec](),
 
 	"apiservice":                       reflect.TypeFor[apiregistrationv1.APIServiceSpec](),
 	"clusterrole":                      reflect.TypeFor[rbacv1.ClusterRole](),
@@ -332,6 +342,8 @@ func withAPIDepth(kind string, schema map[string]oam.PropertySchema) map[string]
 		selectorTakesAnyOperator(out["listeners"].Items.Properties["allowedRoutes"].Properties["namespaces"])
 	case "listenerset":
 		selectorTakesAnyOperator(out["listeners"].Items.Properties["allowedRoutes"].Properties["namespaces"])
+	case "clusterissuer", "issuer":
+		out = withoutSetsAt(out, issuerUnsetPaths)
 	}
 	// The fields the kind's build refuses unauthored, under an optional parent
 	// too: the node is declared now, so there is no leaf to add.
@@ -349,6 +361,66 @@ func selectorTakesAnyOperator(namespaces oam.PropertySchema) {
 	operator := fields["operator"]
 	operator.Enum = nil
 	fields["operator"] = operator
+}
+
+// issuerUnsetPaths are the nodes of an issuer below which the cert-manager CRDs
+// put no fixed set, dotted json names with "[]" after a list. A solver's pod
+// template is made of the types of Kubernetes, whose sets the other kinds
+// publish. TestCRDSchemas_SetsTakeWhatTheCRDTakes holds the list to the CRDs.
+var issuerUnsetPaths = []string{
+	"acme.solvers[].http01.gatewayHTTPRoute.podTemplate",
+	"acme.solvers[].http01.gatewayHTTPRoute.serviceType",
+	"acme.solvers[].http01.ingress.podTemplate",
+	"acme.solvers[].http01.ingress.serviceType",
+}
+
+// withoutSetsAt returns schema with no fixed set at or below the node each of
+// paths names. Neither schema nor any node of it is modified.
+func withoutSetsAt(schema map[string]oam.PropertySchema, paths []string) map[string]oam.PropertySchema {
+	node := oam.PropertySchema{Properties: schema}
+	for _, path := range paths {
+		node = withoutSetAt(node, strings.Split(path, "."))
+	}
+	return node.Properties
+}
+
+func withoutSetAt(node oam.PropertySchema, path []string) oam.PropertySchema {
+	if len(path) == 0 {
+		return withoutSets(node)
+	}
+	name, list := strings.CutSuffix(path[0], "[]")
+	child := node.Properties[name]
+	if list {
+		item := withoutSetAt(*child.Items, path[1:])
+		child.Items = &item
+	} else {
+		child = withoutSetAt(child, path[1:])
+	}
+	node.Properties = maps.Clone(node.Properties)
+	node.Properties[name] = child
+	return node
+}
+
+// withoutSets returns node with no fixed set on it or below it, in new nodes:
+// node is not modified.
+func withoutSets(node oam.PropertySchema) oam.PropertySchema {
+	node.Enum = nil
+	if node.Properties != nil {
+		fields := make(map[string]oam.PropertySchema, len(node.Properties))
+		for name, field := range node.Properties {
+			fields[name] = withoutSets(field)
+		}
+		node.Properties = fields
+	}
+	if node.Items != nil {
+		item := withoutSets(*node.Items)
+		node.Items = &item
+	}
+	if node.AdditionalPropertiesSchema != nil {
+		value := withoutSets(*node.AdditionalPropertiesSchema)
+		node.AdditionalPropertiesSchema = &value
+	}
+	return node
 }
 
 // metricSelectorsTakeEmpty adds "" to the operator set of each metric's label

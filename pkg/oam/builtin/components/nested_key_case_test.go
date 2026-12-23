@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	certv1 "github.com/cert-manager/cert-manager/pkg/apis/certmanager/v1"
 	helmv2 "github.com/fluxcd/helm-controller/api/v2"
 	appsv1 "k8s.io/api/apps/v1"
 	batchv1 "k8s.io/api/batch/v1"
@@ -102,6 +103,7 @@ var nestedKeyOtherTypes = map[string]reflect.Type{
 	"hardened-job":         reflect.TypeFor[batchv1.JobSpec](),
 	"hardened-statefulset": reflect.TypeFor[appsv1.StatefulSetSpec](),
 	"helm":                 reflect.TypeFor[helmv2.HelmReleaseSpec](),
+	"tls-certificate":      reflect.TypeFor[certv1.CertificateSpec](),
 }
 
 // foldingNodes returns the paths under schema whose declared keys the document
