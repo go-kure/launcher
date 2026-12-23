@@ -74,6 +74,8 @@ func refs(v reflect.Value, path string, out map[uintptr]string) {
 		for i := range v.NumField() {
 			refs(v.Field(i), path+"."+v.Type().Field(i).Name, out)
 		}
+	default:
+		// No other kind of a schema holds a reference.
 	}
 }
 
@@ -120,6 +122,8 @@ func scribble(v reflect.Value) {
 		for i := range v.NumField() {
 			scribble(v.Field(i))
 		}
+	default:
+		// A scalar is changed by the slice or pointer that holds it.
 	}
 }
 
@@ -241,6 +245,16 @@ func TestSchemaCache_CloneKeepsNilAndEmpty(t *testing.T) {
 	}
 	if components.CloneSchemas(nil) != nil {
 		t.Fatal("a nil map of schemas is no longer nil")
+	}
+}
+
+// Not parallel: it counts the allocations of the process.
+func TestSchemaCache_DerivedDefaultsRulesAreBuiltOnce(t *testing.T) {
+	components.DerivedDefaultsRules()
+	// A copy of the built map takes a handful of allocations. Building the
+	// rules again reads each type's whole schema, which takes thousands.
+	if n := testing.AllocsPerRun(10, func() { components.DerivedDefaultsRules() }); n > 20 {
+		t.Fatalf("%v allocations for a later call: the rules were built again", n)
 	}
 }
 
