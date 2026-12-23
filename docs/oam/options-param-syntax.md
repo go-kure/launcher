@@ -1,5 +1,8 @@
 # Design: Parameter Syntax for Kurel Packages
 
+> **Superseded for the package format** by [Kurel Design](https://github.com/go-kure/launcher/blob/main/docs/kurel/design.md).
+> Launcher builds what this page describes until the new format is released.
+
 *Status: published prerelease (Option A selected) | Issue go-kure/launcher#36*
 
 | Version | Date | Summary |

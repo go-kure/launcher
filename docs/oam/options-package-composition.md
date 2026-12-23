@@ -1,5 +1,8 @@
 # Design: Package Composition — Optional Sections, Multi-Instance, Split Files
 
+> **Superseded for the package format** by [Kurel Design](https://github.com/go-kure/launcher/blob/main/docs/kurel/design.md).
+> Launcher does not build that design yet.
+
 *Status: proposed (deferred to Phase 2, issue go-kure/launcher#39) | Issue go-kure/launcher#36*
 
 | Version | Date | Summary |
