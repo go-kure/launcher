@@ -92,6 +92,9 @@ func claimProperties(trait *oam.Trait) (map[string]any, error) {
 		}
 	}
 	props := maps.Clone(trait.Properties)
+	if props == nil {
+		props = map[string]any{}
+	}
 	class, written := props["class"]
 	delete(props, "class")
 	if written && class != nil {
