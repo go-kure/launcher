@@ -87,12 +87,16 @@ func validatePolicyRules(rules []rbacv1.PolicyRule, namespaced bool) error {
 // rbacRulesSchema is the `rules` property of a role or a clusterrole, of the
 // given kind.
 func rbacRulesSchema(kind string) oam.PropertySchema {
+	rule := "One rule: verbs (required), apiGroups, resources, resourceNames, nonResourceURLs. A rule grants resources (apiGroups and resources, each required) or non-resource URLs."
+	if kind == "Role" {
+		rule = "One rule: verbs, apiGroups and resources (each required), and resourceNames. A non-resource URL is granted in a clusterrole."
+	}
 	return oam.PropertySchema{
 		Type:        oam.PropertyTypeArray,
 		Description: kind + " rules: the rules the role grants. Nothing restricts what a rule grants. Unauthored, the object carries rules: null, a role that grants nothing.",
 		Items: &oam.PropertySchema{
 			Type: oam.PropertyTypeObject, AdditionalProperties: true,
-			Description: "One rule: verbs (required), apiGroups, resources, resourceNames, nonResourceURLs. A rule grants resources (apiGroups and resources, each required) or non-resource URLs. Decoded strictly into the Kubernetes API type: see PolicyRule in the Kubernetes API reference.",
+			Description: rule + " Decoded strictly into the Kubernetes API type: see PolicyRule in the Kubernetes API reference.",
 		},
 	}
 }
