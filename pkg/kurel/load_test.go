@@ -245,7 +245,31 @@ func TestLoadRefuses(t *testing.T) {
 		},
 		"inline profile no example names": {
 			map[string]string{"p.yaml": valid + "  files:\n    c.yaml: \"apiVersion: launcher.gokure.dev/v1alpha1\\nkind: ClusterProfile\\n\"\n"},
-			[]string{"c.yaml: holds a ClusterProfile"},
+			[]string{`p.yaml: line 18: spec.files: "c.yaml": holds a ClusterProfile`},
+		},
+		"inline header behind an alias": {
+			map[string]string{"p.yaml": valid + "  files:\n    x.yaml: \"v: &v launcher.gokure.dev/v1alpha1\\napiVersion: *v\\nkind: Model\\n\"\n"},
+			[]string{`p.yaml: line 18: spec.files: "x.yaml": line 1: YAML anchors`},
+		},
+		"long inline name": {
+			map[string]string{"p.yaml": valid + "  files:\n    " + strings.Repeat("n", 300) + ".yaml: \"apiVersion: launcher.gokure.dev/v1alpha1\\nkind: Model\\n\"\n"},
+			[]string{`spec.files: "` + strings.Repeat("n", 64) + `...": holds a launcher document`},
+		},
+		"header key behind an alias": {
+			map[string]string{"p.yaml": valid, "x.yaml": "key: &key apiVersion\n*key : launcher.gokure.dev/v1alpha1\nkind: Model\n"},
+			[]string{"x.yaml: line 1: YAML anchors, aliases and merge keys are not supported"},
+		},
+		"escaped group behind an alias": {
+			map[string]string{"p.yaml": valid, "x.yaml": "v: &v \"launcher\\u002egokure.dev/v1alpha1\"\napiVersion: *v\nkind: Model\n"},
+			[]string{"x.yaml: line 1: YAML anchors, aliases and merge keys are not supported"},
+		},
+		"null path annotation": {
+			map[string]string{"p.yaml": valid, "m.yaml": strings.Replace(modelDocument, "  version: v1\n", "  version: v1\n  annotations: {launcher.gokure.dev/path: null}\n", 1)},
+			[]string{`m.yaml: line 1: metadata.annotations: launcher.gokure.dev/path "null" is outside the package`},
+		},
+		"tag its value does not fit": {
+			map[string]string{"p.yaml": valid + "  checks:\n    - {expr: a, message: !!bool invalid}\n"},
+			[]string{"p.yaml: line 18: ", "!!bool"},
 		},
 		"header behind an alias": {
 			map[string]string{"p.yaml": valid, "x.yaml": "v: &v launcher.gokure.dev/v1alpha1\napiVersion: *v\nkind: Model\n"},
@@ -293,10 +317,12 @@ func TestLoadKeepsDataFiles(t *testing.T) {
 		"crd.yaml":               "apiVersion: apiextensions.k8s.io/v1\nkind: CustomResourceDefinition\n",
 		"templates/notyaml.yaml": "{{ .Values.x }}: [\n",
 		"logo.bin":               "\x00\xff",
+		// A merge key in one document and the API group in another make no header.
+		"values.yaml": "a: &a {color: blue}\n<<: *a\n---\ndescription: launcher.gokure.dev\n",
 	}
 	pkg := load(t, files)
-	if len(pkg.Files) != 5 {
-		t.Errorf("Files holds %d entries, want 5", len(pkg.Files))
+	if len(pkg.Files) != 6 {
+		t.Errorf("Files holds %d entries, want 6", len(pkg.Files))
 	}
 }
 

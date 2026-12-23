@@ -54,8 +54,8 @@ var packageKinds = map[string]bool{
 // and name are refused. No expression is evaluated.
 //
 // A file system error ends the load at once. Otherwise Load reads all files, and
-// the error joins every failure it found, ordered by path and line. A document
-// that fails one check is not checked further, so fixing it can show more.
+// the error joins every failure it found, ordered by path and line. A Package
+// that fails a check of its YAML is not decoded, so fixing it can show more.
 func Load(ctx context.Context, fsys fs.FS) (*Package, error) {
 	l := newLoader()
 	err := fs.WalkDir(fsys, ".", func(name string, d fs.DirEntry, err error) error {
@@ -112,7 +112,7 @@ type loader struct {
 	data     map[string][]byte
 	onDisk   map[string]bool
 	// profiles lists the data files that hold a ClusterProfile.
-	profiles []string
+	profiles []profileFile
 	failures []failure
 }
 
@@ -124,6 +124,15 @@ type packageSource struct {
 	index  int
 	node   *yaml.Node
 	passed bool
+}
+
+// profileFile is a data file that holds a ClusterProfile, and where an error
+// about it points: path, line and the words before the message.
+type profileFile struct {
+	name string
+	path string
+	line int
+	at   string
 }
 
 type failure struct {
@@ -212,7 +221,8 @@ func (l *loader) read(name string, data []byte, stored bool) {
 			continue
 		}
 		line := node.Content[0].Line
-		if l.refuseHiddenHeader(name, data, node) {
+		if err := hiddenHeader(node); err != nil {
+			l.failErr(name, err.Error())
 			continue
 		}
 		apiVersion, kind := scalarField(node.Content[0], "apiVersion"), scalarField(node.Content[0], "kind")
@@ -238,7 +248,7 @@ func (l *loader) read(name string, data []byte, stored bool) {
 	}
 	if !packageFile {
 		if profile {
-			l.profiles = append(l.profiles, name)
+			l.profiles = append(l.profiles, profileFile{name: name, path: name})
 		}
 		l.addData(name, data)
 		return
@@ -252,39 +262,54 @@ func (l *loader) read(name string, data []byte, stored bool) {
 	}
 }
 
-// refuseHiddenHeader refuses a document that states its apiVersion or kind
-// through an alias or a merge key and names the API group: it could be a package
+// hiddenHeader fails for a document whose apiVersion and kind read as the API
+// group only through an alias, a merge key or a tag: it could be a package
 // document that would pass as data.
-func (l *loader) refuseHiddenHeader(name string, data []byte, node *yaml.Node) bool {
+func hiddenHeader(node *yaml.Node) error {
 	m := node.Content[0]
-	if m.Kind != yaml.MappingNode || !bytes.Contains(data, []byte(kurelDomain)) {
-		return false
+	if m.Kind != yaml.MappingNode {
+		return nil
 	}
-	var aliased, merged bool
+	// Only the pairs that can give the header are decoded.
+	pairs := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Line: m.Line}
 	for i := 0; i+1 < len(m.Content); i += 2 {
-		k, v := m.Content[i], m.Content[i+1]
-		merged = merged || k.ShortTag() == "!!merge"
-		aliased = aliased || v.Kind == yaml.AliasNode && (k.Value == "apiVersion" || k.Value == "kind")
+		k := m.Content[i]
+		key := k
+		if k.Kind == yaml.AliasNode {
+			key = k.Alias
+		}
+		if key.Value == "apiVersion" || key.Value == "kind" || k.ShortTag() == "!!merge" {
+			pairs.Content = append(pairs.Content, k, m.Content[i+1])
+		}
 	}
-	if !aliased && (!merged || field(m, "apiVersion") != nil) {
-		return false
+	var header struct {
+		APIVersion string `yaml:"apiVersion"`
+		Kind       string `yaml:"kind"`
 	}
-	err := model.RefuseIndirection(node)
-	if err == nil {
-		return false
+	// A header that does not decode is judged as it is written.
+	if err := pairs.Decode(&header); err != nil {
+		return nil //nolint:nilerr // not a header YAML can read, so it hides nothing
 	}
-	l.failErr(name, err.Error())
-	return true
+	if !strings.HasPrefix(header.APIVersion, kurelDomain+"/") ||
+		header.APIVersion == scalarField(m, "apiVersion") && header.Kind == scalarField(m, "kind") {
+		return nil
+	}
+	if err := model.RefuseIndirection(node); err != nil {
+		return err
+	}
+	return errors.Errorf("line %d: apiVersion and kind must be written as plain strings", m.Line)
 }
 
 // inline sorts one YAML file of spec.files. It is data: a package document
 // stands in the stream or in a file of its own, never here.
 func (l *loader) inline(src packageSource, name string, data []byte) {
 	line := lineAt(src.node, "spec", "files", name)
+	// The name stands in every message about the file, so a long one is cut.
+	at := fmt.Sprintf("spec.files: %q", clip(name))
 	nodes, err := decodeStream(data)
 	if err != nil {
 		if bytes.Contains(data, []byte(kurelDomain)) {
-			l.fail(src.path, line, "spec.files: %q: %s", name, err)
+			l.fail(src.path, line, "%s: %s", at, err)
 		}
 		return
 	}
@@ -293,7 +318,8 @@ func (l *loader) inline(src packageSource, name string, data []byte) {
 		if isEmptyDocument(node) {
 			continue
 		}
-		if l.refuseHiddenHeader(name, data, node) {
+		if err := hiddenHeader(node); err != nil {
+			l.fail(src.path, line, "%s: %s", at, err)
 			continue
 		}
 		apiVersion, kind := scalarField(node.Content[0], "apiVersion"), scalarField(node.Content[0], "kind")
@@ -302,12 +328,20 @@ func (l *loader) inline(src packageSource, name string, data []byte) {
 		case apiVersion == oam.SupportedAPIVersion && kind == clusterProfileKind:
 			profile = true
 		default:
-			l.fail(src.path, line, "spec.files: %q: holds a launcher document of kind %q: spec.files holds data files only", name, kind)
+			l.fail(src.path, line, "%s: holds a launcher document of kind %q: spec.files holds data files only", at, kind)
 		}
 	}
 	if profile {
-		l.profiles = append(l.profiles, name)
+		l.profiles = append(l.profiles, profileFile{name: name, path: src.path, line: line, at: at + ": "})
 	}
+}
+
+// clip cuts a name that a message repeats to 64 bytes.
+func clip(name string) string {
+	if len(name) > 64 {
+		return name[:64] + "..."
+	}
+	return name
 }
 
 // addDocument checks one package document and keeps it.
@@ -324,7 +358,8 @@ func (l *loader) addDocument(name string, data []byte, index int, node *yaml.Nod
 	metadata := field(node.Content[0], "metadata")
 	if metadata != nil {
 		if annotations := field(metadata, "annotations"); annotations != nil && field(annotations, pathAnnotation) != nil {
-			if p := scalarField(annotations, pathAnnotation); !insidePackage(p) {
+			v := field(annotations, pathAnnotation)
+			if p := v.Value; v.ShortTag() != "!!str" || !insidePackage(p) {
 				l.fail(name, line, "metadata.annotations: %s %q is outside the package", pathAnnotation, p)
 			}
 		}
@@ -480,10 +515,7 @@ func (l *loader) checkExamples(pkg *Package, src packageSource) {
 	for _, name := range slices.Sorted(maps.Keys(pkg.Spec.Examples)) {
 		example := pkg.Spec.Examples[name]
 		// The name stands in every message about the example, so a long one is cut.
-		at := "spec.examples." + name
-		if len(name) > 64 {
-			at = "spec.examples." + name[:64] + "..."
-		}
+		at := "spec.examples." + clip(name)
 		for i, values := range example.Values {
 			check(lineAt(src.node, "spec", "examples", name, "values", i), fmt.Sprintf("%s.values[%d]", at, i), values)
 		}
@@ -494,9 +526,9 @@ func (l *loader) checkExamples(pkg *Package, src packageSource) {
 		check(lineAt(src.node, "spec", "examples", name, "profile"), at+".profile", example.Profile)
 		profiles[example.Profile] = true
 	}
-	for _, name := range l.profiles {
-		if !profiles[name] {
-			l.fail(name, 0, "holds a ClusterProfile, which a package may hold only at a path an example names as profile")
+	for _, p := range l.profiles {
+		if !profiles[p.name] {
+			l.fail(p.path, p.line, "%sholds a ClusterProfile, which a package may hold only at a path an example names as profile", p.at)
 		}
 	}
 }
@@ -604,10 +636,14 @@ func checkValues(n *yaml.Node, report func(line int, format string, args ...any)
 	case n.Kind == yaml.ScalarNode:
 		switch tag {
 		// A plain `<<` as a value is the string, although yaml.v3 tags it !!merge.
-		case "!!null", "!!bool", "!!int", "!!str", "!!timestamp", "!!merge":
-		case "!!float":
-			var f float64
-			if n.Decode(&f) == nil && (math.IsNaN(f) || math.IsInf(f, 0)) {
+		case "!!str", "!!merge":
+		case "!!null", "!!bool", "!!int", "!!float", "!!timestamp":
+			// A value that does not fit its tag is found here, where its line is
+			// known.
+			var v any
+			if err := n.Decode(&v); err != nil {
+				report(n.Line, "%s", strings.TrimPrefix(err.Error(), "yaml: "))
+			} else if f, ok := v.(float64); ok && (math.IsNaN(f) || math.IsInf(f, 0)) {
 				report(n.Line, "NaN and Inf are not supported")
 			}
 		default:
