@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"cel.dev/cel-go/common/operators"
 	"cel.dev/cel-go/common/types"
 )
 
@@ -105,6 +106,9 @@ func TestBudgetCoversEveryCallThatTakesAList(t *testing.T) {
 		"size": {{unknown, "x.size()", false}},
 		"_+_":  {{unknown, "x + x", false}},
 		"_[_]": {{unknown, "x[0]", false}},
+		// cel-go charges the elements of the list, and neither copies it
+		"math.@max": {{unknown, "math.greatest(x)", true}},
+		"math.@min": {{unknown, "math.least(x)", true}},
 	}
 
 	env, err := newEnv()
@@ -113,8 +117,9 @@ func TestBudgetCoversEveryCallThatTakesAList(t *testing.T) {
 	}
 	for name, fn := range env.Functions() {
 		// cel.@block is an internal construct of cel-go's optimizer that gives its body and runs
-		// no call of its own, and a disabled declaration cannot be called
-		if name == "cel.@block" || fn.IsDeclarationDisabled() {
+		// no call of its own, and a disabled declaration cannot be called. scanForm refuses the
+		// optional index [?key], so no expression calls _[?_].
+		if name == "cel.@block" || name == operators.OptIndex || fn.IsDeclarationDisabled() {
 			continue
 		}
 		for _, o := range fn.OverloadDecls() {

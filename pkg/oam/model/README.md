@@ -272,11 +272,37 @@ none.
 ## CEL environment
 
 The `apiVersion` of a document fixes the environment, so no document names it: a model means the
-same later. The environment is the CEL standard library plus three extension libraries. Each library has a
-pinned version, because cel-go defaults every library to its newest version and a model would then
-change meaning on an upgrade. The versions are `ext.Strings` 5, `ext.Lists` 3 and `ext.Bindings` 1.
-A golden file lists every function and overload of the environment. A test fails when the list
-changes. No other library is available, so `math`, `sets` and the encoders are refused.
+same later. The environment is the CEL standard library, the optional values and six extension
+libraries. Each has a pinned version, because cel-go defaults every library to its newest version
+and a model would then change meaning on an upgrade. The versions are `ext.Strings` 5,
+`ext.Lists` 3, `ext.Bindings` 1, `ext.Encoders` 2, `ext.Math` 3, `ext.Regex` 0 and
+`cel.OptionalTypes` 0. A golden file lists every function and overload of the environment. A test
+fails when the list changes. No other library is available, so `sets` is refused.
+
+**Added functions.**
+
+| Functions | What they give |
+|---|---|
+| `base64.encode`, `base64.decode`, `base64.encodeUrl`, `base64.decodeUrl` | Base64 text of bytes, and the bytes of a base64 text: `base64.encode(bytes(inputs.name))` |
+| `math.greatest`, `math.least`, `math.abs`, `math.sign`, `math.sqrt`, `math.ceil`, `math.floor`, `math.round`, `math.trunc`, `math.isNaN`, `math.isInf`, `math.isFinite`, `math.bit*` | The math of cel-go |
+| `regex.extract`, `regex.extractAll`, `regex.replace` | A part, all parts, or a replacement by an RE2 pattern. `regex.extract` gives an optional value |
+| `json.encode`, `yaml.encode` | The text of a value, with map keys in byte order at every depth |
+| `json.parse`, `yaml.parse` | The value of a text, as an optional value: none when the text does not parse |
+
+`json.encode` and `yaml.encode` are written by launcher, because cel-go writes map entries in Go
+map order. A map key must be a string. A timestamp, a duration, a type and an optional value are
+refused: write `string(value)`. `NaN` and an infinity are refused. A bytes value is base64 text.
+`yaml.encode` indents by two spaces and ends with a newline. `json.parse` gives an int for a number
+without a point or an exponent and a double for any other. `yaml.parse` gives an int for every whole
+number, also for `1.0`. `json.parse` gives none for a text that is no JSON. `yaml.parse` refuses an
+alias, and a map with two keys that have the same text, such as `1` and `"1"`.
+
+**Optional values.** A document holds no optional value, so a hole that gives one, at any depth, is
+refused: end it with `.orValue(x)`. The optional syntax (`.?key`, `[?key]`, `[?x]`, `{?k: v}`) is
+refused, and so is `.field` or `[k]` on an optional value: take the value with `.orValue(x)` or
+`.value()` first. Each would give a default for a misspelled key, and the first would give null for
+a field that nobody wrote. Where the compiler knows a value only as `dyn`, such as an optional value
+in a list of mixed types, it cannot refuse the selection.
 
 The golden file pins what the environment holds. Some names in it start with `@`:
 `cel.@block`, `@in`, `@not_strictly_false` and `@sortByAssociatedKeys`. CEL source cannot spell
@@ -329,10 +355,10 @@ Four rules keep an expression deterministic and bounded:
   The node limit is a defensive bound. No input was found that reaches it under the size limit,
   and that is not proven.
 - A bind nests at most 8 deep. The limit counts every macro that expands to a bind, not only the
-  `cel.bind` calls you write. In this environment these are `cel.bind` and `sortBy`. Chained `sortBy` calls
+  `cel.bind` calls you write. In this environment these are `cel.bind`, `sortBy` and `optMap`. Chained `sortBy` calls
   nest, because the target of each call is the initializer of the bind before it. So
   `[1].sortBy(x, x)` repeated 9 times is refused, and so are 4 `cel.bind` calls around 5 `sortBy`
-  calls. The `optMap` and `optFlatMap` macros expand to a bind too, and the environment does not load them.
+  calls. The `optFlatMap` macro expands to a bind too, and the environment does not load it.
 
 The four numbers are start values. Raising a limit later breaks no model. Lowering one can.
 
@@ -661,6 +687,16 @@ that a model reaches in cel-go v0.33.2, read again at v0.33.4 and v0.33.5 with n
 nested elements under the legacy cost tracker, and `join` is the one call whose error prints a nested value. A test reads the cel-go version and fails on another one,
 so that the calls are read again when cel-go moves. Since v0.33 each cel-go node reports its own cost from its own `Exec`,
 so every replacement node reports its cost to the cost tracker of the evaluation with the operands and the result that cel-go's node would pass.
+
+**The added functions.** cel-go prices `json` and `yaml` as unbounded, so none of them would run
+under the cost limit. Launcher sets their cost: one unit for each 32 bytes of a parsed text, so one
+site parses about 32 MB at most, and the usual cost of its length for an encoded text. `json.encode`
+and `yaml.encode` pay one step of the budget for each value they visit, and stop before they write
+more than 1,000,000 bytes. `regex.replace` stops before it builds a result over that size, by a
+bound that is loose where the replacement holds `\1`. The three `regex` functions refuse a match
+that would cost more than the limit before it runs, as `matches` does. `math.greatest` and
+`math.least` of a list pay one step for each element, because cel-go charges one step where the type
+of the list is not known. An optional value is compared by the value it holds, under the same budget.
 
 **Charge by size.** cel-go charges a call by the length of its operands and reads the cost after the call
 returns, so a value that many places share, or a call that builds a big output from small operands, ran

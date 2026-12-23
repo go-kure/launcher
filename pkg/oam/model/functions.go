@@ -1,0 +1,363 @@
+package model
+
+import (
+	"bytes"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"math"
+	"regexp"
+	"sort"
+	"strings"
+	"sync"
+	"unicode/utf8"
+
+	"cel.dev/cel-go/cel"
+	"cel.dev/cel-go/common/cost"
+	"cel.dev/cel-go/common/types"
+	"cel.dev/cel-go/common/types/ref"
+	"cel.dev/cel-go/common/types/traits"
+	"cel.dev/cel-go/interpreter"
+	yaml "go.yaml.in/yaml/v3"
+
+	"github.com/go-kure/launcher/pkg/errors"
+)
+
+// The functions of the encoders and regex extensions that the evaluation replaces. cel-go prices
+// every json and yaml function as unbounded, so under a cost limit none of them can run, and it
+// writes map entries in Go map order. regex builds its result before cel-go charges the call.
+
+// parseBytesPerCost is the number of bytes of a text that json.parse and yaml.parse read for one
+// unit of cost. One hole, also with a loop, so parses at most maxExpressionCost times this,
+// 32 MB, and one value more.
+const parseBytesPerCost = 32
+
+// yamlIndent is the indent of yaml.encode, the one of Helm's toYaml.
+const yamlIndent = 2
+
+// callCosts are the costs that replace those of cel-go for the json and yaml functions. A parse
+// costs by the length of its text and an encode by the length of its result.
+func callCosts() []cost.TrackerOption {
+	parsed := func(args []ref.Val, _ ref.Val) *uint64 {
+		text, _ := args[0].(types.String) // the overloads take a string only
+		c := cost.CallCost + uint64(len(text))/parseBytesPerCost
+		return &c
+	}
+	encoded := func(_ []ref.Val, result ref.Val) *uint64 {
+		c := cost.CallCost + uint64(math.Ceil(float64(scalarSize(result))*cost.StringTraversalCostFactor))
+		return &c
+	}
+	var opts []cost.TrackerOption
+	for _, id := range []string{"json_parse_string", "json_parse_string_type", "yaml_parse_string", "yaml_parse_string_type"} {
+		opts = append(opts, cost.OverloadTracker(id, parsed))
+	}
+	for _, id := range []string{"json_encode_dyn", "yaml_encode_dyn"} {
+		opts = append(opts, cost.OverloadTracker(id, encoded))
+	}
+	return opts
+}
+
+// celCall runs src, one call of a cel-go function over the variables a, b, c and d, on values
+// that a replacement node already holds. The program has no decorator of this package.
+func celCall(src string) func(vals []ref.Val) ref.Val {
+	names := []string{"a", "b", "c", "d"}
+	program := sync.OnceValues(func() (cel.Program, error) {
+		var vars []cel.EnvOption
+		for _, n := range names {
+			vars = append(vars, cel.Variable(n, cel.DynType))
+		}
+		env, err := newEnv(vars...)
+		if err != nil {
+			return nil, err
+		}
+		ast, iss := env.Compile(src)
+		if iss.Err() != nil {
+			return nil, iss.Err()
+		}
+		return env.Program(ast)
+	})
+	return func(vals []ref.Val) ref.Val {
+		prog, err := program()
+		if err != nil {
+			return types.NewErr("model: build %s: %v", src, err)
+		}
+		in := map[string]any{}
+		for i, v := range vals {
+			in[names[i]] = v
+		}
+		out, _, err := prog.Eval(in)
+		if err != nil {
+			return types.NewErr("%s", err.Error())
+		}
+		return out
+	}
+}
+
+var (
+	celJSONParse     = celCall("json.parse(a)")
+	celJSONParseType = celCall("json.parse(a, b)")
+	celYAMLParse     = celCall("yaml.parse(a)")
+	celYAMLParseType = celCall("yaml.parse(a, b)")
+	celExtract       = celCall("regex.extract(a, b)")
+	celExtractAll    = celCall("regex.extractAll(a, b)")
+	celRegexReplace  = celCall("regex.replace(a, b, c, d)")
+	celGreatest      = celCall("math.greatest(a)")
+	celLeast         = celCall("math.least(a)")
+)
+
+// budgetedEncode is json.encode and yaml.encode. It writes map keys in byte order at every depth
+// and stops before it writes more than maxValueSize bytes.
+type budgetedEncode struct{ interpreter.InterpretableCall }
+
+func (e *budgetedEncode) Eval(a interpreter.Activation) ref.Val {
+	return interpreter.EvalActivation(a, e.Exec)
+}
+
+func (e *budgetedEncode) Exec(f *interpreter.ExecutionFrame) ref.Val {
+	return execCall(f, e, func(vals []ref.Val) ref.Val { return e.run(budgetOf(f), vals[0]) })
+}
+
+func (e *budgetedEncode) run(b *compareBudget, v ref.Val) ref.Val {
+	c := converter{left: maxResultElements, encoding: true, text: maxValueSize}
+	if e.Function() == "yaml.encode" {
+		c.indent = yamlIndent
+	}
+	data, err := c.toGo(v)
+	// paid also when the walk fails: || drops an error, so a loop could walk the value again
+	b.pay(maxResultElements - max(c.left, 0))
+	if errors.Is(err, errResultSize) {
+		return chargeStop()
+	}
+	var out []byte
+	if err == nil {
+		if e.Function() == "yaml.encode" {
+			out, err = encodeYAML(data)
+		} else {
+			out, err = json.Marshal(data)
+		}
+	}
+	if err != nil {
+		return types.WrapErr(errors.Errorf("%s: %w", e.Function(), err))
+	}
+	if len(out) > maxValueSize {
+		return chargeStop()
+	}
+	return types.String(out)
+}
+
+func encodeYAML(data any) ([]byte, error) {
+	node, err := yamlNode(data)
+	if err != nil {
+		return nil, err
+	}
+	var buf bytes.Buffer
+	enc := yaml.NewEncoder(&buf)
+	enc.SetIndent(yamlIndent)
+	if err := enc.Encode(node); err != nil {
+		return nil, errors.Wrap(err, "write YAML")
+	}
+	if err := enc.Close(); err != nil {
+		return nil, errors.Wrap(err, "write YAML")
+	}
+	return buf.Bytes(), nil
+}
+
+// yamlNode builds the node of v with map keys in byte order, the order json.encode writes. The
+// order of yaml.v3 for map keys reads digit runs as numbers, and a long run overflows it, so the
+// order of such keys would follow the Go map. A bytes value is base64 text, as in JSON.
+func yamlNode(v any) (*yaml.Node, error) {
+	n := &yaml.Node{}
+	switch x := v.(type) {
+	case map[string]any:
+		n.Kind = yaml.MappingNode
+		keys := make([]string, 0, len(x))
+		for k := range x {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			key, err := yamlNode(k)
+			if err != nil {
+				return nil, err
+			}
+			val, err := yamlNode(x[k])
+			if err != nil {
+				return nil, err
+			}
+			n.Content = append(n.Content, key, val)
+		}
+	case []any:
+		n.Kind = yaml.SequenceNode
+		for _, item := range x {
+			val, err := yamlNode(item)
+			if err != nil {
+				return nil, err
+			}
+			n.Content = append(n.Content, val)
+		}
+	case []byte:
+		return yamlNode(base64.StdEncoding.EncodeToString(x))
+	default:
+		if err := n.Encode(x); err != nil {
+			return nil, errors.Wrap(err, "write YAML")
+		}
+	}
+	return n, nil
+}
+
+// budgetedParse is json.parse and yaml.parse. cel-go reads some texts that are no JSON, such as
+// "a","b", so a text that is no JSON gives no value here. A YAML alias can make a value far
+// larger than the text, and two keys with one text would leave one of the two values to the Go
+// map order, so both are refused.
+type budgetedParse struct{ interpreter.InterpretableCall }
+
+func (e *budgetedParse) Eval(a interpreter.Activation) ref.Val {
+	return interpreter.EvalActivation(a, e.Exec)
+}
+
+func (e *budgetedParse) Exec(f *interpreter.ExecutionFrame) ref.Val {
+	return execCall(f, e, e.run)
+}
+
+func (e *budgetedParse) run(vals []ref.Val) ref.Val {
+	str, ok := vals[0].(types.String)
+	isYAML := e.Function() == "yaml.parse"
+	if ok {
+		if len(str) > maxValueSize {
+			return chargeStop()
+		}
+		if !isYAML && !json.Valid([]byte(str)) {
+			return types.OptionalNone
+		}
+		if isYAML {
+			// a text that does not parse is left to cel-go, which gives no value for it
+			var doc yaml.Node
+			if yaml.Unmarshal([]byte(str), &doc) == nil {
+				if err := checkYAMLNode(&doc); err != nil {
+					return types.WrapErr(errors.Errorf("yaml.parse: %w", err))
+				}
+			}
+		}
+	}
+	switch {
+	case isYAML && len(vals) == 2:
+		return celYAMLParseType(vals)
+	case isYAML:
+		return celYAMLParse(vals)
+	case len(vals) == 2:
+		return celJSONParseType(vals)
+	}
+	return celJSONParse(vals)
+}
+
+// checkYAMLNode refuses an alias and a mapping with two keys that have one text. It reads the
+// nodes of go.yaml.in/yaml/v3, the parser of cel-go's yaml.parse, so both read one document.
+func checkYAMLNode(n *yaml.Node) error {
+	if n.Kind == yaml.AliasNode {
+		return errors.Errorf("an alias (*%s) is not allowed", n.Value)
+	}
+	if n.Kind == yaml.MappingNode {
+		seen := map[string]bool{}
+		for i := 0; i < len(n.Content); i += 2 {
+			var key any
+			if n.Content[i].Kind != yaml.ScalarNode || n.Content[i].Decode(&key) != nil {
+				continue // a key that is no scalar has no value in cel-go
+			}
+			text := fmt.Sprint(key)
+			if seen[text] {
+				return errors.Errorf("two map keys have the same text %.50q", text)
+			}
+			seen[text] = true
+		}
+	}
+	for _, c := range n.Content {
+		if err := checkYAMLNode(c); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// budgetedExtremum is math.greatest and math.least of one operand. cel-go charges a list by its
+// length only where the type of the list picks one overload, and one step where it does not, so
+// a loop read a long list again for one step each time. The node pays one step for each element.
+type budgetedExtremum struct{ interpreter.InterpretableCall }
+
+func (e *budgetedExtremum) Eval(a interpreter.Activation) ref.Val {
+	return interpreter.EvalActivation(a, e.Exec)
+}
+
+func (e *budgetedExtremum) Exec(f *interpreter.ExecutionFrame) ref.Val {
+	return execCall(f, e, func(vals []ref.Val) ref.Val {
+		if list, ok := vals[0].(traits.Lister); ok {
+			if sz, ok := list.Size().(types.Int); ok {
+				budgetOf(f).pay(int(sz))
+			}
+		}
+		if e.Function() == "math.@min" {
+			return celLeast(vals)
+		}
+		return celGreatest(vals)
+	})
+}
+
+// budgetedRegex is the three regex functions, with the work of the match checked before it runs
+// as budgetedMatches checks it, and the size of a replacement checked before it is built.
+type budgetedRegex struct{ interpreter.InterpretableCall }
+
+func (e *budgetedRegex) Eval(a interpreter.Activation) ref.Val {
+	return interpreter.EvalActivation(a, e.Exec)
+}
+
+func (e *budgetedRegex) Exec(f *interpreter.ExecutionFrame) ref.Val {
+	return execCall(f, e, e.run)
+}
+
+func (e *budgetedRegex) run(vals []ref.Val) ref.Val {
+	str, ok1 := vals[0].(types.String)
+	pat, ok2 := vals[1].(types.String)
+	if ok1 && ok2 {
+		strCost := math.Ceil((1.0 + float64(utf8.RuneCountInString(string(str)))) * cost.StringTraversalCostFactor)
+		patCost := math.Ceil((1.0 + float64(utf8.RuneCountInString(string(pat)))) * cost.RegexStringLengthCostFactor)
+		if strCost*patCost > maxExpressionCost {
+			panic(interpreter.EvalCancelledError{Cause: interpreter.CostLimitExceeded, Message: "a match over more characters than the cost limit allows"})
+		}
+	}
+	switch e.Function() {
+	case "regex.extract":
+		return celExtract(vals)
+	case "regex.extractAll":
+		return celExtractAll(vals)
+	}
+	count := ref.Val(types.IntNegOne)
+	if len(vals) == 4 {
+		count = vals[3]
+	}
+	repl, ok3 := vals[2].(types.String)
+	if n, ok := count.(types.Int); ok && ok1 && ok2 && ok3 && replaceTooLarge(string(str), string(pat), string(repl), int64(n)) {
+		return chargeStop()
+	}
+	return celRegexReplace([]ref.Val{vals[0], vals[1], vals[2], count})
+}
+
+// replaceTooLarge bounds the result of regex.replace: the text, the replacement once for each
+// match, and for each \N in the replacement the text once more, because the matches do not
+// overlap. A pattern that does not compile is left to cel-go, which names the fault.
+func replaceTooLarge(str, pat, repl string, n int64) bool {
+	if n == 0 {
+		return false
+	}
+	re, err := regexp.Compile(pat)
+	if err != nil {
+		return false
+	}
+	if n < 0 || n > maxValueSize {
+		n = -1
+	}
+	count := len(re.FindAllStringIndex(str, int(n)))
+	if count == 0 {
+		return false
+	}
+	refs := strings.Count(repl, `\`)
+	return float64(len(str))+float64(count)*float64(len(repl))+float64(refs)*float64(len(str)) > maxValueSize
+}

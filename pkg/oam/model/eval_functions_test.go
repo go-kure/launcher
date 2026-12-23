@@ -1,0 +1,265 @@
+package model
+
+import (
+	"fmt"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/go-kure/launcher/pkg/errors"
+)
+
+// One expression for each function of the encoders, math, regex and optional libraries.
+var libraryCases = []struct {
+	name, expr string
+	want       any
+}{
+	{"base64.encode", "base64.encode(b'a')", "YQ=="},
+	{"base64.decode", "base64.decode('YQ==')", []byte("a")},
+	{"base64.encodeUrl", `base64.encodeUrl(b'\xfb\xff')`, "-_8="},
+	{"base64.decodeUrl", `base64.decodeUrl('-_8=') == b'\xfb\xff'`, true},
+
+	{"math.greatest", "math.greatest(1, 2)", int64(2)},
+	{"math.least of a list", "math.least([3, 1, 2])", int64(1)},
+	{"math.ceil", "math.ceil(1.5)", float64(2)},
+	{"math.floor", "math.floor(1.5)", float64(1)},
+	{"math.round", "math.round(1.5)", float64(2)},
+	{"math.trunc", "math.trunc(1.5)", float64(1)},
+	{"math.abs", "math.abs(-3)", int64(3)},
+	{"math.sign", "math.sign(-3)", int64(-1)},
+	{"math.sqrt", "math.sqrt(4.0)", float64(2)},
+	{"math.isNaN", "math.isNaN(0.0 / 0.0)", true},
+	{"math.isInf", "math.isInf(1.0 / 0.0)", true},
+	{"math.isFinite", "math.isFinite(1.0)", true},
+	{"math.bitAnd", "math.bitAnd(6, 3)", int64(2)},
+	{"math.bitOr", "math.bitOr(6, 3)", int64(7)},
+	{"math.bitXor", "math.bitXor(6, 3)", int64(5)},
+	{"math.bitNot", "math.bitNot(0)", int64(-1)},
+	{"math.bitShiftLeft", "math.bitShiftLeft(1, 3)", int64(8)},
+	{"math.bitShiftRight", "math.bitShiftRight(8, 3)", int64(1)},
+
+	{"regex.extract", `regex.extract('item-A', 'item-(\\w+)').orValue('')`, "A"},
+	{"regex.extract without a match", "regex.extract('abc', 'x').hasValue()", false},
+	{"regex.extractAll", `regex.extractAll('a1 b2', '\\d')`, []any{"1", "2"}},
+	{"regex.replace", `regex.replace('foo bar', '(fo)o (ba)r', '\\2 \\1')`, "ba fo"},
+	{"regex.replace with a count", "regex.replace('banana', 'a', 'x', 1)", "bxnana"},
+	{"regex.replace with no replacement", "regex.replace('banana', 'a', 'x', 0)", "banana"},
+
+	{
+		"json.encode sorts keys at every depth",
+		"json.encode({'b': [{'d': 1, 'c': 2}], 'a': 'x<'})",
+		`{"a":"x\u003c","b":[{"c":2,"d":1}]}`,
+	},
+	{"json.encode bytes", "json.encode(b'a')", `"YQ=="`},
+	{"json.encode a whole double", "json.encode(2.0)", "2"},
+	{"json.encode a large int", "json.encode(9007199254740993)", "9007199254740993"},
+	{"json.encode null", "json.encode(null)", "null"},
+	{"yaml.encode sorts keys", "yaml.encode({'b': 1, 'a': [{'d': 1, 'c': 2}]})", "a:\n  - c: 2\n    d: 1\nb: 1\n"},
+	{"yaml.encode quotes look-alikes", "yaml.encode(['123', 'true', '2024-01-01'])", "- \"123\"\n- \"true\"\n- \"2024-01-01\"\n"},
+	{"yaml.encode bytes", "yaml.encode(b'a')", "YQ==\n"},
+
+	{"json.parse", `json.parse('{"a":1}').value().a == 1`, true},
+	{"json.parse with a type", "json.parse('5', int).value()", int64(5)},
+	{"json.parse of two texts", `json.parse('"a","b"').hasValue()`, false},
+	{"json.parse of a hex number", "json.parse('0x1p4').hasValue()", false},
+	{"yaml.parse", "yaml.parse('a: 1').value().a == 1", true},
+	{"yaml.parse with a type", "yaml.parse('5', int).value()", int64(5)},
+	{"yaml.parse rewrites a date", "yaml.parse('d: 2026-01-01').value().d", "2026-01-01T00:00:00Z"},
+	{
+		"yaml round trip keeps look-alike strings",
+		"cel.bind(x, ['123', 'true', 'null', '1e3', '2024-01-01', 'a: b', ''], yaml.parse(yaml.encode(x)).value() == x)",
+		true,
+	},
+
+	{"optional.of", "optional.of(1).value()", int64(1)},
+	{"optional.none", "optional.none().orValue(2)", int64(2)},
+	{"optional.ofNonZeroValue", "optional.ofNonZeroValue('').hasValue()", false},
+	{"or", "optional.none().or(optional.of(3)).value()", int64(3)},
+	{"optMap", "optional.of(1).optMap(v, v + 1).value()", int64(2)},
+	{"== on optional values", "optional.of([1]) == optional.of([1])", true},
+	{"!= on optional values", "optional.of([1]) != optional.of([2])", true},
+	{"== of an optional and none", "optional.of(1) == optional.none()", false},
+}
+
+func TestLibraryFunctionsEvaluate(t *testing.T) {
+	for _, tc := range libraryCases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := evalValue(t, tc.expr)
+			if err != nil || !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("%s gave %#v, %v, want %#v", tc.expr, got, err, tc.want)
+			}
+		})
+	}
+}
+
+// Two builds of one expression give the same bytes, also over maps with many keys.
+func TestLibraryFunctionsAreStable(t *testing.T) {
+	many := "cel.bind(m, {" + mapLiteral(40) + "}, [json.encode(m), yaml.encode(m), base64.encode(bytes(json.encode(m)))])"
+	exprs := []string{many}
+	for _, tc := range libraryCases {
+		exprs = append(exprs, tc.expr)
+	}
+	for _, expr := range exprs {
+		first, err := evalValue(t, expr)
+		if err != nil {
+			t.Errorf("%s: %v", expr, err)
+			continue
+		}
+		for range 5 {
+			again, err := evalValue(t, expr)
+			if err != nil || fmt.Sprintf("%#v", again) != fmt.Sprintf("%#v", first) {
+				t.Errorf("%s gave %#v, then %#v, %v", expr, first, again, err)
+				break
+			}
+		}
+	}
+}
+
+func mapLiteral(n int) string {
+	var entries []string
+	for i := range n {
+		entries = append(entries, fmt.Sprintf("'k%d': {'x%d': %d, 'a': 1}", i, i, i))
+	}
+	return strings.Join(entries, ", ")
+}
+
+// A field that an author did not write is null, so optional syntax would read it as present.
+func TestOptionalSyntaxAndOptionalResultsRefused(t *testing.T) {
+	const syntax, result = "optional syntax", ".orValue("
+	cases := []struct{ name, expr, cause string }{
+		{"select", "{'a': 1}.?a.orValue(2)", syntax},
+		{"select of an input", "inputs.config.?items.orValue([])", syntax},
+		{"index of a map", "{'a': 1}[?'a'].orValue(2)", syntax},
+		{"index of a list", "[1][?0].orValue(2)", syntax},
+		{"list element", "[?optional.of(1)]", syntax},
+		{"map entry", "{?'a': optional.of(1)}", syntax},
+		{"inside a macro", "[1].map(x, {'a': x}.?a.orValue(0))", syntax},
+		{"the result", "optional.of(1)", result},
+		{"inside a list", "[optional.of(1)]", result},
+		{"inside a map", "{'a': optional.none()}", result},
+		{"a library result", "regex.extract(inputs.image, 'a')", result},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			wantRefusal(t, oneValue(t, "${"+tc.expr+"}"), "spec.locals[0].expr", tc.cause)
+		})
+	}
+}
+
+// optMap expands to a bind, so it counts against the depth limit of a bind.
+func TestOptMapCountsAsABind(t *testing.T) {
+	nest := func(n int) string {
+		return "${" + strings.Repeat("optional.of(1).optMap(x, ", n) + "x" + strings.Repeat(")", n) + ".hasValue()}"
+	}
+	mustCompile(t, oneValue(t, nest(maxBindDepth)))
+	wantRefusal(t, oneValue(t, nest(maxBindDepth+1)), "spec.locals[0].expr", "nesting")
+}
+
+// cel-go selects a field of an optional value without syntax of its own, and gives no value
+// for a key that is absent, so it has the silent default of .?key. It is refused on the type,
+// wherever the value sits.
+func TestSelectionFromOptionalRefused(t *testing.T) {
+	const cause, parsed = ".orValue(x) or .value() first", `json.parse('{"name":"a"}')`
+	cases := []struct{ name, expr string }{
+		{"a field", parsed + ".nope.orValue('x')"},
+		{"a field of a field", parsed + ".a.b.orValue('x')"},
+		{"a key", parsed + "['nope'].orValue('x')"},
+		{"a list element", "optional.of([1])[0].orValue(2)"},
+		{"without orValue", parsed + ".nope"},
+		{"a bind variable", "cel.bind(o, " + parsed + ", o.nope.orValue('x'))"},
+		{"a loop variable", "[" + parsed + "].map(o, o.nope.orValue('x'))"},
+		{"a loop variable in a test", "[" + parsed + "].all(o, o['nope'].orValue('x') == 'x')"},
+		{"inside optMap", "optional.of(" + parsed + ").optMap(v, v.nope.orValue('x')).orValue('y')"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			wantRefusal(t, oneValue(t, "${"+tc.expr+"}"), "spec.locals[0].expr", cause)
+		})
+	}
+	// a local cannot hold an optional value, so no later site can select from one
+	t.Run("a local", func(t *testing.T) {
+		wantRefusal(t, oneValue(t, "${"+parsed+"}"), "spec.locals[0].expr", "the result is an optional value")
+	})
+	// the value taken first, a field of it is a field of data
+	t.Run("after value", func(t *testing.T) {
+		got, err := evalValue(t, parsed+".value().name")
+		if err != nil || got != "a" {
+			t.Errorf("got %v, %v, want a", got, err)
+		}
+	})
+}
+
+func TestLibraryFunctionRefusals(t *testing.T) {
+	cases := []struct{ name, expr, cause string }{
+		{"a timestamp", "json.encode(timestamp('2026-01-01T00:00:00Z'))", "write string("},
+		{"a duration", "yaml.encode([duration('1h')])", "write string("},
+		{"a type", "json.encode(type(1))", "no place in a document"},
+		{"an optional in a mixed list", "json.encode([1, optional.of(1)])", "optional"},
+		{"an integer key", "json.encode({1: 2})", "keys must be strings"},
+		{"NaN", "yaml.encode(0.0 / 0.0)", "NaN"},
+		{"a yaml alias", `yaml.parse('a: &x [1]\nb: *x').hasValue()`, "alias"},
+		{"yaml keys with one text", `yaml.parse('{1: a, "1": b}').hasValue()`, "same text"},
+		{"a bad pattern", "regex.extract('a', '(').hasValue()", "missing closing"},
+		{"two capture groups", "regex.extract('a', '(a)(b)').hasValue()", "capturing group"},
+		{"a bad replacement", `regex.replace('a', 'a', '\\2')`, "group"},
+		{"a bad base64 text", "base64.decode('!!')", "illegal base64"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := evalValue(t, tc.expr)
+			if err == nil || !strings.Contains(err.Error(), tc.cause) {
+				t.Errorf("%s gave %v, want an error with %q", tc.expr, err, tc.cause)
+			}
+		})
+	}
+}
+
+// long1m is a text of 1,000,000 '[', built in the expression.
+const long1m = "lists.range(100000).map(i, '[[[[[[[[[[').join('')"
+
+func TestLibraryFunctionsAreBounded(t *testing.T) {
+	aliases := `'a: &a [x,x,x,x,x,x,x,x,x]\nb: &b [*a,*a,*a,*a,*a,*a,*a,*a,*a]\nc: &c [*b,*b,*b,*b,*b,*b,*b,*b,*b]\nd: [*c,*c,*c,*c,*c,*c,*c,*c,*c]'`
+	long := "'" + strings.Repeat("a", 3000) + "'"
+	stopped := []struct{ name, expr string }{
+		{"json.encode of a shared nest", nested4(60, "json.encode(d).size()")},
+		{"yaml.encode of a shared nest", nested4(60, "yaml.encode(d).size()")},
+		{"== on optional shared nests", nested4(60, "optional.of(d) == optional.of(d)")},
+		{"in with optional shared nests", nested4(60, "optional.of(d) in [optional.of(d)]")},
+		{"yaml.encode of a deep nest", "cel.bind(a, [[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]], cel.bind(b, lists.range(100).map(i, a), cel.bind(c, lists.range(100).map(i, b), yaml.encode(c).size())))"},
+		{"json.encode of a long text many times", fmt.Sprintf("cel.bind(s, %s, json.encode(lists.range(20).map(i, s)).size())", long100k)},
+		{"a long text and a long pattern", fmt.Sprintf("regex.extract(%s, %s).hasValue()", long100k, long)},
+		{"replace with a large result", fmt.Sprintf("cel.bind(s, %s, regex.replace(s, 'x', %s).size())", long100k, long)},
+		{"replace with many references", fmt.Sprintf("cel.bind(s, %s, regex.replace(s, '(x+)', %s).size())", long100k, "'"+strings.Repeat(`\\1`, 20)+"'")},
+		{"json.parse in a loop", fmt.Sprintf("cel.bind(s, '\"' + %s + '\"', lists.range(1000).all(i, json.parse(s).hasValue()))", long100k)},
+		{"yaml.parse in a loop", fmt.Sprintf("cel.bind(s, %s, lists.range(1000).all(i, yaml.parse(s).hasValue()))", long100k)},
+	}
+	for _, tc := range stopped {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := evalValue(t, tc.expr)
+			if !errors.Is(err, ErrCostLimit) {
+				t.Errorf("gave %.100v, %v, want ErrCostLimit", got, err)
+			}
+		})
+	}
+	t.Run("an alias bomb", func(t *testing.T) {
+		if _, err := evalValue(t, "yaml.parse("+aliases+").hasValue()"); err == nil || !strings.Contains(err.Error(), "alias") {
+			t.Errorf("got %v, want an alias refusal", err)
+		}
+	})
+	for _, fn := range []string{"json.parse", "yaml.parse"} {
+		t.Run(fn+" of a deep text", func(t *testing.T) {
+			got, err := evalValue(t, fmt.Sprintf("%s(%s).hasValue()", fn, long1m))
+			if err == nil && got != false {
+				t.Errorf("got %v, want an error or no value", got)
+			}
+		})
+	}
+	// cel-go has no text for an optional value, so format ends at it and walks nothing inside.
+	// The conditional keeps cel-go from checking the arguments at compile.
+	t.Run("format of an optional", func(t *testing.T) {
+		got, err := evalValue(t, nested4(60, "'%s'.format(true ? [[1, optional.of(d)]] : [])"))
+		if err == nil || !strings.Contains(err.Error(), "optional_type") {
+			t.Errorf("got %.100v, %v, want the format error for an optional", got, err)
+		}
+	})
+}

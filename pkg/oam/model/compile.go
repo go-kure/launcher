@@ -1,11 +1,13 @@
 package model
 
 import (
+	"slices"
 	"sort"
 	"strconv"
 
 	"cel.dev/cel-go/cel"
 	celast "cel.dev/cel-go/common/ast"
+	"cel.dev/cel-go/common/operators"
 	"cel.dev/cel-go/common/types"
 
 	"github.com/go-kure/launcher/pkg/errors"
@@ -178,6 +180,12 @@ func checkHole(env *cel.Env, path, inner string, forms *formScope, declared map[
 	if iss != nil && iss.Err() != nil {
 		return nil, nil, invalid(path, "%s", iss.Err())
 	}
+	if selectsFromOptional(checked.NativeRep()) {
+		return nil, nil, invalid(path, "a field or a key of an optional value is not available in expressions: take the value with .orValue(x) or .value() first")
+	}
+	if holdsOptional(checked.OutputType()) {
+		return nil, nil, invalid(path, "the result is an optional value, which a document cannot hold: write .orValue(x) to give it a default")
+	}
 	if root := checked.NativeRep().Expr(); root.Kind() == celast.IdentKind {
 		if t := declared[root.AsIdent()]; t != nil {
 			return checked, t, nil
@@ -186,8 +194,45 @@ func checkHole(env *cel.Env, path, inner string, forms *formScope, declared map[
 	return checked, checked.OutputType(), nil
 }
 
-// refuseForm reads a parsed expression for two forms that the type check cannot name.
+// holdsOptional reports whether a value of type t is or holds an optional value.
+func holdsOptional(t *cel.Type) bool {
+	return isOptional(t) || slices.ContainsFunc(t.Parameters(), holdsOptional)
+}
+
+func isOptional(t *cel.Type) bool {
+	return t.Kind() == types.OpaqueKind && t.TypeName() == "optional_type"
+}
+
+// selectsFromOptional reports whether the checked expression reads .field or [k] of a value
+// whose type is optional. cel-go gives no value there for a key that is absent, so it has the
+// silent default of the optional syntax that scanForm refuses. It is decided on the type, so it
+// holds for a variable of a bind or a loop too. A value of type dyn is not known to be optional.
+func selectsFromOptional(checked *celast.AST) bool {
+	found := false
+	celast.PreOrderVisit(checked.Expr(), celast.NewExprVisitor(func(e celast.Expr) {
+		var operand celast.Expr
+		switch {
+		case e.Kind() == celast.SelectKind:
+			operand = e.AsSelect().Operand()
+		case e.Kind() == celast.CallKind && e.AsCall().FunctionName() == operators.Index:
+			operand = e.AsCall().Args()[0]
+		default:
+			return
+		}
+		found = found || isOptional(checked.GetType(operand.ID()))
+	}))
+	return found
+}
+
+// optionalSyntax is the refusal of .?key, [?key], [?x] and {?k: v}.
+const optionalSyntax = "optional syntax (.?key, [?key]) is not available in expressions: a field that nobody wrote is null, so write x.key == null ? 'x' : x.key, and for a key of parsed data 'key' in m ? m.key : 'x'"
+
+// refuseForm reads a parsed expression for the forms that the type check cannot name.
 // It returns the first reason, or the empty string.
+//
+// The optional syntax is refused. It reads a field as absent only when the map lacks the key,
+// and an input field that nobody wrote is present and null, so it would give null where the
+// author wrote a default, and the default for a misspelled key.
 //
 // has() is refused. An input is a qualified variable and not a map field, so has() has
 // nothing to test. A model tests an optional input with `== null`, and a key of an object
@@ -237,6 +282,9 @@ func scanForm(e celast.Expr, st scanState, forms *formScope) string {
 		return first(op)
 	case celast.CallKind:
 		call := e.AsCall()
+		if fn := call.FunctionName(); fn == operators.OptSelect || fn == operators.OptIndex {
+			return optionalSyntax
+		}
 		if call.IsMemberFunction() {
 			if msg := first(call.Target()); msg != "" {
 				return msg
@@ -261,10 +309,16 @@ func scanForm(e celast.Expr, st scanState, forms *formScope) string {
 		}
 		return first(call.Args()...)
 	case celast.ListKind:
+		if len(e.AsList().OptionalIndices()) > 0 {
+			return optionalSyntax
+		}
 		return first(e.AsList().Elements()...)
 	case celast.MapKind:
 		for _, entry := range e.AsMap().Entries() {
 			me := entry.AsMapEntry()
+			if me.IsOptional() {
+				return optionalSyntax
+			}
 			if msg := first(me.Key(), me.Value()); msg != "" {
 				return msg
 			}

@@ -463,7 +463,7 @@ func (w *walker) build(path, text string, spec siteSpec) (*site, error) {
 		}
 		s.reads = appendComponentReads(s.reads, ast, w.conds)
 		s.inputReads = append(s.inputReads, inputReadsOf(ast)...)
-		prog, err := env.Program(ast, cel.CostLimit(maxExpressionCost), cel.CustomDecorator(compareDecorator), cel.CustomDecorator(chargeDecorator), cel.InterruptCheckFrequency(interruptCheckFrequency))
+		prog, err := env.Program(ast, cel.CostLimit(maxExpressionCost), cel.CostTrackerOptions(callCosts()...), cel.CustomDecorator(compareDecorator), cel.CustomDecorator(chargeDecorator), cel.InterruptCheckFrequency(interruptCheckFrequency))
 		if err != nil {
 			return nil, invalid(path, "%s", err)
 		}
@@ -821,7 +821,29 @@ func textOf(v ref.Val) (string, error) {
 var errResultSize = errors.New("model: result holds too many elements")
 
 // converter copies CEL results to Go data and counts the list elements and map entries it makes.
-type converter struct{ left int }
+// For json.encode and yaml.encode, encoding is set and text is the bytes that are left for the
+// written form: every string and key, a few bytes for each element, and for yaml the indent of
+// each line, indent times depth. It is a bound while the value is walked; the written result is
+// checked again.
+type converter struct {
+	left          int
+	encoding      bool
+	text          int
+	indent, depth int
+}
+
+// write counts n bytes of the written form that hold newlines line breaks.
+func (c *converter) write(n, newlines int) error {
+	if !c.encoding {
+		return nil
+	}
+	// a long line is folded, so it counts one break for each 40 bytes too
+	c.text -= n + 2 + c.indent*c.depth*(1+newlines+n/40)
+	if c.text < 0 {
+		return errResultSize
+	}
+	return nil
+}
 
 // take counts one element and reports errResultSize when the budget is spent.
 func (c *converter) take() error {
@@ -866,14 +888,26 @@ func (c *converter) toGo(v ref.Val) (any, error) {
 		if len(x) > maxValueSize {
 			return nil, errors.Errorf("%w: a string holds more than %d bytes", ErrCostLimit, maxValueSize)
 		}
+		if c.encoding {
+			if err := c.write(len(x), strings.Count(string(x), "\n")); err != nil {
+				return nil, err
+			}
+		}
 		return string(x), nil
 	case types.Bytes:
 		if err := c.takeN(len(x)); err != nil {
 			return nil, err
 		}
+		if err := c.write(len(x)/3*4, 0); err != nil {
+			return nil, err
+		}
 		return append([]byte{}, x...), nil
+	case types.Timestamp, types.Duration:
+		return nil, errors.Errorf("a %s value has no place in a document: write string(value)", v.Type())
 	case traits.Mapper:
 		out := map[string]any{}
+		c.depth++
+		defer func() { c.depth-- }()
 		for it := x.Iterator(); it.HasNext() == types.True; {
 			if err := c.take(); err != nil {
 				return nil, err
@@ -890,6 +924,9 @@ func (c *converter) toGo(v ref.Val) (any, error) {
 			if err := c.takeN(2 * (len(k) / compareBytesPerStep)); err != nil {
 				return nil, err
 			}
+			if err := c.write(len(k), 0); err != nil {
+				return nil, err
+			}
 			e, err := c.toGo(x.Get(k))
 			if err != nil {
 				return nil, err
@@ -899,8 +936,13 @@ func (c *converter) toGo(v ref.Val) (any, error) {
 		return out, nil
 	case traits.Lister:
 		out := []any{}
+		c.depth++
+		defer func() { c.depth-- }()
 		for it := x.Iterator(); it.HasNext() == types.True; {
 			if err := c.take(); err != nil {
+				return nil, err
+			}
+			if err := c.write(0, 0); err != nil {
 				return nil, err
 			}
 			e, err := c.toGo(it.Next())

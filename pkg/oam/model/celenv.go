@@ -33,22 +33,33 @@ const (
 // The versions of the cel-go extension libraries of the expression environment. The
 // apiVersion of a document fixes that environment, and no document names it. Each library
 // defaults to its newest version, so without a pin a cel-go upgrade would change what
-// a model means. These are the highest versions of cel-go v0.31.0 and v0.32.0. The golden file
-// testdata/celenv1-functions.txt freezes the resulting function set.
+// a model means. The golden file testdata/celenv1-functions.txt freezes the resulting
+// function set. optionalVersion is 0, the smallest set of the optional values that the
+// encoders and regex libraries give; scanForm refuses the optional syntax.
 const (
 	stringsVersion  = 5
 	listsVersion    = 3
 	bindingsVersion = 1
+	optionalVersion = 0
+	encodersVersion = 2
+	mathVersion     = 3
+	regexVersion    = 0
 )
 
-// newEnv builds the expression environment: the CEL standard library and the strings,
-// lists and bindings extensions at the pinned versions, the parser limits, and the
-// validators of this package. vars declare the variables of one scope.
+// newEnv builds the expression environment: the CEL standard library, the optional values
+// and the strings, lists, bindings, encoders, math and regex extensions at the pinned
+// versions, the parser limits, and the validators of this package. vars declare the
+// variables of one scope.
 func newEnv(vars ...cel.EnvOption) (*cel.Env, error) {
 	opts := []cel.EnvOption{
 		ext.Strings(ext.StringsVersion(stringsVersion)),
 		ext.Lists(ext.ListsVersion(listsVersion)),
 		ext.Bindings(ext.BindingsVersion(bindingsVersion)),
+		// before the regex library, which requires it
+		cel.OptionalTypes(cel.OptionalTypesVersion(optionalVersion)),
+		ext.Encoders(ext.EncodersVersion(encodersVersion)),
+		ext.Math(ext.MathVersion(mathVersion)),
+		ext.Regex(ext.RegexVersion(regexVersion)),
 		cel.ParserExpressionSizeLimit(maxExpressionSize),
 		cel.ParserRecursionLimit(maxRecursionDepth),
 		cel.ExpressionNodeLimit(maxNodeCount),

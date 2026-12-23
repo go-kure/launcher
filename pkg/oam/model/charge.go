@@ -126,6 +126,16 @@ func chargeDecorator(i interpreter.Interpretable) (interpreter.Interpretable, er
 			call = &budgetedMatches{InterpretableCall: x}
 		case "format":
 			call = &budgetedFormat{InterpretableCall: x}
+		case "json.encode", "yaml.encode":
+			call = &budgetedEncode{InterpretableCall: x}
+		case "json.parse", "yaml.parse":
+			call = &budgetedParse{InterpretableCall: x}
+		case "regex.extract", "regex.extractAll", "regex.replace":
+			call = &budgetedRegex{InterpretableCall: x}
+		case "math.@max", "math.@min":
+			if len(x.Args()) == 1 {
+				call = &budgetedExtremum{InterpretableCall: x}
+			}
 		}
 		return &chargedCall{InterpretableCall: call}, nil
 	case interpreter.InterpretableAttribute:
