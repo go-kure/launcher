@@ -15,8 +15,8 @@ consumer can offer the values as a selection. That holds for every property the 
 declares, and for the fields one level inside an object or list item it leaves open
 (`strategy.type`, `privateKey.algorithm`, `webhooks[].failurePolicy`): the schema declares
 those fields, and the object stays open for its other keys. A kind of the core Kubernetes API
-declares its fixed sets at every depth (below); on another kind, a field further down that the
-schema does not declare is left to the API server. The values are what the API server's
+or of the Gateway API declares its fixed sets at every depth (below); on another kind, a field
+further down that the schema does not declare is left to the API server. The values are what the API server's
 validation accepts for that field: the CRD's enum, else the constants of the linked API type,
 narrowed where the validation takes fewer (a webhook's `sideEffects` is `None` or
 `NoneOnDryRun`; the `reason` of an admission policy validation is `Forbidden`, `Invalid` or
@@ -62,6 +62,19 @@ an open derived object with no value schema it reads a declared key in any lette
 build does.
 `TestComponentSchemas_FullDepth` fails on a property tree of any Component Kind that stops short,
 unless `testdata/full_depth_gaps.txt` or its left-out list names the path.
+
+The ten Gateway API kinds publish their fields to the full depth the same way. The Gateway API
+types describe nothing themselves, so their descriptions and fixed sets are generated from the
+experimental-channel CRDs of the linked module, and a field only that channel has is published
+too. A value outside such a set is refused by the schema check, where the build took it and only
+the API server refused it before:
+
+```text
+properties.rules[0].matches[0].path.type: value Foo not in allowed set [Exact PathPrefix RegularExpression ]
+```
+
+`""` is listed where the kind takes it. The two client certificate `validation.mode` fields of a
+Gateway's `tls.frontend` refuse it, as they did before, and now with the schema check's text.
 
 A property's `Description` says what the property means and what an author may set. It
 never names an issue or a pull request: a consumer publishes each description verbatim, for

@@ -36,7 +36,7 @@ func gatewayRouteParentRefs(spec string) oam.PropertySchema {
 		Description: spec + "parentRefs: the Gateways (or other parents) the route attaches to, at most 32. No parent is defaulted.",
 		Items: &oam.PropertySchema{
 			Type: oam.PropertyTypeObject, AdditionalProperties: true,
-			Description: "One parent: `name`, required, with optional `group`, `kind`, `namespace`, `sectionName` and `port`." + gatewayDecoded + "ParentReference in its API reference.",
+			Description: "One parent the route attaches to, named by `name`.",
 		},
 	}
 }

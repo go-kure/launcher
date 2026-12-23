@@ -32,10 +32,10 @@ func (h *GatewayHandler) CanHandle(componentType string) bool {
 }
 
 // PropertySchema declares every top-level gatewayv1.GatewaySpec field by its
-// json name. Structured fields are open objects whose content is checked by
-// the strict decode, not by this schema.
+// json name. Below each property are the fields of its type (withAPIDepth);
+// the objects stay open, and an unknown key is left to the strict decode.
 func (h *GatewayHandler) PropertySchema() map[string]oam.PropertySchema {
-	return publishNestedRequired("gateway", h.declaredSchema())
+	return withoutRefusedEmpty(withAPIDepth("gateway", publishNestedRequired("gateway", h.declaredSchema())), gatewayKind.defaultedZeros)
 }
 
 // declaredSchema is PropertySchema before publishNestedRequired.
@@ -49,27 +49,27 @@ func (h *GatewayHandler) declaredSchema() map[string]oam.PropertySchema {
 		"listeners": {
 			Type: oam.PropertyTypeArray, Required: true,
 			Description: "Required. " + spec + "listeners: the logical endpoints bound on the Gateway's addresses, at least one and at most 64, each of a unique name and a unique combination of port, protocol and hostname.",
-			Items:       gatewayListenerItems("Listener"),
+			Items:       gatewayListenerItems(),
 		},
 		"addresses": {
 			Type:        oam.PropertyTypeArray,
 			Description: spec + "addresses: the addresses requested for the Gateway, at most 16. Unset, the controller assigns one.",
 			Items: &oam.PropertySchema{
 				Type: oam.PropertyTypeObject, AdditionalProperties: true,
-				Description: "One address: `type` (IPAddress, the API's default, Hostname, or a domain-prefixed one), `value` and `routability`, an experimental-channel field." + gatewayDecoded + "GatewaySpecAddress in its API reference.",
+				Description: "One address. Its `type` is IPAddress (the API's default), Hostname or a domain-prefixed one; `routability` is an experimental-channel field.",
 			},
 		},
 		"infrastructure": {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true,
-			Description: spec + "infrastructure: what the controller applies to the resources it creates for the Gateway: `labels` (at most 8) and `annotations` (at most 16), and `parametersRef` (`group`, `kind` and `name`, all three required), an object of the Gateway's namespace that holds its configuration. These are not the Gateway's own labels and annotations." + gatewayDecoded + "GatewayInfrastructure in its API reference.",
+			Description: spec + "infrastructure: what the controller applies to the resources it creates for the Gateway. Its labels and annotations are not the Gateway's own; `parametersRef` names an object of the Gateway's namespace.",
 		},
 		"allowedListeners": {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true,
-			Description: spec + "allowedListeners: the namespaces whose ListenerSets may attach to the Gateway: `namespaces` with `from` (All, Selector, Same, or None, the API's default) and `selector`. Unset, none may." + gatewayDecoded + "AllowedListeners in its API reference.",
+			Description: spec + "allowedListeners: the namespaces whose ListenerSets may attach to the Gateway. Unset, none may.",
 		},
 		"tls": {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true,
-			Description: spec + "tls: the Gateway-wide TLS configuration: `backend` (`clientCertificateRef`, the client certificate the Gateway presents to its backends) and `frontend` (`default`, required, and `perPort`, each with the `validation` of client certificates: `caCertificateRefs`, required, and `mode`)." + gatewayDecoded + "GatewayTLSConfig in its API reference.",
+			Description: spec + "tls: the Gateway-wide TLS configuration, toward the backends and for client certificates.",
 		},
 		"defaultScope": withEnum(oam.PropertySchema{
 			Type:        oam.PropertyTypeString,

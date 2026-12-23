@@ -31,16 +31,21 @@ func (h *HTTPRouteHandler) CanHandle(componentType string) bool {
 }
 
 // PropertySchema declares every top-level gatewayv1.HTTPRouteSpec field by its
-// json name. Structured fields are open objects whose content is checked by
-// the strict decode, not by this schema.
+// json name. Below each property are the fields of its type (withAPIDepth);
+// the objects stay open, and an unknown key is left to the strict decode.
 func (h *HTTPRouteHandler) PropertySchema() map[string]oam.PropertySchema {
+	return withAPIDepth("httproute", h.declaredSchema())
+}
+
+// declaredSchema is what launcher states of the fields.
+func (h *HTTPRouteHandler) declaredSchema() map[string]oam.PropertySchema {
 	return map[string]oam.PropertySchema{
 		"parentRefs": {
 			Type:        oam.PropertyTypeArray,
 			Description: "HTTPRoute spec.parentRefs: the Gateways (or other parents) the route attaches to. No parent is defaulted.",
 			Items: &oam.PropertySchema{
 				Type: oam.PropertyTypeObject, AdditionalProperties: true,
-				Description: "One parent: `name`, with optional `group`, `kind`, `namespace`, `sectionName` and `port`. Decoded strictly into ParentReference.",
+				Description: "One parent the route attaches to, named by `name`.",
 			},
 		},
 		"useDefaultGateways": withEnum(oam.PropertySchema{
@@ -57,7 +62,7 @@ func (h *HTTPRouteHandler) PropertySchema() map[string]oam.PropertySchema {
 			Description: "HTTPRoute spec.rules: the routing rules, each matching requests and sending them to backends.",
 			Items: &oam.PropertySchema{
 				Type: oam.PropertyTypeObject, AdditionalProperties: true,
-				Description: "One rule: `matches`, `filters`, `backendRefs`, `timeouts` and the rest of HTTPRouteRule, decoded strictly into it.",
+				Description: "One rule of the route: what it matches, and what it does with a matching request.",
 			},
 		},
 	}

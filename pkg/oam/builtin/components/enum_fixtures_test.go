@@ -85,6 +85,8 @@ var enumFixtures = map[string]func() map[string]any{
 	"cilium-bgpadvertisement": func() map[string]any {
 		return map[string]any{"advertisements": []any{map[string]any{"advertisementType": "PodCIDR"}}}
 	},
+	"backendtlspolicy":     backendTLSPolicyMinimal,
+	"listenerset":          func() map[string]any { return listenerSetWith(gatewayListener()) },
 	"cnpg-backup":          cnpgBackupFull,
 	"cnpg-database":        minimalDatabase,
 	"cnpg-databaserole":    cnpgDatabaseRoleMinimal,
