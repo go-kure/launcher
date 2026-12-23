@@ -4,6 +4,7 @@ import (
 	"maps"
 	"reflect"
 
+	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
 )
 
@@ -14,13 +15,37 @@ import (
 // A CEL map gives back the Go map it was made from, so a map an expression passes on is found
 // again by its address. The record holds the map itself, so no other map takes that address
 // while the record lives. A nil record holds nothing.
+//
+// The filling multiplies the defaults of the model by the items a component writes, and it runs
+// before the budget of the build, so it has a limit of its own: left counts the values it may
+// still build, and over says it needed more and stopped.
 type filled struct {
 	maps map[uintptr]filledMap
+	left int
+	over bool
 }
 
 type filledMap struct {
 	m     map[string]any
 	nulls map[string]struct{}
+}
+
+// take counts one value, and is false once the limit is passed.
+func (f *filled) take() bool {
+	if f.left <= 0 {
+		f.over = true
+		return false
+	}
+	f.left--
+	return true
+}
+
+// err refuses the scope of a filling that stopped at the limit: its inputs are not whole.
+func (f *filled) err() error {
+	if f == nil || !f.over {
+		return nil
+	}
+	return errors.Errorf("%w: the inputs, filled with their defaults, hold more than %d values", ErrLimit, maxResultElements)
 }
 
 func (f *filled) record(m map[string]any, nulls map[string]struct{}) {
@@ -55,70 +80,92 @@ func (f *filled) nulls(m any) map[string]struct{} {
 // absent or null takes the default, and is null without one. Below that, every declared property
 // of an object is there, and so are those of the values of an open object with a value schema and
 // of the items of a list. Whatever it fills is a new map or list: neither v nor the default of s
-// is written.
-func (f *filled) value(s oam.PropertySchema, v any) any {
+// is written. isDefault says that v is a part of a default.
+func (f *filled) value(s oam.PropertySchema, v any, isDefault bool) any {
+	if !f.take() {
+		return nil
+	}
 	if oam.IsNullValue(v) {
 		if s.Default == nil {
 			return nil
 		}
-		v = copyValue(s.Default)
+		v, isDefault = s.Default, true
 	}
 	switch x := v.(type) {
 	case map[string]any:
 		if len(s.Properties) == 0 && s.AdditionalPropertiesSchema == nil {
-			return x
+			return f.keep(x, isDefault)
 		}
-		out := make(map[string]any, max(len(x), len(s.Properties)))
+		out := make(map[string]any)
 		nulls := map[string]struct{}{}
 		set := func(key string, ks oam.PropertySchema) {
-			out[key] = f.value(ks, x[key])
+			out[key] = f.value(ks, x[key], isDefault)
 			if out[key] == nil {
 				nulls[key] = struct{}{}
 			}
 		}
 		for key, e := range x {
+			if f.over {
+				break
+			}
 			if _, declared := s.Properties[key]; declared {
 				continue
 			}
 			switch {
 			case s.AdditionalPropertiesSchema == nil:
-				out[key] = e
+				out[key] = f.keep(e, isDefault)
 			// Validation removes a null under a value schema before a build reads it.
 			case !oam.IsNullValue(e):
 				set(key, *s.AdditionalPropertiesSchema)
 			}
 		}
 		for key, ks := range s.Properties {
+			if f.over {
+				break
+			}
 			set(key, ks)
 		}
 		f.record(out, nulls)
 		return out
 	case []any:
 		if s.Items == nil {
-			return x
+			return f.keep(x, isDefault)
 		}
-		out := make([]any, len(x))
-		for i, e := range x {
-			out[i] = f.value(*s.Items, e)
+		out := []any{}
+		for _, e := range x {
+			if f.over {
+				break
+			}
+			out = append(out, f.value(*s.Items, e, isDefault))
 		}
 		return out
 	}
 	return v
 }
 
-// copyValue copies the maps and lists of a default.
-func copyValue(v any) any {
+// keep is a value that the schema fills no further. A part of a default is copied, so that
+// nothing writes the schema, and the copy counts.
+func (f *filled) keep(v any, isDefault bool) any {
+	if !isDefault {
+		return v
+	}
 	switch x := v.(type) {
 	case map[string]any:
-		out := make(map[string]any, len(x))
+		out := make(map[string]any)
 		for k, e := range x {
-			out[k] = copyValue(e)
+			if !f.take() {
+				break
+			}
+			out[k] = f.keep(e, true)
 		}
 		return out
 	case []any:
-		out := make([]any, len(x))
-		for i, e := range x {
-			out[i] = copyValue(e)
+		out := []any{}
+		for _, e := range x {
+			if !f.take() {
+				break
+			}
+			out = append(out, f.keep(e, true))
 		}
 		return out
 	}

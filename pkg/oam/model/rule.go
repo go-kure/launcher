@@ -241,10 +241,10 @@ func (r *Rule) needNamer(lctx oam.LoweringContext) error {
 // component, in the application named application, as TraitScope is for a trait: Inputs filled with
 // the defaults at every depth, Self with its Selector nil (set it where the transform's domain is
 // not the default) and Ctx nil. For a model that another model emits, the build takes the Selector
-// from the component the document names, so set it to that component's labels. A caller of (*Compiled).ManifestInlines takes the scope of a model
-// from here: a Scope built by hand is not filled, so a read of a declared field that the component
-// did not write fails there. It validates nothing and merges no capability binding, and properties
-// is not changed.
+// from the component the document names, so set it to that component's labels. A caller of
+// (*Compiled).ManifestInlines takes the scope of a model from here: a Scope built by hand is not
+// filled, so a read of a declared field that the component did not write fails there. It validates
+// nothing and merges no capability binding, and properties is not changed.
 func ModelScope(m *Model, properties map[string]any, component, application string) Scope {
 	inputs, record := scopeInputs(m.Spec.Inputs, properties)
 	return Scope{Inputs: inputs, Self: selfOf(component, application, nil), filled: record}
@@ -259,17 +259,18 @@ func selfOf(name, application string, selector map[string]string) Self {
 // with the defaults at every depth (filled.value). An explicit null reads as absent (the authored
 // path keeps the key, the emitted path deletes it), so it never overwrites a default. An input
 // that is null has no entry. It also gives the record of the keys that hold a filled null. props
-// is not changed.
+// is not changed. All inputs together are filled with at most maxResultElements values; past that
+// the record says so and the scope is refused (filled.err).
 func scopeInputs(schemas map[string]oam.PropertySchema, props map[string]any) (map[string]any, *filled) {
 	inputs := make(map[string]any, len(schemas))
-	record := &filled{}
+	record := &filled{left: maxResultElements}
 	for k, v := range props {
 		if !oam.IsNullValue(v) {
 			inputs[k] = v
 		}
 	}
 	for key, s := range schemas {
-		if v := record.value(s, props[key]); v != nil {
+		if v := record.value(s, props[key], false); v != nil {
 			inputs[key] = v
 		}
 	}
