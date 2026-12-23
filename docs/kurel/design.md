@@ -501,7 +501,7 @@ components:
     when: "${ inputs.database.enabled }"       # switched on by a feature
     properties:
       storageSize: "${ inputs.database.size }"
-      instances: "${ inputs.database.instances }"
+      replicas: "${ inputs.database.instances }"
     traits:
       - type: metadata@v1
         properties:
@@ -1746,7 +1746,7 @@ class:
 | `external-secret`, `secret` | `external-secrets.io/v1/ClusterSecretStore` (the store; chosen by the profile default or the values, §7.2) |
 
 A model's own schema declares its class properties the same way: the `postgresql` model declares
-`storage.class` as `type: class`. Any expression is allowed in a class property, because its result
+`storage.class` as `type: class` (launcher's `postgresql` type has no storage class property today). Any expression is allowed in a class property, because its result
 is typed and checked (§5.4), and `kurel describe` lists every class property with its kinds and the
 aliases it can become:
 
@@ -2349,7 +2349,7 @@ does not generate itself.
    in do not change it. `Load` computes the digest while it reads the package, so every loaded package
    has one, in the first release; `pack` and `unpack` come later. So a directory and its packed file
    have the same digest (§3.9). Because output order never depends on files (item 6), two packages
-   with the same digest give the same output for the same values, profile, name and namespace.
+   with the same digest give the same output for the same values, profile, name, namespace and label domain.
 8. **All or nothing.** An error prints nothing to stdout.
 9. **Selectors that cannot collide.** Every selector launcher writes, on a workload, a Service, a
    PodDisruptionBudget, a monitoring object (the `monitoring` trait's scrape), and a NetworkPolicy with its peers, uses two labels that
@@ -2511,7 +2511,7 @@ group only (`pkg/oam/validate.go`). The label domain of §9 item 9 is the other 
 | 4 | Model engine | `spec.checks` in `Model`, `Trait` and `Package`. | new |
 | 5 | Models | `spec.traitsTo`; forward outer traits; object-wide traits to every component of any model. A code comment at the routing site names the routing table per trait kind as the planned extension (§6.2). | built (go-kure/launcher#2058), `pkg/oam/model/traits.go` |
 | 6 | Profile | Add `apis` (three precisions) and `facts` (well-known, and `custom`); replace `capabilities` by `classes`, a list of entries with `name`, full `type`, `serves`, `default` and the type's settings (`namespace`, `tls`, `hostnames` on a Gateway; `zones` on an issuer; `keyPattern` on a store); a class's type counts as a served API; the `reloader` section; the `metrics` section with `trafficFrom`; remove `gitopsEngine`. | `pkg/oam/profile.go` |
-| 7 | Traits, schema | The schema type `class` with `of`, on trait properties, model properties and package inputs. Each built-in trait declares its class property this way; `scope` and the `CapabilityDefaults` key lists go. Aliases from the vocabulary per API kind; the fallback table; an alias outside the list is a load error. Alias `shared` sets ReadWriteMany unless `accessModes` is written. The `pvc` trait gains `mountPath` and mounts its claim, as `configmap` does. | `pkg/oam/transform.go`, `pkg/oam/builtin/components/persistentvolumeclaim.go`; the `pvc` trait only creates the claim (`pkg/oam/builtin/traits/pvc.go`) |
+| 7 | Traits, schema | The schema type `class` with `of`, on trait properties, model properties and package inputs. Each built-in trait declares its class property this way; `scope` and the `CapabilityDefaults` key lists go. Aliases from the vocabulary per API kind; the fallback table; an alias outside the list is a load error. Alias `shared` sets ReadWriteMany unless `accessModes` is written. The `pvc` trait gains `mountPath` and mounts its claim, as `configmap` does. `postgresql` gains `storage.class`. | `pkg/oam/transform.go`, `pkg/oam/builtin/components/persistentvolumeclaim.go`; the `pvc` trait only creates the claim (`pkg/oam/builtin/traits/pvc.go`) |
 | 8 | Build | Check final objects against `apis` and the class types; one namespace; refuse fetches, the Helm kinds and Flux's Helm objects in a package build; check each route host against the Gateway class's `hostnames` or the issuer class's `zones`, by TLS mode. | `pkg/oam/pipeline.go` |
 | 9 | Package | The new `Package` document; the any-layout loader; the `platform.hasAPI`, `platform.hasClass` (API kind and alias), `platform.domain` and `platform.fact` functions with literal arguments; `files` (text and base64, inline and on disk), `examples` (with profile, name and namespace), `self.*`; preset groups selected by the value `presets`, with the no-overlap check, and presets that fill only enabled features; the `secrets` value with `store`, `secretName`, `remoteKey` and `properties`; the `facts` value, which may add a fact the profile does not state and is refused for a fact the profile states, with the source of each fact in the report. | `pkg/oam/package.go` |
 | 10 | Library | `Load` (with the digest, row 25), `LoadDocuments`, `Describe`, `Expand`, `Build`, the report, the conformance suite; the fill check. `kurel describe` consumes `Describe` and the report. | `pkg/kurel/render.go` |
@@ -2530,7 +2530,7 @@ group only (`pkg/oam/validate.go`). The label domain of §9 item 9 is the other 
 | 23 | Package | The `Schema` kind, usable as an input type in a `Package` and a `Model` (§3.3.2). | new |
 | 24 | Package | `PackagePart` and its merge rules; locals computed in the order their reads need; component order as a topological sort over reads and declared dependencies, smallest `id` first, `forEach` entries in list order, never by document or file (§3.8, §9 item 6). | new; locals are ordered today (`pkg/oam/model/types.go`) |
 | 25 | Library | The content digest of §9 item 7, computed in `Load`. `kurel pack` and `kurel unpack`, `Pack` and `Unpack` (§3.9) come later (§12.3). | new |
-| 26 | Labels | Every selector on `<domain>/application` plus `<domain>/component`, in every built-in kind and in the synthesized NetworkPolicies and their peers; the authoritative rule for the new application key; `app.kubernetes.io/*` as plain labels; no `app` label; `TransformContext.ComponentLabelKey` removed (it has no partner for the application key) (§9 item 9). | `pkg/oam/builtin/components/common.go`, `pkg/oam/netpol_synthesis.go`, `pkg/oam/transform.go` |
+| 26 | Labels | Every selector on `<domain>/application` plus `<domain>/component`, in every built-in kind and in the synthesized NetworkPolicies and their component peers (a peer selector the profile gives is written as it stands); the authoritative rule for the new application key; `app.kubernetes.io/*` as plain labels; no `app` label; `TransformContext.ComponentLabelKey` removed (it has no partner for the application key) (§9 item 9). | `pkg/oam/builtin/components/common.go`, `pkg/oam/netpol_synthesis.go`, `pkg/oam/transform.go` |
 | 27 | Traits | An object a trait creates is named `<component>-<trait name>` (§3.4). | `pkg/oam/builtin/traits/configmap.go` |
 | 28 | Traits | Exposure through a Gateway in mode `gateway` (HTTPRoute only) or `listenerSet` (ListenerSet, Certificate, HTTPRoute on the ListenerSet) (§5.1). | new |
 | 29 | Model engine | `components.<own id>` readable in a component's own traits (§3.5). | new |
@@ -2594,6 +2594,8 @@ Each line is decided in the pull request that builds it, against the code.
 - Whether a map with true and false as keys works in a launcher expression (§3.6).
 - The file `unpack` writes for a `PackagePart` that has no path annotation: a part has no name
   (§3.9).
+- How the `postgresql` type takes the database login a `secret` trait declares. The `notes` example
+  writes `credentialsSecret`, which the type does not have today.
 
 - That a component's outputs depend only on its name, for `components.<own id>` in its traits (§3.5).
 - Whether a part of a model can be named as a traffic peer (§6.4).

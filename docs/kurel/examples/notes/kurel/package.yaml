@@ -104,11 +104,11 @@ spec:
       when: "${ inputs.database.enabled }"
       properties:
         version: "${ inputs.database.version }"
-        instances: "${ inputs.database.instances }"
+        replicas: "${ inputs.database.instances }"
+        storageSize: "${ inputs.database.size }"
         storage:
-          size: "${ inputs.database.size }"
-          class: fast
-        credentialsSecret: "${ secrets.db.name }"
+          class: fast                 # new in this design (6.3)
+        credentialsSecret: "${ secrets.db.name }"    # not a property of the type yet (design section 13)
 
     - id: app
       type: webservice@v1
