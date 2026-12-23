@@ -175,6 +175,8 @@ the declared key's type, fixed set, feature gate and required rules, and is left
 a refusal of the value names the authored spelling and a missing key its declared one. Every
 other node, the top level included, reads a key by its exact name. A platform reservation is
 wider: below the top level it covers any letter case on every open object with no value schema.
+It reads maps and lists and does not look inside a Go value on a `GoValue` node, which no document
+writes: a lowering rule or a program that puts one there answers for the reserved fields in it.
 
 A schema field may also name a Kubernetes feature gate in `Gate` (published as `gate`):
 the field needs that gate on the cluster. A `ClusterProfile` that states
