@@ -1182,9 +1182,10 @@ nothing is released, so the list can still change freely. The initial list is th
 
 Today a class property is built for StorageClasses only: the `pvc` trait takes `class`, and the
 engine resolves it against the profile's `classes` (`pkg/oam/class.go`). Elsewhere the profile
-entry is still selected by key name: a trait property named `scope` (`pkg/oam/transform.go`,
-`buildCapabilityKey`) exists on `expose`, `ingress` and `httproute` only, and a missing entry
-silently gets the default one (`pkg/oam/transform.go`, `resolveCapability`). The store setting is the `secretStoreRef` the existing
+entry is still selected by key name: the engine reads a trait property named `scope` on any
+trait (`pkg/oam/transform.go`, `buildCapabilityKey`), among the built-in traits only `expose`,
+`ingress` and `httproute` declare it and `pvc` refuses it, and a missing entry silently gets
+the default one (`pkg/oam/transform.go`, `resolveCapability`). The store setting is the `secretStoreRef` the existing
 `external-secret` trait reads from a capability rendering (`pkg/oam/builtin/traits/external_secret.go`).
 
 **Exposure and TLS: two modes per Gateway class.** An Ingress holds its host names and the name of

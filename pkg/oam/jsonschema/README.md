@@ -74,3 +74,4 @@ The schema **accepts** what launcher refuses:
 | an unsigned integer above `math.MaxInt` | launcher cannot hold it; the schema states no bound |
 | a wrong value, or a second key of a group, under a key in another letter case on such an object | the schema sees a key the object leaves open |
 | a `scope` that is neither a string nor `null`, on a trait that declares no schema | launcher reads `scope` as a string on any trait |
+| `ReadWriteMany` in `accessModes` beside a StorageClass `class` alias other than `shared` | launcher refuses the pair; the schema states no rule between the two keys |

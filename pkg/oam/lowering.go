@@ -889,6 +889,11 @@ func emitsAuthoredTraits(rule ComponentLoweringRule) bool {
 }
 
 // TraitLoweringRule lowers a trait in spec.components[].traits[].
+//
+// A `class` property the engine resolves holds, in the trait LowerTrait
+// receives, the name of the StorageClass, not the alias the document wrote. A
+// rule that passes it on to a trait it emits sets it with SetStorageClassName:
+// written back into `class` it is read as an alias, which a class name is not.
 type TraitLoweringRule interface {
 	TraitType() string
 	LowerTrait(trait *Trait, lctx LoweringContext) (LoweringResult, error)

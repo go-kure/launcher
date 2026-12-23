@@ -79,8 +79,10 @@ type rawDocKey struct {
 // What LowerRaws still checks itself, because the caller's parser cannot: each
 // claimed document's metadata, duplicate authored identities across the batch,
 // generated-name collisions (pass-through Applications included), the arity and
-// component/policy property schemas of what a rule emits, and that every emitted
-// document carries SupportedAPIVersion or the one group its rule was matched under.
+// component/policy property schemas of what a rule emits, that every emitted
+// document carries SupportedAPIVersion or the one group its rule was matched under,
+// and that no emitted trait holds a StorageClass name set by
+// Trait.SetStorageClassName, which a serialized document cannot carry.
 // Emitted trait properties are not among them: that is the caller's
 // ValidateAuthoredProperties call, above.
 //
@@ -323,6 +325,20 @@ func (t *Transformer) lowerRawRound(seed []loweringDoc, ctx TransformContext, pr
 	return out, chains, nil
 }
 
+// checkNoStorageClassName refuses a trait of an emitted document that holds a
+// StorageClass name set by SetStorageClassName.
+func checkNoStorageClassName(doc *Application) error {
+	for _, c := range doc.Spec.Components {
+		for _, trait := range c.Traits {
+			if _, ok := trait.StorageClassName(); ok {
+				return errors.Errorf("component %q: trait %q holds a StorageClass name set by SetStorageClassName, which LowerRaws cannot write into a document; "+
+					"write the trait's `class` property, leave it out for the default class, or set the name from a rule that runs inside Transform", c.Name, trait.Type)
+			}
+		}
+	}
+	return nil
+}
+
 // lowerRawOnce is round 0 for a raw-entered document, and the only round LowerRaws
 // runs: it decodes the bytes with the registered rule's OWN target type, then calls
 // that rule's LowerDocument — the same two calls lowerDocumentOnce's document-rule
@@ -375,6 +391,11 @@ func (t *Transformer) lowerRawOnce(d loweringDoc, ctx TransformContext, namer *N
 	for i := range result.Documents {
 		emitted[i] = &result.Documents[i]
 		names[i] = result.Documents[i].Metadata.Name
+		// The name a rule sets this way is unexported, so serializing the
+		// document would drop it without a word.
+		if err := checkNoStorageClassName(emitted[i]); err != nil {
+			return nil, nil, errors.Wrapf(err, "%s", d.origin)
+		}
 		// Component and policy properties are checked against their target's schema
 		// now, so a malformed emission is attributed to the authored raw document.
 		// Traits are not: a trait the rule wrote is authored input, so its property
