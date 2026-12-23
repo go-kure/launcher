@@ -29,10 +29,16 @@ func (h *ClusterIssuerHandler) CanHandle(componentType string) bool {
 }
 
 // PropertySchema declares every top-level certv1.IssuerSpec field by its json
-// name: one per issuer type. Each is an open object whose content is checked
-// by the strict decode, not by this schema.
+// name: one per issuer type. Below each are the fields of its type
+// (withAPIDepth); the objects stay open, and an unknown key is left to the
+// strict decode.
 func (h *ClusterIssuerHandler) PropertySchema() map[string]oam.PropertySchema {
-	return oam.DeclareBounds(issuerSchema("ClusterIssuer"), issuerBounds())
+	return derivedSchema("clusterissuer", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *ClusterIssuerHandler) schema() map[string]oam.PropertySchema {
+	return issuerDepthSchema("clusterissuer", "ClusterIssuer")
 }
 
 // clusterIssuerKind is the clusterissuer kind: issuerKind, building the

@@ -15,6 +15,10 @@ var (
 	EachJSONField = eachJSONField
 )
 
+// IssuerUnsetPaths is the nodes of an issuer below which the schemas drop every
+// set.
+var IssuerUnsetPaths = issuerUnsetPaths
+
 // APIFieldsCalls counts the derivations of a struct type's fields so far.
 func APIFieldsCalls() uint64 { return apiFieldsCalls.Load() }
 

@@ -108,7 +108,8 @@ func completed(value any, node oam.PropertySchema, path []string) any {
 // TestAPIRequired_IsPublishedAtEveryPosition holds that a field of the table is
 // marked Required wherever a full-depth kind publishes it below a top-level
 // property, and that each row is published somewhere. It walks the Go types, so
-// it takes nothing from the marks it checks.
+// it takes nothing from the marks it checks. It skips the fields listed in
+// apiUnchecked.
 func TestAPIRequired_IsPublishedAtEveryPosition(t *testing.T) {
 	handlers := registry.ComponentHandlers()
 	published := map[string]bool{}
@@ -168,7 +169,7 @@ func TestAPIRequired_NoBuildFillsARequiredField(t *testing.T) {
 	for _, kind := range slices.Sorted(maps.Keys(enumKindTypes(t))) {
 		provider, ok := handlers[kind].(oam.PropertySchemaProvider)
 		pkg := enumKindTypes(t)[kind][0].PkgPath()
-		if !ok || fullDepthOwnShape[kind] || !(strings.HasPrefix(pkg, "k8s.io/") || strings.HasPrefix(pkg, "sigs.k8s.io/gateway-api/")) {
+		if !ok || fullDepthOwnShape[kind] || !(strings.HasPrefix(pkg, "k8s.io/") || strings.HasPrefix(pkg, "sigs.k8s.io/gateway-api/") || strings.HasPrefix(pkg, "github.com/cert-manager/")) {
 			continue
 		}
 		root := oam.PropertySchema{Type: oam.PropertyTypeObject, Properties: provider.PropertySchema()}
@@ -189,6 +190,9 @@ func TestAPIRequired_NoBuildFillsARequiredField(t *testing.T) {
 				t.Fatalf("%s %s: the document does not hold the parent", kind, strings.Join(path, "."))
 			}
 			delete(holder.(map[string]any), strings.TrimSuffix(field, "[]"))
+			if kind == "certificate" && field == "cron" {
+				holder.(map[string]any)["windowDuration"] = "1h" // completed writes "a", no duration
+			}
 
 			name := kind + " " + strings.Join(path, ".")
 			var objects []*client.Object

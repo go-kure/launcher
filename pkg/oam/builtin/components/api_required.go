@@ -19,8 +19,8 @@ import (
 
 // This file holds the fields of the core Kubernetes types that the schema of a
 // kind publishes as required whenever their parent is written
-// (go-kure/launcher#2069). The Gateway kinds take theirs from their CRDs
-// (kind_required.go).
+// (go-kure/launcher#2069). The Gateway and cert-manager kinds take theirs from
+// their CRDs (kind_required.go).
 
 // apiRequired lists, by type, the json names of the fields the API server
 // refuses an object without. The server is kube-apiserver 1.37.0 with its

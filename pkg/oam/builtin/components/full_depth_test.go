@@ -55,12 +55,16 @@ var fullDepthLeftOut = map[string]string{
 	"persistentvolumeclaim.resources":           "refused: the request is authored as size",
 	"role.rules[].nonResourceURLs":              "refused: a Role takes no non-resource URL",
 	"statefulset.volumeClaimTemplates[].status": "written by the cluster",
+
+	"clusterissuer.acme.solvers[].dns01.webhook.config": leftOutAnyJSON,
+	"issuer.acme.solvers[].dns01.webhook.config":        leftOutAnyJSON,
 }
 
 const (
 	leftOutNullEntry = "a null entry must be refused, and a typed map drops it"
 	leftOutTypeMeta  = "the kind writes apiVersion and kind"
 	leftOutMetadata  = "authored on the component, not in properties"
+	leftOutAnyJSON   = "any JSON value: a node of type object would refuse a scalar the API takes"
 )
 
 // fullDepthPodLeftOut are the paths the pod templates leave out, per component.
@@ -125,8 +129,10 @@ func TestComponentSchemas_FullDepth(t *testing.T) {
 			}
 		} else {
 			// The descriptions and types are held on the kinds of the Kubernetes
-			// API, which are complete; the others follow with their gaps.
-			w.described = strings.HasPrefix(types[0].PkgPath(), "k8s.io/") || strings.HasPrefix(types[0].PkgPath(), "sigs.k8s.io/gateway-api/")
+			// API, of the Gateway API and of cert-manager, which are complete; the
+			// others follow with their gaps.
+			w.described = strings.HasPrefix(types[0].PkgPath(), "k8s.io/") || strings.HasPrefix(types[0].PkgPath(), "sigs.k8s.io/gateway-api/") ||
+				strings.HasPrefix(types[0].PkgPath(), "github.com/cert-manager/")
 			props := map[string]oam.PropertySchema{}
 			for name, node := range schema {
 				if _, renamed := coreKindRenamedFields[kind][name]; !renamed {

@@ -72,6 +72,15 @@ func issuerSchema(kind string) map[string]oam.PropertySchema {
 	})
 }
 
+// issuerDepthSchema is what the issuer and clusterissuer kinds publish:
+// issuerSchema with the fields below it, and with what their CRD default and
+// the environment policy say of them. component is the kind's name, kind the
+// object's.
+func issuerDepthSchema(component, kind string) map[string]oam.PropertySchema {
+	schema := withAPIDepth(component, publishNestedRequired(component, issuerSchema(kind)))
+	return oam.DeclareBounds(withoutRefusedEmpty(schema, issuerDefaultedZeros), issuerBounds())
+}
+
 // issuerRequiredText is what the generated required paths of the issuer and
 // clusterissuer kinds say of themselves where they say more than "the
 // cert-manager API requires this field" (requiredText): the sentences of the

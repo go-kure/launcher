@@ -23,6 +23,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 
 	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/builtin/components"
 	"github.com/go-kure/launcher/pkg/oam/builtin/registry"
 )
 
@@ -78,11 +79,27 @@ var enumOpenSets = map[string]string{
 
 // enumOpenFields lists, per "<component>.<path>", a field whose type has a fixed
 // set and that takes any value here: its CRD puts no set on it
-// (TestGatewaySchemas_SetsTakeWhatTheCRDTakes holds that).
+// (TestCRDSchemas_SetsTakeWhatTheCRDTakes holds that).
 var enumOpenFields = map[string]bool{
 	"gateway.allowedListeners.namespaces.selector.matchExpressions[].operator":              true,
 	"gateway.listeners[].allowedRoutes.namespaces.selector.matchExpressions[].operator":     true,
 	"listenerset.listeners[].allowedRoutes.namespaces.selector.matchExpressions[].operator": true,
+}
+
+// enumOpenBelow lists, per "<component>.<path>", a node at and below which every
+// field takes any value: its CRD puts no set there
+// (TestCRDSchemas_SetsTakeWhatTheCRDTakes holds that). The code that drops the
+// sets holds the same nodes (issuerUnsetPaths), and
+// TestKindEnums_OpenNodesAreTheDroppedOnes holds the two together.
+var enumOpenBelow = []string{
+	"clusterissuer.acme.solvers[].http01.gatewayHTTPRoute.podTemplate",
+	"clusterissuer.acme.solvers[].http01.gatewayHTTPRoute.serviceType",
+	"clusterissuer.acme.solvers[].http01.ingress.podTemplate",
+	"clusterissuer.acme.solvers[].http01.ingress.serviceType",
+	"issuer.acme.solvers[].http01.gatewayHTTPRoute.podTemplate",
+	"issuer.acme.solvers[].http01.gatewayHTTPRoute.serviceType",
+	"issuer.acme.solvers[].http01.ingress.podTemplate",
+	"issuer.acme.solvers[].http01.ingress.serviceType",
 }
 
 // enumOverrides lists, per "<component>.<path>", a field that accepts fewer values
@@ -142,6 +159,19 @@ var enumGatedConstants = map[string]string{
 	"k8s.io/api/apps/v1.RecreateStatefulSetStrategyType": "alpha behind StatefulSetRecreateStrategy; accepted with the gate on",
 }
 
+// enumOpenBelow is the list the schemas are built from, for both issuer kinds.
+func TestKindEnums_OpenNodesAreTheDroppedOnes(t *testing.T) {
+	var dropped []string
+	for _, kind := range []string{"clusterissuer", "issuer"} {
+		for _, path := range components.IssuerUnsetPaths {
+			dropped = append(dropped, kind+"."+path)
+		}
+	}
+	if got, want := slices.Sorted(slices.Values(enumOpenBelow)), slices.Sorted(slices.Values(dropped)); !slices.Equal(got, want) {
+		t.Errorf("enumOpenBelow = %v, and the schemas drop the sets below %v", got, want)
+	}
+}
+
 func TestKindEnums_DeclareEveryFixedSet(t *testing.T) {
 	typesOf := enumKindTypes(t)
 	src := newEnumSource(t)
@@ -180,6 +210,11 @@ func TestKindEnums_DeclareEveryFixedSet(t *testing.T) {
 	for _, name := range slices.Sorted(maps.Keys(enumOpenFields)) {
 		if !used[name] {
 			t.Errorf("enumOpenFields names %s, which the walk did not reach", name)
+		}
+	}
+	for _, name := range enumOpenBelow {
+		if !used[name] {
+			t.Errorf("enumOpenBelow names %s, below which the walk met no fixed set", name)
 		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(enumOverrides)) {
@@ -492,7 +527,13 @@ func (w *enumWalk) set(path string, owner reflect.Type, field string, typ reflec
 		return
 	}
 	key := w.kind + "." + path
-	if enumOpenFields[key] {
+	open := enumOpenFields[key]
+	for _, below := range enumOpenBelow {
+		if key == below || strings.HasPrefix(key, below+".") {
+			w.used[below], open = true, true
+		}
+	}
+	if open {
 		w.used[key] = true
 		if len(enum) > 0 {
 			w.defects = append(w.defects, fmt.Sprintf("%s: declares an enum, but its CRD takes any value", path))

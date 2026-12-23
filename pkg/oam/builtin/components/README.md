@@ -13,11 +13,11 @@ user-facing properties so the downstream runtime can validate them before invoca
 Kubernetes shapes are modeled field-by-field at full fidelity — closed objects, enums where the
 API has them, and the same value validation real admission applies (ADR-036 L1: one PodSpec/
 Container projection shared by every kind). Every component kind of the core Kubernetes API,
-`apiservice` among them, and of the Gateway API, declares the fields of its API type at every
-depth, with type, description and fixed value sets, derived from the linked types
-(go-kure/launcher#2069). The Gateway API types describe nothing themselves, so their
-descriptions, and the sets launcher does not state itself, are generated from the Gateway API
-CRDs (`zz_generated_crd_fields.go`).
+`apiservice` among them, of the Gateway API, and of cert-manager (`certificate`, `issuer`,
+`clusterissuer`), declares the fields of its API type at every depth, with type, description and
+fixed value sets, derived from the linked types (go-kure/launcher#2069). The Gateway API and
+cert-manager types describe nothing themselves, so their descriptions, and the sets launcher does
+not state itself, are generated from their CRDs (`zz_generated_crd_fields.go`).
 A derived schema is built once per process, and each `PropertySchema()` call returns its own copy,
 so a caller may change what it receives.
 The data maps of `configmap` and `secret` alone declare no value type. The
