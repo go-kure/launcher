@@ -195,8 +195,42 @@ func plainOnly(t *testing.T, path string, v any) {
 	}
 }
 
+// TestDeclarationIsNotShared changes a result and reads the declaration it came
+// from: a handler that builds its declaration on each call would hide the sharing
+// from a comparison of two results.
+func TestDeclarationIsNotShared(t *testing.T) {
+	list, object := []any{"a"}, map[string]any{"k": []any{"v"}}
+	paths := map[string]string{"p": "gate"}
+	values := map[string]map[string]string{"p": {"v": "gate"}}
+	bounded := []oam.RefusalClass{"other"}
+	tr := oam.NewTransformer(nil, nil)
+	tr.RegisterComponent("probe", probe{properties: map[string]oam.PropertySchema{
+		"l": {Type: oam.PropertyTypeArray, Default: list, Enum: []any{list}},
+		"o": {
+			Type: oam.PropertyTypeObject, Default: object, GatedPaths: paths,
+			ValueGatedPaths: values, ValueGates: paths, BoundedBy: bounded,
+		},
+	}})
+	all, err := jsonschema.Types(tr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scribble(all.Components)
+	for name, pair := range map[string][2]any{
+		"default list":      {list, []any{"a"}},
+		"default object":    {object, map[string]any{"k": []any{"v"}}},
+		"gated paths":       {paths, map[string]string{"p": "gate"}},
+		"value gated paths": {values, map[string]map[string]string{"p": {"v": "gate"}}},
+		"bounded by":        {bounded, []oam.RefusalClass{"other"}},
+	} {
+		if !reflect.DeepEqual(pair[0], pair[1]) {
+			t.Errorf("changing a result changed the declared %s: %v", name, pair[0])
+		}
+	}
+}
+
 // TestResultIsTheCallers changes a whole result and converts again: nothing in it
-// is shared with a handler's declaration or with another result.
+// is shared with another result.
 func TestResultIsTheCallers(t *testing.T) {
 	tr := registered(t)
 	convert := func() jsonschema.TypeSchemas {
