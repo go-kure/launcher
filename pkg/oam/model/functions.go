@@ -228,17 +228,15 @@ func yamlNode(v any) (*yaml.Node, error) {
 // larger than the text, and two keys with one text would leave one of the two values to the Go
 // map order, so both are refused.
 //
-// yaml.v3 compares some things in pairs, which the price of a byte does not cover. It compares
-// the keys of a mapping, so a parse pays one step for each keyPairsPerStep pairs, and one
-// mapping holds at most about 22,600 keys. For each pair of keys that are no scalars it also
-// makes an error, so such a text gives no value without cel-go. It compares %TAG directives,
-// so a text holds at most maxTagDirectives of them.
+// yaml.v3 does some work that the price of a byte does not cover. It compares the keys of a
+// mapping in pairs, so a parse pays one step for each keyPairsPerStep pairs, and one mapping
+// holds at most about 22,600 keys. For each pair of keys that are no scalars it also makes an
+// error, so such a text gives no value without cel-go. It copies the prefix of a %TAG directive
+// into every node that uses the handle, and compares the directives in pairs, so a text with a
+// directive is refused.
 type budgetedParse struct{ interpreter.InterpretableCall }
 
-const (
-	keyPairsPerStep  = 256
-	maxTagDirectives = 16
-)
+const keyPairsPerStep = 256
 
 // errNoValue marks a YAML text that cel-go gives no value for.
 var errNoValue = errors.New("no value")
@@ -262,8 +260,8 @@ func (e *budgetedParse) run(b *compareBudget, vals []ref.Val) ref.Val {
 			return types.OptionalNone
 		}
 		if isYAML {
-			if strings.Count(string(str), "%TAG") > maxTagDirectives {
-				return types.NewErr("yaml.parse: more than %d %%TAG directives", maxTagDirectives)
+			if hasTagDirective(string(str)) {
+				return types.NewErr("yaml.parse: a %%TAG directive is not allowed")
 			}
 			// a text that does not parse is left to cel-go, which gives no value for it
 			var doc yaml.Node
@@ -312,6 +310,9 @@ func checkYAMLNode(n *yaml.Node, pairs *int) error {
 			if n.Content[i].Kind != yaml.ScalarNode || n.Content[i].Decode(&key) != nil {
 				return errNoValue
 			}
+			if key == 0.0 {
+				key = 0.0 // -0.0 and 0.0 have two texts and are one key of a Go map
+			}
 			text := fmt.Sprint(key)
 			if seen[text] {
 				return errors.Errorf("two map keys have the same text %.50q", text)
@@ -325,6 +326,22 @@ func checkYAMLNode(n *yaml.Node, pairs *int) error {
 		}
 	}
 	return nil
+}
+
+// hasTagDirective reports whether a line of s starts with %TAG, where yaml.v3 reads a
+// directive: at the start of the text or after a line break or a byte order mark.
+func hasTagDirective(s string) bool {
+	const directive, before = "%TAG", "\n\r\u0085\u2028\u2029\ufeff"
+	for i := 0; ; i += len(directive) {
+		j := strings.Index(s[i:], directive)
+		if j < 0 {
+			return false
+		}
+		i += j
+		if r, _ := utf8.DecodeLastRuneInString(s[:i]); i == 0 || strings.ContainsRune(before, r) {
+			return true
+		}
+	}
 }
 
 // isMergeKey is the test of go.yaml.in/yaml/v3 for a merge key (decode.go, isMerge).
