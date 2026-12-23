@@ -25,9 +25,10 @@ COVERAGE_DIR := coverage
 KUREL_BIN := $(BUILD_DIR)/kurel
 
 # Test configuration
-# Per-test-binary budget; matches the -timeout 20m of CI's test job (ci.yml). It is a hang guard:
-# pkg/cmd/kurel alone takes about 500 s of it under -race there, and the job's timeout-minutes bounds the run.
-TEST_TIMEOUT := 20m
+# Per-test-binary budget; matches the -timeout 35m of CI's test job (ci.yml). It is a hang guard:
+# under -race there pkg/kurel takes 795 s on a fast run and over 1200 s on a full runner, and the
+# job's timeout-minutes bounds the run.
+TEST_TIMEOUT := 35m
 TEST_PACKAGES := ./...
 
 # Linting configuration

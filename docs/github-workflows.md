@@ -163,7 +163,7 @@ self-test (`make test-verify-merge`).
 |-----|------------|---------|--------------|---------|
 | `changes` | `detect-changes` | 2 min | — | Path filter: the `go:` output controls downstream jobs on a PR and in the merge queue, the `docs:` output controls `docs-build` on a PR only (push, schedule and manual runs run them all) |
 | `validate` | `lint` | 40 min | changes | go-version, fmt, tidy, vet, lint (`make lint` gives golangci-lint a 20-minute deadline; setup before it took up to about 12 minutes on a slow runner), tool-version parity (golangci-lint pin across Makefile/ci.yml/docs), govulncheck doc parity, verify-merge self-test, `check-pin-impact.sh` cases (`make test-pin-impact`); diff-based lint on PRs |
-| `test` | `test` | 50 min | changes | Unit tests with race detection and coverage (`-race`); CGO enabled |
+| `test` | `test` | 75 min | changes | Unit tests with race detection and coverage (`-race`); CGO enabled |
 | `security` | `Security` | 25 min | changes | govulncheck (symbol scan, allowlist-gated), outdated deps check, sensitive file scan (the limit leaves room for a slow Go modules cache restore, go-kure/kure#1377) |
 | `action-pins` | `action-pins` | 2 min | — | Fails if any third-party `uses:` ref is not pinned to a 40-char commit SHA (`go-kure/.github` composite action) |
 | `issue-refs` | `issue-refs` | 2 min | — | Self-tests then runs `scripts/check-issue-refs.sh` over the whole tracked tree, and on a pull request over its commit messages: rejects a bare `#N` or an ownerless `name#N` reference (go-kure/launcher#400, go-kure/launcher#732; `make check-issue-refs`). Also self-tests `scripts/check-format-scope.sh` and, on a pull request, requires the `(format)` scope on commits that change what `app.yaml` accepts (go-kure/launcher#1279; `make check-format-scope`) |
@@ -194,9 +194,10 @@ Runs on main and `release/*` branches only (not PRs):
 - Coverage Threshold: `80%` total, set in `scripts/check-coverage.sh`, which `mise run check-coverage`
   (part of `mise run verify`) runs on a local profile; `scripts/check-coverage-test.sh` pins its
   verdicts
-- Test Timeout: `20m` per test binary (the `test` job's `go test -timeout`); `TEST_TIMEOUT` in the
-  `Makefile` is the local copy and matches it. It is a hang guard, not a speed budget: `pkg/cmd/kurel`
-  takes about 500 s of it under `-race` in CI, and the job's `timeout-minutes` bounds the whole run
+- Test Timeout: `35m` per test binary (the `test` job's `go test -timeout`); `TEST_TIMEOUT` in the
+  `Makefile` is the local copy and matches it. It is a hang guard, not a speed budget: `pkg/kurel`
+  takes 795 s under `-race` in CI on a fast run and over 1200 s on a full runner, and the job's
+  `timeout-minutes` bounds the whole run
 
 ### Features
 
