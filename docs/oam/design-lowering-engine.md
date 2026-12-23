@@ -608,21 +608,20 @@ For `pvc` the kind's code path is `components.ParseClaimProperties`,
 - **Bundle and provenance**: the claim joins the owner's bundle, so the owner's
   delivery traits (`force-replace`, `prune-protection`) cover it, and provenance names the
   owner.
-Input is not among them: a ClusterProfile `pvc` capability supplies an unauthored
-`storageClassName` to both, to the trait through its rendering merge and to the kind
-through `ComponentCapabilityDefaults` (go-kure/launcher#742). A `webservice` or
-`worker` `pvc` volume takes it as well: the trait `roleClaims` synthesizes is sealed,
-so the rule reads the binding through `LoweringContext.Capability` and fills the
-value itself (go-kure/launcher#746). A `statefulset` `volumeClaimTemplates` entry takes
-it too, through the handler's `ComponentCapabilityFiller` (go-kure/launcher#761), into
-the `spec.storageClassName` of a claim template that authors none (the entry is a raw
+Input is not among them, except for the storage class: the trait takes a `class` alias and
+the kind a `storageClassName` (go-kure/launcher#2074). Both take the Cluster Profile's default
+`StorageClass` class when they name none, the trait from the engine's class resolution and
+the kind through `ComponentCapabilityFiller`. A `webservice` or `worker` `pvc` volume takes
+it as well, on the trait `roleClaims` synthesizes, and so does a `statefulset`
+`volumeClaimTemplates` entry, through the handler's `ComponentCapabilityFiller`, into the
+`spec.storageClassName` of a claim template that authors none (the entry is a raw
 PersistentVolumeClaim since go-kure/launcher#1629).
 
 `pkg/kurel/pvc_twin_test.go` builds each intent both ways. It requires identical
-claims apart from the selector labels, the same capability default on both paths, on
-a role kind's `pvc` volume and on a claim template, the
-same refusals for malformed properties on both paths, and a delivery trait on the owner
-that covers the trait's claim.
+claims apart from the selector labels, the same default class on both paths, on
+a role kind's `pvc` volume and on a claim template, the same refusals on both
+paths for malformed values of the properties both have, and a delivery trait on
+the owner that covers the trait's claim.
 
 For `configmap` the kind's code path is `components.ParseConfigMapProperties` and
 `GenerateConfigMap`, and these are the ownership fields:

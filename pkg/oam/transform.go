@@ -1190,14 +1190,15 @@ func (t *Transformer) transform(app *Application, ctx TransformContext, hook *tr
 	}
 	// A claim's StorageClass comes from the classes. A `pvc` binding would be
 	// read by nothing, so it is refused rather than passed over.
-	for _, key := range slices.Sorted(maps.Keys(ctx.Capabilities)) {
-		if typ, _, _ := strings.Cut(key, "."); typ == "pvc" {
-			return nil, nil, withCapability(key, errors.Errorf(
-				"ClusterProfile capability %q is not read: state the cluster's StorageClasses under spec.classes", key))
-		}
-	}
-	if err := validateClusterClasses(ctx.Classes); err != nil {
+	if err := checkNoClaimCapability(ctx.Capabilities); err != nil {
 		return nil, nil, err
+	}
+	// The check builds its sets before it looks at a class, so a transform with
+	// no classes skips it.
+	if len(ctx.Classes) > 0 {
+		if err := validateClusterClasses(ctx.Classes); err != nil {
+			return nil, nil, err
+		}
 	}
 
 	// authoredTraitTypes is captured BEFORE t.lower() runs (F7): an EnvironmentPolicy that

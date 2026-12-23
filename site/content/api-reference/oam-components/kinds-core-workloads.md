@@ -550,15 +550,13 @@ which requests no class. The `pvc` trait is this kind's twin: it runs the kind's
 `ApplyClaimPolicy` and `GenerateClaim`, so the same properties build the
 same claim. Only the ownership fields differ: the claim's name, its selector
 labels, namespace and bundle. An unauthored `storageClassName` (absent or
-`null`) comes from the ClusterProfile `pvc` capability's
-`storageClassName`, as the trait's does; with no
-binding it stays unset, which is the cluster's default class. **Pre-GA
-output change**: the kind used to ignore that binding, so an existing
-claim built from it got the cluster's default class when it was created,
-if the cluster had one. A claim's assigned `storageClassName` cannot
-change: if the binding's class differs from it, the claim fails to apply
-until it is recreated or the assigned class is authored. A claim created
-with no class may take one later, so it applies. An unauthored `size`
+`null`) is the name of the Cluster Profile's default `StorageClass` class; with
+no default class it stays unset, which is the cluster's own default class. The
+trait writes no `storageClassName`: it takes a `class` alias (`fast`, `bulk` or
+`shared`), and takes the same default without one. A claim that exists keeps its
+class: a change of the profile's default, or of the class that serves an alias,
+does not move it, and the API server refuses the change of `storageClassName`.
+A claim created with no class may take one later, so it applies. An unauthored `size`
 comes from the EnvironmentPolicy storage default; with neither, the build
 fails with `size: required …`. The policy's maximum storage size applies
 either way. A workload mounts the claim through a `pvc` volume's
@@ -1577,12 +1575,11 @@ authored selector that differs from the derived one, from a StatefulSet that exi
 API server refuses.
 
 **The platform's storage class.** A claim template that authors no
-`spec.storageClassName` (absent or null) gets the `storageClassName` of the
-ClusterProfile's `pvc` capability. An authored class wins, `""` included. With no
-`pvc` capability, or a capability that binds no class, the claim template stays
-as authored. The capability is read, and recorded as consumed, only when the
-component has a claim template. The fill report names the class as the
-capability's, at `volumeClaimTemplates[<n>].spec.storageClassName`.
+`spec.storageClassName` (absent or null) gets the name of the Cluster Profile's
+default `StorageClass` class. An authored class wins, `""` included. With no
+default class the claim template stays as authored. `PolicyResult.Classes` lists
+each class taken, and the fill report names its source `class`, at
+`volumeClaimTemplates[<n>].spec.storageClassName`.
 
 **Endpoints.** The kind declares one endpoint per port of
 `template.spec.containers[0]`, in the authored order (see ["Main container

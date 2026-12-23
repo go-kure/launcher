@@ -54,7 +54,10 @@ spec:
     - name: owner
       type: job
       properties:
-        image: ghcr.io/example/job:v1.0.0
+        template:
+          spec:
+            restartPolicy: Never
+            containers: [{name: app, image: "ghcr.io/example/job:v1.0.0"}]
       traits:
 ` + traits
 }
@@ -307,7 +310,9 @@ spec:
 		app := component(`    - name: db
       type: statefulset
       properties:
-        image: ghcr.io/example/db:v1.0.0
+        template:
+          spec:
+            containers: [{name: app, image: "ghcr.io/example/db:v1.0.0"}]
         volumeClaimTemplates:
           - metadata: {name: data}
             spec:

@@ -328,7 +328,7 @@ func provEqualityFixtures() []struct {
 			},
 			map[string]CapabilityBinding{
 				"store": rend(map[string]any{"class": map[string]any{"name": "platform", "kind": "Default"}}),
-				"pvc":   rend(map[string]any{"storageClassName": "ssd"}),
+				"vol":   rend(map[string]any{"storageClassName": "ssd"}),
 			}},
 		fixture{"component-rule", func(c *provCapture) *Transformer {
 			tr := provTransformer(c)
@@ -402,8 +402,9 @@ func TestProvenance_OutputEqualityDetectsDifference(t *testing.T) {
 // provAllocApp, measured on origin/main before this change (test 15), plus the one
 // map the transform keeps for the pod check (podLayers), which this test binary
 // registers through the built-in traits its external tests link, less the two
-// that resolving a component label key cost.
-const transformWithPolicyAllocs = 79
+// that resolving a component label key cost, plus the one slice the transform
+// keeps for PolicyResult.Classes (go-kure/launcher#2074).
+const transformWithPolicyAllocs = 80
 
 func provAllocApp() *Application {
 	return provApp(Component{Name: "web", Type: "web", Properties: map[string]any{"image": "nginx"},

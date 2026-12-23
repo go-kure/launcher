@@ -108,6 +108,8 @@ Text in square brackets is added here to say what a moved sentence refers to.
     ClusterProfile `pvc` capability).
   - go-kure/launcher#761 (a `statefulset` `volumeClaimTemplates` entry takes the same
     default).
+  - go-kure/launcher#2074 (that default is the Cluster Profile's default `StorageClass` class;
+    the `pvc` capability is gone).
 
 ### Raw block volumes (`volumeMode: Block`)
 

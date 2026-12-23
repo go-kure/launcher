@@ -90,7 +90,6 @@ func schemaAliases(schema PropertySchema) ([]string, error) {
 		} else if set != classTypes()[i].propertySet {
 			return nil, errors.Errorf("schema declares a class property of kinds that do not share a property set: %s", strings.Join(schema.Of, ", "))
 		}
-		before := len(aliases)
 		takes := false
 		for _, a := range ClassAliases() {
 			if !slices.Contains(a.APIKinds, kind) {
@@ -101,7 +100,7 @@ func schemaAliases(schema PropertySchema) ([]string, error) {
 				aliases = append(aliases, a.Name)
 			}
 		}
-		if !takes && len(aliases) == before {
+		if !takes {
 			return nil, errors.Errorf("schema declares a class property of %q, which takes no alias", kind)
 		}
 	}
@@ -169,6 +168,23 @@ func (l LoweringContext) DefaultStorageClass(path string) (string, bool) {
 		*l.defaulted = append(*l.defaulted, ClassResolution{Path: path, Kind: c.Type, Class: c.Name, How: ClassDefaulted})
 	}
 	return c.Name, ok
+}
+
+// checkNoClaimCapability refuses a `pvc` or `pvc.<scope>` binding: a claim's
+// StorageClass comes from the classes, so nothing would read it. Of several
+// bindings it names the first in key order.
+func checkNoClaimCapability(capabilities map[string]CapabilityBinding) error {
+	first := ""
+	for key := range capabilities {
+		if typ, _, _ := strings.Cut(key, "."); typ == "pvc" && (first == "" || key < first) {
+			first = key
+		}
+	}
+	if first == "" {
+		return nil
+	}
+	return withCapability(first, errors.Errorf(
+		"ClusterProfile capability %q is not read: state the cluster's StorageClasses under spec.classes", first))
 }
 
 // classOwner is the trait a class resolution is made for.

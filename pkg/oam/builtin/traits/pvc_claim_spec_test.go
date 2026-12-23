@@ -18,14 +18,17 @@ import (
 // (go-kure/launcher#790); `kurel build` compares the two claims in
 // pkg/cmd/kurel (TestPVCTwin_SameClaimBothWays).
 
-// TestPVCHandler_SchemaIsTheKindsPlusName: the trait publishes every key the
-// kind publishes, and `name` on top.
-func TestPVCHandler_SchemaIsTheKindsPlusName(t *testing.T) {
+// TestPVCHandler_SchemaIsTheKindsWithNameAndClass: the trait publishes every
+// key the kind publishes, `name` on top, and `class` in place of
+// `storageClassName` (go-kure/launcher#2074).
+func TestPVCHandler_SchemaIsTheKindsWithNameAndClass(t *testing.T) {
 	kind := slices.Sorted(maps.Keys((&components.PersistentVolumeClaimHandler{}).PropertySchema()))
 	trait := slices.Sorted(maps.Keys((&traits.PVCHandler{}).PropertySchema()))
-	want := slices.Sorted(slices.Values(append(slices.Clone(kind), "name")))
+	want := slices.DeleteFunc(slices.Clone(kind), func(key string) bool { return key == "storageClassName" })
+	want = append(want, "class", "name")
+	slices.Sort(want)
 	if !slices.Equal(trait, want) {
-		t.Fatalf("pvc trait schema keys = %v\nwant the kind's plus name: %v", trait, want)
+		t.Fatalf("pvc trait schema keys = %v\nwant: %v", trait, want)
 	}
 	for _, key := range []string{"selector", "dataSourceRef", "volumeName", "volumeAttributesClassName"} {
 		if !slices.Contains(trait, key) {

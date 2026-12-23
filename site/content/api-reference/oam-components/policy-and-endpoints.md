@@ -49,8 +49,8 @@ tiers, in precedence order:
    `accessModes` `ReadWriteOnce` of a `pvc` volume that references a claim. The raw
    `deployment`, `statefulset`, `daemonset`, `job` and `cronjob` fill none of these, and their
    fill reports hold no `policy` or `builtin` entry. The one value a raw `statefulset` has
-   filled for it is the storage class of a claim template that authors none, from the
-   ClusterProfile's `pvc` capability, which the report names as the capability's. A
+   filled for it is the storage class of a claim template that authors none, the
+   Cluster Profile's default class, which the report names with the source `class`. A
    `webservice` or `worker` with a non-RWX claim and no authored
    `strategy` is built with the `Recreate` strategy, a decision taken when the object
    is generated; it is reported at `strategy.type` from the same predicate the
@@ -401,5 +401,5 @@ rules only `postgresql`, `webservice` and `worker` declare outputs.
 Service, so neither is in the built application and no object of the build holds it. The
 `-ro` and `-r` Services and the Services of a connection pooler are not declared. The build still re-applies the
 derivation to the held cluster name and fails if the output was answered another name. The
-inline object store of `recovery.source` is not declared. A claim's name is resolved without the ClusterProfile `pvc` capability, which
-chooses its storage class and no name, so the query records no consumed capability key.
+inline object store of `recovery.source` is not declared. A claim's name is resolved without the Cluster Profile's classes, which
+choose its storage class and no name, so the query records no consumed capability key.

@@ -362,8 +362,12 @@ func validateNonProperty(path string, s oam.PropertySchema) error {
 // It refuses boundedBy, an empty list included: a bound is published where a
 // test holds it (oam.PropertySchema.BoundedBy), and nothing holds one a model
 // document states (go-kure/launcher#1580). A null is the key left out. It
-// refuses derived for the same reason (go-kure/launcher#1956).
+// refuses derived for the same reason (go-kure/launcher#1956), and of, which
+// belongs to a class property that an input cannot be (go-kure/launcher#2074).
 func validateSchema(path string, s oam.PropertySchema) error {
+	if s.Of != nil {
+		return invalid(path, "of is not supported on an input of a model or a trait: an input cannot be a class property")
+	}
 	if s.BoundedBy != nil {
 		return invalid(path, "boundedBy is not supported on an input of a model or a trait: the document cannot declare which refusals by the environment policy bound its inputs")
 	}

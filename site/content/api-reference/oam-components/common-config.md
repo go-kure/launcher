@@ -947,19 +947,15 @@ volume to reference it by `claimName`. The output is unchanged. The volume's
 `workload-volume-claim`; see the `deploymentObjectName` entry of
 [Kinds: core workloads](kinds-core-workloads.md)).
 
-Such a volume that leaves `storageClass` unauthored (absent or `null`) takes
-the ClusterProfile `pvc` capability's `storageClassName`, as an authored `pvc`
-trait and the `persistentvolumeclaim` kind do. The
-synthesized trait is sealed, so the engine merges no rendering into it; the
-rule reads the binding through `LoweringContext.Capability`, which records
-`pvc` in `ConsumedCapabilities`, and fills the value itself. An authored
-class, `""` included, wins. **Pre-GA output change**: such a volume used to
-ignore the binding, so an existing claim built from it got the cluster's
-default class when it was created, if the cluster had one. A claim's
-assigned `storageClassName` cannot change: if the binding's class differs
-from it, the claim fails to apply until it is recreated or the volume
-authors the assigned class. A claim created with no class may take one
-later, so it applies. A `statefulset` `volumeClaimTemplates` entry takes the
+Such a volume that leaves `storageClass` unauthored (absent or `null`) gets the
+Cluster Profile's default `StorageClass` class, as a `pvc` trait that writes no
+`class` does; an authored class, `""` included, wins. `storageClass` is a
+StorageClass name, not a `class` alias: the rule hands it to the synthesized
+trait outside its properties (`oam.Trait.SetStorageClassName`). A claim's
+assigned `storageClassName` cannot change: where the default class differs from
+the class an existing claim has, the claim fails to apply until it is recreated
+or the volume authors the assigned class. A claim created with no class may take
+one later, so it applies. A `statefulset` `volumeClaimTemplates` entry takes the
 same default when it leaves `spec.storageClassName` unauthored (see
 "StatefulSet-level and claim-template properties").
 
@@ -1744,7 +1740,7 @@ moves each field.
 
 | Case | Effect |
 |------|--------|
-| `spec.storageClassName` unauthored (absent or `null`) | The ClusterProfile `pvc` capability's `storageClassName` fills it, as it fills an authored `pvc` trait and the `persistentvolumeclaim` kind. The handler implements `ComponentCapabilityFiller` and reads the binding through `LoweringContext.Capability` once the component has a claim template, so `pvc` is in `ConsumedCapabilities` exactly then. A non-string rendering value is refused. The fill report names the capability as the source, at `volumeClaimTemplates[<n>].spec.storageClassName`. |
+| `spec.storageClassName` unauthored (absent or `null`) | The Cluster Profile's default `StorageClass` class fills it, as it fills a `pvc` trait that writes no `class` and the `persistentvolumeclaim` kind. The handler implements `ComponentCapabilityFiller` and reads the class through `LoweringContext.DefaultStorageClass`; with no default class nothing is filled. The fill report names the source `class`, at `volumeClaimTemplates[<n>].spec.storageClassName`. |
 | `spec.storageClassName` authored, `""` included | Wins over the capability. `""` requests no class, as on a `volumes[].pvc` claim and the `persistentvolumeclaim` kind. |
 | a claim template's name used twice, or equal to a `template.spec.volumes` name | Refused. The apiserver does not catch the overlap: StatefulSet validation skips the pod template's volumes. The controller keys claim templates by name, so of two sharing one only one claim is created, and it replaces a pod volume named like a template with that template's claim, so the authored volume would never be mounted. The `configmap` and `external-secret` traits refuse a volume named like a claim template for the same reason. |
 | `spec.resources.requests.storage` | Held to the EnvironmentPolicy's storage maximum, per claim template, named by its path (`volumeClaimTemplates[0].spec.resources.requests.storage`). A claim template with no storage request is not checked. |

@@ -45,6 +45,7 @@ var inputFieldDecisions = map[string]inputFieldDecision{
 	"valueGatedPaths":            {accepted: true, body: []string{"type: object", "additionalProperties: true", "valueGatedPaths: {a: {v: SomeGate}}"}},
 	"valueGates":                 {accepted: true, body: []string{"type: string", "enum: [a]", "valueGates: {a: SomeGate}"}},
 	"boundedBy":                  {body: []string{"type: string", "boundedBy: [registry]"}},
+	"of":                         {body: []string{"type: string", "of: [storage.k8s.io/v1/StorageClass]"}},
 	// derived is refused for boundedBy's reason: it is published where a test holds
 	// it, and nothing holds one a model document states (go-kure/launcher#1956).
 	"derived":     {body: []string{"type: string", "derived: The component name."}},

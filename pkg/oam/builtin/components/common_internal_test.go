@@ -2156,8 +2156,10 @@ func TestRoleClaims_RewritesVolumesToClaims(t *testing.T) {
 		t.Fatalf("roleClaims: %v", err)
 	}
 	want := []oam.Trait{{Type: "pvc", Properties: map[string]any{
-		"name": "api-data", "size": "1Gi", "storageClassName": "fast", "accessModes": []any{"ReadWriteMany"},
+		"name": "api-data", "size": "1Gi", "accessModes": []any{"ReadWriteMany"},
 	}}}
+	// The volume's storageClass is a name, so it travels beside the properties.
+	want[0].SetStorageClassName("fast")
 	if !reflect.DeepEqual(traits, want) {
 		t.Fatalf("traits = %#v, want %#v", traits, want)
 	}

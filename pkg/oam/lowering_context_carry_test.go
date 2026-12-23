@@ -17,6 +17,7 @@ func TestLoweringContext_CarriesEveryFieldARuleReads(t *testing.T) {
 		"imageLevel":           true,
 		"sourceLevel":          true,
 		"reservedKeys":         true,
+		"Classes":              true,
 	}
 	notRead := map[string]string{
 		"ClusterID":                "generation input; LoweringContext has no accessor for it",
@@ -47,6 +48,7 @@ func TestLoweringContext_CarriesEveryFieldARuleReads(t *testing.T) {
 		"podLayers":                "engine state of the generation step",
 		"generatedSourceReaders":   "engine state of the generation step",
 		"subAppOrigins":            "engine state of the generation step",
+		"classResolutions":         "engine state: the resolutions the transform reports",
 	}
 
 	rt := reflect.TypeOf(TransformContext{})
@@ -83,8 +85,12 @@ func TestLoweringContext_CarriesEveryFieldARuleReads(t *testing.T) {
 		imageLevel:           ImageLevelDigest,
 		sourceLevel:          ImageLevelVersion,
 		reservedKeys:         reserved,
+		Classes:              []ClusterClass{{Name: "standard", Type: storageClassKind, Default: true}},
 	}
 	lctx := ctx.loweringContext()
+	if got, ok := lctx.DefaultStorageClass("storageClassName"); !ok || got != "standard" {
+		t.Errorf("Classes not carried: DefaultStorageClass = %q, %v", got, ok)
+	}
 
 	binding, ok := lctx.Capability("cap")
 	if !ok || binding.Rendering["k"] != "v" {

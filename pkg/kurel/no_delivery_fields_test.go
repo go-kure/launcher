@@ -106,6 +106,7 @@ func transformDocument(appData, profileData []byte, fluxNamespace string) (*stac
 	return transformer.Transform(validated, oam.TransformContext{
 		ClusterID:     "local",
 		Capabilities:  evaluated.Spec.Capabilities,
+		Classes:       evaluated.Spec.Classes,
 		Domain:        kurelDomain,
 		FluxNamespace: fluxNamespace,
 		Policy:        permissivePolicy{&oam.NoopPolicy{}},

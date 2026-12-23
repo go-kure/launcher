@@ -25,7 +25,7 @@ does not read them yet (go-kure/launcher#2074).
 | Fact | Means | Example |
 |---|---|---|
 | `clusterName` | The cluster's own name, unique in the organisation | `prod-eu-1` |
-| `environment` | The stage this cluster serves | `production` |
+| `environment` | The stage this cluster serves; leave it out when the cluster serves several stages | `production` |
 | `region` | Where the cluster runs, in the provider's words | `eu-west` |
 | `baseDomain` | The DNS domain under which applications on this cluster usually live | `example.com` |
 | `provider` | Who runs the machines | `hetzner` |

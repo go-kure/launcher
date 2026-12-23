@@ -196,11 +196,7 @@ func TestSchemaAcceptsGatedProperty(t *testing.T) {
 
 // refusedAsWritten names each entry of a document that launcher accepts and the
 // schema refuses, with the one key it is refused for.
-var refusedAsWritten = map[string]struct{ key, reason string }{
-	"../../kurel/testdata/pvc-trait-scoped/app.yaml: component api trait pvc": {
-		"scope", "launcher reads scope on any trait to pick a capability binding, and pvc does not declare it",
-	},
-}
+var refusedAsWritten = map[string]struct{ key, reason string }{}
 
 // unreadExamples names each example launcher cannot read without types the
 // package declares, and why. Only the entries of registered types are checked in

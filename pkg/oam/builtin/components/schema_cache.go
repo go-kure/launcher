@@ -61,6 +61,7 @@ func cloneSchema(s oam.PropertySchema) oam.PropertySchema {
 	}
 	s.ValueGates = maps.Clone(s.ValueGates)
 	s.BoundedBy = slices.Clone(s.BoundedBy)
+	s.Of = slices.Clone(s.Of)
 	if s.RequiredWhen != nil {
 		when := *s.RequiredWhen
 		when.Equals = cloneValue(when.Equals)
