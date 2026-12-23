@@ -32,17 +32,17 @@ Features     database on (default)   externalDatabase off (default)
 Values       defaults only
 Classes      db / storage.class    StorageClass  fast     -> local-path   FALLBACK: no class serves fast
              app / pvc attachments StorageClass  bulk     -> local-path   FALLBACK: no class serves bulk
-             app / expose          IngressClass  internal -> nginx        serves (Ingress and Certificate)
+             app / expose          IngressClass  internal -> nginx        serves (Ingress; cert-manager makes the certificate)
 Hosts        notes.dev.example.internal; issuer office-ca has no zones: not checked
 Create these Secrets in namespace notes-dev before you apply (no secret store in the platform file):
   notes-db    keys: username, password   Login for the database (read by notes-db, notes-app)
   notes-app   keys: sessionKey           Session signing key (read by notes-app)
 Monitoring   app / monitoring: skipped, no VMServiceScrape API
-NetworkPolicies  omitted notes-app-allow-ingress-traffic (networkPolicies: unenforced)
-                 no notes-app-allow-metrics: monitoring is off here, and networkPolicies: unenforced
-                 would omit it too
-Objects (7)  Cluster notes-db, ServiceAccount notes-app, Deployment notes-app, Service notes-app,
-             PersistentVolumeClaim notes-app-attachments, Ingress notes-app, Certificate notes-app-tls
+NetworkPolicies  none for the route: class nginx has no trafficFrom
+                 no notes-app-allow-metrics: monitoring is off here
+Secrets whose change restarts nothing: notes-db, notes-app on notes-app (no reloader in the profile)
+Objects (6)  Cluster notes-db, ServiceAccount notes-app, Deployment notes-app, Service notes-app,
+             PersistentVolumeClaim notes-app-attachments, Ingress notes-app
 
 $ kurel build ./notes/kurel --profile profiles/dev.yaml --set replicas=2 -n notes-dev
 error: app / pvc attachments: class "shared" (ReadWriteMany) is served by no StorageClass of profile dev-1;
