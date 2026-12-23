@@ -164,6 +164,7 @@ func podPart(name string, parts map[string]*emittedPart, names []string) (string
 				return "", nil
 			case podsRun:
 				running = append(running, strconv.Quote(other))
+			case podsNone:
 			}
 		}
 		if len(running) == 1 {
