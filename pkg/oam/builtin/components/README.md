@@ -1817,6 +1817,10 @@ custom resource declare their group the same way, from the six exported constant
 
 See [Conventions](/site/content/api-reference/oam-components/conventions.md#the-selector-labels).
 
+### The app label
+
+Launcher writes none. The section on the selector labels, above, leads to what it writes instead.
+
 ### The object name (`objectName`)
 
 See [Conventions](/site/content/api-reference/oam-components/conventions.md#the-object-name-objectname).
