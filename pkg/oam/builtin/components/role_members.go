@@ -145,8 +145,8 @@ func roleServiceAccount(comp *oam.Component, depProps map[string]any, traits []o
 // its role-deployment member into synthesized `pvc` traits (go-kure/launcher#702),
 // one per volume that does not reference an existing claim, in volume order.
 // Each trait carries the claim the deployment kind built before it stopped
-// generating claims — size, storageClassName (an authored "" included),
-// accessModes and volumeMode — under the name resolved for it
+// generating claims — size, the volume's storageClass (an authored ""
+// included), accessModes and volumeMode — under the name resolved for it
 // (go-kure/launcher#787, role oam.NameRoleWorkloadVolumeClaim): the volume's
 // claimObjectName, else the Naming hook's answer, else the component-qualified
 // name (escapeForPVCQualification). Its volume is rewritten to reference that
@@ -155,21 +155,16 @@ func roleServiceAccount(comp *oam.Component, depProps map[string]any, traits []o
 // never edited in place. parseVolumes has already accepted every volume, so
 // only the shape this rewrite reads is assumed.
 //
-// A synthesized trait is sealed, so the engine merges no capability rendering
-// into it. A volume that leaves storageClass unauthored (absent or null)
-// therefore takes the ClusterProfile `pvc` capability's storageClassName here,
-// as an authored pvc trait and the persistentvolumeclaim kind take it
-// (go-kure/launcher#746). An authored value, "" included, wins. The binding is
-// read through lctx, so its key is recorded as consumed, and only when a
-// volume generates a claim.
+// A volume's storageClass is a StorageClass name, not a `class` alias, so it
+// travels on the trait itself (oam.Trait.SetStorageClassName). A volume that
+// leaves it unauthored (absent or null) gets the Cluster Profile's default
+// class when the engine resolves the trait, as an authored pvc trait does.
 func roleClaims(comp *oam.Component, depProps map[string]any, lctx oam.LoweringContext) ([]oam.Trait, error) {
 	vols, ok := depProps["volumes"].([]any)
 	if !ok {
 		return nil, nil
 	}
 	var traits []oam.Trait
-	var platformClass any
-	platformRead := false
 	rewritten := make([]any, len(vols))
 	// The claims are the component's own, whatever context the rule was handed.
 	lctx = claimNamingContext(comp, lctx)
@@ -184,25 +179,20 @@ func roleClaims(comp *oam.Component, depProps map[string]any, lctx oam.LoweringC
 			return nil, err
 		}
 		props := map[string]any{"name": claim, "size": m["size"]}
-		if !platformRead {
-			platformRead = true
-			sc, err := capabilityStorageClass(lctx)
-			if err != nil {
-				return nil, err
-			}
-			platformClass = sc
-		}
-		if sc, present := authoredValue(m, "storageClass"); present {
-			props["storageClassName"] = sc
-		} else if platformClass != nil {
-			props["storageClassName"] = platformClass
-		}
 		for _, key := range []string{"accessModes", "volumeMode"} {
 			if val, present := authoredValue(m, key); present {
 				props[key] = val
 			}
 		}
-		traits = append(traits, oam.Trait{Type: "pvc", Properties: props})
+		trait := oam.Trait{Type: "pvc", Properties: props}
+		if v, present := authoredValue(m, "storageClass"); present {
+			sc, ok := v.(string)
+			if !ok {
+				return nil, errors.Errorf("volumes[%d].storageClass: must be a string, got %T", i, v)
+			}
+			trait.SetStorageClassName(sc)
+		}
+		traits = append(traits, trait)
 
 		vol := maps.Clone(m)
 		delete(vol, "size")
@@ -312,24 +302,4 @@ func roleClaimOutputs(comp *oam.Component, props map[string]any, lctx oam.Loweri
 		})
 	}
 	return decls, nil
-}
-
-// capabilityStorageClass returns the storageClassName the ClusterProfile `pvc`
-// capability renders, or nil when the profile binds no `pvc` key or the
-// rendering leaves it absent or null. A value that is not a string is refused:
-// the claim's storageClassName is one, and anything else would share a
-// profile value with the output.
-func capabilityStorageClass(lctx oam.LoweringContext) (any, error) {
-	binding, ok := lctx.Capability("pvc")
-	if !ok {
-		return nil, nil
-	}
-	v, present := authoredValue(binding.Rendering, "storageClassName")
-	if !present {
-		return nil, nil
-	}
-	if _, isString := v.(string); !isString {
-		return nil, &oam.CapabilityError{Capability: "pvc", Err: errors.Errorf("capability \"pvc\" storageClassName: expected string, got %T", v)}
-	}
-	return v, nil
 }

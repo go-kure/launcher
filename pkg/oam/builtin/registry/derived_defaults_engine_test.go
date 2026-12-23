@@ -1,7 +1,6 @@
 package registry_test
 
 import (
-	"slices"
 	"strings"
 	"testing"
 
@@ -50,8 +49,8 @@ volumeClaimTemplates:
           storage: 1Gi
 `
 
-// ddStatefulset transforms one statefulset of typ with the claims above under a `pvc`
-// capability that names a platform storage class, and returns the generated objects,
+// ddStatefulset transforms one statefulset of typ with the claims above on a cluster
+// with a default StorageClass class, and returns the generated objects,
 // the capabilities the build consumed and the report.
 func ddStatefulset(t *testing.T, typ, props string) (string, []string, *oam.Provenance) {
 	t.Helper()
@@ -59,8 +58,8 @@ func ddStatefulset(t *testing.T, typ, props string) (string, []string, *oam.Prov
 		APIVersion: oam.SupportedAPIVersion, Kind: "Application", Metadata: oam.Metadata{Name: "pkg", Namespace: "default"},
 		Spec: oam.ApplicationSpec{Components: []oam.Component{{Name: "db", Type: typ, Properties: ddProps(t, props)}}},
 	}
-	caps := map[string]oam.CapabilityBinding{"pvc": {Rendering: map[string]any{"storageClassName": "platform-ssd"}}}
-	cluster, result, prov, err := newTransformer().TransformWithProvenance(app, oam.TransformContext{Namespace: "default", Capabilities: caps})
+	classes := []oam.ClusterClass{{Name: "platform-ssd", Type: "storage.k8s.io/v1/StorageClass", Default: true}}
+	cluster, result, prov, err := newTransformer().TransformWithProvenance(app, oam.TransformContext{Namespace: "default", Classes: classes})
 	if err != nil {
 		t.Fatalf("%s: %v", typ, err)
 	}
@@ -80,12 +79,12 @@ func TestDerivedDefaults_StatefulsetKeepsTheCapabilityFillOfTheKind(t *testing.T
 	if !strings.Contains(hardened, "storageClassName: mine") {
 		t.Errorf("the authored class is gone:\n%s", hardened)
 	}
-	// Consumption of the capability, as the kind records it.
-	if !slices.Equal(consumed, plainConsumed) || !slices.Equal(consumed, []string{"pvc"}) {
-		t.Errorf("consumed capabilities = %v, the kind's = %v, want [pvc]", consumed, plainConsumed)
+	// No capability is read for a claim's class.
+	if len(consumed) != 0 || len(plainConsumed) != 0 {
+		t.Errorf("consumed capabilities = %v, the kind's = %v, want none", consumed, plainConsumed)
 	}
-	// Its attribution: the capability, at each claim that took it, as for the kind.
-	want := oam.Source{Kind: oam.SourceCapability, Ref: "pvc"}
+	// Its attribution: the classes, at each claim that took the default, as for the kind.
+	want := oam.Source{Kind: oam.SourceClass, Detail: string(oam.ClassDefaulted)}
 	for _, path := range []string{"volumeClaimTemplates[0].spec.storageClassName", "volumeClaimTemplates[1].spec.storageClassName"} {
 		got, kind := entriesOf(prov, owner{component: "db"})[path], entriesOf(plainProv, owner{component: "db"})[path]
 		if got != want || kind != want {

@@ -21,4 +21,4 @@ spec:
           properties:
             name: shared-data
             size: 5Gi
-            scope: fast
+            class: fast

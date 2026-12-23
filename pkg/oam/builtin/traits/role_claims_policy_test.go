@@ -43,18 +43,19 @@ func TestRoleClaims_MaxStorageSizeReachesTheSynthesizedClaim(t *testing.T) {
 	}
 }
 
-// A role rule reads the ClusterProfile `pvc` capability for the claims its
-// volumes describe (go-kure/launcher#746), so TransformWithPolicy lists the key
-// as consumed exactly when a volume generates a claim, as it lists the key an
-// authored pvc trait resolves against. A volume that references an existing
-// claim generates none and reads nothing.
-func TestRoleClaims_PVCCapabilityIsConsumed(t *testing.T) {
-	caps := map[string]oam.CapabilityBinding{"pvc": {Rendering: map[string]any{"storageClassName": "platform-ssd"}}}
+// A claim a role component's volume generates takes the default StorageClass
+// class, and TransformWithPolicy lists that resolution. A volume that
+// references an existing claim generates none.
+func TestRoleClaims_ClaimTakesTheDefaultClass(t *testing.T) {
+	classes := []oam.ClusterClass{{Name: "platform-ssd", Type: "storage.k8s.io/v1/StorageClass", Default: true}}
 	volume := map[string]map[string]any{
 		"generated claim": {"name": "data", "type": "pvc", "mountPath": "/data", "size": "1Gi"},
 		"claim reference": {"name": "data", "type": "pvc", "mountPath": "/data", "claimName": "existing"},
 	}
-	want := map[string][]string{"generated claim": {"pvc"}, "claim reference": nil}
+	want := map[string][]oam.ClassResolution{"generated claim": {{
+		Component: "app", Trait: "pvc", Path: "class",
+		Kind: "storage.k8s.io/v1/StorageClass", Class: "platform-ssd", How: oam.ClassDefaulted,
+	}}, "claim reference": nil}
 	for _, kind := range []string{"webservice", "worker"} {
 		for name, vol := range volume {
 			t.Run(kind+"/"+name, func(t *testing.T) {
@@ -67,12 +68,12 @@ func TestRoleClaims_PVCCapabilityIsConsumed(t *testing.T) {
 						Properties: map[string]any{"image": "ghcr.io/org/app:v1", "replicas": 1, "volumes": []any{vol}},
 					}}},
 				}
-				_, result, err := nonRWXScalerTransformer().TransformWithPolicy(app, oam.TransformContext{Capabilities: caps})
+				_, result, err := nonRWXScalerTransformer().TransformWithPolicy(app, oam.TransformContext{Classes: classes})
 				if err != nil {
 					t.Fatalf("transform: %v", err)
 				}
-				if got := result.ConsumedCapabilities; !reflect.DeepEqual(got, want[name]) {
-					t.Errorf("consumed capabilities %v, want %v", got, want[name])
+				if got := result.Classes; !reflect.DeepEqual(got, want[name]) {
+					t.Errorf("classes %+v, want %+v", got, want[name])
 				}
 			})
 		}

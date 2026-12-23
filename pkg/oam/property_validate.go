@@ -515,7 +515,7 @@ func checkRequiredIn(field PropertySchema, value any, path, capability string) e
 				return err
 			}
 		}
-	case PropertyTypeString, PropertyTypeInteger, PropertyTypeBoolean, PropertyTypeNumber:
+	case PropertyTypeString, PropertyTypeInteger, PropertyTypeBoolean, PropertyTypeNumber, PropertyTypeClass:
 		// A scalar holds no keys. A union (Types) is checked member by member
 		// against bare types (validateUnionValue), so it declares none either.
 	}
@@ -874,8 +874,17 @@ func validatePropertyValue(schema PropertySchema, value any, path string) (any, 
 	if schema.AdditionalPropertiesSchema != nil && schema.Type != PropertyTypeObject {
 		return value, propertyErrorf(PropertyErrorSchema, path, "schema declares a value schema for open keys on a non-object node; it types the keys of an object")
 	}
+	if len(schema.Of) > 0 && schema.Type != PropertyTypeClass {
+		return value, propertyErrorf(PropertyErrorSchema, path, "schema declares `of` on a node that is not of type class")
+	}
 
 	switch schema.Type {
+	case PropertyTypeClass:
+		alias, err := checkClassAlias(schema, value, path)
+		if err != nil {
+			return value, err
+		}
+		value = alias
 	case "":
 		if len(schema.Types) > 0 {
 			normalized, err := validateUnionValue(schema, value, path)

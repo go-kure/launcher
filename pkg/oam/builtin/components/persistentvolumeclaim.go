@@ -20,8 +20,9 @@ import (
 // name, so a workload volume's `claimName` names it. The claim is built by the
 // same BuildPVC as a workload's `pvc` volume, and the `pvc` trait is this
 // kind's twin: it runs the same ParseClaimProperties, ApplyClaimPolicy and
-// GenerateClaim (go-kure/launcher#741). Both take an unauthored
-// storageClassName from the ClusterProfile `pvc` capability (CapabilityDefaults).
+// GenerateClaim (go-kure/launcher#741). A claim that names no StorageClass
+// takes the Cluster Profile's default class (FillCapabilityDefaults); the trait
+// names one by `class`, the kind by storageClassName.
 type PersistentVolumeClaimHandler struct{}
 
 // CanHandle returns true for the persistentvolumeclaim component type.
@@ -29,11 +30,23 @@ func (h *PersistentVolumeClaimHandler) CanHandle(componentType string) bool {
 	return componentType == "persistentvolumeclaim"
 }
 
-// CapabilityDefaults reads the `pvc` capability binding, the one the pvc trait
-// merges, for storageClassName only (oam.ComponentCapabilityDefaults). An authored
-// value, "" included, wins.
-func (h *PersistentVolumeClaimHandler) CapabilityDefaults() (string, []string) {
-	return "pvc", []string{"storageClassName"}
+// FillCapabilityDefaults gives a claim that leaves storageClassName unauthored
+// (absent or null) the name of the Cluster Profile's default StorageClass class
+// (oam.ComponentCapabilityFiller). An authored value, "" included, wins.
+func (h *PersistentVolumeClaimHandler) FillCapabilityDefaults(props map[string]any, lctx oam.LoweringContext) (map[string]any, error) {
+	if _, present := authoredValue(props, "storageClassName"); present {
+		return props, nil
+	}
+	class, ok := lctx.DefaultStorageClass("storageClassName")
+	if !ok {
+		return props, nil
+	}
+	out := maps.Clone(props)
+	if out == nil {
+		out = map[string]any{}
+	}
+	out["storageClassName"] = class
+	return out, nil
 }
 
 // PropertySchema declares the persistentvolumeclaim component's user-facing
@@ -55,7 +68,7 @@ func (h *PersistentVolumeClaimHandler) schema() map[string]oam.PropertySchema {
 		},
 		"storageClassName": {
 			Type:        oam.PropertyTypeString,
-			Description: "StorageClass backing the claim. Unset takes the ClusterProfile pvc capability's storageClassName, else the cluster's default class; an empty string requests no class (no dynamic provisioning).",
+			Description: "StorageClass backing the claim. Unset takes the Cluster Profile's default StorageClass class, else the cluster's own default; an empty string requests no class (no dynamic provisioning).",
 		},
 		"accessModes": {
 			Type:        oam.PropertyTypeArray,

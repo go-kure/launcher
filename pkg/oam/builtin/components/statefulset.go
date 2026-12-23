@@ -58,7 +58,7 @@ func (h *StatefulsetHandler) schema() map[string]oam.PropertySchema {
 		"selector":    selector,
 		"template":    template,
 		"serviceName": {Type: oam.PropertyTypeString, Description: "StatefulSet spec.serviceName: the name of the governing Service that gives the pods their stable network identity, a headless `service` component authored beside this one. No default. Must be a valid Service name, a DNS-1123 label (a digit first is accepted at every Kubernetes release: the API validates this field as a DNS-1123 label, not as a Service name)."},
-		"volumeClaimTemplates": podListSchema("StatefulSet spec.volumeClaimTemplates: the claims the controller creates for each pod, named after the template and the pod. A template that authors no `spec.storageClassName` (absent or null) gets the ClusterProfile `pvc` capability's storage class; an authored one, \"\" included, wins. Each template's storage request is held to the environment policy's storage maximum.",
+		"volumeClaimTemplates": podListSchema("StatefulSet spec.volumeClaimTemplates: the claims the controller creates for each pod, named after the template and the pod. A template that authors no `spec.storageClassName` (absent or null) gets the Cluster Profile's default StorageClass class; an authored one, \"\" included, wins. Each template's storage request is held to the environment policy's storage maximum.",
 			"One PersistentVolumeClaim: metadata.name and spec (access modes, resources.requests.storage, storageClassName, volumeMode, ...).", "PersistentVolumeClaim"),
 		"podManagementPolicy":                  withEnum(oam.PropertySchema{Type: oam.PropertyTypeString, Description: "StatefulSet spec.podManagementPolicy: OrderedReady or Parallel. The API server defaults it to OrderedReady."}, orEmpty(podManagementModes)...),
 		"updateStrategy":                       withTypeEnum(podObjectSchema("StatefulSet spec.updateStrategy: `type` (RollingUpdate, OnDelete or Recreate, which is alpha and needs the cluster's StatefulSetRecreateStrategy feature gate) and `rollingUpdate` (`partition`, `maxUnavailable`). The API server defaults it to RollingUpdate.", "StatefulSetUpdateStrategy"), orEmpty(statefulSetUpdates)...),
@@ -78,21 +78,17 @@ func statefulsetBounds() map[string][]oam.RefusalClass {
 }
 
 // FillCapabilityDefaults gives each volumeClaimTemplates entry that leaves
-// spec.storageClassName unauthored (absent or null) the ClusterProfile `pvc`
-// capability's storageClassName, as an authored pvc trait, the
-// persistentvolumeclaim kind and a webservice or worker pvc volume take it
-// (go-kure/launcher#761). An authored class, "" included, wins. The binding is
-// read once, and only when the list holds an entry, so `pvc` is recorded as
-// consumed exactly when the component builds a claim template. A shape the
-// parser refuses (a list that is not one, an entry or a spec that is not a
-// mapping) is left for ToApplicationConfig to refuse.
+// spec.storageClassName unauthored (absent or null) the name of the Cluster
+// Profile's default StorageClass class, as a pvc trait, the
+// persistentvolumeclaim kind and a webservice or worker pvc volume take it. An
+// authored class, "" included, wins. A shape the parser refuses (a list that is
+// not one, an entry or a spec that is not a mapping) is left for
+// ToApplicationConfig to refuse.
 func (h *StatefulsetHandler) FillCapabilityDefaults(props map[string]any, lctx oam.LoweringContext) (map[string]any, error) {
 	entries, ok := props["volumeClaimTemplates"].([]any)
 	if !ok {
 		return props, nil
 	}
-	var platformClass any
-	platformRead := false
 	var filled []any
 	for i, v := range entries {
 		entry, ok := nullElem(v).(map[string]any)
@@ -109,26 +105,21 @@ func (h *StatefulsetHandler) FillCapabilityDefaults(props map[string]any, lctx o
 				continue
 			}
 		}
-		if !platformRead {
-			platformRead = true
-			sc, err := capabilityStorageClass(lctx)
-			if err != nil {
-				return nil, err
-			}
-			if sc == nil {
-				return props, nil
-			}
-			platformClass = sc
-		}
 		classKey := authoredSpelling(spec, "storageClassName")
 		if _, present := authoredValue(spec, classKey); present {
 			continue
 		}
+		class, ok := lctx.DefaultStorageClass(fmt.Sprintf("volumeClaimTemplates[%d].%s.%s", i, specKey, classKey))
+		if !ok {
+			return props, nil
+		}
 		if filled == nil {
 			filled = slices.Clone(entries)
 		}
-		spec = maps.Clone(spec)
-		spec[classKey] = platformClass
+		if spec = maps.Clone(spec); spec == nil {
+			spec = map[string]any{}
+		}
+		spec[classKey] = class
 		entry = maps.Clone(entry)
 		entry[specKey] = spec
 		filled[i] = entry

@@ -50,6 +50,10 @@ type PolicyResult struct {
 	// RawDocumentLoweringRule's output, under LowerRaws, returns no result and is
 	// not reported (go-kure/launcher#1611).
 	PlatformNeeds []string
+	// Classes lists each class launcher chose from TransformContext.Classes, in
+	// the order it chose them: for a class alias of a document, and for a claim
+	// that named none (go-kure/launcher#2074). Nil when it chose none.
+	Classes []ClassResolution
 }
 
 // NewPolicyResult creates an empty PolicyResult with initialised maps.

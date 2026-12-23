@@ -1,0 +1,281 @@
+package oam
+
+import (
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+
+	"github.com/go-kure/launcher/pkg/errors"
+)
+
+// This file resolves class aliases against the classes of a Cluster Profile
+// (docs/kurel/design.md §6.3, go-kure/launcher#2074).
+
+// ClassHow says how launcher came to a class.
+type ClassHow string
+
+const (
+	// ClassServes: a class of the cluster serves the alias.
+	ClassServes ClassHow = "serves"
+	// ClassFellBack: no class serves the alias, and the default class stands in.
+	ClassFellBack ClassHow = "fallback"
+	// ClassDefaulted: no alias was written, and the default class was taken.
+	ClassDefaulted ClassHow = "default"
+)
+
+// ClassResolution is one class launcher chose for one property.
+type ClassResolution struct {
+	Component string `json:"component" yaml:"component"`
+	// Trait is the Trait Kind, empty for a property of the component itself.
+	Trait string `json:"trait,omitempty" yaml:"trait,omitempty"`
+	// Path addresses the property the class went to.
+	Path string `json:"path" yaml:"path"`
+	// Alias is the alias the property held, empty for ClassDefaulted.
+	Alias string `json:"alias,omitempty" yaml:"alias,omitempty"`
+	// Kind is the class's API kind, as group/version/Kind.
+	Kind string `json:"kind" yaml:"kind"`
+	// Class is the name of the class, empty where ClassFellBack found no
+	// default: the property is then left out.
+	Class string   `json:"class,omitempty" yaml:"class,omitempty"`
+	How   ClassHow `json:"how" yaml:"how"`
+}
+
+const (
+	sharedAlias        = "shared"
+	accessModesKey     = "accessModes"
+	readWriteManyValue = "ReadWriteMany"
+)
+
+// checkClassAlias checks a value of a class property: the schema first, then
+// that the value is one of the aliases of the kinds the schema names, in exact
+// lower case.
+func checkClassAlias(schema PropertySchema, value any, path string) (string, error) {
+	aliases, err := schemaAliases(schema)
+	if err != nil {
+		return "", propertyErrorf(PropertyErrorSchema, path, "%s", err.Error())
+	}
+	if !isStringValue(value) {
+		return "", propertyErrorf(PropertyErrorType, path, "expected string, got %T", value)
+	}
+	written, _ := unnamedScalar(value).(string)
+	if slices.Contains(aliases, written) {
+		return written, nil
+	}
+	for _, a := range aliases {
+		if strings.EqualFold(a, written) {
+			return "", propertyErrorf(PropertyErrorType, path, "unknown class alias %q: write %q", written, a)
+		}
+	}
+	return "", propertyErrorf(PropertyErrorType, path,
+		"unknown class alias %q: write one of %s; the Cluster Profile's classes say which class serves it",
+		written, strings.Join(aliases, ", "))
+}
+
+// schemaAliases returns the aliases a class property accepts, or what is wrong
+// with its schema.
+func schemaAliases(schema PropertySchema) ([]string, error) {
+	if len(schema.Of) == 0 {
+		return nil, errors.New("schema declares a class property without `of`")
+	}
+	var aliases []string
+	set := ""
+	for _, kind := range schema.Of {
+		i := slices.IndexFunc(classTypes(), func(t classType) bool { return t.kind == kind })
+		if i < 0 {
+			return nil, errors.Errorf("schema declares a class property of %q, which is no class type", kind)
+		}
+		if set == "" {
+			set = classTypes()[i].propertySet
+		} else if set != classTypes()[i].propertySet {
+			return nil, errors.Errorf("schema declares a class property of kinds that do not share a property set: %s", strings.Join(schema.Of, ", "))
+		}
+		before := len(aliases)
+		takes := false
+		for _, a := range ClassAliases() {
+			if !slices.Contains(a.APIKinds, kind) {
+				continue
+			}
+			takes = true
+			if !slices.Contains(aliases, a.Name) {
+				aliases = append(aliases, a.Name)
+			}
+		}
+		if !takes && len(aliases) == before {
+			return nil, errors.Errorf("schema declares a class property of %q, which takes no alias", kind)
+		}
+	}
+	return aliases, nil
+}
+
+// defaultClass returns the default class among those of kinds.
+func defaultClass(classes []ClusterClass, kinds []string) (ClusterClass, bool) {
+	for _, c := range classes {
+		if c.Default && slices.Contains(kinds, c.Type) {
+			return c, true
+		}
+	}
+	return ClusterClass{}, false
+}
+
+// resolveClassAlias returns the class an alias of one of kinds resolves to. The
+// class is the zero value where the default stands in and the cluster has none.
+func resolveClassAlias(classes []ClusterClass, kinds []string, alias string) (ClusterClass, ClassHow, error) {
+	for _, c := range classes {
+		if slices.Contains(kinds, c.Type) && slices.Contains(c.Serves, alias) {
+			return c, ClassServes, nil
+		}
+	}
+	for _, a := range ClassAliases() {
+		if a.Name != alias || a.Fallback != FallbackError || !slices.ContainsFunc(a.APIKinds, func(k string) bool { return slices.Contains(kinds, k) }) {
+			continue
+		}
+		return ClusterClass{}, "", errors.Errorf("no %s class of the Cluster Profile serves %q, and the default does not stand in: %s",
+			kindNames(kinds), alias, a.Refusal)
+	}
+	c, _ := defaultClass(classes, kinds)
+	return c, ClassFellBack, nil
+}
+
+// kindNames writes API kinds by their Kind alone.
+func kindNames(kinds []string) string {
+	names := make([]string, len(kinds))
+	for i, k := range kinds {
+		names[i] = k[strings.LastIndex(k, "/")+1:]
+	}
+	return strings.Join(names, " or ")
+}
+
+// SetStorageClassName gives a trait that a lowering rule builds the name of the
+// StorageClass its claim takes, where the rule holds a real name rather than an
+// alias. It is not a property: no document can write it, and a `class` property
+// on the same trait takes precedence over it. "" asks for no class.
+func (t *Trait) SetStorageClassName(name string) { t.storageClass = &name }
+
+// StorageClassName returns what SetStorageClassName set.
+func (t Trait) StorageClassName() (string, bool) {
+	if t.storageClass == nil {
+		return "", false
+	}
+	return *t.storageClass, true
+}
+
+// DefaultStorageClass returns the name of the cluster's default StorageClass
+// class. A component's capability filler reads it for a claim that names no
+// class, with path the property the name goes to.
+func (l LoweringContext) DefaultStorageClass(path string) (string, bool) {
+	c, ok := defaultClass(l.classes, []string{storageClassKind})
+	if ok && l.defaulted != nil {
+		*l.defaulted = append(*l.defaulted, ClassResolution{Path: path, Kind: c.Type, Class: c.Name, How: ClassDefaulted})
+	}
+	return c.Name, ok
+}
+
+// classOwner is the trait a class resolution is made for.
+type classOwner struct {
+	component string
+	trait     string
+}
+
+// resolveTraitClasses replaces each class property at the top level of trait's
+// properties with the name of the class it resolves to, and fills an unwritten
+// one with the default class. It returns a copy and never edits the properties
+// it was handed.
+func (t *Transformer) resolveTraitClasses(owner classOwner, trait Trait, schema map[string]PropertySchema, ctx TransformContext, rec *ownerRecorder) (Trait, error) {
+	var keys []string
+	for key, s := range schema {
+		if s.Type == PropertyTypeClass {
+			keys = append(keys, key)
+		}
+	}
+	slices.Sort(keys)
+	cloned := false
+	set := func(key string, value any, source Source) {
+		if !cloned {
+			if trait.Properties = maps.Clone(trait.Properties); trait.Properties == nil {
+				trait.Properties = map[string]any{}
+			}
+			cloned = true
+		}
+		trait.Properties[key] = value
+		rec.replace(key, value, source)
+	}
+	for _, key := range keys {
+		s := schema[key]
+		if _, err := schemaAliases(s); err != nil {
+			return trait, errors.Wrapf(err, "property %q", key)
+		}
+		done := ClassResolution{Component: owner.component, Trait: owner.trait, Path: key}
+		written := trait.Properties[key]
+		var class ClusterClass
+		if isNullValue(written) {
+			if _, named := trait.StorageClassName(); named && slices.Contains(s.Of, storageClassKind) {
+				continue
+			}
+			var ok bool
+			if class, ok = defaultClass(ctx.Classes, s.Of); !ok {
+				continue
+			}
+			done.How = ClassDefaulted
+		} else {
+			alias, err := checkClassAlias(s, written, "properties."+key)
+			if err != nil {
+				return trait, err
+			}
+			if class, done.How, err = resolveClassAlias(ctx.Classes, s.Of, alias); err != nil {
+				return trait, errors.Wrapf(err, "property %q", key)
+			}
+			done.Alias = alias
+		}
+		done.Class, done.Kind = class.Name, class.Type
+		if done.Kind == "" {
+			done.Kind = s.Of[0]
+		}
+		source := Source{Kind: SourceClass, Ref: done.Alias, Detail: string(done.How)}
+		if done.Class != "" {
+			set(key, done.Class, source)
+		} else {
+			// No default to stand in: the property is left out.
+			set(key, nil, source)
+			delete(trait.Properties, key)
+		}
+		if done.How == ClassFellBack && t.warnHandler != nil {
+			taken := fmt.Sprintf("the default class %q stands in", done.Class)
+			if done.Class == "" {
+				taken = "the profile has no default class, so none is named"
+			}
+			t.warnHandler(fmt.Sprintf("component %q trait %q: no %s class of the Cluster Profile serves %q; %s",
+				owner.component, owner.trait, kindNames(s.Of), done.Alias, taken))
+		}
+		if ctx.classResolutions != nil {
+			*ctx.classResolutions = append(*ctx.classResolutions, done)
+		}
+		if err := shareAccess(schema, s, done, trait.Properties, set); err != nil {
+			return trait, err
+		}
+	}
+	return trait, nil
+}
+
+// shareAccess holds a claim's accessModes to its storage alias: `shared` is
+// ReadWriteMany where the document writes no mode, and ReadWriteMany under any
+// other alias is refused. A claim that names no alias is left as written.
+func shareAccess(schema map[string]PropertySchema, class PropertySchema, done ClassResolution, props map[string]any, set func(string, any, Source)) error {
+	if _, declared := schema[accessModesKey]; !declared || done.Alias == "" || !slices.Contains(class.Of, storageClassKind) {
+		return nil
+	}
+	modes := props[accessModesKey]
+	if done.Alias == sharedAlias {
+		if isNullValue(modes) {
+			set(accessModesKey, []any{readWriteManyValue}, Source{Kind: SourceClass, Ref: done.Alias, Detail: string(done.How)})
+		}
+		return nil
+	}
+	items, _ := asArrayValue(modes)
+	for _, item := range items {
+		if mode, _ := unnamedScalar(item).(string); mode == readWriteManyValue {
+			return errors.Errorf("accessModes %s needs `class: %q`, not %q", readWriteManyValue, sharedAlias, done.Alias)
+		}
+	}
+	return nil
+}

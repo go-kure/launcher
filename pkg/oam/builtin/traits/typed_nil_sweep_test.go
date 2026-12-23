@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/go-kure/kure/pkg/stack"
+
+	"github.com/go-kure/launcher/pkg/oam"
 )
 
 // The sites below are the typed-nil holes the go-kure/launcher#465 sweep found in
@@ -144,9 +146,9 @@ func TestTypedNilSweep(t *testing.T) {
 
 	t.Run("pvc accessModes", func(t *testing.T) {
 		sameNullAnswer(t, nilList, func(v any) (any, error) {
-			return (&PVCHandler{}).parseProperties(map[string]any{
+			return (&PVCHandler{}).parseProperties(&oam.Trait{Type: "pvc", Properties: map[string]any{
 				"name": "data", "size": "1Gi", "accessModes": v,
-			}, sweepApp())
+			}}, sweepApp())
 		})
 	})
 }

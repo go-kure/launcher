@@ -41,6 +41,11 @@ const (
 	// written, so it is not in the properties the handler received. It is not the
 	// "handler-default" Detail, which says a trait handler filled a capability rendering.
 	SourceBuiltin SourceKind = "builtin"
+	// SourceClass is a value taken from a class of the Cluster Profile: the name
+	// of a class, or what an alias implies (accessModes under `shared`).
+	// Source.Ref is the alias, empty where none was written, and Source.Detail is
+	// the ClassHow.
+	SourceClass SourceKind = "class"
 )
 
 // Source is the origin of one property value.
@@ -1057,7 +1062,7 @@ func (r *ownerRecorder) dropUnder(path string) {
 // another shape: a collection it returned in pieces or whole takes the source of the
 // entry its value was recorded under (the collection's own, or all its elements' when
 // they agree).
-func (r *ownerRecorder) nestedFill(before propIndex, after map[string]any, reads map[string]struct{}) {
+func (r *ownerRecorder) nestedFill(before propIndex, after map[string]any, src Source) {
 	if r == nil {
 		return
 	}
@@ -1079,7 +1084,6 @@ func (r *ownerRecorder) nestedFill(before propIndex, after map[string]any, reads
 			delete(r.entries, p)
 		}
 	}
-	src := Source{Kind: SourceCapability, Ref: strings.Join(slices.Sorted(maps.Keys(reads)), ",")}
 	for _, p := range slices.Sorted(maps.Keys(now)) {
 		if k, ok := kept[p]; ok {
 			r.entries[p] = k

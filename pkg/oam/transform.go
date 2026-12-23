@@ -57,6 +57,13 @@ type TransformContext struct {
 	GroupsWaitForFluxObjects bool
 	Policy                   EnvironmentPolicy
 	Capabilities             map[string]CapabilityBinding
+	// Classes is the ClusterProfile's spec.classes, which a class property and
+	// every claim without a class resolve against (go-kure/launcher#2074). The
+	// transform holds it to the rules ParseClusterProfile does. Non-authorable
+	// platform input, like Capabilities.
+	Classes []ClusterClass
+	// classResolutions collects what PolicyResult.Classes reports.
+	classResolutions *[]ClassResolution
 	// TargetVersion is the Kubernetes release of the cluster the objects are for,
 	// the ClusterProfile's spec.kubernetesVersion (go-kure/launcher#1230). When it
 	// is set, generating an object that names a Service starting with a digit is
@@ -1130,6 +1137,7 @@ func (t *Transformer) transform(app *Application, ctx TransformContext, hook *tr
 	ctx.imageLevel = ImageReferenceLevelOf(ctx.Policy)
 	ctx.sourceLevel = SourceReferenceLevelOf(ctx.Policy)
 	ctx.consumedCapabilities = make(map[string]struct{})
+	ctx.classResolutions = &[]ClassResolution{}
 	ctx.subAppDecorations = &[]subAppDecoration{}
 	ctx.traitSubApps = &[]traitSubApps{}
 	if ctx.provenance != nil {
@@ -1178,6 +1186,17 @@ func (t *Transformer) transform(app *Application, ctx TransformContext, hook *tr
 	// Every binding's rendering is checked once here, used or not: both merge sites
 	// copy it keeping Go types and have no way to refuse a value they cannot copy.
 	if err := checkCapabilityRenderings(ctx.Capabilities); err != nil {
+		return nil, nil, err
+	}
+	// A claim's StorageClass comes from the classes. A `pvc` binding would be
+	// read by nothing, so it is refused rather than passed over.
+	for _, key := range slices.Sorted(maps.Keys(ctx.Capabilities)) {
+		if typ, _, _ := strings.Cut(key, "."); typ == "pvc" {
+			return nil, nil, withCapability(key, errors.Errorf(
+				"ClusterProfile capability %q is not read: state the cluster's StorageClasses under spec.classes", key))
+		}
+	}
+	if err := validateClusterClasses(ctx.Classes); err != nil {
 		return nil, nil, err
 	}
 
@@ -1403,6 +1422,9 @@ func (t *Transformer) transform(app *Application, ctx TransformContext, hook *tr
 		policyResult.ConsumedCapabilities = keys
 	}
 	policyResult.PlatformNeeds = t.platformNeeds(app)
+	if len(*ctx.classResolutions) > 0 {
+		policyResult.Classes = *ctx.classResolutions
+	}
 
 	return cluster, policyResult, nil
 }
@@ -1559,7 +1581,7 @@ func (t *Transformer) createApplications(app *Application, namespace string, ctx
 			component.Properties = filled
 		}
 		if f, ok := handler.(ComponentCapabilityFiller); ok && !component.synthesized {
-			filled, err := fillComponentCapabilities(f, component.Properties, ctx, rec)
+			filled, err := fillComponentCapabilities(f, component.Properties, component.Name, ctx, rec)
 			if err != nil {
 				return nil, &TransformError{Message: fmt.Sprintf("component %q", component.Name), Cause: err}
 			}
@@ -2155,6 +2177,19 @@ func (t *Transformer) applyEntryTraits(app *Application, e componentEntry, bundl
 					}
 				}
 			}
+			// The class properties are resolved last, on what the handler receives:
+			// an authored alias, one a rule emitted and one a rendering supplied
+			// alike (go-kure/launcher#2074).
+			if p, ok := handler.(PropertySchemaProvider); ok {
+				var err error
+				owner := classOwner{component: entry.component.Name, trait: trait.Type}
+				if resolved, err = t.resolveTraitClasses(owner, resolved, p.PropertySchema(), ctx, rec); err != nil {
+					return nil, &TransformError{
+						Message: fmt.Sprintf("component %q trait %q", entry.component.Name, trait.Type),
+						Cause:   err,
+					}
+				}
+			}
 			// What the trait's handler resolves its names through. A decorating
 			// trait keeps it for its later Apply calls (decorateSubApplications),
 			// which then resolve the same names for the same owner.
@@ -2501,22 +2536,39 @@ func (t *Transformer) applyComponentCapabilityDefaults(d ComponentCapabilityDefa
 // takes the leaves the call added or changed as capability values. The engine
 // does not see which read produced which value, so the Ref names the one key read,
 // or the sorted keys joined by ",".
-func fillComponentCapabilities(f ComponentCapabilityFiller, props map[string]any, ctx TransformContext, rec *ownerRecorder) (map[string]any, error) {
-	if rec == nil {
-		return f.FillCapabilityDefaults(props, ctx.loweringContext())
-	}
-	before := indexOf(props)
-	reads := map[string]struct{}{}
+func fillComponentCapabilities(f ComponentCapabilityFiller, props map[string]any, component string, ctx TransformContext, rec *ownerRecorder) (map[string]any, error) {
+	var classes []ClassResolution
 	lctx := ctx.loweringContext()
-	lctx.consumed = reads
+	lctx.defaulted = &classes
+	var before propIndex
+	reads := map[string]struct{}{}
+	if rec != nil {
+		before = indexOf(props)
+		lctx.consumed = reads
+	}
 	filled, err := f.FillCapabilityDefaults(props, lctx)
 	if err != nil {
 		return nil, err
 	}
+	if ctx.classResolutions != nil {
+		for _, c := range classes {
+			c.Component = component
+			*ctx.classResolutions = append(*ctx.classResolutions, c)
+		}
+	}
+	if rec == nil {
+		return filled, nil
+	}
 	if ctx.consumedCapabilities != nil {
 		maps.Copy(ctx.consumedCapabilities, reads)
 	}
-	rec.nestedFill(before, filled, reads)
+	// A filler that read no capability and took a default class filled from
+	// the classes.
+	source := Source{Kind: SourceCapability, Ref: strings.Join(slices.Sorted(maps.Keys(reads)), ",")}
+	if len(reads) == 0 && len(classes) > 0 {
+		source = Source{Kind: SourceClass, Detail: string(ClassDefaulted)}
+	}
+	rec.nestedFill(before, filled, source)
 	return filled, nil
 }
 

@@ -12,6 +12,13 @@ const (
 	PropertyTypeNumber  PropertyType = "number"
 	PropertyTypeArray   PropertyType = "array"
 	PropertyTypeObject  PropertyType = "object"
+	// PropertyTypeClass is a class alias of ClassAliases: a document writes one
+	// of the aliases of the API kinds in PropertySchema.Of, and launcher resolves
+	// it against the Cluster Profile's classes (go-kure/launcher#2074). The
+	// engine resolves such a property at the top level of a trait's properties,
+	// and the handler receives the class's name there; a class property anywhere
+	// else reaches its handler as the alias.
+	PropertyTypeClass PropertyType = "class"
 )
 
 // PropertySchema is the single constrained schema vocabulary describing one
@@ -72,6 +79,10 @@ type PropertySchema struct {
 	Properties map[string]PropertySchema `json:"properties,omitempty" yaml:"properties,omitempty"`
 	// Items describes the element schema of a Type==array value.
 	Items *PropertySchema `json:"items,omitempty" yaml:"items,omitempty"`
+	// Of lists the API kinds, as group/version/Kind, a Type==class property may
+	// name a class of. Required on a class property and refused on any other.
+	// The kinds must take aliases and share one property set.
+	Of []string `json:"of,omitempty" yaml:"of,omitempty"`
 	// AdditionalProperties allows keys beyond those in Properties (object types).
 	// Defaults to false.
 	AdditionalProperties bool `json:"additionalProperties,omitempty" yaml:"additionalProperties,omitempty"`
