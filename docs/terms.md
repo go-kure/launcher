@@ -65,7 +65,7 @@ have another format.
 | Image input | An input that holds registry, repository, tag and digest of one container image. | `type: image` |
 | Schema | A named object type a package declares once and uses as the type of several inputs. | `kind: Schema` |
 | Check | A rule over several inputs that must hold. | `spec.checks` |
-| Vocabulary | The one table in launcher of every alias, per API kind, and every well-known fact. | no document defines it |
+| Vocabulary | The one table in launcher of every alias, per API kind, and every well-known fact. Launcher has the table and reads no document against it yet. | no document defines it |
 | `secret` trait | A trait that says its component reads a Kubernetes Secret with these keys. | `type: secret@v1` |
 | Platform function | A function an expression calls to ask the Cluster Profile a question. | `platform.hasAPI('...')` |
 | Application name | The name given to one build. | `self.name` |
