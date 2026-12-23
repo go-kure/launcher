@@ -661,7 +661,7 @@ passes schema validation is not refused later by the build in words the schema n
 the schema also carries the nested fields the build refuses whenever the kind is built. Each is
 `required` in its node, below the object or array element that holds it, so it is enforced where
 that parent is authored. A `null` there counts as left out and is refused too: an author whose
-value may be unset leaves out the parent instead.
+value may be unset leaves out an optional parent instead.
 
 The kinds published to full depth (the core Kubernetes and Gateway API kinds) require, under an
 optional parent too:
@@ -671,6 +671,8 @@ optional parent too:
 - in the core kinds, every nested field the API type declares required and the API server
   refuses an object without (`ingress` `rules[].http.paths[].pathType`, a volume's `name`). A
   field the server accepts an object without, such as a volume's `iscsi.lun`, stays optional.
+  The server meant runs its default feature gates: a field behind a gate that is on by default
+  is required (a restart rule's `action`), one behind a gate that is off by default is not.
   `TestAPIRequired_EveryCandidateIsClassified` holds the list to the types the module links, so
   a field a new version declares required needs a verdict.
 

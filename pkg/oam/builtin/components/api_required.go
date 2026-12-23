@@ -23,10 +23,13 @@ import (
 // (kind_required.go).
 
 // apiRequired lists, by type, the json names of the fields the API server
-// refuses an object without. Each verdict is a server-side dry run against
-// kube-apiserver 1.37.0 of an object with the parent written and the field left
-// out; api_required_internal_test.go holds the list to the fields the types
-// declare required, and says why each other one is not here.
+// refuses an object without. The server is kube-apiserver 1.37.0 with its
+// default feature gates: a field whose parent is behind a gate that is on by
+// default is listed (ContainerRestartRule.action), one whose parent is behind a
+// gate that is off by default is not. Each verdict is a server-side dry run of
+// an object with the parent written and the field left out;
+// api_required_internal_test.go holds the list to the fields the types declare
+// required, and says why each other one is not here.
 //
 // The types of that module version declare 15 fields required that 1.37.0 does
 // not require, so a new version needs the same runs:
@@ -35,9 +38,9 @@ import (
 //     PreferredSchedulingTerm.preference, ScaleIOVolumeSource.secretRef,
 //     ScaleIOPersistentVolumeSource.secretRef, SleepAction.seconds,
 //     Sysctl.value, ForZone.name, TokenRequest.audience;
-//   - required only with the feature gate on, and dropped with its parent by a
-//     server without it: EvictionResponder.name, EvictionResponder.priority,
-//     TopologyConstraint.key, WorkloadPodGroupResourceClaim.name.
+//   - behind a gate that is off by default: EvictionResponder.name,
+//     EvictionResponder.priority, TopologyConstraint.key,
+//     WorkloadPodGroupResourceClaim.name.
 var apiRequired = map[reflect.Type][]string{
 	reflect.TypeFor[admissionregistrationv1.AuditAnnotation]():        {"key", "valueExpression"},
 	reflect.TypeFor[admissionregistrationv1.MatchCondition]():         {"expression", "name"},
