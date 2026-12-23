@@ -15,7 +15,7 @@ import (
 // These tests pin the configmap trait as the configmap kind's twin
 // (go-kure/launcher#741): the same properties build the same ConfigMap on both
 // paths, through the real `kurel build` entry point. Only the ownership fields
-// may differ — the ConfigMap's `app` label names the owning component on the
+// may differ — the ConfigMap's component label names the owning component on the
 // trait path and the ConfigMap itself on the kind path — and the owner's
 // delivery traits cover the trait's ConfigMap as the kind's own cover its
 // ConfigMap.
@@ -85,7 +85,7 @@ func configMapDoc(t *testing.T, docs []map[string]any, name string) map[string]a
 // TestConfigMapTwin_SameConfigMapBothWays builds each intent as a configmap
 // component and as a configmap trait and requires the two ConfigMaps to be
 // identical apart from the one ownership field the trait path changes: the
-// `app` label, which names the owner there.
+// component label, which names the owner there.
 func TestConfigMapTwin_SameConfigMapBothWays(t *testing.T) {
 	cases := []struct {
 		name        string
@@ -114,14 +114,8 @@ func TestConfigMapTwin_SameConfigMapBothWays(t *testing.T) {
 			kindCM := configMapDoc(t, kindDocs, "settings")
 			traitCM := configMapDoc(t, traitDocs, "settings")
 
-			// The ownership field: the app label names whoever owns the ConfigMap.
-			if got := labelOf(kindCM, "app"); got != "settings" {
-				t.Errorf("kind ConfigMap app label = %q, want %q", got, "settings")
-			}
-			if got := labelOf(traitCM, "app"); got != "owner" {
-				t.Errorf("trait ConfigMap app label = %q, want the owner %q", got, "owner")
-			}
-			// The component label names the same owner (go-kure/launcher#788).
+			// The ownership field: the component label names whoever owns the
+			// ConfigMap (go-kure/launcher#788).
 			if got := labelOf(kindCM, kurelComponentLabel); got != "settings" {
 				t.Errorf("kind ConfigMap component label = %q, want %q", got, "settings")
 			}
@@ -130,7 +124,6 @@ func TestConfigMapTwin_SameConfigMapBothWays(t *testing.T) {
 			}
 			for _, cm := range []map[string]any{kindCM, traitCM} {
 				labels := cm["metadata"].(map[string]any)["labels"].(map[string]any)
-				delete(labels, "app")
 				delete(labels, kurelComponentLabel)
 			}
 

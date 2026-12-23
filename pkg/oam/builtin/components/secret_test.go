@@ -16,7 +16,7 @@ import (
 )
 
 // The secret kind component (go-kure/launcher#790) emits exactly one Secret,
-// named after the component and carrying the component's `app` label, built by
+// named after the component and carrying the component label, built by
 // the parser and the generator the secret trait runs. Every entry lands under
 // data, a policy may forbid it, and no refusal carries a value.
 
@@ -73,8 +73,8 @@ func TestSecretHandler_Generate(t *testing.T) {
 	if secret.Immutable == nil || !*secret.Immutable {
 		t.Errorf("immutable = %v, want true", secret.Immutable)
 	}
-	if labels := secret.GetLabels(); !maps.Equal(labels, map[string]string{"app": "creds"}) {
-		t.Errorf("labels = %v, want the app label alone", labels)
+	if labels := secret.GetLabels(); !maps.Equal(labels, map[string]string{clComponentKey: "creds"}) {
+		t.Errorf("labels = %v, want the component label alone", labels)
 	}
 }
 

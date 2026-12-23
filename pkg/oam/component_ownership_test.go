@@ -33,6 +33,10 @@ import (
 
 const ownershipKey = "launcher.gokure.dev/component"
 
+// ownershipScope makes ownershipKey and, without an application name, no
+// application label.
+var ownershipScope = selectorScope{domain: "launcher.gokure.dev"}
+
 // podTemplateLabelsOf returns obj's pod template labels and whether obj is of
 // a kind that has a pod template, typed or unstructured.
 func podTemplateLabelsOf(t *testing.T, obj client.Object) (map[string]string, bool) {
@@ -115,7 +119,7 @@ func unstructuredReplicationController() *unstructured.Unstructured {
 // it is.
 func TestStampComponentLabel_ReplicationControllerWithoutTemplate(t *testing.T) {
 	rc := &corev1.ReplicationController{}
-	if err := stampComponentLabel(rc, ownershipKey, "web"); err != nil {
+	if err := stampComponentLabel(rc, map[string]string{ownershipKey: "web"}); err != nil {
 		t.Fatalf("stampComponentLabel: %v", err)
 	}
 	if got := rc.Labels[ownershipKey]; got != "web" {
@@ -153,7 +157,7 @@ func TestStampComponentLabel_Workloads(t *testing.T) {
 	}
 	for name, obj := range workloads {
 		t.Run(name, func(t *testing.T) {
-			if err := stampComponentLabel(obj, ownershipKey, "web"); err != nil {
+			if err := stampComponentLabel(obj, map[string]string{ownershipKey: "web"}); err != nil {
 				t.Fatalf("stampComponentLabel: %v", err)
 			}
 			if got := obj.GetLabels()[ownershipKey]; got != "web" {
@@ -175,7 +179,7 @@ func TestStampComponentLabel_Workloads(t *testing.T) {
 // another API group is no workload.
 func TestStampComponentLabel_OtherObjects(t *testing.T) {
 	cm := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "c", Labels: map[string]string{"app": "web"}}}
-	if err := stampComponentLabel(cm, ownershipKey, "web"); err != nil {
+	if err := stampComponentLabel(cm, map[string]string{ownershipKey: "web"}); err != nil {
 		t.Fatalf("stampComponentLabel: %v", err)
 	}
 	want := map[string]string{"app": "web", ownershipKey: "web"}
@@ -184,7 +188,7 @@ func TestStampComponentLabel_OtherObjects(t *testing.T) {
 	}
 
 	foreign := unstructuredWorkload("example.com/v1", "Job")
-	if err := stampComponentLabel(foreign, ownershipKey, "web"); err != nil {
+	if err := stampComponentLabel(foreign, map[string]string{ownershipKey: "web"}); err != nil {
 		t.Fatalf("stampComponentLabel: %v", err)
 	}
 	if got := foreign.GetLabels()[ownershipKey]; got != "web" {
@@ -195,34 +199,15 @@ func TestStampComponentLabel_OtherObjects(t *testing.T) {
 	}
 }
 
-// TestStampComponentLabel_KeepsAnExistingValue: the stamp never overwrites a
-// value the object or its pod template carries under the key. With the key set
-// to one a workload selects on, an overwrite would part the selector from the
-// template. What the stamp keeps is a value the wrapper accepted before it ran:
-// under the key `app`, the one a kind wrote for an entry a rule emitted under a
-// name of its own. Any other value never reaches the stamp: the wrapper refuses
-// the object (TestOwnedConfig_ComponentLabelIsAuthoritative).
-func TestStampComponentLabel_KeepsAnExistingValue(t *testing.T) {
-	dep := &appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Labels: map[string]string{"app": "web-worker"}}}
-	dep.Spec.Selector = &metav1.LabelSelector{MatchLabels: map[string]string{"app": "web-worker"}}
-	dep.Spec.Template.Labels = map[string]string{"app": "web-worker"}
-	inner := &ownershipObjectsConfig{objects: []client.Object{dep}}
-	if _, err := stack.NewApplication("web-worker", "ns", wrapOwnedEntryConfig(inner, "web", "web-worker", "app", nil)).Generate(); err != nil {
-		t.Fatalf("Generate: %v", err)
-	}
-	if got := dep.Labels["app"]; got != "web-worker" {
-		t.Errorf("object label = %q, want the entry's web-worker", got)
-	}
-	if got := dep.Spec.Template.Labels["app"]; got != "web-worker" {
-		t.Errorf("pod template label = %q, want the entry's web-worker", got)
-	}
-
+// TestStampComponentLabel_RefusesAnAuthoredValueFirst: a value the stamp would
+// keep never reaches it, because the wrapper refuses the object.
+func TestStampComponentLabel_RefusesAnAuthoredValueFirst(t *testing.T) {
 	u := unstructuredWorkload("apps/v1", "Deployment")
 	if err := unstructured.SetNestedStringMap(u.Object, map[string]string{ownershipKey: "authored"}, "spec", "template", "metadata", "labels"); err != nil {
 		t.Fatal(err)
 	}
-	inner = &ownershipObjectsConfig{objects: []client.Object{u}}
-	_, err := stack.NewApplication("web", "ns", wrapOwnedConfig(inner, "web", ownershipKey)).Generate()
+	inner := &ownershipObjectsConfig{objects: []client.Object{u}}
+	_, err := stack.NewApplication("web", "ns", wrapOwnedConfig(inner, "web", ownershipScope)).Generate()
 	if err == nil || !strings.Contains(err.Error(), `"authored" is not the component label of component "web"`) {
 		t.Fatalf("Generate = %v, want the authored value refused", err)
 	}
@@ -242,7 +227,7 @@ func TestStampComponentLabel_MalformedPodTemplate(t *testing.T) {
 	if err := unstructured.SetNestedField(u.Object, "oops", "spec", "template", "metadata"); err != nil {
 		t.Fatal(err)
 	}
-	err := stampComponentLabel(u, ownershipKey, "web")
+	err := stampComponentLabel(u, map[string]string{ownershipKey: "web"})
 	if err == nil || !strings.Contains(err.Error(), `Deployment "w"`) {
 		t.Fatalf("error = %v, want one naming the Deployment", err)
 	}
@@ -267,7 +252,7 @@ func TestStampComponentLabel_MalformedPodTemplateLabel(t *testing.T) {
 			if err := unstructured.SetNestedField(u.Object, tc.labels, "spec", "jobTemplate", "spec", "template", "metadata", "labels"); err != nil {
 				t.Fatal(err)
 			}
-			err := stampComponentLabel(u, ownershipKey, "web")
+			err := stampComponentLabel(u, map[string]string{ownershipKey: "web"})
 			if err == nil || !strings.Contains(err.Error(), `CronJob "w"`) || !strings.Contains(err.Error(), `label "`+tc.label+`"`) {
 				t.Fatalf("error = %v, want one naming the CronJob and the label %q", err, tc.label)
 			}
@@ -294,7 +279,7 @@ func TestStampComponentLabel_MalformedObjectLabels(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			u := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "v1", "kind": "ConfigMap", "metadata": tc.metadata}}
 			want := u.DeepCopy()
-			err := stampComponentLabel(u, ownershipKey, "web")
+			err := stampComponentLabel(u, map[string]string{ownershipKey: "web"})
 			if err == nil || !strings.Contains(err.Error(), "ConfigMap") || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("error = %v, want one naming the ConfigMap and %s", err, tc.want)
 			}
@@ -343,7 +328,7 @@ func TestStampComponentLabel_UnstructuredObjectLabels(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			u := &unstructured.Unstructured{Object: tc.object}
 			for range 2 {
-				if err := stampComponentLabel(u, ownershipKey, "web"); err != nil {
+				if err := stampComponentLabel(u, map[string]string{ownershipKey: "web"}); err != nil {
 					t.Fatalf("stampComponentLabel: %v", err)
 				}
 			}
@@ -362,7 +347,7 @@ func TestStampComponentLabel_NullPodTemplateLabelValue(t *testing.T) {
 	if err := unstructured.SetNestedField(u.Object, map[string]any{"app": nil}, "spec", "template", "metadata", "labels"); err != nil {
 		t.Fatal(err)
 	}
-	if err := stampComponentLabel(u, ownershipKey, "web"); err != nil {
+	if err := stampComponentLabel(u, map[string]string{ownershipKey: "web"}); err != nil {
 		t.Fatalf("stampComponentLabel: %v", err)
 	}
 	got, _, _ := unstructured.NestedMap(u.Object, "spec", "template", "metadata", "labels")
@@ -403,7 +388,7 @@ func testStampComponentLabelNullPodTemplateMetadata(t *testing.T, nullName strin
 				if err := unstructured.SetNestedField(u.Object, nullValue, null...); err != nil {
 					t.Fatal(err)
 				}
-				if err := stampComponentLabel(u, ownershipKey, "web"); err != nil {
+				if err := stampComponentLabel(u, map[string]string{ownershipKey: "web"}); err != nil {
 					t.Fatalf("stampComponentLabel: %v", err)
 				}
 				labels, _ := podTemplateLabelsOf(t, u)
@@ -431,7 +416,7 @@ func testStampComponentLabelNullPodTemplateMetadata(t *testing.T, nullName strin
 						t.Fatal(err)
 					}
 				}
-				if err := stampComponentLabel(u, ownershipKey, "web"); err != nil {
+				if err := stampComponentLabel(u, map[string]string{ownershipKey: "web"}); err != nil {
 					t.Fatalf("stampComponentLabel: %v", err)
 				}
 				if !reflect.DeepEqual(u.Object, want.Object) {
@@ -459,7 +444,7 @@ func TestStampComponentLabel_PodTemplate(t *testing.T) {
 	}
 	generate := func(obj client.Object) error {
 		inner := &ownershipObjectsConfig{objects: []client.Object{obj}}
-		_, err := stack.NewApplication("web", "ns", wrapOwnedConfig(inner, "web", ownershipKey)).Generate()
+		_, err := stack.NewApplication("web", "ns", wrapOwnedConfig(inner, "web", ownershipScope)).Generate()
 		return err
 	}
 	for name, obj := range podTemplates("web") {
@@ -503,7 +488,7 @@ func TestStampComponentLabel_PodTemplateHasNoSelector(t *testing.T) {
 	u.Object["selector"] = map[string]any{
 		"matchExpressions": []any{map[string]any{"key": ownershipKey, "operator": "DoesNotExist"}},
 	}
-	if err := stampComponentLabel(u, ownershipKey, "web"); err != nil {
+	if err := stampComponentLabel(u, map[string]string{ownershipKey: "web"}); err != nil {
 		t.Fatalf("stampComponentLabel: %v", err)
 	}
 	labels, _ := podTemplateLabelsOf(t, u)
@@ -526,7 +511,7 @@ func TestStampComponentLabel_SharedLabelMap(t *testing.T) {
 		dep.Labels = shared
 		dep.Spec.Selector = &metav1.LabelSelector{MatchLabels: shared}
 		dep.Spec.Template.Labels = shared
-		if err := stampComponentLabel(dep, ownershipKey, "web"); err != nil {
+		if err := stampComponentLabel(dep, map[string]string{ownershipKey: "web"}); err != nil {
 			t.Fatalf("stampComponentLabel: %v", err)
 		}
 		if got := dep.Labels[ownershipKey]; got != "web" {
@@ -548,7 +533,7 @@ func TestStampComponentLabel_SharedLabelMap(t *testing.T) {
 		rc := &corev1.ReplicationController{}
 		rc.Spec.Selector = shared
 		rc.Spec.Template = &corev1.PodTemplateSpec{ObjectMeta: metav1.ObjectMeta{Labels: shared}}
-		if err := stampComponentLabel(rc, ownershipKey, "web"); err != nil {
+		if err := stampComponentLabel(rc, map[string]string{ownershipKey: "web"}); err != nil {
 			t.Fatalf("stampComponentLabel: %v", err)
 		}
 		if got := rc.Spec.Template.Labels[ownershipKey]; got != "web" {
@@ -570,7 +555,7 @@ func TestStampComponentLabel_SharedLabelMap(t *testing.T) {
 				"template": map[string]any{"metadata": map[string]any{"labels": shared}},
 			},
 		}}
-		if err := stampComponentLabel(u, ownershipKey, "web"); err != nil {
+		if err := stampComponentLabel(u, map[string]string{ownershipKey: "web"}); err != nil {
 			t.Fatalf("stampComponentLabel: %v", err)
 		}
 		if got := u.GetLabels()[ownershipKey]; got != "web" {
@@ -651,7 +636,7 @@ func TestStampComponentLabel_SelectorThatRulesTheLabelOut(t *testing.T) {
 		"unstructured ReplicaSet": unstructuredWith("apps/v1", "ReplicaSet", "spec"),
 	} {
 		t.Run(name, func(t *testing.T) {
-			if err := stampComponentLabel(obj, ownershipKey, "web"); err != nil {
+			if err := stampComponentLabel(obj, map[string]string{ownershipKey: "web"}); err != nil {
 				t.Fatalf("stampComponentLabel: %v", err)
 			}
 			if got := obj.GetLabels()[ownershipKey]; got != "web" {
@@ -680,7 +665,7 @@ func TestStampComponentLabel_SelectorThatAllowsTheLabel(t *testing.T) {
 			dep := &appsv1.Deployment{}
 			dep.Spec.Selector = selector
 			dep.Spec.Template.Labels = map[string]string{"app": "web"}
-			if err := stampComponentLabel(dep, ownershipKey, "web"); err != nil {
+			if err := stampComponentLabel(dep, map[string]string{ownershipKey: "web"}); err != nil {
 				t.Fatalf("stampComponentLabel: %v", err)
 			}
 			if got := dep.Spec.Template.Labels[ownershipKey]; got != "web" {
@@ -706,7 +691,7 @@ func TestStampComponentLabel_UnstructuredHelmReleaseNulls(t *testing.T) {
 				"metadata":   map[string]any{"name": "r"},
 				"spec":       spec,
 			}}
-			if err := stampComponentLabel(u, ownershipKey, "web"); err != nil {
+			if err := stampComponentLabel(u, map[string]string{ownershipKey: "web"}); err != nil {
 				t.Fatalf("stampComponentLabel: %v", err)
 			}
 			entries, _, err := unstructured.NestedSlice(u.Object, "spec", "postRenderers")
@@ -721,7 +706,7 @@ func TestStampComponentLabel_UnstructuredHelmReleaseNulls(t *testing.T) {
 		"metadata":   map[string]any{"name": "r"},
 		"spec":       map[string]any{"postRenderers": "oops"},
 	}}
-	if err := stampComponentLabel(u, ownershipKey, "web"); err == nil || !strings.Contains(err.Error(), `HelmRelease "r"`) {
+	if err := stampComponentLabel(u, map[string]string{ownershipKey: "web"}); err == nil || !strings.Contains(err.Error(), `HelmRelease "r"`) {
 		t.Fatalf("error = %v, want one naming the HelmRelease", err)
 	}
 }
@@ -801,7 +786,7 @@ func TestStampComponentLabel_HelmRelease(t *testing.T) {
 	hr := &helmv2.HelmRelease{}
 	hr.Spec.PostRenderers = []helmv2.PostRenderer{authoredPostRenderer()}
 	for range 2 {
-		if err := stampComponentLabel(hr, ownershipKey, "web"); err != nil {
+		if err := stampComponentLabel(hr, map[string]string{ownershipKey: "web"}); err != nil {
 			t.Fatalf("stampComponentLabel: %v", err)
 		}
 	}
@@ -822,7 +807,7 @@ func TestStampComponentLabel_HelmRelease(t *testing.T) {
 func TestStampComponentLabel_HelmReleaseValueStaysAString(t *testing.T) {
 	for _, value := range []string{"123", "true", "null", "1e3"} {
 		hr := &helmv2.HelmRelease{}
-		if err := stampComponentLabel(hr, ownershipKey, value); err != nil {
+		if err := stampComponentLabel(hr, map[string]string{ownershipKey: value}); err != nil {
 			t.Fatalf("stampComponentLabel(%q): %v", value, err)
 		}
 		if len(hr.Spec.PostRenderers) != 1 {
@@ -844,7 +829,7 @@ func TestStampComponentLabel_UnstructuredHelmRelease(t *testing.T) {
 		},
 	}}
 	for range 2 {
-		if err := stampComponentLabel(u, ownershipKey, "web"); err != nil {
+		if err := stampComponentLabel(u, map[string]string{ownershipKey: "web"}); err != nil {
 			t.Fatalf("stampComponentLabel: %v", err)
 		}
 	}
@@ -885,7 +870,7 @@ func TestStampComponentLabel_ListMembers(t *testing.T) {
 				"items":      []any{deployment.Object, configMap, "no object", release},
 			}}
 			for range 2 {
-				if err := stampComponentLabel(list, ownershipKey, "web"); err != nil {
+				if err := stampComponentLabel(list, map[string]string{ownershipKey: "web"}); err != nil {
 					t.Fatalf("stampComponentLabel: %v", err)
 				}
 			}
@@ -916,7 +901,7 @@ func TestStampComponentLabel_ListMembers(t *testing.T) {
 			"kind":       "List",
 			"items":      []any{map[string]any{"apiVersion": "v1", "kind": "ConfigMapList", "items": []any{inner}}},
 		}}
-		if err := stampComponentLabel(list, ownershipKey, "web"); err != nil {
+		if err := stampComponentLabel(list, map[string]string{ownershipKey: "web"}); err != nil {
 			t.Fatalf("stampComponentLabel: %v", err)
 		}
 		if got, _, _ := unstructured.NestedString(inner, "metadata", "labels", ownershipKey); got != "web" {
@@ -927,7 +912,7 @@ func TestStampComponentLabel_ListMembers(t *testing.T) {
 	t.Run("a member with a malformed label", func(t *testing.T) {
 		member := map[string]any{"apiVersion": "v1", "kind": "ConfigMap", "metadata": map[string]any{"name": "c", "labels": map[string]any{"n": int64(1)}}}
 		list := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "v1", "kind": "List", "items": []any{member}}}
-		err := stampComponentLabel(list, ownershipKey, "web")
+		err := stampComponentLabel(list, map[string]string{ownershipKey: "web"})
 		if err == nil || !strings.Contains(err.Error(), `ConfigMap "c"`) || !strings.Contains(err.Error(), `label "n"`) {
 			t.Fatalf("error = %v, want one naming the ConfigMap and its label", err)
 		}
@@ -967,7 +952,7 @@ func (c *ownershipIntentAugmenter) WantsOwnLayout() bool { return false }
 // owner.
 func TestOwnedConfig_Generate(t *testing.T) {
 	inner := &ownershipObjectsConfig{objects: []client.Object{&appsv1.Deployment{}, &corev1.ConfigMap{}}}
-	app := stack.NewApplication("web-worker", "ns", wrapOwnedConfig(inner, "web", ownershipKey))
+	app := stack.NewApplication("web-worker", "ns", wrapOwnedConfig(inner, "web", ownershipScope))
 	objs, err := app.Generate()
 	if err != nil {
 		t.Fatalf("Generate: %v", err)
@@ -994,7 +979,7 @@ func TestOwnedConfig_Generate(t *testing.T) {
 	}
 
 	shared := &ownershipObjectsConfig{objects: []client.Object{&corev1.ConfigMap{}}}
-	sharedApp := stack.NewApplication("shop-source-1", "ns", wrapOwnedConfig(shared, "", ownershipKey))
+	sharedApp := stack.NewApplication("shop-source-1", "ns", wrapOwnedConfig(shared, "", ownershipScope))
 	objs, err = sharedApp.Generate()
 	if err != nil {
 		t.Fatalf("Generate: %v", err)
@@ -1011,7 +996,7 @@ func TestOwnedConfig_Generate(t *testing.T) {
 // augmenter, exactly when its config is one (kure's walker reads both by
 // presence), and labels what the augmenter adds, and only that.
 func TestOwnedConfig_Layout(t *testing.T) {
-	plain := wrapOwnedConfig(&ownershipObjectsConfig{}, "web", ownershipKey)
+	plain := wrapOwnedConfig(&ownershipObjectsConfig{}, "web", ownershipScope)
 	if _, ok := plain.(layout.LayoutAugmenter); ok {
 		t.Error("a wrapped non-augmenter is a LayoutAugmenter")
 	}
@@ -1020,7 +1005,7 @@ func TestOwnedConfig_Layout(t *testing.T) {
 	}
 
 	for _, covers := range []bool{false, true} {
-		wrapped := wrapOwnedConfig(&ownershipAugmenter{covers: covers}, "web", ownershipKey)
+		wrapped := wrapOwnedConfig(&ownershipAugmenter{covers: covers}, "web", ownershipScope)
 		aug, ok := wrapped.(layout.LayoutAugmenter)
 		if !ok {
 			t.Fatal("a wrapped augmenter is no LayoutAugmenter")
@@ -1046,7 +1031,7 @@ func TestOwnedConfig_Layout(t *testing.T) {
 		}
 	}
 
-	intent, ok := wrapOwnedConfig(&ownershipIntentAugmenter{}, "web", ownershipKey).(layout.LayoutIntentAugmenter)
+	intent, ok := wrapOwnedConfig(&ownershipIntentAugmenter{}, "web", ownershipScope).(layout.LayoutIntentAugmenter)
 	if !ok {
 		t.Fatal("a wrapped intent augmenter is no LayoutIntentAugmenter")
 	}
@@ -1100,6 +1085,7 @@ var configContracts = map[string]configContract{
 	"synthesizedPolicy":             {notForwarded: "the NetworkPolicy synthesis's own configs, which the transform names before the wrap"},
 	"*siblingGroupConfig":           {notForwarded: "the engine's own type, asserted while it builds the group"},
 	"componentOwner":                {notForwarded: "the wrapper itself"},
+	"plainLabelled":                 {notForwarded: "the wrapper itself, which the transform hands its plain labels"},
 }
 
 // onConfigSelector reports whether assertion is made on a selector named
@@ -1210,7 +1196,7 @@ func TestOwnedConfig_ForwardsEveryConfigContract(t *testing.T) {
 	}
 
 	// The fullest wrapper: one around an intent augmenter.
-	full := reflect.TypeOf(wrapOwnedConfig(&ownershipIntentAugmenter{}, "web", ownershipKey))
+	full := reflect.TypeOf(wrapOwnedConfig(&ownershipIntentAugmenter{}, "web", ownershipScope))
 	for name, contract := range configContracts {
 		if (contract.method == "") == (contract.notForwarded == "") {
 			t.Errorf("configContracts[%q] must name a method or a reason, not both or neither", name)
@@ -1255,7 +1241,7 @@ var errOwnershipValidate = &TransformError{Message: "inner validate"}
 // config does, and as "not one" over a config that implements none.
 func TestOwnedConfig_Forwards(t *testing.T) {
 	inner := &ownershipForwards{}
-	wrapped := wrapOwnedConfig(inner, "web", ownershipKey)
+	wrapped := wrapOwnedConfig(inner, "web", ownershipScope)
 	w, ok := wrapped.(*ownedConfig)
 	if !ok {
 		t.Fatalf("wrapOwnedConfig over a non-augmenter = %T, want *ownedConfig", wrapped)
@@ -1286,7 +1272,7 @@ func TestOwnedConfig_Forwards(t *testing.T) {
 		t.Errorf("ServiceRoutingTarget = %v, %v", sel, ports)
 	}
 
-	bare := wrapOwnedConfig(&ownershipObjectsConfig{}, "web", ownershipKey).(*ownedConfig)
+	bare := wrapOwnedConfig(&ownershipObjectsConfig{}, "web", ownershipScope).(*ownedConfig)
 	if err := bare.Validate(); err != nil {
 		t.Errorf("Validate over a config with none = %v", err)
 	}
@@ -1537,15 +1523,15 @@ func TestTransform_PolicySelectsTheAuthoredComponent(t *testing.T) {
 		if !ok {
 			t.Fatalf("%s generated a %T, want a NetworkPolicy", name, *apps[name].Objects[0])
 		}
-		if want := map[string]string{ownershipKey: stamped}; !reflect.DeepEqual(np.Spec.PodSelector.MatchLabels, want) {
+		want := map[string]string{ownershipKey: stamped, "launcher.gokure.dev/application": "shop"}
+		if !reflect.DeepEqual(np.Spec.PodSelector.MatchLabels, want) {
 			t.Errorf("%s selects %v, want the label the entry's objects carry: %v", name, np.Spec.PodSelector.MatchLabels, want)
 		}
 	}
 }
 
-// TestTransform_ComponentOwnership_Key: the label key is ComponentLabelKey,
-// else the domain's, else the default domain's: the key the synthesized
-// NetworkPolicies select.
+// TestTransform_ComponentOwnership_Key: the label key is the domain's, else the
+// default domain's: the key the synthesized NetworkPolicies select.
 func TestTransform_ComponentOwnership_Key(t *testing.T) {
 	for _, tc := range []struct {
 		ctx TransformContext
@@ -1553,7 +1539,6 @@ func TestTransform_ComponentOwnership_Key(t *testing.T) {
 	}{
 		{TransformContext{}, ComponentLabel},
 		{TransformContext{Domain: "example.org"}, "example.org/component"},
-		{TransformContext{Domain: "example.org", ComponentLabelKey: "example.org/owner"}, "example.org/owner"},
 	} {
 		apps := generatedByName(t, ownershipTransformer(), makeApp("shop", Component{Name: "web", Type: "webservice"}), tc.ctx)
 		assertOwner(t, apps, "web", tc.key, "web")

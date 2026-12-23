@@ -254,7 +254,7 @@ func clusterHasApp(c *stack.Cluster, name string) bool {
 
 // synthesizedPodSelector finds the named synthesized app, runs its config's Generate,
 // and returns the emitted NetworkPolicy's top-level podSelector matchLabels — proving
-// the configured ComponentLabelKey is threaded all the way through Phase 4.
+// the configured Domain is threaded all the way through Phase 4.
 func synthesizedPodSelector(t *testing.T, c *stack.Cluster, name string) map[string]string {
 	t.Helper()
 	var found *stack.Application
@@ -766,18 +766,14 @@ func TestTransform_EgressPeers_InvalidSelector_Errors(t *testing.T) {
 	}
 }
 
-// End-to-end: TransformContext.ComponentLabelKey overrides the synthesized podSelector
-// key for BOTH inbound and egress families. The "app" case is the escape hatch that
-// restores pre-change behavior for non-downstream/kurel callers; a custom key proves the
-// value is passed through verbatim.
-func TestTransform_ComponentLabelKey_Override(t *testing.T) {
+// End-to-end: TransformContext.Domain sets the two keys of the synthesized
+// podSelector for BOTH inbound and egress families.
+func TestTransform_Domain_PodSelectorKeys(t *testing.T) {
 	cases := []struct {
-		name    string
-		key     string
-		wantKey string
+		name, domain, want string
 	}{
-		{"escape_hatch_app", "app", "app"},
-		{"custom_key", "example.com/name", "example.com/name"},
+		{"default", "", "gokure.dev"},
+		{"custom", "example.com", "example.com"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -808,9 +804,9 @@ func TestTransform_ComponentLabelKey_Override(t *testing.T) {
 			}
 
 			ctx := oam.TransformContext{
-				Namespace:         "default",
-				ComponentLabelKey: tc.key,
-				Capabilities:      ingressNetworkPolicyCapabilities("ingress-nginx"),
+				Namespace:    "default",
+				Domain:       tc.domain,
+				Capabilities: ingressNetworkPolicyCapabilities("ingress-nginx"),
 				EgressPeers: map[string][]netpol.EgressPeer{
 					"web": {{Namespace: "db", PodSelector: &metav1.LabelSelector{MatchLabels: map[string]string{"app": "postgres"}}, Ports: []intstr.IntOrString{intstr.FromInt32(5432)}}},
 				},
@@ -822,11 +818,9 @@ func TestTransform_ComponentLabelKey_Override(t *testing.T) {
 
 			for _, npName := range []string{"web-allow-ingress-traffic", "web-allow-egress-traffic"} {
 				sel := synthesizedPodSelector(t, cluster, npName)
-				if sel[tc.wantKey] != "web" {
-					t.Errorf("%s podSelector = %v, want %s=web", npName, sel, tc.wantKey)
-				}
-				if _, hasDefault := sel["gokure.dev/component"]; hasDefault && tc.wantKey != "gokure.dev/component" {
-					t.Errorf("%s podSelector should not carry default key when overridden: %v", npName, sel)
+				want := map[string]string{tc.want + "/application": "myapp", tc.want + "/component": "web"}
+				if !maps.Equal(sel, want) {
+					t.Errorf("%s podSelector = %v, want %v", npName, sel, want)
 				}
 			}
 		})

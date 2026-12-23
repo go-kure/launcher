@@ -2,6 +2,7 @@ apiVersion: cilium.io/v2
 kind: CiliumClusterwideNetworkPolicy
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: host-firewall
   name: host-firewall
 spec:
@@ -25,6 +26,7 @@ apiVersion: cilium.io/v2
 kind: CiliumClusterwideNetworkPolicy
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: metadata
   name: deny-cloud-metadata
 specs:

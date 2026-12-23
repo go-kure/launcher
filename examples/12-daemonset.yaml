@@ -12,8 +12,8 @@ spec:
     type: daemonset
     # A daemonset takes the upstream DaemonSetSpec: `selector` and `template` are
     # required, and the pod is written as Kubernetes shapes it, under
-    # `template.spec`. Launcher adds the `app: agent` label to the pod template
-    # (it is written here to match the selector) and fills no default.
+    # `template.spec`. The template carries the label the selector matches.
+    # Launcher adds its component label beside it and fills no default.
     properties:
       selector:
         matchLabels:

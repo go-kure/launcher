@@ -52,6 +52,7 @@ func (h *ScalerHandler) Apply(trait *oam.Trait, app *stack.Application, bundle *
 	if err != nil {
 		return err
 	}
+	config.selectorLabels = trait.SelectorLabels(app.Name)
 	if err := config.resolveNames(trait, app.Namespace); err != nil {
 		return err
 	}
@@ -248,6 +249,8 @@ type scaleTargetKinder interface {
 
 // ScalerConfig implements stack.ApplicationConfig for scaler traits.
 type ScalerConfig struct {
+	// selectorLabels is oam.Trait.SelectorLabels, read at Apply.
+	selectorLabels    map[string]string
 	componentName     string
 	MinReplicas       int32
 	MaxReplicas       int32
@@ -407,12 +410,12 @@ func (c *ScalerConfig) Generate(app *stack.Application) ([]*client.Object, error
 	// A label map per object, never one map shared between them: these leave
 	// the package on objects a caller owns and edits, and a shared map turns a
 	// label added to the HPA into a label on the PDB as well.
-	hpa := c.buildHPA(app, componentLabels(c.componentName))
+	hpa := c.buildHPA(app, componentLabels(c.selectorLabels, c.componentName))
 	hpaObj := client.Object(hpa)
 	resources = append(resources, &hpaObj)
 
 	if c.EnablePDB {
-		pdb := c.buildPDB(app, componentLabels(c.componentName))
+		pdb := c.buildPDB(app, componentLabels(c.selectorLabels, c.componentName))
 		pdbObj := client.Object(pdb)
 		resources = append(resources, &pdbObj)
 	}
@@ -450,7 +453,7 @@ func (c *ScalerConfig) buildPDB(app *stack.Application, labels map[string]string
 	pdb.Annotations = nil
 	kubernetes.SetPDBMinAvailable(pdb, intstr.FromString("50%"))
 	kubernetes.SetPDBSelector(pdb, &metav1.LabelSelector{
-		MatchLabels: componentLabels(c.componentName),
+		MatchLabels: componentLabels(c.selectorLabels, c.componentName),
 	})
 	return pdb
 }

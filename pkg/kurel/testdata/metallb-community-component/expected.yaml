@@ -2,6 +2,7 @@ apiVersion: metallb.io/v1beta1
 kind: Community
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: aliases
   name: aliases
   namespace: metallb-system
@@ -18,6 +19,7 @@ apiVersion: metallb.io/v1beta1
 kind: Community
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: none
   name: no-alias
   namespace: metallb-system

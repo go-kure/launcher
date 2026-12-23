@@ -2,6 +2,7 @@ apiVersion: apps/v1
 kind: StatefulSet
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: db
   name: db
   namespace: default
@@ -14,6 +15,7 @@ spec:
     metadata:
       labels:
         app: db
+        launcher.gokure.dev/application: my-app
         launcher.gokure.dev/component: db
     spec:
       containers:
@@ -39,6 +41,7 @@ apiVersion: volsync.backube/v1alpha1
 kind: ReplicationSource
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: db
   name: data-backup
   namespace: default

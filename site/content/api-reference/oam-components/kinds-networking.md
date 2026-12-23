@@ -240,7 +240,7 @@ component of its own that scopes nothing:
   the same way.
 - **A selector picks pods by label.** A peer's `podSelector` is not a component
   reference and nothing resolves it; the label a workload component's pods carry
-  is described under ["The `app` label"](conventions.md#the-app-label).
+  is described under ["The selector labels"](conventions.md#the-selector-labels).
 - **No environment policy.** `ApplyPolicy` is a no-op, and the policy's
   capability lists gate trait types, so a policy that forbids the
   `networkpolicy` trait does not refuse a `networkpolicy` component.
@@ -486,9 +486,9 @@ PodDisruptionBudget, built on `policyFreeKind`.
   builds here and is refused at apply.
 - **The selector is the author's.** Launcher points it at no component: an
   unauthored `selector` selects no pod, and `selector: {}` selects every pod of
-  the namespace. To cover a workload component, select its `app` label
-  (`matchLabels: {app: <component>}`), which holds the component name up to 63
-  characters and its label projection beyond.
+  the namespace. To cover a workload component, select its two
+  selector labels, which hold the names up to 63 characters and their label
+  projections beyond.
 - **Beside the `scaler` trait.** `scaler` with `enablePDB: true` derives a
   budget for its own workload, selector included, and refuses one that would
   block every eviction. This kind is the authored object and applies none of

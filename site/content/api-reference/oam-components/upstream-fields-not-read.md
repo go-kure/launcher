@@ -32,7 +32,7 @@ An authored key reaches a kind on one of two paths, and both give the reason:
 
 - **A caller of the handler** (`ToApplicationConfig`, or `Transform` without
   the check below) gets the reason alone:
-  `selector: not authorable; the Deployment selector is builder-managed (app: <component>), must equal the generated template labels and is immutable once created`.
+  `selector: not authorable; the Deployment selector is builder-managed (the application and component labels), must equal the generated template labels and is immutable once created`.
 - **A document** goes through the authored-property check first
   (`Transformer.ValidateAuthoredProperties`, which `kurel build` calls). The
   check refuses a key the kind does not declare before the parser runs, and
@@ -66,7 +66,7 @@ every handler.
 
 | Key | On | Why |
 |-----|----|-----|
-| `selector` | `webservice`, `worker` | Builder-managed (`app: <component>`), equal to the template labels, immutable once created. |
+| `selector` | `webservice`, `worker` | Builder-managed (the application and component labels), equal to the template labels, immutable once created. |
 | `restartPolicy`, `activeDeadlineSeconds` (the pod's) | `webservice`, `worker` | apps/v1 validation accepts only `Always`, and no deadline, on these pod templates. |
 | `ephemeralContainers`, `priority`, `overhead`, `serviceAccount` | every workload kind | See [Pod-level properties](common-config.md#pod-level-properties). |
 | `evictionResponders` | every workload kind | Alpha upstream, behind the `EvictionRequestAPI` feature gate. |
@@ -84,7 +84,7 @@ that names the properties the field is authored as:
 
 | Upstream field | On | Authored as |
 |----------------|----|-------------|
-| the pod `template` | the pod-building kind | The component's own container and pod-level properties. Its metadata is not authored either: the kind's builder writes the `app: <component>` label and nothing else, the transform then adds the component label (`<domain>/component`, see [The `app` label](conventions.md#the-app-label)), and a trait may add more. |
+| the pod `template` | the pod-building kind | The component's own container and pod-level properties. Its metadata is not authored either: the kind's builder writes the application and component labels and nothing else (see [The selector labels](conventions.md#the-selector-labels)), and a trait may add more. |
 | `containers` | the pod-building kind | The main container is the component's container properties; further ones are `sidecars` entries. |
 | the main container's `name` | the pod-building kind | Not authored: the container is named after the component. |
 | `livenessProbe`, `readinessProbe`, `startupProbe` | the pod-building kind | `probes.liveness`, `probes.readiness`, `probes.startup`. |

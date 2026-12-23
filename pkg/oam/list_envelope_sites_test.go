@@ -187,7 +187,7 @@ func TestListEnvelope_EverySiteReadsWhatFluxApplies(t *testing.T) {
 				members[n] = plain(n)
 				return members[n]
 			})
-			if err := stampComponentLabel(labelled, ownershipKey, "web"); err != nil {
+			if err := stampComponentLabel(labelled, map[string]string{ownershipKey: "web"}); err != nil {
 				t.Fatalf("stampComponentLabel: %v", err)
 			}
 			got, _, _ := unstructured.NestedString(members[name], "metadata", "labels", ownershipKey)
@@ -201,7 +201,7 @@ func TestListEnvelope_EverySiteReadsWhatFluxApplies(t *testing.T) {
 				}
 				return m
 			})
-			wrapped := wrapOwnedConfigReserving(&ownershipObjectsConfig{objects: []client.Object{reserving}}, "web", ownershipKey, mustReserve(t, reservedForTest...))
+			wrapped := wrapOwnedConfigReserving(&ownershipObjectsConfig{objects: []client.Object{reserving}}, "web", ownershipScope, mustReserve(t, reservedForTest...))
 			_, err := stack.NewApplication("web", "shop", wrapped).Generate()
 			if err != nil && !errors.Is(err, ErrReservedMetadataKey) {
 				t.Fatalf("Generate: %v", err)

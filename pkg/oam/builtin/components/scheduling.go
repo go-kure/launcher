@@ -28,7 +28,7 @@ import (
 //
 //   - The shorthand is one of launcher's own opinions. It takes four keys and
 //     evaluates them into a corev1.Affinity whose pod selector is the
-//     component's own app label, which is a decision launcher makes on the
+//     component's own selector labels, which is a decision launcher makes on the
 //     author's behalf (buildAffinity, common.go). The raw `deployment` does not
 //     carry it — see that kind's doc comment.
 //   - What this file publishes is the corev1 field itself, unopinionated and

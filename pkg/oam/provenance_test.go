@@ -401,8 +401,9 @@ func TestProvenance_OutputEqualityDetectsDifference(t *testing.T) {
 // transformWithPolicyAllocs is testing.AllocsPerRun of TransformWithPolicy on
 // provAllocApp, measured on origin/main before this change (test 15), plus the one
 // map the transform keeps for the pod check (podLayers), which this test binary
-// registers through the built-in traits its external tests link.
-const transformWithPolicyAllocs = 81
+// registers through the built-in traits its external tests link, less the two
+// that resolving a component label key cost.
+const transformWithPolicyAllocs = 79
 
 func provAllocApp() *Application {
 	return provApp(Component{Name: "web", Type: "web", Properties: map[string]any{"image": "nginx"},

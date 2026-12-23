@@ -49,7 +49,7 @@ var (
 // deploymentSpecRejectedKeys are DeploymentSpec fields an author may not set;
 // each maps to the error explaining why.
 var deploymentSpecRejectedKeys = map[string]string{
-	"selector": "selector: not authorable; the Deployment selector is builder-managed (app: <component>), must equal the generated template labels and is immutable once created",
+	"selector": "selector: not authorable; the Deployment selector is builder-managed (the application and component labels), must equal the generated template labels and is immutable once created",
 	"template": "template: not authorable as a whole; the pod template is projected from the component's own container and pod-level properties",
 }
 

@@ -107,7 +107,7 @@ func TestReplicaSetHandler_EmitsAuthoredSpec(t *testing.T) {
 	if err := yaml.UnmarshalStrict([]byte(rsRich), &want); err != nil {
 		t.Fatalf("decoding the test spec: %v", err)
 	}
-	want.Template.Labels["app"] = "web"
+	want.Template.Labels[clComponentKey] = "web"
 	rs := rsGenerate(t, "web", ptObject(t, rsRich), ptStrictPolicy(), nil)
 	if rs.APIVersion != "apps/v1" || rs.Kind != "ReplicaSet" {
 		t.Errorf("GVK = %s %s, want apps/v1 ReplicaSet", rs.APIVersion, rs.Kind)
@@ -116,21 +116,20 @@ func TestReplicaSetHandler_EmitsAuthoredSpec(t *testing.T) {
 		t.Errorf("namespace = %q, want the build namespace %q", rs.Namespace, coreKindNamespace)
 	}
 	if !reflect.DeepEqual(rs.Spec, want) {
-		t.Errorf("spec differs from the authored one plus the app label:\n got %+v\nwant %+v", rs.Spec, want)
+		t.Errorf("spec differs from the authored one plus the component label:\n got %+v\nwant %+v", rs.Spec, want)
 	}
 	if q := rs.Spec.Template.Spec.Containers[0].Resources.Limits[corev1.ResourceCPU]; q.String() != "1" {
 		t.Errorf("cpu limit = %s, want 1", q.String())
 	}
 }
 
-// TestReplicaSetHandler_AppLabel: the pod template carries the `app` label
-// every workload kind gives its pods, with the component's label value: the
-// name itself up to 63 characters, its projection beyond. The authored labels
-// stay, and so does the selector.
-func TestReplicaSetHandler_AppLabel(t *testing.T) {
+// TestReplicaSetHandler_SelectorLabels: the pod template carries the component
+// label: the name itself up to 63 characters, its projection beyond. The
+// authored labels stay, and so does the selector.
+func TestReplicaSetHandler_SelectorLabels(t *testing.T) {
 	for _, name := range []string{"web", "web-" + strings.Repeat("a", 63)} {
 		rs := rsGenerate(t, name, ptObject(t, rsPlain(htPlainPod)), nil)
-		want := map[string]string{"tier": "web", "app": oam.ComponentLabelValue(name)}
+		want := map[string]string{"tier": "web", clComponentKey: oam.ComponentLabelValue(name)}
 		if !maps.Equal(rs.Spec.Template.Labels, want) {
 			t.Errorf("%s: template labels = %v, want %v", name, rs.Spec.Template.Labels, want)
 		}
@@ -158,52 +157,30 @@ func rsLabelled(selector map[string]any, labels map[string]any) map[string]any {
 	}
 }
 
-// TestReplicaSetHandler_AuthoredAppLabel: an authored template label `app` is
-// kept when it is the component's own label value and refused, naming the
-// component, when it is another: traits and Services select the component's
-// pods by that label, so it cannot say something else.
-func TestReplicaSetHandler_AuthoredAppLabel(t *testing.T) {
+// TestReplicaSetHandler_AuthoredSelectorLabel: an authored component label with
+// the component's own value is kept.
+func TestReplicaSetHandler_AuthoredSelectorLabel(t *testing.T) {
 	long := "web-" + strings.Repeat("a", 63)
 	for _, name := range []string{"web", long} {
 		value := oam.ComponentLabelValue(name)
-		props := rsLabelled(map[string]any{"matchLabels": map[string]any{"app": value}}, map[string]any{"app": value})
+		props := rsLabelled(map[string]any{"matchLabels": map[string]any{clComponentKey: value}}, map[string]any{clComponentKey: value})
 		rs := rsGenerate(t, name, props, nil)
-		if want := map[string]string{"app": value}; !maps.Equal(rs.Spec.Template.Labels, want) {
+		if want := map[string]string{clComponentKey: value}; !maps.Equal(rs.Spec.Template.Labels, want) {
 			t.Errorf("%s: template labels = %v, want %v", name, rs.Spec.Template.Labels, want)
 		}
 	}
-
-	for name, tc := range map[string]struct {
-		component, authored, want string
-	}{
-		"another value": {"web", "frontend",
-			"template.metadata.labels.app: \"frontend\" is not the `app` label of component \"web\" (\"web\")"},
-		// The raw name of a long component is not its label value.
-		"the raw long name": {long, long,
-			"is not the `app` label of component \"" + long + "\" (\"" + oam.ComponentLabelValue(long) + "\")"},
-		"empty": {"web", "", "template.metadata.labels.app: \"\" is not the `app` label of component \"web\""},
-	} {
-		t.Run(name, func(t *testing.T) {
-			props := rsLabelled(map[string]any{"matchLabels": map[string]any{"tier": "web"}},
-				map[string]any{"tier": "web", "app": tc.authored})
-			err := coreKindErr(&components.ReplicaSetHandler{}, "replicaset", tc.component, props)
-			if err == nil || !strings.Contains(err.Error(), tc.want) {
-				t.Fatalf("err = %v, want one mentioning %q", err, tc.want)
-			}
-		})
-	}
 }
 
-// TestReplicaSetHandler_SelectorAndTheAppLabel: a selector that matches the
-// authored template labels and stops matching once the `app` label is on them
-// is refused. A selector on the `app` label's own value is satisfied by the
-// label launcher adds. A selector that does not match the authored labels
+// TestReplicaSetHandler_SelectorAndTheSelectorLabels: a selector that matches
+// the authored template labels and stops matching once launcher's labels are on
+// them is refused. A selector on the component label's own value is satisfied by
+// the label launcher adds. A selector that does not match the authored labels
 // either is the API server's to refuse, as its other value rules are. One that
 // cannot be read as a selector is refused with apimachinery's reason.
-func TestReplicaSetHandler_SelectorAndTheAppLabel(t *testing.T) {
-	const rulesOut = "selector: rules out the label `app: web`, which launcher sets on the pods of component \"web\""
+func TestReplicaSetHandler_SelectorAndTheSelectorLabels(t *testing.T) {
+	const rulesOut = "selector: rules out a label launcher sets on the pods of component \"web\""
 	expr := func(op string, values ...any) map[string]any {
-		e := map[string]any{"key": "app", "operator": op}
+		e := map[string]any{"key": clComponentKey, "operator": op}
 		if values != nil {
 			e["values"] = values
 		}
@@ -218,7 +195,7 @@ func TestReplicaSetHandler_SelectorAndTheAppLabel(t *testing.T) {
 		"app not in the label value":      {expr("NotIn", "web"), map[string]any{"tier": "web"}, rulesOut},
 		"app not in another value":        {expr("NotIn", "db"), map[string]any{"tier": "web"}, ""},
 		"app exists":                      {expr("Exists"), nil, ""},
-		"app is the label value":          {map[string]any{"matchLabels": map[string]any{"app": "web"}}, nil, ""},
+		"app is the label value":          {map[string]any{"matchLabels": map[string]any{clComponentKey: "web"}}, nil, ""},
 		"no match on the authored labels": {map[string]any{"matchLabels": map[string]any{"tier": "db"}}, map[string]any{"tier": "web"}, ""},
 		// A selector that cannot be read cannot be compared with the labels.
 		"an unknown operator": {expr("Bogus"), map[string]any{"tier": "web"}, `selector: "Bogus" is not a valid label selector operator`},
@@ -346,11 +323,9 @@ func TestReplicaSetConfig_GenerateRepeatsTheRefusals(t *testing.T) {
 			corev1.PodSpec{Containers: []corev1.Container{app}, Overhead: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("100m")}})}, "template.spec.overhead: not authorable"},
 		"untagged image": {appsv1.ReplicaSetSpec{Selector: selector, Template: template(tier,
 			corev1.PodSpec{Containers: []corev1.Container{{Name: "app", Image: "nginx"}}})}, `template.spec.containers[0] "app": image "nginx" rejected`},
-		"another app label": {appsv1.ReplicaSetSpec{Selector: selector, Template: template(map[string]string{"tier": "web", "app": "frontend"},
-			corev1.PodSpec{Containers: []corev1.Container{app}})}, "template.metadata.labels.app: \"frontend\" is not the `app` label of component \"web\""},
-		"selector against the app label": {appsv1.ReplicaSetSpec{
-			Selector: &metav1.LabelSelector{MatchExpressions: []metav1.LabelSelectorRequirement{{Key: "app", Operator: metav1.LabelSelectorOpDoesNotExist}}},
-			Template: template(tier, corev1.PodSpec{Containers: []corev1.Container{app}})}, "selector: rules out the label `app: web`"},
+		"selector against the component label": {appsv1.ReplicaSetSpec{
+			Selector: &metav1.LabelSelector{MatchExpressions: []metav1.LabelSelectorRequirement{{Key: clComponentKey, Operator: metav1.LabelSelectorOpDoesNotExist}}},
+			Template: template(tier, corev1.PodSpec{Containers: []corev1.Container{app}})}, "selector: rules out a label launcher sets"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			cfg := &components.ReplicaSetConfig{Name: "web", Namespace: coreKindNamespace, Spec: tc.spec}
@@ -379,7 +354,7 @@ func TestReplicaSetConfig_GenerateLeavesTheConfigAlone(t *testing.T) {
 			t.Fatalf("%s: Generate: %v", name, err)
 		}
 		got := (*objs[0]).(*appsv1.ReplicaSet).Spec.Template.Labels
-		if want := map[string]string{"tier": "web", "app": name}; !maps.Equal(got, want) {
+		if want := map[string]string{"tier": "web", clComponentKey: name}; !maps.Equal(got, want) {
 			t.Errorf("%s: template labels = %v, want %v", name, got, want)
 		}
 	}

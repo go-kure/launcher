@@ -6,8 +6,9 @@ spec:
   components:
   - name: app
     type: statefulset
-    # The spec is the apps/v1 StatefulSetSpec, as the API shapes it. Launcher
-    # adds the `app` label to the pod template and fills no default.
+    # The spec is the apps/v1 StatefulSetSpec, as the API shapes it. The
+    # template carries the label the selector matches; launcher adds its
+    # application and component labels beside it and fills no default.
     properties:
       replicas: 3
       selector:

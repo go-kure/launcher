@@ -383,6 +383,17 @@ type LoweringContext struct {
 	// reserved is TransformContext.ReservedMetadataKeys as parsed, copied as
 	// imageLevel is; nil reserves nothing. Read it through CheckHelmValues.
 	reserved *reservedMetadataKeys
+	// selectors is what the SelectorLabels of the component being lowered is made
+	// of (selector_labels.go), which an endpoints query made under this context
+	// passes to the components it asks about.
+	selectors selectorScope
+}
+
+// forComponent names the application and hands comp, the component being
+// lowered, what its SelectorLabels is made of.
+func (l *LoweringContext) forComponent(comp *Component) {
+	l.selectors.application = l.documentName()
+	comp.selectors = l.selectors
 }
 
 // loweringContext is the LoweringContext every lowering call starts from: the fields
@@ -396,7 +407,7 @@ type LoweringContext struct {
 // are reachable without one, and they carry no capabilities. A field a query also
 // needs must be carried there too.
 func (ctx TransformContext) loweringContext() LoweringContext {
-	return LoweringContext{capabilities: ctx.Capabilities, consumed: ctx.consumedCapabilities, imageLevel: ctx.imageLevel, sourceLevel: ctx.sourceLevel, reserved: ctx.reservedKeys}
+	return LoweringContext{capabilities: ctx.Capabilities, consumed: ctx.consumedCapabilities, imageLevel: ctx.imageLevel, sourceLevel: ctx.sourceLevel, reserved: ctx.reservedKeys, selectors: selectorScope{domain: ctx.Domain}}
 }
 
 // SourceLevel is the level the reference of an OCI source component is held to
@@ -1847,6 +1858,7 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 			}
 			lctx := ctx.loweringContext()
 			lctx.Document, lctx.Component, lctx.Origin, lctx.Namer = doc, &comp, compOrigin, namer
+			lctx.forComponent(&comp)
 			// What the rule declares as outputs is asked before it runs, on an
 			// allocator of its own and a copy of comp, so nothing the rule does to
 			// either moves the answer. It is held against the names the rule resolves,
@@ -2081,6 +2093,7 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 			}
 			lctx := ctx.loweringContext()
 			lctx.Document, lctx.Component, lctx.Origin, lctx.Namer = doc, &comp, traitOrigin, namer
+			lctx.forComponent(&comp)
 			result, err := rule.LowerTrait(&resolvedTrait, lctx)
 			if err != nil {
 				return false, steps, atOrigin(err, traitOrigin)

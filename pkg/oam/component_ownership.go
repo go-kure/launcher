@@ -31,10 +31,11 @@ import (
 // a whole. The transform's last step records that on each application
 // (markComponentOwnership): it wraps the application's config in an ownedConfig,
 // which reports the owner (ComponentNamed, GeneratedApplication.Component) and
-// puts the component label on every object the config generates, and on the pod
-// templates among them. The label is the one the synthesized NetworkPolicies
-// select (TransformContext.ComponentLabelKey), so a selector for a component
-// matches that component's pods without the caller labelling anything.
+// puts the application and component labels on every object the config
+// generates, and on the pod templates among them. They are the labels every
+// selector launcher writes picks pods by (selector_labels.go), so a selector
+// for a component matches that component's pods without the caller labelling
+// anything.
 
 // componentOwner is implemented by the ownership wrapper. GenerateApplications
 // reads it ahead of ComponentNamed: only it can say "the document as a whole",
@@ -53,12 +54,11 @@ type componentOwner interface {
 // the component's own config, over a trait decorator, over a sibling group.
 //
 // Generate first holds the wrapped config's objects to the consumer's reserved
-// metadata keys and to the component label (check): a value an object already
-// carries under the label's key is the owning component's, or generation fails.
-// Then it labels them with the owning component, where they carry no value for
-// the key yet (stampComponentLabel). An application the document as a whole
-// owns (component "") is held to the reserved keys and otherwise generated
-// unchanged.
+// metadata keys and to the wrapper's two labels (check): a value an object
+// already carries under either key is the one the wrapper writes, or generation
+// fails. Then it labels them, where they carry no value for a key yet
+// (stampComponentLabel). An application the document as a whole owns (component
+// "") gets the application label alone.
 //
 // It forwards every optional contract code reads on an application's config
 // after the transform, each as a trait decorator forwards it: by value, so a
@@ -71,10 +71,14 @@ type ownedConfig struct {
 	component string
 	// entry is the name of the component after lowering the application came
 	// from, which is the owning component's unless a lowering rule emitted it
-	// under a name of its own. The kinds write the `app` label with it
-	// (componentLabelValues).
-	entry    string
-	labelKey string
+	// under a name of its own.
+	entry string
+	// selectors is the domain and the application name the two labels are made
+	// of (ownLabelKeys).
+	selectors selectorScope
+	// plainObject and plainPod are the app.kubernetes.io labels of the objects
+	// and of the pod templates, nil without a package (plain_labels.go).
+	plainObject, plainPod map[string]string
 	// reserved is the consumer's reserved metadata keys, nil when it reserves
 	// none (reserved_metadata.go).
 	reserved *reservedMetadataKeys
@@ -108,54 +112,54 @@ type ownedConfig struct {
 // empty component is the document as a whole. kure's layout walker reads
 // LayoutAugmenter and LayoutIntentAugmenter by presence, and presence decides
 // the application's placement, so the wrapper has each only when inner has it.
-func wrapOwnedConfig(inner stack.ApplicationConfig, component, labelKey string) stack.ApplicationConfig {
-	return wrapOwnedConfigReserving(inner, component, labelKey, nil)
+func wrapOwnedConfig(inner stack.ApplicationConfig, component string, selectors selectorScope) stack.ApplicationConfig {
+	return wrapOwnedConfigReserving(inner, component, selectors, nil)
 }
 
 // wrapOwnedConfigReserving is wrapOwnedConfig with the consumer's reserved
 // metadata keys, which the wrapper holds the application's objects to.
-func wrapOwnedConfigReserving(inner stack.ApplicationConfig, component, labelKey string, reserved *reservedMetadataKeys) stack.ApplicationConfig {
-	return wrapOwnedEntryConfig(inner, component, component, labelKey, reserved)
+func wrapOwnedConfigReserving(inner stack.ApplicationConfig, component string, selectors selectorScope, reserved *reservedMetadataKeys) stack.ApplicationConfig {
+	return wrapOwnedEntryConfig(inner, component, component, selectors, reserved)
 }
 
 // wrapOwnedEntryConfig is wrapOwnedConfigReserving for an application that came
 // from the component named entry after lowering, which a rule may have emitted
 // under another name than component, its owner's.
-func wrapOwnedEntryConfig(inner stack.ApplicationConfig, component, entry, labelKey string, reserved *reservedMetadataKeys) stack.ApplicationConfig {
-	return wrapOwnedEntryConfigKinds(inner, component, entry, labelKey, reserved, nil)
+func wrapOwnedEntryConfig(inner stack.ApplicationConfig, component, entry string, selectors selectorScope, reserved *reservedMetadataKeys) stack.ApplicationConfig {
+	return wrapOwnedEntryConfigKinds(inner, component, entry, selectors, reserved, nil)
 }
 
 // wrapOwnedEntryConfigKinds is wrapOwnedEntryConfig with the policy's object
 // kind rules, which the wrapper holds the application's objects to.
-func wrapOwnedEntryConfigKinds(inner stack.ApplicationConfig, component, entry, labelKey string, reserved *reservedMetadataKeys, kinds *objectKindRules) stack.ApplicationConfig {
-	return wrapOwnedEntryConfigTarget(inner, component, entry, labelKey, reserved, kinds, nil)
+func wrapOwnedEntryConfigKinds(inner stack.ApplicationConfig, component, entry string, selectors selectorScope, reserved *reservedMetadataKeys, kinds *objectKindRules) stack.ApplicationConfig {
+	return wrapOwnedEntryConfigTarget(inner, component, entry, selectors, reserved, kinds, nil)
 }
 
 // wrapOwnedEntryConfigTarget is wrapOwnedEntryConfigKinds with the Kubernetes
 // release the objects are for, which the wrapper holds the Service names of the
 // application's objects to (go-kure/launcher#1230).
-func wrapOwnedEntryConfigTarget(inner stack.ApplicationConfig, component, entry, labelKey string, reserved *reservedMetadataKeys, kinds *objectKindRules, target *KubernetesVersion) stack.ApplicationConfig {
-	return wrapOwnedEntryConfigGates(inner, component, entry, labelKey, reserved, kinds, target, nil)
+func wrapOwnedEntryConfigTarget(inner stack.ApplicationConfig, component, entry string, selectors selectorScope, reserved *reservedMetadataKeys, kinds *objectKindRules, target *KubernetesVersion) stack.ApplicationConfig {
+	return wrapOwnedEntryConfigGates(inner, component, entry, selectors, reserved, kinds, target, nil)
 }
 
 // wrapOwnedEntryConfigGates is wrapOwnedEntryConfigTarget with the profile's
 // spec.featureGates, which win over the release for each gate they name
 // (go-kure/launcher#1231).
-func wrapOwnedEntryConfigGates(inner stack.ApplicationConfig, component, entry, labelKey string, reserved *reservedMetadataKeys, kinds *objectKindRules, target *KubernetesVersion, gates map[string]bool) stack.ApplicationConfig {
-	return wrapOwnedEntryConfigSensitive(inner, component, entry, labelKey, reserved, kinds, target, gates, nil)
+func wrapOwnedEntryConfigGates(inner stack.ApplicationConfig, component, entry string, selectors selectorScope, reserved *reservedMetadataKeys, kinds *objectKindRules, target *KubernetesVersion, gates map[string]bool) stack.ApplicationConfig {
+	return wrapOwnedEntryConfigSensitive(inner, component, entry, selectors, reserved, kinds, target, gates, nil)
 }
 
 // wrapOwnedEntryConfigSensitive is wrapOwnedEntryConfigGates with the
 // component's own config as a SensitiveRenderer, nil when it is none
 // (go-kure/launcher#1784).
-func wrapOwnedEntryConfigSensitive(inner stack.ApplicationConfig, component, entry, labelKey string, reserved *reservedMetadataKeys, kinds *objectKindRules, target *KubernetesVersion, gates map[string]bool, sensitive SensitiveRenderer) stack.ApplicationConfig {
-	return wrapOwnedEntryConfigPods(inner, component, entry, labelKey, reserved, kinds, target, gates, sensitive, nil)
+func wrapOwnedEntryConfigSensitive(inner stack.ApplicationConfig, component, entry string, selectors selectorScope, reserved *reservedMetadataKeys, kinds *objectKindRules, target *KubernetesVersion, gates map[string]bool, sensitive SensitiveRenderer) stack.ApplicationConfig {
+	return wrapOwnedEntryConfigPods(inner, component, entry, selectors, reserved, kinds, target, gates, sensitive, nil)
 }
 
 // wrapOwnedEntryConfigPods is wrapOwnedEntryConfigSensitive with what the traits
 // wrote to the pods, nil when no trait replaced the config (ownedConfig.pod).
-func wrapOwnedEntryConfigPods(inner stack.ApplicationConfig, component, entry, labelKey string, reserved *reservedMetadataKeys, kinds *objectKindRules, target *KubernetesVersion, gates map[string]bool, sensitive SensitiveRenderer, pod *podLayers) stack.ApplicationConfig {
-	owned := &ownedConfig{inner: inner, component: component, entry: entry, labelKey: labelKey, reserved: reserved, kinds: kinds, target: target, gates: gates, sensitive: sensitive, pod: pod}
+func wrapOwnedEntryConfigPods(inner stack.ApplicationConfig, component, entry string, selectors selectorScope, reserved *reservedMetadataKeys, kinds *objectKindRules, target *KubernetesVersion, gates map[string]bool, sensitive SensitiveRenderer, pod *podLayers) stack.ApplicationConfig {
+	owned := &ownedConfig{inner: inner, component: component, entry: entry, selectors: selectors, reserved: reserved, kinds: kinds, target: target, gates: gates, sensitive: sensitive, pod: pod}
 	augmenter, ok := inner.(layout.LayoutAugmenter)
 	if !ok {
 		return owned
@@ -219,7 +223,7 @@ func (o *ownedConfig) Generate(app *stack.Application) ([]*client.Object, error)
 	if err := o.pod.verify(app, o.inner, base, objs); err != nil {
 		return nil, o.withholdGeneration(app, err)
 	}
-	if o.component == "" && o.reserved == nil && o.kinds == nil && o.target == nil {
+	if len(o.ownLabelKeys()) == 0 && o.reserved == nil && o.kinds == nil && o.target == nil {
 		return objs, nil
 	}
 	emitted := layoutResources{}
@@ -375,7 +379,7 @@ func (o *ownedConfig) withheldRefusal(obj client.Object, refusal error) error {
 	var label *ComponentLabelError
 	if errors.As(refusal, &label) {
 		return &ComponentLabelError{
-			Refused: label.Refused, Component: label.Component, Key: label.Key, Want: label.Want, Kind: shown,
+			Refused: label.Refused, Component: label.Component, Application: label.Application, Key: label.Key, Want: label.Want, Kind: shown,
 			withheld: prefixed("component label"),
 		}
 	}
@@ -409,10 +413,55 @@ func (o *ownedConfig) checkAndLabel(obj client.Object) error {
 	if err := o.check(obj); err != nil {
 		return err
 	}
-	if o.component == "" {
+	labels := map[string]string{}
+	for _, label := range o.ownLabelKeys() {
+		labels[label.key] = label.value
+	}
+	if err := stampComponentLabel(obj, labels); err != nil {
+		return err
+	}
+	if err := stampPlainLabels(obj, o.plainObject, o.plainPod); err != nil {
+		return err
+	}
+	return o.checkSelectorSelectsTemplate(obj)
+}
+
+// stampPlainLabels is stampComponentLabel for the plain labels: object's on obj,
+// pod's on its pod template and a CronJob's job template, each where the key is
+// absent. A HelmRelease gets no post-renderer for them: a chart's own labels
+// stay.
+func stampPlainLabels(obj client.Object, object, pod map[string]string) error {
+	if len(object) == 0 {
 		return nil
 	}
-	return stampComponentLabel(obj, o.labelKey, ComponentLabelValue(o.component))
+	if u, ok := obj.(*unstructured.Unstructured); ok {
+		members := []*unstructured.Unstructured{u}
+		for _, applied := range appliedObjects(u) {
+			if member, ok := applied.(*unstructured.Unstructured); ok && member != u {
+				members = append(members, member)
+			}
+		}
+		for _, member := range members {
+			for _, key := range slices.Sorted(maps.Keys(object)) {
+				if err := stampUnstructuredOwn(member, key, object[key]); err != nil {
+					return err
+				}
+			}
+			for _, key := range slices.Sorted(maps.Keys(pod)) {
+				if err := stampUnstructuredPods(member, key, pod[key]); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}
+	for _, key := range slices.Sorted(maps.Keys(object)) {
+		obj.SetLabels(ownLabels(obj.GetLabels(), key, object[key]))
+	}
+	for _, key := range slices.Sorted(maps.Keys(pod)) {
+		stampTypedPods(obj, key, pod[key])
+	}
+	return nil
 }
 
 // layoutResources is the resources on a layout and on its child layouts, told
@@ -596,7 +645,7 @@ type augmentingOwnedConfig struct {
 // holding objects that never passed through Generate gets them back unchecked
 // and unlabelled.
 func (a *augmentingOwnedConfig) AugmentLayout(l *layout.ManifestLayout) error {
-	if a.component == "" && a.reserved == nil && a.kinds == nil && a.target == nil {
+	if len(a.ownLabelKeys()) == 0 && a.reserved == nil && a.kinds == nil && a.target == nil {
 		return a.augmenter.AugmentLayout(l)
 	}
 	before := layoutResources{}
@@ -655,13 +704,12 @@ var (
 // many components read it, with the applications that source's traits added,
 // and the NetworkPolicy synthesized for an external backend Service.
 //
-// It refuses the one document the wrapper's `app` exemption would let another
-// component's label value through for (checkEntryLabelValues). kinds is the
-// policy's object kind rules, nil when it has none. target is the Kubernetes
+// selectors is the domain and the application name of the wrappers' labels.
+// kinds is the policy's object kind rules, nil when it has none. target is the Kubernetes
 // release the wrapper holds a Service name to (TransformContext.TargetVersion),
 // nil when the transform was given none, and gates the profile's spec.featureGates
 // (TransformContext.FeatureGates).
-func markComponentOwnership(cluster *stack.Cluster, order *componentOrder, subApps []traitSubApps, labelKey string, reserved *reservedMetadataKeys, kinds *objectKindRules, target *KubernetesVersion, gates map[string]bool, pods podLayerSet) error {
+func markComponentOwnership(cluster *stack.Cluster, order *componentOrder, subApps []traitSubApps, selectors selectorScope, reserved *reservedMetadataKeys, kinds *objectKindRules, target *KubernetesVersion, gates map[string]bool, pods podLayerSet) error {
 	if cluster == nil {
 		return nil
 	}
@@ -691,9 +739,6 @@ func markComponentOwnership(cluster *stack.Cluster, order *componentOrder, subAp
 			record(e, authoredComponent(e.component))
 		}
 	}
-	if err := checkEntryLabelValues(byEntryName, labelKey); err != nil {
-		return err
-	}
 	// A trait's sub-applications follow the application the trait ran on: in a
 	// sibling group that is a member, which record covers.
 	for _, s := range subApps {
@@ -718,7 +763,7 @@ func markComponentOwnership(cluster *stack.Cluster, order *componentOrder, subAp
 			if g, ok := app.Config.(*siblingGroupConfig); ok {
 				g.pods = pods
 			}
-			app.Config = wrapOwnedEntryConfigPods(app.Config, own.component, own.entry, labelKey, reserved, kinds, target, gates, own.sensitive, pods[app])
+			app.Config = wrapOwnedEntryConfigPods(app.Config, own.component, own.entry, selectors, reserved, kinds, target, gates, own.sensitive, pods[app])
 		}
 	})
 	return nil
@@ -749,31 +794,34 @@ func synthesizedPolicyComponent(cfg stack.ApplicationConfig) string {
 	return ""
 }
 
-// stampComponentLabel puts key: value on obj where obj carries no value for key
-// yet, and on its pod template when obj is a workload: a Deployment,
+// stampComponentLabel puts each of add on obj where obj carries no value for its
+// key yet, and on its pod template when obj is a workload: a Deployment,
 // StatefulSet, DaemonSet, Job, CronJob, ReplicaSet or ReplicationController,
-// typed or unstructured. A CronJob's job template gets it as well, so every Job
-// the CronJob creates carries it. A PodTemplate is its pod template: it gets
-// the label there too. A HelmRelease also gets the post-renderer that labels
-// its chart's pod templates and job templates (componentLabelPostRenderer).
+// typed or unstructured. A CronJob's job template gets them as well, so every
+// Job the CronJob creates carries them. A PodTemplate is its pod template: it
+// gets the labels there too. A HelmRelease also gets the post-renderer that
+// labels its chart's pod templates and job templates
+// (componentLabelPostRenderer).
 //
-// A value already there stays. The wrapper has held it to the component's
-// before this runs (ownedConfig.checkComponentLabel), so it is the value this
-// would write, or under ComponentLabelKey "app" the one a kind wrote for an
-// entry of the component. It is never overwritten: with a key a workload
-// selects on, an overwrite of the pod template's would part the selector from
-// the template. For the same reason a pod template stays as written when the
-// workload's own selector rules the label out (withComponentLabel), a workload
-// the wrapper has refused before this runs (ownedConfig.checkWorkloadSelector).
+// A value already there stays. The wrapper has held it to its own before this
+// runs (ownedConfig.checkComponentLabel), so it is the value this would write.
+// It is never overwritten: with a key a workload selects on, an overwrite of the
+// pod template's would part the selector from the template. For the same reason
+// a pod template stays as written when the workload's own selector rules a label
+// out (withComponentLabel), a workload the wrapper has refused before this runs
+// (ownedConfig.checkWorkloadSelector).
 //
 // An unstructured list envelope stands for its members when Flux applies it
 // (appliedObjects), so each member is labelled as an object handed out on its
 // own is, beside the envelope.
-func stampComponentLabel(obj client.Object, key, value string) error {
+func stampComponentLabel(obj client.Object, add map[string]string) error {
+	if len(add) == 0 {
+		return nil
+	}
 	// An unstructured object's labels are read as written, not through its
 	// accessor (stampUnstructured).
 	if u, ok := obj.(*unstructured.Unstructured); ok {
-		if err := stampUnstructured(u, key, value); err != nil {
+		if err := stampUnstructured(u, add); err != nil {
 			return err
 		}
 		for _, applied := range appliedObjects(u) {
@@ -781,13 +829,39 @@ func stampComponentLabel(obj client.Object, key, value string) error {
 			if !ok || member == u {
 				continue
 			}
-			if err := stampUnstructured(member, key, value); err != nil {
+			if err := stampUnstructured(member, add); err != nil {
 				return err
 			}
 		}
 		return nil
 	}
+	for _, key := range slices.Sorted(maps.Keys(add)) {
+		stampTyped(obj, key, add[key])
+	}
+	if hr, ok := obj.(*helmv2.HelmRelease); ok {
+		pr, err := componentLabelPostRenderer(add)
+		if err != nil {
+			return err
+		}
+		for _, existing := range hr.Spec.PostRenderers {
+			if reflect.DeepEqual(existing, pr) {
+				return nil
+			}
+		}
+		hr.Spec.PostRenderers = append(hr.Spec.PostRenderers, pr)
+	}
+	return nil
+}
+
+// stampTyped is stampComponentLabel for one label on a typed object's own
+// labels and pod template.
+func stampTyped(obj client.Object, key, value string) {
 	obj.SetLabels(ownLabels(obj.GetLabels(), key, value))
+	stampTypedPods(obj, key, value)
+}
+
+// stampTypedPods is stampTyped's part for the pod template and job template.
+func stampTypedPods(obj client.Object, key, value string) {
 	switch o := obj.(type) {
 	case *appsv1.Deployment:
 		o.Spec.Template.Labels = withComponentLabel(o.Spec.Template.Labels, o.Spec.Selector, key, value)
@@ -814,19 +888,7 @@ func stampComponentLabel(obj client.Object, key, value string) error {
 		// Its pod template is a field of the object itself, and it has no
 		// selector.
 		o.Template.Labels = withComponentLabel(o.Template.Labels, nil, key, value)
-	case *helmv2.HelmRelease:
-		pr, err := componentLabelPostRenderer(key, value)
-		if err != nil {
-			return err
-		}
-		for _, existing := range o.Spec.PostRenderers {
-			if reflect.DeepEqual(existing, pr) {
-				return nil
-			}
-		}
-		o.Spec.PostRenderers = append(o.Spec.PostRenderers, pr)
 	}
-	return nil
 }
 
 // withComponentLabel returns a pod template's labels with key: value added.
@@ -987,13 +1049,29 @@ func setLabel(holder map[string]any, key, value string) {
 //
 // The object's own labels are read as written (labelsOf), not through its
 // accessor: GetLabels answers nil for labels that hold a value that is no
-// string, so setting the label through it would replace every label the author
-// wrote with the component's alone. Such an object is refused instead.
-func stampUnstructured(u *unstructured.Unstructured, key, value string) error {
+// string, so setting a label through it would replace every label the author
+// wrote with that one alone. Such an object is refused instead.
+func stampUnstructured(u *unstructured.Unstructured, add map[string]string) error {
 	gvk := u.GroupVersionKind()
+	for _, key := range slices.Sorted(maps.Keys(add)) {
+		if err := stampUnstructuredOwn(u, key, add[key]); err != nil {
+			return err
+		}
+		if err := stampUnstructuredPods(u, key, add[key]); err != nil {
+			return err
+		}
+	}
+	if gvk.Group == helmv2.GroupVersion.Group && gvk.Kind == helmv2.HelmReleaseKind {
+		return stampUnstructuredHelmRelease(u, add)
+	}
+	return nil
+}
+
+// stampUnstructuredOwn puts key: value on u's own labels where absent.
+func stampUnstructuredOwn(u *unstructured.Unstructured, key, value string) error {
 	own, err := labelsOf(u.Object)
 	if err != nil {
-		return errors.Errorf("component label: %s %q: %w", gvk.Kind, u.GetName(), err)
+		return errors.Errorf("component label: %s %q: %w", u.GroupVersionKind().Kind, u.GetName(), err)
 	}
 	if _, exists := own[key]; !exists {
 		if u.Object == nil {
@@ -1001,9 +1079,12 @@ func stampUnstructured(u *unstructured.Unstructured, key, value string) error {
 		}
 		setLabel(u.Object, key, value)
 	}
-	if gvk.Group == helmv2.GroupVersion.Group && gvk.Kind == helmv2.HelmReleaseKind {
-		return stampUnstructuredHelmRelease(u, key, value)
-	}
+	return nil
+}
+
+// stampUnstructuredPods is stampTypedPods on an unstructured object.
+func stampUnstructuredPods(u *unstructured.Unstructured, key, value string) error {
+	gvk := u.GroupVersionKind()
 	for _, k := range podTemplateKinds {
 		if gvk.Group != k.group || gvk.Kind != k.kind {
 			continue
@@ -1014,7 +1095,6 @@ func stampUnstructured(u *unstructured.Unstructured, key, value string) error {
 		if err := stampUnstructuredPodTemplate(u.Object, k.spec, key, value); err != nil {
 			return errors.Errorf("component label: %s %q: pod template: %w", gvk.Kind, u.GetName(), err)
 		}
-		return nil
 	}
 	return nil
 }
@@ -1085,8 +1165,8 @@ func stampUnstructuredPodTemplate(obj map[string]any, specPath []string, key, va
 	return nil
 }
 
-func stampUnstructuredHelmRelease(u *unstructured.Unstructured, key, value string) error {
-	pr, err := componentLabelPostRenderer(key, value)
+func stampUnstructuredHelmRelease(u *unstructured.Unstructured, add map[string]string) error {
+	pr, err := componentLabelPostRenderer(add)
 	if err != nil {
 		return err
 	}
@@ -1128,8 +1208,8 @@ const componentLabelPostRendererName = "component-label"
 // group: the pattern that matches the empty group name and no other.
 const coreGroupPattern = "^$"
 
-// componentLabelPostRenderer builds the Flux post-renderer that puts key: value
-// on the pod template of every workload and PodTemplate a chart renders, on the
+// componentLabelPostRenderer builds the Flux post-renderer that puts add on the
+// pod template of every workload and PodTemplate a chart renders, on the
 // job template of every CronJob, and on a bare Pod. A Flux post-renderer offers
 // kustomize patches and images only, so it is one strategic merge patch per
 // kind with a pod template (podTemplateKinds) and one for Pod, each targeting
@@ -1142,12 +1222,12 @@ const coreGroupPattern = "^$"
 // reach it, and their Pods carry the label like the chart's other Pods. Another
 // helm-controller is not verified.
 //
-// A strategic merge sets the value: unlike the label on an object launcher
-// generates itself, this one replaces a value the chart gave the key.
+// A strategic merge sets the values: unlike the labels on an object launcher
+// generates itself, these replace values the chart gave the keys.
 //
-// The result depends on key and value only, so a HelmRelease stamped again gets
-// an equal post-renderer, which stampComponentLabel does not add twice.
-func componentLabelPostRenderer(key, value string) (helmv2.PostRenderer, error) {
+// The result depends on add only, so a HelmRelease stamped again gets an equal
+// post-renderer, which stampComponentLabel does not add twice.
+func componentLabelPostRenderer(add map[string]string) (helmv2.PostRenderer, error) {
 	type target struct {
 		group, version, kind string
 		// labels are the paths of the labels the patch sets: the pod
@@ -1177,7 +1257,7 @@ func componentLabelPostRenderer(key, value string) (helmv2.PostRenderer, error) 
 		// Through the YAML encoder, which quotes a value that would read back as
 		// a number, a boolean or null: a label value is a string.
 		for _, labels := range k.labels {
-			if err := unstructured.SetNestedStringMap(doc, map[string]string{key: value}, labels...); err != nil {
+			if err := unstructured.SetNestedStringMap(doc, add, labels...); err != nil {
 				return helmv2.PostRenderer{}, errors.Errorf("component label: post-renderer patch for %s: %w", k.kind, err)
 			}
 		}

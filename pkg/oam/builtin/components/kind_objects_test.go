@@ -39,8 +39,8 @@ func generateOne(t *testing.T, cfg stack.ApplicationConfig, name string) client.
 	if obj.GetName() != name || obj.GetNamespace() != "default" {
 		t.Errorf("metadata = %s/%s, want default/%s", obj.GetNamespace(), obj.GetName(), name)
 	}
-	if got := obj.GetLabels()["app"]; got != name {
-		t.Errorf("app label = %q, want %q", got, name)
+	if got := obj.GetLabels()[clComponentKey]; got != name {
+		t.Errorf("component label = %q, want %q", got, name)
 	}
 	if len(obj.GetAnnotations()) != 0 {
 		t.Errorf("annotations = %v, want none", obj.GetAnnotations())

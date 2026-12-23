@@ -100,7 +100,7 @@ func TestDeploymentHandler_EmitsAuthoredSpec(t *testing.T) {
 	if err := yaml.UnmarshalStrict([]byte(dpRich), &want); err != nil {
 		t.Fatalf("decoding the test spec: %v", err)
 	}
-	want.Template.Labels["app"] = "web"
+	want.Template.Labels[clComponentKey] = "web"
 	dep := dpGenerate(t, "web", ptObject(t, dpRich), ptStrictPolicy(), nil)
 	if dep.APIVersion != "apps/v1" || dep.Kind != "Deployment" {
 		t.Errorf("GVK = %s %s, want apps/v1 Deployment", dep.APIVersion, dep.Kind)
@@ -109,7 +109,7 @@ func TestDeploymentHandler_EmitsAuthoredSpec(t *testing.T) {
 		t.Errorf("namespace = %q, want the build namespace %q", dep.Namespace, coreKindNamespace)
 	}
 	if !reflect.DeepEqual(dep.Spec, want) {
-		t.Errorf("spec differs from the authored one plus the app label:\n got %+v\nwant %+v", dep.Spec, want)
+		t.Errorf("spec differs from the authored one plus the component label:\n got %+v\nwant %+v", dep.Spec, want)
 	}
 }
 
@@ -214,13 +214,13 @@ func TestDeploymentHandler_Refusals(t *testing.T) {
 	}
 }
 
-// TestDeploymentHandler_SelectorAndTheAppLabel: a selector that matches the
-// authored template labels and stops matching once the `app` label is on them is
-// refused, and an authored `app` label with another value is refused too.
-func TestDeploymentHandler_SelectorAndTheAppLabel(t *testing.T) {
+// TestDeploymentHandler_SelectorAndTheSelectorLabels: a selector that matches the
+// authored template labels and stops matching once launcher's labels are on them
+// is refused.
+func TestDeploymentHandler_SelectorAndTheSelectorLabels(t *testing.T) {
 	rules := func(op string) map[string]any {
 		return map[string]any{
-			"selector": map[string]any{"matchExpressions": []any{map[string]any{"key": "app", "operator": op}}},
+			"selector": map[string]any{"matchExpressions": []any{map[string]any{"key": clComponentKey, "operator": op}}},
 			"template": map[string]any{
 				"metadata": map[string]any{"labels": map[string]any{"tier": "web"}},
 				"spec":     map[string]any{"containers": []any{map[string]any{"name": "app", "image": "registry.example/team/app:1.2.3"}}},
@@ -228,20 +228,14 @@ func TestDeploymentHandler_SelectorAndTheAppLabel(t *testing.T) {
 		}
 	}
 	err := coreKindErr(&components.DeploymentHandler{}, "deployment", "web", rules("DoesNotExist"))
-	if err == nil || !strings.Contains(err.Error(), "selector: rules out the label `app: web`") {
-		t.Errorf("DoesNotExist: err = %v, want the app-label refusal", err)
+	if err == nil || !strings.Contains(err.Error(), "selector: rules out a label launcher sets") {
+		t.Errorf("DoesNotExist: err = %v, want the selector refusal", err)
 	}
 	if err := coreKindErr(&components.DeploymentHandler{}, "deployment", "web", rules("Exists")); err != nil {
 		t.Errorf("Exists: refused: %v", err)
 	}
-	other := ptObject(t, dpPlain(htPlainPod))
-	other["template"].(map[string]any)["metadata"].(map[string]any)["labels"].(map[string]any)["app"] = "frontend"
-	err = coreKindErr(&components.DeploymentHandler{}, "deployment", "web", other)
-	if err == nil || !strings.Contains(err.Error(), "template.metadata.labels.app: \"frontend\" is not the `app` label of component \"web\"") {
-		t.Errorf("another app label: err = %v, want the refusal", err)
-	}
-	if dep := dpGenerate(t, "web", ptObject(t, dpPlain(htPlainPod))); dep.Spec.Template.Labels["app"] != "web" {
-		t.Errorf("template labels = %v, want the app label", dep.Spec.Template.Labels)
+	if dep := dpGenerate(t, "web", ptObject(t, dpPlain(htPlainPod))); dep.Spec.Template.Labels[clComponentKey] != "web" {
+		t.Errorf("template labels = %v, want the component label", dep.Spec.Template.Labels)
 	}
 }
 

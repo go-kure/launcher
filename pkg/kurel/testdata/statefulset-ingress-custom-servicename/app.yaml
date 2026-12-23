@@ -13,6 +13,9 @@ spec:
             app: db
         serviceName: postgres-primary
         template:
+          metadata:
+            labels:
+              app: db
           spec:
             containers:
               - name: db

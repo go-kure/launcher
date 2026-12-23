@@ -81,13 +81,16 @@ func (h *PersistentVolumeClaimHandler) ToApplicationConfig(component *oam.Compon
 		return nil, err
 	}
 	c.Namespace = namespace
+	c.selectorLabels = component.SelectorLabels()
 	return c, nil
 }
 
 // PersistentVolumeClaimConfig implements stack.ApplicationConfig for
 // persistentvolumeclaim components.
 type PersistentVolumeClaimConfig struct {
-	Name string
+	// selectorLabels is oam.Component.SelectorLabels, read at parse.
+	selectorLabels map[string]string
+	Name           string
 	// ObjectName names the PersistentVolumeClaim (oam.Component.ObjectName);
 	// its labels keep Name. Empty for the application's name.
 	ObjectName string
@@ -112,7 +115,7 @@ func (c *PersistentVolumeClaimConfig) ApplyPolicy(p oam.EnvironmentPolicy) error
 // Generate creates the PersistentVolumeClaim, named and labelled after the
 // Application.
 func (c *PersistentVolumeClaimConfig) Generate(app *stack.Application) ([]*client.Object, error) {
-	objs, err := GenerateClaim(c.Claim, kindObjectName(c.ObjectName, app.Name), app.Namespace, appLabels(app.Name))
+	objs, err := GenerateClaim(c.Claim, kindObjectName(c.ObjectName, app.Name), app.Namespace, componentSelectorLabels(c.selectorLabels, app.Name))
 	if err != nil {
 		return nil, err
 	}

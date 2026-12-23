@@ -2,6 +2,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   labels:
+    launcher.gokure.dev/application: my-deployment
     launcher.gokure.dev/component: backend
   name: backend
   namespace: default
@@ -15,6 +16,7 @@ spec:
     metadata:
       labels:
         app: backend
+        launcher.gokure.dev/application: my-deployment
         launcher.gokure.dev/component: backend
     spec:
       affinity:

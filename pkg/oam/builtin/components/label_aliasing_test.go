@@ -383,7 +383,7 @@ func TestBuildTopologySpreadConstraints_SelectorsAreDistinct(t *testing.T) {
 	if tscs[0].LabelSelector == tscs[1].LabelSelector {
 		t.Error("both topology spread constraints point at one *metav1.LabelSelector")
 	}
-	want := map[string]string{"app": "app"}
+	want := map[string]string{clComponentKey: "app"}
 	for i, tsc := range tscs {
 		if !reflect.DeepEqual(tsc.LabelSelector, &metav1.LabelSelector{MatchLabels: want}) {
 			t.Errorf("constraint %d selector = %v, want %v", i, tsc.LabelSelector, want)

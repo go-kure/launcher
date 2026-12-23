@@ -36,7 +36,7 @@ func TestResolveSynthesizedPolicyNames_ExternalBackendsOfOneShortenedDefault(t *
 		})
 	}
 	cluster := twoLeafBundleCluster(router("router-a", long), router("router-b", twin))
-	if err := synthesizeNetworkPolicies(cluster, nil, ComponentLabel); err != nil {
+	if err := synthesizeNetworkPolicies(cluster, nil, selectorScope{}); err != nil {
 		t.Fatalf("synthesizeNetworkPolicies: %v", err)
 	}
 	if got := countClusterApps(cluster, policy); got != 2 {

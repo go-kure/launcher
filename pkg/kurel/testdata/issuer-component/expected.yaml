@@ -2,6 +2,7 @@ apiVersion: cert-manager.io/v1
 kind: Issuer
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: letsencrypt
   name: letsencrypt
   namespace: default
@@ -37,6 +38,7 @@ apiVersion: cert-manager.io/v1
 kind: Issuer
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: internal-ca
   name: internal-ca
   namespace: default
@@ -48,6 +50,7 @@ apiVersion: cert-manager.io/v1
 kind: Issuer
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: selfsigned
   name: selfsigned
   namespace: default

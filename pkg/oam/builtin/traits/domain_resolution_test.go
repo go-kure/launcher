@@ -1,7 +1,6 @@
 package traits_test
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/go-kure/launcher/pkg/oam"
@@ -67,8 +66,8 @@ func TestTransform_Domain_DrivesIngressSelector(t *testing.T) {
 	if sel["example.com/component"] != "web" {
 		t.Errorf("podSelector = %v, want example.com/component=web", sel)
 	}
-	if len(sel) != 1 {
-		t.Errorf("podSelector should have exactly one key, got %v", sel)
+	if len(sel) != 2 || sel["example.com/application"] != "myapp" {
+		t.Errorf("podSelector should be the two labels, got %v", sel)
 	}
 }
 
@@ -86,23 +85,6 @@ func TestTransform_DefaultDomain_IngressSelector(t *testing.T) {
 	}
 }
 
-// ComponentLabelKey (full-key override) wins over Domain.
-func TestTransform_ComponentLabelKey_WinsOverDomain(t *testing.T) {
-	tr := domainTestTransformer()
-	cluster, _, err := tr.TransformWithPolicy(ingressTrafficSourcesApp(),
-		oam.TransformContext{Namespace: "default", Domain: "example.com", ComponentLabelKey: "app", Capabilities: ingressTrafficSourcesCapabilities()})
-	if err != nil {
-		t.Fatalf("TransformWithPolicy: %v", err)
-	}
-	sel := synthesizedPodSelector(t, cluster, "web-allow-ingress-traffic")
-	if sel["app"] != "web" {
-		t.Errorf("podSelector = %v, want app=web (ComponentLabelKey wins)", sel)
-	}
-	if _, hasDomain := sel["example.com/component"]; hasDomain {
-		t.Errorf("podSelector should not carry the domain key when ComponentLabelKey is set: %v", sel)
-	}
-}
-
 func TestTransform_InvalidDomain_Errors(t *testing.T) {
 	tr := domainTestTransformer()
 	for _, bad := range []string{"https://example.com", "example.com/", "Example.com"} {
@@ -110,17 +92,6 @@ func TestTransform_InvalidDomain_Errors(t *testing.T) {
 			oam.TransformContext{Namespace: "default", Domain: bad})
 		if err == nil {
 			t.Errorf("expected error for invalid Domain %q, got nil", bad)
-		}
-	}
-}
-
-func TestTransform_InvalidComponentLabelKey_Errors(t *testing.T) {
-	tr := domainTestTransformer()
-	for _, bad := range []string{"/component", "example.com/", "Upper/Name", "example.com/" + strings.Repeat("a", 64)} {
-		_, _, err := tr.TransformWithPolicy(ingressTrafficSourcesApp(),
-			oam.TransformContext{Namespace: "default", ComponentLabelKey: bad})
-		if err == nil {
-			t.Errorf("expected error for invalid ComponentLabelKey %q, got nil", bad)
 		}
 	}
 }

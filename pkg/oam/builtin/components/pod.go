@@ -20,7 +20,7 @@ import (
 // strictly (decodeKindSpec), less the three no pod can be created with:
 // ephemeralContainers, priority and overhead (validateAuthoredPodSpec). It
 // emits the Pod, named after the component in the build namespace, with the
-// authored spec and the `app` label every workload kind gives its pods, which
+// authored spec and the selector labels every workload kind gives its pods, which
 // launcher's traits and Services select on. Nothing else is added: no
 // annotation, no ServiceAccount and no default of launcher's.
 // TestCoreKindSchemas_CoverSpec keeps the published key set equal to the
@@ -376,7 +376,7 @@ func (h *PodHandler) ToApplicationConfig(component *oam.Component, namespace str
 	if err := refuseUnauthoredRequired(props, labelSelectorRequired(podSpecLabelSelectors("")...)); err != nil {
 		return nil, err
 	}
-	cfg := &PodConfig{Name: component.Name, ObjectName: componentObjectName(component), Metadata: component.ObjectMetadata(), Namespace: namespace, Spec: *spec, imageLevel: level}
+	cfg := &PodConfig{selectorLabels: component.SelectorLabels(), Name: component.Name, ObjectName: componentObjectName(component), Metadata: component.ObjectMetadata(), Namespace: namespace, Spec: *spec, imageLevel: level}
 	if err := validateAuthoredPodSpecAt("", &cfg.Spec, true, level); err != nil {
 		return nil, err
 	}
@@ -386,7 +386,9 @@ func (h *PodHandler) ToApplicationConfig(component *oam.Component, namespace str
 // PodConfig implements stack.ApplicationConfig for pod components. Spec is the
 // decoded PodSpec exactly as authored.
 type PodConfig struct {
-	Name string
+	// selectorLabels is oam.Component.SelectorLabels, read at parse.
+	selectorLabels map[string]string
+	Name           string
 	// ObjectName names the Pod (oam.Component.ObjectName); its labels keep
 	// Name. Empty for the application's name.
 	ObjectName string
@@ -426,8 +428,8 @@ func (c *PodConfig) ApplyPolicy(p oam.EnvironmentPolicy) error {
 	return enforcePodTemplatePolicy("", &c.Spec, p)
 }
 
-// Generate emits the Pod: kure's identity-only constructor, the `app` label
-// (appLabels) and a deep copy of the spec. The label is what a trait's
+// Generate emits the Pod: kure's identity-only constructor, the selector labels
+// (componentSelectorLabels) and a deep copy of the spec. The labels are what a trait's
 // NetworkPolicy selects, so the pod is a trait target like a workload kind's
 // pods. The parse-time refusals the typed spec can show are repeated, since
 // the config is exported.
@@ -436,7 +438,7 @@ func (c *PodConfig) Generate(app *stack.Application) ([]*client.Object, error) {
 		return nil, err
 	}
 	pod := kubernetes.CreatePod(kindObjectName(c.ObjectName, app.Name), app.Namespace)
-	pod.Labels = appLabels(app.Name)
+	pod.Labels = componentSelectorLabels(c.selectorLabels, app.Name)
 	c.Spec.DeepCopyInto(&pod.Spec)
 	return kindObject(pod, c.Metadata)
 }

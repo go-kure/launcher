@@ -40,7 +40,7 @@ func groupInventoryIn(t *testing.T, labels, annotations map[string]string, kinds
 	}
 	order := &componentOrder{groups: [][]componentEntry{collapsed}}
 	cluster := &stack.Cluster{Node: &stack.Node{Bundle: &stack.Bundle{Labels: labels, Annotations: annotations, Applications: []*stack.Application{collapsed[0].app}}}}
-	if err := markComponentOwnership(cluster, order, nil, ownershipKey, nil, kinds, nil, nil, pods); err != nil {
+	if err := markComponentOwnership(cluster, order, nil, ownershipScope, nil, kinds, nil, nil, pods); err != nil {
 		t.Fatalf("markComponentOwnership: %v", err)
 	}
 	return GenerateApplications(cluster)

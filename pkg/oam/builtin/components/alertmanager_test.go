@@ -1566,7 +1566,7 @@ func TestAlertmanager_PodMetadata(t *testing.T) {
 			if !reflect.DeepEqual(am.Spec.PodMetadata, tc.want) {
 				t.Errorf("podMetadata = %+v, want it as authored: %+v", am.Spec.PodMetadata, tc.want)
 			}
-			if got := am.GetLabels(); !maps.Equal(got, map[string]string{key: "web"}) {
+			if got := am.GetLabels(); !maps.Equal(got, map[string]string{oam.ApplicationLabelKeyForDomain(""): "shop", key: "web"}) {
 				t.Errorf("the object's labels = %v, want the component label alone", got)
 			}
 		})

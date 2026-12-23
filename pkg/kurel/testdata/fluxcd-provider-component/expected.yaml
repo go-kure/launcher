@@ -2,6 +2,7 @@ apiVersion: notification.toolkit.fluxcd.io/v1
 kind: Provider
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: chat
   name: chat
   namespace: default
@@ -15,6 +16,7 @@ apiVersion: notification.toolkit.fluxcd.io/v1
 kind: Provider
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: status
   name: commit-status
   namespace: default

@@ -166,8 +166,8 @@ func TestDisruption_GeneratesABudgetOnEveryAdmittedKind(t *testing.T) {
 			if pdb.Spec.MaxUnavailable != nil {
 				t.Errorf("maxUnavailable = %v, want unset", pdb.Spec.MaxUnavailable)
 			}
-			if pdb.Spec.Selector == nil || pdb.Spec.Selector.MatchLabels["app"] != "app" {
-				t.Errorf("selector = %v, want app=app", pdb.Spec.Selector)
+			if pdb.Spec.Selector == nil || pdb.Spec.Selector.MatchLabels["gokure.dev/component"] != "app" {
+				t.Errorf("selector = %v, want component app", pdb.Spec.Selector)
 			}
 		})
 		t.Run(kind+"/maxUnavailable", func(t *testing.T) {

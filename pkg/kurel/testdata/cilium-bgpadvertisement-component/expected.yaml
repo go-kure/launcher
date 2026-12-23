@@ -2,6 +2,7 @@ apiVersion: cilium.io/v2
 kind: CiliumBGPAdvertisement
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: routes
   name: routes
 spec:
@@ -36,6 +37,7 @@ apiVersion: cilium.io/v2
 kind: CiliumBGPAdvertisement
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: pod-cidr-only
   name: pod-cidrs
 spec:

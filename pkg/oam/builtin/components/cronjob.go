@@ -72,9 +72,9 @@ func validateCronSchedule(schedule string) error {
 // Its properties are the top-level json fields of batchv1.CronJobSpec, decoded
 // strictly (decodeKindSpec). It emits the CronJob, named after the component
 // in the build namespace, with the authored spec. One thing is added: the
-// `app` label on the pod template of the job template, beside the authored
+// selector labels on the pod template of the job template, beside the authored
 // labels, which every workload kind gives its pods and launcher's traits and
-// Services select on (podTemplateAppLabelsAt). The object itself, and the job
+// Services select on (podTemplateSelectorLabels). The object itself, and the job
 // template's metadata, get no label, no annotation and no default of
 // launcher's. The job template takes no selector: the API server generates
 // one. TestCoreKindSchemas_CoverSpec keeps the published key set equal to the
@@ -95,7 +95,7 @@ func (h *CronjobHandler) PropertySchema() map[string]oam.PropertySchema {
 
 // schema derives what PropertySchema publishes.
 func (h *CronjobHandler) schema() map[string]oam.PropertySchema {
-	jobTemplate := jobTemplateSchema("Required. CronJob spec.jobTemplate: the Job each run creates, its `metadata` and its `spec`. The pod template under spec.template is held to what the pod kind holds its own to (containers required, the image rule, ephemeralContainers, priority and overhead refused) and to the environment policy; its metadata.labels gains the `app` label, and an authored `app` with another value is refused. The Job's spec.selector and spec.manualSelector true are refused: the API server generates the selector.")
+	jobTemplate := jobTemplateSchema("Required. CronJob spec.jobTemplate: the Job each run creates, its `metadata` and its `spec`. The pod template under spec.template is held to what the pod kind holds its own to (containers required, the image rule, ephemeralContainers, priority and overhead refused) and to the environment policy; its metadata.labels gains the application and component labels, and an authored value of either that differs is refused. The Job's spec.selector and spec.manualSelector true are refused: the API server generates the selector.")
 	jobTemplate.Required = true
 	return withAPIDepth("cronjob", oam.DeclareBounds(map[string]oam.PropertySchema{
 		"schedule":                   {Type: oam.PropertyTypeString, Required: true, Description: "Required. CronJob spec.schedule: a standard 5-field cron expression (e.g. \"0 2 * * *\"), an @-descriptor (@yearly, @annually, @monthly, @weekly, @daily, @midnight, @hourly), or \"@every <duration>\" (e.g. \"@every 1h30m\")."},
@@ -141,6 +141,7 @@ func (h *CronjobHandler) ToApplicationConfig(component *oam.Component, namespace
 
 		imageLevel: level,
 	}
+	cfg.selectorLabels = component.SelectorLabels()
 	if _, err := cfg.validate(component.Name); err != nil {
 		return nil, err
 	}
@@ -161,7 +162,9 @@ func cronjobDefaultedZeros(spec *batchv1.CronJobSpec) defaultedZeroFields {
 // CronjobConfig implements stack.ApplicationConfig for cronjob components.
 // Spec is the decoded CronJobSpec exactly as authored.
 type CronjobConfig struct {
-	Name string
+	// selectorLabels is oam.Component.SelectorLabels, read at parse.
+	selectorLabels map[string]string
+	Name           string
 	// ObjectName names the CronJob (oam.Component.ObjectName); its labels keep
 	// Name. Empty for the application's name.
 	ObjectName string
@@ -182,7 +185,7 @@ type CronjobConfig struct {
 // labels of the pod template of its job template. The schedule must be one the
 // API server reads, the time zone a named IANA zone, the job template no
 // selector (the API server generates it), the pod template
-// validateBatchPodTemplateAt, and its labels podTemplateAppLabelsAt. The API's
+// validateBatchPodTemplateAt, and its labels podTemplateSelectorLabels. The API's
 // other value rules are left to the API server.
 func (c *CronjobConfig) validate(component string) (map[string]string, error) {
 	if c.Spec.Schedule == "" {
@@ -204,7 +207,7 @@ func (c *CronjobConfig) validate(component string) (map[string]string, error) {
 	if err := validateBatchPodTemplateAt("jobTemplate.spec.template.", &job.Template, imageLevelOrTagged(c.imageLevel)); err != nil {
 		return nil, err
 	}
-	return podTemplateAppLabelsAt("jobTemplate.spec.template", component, job.Template.Labels)
+	return podTemplateSelectorLabels(componentSelectorLabels(c.selectorLabels, component), job.Template.Labels), nil
 }
 
 // validateCronJobTimeZone refuses a time zone the API server refuses. An unset
@@ -254,7 +257,7 @@ func (c *CronjobConfig) ApplyPolicy(p oam.EnvironmentPolicy) error {
 
 // Generate emits the CronJob, and nothing beside it: no ServiceAccount and no
 // claim (go-kure/launcher#702). It is kure's identity-only constructor, a deep
-// copy of the spec, and the `app` label on the pod template of the job
+// copy of the spec, and the selector labels on the pod template of the job
 // template. The parse-time refusals the typed spec can show are repeated,
 // since the config is exported and the label and the name are valued from
 // app.Name.

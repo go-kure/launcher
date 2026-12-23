@@ -99,59 +99,28 @@ type componentAllowPolicyConfig struct {
 	// another name. Empty => ComponentName, for a directly-built config.
 	Owner string
 	Rules []trafficRule // one per collector with non-empty ports; deduplicated
-	// PodSelectorKey is the label key selecting the component's own pods (the ingress
-	// recipients). Empty => the library default key (ComponentLabelKeyForDomain(DefaultDomain)).
-	// The transform path always passes the resolved, domain-aware key; the default here only
-	// applies to directly-constructed configs (tests), which cannot know the transform domain.
-	PodSelectorKey string
+	// Selectors is what the selector of the component's own pods (the ingress
+	// recipients) is made of. The transform passes its domain and the application;
+	// a directly-built config (tests) has the zero value, which selects by the
+	// component label under DefaultDomain alone.
+	Selectors selectorScope
 	// PolicyName is the resource name. Empty => the default,
 	// ingressTrafficPolicyName(ComponentName); the transform sets it to the name
 	// it resolved (resolveSynthesizedPolicyNames).
 	PolicyName string
 }
 
-// podSelectorKey returns the configured selector key, defaulting to the library default so a
-// directly-built config never emits an empty-key selector.
-func (c *componentAllowPolicyConfig) podSelectorKey() string {
-	if c.PodSelectorKey == "" {
-		return ComponentLabelKeyForDomain(DefaultDomain)
-	}
-	return c.PodSelectorKey
-}
-
-// selectedComponent returns the component whose label value a synthesized
-// policy selects: the authored component owner, the one the label pass stamps on
-// what the entry generates (markComponentOwnership), else the entry's own name.
-// A rule that emits several pod-running entries from one component gets
-// policies that each select the pods of all of them, as a sibling group's does,
-// except under the key `app`, where an entry's pods carry its own value
-// (componentPodSelector).
-func selectedComponent(owner, name string) string {
-	if owner != "" {
-		return owner
-	}
-	return name
-}
-
 // componentPodSelector returns the pod selector of an entry's synthesized
-// inbound or egress policy: the label key with the authored component's value
-// (selectedComponent). Under the key `app` an entry a lowering rule emitted
-// under a name of its own has a second value, its own, which the kinds write on
-// its pods (ownedConfig.componentLabelValues); the selector then takes both
-// values, so those pods are not left outside the policy (go-kure/launcher#790).
-// Under any other key the entry's pods carry the owner's value only.
-func componentPodSelector(key, owner, name string) metav1.LabelSelector {
-	value := ComponentLabelValue(selectedComponent(owner, name))
-	if key == appLabelKey && name != "" {
-		if own := ComponentLabelValue(name); own != value {
-			return metav1.LabelSelector{MatchExpressions: []metav1.LabelSelectorRequirement{{
-				Key:      key,
-				Operator: metav1.LabelSelectorOpIn,
-				Values:   []string{value, own},
-			}}}
-		}
+// inbound or egress policy: the application label and the component label of the
+// authored component owner, the values the label pass stamps on what the entry
+// generates (markComponentOwnership), else of the entry's own name. A rule that
+// emits several pod-running entries from one component gets policies that each
+// select the pods of all of them, as a sibling group's does.
+func componentPodSelector(scope selectorScope, owner, name string) metav1.LabelSelector {
+	if owner != "" {
+		name = owner
 	}
-	return metav1.LabelSelector{MatchLabels: map[string]string{key: value}}
+	return metav1.LabelSelector{MatchLabels: scope.labels(name)}
 }
 
 // ApplyPolicy is a no-op: a synthesized NetworkPolicy has no enforceable policy
@@ -163,11 +132,9 @@ func (c *componentAllowPolicyConfig) Generate(app *stack.Application) ([]*client
 	np := kubernetes.CreateNetworkPolicy(c.policyName(), app.Namespace)
 	np.Labels = nil
 	np.Annotations = nil
-	// The value is the component's label value, not its raw name: a name over 63
-	// characters is not a valid label value (go-kure/launcher#572). It is the
-	// authored component's, the value the label pass stamps (go-kure/launcher#788),
-	// and under the key `app` also the entry's own (componentPodSelector).
-	np.Spec.PodSelector = componentPodSelector(c.podSelectorKey(), c.Owner, c.ComponentName)
+	// The values are label values, not raw names: a name over 63 characters is not
+	// a valid label value (go-kure/launcher#572).
+	np.Spec.PodSelector = componentPodSelector(c.Selectors, c.Owner, c.ComponentName)
 	np.Spec.PolicyTypes = []networkingv1.PolicyType{networkingv1.PolicyTypeIngress}
 
 	appendIngressTrafficRules(np, c.Rules)
@@ -262,7 +229,7 @@ func (c *backendIngressAllowPolicyConfig) Generate(app *stack.Application) ([]*c
 //
 // Runs as a cluster post-build stage (Phase 4), after trait application — so the
 // synthesized policies are not subject to Enforceable.ApplyPolicy (intentional).
-func synthesizeNetworkPolicies(cluster *stack.Cluster, componentMap map[string]componentEntry, labelKey string) error {
+func synthesizeNetworkPolicies(cluster *stack.Cluster, componentMap map[string]componentEntry, selectors selectorScope) error {
 	if cluster == nil {
 		return nil
 	}
@@ -289,7 +256,7 @@ func synthesizeNetworkPolicies(cluster *stack.Cluster, componentMap map[string]c
 		return firstErr
 	}
 	// Component policies first, then the external backends'; both only queue apps.
-	if err := reg.emitComponents(labelKey); err != nil {
+	if err := reg.emitComponents(selectors); err != nil {
 		return err
 	}
 	reg.emitExternalBackends()
@@ -351,7 +318,7 @@ func (r *npSynthesisRegistry) buildLookups(cluster *stack.Cluster, componentMap 
 // emitComponents queues one {comp}-allow-ingress-traffic policy per accumulated component, in its own
 // bundle, merging the component's own routing collectors with any injected backendRef rules. Runs
 // after the walk; queued apps are appended only by flush().
-func (r *npSynthesisRegistry) emitComponents(labelKey string) error {
+func (r *npSynthesisRegistry) emitComponents(selectors selectorScope) error {
 	for _, compName := range r.componentOrder {
 		ce := r.components[compName]
 		rules := buildTrafficRules(ce.collectors)
@@ -361,7 +328,7 @@ func (r *npSynthesisRegistry) emitComponents(labelKey string) error {
 		}
 		policyName := ingressTrafficPolicyName(compName)
 		owner := r.componentPlacement[compName].owner
-		var cfg stack.ApplicationConfig = &componentAllowPolicyConfig{ComponentName: compName, Owner: owner, Rules: rules, PodSelectorKey: labelKey}
+		var cfg stack.ApplicationConfig = &componentAllowPolicyConfig{ComponentName: compName, Owner: owner, Rules: rules, Selectors: selectors}
 		if rt, ok := r.routingTargets[compName]; ok {
 			sel, retargeted, err := retargetTrafficRules(compName, rt, rules)
 			if err != nil {
@@ -373,7 +340,7 @@ func (r *npSynthesisRegistry) emitComponents(labelKey string) error {
 			if g, ok := rt.(*siblingGroupConfig); ok && g.routesToOwnPods() {
 				// The routed traffic lands on the group's own pods on the same port numbers: keep
 				// the component label as one component deploying them all does (go-kure/launcher#280).
-				cfg = &componentAllowPolicyConfig{ComponentName: compName, Owner: owner, Rules: retargeted, PodSelectorKey: labelKey}
+				cfg = &componentAllowPolicyConfig{ComponentName: compName, Owner: owner, Rules: retargeted, Selectors: selectors}
 			} else {
 				cfg = &backendIngressAllowPolicyConfig{ComponentName: compName, PolicyName: policyName, PodSelector: sel, Rules: retargeted}
 			}
@@ -764,24 +731,14 @@ type componentEgressPolicyConfig struct {
 	// side (componentAllowPolicyConfig.Owner). Empty => ComponentName.
 	Owner string
 	Peers []netpol.EgressPeer
-	// PodSelectorKey is the label key selecting the component's own pods (the egress
-	// source pods this policy allows out). Empty => the library default key
-	// (ComponentLabelKeyForDomain(DefaultDomain)); the transform path always passes the
-	// resolved, domain-aware key, so this default only applies to directly-built configs.
-	PodSelectorKey string
+	// Selectors is what the selector of the component's own pods (the egress source
+	// pods this policy allows out) is made of, as on the inbound side
+	// (componentAllowPolicyConfig.Selectors).
+	Selectors selectorScope
 	// PolicyName is the resource name. Empty => the default,
 	// egressTrafficPolicyName(ComponentName); the transform sets it to the name
 	// it resolved (resolveSynthesizedPolicyNames).
 	PolicyName string
-}
-
-// podSelectorKey returns the configured selector key, defaulting to the library default so a
-// directly-built config never emits an empty-key selector.
-func (c *componentEgressPolicyConfig) podSelectorKey() string {
-	if c.PodSelectorKey == "" {
-		return ComponentLabelKeyForDomain(DefaultDomain)
-	}
-	return c.PodSelectorKey
 }
 
 // ApplyPolicy is a no-op: a synthesized NetworkPolicy has no enforceable policy
@@ -793,9 +750,7 @@ func (c *componentEgressPolicyConfig) Generate(app *stack.Application) ([]*clien
 	np := kubernetes.CreateNetworkPolicy(c.policyName(), app.Namespace)
 	np.Labels = nil
 	np.Annotations = nil
-	// The authored component's label value, as on the inbound side
-	// (go-kure/launcher#572, go-kure/launcher#788, componentPodSelector).
-	np.Spec.PodSelector = componentPodSelector(c.podSelectorKey(), c.Owner, c.ComponentName)
+	np.Spec.PodSelector = componentPodSelector(c.Selectors, c.Owner, c.ComponentName)
 	np.Spec.PolicyTypes = []networkingv1.PolicyType{networkingv1.PolicyTypeEgress}
 
 	// Protocol is a deliberate TCP constant: the per-peer signal carries no
@@ -867,7 +822,7 @@ func (c *componentEgressPolicyConfig) Generate(app *stack.Application) ([]*clien
 // a producer bug; erroring surfaces it at build time rather than silently widening egress — or,
 // under default-deny, silently emitting a too-narrow rule. The skip of a peer with no ports and no
 // AllPorts stays a documented escape hatch, not an invariant violation.
-func synthesizeEgressNetworkPolicies(cluster *stack.Cluster, componentMap map[string]componentEntry, egressPeers map[string][]netpol.EgressPeer, labelKey string) error {
+func synthesizeEgressNetworkPolicies(cluster *stack.Cluster, componentMap map[string]componentEntry, egressPeers map[string][]netpol.EgressPeer, selectors selectorScope) error {
 	if cluster == nil || len(egressPeers) == 0 {
 		return nil
 	}
@@ -901,8 +856,8 @@ func synthesizeEgressNetworkPolicies(cluster *stack.Cluster, componentMap map[st
 			}
 			// An entry with no peers under its own name reads those of the component it was
 			// authored as (go-kure/launcher#1829): the platform keys the peers of the components
-			// a model emits by the model component. Each gets its own policy, which selects its
-			// own pods (componentPodSelector), whatever the component label key.
+			// a model emits by the model component. Each gets its own policy, which selects the
+			// component's pods (componentPodSelector).
 			key := app.Name
 			if len(egressPeers[key]) == 0 {
 				key = authoredComponent(entry.component)
@@ -914,7 +869,7 @@ func synthesizeEgressNetworkPolicies(cluster *stack.Cluster, componentMap map[st
 			autoApps = append(autoApps, stack.NewApplication(
 				egressTrafficPolicyName(app.Name),
 				app.Namespace,
-				&componentEgressPolicyConfig{ComponentName: app.Name, Owner: authoredComponent(entry.component), Peers: peers, PodSelectorKey: labelKey},
+				&componentEgressPolicyConfig{ComponentName: app.Name, Owner: authoredComponent(entry.component), Peers: peers, Selectors: selectors},
 			))
 		}
 		bundle.Applications = append(bundle.Applications, autoApps...)

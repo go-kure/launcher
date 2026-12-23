@@ -2,6 +2,7 @@ apiVersion: external-secrets.io/v1
 kind: SecretStore
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: vault
   name: vault
   namespace: default
@@ -26,6 +27,7 @@ apiVersion: external-secrets.io/v1
 kind: SecretStore
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: aws
   name: aws-secrets
   namespace: default

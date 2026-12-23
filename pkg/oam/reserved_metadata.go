@@ -32,20 +32,15 @@ import (
 // whatever wrote the key there: a passthrough or manifests object, a rendered
 // chart, a trait's annotations, a component's own property.
 //
-// It runs before the wrapper's own component label goes on, and before the
-// bundle's labels and annotations do (GenerateApplications), so neither stamp is
-// ever read. The two labels a config writes itself are exempt as keys:
-// appLabelKey and the component label key, which a consumer may well configure
-// under a prefix it reserves. The component label's value is held to the
-// component's by the wrapper's other check (checkComponentLabel), which reads
-// the same places (metadataHolders) but those that reach no pods. An annotation
-// launcher wrote from the platform's own input is exempt as a key and value
-// pair, which the config states (platformAnnotated), also from under a wrapper
+// It runs before the wrapper's own labels go on, and before the bundle's labels
+// and annotations do (GenerateApplications), so neither stamp is ever read. The
+// application and the component label are exempt as keys: a consumer may well
+// set a Domain under a prefix it reserves. Their values are held to launcher's by
+// the wrapper's other check (checkComponentLabel), which reads the same places
+// (metadataHolders) but those that reach no pods. An annotation launcher wrote
+// from the platform's own input is exempt as a key and value pair, which the
+// config states (platformAnnotated), also from under a wrapper
 // (platformAnnotationsUnder).
-
-// appLabelKey is the label launcher's own configs put on what they generate,
-// valued ComponentLabelValue(component).
-const appLabelKey = "app"
 
 // cnpgGroup and cnpgClusterKind name the CloudNativePG Cluster, whose
 // spec.inheritedMetadata the operator copies onto every object it creates for
@@ -353,7 +348,7 @@ func (o *ownedConfig) checkReservedHolder(held heldMetadata, refusal ReservedMet
 		return errors.Errorf("reserved metadata keys: %s: %s%w", refusal.Object, in.prefix(), err)
 	}
 	for _, key := range slices.Sorted(maps.Keys(labels)) {
-		if key == appLabelKey || key == o.labelKey {
+		if key == ApplicationLabelKeyForDomain(o.selectors.domain) || key == ComponentLabelKeyForDomain(o.selectors.domain) {
 			continue
 		}
 		if entry, ok := o.reserved.entryFor(key); ok {

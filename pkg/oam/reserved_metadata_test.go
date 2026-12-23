@@ -384,7 +384,7 @@ func TestOwnedConfig_ReservedKeyRefused(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			inner := &ownershipObjectsConfig{objects: []client.Object{tc.obj}}
-			wrapped := wrapOwnedConfigReserving(inner, "web", ownershipKey, mustReserve(t, reservedForTest...))
+			wrapped := wrapOwnedConfigReserving(inner, "web", ownershipScope, mustReserve(t, reservedForTest...))
 			objs, err := stack.NewApplication("web", "ns", wrapped).Generate()
 			if !errors.Is(err, ErrReservedMetadataKey) {
 				t.Fatalf("Generate = %v, want ErrReservedMetadataKey", err)
@@ -545,7 +545,7 @@ func TestOwnedConfig_NoPodMetadata(t *testing.T) {
 			t.Run(row.name+", a reserved "+what, func(t *testing.T) {
 				obj := row.object(annotation, "platform.example/zone", "a")
 				inner := &ownershipObjectsConfig{objects: []client.Object{obj}}
-				_, err := stack.NewApplication("web", "ns", wrapOwnedConfigReserving(inner, "web", ownershipKey, mustReserve(t, reservedForTest...))).Generate()
+				_, err := stack.NewApplication("web", "ns", wrapOwnedConfigReserving(inner, "web", ownershipScope, mustReserve(t, reservedForTest...))).Generate()
 				var got *ReservedMetadataKeyError
 				if !errors.As(err, &got) {
 					t.Fatalf("Generate = %v, want a *ReservedMetadataKeyError", err)
@@ -564,7 +564,7 @@ func TestOwnedConfig_NoPodMetadata(t *testing.T) {
 		t.Run(row.name+", another component's label", func(t *testing.T) {
 			obj := row.object(false, ownershipKey, "db")
 			inner := &ownershipObjectsConfig{objects: []client.Object{obj}}
-			if _, err := stack.NewApplication("web", "ns", wrapOwnedConfigReserving(inner, "web", ownershipKey, mustReserve(t, reservedForTest...))).Generate(); err != nil {
+			if _, err := stack.NewApplication("web", "ns", wrapOwnedConfigReserving(inner, "web", ownershipScope, mustReserve(t, reservedForTest...))).Generate(); err != nil {
 				t.Fatalf("Generate: %v", err)
 			}
 			if got := obj.GetLabels()[ownershipKey]; got != "web" {
@@ -587,32 +587,34 @@ func TestOwnedConfig_NoPodMetadata(t *testing.T) {
 // read, and the keys a config writes itself, pass and are stamped as without a
 // list.
 func TestOwnedConfig_ReservedKeyNotRead(t *testing.T) {
-	// The component label key is exempt as a key. Its value is the other check's
-	// (TestOwnedConfig_ComponentLabelIsAuthoritative): here it is the component's.
-	deployment := &appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Name: "w", Labels: map[string]string{"app": "web", ownershipKey: "web"}}}
-	deployment.Spec.Template.Labels = map[string]string{"app": "web", ownershipKey: "web"}
+	// The application and component label keys are exempt as keys. A value is the
+	// other check's (TestOwnedConfig_ComponentLabelIsAuthoritative): the wrapper
+	// here has no application name, so only the component's is held to one.
+	const appKey = "launcher.gokure.dev/application"
+	deployment := &appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Name: "w", Labels: map[string]string{appKey: "web", ownershipKey: "web"}}}
+	deployment.Spec.Template.Labels = map[string]string{appKey: "web", ownershipKey: "web"}
 	statefulSet := &appsv1.StatefulSet{ObjectMeta: metav1.ObjectMeta{Name: "w"}}
-	statefulSet.Spec.VolumeClaimTemplates = []corev1.PersistentVolumeClaim{{ObjectMeta: metav1.ObjectMeta{Name: "data", Labels: map[string]string{"app": "web", ownershipKey: "web"}}}}
+	statefulSet.Spec.VolumeClaimTemplates = []corev1.PersistentVolumeClaim{{ObjectMeta: metav1.ObjectMeta{Name: "data", Labels: map[string]string{appKey: "web", ownershipKey: "web"}}}}
 
-	// "app" and the component label key are reserved here, as a consumer that
-	// keeps the component key under a prefix of its own has them.
-	reserved := mustReserve(t, "app", "launcher.gokure.dev/", "example.org/tenant", "platform.example/")
+	// The two keys are reserved here, as a consumer that keeps them under a
+	// prefix of its own has them.
+	reserved := mustReserve(t, "launcher.gokure.dev/", "example.org/tenant", "platform.example/")
 	for name, obj := range map[string]client.Object{
-		"the app label and the component label, typed": deployment,
-		"the app label and the component label, unstructured": &unstructured.Unstructured{Object: map[string]any{
+		"the application label and the component label, typed": deployment,
+		"the application label and the component label, unstructured": &unstructured.Unstructured{Object: map[string]any{
 			"apiVersion": "apps/v1", "kind": "Deployment",
-			"metadata": map[string]any{"name": "w", "labels": map[string]any{"app": "web", ownershipKey: "web"}},
-			"spec":     map[string]any{"template": map[string]any{"metadata": map[string]any{"labels": map[string]any{"app": "web", ownershipKey: "web"}}}},
+			"metadata": map[string]any{"name": "w", "labels": map[string]any{appKey: "web", ownershipKey: "web"}},
+			"spec":     map[string]any{"template": map[string]any{"metadata": map[string]any{"labels": map[string]any{appKey: "web", ownershipKey: "web"}}}},
 		}},
 		"the two labels a Cluster's objects inherit": cnpgCluster("postgresql.cnpg.io/v1", "Cluster",
-			map[string]any{"labels": map[string]any{"app": "db", ownershipKey: "web"}}),
+			map[string]any{"labels": map[string]any{appKey: "db", ownershipKey: "web"}}),
 		"the two labels in a volume claim template": statefulSet,
 		"a volume claim template of a StatefulSet of another group": holdingThrough(unstructuredObject("example.com/v1", "StatefulSet"),
 			map[string]any{"labels": map[string]any{"example.org/tenant": "a"}}, "spec", "volumeClaimTemplates", listStep, "metadata"),
 		"a job template of a kind of another group": holding(t, unstructuredWorkload("example.com/v1", "CronJob"),
 			map[string]string{"example.org/tenant": "a"}, "spec", "jobTemplate", "metadata"),
 		"the two labels in a job template": holding(t, unstructuredWorkload("batch/v1", "CronJob"),
-			map[string]string{"app": "web", ownershipKey: "web"}, "spec", "jobTemplate", "metadata"),
+			map[string]string{appKey: "web", ownershipKey: "web"}, "spec", "jobTemplate", "metadata"),
 		"inheritedMetadata of a Cluster of another group": cnpgCluster("example.com/v1", "Cluster",
 			map[string]any{"labels": map[string]any{"example.org/tenant": "a"}}),
 		"inheritedMetadata of another kind of the group": cnpgCluster("postgresql.cnpg.io/v1", "Pooler",
@@ -635,21 +637,21 @@ func TestOwnedConfig_ReservedKeyNotRead(t *testing.T) {
 		"a Prometheus's storage claim template beside ephemeral storage": besideStorageArm(t, holding(t, unstructuredObject("monitoring.coreos.com/v1", "Prometheus"),
 			map[string]string{"example.org/tenant": "a"}, "spec", "storage", "volumeClaimTemplate", "metadata"), "ephemeral"),
 		"the two labels in a mover's pod labels": holdingLabelMap(t, unstructuredObject("volsync.backube/v1alpha1", "ReplicationSource"),
-			map[string]string{"app": "db", ownershipKey: "web"}, "spec", "restic", "moverPodLabels"),
+			map[string]string{appKey: "db", ownershipKey: "web"}, "spec", "restic", "moverPodLabels"),
 		"moverPodLabels of a ReplicationSource of another group": holdingLabelMap(t, unstructuredObject("example.com/v1", "ReplicationSource"),
 			map[string]string{"example.org/tenant": "a"}, "spec", "restic", "moverPodLabels"),
 		"moverPodLabels of a mover the kind has none of": holdingLabelMap(t, unstructuredObject("volsync.backube/v1alpha1", "ReplicationDestination"),
 			map[string]string{"example.org/tenant": "a"}, "spec", "syncthing", "moverPodLabels"),
 		"the two labels in a solver's pod template": solverIssuer("Issuer",
-			solverPod("ingress", map[string]any{"labels": map[string]any{"app": "db", ownershipKey: "web"}})),
+			solverPod("ingress", map[string]any{"labels": map[string]any{appKey: "db", ownershipKey: "web"}})),
 		"the two labels in a Gateway's infrastructure": holding(t, unstructuredObject("gateway.networking.k8s.io/v1", "Gateway"),
-			map[string]string{"app": "db", ownershipKey: "web"}, "spec", "infrastructure"),
+			map[string]string{appKey: "db", ownershipKey: "web"}, "spec", "infrastructure"),
 		// Metadata an operator copies onto objects that are no pods: the two
 		// labels are exempt there too, and a holder is read on its own kind only.
 		"the two labels in a Certificate's secret template": holding(t, unstructuredObject("cert-manager.io/v1", "Certificate"),
-			map[string]string{"app": "db", ownershipKey: "web"}, "spec", "secretTemplate"),
+			map[string]string{appKey: "db", ownershipKey: "web"}, "spec", "secretTemplate"),
 		"the two labels in a solver's HTTPRoute labels": solverIssuer("ClusterIssuer", map[string]any{"http01": map[string]any{"gatewayHTTPRoute": map[string]any{
-			"labels": map[string]any{"app": "db", ownershipKey: "web"}}}}),
+			"labels": map[string]any{appKey: "db", ownershipKey: "web"}}}}),
 		"secretTemplate of another kind of the group": holding(t, unstructuredObject("cert-manager.io/v1", "Issuer"),
 			map[string]string{"example.org/tenant": "a"}, "spec", "secretTemplate"),
 		"serviceTemplate of a Pooler of another group": holding(t, unstructuredObject("example.com/v1", "Pooler"),
@@ -662,7 +664,7 @@ func TestOwnedConfig_ReservedKeyNotRead(t *testing.T) {
 			map[string]string{"example.org/tenant": "a"}, "spec", "infrastructure"),
 		"a null solver": solverIssuer("Issuer", nil),
 		"the two labels in a Kustomization's commonMetadata": holding(t, unstructuredObject("kustomize.toolkit.fluxcd.io/v1", "Kustomization"),
-			map[string]string{"app": "db", ownershipKey: "web"}, "spec", "commonMetadata"),
+			map[string]string{appKey: "db", ownershipKey: "web"}, "spec", "commonMetadata"),
 		"commonMetadata of a Kustomization of another group": holding(t, unstructuredObject("example.com/v1", "Kustomization"),
 			map[string]string{"example.org/tenant": "a"}, "spec", "commonMetadata"),
 		"commonMetadata of another kind of the group": holding(t, unstructuredObject("helm.toolkit.fluxcd.io/v2", "HelmChart"),
@@ -678,7 +680,7 @@ func TestOwnedConfig_ReservedKeyNotRead(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			inner := &ownershipObjectsConfig{objects: []client.Object{obj}}
-			wrapped := wrapOwnedConfigReserving(inner, "web", ownershipKey, reserved)
+			wrapped := wrapOwnedConfigReserving(inner, "web", ownershipScope, reserved)
 			if _, err := stack.NewApplication("web", "ns", wrapped).Generate(); err != nil {
 				t.Fatalf("Generate: %v", err)
 			}
@@ -709,7 +711,7 @@ func TestOwnedConfig_StorageClaimTemplateBesideNullArms(t *testing.T) {
 	storage["emptyDir"] = nil
 	storage["ephemeral"] = nil
 	inner := &ownershipObjectsConfig{objects: []client.Object{obj}}
-	_, err := stack.NewApplication("web", "ns", wrapOwnedConfigReserving(inner, "web", ownershipKey, mustReserve(t, reservedForTest...))).Generate()
+	_, err := stack.NewApplication("web", "ns", wrapOwnedConfigReserving(inner, "web", ownershipScope, mustReserve(t, reservedForTest...))).Generate()
 	var got *ReservedMetadataKeyError
 	if !errors.As(err, &got) {
 		t.Fatalf("Generate = %v, want a *ReservedMetadataKeyError", err)
@@ -726,7 +728,7 @@ func TestOwnedConfig_VMUserManagedMetadata(t *testing.T) {
 	obj := holding(t, unstructuredObject("operator.victoriametrics.com/v1beta1", "VMUser"),
 		map[string]string{"platform.example/zone": "a"}, "spec", "managedMetadata")
 	inner := &ownershipObjectsConfig{objects: []client.Object{obj}}
-	_, err := stack.NewApplication("web", "ns", wrapOwnedConfigReserving(inner, "web", ownershipKey, mustReserve(t, reservedForTest...))).Generate()
+	_, err := stack.NewApplication("web", "ns", wrapOwnedConfigReserving(inner, "web", ownershipScope, mustReserve(t, reservedForTest...))).Generate()
 	var got *ReservedMetadataKeyError
 	if !errors.As(err, &got) {
 		t.Fatalf("Generate = %v, want a *ReservedMetadataKeyError", err)
@@ -736,20 +738,21 @@ func TestOwnedConfig_VMUserManagedMetadata(t *testing.T) {
 	}
 }
 
-// TestOwnedConfig_ReservedExemptionsAreLabels: "app" and the component label
+// TestOwnedConfig_ReservedExemptionsAreLabels: the application label and the component label
 // key are exempt as label keys, the two labels a config writes itself. The same
 // keys as annotations are checked as any other.
 func TestOwnedConfig_ReservedExemptionsAreLabels(t *testing.T) {
-	reserved := mustReserve(t, "app", "launcher.gokure.dev/")
+	const appKey = "launcher.gokure.dev/application"
+	reserved := mustReserve(t, "launcher.gokure.dev/")
 	deployment := &appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Name: "w"}}
 	deployment.Spec.Template.Annotations = map[string]string{ownershipKey: "x"}
 	for name, tc := range map[string]struct {
 		obj  client.Object
 		want string
 	}{
-		"app as an annotation": {
-			&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "c", Annotations: map[string]string{"app": "web"}}},
-			`annotation "app"`,
+		"the application key as an annotation": {
+			&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "c", Annotations: map[string]string{appKey: "web"}}},
+			`annotation "` + appKey + `"`,
 		},
 		"the component key as a pod template annotation": {deployment, `pod template annotation "` + ownershipKey + `"`},
 		"another key under the component key's prefix": {
@@ -759,7 +762,7 @@ func TestOwnedConfig_ReservedExemptionsAreLabels(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			inner := &ownershipObjectsConfig{objects: []client.Object{tc.obj}}
-			_, err := stack.NewApplication("web", "ns", wrapOwnedConfigReserving(inner, "web", ownershipKey, reserved)).Generate()
+			_, err := stack.NewApplication("web", "ns", wrapOwnedConfigReserving(inner, "web", ownershipScope, reserved)).Generate()
 			if !errors.Is(err, ErrReservedMetadataKey) || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("Generate = %v, want ErrReservedMetadataKey for the %s", err, tc.want)
 			}
@@ -783,12 +786,12 @@ func TestOwnedConfig_ReservedKeyBeforeComponentLabel(t *testing.T) {
 		}},
 	}}
 	inner := &ownershipObjectsConfig{objects: []client.Object{list}}
-	_, err := stack.NewApplication("web", "ns", wrapOwnedConfigReserving(inner, "web", ownershipKey, mustReserve(t, reservedForTest...))).Generate()
+	_, err := stack.NewApplication("web", "ns", wrapOwnedConfigReserving(inner, "web", ownershipScope, mustReserve(t, reservedForTest...))).Generate()
 	if !errors.Is(err, ErrReservedMetadataKey) || !strings.Contains(err.Error(), `label "example.org/tenant"`) {
 		t.Fatalf("Generate = %v, want ErrReservedMetadataKey for the member's label", err)
 	}
 	// Without the reserved list the envelope's own label is what is refused.
-	_, err = stack.NewApplication("web", "ns", wrapOwnedConfig(inner, "web", ownershipKey)).Generate()
+	_, err = stack.NewApplication("web", "ns", wrapOwnedConfig(inner, "web", ownershipScope)).Generate()
 	if err == nil || errors.Is(err, ErrReservedMetadataKey) || !strings.Contains(err.Error(), `"db" is not the component label of component "web"`) {
 		t.Fatalf("Generate = %v, want the component label refusal", err)
 	}
@@ -802,7 +805,7 @@ func TestOwnedConfig_ReservedKeyOnADocumentOwnedApplication(t *testing.T) {
 	refused := &ownershipObjectsConfig{objects: []client.Object{
 		&corev1.ConfigMap{TypeMeta: metav1.TypeMeta{APIVersion: "v1", Kind: "ConfigMap"}, ObjectMeta: metav1.ObjectMeta{Name: "c", Labels: map[string]string{"example.org/tenant": "a"}}},
 	}}
-	_, err := stack.NewApplication("shop-source", "ns", wrapOwnedConfigReserving(refused, "", ownershipKey, reserved)).Generate()
+	_, err := stack.NewApplication("shop-source", "ns", wrapOwnedConfigReserving(refused, "", ownershipScope, reserved)).Generate()
 	if !errors.Is(err, ErrReservedMetadataKey) || !strings.Contains(err.Error(), `the document: ConfigMap "c"`) {
 		t.Fatalf("Generate = %v, want ErrReservedMetadataKey naming the document and the ConfigMap", err)
 	}
@@ -811,7 +814,7 @@ func TestOwnedConfig_ReservedKeyOnADocumentOwnedApplication(t *testing.T) {
 	}
 
 	plain := &ownershipObjectsConfig{objects: []client.Object{&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "c"}}}}
-	objs, err := stack.NewApplication("shop-source", "ns", wrapOwnedConfigReserving(plain, "", ownershipKey, reserved)).Generate()
+	objs, err := stack.NewApplication("shop-source", "ns", wrapOwnedConfigReserving(plain, "", ownershipScope, reserved)).Generate()
 	if err != nil {
 		t.Fatalf("Generate: %v", err)
 	}
@@ -838,7 +841,7 @@ func TestOwnedConfig_ReservedKeyInAnAugmentedLayout(t *testing.T) {
 	reserved := mustReserve(t, reservedForTest...)
 	for _, component := range []string{"web", ""} {
 		added := &corev1.ConfigMap{TypeMeta: metav1.TypeMeta{APIVersion: "v1", Kind: "ConfigMap"}, ObjectMeta: metav1.ObjectMeta{Name: "hook", Annotations: map[string]string{"platform.example/zone": "a"}}}
-		aug, ok := wrapOwnedConfigReserving(&reservedAugmenter{added: added}, component, ownershipKey, reserved).(layout.LayoutAugmenter)
+		aug, ok := wrapOwnedConfigReserving(&reservedAugmenter{added: added}, component, ownershipScope, reserved).(layout.LayoutAugmenter)
 		if !ok {
 			t.Fatal("a wrapped augmenter is no LayoutAugmenter")
 		}
@@ -849,7 +852,7 @@ func TestOwnedConfig_ReservedKeyInAnAugmentedLayout(t *testing.T) {
 	}
 
 	added := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "hook"}}
-	aug := wrapOwnedConfigReserving(&reservedAugmenter{added: added}, "web", ownershipKey, reserved).(layout.LayoutAugmenter)
+	aug := wrapOwnedConfigReserving(&reservedAugmenter{added: added}, "web", ownershipScope, reserved).(layout.LayoutAugmenter)
 	if err := aug.AugmentLayout(&layout.ManifestLayout{}); err != nil {
 		t.Fatalf("AugmentLayout: %v", err)
 	}
@@ -917,7 +920,7 @@ func TestOwnedConfig_AugmentLayoutReadsOnlyWhatTheAugmenterAdded(t *testing.T) {
 				for list, reserved := range lists {
 					t.Run(where+"/"+which+"/component "+component+"/"+list, func(t *testing.T) {
 						l := newLayout()
-						aug := wrapOwnedConfigReserving(newAugmenter(), component, ownershipKey, reserved).(layout.LayoutAugmenter)
+						aug := wrapOwnedConfigReserving(newAugmenter(), component, ownershipScope, reserved).(layout.LayoutAugmenter)
 						if err := aug.AugmentLayout(l); err != nil {
 							t.Fatalf("AugmentLayout = %v, want what was on the layout left unread", err)
 						}
@@ -960,7 +963,7 @@ func TestOwnedConfig_PlatformAnnotations(t *testing.T) {
 	platform := map[string]string{"platform.example/issuer": "letsencrypt"}
 	generate := func(obj client.Object, platform map[string]string) error {
 		inner := &platformConfig{ownershipObjectsConfig{objects: []client.Object{obj}}, platform}
-		_, err := stack.NewApplication("web-ingress", "ns", wrapOwnedConfigReserving(inner, "web", ownershipKey, reserved)).Generate()
+		_, err := stack.NewApplication("web-ingress", "ns", wrapOwnedConfigReserving(inner, "web", ownershipScope, reserved)).Generate()
 		return err
 	}
 	ingress := func(annotations map[string]string) *networkingv1.Ingress {
@@ -1048,7 +1051,7 @@ func TestOwnedConfig_PlatformAnnotationsUnderAWrapper(t *testing.T) {
 		return &platformConfig{ownershipObjectsConfig{objects: []client.Object{ingress(annotations)}}, map[string]string{issuer: "letsencrypt"}}
 	}
 	generate := func(inner stack.ApplicationConfig) error {
-		_, err := stack.NewApplication("web-ingress", "ns", wrapOwnedConfigReserving(inner, "web", ownershipKey, reserved)).Generate()
+		_, err := stack.NewApplication("web-ingress", "ns", wrapOwnedConfigReserving(inner, "web", ownershipScope, reserved)).Generate()
 		return err
 	}
 	own := map[string]string{issuer: "letsencrypt"}
@@ -1128,7 +1131,7 @@ func TestOwnedConfig_PlatformAnnotationsUnderABrokenWrapper(t *testing.T) {
 		}}
 	}
 	generate := func(inner stack.ApplicationConfig) error {
-		_, err := stack.NewApplication("web-ingress", "ns", wrapOwnedConfigReserving(inner, "web", ownershipKey, reserved)).Generate()
+		_, err := stack.NewApplication("web-ingress", "ns", wrapOwnedConfigReserving(inner, "web", ownershipScope, reserved)).Generate()
 		return err
 	}
 
@@ -1184,7 +1187,7 @@ func TestOwnedConfig_PlatformAnnotationsLayerBound(t *testing.T) {
 		for range wrappers {
 			cfg = &sayingWrapper{inner: cfg}
 		}
-		_, err := stack.NewApplication("web-ingress", "ns", wrapOwnedConfigReserving(cfg, "web", ownershipKey, reserved)).Generate()
+		_, err := stack.NewApplication("web-ingress", "ns", wrapOwnedConfigReserving(cfg, "web", ownershipScope, reserved)).Generate()
 		return err
 	}
 
@@ -1225,7 +1228,7 @@ func TestOwnedConfig_ReservedKeysMalformedMetadata(t *testing.T) {
 			u := &unstructured.Unstructured{Object: tc.object}
 			want := u.DeepCopy()
 			inner := &ownershipObjectsConfig{objects: []client.Object{u}}
-			_, err := stack.NewApplication("web", "ns", wrapOwnedConfigReserving(inner, "", ownershipKey, reserved)).Generate()
+			_, err := stack.NewApplication("web", "ns", wrapOwnedConfigReserving(inner, "", ownershipScope, reserved)).Generate()
 			if err == nil || !strings.Contains(err.Error(), "reserved metadata keys: "+u.GetKind()) || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("Generate = %v, want one naming the %s and %q", err, u.GetKind(), tc.want)
 			}
@@ -1244,13 +1247,13 @@ func TestOwnedConfig_ReservedKeysMalformedMetadata(t *testing.T) {
 func TestOwnedConfig_NoReservedKeys(t *testing.T) {
 	obj := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "c", Labels: map[string]string{"example.org/tenant": "a"}}}
 	inner := &ownershipObjectsConfig{objects: []client.Object{obj}}
-	if _, err := stack.NewApplication("web", "ns", wrapOwnedConfig(inner, "web", ownershipKey)).Generate(); err != nil {
+	if _, err := stack.NewApplication("web", "ns", wrapOwnedConfig(inner, "web", ownershipScope)).Generate(); err != nil {
 		t.Fatalf("Generate without a list: %v", err)
 	}
 
 	var typedNil *corev1.ConfigMap
 	withNil := &ownershipObjectsConfig{objects: []client.Object{typedNil}}
-	wrapped := wrapOwnedConfigReserving(withNil, "web", ownershipKey, mustReserve(t, reservedForTest...))
+	wrapped := wrapOwnedConfigReserving(withNil, "web", ownershipScope, mustReserve(t, reservedForTest...))
 	if _, err := stack.NewApplication("web", "ns", wrapped).Generate(); err != nil {
 		t.Fatalf("Generate over a typed nil object: %v", err)
 	}

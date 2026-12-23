@@ -119,7 +119,7 @@ func (h *RoleDeploymentHandler) Endpoints(component *oam.Component) ([]netpol.En
 	if err != nil {
 		return nil, err
 	}
-	return containerPortEndpoints(component.Name, cfg.(*RoleDeploymentConfig).Ports), nil
+	return containerPortEndpoints(component.SelectorLabels(), cfg.(*RoleDeploymentConfig).Ports), nil
 }
 
 // ToApplicationConfig converts an OAM deployment component to a RoleDeploymentConfig.
@@ -129,10 +129,11 @@ func (h *RoleDeploymentHandler) Endpoints(component *oam.Component) ([]netpol.En
 func (h *RoleDeploymentHandler) ToApplicationConfig(component *oam.Component, namespace string) (stack.ApplicationConfig, error) {
 	level := component.ImageLevel()
 	config := &RoleDeploymentConfig{
-		Name:       component.Name,
-		ObjectName: componentObjectName(component),
-		Metadata:   component.ObjectMetadata(),
-		Namespace:  namespace,
+		selectorLabels: component.SelectorLabels(),
+		Name:           component.Name,
+		ObjectName:     componentObjectName(component),
+		Metadata:       component.ObjectMetadata(),
+		Namespace:      namespace,
 	}
 
 	// Null as omission, applied to this kind's whole top-level surface rather
@@ -320,7 +321,9 @@ func (h *RoleDeploymentHandler) ToApplicationConfig(component *oam.Component, na
 
 // RoleDeploymentConfig implements stack.ApplicationConfig for deployment components.
 type RoleDeploymentConfig struct {
-	Name string
+	// selectorLabels is oam.Component.SelectorLabels, read at parse.
+	selectorLabels map[string]string
+	Name           string
 	// PolicyDefaultLog holds the defaults ApplyPolicy applied (oam.PolicyDefaultReporter).
 	oam.PolicyDefaultLog
 	// parseFills are the property paths the parser filled because the author wrote
@@ -392,7 +395,7 @@ func (c *RoleDeploymentConfig) ServiceAccountName() (string, bool) {
 // podTemplateLabeler) to tell a `service` member selecting this Deployment's
 // pods, which the group's component-label policy already covers.
 func (c *RoleDeploymentConfig) PodTemplateLabels() map[string]string {
-	return c.PodMetadata.labelsWith(deploymentComponentLabels(c.Name))
+	return c.PodMetadata.labelsWith(componentSelectorLabels(c.selectorLabels, c.Name))
 }
 
 // NonRWXClaim names the first claim that limits this Deployment to one pod
@@ -483,19 +486,6 @@ func (c *RoleDeploymentConfig) enforceHeaderCredentials(p oam.EnvironmentPolicy)
 	return nil
 }
 
-// deploymentComponentLabels returns a FRESH label map on every call.
-//
-// It exists so that no two consumers share one map. The object's own metadata
-// labels, the pod template's labels and any selector built from them are
-// distinct maps here on purpose: a downstream merge into one of them — a trait
-// adding a label to object metadata, say — must not silently rewrite a
-// selector, which is immutable once the object exists and would change which
-// pods the Deployment owns. The map is appLabels', so the selector (appSelector)
-// and these labels cannot part (go-kure/launcher#572).
-func deploymentComponentLabels(name string) map[string]string {
-	return appLabels(name)
-}
-
 // Generate creates a Kubernetes Deployment, and nothing beside it: no Service,
 // no ServiceAccount, no claim (go-kure/launcher#702).
 func (c *RoleDeploymentConfig) Generate(app *stack.Application) ([]*client.Object, error) {
@@ -528,14 +518,14 @@ func (c *RoleDeploymentConfig) createDeployment(app *stack.Application) (*appsv1
 	}
 
 	dep := kubernetes.CreateDeployment(kindObjectName(c.ObjectName, app.Name), app.Namespace)
-	dep.Labels = deploymentComponentLabels(app.Name)
+	dep.Labels = componentSelectorLabels(c.selectorLabels, app.Name)
 	dep.Annotations = nil
 	// kure's constructor no longer injects spec.selector (removed default,
 	// go-kure/kure builder-contract-release-1.md) — required by the API
 	// server with no server-side default, so it must match the template
 	// labels explicitly.
-	dep.Spec.Selector = appSelector(app.Name)
-	dep.Spec.Template.Labels = deploymentComponentLabels(app.Name)
+	dep.Spec.Selector = podSelector(c.selectorLabels, app.Name)
+	dep.Spec.Template.Labels = componentSelectorLabels(c.selectorLabels, app.Name)
 	if err := c.PodMetadata.ApplyTo(&dep.Spec.Template); err != nil {
 		return nil, err
 	}

@@ -181,7 +181,7 @@ func (s wrSite) wrap(t *testing.T, cfg stack.ApplicationConfig, sensitive Sensit
 		}
 		reserved = parsed
 	}
-	return wrapOwnedEntryConfigSensitive(cfg, "web", "web", ownershipKey, reserved, s.kinds, s.target, nil, sensitive)
+	return wrapOwnedEntryConfigSensitive(cfg, "web", "web", ownershipScope, reserved, s.kinds, s.target, nil, sensitive)
 }
 
 func (s wrSite) generate(t *testing.T, cfg *sensitiveObjects, sensitive SensitiveRenderer) error {
@@ -501,7 +501,7 @@ func TestMarkComponentOwnership_SensitiveRenderer(t *testing.T) {
 	order := &componentOrder{groups: [][]componentEntry{{{component: Component{Name: "web"}, app: own, sensitive: cfg}}}}
 	cluster := &stack.Cluster{Node: &stack.Node{Bundle: &stack.Bundle{Applications: []*stack.Application{own, sub}}}}
 	subApps := []traitSubApps{{owner: own, subApps: []*stack.Application{sub}}}
-	if err := markComponentOwnership(cluster, order, subApps, ownershipKey, nil, nil, nil, nil, nil); err != nil {
+	if err := markComponentOwnership(cluster, order, subApps, ownershipScope, nil, nil, nil, nil, nil); err != nil {
 		t.Fatalf("markComponentOwnership: %v", err)
 	}
 	if got := own.Config.(*ownedConfig).sensitive; got != SensitiveRenderer(cfg) {

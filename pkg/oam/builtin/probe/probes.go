@@ -33,7 +33,10 @@ func rawWorkload(typ, name string, container, pod map[string]any) []oam.Componen
 	}
 	return []oam.Component{{Name: name, Type: typ, Properties: map[string]any{
 		"selector": map[string]any{"matchLabels": map[string]any{"app": name}},
-		"template": map[string]any{"spec": spec},
+		"template": map[string]any{
+			"metadata": map[string]any{"labels": map[string]any{"app": name}},
+			"spec":     spec,
+		},
 	}}}
 }
 

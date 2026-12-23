@@ -259,24 +259,26 @@ func TestMetadata_ReservedKeysAreRefusedByTheOwnershipCheck(t *testing.T) {
 	})
 }
 
-// TestMetadata_ComponentLabel: the component label key with another value is
-// refused by the ownership check, with its own value it is a no-op, and `app` is
-// refused whatever its value, because the ownership check exempts that key.
+// TestMetadata_ComponentLabel: a selector label key with another value is refused
+// by the ownership check, with its own value it is a no-op, and `app` is a key
+// like any other.
 func TestMetadata_ComponentLabel(t *testing.T) {
-	ctx := oam.TransformContext{ComponentLabelKey: "example.com/component"}
-	_, err := mdGenerate(t, ctx, mdDeployment(metadataTrait(map[string]any{"labels": strMap(map[string]string{"example.com/component": "other"})})))
-	var cl *oam.ComponentLabelError
-	if !stderrors.As(err, &cl) {
-		t.Fatalf("foreign component label value: err = %v, want *ComponentLabelError", err)
+	ctx := oam.TransformContext{Domain: "example.com"}
+	labels := func(key, value string) map[string]any {
+		return map[string]any{"labels": strMap(map[string]string{key: value})}
 	}
-	if _, err := mdGenerate(t, ctx, mdDeployment(metadataTrait(map[string]any{"labels": strMap(map[string]string{"example.com/component": "web"})}))); err != nil {
-		t.Errorf("the component's own value: %v", err)
+	for key, own := range map[string]string{"example.com/component": "web", "example.com/application": "pkg"} {
+		_, err := mdGenerate(t, ctx, mdDeployment(metadataTrait(labels(key, "other"))))
+		var cl *oam.ComponentLabelError
+		if !stderrors.As(err, &cl) {
+			t.Fatalf("foreign value of %s: err = %v, want *ComponentLabelError", key, err)
+		}
+		if _, err := mdGenerate(t, ctx, mdDeployment(metadataTrait(labels(key, own)))); err != nil {
+			t.Errorf("the own value of %s: %v", key, err)
+		}
 	}
-	for _, value := range []string{"web", "other"} {
-		_, err := mdGenerate(t, ctx, mdDeployment(metadataTrait(map[string]any{"labels": strMap(map[string]string{"app": value})})))
-		wantRefused(t, err, "metadata", `"app"`)
-		_, err = mdGenerate(t, ctx, mdDeployment(metadataTrait(map[string]any{"podMetadata": map[string]any{"labels": strMap(map[string]string{"app": value})}})))
-		wantRefused(t, err, "metadata", `"app"`)
+	if _, err := mdGenerate(t, ctx, mdDeployment(metadataTrait(labels("app", "other")))); err != nil {
+		t.Errorf("an app label: %v", err)
 	}
 }
 

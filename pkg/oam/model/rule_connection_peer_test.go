@@ -74,7 +74,7 @@ func TestConnectionPeer_APassthroughOnlyModelGetsItsEgressPolicy(t *testing.T) {
 // same egress NetworkPolicy. The platform keys the peers by the component it knows: "shop" for the
 // model, and "shop-web" for the typed one (the name the model's part is given).
 //
-// The one difference is the label value the egress policy selects: the pods of a component carry
+// The one difference is the component label the policies select: the pods of a component carry
 // the label of the authored component, so the model's pods carry "shop" and the typed ones
 // "shop-web". The test holds each policy to the label its own pods carry.
 func TestConnectionPeer_ModelEqualsTypedComponent(t *testing.T) {
@@ -88,13 +88,13 @@ func TestConnectionPeer_ModelEqualsTypedComponent(t *testing.T) {
 
 	modelEps := mustEndpoints(t, tr, modelComp)
 	typedEps := mustEndpoints(t, tr, typedComp)
-	if len(typedEps) != 1 || !reflect.DeepEqual(modelEps, typedEps) {
+	if len(typedEps) != 1 || !reflect.DeepEqual(modelEps, underComponent(typedEps, "shop")) {
 		t.Fatalf("endpoints: the model's %+v, the typed component's %+v", modelEps, typedEps)
 	}
 
-	ingressPeers := func(key string) map[string][]netpol.IngressPeer {
+	ingressPeers := func(key string, endpoint netpol.Endpoint) map[string][]netpol.IngressPeer {
 		return map[string][]netpol.IngressPeer{key: {{
-			Endpoint: typedEps[0],
+			Endpoint: endpoint,
 			Sources:  []netpol.TrafficSource{{Namespace: "edge", PodSelector: &metav1.LabelSelector{MatchLabels: map[string]string{"app": "gw"}}}},
 		}}}
 	}
@@ -105,14 +105,14 @@ func TestConnectionPeer_ModelEqualsTypedComponent(t *testing.T) {
 			Ports:       []intstr.IntOrString{intstr.FromInt32(5432)},
 		}}}
 	}
-	policies := func(comp oam.Component, key string) map[string]*networkingv1.NetworkPolicy {
+	policies := func(comp oam.Component, key string, endpoint netpol.Endpoint) map[string]*networkingv1.NetworkPolicy {
 		t.Helper()
 		app := &oam.Application{
 			APIVersion: oam.SupportedAPIVersion, Kind: "Application",
 			Metadata: oam.Metadata{Name: "shop", Namespace: "demo"},
 			Spec:     oam.ApplicationSpec{Components: []oam.Component{comp}},
 		}
-		cluster, err := tr.Transform(app, oam.TransformContext{Namespace: "demo", IngressPeers: ingressPeers(key), EgressPeers: egressPeers(key)})
+		cluster, err := tr.Transform(app, oam.TransformContext{Namespace: "demo", IngressPeers: ingressPeers(key, endpoint), EgressPeers: egressPeers(key)})
 		if err != nil {
 			t.Fatalf("Transform %s: %v", comp.Name, err)
 		}
@@ -146,11 +146,12 @@ func TestConnectionPeer_ModelEqualsTypedComponent(t *testing.T) {
 		return found[0]
 	}
 
-	fromModel := policies(modelComp, "shop")
-	fromTyped := policies(typedComp, "shop-web")
+	fromModel := policies(modelComp, "shop", modelEps[0])
+	fromTyped := policies(typedComp, "shop-web", typedEps[0])
 
-	// The endpoint-ingress policy protects the endpoint's own pods: the same spec.
+	// The endpoint-ingress policy protects the endpoint's own pods: the same spec but for them.
 	mi, ti := onlyWithSuffix(fromModel, "-allow-endpoint-ingress"), onlyWithSuffix(fromTyped, "-allow-endpoint-ingress")
+	mi.Spec.PodSelector, ti.Spec.PodSelector = metav1.LabelSelector{}, metav1.LabelSelector{}
 	if !reflect.DeepEqual(mi.Spec, ti.Spec) {
 		t.Errorf("endpoint-ingress spec: the model's %+v, the typed component's %+v", mi.Spec, ti.Spec)
 	}
@@ -158,10 +159,7 @@ func TestConnectionPeer_ModelEqualsTypedComponent(t *testing.T) {
 	// The egress policy selects the pods of its component: the model's by the authored name.
 	me, te := onlyWithSuffix(fromModel, "-allow-egress-traffic"), onlyWithSuffix(fromTyped, "-allow-egress-traffic")
 	selects := func(np *networkingv1.NetworkPolicy) string {
-		for _, v := range np.Spec.PodSelector.MatchLabels {
-			return v
-		}
-		return ""
+		return np.Spec.PodSelector.MatchLabels[componentKey]
 	}
 	if got, want := selects(me), oam.ComponentLabelValue("shop"); got != want {
 		t.Errorf("the model's egress policy selects %q, want the authored component's label %q", got, want)

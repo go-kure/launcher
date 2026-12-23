@@ -186,7 +186,7 @@ func walkOne(t *testing.T, augments bool, properties map[string]any, wrap *consu
 		Spec: oam.ApplicationSpec{Components: []oam.Component{
 			{Name: "redis", Type: "probe", Properties: properties},
 		}},
-	}, oam.TransformContext{ReservedMetadataKeys: []string{walkReservedPrefix}, ComponentLabelKey: walkComponentKey})
+	}, oam.TransformContext{ReservedMetadataKeys: []string{walkReservedPrefix}, Domain: "example.org"})
 	if err != nil {
 		t.Fatalf("Transform: %v", err)
 	}

@@ -104,8 +104,26 @@ func mustEndpoints(t *testing.T, tr *oam.Transformer, c oam.Component) []netpol.
 	return eps
 }
 
+// componentKey is the component label under the default domain.
+const componentKey = "gokure.dev/component"
+
+// underComponent is eps as the pods of a part of component carry them: the parts of one model
+// component share its component label.
+func underComponent(eps []netpol.Endpoint, component string) []netpol.Endpoint {
+	out := make([]netpol.Endpoint, len(eps))
+	for i, ep := range eps {
+		out[i] = ep
+		if _, ok := ep.PodSelector.MatchLabels[componentKey]; ok {
+			out[i].PodSelector = ep.PodSelector.DeepCopy()
+			out[i].PodSelector.MatchLabels[componentKey] = component
+		}
+	}
+	return out
+}
+
 // TestEndpoints_OnePartIsTheTypedComponent: a model of one webservice part has the endpoints of
-// the webservice component the part would be on its own, under the name the part is given.
+// the webservice component the part would be on its own, but for the component label, which is
+// the model component's.
 func TestEndpoints_OnePartIsTheTypedComponent(t *testing.T) {
 	tr := endpointsTransformer(t, endpointsDoc(`
     - id: app
@@ -116,7 +134,7 @@ func TestEndpoints_OnePartIsTheTypedComponent(t *testing.T) {
 	if len(want) != 1 {
 		t.Fatalf("the typed webservice has %d endpoints, want 1", len(want))
 	}
-	if !reflect.DeepEqual(got, want) {
+	if want = underComponent(want, "shop"); !reflect.DeepEqual(got, want) {
 		t.Errorf("the model's endpoints = %+v, want the typed component's %+v", got, want)
 	}
 }
@@ -141,7 +159,7 @@ func TestEndpoints_PartsAreForwardedInPartOrder(t *testing.T) {
 	if len(want) < 2 {
 		t.Fatalf("the typed parts have %d endpoints, want at least 2", len(want))
 	}
-	if !reflect.DeepEqual(got, want) {
+	if want = underComponent(want, "shop"); !reflect.DeepEqual(got, want) {
 		t.Errorf("the model's endpoints = %+v, want %+v", got, want)
 	}
 }
@@ -234,8 +252,11 @@ func TestEndpoints_AForEachPartGivesOneEachInstance(t *testing.T) {
 	if len(got) != 2 {
 		t.Fatalf("endpoints = %+v, want one per instance", got)
 	}
-	if got[0].PodSelector.MatchLabels["app"] == got[1].PodSelector.MatchLabels["app"] {
-		t.Errorf("the two instances share a selector: %+v", got)
+	// Both instances run pods of the one component, so they share its selector.
+	for _, ep := range got {
+		if ep.PodSelector.MatchLabels[componentKey] != "shop" {
+			t.Errorf("an instance does not select the pods of component shop: %+v", got)
+		}
 	}
 }
 
@@ -254,7 +275,7 @@ func TestEndpoints_ANestedModelForwardsItsParts(t *testing.T) {
 	tr := endpointsTransformer(t, inner, outer)
 	got := mustEndpoints(t, tr, oam.Component{Name: "x", Type: "outer.acme.example@v1"})
 	want := mustEndpoints(t, tr, oam.Component{Name: "x-inner-app", Type: "webservice@v1", Properties: map[string]any{"image": "nginx:1.27", "port": 8080}})
-	if !reflect.DeepEqual(got, want) {
+	if want = underComponent(want, "x"); !reflect.DeepEqual(got, want) {
 		t.Errorf("the nested model's endpoints = %+v, want %+v", got, want)
 	}
 }

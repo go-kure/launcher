@@ -24,7 +24,7 @@ import (
 //
 // It is an independent kind, not a half of a workload. It emits the Service
 // and nothing else: the pods it selects belong to some other component (by
-// default one named like this one, via `app: <component name>`), and that
+// default one named like this one, via its selector labels), and that
 // workload component owns their ServiceAccount. `selector` names those pods
 // explicitly when the workload is named differently.
 //
@@ -100,8 +100,8 @@ func (h *ServiceHandler) schema() map[string]oam.PropertySchema {
 			Type:                 oam.PropertyTypeObject,
 			AdditionalProperties: true,
 			DerivedKind:          oam.DerivedValue,
-			Derived:              "app set to the component name (shortened past 63 characters); none for type ExternalName.",
-			Description:          "Labels of the pods the Service routes to, as label key to string value. Defaults to app: <component name>, the label every launcher workload kind puts on its own pods; set it when the Service fronts a workload component with a different name. Must name at least one label. Refused with type ExternalName.",
+			Derived:              "the application and component labels of this component; none for type ExternalName.",
+			Description:          "Labels of the pods the Service routes to, as label key to string value. Defaults to the application and component labels, which every launcher workload kind puts on its own pods; set it when the Service fronts a workload component with a different name. Must name at least one label. Refused with type ExternalName.",
 		},
 		"ports": {
 			Type:        oam.PropertyTypeArray,
@@ -166,7 +166,9 @@ func (h *ServiceHandler) Endpoints(component *oam.Component) ([]netpol.Endpoint,
 
 // ServiceConfig implements stack.ApplicationConfig for service components.
 type ServiceConfig struct {
-	Name string
+	// selectorLabels is oam.Component.SelectorLabels, read at parse.
+	selectorLabels map[string]string
+	Name           string
 	// ObjectName names the Service (oam.Component.ObjectName); its labels and
 	// default selector keep Name. Empty for the application's name.
 	ObjectName string
@@ -177,7 +179,7 @@ type ServiceConfig struct {
 	Type      corev1.ServiceType
 	// ClusterIP is "" (a virtual IP is allocated) or "None" (headless).
 	ClusterIP string
-	// Selector is the pod selector: authored, or app: <component name>.
+	// Selector is the pod selector: authored, or the component's selector labels.
 	Selector map[string]string
 	// Ports carries every port with its defaults applied (targetPort, protocol).
 	Ports []corev1.ServicePort
@@ -311,7 +313,7 @@ func (c *ServiceConfig) Generate(app *stack.Application) ([]*client.Object, erro
 		return nil, err
 	}
 	svc := kubernetes.CreateService(name, app.Namespace)
-	svc.Labels = appLabels(app.Name)
+	svc.Labels = componentSelectorLabels(c.selectorLabels, app.Name)
 	svc.Annotations = nil
 	svc.Spec.Type = c.Type
 	svc.Spec.ClusterIP = c.ClusterIP
@@ -390,7 +392,7 @@ func parseService(component *oam.Component) (*ServiceConfig, error) {
 		return nil, err
 	}
 	props := component.Properties
-	c := &ServiceConfig{Name: component.Name, ObjectName: componentObjectName(component), Metadata: component.ObjectMetadata(), Type: corev1.ServiceTypeClusterIP}
+	c := &ServiceConfig{selectorLabels: component.SelectorLabels(), Name: component.Name, ObjectName: componentObjectName(component), Metadata: component.ObjectMetadata(), Type: corev1.ServiceTypeClusterIP}
 
 	if t, present, err := parseStringField(props, "type", "type"); err != nil {
 		return nil, err
@@ -427,7 +429,7 @@ func parseService(component *oam.Component) (*ServiceConfig, error) {
 			return nil, errors.Errorf("selector: may not be set with type %s, which selects no pods", corev1.ServiceTypeExternalName)
 		}
 	} else {
-		c.Selector = appLabels(component.Name)
+		c.Selector = component.SelectorLabels()
 	}
 	if raw, present, err := parseObjectField(props, "selector", "selector"); err != nil {
 		return nil, err

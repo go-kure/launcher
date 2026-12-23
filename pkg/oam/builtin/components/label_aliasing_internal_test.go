@@ -57,14 +57,16 @@ func TestSelectorBuilders_DoNotAliasTheCallerMap(t *testing.T) {
 		}
 	})
 
-	t.Run("appLabels", func(t *testing.T) {
-		first := appLabels("shop")
-		second := appLabels("shop")
+	t.Run("componentSelectorLabels", func(t *testing.T) {
+		set := map[string]string{"gokure.dev/component": "shop"}
+		first := componentSelectorLabels(set, "shop")
+		second := componentSelectorLabels(set, "shop")
 		if !reflect.DeepEqual(first, second) {
-			t.Fatalf("appLabels is not deterministic: %v vs %v", first, second)
+			t.Fatalf("componentSelectorLabels is not deterministic: %v vs %v", first, second)
 		}
-		if reflect.ValueOf(first).Pointer() == reflect.ValueOf(second).Pointer() {
-			t.Error("appLabels returned the same map twice, so two call sites would share it")
+		if reflect.ValueOf(first).Pointer() == reflect.ValueOf(second).Pointer() ||
+			reflect.ValueOf(first).Pointer() == reflect.ValueOf(set).Pointer() {
+			t.Error("componentSelectorLabels returned a shared map, so two call sites would share it")
 		}
 	})
 }

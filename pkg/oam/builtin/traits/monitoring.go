@@ -35,8 +35,8 @@ var (
 // MonitoringHandler handles OAM monitoring traits: the VictoriaMetrics scrape
 // of a workload and, when rule groups are given, its VMRule
 // (go-kure/launcher#1736). A component with a Service gets a VMServiceScrape
-// that selects the Service by the component's `app` label; one without, a
-// VMPodScrape that selects its pods by the same label. VictoriaMetrics kinds
+// that selects the Service by the component's selector labels; one without, a
+// VMPodScrape that selects its pods by the same labels. VictoriaMetrics kinds
 // only: launcher supports no native Prometheus backend.
 //
 // The trait raises no refusal of a policy class (it writes no image, resource,
@@ -65,7 +65,7 @@ var monitoringDerivedValues = map[string]string{
 
 // PropertySchema declares the monitoring trait's user-facing properties, each
 // named after the VictoriaMetrics field it fills. The selector is not a
-// property: it is the component's own `app` label.
+// property: it is the component's selector labels.
 func (h *MonitoringHandler) PropertySchema() map[string]oam.PropertySchema {
 	stringMap := &oam.PropertySchema{Type: oam.PropertyTypeString, Description: "One value."}
 	return oam.DeclareDerived(map[string]oam.PropertySchema{
@@ -129,6 +129,7 @@ func (h *MonitoringHandler) Apply(trait *oam.Trait, app *stack.Application, bund
 	if err != nil {
 		return err
 	}
+	config.selectorLabels = trait.SelectorLabels(app.Name)
 	if err := config.readService(app); err != nil {
 		return err
 	}
@@ -384,7 +385,9 @@ func parseStringMap(where string, v any) (map[string]any, error) {
 
 // MonitoringConfig implements stack.ApplicationConfig for monitoring traits.
 type MonitoringConfig struct {
-	componentName string
+	// selectorLabels is oam.Trait.SelectorLabels, read at Apply.
+	selectorLabels map[string]string
+	componentName  string
 
 	portName   string
 	portNumber int64
@@ -483,15 +486,19 @@ func (c *MonitoringConfig) newObject(app *stack.Application, kind schema.GroupKi
 	u.SetKind(kind.Kind)
 	u.SetName(name)
 	u.SetNamespace(app.Namespace)
-	u.SetLabels(componentLabels(c.componentName))
+	u.SetLabels(componentLabels(c.selectorLabels, c.componentName))
 	obj := client.Object(u)
 	return &obj
 }
 
 // selector is what the scrape selects: the Service or the pods that carry the
-// component's `app` label.
+// component's selector labels.
 func (c *MonitoringConfig) selector() map[string]any {
-	return map[string]any{"matchLabels": map[string]any{"app": componentLabels(c.componentName)["app"]}}
+	match := map[string]any{}
+	for key, value := range componentLabels(c.selectorLabels, c.componentName) {
+		match[key] = value
+	}
+	return map[string]any{"matchLabels": match}
 }
 
 // endpoint is one endpoint of the scrape, with the fields of the properties

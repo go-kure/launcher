@@ -484,7 +484,7 @@ func coreKindErr(h oam.ComponentHandler, typ, name string, props map[string]any)
 // generateCoreKind converts one component, applies a restrictive policy and no
 // policy, and generates. It checks what every core kind promises: exactly one
 // object, named after the component, with no annotation of launcher's and no
-// label, except the `app` label on a Pod. A kind that holds a pod template
+// label, except the component label on a Pod. A kind that holds a pod template
 // labels the template, not the object. The caller checks the namespace, which
 // depends on the kind's scope.
 func generateCoreKind(t *testing.T, h oam.ComponentHandler, typ, name string, props map[string]any) client.Object {
@@ -522,10 +522,10 @@ func generateCoreKindUnder(t *testing.T, h oam.ComponentHandler, typ, name strin
 		t.Errorf("name = %q, want the component name %q", obj.GetName(), name)
 	}
 	// The pod kind is the one core kind that labels its object: a Pod is what
-	// traits and Services select, so it carries the `app` label.
+	// traits and Services select, so it carries the component label.
 	var wantLabels map[string]string
 	if typ == "pod" {
-		wantLabels = map[string]string{"app": oam.ComponentLabelValue(name)}
+		wantLabels = map[string]string{clComponentKey: oam.ComponentLabelValue(name)}
 	}
 	if !maps.Equal(obj.GetLabels(), wantLabels) || len(obj.GetAnnotations()) != 0 {
 		t.Errorf("labels = %v, annotations = %v; want labels %v and no annotation", obj.GetLabels(), obj.GetAnnotations(), wantLabels)

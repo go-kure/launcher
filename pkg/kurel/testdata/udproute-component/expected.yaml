@@ -2,6 +2,7 @@ apiVersion: gateway.networking.k8s.io/v1
 kind: UDPRoute
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: dns
   name: dns
   namespace: default
@@ -18,6 +19,7 @@ apiVersion: gateway.networking.k8s.io/v1
 kind: UDPRoute
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: syslog
   name: syslog-collectors
   namespace: default

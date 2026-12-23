@@ -80,7 +80,7 @@ func parityPodTemplate(t *testing.T, objects []*client.Object) corev1.PodTemplat
 // `app` label and nothing else on the template, and the component's name on
 // the container.
 func TestHandParsedKinds_TemplateMetadataAndContainerName(t *testing.T) {
-	want := metav1.ObjectMeta{Labels: map[string]string{"app": "app"}}
+	want := metav1.ObjectMeta{Labels: map[string]string{"gokure.dev/component": "app"}}
 	for _, componentType := range []string{roleDeploymentMember} {
 		t.Run(componentType, func(t *testing.T) {
 			objects, err := parityGenerate(t, componentType, nil)
@@ -89,7 +89,7 @@ func TestHandParsedKinds_TemplateMetadataAndContainerName(t *testing.T) {
 			}
 			pod := parityPodTemplate(t, objects)
 			if !reflect.DeepEqual(pod.ObjectMeta, want) {
-				t.Errorf("pod template metadata = %+v, want only the app label", pod.ObjectMeta)
+				t.Errorf("pod template metadata = %+v, want only the component label", pod.ObjectMeta)
 			}
 			if len(pod.Spec.Containers) != 1 || pod.Spec.Containers[0].Name != "app" {
 				t.Errorf("containers = %+v, want one, named after the component", pod.Spec.Containers)

@@ -216,7 +216,7 @@ func (r *Rule) render(comp *oam.Component, lctx oam.LoweringContext) (*expansion
 			return nil, nil, err
 		}
 	}
-	exp, budget, err := r.renderFor(comp.Name, comp.Properties, Self{Name: comp.Name, Application: lctx.Application()}, lctx)
+	exp, budget, err := r.renderFor(comp.Name, comp.Properties, Self{Name: comp.Name, Application: lctx.Application(), Selector: comp.SelectorLabels()}, lctx)
 	if err != nil {
 		if len(r.m.Spec.TraitsTo) > 0 && errors.Is(err, errNothingEmitted) {
 			return nil, nil, r.noTarget(comp.Name, 0)

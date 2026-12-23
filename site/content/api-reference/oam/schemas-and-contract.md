@@ -321,7 +321,7 @@ These carry no mark:
   generated values ConfigMap and Secret are put in front of);
 - a value no schema node stands for: the claim name of a `pvc` volume of `webservice` and `worker`,
   a database's object name under `databases` of `postgresql`, the metadata of a `passthrough`
-  object, and the `app` label launcher adds to labels.
+  object, and the selector labels launcher adds to labels.
 
 Nothing reads `derived` to accept or refuse a value, and a consumer that predates the key ignores it.
 The built-in types declare a mark only where a test shows the value. A handler states its own with
@@ -368,7 +368,7 @@ rule, a trait handler or a trait lowering rule that has the method
 non-empty answer is appended to the refusal after `"; "`:
 
 ```
-component "web" (type "webservice"): properties: unsupported field "selector" (allowed: …); selector: not authorable; the Deployment selector is builder-managed (app: <component>), must equal the generated template labels and is immutable once created
+component "web" (type "webservice"): properties: unsupported field "selector" (allowed: …); selector: not authorable; the Deployment selector is builder-managed (the application and component labels), must equal the generated template labels and is immutable once created
 ```
 
 The built-in hand-parsed kinds answer with the reason they refuse a field of the

@@ -200,7 +200,7 @@ Decided in the ticket:
 ### 3.1 Current behaviour
 
 - **Consumer knobs:** `ClusterID`, `Namespace`, `FluxNamespace`, `Domain`,
-  `ComponentLabelKey`, and the `Naming` hook for the names of a closed set of roles
+  and the `Naming` hook for the names of a closed set of roles
   (go-kure/launcher#787, §3.2), which include the `postgresql` Pooler, Databases and
   ScheduledBackups (go-kure/launcher#1001): a
   lowering rule resolves such a name with `LoweringContext.ResolveName`, and
@@ -226,7 +226,7 @@ Decided in the ticket:
   names and synthesized NetworkPolicies (`<c>-allow-ingress-traffic` and others). The Helm release name has one under both deliveries
   (`releaseName`, go-kure/launcher#785, §4.2).
 - **Object name = component name** for every kind component unless `objectName` or the
-  hook names the object otherwise (§3.2). Two kind components `app` are still refused as a
+  hook names the object otherwise (§3.2). Two kind components of one name are still refused as a
   duplicate component name (`validateComponent`, `pkg/oam/validate.go`); a Service named
   like its StatefulSet is two components of different names, one given the other's name as
   its `objectName`.
@@ -253,7 +253,7 @@ Decided in the ticket:
     without `enablePDB: true` is refused: it would name no object.
   - `rbac` `name` (`RBACHandler`, `traits/rbac.go`) names the Role, RoleBinding,
     ClusterRole and ClusterRoleBinding and both `roleRef.name`. The binding's subject
-    stays the component's ServiceAccount, and the `app` label stays the component's. It is
+    stays the component's ServiceAccount, and the selector labels stay the component's. It is
     held to the subdomain rule, which is stricter than the cluster's own rule for the RBAC
     kinds: a name with a colon, which a cluster accepts, is refused.
   - `networkpolicy` `name` (`NetworkPolicyHandler`, `traits/networkpolicy.go`).
@@ -543,45 +543,40 @@ Decided in the ticket:
   groups to their component; the pooler, database, generated sources and synthesized
   NetworkPolicies reported themselves.
 - **Now:** the transform's last step records the owner of every application, and launcher
-  stamps `<ComponentLabelKey>: ComponentLabelValue(c)` on every object and pod template a
+  stamps `<domain>/application` and `<domain>/component` on every object and pod template a
   component owns, where the key is absent (`pkg/oam/component_ownership.go`,
-  `site/content/api-reference/oam/labels-and-ownership.md` "Component label and ownership"). The label is authoritative
-  (go-kure/launcher#790): where the key is there with a value that is not the component's,
-  generation is refused (`pkg/oam/component_label_check.go`). That holds for an object's own
-  labels, a pod template's, the labels a CloudNativePG Cluster or Pooler and the Prometheus
-  operator kinds hand on to their pods, and the value a workload's selector requires. The
-  key must be one nothing else writes. With `app` as the key, the value the built-in kinds
-  write for an entry a lowering rule named differently from its component is accepted too,
-  and the transform refuses a document in which such an entry's value is another
-  component's. Each refusal, and the one of a kind component's `labels` property that
-  holds another value under the key, is a `*ComponentLabelError`, found with `errors.As`
-  and answering to `ErrComponentLabelValue`: it says which of the five it is, the
-  component, the object, the path, the key and the value.
+  `site/content/api-reference/oam/labels-and-ownership.md` "Component label and ownership").
+  Every selector launcher writes matches on those two, and launcher writes no `app` label
+  (go-kure/launcher#2075). Both labels are authoritative (go-kure/launcher#790): where a key is
+  there with a value that is not launcher's, generation is refused
+  (`pkg/oam/component_label_check.go`). That holds for an object's own labels, a pod
+  template's, the labels a CloudNativePG Cluster or Pooler and the Prometheus operator kinds
+  hand on to their pods, and the value a workload's selector requires. Both keys must be ones
+  nothing else writes. Each refusal, and the one of a kind component's `labels` property that
+  holds another value under a key, is a `*ComponentLabelError`, found with `errors.As` and
+  answering to `ErrComponentLabelValue`: it says which refusal it is, the component, the
+  object, the path, the key and the value.
   - Chart output under Flux delivery: through one post-renderer on the HelmRelease, after
     the authored ones, with a strategic-merge patch per kind with a pod template
     (Deployment, StatefulSet, DaemonSet, Job, CronJob, ReplicaSet, ReplicationController,
     PodTemplate) and one for a bare Pod, each for the kind in its own API group only. It
-    replaces a value the chart set and touches no
-    selector: with a `ComponentLabelKey` the chart's own selectors use, that parts a
-    selector from the chart's pods where it does not accept the component's value. The key
-    to use is one no chart sets, such as the default. Whether a chart's hook and test Pods
-    pass through a post-renderer is not verified.
+    replaces a value the chart set and touches no selector; no chart should set either key.
+    Whether a chart's hook and test Pods pass through a post-renderer is not verified.
   - Chart output under template delivery: labels added to the rendered objects, where the
-    key is absent. A value the chart set under the key that is not the component's is
-    refused under template delivery, overwritten when Flux installs.
-  - A generated workload whose own selector rules the label out of a pod template that
-    carries no value for the key (`DoesNotExist`, or `NotIn` holding the component's value)
-    is refused at generation: its pods could carry no component label, and no synthesized
-    policy would select them. A workload selector the check cannot read fails generation
-    rather than pass unchecked.
+    key is absent. A value the chart set under either key that is not launcher's is refused
+    under template delivery, overwritten when Flux installs.
+  - A generated workload whose own selector rules a label out of a pod template that carries
+    no value for the key (`DoesNotExist`, or `NotIn` holding launcher's value) is refused at
+    generation: its pods could carry no such label, and no synthesized policy would select
+    them. A workload selector the check cannot read fails generation rather than pass
+    unchecked.
   - `GeneratedApplication.Component` is the authored component for the pooler, a database,
     an object store and a component's synthesized NetworkPolicies.
-  - A synthesized inbound or egress NetworkPolicy selects the authored component's value,
-    the one stamped, also for an entry a lowering rule emitted under another name. With
-    `app` as the key, such an entry's policy selects the entry's own value as well
-    (`app In [<component>, <entry>]`), the value the built-in kinds write on its pods.
-  - A shared generated source is owned by the application: it carries no component label
-    and reports an empty component. So does the external-backend NetworkPolicy.
+  - A synthesized inbound or egress NetworkPolicy selects the application label and the
+    authored component's value, also for an entry a lowering rule emitted under another name.
+  - A shared generated source is owned by the application: it carries the application label
+    and no component label, and reports an empty component. So does the external-backend
+    NetworkPolicy.
   - Not covered: pods an operator creates from a custom resource whose pod metadata the
     custom resource does not hold.
 
@@ -1021,8 +1016,8 @@ and by scope, whatever component or trait emits it.
     template of a Prometheus operator kind (`spec.storage.volumeClaimTemplate.metadata`), which
     the operator copies onto its StatefulSet's volume claim template where neither
     `spec.storage.emptyDir` nor `spec.storage.ephemeral` is set (go-kure/launcher#957).
-    Exempt: the `app`
-    label and the component label key, and the annotations the platform sets on an Ingress, which the `expose` rule
+    Exempt: the application
+    and component label keys, and the annotations the platform sets on an Ingress, which the `expose` rule
     now hands to the `ingress` trait in a platform-reserved `platformAnnotations` property.
   - Not covered: a chart Flux renders in the cluster, metadata an object hands on in a field
     of its own (an ephemeral volume's claim template, in a pod spec, a CloudNativePG
@@ -1045,8 +1040,7 @@ and by scope, whatever component or trait emits it.
   - They go on the object's own metadata and nowhere else. The pod template of a workload
     kind is unchanged, and no selector reads an authored label.
   - Refused, naming component, property and key: a key or value the API server refuses,
-    the `app` label with another value than the component's, the component label key with
-    another value than the component's, a key the kind already sets with another value,
+    the application or component label key with another value than launcher's, a key the kind already sets with another value,
     and a key the consumer reserved (the rule above).
   - The engine reads the two properties, as it reads `objectName`: no handler declares
     them, and a handler finds them on the component (`Component.ObjectMetadata`). One
@@ -1824,14 +1818,14 @@ and by scope, whatever component or trait emits it.
     CRD's default of 1 applied. The CRD sets no minimum, so nothing is refused
     (`TestPostgresqlRule_PoolerInstances`). Behavior-changing for a document with such a
     count: with `instances: 0` it got one pod before and gets none now.
-  - A Pod carries the `app` label; a controller's pod template gains it beside the
-    authored labels, and an authored `app` with another value is refused. These three
+  - A Pod carries the selector labels; a controller's pod template gains them beside the
+    authored labels, and another value under either key is refused. These three
     are targets of `security-context`, a `configmap` mount and an `external-secret`
     injection.
-  - A ReplicaSet's `selector`, left out, is derived from the `app` label; a
+  - A ReplicaSet's `selector`, left out, is derived from the selector labels; a
     ReplicationController's is a plain label map and optional.
   - `podtemplate` projects a PodTemplate's one field, `template`. A PodTemplate is
-    stored, not run: no `app` label, no ServiceAccount reported, and not a trait target
+    stored, not run: no selector label of the handler's, no ServiceAccount reported, and not a trait target
     (§7, item 14).
 - **Shipped: four kinds of the Prometheus operator's `monitoring.coreos.com/v1` API,**
   `servicemonitor`, `podmonitor`, `prometheus-probe` and `prometheusrule`
@@ -2518,8 +2512,7 @@ and by scope, whatever component or trait emits it.
   objects are forbidden. The `matchExpressions` entries in the open settings of a zone's database
   and agent need a `key` and an `operator`, asked of what each zone builds, so an entry `zoneCommon`
   leaves incomplete is fine where every zone replaces it (go-kure/launcher#1904). **A limit:** a
-  `%ZONE%` in the value of the component-label key (`podMetadata.labels.app` where `app` is that
-  key) is refused, since the component-label check reads the emitted object with the `%ZONE%` in it;
+  `%ZONE%` in the value of the component-label key (under `podMetadata.labels`) is refused, since the component-label check reads the emitted object with the `%ZONE%` in it;
   a `%ZONE%` in another label passes.
   **A limit:** the operator runs a config reloader beside a zone's agent where a remote write names
   a Secret, and chooses its image and default resources, which a zone's agent spec has no field to

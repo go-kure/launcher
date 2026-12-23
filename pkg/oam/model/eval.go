@@ -29,13 +29,26 @@ var ErrCostLimit = errors.New("model: expression cost limit exceeded")
 var ErrNonFinite = errors.New("model: result is not a finite number")
 
 // Self is the `self` variable of an expression: the names of the component being
-// built (for a trait, the component that carries it) and of its application. AppLabel is
-// the value of the `app` label that the pods of that component carry, read as `self.appLabel`
-// in a trait and declared for no model.
+// built (for a trait, the component that carries it) and of its application. Selector is
+// the labels a selector for the pods of that component matches on, read as `self.selector`
+// (oam.Component.SelectorLabels); nil reads as the two labels of Name and Application
+// under the default domain.
 type Self struct {
 	Name        string
 	Application string
-	AppLabel    string
+	Selector    map[string]string
+}
+
+// selector is the value of `self.selector`, as Selector documents it.
+func (s Self) selector() map[string]string {
+	if s.Selector != nil {
+		return s.Selector
+	}
+	labels := (&oam.Component{Name: s.Name}).SelectorLabels()
+	if s.Application != "" {
+		labels[oam.ApplicationLabelKeyForDomain("")] = oam.ComponentLabelValue(s.Application)
+	}
+	return labels
 }
 
 // Scope is what one evaluation reads: the inputs, `self`, the locals computed so far,
@@ -698,7 +711,7 @@ func (c *Compiled) Eval(path string, sc Scope) (any, int64, error) {
 	}
 	act["self.name"] = sc.Self.Name
 	act["self.application"] = sc.Self.Application
-	act["self.appLabel"] = sc.Self.AppLabel
+	act["self.selector"] = sc.Self.selector()
 	for n, v := range sc.Locals {
 		act["locals."+n] = v
 	}

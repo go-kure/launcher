@@ -2,7 +2,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   labels:
-    app: api
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: api
   name: api
   namespace: default
@@ -10,12 +10,14 @@ spec:
   replicas: 1
   selector:
     matchLabels:
-      app: api
+      launcher.gokure.dev/application: my-app
+      launcher.gokure.dev/component: api
   strategy: {}
   template:
     metadata:
       labels:
         app: api
+        launcher.gokure.dev/application: my-app
         launcher.gokure.dev/component: api
     spec:
       containers:
@@ -37,7 +39,7 @@ apiVersion: v1
 kind: Service
 metadata:
   labels:
-    app: api
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: api
   name: api
   namespace: default
@@ -48,7 +50,8 @@ spec:
     protocol: TCP
     targetPort: 8080
   selector:
-    app: api
+    launcher.gokure.dev/application: my-app
+    launcher.gokure.dev/component: api
   type: ClusterIP
 ---
 apiVersion: v1
@@ -56,7 +59,7 @@ automountServiceAccountToken: false
 kind: ServiceAccount
 metadata:
   labels:
-    app: api
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: api
   name: api
   namespace: default
@@ -65,6 +68,7 @@ apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: api
   name: api-allow-ingress
   namespace: default

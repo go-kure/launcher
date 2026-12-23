@@ -75,18 +75,21 @@ func (h *SecretHandler) ToApplicationConfig(component *oam.Component, namespace 
 		return nil, err
 	}
 	return &SecretComponentConfig{
-		Name:       component.Name,
-		ObjectName: componentObjectName(component),
-		Metadata:   component.ObjectMetadata(),
-		Namespace:  namespace,
-		Secret:     secret,
+		selectorLabels: component.SelectorLabels(),
+		Name:           component.Name,
+		ObjectName:     componentObjectName(component),
+		Metadata:       component.ObjectMetadata(),
+		Namespace:      namespace,
+		Secret:         secret,
 	}, nil
 }
 
 // SecretComponentConfig implements stack.ApplicationConfig for secret
 // components.
 type SecretComponentConfig struct {
-	Name string
+	// selectorLabels is oam.Component.SelectorLabels, read at parse.
+	selectorLabels map[string]string
+	Name           string
 	// ObjectName names the Secret (oam.Component.ObjectName); its labels keep
 	// Name. Empty for the application's name.
 	ObjectName string
@@ -112,7 +115,7 @@ func (c *SecretComponentConfig) ApplyPolicy(policy oam.EnvironmentPolicy) error 
 
 // Generate creates the Secret.
 func (c *SecretComponentConfig) Generate(app *stack.Application) ([]*client.Object, error) {
-	objs, err := GenerateSecret(c.Secret, kindObjectName(c.ObjectName, app.Name), app.Namespace, appLabels(app.Name))
+	objs, err := GenerateSecret(c.Secret, kindObjectName(c.ObjectName, app.Name), app.Namespace, componentSelectorLabels(c.selectorLabels, app.Name))
 	if err != nil {
 		return nil, err
 	}

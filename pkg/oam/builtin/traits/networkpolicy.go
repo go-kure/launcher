@@ -130,6 +130,7 @@ func (h *NetworkPolicyHandler) Apply(trait *oam.Trait, app *stack.Application, b
 	if err != nil {
 		return err
 	}
+	config.selectorLabels = trait.SelectorLabels(app.Name)
 	// The policy's name: the authored one parseProperties stored, else the
 	// consumer hook's, else the default (go-kure/launcher#787).
 	config.Name, config.nameFilled, err = resolveObjectName(trait, oam.NameRoleNetworkPolicy,
@@ -884,7 +885,9 @@ func parseNPPort(raw any, path string) (npPort, error) {
 
 // NetworkPolicyConfig implements stack.ApplicationConfig for networkpolicy traits.
 type NetworkPolicyConfig struct {
-	componentName string
+	// selectorLabels is oam.Trait.SelectorLabels, read at Apply.
+	selectorLabels map[string]string
+	componentName  string
 	// Name is the policy's name (go-kure/launcher#787). Apply stores the resolved
 	// one: the authored name, used as written, else the consumer hook's, else
 	// the default. "" on a config built directly leaves the default,
@@ -955,10 +958,10 @@ func (c *NetworkPolicyConfig) Generate(app *stack.Application) ([]*client.Object
 		name = c.defaultName()
 	}
 	np := kubernetes.CreateNetworkPolicy(name, app.Namespace)
-	np.Labels = componentLabels(c.componentName)
+	np.Labels = componentLabels(c.selectorLabels, c.componentName)
 	np.Annotations = nil
 	np.Spec.PodSelector = metav1.LabelSelector{
-		MatchLabels: componentLabels(c.componentName),
+		MatchLabels: componentLabels(c.selectorLabels, c.componentName),
 	}
 
 	// policyTypes follows key presence; the rule loops emit nothing for an empty

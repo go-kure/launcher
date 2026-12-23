@@ -2,6 +2,7 @@ apiVersion: source.extensions.fluxcd.io/v1beta1
 kind: ArtifactGenerator
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: manifests
   name: manifests
   namespace: default
@@ -21,6 +22,7 @@ apiVersion: source.extensions.fluxcd.io/v1beta1
 kind: ArtifactGenerator
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: shop-apps
   name: shop-app-artifacts
   namespace: default

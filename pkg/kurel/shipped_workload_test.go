@@ -342,7 +342,7 @@ func TestShippedWorkloadMonitoringNeedsAPortOutsideServiceMode(t *testing.T) {
 // webservice. A second row pins what the model writes when they are unset, which differs from
 // the trait (it omits both and VictoriaMetrics' defaults apply).
 func TestShippedWorkloadMonitoringMatchesTheTrait(t *testing.T) {
-	trait := workloadAppHead + `    - name: orders-app
+	trait := workloadAppHead + `    - name: orders
       type: webservice
       properties:
         image: reg/orders:1

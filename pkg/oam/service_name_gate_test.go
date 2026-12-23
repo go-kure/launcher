@@ -135,7 +135,7 @@ func withGoBuiltAdditionalServices(u *unstructured.Unstructured, names ...string
 // component (and entry) with the Kubernetes release target, and with no reserved
 // keys and no object kind rules.
 func generateAtTarget(component, entry string, target *KubernetesVersion, objs ...client.Object) error {
-	cfg := wrapOwnedEntryConfigTarget(&ownershipObjectsConfig{objects: objs}, component, entry, ownershipKey, nil, nil, target)
+	cfg := wrapOwnedEntryConfigTarget(&ownershipObjectsConfig{objects: objs}, component, entry, ownershipScope, nil, nil, target)
 	_, err := stack.NewApplication("web", "ns", cfg).Generate()
 	return err
 }
@@ -511,7 +511,7 @@ func (c *serviceAugmenter) GenerateCoversAugmentLayout() bool { return false }
 func TestOwnedConfig_ServiceNameGate_LayoutAddedService(t *testing.T) {
 	// No component and no other duty to hold: the target alone keeps the wrapper
 	// from returning early, so the owner is the entry.
-	cfg := wrapOwnedEntryConfigTarget(&serviceAugmenter{service: svcObject("v1", "Service", "1api")}, "", "web", ownershipKey, nil, nil, serviceNameTarget(35))
+	cfg := wrapOwnedEntryConfigTarget(&serviceAugmenter{service: svcObject("v1", "Service", "1api")}, "", "web", ownershipScope, nil, nil, serviceNameTarget(35))
 	augmenter, ok := cfg.(layout.LayoutAugmenter)
 	if !ok {
 		t.Fatalf("%T is not a layout augmenter", cfg)
@@ -547,7 +547,7 @@ func TestOwnedConfig_ServiceNameGate_ListGrownByAugmenter(t *testing.T) {
 				cfg := wrapOwnedEntryConfigTarget(&listGrowingAugmenter{
 					ownershipObjectsConfig: ownershipObjectsConfig{objects: []client.Object{list()}},
 					member:                 svcObject("v1", "Service", member).Object,
-				}, "web", "web", ownershipKey, nil, c.kinds(t), target)
+				}, "web", "web", ownershipScope, nil, c.kinds(t), target)
 				objs, err := cfg.Generate(stack.NewApplication("web", "ns", cfg))
 				if err != nil {
 					t.Fatalf("Generate = %v, want the list of a ConfigMap generated", err)

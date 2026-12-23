@@ -452,7 +452,7 @@ Once the work items below are built, a configuration trait is a new document kin
 and it runs as a trait lowering rule on the model engine. It lists the component types it supports, or one explicit
 "any" entry, and the list is matched against the type written in `app.yaml` and the member type it lands on. It adds
 components and asks for built-in traits, `metadata` included, so it can stamp labels and annotations its author chose.
-It reads the name, the application and the `app` label value of the carrier as lowered. It publishes the `boundedBy`
+It reads the name, the application and the selector labels of the carrier as lowered. It publishes the `boundedBy`
 that launcher derives for an input that is the whole value of one property of a part, and no other. It is named by a
 declared identity, `<name>.<domain>@<version>`, which every document writes in full: a short name is refused. It takes
 a capability binding through its inputs, with no new field. The policy's forbid, allow and require lists judge the
@@ -499,7 +499,8 @@ file, a proposal. Each item gets its own detailed plan when it is filed as an is
 4. **The trait rule and its registration.** A rule in `pkg/oam/model` that implements `oam.TraitLoweringRule` for a
    loaded trait: the property schema comes from `inputs`; the model engine evaluates `values` and `parts` with `self`
    holding the name, the application and the `app` label value (proposed as `self.appLabel`, computed with
-   `oam.ComponentLabelValue` of the carrier's name); the parts become components and built-in traits. A registry method
+   `oam.ComponentLabelValue` of the carrier's name; since go-kure/launcher#2075 it is `self.selector`, the two
+   selector labels); the parts become components and built-in traits. A registry method
    registers the rule, declares its identity and sets item 2's flag.
    - Decisions: 1, 3 and 7.
    - Files: new `trait_rule.go` and `registry.go` in `pkg/oam/model`, tests, `pkg/oam/model/README.md`.

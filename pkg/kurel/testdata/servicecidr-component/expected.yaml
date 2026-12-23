@@ -2,6 +2,7 @@ apiVersion: networking.k8s.io/v1
 kind: ServiceCIDR
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: extra-services
   name: extra-services
 spec:
@@ -13,6 +14,7 @@ apiVersion: networking.k8s.io/v1
 kind: ServiceCIDR
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: single-family
   name: services-v4
 spec:

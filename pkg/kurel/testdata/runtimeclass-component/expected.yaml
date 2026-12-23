@@ -3,6 +3,7 @@ handler: kata
 kind: RuntimeClass
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: kata
   name: kata
 overhead:
@@ -23,5 +24,6 @@ handler: runc
 kind: RuntimeClass
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: runc
   name: runc

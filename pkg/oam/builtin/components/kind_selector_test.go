@@ -86,7 +86,7 @@ func configSelector(t *testing.T, cfg stack.ApplicationConfig) *metav1.LabelSele
 }
 
 // TestKindSelector_DerivedWhenUnauthored: with no selector, or a null one, each
-// kind emits one over the `app` label it adds to the pod template, valued as
+// kind emits one over the component label it adds to the pod template, valued as
 // that label is (shortened beyond 63 characters). The config keeps no selector
 // of its own.
 func TestKindSelector_DerivedWhenUnauthored(t *testing.T) {
@@ -96,7 +96,7 @@ func TestKindSelector_DerivedWhenUnauthored(t *testing.T) {
 			for form, doc := range map[string]string{"absent": template, "null": "selector: null\n" + template} {
 				t.Run(kind+"/"+form+"/"+name, func(t *testing.T) {
 					cfg, selector, labels := generatedSelector(t, kind, h, name, ptObject(t, doc))
-					app := map[string]string{"app": oam.ComponentLabelValue(name)}
+					app := map[string]string{clComponentKey: oam.ComponentLabelValue(name)}
 					if want := (&metav1.LabelSelector{MatchLabels: app}); !reflect.DeepEqual(selector, want) {
 						t.Errorf("selector = %+v, want %+v", selector, want)
 					}
@@ -113,7 +113,7 @@ func TestKindSelector_DerivedWhenUnauthored(t *testing.T) {
 }
 
 // TestKindSelector_AuthoredIsEmittedUnchanged: an authored selector gains no
-// `app` entry and loses none of its own.
+// component label and loses none of its own.
 func TestKindSelector_AuthoredIsEmittedUnchanged(t *testing.T) {
 	doc := "selector:\n  matchLabels:\n    tier: web\n  matchExpressions:\n    - key: track\n      operator: Exists\n" +
 		"template:\n  metadata:\n    labels:\n      tier: web\n      track: stable\n  spec:\n" + htIndent(htPlainPod, "    ")
@@ -145,7 +145,7 @@ func TestKindSelector_ConfigBuiltInGo(t *testing.T) {
 	} {
 		t.Run(kind, func(t *testing.T) {
 			selector, _ := emittedSelector(t, cfg, "web")
-			if want := (&metav1.LabelSelector{MatchLabels: map[string]string{"app": "web"}}); !reflect.DeepEqual(selector, want) {
+			if want := (&metav1.LabelSelector{MatchLabels: map[string]string{clComponentKey: "web"}}); !reflect.DeepEqual(selector, want) {
 				t.Errorf("selector = %+v, want %+v", selector, want)
 			}
 		})

@@ -2,6 +2,7 @@ apiVersion: gateway.networking.k8s.io/v1
 kind: TCPRoute
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: postgres
   name: postgres
   namespace: default
@@ -18,6 +19,7 @@ apiVersion: gateway.networking.k8s.io/v1
 kind: TCPRoute
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: broker
   name: broker-canary
   namespace: default

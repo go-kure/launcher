@@ -160,7 +160,7 @@ func TestStatefulsetHandler_EmitsAuthoredSpec(t *testing.T) {
 	if err := yaml.UnmarshalStrict([]byte(stsRich), &want); err != nil {
 		t.Fatalf("decoding the test spec: %v", err)
 	}
-	want.Template.Labels["app"] = "db"
+	want.Template.Labels[clComponentKey] = "db"
 	props := ptObject(t, stsRich)
 	sts := stsGenerate(t, "db", props, ptStrictPolicy(), nil)
 	if sts.APIVersion != "apps/v1" || sts.Kind != "StatefulSet" {
@@ -170,7 +170,7 @@ func TestStatefulsetHandler_EmitsAuthoredSpec(t *testing.T) {
 		t.Errorf("name/namespace = %q/%q, want db/%q", sts.Name, sts.Namespace, coreKindNamespace)
 	}
 	if !reflect.DeepEqual(sts.Spec, want) {
-		t.Errorf("spec differs from the authored one plus the app label:\n got %+v\nwant %+v", sts.Spec, want)
+		t.Errorf("spec differs from the authored one plus the component label:\n got %+v\nwant %+v", sts.Spec, want)
 	}
 	// The generator never writes the authored properties: the map it was given
 	// still equals a fresh decoding of the document, and a second build from
@@ -223,7 +223,7 @@ spec:
   template:
     metadata:
       labels:
-        app: db
+        gokure.dev/component: db
         tier: db
     spec:
       containers:
@@ -450,13 +450,13 @@ func TestStatefulsetHandler_ActiveDeadlineReasonNamesTheKinds(t *testing.T) {
 	}
 }
 
-// TestStatefulsetHandler_SelectorAndTheAppLabel: a selector that matches the
-// authored template labels and stops matching once the `app` label is on them is
-// refused, and an authored `app` label with another value is refused too.
-func TestStatefulsetHandler_SelectorAndTheAppLabel(t *testing.T) {
+// TestStatefulsetHandler_SelectorAndTheSelectorLabels: a selector that matches the
+// authored template labels and stops matching once launcher's labels are on them
+// is refused.
+func TestStatefulsetHandler_SelectorAndTheSelectorLabels(t *testing.T) {
 	rules := func(op string) map[string]any {
 		return map[string]any{
-			"selector": map[string]any{"matchExpressions": []any{map[string]any{"key": "app", "operator": op}}},
+			"selector": map[string]any{"matchExpressions": []any{map[string]any{"key": clComponentKey, "operator": op}}},
 			"template": map[string]any{
 				"metadata": map[string]any{"labels": map[string]any{"tier": "db"}},
 				"spec":     map[string]any{"containers": []any{map[string]any{"name": "app", "image": "registry.example/team/db:1.2.3"}}},
@@ -464,20 +464,14 @@ func TestStatefulsetHandler_SelectorAndTheAppLabel(t *testing.T) {
 		}
 	}
 	err := coreKindErr(&components.StatefulsetHandler{}, "statefulset", "db", rules("DoesNotExist"))
-	if err == nil || !strings.Contains(err.Error(), "selector: rules out the label `app: db`") {
-		t.Errorf("DoesNotExist: err = %v, want the app-label refusal", err)
+	if err == nil || !strings.Contains(err.Error(), "selector: rules out a label launcher sets") {
+		t.Errorf("DoesNotExist: err = %v, want the selector refusal", err)
 	}
 	if err := coreKindErr(&components.StatefulsetHandler{}, "statefulset", "db", rules("Exists")); err != nil {
 		t.Errorf("Exists: refused: %v", err)
 	}
-	other := ptObject(t, stsPlain(htPlainPod))
-	other["template"].(map[string]any)["metadata"].(map[string]any)["labels"].(map[string]any)["app"] = "frontend"
-	err = coreKindErr(&components.StatefulsetHandler{}, "statefulset", "db", other)
-	if err == nil || !strings.Contains(err.Error(), "template.metadata.labels.app: \"frontend\" is not the `app` label of component \"db\"") {
-		t.Errorf("another app label: err = %v, want the refusal", err)
-	}
-	if sts := stsGenerate(t, "db", ptObject(t, stsPlain(htPlainPod))); sts.Spec.Template.Labels["app"] != "db" {
-		t.Errorf("template labels = %v, want the app label", sts.Spec.Template.Labels)
+	if sts := stsGenerate(t, "db", ptObject(t, stsPlain(htPlainPod))); sts.Spec.Template.Labels[clComponentKey] != "db" {
+		t.Errorf("template labels = %v, want the component label", sts.Spec.Template.Labels)
 	}
 }
 
@@ -870,7 +864,7 @@ func TestStatefulsetConfig_GenerateRepeatsTheParseRefusals(t *testing.T) {
 	if _, err := cfg.Generate(stack.NewApplication("db", coreKindNamespace, cfg)); err != nil {
 		t.Fatalf("Generate of a valid config: %v", err)
 	}
-	if _, ok := cfg.Spec.Template.Labels["app"]; ok {
+	if _, ok := cfg.Spec.Template.Labels[clComponentKey]; ok {
 		t.Errorf("Generate wrote the app label into the config's template labels: %v", cfg.Spec.Template.Labels)
 	}
 
@@ -892,7 +886,6 @@ func TestStatefulsetConfig_GenerateRepeatsTheParseRefusals(t *testing.T) {
 			s.VolumeClaimTemplates = append(vct.VolumeClaimTemplates, vct.VolumeClaimTemplates...)
 		}), `volumeClaimTemplates: duplicate name "data"`},
 		"invalid serviceName": {mutate(func(s *appsv1.StatefulSetSpec) { s.ServiceName = "Not_A_Name" }), "serviceName:"},
-		"another app label":   {mutate(func(s *appsv1.StatefulSetSpec) { s.Template.Labels["app"] = "frontend" }), "template.metadata.labels.app"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := tc.cfg.Generate(stack.NewApplication("db", coreKindNamespace, tc.cfg)); err == nil || !strings.Contains(err.Error(), tc.want) {

@@ -2,6 +2,7 @@ apiVersion: k8s.mariadb.com/v1alpha1
 kind: MariaDB
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: orders-db
   name: orders-db
   namespace: default
@@ -32,6 +33,7 @@ apiVersion: k8s.mariadb.com/v1alpha1
 kind: Backup
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: orders-backup
   name: orders-backup
   namespace: default
@@ -58,6 +60,7 @@ apiVersion: k8s.mariadb.com/v1alpha1
 kind: PhysicalBackup
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: orders-snapshot
   name: orders-snapshot
   namespace: default
@@ -78,6 +81,7 @@ apiVersion: k8s.mariadb.com/v1alpha1
 kind: Restore
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: orders-restore
   name: orders-restore
   namespace: default
@@ -92,6 +96,7 @@ apiVersion: k8s.mariadb.com/v1alpha1
 kind: SqlJob
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: orders-schema
   name: orders-schema
   namespace: default

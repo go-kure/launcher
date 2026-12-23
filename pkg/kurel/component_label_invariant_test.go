@@ -25,7 +25,7 @@ import (
 // This file is the output-invariant guard for go-kure/launcher#572. A component
 // name is a DNS-1123 subdomain (up to 253 characters) while a label value is at
 // most 63, so the component-identity labels and selectors launcher generates —
-// the `app` label, the `app` selectors that pick a component's pods, and the
+// the component label, the component selectors that pick a component's pods, and the
 // synthesized NetworkPolicies' `<domain>/component` selector — take their value
 // from oam.ComponentLabelValue. Selectors an operator owns (a component type
 // that selects the pods an operator creates, by the operator's own label and
@@ -33,7 +33,7 @@ import (
 // the fixtures below do not exercise them. The test renders every registered
 // component type and every registered trait through the real `kurel build` path
 // and checks the emitted manifests, so a new emitter that writes the raw name
-// into an `app` label — or a selector that stops agreeing with the labels it
+// into a component label — or a selector that stops agreeing with the labels it
 // targets — fails here. The fixture tables below are checked against the
 // registries (builtinComponentHandlers, builtinTraitHandlers,
 // builtinTraitLoweringRules), so a type registered without a fixture fails too.
@@ -143,7 +143,7 @@ type componentLabelFixture struct {
 	// length instead of the 63-character boundary, which must then be refused
 	// with longRefusal like the long name.
 	nameBound int
-	// labelled says the component's own output carries an `app` label, so the
+	// labelled says the component's own output carries a component label, so the
 	// invariant is checked on at least one value rather than vacuously — at
 	// the boundary name, and at the long name when the type accepts it.
 	labelled bool
@@ -199,7 +199,7 @@ func workloadProps(extra map[string]any) map[string]any {
 // rendered, generating no component-identity label of its own — so the fixture
 // is unlabelled and matches no pod selector. A chart's own labels and
 // selectors are the chart's contract, like an operator's, and out of scope; an
-// `app` label a chart authored would still be compared with the projection,
+// component label a chart authored would still be compared with the projection,
 // so this chart has none. It labels the ConfigMap with .Release.Name, the one
 // value through which a component name reaches a rendered label: with no
 // releaseName authored the release name is the component name, shortened as
@@ -235,7 +235,7 @@ func helmtemplateLabelProps(t *testing.T) map[string]any {
 // form.
 var componentLabelFixtures = map[string]componentLabelFixture{
 	// An Alertmanager emits identity and the authored fields too, namespaced,
-	// with no `app` label. Its operator runs the pods: the object holds no pod
+	// with no component label. Its operator runs the pods: the object holds no pod
 	// template and no selector, and its podMetadata takes no label.
 	// The operator names the StatefulSet alertmanager-<name>, whose pods the
 	// StatefulSet controller labels controller-revision-hash with that name and
@@ -255,25 +255,25 @@ var componentLabelFixtures = map[string]componentLabelFixture{
 			"name": "app",
 			"copy": []any{map[string]any{"from": "@app/deploy/**", "to": "@artifact/"}}}}}},
 	// The five kinds of the Gateway API's infrastructure objects emit identity
-	// and the authored fields too, with no `app` label and no pods: a
+	// and the authored fields too, with no component label and no pods: a
 	// GatewayClass cluster-scoped, the other four namespaced. None checks a
 	// name rule of its own.
 	"backendtlspolicy": {props: map[string]any{
 		"targetRefs": []any{map[string]any{"group": "", "kind": "Service", "name": "payments"}},
 		"validation": map[string]any{"hostname": "payments.internal.example.com", "wellKnownCACertificates": "System"}}},
 	// The kind-named Flux sources each emit one source CR named after the
-	// component: no `app` label, no pods, and a name up to a DNS-1123 subdomain.
+	// component: no component label, no pods, and a name up to a DNS-1123 subdomain.
 	"bucket": {
 		props: map[string]any{"bucketName": "artifacts", "endpoint": "minio.example.com:9000"},
 	},
 	// The three cert-manager kinds emit identity and the authored fields too,
-	// with no `app` label and no pods: an Issuer and a Certificate namespaced, a
+	// with no component label and no pods: an Issuer and a Certificate namespaced, a
 	// ClusterIssuer cluster-scoped. None checks a name rule of its own.
 	"certificate": {props: map[string]any{
 		"secretName": "web-tls", "dnsNames": []any{"web.example.com"},
 		"issuerRef": map[string]any{"name": "selfsigned", "kind": "ClusterIssuer"}}},
 	// The four kinds of Cilium's BGP control plane emit identity and the
-	// authored fields too, cluster-scoped, with no `app` label and no pods. A
+	// authored fields too, cluster-scoped, with no component label and no pods. A
 	// selector in one is the author's label query over nodes, pools, Services
 	// or advertisements, not a pod selector of this document. None checks a
 	// name rule of its own.
@@ -330,7 +330,7 @@ var componentLabelFixtures = map[string]componentLabelFixture{
 		"nodeSelector": map[string]any{"matchLabels": map[string]any{"node-role": "edge"}},
 	}},
 	// The four external-secrets kinds emit identity and the authored fields
-	// too, with no `app` label and no pods: a SecretStore and an ExternalSecret
+	// too, with no component label and no pods: a SecretStore and an ExternalSecret
 	// namespaced, the two cluster kinds cluster-scoped. A selector in one is the
 	// author's label query over namespaces, not a pod selector of this document.
 	// None checks a name rule of its own.
@@ -353,10 +353,10 @@ var componentLabelFixtures = map[string]componentLabelFixture{
 	"clustersecretstore": {props: map[string]any{"provider": map[string]any{
 		"aws": map[string]any{"service": "SecretsManager", "region": "eu-west-1"}}}},
 	// The Cluster's pods are created and labelled by the operator, so postgresql
-	// and cnpg-cluster emit no `app` label and no pod selector of their own.
+	// and cnpg-cluster emit no component label and no pod selector of their own.
 	// CloudNativePG admits a Cluster name of at most 50 characters. The other
 	// CloudNativePG kinds run no pods of their own either: each emits identity
-	// and the authored spec, with no `app` label. CloudNativePG names the
+	// and the authored spec, with no component label. CloudNativePG names the
 	// Pooler's Service after it, so its name is a DNS-1123 label (go-kure/launcher#959).
 	"cnpg-backup": {
 		props: map[string]any{"cluster": map[string]any{"name": "db"}},
@@ -415,7 +415,7 @@ spec:
 		nameBound: 52, longRefusal: "the component name is the CronJob's name, which must be at most 52 characters", labelled: true},
 	// The six cluster-scoped kinds storageclass, volumeattributesclass,
 	// priorityclass, runtimeclass, ingressclass and csidriver emit identity and
-	// the authored fields, with no `app` label and no pods. They leave the name
+	// the authored fields, with no component label and no pods. They leave the name
 	// rules of their object to the API server, so each accepts the 200-character
 	// name.
 	"csidriver": {
@@ -446,7 +446,7 @@ spec:
 	"fluxcd-alert": {props: map[string]any{
 		"providerRef":  map[string]any{"name": "slack"},
 		"eventSources": []any{map[string]any{"kind": "Kustomization", "name": "*"}}}},
-	// Emits only the Kustomization, which carries no `app` label.
+	// Emits only the Kustomization, which carries no component label.
 	"fluxcd-kustomization": {props: map[string]any{"path": "./", "prune": true,
 		"sourceRef": map[string]any{"kind": "OCIRepository", "name": "app"}}},
 	"fluxcd-provider": {
@@ -508,7 +508,7 @@ spec:
 	"helmchart": {
 		props: map[string]any{"chart": "podinfo", "sourceRef": map[string]any{"kind": "HelmRepository", "name": "podinfo"}},
 	},
-	// Emits only the HelmRelease, which carries no `app` label.
+	// Emits only the HelmRelease, which carries no component label.
 	"helmrelease": {props: map[string]any{
 		"chart": map[string]any{"spec": map[string]any{"chart": "app",
 			"sourceRef": map[string]any{"kind": "HelmRepository", "name": "example"}}},
@@ -522,7 +522,7 @@ spec:
 		propsFor: helmtemplateLabelProps,
 	},
 	// The servicecidr, poddisruptionbudget and horizontalpodautoscaler kinds emit
-	// identity and the authored fields too, with no `app` label and no pods: a
+	// identity and the authored fields too, with no component label and no pods: a
 	// ServiceCIDR is cluster-scoped, the budget and the autoscaler are
 	// namespaced. None checks a name rule of its own. The budget authors no
 	// selector, so it selects no pod.
@@ -566,7 +566,7 @@ spec:
 		props: map[string]any{"inline": "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: cm\ndata:\n  k: v\n"},
 	},
 	// The kinds of the mariadb-operator's API emit identity and the authored spec
-	// too, namespaced, with no `app` label and no pods of their own: the pods are
+	// too, namespaced, with no component label and no pods of their own: the pods are
 	// the operator's. None checks a name rule of its own.
 	"mariadb": {
 		props: map[string]any{"storage": map[string]any{"size": "1Gi"}},
@@ -586,7 +586,7 @@ spec:
 			"passwordSecretKeyRef": map[string]any{"name": "sql-credentials", "key": "password"}, "sql": "SELECT 1"},
 	},
 	// The kinds of MetalLB's API emit identity and the authored spec too, with
-	// no `app` label and no pods, all namespaced. A selector in one is the
+	// no component label and no pods, all namespaced. A selector in one is the
 	// author's label query over Services, namespaces, nodes or pools, so the
 	// rows select on `role`, as the Cilium rows above. None checks a name rule
 	// of its own.
@@ -659,21 +659,21 @@ spec:
 		props: map[string]any{"size": "1Gi"}, labelled: true,
 	},
 	// A Pod name is a DNS-1123 subdomain too. The pod carries the authored spec
-	// and the `app` label; it is a pod, not a selector over pods.
+	// and the component label; it is a pod, not a selector over pods.
 	"pod": {props: map[string]any{"containers": []any{
 		map[string]any{"name": "app", "image": "ghcr.io/example/app:v1.0.0"}}}, labelled: true},
 	"poddisruptionbudget": {
 		props: map[string]any{"maxUnavailable": 1},
 	},
 	// The four Prometheus operator kinds emit identity and the authored fields
-	// too, namespaced, with no `app` label and no pods. A monitor's selector is
+	// too, namespaced, with no component label and no pods. A monitor's selector is
 	// the author's label query over Services or Pods, not a pod selector of
 	// this document. None checks a name rule of its own.
 	"podmonitor": {props: map[string]any{
 		"selector":            map[string]any{"matchLabels": map[string]any{"team": "payments"}},
 		"podMetricsEndpoints": []any{map[string]any{"port": "metrics"}}}},
 	// A PodTemplate name is a DNS-1123 subdomain too. The template is stored,
-	// not run: it gets no `app` label, and nothing selects it. It still carries
+	// not run: it gets no component label, and nothing selects it. It still carries
 	// the component label, on a template authored without labels.
 	"podtemplate": {props: map[string]any{
 		"template": map[string]any{
@@ -702,7 +702,7 @@ spec:
 	"referencegrant": {props: map[string]any{
 		"from": []any{map[string]any{"group": "gateway.networking.k8s.io", "kind": "HTTPRoute", "namespace": "shop"}},
 		"to":   []any{map[string]any{"group": "", "kind": "Service"}}}},
-	// A ReplicaSet name is a DNS-1123 subdomain too. The `app` label is on the
+	// A ReplicaSet name is a DNS-1123 subdomain too. The component label is on the
 	// pod template, beside the authored label the authored selector picks.
 	"replicaset": {props: map[string]any{
 		"selector": map[string]any{"matchLabels": map[string]any{"tier": "web"}},
@@ -712,7 +712,7 @@ spec:
 				map[string]any{"name": "app", "image": "ghcr.io/example/app:v1.0.0"}}}}},
 		labelled: true, selectors: 1},
 	// A ReplicationController name is a DNS-1123 subdomain too. Its selector is
-	// a plain label map; the `app` label is on the pod template beside the
+	// a plain label map; the component label is on the pod template beside the
 	// authored label the selector asks for.
 	"replicationcontroller": {props: map[string]any{
 		"selector": map[string]any{"tier": "web"},
@@ -722,7 +722,7 @@ spec:
 				map[string]any{"name": "app", "image": "ghcr.io/example/app:v1.0.0"}}}}},
 		labelled: true, selectors: 1},
 	// The two kinds of VolSync's API emit identity and the authored fields too,
-	// namespaced, with no `app` label and no pods of their own: the mover pod
+	// namespaced, with no component label and no pods of their own: the mover pod
 	// is the operator's. Neither checks a name rule of its own.
 	"replicationdestination": {props: map[string]any{
 		"trigger": map[string]any{"manual": "restore-1"},
@@ -778,7 +778,7 @@ spec:
 	"tcproute": {props: map[string]any{
 		"rules": []any{map[string]any{"backendRefs": []any{map[string]any{"name": "db", "port": 5432}}}}}},
 	// A ThanosRuler is held as an Alertmanager is: identity and the authored
-	// fields, namespaced, no `app` label, and the pods are the operator's. Its
+	// fields, namespaced, no component label, and the pods are the operator's. Its
 	// external labels are no object labels and take no component label.
 	// The operator names the data volume thanos-ruler-<name>-data, which a
 	// 63-character name breaks first, and the first rule ConfigMap's volume
@@ -813,7 +813,7 @@ spec:
 		"sideEffects": "None", "admissionReviewVersions": []any{"v1"},
 	}}}},
 	// The kinds of the VictoriaMetrics operator's API emit identity and the
-	// authored spec too, namespaced, with no `app` label and no pods of their
+	// authored spec too, namespaced, with no component label and no pods of their
 	// own: the pods are the operator's. None checks a name rule of its own.
 	"vl-agent": {
 		props: map[string]any{"remoteWrite": []any{map[string]any{"url": "http://vl.example:9428/insert"}}},
@@ -935,7 +935,7 @@ type traitLabelFixture struct {
 	// accepts a name over 63 characters (a passthrough ConfigMap); false for a
 	// trait that needs a workload host, which already refuses such a name.
 	longHost bool
-	// longLabelled says the trait itself emits an `app` label, so on the long
+	// longLabelled says the trait itself emits a component label, so on the long
 	// host the projected value must actually appear.
 	longLabelled bool
 	// selectors is the minimum number of pod selectors the boundary render must
@@ -978,7 +978,7 @@ var traitLabelFixtures = map[string]traitLabelFixture{
 		// Pod anti-affinity gives the host a second pod selector beside the
 		// StatefulSet's own, now that it emits no Service (go-kure/launcher#690).
 		// statefulset reads the raw upstream Affinity under template.spec, so the
-		// term is authored; `Exists` on `app` matches the pods without naming the
+		// term is authored; `Exists` on the component key matches the pods without naming the
 		// label value.
 		host: "statefulset", hostProps: rawStatefulsetPropsWith(map[string]any{
 			"template": map[string]any{
@@ -991,7 +991,7 @@ var traitLabelFixtures = map[string]traitLabelFixture{
 							"podAffinityTerm": map[string]any{
 								"topologyKey": "kubernetes.io/hostname",
 								"labelSelector": map[string]any{"matchExpressions": []any{
-									map[string]any{"key": "app", "operator": "Exists"},
+									map[string]any{"key": kurelComponentLabel, "operator": "Exists"},
 								}},
 							},
 						}},
@@ -1067,7 +1067,7 @@ func TestComponentLabelInvariant_ComponentTypes(t *testing.T) {
 			docs := renderLabelInvariant(t, app)
 			n := checkComponentLabelInvariant(t, docs, name)
 			if fx.labelled {
-				requireAppLabel(t, n, typ+" at the boundary name")
+				requireComponentLabel(t, n, typ+" at the boundary name")
 			}
 			if n.selectors < fx.selectors {
 				t.Errorf("%s at the boundary name matched %d pod selectors against its pod template, want at least %d", typ, n.selectors, fx.selectors)
@@ -1091,7 +1091,7 @@ func TestComponentLabelInvariant_ComponentTypes(t *testing.T) {
 			// omitting it would pass the value checks vacuously.
 			n = checkComponentLabelInvariant(t, renderLabelInvariant(t, app), long)
 			if fx.labelled {
-				requireAppLabel(t, n, typ+" with the 200-character name")
+				requireComponentLabel(t, n, typ+" with the 200-character name")
 			}
 			if n.storedTemplates != fx.storedTemplates {
 				t.Errorf("%s with the 200-character name: read %d stored pod templates for the component label, want %d", typ, n.storedTemplates, fx.storedTemplates)
@@ -1117,8 +1117,9 @@ func TestComponentLabelInvariant_RejectsUnlabelledStoredTemplate(t *testing.T) {
 
 	md := childMap(t, childMap(t, findDoc(t, docs, "PodTemplate"), "template"), "metadata")
 	lbls := childMap(t, md, "labels")
-	if _, has := lbls[kurelComponentLabel]; !has || len(lbls) != 1 {
-		t.Fatalf("stored template labels = %v, want only %s", lbls, kurelComponentLabel)
+	appKey := oam.ApplicationLabelKeyForDomain(kurelDomain)
+	if _, has := lbls[kurelComponentLabel]; !has || lbls[appKey] == nil || len(lbls) != 2 {
+		t.Fatalf("stored template labels = %v, want only %s and %s", lbls, appKey, kurelComponentLabel)
 	}
 	delete(md, "labels")
 
@@ -1144,7 +1145,7 @@ func TestComponentLabelInvariant_Traits(t *testing.T) {
 			}
 			docs := renderLabelInvariant(t, labelInvariantApp(boundary, host, hostProps, trait, fx.props))
 			n := checkComponentLabelInvariant(t, docs, boundary)
-			requireAppLabel(t, n, fmt.Sprintf("%s on a %s host", trait, host))
+			requireComponentLabel(t, n, fmt.Sprintf("%s on a %s host", trait, host))
 			if want := max(fx.selectors, 2); n.selectors < want {
 				t.Errorf("%s on a %s host matched %d pod selectors against its pod template, want at least %d", trait, host, n.selectors, want)
 			}
@@ -1153,7 +1154,7 @@ func TestComponentLabelInvariant_Traits(t *testing.T) {
 			}
 			docs = renderLabelInvariant(t, labelInvariantApp(long, "passthrough", passthroughHostProps, trait, fx.props))
 			if n := checkComponentLabelInvariant(t, docs, long); fx.longLabelled {
-				requireAppLabel(t, n, trait+" on a long-named host")
+				requireComponentLabel(t, n, trait+" on a long-named host")
 			}
 		})
 	}
@@ -1244,7 +1245,7 @@ func TestComponentLabelInvariant_RejectsBrokenSelectors(t *testing.T) {
 			name: "pdb expression contradicts its matchLabels", trait: "scaler", props: scaler.props,
 			mutate: func(t *testing.T, docs []map[string]any) {
 				sel := childMap(t, childMap(t, findDoc(t, docs, "PodDisruptionBudget"), "spec"), "selector")
-				sel["matchExpressions"] = []any{map[string]any{"key": "app", "operator": "In", "values": []any{"wrong-component"}}}
+				sel["matchExpressions"] = []any{map[string]any{"key": kurelComponentLabel, "operator": "In", "values": []any{"wrong-component"}}}
 			},
 			want: []string{"matches no pod template", "want oam.ComponentLabelValue"},
 		},
@@ -1261,7 +1262,7 @@ func TestComponentLabelInvariant_RejectsBrokenSelectors(t *testing.T) {
 			mutate: func(t *testing.T, docs []map[string]any) {
 				spec := childMap(t, findDoc(t, docs, "PodDisruptionBudget"), "spec")
 				spec["selector"] = map[string]any{"matchExpressions": []any{
-					map[string]any{"key": "app", "operator": "In", "values": []any{oam.ComponentLabelValue(boundary)}},
+					map[string]any{"key": kurelComponentLabel, "operator": "In", "values": []any{oam.ComponentLabelValue(boundary)}},
 					map[string]any{"key": "tier", "operator": "Exists"},
 				}}
 			},
@@ -1304,7 +1305,7 @@ func TestComponentLabelInvariant_RejectsBrokenSelectors(t *testing.T) {
 			name: "synthesized component selector contradicts the pods", trait: "expose", props: expose.props,
 			mutate: func(t *testing.T, docs []map[string]any) {
 				sel := networkPolicyPodSelector(t, docs, boundary, true)
-				sel["matchExpressions"] = []any{map[string]any{"key": "app", "operator": "NotIn", "values": []any{oam.ComponentLabelValue(boundary)}}}
+				sel["matchExpressions"] = []any{map[string]any{"key": kurelComponentLabel, "operator": "NotIn", "values": []any{oam.ComponentLabelValue(boundary)}}}
 			},
 			want: []string{boundary + "-allow-ingress-traffic", "spec.podSelector", "matches no pod template"},
 		},
@@ -1355,8 +1356,8 @@ func TestComponentLabelInvariant_RejectsBrokenSelectors(t *testing.T) {
 }
 
 // TestComponentLabelInvariant_SelectorsDoNotCountAsLabels: the vacuity check a
-// labelled fixture relies on counts emitted `app` labels, not selector values.
-// A trait output whose `app` labels are gone but whose selectors still carry the
+// labelled fixture relies on counts emitted component labels, not selector values.
+// A trait output whose component labels are gone but whose selectors still carry the
 // projected value must fail it, or the label an emitter stopped writing would go
 // unnoticed.
 func TestComponentLabelInvariant_SelectorsDoNotCountAsLabels(t *testing.T) {
@@ -1365,41 +1366,41 @@ func TestComponentLabelInvariant_SelectorsDoNotCountAsLabels(t *testing.T) {
 	docs := renderLabelInvariant(t, labelInvariantApp(long, "passthrough", passthroughHostProps, "networkpolicy", fx.props))
 
 	var clean recordingReporter
-	requireAppLabel(&clean, checkComponentLabelInvariant(&clean, docs, long), "unbroken render")
+	requireComponentLabel(&clean, checkComponentLabelInvariant(&clean, docs, long), "unbroken render")
 	if len(clean.errs) > 0 {
 		t.Fatalf("the unbroken render already fails: %v", clean.errs)
 	}
 
 	for _, d := range docs {
-		stripAppLabels(d)
+		stripComponentLabels(d)
 	}
 	sel := childMap(t, childMap(t, findDoc(t, docs, "NetworkPolicy"), "spec"), "podSelector")
-	if got := childMap(t, sel, "matchLabels")["app"]; got != oam.ComponentLabelValue(long) {
-		t.Fatalf("NetworkPolicy spec.podSelector app = %v, want the projected value still present", got)
+	if got := childMap(t, sel, "matchLabels")[kurelComponentLabel]; got != oam.ComponentLabelValue(long) {
+		t.Fatalf("NetworkPolicy spec.podSelector component = %v, want the projected value still present", got)
 	}
 
 	var got recordingReporter
-	requireAppLabel(&got, checkComponentLabelInvariant(&got, docs, long), "stripped render")
-	if !slices.ContainsFunc(got.errs, func(e string) bool { return strings.Contains(e, "emitted no `app` label") }) {
-		t.Errorf("an output with selectors but no `app` label passed the vacuity check; reports: %v", got.errs)
+	requireComponentLabel(&got, checkComponentLabelInvariant(&got, docs, long), "stripped render")
+	if !slices.ContainsFunc(got.errs, func(e string) bool { return strings.Contains(e, "emitted no component label") }) {
+		t.Errorf("an output with selectors but no component label passed the vacuity check; reports: %v", got.errs)
 	}
 }
 
-// stripAppLabels deletes the `app` key from every map under a `labels` key in
+// stripComponentLabels deletes the component key from every map under a `labels` key in
 // obj, leaving selectors untouched.
-func stripAppLabels(obj any) {
+func stripComponentLabels(obj any) {
 	switch v := obj.(type) {
 	case map[string]any:
 		for k, child := range v {
 			if m, ok := child.(map[string]any); ok && k == "labels" {
-				delete(m, "app")
+				delete(m, kurelComponentLabel)
 				continue
 			}
-			stripAppLabels(child)
+			stripComponentLabels(child)
 		}
 	case []any:
 		for _, child := range v {
-			stripAppLabels(child)
+			stripComponentLabels(child)
 		}
 	}
 }
@@ -1477,7 +1478,7 @@ type invariantReporter interface {
 //   - every label value and every selector value — matchLabels and
 //     matchExpressions values alike, in any selector anywhere in the object —
 //     is a valid label value;
-//   - every `app` label and `app` selector value, and every synthesized
+//   - every component label and component selector value, and every synthesized
 //     `launcher.gokure.dev/component` selector value, equals
 //     oam.ComponentLabelValue(name) — labels and selectors agree because both
 //     come from that one function;
@@ -1495,14 +1496,14 @@ type invariantReporter interface {
 //   - the pod template a PodTemplate object stores carries that label too. It
 //     runs no pods, so no selector is evaluated against it.
 //
-// It returns how many `app` labels it saw — label values only, never selector
+// It returns how many component labels it saw — label values only, never selector
 // values — how many pod selectors it matched against a pod template, and how
 // many stored pod templates it read, so a caller can reject a vacuous pass.
 func checkComponentLabelInvariant(t invariantReporter, docs []map[string]any, name string) invariantCounts {
 	t.Helper()
 	want := oam.ComponentLabelValue(name)
 	const componentKey = kurelComponentLabel
-	appLabels, selectorsMatched, storedTemplates := 0, 0, 0
+	ownerLabels, selectorsMatched, storedTemplates := 0, 0, 0
 	checkValue := func(where, key string, v any, label bool) {
 		s, ok := v.(string)
 		if !ok {
@@ -1512,9 +1513,9 @@ func checkComponentLabelInvariant(t invariantReporter, docs []map[string]any, na
 		if errs := validation.IsValidLabelValue(s); len(errs) > 0 {
 			t.Errorf("%s: %s = %q (%d characters) is not a valid label value: %v", where, key, s, len(s), errs)
 		}
-		if key == "app" || key == componentKey {
-			if label && key == "app" {
-				appLabels++
+		if key == componentKey {
+			if label {
+				ownerLabels++
 			}
 			if s != want {
 				t.Errorf("%s: %s = %q, want oam.ComponentLabelValue(%d-character name) = %q", where, key, s, len(name), want)
@@ -1575,7 +1576,7 @@ func checkComponentLabelInvariant(t invariantReporter, docs []map[string]any, na
 			}
 		}
 	}
-	return invariantCounts{appLabels: appLabels, selectors: selectorsMatched, storedTemplates: storedTemplates}
+	return invariantCounts{ownerLabels: ownerLabels, selectors: selectorsMatched, storedTemplates: storedTemplates}
 }
 
 // synthesizedNetworkPolicyNames returns the resource names NetworkPolicy
@@ -1591,13 +1592,13 @@ func synthesizedNetworkPolicyNames(name string) []string {
 	return []string{name + "-allow-ingress-traffic", name + "-allow-egress-traffic"}
 }
 
-// requireAppLabel reports a vacuous pass: output that must carry an `app`
+// requireComponentLabel reports a vacuous pass: output that must carry an `app`
 // label, of which the invariant check saw none. Only emitted labels count; a
 // selector carrying the value does not stand in for the label it targets.
-func requireAppLabel(t invariantReporter, n invariantCounts, what string) {
+func requireComponentLabel(t invariantReporter, n invariantCounts, what string) {
 	t.Helper()
-	if n.appLabels == 0 {
-		t.Errorf("%s emitted no `app` label; the invariant check is vacuous for it", what)
+	if n.ownerLabels == 0 {
+		t.Errorf("%s emitted no component label; the invariant check is vacuous for it", what)
 	}
 }
 
@@ -1615,12 +1616,12 @@ func labelSet(m map[string]any) labels.Set {
 
 // invariantCounts is what checkComponentLabelInvariant actually checked.
 type invariantCounts struct {
-	// appLabels counts emitted `app` labels (maps under a `labels` key: object
+	// ownerLabels counts emitted component labels (maps under a `labels` key: object
 	// metadata and pod templates) compared with the projection. Selector values
 	// are compared too but not counted: a selector alone does not show that the
 	// label it targets was emitted.
-	appLabels int
-	selectors int // pod selectors compared with an emitted pod template
+	ownerLabels int
+	selectors   int // pod selectors compared with an emitted pod template
 	// storedTemplates counts the pod templates a PodTemplate object stores that
 	// were read for the component label.
 	storedTemplates int

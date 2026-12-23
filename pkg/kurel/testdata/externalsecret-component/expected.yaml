@@ -2,6 +2,7 @@ apiVersion: external-secrets.io/v1
 kind: ExternalSecret
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: app-credentials
   name: app-credentials
   namespace: default
@@ -31,6 +32,7 @@ apiVersion: external-secrets.io/v1
 kind: ExternalSecret
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: bundle
   name: tls-bundle
   namespace: default

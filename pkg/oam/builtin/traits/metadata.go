@@ -43,11 +43,11 @@ import (
 // The trait never writes a selector. After it stamps a pod template, a workload
 // whose own selector no longer matches that template is refused, so a stamped
 // label cannot take pods out of the workload that owns them. A key the component
-// already set to another value is refused, never replaced, and so is `app`, which
-// launcher writes itself (the ownership check exempts that key). The keys a
-// consumer reserves (TransformContext.ReservedMetadataKeys) and a foreign value
-// of the component label are refused by the ownership wrapper that checks every
-// object after the traits have run: the handler cannot see that list.
+// already set to another value is refused, never replaced. The keys a consumer
+// reserves (TransformContext.ReservedMetadataKeys) and a foreign value of the
+// application or the component label are refused by the ownership wrapper that
+// checks every object after the traits have run: the handler cannot see that
+// list.
 type MetadataHandler struct{}
 
 // CanHandle returns true for the "metadata" trait type.
@@ -59,9 +59,6 @@ const (
 	metadataPodProperty = "podMetadata"
 	// metadataWorkloadProperty names the workload podMetadata goes on (targetProperties).
 	metadataWorkloadProperty = "workload"
-	// metadataAppLabel is the label launcher writes on what it generates for the
-	// component. The trait refuses it whatever its value.
-	metadataAppLabel = "app"
 )
 
 // PropertySchema declares the metadata trait's properties.
@@ -129,12 +126,6 @@ func (h *MetadataHandler) Apply(trait *oam.Trait, app *stack.Application, _ *sta
 	pod, err := components.ParsePodMetadata(props)
 	if err != nil {
 		return errors.Wrap(err, "metadata")
-	}
-	if _, set := object.Labels[metadataAppLabel]; set {
-		return errors.Errorf("metadata: %s[%q] may not be set: launcher writes the %q label on the component's objects and selectors, whatever the value", oam.ObjectLabelsProperty, metadataAppLabel, metadataAppLabel)
-	}
-	if _, set := pod.Labels[metadataAppLabel]; set {
-		return errors.Errorf("metadata: %s.labels[%q] may not be set: launcher writes the %q label on the component's pods and selectors, whatever the value", metadataPodProperty, metadataAppLabel, metadataAppLabel)
 	}
 	cfg := &metadataConfig{decoratorBase: decoratorBase{Inner: app.Config}, object: object, pod: pod, target: target}
 	if !cfg.hasPod() {

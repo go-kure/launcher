@@ -12,7 +12,7 @@ import (
 // These tests pin the pvc trait as the persistentvolumeclaim kind's twin
 // (go-kure/launcher#741): the same properties build the same claim on both
 // paths, through the real `kurel build` entry point. Only the ownership fields
-// may differ — the claim's `app` label names the owning component on the trait
+// may differ — the claim's component label names the owning component on the trait
 // path and the claim itself on the kind path — and the owner's delivery traits
 // cover the trait's claim as the kind's own cover its claim.
 
@@ -108,7 +108,7 @@ func claimDoc(t *testing.T, docs []map[string]any, name string) map[string]any {
 
 // TestPVCTwin_SameClaimBothWays builds each intent as a persistentvolumeclaim
 // component and as a pvc trait and requires the two claims to be identical
-// apart from the one ownership field the trait path changes: the `app` label,
+// apart from the one ownership field the trait path changes: the component label,
 // which names the owner there.
 func TestPVCTwin_SameClaimBothWays(t *testing.T) {
 	cases := []struct {
@@ -153,14 +153,8 @@ func TestPVCTwin_SameClaimBothWays(t *testing.T) {
 			kindClaim := claimDoc(t, kindDocs, "data")
 			traitClaim := claimDoc(t, traitDocs, "data")
 
-			// The ownership field: the app label names whoever owns the claim.
-			if got := labelOf(kindClaim, "app"); got != "data" {
-				t.Errorf("kind claim app label = %q, want %q", got, "data")
-			}
-			if got := labelOf(traitClaim, "app"); got != "owner" {
-				t.Errorf("trait claim app label = %q, want the owner %q", got, "owner")
-			}
-			// The component label names the same owner (go-kure/launcher#788).
+			// The ownership field: the component label names whoever owns the
+			// claim (go-kure/launcher#788).
 			if got := labelOf(kindClaim, kurelComponentLabel); got != "data" {
 				t.Errorf("kind claim component label = %q, want %q", got, "data")
 			}
@@ -169,7 +163,6 @@ func TestPVCTwin_SameClaimBothWays(t *testing.T) {
 			}
 			for _, claim := range []map[string]any{kindClaim, traitClaim} {
 				labels := claim["metadata"].(map[string]any)["labels"].(map[string]any)
-				delete(labels, "app")
 				delete(labels, kurelComponentLabel)
 			}
 
@@ -231,7 +224,6 @@ func TestPVCTwin_CapabilityDefaultBothWays(t *testing.T) {
 					t.Errorf("viaTrait=%v: spec.storageClassName = %#v (present %v), want %#v", viaTrait, got, present, tc.want)
 				}
 				labels := claim["metadata"].(map[string]any)["labels"].(map[string]any)
-				delete(labels, "app")
 				delete(labels, kurelComponentLabel)
 				claims = append(claims, claim)
 			}

@@ -1,6 +1,8 @@
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: HelmRepository
 metadata:
+  labels:
+    launcher.gokure.dev/application: monitoring
   name: monitoring-source-3d12addc9a
   namespace: default
 spec:
@@ -11,6 +13,7 @@ apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
   labels:
+    launcher.gokure.dev/application: monitoring
     launcher.gokure.dev/component: metrics
   name: metrics
   namespace: default
@@ -35,6 +38,7 @@ spec:
             template:
               metadata:
                 labels:
+                  launcher.gokure.dev/application: monitoring
                   launcher.gokure.dev/component: metrics
         target:
           group: apps
@@ -49,6 +53,7 @@ spec:
             template:
               metadata:
                 labels:
+                  launcher.gokure.dev/application: monitoring
                   launcher.gokure.dev/component: metrics
         target:
           group: apps
@@ -63,6 +68,7 @@ spec:
             template:
               metadata:
                 labels:
+                  launcher.gokure.dev/application: monitoring
                   launcher.gokure.dev/component: metrics
         target:
           group: apps
@@ -77,6 +83,7 @@ spec:
             template:
               metadata:
                 labels:
+                  launcher.gokure.dev/application: monitoring
                   launcher.gokure.dev/component: metrics
         target:
           group: batch
@@ -91,11 +98,13 @@ spec:
             jobTemplate:
               metadata:
                 labels:
+                  launcher.gokure.dev/application: monitoring
                   launcher.gokure.dev/component: metrics
               spec:
                 template:
                   metadata:
                     labels:
+                      launcher.gokure.dev/application: monitoring
                       launcher.gokure.dev/component: metrics
         target:
           group: batch
@@ -110,6 +119,7 @@ spec:
             template:
               metadata:
                 labels:
+                  launcher.gokure.dev/application: monitoring
                   launcher.gokure.dev/component: metrics
         target:
           group: apps
@@ -124,6 +134,7 @@ spec:
             template:
               metadata:
                 labels:
+                  launcher.gokure.dev/application: monitoring
                   launcher.gokure.dev/component: metrics
         target:
           group: ^$
@@ -137,6 +148,7 @@ spec:
           template:
             metadata:
               labels:
+                launcher.gokure.dev/application: monitoring
                 launcher.gokure.dev/component: metrics
         target:
           group: ^$
@@ -147,6 +159,7 @@ spec:
           kind: Pod
           metadata:
             labels:
+              launcher.gokure.dev/application: monitoring
               launcher.gokure.dev/component: metrics
             name: component-label
         target:

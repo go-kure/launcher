@@ -113,7 +113,7 @@ func TestSynthesizeNetworkPolicies_OwnPortsGoToTheServiceOwner(t *testing.T) {
 				own:           "api",
 			}
 			cluster, routerBundle, ownerBundle, componentMap := ownerSplitCluster(col, noopConfig{}, svcNamerConfig{svc: "api"}, routerFirst)
-			if err := synthesizeNetworkPolicies(cluster, componentMap, ComponentLabel); err != nil {
+			if err := synthesizeNetworkPolicies(cluster, componentMap, selectorScope{}); err != nil {
 				t.Fatalf("synthesizeNetworkPolicies: %v", err)
 			}
 			if bundleHasApp(routerBundle, "router-allow-ingress-traffic") {
@@ -142,7 +142,7 @@ func TestSynthesizeNetworkPolicies_OwnPortsOfAnUnmatchedOwnerAllowNothing(t *tes
 	}
 	owner := &routingTargetStub{svc: "api", ports: map[int32]int32{8081: 8081}, selector: map[string]string{"app": "api-server"}}
 	cluster, _, _, componentMap := ownerSplitCluster(col, noopConfig{}, owner, true)
-	if err := synthesizeNetworkPolicies(cluster, componentMap, ComponentLabel); err != nil {
+	if err := synthesizeNetworkPolicies(cluster, componentMap, selectorScope{}); err != nil {
 		t.Fatalf("synthesizeNetworkPolicies: %v", err)
 	}
 	if n := countClusterApps(cluster, "router-allow-ingress-traffic") + countClusterApps(cluster, "owner-allow-ingress-traffic"); n != 0 {
@@ -159,7 +159,7 @@ func TestSynthesizeNetworkPolicies_OwnPortsThroughTheOwnersRoutingTarget(t *test
 	}
 	owner := &routingTargetStub{svc: "api", ports: map[int32]int32{80: 8080}, selector: map[string]string{"app": "api-server"}}
 	cluster, _, ownerBundle, componentMap := ownerSplitCluster(col, noopConfig{}, owner, true)
-	if err := synthesizeNetworkPolicies(cluster, componentMap, ComponentLabel); err != nil {
+	if err := synthesizeNetworkPolicies(cluster, componentMap, selectorScope{}); err != nil {
 		t.Fatalf("synthesizeNetworkPolicies: %v", err)
 	}
 	if countClusterApps(cluster, "router-allow-ingress-traffic") != 0 {
@@ -182,7 +182,7 @@ func TestSynthesizeNetworkPolicies_TargetOwnedByTheRouterIsInjected(t *testing.T
 		targets:       []netpol.BackendTarget{{ServiceName: "metrics-http", Ports: portsOf(9090)}},
 	}
 	cluster, routerBundle, _, componentMap := ownerSplitCluster(col, svcNamerConfig{svc: "metrics-http"}, noopConfig{}, true)
-	if err := synthesizeNetworkPolicies(cluster, componentMap, ComponentLabel); err != nil {
+	if err := synthesizeNetworkPolicies(cluster, componentMap, selectorScope{}); err != nil {
 		t.Fatalf("synthesizeNetworkPolicies: %v", err)
 	}
 	if !bundleHasApp(routerBundle, "router-allow-ingress-traffic") {
@@ -201,7 +201,7 @@ func TestSynthesizeNetworkPolicies_TargetOwnedByTheRouterIsInjectedWithoutARepor
 		targets:       []netpol.BackendTarget{{ServiceName: "metrics-http", Ports: portsOf(9090)}},
 	}
 	cluster, routerBundle, _, componentMap := ownerSplitCluster(col, svcNamerConfig{svc: "metrics-http"}, noopConfig{}, true)
-	if err := synthesizeNetworkPolicies(cluster, componentMap, ComponentLabel); err != nil {
+	if err := synthesizeNetworkPolicies(cluster, componentMap, selectorScope{}); err != nil {
 		t.Fatalf("synthesizeNetworkPolicies: %v", err)
 	}
 	if got := ingressPorts(synthesizedNPInBundle(t, routerBundle, "router-allow-ingress-traffic")); !equalPorts(got, []int32{9090}) {
@@ -218,7 +218,7 @@ func TestSynthesizeNetworkPolicies_TargetEqualToTheReportedOwnServiceIsSkipped(t
 		targets:       []netpol.BackendTarget{{ServiceName: "api", Ports: portsOf(8080)}},
 	}
 	cluster, routerBundle, _, componentMap := ownerSplitCluster(col, svcNamerConfig{svc: "api"}, noopConfig{}, true)
-	if err := synthesizeNetworkPolicies(cluster, componentMap, ComponentLabel); err != nil {
+	if err := synthesizeNetworkPolicies(cluster, componentMap, selectorScope{}); err != nil {
 		t.Fatalf("synthesizeNetworkPolicies: %v", err)
 	}
 	if got := ingressPorts(synthesizedNPInBundle(t, routerBundle, "router-allow-ingress-traffic")); !equalPorts(got, []int32{80}) {
@@ -244,7 +244,7 @@ func TestSynthesizeNetworkPolicies_OwnPortsStayWithTheRouter(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			cluster, routerBundle, _, componentMap := ownerSplitCluster(tt.col, svcNamerConfig{svc: "router"}, svcNamerConfig{svc: "other"}, true)
-			if err := synthesizeNetworkPolicies(cluster, componentMap, ComponentLabel); err != nil {
+			if err := synthesizeNetworkPolicies(cluster, componentMap, selectorScope{}); err != nil {
 				t.Fatalf("synthesizeNetworkPolicies: %v", err)
 			}
 			if got := ingressPorts(synthesizedNPInBundle(t, routerBundle, "router-allow-ingress-traffic")); !equalPorts(got, []int32{80}) {
@@ -261,7 +261,7 @@ func TestSynthesizeNetworkPolicies_OwnPortsStayWithTheRouter(t *testing.T) {
 func TestSynthesizeNetworkPolicies_OwnPortsWithoutSourcesGenerateNothing(t *testing.T) {
 	col := &ownSvcStub{stubCollector: stubCollector{component: "router", ports: portsOf(80)}, own: "api"}
 	cluster, _, _, componentMap := ownerSplitCluster(col, noopConfig{}, svcNamerConfig{svc: "api"}, true)
-	if err := synthesizeNetworkPolicies(cluster, componentMap, ComponentLabel); err != nil {
+	if err := synthesizeNetworkPolicies(cluster, componentMap, selectorScope{}); err != nil {
 		t.Fatalf("synthesizeNetworkPolicies: %v", err)
 	}
 	if n := countClusterApps(cluster, "router-allow-ingress-traffic") + countClusterApps(cluster, "owner-allow-ingress-traffic"); n != 0 {
@@ -288,7 +288,7 @@ func TestSynthesizeNetworkPolicies_OwnerRoutingToItselfIsNotDuplicated(t *testin
 	}}
 	cluster := &stack.Cluster{Node: &stack.Node{Bundle: bundle}}
 	componentMap := map[string]componentEntry{"owner": {app: ownerApp}, "router": {app: routerApp}}
-	if err := synthesizeNetworkPolicies(cluster, componentMap, ComponentLabel); err != nil {
+	if err := synthesizeNetworkPolicies(cluster, componentMap, selectorScope{}); err != nil {
 		t.Fatalf("synthesizeNetworkPolicies: %v", err)
 	}
 	np := synthesizedNPInBundle(t, bundle, "owner-allow-ingress-traffic")

@@ -2,6 +2,7 @@ apiVersion: notification.toolkit.fluxcd.io/v1
 kind: Alert
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: releases
   name: releases
   namespace: default
@@ -16,6 +17,7 @@ apiVersion: notification.toolkit.fluxcd.io/v1
 kind: Alert
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: shop-failures
   name: shop-kustomization-failures
   namespace: default

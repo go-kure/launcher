@@ -2,6 +2,7 @@ apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata:
   labels:
+    launcher.gokure.dev/application: test-db
     launcher.gokure.dev/component: postgres
   name: postgres
   namespace: default
@@ -22,6 +23,7 @@ apiVersion: postgresql.cnpg.io/v1
 kind: Database
 metadata:
   labels:
+    launcher.gokure.dev/application: test-db
     launcher.gokure.dev/component: postgres
   name: postgres-myapp
   namespace: default
@@ -35,6 +37,7 @@ apiVersion: postgresql.cnpg.io/v1
 kind: Database
 metadata:
   labels:
+    launcher.gokure.dev/application: test-db
     launcher.gokure.dev/component: postgres
   name: postgres-analytics
   namespace: default

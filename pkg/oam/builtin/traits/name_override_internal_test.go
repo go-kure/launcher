@@ -177,7 +177,7 @@ func TestScalerPDBName_NeedsEnablePDB(t *testing.T) {
 // A selector or target that followed the name would select no pod and scale no
 // Deployment.
 func TestNameOverride_WorkloadIdentityUnchanged(t *testing.T) {
-	want := componentLabels("web")
+	want := componentLabels(nil, "web")
 	wantSelector := metav1.LabelSelector{MatchLabels: want}
 	seen := map[string]bool{}
 	for _, tc := range []struct {
@@ -243,8 +243,8 @@ func TestRBACName_BindingsFollowTheRole(t *testing.T) {
 	}
 	bindings := 0
 	for _, p := range objs {
-		if app := (*p).GetLabels()["app"]; app != "web" {
-			t.Errorf("%T: app label %q, want the component's (web)", *p, app)
+		if component := (*p).GetLabels()["gokure.dev/component"]; component != "web" {
+			t.Errorf("%T: component label %q, want the component's (web)", *p, component)
 		}
 		var ref rbacv1.RoleRef
 		var subjects []rbacv1.Subject

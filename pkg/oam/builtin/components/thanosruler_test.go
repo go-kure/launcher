@@ -496,7 +496,7 @@ func TestThanosRuler_LabelsAndExternalLabels(t *testing.T) {
 	if err != nil {
 		t.Fatalf("transform: %v", err)
 	}
-	if got, want := tr.GetLabels(), map[string]string{"team": "payments", key: "web"}; !maps.Equal(got, want) {
+	if got, want := tr.GetLabels(), map[string]string{"team": "payments", oam.ApplicationLabelKeyForDomain(""): "shop", key: "web"}; !maps.Equal(got, want) {
 		t.Errorf("the object's labels = %v, want the authored labels and the component label: %v", got, want)
 	}
 	if got, want := tr.Spec.Labels, map[string]string{"cluster": "eu-1", "team": "rules", key: "other"}; !maps.Equal(got, want) {
@@ -508,7 +508,7 @@ func TestThanosRuler_LabelsAndExternalLabels(t *testing.T) {
 	if err != nil {
 		t.Fatalf("transform: %v", err)
 	}
-	if got, want := alone.GetLabels(), map[string]string{key: "web"}; !maps.Equal(got, want) {
+	if got, want := alone.GetLabels(), map[string]string{oam.ApplicationLabelKeyForDomain(""): "shop", key: "web"}; !maps.Equal(got, want) {
 		t.Errorf("externalLabels alone: the object's labels = %v, want the component label alone", got)
 	}
 	unlabelled, err := thanosRulerThrough(t, map[string]any{"labels": map[string]any{"team": "payments"}})
@@ -1027,7 +1027,7 @@ func TestThanosRuler_PodMetadata(t *testing.T) {
 			if tc.want == nil && tr.Spec.PodMetadata != nil || tc.want != nil && (tr.Spec.PodMetadata == nil || !maps.Equal(tr.Spec.PodMetadata.Labels, tc.want.Labels)) {
 				t.Errorf("podMetadata = %+v, want it as authored: %+v", tr.Spec.PodMetadata, tc.want)
 			}
-			if got := tr.GetLabels(); !maps.Equal(got, map[string]string{key: "web"}) {
+			if got := tr.GetLabels(); !maps.Equal(got, map[string]string{oam.ApplicationLabelKeyForDomain(""): "shop", key: "web"}) {
 				t.Errorf("the object's labels = %v, want the component label alone", got)
 			}
 		})

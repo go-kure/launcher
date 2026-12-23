@@ -27,6 +27,10 @@ honour; generates the applications; checks them for two objects with one identit
 and encodes the objects as YAML. The errors keep the texts `kurel build` prints, which name a
 Component Kind, a Trait Kind or a Policy Kind (`docs/terms.md`).
 
+`RenderInput.PackageName` and `PackageVersion` are the package an application was built from
+(`kurel.yaml`'s metadata). With a name set, the objects carry the plain `app.kubernetes.io/*` labels;
+without one, none.
+
 `RenderInput.Warn` receives each warning (nil drops them). The package prints nothing and never exits.
 `Render` reads no file.
 

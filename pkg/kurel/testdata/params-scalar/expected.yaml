@@ -2,7 +2,12 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   labels:
-    app: web
+    app.kubernetes.io/component: web
+    app.kubernetes.io/instance: simple
+    app.kubernetes.io/managed-by: kurel
+    app.kubernetes.io/name: simple
+    app.kubernetes.io/version: 1.0.0
+    launcher.gokure.dev/application: simple
     launcher.gokure.dev/component: web
   name: web
   namespace: default
@@ -10,12 +15,16 @@ spec:
   replicas: 2
   selector:
     matchLabels:
-      app: web
+      launcher.gokure.dev/application: simple
+      launcher.gokure.dev/component: web
   strategy: {}
   template:
     metadata:
       labels:
-        app: web
+        app.kubernetes.io/component: web
+        app.kubernetes.io/instance: simple
+        app.kubernetes.io/name: simple
+        launcher.gokure.dev/application: simple
         launcher.gokure.dev/component: web
     spec:
       containers:
@@ -35,7 +44,8 @@ spec:
       topologySpreadConstraints:
       - labelSelector:
           matchLabels:
-            app: web
+            launcher.gokure.dev/application: simple
+            launcher.gokure.dev/component: web
         maxSkew: 1
         topologyKey: kubernetes.io/hostname
         whenUnsatisfiable: DoNotSchedule
@@ -44,7 +54,12 @@ apiVersion: v1
 kind: Service
 metadata:
   labels:
-    app: web
+    app.kubernetes.io/component: web
+    app.kubernetes.io/instance: simple
+    app.kubernetes.io/managed-by: kurel
+    app.kubernetes.io/name: simple
+    app.kubernetes.io/version: 1.0.0
+    launcher.gokure.dev/application: simple
     launcher.gokure.dev/component: web
   name: web
   namespace: default
@@ -55,7 +70,8 @@ spec:
     protocol: TCP
     targetPort: 8080
   selector:
-    app: web
+    launcher.gokure.dev/application: simple
+    launcher.gokure.dev/component: web
   type: ClusterIP
 ---
 apiVersion: v1
@@ -63,7 +79,12 @@ automountServiceAccountToken: false
 kind: ServiceAccount
 metadata:
   labels:
-    app: web
+    app.kubernetes.io/component: web
+    app.kubernetes.io/instance: simple
+    app.kubernetes.io/managed-by: kurel
+    app.kubernetes.io/name: simple
+    app.kubernetes.io/version: 1.0.0
+    launcher.gokure.dev/application: simple
     launcher.gokure.dev/component: web
   name: web
   namespace: default

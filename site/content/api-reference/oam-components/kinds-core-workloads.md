@@ -30,7 +30,7 @@ Neither publishes the raw `corev1` `affinity`. Both publish `tolerations` and
 ### Outputs
 
 The `webservice` rule implements the optional `oam.EndpointProvider`: it declares its own
-pods (`app: <component-name>`) on the declared `port` (its single `port` property drives both
+pods (by the two selector labels) on the declared `port` (its single `port` property drives both
 the container port and the Service port), letting a downstream platform synthesize generic
 app→app connections targeting a webservice. `worker` declares no in-cluster port and emits no
 Service, so it deliberately advertises no endpoint (not an `EndpointProvider`).
@@ -42,7 +42,7 @@ and forwarded as the raw `corev1` `affinity` (omitted when it evaluates to
 nothing), and `topologySpread` becomes a synthesized `topology-spread`
 trait placed before the authored traits (none when `topologySpread: false`).
 Authored traits and annotations are forwarded unchanged. Worker's published
-schema, its generated output and the `app: <component-name>` selector are
+schema, its generated output and its selector are
 unchanged — every example and golden fixture builds byte-identically — and
 the emitted component carries `Origin.Rule` `component/worker@v1alpha1`. Two
 differences are deliberate. A worker refused by its own parse now reads
@@ -93,7 +93,7 @@ webservice declares except `port`, `topologySpread` and `affinity`, plus
 the main container's one port `{name: http, containerPort: <port>}`; the
 `affinity` shorthand and `topologySpread` are handled as on `worker`. The
 `service` member gets one port `{name: http, port: <port>}` and the default
-selector `app: <component-name>`. Annotations go to both members. Each
+selector, the two selector labels. Annotations go to both members. Each
 authored trait is forwarded unchanged, in authored order, to the member it
 acts on: `expose`, `ingress`, `httproute` and `monitoring` go to the `service`;
 `prune-protection` and `force-replace` go to both; every other trait goes
@@ -153,7 +153,7 @@ its kind and namespace: two components given one `serviceObjectName`, or a
 `service` component whose object carries a `webservice`'s Service name, are
 refused as a name collision with both named.
 - *They name the objects alone.* The members keep the component's name, so
-  the `app` label, the pod template's labels, the Deployment's and the
+  the selector labels, the pod template's labels, the Deployment's and the
   Service's selectors, the main container, the claims' default names
   (`<component>-<volume>`) and every name a trait derives (`<component>-hpa`,
   `<component>-httproute`) stay as they were.
@@ -256,23 +256,24 @@ fill report of the kind is empty.
 
 ### Outputs
 
-**The `app` label.** The handler adds `app: <component>` on the pod template's
-labels, beside the authored ones (see ["The `app` label"](conventions.md#the-app-label)).
-It is the label launcher's traits and Services select on. The Deployment itself
-gets no label of the handler's; the transform then sets the component label on
-the object and its template, as on every object a component owns.
-- An authored `template.metadata.labels.app` with the component's own label
-  value is kept. Any other value is refused, naming the component.
-- A selector that matches the authored template labels and would stop
-  matching once the label is added (`app` under `DoesNotExist`, or `NotIn` the
-  label value) is refused (``selector: rules out the label `app: web` …``). A
-  selector that cannot be read as one is refused with apimachinery's reason
-  (`selector: …`), as on `replicaset`.
+**The selector labels.** The handler puts the application and component labels
+(`<domain>/application`, `<domain>/component`) on the pod template's labels, beside the authored
+ones (see ["The selector labels"](conventions.md#the-selector-labels)). Launcher's traits and
+selectors pick the pods by them. The handler puts no label of its own on the Deployment; the
+transform then sets the two on the object and its template, as on every object a component owns.
+- A value authored under either key is kept when it is launcher's, and refused otherwise. An
+  `app` label is the author's and is kept as written.
+- A selector that matches the authored template labels and would stop matching once the two
+  labels are added is refused (``selector: rules out a label launcher sets on the pods …``). A
+  selector that cannot be read as one is refused with apimachinery's reason (`selector: …`).
+- A selector that does not match the labels the pod template ends with (the authored ones, a
+  `metadata` trait's `podMetadata` labels and launcher's two) is refused when the application
+  generates. Launcher adds no `app` label.
 
-**The selector.** Left out (or `null`), it is derived: `matchLabels` with that
-`app` label alone. An authored one is emitted as written. `spec.selector` is
-immutable, so removing an authored selector that differs from the derived one,
-from a Deployment that exists, is a change the API server refuses.
+**The selector.** Left out (or `null`), it is derived: `matchLabels` with the two selector
+labels. An authored one is emitted as written. `spec.selector` is immutable, so removing an
+authored selector that differs from the derived one, from a Deployment that exists, is a change the
+API server refuses.
 
 **Endpoints.** The kind declares one endpoint per port of
 `template.spec.containers[0]`, in the authored order (see ["Main container
@@ -334,6 +335,9 @@ the spec as the API shapes it:
       matchLabels:
         app: api
     template:
+      metadata:
+        labels:
+          app: api
       spec:
         containers:
           - name: api
@@ -369,8 +373,8 @@ it. The fixture test compares the two.
 **service** — the kind-named Service, an independent
 component rather than half of a workload: it emits the Service and nothing
 else, and the workload component whose pods it selects owns their
-ServiceAccount. `selector` defaults to `app: <component name>`, the label
-every workload kind puts on its pods; set it when the Service fronts a
+ServiceAccount. `selector` defaults to the component's own two selector labels,
+which match a workload of the same component; set it when the Service fronts a
 workload named differently (a `deployment` named `api-server` behind a
 `service` named `api`). `ports` is the full `corev1.ServicePort` list, at
 least one entry unless the Service is headless or of type `ExternalName`: `port` (required), `targetPort` (a number or a container
@@ -544,8 +548,8 @@ built by the same `BuildPVC` as a `pvc` volume, so the two agree on every
 field they share, including the explicit-empty `storageClassName: ""`,
 which requests no class. The `pvc` trait is this kind's twin: it runs the kind's own `ParseClaimProperties`,
 `ApplyClaimPolicy` and `GenerateClaim`, so the same properties build the
-same claim. Only the ownership fields differ: the claim's name, its `app`
-label, namespace and bundle. An unauthored `storageClassName` (absent or
+same claim. Only the ownership fields differ: the claim's name, its selector
+labels, namespace and bundle. An unauthored `storageClassName` (absent or
 `null`) comes from the ClusterProfile `pvc` capability's
 `storageClassName`, as the trait's does; with no
 binding it stays unset, which is the cluster's default class. **Pre-GA
@@ -640,8 +644,8 @@ which the API server mirrors into it. The long `resources` spelling of
 
 **secret** is the kind-named projection of a v1
 Secret, on the recipe of `configmap`: it emits the Secret, named after
-the component (or its `objectName`) and carrying the component's `app`
-label, and nothing else, so a workload's `secret` volume, `envFrom` or
+the component (or its `objectName`) and carrying the component's selector
+labels, and nothing else, so a workload's `secret` volume, `envFrom` or
 `secretKeyRef` names it by that name.
 
 ### Properties
@@ -755,8 +759,8 @@ namespace may hold in total; the environment policy is not applied to it.
 Each emits its object, named after
 the component,
 with the authored spec and nothing else: the handler adds no annotation and
-no label of its own, not an `app` label either. The transform then sets the component
-label on the object, as on every object a component owns.
+no label of its own. The transform then sets the selector
+labels on the object, as on every object a component owns.
 
 Like every
 component, they are in no tier unless a tier annotation or placement policy
@@ -857,13 +861,12 @@ the two.
 the same recipe: one schema key per json field of `corev1.PodSpec`, the
 property map decoded strictly into that type, two spellings of one field
 refused, and one Pod named after the component in the build namespace, with
-the authored spec. The handler adds the `app` label and nothing else: no
+the authored spec. The handler adds the two selector labels and nothing else: no
 annotation, no ServiceAccount, no `automountServiceAccountToken`, no
-resources, no probe. The `app` label (`app: <component>`, see ["The `app`
-label"](conventions.md#the-app-label)) is the one every workload kind gives its pods and the one launcher's
+resources, no probe. The labels (see ["The selector
+labels"](conventions.md#the-selector-labels)) are the ones every workload kind gives its pods and launcher's
 traits and Services select on: a `networkpolicy` trait's policy matches the
-Pod by it, and a `service` component reaches it with `selector: {app:
-<component>}`. The transform
+Pod by them. The transform
 then sets the component label, as on every object a component owns. It is a bare Pod: no controller recreates it, and it
 is not the workload shape of `webservice` or `worker` — a
 property of those (`image`, `ports`, `env` at the top level) is refused as
@@ -887,7 +890,7 @@ change its spec as they change a workload kind's pod template.
 The config implements `oam.ServiceAccountNamer`: the account is the authored
 `serviceAccountName`, or the deprecated `serviceAccount` where that one is
 unset, as the API server reads the two; with neither, the namespace's
-`default` account. The Pod carries the `app` label and the component label,
+`default` account. The Pod carries the application and component labels,
 and what `labels` and `annotations` author beside them.
 
 ### Validation
@@ -1066,34 +1069,24 @@ ReplicaSetSpec field.
 
 ### Outputs
 
-**The `app` label.** The handler adds `app: <component>` on the pod template's
-labels, beside the authored ones (see ["The `app` label"](conventions.md#the-app-label)). It
-is the label every workload kind gives its pods and the one launcher's
-traits and Services select on, so a `networkpolicy` trait's policy and a
-`service` component with `selector: {app: <component>}` reach the pods. The
-ReplicaSet itself gets no label of the handler's; the transform then sets the
-component label on the object and its template, as on every object a component
-owns.
-- An authored `template.metadata.labels.app` with the component's own label
-  value is kept. Any other value is refused, naming the component
-  (``template.metadata.labels.app: "frontend" is not the `app` label of
-  component "web" ("web")``): the label cannot say something else than what
-  the traits select.
-- A selector that matches the authored template labels and would stop
-  matching once the label is added (`app` under `DoesNotExist`, or `NotIn`
-  the label value) is refused (``selector: rules out the label `app: web`
-  …``). A selector on `app: <component>` is satisfied by the added label, so
-  the template needs no label of its own for it. A selector that cannot be
-  read as one (an expression without its `key` or `operator`, an unknown
-  operator, `values` that do not go with the operator, a key or value that
-  is no label) cannot be compared and is refused with apimachinery's reason
-  (`selector: …`). That covers what ["A label selector's match expressions"](conventions.md#a-label-selectors-match-expressions)
-  lists, so this selector is not read a second time.
+**The selector labels.** The handler puts the application and component labels
+(`<domain>/application`, `<domain>/component`) on the pod template's labels, beside the authored
+ones (see ["The selector labels"](conventions.md#the-selector-labels)). Launcher's traits and
+selectors pick the pods by them. The handler puts no label of its own on the ReplicaSet; the
+transform then sets the two on the object and its template, as on every object a component owns.
+- A value authored under either key is kept when it is launcher's, and refused otherwise. An
+  `app` label is the author's and is kept as written.
+- A selector that matches the authored template labels and would stop matching once the two
+  labels are added is refused (``selector: rules out a label launcher sets on the pods …``). A
+  selector that cannot be read as one is refused with apimachinery's reason (`selector: …`).
+- A selector that does not match the labels the pod template ends with (the authored ones, a
+  `metadata` trait's `podMetadata` labels and launcher's two) is refused when the application
+  generates. Launcher adds no `app` label.
 
-**The selector.** Left out (or `null`), it is derived: `matchLabels` with that
-`app` label alone. An authored one is emitted as written. `spec.selector` is
-immutable, so removing an authored selector that differs from the derived one,
-from a ReplicaSet that exists, is a change the API server refuses.
+**The selector.** Left out (or `null`), it is derived: `matchLabels` with the two selector
+labels. An authored one is emitted as written. `spec.selector` is immutable, so removing an
+authored selector that differs from the derived one, from a ReplicaSet that exists, is a change the
+API server refuses.
 
 **Traits.** A trait target as the `pod` kind is: `security-context`, a
 `configmap` trait's `mountPath` and an `external-secret` trait's
@@ -1141,7 +1134,7 @@ emit and name the field under the object (`spec.replicas`,
 
 **Known difference:** template delivery (`helmtemplate`), `passthrough` and
 `manifests` do not refuse `priority`, `overhead` or `activeDeadlineSeconds`
-on a ReplicaSet they emit, do not require a selector and add no `app` label;
+on a ReplicaSet they emit and do not require a selector;
 the API server decides there. They do refuse ephemeral containers and an
 untagged or `:latest` image, an image volume's included.
 
@@ -1161,8 +1154,8 @@ one schema key per json field of `corev1.ReplicationControllerSpec`
 (`replicas`, `minReadySeconds`, `selector`, `template`), the property map
 decoded strictly into that type, and one ReplicationController named after
 the component in the build namespace, with the authored spec. What the
-`replicaset` kind states holds here — the `app` label on the pod template
-and the refusal of an authored one with another value, the three traits, the
+`replicaset` kind states holds here — the selector labels on the pod template
+and the refusal of another value under them, the three traits, the
 refusals under `template.spec` (`activeDeadlineSeconds` included), the two
 restart-rule fields and the two pod-certificate fields that are marked
 required upstream and are not checked, because no linked module shows that
@@ -1175,11 +1168,12 @@ differences:
   `matchLabels` or `matchExpressions` key is refused as not a
   ReplicationControllerSpec field.
 - `selector` is optional. An unset one stays unset, and the API server
-  defaults it to the pod template's labels, the `app` label included.
+  defaults it to the pod template's labels, the selector labels included.
 - `template` is required (`template: required`). The API type holds it by
   pointer, so an unauthored one would be emitted without pods to create.
-- No selector is refused against the `app` label: a map selector asks only
-  for labels to be present, which a further label on the pods cannot break.
+- A map selector asks only for labels to be present, so a further label on the
+  pods cannot break it; one that requires another value under a selector label is
+  refused.
 
 ### Outputs
 
@@ -1210,7 +1204,7 @@ refused, the object's own `kind`, `apiVersion` and `metadata` included
 ### Outputs
 
 **It is stored, not run.** No controller creates pods from a PodTemplate, so
-the handler adds no `app` label to the template (an authored `app` label is
+the handler adds no label of its own to the template (an authored one is
 carried as written), the config reports no ServiceAccount
 (`oam.ServiceAccountNamer` is not implemented, so an `rbac` trait binds the
 component name), and it is not a trait target: a `configmap` trait's
@@ -1508,7 +1502,7 @@ listed under Validation.
 
 **`serviceName` names the governing Service, which the component does
 not emit.** Author it as a headless `service` component (`clusterIP:
-None`, selecting `app: <component>`) and name it here. It has no default:
+None`, its `selector` the StatefulSet component's two selector labels) and name it here. It has no default:
 unset, the StatefulSet carries `serviceName: ""`. An authored value must be
 a valid Service name, a DNS-1123 label (at most 63 characters, lowercase
 letters, digits and `-`, starting and ending with a letter or digit), and
@@ -1560,27 +1554,27 @@ Outputs). The kind's fill report holds that class and nothing else.
 
 ### Outputs
 
-**The `app` label.** The handler adds `app: <component>` on the pod template's
-labels, beside the authored ones (see ["The `app`
-label"](conventions.md#the-app-label)). It is the label launcher's traits and
-Services select on. The StatefulSet itself gets no label of the handler's; the
-transform then sets the component
-label on the object and its template, as on every object a component owns. The
+**The selector labels.** The handler puts the application and component labels
+(`<domain>/application`, `<domain>/component`) on the pod template's labels, beside the authored
+ones (see ["The selector labels"](conventions.md#the-selector-labels)). Launcher's traits and
+selectors pick the pods by them. The handler puts no label of its own on the StatefulSet; the
+transform then sets the two on the object and its template, as on every object a component owns. The
 claim templates take no component label: the API server refuses a change to
 `volumeClaimTemplates` of a StatefulSet that exists, and the controller does not
 relabel a claim it created before.
-- An authored `template.metadata.labels.app` with the component's own label
-  value is kept. Any other value is refused, naming the component.
-- A selector that matches the authored template labels and would stop
-  matching once the label is added (`app` under `DoesNotExist`, or `NotIn` the
-  label value) is refused (``selector: rules out the label `app: db` …``). A
-  selector that cannot be read as one is refused with apimachinery's reason
-  (`selector: …`), as on `replicaset`.
+- A value authored under either key is kept when it is launcher's, and refused otherwise. An
+  `app` label is the author's and is kept as written.
+- A selector that matches the authored template labels and would stop matching once the two
+  labels are added is refused (``selector: rules out a label launcher sets on the pods …``). A
+  selector that cannot be read as one is refused with apimachinery's reason (`selector: …`).
+- A selector that does not match the labels the pod template ends with (the authored ones, a
+  `metadata` trait's `podMetadata` labels and launcher's two) is refused when the application
+  generates. Launcher adds no `app` label.
 
-**The selector.** Left out (or `null`), it is derived: `matchLabels` with that
-`app` label alone. An authored one is emitted as written. `spec.selector` is
-immutable, so removing an authored selector that differs from the derived one,
-from a StatefulSet that exists, is a change the API server refuses.
+**The selector.** Left out (or `null`), it is derived: `matchLabels` with the two selector
+labels. An authored one is emitted as written. `spec.selector` is immutable, so removing an
+authored selector that differs from the derived one, from a StatefulSet that exists, is a change the
+API server refuses.
 
 **The platform's storage class.** A claim template that authors no
 `spec.storageClassName` (absent or null) gets the `storageClassName` of the
@@ -1593,8 +1587,8 @@ capability's, at `volumeClaimTemplates[<n>].spec.storageClassName`.
 **Endpoints.** The kind declares one endpoint per port of
 `template.spec.containers[0]`, in the authored order (see ["Main container
 ports"](common-config.md#main-container-ports)). Containers after the first
-declare none. It emits no Service: author a `service` component selecting
-`app: <component>`, headless for the governing Service, and put routing traits
+declare none. It emits no Service: author a `service` component whose `selector` is the
+component's two selector labels, headless for the governing Service, and put routing traits
 on it.
 
 **Traits.** `scaler` is available: the HorizontalPodAutoscaler scales the
@@ -1663,6 +1657,9 @@ the spec as the API shapes it:
       matchLabels:
         app: db
     template:
+      metadata:
+        labels:
+          app: db
       spec:
         containers:
           - name: db
@@ -1745,29 +1742,30 @@ fill report of the kind is empty.
 
 ### Outputs
 
-**The `app` label.** The handler adds `app: <component>` on the pod template's
-labels, beside the authored ones (see ["The `app` label"](conventions.md#the-app-label)).
-It is the label launcher's traits and Services select on. The DaemonSet itself
-gets no label of the handler's; the transform then sets the component label on
-the object and its template, as on every object a component owns.
-- An authored `template.metadata.labels.app` with the component's own label
-  value is kept. Any other value is refused, naming the component.
-- A selector that matches the authored template labels and would stop
-  matching once the label is added (`app` under `DoesNotExist`, or `NotIn` the
-  label value) is refused (``selector: rules out the label `app: agent` …``). A
-  selector that cannot be read as one is refused with apimachinery's reason
-  (`selector: …`), as on `replicaset`.
+**The selector labels.** The handler puts the application and component labels
+(`<domain>/application`, `<domain>/component`) on the pod template's labels, beside the authored
+ones (see ["The selector labels"](conventions.md#the-selector-labels)). Launcher's traits and
+selectors pick the pods by them. The handler puts no label of its own on the DaemonSet; the
+transform then sets the two on the object and its template, as on every object a component owns.
+- A value authored under either key is kept when it is launcher's, and refused otherwise. An
+  `app` label is the author's and is kept as written.
+- A selector that matches the authored template labels and would stop matching once the two
+  labels are added is refused (``selector: rules out a label launcher sets on the pods …``). A
+  selector that cannot be read as one is refused with apimachinery's reason (`selector: …`).
+- A selector that does not match the labels the pod template ends with (the authored ones, a
+  `metadata` trait's `podMetadata` labels and launcher's two) is refused when the application
+  generates. Launcher adds no `app` label.
 
-**The selector.** Left out (or `null`), it is derived: `matchLabels` with that
-`app` label alone. An authored one is emitted as written. `spec.selector` is
-immutable, so removing an authored selector that differs from the derived one,
-from a DaemonSet that exists, is a change the API server refuses.
+**The selector.** Left out (or `null`), it is derived: `matchLabels` with the two selector
+labels. An authored one is emitted as written. `spec.selector` is immutable, so removing an
+authored selector that differs from the derived one, from a DaemonSet that exists, is a change the
+API server refuses.
 
 **Endpoints.** The kind declares one endpoint per port of
 `template.spec.containers[0]`, in the authored order (see ["Main container
 ports"](common-config.md#main-container-ports)). Containers after the first
-declare none. It emits no Service: author a `service` component selecting
-`app: <component>` to expose the pods, and put routing traits on it.
+declare none. It emits no Service: author a `service` component whose `selector` is the
+component's two selector labels to expose the pods, and put routing traits on it.
 
 **Traits.** `scaler` and `disruption` are not available: the kind has no scale
 subresource for an autoscaler, and the `disruption` trait refuses it. The
@@ -1819,6 +1817,9 @@ the spec as the API shapes it:
       matchLabels:
         app: agent
     template:
+      metadata:
+        labels:
+          app: agent
       spec:
         containers:
           - name: agent
@@ -1884,13 +1885,11 @@ the old posture. The fill report of the kind is empty.
 
 ### Outputs
 
-**The `app` label.** The handler adds one thing: `app: <component>` on the
-labels of `jobTemplate.spec.template`, beside the authored ones (see ["The `app`
-label"](conventions.md#the-app-label)). An authored `app` there with the
-component's own value is kept; any other value is refused. An authored `app` on
-`jobTemplate.metadata.labels` is kept as authored. The transform then sets the
-component label on the object and its templates, as on every object a
-component owns.
+**The selector labels.** The handler adds one thing: the application and component labels on
+the labels of `jobTemplate.spec.template`, beside the authored ones (see ["The selector
+labels"](conventions.md#the-selector-labels)). A value authored there under either key that is
+not launcher's is refused. The transform then sets the two on the object and its templates, as
+on every object a component owns.
 
 **Endpoints.** None: a cronjob may declare container ports but serves nothing.
 It emits no Service.
@@ -2002,12 +2001,12 @@ The fill report of the kind is empty.
 
 ### Outputs
 
-**The `app` label.** The handler adds `app: <component>` on the labels of
-`template`, beside the authored ones; an authored `app` with another value is
-refused. The Job object carries no label of the handler's. A selector is the
-author's alone: left out, the job controller generates one and its matching
-pod labels, so writing one here would fight it. An authored `selector` that
-rules out the `app` label the handler adds is refused.
+**The selector labels.** The handler puts the application and component labels on the labels
+of `template`, beside the authored ones; a value authored under either key that is not
+launcher's is refused. The handler puts no label of its own on the Job object. A selector is
+the author's alone: left out, the job controller generates one and its matching pod labels, so
+writing one here would fight it. An authored `selector` that does not match the labels the
+template ends with, or that rules out a label the handler adds, is refused.
 
 **Endpoints.** None: a job may declare container ports but serves nothing. It
 emits a `Job` and nothing else.
@@ -2053,7 +2052,7 @@ fresh Job.
 - Under `template.spec`, what the `pod` kind refuses of its own spec, by the
   same checks and named by path.
 - A selector that matches the authored template labels and would stop matching
-  once the `app` label is added.
+  once the selector labels are added.
 - A key that is not a field of the upstream type, a reshaped key included.
 
 The Job's name is at most 63 characters: the API server writes it as the

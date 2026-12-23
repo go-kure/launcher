@@ -9,14 +9,14 @@ import (
 
 // containerPortEndpoints is the endpoints of a workload component (deployment,
 // daemonset, statefulset): one per port its main container declares, in the
-// authored order. The selector is the one the workload's pods carry,
-// `app: oam.ComponentLabelValue(name)` (appLabels), never the object name. Name
+// authored order. selector is the labels the workload's pods carry
+// (oam.Component.SelectorLabels), never the object name. Name
 // is the container port's name, empty for an unnamed port; Ports holds the
 // numeric containerPort, so a name never has to be resolved in a NetworkPolicy;
 // Protocol is the port's, an empty one meaning TCP. A component with no ports has
 // no endpoint. Sidecar ports are not the component's service surface and are not
 // listed.
-func containerPortEndpoints(componentName string, ports []corev1.ContainerPort) []netpol.Endpoint {
+func containerPortEndpoints(selector map[string]string, ports []corev1.ContainerPort) []netpol.Endpoint {
 	if len(ports) == 0 {
 		return nil
 	}
@@ -24,7 +24,7 @@ func containerPortEndpoints(componentName string, ports []corev1.ContainerPort) 
 	for _, p := range ports {
 		eps = append(eps, netpol.Endpoint{
 			Name:        p.Name,
-			PodSelector: selectorFrom(appLabels(componentName)),
+			PodSelector: selectorFrom(selector),
 			Ports:       []intstr.IntOrString{intstr.FromInt32(p.ContainerPort)},
 			Protocol:    p.Protocol,
 		})

@@ -3,7 +3,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   labels:
-    app: queue-worker
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: queue-worker
   name: queue-worker
   namespace: default
@@ -11,12 +11,13 @@ spec:
   replicas: 3
   selector:
     matchLabels:
-      app: queue-worker
+      launcher.gokure.dev/application: my-app
+      launcher.gokure.dev/component: queue-worker
   strategy: {}
   template:
     metadata:
       labels:
-        app: queue-worker
+        launcher.gokure.dev/application: my-app
         launcher.gokure.dev/component: queue-worker
     spec:
       containers:
@@ -37,13 +38,15 @@ spec:
       topologySpreadConstraints:
       - labelSelector:
           matchLabels:
-            app: queue-worker
+            launcher.gokure.dev/application: my-app
+            launcher.gokure.dev/component: queue-worker
         maxSkew: 1
         topologyKey: kubernetes.io/hostname
         whenUnsatisfiable: DoNotSchedule
       - labelSelector:
           matchLabels:
-            app: queue-worker
+            launcher.gokure.dev/application: my-app
+            launcher.gokure.dev/component: queue-worker
         maxSkew: 1
         topologyKey: topology.kubernetes.io/zone
         whenUnsatisfiable: ScheduleAnyway
@@ -59,7 +62,7 @@ automountServiceAccountToken: false
 kind: ServiceAccount
 metadata:
   labels:
-    app: queue-worker
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: queue-worker
   name: queue-worker
   namespace: default
@@ -68,7 +71,7 @@ apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   labels:
-    app: queue-worker
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: queue-worker
   name: queue--worker-shared
   namespace: default

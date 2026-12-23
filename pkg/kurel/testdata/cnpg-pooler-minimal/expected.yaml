@@ -2,6 +2,7 @@ apiVersion: postgresql.cnpg.io/v1
 kind: Pooler
 metadata:
   labels:
+    launcher.gokure.dev/application: test-db
     launcher.gokure.dev/component: postgres-pooler
   name: postgres-pooler
   namespace: default

@@ -84,7 +84,7 @@ parameters are not substituted in it.
   [`examples/redis-trait`](https://github.com/go-kure/launcher/tree/main/examples/redis-trait) asks
   for a `sidecar`.
 - `self.name` is the name of the carrier, `self.application` the name of its document, and
-  `self.appLabel` the value of the `app` label its pods carry.
+  `self.selector` the two labels its pods are selected by.
 - A trait publishes its `inputs` as the schema of its properties, so an author who writes a
   property the trait does not declare is refused.
 

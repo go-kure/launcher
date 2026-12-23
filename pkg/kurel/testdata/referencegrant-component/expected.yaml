@@ -2,6 +2,7 @@ apiVersion: gateway.networking.k8s.io/v1
 kind: ReferenceGrant
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: routes-to-services
   name: routes-to-services
   namespace: default
@@ -18,6 +19,7 @@ apiVersion: gateway.networking.k8s.io/v1
 kind: ReferenceGrant
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: gateway-to-certificate
   name: edge-reads-wildcard-tls
   namespace: default

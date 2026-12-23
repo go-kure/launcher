@@ -3,6 +3,7 @@ driverName: ebs.csi.aws.com
 kind: VolumeAttributesClass
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: fast-io
   name: fast-io
 parameters:
@@ -14,6 +15,7 @@ driverName: ebs.csi.aws.com
 kind: VolumeAttributesClass
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: slow-io
   name: slow-io
 parameters:

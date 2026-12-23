@@ -682,6 +682,9 @@ one object, named after the component. `objectName` gives that object another na
       matchLabels:
         app: api
     template:
+      metadata:
+        labels:
+          app: api
       spec:
         containers:
           - name: api
@@ -694,8 +697,8 @@ DNS-1123 subdomain used as given or refused, and the kind's own name rule then r
 it runs on a component name (a Service's is a DNS-1123 label, a CronJob's at most 52
 characters, a Job's at most 63).
 
-It names the object alone. The component keeps its name everywhere else: the `app` label, the
-pod template's labels, the selectors, the component label, the main container, and every name
+It names the object alone. The component keeps its name everywhere else: the component label, the
+pod template's labels, the selectors, the main container, and every name
 a trait derives (`<component>-hpa`, a `configmap` trait's default). The one exception is the
 endpoint selector of a `cnpg-cluster` or `cnpg-pooler` component: it matches the pods the
 object owns, so it is built from the object name.
@@ -855,10 +858,8 @@ The engine refuses, as a `TransformError` naming the component, the property and
   one, as at every property;
 - a label key or value, or an annotation key, the API server refuses (the apimachinery
   rules), and annotations whose keys and values hold more than 262144 bytes together;
-- the `app` label with another value than `ComponentLabelValue` of the component's name,
-  which the kinds that set `app` select by;
-- the component label key (`ComponentLabelKey`, or the key derived from `Domain`) with
-  another value than the one launcher gives the component. The ownership wrapper refuses
+- the application or component label key (both derived from `Domain`) with
+  another value than the one launcher writes. The ownership wrapper refuses
   that value on every generated object ([Component label and ownership](labels-and-ownership.md#component-label-and-ownership)); here the refusal
   names the property that holds it.
 

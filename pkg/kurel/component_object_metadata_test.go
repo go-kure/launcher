@@ -203,12 +203,12 @@ func TestObjectMetadata_Refusals(t *testing.T) {
 		annotations map[string]any
 		want        []string
 	}{
-		{name: "the app label with another value, on a workload", typ: "deployment", props: rawDeploymentPropsWith(nil),
-			labels: map[string]any{"app": "other"},
-			want:   []string{`component "widget"`, `labels["app"]`, `"other" is not the `}},
-		{name: "the app label with another value, on a kind that sets none", typ: "storageclass", props: storageClass,
-			labels: map[string]any{"app": "other"},
-			want:   []string{`component "widget"`, `labels["app"]`}},
+		{name: "the component label with another value, on a workload", typ: "deployment", props: rawDeploymentPropsWith(nil),
+			labels: map[string]any{kurelComponentLabel: "other"},
+			want:   []string{`component "widget"`, kurelComponentLabel, `"other"`}},
+		{name: "the component label with another value, on a kind that sets none", typ: "storageclass", props: storageClass,
+			labels: map[string]any{kurelComponentLabel: "other"},
+			want:   []string{`component "widget"`, kurelComponentLabel}},
 		{name: "the component label with another value", typ: "configmap", props: map[string]any{"data": map[string]any{"k": "v"}},
 			labels: map[string]any{oam.ComponentLabelKeyForDomain(kurelDomain): "other"},
 			want:   []string{`component "widget"`, `is not the component label of component "widget" ("widget")`}},

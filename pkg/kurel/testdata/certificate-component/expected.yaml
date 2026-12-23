@@ -2,6 +2,7 @@ apiVersion: cert-manager.io/v1
 kind: Certificate
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: shop-tls
   name: shop-tls
   namespace: default
@@ -34,6 +35,7 @@ apiVersion: cert-manager.io/v1
 kind: Certificate
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: internal
   name: internal
   namespace: default

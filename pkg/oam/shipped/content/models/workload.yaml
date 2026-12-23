@@ -333,10 +333,7 @@ spec:
       when: ${ inputs.monitoring != null && inputs.mode == 'service' }
       properties:
         selector:
-          matchLabels:
-            app: >-
-              ${ inputs.mode == 'service' && inputs.exposure == null ? components.svc.deployment.name :
-              (inputs.mode == 'service' && inputs.exposure != null ? components.svcx.deployment.name : null) }
+          matchLabels: "${ self.selector }"
         endpoints:
           - >-
             ${ 'port' in inputs.monitoring && type(inputs.monitoring.port) == int ?
@@ -353,10 +350,7 @@ spec:
       when: ${ inputs.monitoring != null && inputs.mode != 'service' }
       properties:
         selector:
-          matchLabels:
-            app: >-
-              ${ inputs.mode == 'worker' ? components.wrk.deployment.name :
-              (inputs.mode == 'job' ? components.job.name : null) }
+          matchLabels: "${ self.selector }"
         podMetricsEndpoints:
           - >-
             ${ type(inputs.monitoring.port) == int ?

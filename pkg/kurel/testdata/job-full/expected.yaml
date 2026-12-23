@@ -2,6 +2,7 @@ apiVersion: batch/v1
 kind: Job
 metadata:
   labels:
+    launcher.gokure.dev/application: my-job
     launcher.gokure.dev/component: migrate
   name: migrate
   namespace: default
@@ -24,7 +25,7 @@ spec:
   template:
     metadata:
       labels:
-        app: migrate
+        launcher.gokure.dev/application: my-job
         launcher.gokure.dev/component: migrate
     spec:
       containers:

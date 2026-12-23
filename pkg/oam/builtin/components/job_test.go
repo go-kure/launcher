@@ -95,7 +95,7 @@ func TestJobHandler_EmitsAuthoredSpec(t *testing.T) {
 	if err := yaml.UnmarshalStrict([]byte(jobRich), &want); err != nil {
 		t.Fatalf("decoding the test spec: %v", err)
 	}
-	want.Template.Labels["app"] = "batch"
+	want.Template.Labels[clComponentKey] = "batch"
 	job := jobGenerate(t, "batch", ptObject(t, jobRich), ptStrictPolicy(), nil)
 	if job.APIVersion != "batch/v1" || job.Kind != "Job" {
 		t.Errorf("GVK = %s %s, want batch/v1 Job", job.APIVersion, job.Kind)
@@ -104,21 +104,19 @@ func TestJobHandler_EmitsAuthoredSpec(t *testing.T) {
 		t.Errorf("namespace = %q, want the build namespace %q", job.Namespace, coreKindNamespace)
 	}
 	if !reflect.DeepEqual(job.Spec, want) {
-		t.Errorf("spec differs from the authored one plus the app label:\n got %+v\nwant %+v", job.Spec, want)
+		t.Errorf("spec differs from the authored one plus the component label:\n got %+v\nwant %+v", job.Spec, want)
 	}
 	if q := job.Spec.Template.Spec.Containers[0].Resources.Limits[corev1.ResourceCPU]; q.String() != "1" {
 		t.Errorf("cpu limit = %s, want 1", q.String())
 	}
 }
 
-// TestJobHandler_AppLabel: the pod template carries the `app` label every
-// workload kind gives its pods, with the component's label value: the name
-// itself up to 63 characters, its projection beyond. The authored labels stay,
-// and no selector is made up.
-func TestJobHandler_AppLabel(t *testing.T) {
+// TestJobHandler_SelectorLabels: the pod template carries the component label
+// beside the authored labels.
+func TestJobHandler_SelectorLabels(t *testing.T) {
 	for _, name := range []string{"batch", "batch-" + strings.Repeat("a", 40)} {
 		job := jobGenerate(t, name, ptObject(t, jobPlain(htPlainPod)), nil)
-		want := map[string]string{"tier": "batch", "app": oam.ComponentLabelValue(name)}
+		want := map[string]string{"tier": "batch", clComponentKey: oam.ComponentLabelValue(name)}
 		if !maps.Equal(job.Spec.Template.Labels, want) {
 			t.Errorf("%s: template labels = %v, want %v", name, job.Spec.Template.Labels, want)
 		}
@@ -153,37 +151,27 @@ func jobLabelled(selector map[string]any, labels map[string]any) map[string]any 
 	return props
 }
 
-// TestJobHandler_AuthoredAppLabel: an authored template label `app` is kept
-// when it is the component's own label value and refused, naming the component,
-// when it is another: traits and Services select the component's pods by that
-// label, so it cannot say something else.
-func TestJobHandler_AuthoredAppLabel(t *testing.T) {
+// TestJobHandler_AuthoredSelectorLabel: an authored component label with the
+// component's own value is kept.
+func TestJobHandler_AuthoredSelectorLabel(t *testing.T) {
 	value := oam.ComponentLabelValue("batch")
-	job := jobGenerate(t, "batch", jobLabelled(nil, map[string]any{"app": value}), nil)
-	if want := map[string]string{"app": value}; !maps.Equal(job.Spec.Template.Labels, want) {
+	job := jobGenerate(t, "batch", jobLabelled(nil, map[string]any{clComponentKey: value}), nil)
+	if want := map[string]string{clComponentKey: value}; !maps.Equal(job.Spec.Template.Labels, want) {
 		t.Errorf("template labels = %v, want %v", job.Spec.Template.Labels, want)
-	}
-	for name, authored := range map[string]string{"another value": "frontend", "empty": ""} {
-		t.Run(name, func(t *testing.T) {
-			err := coreKindErr(&components.JobHandler{}, "job", "batch", jobLabelled(nil, map[string]any{"tier": "batch", "app": authored}))
-			want := "template.metadata.labels.app: " + `"` + authored + `"` + " is not the `app` label of component \"batch\""
-			if err == nil || !strings.Contains(err.Error(), want) {
-				t.Fatalf("err = %v, want one mentioning %q", err, want)
-			}
-		})
 	}
 }
 
-// TestJobHandler_SelectorAndTheAppLabel: a Job takes a selector only as the
-// author's own (manualSelector). One that matches the authored template labels
-// and stops matching once the `app` label is on them is refused. One on the
-// `app` label's own value is satisfied by the label launcher adds. One that
-// does not match the authored labels either is the API server's to refuse. One
-// that cannot be read as a selector is refused with apimachinery's reason.
-func TestJobHandler_SelectorAndTheAppLabel(t *testing.T) {
-	const rulesOut = "selector: rules out the label `app: batch`, which launcher sets on the pods of component \"batch\""
+// TestJobHandler_SelectorAndTheSelectorLabels: a Job takes a selector only as
+// the author's own (manualSelector). One that matches the authored template
+// labels and stops matching once launcher's labels are on them is refused. One
+// on the component label's own value is satisfied by the label launcher adds.
+// One that does not match the authored labels either is the API server's to
+// refuse. One that cannot be read as a selector is refused with apimachinery's
+// reason.
+func TestJobHandler_SelectorAndTheSelectorLabels(t *testing.T) {
+	const rulesOut = "selector: rules out a label launcher sets on the pods of component \"batch\""
 	expr := func(op string, values ...any) map[string]any {
-		e := map[string]any{"key": "app", "operator": op}
+		e := map[string]any{"key": clComponentKey, "operator": op}
 		if values != nil {
 			e["values"] = values
 		}
@@ -197,7 +185,7 @@ func TestJobHandler_SelectorAndTheAppLabel(t *testing.T) {
 		"app must not exist":              {expr("DoesNotExist"), map[string]any{"tier": "batch"}, rulesOut},
 		"app not in the label value":      {expr("NotIn", "batch"), map[string]any{"tier": "batch"}, rulesOut},
 		"app not in another value":        {expr("NotIn", "db"), map[string]any{"tier": "batch"}, ""},
-		"app is the label value":          {map[string]any{"matchLabels": map[string]any{"app": "batch"}}, nil, ""},
+		"app is the label value":          {map[string]any{"matchLabels": map[string]any{clComponentKey: "batch"}}, nil, ""},
 		"no match on the authored labels": {map[string]any{"matchLabels": map[string]any{"tier": "db"}}, map[string]any{"tier": "batch"}, ""},
 		"an unknown operator":             {expr("Bogus"), map[string]any{"tier": "batch"}, `selector: "Bogus" is not a valid label selector operator`},
 	} {

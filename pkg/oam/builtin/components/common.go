@@ -4062,8 +4062,12 @@ func applyProbes(container *corev1.Container, probes ProbeConfig) {
 	}
 }
 
-// appLabels returns the label set a component's generated resources carry, as a
-// fresh map on every call.
+// componentSelectorLabels returns the labels of the pods of the component a
+// config was built for, which every selector launcher writes for them matches
+// on, as a fresh map on every call: set, what the config's ToApplicationConfig
+// read off the component (oam.Component.SelectorLabels: the application and the
+// component label), else, for a config built by hand, the component label of
+// name alone under the default domain.
 //
 // The invariant it serves: no two fields of a generated object, and no two
 // generated objects, ever share one label map. These maps leave the package on
@@ -4072,21 +4076,23 @@ func applyProbes(container *corev1.Container, probes ProbeConfig) {
 // edit into an edit of everything reachable from it. Call this once per
 // assignment rather than hoisting the result into a variable used twice.
 //
-// The value is oam.ComponentLabelValue(name), never the raw component name: a
-// name may be up to 253 characters and a label value at most 63
-// (go-kure/launcher#572). Every label and selector built here goes through that
-// one function, so a selector always matches the labels it targets.
-func appLabels(name string) map[string]string {
-	return map[string]string{"app": oam.ComponentLabelValue(name)}
+// Each value is oam.ComponentLabelValue of a name, never the raw name: a name
+// may be up to 253 characters and a label value at most 63
+// (go-kure/launcher#572).
+func componentSelectorLabels(set map[string]string, name string) map[string]string {
+	if len(set) == 0 {
+		return (&oam.Component{Name: name}).SelectorLabels()
+	}
+	return maps.Clone(set)
 }
 
-// derivedAppSelector is the derived mark of the `selector` that appSelector fills.
-const derivedAppSelector = "matchLabels with app set to the component name (shortened past 63 characters), the label launcher puts on the pods."
+// derivedSelector is the derived mark of the `selector` that podSelector fills.
+const derivedSelector = "matchLabels with the component's `<domain>/application` and `<domain>/component` labels, which launcher puts on the pods."
 
-// appSelector is the selector launcher derives for a workload that authors
-// none: the `app` label of the component name (appLabels).
-func appSelector(name string) *metav1.LabelSelector {
-	return selectorFrom(appLabels(name))
+// podSelector is the selector launcher derives for a workload that authors
+// none: componentSelectorLabels.
+func podSelector(set map[string]string, name string) *metav1.LabelSelector {
+	return selectorFrom(componentSelectorLabels(set, name))
 }
 
 // selectorFrom returns a label selector over its own copy of labels.

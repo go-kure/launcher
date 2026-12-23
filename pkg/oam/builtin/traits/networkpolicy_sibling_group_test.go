@@ -32,7 +32,7 @@ func (r ownPodsRule) LowerComponent(c *oam.Component, _ oam.LoweringContext) (oa
 	return oam.LoweringResult{Components: []oam.Component{
 		{Name: c.Name, Type: "role-deployment", Properties: map[string]any{"image": "ghcr.io/example/web:1.0"}, Traits: r.depTraits},
 		{Name: c.Name, Type: "service", Properties: map[string]any{
-			"selector": map[string]any{"app": c.Name},
+			"selector": map[string]any{"gokure.dev/component": c.Name},
 			"ports":    r.ports,
 		}, Traits: c.Traits},
 	}}, nil
@@ -85,8 +85,8 @@ func assertAllow(t *testing.T, np *networkingv1.NetworkPolicy, wantSelector map[
 }
 
 var (
-	componentLabel = map[string]string{"gokure.dev/component": "web"}
-	selectorLabel  = map[string]string{"app": "web"}
+	componentLabel = map[string]string{"gokure.dev/application": "myapp", "gokure.dev/component": "web"}
+	selectorLabel  = map[string]string{"gokure.dev/component": "web"}
 	identityPorts  = []any{map[string]any{"name": "http", "port": 8080}}
 )
 

@@ -2393,8 +2393,8 @@ func TestIngressHandler_Apply_CustomServiceName(t *testing.T) {
 		t.Errorf("backend.service.name = %q, want \"postgres-primary\"", gotName)
 	}
 	// Label must use the component name, not the K8s Service name
-	if got := ingress.Labels["app"]; got != "my-statefulset" {
-		t.Errorf("ingress label app = %q, want \"my-statefulset\"", got)
+	if got := ingress.Labels["gokure.dev/component"]; got != "my-statefulset" {
+		t.Errorf("ingress component label = %q, want \"my-statefulset\"", got)
 	}
 }
 

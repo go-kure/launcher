@@ -2,6 +2,7 @@ apiVersion: postgresql.cnpg.io/v1
 kind: Database
 metadata:
   labels:
+    launcher.gokure.dev/application: test-db
     launcher.gokure.dev/component: postgres-orders
   name: postgres-orders
   namespace: default

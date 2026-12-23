@@ -39,7 +39,7 @@ const inlineTraitParts = `  inputs:
           metadata:
             name: "${ self.name }-${ inputs.n }"
           data:
-            app: "${ self.appLabel }"
+            app: "${ self.selector['gokure.dev/component'] }"
             application: "${ self.application }"
     - id: second
       name: second
@@ -95,8 +95,9 @@ func TestTraitInlines_ReadsAnInputAndSelf(t *testing.T) {
 	}
 }
 
-// self.appLabel is the label value of the carrier's name, which is shortened over 63 characters.
-func TestTraitScope_AppLabelOfALongName(t *testing.T) {
+// self.selector holds the label value of the carrier's name, which is shortened over 63
+// characters.
+func TestTraitScope_SelectorOfALongName(t *testing.T) {
 	tt, c := compileTraitDoc(t, traitHeader+inlineTraitParts)
 	name := strings.Repeat("a", 70)
 	want := oam.ComponentLabelValue(name)
@@ -104,15 +105,15 @@ func TestTraitScope_AppLabelOfALongName(t *testing.T) {
 		t.Fatalf("the label value of a %d-character name is not shortened", len(name))
 	}
 	sc := model.TraitScope(tt, nil, name, "shop")
-	if sc.Self.AppLabel != want || sc.Self.Name != name || sc.Self.Application != "shop" {
-		t.Fatalf("Self = %+v, want name %s, application shop, appLabel %s", sc.Self, name, want)
+	if sc.Self.Selector != nil || sc.Self.Name != name || sc.Self.Application != "shop" {
+		t.Fatalf("Self = %+v, want name %s, application shop and no selector of its own", sc.Self, name)
 	}
 	got, err := c.ManifestInlines(expandTransformer(t), sc, nil, carrierPart(name), 0)
 	if err != nil {
 		t.Fatalf("ManifestInlines: %v", err)
 	}
 	if len(got) == 0 || !strings.Contains(got[0].Inline, `app: "`+want+`"`) {
-		t.Fatalf("the cm inline does not carry the shortened appLabel %s: %+v", want, got)
+		t.Fatalf("the cm inline does not carry the shortened label value %s: %+v", want, got)
 	}
 }
 

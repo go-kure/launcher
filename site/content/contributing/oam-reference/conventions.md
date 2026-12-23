@@ -13,15 +13,17 @@ Text in square brackets is added here to say what a moved sentence refers to.
   - go-kure/launcher#396
     ["the maps themselves", at the end of the reference's sentence on the `postgresql` Cluster's `spec.inheritedMetadata`.]
 
-## The `app` label
+## The selector labels
 
 - **History:**
   - go-kure/launcher#572
-    [named after "a 10-hex-character sha256 digest" in the reference's second paragraph.]
+    [named after "a 10-hex-character sha256 digest" in the reference's first paragraph.]
   - go-kure/launcher#788
-    [named after "where the key is absent" in the reference's paragraph on the component label.]
+    [named after "where the key is absent" in the reference's paragraph on the other objects.]
   - go-kure/launcher#790
     [named after "refused when it is generated" in the same paragraph.]
+  - go-kure/launcher#2075
+    [named after "writes no `app` label" in the reference's first paragraph.]
 
 ## The object name (`objectName`)
 

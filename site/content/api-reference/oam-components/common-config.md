@@ -66,7 +66,7 @@ properties to a handler without schema validation.
 **The main container is named after the component, so a workload component
 name must be a DNS-1123 *label*, not merely a subdomain.** A component name is
 validated as a DNS-1123 subdomain (`pkg/oam/validate.go`), which permits dots,
-and that name reaches `metadata.name` unchanged and the `app:` label through
+and that name reaches `metadata.name` unchanged and the component label through
 `oam.ComponentLabelValue` (the name itself at 63 characters or fewer) — both
 accept it. It also becomes the name of the pod's main container, and a
 container name is a DNS-1123 label, which forbids dots and allows at most 63
@@ -1300,8 +1300,8 @@ Service from a port (use `webservice`, or a `service` component, for one).
 the first are not read): one endpoint per entry, in the authored order. An endpoint's `Name` is the port's
 `name` (empty when unnamed), its `Ports` hold the numeric `containerPort` alone,
 and its `Protocol` is the entry's (`TCP` when unset). Its selector is
-`app: <value>`, the label the pods carry, where the value is the component name
-as ["The `app` label"](conventions.md#the-app-label) derives it (a name over 63 characters is shortened), whatever
+the two selector labels the pods carry, valued as
+["The selector labels"](conventions.md#the-selector-labels) says (a name over 63 characters is shortened), whatever
 `objectName` or a Naming hook names the object. The type's own parse runs first, so a component it
 refuses has no endpoint and is refused in the parse's words. Sidecar ports are
 not the component's service surface and declare none. `job` and `cronjob`
@@ -1326,7 +1326,7 @@ reshaped form (see [statefulset](kinds-core-workloads.md#statefulset)). To migra
   `port: N` becomes
   `template.spec.containers[0].ports: [{name: tcp, containerPort: N}]` on `statefulset`.
 - Author the Service as a `service` component that selects the pods
-  (`selector: {app: <component>}`). For a `statefulset`'s governing Service,
+  (`selector` naming the two selector labels). For a `statefulset`'s governing Service,
   set `clusterIP: None` and name it in `serviceName`.
 - `serviceName` no longer defaults to the component name: unset, the
   StatefulSet carries `serviceName: ""`. The API server refuses a change to
@@ -1386,15 +1386,15 @@ shorthand.** Its `affinity` is `template.spec.affinity`, the raw `corev1` shape,
 as on `deployment`, `daemonset`, `job` and `cronjob`,
 so `enablePodAntiAffinity`, `topologyKey`, `podAntiAffinityType` and
 `nodeSelector` under it are refused as unknown keys. To migrate, author
-what the shorthand built: a `podAntiAffinity` term selecting `app: <component>`
-(see [The `app` label](conventions.md#the-app-label)) over the topology key, `preferred` with
+what the shorthand built: a `podAntiAffinity` term selecting the two selector labels
+(see [The selector labels](conventions.md#the-selector-labels)) over the topology key, `preferred` with
 weight 100 or `required`; and, for `nodeSelector`, a required `nodeAffinity`
 with one `In` requirement per label.
 
 - Nothing is defaulted on any of them: an unauthored key emits nothing, and a
   constraint or an affinity term selects only the pods its authored
-  `labelSelector` names. The pods a kind builds carry `app: <component>` (see
-  [The `app` label](conventions.md#the-app-label)).
+  `labelSelector` names. The pods a kind builds carry the two selector labels (see
+  [The selector labels](conventions.md#the-selector-labels)).
 - **No policy check.** `tolerations` is accepted with no capability gate and no
   `EnvironmentPolicy` method on every kind that publishes it, so a component can tolerate
   any taint, a control-plane node's included; a platform that reserves nodes
@@ -1535,7 +1535,7 @@ emits another pod kind into a group must add the method to that kind.
 | `revisionHistoryLimit` | int ≥ 0 | Old ReplicaSets retained. `0` is meaningful (retain none) and distinguishable from unset. | additive |
 | `paused` | bool | Pauses rollouts of the Deployment. | additive |
 | `progressDeadlineSeconds` | int ≥ 0 | Must be **greater than** the effective `minReadySeconds`, the cross-field rule `ValidateDeploymentSpec` applies. Both halves are compared as *effective* values, because both have an API default a document may be leaving it to: `minReadySeconds` defaults to 0 (a non-pointer `int32`, so it has no unset state) and `progressDeadlineSeconds` defaults to 600. So the rule fires in both directions — `progressDeadlineSeconds: 0` alone is rejected against the defaulted 0, and `minReadySeconds: 600` alone is rejected against the defaulted 600 — and the error names, for each half, whether the value was authored or defaulted, since either can be a field the document never mentions. | additive |
-| `selector`, `template` | — | Not authorable, and rejected with a message saying so rather than silently ignored. The selector is builder-managed (`app: <component>`) and immutable once the object exists; the pod template is projected from the component's own container and pod-level properties. | additive |
+| `selector`, `template` | — | Not authorable, and rejected with a message saying so rather than silently ignored. The selector is builder-managed (the application and component labels) and immutable once the object exists; the pod template is projected from the component's own container and pod-level properties. | additive |
 | any of the five `DeploymentSpec` properties above, authored as `null` (on `webservice` and `worker` alike); **and, on the `role-deployment` member only, any optional property of the kind** | — | Read as omission, not as a present-but-wrong type — including a typed nil, which is what a Go-constructed lowering rule produces when it assigns a nil map into an `any`. `pkg/oam`'s property validator already treats a null under an optional property as absent, so without this a component could satisfy the published schema and then fail during handler conversion. `parseDeploymentSpec` strips nulls itself, so the five fields above behave this way on `webservice` and `worker` too. The wider guarantee is the `role-deployment` member's alone (the reshaped handler that `deployment` was before it became a raw kind; no document authors it): there it covers the member's whole **top-level** surface, so `replicas: null`, `workingDir: null`, `env: null` and the rest all read as unauthored and `replicas: null` takes the default 1. This is no longer specific to that handler for a property read through one of the shared field helpers in `common.go`, which test presence with `authoredValue`, nor for the six parsers that used to read their own property with a bare map lookup rather than a helper — `envFrom`, `probes`, `lifecycle`, `securityContext`, `volumes`, `accessModes` — which were converted to the same primitive. It also covers the top-level keys that were still answered with a bare lookup and then type-checked — `passthrough`'s `clusterScoped`; `inline` and `url` on `crd` and `manifests`; and `manifests`' `scopeOverrides` — so a null there, typed or untyped, now reads as omission instead of a wrong type. That mattered because `ValidateAuthoredProperties` does not strip a top-level null, so `kurel build` used to reach the refusal. **One deliberate exception, and it is not an oversight:** the `postStart`/`preStop` handler keys (`httpGet`, `exec`, `sleep`, `tcpSocket`) still answer presence with a bare lookup, because there the rule being enforced *is* presence — `lifecycle: {preStop: {tcpSocket: null}}` must stay a refusal, since reading it as absence would let an authored-but-empty `tcpSocket` vanish and a valid sibling handler win silently, which is the exact silent-drop the surrounding paragraph rejects. The exception covers a probe's handler keys (`httpGet`, `tcpSocket`, `exec`, `grpc`) as well: `countProbeHandlers` reads them the same way, for the same reason, so a null one is refused too. Absence and authored-null are genuinely different documents for those handler keys. A `null` on a field that is required once its parent is authored (`strategy.type`) surfaces as the requiredness error, not a type error; `selector`/`template` are not optional properties, so naming either as `null` still earns the refusal above. **It now reaches nested keys too** — `securityContext: {runAsUser: null}` builds as if `runAsUser` were omitted. That fix deliberately sits *inside* each nested parser, after its unknown-key rejection, rather than in a recursive pre-strip over the property map: a recursive strip would remove `securityContext: {bogusKey: null}` before `parseSecurityContext`'s own rejection ever saw it, turning a named refusal into silence — trading one silent-drop bug for another. So a recognized nested key read through the helpers treats a null as absence, and an unrecognized one is still named and refused; both sides of that `securityContext` boundary are pinned in `role_deployment_nested_null_test.go`. The two nested map readers that used to read each entry raw now skip a null entry too, as `stringMapStrict` already did: `parseResourceList` (a `resources.requests`/`limits` quantity, where property validation deletes a null first only under the declared `cpu` and `memory` keys) and `parseLabelMap` (a `nodeSelector`, `service` `selector` or `matchLabels` value). As with `securityContext`, the skip comes after the key check: an invalid resource name or label key is still refused whatever its value, and a wrongly typed entry is still refused. A map left empty by the skip meets the empty-map refusal where one exists — `service`'s `selector: {app: null}` is refused as `selector: {}` is, rather than emitting a selector-less Service. | additive |
 
 Every field above is presence-gated: a document that authors none of them

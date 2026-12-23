@@ -88,7 +88,7 @@ func TestBuiltinDefaults_ReportDoesNotChangeTheOutput(t *testing.T) {
 	app := &oam.Application{
 		APIVersion: oam.SupportedAPIVersion,
 		Kind:       "Application",
-		Metadata:   oam.Metadata{Name: "pkg", Namespace: "default"},
+		Metadata:   oam.Metadata{Name: "probe", Namespace: "default"},
 		Spec:       oam.ApplicationSpec{Components: []oam.Component{comp}},
 	}
 	cluster, _, err := newTransformer().TransformWithPolicy(app, oam.TransformContext{Namespace: "default", Policy: p})

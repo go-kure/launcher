@@ -2,6 +2,7 @@ apiVersion: apps/v1
 kind: ReplicaSet
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: minimal
   name: minimal
   namespace: default
@@ -13,6 +14,7 @@ spec:
     metadata:
       labels:
         app: minimal
+        launcher.gokure.dev/application: my-app
         launcher.gokure.dev/component: minimal
     spec:
       containers:
@@ -24,6 +26,7 @@ apiVersion: apps/v1
 kind: ReplicaSet
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: web
   name: web
   namespace: default
@@ -44,7 +47,7 @@ spec:
       annotations:
         example.com/scrape: "true"
       labels:
-        app: web
+        launcher.gokure.dev/application: my-app
         launcher.gokure.dev/component: web
         tier: web
         track: stable

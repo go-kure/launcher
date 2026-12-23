@@ -64,13 +64,13 @@ spec:
     client: "${ components.client.name }"
   components:
     # The governing Service of the StatefulSet: no virtual IP, so each pod has a stable DNS name.
-    # The pods carry the instance label the model writes, and every selector below names it.
+    # Neither Service nor the StatefulSet names a selector: each takes launcher's, the application
+    # and component labels the pods carry. The budget, which derives none, reads them as
+    # self.selector.
     - id: headless
       type: service@v1
       properties:
         clusterIP: None
-        selector:
-          app.kubernetes.io/instance: "${ self.name }"
         ports: >-
           ${ inputs.ports.map(p, {'name': p.name, 'port': p.port,
           'protocol': 'protocol' in p ? p.protocol : 'TCP'}) }
@@ -78,8 +78,6 @@ spec:
     - id: client
       type: service@v1
       properties:
-        selector:
-          app.kubernetes.io/instance: "${ self.name }"
         ports: >-
           ${ inputs.ports.map(p, {'name': p.name, 'port': p.port,
           'protocol': 'protocol' in p ? p.protocol : 'TCP'}) }
@@ -99,13 +97,8 @@ spec:
       properties:
         replicas: "${ inputs.replicas }"
         serviceName: "${ components.headless.name }"
-        selector:
-          matchLabels:
-            app.kubernetes.io/instance: "${ self.name }"
         template:
           metadata:
-            labels:
-              app.kubernetes.io/instance: "${ self.name }"
             annotations: >-
               ${ inputs.restartToken != null ?
               {'launcher.gokure.dev/restart-token': inputs.restartToken} : {} }
@@ -139,5 +132,4 @@ spec:
       properties:
         maxUnavailable: "${ inputs.disruption.maxUnavailable }"
         selector:
-          matchLabels:
-            app.kubernetes.io/instance: "${ self.name }"
+          matchLabels: "${ self.selector }"

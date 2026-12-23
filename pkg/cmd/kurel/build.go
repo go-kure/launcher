@@ -108,6 +108,7 @@ func runBuild(cmd *cobra.Command, arg string, opts *buildOptions) error {
 		return errors.Errorf("--values and --set require a kurel.yaml package descriptor in %q", appDir)
 	}
 
+	var packageMeta oam.PackageMetadata
 	if kurelExists == nil {
 		// Package mode: resolve parameters before parsing.
 		kurelData, err := os.ReadFile(kurelPath)
@@ -118,6 +119,7 @@ func runBuild(cmd *cobra.Command, arg string, opts *buildOptions) error {
 		if err != nil {
 			return errors.Wrapf(err, "parsing package file %q", kurelPath)
 		}
+		packageMeta = pkg.Metadata
 
 		supplied, err := loadSuppliedValues(opts)
 		if err != nil {
@@ -179,6 +181,8 @@ func runBuild(cmd *cobra.Command, arg string, opts *buildOptions) error {
 	res, err := libkurel.Render(transformer, libkurel.RenderInput{
 		Application:        app,
 		ApplicationSource:  appPath,
+		PackageName:        packageMeta.Name,
+		PackageVersion:     packageMeta.Version,
 		Profile:            profile,
 		ProfileSource:      opts.profilePath,
 		ClusterID:          opts.clusterID,

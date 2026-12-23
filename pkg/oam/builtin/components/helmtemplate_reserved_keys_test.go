@@ -77,7 +77,7 @@ func htReservedCluster(t *testing.T, srvURL string) (*stack.Cluster, *stack.Appl
 				"values":  map[string]any{"replicas": 3},
 			},
 		}}},
-	}, oam.TransformContext{Namespace: "demo", ReservedMetadataKeys: []string{htReservedPrefix}, ComponentLabelKey: htComponentKey})
+	}, oam.TransformContext{Namespace: "demo", ReservedMetadataKeys: []string{htReservedPrefix}, Domain: "example.org"})
 	if err != nil {
 		t.Fatalf("Transform: %v", err)
 	}

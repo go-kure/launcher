@@ -346,8 +346,8 @@ parse) and refuses them with its own text.
   read in another.
   `monitoring.port` is required in `worker` and `job` mode; without it the build fails with
   `no such key: port` and names the entry of `spec.components`.
-- The scrape selects the `app` label of the workload by the name of its Deployment (the Job's name in
-  `job` mode). A `Naming` hook that renames the Deployment and not the label breaks the match.
+- The scrape selects the application and component labels (`self.selector`), so it does not depend
+  on what the Deployment or the Job is named.
 
 **Not covered.** Probes, a security context and sidecars are not inputs, and scaling takes only the
 range and the two targets of `scaling` (no PodDisruptionBudget, no object names); the
@@ -401,8 +401,8 @@ components:
 | StatefulSet | `orders-store` (pods `orders-store-0`, ...) | always |
 | PodDisruptionBudget | `orders-budget` | `disruption` is set |
 
-The pods carry the label `app.kubernetes.io/instance: <component>`, and the StatefulSet selector, both
-Services and the budget select on it. The model writes no `app` label (launcher adds its own) and sets
+The StatefulSet selector, both Services and the budget select the application and component labels
+launcher puts on the pods; the model writes no selector label of its own. It sets
 `automountServiceAccountToken: false` on the pods. The budget and the ConfigMap are components of their own, each of a kind type,
 each switched by a `when` on `disruption` and `config`: this model's choice, because each is an object of its
 own and not a trait of the StatefulSet.

@@ -1,6 +1,8 @@
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: OCIRepository
 metadata:
+  labels:
+    launcher.gokure.dev/application: cert-manager
   name: cert-manager-source-1b8e2e802e
   namespace: default
 spec:
@@ -16,6 +18,7 @@ apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
   labels:
+    launcher.gokure.dev/application: cert-manager
     launcher.gokure.dev/component: cert-manager
   name: cert-manager
   namespace: default
@@ -36,6 +39,7 @@ spec:
             template:
               metadata:
                 labels:
+                  launcher.gokure.dev/application: cert-manager
                   launcher.gokure.dev/component: cert-manager
         target:
           group: apps
@@ -50,6 +54,7 @@ spec:
             template:
               metadata:
                 labels:
+                  launcher.gokure.dev/application: cert-manager
                   launcher.gokure.dev/component: cert-manager
         target:
           group: apps
@@ -64,6 +69,7 @@ spec:
             template:
               metadata:
                 labels:
+                  launcher.gokure.dev/application: cert-manager
                   launcher.gokure.dev/component: cert-manager
         target:
           group: apps
@@ -78,6 +84,7 @@ spec:
             template:
               metadata:
                 labels:
+                  launcher.gokure.dev/application: cert-manager
                   launcher.gokure.dev/component: cert-manager
         target:
           group: batch
@@ -92,11 +99,13 @@ spec:
             jobTemplate:
               metadata:
                 labels:
+                  launcher.gokure.dev/application: cert-manager
                   launcher.gokure.dev/component: cert-manager
               spec:
                 template:
                   metadata:
                     labels:
+                      launcher.gokure.dev/application: cert-manager
                       launcher.gokure.dev/component: cert-manager
         target:
           group: batch
@@ -111,6 +120,7 @@ spec:
             template:
               metadata:
                 labels:
+                  launcher.gokure.dev/application: cert-manager
                   launcher.gokure.dev/component: cert-manager
         target:
           group: apps
@@ -125,6 +135,7 @@ spec:
             template:
               metadata:
                 labels:
+                  launcher.gokure.dev/application: cert-manager
                   launcher.gokure.dev/component: cert-manager
         target:
           group: ^$
@@ -138,6 +149,7 @@ spec:
           template:
             metadata:
               labels:
+                launcher.gokure.dev/application: cert-manager
                 launcher.gokure.dev/component: cert-manager
         target:
           group: ^$
@@ -148,6 +160,7 @@ spec:
           kind: Pod
           metadata:
             labels:
+              launcher.gokure.dev/application: cert-manager
               launcher.gokure.dev/component: cert-manager
             name: component-label
         target:

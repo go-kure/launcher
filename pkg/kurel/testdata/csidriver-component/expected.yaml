@@ -2,6 +2,7 @@ apiVersion: storage.k8s.io/v1
 kind: CSIDriver
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: csi.example.com
   name: csi.example.com
 spec:
@@ -22,6 +23,7 @@ apiVersion: storage.k8s.io/v1
 kind: CSIDriver
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: minimal.csi.example.com
   name: minimal.csi.example.com
 spec: {}

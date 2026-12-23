@@ -110,10 +110,9 @@ func compileModel(m *Model) (*compiledModel, error) {
 	return cm, nil
 }
 
-// scopeTypes maps `inputs.<name>`, `self.name` and `self.application` to their CEL
-// types. A qualified name is one variable, so a comprehension over `inputs.tags` sees
-// the type of the schema. The scope of a trait (a model built by traitModel) also holds
-// `self.appLabel`, the value of the `app` label of the carrier's pods.
+// scopeTypes maps `inputs.<name>`, `self.name`, `self.application` and `self.selector`
+// to their CEL types. A qualified name is one variable, so a comprehension over
+// `inputs.tags` sees the type of the schema.
 func scopeTypes(m *Model) map[string]*cel.Type {
 	declared := make(map[string]*cel.Type, len(m.Spec.Inputs)+3)
 	for name, schema := range m.Spec.Inputs {
@@ -121,9 +120,7 @@ func scopeTypes(m *Model) map[string]*cel.Type {
 	}
 	declared["self.name"] = cel.StringType
 	declared["self.application"] = cel.StringType
-	if m.Kind == TraitKind {
-		declared["self.appLabel"] = cel.StringType
-	}
+	declared["self.selector"] = cel.MapType(cel.StringType, cel.StringType)
 	return declared
 }
 

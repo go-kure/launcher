@@ -172,8 +172,8 @@ func TestHTTPRouteConfig_Generate_Basic(t *testing.T) {
 	}
 	route := *objs[0]
 	labels := route.GetLabels()
-	if labels["app"] != "web" {
-		t.Errorf("labels[app] = %q, want \"web\" (component name, not sub-app name)", labels["app"])
+	if labels["gokure.dev/component"] != "web" {
+		t.Errorf("component label = %q, want \"web\" (component name, not sub-app name)", labels["gokure.dev/component"])
 	}
 }
 

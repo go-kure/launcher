@@ -16,6 +16,7 @@ func rawDeploymentProps(name, image string, overrides ...map[string]any) map[str
 	props := map[string]any{
 		"selector": map[string]any{"matchLabels": map[string]any{"app": name}},
 		"template": map[string]any{
+			"metadata": map[string]any{"labels": map[string]any{"app": name}},
 			"spec": map[string]any{"containers": []any{
 				map[string]any{"name": "app", "image": image},
 			}},

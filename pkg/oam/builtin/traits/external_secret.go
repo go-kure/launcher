@@ -57,6 +57,7 @@ func (h *ExternalSecretHandler) Apply(trait *oam.Trait, app *stack.Application, 
 	if err != nil {
 		return err
 	}
+	config.selectorLabels = trait.SelectorLabels(app.Name)
 	// The produced Secret, before anything reads its name: the ExternalSecret's
 	// target.name and the decorator's envFrom and volume below. A Flux object of
 	// the component that reads it moves it to the Flux namespace, so it is
@@ -600,6 +601,8 @@ type esTemplate struct {
 
 // ExternalSecretConfig implements stack.ApplicationConfig for external-secret traits.
 type ExternalSecretConfig struct {
+	// selectorLabels is oam.Trait.SelectorLabels, read at Apply.
+	selectorLabels   map[string]string
 	SecretName       string
 	componentName    string
 	StoreRefName     string
@@ -653,7 +656,9 @@ func (c *ExternalSecretConfig) Generate(app *stack.Application) ([]*client.Objec
 		Name: c.StoreRefName,
 		Kind: c.StoreRefKind,
 	}
-	kubernetes.AddLabel(es, "app", oam.ComponentLabelValue(c.componentName))
+	for key, value := range componentLabels(c.selectorLabels, c.componentName) {
+		kubernetes.AddLabel(es, key, value)
+	}
 	externalsecrets.SetRefreshInterval(es, metav1.Duration{Duration: dur})
 
 	target := esv1.ExternalSecretTarget{Name: c.TargetSecretName}

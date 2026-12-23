@@ -2,6 +2,7 @@ apiVersion: metallb.io/v1beta2
 kind: BGPPeer
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: upstream
   name: upstream
   namespace: metallb-system
@@ -38,6 +39,7 @@ apiVersion: metallb.io/v1beta2
 kind: BGPPeer
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: unnumbered
   name: leaf
   namespace: metallb-system

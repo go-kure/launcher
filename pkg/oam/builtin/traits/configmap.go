@@ -82,9 +82,10 @@ func (h *ConfigMapHandler) Apply(trait *oam.Trait, app *stack.Application, bundl
 		return errors.Wrapf(err, "configmap trait %q", name)
 	}
 	cmConfig := &ConfigMapConfig{
-		Name:          name,
-		componentName: app.Name,
-		ConfigMap:     cm,
+		Name:           name,
+		componentName:  app.Name,
+		selectorLabels: trait.SelectorLabels(app.Name),
+		ConfigMap:      cm,
 	}
 	subAppName, err := resolveSubApplicationName(trait, name)
 	if err != nil {
@@ -102,6 +103,8 @@ func (h *ConfigMapHandler) Apply(trait *oam.Trait, app *stack.Application, bundl
 
 // ConfigMapConfig implements stack.ApplicationConfig for configmap traits.
 type ConfigMapConfig struct {
+	// selectorLabels is oam.Trait.SelectorLabels, read at Apply.
+	selectorLabels map[string]string
 	// Name is the ConfigMap's name.
 	Name          string
 	componentName string
@@ -138,7 +141,7 @@ func (c *ConfigMapConfig) Generate(app *stack.Application) ([]*client.Object, er
 	if name == "" {
 		name = app.Name
 	}
-	return components.GenerateConfigMap(c.ConfigMap, name, app.Namespace, componentLabels(c.componentName))
+	return components.GenerateConfigMap(c.ConfigMap, name, app.Namespace, componentLabels(c.selectorLabels, c.componentName))
 }
 
 // ConfigMapDecorator wraps an ApplicationConfig to add a volume to the workloads its target names

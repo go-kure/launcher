@@ -2,19 +2,20 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   labels:
-    app: web
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: web
   name: web
   namespace: default
 spec:
   selector:
     matchLabels:
-      app: web
+      launcher.gokure.dev/application: my-app
+      launcher.gokure.dev/component: web
   strategy: {}
   template:
     metadata:
       labels:
-        app: web
+        launcher.gokure.dev/application: my-app
         launcher.gokure.dev/component: web
     spec:
       affinity:
@@ -23,7 +24,8 @@ spec:
           - podAffinityTerm:
               labelSelector:
                 matchLabels:
-                  app: web
+                  launcher.gokure.dev/application: my-app
+                  launcher.gokure.dev/component: web
               topologyKey: kubernetes.io/hostname
             weight: 100
       containers:
@@ -43,7 +45,8 @@ spec:
       topologySpreadConstraints:
       - labelSelector:
           matchLabels:
-            app: web
+            launcher.gokure.dev/application: my-app
+            launcher.gokure.dev/component: web
         maxSkew: 1
         topologyKey: kubernetes.io/hostname
         whenUnsatisfiable: DoNotSchedule
@@ -52,7 +55,7 @@ apiVersion: v1
 kind: Service
 metadata:
   labels:
-    app: web
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: web
   name: web
   namespace: default
@@ -63,7 +66,8 @@ spec:
     protocol: TCP
     targetPort: 8080
   selector:
-    app: web
+    launcher.gokure.dev/application: my-app
+    launcher.gokure.dev/component: web
   type: ClusterIP
 ---
 apiVersion: v1
@@ -71,7 +75,7 @@ automountServiceAccountToken: false
 kind: ServiceAccount
 metadata:
   labels:
-    app: web
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: web
   name: web
   namespace: default
@@ -80,7 +84,7 @@ apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   labels:
-    app: web
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: web
   name: web-ingress
   namespace: default
@@ -101,7 +105,7 @@ apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
   labels:
-    app: web
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: web
   name: web-hpa
   namespace: default
@@ -124,6 +128,7 @@ apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: web
   name: web-allow-ingress-traffic
   namespace: default
@@ -138,6 +143,7 @@ spec:
       protocol: TCP
   podSelector:
     matchLabels:
+      launcher.gokure.dev/application: my-app
       launcher.gokure.dev/component: web
   policyTypes:
   - Ingress

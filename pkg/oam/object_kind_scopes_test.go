@@ -75,7 +75,7 @@ func generateUnderScopes(t *testing.T, p EnvironmentPolicy, handlers []Component
 	}
 	rules := mustKindRules(t, p)
 	rules.crdScopes = tr.declaredKindScopes(rules.trusted)
-	cfg := wrapOwnedEntryConfigKinds(&ownershipObjectsConfig{objects: []client.Object{obj}}, "web", "web", ownershipKey, nil, rules)
+	cfg := wrapOwnedEntryConfigKinds(&ownershipObjectsConfig{objects: []client.Object{obj}}, "web", "web", ownershipScope, nil, rules)
 	_, err := stack.NewApplication("web", "ns", cfg).Generate()
 	return err
 }

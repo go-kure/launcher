@@ -63,6 +63,7 @@ func (h *PVCHandler) Apply(trait *oam.Trait, app *stack.Application, bundle *sta
 	if err != nil {
 		return err
 	}
+	config.selectorLabels = trait.SelectorLabels(app.Name)
 	// The required name is claimed as written. No Flux object reads a claim, so
 	// it stays in the application's namespace.
 	if err := claimOwnObjectName(trait, pvcKind, app.Namespace, config.Name, config.Name); err != nil {
@@ -105,6 +106,8 @@ func (h *PVCHandler) parseProperties(props map[string]any, app *stack.Applicatio
 
 // PVCTraitConfig implements stack.ApplicationConfig for standalone PVC traits.
 type PVCTraitConfig struct {
+	// selectorLabels is oam.Trait.SelectorLabels, read at Apply.
+	selectorLabels map[string]string
 	// Name is the claim's name.
 	Name          string
 	componentName string
@@ -136,7 +139,7 @@ func (c *PVCTraitConfig) ApplyPolicy(p oam.EnvironmentPolicy) error {
 // Generate builds the claim through the kind's GenerateClaim, under the
 // trait's name and with the owning component's labels.
 func (c *PVCTraitConfig) Generate(app *stack.Application) ([]*client.Object, error) {
-	objs, err := components.GenerateClaim(c.Claim, c.Name, app.Namespace, componentLabels(c.componentName))
+	objs, err := components.GenerateClaim(c.Claim, c.Name, app.Namespace, componentLabels(c.selectorLabels, c.componentName))
 	if err != nil {
 		return nil, errors.Wrapf(err, "PVC %q", c.Name)
 	}

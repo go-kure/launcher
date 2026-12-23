@@ -2,6 +2,7 @@ apiVersion: cilium.io/v2
 kind: CiliumBGPPeerConfig
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: tor
   name: tor
 spec:
@@ -30,6 +31,7 @@ apiVersion: cilium.io/v2
 kind: CiliumBGPPeerConfig
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: defaults
   name: api-defaults
 spec: {}

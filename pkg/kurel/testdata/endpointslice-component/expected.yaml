@@ -2,7 +2,7 @@ apiVersion: v1
 kind: Service
 metadata:
   labels:
-    app: legacy-db
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: legacy-db
   name: db
   namespace: default
@@ -13,7 +13,8 @@ spec:
     protocol: TCP
     targetPort: 5432
   selector:
-    app: legacy-db
+    launcher.gokure.dev/application: my-app
+    launcher.gokure.dev/component: legacy-db
   type: ClusterIP
 ---
 addressType: IPv4
@@ -31,6 +32,7 @@ kind: EndpointSlice
 metadata:
   labels:
     kubernetes.io/service-name: db
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: legacy-db-endpoints
   name: legacy-db-endpoints
   namespace: default
@@ -45,6 +47,7 @@ endpoints: null
 kind: EndpointSlice
 metadata:
   labels:
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: unbound
   name: unbound
   namespace: default

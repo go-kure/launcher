@@ -245,7 +245,8 @@
         "kind": "selector",
         "selector": {
           "matchLabels": {
-            "app": "web"
+            "gokure.dev/application": "myapp",
+            "gokure.dev/component": "web"
           }
         }
       },

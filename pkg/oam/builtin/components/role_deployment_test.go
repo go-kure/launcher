@@ -125,8 +125,8 @@ func TestRoleDeploymentHandler_LabelMapsAreNotShared(t *testing.T) {
 		if c.m == nil {
 			t.Fatalf("%s has no label map", c.name)
 		}
-		if c.m["app"] != "app" {
-			t.Fatalf("%s = %v, want app=app", c.name, c.m)
+		if c.m[clComponentKey] != "app" {
+			t.Fatalf("%s = %v, want component app", c.name, c.m)
 		}
 	}
 

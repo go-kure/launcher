@@ -326,7 +326,7 @@ func labelHolderRows() []labelHolderRow {
 func TestOwnedConfig_ComponentLabelIsAuthoritative(t *testing.T) {
 	generate := func(obj client.Object) ([]*client.Object, error) {
 		inner := &ownershipObjectsConfig{objects: []client.Object{obj}}
-		return stack.NewApplication("web", "ns", wrapOwnedConfig(inner, "web", ownershipKey)).Generate()
+		return stack.NewApplication("web", "ns", wrapOwnedConfig(inner, "web", ownershipScope)).Generate()
 	}
 	for _, row := range labelHolderRows() {
 		labelsPath := strings.Join(row.labels(), ".")
@@ -404,7 +404,7 @@ func TestOwnedConfig_ComponentLabelIsAuthoritative(t *testing.T) {
 func TestOwnedConfig_ComponentLabelInASolverPodTemplate(t *testing.T) {
 	generate := func(obj client.Object) error {
 		inner := &ownershipObjectsConfig{objects: []client.Object{obj}}
-		_, err := stack.NewApplication("web", "ns", wrapOwnedConfig(inner, "web", ownershipKey)).Generate()
+		_, err := stack.NewApplication("web", "ns", wrapOwnedConfig(inner, "web", ownershipScope)).Generate()
 		return err
 	}
 	for _, kind := range []string{"Issuer", "ClusterIssuer"} {
@@ -494,7 +494,7 @@ func TestOwnedConfig_ComponentLabelValueAsWritten(t *testing.T) {
 				t.Fatal(err)
 			}
 			inner := &ownershipObjectsConfig{objects: []client.Object{u}}
-			_, err := stack.NewApplication("web", "ns", wrapOwnedConfig(inner, "web", ownershipKey)).Generate()
+			_, err := stack.NewApplication("web", "ns", wrapOwnedConfig(inner, "web", ownershipScope)).Generate()
 			if err == nil || !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), `Deployment "w"`) {
 				t.Fatalf("Generate = %v, want a refusal of the Deployment saying %s", err, tc.want)
 			}
@@ -521,7 +521,7 @@ func TestOwnedConfig_ComponentLabelValueAsWritten(t *testing.T) {
 				t.Fatal(err)
 			}
 			inner := &ownershipObjectsConfig{objects: []client.Object{u}}
-			_, err := stack.NewApplication("web", "ns", wrapOwnedConfig(inner, "web", ownershipKey)).Generate()
+			_, err := stack.NewApplication("web", "ns", wrapOwnedConfig(inner, "web", ownershipScope)).Generate()
 			if err == nil || !strings.Contains(err.Error(), `Alertmanager "w"`) || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("Generate = %v, want an error naming the Alertmanager and %s", err, tc.want)
 			}
@@ -593,7 +593,7 @@ func TestOwnedConfig_ComponentLabelNotRead(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			inner := &ownershipObjectsConfig{objects: []client.Object{obj}}
-			if _, err := stack.NewApplication("web", "ns", wrapOwnedConfig(inner, "web", ownershipKey)).Generate(); err != nil {
+			if _, err := stack.NewApplication("web", "ns", wrapOwnedConfig(inner, "web", ownershipScope)).Generate(); err != nil {
 				t.Fatalf("Generate: %v", err)
 			}
 			if got := obj.GetLabels()[ownershipKey]; got != "web" {
@@ -606,7 +606,7 @@ func TestOwnedConfig_ComponentLabelNotRead(t *testing.T) {
 		source := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "c", Labels: map[string]string{ownershipKey: "db"}}}
 		inner := &ownershipObjectsConfig{objects: []client.Object{source}}
 		for _, reserved := range []*reservedMetadataKeys{nil, mustReserve(t, reservedForTest...)} {
-			if _, err := stack.NewApplication("shop-source", "ns", wrapOwnedConfigReserving(inner, "", ownershipKey, reserved)).Generate(); err != nil {
+			if _, err := stack.NewApplication("shop-source", "ns", wrapOwnedConfigReserving(inner, "", ownershipScope, reserved)).Generate(); err != nil {
 				t.Fatalf("Generate: %v", err)
 			}
 		}
@@ -645,6 +645,14 @@ func TestOwnedConfig_ComponentLabelSelector(t *testing.T) {
 		return u
 	}
 	const hasMember = "spec.selector requires"
+	// onAnotherKey selects by a label of the author's, which its template carries.
+	onAnotherKey := &appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Name: "w"}}
+	onAnotherKey.Spec.Selector = &metav1.LabelSelector{MatchLabels: map[string]string{"app": "db"}}
+	onAnotherKey.Spec.Template.Labels = map[string]string{"app": "db"}
+	labelNamedMatchLabels := unstructuredWorkload("v1", "ReplicationController")
+	if err := unstructured.SetNestedStringMap(labelNamedMatchLabels.Object, map[string]string{"matchLabels": "kept"}, "spec", "template", "metadata", "labels"); err != nil {
+		t.Fatal(err)
+	}
 
 	for name, tc := range map[string]struct {
 		obj client.Object
@@ -680,7 +688,7 @@ func TestOwnedConfig_ComponentLabelSelector(t *testing.T) {
 		},
 
 		"matchLabels with the component's value": {deployment(&metav1.LabelSelector{MatchLabels: map[string]string{ownershipKey: "web"}}), ""},
-		"matchLabels on another key":             {deployment(&metav1.LabelSelector{MatchLabels: map[string]string{"app": "db"}}), ""},
+		"matchLabels on another key":             {onAnotherKey, ""},
 		"In that holds the component's value":    {deployment(requirement(metav1.LabelSelectorOpIn, "db", "web")), ""},
 		"NotIn another value":                    {deployment(requirement(metav1.LabelSelectorOpNotIn, "db")), ""},
 		"Exists":                                 {deployment(requirement(metav1.LabelSelectorOpExists)), ""},
@@ -691,7 +699,7 @@ func TestOwnedConfig_ComponentLabelSelector(t *testing.T) {
 		// A ReplicationController's selector is a label map: a key named like a
 		// label selector's field is a label.
 		"a ReplicationController label named matchLabels": {
-			withSelector(unstructuredWorkload("v1", "ReplicationController"), map[string]any{"matchLabels": "kept"}, "spec"), "",
+			withSelector(labelNamedMatchLabels, map[string]any{"matchLabels": "kept"}, "spec"), "",
 		},
 		"a kind of another group": {
 			withSelector(unstructuredWorkload("example.com/v1", "Job"), map[string]any{"matchLabels": map[string]any{ownershipKey: "db"}}, "spec"), "",
@@ -703,7 +711,7 @@ func TestOwnedConfig_ComponentLabelSelector(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			inner := &ownershipObjectsConfig{objects: []client.Object{tc.obj}}
-			_, err := stack.NewApplication("web", "ns", wrapOwnedConfig(inner, "web", ownershipKey)).Generate()
+			_, err := stack.NewApplication("web", "ns", wrapOwnedConfig(inner, "web", ownershipScope)).Generate()
 			if tc.want == "" {
 				if err != nil {
 					t.Fatalf("Generate: %v", err)
@@ -789,7 +797,7 @@ func TestOwnedConfig_UnreadableSelector(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			inner := &ownershipObjectsConfig{objects: []client.Object{tc.obj}}
-			_, err := stack.NewApplication("web", "ns", wrapOwnedConfig(inner, "web", ownershipKey)).Generate()
+			_, err := stack.NewApplication("web", "ns", wrapOwnedConfig(inner, "web", ownershipScope)).Generate()
 			if tc.want == "" {
 				if err != nil {
 					t.Fatalf("Generate: %v", err)
@@ -823,6 +831,63 @@ func (w *typedWorkload) DeepCopyObject() runtime.Object {
 	c.ObjectMeta = *w.ObjectMeta.DeepCopy()
 	c.Spec = runtime.DeepCopyJSON(w.Spec)
 	return &c
+}
+
+// TestOwnedConfig_SelectorMustSelectItsTemplate: a workload whose own selector
+// does not match the labels its pod template ends with is refused
+// (go-kure/launcher#2075). It is no refusal of the component label's: the cluster
+// refuses the workload whatever the key.
+func TestOwnedConfig_SelectorMustSelectItsTemplate(t *testing.T) {
+	selects := func(expr metav1.LabelSelectorRequirement, labels map[string]string) client.Object {
+		d := &appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Name: "w"}}
+		d.Spec.Selector = &metav1.LabelSelector{MatchExpressions: []metav1.LabelSelectorRequirement{expr}}
+		d.Spec.Template.Labels = labels
+		return d
+	}
+	appIsWeb := metav1.LabelSelectorRequirement{Key: "app", Operator: metav1.LabelSelectorOpIn, Values: []string{"web"}}
+	rc := &corev1.ReplicationController{ObjectMeta: metav1.ObjectMeta{Name: "w"}}
+	rc.Spec.Selector = map[string]string{"app": "web"}
+	rc.Spec.Template = &corev1.PodTemplateSpec{}
+	passthrough := unstructuredWorkload("apps/v1", "DaemonSet")
+	if err := unstructured.SetNestedStringMap(passthrough.Object, map[string]string{"app": "web"}, "spec", "selector", "matchLabels"); err != nil {
+		t.Fatal(err)
+	}
+
+	for name, tc := range map[string]struct {
+		obj     client.Object
+		refused bool
+	}{
+		"a label no pod has":           {selects(appIsWeb, nil), true},
+		"another value on the pods":    {selects(appIsWeb, map[string]string{"app": "elsewhere"}), true},
+		"the component label ruled in": {selects(metav1.LabelSelectorRequirement{Key: ownershipKey, Operator: metav1.LabelSelectorOpDoesNotExist}, map[string]string{ownershipKey: "web"}), true},
+		"a ReplicationController":      {rc, true},
+		"a passthrough workload":       {passthrough, true},
+		"a List member": {&unstructured.Unstructured{Object: map[string]any{"apiVersion": "v1", "kind": "List", "items": []any{
+			passthrough.DeepCopy().Object,
+		}}}, true},
+
+		"the label on the pods": {selects(appIsWeb, map[string]string{"app": "web"}), false},
+		// The cluster refuses it for its operator, not this check.
+		"a selector that does not parse": {selects(metav1.LabelSelectorRequirement{Key: "app", Operator: "Sometimes"}, nil), false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			inner := &ownershipObjectsConfig{objects: []client.Object{tc.obj}}
+			_, err := stack.NewApplication("web", "ns", wrapOwnedConfig(inner, "web", ownershipScope)).Generate()
+			if !tc.refused {
+				if err != nil {
+					t.Fatalf("Generate: %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), "does not match the pod template") {
+				t.Fatalf("err = %v, want the selector refused", err)
+			}
+			var labelled *ComponentLabelError
+			if errors.As(err, &labelled) {
+				t.Errorf("error %v is a ComponentLabelError (%q), want another error", err, labelled.Refused)
+			}
+		})
+	}
 }
 
 // TestOwnedConfig_ComponentLabelSelectorRulesOut: a workload whose own selector
@@ -896,14 +961,6 @@ func TestOwnedConfig_ComponentLabelSelectorRulesOut(t *testing.T) {
 		},
 
 		"NotIn another value only": {deployment(ruledOut(metav1.LabelSelectorOpNotIn, "db"), podLabels), ""},
-		// The template matches no selector the cluster would accept with it: not
-		// this check's to refuse.
-		"a selector that matches no template": {deployment(ruledOut(metav1.LabelSelectorOpDoesNotExist), map[string]string{"app": "elsewhere"}), ""},
-		// A template that carries the component's value is held to it, and this
-		// selector does not match it; the cluster refuses that workload.
-		"a template that carries the component's value": {
-			deployment(ruledOut(metav1.LabelSelectorOpDoesNotExist), map[string]string{"app": "web", ownershipKey: "web"}), "",
-		},
 		"a selector that does not parse": {
 			deployment(&metav1.LabelSelector{MatchExpressions: []metav1.LabelSelectorRequirement{{Key: ownershipKey, Operator: "Sometimes"}}}, podLabels), "",
 		},
@@ -920,7 +977,7 @@ func TestOwnedConfig_ComponentLabelSelectorRulesOut(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			inner := &ownershipObjectsConfig{objects: []client.Object{tc.obj}}
-			_, err := stack.NewApplication("web", "ns", wrapOwnedConfig(inner, "web", ownershipKey)).Generate()
+			_, err := stack.NewApplication("web", "ns", wrapOwnedConfig(inner, "web", ownershipScope)).Generate()
 			if tc.want == "" {
 				if err != nil {
 					t.Fatalf("Generate: %v", err)
@@ -943,100 +1000,6 @@ func TestOwnedConfig_ComponentLabelSelectorRulesOut(t *testing.T) {
 	}
 }
 
-// appLabelled is a Deployment as a kind writes one for the component after
-// lowering named name: the `app` label on the object, in the selector and on
-// the pod template.
-func appLabelled(name string) *appsv1.Deployment {
-	d := &appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Name: name, Labels: map[string]string{"app": name}}}
-	d.Spec.Selector = &metav1.LabelSelector{MatchLabels: map[string]string{"app": name}}
-	d.Spec.Template.Labels = map[string]string{"app": name}
-	return d
-}
-
-// TestOwnedConfig_ComponentLabelUnderAppKey: with the component label key set
-// to `app`, the label the kinds write themselves, an entry a lowering rule
-// emitted under a name of its own carries that name's value, which launcher
-// wrote. It is accepted on that entry's objects and on no other, and only under
-// that key; every other value is refused as under any key.
-func TestOwnedConfig_ComponentLabelUnderAppKey(t *testing.T) {
-	generate := func(component, entry, key string, obj client.Object) error {
-		inner := &ownershipObjectsConfig{objects: []client.Object{obj}}
-		_, err := stack.NewApplication(entry, "ns", wrapOwnedEntryConfig(inner, component, entry, key, nil)).Generate()
-		return err
-	}
-
-	t.Run("the entry's own value is kept", func(t *testing.T) {
-		d := appLabelled("web-renamed")
-		service := &corev1.Service{ObjectMeta: metav1.ObjectMeta{Name: "web-renamed", Labels: map[string]string{"app": "web-renamed"}}}
-		for _, obj := range []client.Object{d, service} {
-			if err := generate("web", "web-renamed", "app", obj); err != nil {
-				t.Fatalf("Generate: %v", err)
-			}
-		}
-		if d.Labels["app"] != "web-renamed" || d.Spec.Template.Labels["app"] != "web-renamed" || service.Labels["app"] != "web-renamed" {
-			t.Errorf("labels = %v / %v / %v, want the entry's value as the kinds wrote it", d.Labels, d.Spec.Template.Labels, service.Labels)
-		}
-	})
-
-	t.Run("the owner's value is kept, and written where the key is absent", func(t *testing.T) {
-		d := appLabelled("web")
-		bare := &appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Name: "bare"}}
-		for _, obj := range []client.Object{d, bare} {
-			if err := generate("web", "web-renamed", "app", obj); err != nil {
-				t.Fatalf("Generate: %v", err)
-			}
-		}
-		if d.Labels["app"] != "web" || d.Spec.Template.Labels["app"] != "web" {
-			t.Errorf("labels = %v / %v, want the owner's value kept", d.Labels, d.Spec.Template.Labels)
-		}
-		if bare.Labels["app"] != "web" || bare.Spec.Template.Labels["app"] != "web" {
-			t.Errorf("labels = %v / %v, want the owner's value written", bare.Labels, bare.Spec.Template.Labels)
-		}
-	})
-
-	for name, tc := range map[string]struct {
-		component, entry, key string
-		obj                   client.Object
-		want                  string
-	}{
-		"another component's value on the entry's object": {
-			"web", "web-renamed", "app", appLabelled("db"), `metadata.labels["app"]: "db" is not the component label of component "web" ("web")`,
-		},
-		"another component's value on the pod template": {
-			"web", "web-renamed", "app", func() client.Object {
-				d := appLabelled("web-renamed")
-				d.Spec.Template.Labels = map[string]string{"app": "db"}
-				return d
-			}(), `spec.template.metadata.labels["app"]: "db"`,
-		},
-		"a selector that requires another component's value": {
-			"web", "web-renamed", "app", func() client.Object {
-				d := appLabelled("web-renamed")
-				d.Spec.Selector = &metav1.LabelSelector{MatchLabels: map[string]string{"app": "db"}}
-				return d
-			}(), `spec.selector requires "db" for the label "app"`,
-		},
-		// The exemption is the entry's: an entry under its component's own name
-		// has one value.
-		"another entry's value on a component's own entry": {
-			"web", "web", "app", appLabelled("web-renamed"), `"web-renamed" is not the component label of component "web"`,
-		},
-		// And it is the `app` label's: under another key the kinds write nothing,
-		// so the entry's name there is an authored value.
-		"the entry's name under another key": {
-			"web", "web-renamed", ownershipKey, &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "c", Labels: map[string]string{ownershipKey: "web-renamed"}}},
-			`"web-renamed" is not the component label of component "web"`,
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			err := generate(tc.component, tc.entry, tc.key, tc.obj)
-			if err == nil || !strings.Contains(err.Error(), tc.want) {
-				t.Fatalf("Generate = %v, want a refusal saying %s", err, tc.want)
-			}
-		})
-	}
-}
-
 // renamedPartsRule lowers a "renamed-parts" component into a webservice named
 // "<name>-renamed" and a worker named "<name>-other".
 type renamedPartsRule struct{}
@@ -1050,12 +1013,10 @@ func (renamedPartsRule) LowerComponent(comp *Component, _ LoweringContext) (Lowe
 	}}, nil
 }
 
-// TestTransform_ComponentLabelUnderAppKey_EntryOfEachApplication: the transform
-// tells the wrapper of each application the entry it came from, so the entry's
-// own `app` value passes on its application, on the sub-application a trait
-// added to it and on its synthesized policies, and on no other application of
-// the component.
-func TestTransform_ComponentLabelUnderAppKey_EntryOfEachApplication(t *testing.T) {
+// TestTransform_EntryOfEachApplication: the transform tells the wrapper of
+// each application the entry it came from: the application itself, the
+// sub-application a trait added to it and its synthesized policies.
+func TestTransform_EntryOfEachApplication(t *testing.T) {
 	tr := ownershipTransformer()
 	tr.RegisterComponentLowering(renamedPartsRule{})
 	app := makeApp("shop", Component{Name: "api", Type: "renamed-parts", Traits: []Trait{
@@ -1063,7 +1024,7 @@ func TestTransform_ComponentLabelUnderAppKey_EntryOfEachApplication(t *testing.T
 		{Type: "routed", Properties: map[string]any{}},
 	}})
 	app.APIVersion, app.Kind = SupportedAPIVersion, terminalDocumentKind
-	cluster, err := tr.Transform(app, TransformContext{ComponentLabelKey: "app"})
+	cluster, err := tr.Transform(app, TransformContext{})
 	if err != nil {
 		t.Fatalf("Transform: %v", err)
 	}
@@ -1105,58 +1066,18 @@ func TestTransform_ComponentLabelUnderAppKey_EntryOfEachApplication(t *testing.T
 	}
 }
 
-// TestTransform_ComponentLabelUnderAppKey_EntryNamedAsAnotherComponent: the
-// entry's own value is accepted under the key `app` because it is no other
-// component's. A rule that emits, for one component, an entry named as another
-// authored component would make it one: that component is lowered into entries
-// under other names, so no name collides, and its NetworkPolicies select by the
-// value the first component's pods would carry. The transform refuses the
-// document under `app`, and builds it under a key the kinds do not write.
-func TestTransform_ComponentLabelUnderAppKey_EntryNamedAsAnotherComponent(t *testing.T) {
-	document := func() *Application {
-		app := makeApp("shop",
-			Component{Name: "api", Type: "renamed-parts"},
-			Component{Name: "api-renamed", Type: "renamed-parts"},
-		)
-		app.APIVersion, app.Kind = SupportedAPIVersion, terminalDocumentKind
-		return app
-	}
-	tr := ownershipTransformer()
-	tr.RegisterComponentLowering(renamedPartsRule{})
-	_, err := tr.Transform(document(), TransformContext{ComponentLabelKey: "app"})
-	want := `component "api": its lowering emitted "api-renamed", whose ` + "`app`" + ` label value "api-renamed" is the component label of component "api-renamed"`
-	if err == nil || !strings.Contains(err.Error(), want) {
-		t.Fatalf("Transform under app = %v, want a refusal saying %s", err, want)
-	}
-	if _, err := tr.Transform(document(), TransformContext{}); err != nil {
-		t.Fatalf("Transform under the default key: %v", err)
-	}
-}
-
-// TestComponentLabelError: each refusal of the wrapper and of the entry check is
+// TestComponentLabelError: each refusal of the wrapper is
 // a *ComponentLabelError that answers to ErrComponentLabelValue, and its fields
 // say what its text says, so that a caller reads the component, the object, the
 // path, the key and the value without parsing it. A refusal for another reason
-// is neither. The fourth, of a kind's `labels` property, is held to the same in
+// is neither. The refusal of a kind's `labels` property is held to the same in
 // the components package, which has the kinds.
 func TestComponentLabelError(t *testing.T) {
 	generate := func(reserved *reservedMetadataKeys, obj client.Object) error {
 		inner := &ownershipObjectsConfig{objects: []client.Object{obj}}
-		_, err := stack.NewApplication("web", "shop", wrapOwnedConfigReserving(inner, "web", ownershipKey, reserved)).Generate()
+		_, err := stack.NewApplication("web", "shop", wrapOwnedConfigReserving(inner, "web", ownershipScope, reserved)).Generate()
 		return err
 	}
-	transform := func() error {
-		app := makeApp("shop",
-			Component{Name: "api", Type: "renamed-parts"},
-			Component{Name: "api-renamed", Type: "renamed-parts"},
-		)
-		app.APIVersion, app.Kind = SupportedAPIVersion, terminalDocumentKind
-		tr := ownershipTransformer()
-		tr.RegisterComponentLowering(renamedPartsRule{})
-		_, err := tr.Transform(app, TransformContext{ComponentLabelKey: "app"})
-		return err
-	}
-
 	for name, tc := range map[string]struct {
 		err  error
 		want ComponentLabelError
@@ -1221,12 +1142,21 @@ func TestComponentLabelError(t *testing.T) {
 				Key: ownershipKey, Want: "web",
 			},
 		},
-		"an entry whose value is another component's": {
-			transform(),
+		"another application's value": {
+			func() error {
+				inner := &ownershipObjectsConfig{objects: []client.Object{&corev1.ConfigMap{TypeMeta: metav1.TypeMeta{APIVersion: "v1", Kind: "ConfigMap"}, ObjectMeta: metav1.ObjectMeta{
+					Name: "c", Labels: map[string]string{ApplicationLabelKeyForDomain(ownershipScope.domain): "other"},
+				}}}}
+				selectors := ownershipScope
+				selectors.application = "shop"
+				_, err := stack.NewApplication("web", "shop", wrapOwnedConfig(inner, "web", selectors)).Generate()
+				return err
+			}(),
 			ComponentLabelError{
-				Refused: ComponentLabelOfAnotherComponent, Component: "api",
-				Key: "app", Value: "api-renamed", Want: "api",
-				Entry: "api-renamed", Other: "api-renamed",
+				Refused: ComponentLabelForeignValue, Component: "web", Application: "shop",
+				Kind: schema.GroupKind{Kind: "ConfigMap"}, Name: "c",
+				Object: `ConfigMap "c"`, Path: "metadata.labels",
+				Key: ApplicationLabelKeyForDomain(ownershipScope.domain), Value: "other", Want: "shop",
 			},
 		},
 	} {
@@ -1265,31 +1195,6 @@ func TestComponentLabelError(t *testing.T) {
 			var refusal *ComponentLabelError
 			if errors.Is(err, ErrComponentLabelValue) || errors.As(err, &refusal) {
 				t.Errorf("the refusal %v answers to ErrComponentLabelValue", err)
-			}
-		})
-	}
-}
-
-// TestCheckEntryLabelValues holds the comparison to the label values, which a
-// long name is projected onto, and to the key `app`.
-func TestCheckEntryLabelValues(t *testing.T) {
-	long := strings.Repeat("a", 70)
-	for name, tc := range map[string]struct {
-		owners  map[string]string
-		key     string
-		refused bool
-	}{
-		"an entry under its component's name":       {map[string]string{"web": "web", "db": "db"}, "app", false},
-		"a renamed entry no component is named as":  {map[string]string{"web-main": "web", "db": "db"}, "app", false},
-		"a renamed entry named as another":          {map[string]string{"db": "web", "db-main": "db"}, "app", true},
-		"named as the projection of another's name": {map[string]string{ComponentLabelValue(long): "web", "x": long}, "app", true},
-		"an entry of the document as a whole":       {map[string]string{"db": "", "db-main": "db"}, "app", false},
-		"another key":                               {map[string]string{"db": "web", "db-main": "db"}, ownershipKey, false},
-	} {
-		t.Run(name, func(t *testing.T) {
-			err := checkEntryLabelValues(tc.owners, tc.key)
-			if (err != nil) != tc.refused {
-				t.Fatalf("checkEntryLabelValues = %v, want refused %v", err, tc.refused)
 			}
 		})
 	}

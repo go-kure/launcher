@@ -120,7 +120,7 @@ func TestDeliveryIntent_FluxWorkflowAnnotatesEverythingAComponentOwns(t *testing
 			{Name: "chart", Type: "augmenting", Traits: []oam.Trait{{Type: "prune-protection"}}},
 			{Name: "plain", Type: "deployment", Properties: rawDeploymentProps("plain", "nginx:1.25")},
 		}},
-	}, oam.TransformContext{Namespace: "default", ComponentLabelKey: deliveryTestLabelKey})
+	}, oam.TransformContext{Namespace: "default", Domain: "example.test"})
 	if err != nil {
 		t.Fatalf("Transform: %v", err)
 	}

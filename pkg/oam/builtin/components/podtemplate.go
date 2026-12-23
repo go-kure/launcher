@@ -19,7 +19,7 @@ import (
 // annotation and no default of launcher's.
 //
 // A PodTemplate is stored, not run: no controller creates pods from it. So the
-// template gets no `app` label, the component is not a target of the traits
+// template gets no selector labels, the component is not a target of the traits
 // that change a pod spec, and it reports no ServiceAccount. Its pod spec is
 // still held to what a pod may hold and to the environment policy, since
 // whatever reads the template creates pods from it.

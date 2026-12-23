@@ -2,7 +2,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   labels:
-    app: frontend
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: frontend
   name: frontend
   namespace: default
@@ -10,12 +10,13 @@ spec:
   replicas: 1
   selector:
     matchLabels:
-      app: frontend
+      launcher.gokure.dev/application: my-app
+      launcher.gokure.dev/component: frontend
   strategy: {}
   template:
     metadata:
       labels:
-        app: frontend
+        launcher.gokure.dev/application: my-app
         launcher.gokure.dev/component: frontend
     spec:
       containers:
@@ -80,7 +81,7 @@ apiVersion: v1
 kind: Service
 metadata:
   labels:
-    app: frontend
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: frontend
   name: frontend
   namespace: default
@@ -91,7 +92,8 @@ spec:
     protocol: TCP
     targetPort: 8080
   selector:
-    app: frontend
+    launcher.gokure.dev/application: my-app
+    launcher.gokure.dev/component: frontend
   type: ClusterIP
 ---
 apiVersion: v1
@@ -99,7 +101,7 @@ automountServiceAccountToken: false
 kind: ServiceAccount
 metadata:
   labels:
-    app: frontend
+    launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: frontend
   name: frontend
   namespace: default

@@ -1,8 +1,6 @@
 package components
 
 import (
-	"maps"
-
 	"github.com/go-kure/kure/pkg/kubernetes"
 	"github.com/go-kure/kure/pkg/stack"
 	corev1 "k8s.io/api/core/v1"
@@ -81,13 +79,16 @@ func (h *ServiceAccountHandler) ToApplicationConfig(component *oam.Component, na
 		return nil, err
 	}
 	c.Namespace = namespace
+	c.selectorLabels = component.SelectorLabels()
 	return c, nil
 }
 
 // ServiceAccountConfig implements stack.ApplicationConfig for serviceaccount
 // components.
 type ServiceAccountConfig struct {
-	Name string
+	// selectorLabels is oam.Component.SelectorLabels, read at parse.
+	selectorLabels map[string]string
+	Name           string
 	// ObjectName names the ServiceAccount (oam.Component.ObjectName); its
 	// labels keep the application's name. Empty for Name.
 	ObjectName string
@@ -123,7 +124,7 @@ func (c *ServiceAccountConfig) Generate(app *stack.Application) ([]*client.Objec
 		name = app.Name
 	}
 	sa := kubernetes.CreateServiceAccount(name, app.Namespace)
-	sa.Labels = maps.Clone(appLabels(app.Name))
+	sa.Labels = componentSelectorLabels(c.selectorLabels, app.Name)
 	sa.Annotations = nil
 	if c.AutomountToken != nil {
 		kubernetes.SetServiceAccountAutomountToken(sa, *c.AutomountToken)
