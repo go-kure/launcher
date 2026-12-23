@@ -28,11 +28,12 @@ func (h *BackendTLSPolicyHandler) CanHandle(componentType string) bool {
 	return componentType == "backendtlspolicy"
 }
 
-// PropertySchema declares every top-level gatewayv1.BackendTLSPolicySpec
-// field by its json name. Structured fields are open objects whose content is
-// checked by the strict decode, not by this schema.
+// PropertySchema declares every top-level gatewayv1.BackendTLSPolicySpec field
+// by its json name. Below each property are the fields of its type
+// (withAPIDepth); the objects stay open, and an unknown key is left to the
+// strict decode.
 func (h *BackendTLSPolicyHandler) PropertySchema() map[string]oam.PropertySchema {
-	return publishNestedRequired("backendtlspolicy", h.declaredSchema())
+	return withAPIDepth("backendtlspolicy", publishNestedRequired("backendtlspolicy", h.declaredSchema()))
 }
 
 // declaredSchema is PropertySchema before publishNestedRequired.
@@ -44,12 +45,12 @@ func (h *BackendTLSPolicyHandler) declaredSchema() map[string]oam.PropertySchema
 			Description: "Required. " + spec + "targetRefs: the backends of the policy's namespace it applies to, usually Services, at least one and at most 16.",
 			Items: &oam.PropertySchema{
 				Type: oam.PropertyTypeObject, AdditionalProperties: true,
-				Description: "One backend: `group` (\"\" is the core group), `kind` and `name`, all three required, and `sectionName`, for a Service the name of one of its ports." + gatewayDecoded + "LocalPolicyTargetReferenceWithSectionName in its API reference.",
+				Description: "One backend. `group` (\"\" is the core group), `kind` and `name` are required; `sectionName` of a Service names one of its ports.",
 			},
 		},
 		"validation": {
 			Type: oam.PropertyTypeObject, Required: true, AdditionalProperties: true,
-			Description: "Required. " + spec + "validation: how the Gateway validates the certificate a backend presents: `hostname`, required, the name it sends as SNI and, where no `subjectAltNames` is given, matches the certificate against; one of `caCertificateRefs` (`group`, `kind` and `name` of each, all three required) and `wellKnownCACertificates` (System); and `subjectAltNames` (`type`, required, with `hostname` or `uri`)." + gatewayDecoded + "BackendTLSPolicyValidation in its API reference.",
+			Description: "Required. " + spec + "validation: how the Gateway validates the certificate a backend presents. `hostname` is the name it sends as SNI and, where no `subjectAltNames` is given, matches the certificate against. It takes one of `caCertificateRefs` and `wellKnownCACertificates` (System).",
 		},
 		"options": {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true,

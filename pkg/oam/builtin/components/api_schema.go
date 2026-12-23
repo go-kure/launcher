@@ -23,16 +23,18 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
 	apiregistrationv1 "k8s.io/kube-aggregator/pkg/apis/apiregistration/v1"
+	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 
 	"github.com/go-kure/launcher/pkg/oam"
 )
 
 // This file derives the property schema of a Kubernetes API type from the type
 // itself (go-kure/launcher#1946): the field names and value types from its json
-// tags, the descriptions from its SwaggerDoc. What launcher adds to a type is
-// stated here (the fixed value sets) or by the schema that holds the fields (the
-// fields a kind refuses, the feature gates). A Flux type has no SwaggerDoc:
-// helmActionSchema takes its descriptions from the CRD.
+// tags, the descriptions from its SwaggerDoc. A type with no SwaggerDoc, as a
+// Gateway API or a Flux type, takes its descriptions, and where they are
+// published its fixed sets, from its CRD (crdDescriptions, crdFieldSets). What
+// launcher adds to a type is stated here (the fixed value sets) or by the schema
+// that holds the fields (the fields a kind refuses, the feature gates).
 //
 // Every object is open and no field is required: the strict decode stays the one
 // check on which keys a document may write, in any spelling it reads.
@@ -107,7 +109,11 @@ func apiFields(typ reflect.Type) map[string]oam.PropertySchema {
 		case f.Type == reflect.TypeFor[corev1.PersistentVolumeClaimStatus]():
 		case name != "" && name != "-":
 			field := apiSchema(f.Type, shortDescription(docs[name]))
-			if set, ok := apiFieldEnums[typ.Name()+"."+name]; ok {
+			set, ok := apiFieldEnums[typ.Name()+"."+name]
+			if !ok {
+				set = crdFieldSet(typ, name, f.Type)
+			}
+			if set != nil {
 				set = slices.Clone(set) // the table's slice is not a caller's to write
 				if field.Items != nil {
 					field.Items.Enum = set
@@ -122,6 +128,32 @@ func apiFields(typ reflect.Type) map[string]oam.PropertySchema {
 		narrowMatchFields(fields)
 	}
 	return fields
+}
+
+// crdFieldSet is the fixed set the CRD puts on the field name of owner, whose
+// type is typ; a set launcher states itself (fieldSet) wins over it. "" is
+// listed with a set of strings, as the strict decode takes it.
+func crdFieldSet(owner reflect.Type, name string, typ reflect.Type) []any {
+	set := crdFieldSets[crdTypeKey(owner)][name]
+	if set == nil {
+		return nil
+	}
+	typ = baseType(typ)
+	if typ.Kind() == reflect.Slice {
+		typ = baseType(typ.Elem())
+	}
+	if stated := fieldSet(owner, name, typ); stated != nil {
+		return stated
+	}
+	if typ.Kind() == reflect.String {
+		return append(slices.Clone(set), "")
+	}
+	return set
+}
+
+// crdTypeKey is the key of typ in crdDescriptions and crdFieldSets.
+func crdTypeKey(typ reflect.Type) string {
+	return typ.PkgPath() + "." + typ.Name()
 }
 
 // narrowMatchFields holds the operator of a node field selector to the two the
@@ -158,12 +190,16 @@ func apiMetadata(desc string) oam.PropertySchema {
 // withAPIFields declares on prop what derived, the schema of the same field of
 // the API type, has and prop lacks, at every depth: the fields of an object, the
 // items of a list, the value schema of a map. What prop declares stays: its
-// description, enum, required keys, gates and bounds. A node derived from a type
+// description, enum, required keys, gates and bounds; a node with no enum takes
+// the derived one. A node derived from a type
 // already is left as it is: a field it lacks is one the kind refuses. prop is
 // not modified.
 func withAPIFields(prop, derived oam.PropertySchema) oam.PropertySchema {
 	if prop.GoValue || prop.Type != derived.Type {
 		return prop
+	}
+	if prop.Enum == nil {
+		prop.Enum = derived.Enum
 	}
 	switch {
 	case derived.Properties != nil:
@@ -192,8 +228,20 @@ func withAPIFields(prop, derived oam.PropertySchema) oam.PropertySchema {
 }
 
 // apiDepthKinds is the API type whose fields each component kind publishes to
-// the full depth: the kinds of the Kubernetes API (go-kure/launcher#2069).
+// the full depth: the kinds of the Kubernetes API and of the Gateway API
+// (go-kure/launcher#2069).
 var apiDepthKinds = map[string]reflect.Type{
+	"backendtlspolicy": reflect.TypeFor[gatewayv1.BackendTLSPolicySpec](),
+	"gateway":          reflect.TypeFor[gatewayv1.GatewaySpec](),
+	"gatewayclass":     reflect.TypeFor[gatewayv1.GatewayClassSpec](),
+	"grpcroute":        reflect.TypeFor[gatewayv1.GRPCRouteSpec](),
+	"httproute":        reflect.TypeFor[gatewayv1.HTTPRouteSpec](),
+	"listenerset":      reflect.TypeFor[gatewayv1.ListenerSetSpec](),
+	"referencegrant":   reflect.TypeFor[gatewayv1.ReferenceGrantSpec](),
+	"tcproute":         reflect.TypeFor[gatewayv1.TCPRouteSpec](),
+	"tlsroute":         reflect.TypeFor[gatewayv1.TLSRouteSpec](),
+	"udproute":         reflect.TypeFor[gatewayv1.UDPRouteSpec](),
+
 	"apiservice":                       reflect.TypeFor[apiregistrationv1.APIServiceSpec](),
 	"clusterrole":                      reflect.TypeFor[rbacv1.ClusterRole](),
 	"clusterrolebinding":               reflect.TypeFor[rbacv1.ClusterRoleBinding](),
@@ -318,12 +366,42 @@ func apiFieldDoc(typ reflect.Type, name string) string {
 	return shortDescription(swaggerDoc(typ)[name])
 }
 
-// swaggerDoc is what typ says of its fields, "" holding what it says of itself.
+// withoutRefusedEmpty takes "" out of the set at each path of zeros, dotted json
+// names with "[]" after a list: the kind refuses "" there. schema is not
+// modified.
+func withoutRefusedEmpty(schema map[string]oam.PropertySchema, zeros defaultedZeroFields) map[string]oam.PropertySchema {
+	node := oam.PropertySchema{Properties: schema}
+	for path := range zeros.fields {
+		node = withoutEmptyAt(node, strings.Split(path, "."))
+	}
+	return node.Properties
+}
+
+func withoutEmptyAt(node oam.PropertySchema, path []string) oam.PropertySchema {
+	if len(path) == 0 {
+		node.Enum = slices.DeleteFunc(slices.Clone(node.Enum), func(v any) bool { return v == "" })
+		return node
+	}
+	name, list := strings.CutSuffix(path[0], "[]")
+	child := node.Properties[name]
+	if list {
+		item := withoutEmptyAt(*child.Items, path[1:])
+		child.Items = &item
+	} else {
+		child = withoutEmptyAt(child, path[1:])
+	}
+	node.Properties = maps.Clone(node.Properties)
+	node.Properties[name] = child
+	return node
+}
+
+// swaggerDoc is what typ says of its fields, "" holding what it says of itself:
+// its SwaggerDoc, else what its CRD says (crdDescriptions).
 func swaggerDoc(typ reflect.Type) map[string]string {
 	if doc, ok := reflect.Zero(typ).Interface().(interface{ SwaggerDoc() map[string]string }); ok {
 		return doc.SwaggerDoc()
 	}
-	return nil
+	return crdDescriptions[crdTypeKey(typ)]
 }
 
 // apiElementDoc describes an element of the type typ: what a struct says of

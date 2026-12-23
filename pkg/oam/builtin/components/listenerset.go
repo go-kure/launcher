@@ -29,10 +29,11 @@ func (h *ListenerSetHandler) CanHandle(componentType string) bool {
 }
 
 // PropertySchema declares every top-level gatewayv1.ListenerSetSpec field by
-// its json name. Structured fields are open objects whose content is checked
-// by the strict decode, not by this schema.
+// its json name. Below each property are the fields of its type
+// (withAPIDepth); the objects stay open, and an unknown key is left to the
+// strict decode.
 func (h *ListenerSetHandler) PropertySchema() map[string]oam.PropertySchema {
-	return publishNestedRequired("listenerset", h.declaredSchema())
+	return withAPIDepth("listenerset", publishNestedRequired("listenerset", h.declaredSchema()))
 }
 
 // declaredSchema is PropertySchema before publishNestedRequired.
@@ -41,12 +42,12 @@ func (h *ListenerSetHandler) declaredSchema() map[string]oam.PropertySchema {
 	return map[string]oam.PropertySchema{
 		"parentRef": {
 			Type: oam.PropertyTypeObject, Required: true, AdditionalProperties: true,
-			Description: "Required. " + spec + "parentRef: the Gateway the listeners attach to: `name`, required, and `group`, `kind` (Gateway, the API's default) and `namespace` (the ListenerSet's own, unset)." + gatewayDecoded + "ParentGatewayReference in its API reference.",
+			Description: "Required. " + spec + "parentRef: the Gateway the listeners attach to. Its `kind` is Gateway (the API's default) and its `namespace` the ListenerSet's own, unset.",
 		},
 		"listeners": {
 			Type: oam.PropertyTypeArray, Required: true,
 			Description: "Required. " + spec + "listeners: the listeners added to the Gateway, at least one and at most 64, each of a unique name and a unique combination of port, protocol and hostname.",
-			Items:       gatewayListenerItems("ListenerEntry"),
+			Items:       gatewayListenerItems(),
 		},
 	}
 }

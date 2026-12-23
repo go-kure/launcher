@@ -29,9 +29,11 @@ func (h *ReferenceGrantHandler) CanHandle(componentType string) bool {
 }
 
 // PropertySchema declares every top-level gatewayv1.ReferenceGrantSpec field
-// by its json name.
+// by its json name. Below each property are the fields of its type
+// (withAPIDepth); the objects stay open, and an unknown key is left to the
+// strict decode.
 func (h *ReferenceGrantHandler) PropertySchema() map[string]oam.PropertySchema {
-	return publishNestedRequired("referencegrant", h.declaredSchema())
+	return withAPIDepth("referencegrant", publishNestedRequired("referencegrant", h.declaredSchema()))
 }
 
 // declaredSchema is PropertySchema before publishNestedRequired.
@@ -43,7 +45,7 @@ func (h *ReferenceGrantHandler) declaredSchema() map[string]oam.PropertySchema {
 			Description: "Required. " + spec + "from: the kinds of object, and the namespace each is in, that may refer to the objects `to` names, at least one and at most 16.",
 			Items: &oam.PropertySchema{
 				Type: oam.PropertyTypeObject, AdditionalProperties: true,
-				Description: "One source of references: `group` (\"\" is the core group), `kind` and `namespace`, all three required." + gatewayDecoded + "ReferenceGrantFrom in its API reference.",
+				Description: "One source of references. `group` (\"\" is the core group), `kind` and `namespace` are all required.",
 			},
 		},
 		"to": {
@@ -51,7 +53,7 @@ func (h *ReferenceGrantHandler) declaredSchema() map[string]oam.PropertySchema {
 			Description: "Required. " + spec + "to: the kinds of object in the grant's namespace that may be referred to, at least one and at most 16.",
 			Items: &oam.PropertySchema{
 				Type: oam.PropertyTypeObject, AdditionalProperties: true,
-				Description: "One target of references: `group` (\"\" is the core group) and `kind`, both required, and `name`; unset, every object of the kind in the namespace." + gatewayDecoded + "ReferenceGrantTo in its API reference.",
+				Description: "One target of references. `group` (\"\" is the core group) and `kind` are required; without `name`, every object of the kind in the namespace.",
 			},
 		},
 	}

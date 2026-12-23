@@ -13,9 +13,11 @@ user-facing properties so the downstream runtime can validate them before invoca
 Kubernetes shapes are modeled field-by-field at full fidelity — closed objects, enums where the
 API has them, and the same value validation real admission applies (ADR-036 L1: one PodSpec/
 Container projection shared by every kind). Every component kind of the core Kubernetes API,
-`apiservice` among them, declares the fields of its API type at every depth, with type,
-description and fixed value sets, derived from the linked types (go-kure/launcher#2069); the
-data maps of `configmap` and `secret` alone declare no value type. The
+`apiservice` among them, and of the Gateway API, declares the fields of its API type at every
+depth, with type, description and fixed value sets, derived from the linked types
+(go-kure/launcher#2069). The Gateway API types describe nothing themselves, so their
+descriptions and sets are generated from the Gateway API CRDs (`zz_generated_crd_fields.go`).
+The data maps of `configmap` and `secret` alone declare no value type. The
 derived objects stay open and name no required field: an unknown key is left to the strict
 decode. A value outside a fixed set is refused by the schema check. The fields a kind refuses
 are not declared. Only genuine escape-hatch fields (`passthrough.object`,
@@ -1319,7 +1321,7 @@ Opening lines of an entry:
   **Action fields (go-kure/launcher#1992):** `helm` and `helmrelease` declare the fields of
   `driftDetection`, `install` and `upgrade` in their property schema, and `helmrelease` those of
   `test`, `rollback` and `uninstall` too: names and types derived from the Flux types, descriptions
-  generated from the HelmRelease CRD (`zz_generated_flux_descriptions.go`). The objects stay open
+  generated from the HelmRelease CRD (`zz_generated_crd_fields.go`). The objects stay open
   and no field below them is required. A null entry of a declared list is refused
   (`driftDetection.ignore`, a rule's `paths`, `test.filters`), and so is a value outside a
   field's fixed set, among them `install.strategy.name` and `upgrade.strategy.name`

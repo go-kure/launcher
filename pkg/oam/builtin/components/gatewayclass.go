@@ -27,8 +27,15 @@ func (h *GatewayClassHandler) CanHandle(componentType string) bool {
 }
 
 // PropertySchema declares every top-level gatewayv1.GatewayClassSpec field by
-// its json name.
+// its json name. Below each property are the fields of its type
+// (withAPIDepth); the objects stay open, and an unknown key is left to the
+// strict decode.
 func (h *GatewayClassHandler) PropertySchema() map[string]oam.PropertySchema {
+	return withAPIDepth("gatewayclass", h.declaredSchema())
+}
+
+// declaredSchema is what launcher states of the fields.
+func (h *GatewayClassHandler) declaredSchema() map[string]oam.PropertySchema {
 	const spec = "GatewayClass spec."
 	return map[string]oam.PropertySchema{
 		"controllerName": {
@@ -37,7 +44,7 @@ func (h *GatewayClassHandler) PropertySchema() map[string]oam.PropertySchema {
 		},
 		"parametersRef": {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true,
-			Description: spec + "parametersRef: the object that holds the class's configuration, as the controller defines it: `group`, `kind` and `name`, all three required, and `namespace` for a namespaced one." + gatewayDecoded + "ParametersReference in its API reference.",
+			Description: spec + "parametersRef: the object that holds the class's configuration, as the controller defines it. `namespace` is for a namespaced one.",
 		},
 		"description": {
 			Type:        oam.PropertyTypeString,

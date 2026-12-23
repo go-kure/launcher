@@ -28,10 +28,10 @@ func (h *TCPRouteHandler) CanHandle(componentType string) bool {
 }
 
 // PropertySchema declares every top-level gatewayv1.TCPRouteSpec field by its
-// json name. Structured fields are open objects whose content is checked by
-// the strict decode, not by this schema.
+// json name. Below each property are the fields of its type (withAPIDepth);
+// the objects stay open, and an unknown key is left to the strict decode.
 func (h *TCPRouteHandler) PropertySchema() map[string]oam.PropertySchema {
-	return publishNestedRequired("tcproute", h.declaredSchema())
+	return withAPIDepth("tcproute", publishNestedRequired("tcproute", h.declaredSchema()))
 }
 
 // declaredSchema is PropertySchema before publishNestedRequired.
@@ -45,7 +45,7 @@ func (h *TCPRouteHandler) declaredSchema() map[string]oam.PropertySchema {
 			Description: "Required. " + spec + "rules: the rule of the route; the API accepts exactly one.",
 			Items: &oam.PropertySchema{
 				Type: oam.PropertyTypeObject, AdditionalProperties: true,
-				Description: "One rule: `backendRefs`, required, at least one and at most 16, each with `name`, required, `port`, required of a Service, and optional `group`, `kind`, `namespace` and `weight`; and an optional `name`." + gatewayDecoded + "TCPRouteRule in its API reference.",
+				Description: "One rule: its `backendRefs`, at least one and at most 16, each with `name` and, for a Service, `port`; and an optional `name`.",
 			},
 		},
 	}

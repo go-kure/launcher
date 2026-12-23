@@ -1,0 +1,303 @@
+package components
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"go/format"
+	"maps"
+	"os"
+	"reflect"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
+	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
+
+	"github.com/go-kure/launcher/pkg/oam"
+)
+
+// crdDescriptions and crdFieldSets are generated here from the CRDs of the
+// component kinds, for the Go types that describe nothing themselves
+// (go-kure/launcher#2069). A kind is added by a row of crdFieldRows.
+const (
+	crdFieldsFile   = "zz_generated_crd_fields.go"
+	crdFieldsUpdate = "UPDATE_CRD_FIELDS"
+)
+
+// crdFieldRow is one schema of a CRD and the Go type it is of.
+type crdFieldRow struct {
+	// component is the kind whose CRD is read (generatedKindCRDOf).
+	component string
+	typ       reflect.Type
+	// under is the json name of the spec field the type is of; "" is spec.
+	under string
+	// sets says the CRD's enums are published. The Helm action blocks state
+	// their sets themselves (helmActionSchema).
+	sets bool
+}
+
+func crdFieldRows() []crdFieldRow {
+	rows := []crdFieldRow{
+		{component: "backendtlspolicy", typ: reflect.TypeFor[gatewayv1.BackendTLSPolicySpec](), sets: true},
+		{component: "gateway", typ: reflect.TypeFor[gatewayv1.GatewaySpec](), sets: true},
+		{component: "gatewayclass", typ: reflect.TypeFor[gatewayv1.GatewayClassSpec](), sets: true},
+		{component: "grpcroute", typ: reflect.TypeFor[gatewayv1.GRPCRouteSpec](), sets: true},
+		{component: "httproute", typ: reflect.TypeFor[gatewayv1.HTTPRouteSpec](), sets: true},
+		{component: "listenerset", typ: reflect.TypeFor[gatewayv1.ListenerSetSpec](), sets: true},
+		{component: "referencegrant", typ: reflect.TypeFor[gatewayv1.ReferenceGrantSpec](), sets: true},
+		{component: "tcproute", typ: reflect.TypeFor[gatewayv1.TCPRouteSpec](), sets: true},
+		{component: "tlsroute", typ: reflect.TypeFor[gatewayv1.TLSRouteSpec](), sets: true},
+		{component: "udproute", typ: reflect.TypeFor[gatewayv1.UDPRouteSpec](), sets: true},
+	}
+	for _, key := range slices.Sorted(maps.Keys(helmActionTypes)) {
+		rows = append(rows, crdFieldRow{component: "helmrelease", typ: helmActionTypes[key], under: key})
+	}
+	return rows
+}
+
+// crdFieldOverrides are launcher's own texts, by type and json name, for a field
+// the CRD leaves without one, or that two CRD schemas describe in different
+// words. An entry neither of the two needs fails the generator.
+var crdFieldOverrides = map[string]string{
+	"sigs.k8s.io/gateway-api/apis/v1.Fraction.numerator":   "The numerator of the fraction: 0 or more, and no greater than the denominator.",
+	"sigs.k8s.io/gateway-api/apis/v1.Fraction.denominator": "The denominator of the fraction: 1 or more, 100 when unset.",
+}
+
+// crdFieldReading is what the CRDs say of one field, each distinct answer with
+// the first path that gave it.
+type crdFieldReading struct {
+	docs, sets map[string]string
+}
+
+type crdFieldReader struct {
+	t *testing.T
+	// found is by type and then json name, "" being the type as a list item.
+	found map[string]map[string]*crdFieldReading
+}
+
+func (r crdFieldReader) at(typ reflect.Type, name string) *crdFieldReading {
+	key := crdTypeKey(typ)
+	if r.found[key] == nil {
+		r.found[key] = map[string]*crdFieldReading{}
+	}
+	if r.found[key][name] == nil {
+		r.found[key][name] = &crdFieldReading{docs: map[string]string{}, sets: map[string]string{}}
+	}
+	return r.found[key][name]
+}
+
+func record(seen map[string]string, value, path string) {
+	if _, ok := seen[value]; !ok {
+		seen[value] = path
+	}
+}
+
+// walk reads node, the CRD schema of a value of the type typ found at path, at
+// every depth. A type with a SwaggerDoc is not recorded: it describes itself.
+func (r crdFieldReader) walk(typ reflect.Type, node apiextensionsv1.JSONSchemaProps, path string, sets bool) {
+	typ = baseType(typ)
+	switch {
+	case typ.Kind() == reflect.Slice && node.Items != nil && node.Items.Schema != nil:
+		elem, item := baseType(typ.Elem()), *node.Items.Schema
+		if elem.Kind() == reflect.Struct && !describesItself(elem) && item.Description != "" {
+			record(r.at(elem, "").docs, crdText(item.Description), path+"[]")
+		}
+		r.walk(elem, item, path+"[]", sets)
+	case typ.Kind() == reflect.Map && node.AdditionalProperties != nil && node.AdditionalProperties.Schema != nil:
+		r.walk(typ.Elem(), *node.AdditionalProperties.Schema, path+".*", sets)
+	case typ.Kind() == reflect.Struct && len(node.Properties) > 0:
+		named := map[string]bool{}
+		eachJSONField(typ, func(owner reflect.Type, name string, f reflect.StructField) {
+			child, ok := node.Properties[name]
+			at := path + "." + name
+			if !ok {
+				if !describesItself(owner) {
+					r.t.Errorf("the CRD does not name %s", at)
+				}
+				return
+			}
+			named[name] = true
+			if !describesItself(owner) {
+				reading := r.at(owner, name)
+				record(reading.docs, crdText(child.Description), at)
+				if sets {
+					record(reading.sets, r.set(child), at)
+				}
+			}
+			r.walk(f.Type, child, at, sets)
+		})
+		// The CRD is the list of fields that does not come from the type the
+		// schema is derived from.
+		for name := range node.Properties {
+			if !named[name] {
+				r.t.Errorf("the type %s has no field for %s.%s", typ, path, name)
+			}
+		}
+	}
+}
+
+// set is the enum of node, or of its items, as a Go list of literals; "" where
+// there is none.
+func (r crdFieldReader) set(node apiextensionsv1.JSONSchemaProps) string {
+	if len(node.Enum) == 0 && node.Items != nil && node.Items.Schema != nil {
+		node = *node.Items.Schema
+	}
+	var literals []string
+	for _, raw := range node.Enum {
+		var value any
+		if err := json.Unmarshal(raw.Raw, &value); err != nil {
+			r.t.Fatalf("read the enum member %s: %v", raw.Raw, err)
+		}
+		switch v := value.(type) {
+		case string:
+			literals = append(literals, strconv.Quote(v))
+		case float64:
+			literals = append(literals, strconv.Itoa(int(v)))
+		default:
+			r.t.Fatalf("an enum member that is neither a string nor a number: %s", raw.Raw)
+		}
+	}
+	return strings.Join(literals, ", ")
+}
+
+func describesItself(typ reflect.Type) bool {
+	_, ok := reflect.Zero(typ).Interface().(interface{ SwaggerDoc() map[string]string })
+	return ok
+}
+
+func crdText(doc string) string {
+	return shortDescription(strings.Join(strings.Fields(doc), " "))
+}
+
+// crdTables is the generated file for what the CRDs of rows say.
+func crdTables(t *testing.T) []byte {
+	t.Helper()
+	reader := crdFieldReader{t: t, found: map[string]map[string]*crdFieldReading{}}
+	for _, row := range crdFieldRows() {
+		crd := generatedKindCRDOf(t, row.component)
+		version := generatedKindCRDVersion(row.component)
+		at := slices.IndexFunc(crd.Spec.Versions, func(v apiextensionsv1.CustomResourceDefinitionVersion) bool { return v.Name == version })
+		if at < 0 {
+			t.Fatalf("the CRD of %s serves no %s", row.component, version)
+		}
+		node, path := crd.Spec.Versions[at].Schema.OpenAPIV3Schema.Properties["spec"], row.component
+		if row.under != "" {
+			node, path = node.Properties[row.under], path+"."+row.under
+		}
+		reader.walk(row.typ, node, path, row.sets)
+	}
+
+	used := map[string]bool{}
+	var docs, sets strings.Builder
+	for _, key := range slices.Sorted(maps.Keys(reader.found)) {
+		var typeDocs, typeSets []string
+		for _, name := range slices.Sorted(maps.Keys(reader.found[key])) {
+			reading := reader.found[key][name]
+			field := key + "." + name
+			doc, ok := oneReading(reading.docs)
+			if override, has := crdFieldOverrides[field]; has {
+				used[field] = true
+				if ok && doc != "" {
+					t.Errorf("crdFieldOverrides names %s, which the CRDs describe in one text: remove it", field)
+				}
+				doc, ok = override, true
+			}
+			if !ok || doc == "" {
+				t.Errorf("%s has no one description, add it to crdFieldOverrides; the CRDs say %s", field, readings(reading.docs))
+			}
+			typeDocs = append(typeDocs, strconv.Quote(name)+": "+strconv.Quote(doc)+",\n")
+			set, ok := oneReading(reading.sets)
+			switch {
+			case len(reading.sets) > 0 && !ok:
+				t.Errorf("%s has two fixed sets: %s", field, readings(reading.sets))
+			case set != "":
+				typeSets = append(typeSets, strconv.Quote(name)+": {"+set+"},\n")
+			}
+		}
+		fmt.Fprintf(&docs, "%q: {\n%s},\n", key, strings.Join(typeDocs, ""))
+		if len(typeSets) > 0 {
+			fmt.Fprintf(&sets, "%q: {\n%s},\n", key, strings.Join(typeSets, ""))
+		}
+	}
+	for _, field := range slices.Sorted(maps.Keys(crdFieldOverrides)) {
+		if !used[field] {
+			t.Errorf("crdFieldOverrides names %s, which no row reaches", field)
+		}
+	}
+
+	source := "// Code generated by TestCRDFields_AreGenerated with " + crdFieldsUpdate + "=1. DO NOT EDIT.\n\n" +
+		"package components\n\n" +
+		"// crdDescriptions are the CRDs' descriptions of the fields of the Go types that\n" +
+		"// describe nothing themselves, by import path and type name, then json name; \"\"\n" +
+		"// describes the type as the item of a list.\n" +
+		"var crdDescriptions = map[string]map[string]string{\n" + docs.String() + "}\n\n" +
+		"// crdFieldSets are the CRDs' enums of those fields, keyed the same way.\n" +
+		"var crdFieldSets = map[string]map[string][]any{\n" + sets.String() + "}\n"
+	formatted, err := format.Source([]byte(source))
+	if err != nil {
+		t.Fatalf("format %s: %v", crdFieldsFile, err)
+	}
+	return formatted
+}
+
+func oneReading(seen map[string]string) (string, bool) {
+	for value := range seen {
+		return value, len(seen) == 1
+	}
+	return "", false
+}
+
+func readings(seen map[string]string) string {
+	var out []string
+	for _, value := range slices.Sorted(maps.Keys(seen)) {
+		out = append(out, fmt.Sprintf("%q at %s", value, seen[value]))
+	}
+	return strings.Join(out, "; ")
+}
+
+func TestCRDFields_AreGenerated(t *testing.T) {
+	update := os.Getenv(crdFieldsUpdate) == "1"
+	if update && os.Getenv("CI") != "" {
+		t.Fatalf("%s=1 rewrites %s and compares nothing; it is refused where CI is set", crdFieldsUpdate, crdFieldsFile)
+	}
+	want := crdTables(t)
+	if t.Failed() {
+		return
+	}
+	if update {
+		if err := os.WriteFile(crdFieldsFile, want, 0o644); err != nil {
+			t.Fatalf("write %s: %v", crdFieldsFile, err)
+		}
+		return
+	}
+	got, err := os.ReadFile(crdFieldsFile)
+	if err != nil {
+		t.Fatalf("read %s: %v", crdFieldsFile, err)
+	}
+	if !bytes.Equal(got, want) {
+		t.Errorf("%s is not what the CRDs give; regenerate with %s=1", crdFieldsFile, crdFieldsUpdate)
+	}
+}
+
+// helmActionSchema publishes every field the HelmRelease CRD names below an
+// action, with its description.
+func TestHelmActionSchema_DescribesEveryField(t *testing.T) {
+	var walk func(path string, node oam.PropertySchema)
+	walk = func(path string, node oam.PropertySchema) {
+		for name, field := range node.Properties {
+			if field.Description == "" {
+				t.Errorf("%s.%s has no description", path, name)
+			}
+			walk(path+"."+name, field)
+		}
+		if node.Items != nil {
+			walk(path+"[]", *node.Items)
+		}
+	}
+	for key := range helmActionTypes {
+		walk(key, helmActionSchema(key, ""))
+	}
+}

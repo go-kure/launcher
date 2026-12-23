@@ -3,38 +3,6 @@
 # TestComponentSchemas_FullDepth fails on a line that is no longer open.
 
 # Gateway API: its Go types describe no field; the descriptions come from its CRDs (go-kure/launcher#2069).
-backendtlspolicy options
-backendtlspolicy targetRefs[]
-backendtlspolicy validation.caCertificateRefs
-backendtlspolicy validation.subjectAltNames
-backendtlspolicy validation.wellKnownCACertificates
-gateway addresses[]
-gateway allowedListeners
-gateway infrastructure
-gateway listeners[].allowedRoutes
-gateway listeners[].filters
-gateway listeners[].hostname
-gateway listeners[].tls
-gateway tls
-gatewayclass parametersRef
-grpcroute parentRefs[]
-grpcroute rules[]
-httproute parentRefs[]
-httproute rules[]
-listenerset listeners[]
-listenerset parentRef.group
-listenerset parentRef.kind
-listenerset parentRef.namespace
-referencegrant to[].name
-tcproute parentRefs[]
-tcproute rules[].backendRefs[]
-tcproute rules[].name
-tlsroute parentRefs[]
-tlsroute rules[].backendRefs[]
-tlsroute rules[].name
-udproute parentRefs[]
-udproute rules[].backendRefs[]
-udproute rules[].name
 
 # Flux and Flux Operator: descriptions come from the CRDs (go-kure/launcher#2069).
 artifactgenerator artifacts[].copy[].exclude

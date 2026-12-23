@@ -31,18 +31,14 @@ import (
 // to another object. The two free maps, a listener's tls.options and a
 // BackendTLSPolicy's options, are written as authored.
 
-// gatewayDecoded ends the description of a property the strict decode checks
-// below the schema's depth.
-const gatewayDecoded = " Decoded strictly into the Gateway API's type: see "
-
 // gatewayListenerItems is the item schema of a list of listeners, on a
 // Gateway and on a ListenerSet. Launcher asks for name, port and protocol on
 // both: a Gateway's type writes them unauthored and its required list names
 // them, a ListenerSet's omits them and its validate refuses the omission.
-func gatewayListenerItems(typ string) *oam.PropertySchema {
+func gatewayListenerItems() *oam.PropertySchema {
 	return &oam.PropertySchema{
 		Type: oam.PropertyTypeObject, AdditionalProperties: true,
-		Description: "One listener: `name`, `port` (1 to 65535) and `protocol` (HTTP, HTTPS, TLS, TCP, UDP, or a domain-prefixed one), which the API requires and launcher asks for; `hostname`, `tls` (`mode`, `certificateRefs`, `options`), `allowedRoutes` (`namespaces`, `kinds`) and `filters` (`requests`, each an ExternalAuth or ExtensionRef filter; an experimental-channel field) are optional." + gatewayDecoded + typ + " in its API reference.",
+		Description: "One listener. `name`, `port` (1 to 65535) and `protocol` are required by the API, and launcher asks for them; a protocol is HTTP, HTTPS, TLS, TCP, UDP or a domain-prefixed one. `filters` is an experimental-channel field.",
 	}
 }
 

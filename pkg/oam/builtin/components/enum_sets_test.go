@@ -30,7 +30,9 @@ import (
 // is a fixed set to declaring it as `enum` (go-kure/launcher#1945). An enum value
 // is one the API server's validation accepts for that field: the
 // +kubebuilder:validation:Enum marker of the field, else of its type, else the
-// string constants of its type. The validation code itself is in
+// string constants of its type. A Gateway API field with an experimental
+// channel marker takes that one: the kinds are held to the experimental CRDs.
+// The validation code itself is in
 // k8s.io/kubernetes, which launcher does not link, so a difference between the
 // constants and the validation is written down in enumOverrides.
 
@@ -725,7 +727,15 @@ func hasMarker(doc *ast.CommentGroup, prefix string) bool {
 // markedValues is the set a kubebuilder Enum marker lists, written `a;b` or
 // `{"a","b"}`, or nil where doc holds none.
 func markedValues(doc *ast.CommentGroup) []string {
-	for _, line := range markerLines(doc) {
+	lines := markerLines(doc)
+	for i, line := range lines {
+		// Ahead of the standard channel's marker, which stands before it.
+		if inner, ok := strings.CutPrefix(line, "<gateway:experimental:validation:Enum="); ok {
+			lines = append([]string{"+kubebuilder:validation:Enum=" + strings.TrimSuffix(inner, ">")}, lines[:i]...)
+			break
+		}
+	}
+	for _, line := range lines {
 		rest, ok := strings.CutPrefix(line, "+kubebuilder:validation:")
 		if !ok {
 			continue

@@ -126,7 +126,7 @@ func TestComponentSchemas_FullDepth(t *testing.T) {
 		} else {
 			// The descriptions and types are held on the kinds of the Kubernetes
 			// API, which are complete; the others follow with their gaps.
-			w.described = strings.HasPrefix(types[0].PkgPath(), "k8s.io/")
+			w.described = strings.HasPrefix(types[0].PkgPath(), "k8s.io/") || strings.HasPrefix(types[0].PkgPath(), "sigs.k8s.io/gateway-api/")
 			props := map[string]oam.PropertySchema{}
 			for name, node := range schema {
 				if _, renamed := coreKindRenamedFields[kind][name]; !renamed {
