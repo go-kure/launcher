@@ -835,3 +835,757 @@ spec:
 
 ---
 
+## 4. Values
+
+A values file is plain YAML. Its top-level keys are the names of inputs, plus three reserved keys:
+`presets` (§3.6), `secrets` (§7) and `facts` (§5.1). Values are the only way a user changes what is
+built.
+
+**A values file never names a real cluster class.** Where the package offers a class input
+(`type: class`, §3.3), the user writes an alias (`exposure: public`), and the platform file says
+which real class serves it. The one real class name a values file may write is a secret store, per
+secret (§7.2), because which store holds the data is the user's business, not the application's.
+
+```yaml {check="snippet"}
+image: registry.example.org/shop:2.3.1     # an image input, written as one string (§3.3.1)
+exposure: public                           # a class input: an alias
+presets:
+  size: large
+replicas: 3
+database:
+  enabled: true                            # a feature switched on
+  size: 20Gi
+workers:
+  - name: mail
+  - name: export
+    replicas: 2
+```
+
+| Rule | Detail |
+|---|---|
+| Order | Schema default, then which features are on, then the presets picked by the value `presets`, then each `--values` file, then each `--set`. The later one wins. For `facts` there is no order: the values may only add a fact the platform file does not state; a value for a fact the platform file states stops the build (§5.1). |
+| Merge | Maps merge key by key. A list or a scalar replaces. An explicit `null` removes the key, so the default applies again. |
+| `--set path=value` | The schema gives the type, so there is one flag and not Helm's four. |
+| Check | The merged values are checked against the schema, then the checks run, before anything is generated. |
+| Plain data | A value is never evaluated. The `secrets` key renames a Secret or a store key (§7); it never holds a secret value. |
+
+---
+
+## 5. The platform file
+
+### 5.1 What a Cluster Profile states
+
+A package is portable only if it says *what it needs* and something else says *what that is on this
+cluster*. That something else is the Cluster Profile:
+
+| Layer | Field | Question it answers | Example |
+|---|---|---|---|
+| Kubernetes release | `kubernetesVersion`, `featureGates` | Which built-in fields may be used? | `"1.35"` |
+| Served APIs | `apis`, and the type of every class | Which extra API kinds does the cluster accept and act on? | `postgresql.cnpg.io` |
+| Classes | `classes` | Which real instances (StorageClasses, Gateways, issuers, secret stores) does the cluster have, of which API kind, with what settings; which aliases does each serve; which is the default? | `nvme-local` serves `fast` |
+| Domains | `hostnames`, `zones` on a class | Which host names can an application be exposed on, and get a certificate for? | `*.example.com` |
+| Reloader | `reloader` | Which program restarts pods when a Secret changes, and which annotation does it read? | Stakater Reloader |
+| Metrics collector | `metrics` | Where does the program that scrapes metrics connect from? | `vmagent` pods in `monitoring` |
+| Cluster facts | `facts` | What is true of this cluster that no object can tell? | `clusterName: prod-eu-1` |
+| Policy | `policy` | Which limits and defaults apply to every build for this cluster? (§5.6) | `maxReplicas: 10` |
+
+```yaml {check="snippet"}
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: ClusterProfile
+metadata:
+  name: production
+spec:
+  kubernetesVersion: "1.35"
+  apis:                                         # only what no class type covers
+    - postgresql.cnpg.io                        # any version, any kind
+    - operator.victoriametrics.com/v1beta1/VMServiceScrape   # one kind only
+  classes:
+    - name: ssd-replicated
+      type: storage.k8s.io/v1/StorageClass
+      default: true                             # the cluster's default StorageClass
+    - name: nvme-local
+      type: storage.k8s.io/v1/StorageClass
+      serves:
+        - fast
+    - name: hdd-bulk
+      type: storage.k8s.io/v1/StorageClass
+      serves:
+        - bulk
+    - name: cephfs
+      type: storage.k8s.io/v1/StorageClass
+      serves:
+        - shared
+    - name: internal
+      type: gateway.networking.k8s.io/v1/Gateway
+      namespace: gateway-system                 # a Gateway lives in a namespace
+      default: true
+      serves:
+        - internal
+      tls: gateway                              # the Gateway's own listener has the certificate
+      hostnames:                                # the hostname of each listener
+        - "*.apps.example.internal"
+    - name: public
+      type: gateway.networking.k8s.io/v1/Gateway
+      namespace: gateway-system
+      serves:
+        - public
+      tls: listenerSet                          # each application brings its own listener
+      hostnames:
+        - "*.example.com"
+        - shop.example.net
+    - name: office-ca
+      type: cert-manager.io/v1/ClusterIssuer
+      default: true
+      serves:
+        - internal
+    - name: letsencrypt
+      type: cert-manager.io/v1/ClusterIssuer
+      serves:
+        - public
+      zones:                                    # the DNS zones the issuer can prove
+        - example.com
+        - example.net
+    - name: vault
+      type: external-secrets.io/v1/ClusterSecretStore
+      default: true                             # stores have no aliases
+      keyPattern: "apps/{namespace}/{name}/{secret}"     # optional (§7)
+    - name: vault-team-a
+      type: external-secrets.io/v1/ClusterSecretStore
+  reloader:
+    name: stakater
+    annotation: secret.reloader.stakater.com/reload
+    value: names
+  metrics:                                      # the metrics collector
+    trafficFrom:
+      - namespace: monitoring
+        podSelector:
+          matchLabels:
+            app.kubernetes.io/name: vmagent
+  facts:
+    clusterName: prod-eu-1
+    environment: production
+    region: eu-west
+    baseDomain: example.com
+    provider: hetzner
+    custom:                                     # facts a package author defines
+      costCenter: cc-4711
+```
+
+**Served APIs.** An entry has one of three precisions: `group`, `group/version` or
+`group/version/Kind`. Listing an API means a controller acts on its objects, not only that the CRD
+is installed. A Kubernetes kind that the API server alone serves is never listed; a Kubernetes kind
+that only an add-on acts on is listed when one does (see "Capabilities that are no CRD" below). Today
+the profile has no such field, and what
+a component needs is reported but never checked (`pkg/oam/pipeline.go`: "Nothing is enforced").
+A tool that writes `apis` from what it found (an installed CRD, a rendered release) writes a promise the
+profile owner makes: it may list a found kind where it knows a controller acts on it.
+
+**A class's type is a served API.** It needs no line in `apis`. The objects the build writes for a
+class are covered by the API group and version of that class's type:
+
+| The build writes | For a class of type | Covered because |
+|---|---|---|
+| `ExternalSecret` | `external-secrets.io/v1/ClusterSecretStore` | the same API, `external-secrets.io/v1` |
+| `Certificate` | `cert-manager.io/v1/ClusterIssuer` | the same API, `cert-manager.io/v1` |
+| `HTTPRoute`, `ListenerSet` | `gateway.networking.k8s.io/v1/Gateway` | the same API, `gateway.networking.k8s.io/v1` |
+| `VMServiceScrape` | (no class) | the `apis` line |
+
+The rule is "same API group and version", never a table of words that imply other words. An object
+of another version of the group (a `TLSRoute` in `v1alpha2`) still needs its own `apis` line.
+
+**One exception: a kind that only an add-on acts on is never implied.**
+`networking.k8s.io/v1/NetworkPolicy` counts only with that exact `group/version/Kind` entry
+in `apis`. Nothing else implies it: not a class whose type shares its group and version (an
+IngressClass is `networking.k8s.io/v1/IngressClass`), and not a `group` or `group/version` entry
+(`networking.k8s.io` or `networking.k8s.io/v1`). Launcher keeps the list of such kinds; today it holds
+`networking.k8s.io/v1/NetworkPolicy`.
+
+| The profile has | NetworkPolicy enforced? |
+|---|---|
+| a class of type `networking.k8s.io/v1/IngressClass` | no |
+| `apis: [networking.k8s.io/v1]` | no |
+| `apis: [networking.k8s.io/v1/NetworkPolicy]` | yes |
+
+**Capabilities that are no CRD: the same `apis` list.** Some Kubernetes kinds do nothing unless an add-on acts on them. A NetworkPolicy is the common case: the API
+server stores it, and only the network plugin enforces it. Such a kind is listed in `apis` when an
+add-on on the cluster acts on it. The profile states what a package can count on, never which plugin
+is installed: there is no `networkPlugin` fact.
+
+```yaml {check="snippet"}
+# profile of a cluster whose network plugin enforces NetworkPolicies and serves its own kinds
+apis:
+  - networking.k8s.io/v1/NetworkPolicy   # enforced: an add-on acts on it
+  - cilium.io/v2                         # the plugin's own kinds
+```
+
+```yaml {check="snippet"}
+# profile of a cluster whose network plugin does not enforce NetworkPolicies
+apis: []
+```
+
+The exact entries follow what the add-on is configured to provide. The same plugin may serve more or
+fewer kinds depending on its configuration (for example its chart values), so the entries are written
+from that configuration, never from the plugin's name.
+
+**A cluster that does not enforce NetworkPolicies: `spec.networkPolicies`.** A NetworkPolicy the cluster stores and nobody enforces is a false promise of
+isolation. So the build never writes one silently. The profile owner states the cluster's case:
+
+```yaml {check="snippet"}
+# profile of a dev cluster without NetworkPolicy enforcement
+spec:
+  apis: []
+  networkPolicies: unenforced      # the profile owner accepts that synthesized policies are omitted
+```
+
+| The profile has | The build generates a NetworkPolicy | Result |
+|---|---|---|
+| the exact entry `networking.k8s.io/v1/NetworkPolicy` | any | built as usual |
+| `networkPolicies: unenforced` | one launcher synthesizes (§6.4) | omitted; the report lists each with its reason: "shop-api-allow-ingress-traffic omitted: the profile says networkPolicies: unenforced" |
+| `networkPolicies: unenforced` | one the author wrote (`networkpolicy` trait, raw YAML) | **build error**: only synthesized policies may be omitted. The author guards the trait with `when: "${ platform.hasAPI('networking.k8s.io/v1/NetworkPolicy') }"` where the policy is optional |
+| neither | any | **build error**: "this build generates NetworkPolicies; the profile lists neither networking.k8s.io/v1/NetworkPolicy nor networkPolicies: unenforced" |
+| both | | **profile error**: the two keys contradict each other |
+
+- **A package's own requirement wins.** A package that needs enforcement says so in a check:
+  `expr: "${ platform.hasAPI('networking.k8s.io/v1/NetworkPolicy') }"`. `unenforced` makes
+  `platform.hasAPI` false, so that check fails the build: the profile owner cannot override what an
+  application states it needs.
+- `kurel profile discover` never writes `unenforced`: it cannot see whether a plugin enforces policies,
+  and accepting the omission is the profile owner's choice.
+
+**Classes: one list of entries.** A class is one real instance on the cluster, named by its real
+name, whose type is a full API kind. That is how Kubernetes already uses the word: a StorageClass and
+an IngressClass are objects of an API, each with a name. The profile lists every class once, as an
+entry; one list can hold a StorageClass `standard` and an IngressClass `standard`.
+
+| Field of an entry | Meaning |
+|---|---|
+| `name` | The real name of the instance on the cluster. With `type` (and `namespace` where the kind is namespaced) it is unique. |
+| `type` | The full API kind of the instance, `group/version/Kind`. |
+| `serves` | The aliases from launcher's list that this class answers. An alias is served by at most one class of the types one class property accepts; two is a load error. |
+| `default: true` | The class used where a package writes no class, and where an alias falls back (table below). At most one per set of types that one class property accepts (§6.3). |
+| The settings of the type | Only what the type needs beside its name: a Gateway's `namespace`, `tls`, `hostnames` and `trafficFrom`; an IngressClass's `hostnames` and `trafficFrom`, both optional; an issuer's `zones`; a store's `keyPattern`. A StorageClass needs nothing: its name is the value kurel writes. |
+
+The list has one entry per instance, with its full API kind as `type`. There is no group word of our
+own per kind of class:
+
+```yaml {check="snippet"}
+classes:
+  - name: nvme-local
+    type: storage.k8s.io/v1/StorageClass
+    serves:
+      - fast
+  - name: vault
+    type: external-secrets.io/v1/ClusterSecretStore
+    default: true
+```
+
+No key has a dot in it, and the `rendering` wrapper of today's profile is gone: the settings sit in
+the entry.
+
+**Aliases: launcher's fixed names.** Two people write about classes, and neither knows the other:
+
+| | Class | Alias |
+|---|---|---|
+| Who writes it | The platform file (by hand, or `kurel profile discover`) | Launcher, once, for everybody; the package author or the user picks one |
+| Its name | The real name on that cluster: anything (`nvme-local`) | A word from the fixed list below (`fast`, `bulk`, `public`) |
+| Who connects the two | The `serves` list of the class | |
+
+A package writes only aliases; the platform file says which of its classes serves each one, once per
+cluster, for every package. A trait whose class property is not written gets the cluster's
+`default`.
+
+```yaml {check="snippet"}
+components:
+  - id: db
+    type: postgresql@v1
+    traits:
+      - type: pvc@v1
+        properties:
+          name: data
+          size: 20Gi
+          class: fast                    # an alias, never a real class name
+      - type: pvc@v1
+        properties:
+          name: backup
+          size: 500Gi
+          class: bulk
+```
+
+**Where the names come from.** Helm charts share
+no class names. Every chart takes the cluster's real class name as a value
+(`persistence.storageClass`, `ingress.className`, an issuer name in an annotation), and an empty
+value means "the cluster's default". So a chart user has to know the cluster's names; kurel moves
+that knowledge into the platform file once. What clusters do share are the axes their own names
+follow: managed clouds name StorageClasses by speed or price (`standard`, `premium`, `gp3`) and by
+access (`-rwo` for one node, `-rwx` for many), and their Gateway classes by reach (`internal`,
+`external`). Issuers are commonly named after the CA, with a production and a staging one
+(`letsencrypt-prod`, `letsencrypt-staging`). The fixed list follows exactly these axes: `fast` and
+`bulk` for speed and price, `shared` for many-node access, `public` and `internal` for reach and for
+trust. `public` is kept over the cloud word `external`, because "external" can mean "outside the
+cluster but still private", and the difference matters for the fallback rule.
+
+**The fixed list per API kind, and what happens on a cluster that does not serve an alias.** A
+cluster with one StorageClass must still run every package, so an alias about quality falls back to
+the default. An alias about what works, or about who can reach the application, never falls back:
+guessing there breaks the application or exposes it.
+
+| API kind | Alias | Means | No class of the cluster serves it |
+|---|---|---|---|
+| `storage.k8s.io/v1/StorageClass` | `fast` | Low latency: databases, queues | The default, with a line in the build report |
+| `storage.k8s.io/v1/StorageClass` | `bulk` | Large and cheap: backups, media | The default, with a line in the build report |
+| `storage.k8s.io/v1/StorageClass` | `shared` | Mounted by many pods at once. It also sets `accessModes` to ReadWriteMany, unless the author wrote `accessModes`; ReadWriteMany with another alias is an error, "ReadWriteMany needs class shared" | A build error: a single-pod class cannot do it |
+| `gateway.networking.k8s.io/v1/Gateway`, `networking.k8s.io/v1/IngressClass` | `public` | Reachable from the internet | A build error: the default might be internal, and the application would be unreachable |
+| `gateway.networking.k8s.io/v1/Gateway`, `networking.k8s.io/v1/IngressClass` | `internal` | Reachable only inside the organisation | A build error: the default might be public, and the application would be exposed |
+| `cert-manager.io/v1/ClusterIssuer` | `public` | Trusted by browsers | A build error: a private CA certificate fails in browsers |
+| `cert-manager.io/v1/ClusterIssuer` | `internal` | From the organisation's own CA | The default, with a line in the build report |
+| `external-secrets.io/v1/ClusterSecretStore` | (none) | Stores have no aliases: the profile marks one `default: true`, and the user may pick another per secret in the values (§7.2) | |
+| any | no class written | The cluster's default for the types the property accepts | A build error only for a trait that cannot work without a class (`certificate`, `expose`), as today |
+
+**The vocabulary is maintained in one place.** One table in launcher (suggested file
+`pkg/oam/vocabulary.go`) holds every alias with its API kinds, its meaning and its fallback, and
+every well-known fact with its meaning (below). Three things read that table and nothing else:
+
+- `kurel validate` refuses an alias or a well-known fact name that is not in it, and an alias that is
+  not listed for the kinds a class property takes;
+- the docs page "Vocabulary" is generated from it, so the documentation cannot drift;
+- `kurel profile discover` writes its comments from it (§5.5).
+
+Adding a name is a launcher pull request that changes the table, and with it the generated page.
+Renaming or removing a name after the first stable release needs a new `apiVersion`; before then
+nothing is released, so the list can still change freely. The initial list is the table above.
+
+- The values file never names a real class. A user picks among aliases where the package offers a
+  class input (§3.3); the result is still checked against the list.
+- `kurel describe ./shop --profile cluster.yaml` prints every class property and class input with
+  the class each alias it may take gets on that profile, by `serves` or by a fallback. With
+  `--values` as well, it prints the one class each property gets in this install, and why (§10).
+
+Today the class property is selected by key name: the profile entry is chosen by a trait property
+named `scope` (`pkg/oam/transform.go`, `buildCapabilityKey`), it exists on `expose`,
+`ingress` and `httproute` only, and a missing class silently gets the default one
+(`pkg/oam/transform.go`, `resolveCapability`). The store setting is the `secretStoreRef` the existing
+`external-secret` trait reads from a capability rendering (`pkg/oam/builtin/traits/external_secret.go`).
+
+**Exposure and TLS: two modes per Gateway class.** An Ingress holds its host names and the name of
+its TLS Secret in the application's namespace. With Gateway API, the platform team runs a Gateway,
+usually in a namespace of its own; its **listeners** (one port, protocol and host name each) hold
+the certificates, and an application's HTTPRoute only attaches to it. So a `Certificate` written
+beside an HTTPRoute is a dead object. The profile decides, per Gateway class, which of two modes is
+used; the package is the same in both.
+
+| `tls` on the Gateway class | Who holds the certificate | What kurel writes | The host check (§5.4) |
+|---|---|---|---|
+| `gateway` | The Gateway's own listener, set up by the platform team | The HTTPRoute; no Certificate | Each host against the class's `hostnames` |
+| `listenerSet` | The application: a ListenerSet with its own listener per host, and a Certificate, in its own namespace | A ListenerSet, a Certificate and an HTTPRoute that attaches to the ListenerSet | Each host against the `zones` of the issuer class |
+| (an IngressClass class, no `tls` field) | The Ingress's own TLS Secret | An Ingress and a Certificate, as today | Each host against the `zones` of the issuer class |
+
+What kurel writes in mode `listenerSet`, for component `web-app` of application `shop`:
+
+```yaml {check="snippet"}
+apiVersion: gateway.networking.k8s.io/v1
+kind: ListenerSet
+metadata:
+  name: shop-web-app
+  namespace: shop-prod
+spec:
+  parentRef:
+    name: public
+    namespace: gateway-system
+  listeners:
+    - name: shop-example-com
+      hostname: shop.example.com
+      port: 443
+      protocol: HTTPS
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: shop-web-app-tls
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: shop-web-app-tls
+  namespace: shop-prod
+spec:
+  secretName: shop-web-app-tls
+  dnsNames:
+    - shop.example.com
+  issuerRef:
+    name: letsencrypt
+    kind: ClusterIssuer
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: shop-web-app
+  namespace: shop-prod
+spec:
+  parentRefs:
+    - kind: ListenerSet
+      name: shop-web-app
+  hostnames:
+    - shop.example.com
+  rules:
+    - backendRefs:
+        - name: shop-web-app
+          port: 8080
+```
+
+- ListenerSet is stable since Gateway API v1.5 (`gateway.networking.k8s.io/v1`, Standard channel;
+  GEP-1713). A Gateway accepts none by default: the platform team opts in with
+  `spec.allowedListeners.namespaces.from` (`Same`, `All` or `Selector`). It is an "Extended" feature,
+  so not every Gateway implementation has it.
+- kurel writes a plain `Certificate`, which works with any cert-manager version; it does not use
+  cert-manager's ListenerSet annotation.
+- *To settle in the build: one ListenerSet listener per host name, or one per wildcard, against the
+  Gateway API rules for listener conflicts.* Not checked: which Gateway implementation version a
+  given cluster runs.
+
+**Where the router's traffic comes from: `trafficFrom`.** An exposed component gets a NetworkPolicy that lets the router's traffic in (§6.4). Which pods send that
+traffic is a fact of the cluster, so it sits on the Gateway or IngressClass class, in the shape
+launcher reads today as a trait setting (`networkPolicy.trafficSources`, a list of a `namespace` and
+an optional `podSelector.matchLabels`: `pkg/oam/builtin/traits/networkpolicy_auto.go`). The
+package author writes nothing.
+
+```yaml {check="snippet"}
+classes:
+  - name: public
+    type: gateway.networking.k8s.io/v1/Gateway
+    namespace: gateway-system
+    serves:
+      - public
+    tls: listenerSet
+    hostnames:
+      - "*.example.com"
+    trafficFrom:                         # the pods of the router's data plane
+      - namespace: gateway-system
+        podSelector:
+          matchLabels:
+            app.kubernetes.io/name: envoy
+```
+
+- A class with no `trafficFrom` gives no synthesized policy for its routes, and the build report
+  says so. An empty list says the same on purpose.
+- *To settle in the build: a router whose traffic has no namespace or pod to select (a network
+  plugin that sends Gateway traffic from an identity of its own) needs a source form beyond a
+  NetworkPolicy peer.* Which plugins need it has not been checked.
+
+**Where the metrics collector connects from: `metrics`.** The `monitoring` trait writes a scrape object (§6.3); the cluster's metrics collector reads it and then
+connects to the component's pods on the metrics port. Once any NetworkPolicy selects those pods for
+ingress, every other connection is refused, the collector's too. Which pods the collector runs as is
+a fact of the cluster, so the profile states it, next to the monitoring API in `apis`, in the same
+shape as a class's `trafficFrom`: a list of a `namespace` and an optional `podSelector.matchLabels`.
+The package author writes nothing.
+
+```yaml {check="snippet"}
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: ClusterProfile
+metadata:
+  name: production
+spec:
+  apis:
+    - networking.k8s.io/v1/NetworkPolicy                      # enforced
+    - operator.victoriametrics.com/v1beta1/VMServiceScrape    # the monitoring API
+  metrics:
+    trafficFrom:                         # the pods of the metrics collector
+      - namespace: monitoring
+        podSelector:
+          matchLabels:
+            app.kubernetes.io/name: vmagent
+```
+
+| The profile has | A component carries `monitoring`, and a NetworkPolicy the build writes selects its pods | Result |
+|---|---|---|
+| the NetworkPolicy entry and `metrics.trafficFrom` | yes | the allowance `<component>-allow-metrics` is written (§6.4) |
+| the NetworkPolicy entry, no `metrics` | yes | **build error**: "component shop-api carries monitoring and its pods get a NetworkPolicy, but the profile has no metrics.trafficFrom: the policy would block scraping. Add metrics.trafficFrom to the profile." |
+| `networkPolicies: unenforced` | (the synthesized policies are omitted) | the allowance is omitted too; the report lists it with the same reason as the policies |
+| anything | no NetworkPolicy selects the pods | nothing is added; nothing blocks the collector |
+
+- With neither the NetworkPolicy entry nor `unenforced`, the build already fails on the policies
+  themselves (the table above `spec.networkPolicies`).
+- An empty `trafficFrom: []` is a profile error: it says a collector exists and connects from
+  nowhere. A cluster without a collector has no monitoring API, so the scrape object is never
+  written and no allowance is needed.
+- `kurel profile discover` does not write `metrics`: it cannot tell which pods scrape. *To settle in
+  the build: whether it can propose a source from a well-known collector's labels.*
+
+**Domains: which host names an application can use.** The fact
+`baseDomain` says only "applications here usually live under example.com". Two cluster objects say
+more, and say it exactly:
+
+| Cluster object | Field | Meaning | In the profile |
+|---|---|---|---|
+| A Gateway class | `spec.listeners[].hostname`: one host name per listener, or a wildcard whose only `*` is the whole leftmost label (`*.example.com`) | The Gateway accepts routes for these hosts. A listener with no hostname accepts any host. | `hostnames` on the Gateway class; `"*"` for a listener with no hostname |
+| A cert-manager ACME issuer class | `spec.acme.solvers[].selector.dnsZones` (a zone and every name below it) and `.dnsNames` (exact names) | The issuer can prove these names. A solver with no selector takes any name. | `zones` on the issuer class; no `zones` means any name |
+
+A host is **usable** for an alias such as `public` when the class that serves it accepts it: in mode
+`gateway` the Gateway's `hostnames`, in mode `listenerSet` and for an Ingress the `zones` of the
+issuer class that serves `public`. The build reuses Gateway API's own rule for matching a host
+against a wildcard. *To settle in the build: whether a wildcard matches more than one label, against
+that rule.*
+
+```
+kurel describe ./shop --profile production.yaml
+  hosts you can use for "public" (Gateway public, mode listenerSet, issuer letsencrypt):
+    example.com, example.net   any name directly or deeper under these zones
+```
+
+- A package asks for the **domain** of an alias: `platform.domain('public')` gives `example.com`
+  (§5.3). That is how a package builds a default host such as `shop.example.com` without
+  `baseDomain`. The order of the list never decides it. The answer is:
+
+  | The Gateway class serving the alias has | `platform.domain('public')` gives |
+  |---|---|
+  | exactly one wildcard in `hostnames` | that wildcard without its `*.` |
+  | several wildcards, and `preferred` names one of them | the `preferred` wildcard without its `*.` |
+  | several wildcards and no `preferred`, or no wildcard | a build error, unless the package gives a default: `platform.domain('public', 'example.org')` |
+
+  ```yaml {check="snippet"}
+  # profile: a Gateway class with two wildcards, one marked as the domain packages get
+  classes:
+    - name: public
+      type: gateway.networking.k8s.io/v1/Gateway
+      namespace: gateway-system
+      serves:
+        - public
+      tls: gateway
+      hostnames:
+        - "*.example.com"
+        - "*.example.net"
+      preferred: "*.example.com"      # must be one of the wildcards above
+  ```
+
+  A `preferred` that is not one of the class's wildcards is a profile error.
+
+  An IngressClass class may carry `hostnames` and `preferred` the same way, only for
+  `platform.domain`: an Ingress's hosts are still checked against the issuer's `zones`. An
+  IngressClass class without `hostnames` gives the package's default, or the build error.
+- The user may write any host in the values; the build checks it against the list (§5.4). A miss is
+  an error that prints the list: "shop.other.org is not usable for public on this cluster; use one
+  of: *.example.com, shop.example.net".
+- A class with no `hostnames` (mode `gateway`) or no `zones` (the other modes) is not checked, and
+  the build report says so in one line.
+- `baseDomain` stays a well-known fact, for uses that are not a route (a mail domain, a cookie
+  domain).
+
+**Reloader: a section of its own.** A reloader is a program on the cluster, not an instance of an
+API, so it is no class. The profile has at most one, with two fields beside its name:
+
+```yaml {check="snippet"}
+reloader:
+  name: stakater
+  annotation: secret.reloader.stakater.com/reload
+  value: names        # names: the Secret names, sorted, joined by commas
+                      # true:  the text "true", for a reloader in auto mode
+```
+
+**Cluster facts.** `facts` is a map of names to strings: what belongs to the cluster and not to the
+application. So that every package author reads the same name for the same thing, the well-known
+facts are part of the vocabulary:
+
+| Fact | Means | Example |
+|---|---|---|
+| `clusterName` | The cluster's own name, unique in the organisation | `prod-eu-1` |
+| `environment` | The stage this cluster serves | `production`, `staging`, `dev` |
+| `region` | Where the cluster runs, in the provider's words | `eu-west` |
+| `baseDomain` | The DNS domain under which applications on this cluster usually live | `example.com` |
+| `provider` | Who runs the machines | `hetzner`, `aws`, `on-prem` |
+
+- **A custom fact goes under `facts.custom`**: `facts.custom.costCenter`. A later well-known fact can
+  so never collide with a custom one, and the key stays plain: the alternative, a domain prefix in
+  the key (`example.org/costCenter`), gives a key with dots and a slash. A well-known name outside the vocabulary is an error, in the
+  profile, in the values and in a `platform.fact` call. The values write it the same way, and an
+  expression reads it as `platform.fact('custom/costCenter')`:
+
+  ```yaml {check="snippet"}
+  # values, for a cluster whose profile states no costCenter
+  facts:
+    custom:
+      costCenter: cc-0000
+  ```
+- **Who owns a fact.** The profile owner (the platform team) owns every fact, well-known and custom.
+  A package only reads facts (`platform.fact`); it never sets one. A user may fill in a fact the
+  profile does not state, for one build.
+- **The values may add a fact, never change one.** The values'
+  `facts` may supply a fact that the profile does not state. A value for a fact that the profile
+  states stops the build, and the error names both sources. The build report says for each fact
+  where it came from.
+
+  ```yaml {check="snippet"}
+  # profile: production.yaml
+  facts:
+    environment: production
+  ---
+  # values/prod.yaml
+  facts:
+    environment: dev
+  ```
+
+  ```
+  error: fact environment is stated by the profile production.yaml (production);
+         values/prod.yaml may not change it (dev)
+  ```
+
+  A cluster whose profile does not state `environment` still builds a package that needs it, with
+  `facts.environment: staging` in the values. So a package that requires a secret store in
+  production cannot be made to skip that check by a values file.
+- **Policy is not a fact.** `spec.policy` (§5.6) comes only from the platform file; the values can
+  never override it.
+
+**Not in this format**, although today's profile has them: `gitopsEngine`, which only validation
+reads (`pkg/oam/validate.go`); `capabilities`, which `classes` replaces; and the class group words
+`pvc`, `expose`, `certificate`, `external-secret` and `reloader`.
+
+### 5.2 One profile, usable by a platform service as it is
+
+The Go type `ClusterProfileSpec` (`pkg/oam/profile.go`) is the whole contract. A platform service
+that has a wider profile of its own embeds this struct and adds its fields beside it, so no
+conversion function exists on either side. The format and its names belong to launcher; a service
+derives the content.
+
+With no platform file a build uses an empty profile: plain workloads build, anything more fails
+and says what is missing.
+
+### 5.3 How a package reads the platform
+
+**What it is for.** Most of a package does not care which cluster it lands on: the platform file
+fills in classes by itself (§5.1). Sometimes the package's own logic must depend on the cluster:
+"create a monitoring object, but only where the monitoring operator runs", or "the host name is
+`shop.` plus this cluster's public domain". For that, an expression asks the platform file a question
+with one of four functions:
+
+| Function | Answers | Example |
+|---|---|---|
+| `platform.hasAPI('<group>[/<version>[/<Kind>]]')` | true or false: does the profile serve this API, through `apis` or through the type of a class? An entry of lower precision covers it, except for a kind that only an add-on acts on, such as NetworkPolicy, which needs its exact entry (§5.1). | `platform.hasAPI('operator.victoriametrics.com/v1beta1/VMServiceScrape')` |
+| `platform.hasClass('<API kind>'[, '<alias>'])` | true or false: does the profile have a class of this type, or does one of its classes of this type serve this alias? A fallback to the default does not count. | `platform.hasClass('storage.k8s.io/v1/StorageClass', 'shared')`, `platform.hasClass('external-secrets.io/v1/ClusterSecretStore')` |
+| `platform.domain('<alias>'[, '<default>'])` or `platform.domain(inputs.<class input>[, '<default>'])` | The domain of the Gateway or IngressClass class that serves this alias, without its `*.`: its only wildcard, or the one its `preferred` names (§5.1). No wildcard, or several without `preferred`, is a build error, unless a default is given. The first argument may be a class input: the alias the user chose. | `platform.domain('public')` gives `example.com`; `platform.domain(inputs.exposure, 'localtest.me')` |
+| `platform.fact('<name>'[, '<default>'])` | The string for that fact, from the profile, or from the values where the profile does not state it (§5.1). A missing fact is a build error, unless a default is given. A custom fact is read as `custom/<name>`. | `platform.fact('clusterName')`, `platform.fact('custom/costCenter', 'none')` |
+
+```yaml {check="snippet"}
+# in the Package
+inputs:
+  host:
+    type: string                  # neither default nor required: null unless the user sets it
+locals:
+  - name: host
+    expr: "${ inputs.host == null ? 'shop.' + platform.domain('public', 'example.org') : inputs.host }"
+components:
+  - id: scrape
+    type: vmservicescrape@v1beta1
+    when: "${ platform.hasAPI('operator.victoriametrics.com/v1beta1/VMServiceScrape') }"
+    properties:
+      labels:
+        cluster: "${ platform.fact('clusterName') }"
+  - id: web
+    type: webservice@v1
+    properties:
+      image: "${ inputs.image.ref }"
+    traits:
+      - type: expose@v1
+        properties:
+          class: public
+          hostnames:
+            - "${ locals.host }"
+```
+
+The same package on two clusters:
+
+| | Cluster A: production | Cluster B: a laptop, empty platform file |
+|---|---|---|
+| The profile has | VMServiceScrape served; fact `clusterName: prod-eu-1`; Gateway class `public` serves `public`, with hostnames `*.example.com` and `shop.example.net` | nothing |
+| `platform.hasAPI('.../VMServiceScrape')` | true: the VMServiceScrape `shop-scrape` is generated | false: component `scrape` generates nothing, and its expressions are not evaluated (§3.5) |
+| `platform.fact('clusterName')` | `prod-eu-1` | never read: it sits inside the switched-off component. Read anywhere else, it would fail the build with "the platform file has no fact clusterName" |
+| `platform.domain('public', 'example.org')` | `example.com`: host `shop.example.com` | `example.org`: host `shop.example.org`. The `expose` trait then fails: the laptop has no class that serves `public` (§5.1) |
+| The user writes `host: shop.example.net` | Used; it is in the list | Not checked: no class |
+
+Rules:
+
+- **Every argument is a literal string, with one exception.** The compiler refuses
+  `platform.fact(inputs.x)`. So `kurel describe` can list every question a package asks, with no
+  values and no cluster; with a profile it also gives each answer, and the build report lists each
+  with its answer. Which questions a given install actually asks (one inside a switched-off
+  component is never asked) needs the values too (§10).
+- **The exception: the first argument of `platform.domain` may be a class input**. A class input's
+  values are a closed list of aliases (§3.3), so `describe` lists one question per alias:
+  `platform.domain(inputs.exposure)` with aliases `public` and `internal` is listed as the two
+  questions `platform.domain('public')` and `platform.domain('internal')`. Any other expression as
+  the argument, a local included, is still refused. Without the exception, every package with a class
+  input for its exposure would write one branch per alias:
+
+  ```yaml {check="snippet"}
+  locals:
+    - name: host
+      expr: "${ inputs.host != null ? inputs.host : 'notes.' + platform.domain(inputs.exposure, 'localtest.me') }"
+  ```
+- Only a `Package` calls these functions. A model gets the answer as a property, so it stays
+  portable.
+- An expression cannot read a class's settings or the Kubernetes version. The package says "expose
+  this"; the platform says how.
+
+### 5.4 What a build checks against the profile
+
+A package never lists what it needs. The build reads it from what was generated.
+
+| Check | Against | A miss is |
+|---|---|---|
+| Each generated object outside Kubernetes' own groups | `apis`, the API group and version of a class's type, or a CRD the same build generates | An error that lists every uncovered kind with its component |
+| Each generated object of a kind that only an add-on acts on (`networking.k8s.io/v1/NetworkPolicy`) | Only its exact `group/version/Kind` entry in `apis`: never a class's type, a `group` or a `group/version` entry; or `networkPolicies: unenforced` (§5.1) | An error; with `unenforced`, a synthesized policy is omitted with a report line and an authored one is still an error (§5.1) |
+| Each class value (a literal, an input or an expression): an alias, looked up in the `serves` lists of the classes whose type the property accepts (`of`) | `classes` | The fallback table of §5.1: the default with a report line, or an error that names the classes the profile has |
+| Each host of a route (`expose`, `ingress`, `httproute`) | Mode `gateway`: the Gateway class's `hostnames`. Mode `listenerSet` and an Ingress: the issuer class's `zones` | An error that prints the usable hosts; a class with no list is not checked, with a report line |
+| Each field behind a feature gate | `kubernetesVersion`, `featureGates` | An error, as today |
+| Each `platform.fact` call | The profile's `facts`, then the values' `facts` for a fact the profile does not state | An error (a fact call may give a default); a well-known name outside the vocabulary is a load error |
+| Each fact in the values | The profile's `facts` | An error that names both sources, where the profile states that fact |
+| Each limit of the policy | `policy`, from the platform file only | An error |
+
+A miss is never a silent skip; the only fallbacks are the class fallbacks of §5.1 and the omitted
+NetworkPolicies of `unenforced`, and each one is a line in the build report. A package states "optional" by guarding the component or the trait with
+`when: "${ platform.hasAPI('...') }"`.
+
+### 5.5 Writing a platform file from a running cluster
+
+`kurel profile discover` writes a first draft of a platform file by asking a cluster what it has. It
+is the only kurel command that talks to a cluster; a build never does. It is read-only and uses the
+current context of the user's kubeconfig (or `--context`). It reads as much as it can, and it writes
+each class with the exact `type` of the object it found.
+
+| It reads | It writes |
+|---|---|
+| The server version | `kubernetesVersion` |
+| API discovery and every CustomResourceDefinition: each served group, version and kind outside Kubernetes' own groups | `apis`, one `group/version/Kind` entry each, except the kinds a class type already covers. An installed CRD proves only that the kind exists, not that a controller acts on it, so the draft marks each entry `# found, check`; the profile owner removes a kind no controller acts on |
+| StorageClasses | One class entry each, `type: storage.k8s.io/v1/StorageClass`; the one with the annotation `storageclass.kubernetes.io/is-default-class` gets `default: true` |
+| IngressClasses | One class entry each, `type: networking.k8s.io/v1/IngressClass`, the default one marked |
+| Gateways | One class entry each, `type: gateway.networking.k8s.io/v1/Gateway`, with its `namespace`; `hostnames` from the `hostname` of each listener (`"*"` for a listener with none); `tls: listenerSet` where its `allowedListeners` admits other namespaces, `tls: gateway` otherwise; `trafficFrom` with the Gateway's namespace and no pod selector, marked `# check` (the data plane may run elsewhere) |
+| cert-manager ClusterIssuers, where that API exists | One class entry each, `type: cert-manager.io/v1/ClusterIssuer`; `zones` from every ACME solver's `selector.dnsZones` and `selector.dnsNames`, none where a solver has no selector or the issuer is not ACME; with exactly one issuer, it gets `default: true` |
+| External Secrets ClusterSecretStores, where that API exists | One class entry each, `type: external-secrets.io/v1/ClusterSecretStore`; with exactly one, it gets `default: true` |
+| A Deployment of a known reloader (Stakater Reloader), where found | The `reloader` section |
+| Node labels for region and zone, where set | `facts.region`, as a suggestion |
+| The hostnames found | `facts.baseDomain`, as a suggestion: the longest suffix they share |
+
+The draft goes to stdout, and the user finishes it by hand. Three limits, stated in the output:
+
+- **Discovery cannot know which class serves `fast` or `public`.** It writes `default: true` where it
+  can see a default, and beside each class a comment listing the aliases of the vocabulary for its
+  type, for the user to add to `serves`. Every well-known fact appears as a comment under `facts`.
+- **Discovery sees an installed CRD, not a running controller.** The user removes an API nothing
+  acts on.
+- **Facts and policy are mostly not on the cluster.** The user writes them.
+
+### 5.6 Policy
+
+Launcher already has an environment policy, as a Go interface only (`oam.EnvironmentPolicy` in
+`pkg/oam/policy.go`). kurel passes none (`pkg/kurel/render.go`), so a kurel build
+has no limits. `spec.policy` is the document form of exactly what that interface has today. Nothing
+is added for any consumer.
+
+| Group | Fields of `spec.policy` (each named after its Go method) |
+|---|---|
+| Limits | `maxReplicas`, `maxCPU`, `maxMemory`, `maxStorageSize`, `allowedRegistries` |
+| Defaults | `defaultReplicas`, CPU and memory request and limit, `defaultStorageSize`, scaler minimum and maximum |
+| Pod security switches | `allowHostNetwork`, `allowPrivileged`, `allowHostPID`, `allowHostIPC`, `allowHostPathVolumes` |
+| Allowed, forbidden, required | Trait kinds; Linux capabilities of a container; object kinds and cluster-scoped objects |
+| Secret values written in a document | `allowExplicitSecrets` |
+
+Example: with `policy.maxReplicas: 10` a package that asks 20 replicas fails the build.
+
+---
+
