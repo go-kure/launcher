@@ -33,14 +33,15 @@ spec:
   components:
     - type: webservice@v1
       id: web
-      properties: {ratio: 1.50, replicas: 0x1A, big: 1_000, tag: ~, image: "a<b>&c", shift: <<, debug: False, since: 2026-01-01, sep: "a\u2028b\tc\b\e\"\\"}
+      properties: {ratio: 1.50, replicas: 0x1A, big: 1_000, tag: ~, image: "a<b>&c", shift: <<, debug: False, since: 2026-01-01, sep: "a\u2028b\tc\b\e\"\\", one: !!int "\x31", m: !!merge abc}
   files: {"conf/a b": "x\n"}
 `,
 	})
 	document := `{"apiVersion":"launcher.gokure.dev/v1alpha1","kind":"Package",` +
 		`"metadata":{"name":"tiny.example.org","version":"v1.0.0"},` +
 		`"spec":{"components":[{"id":"web","properties":{"big":!!int 1_000,"debug":!!bool False,` +
-		`"image":"a<b>&c","ratio":!!float 1.50,"replicas":!!int 0x1A,"sep":"a\u2028b\tc\b\u001b\"\\",` +
+		`"image":"a<b>&c","m":"abc","one":!!int 1,"ratio":!!float 1.50,"replicas":!!int 0x1A,` +
+		`"sep":"a\u2028b\tc\b\u001b\"\\",` +
 		`"shift":"<<","since":!!timestamp 2026-01-01,"tag":null},"type":"webservice@v1"}]}}`
 	lines := "doc Package tiny.example.org " + hexSum(document) + "\n" +
 		"file conf/a b " + hexSum("x\n") + "\n"
