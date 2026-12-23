@@ -270,7 +270,9 @@ func TestCompile_AWhenThatReadsAnotherNameIsNoGuard(t *testing.T) {
 func TestCompile_HasIsRefusedWithTheIdiom(t *testing.T) {
 	doc := strings.Replace(modelHeader, "  components:\n", "  inputs:\n    obj: {type: object}\n  components:\n", 1) +
 		reader("", "${ has(inputs.obj.key) }")
-	wantInvalid(t, compileDoc(t, doc), "has()", "inputs.x == null", "'key' in inputs.obj")
+	wantInvalid(t, compileDoc(t, doc),
+		"has() is not available in expressions: compare an optional input with null (inputs.x == null)",
+		"'key' in inputs.obj")
 }
 
 func guardedScope(db bool) model.Scope {

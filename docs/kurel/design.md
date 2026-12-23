@@ -2265,13 +2265,12 @@ Nothing else changes. One engine serves `Package`, `Model` and `Trait`.
 ### 8.3 Why no document writes `celEnv`
 
 A "CEL environment" is the list of functions an expression may call (`size()`, `filter()`,
-`startsWith()` and so on). Today every `Model` and `Trait` must carry `celEnv: "1"`
-(`pkg/oam/model/load.go`, `validateCELEnv`), and `"1"` is the only value that exists
-(`pkg/oam/model/types.go`). The functions come from cel-go, Google's CEL library: its standard
-library plus its strings, lists and bindings extensions. The `celEnv` field and the choice of
-extensions are launcher's own (`pkg/oam/model/celenv.go`).
+`startsWith()` and so on). The functions come from cel-go, Google's CEL library: its standard
+library plus its strings, lists and bindings extensions. The choice of extensions is launcher's
+own (`pkg/oam/model/celenv.go`).
 
-The field is dropped from every kind, models and packages alike. The function list is part of the
+No kind has a `celEnv` field, models and packages alike: a `Model` or `Trait` that writes it is
+refused for an unknown field. The function list is part of the
 document format, so the `apiVersion` of the document already pins it: `launcher.gokure.dev/v1alpha1`
 now, and `v1` freezes it at the first stable release. A later change of what an expression means is
 a new `apiVersion`, never a field. The test that compares the function list with a stored copy
@@ -2280,8 +2279,8 @@ a new `apiVersion`, never a field. The test that compares the function list with
 Every expression is compiled and type-checked when the package loads, without values.
 
 **Where it is documented.** Today the expression rules are described only in the model package's
-README (`pkg/oam/model/README.md`, section "CEL environment"). The docs site has a `celEnv` example
-and nothing more (`site/content/api-reference/oam/trait-documents.md`). An "Expressions" page on the
+README (`pkg/oam/model/README.md`, section "CEL environment"), which the docs site publishes as its
+Component Models reference. An "Expressions" page on the
 site is part of this design (§12.1): what an expression can read, every function with an example,
 the Helm comparison table of §8.1, the three field states and `enabled`, the guard rule of §3.5, and
 the examples of §8.2.
@@ -2505,7 +2504,7 @@ group only (`pkg/oam/validate.go`). The label domain of §9 item 9 is the other 
 
 | # | Area | Change | Today |
 |---|---|---|---|
-| 1 | Model engine | Rename `spec.values` to `spec.locals` and `spec.parts` to `spec.components` in `Model` and `Trait`, the shipped models, examples and docs. Remove `spec.celEnv`. | the two renames are built; `celEnv` is still there (`pkg/oam/model/types.go`, `load.go`) |
+| 1 | Model engine | Rename `spec.values` to `spec.locals` and `spec.parts` to `spec.components` in `Model` and `Trait`, the shipped models, examples and docs. Remove `spec.celEnv`. | built: the two renames and the `celEnv` removal (`pkg/oam/model/types.go`, `load.go`) |
 | 2 | Model engine | Every declared field present at every depth, in list items too: its value, its default, or `null`. `default` with `required` refused. | `pkg/oam/model/rule.go`, `schematype.go` |
 | 3 | Model engine | Features: the group key `enabledByDefault`, the reserved field `enabled`, the implied `requiredWhen` on the group's required fields, the guard check for reads of those fields, `exclusive` counting enabled features. | `pkg/oam/schema.go`, `property_validate.go` |
 | 4 | Model engine | `spec.checks` in `Model`, `Trait` and `Package`. | new |
