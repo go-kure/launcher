@@ -88,7 +88,7 @@ func TestSchemaAgainstValidator(t *testing.T) {
 		{"union enum, integer member", one(integerOrString), value(1), true, true, ""},
 		{"union enum, string member", one(integerOrString), value("a"), true, true, ""},
 		{"union enum, other string", one(integerOrString), value("b"), false, false, ""},
-		{"union, neither type", one(integerOrString), value(true), false, false, ""},
+		{"union, neither type", one(S{Types: integerOrString.Types}), value(true), false, false, ""},
 		{"a string that is no quantity", one(str), value("plenty"), true, true, ""},
 		{"wrong type", one(str), value(1), false, false, ""},
 		{"nested required key left out", one(object(map[string]S{"a": requiredStr})), value(map[string]any{}), false, false, ""},
@@ -113,6 +113,11 @@ func TestSchemaAgainstValidator(t *testing.T) {
 		{"null at an optional key with an enum and no type", one(S{Enum: []any{"x"}}), value(nil), true, false, stricterNull},
 		{"an integer above the int range", one(S{Type: oam.PropertyTypeInteger}), value(uint64(math.MaxInt64) + 1), false, true,
 			"looser: launcher cannot hold the number"},
+		{"a whole float below the int range", one(S{Type: oam.PropertyTypeInteger}), value(-1e20), true, true, ""},
+		{"a second key of a group in another letter case, on an API type",
+			one(S{Type: oam.PropertyTypeObject, GoValue: true, AdditionalProperties: true, Properties: ab, Exclusive: []oam.ExclusiveGroup{group}}),
+			value(map[string]any{"a": "x", "B": "y"}), false, true,
+			"looser: JSON Schema matches names by their exact case"},
 		{"a wrong value under a key in another letter case, on an API type", one(apiType(str)), value(map[string]any{"A": 1}), false, true,
 			"looser: JSON Schema matches names by their exact case"},
 		{"a required key in another letter case, on an API type", one(apiType(requiredStr)), value(map[string]any{"A": "1"}), true, false,
@@ -184,11 +189,27 @@ func TestAcceptedDocumentsPass(t *testing.T) {
 		files = append(files, found...)
 	}
 
+	// The key a type is registered under, by its qualified name: a document may
+	// write either, or a short name.
+	keys := map[oam.Position]map[string]string{oam.PositionComponent: {}, oam.PositionTrait: {}, oam.PositionPolicy: {}}
+	for _, entry := range tr.TypeCatalog() {
+		keys[entry.Position][entry.QualifiedName] = entry.Key
+	}
+	keyOf := func(position oam.Position, written string, resolve func(string) (oam.TypeID, error)) string {
+		if id, err := resolve(written); err == nil {
+			if key, ok := keys[position][id.String()]; ok {
+				return key
+			}
+		}
+		return written
+	}
+
 	checked, excepted := 0, map[string]bool{}
 	check := func(t *testing.T, document map[string]any, where string, properties map[string]any) {
 		t.Helper()
 		if document == nil {
-			return // a type the document's own package registers
+			t.Errorf("%s: launcher accepts it and no schema was written for its type", where)
+			return
 		}
 		if properties == nil {
 			properties = map[string]any{}
@@ -212,7 +233,7 @@ func TestAcceptedDocumentsPass(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		app, err := oam.Parse(data)
+		app, err := oam.ParseWithExtraTypes(data, nil, tr.LowerableTypes())
 		if err != nil {
 			continue
 		}
@@ -224,13 +245,16 @@ func TestAcceptedDocumentsPass(t *testing.T) {
 			for i, component := range accepted.Spec.Components {
 				written := app.Spec.Components[i]
 				where := file + ": component " + component.Name
-				check(t, all.Components[component.Type], where, written.Properties)
+				key := keyOf(oam.PositionComponent, component.Type, tr.ResolveComponentType)
+				check(t, all.Components[key], where, written.Properties)
 				for j, trait := range component.Traits {
-					check(t, all.Traits[trait.Type], where+" trait "+trait.Type, written.Traits[j].Properties)
+					key := keyOf(oam.PositionTrait, trait.Type, tr.ResolveTraitType)
+					check(t, all.Traits[key], where+" trait "+trait.Type, written.Traits[j].Properties)
 				}
 			}
 			for i, policy := range accepted.Spec.Policies {
-				check(t, all.Policies[policy.Type], file+": policy "+policy.Name, app.Spec.Policies[i].Properties)
+				key := keyOf(oam.PositionPolicy, policy.Type, tr.ResolvePolicyType)
+				check(t, all.Policies[key], file+": policy "+policy.Name, app.Spec.Policies[i].Properties)
 			}
 		})
 	}
