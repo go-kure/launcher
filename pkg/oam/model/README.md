@@ -107,9 +107,12 @@ of another type than the key's or outside its `enum`. It refuses a `requiredWhen
 no property of an object (an input itself, an array's `items`, an `additionalPropertiesSchema`), which
 has no sibling to name. A node that sets both `default` and `required: true` is refused with its
 path: a field with a default is never missing. For the same reason a `default` that leaves out a
-`required` field of an object in it is refused. The defaults of all inputs, expanded with the
-defaults nested in them, hold at most 1,000,000 values together. So do the inputs of one build or
-trait, filled with their defaults: past that the model is not expanded.
+`required` field of an object in it is refused. So is a default that has a key that is no string
+in an object with declared fields or a value schema. The defaults of all inputs, expanded with the
+defaults nested in them, hold at most 1,000,000 values together. The filling of the inputs of one
+build or trait has the same limit, and past it the model is not expanded. It counts what it fills:
+declared fields, items of a typed list and copies of a default. A free-form object or list that the
+component wrote is passed as it is and counts as one.
 A null entry in a list of strings or of objects with fixed fields is refused with its path,
 because YAML would drop it. Examples are `types`, `locals`, `components`, `traits`, `exclusive` and the
 `keys` of an exclusive group. A list of free-form items keeps its nulls. Examples are `enum` and
@@ -394,8 +397,9 @@ gets what was written and what has a default, with no new `key: null`, which an 
 a chart's values would read as a value. A null under a key that the object does not declare stays.
 Under an `additionalPropertiesSchema` it reads as not written and the key is not there, as after the
 validation of a build. `json.encode` and `yaml.encode` leave out the same keys. A comparison,
-`size()`, `in` and a macro over an input see them, so `inputs.obj == {'a': 'z'}` is false where
-`obj` declares a second field that nobody wrote.
+`size()`, `in`, a macro over an input and `format` see them, so `inputs.obj == {'a': 'z'}` is false
+where `obj` declares a second field that nobody wrote, and `'%s'.format([inputs.obj])` prints that
+field as `null`.
 
 The groups of an object (`exclusive`, `atLeastOne`, `requiredWhen`, `required`) judge what the
 component wrote, before anything is filled. A filled default does travel with an object passed on,
@@ -896,7 +900,7 @@ identity names one definition: a changed model under the same identity must use 
 | `(*Registry).TraitRule(key)` | Returns the trait rule registered under a `(*Trait).Key()`, or nil. |
 | `(*TraitRule).LowerTrait(trait, lctx)` | Lowers a trait on a component into the components of its `spec.components` and the traits of its carrier traits. |
 | `model.CompileTrait(t)` | Compiles a trait as a `Registry` does, so that its `Compiled` can be given to `ManifestInlines` with a `TraitScope`. It registers nothing. |
-| `model.ModelScope(m, properties, component, application)` | The `Scope` a lowering builds for a model written with `properties` as the component named `component`: the inputs filled with their defaults, and `self`. Give it to `ManifestInlines`; a `Scope` built by hand is not filled. It validates nothing and merges no capability binding. |
+| `model.ModelScope(m, properties, component, application)` | The `Scope` a lowering builds for a model written with `properties` as the component named `component`: the inputs filled with their defaults, and `self`. Give it to `ManifestInlines`; a `Scope` built by hand is not filled. `properties` holds `map[string]any` and `[]any`, as a decoded document does: a typed Go map or slice is not filled below. It validates nothing and merges no capability binding. |
 | `model.TraitScope(t, properties, carrier, application)` | The `Scope` a lowering builds for a trait written with `properties` on the component named `carrier`: the inputs as `properties` writes them, filled with their defaults, and `self` with its `selector`. It validates nothing and merges no capability binding. |
 | `(*TraitRule).ContractMetadata()` | The trait's contract (`oam.ContractDescriber`): its identity as family and canonical version, and no level. |
 | `(*Trait).Identity()`, `(*Trait).Key()` | As for a model: the identity as written, and with the version in the canonical form. |

@@ -965,7 +965,8 @@ func (c *converter) toGo(v ref.Val) (any, error) {
 		// in key order, the error names the same value in every build
 		slices.Sort(keys)
 		for _, k := range keys {
-			if _, null := nulls[string(k)]; null && !c.keepNulls {
+			// A caller can write into the inputs of a scope: only a key that is still null is left out.
+			if _, null := nulls[string(k)]; null && !c.keepNulls && x.Get(k) == types.NullValue {
 				continue
 			}
 			if len(k) > maxValueSize {

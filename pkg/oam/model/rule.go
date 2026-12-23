@@ -244,7 +244,8 @@ func (r *Rule) needNamer(lctx oam.LoweringContext) error {
 // from the component the document names, so set it to that component's labels. A caller of
 // (*Compiled).ManifestInlines takes the scope of a model from here: a Scope built by hand is not
 // filled, so a read of a declared field that the component did not write fails there. It validates
-// nothing and merges no capability binding, and properties is not changed.
+// nothing and merges no capability binding, and properties is not changed. properties holds what a
+// decoded document holds, map[string]any and []any: a typed Go map or slice is not filled below.
 func ModelScope(m *Model, properties map[string]any, component, application string) Scope {
 	inputs, record := scopeInputs(m.Spec.Inputs, properties)
 	return Scope{Inputs: inputs, Self: selfOf(component, application, nil), filled: record}

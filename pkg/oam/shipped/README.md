@@ -281,8 +281,8 @@ Each optional input adds to what the model emits only when the input is set; a b
 with `image` alone writes the workload and nothing else. `port` of `monitoring` is a port name or
 a number: in `service` mode it defaults to the Service's `http` port, a number is written as
 `targetPort`, which names a port of the pod, and the model declares only `port` on the pod, so use
-the number of `port` (the build does not check it); in `worker` and `job` mode it is required and is a number, written as `portNumber`:
-the model writes no container port in those modes, so a port name would name nothing.
+the number of `port` (the build does not check it); in `worker` and `job` mode it is required. A number is written as `portNumber`.
+A name is written as `port`, and the model writes no container port in those modes, so use a number.
 
 **A second database.** `database.databases` adds databases to the one Cluster, each owned by a
 role, and `DATABASE_URI` stays the first database's: the generated Secret `<component>-db-app`

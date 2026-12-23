@@ -3,6 +3,7 @@ package model_test
 import (
 	"errors"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -291,6 +292,93 @@ func TestLoad_RefusesDefaultsThatExpandWithoutBound(t *testing.T) {
 		schema = "{type: array, default: [{}, {}], items: {type: object, properties: {n: " + schema + "}}}"
 	}
 	wantInvalid(t, loadInput(schema), "expand to more than 1000000 values")
+}
+
+// A default is copied for each item that takes it, so each key of it counts, a key that the
+// object does not declare too.
+func TestRule_CountsTheUndeclaredKeysOfADefault(t *testing.T) {
+	keys := make([]string, 200)
+	for i := range keys {
+		keys[i] = "k" + strconv.Itoa(i) + ": 1"
+	}
+	doc := strings.Replace(modelHeader, "  components:\n",
+		"  inputs:\n    v: {type: array, items: {type: object, properties: {o: {type: object, properties: {d: {type: string}}, default: {"+
+			strings.Join(keys, ", ")+"}}}}}\n  components:\n", 1) + dataPart("          x: y\n")
+	m, err := model.Load([]byte(doc))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	c, err := model.Compile(m)
+	if err != nil {
+		t.Fatalf("Compile: %v", err)
+	}
+	items := make([]any, 10000)
+	for i := range items {
+		items[i] = map[string]any{}
+	}
+	sc := model.ModelScope(m, map[string]any{"v": items}, "orders", "shop")
+	if _, err := c.Expand(expandTransformer(t), sc, nil, nil); !errors.Is(err, model.ErrLimit) {
+		t.Errorf("err = %v, want ErrLimit", err)
+	}
+}
+
+// The filling leaves out a null under a value schema, so the check at load counts nothing for it.
+func TestLoad_ANullUnderAValueSchemaExpandsToNothing(t *testing.T) {
+	big := "[" + strings.Repeat("x, ", 999) + "x]"
+	keys := make([]string, 2000)
+	for i := range keys {
+		keys[i] = "k" + strconv.Itoa(i) + ": null"
+	}
+	schema := "{type: object, default: {" + strings.Join(keys, ", ") + "}, additionalPropertiesSchema: {type: array, items: {type: string}, default: " + big + "}}"
+	if err := loadInput(schema); err != nil {
+		t.Errorf("a default of null values: %v", err)
+	}
+}
+
+// A mapping with a key that is no string is not filled, so an object with declared fields
+// refuses it as a default.
+func TestLoad_RefusesADefaultWithAKeyThatIsNoString(t *testing.T) {
+	for name, schema := range map[string]string{
+		"declared fields": "{type: object, default: {1: x}, properties: {host: {type: string}}}",
+		"a value schema":  "{type: object, default: {1: x}, additionalPropertiesSchema: {type: string}}",
+	} {
+		t.Run(name, func(t *testing.T) {
+			wantInvalid(t, loadInput(schema), "spec.inputs.v.default", "key that is not a string")
+		})
+	}
+}
+
+// The record names the keys the filling made null. A key that a caller wrote into the scope
+// afterwards is a written value.
+func TestExpand_KeepsAValueWrittenIntoTheScope(t *testing.T) {
+	m, err := model.Load([]byte(fillDoc(dataPart("          x: \"${ json.encode(inputs.obj.deeper) }\"\n"))))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	c, err := model.Compile(m)
+	if err != nil {
+		t.Fatalf("Compile: %v", err)
+	}
+	sc := model.ModelScope(m, map[string]any{"obj": map[string]any{"deeper": map[string]any{}}}, "orders", "shop")
+	deeper, ok := sc.Inputs["obj"].(map[string]any)["deeper"].(map[string]any)
+	if !ok {
+		t.Fatalf("obj.deeper = %#v", sc.Inputs["obj"])
+	}
+	unwritten := ""
+	for k, v := range deeper {
+		if v == nil {
+			unwritten = k
+		}
+	}
+	if unwritten == "" {
+		t.Fatalf("no unwritten field in %#v", deeper)
+	}
+	deeper[unwritten] = "later"
+	comps, err := c.Expand(expandTransformer(t), sc, nil, nil)
+	if err != nil {
+		t.Fatalf("Expand: %v", err)
+	}
+	wantData(t, comps[0].Properties, map[string]any{"x": `{"a":"z","` + unwritten + `":"later"}`})
 }
 
 // The encoders write an input as a property is written: without the keys that only the filling

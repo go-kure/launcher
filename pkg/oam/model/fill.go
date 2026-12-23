@@ -113,6 +113,10 @@ func (f *filled) value(s oam.PropertySchema, v any, isDefault bool) any {
 			}
 			switch {
 			case s.AdditionalPropertiesSchema == nil:
+				// A key of a default counts here too, as what keep copies below it does.
+				if isDefault && !f.take() {
+					continue
+				}
 				out[key] = f.keep(e, isDefault)
 			// Validation removes a null under a value schema before a build reads it.
 			case !oam.IsNullValue(e):

@@ -381,11 +381,20 @@ func expandDefault(path string, s oam.PropertySchema, v any, left *int) error {
 			}
 			var ks oam.PropertySchema
 			if s.AdditionalPropertiesSchema != nil {
+				// The filling leaves out a null under a value schema, so it expands to nothing.
+				if oam.IsNullValue(x[k]) {
+					continue
+				}
 				ks = *s.AdditionalPropertiesSchema
 			}
 			if err := expandDefault(path+"."+k, ks, x[k], left); err != nil {
 				return err
 			}
+		}
+	case map[any]any:
+		// A mapping with a key that is no string is not filled, so only a free-form one passes.
+		if len(s.Properties) > 0 || s.AdditionalPropertiesSchema != nil {
+			return invalid(path, "has a key that is not a string: an object with declared fields has string keys only")
 		}
 	case []any:
 		var items oam.PropertySchema
