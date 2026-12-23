@@ -1,0 +1,20 @@
+# A claim from the pvc trait that names a class alias: the class in cluster.yaml
+# that serves `fast` gives the claim its StorageClass.
+apiVersion: launcher.gokure.dev/v1alpha1
+kind: Application
+metadata:
+  name: my-app
+  namespace: default
+spec:
+  components:
+    - name: api
+      type: webservice
+      properties:
+        image: ghcr.io/example/api:v1.0.0
+        port: 8080
+      traits:
+        - type: pvc
+          properties:
+            name: shared-data
+            size: 5Gi
+            class: fast

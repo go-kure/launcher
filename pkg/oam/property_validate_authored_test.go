@@ -301,8 +301,8 @@ func (h sharedSchemaTrait) PropertySchema() map[string]PropertySchema           
 // a `scope` (transform_test.go's ingress cases) belong to the three handlers —
 // expose, ingress, httproute — that happen to declare `scope` themselves, for the
 // unrelated purpose of disambiguating sub-application names. Every other Trait Kind
-// was broken. See testdata/pvc-trait-scoped in pkg/cmd/kurel for the end-to-end half:
-// it pins that the SCOPED capability binding is the one that renders.
+// was broken. See testdata/external-secret-trait-scoped in pkg/kurel for the
+// end-to-end half: it pins that the SCOPED capability binding is the one that renders.
 func TestValidateAuthoredProperties_EngineScopeIsAcceptedOnAnyTrait(t *testing.T) {
 	// The pvc handler declares size and accessModes, and no `scope`.
 	app := authoredApp("webservice", map[string]any{"image": "nginx"},

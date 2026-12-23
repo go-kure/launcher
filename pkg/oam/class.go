@@ -149,6 +149,10 @@ func kindNames(kinds []string) string {
 // StorageClass its claim takes, where the rule holds a real name rather than an
 // alias. It is not a property: no document can write it, and a `class` property
 // on the same trait takes precedence over it. "" asks for no class.
+//
+// The name is carried beside the properties, so copy the trait and do not rebuild
+// it: a new Trait made from Type and Properties loses the name, and its claim
+// takes the default class without a word.
 func (t *Trait) SetStorageClassName(name string) { t.storageClass = &name }
 
 // StorageClassName returns what SetStorageClassName set.
