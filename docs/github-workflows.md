@@ -33,23 +33,33 @@ for their full documentation.
 ### Triggers
 
 - Push to: `main`, `develop`, `release/*`
-- Pull requests to any branch — on `opened`, `synchronize`, `reopened`, `labeled` and
-  `unlabeled`. There is no base-branch filter: a cherry-pick PR to a `release/vX.Y` branch needs
-  the same required `lint`/`test`/`build` checks as a PR to `main`. The label events exist because two overrides are labels: `pin-impact-ack`
-  (pin-impact gate, which queries the PR's current labels) and `docs-skip` (doc-gate, which reads
-  the label from the event payload). Without them, adding either label would not re-evaluate the
-  failed check until an unrelated push. The cost is real: every PR, Renovate PRs included, gets
-  its full label set at creation, and each label add or remove starts a whole-pipeline run that
-  the concurrency group cancels in favour of the next — one superseded run per label.
-  `strip-ack` removing a stale `pin-impact-ack` on a new commit starts no run: it uses
-  `GITHUB_TOKEN`, and a label change made with that token does not trigger workflows (only
-  `workflow_dispatch` and `repository_dispatch` are exempt from that rule). The trigger is kept deliberately
-  (go-kure/launcher#445). Narrowing it to those
-  two labels would need a label-aware concurrency key and a `build` job that cannot report green on
-  a no-op run; otherwise a skipped run cancels the real one and leaves a false green.
+- Pull requests to any branch — on `opened`, `synchronize`, `reopened` and `unlabeled`. There is no
+  base-branch filter: a cherry-pick PR to a `release/vX.Y` branch needs the same required
+  `lint`/`test`/`build` checks as a PR to `main`. Adding a label starts no run; see
+  [Override labels](#override-labels).
 - Merge group (merge queue's temporary branch — required checks must report here)
 - Schedule: 4am UTC daily (catch external changes)
 - Manual dispatch
+
+### Override labels
+
+**Adding a label starts no run** (go-kure/kure#1504). With `labeled` declared, a label added
+seconds after a push started a second run for the same commit; [concurrency](#concurrency) cancelled
+the first, and a run cancelled before a job started cannot be re-run, which left a green PR blocked.
+
+So an override label (`pin-impact-ack`, `docs-skip`) takes effect when somebody evaluates the failed
+gate again: add the label, wait for the run to end, then re-run its failed jobs
+(`gh run rerun <run-id> --failed`, or "Re-run failed jobs" in the Actions UI). That runs the failed
+gate and `build`, not the whole suite, and both gates read the labels live. The gate's own output says
+the same. On a fork PR, `pin-impact-ack` is never honoured; `docs-skip` works the same way there.
+
+**Removing a label still starts a run** (`unlabeled`), so that removing an override turns a green
+`build` red without anybody acting. It does so for every label, not only the two override ones. The
+one exception is CI's own removal of a stale `pin-impact-ack`: it is made with the workflow token,
+which starts no run.
+
+Skipping jobs for ordinary labels instead would not be safe: a job skipped by its condition counts as
+passed, and only the newest run of a workflow on a commit counts for a required check.
 
 ### Concurrency
 
@@ -61,8 +71,8 @@ concurrency:
   cancel-in-progress: true
 ```
 
-A bot pull request starts one run when it opens and one for each label added right after (`labeled`
-is a trigger), so the earlier runs are cancelled within seconds. The `build` gate does not start in
+A push while a run is going supersedes it, and so does removing a label; labels added when a bot
+opens a PR start nothing. The `build` gate does not start in
 a run cancelled before it (`if: ${{ !cancelled() }}`), so a superseded run reports `build` as
 cancelled and not failed; a `build` that already finished keeps its result. A failed job still runs
 the gate and it still fails; a job skipped where the script allows it stays accepted, as before
@@ -452,21 +462,21 @@ Runs on main and `release/*` branches only (not PRs):
   `go-kure/kure`'s — which the `lint` job runs on every push, and on a PR or a
   merge-queue group whenever its `go` path filter matches (a workflow change, this script or
   anything under `scripts/test/` does) (`make test-pin-impact`, also part of `mise run verify` and
-  `make precommit`; the same runner also runs one case that is not about pins,
-  `133-check-coverage-reads-every-package.sh`);
+  `make precommit`; the same runner also runs the `strip-stale-ack.sh` cases and one case that is not
+  about pins, `133-check-coverage-reads-every-package.sh`);
   `scripts/test/pin-impact-lib.sh` stubs `curl` and builds a throwaway git repository per case,
   so no case touches the network. A maintainer who has reviewed a real hit and judged it safe adds
   the `pin-impact-ack` label to merge anyway — same convention as `check-doc-gate`'s `docs-skip`
-  label; there is no other override. **Rerun gotcha:** the `strip-ack` step only runs when the triggering event's action was
-  `synchronize` or `reopened`; re-running a stale/failed run of one of *those* (`gh run rerun`, or
-  the Actions UI) replays that same original action and silently strips a freshly-added
-  `pin-impact-ack` again before the gate re-checks it, even though nothing was pushed. A rerun of an
-  `opened`/`labeled`/`unlabeled`-triggered run is unaffected — `strip-ack` skips it either way.
-  **Scoped to same-repo PRs:** `strip-ack`'s `if:` also requires the PR's head repo to equal this
-  repo, so it never runs at all on a fork PR — but that's moot, since the gate separately forces
-  `PIN_IMPACT_ACK=false` unconditionally on forks; a fork PR has no acknowledgment path regardless
-  of labels. Add (or re-add) the label rather than rerunning, on a same-repo PR; full writeup in
-  `go-kure/.github`'s `docs/standards.md` § "Pin-impact-ack". **In the merge queue** the job runs
+  label; there is no other override. The label starts no run: wait for the failed run to end, then
+  re-run its failed jobs (see [Override labels](#override-labels)). **An ack does not outlive a push:**
+  on `synchronize` and `reopened`, `scripts/strip-stale-ack.sh` removes the label unless it was applied
+  after the run was created. A run's creation time is the same on every re-run, so the re-run that
+  honours a new ack does not strip it, although it replays the same event. Equal times strip, as does
+  a time the script cannot read, and a removal that fails leaves the ack ignored for that run.
+  **Scoped to same-repo PRs:** the strip step's `if:` also requires the PR's head repo to equal this
+  repo, so it never runs on a fork PR — but that is moot, since the gate separately forces
+  `PIN_IMPACT_ACK=false` on forks; a fork PR has no acknowledgment path regardless of labels.
+  **In the merge queue** the job runs
   `check-pin-impact.sh --consistency` instead. It checks only that every `go-kure/.github`
   reference in the merged tree pins the same commit. It reads no base, fetches nothing and has no
   label override. Two PRs that each passed on their own can combine into mixed pins: one adds a

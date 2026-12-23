@@ -1,10 +1,11 @@
 #!/bin/bash
 # scripts/test/run-tests.sh - runs every scripts/test/cases/*.sh in isolation
-# and reports pass/fail. All but one are scripts/check-pin-impact.sh cases
+# and reports pass/fail. Most are scripts/check-pin-impact.sh cases
 # (*-pin-impact-*, pin-impact-lib.sh): hermetic and network-independent, each
 # builds a throwaway git repository and serves go-kure/.github content from a
-# `curl` stub, so no case reaches GitHub. The other,
-# 133-check-coverage-reads-every-package.sh, runs this repository's Makefile on
+# `curl` stub, so no case reaches GitHub. The *-strip-ack-* cases run
+# scripts/strip-stale-ack.sh against a `gh` stub (strip-ack-lib.sh), and
+# 133-check-coverage-reads-every-package.sh runs this repository's Makefile on
 # a throwaway Go module.
 #
 # The pin-impact cases, pin-impact-lib.sh and check-pin-impact.sh itself are
