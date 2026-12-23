@@ -1085,11 +1085,13 @@ func (r *ownerRecorder) nestedFill(before propIndex, after map[string]any, src S
 		}
 	}
 	for _, p := range slices.Sorted(maps.Keys(now)) {
+		// A value recorded as one leaf (a typed one, in document form here) may
+		// now have leaves of its own.
+		r.dropAncestors(p)
 		if k, ok := kept[p]; ok {
 			r.entries[p] = k
 			continue
 		}
-		r.dropAncestors(p)
 		r.entries[p] = src
 	}
 }

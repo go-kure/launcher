@@ -1,8 +1,11 @@
 package oam
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"maps"
+	"reflect"
 	"slices"
 	"sort"
 	"strconv"
@@ -2542,6 +2545,76 @@ func (t *Transformer) applyComponentCapabilityDefaults(d ComponentCapabilityDefa
 	return out, nil
 }
 
+// documentProperties returns props as a parsed document would hold them. A rule
+// may build a property of typed Go values (an API struct, a typed slice), which a
+// decode reads through its JSON; a filler reads maps and lists only and would
+// pass over them. It returns props itself when nothing is typed, and keeps a
+// value that has no JSON, for the handler to refuse.
+func documentProperties(props map[string]any) map[string]any {
+	// Encoding refuses a value that holds itself, so the walk below ends.
+	if _, err := json.Marshal(props); err != nil {
+		return props
+	}
+	out, changed := documentValue(props)
+	if m, ok := out.(map[string]any); ok && changed {
+		return m
+	}
+	return props
+}
+
+// documentValue is documentProperties for one value, which has a JSON encoding.
+// The second result reports that the value was converted.
+func documentValue(v any) (any, bool) {
+	switch x := v.(type) {
+	case nil, time.Time:
+		return v, false
+	case map[string]any:
+		var out map[string]any
+		for k, item := range x {
+			if converted, changed := documentValue(item); changed {
+				if out == nil {
+					out = maps.Clone(x)
+				}
+				out[k] = converted
+			}
+		}
+		if out == nil {
+			return v, false
+		}
+		return out, true
+	case []any:
+		var out []any
+		for i, item := range x {
+			if converted, changed := documentValue(item); changed {
+				if out == nil {
+					out = slices.Clone(x)
+				}
+				out[i] = converted
+			}
+		}
+		if out == nil {
+			return v, false
+		}
+		return out, true
+	}
+	switch reflect.ValueOf(v).Kind() {
+	case reflect.Struct, reflect.Pointer, reflect.Map, reflect.Slice, reflect.Array:
+	default:
+		return v, false
+	}
+	data, err := json.Marshal(v)
+	if err != nil {
+		return v, false
+	}
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber()
+	var out any
+	if err := decoder.Decode(&out); err != nil {
+		return v, false
+	}
+	return out, true
+}
+
 // fillComponentCapabilities runs a component's nested capability filler. With the
 // report on, the filler gets a call-local consumed set, so the keys it read are
 // told apart from every other step's in the transform-wide set, and the report
@@ -2552,6 +2625,7 @@ func fillComponentCapabilities(f ComponentCapabilityFiller, props map[string]any
 	var classes []ClassResolution
 	lctx := ctx.loweringContext()
 	lctx.defaulted = &classes
+	props = documentProperties(props)
 	var before propIndex
 	reads := map[string]struct{}{}
 	if rec != nil {
