@@ -293,6 +293,49 @@ func TestLoad_RefusesDefaultsThatExpandWithoutBound(t *testing.T) {
 	wantInvalid(t, loadInput(schema), "expand to more than 1000000 values")
 }
 
+// The defaults load, but the filling multiplies them by the items a component writes: the build
+// refuses that before it holds them all.
+func TestRule_RefusesInputsThatFillWithoutBound(t *testing.T) {
+	chain := "{type: string}"
+	for range 16 {
+		chain = "{type: array, default: [{}, {}], items: {type: object, properties: {n: " + chain + "}}}"
+	}
+	doc := strings.Replace(modelHeader, "  components:\n",
+		"  inputs:\n    v: {type: array, items: {type: object, properties: {n: "+chain+"}}}\n  components:\n", 1) +
+		"    - id: cfg\n      name: cfg\n      type: manifests.launcher.gokure.dev@v1\n      properties:\n        inline: \"x\"\n"
+	items := make([]any, 10)
+	for i := range items {
+		items[i] = map[string]any{}
+	}
+	props := map[string]any{"v": items}
+	const want = "the inputs, filled with their defaults, hold more than 1000000 values"
+	check := func(t *testing.T, err error) {
+		t.Helper()
+		if !errors.Is(err, model.ErrLimit) || !strings.Contains(err.Error(), want) {
+			t.Errorf("err = %v, want ErrLimit: %s", err, want)
+		}
+	}
+
+	t.Run("a build", func(t *testing.T) {
+		tr, _ := registered(t, doc)
+		comps := orders()
+		comps[0].Properties = props
+		check(t, transformWith(tr, comps, func(oam.ModelEmit) error { return nil }))
+	})
+	t.Run("ManifestInlines", func(t *testing.T) {
+		m, err := model.Load([]byte(doc))
+		if err != nil {
+			t.Fatalf("Load: %v", err)
+		}
+		c, err := model.Compile(m)
+		if err != nil {
+			t.Fatalf("Compile: %v", err)
+		}
+		_, err = c.ManifestInlines(expandTransformer(t), model.ModelScope(m, props, "orders", "shop"), nil, nil, 0)
+		check(t, err)
+	})
+}
+
 // An expansion records the maps it builds in its own record: the scope it was given can be used
 // again, and by two callers at once.
 func TestExpand_LeavesTheRecordOfTheScope(t *testing.T) {

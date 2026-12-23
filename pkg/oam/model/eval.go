@@ -706,6 +706,9 @@ func stringKeys(t *cel.Type) error {
 // A map of the inputs that the result passes on holds the fields the input wrote and those that
 // have a default, and not the declared fields that are null.
 func (c *Compiled) Eval(path string, sc Scope) (any, int64, error) {
+	if err := sc.filled.err(); err != nil {
+		return nil, 0, err
+	}
 	return c.eval(path, sc, false)
 }
 

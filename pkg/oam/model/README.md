@@ -108,7 +108,8 @@ no property of an object (an input itself, an array's `items`, an `additionalPro
 has no sibling to name. A node that sets both `default` and `required: true` is refused with its
 path: a field with a default is never missing. For the same reason a `default` that leaves out a
 `required` field of an object in it is refused. The defaults of all inputs, expanded with the
-defaults nested in them, hold at most 1,000,000 values together.
+defaults nested in them, hold at most 1,000,000 values together. So do the inputs of one build or
+trait, filled with their defaults: past that the model is not expanded.
 A null entry in a list of strings or of objects with fixed fields is refused with its path,
 because YAML would drop it. Examples are `types`, `locals`, `components`, `traits`, `exclusive` and the
 `keys` of an exclusive group. A list of free-form items keeps its nulls. Examples are `enum` and
