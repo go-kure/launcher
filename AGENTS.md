@@ -284,7 +284,8 @@ validated against it — never hand-edit them. To change what's published, edit
 canonical scripts from `go-kure/.github` via composite actions (launcher no longer
 vendors copies): `check-doc-sync` (structure, blocking), `check-links` (rendered
 internal links, blocking), and the `doc-gate` job (a mapped package's source change
-must touch its docs; bypass only via the maintainer-restricted `docs-skip` label).
+must touch its docs; bypass only via the maintainer-restricted `docs-skip` label —
+adding it starts no run: re-run the failed jobs once the run has ended).
 
 ### No downstream references (mandatory)
 
