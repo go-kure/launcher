@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -908,6 +909,7 @@ func (c *converter) toGo(v ref.Val) (any, error) {
 		out := map[string]any{}
 		c.depth++
 		defer func() { c.depth-- }()
+		var keys []types.String
 		for it := x.Iterator(); it.HasNext() == types.True; {
 			if err := c.take(); err != nil {
 				return nil, err
@@ -916,6 +918,13 @@ func (c *converter) toGo(v ref.Val) (any, error) {
 			if !ok {
 				return nil, errors.New("map keys must be strings")
 			}
+			keys = append(keys, k)
+		}
+		// in key order, an encoding names the same value in its error in every build
+		if c.encoding {
+			slices.Sort(keys)
+		}
+		for _, k := range keys {
 			if len(k) > maxValueSize {
 				return nil, errors.Errorf("%w: a map key holds more than %d bytes", ErrCostLimit, maxValueSize)
 			}

@@ -27,29 +27,42 @@ import (
 // every json and yaml function as unbounded, so under a cost limit none of them can run, and it
 // writes map entries in Go map order. regex builds its result before cel-go charges the call.
 
-// parseBytesPerCost is the number of bytes of a text that json.parse and yaml.parse read for one
-// unit of cost. One hole, also with a loop, so parses at most maxExpressionCost times this,
-// 32 MB, and one value more.
-const parseBytesPerCost = 32
+// The bytes of a text that a parse reads for one unit of cost. One hole, also with a loop, so
+// parses at most maxExpressionCost times this, and one value more: 32 MB of JSON and 4 MB of
+// YAML. YAML has the smaller number because yaml.parse reads the text more than once and builds
+// a node for every value of it.
+const (
+	jsonBytesPerCost = 32
+	yamlBytesPerCost = 4
+)
 
 // yamlIndent is the indent of yaml.encode, the one of Helm's toYaml.
 const yamlIndent = 2
 
+// yamlStepsPerValue is the steps of the budget that yaml.encode pays for one value. It writes a
+// value about an order of magnitude slower than json.encode does, which pays one.
+const yamlStepsPerValue = 4
+
 // callCosts are the costs that replace those of cel-go for the json and yaml functions. A parse
 // costs by the length of its text and an encode by the length of its result.
 func callCosts() []cost.TrackerOption {
-	parsed := func(args []ref.Val, _ ref.Val) *uint64 {
-		text, _ := args[0].(types.String) // the overloads take a string only
-		c := cost.CallCost + uint64(len(text))/parseBytesPerCost
-		return &c
+	parsed := func(bytesPerCost uint64) func([]ref.Val, ref.Val) *uint64 {
+		return func(args []ref.Val, _ ref.Val) *uint64 {
+			text, _ := args[0].(types.String) // the overloads take a string only
+			c := cost.CallCost + uint64(len(text))/bytesPerCost
+			return &c
+		}
 	}
 	encoded := func(_ []ref.Val, result ref.Val) *uint64 {
 		c := cost.CallCost + uint64(math.Ceil(float64(scalarSize(result))*cost.StringTraversalCostFactor))
 		return &c
 	}
 	var opts []cost.TrackerOption
-	for _, id := range []string{"json_parse_string", "json_parse_string_type", "yaml_parse_string", "yaml_parse_string_type"} {
-		opts = append(opts, cost.OverloadTracker(id, parsed))
+	for _, id := range []string{"json_parse_string", "json_parse_string_type"} {
+		opts = append(opts, cost.OverloadTracker(id, parsed(jsonBytesPerCost)))
+	}
+	for _, id := range []string{"yaml_parse_string", "yaml_parse_string_type"} {
+		opts = append(opts, cost.OverloadTracker(id, parsed(yamlBytesPerCost)))
 	}
 	for _, id := range []string{"json_encode_dyn", "yaml_encode_dyn"} {
 		opts = append(opts, cost.OverloadTracker(id, encoded))
@@ -124,7 +137,11 @@ func (e *budgetedEncode) run(b *compareBudget, v ref.Val) ref.Val {
 	}
 	data, err := c.toGo(v)
 	// paid also when the walk fails: || drops an error, so a loop could walk the value again
-	b.pay(maxResultElements - max(c.left, 0))
+	steps := maxResultElements - max(c.left, 0)
+	if e.Function() == "yaml.encode" {
+		steps *= yamlStepsPerValue
+	}
+	b.pay(steps)
 	if errors.Is(err, errResultSize) {
 		return chargeStop()
 	}
@@ -209,17 +226,31 @@ func yamlNode(v any) (*yaml.Node, error) {
 // "a","b", so a text that is no JSON gives no value here. A YAML alias can make a value far
 // larger than the text, and two keys with one text would leave one of the two values to the Go
 // map order, so both are refused.
+//
+// yaml.v3 compares some things in pairs, which the price of a byte does not cover. It compares
+// the keys of a mapping, so a parse pays one step for each keyPairsPerStep pairs, and one
+// mapping holds at most about 22,600 keys. For each pair of keys that are no scalars it also
+// makes an error, so such a text gives no value without cel-go. It compares %TAG directives,
+// so a text holds at most maxTagDirectives of them.
 type budgetedParse struct{ interpreter.InterpretableCall }
+
+const (
+	keyPairsPerStep  = 256
+	maxTagDirectives = 16
+)
+
+// errNoValue marks a YAML text that cel-go gives no value for.
+var errNoValue = errors.New("no value")
 
 func (e *budgetedParse) Eval(a interpreter.Activation) ref.Val {
 	return interpreter.EvalActivation(a, e.Exec)
 }
 
 func (e *budgetedParse) Exec(f *interpreter.ExecutionFrame) ref.Val {
-	return execCall(f, e, e.run)
+	return execCall(f, e, func(vals []ref.Val) ref.Val { return e.run(budgetOf(f), vals) })
 }
 
-func (e *budgetedParse) run(vals []ref.Val) ref.Val {
+func (e *budgetedParse) run(b *compareBudget, vals []ref.Val) ref.Val {
 	str, ok := vals[0].(types.String)
 	isYAML := e.Function() == "yaml.parse"
 	if ok {
@@ -230,12 +261,21 @@ func (e *budgetedParse) run(vals []ref.Val) ref.Val {
 			return types.OptionalNone
 		}
 		if isYAML {
+			if strings.Count(string(str), "%TAG") > maxTagDirectives {
+				return types.NewErr("yaml.parse: more than %d %%TAG directives", maxTagDirectives)
+			}
 			// a text that does not parse is left to cel-go, which gives no value for it
 			var doc yaml.Node
 			if yaml.Unmarshal([]byte(str), &doc) == nil {
-				if err := checkYAMLNode(&doc); err != nil {
+				pairs := 0
+				err := checkYAMLNode(&doc, &pairs)
+				if errors.Is(err, errNoValue) {
+					return types.OptionalNone
+				}
+				if err != nil {
 					return types.WrapErr(errors.Errorf("yaml.parse: %w", err))
 				}
+				b.pay(pairs / keyPairsPerStep)
 			}
 		}
 	}
@@ -250,18 +290,26 @@ func (e *budgetedParse) run(vals []ref.Val) ref.Val {
 	return celJSONParse(vals)
 }
 
-// checkYAMLNode refuses an alias and a mapping with two keys that have one text. It reads the
-// nodes of go.yaml.in/yaml/v3, the parser of cel-go's yaml.parse, so both read one document.
-func checkYAMLNode(n *yaml.Node) error {
+// checkYAMLNode refuses an alias, a merge key and a mapping with two keys that have one text.
+// A merge key adds the keys of another mapping, which the check of one mapping does not see.
+// It reads the nodes of go.yaml.in/yaml/v3, the parser of cel-go's yaml.parse, so both read one
+// document. It adds the pairs of keys of every mapping to pairs, and gives errNoValue for a key
+// that has no value in cel-go.
+func checkYAMLNode(n *yaml.Node, pairs *int) error {
 	if n.Kind == yaml.AliasNode {
 		return errors.Errorf("an alias (*%s) is not allowed", n.Value)
 	}
 	if n.Kind == yaml.MappingNode {
+		keys := len(n.Content) / 2
+		*pairs += keys * (keys - 1) / 2
 		seen := map[string]bool{}
 		for i := 0; i < len(n.Content); i += 2 {
+			if isMergeKey(n.Content[i]) {
+				return errors.New("a merge key (<<) is not allowed")
+			}
 			var key any
 			if n.Content[i].Kind != yaml.ScalarNode || n.Content[i].Decode(&key) != nil {
-				continue // a key that is no scalar has no value in cel-go
+				return errNoValue
 			}
 			text := fmt.Sprint(key)
 			if seen[text] {
@@ -271,11 +319,16 @@ func checkYAMLNode(n *yaml.Node) error {
 		}
 	}
 	for _, c := range n.Content {
-		if err := checkYAMLNode(c); err != nil {
+		if err := checkYAMLNode(c, pairs); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// isMergeKey is the test of go.yaml.in/yaml/v3 for a merge key (decode.go, isMerge).
+func isMergeKey(n *yaml.Node) bool {
+	return n.Kind == yaml.ScalarNode && n.Value == "<<" && (n.Tag == "" || n.Tag == "!" || n.ShortTag() == "!!merge")
 }
 
 // budgetedExtremum is math.greatest and math.least of one operand. cel-go charges a list by its
