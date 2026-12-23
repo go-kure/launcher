@@ -278,6 +278,10 @@ type PropertySchema struct {
 	// and the handler's strict decode of its JSON form is its check. A value read from a document is a map, a list or
 	// a scalar and is validated as usual. No document writes it and the published
 	// schema does not carry it.
+	//
+	// On an open object with no AdditionalPropertiesSchema it also reads the
+	// declared Properties in any letter case, as that decode does: a key written
+	// otherwise is held to the schema of the declared one (go-kure/launcher#2044).
 	GoValue bool `json:"-" yaml:"-"`
 	// RequiredWhen makes the property mandatory only while a sibling key of the
 	// same object holds a given state, where Required makes it mandatory always

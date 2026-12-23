@@ -629,10 +629,17 @@ the generated paths whose every ancestor is itself a generated path (`cnpg-poole
 that no generated list holds (the `cluster.name` of `cnpg-database`, `cnpg-databaserole`,
 `cnpg-publication` and `cnpg-subscription`, the `prober.url` of `prometheus-probe`, the
 `rules[].backendRefs` of the three route kinds). Each is `required` in its node, below the
-object or array element that holds it, so it is enforced where that parent is authored. The
-schema reads a key by its exact spelling, as it already does at the top level: a nested key
-authored in another case (`Name` for `name`), which the build's decoder would read, is now
-refused by schema validation as missing. A field
+object or array element that holds it, so it is enforced where that parent is authored.
+
+At the top level the schema reads a key by its exact spelling. Below it, a node derived from the
+API type reads a declared key in any letter case, as the build's decoder does, and holds its
+value to that key's schema (see [Schemas and contract](../oam/schemas-and-contract.md)). A node
+declared by hand still reads a key by its exact spelling, and the nested required fields of this
+section sit under such nodes: one authored in another case (`Name` for `name`), which the
+decoder would read, is refused by schema validation as missing. Any other key of such a node
+written in another case is not checked against the declared one.
+
+A field
 the handler does not otherwise describe is declared with the type its API gives it
 (`nestedRequiredTypes`), and what it checks of the value stays the build's and the API server's.
 `TestKindSchemas_PublishNestedRequired` holds the schema to the generated and the hand-refused

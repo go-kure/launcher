@@ -165,8 +165,16 @@ key still holds it (see [Lowering](transform-and-lowering.md#lowering)).
 A node may be marked `GoValue`, which is not published: its handler decodes it into a
 Kubernetes API type, so a Go struct, a pointer, a `json.Marshaler` or a `json.Number` that a
 lowering rule or a program puts there is taken as written and left to that decode. A value read from a document is a map, a list or a
-scalar and is validated as at any other node. The built-in pod and template schemas set it on
-every node they derive from the API types.
+scalar and is validated as at any other node. The built-in schemas set it on the nodes they
+derive from the API types, the pod and pod-template fields and the `helmrelease` action blocks
+among them.
+
+On such a node that is open and has no value schema (`additionalPropertiesSchema`), the check
+reads each declared key in any letter case, as the handler's decode does. The value is held to
+the declared key's type, fixed set, feature gate and required rules, and is left as written, so
+a refusal of the value names the authored spelling and a missing key its declared one. Every
+other node, the top level included, reads a key by its exact name. A platform reservation is
+wider: below the top level it covers any letter case on every open object with no value schema.
 
 A schema field may also name a Kubernetes feature gate in `Gate` (published as `gate`):
 the field needs that gate on the cluster. A `ClusterProfile` that states

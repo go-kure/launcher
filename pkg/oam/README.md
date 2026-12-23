@@ -340,8 +340,10 @@ may sit beside `Properties` (declared keys keep their own schema), and only an o
 
 `GoValue` (not published) marks a node whose handler decodes it into a Kubernetes API type: a Go struct,
 pointer, `json.Marshaler` or `json.Number` that a lowering rule or a program puts there is taken as written
-and left to that decode, where a value read from a document is validated as usual. The built-in pod and template schemas set it on the
-nodes they derive from the API types (go-kure/launcher#1946).
+and left to that decode, where a value read from a document is validated as usual. The built-in schemas set it on the
+nodes they derive from the API types (go-kure/launcher#1946). On an open node with no value schema the check also reads
+the declared `Properties` in any letter case, as that decode does: a key written otherwise is held to the schema of the
+declared one and left as written (go-kure/launcher#2044).
 
 `BoundedBy` (published as `boundedBy`) names the refusal classes an authored value at a property
 can cause under the environment policy, and never the limit. Nothing reads it to accept or refuse

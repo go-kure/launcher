@@ -67,6 +67,9 @@ top-level key to the kind's schema by exact name. A top-level pair therefore sto
 the spelling the schema does not declare is refused as `unsupported field "Suspend" (allowed: ...)`,
 and the "sets the same field" sentence is the refusal of a pair below the top level, inside an
 object the schema leaves open (`ref.branch` and `ref.Branch`). Both refusals are build errors.
+On a node the schema derives from the API type, the check also
+[reads each spelling as the declared field](../oam/schemas-and-contract.md), so a spelling whose
+value that field does not take is refused by the check, before the pair is.
 A caller that decodes without that check (a test, a library use) meets the sentence at the top
 level too.
 

@@ -111,9 +111,13 @@ Text in square brackets is added here to say what a moved sentence refers to.
   - `TestNestedRequiredTypes_MatchTheAPI` holds each type `nestedRequiredTypes` declares to the
     type the kind's API gives the field.
   - `TestCnpgPooler_OmittedClusterNameFailsSchema` shows the refusal at schema validation.
-  - `TestCnpgPooler_NestedKeyIsReadByExactSpelling` pins that the schema reads a nested key by its
-    exact spelling, as it does at the top level. It checks the refusal text of each case, so a case
-    cannot pass for an unrelated reason.
+  - `TestCnpgPooler_NestedKeyIsReadByExactSpelling` pins that the schema reads a key of a
+    hand-declared node (`cluster`) by its exact spelling, as it does at the top level. It checks
+    the refusal text of each case, so a case cannot pass for an unrelated reason. A node derived
+    from the API type reads any letter case (`TestNestedKeyCase_DerivedNodesOfAKind`).
+  - `TestNestedKeyCase_FoldingNodesSitOverStructs` holds every node that reads any letter case to
+    a struct the decode reads the same way: never a map, whose keys are data, and never a field
+    tagged `case:strict`.
 
 ## Every spec field is this package's to write
 
