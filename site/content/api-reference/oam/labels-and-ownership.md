@@ -34,7 +34,7 @@ concrete config, or a contract of its own, reads `UnwrapConfig(app.Config)`; the
 (`WrappedApplicationConfig()`). An application a caller adds to the cluster itself has no
 wrapper and reports its `ComponentNamed` answer, else its name, as before.
 
-**The labels.** Every selector launcher writes (a workload's, a Service's, a
+**The labels.** Every selector launcher writes for pods it generates (a workload's, a Service's, a
 PodDisruptionBudget's, a monitoring resource's, a NetworkPolicy's and its peers') picks pods by
 two labels (go-kure/launcher#2075):
 
@@ -72,7 +72,7 @@ transform of an application with no name is refused.
 `kurel build` sets it from `kurel.yaml`) also carries `app.kubernetes.io/name` (the package),
 `app.kubernetes.io/instance` (the application), `app.kubernetes.io/component` (the owner),
 `app.kubernetes.io/version` (the package version without a leading `v`, `+` written `_`, left
-out when there is none) and `app.kubernetes.io/managed-by: kurel`. Pod templates and job
+out when there is none or no label can hold it) and `app.kubernetes.io/managed-by: kurel`. Pod templates and job
 templates take name, instance and component only, so a new package version restarts no pods.
 These are plain labels: no selector names one, a value already there stays, nothing is refused
 over them, and the pod templates of a chart Flux renders get none.
@@ -160,13 +160,13 @@ of it. A selector that rules out only another value is not refused by this check
 `ReplicationController`'s, a plain label map that a further label on its pods never fails.
 
 **A workload's selector has to match its pod template.** Whatever the key, a selector that
-does not match the labels the template ends with is refused, on a kind component's workload and
-on one a passthrough component hands over: the cluster refuses such a workload. Those labels are
+does not match the labels the template ends with is refused, on every workload launcher
+generates, one from a chart rendered at build time or from a passthrough component included: the cluster refuses such a workload. Those labels are
 the author's, a `metadata` trait's `podMetadata` labels and launcher's own. Launcher adds no
 `app` label, so a selector on `app: <name>` needs that label written on the pods.
 
-The refusal names the object, the path and the component, and its text is the document
-author's to read:
+A refusal of a label value names the object, the path and the component, and its text is the
+document author's to read:
 
 ```text
 Deployment "web": spec.template.metadata.labels["launcher.gokure.dev/component"]: "db" is not the component label of component "web" ("web"): launcher sets that label on everything the component generates, and the NetworkPolicies generated for the component select by it; remove the label, or write that value
@@ -174,7 +174,7 @@ Deployment "web": spec.template.metadata.labels["launcher.gokure.dev/component"]
 
 It comes from generation (`GenerateApplications`, or `Generate` on an application), as the
 reserved-key refusal does. An application the document as a whole owns has no component, and
-its objects are not held to any value.
+its objects are held to the application label's value only.
 
 **Recognising it.** The error is a `*ComponentLabelError`, and answers to the sentinel
 `ErrComponentLabelValue`, which it unwraps to:
@@ -215,7 +215,8 @@ refusal of one is reported as it came only when the same checks refuse the rende
 those values in the same words (go-kure/launcher#1784). Otherwise the text names the
 component, the check and, for an object of a type launcher decodes, its kind, and withholds
 the object's name and the cause. It is still a `*ComponentLabelError`, holding `Refused`,
-`Component`, `Key`, `Want` and that `Kind`; every other field is empty. A violation (the
+`Component`, `Key`, `Want` and that `Kind`, and the application's name where the key is the
+application label's; every other field is empty. A violation (the
 object kind policy, the Service name rule) keeps its component and its class. The transform
 reads the interface on the config the component's handler returns, so a trait decorator
 forwards nothing. A refusal of an object of a trait's sub-application is reported as it came.
@@ -332,8 +333,9 @@ endpoint-ingress policy selects them by `cnpg.io/poolerName`. The databases run 
 **Breaking library changes** (two selector labels, go-kure/launcher#2075):
 
 - Output: every selector launcher writes names `<Domain>/application` and `<Domain>/component`,
-  and launcher writes no `app` label. A `Deployment`'s, `StatefulSet`'s or `DaemonSet`'s selector
-  is immutable, so one a cluster holds from before must be deleted and created again.
+  and launcher writes no `app` label. A `Deployment`'s, `StatefulSet`'s or `DaemonSet`'s selector,
+  and that of a replica set, is immutable, so one a cluster holds from before must be deleted and created again.
+  This is about pods launcher generates: pods an operator creates are selected by the operator's labels.
 - A raw workload kind whose authored selector matched only the `app` label launcher added no
   longer matches its pod template. Write the label in `template.metadata.labels`.
 - An authored selector on `app: <name>` (a `service` component's `selector`, a `networkpolicy`
@@ -345,7 +347,9 @@ endpoint-ingress policy selects them by `cnpg.io/poolerName`. The databases run 
   `ComponentLabelOfAnotherComponent`.
 - New: `Component.SelectorLabels`, `Component.WithDomain`, `Trait.SelectorLabels`,
   `ApplicationLabelKeyForDomain`, `ComponentLabelError.Application` and
-  `TransformContext.PackageName`.
+  `TransformContext.PackageName`, and the package name and version of a render input.
+- A workload config generated without the transform refuses a pod template label that replaces
+  the component label.
 
 **Breaking library changes**:
 
