@@ -13,8 +13,9 @@ import (
 
 // checkError is the refusal of one or more checks of one build, one line each. It names the
 // document and the component by itself, so a model's rule returns it without its own prefix.
+// A package's names the package alone: no component asked for it.
 type checkError struct {
-	doc       string // "model <key>" or "trait <key>"
+	doc       string // "model <key>", "trait <key>" or "package <name>"
 	component string // the component the application wrote; in a direct call, the scope's self.name
 	part      string // the inner component whose checks failed, "" when it is component
 	lines     []string
@@ -22,7 +23,10 @@ type checkError struct {
 }
 
 func (e *checkError) Error() string {
-	where := fmt.Sprintf("%s: component %q", e.doc, e.component)
+	where := e.doc
+	if e.component != "" {
+		where += fmt.Sprintf(": component %q", e.component)
+	}
 	if e.part != "" {
 		where += fmt.Sprintf(" (part %q)", e.part)
 	}
@@ -62,6 +66,9 @@ func documentName(m *Model) string {
 // limit's error is then the last line, or is returned alone when nothing failed before it.
 func (c *Compiled) runChecks(sc Scope, localErr error) error {
 	refused := &checkError{doc: c.doc, component: sc.Self.Name}
+	if c.pkg != nil {
+		refused.component = ""
+	}
 	for i, check := range c.checks {
 		path := "spec.checks[" + strconv.Itoa(i) + "]"
 		val, _, err := c.Eval(path+".expr", sc)

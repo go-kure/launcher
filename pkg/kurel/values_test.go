@@ -510,6 +510,17 @@ func TestCheckValues_DeepEmptyKeyBlame(t *testing.T) {
 	}
 }
 
+// A literal key that reads like an index of a list is not taken for the list the
+// refused path goes into.
+func TestCheckValues_KeyThatReadsLikeAnIndex(t *testing.T) {
+	pkg := valuesPkg(t, "apiVersion: launcher.gokure.dev/v1alpha1\nkind: Package\nmetadata: {name: p.example.org, version: v1.0.0}\n"+
+		"spec:\n  inputs:\n    cfg:\n      type: object\n      additionalPropertiesSchema:\n        type: array\n"+
+		"        items: {type: array, items: {type: object, properties: {a: {type: string}}}}\n"+
+		"  components: [{id: web, type: webservice@v1}]\n")
+	err := CheckValues(context.Background(), pkg, Values{Files: files("cfg: {'rows[0]': []}\n", "cfg: {rows: [[{'': x}]]}\n")}, ProfileSource{})
+	requireRefusal(t, err, "cfg.rows[0][0]", "(b.yaml)")
+}
+
 // Where two groups fail, the writers named are those of the group the refusal is
 // about, although it has one written key or an earlier group has none.
 func TestCheckValues_FirstFailingGroup(t *testing.T) {

@@ -13,8 +13,9 @@ import (
 
 // resolved is what a package and its values come to.
 type resolved struct {
-	// inputs are the input values with the declared defaults filled in.
-	inputs map[string]any
+	// inputs are the input values with the declared defaults filled in, and
+	// written the same as the values state them.
+	inputs, written map[string]any
 	// facts are the cluster's facts by name, a custom one as "custom.<name>".
 	facts map[string]fact
 }
@@ -58,7 +59,7 @@ func resolveValues(ctx context.Context, pkg *Package, values Values, profile Pro
 	if err != nil {
 		return nil, errors.Wrap(err, "checking values")
 	}
-	return &resolved{inputs: inputs, facts: facts}, nil
+	return &resolved{inputs: inputs, written: written, facts: facts}, nil
 }
 
 // checkPackageInputs holds the input declarations of pkg to the rules of an input,

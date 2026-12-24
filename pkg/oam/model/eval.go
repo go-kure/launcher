@@ -92,6 +92,9 @@ type Scope struct {
 	// ignoreWhen makes an expansion treat the when of every entry as true. Only ManifestInlines
 	// sets it: an emit never does.
 	ignoreWhen bool
+
+	// namespace is `self.namespace`, which only a package reads.
+	namespace string
 }
 
 // segment is one piece of a template: literal text, or a compiled hole when prog is set.
@@ -125,6 +128,8 @@ type Compiled struct {
 	locals   []Local // the locals of the model, in document order, for Expand
 	checks   []Check // spec.checks, in document order, for Expand
 	doc      string  // how a refusal of a check names the document
+	// pkg is set for a package document, whose scope differs (package.go).
+	pkg *packageSelf
 	// components are the entries of spec.components, in document order, for Expand.
 	components []Component
 	// carriers are the carrier traits of a trait document, in document order, for Expand.
@@ -175,8 +180,11 @@ func Compile(m *Model) (*Compiled, error) { return CreateCache().Compile(m) }
 // It reports the first failure, which wraps ErrInvalid and names the site. The order is
 // the locals, the checks, then for each entry of spec.components: when, forEach.in, name, the properties (keys
 // sorted at every level), for each trait its when and then its properties, and the annotations.
-func (c *Cache) Compile(m *Model) (*Compiled, error) {
-	w := &walker{cache: c, key: m.Key(), declared: scopeTypes(m), groups: settingsGroups(m.Spec.Inputs), notYet: map[string]bool{}, conds: map[string]condComponent{}, nulls: map[string]bool{}, sites: map[string]*site{}}
+func (c *Cache) Compile(m *Model) (*Compiled, error) { return c.compile(m, scopeTypes(m)) }
+
+// compile is Compile for a document whose scope holds the variables of declared.
+func (c *Cache) compile(m *Model, declared map[string]*cel.Type) (*Compiled, error) {
+	w := &walker{cache: c, key: m.Key(), declared: declared, groups: settingsGroups(m.Spec.Inputs), notYet: map[string]bool{}, conds: map[string]condComponent{}, nulls: map[string]bool{}, sites: map[string]*site{}}
 	for _, v := range m.Spec.Locals {
 		w.notYet[v.Name] = true
 	}
@@ -768,6 +776,11 @@ func (c *Compiled) eval(path string, sc Scope, keepNulls bool) (any, int64, erro
 	act["self.name"] = sc.Self.Name
 	act["self.application"] = sc.Self.Application
 	act["self.selector"] = sc.Self.selector()
+	if c.pkg != nil {
+		act["self.namespace"] = sc.namespace
+		act["self.package.name"] = c.pkg.name
+		act["self.package.version"] = c.pkg.version
+	}
 	for n, v := range sc.Locals {
 		act["locals."+n] = v
 	}

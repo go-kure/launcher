@@ -64,13 +64,14 @@ counts as it is written, so `1.5` and `1.50` differ. A date or a time is its tex
 - In a package document anchors, aliases, merge keys, keys that are not strings, tags of its own, NaN and Inf
   are refused. An unquoted number, boolean or date key counts as a key that is not a string, also in a `Model`
   or `Trait` document, although `model.Load` and `model.LoadTrait` read such a key as its text.
-  The `Package` is also decoded strictly: an unknown field is refused, one of an input declaration included.
+  The `Package` is also decoded strictly: an unknown field is refused, one of an input declaration included,
+  and so is `annotations` on a component: the `metadata` trait gives a component its labels and annotations.
   The rules of the declarations are held by `CheckValues` (below), not by the load. A document of another kind
   is checked for its group, kind, name and path annotation only. No expression is evaluated.
 - Two documents of one kind and name are refused. The `launcher.gokure.dev/path` annotation of a document
   must be a path inside the package.
-- The entries of `spec.checks` have the shape of a model's (`model.Check`). The load keeps them as written and
-  does not check them yet.
+- The entries of `spec.checks` have the shape of a model's (`model.Check`). The load keeps them as written;
+  `Expand` holds them to the rules.
 - An inline `.yaml`, `.yml` or `.json` file is data too: one that holds a package document is refused. So is
   any file, on disk or inline, that writes the `apiVersion` or `kind` of this group through an alias or a merge
   key.
@@ -108,13 +109,46 @@ It holds, in this order:
 4. The facts of the values: a well-known name or `facts.custom.<name>`, a non-empty string, and none that the
    profile states, even with the same value.
 5. The merged values to the declarations and `spec.exclusive`, as `oam.ValidateInputValues` does. A default
-   written on an object applies only while nobody writes that object; a default on each field stays.
+   written on an object applies only while nobody writes that object: writing one key of it drops the
+   whole default. Put the default on each field to keep it. An image input, once built, merges part by
+   part (go-kure/launcher#2079).
 
 The merge and `--set` rules are `docs/kurel/design.md` §4. The first failure is returned. A file that is not read is
 named, with the line where one is known. Any other refusal names the path and, where a file or a `Set` entry wrote
 it, which one; a group inside an object names none. No refusal prints a value the user gave, which may be a
 credential written in the wrong place (go-kure/launcher#1878), with one exception: a refused change of a stated fact
 prints both values.
+
+## Expanding a package
+
+`Expand` turns a loaded package and its values into an OAM Application. It builds no objects.
+
+```go
+t := kurel.NewBuiltinTransformer()
+exp, err := kurel.Expand(ctx, t, pkg, "shop", "apps", values, profile)
+// exp.Application, which t.Transform takes
+```
+
+The caller gives the Transformer, with its kinds registered and declared, and both names: the name a DNS-1123
+subdomain, the namespace a DNS-1123 label. In this order:
+
+1. The input declarations are checked and every expression is compiled, so a package that cannot work is
+   refused whatever its values. An expression reads `inputs.*`, `locals.*`, the loop variable, `self.name`
+   (the application name), `self.namespace`, `self.package.name`, `self.package.version` and the outputs of an
+   earlier component without `forEach`. `files`, `filesBase64` and the `platform.*` functions are not built
+   yet, so a package that uses one is refused.
+2. The values are checked as `CheckValues` does.
+3. The locals, then `spec.checks`, each failing one reported on its own line, then the components in document
+   order. A component whose `when` is false is left out. A component that states no name takes
+   `<name>-<id>`; each name is a DNS-1123 subdomain that no other component has.
+4. `spec.policies`: only `dependency`, its `rules` naming components by `id`. Each id becomes the names of its
+   components: every one of a `forEach` entry, and none of a switched-off one, whose rule or policy goes when
+   nothing is left of it.
+
+A package gives at most 50 components (`model.MaxComponents`), and at least one. A component whose type is a
+model is lowered later, by `Transform`, under that build's own limits. `Expand` has no limit over the whole
+expansion: each expression has its own cost limit, and a done `ctx` stops a comprehension, so a service that
+expands packages it does not trust sets a deadline.
 
 ## What it must not do
 
@@ -132,5 +166,5 @@ workload, datastore and s3-access models that build one application document. Th
 exit codes and output destinations stay in `pkg/cmd/kurel`. So do the tests of a build from a directory
 (a `models/` or `definitions/` directory, an environment, the trait documents, the example directories): the
 directory is read by the command today. `load_test.go` tests `Load` and `LoadDocuments` on packages built in
-memory and on the two example packages under `docs/kurel/examples/`; `digest_test.go` tests the digest and
-`values_test.go` tests `CheckValues`.
+memory and on the two example packages under `docs/kurel/examples/`; `digest_test.go` tests the digest,
+`values_test.go` tests `CheckValues` and `engine_test.go` tests `Expand`.

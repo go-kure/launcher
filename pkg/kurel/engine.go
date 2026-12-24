@@ -1,0 +1,201 @@
+package kurel
+
+import (
+	"context"
+	"fmt"
+
+	"k8s.io/apimachinery/pkg/util/validation"
+
+	"github.com/go-kure/launcher/pkg/errors"
+	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/model"
+)
+
+// Expansion is what a package and its values come to.
+type Expansion struct {
+	// Application is the expanded OAM Application, which Transform takes.
+	Application *oam.Application
+}
+
+// Expand expands pkg into the Application named name in namespace, with values
+// and profile as CheckValues holds them. It fills in neither name. t names the
+// kinds the package may use, registered and declared as for a Transform; Expand
+// asks it for the outputs of a component and builds no objects.
+//
+// The package's expressions are compiled before the values are read. Its locals
+// and checks then run, every failing check reported, and its components in
+// document order: a component that states no name takes "<name>-<id>", and each
+// name must be a DNS-1123 subdomain that no other component has. Its policies
+// come last, with the ids of their rules turned into the component names.
+func Expand(ctx context.Context, t *oam.Transformer, pkg *Package, name, namespace string, values Values, profile ProfileSource) (*Expansion, error) {
+	if t == nil {
+		return nil, errors.New("expanding: no transformer")
+	}
+	if pkg == nil {
+		return nil, errors.New("expanding: no package")
+	}
+	if len(validation.IsDNS1123Subdomain(name)) > 0 {
+		return nil, errors.Errorf("expanding: name %q is not a valid DNS-1123 subdomain", name)
+	}
+	if len(validation.IsDNS1123Label(namespace)) > 0 {
+		return nil, errors.Errorf("expanding: namespace %q is not a valid DNS-1123 label", namespace)
+	}
+	// The declarations are checked before the compile, in the words CheckValues
+	// refuses them with.
+	if _, err := checkPackageInputs(pkg); err != nil {
+		return nil, err
+	}
+	compiled, err := model.CompilePackage(model.PackageDocument{
+		Name:       pkg.Metadata.Name,
+		Version:    pkg.Metadata.Version,
+		Inputs:     pkg.Spec.Inputs,
+		Exclusive:  pkg.Spec.Exclusive,
+		Locals:     pkg.Spec.Locals,
+		Checks:     pkg.Spec.Checks,
+		Components: pkg.Spec.Components,
+	})
+	if err != nil {
+		return nil, err
+	}
+	policies, err := parsePolicies(t, pkg)
+	if err != nil {
+		return nil, errors.Errorf("package %s: %w", pkg.Metadata.Name, err)
+	}
+	resolved, err := resolveValues(ctx, pkg, values, profile)
+	if err != nil {
+		return nil, err
+	}
+
+	used := map[string]bool{}
+	components, ids, err := compiled.Expand(ctx, t, model.PackageBuild{Name: name, Namespace: namespace, Inputs: resolved.written}, func(component string) (string, error) {
+		if len(validation.IsDNS1123Subdomain(component)) > 0 {
+			return "", errors.Errorf("the component name %q is not a valid DNS-1123 subdomain", component)
+		}
+		if used[component] {
+			return "", errors.Errorf("the component name %q is used twice", component)
+		}
+		used[component] = true
+		return component, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	names := map[string][]string{}
+	for i, c := range components {
+		names[ids[i]] = append(names[ids[i]], c.Name)
+	}
+	return &Expansion{Application: &oam.Application{
+		APIVersion: oam.SupportedAPIVersion,
+		Kind:       "Application",
+		Metadata:   oam.Metadata{Name: name, Namespace: namespace},
+		Spec:       oam.ApplicationSpec{Components: components, Policies: namedPolicies(policies, names)},
+	}}, nil
+}
+
+// dependencyType is the one Policy Kind a package takes.
+const dependencyType = "dependency"
+
+// packagePolicy is a dependency policy of a package, its rules naming ids.
+type packagePolicy struct {
+	name, typ string
+	rules     []dependencyRule
+}
+
+type dependencyRule struct {
+	component string
+	dependsOn []string
+}
+
+// parsePolicies reads spec.policies: each is a dependency policy whose rules name
+// the ids of spec.components.
+func parsePolicies(t *oam.Transformer, pkg *Package) ([]packagePolicy, error) {
+	ids := map[string]bool{}
+	for _, c := range pkg.Spec.Components {
+		ids[c.ID] = true
+	}
+	var policies []packagePolicy
+	for i, p := range pkg.Spec.Policies {
+		at := indexed("spec.policies", i)
+		if !isDependency(t, p.Type) {
+			return nil, errors.Errorf("%s.type: %q is not supported in a package, only %q", at, p.Type, dependencyType)
+		}
+		policy := packagePolicy{name: p.Name, typ: p.Type}
+		rules, ok := p.Properties["rules"].([]any)
+		if !ok || len(rules) == 0 || len(p.Properties) != 1 {
+			return nil, errors.Errorf("%s.properties: want the one property rules, a list of {component, dependsOn}", at)
+		}
+		for j, r := range rules {
+			at := indexed(at+".properties.rules", j)
+			rule, ok := r.(map[string]any)
+			component, isText := rule["component"].(string)
+			dependsOn, isList := rule["dependsOn"].([]any)
+			if !ok || !isText || !isList || len(dependsOn) == 0 || len(rule) != 2 {
+				return nil, errors.Errorf("%s: want a component and a list dependsOn", at)
+			}
+			if !ids[component] {
+				return nil, errors.Errorf("%s.component: %q is no id of spec.components", at, component)
+			}
+			parsed := dependencyRule{component: component}
+			for k, d := range dependsOn {
+				at := indexed(at+".dependsOn", k)
+				dep, ok := d.(string)
+				switch {
+				case !ok || !ids[dep]:
+					return nil, errors.Errorf("%s: %q is no id of spec.components", at, d)
+				case dep == component:
+					return nil, errors.Errorf("%s: %q cannot depend on itself", at, dep)
+				}
+				parsed.dependsOn = append(parsed.dependsOn, dep)
+			}
+			policy.rules = append(policy.rules, parsed)
+		}
+		policies = append(policies, policy)
+	}
+	return policies, nil
+}
+
+// indexed is the path of element i of the list at path.
+func indexed(path string, i int) string { return fmt.Sprintf("%s[%d]", path, i) }
+
+// isDependency tells whether typ names the dependency policy, short or as an
+// identity t declares.
+func isDependency(t *oam.Transformer, typ string) bool {
+	if typ == dependencyType {
+		return true
+	}
+	got, err := t.ResolvePolicyType(typ)
+	if err != nil {
+		return false
+	}
+	want, err := t.ResolvePolicyType(dependencyType)
+	return err == nil && got == want
+}
+
+// namedPolicies turns the ids of the rules into the names of the components that
+// entries gave: an id of a looped entry stands for each of them, and one that gave
+// none is left out, with a rule or a policy that is left with nothing.
+func namedPolicies(policies []packagePolicy, names map[string][]string) []oam.ApplicationPolicy {
+	var out []oam.ApplicationPolicy
+	for _, p := range policies {
+		var rules []any
+		for _, r := range p.rules {
+			var dependsOn []any
+			for _, id := range r.dependsOn {
+				for _, name := range names[id] {
+					dependsOn = append(dependsOn, name)
+				}
+			}
+			if len(dependsOn) == 0 {
+				continue
+			}
+			for _, name := range names[r.component] {
+				rules = append(rules, map[string]any{"component": name, "dependsOn": dependsOn})
+			}
+		}
+		if len(rules) > 0 {
+			out = append(out, oam.ApplicationPolicy{Name: p.name, Type: p.typ, Properties: map[string]any{"rules": rules}})
+		}
+	}
+	return out
+}
