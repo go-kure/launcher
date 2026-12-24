@@ -120,11 +120,11 @@ func TestFeature_CheckLeavesTheDeclarations(t *testing.T) {
 		}
 	}
 	inputs := declared()
-	first, err := model.CheckInputs(inputs)
+	first, err := model.CheckInputs(inputs, nil)
 	if err != nil {
 		t.Fatalf("first check: %v", err)
 	}
-	second, err := model.CheckInputs(inputs)
+	second, err := model.CheckInputs(inputs, nil)
 	if err != nil {
 		t.Fatalf("second check: %v", err)
 	}

@@ -400,6 +400,21 @@ func TestCheckValues_DatesAndKeys(t *testing.T) {
 	}
 }
 
+// A feature of a package is switched as one of a model is: its field enabled is
+// declared by enabledByDefault, so --set types it, and a written group that must
+// say whether it is on is refused where it does not.
+func TestCheckValues_Features(t *testing.T) {
+	pkg := valuesPkg(t, "apiVersion: launcher.gokure.dev/v1alpha1\nkind: Package\nmetadata: {name: p.example.org, version: v1.0.0}\n"+
+		"spec:\n  inputs:\n    database: {type: object, enabledByDefault: false, properties: {size: {type: string, default: 1Gi}}}\n"+
+		"  components: [{id: web, type: webservice@v1}]\n")
+	got := requireValues(t, pkg, Values{Set: []string{"database.enabled=true"}}, ProfileSource{})
+	if want := map[string]any{"enabled": true, "size": "1Gi"}; !reflect.DeepEqual(got.inputs["database"], want) {
+		t.Errorf("database = %#v, want %#v", got.inputs["database"], want)
+	}
+	err := CheckValues(context.Background(), pkg, Values{Files: files("database: {size: 2Gi}\n")}, ProfileSource{})
+	requireRefusal(t, err, "database", `"enabled" is required`, "a.yaml")
+}
+
 // A loaded package is checked any number of times, and no check writes into its
 // declarations.
 func TestCheckValues_LeavesThePackage(t *testing.T) {
