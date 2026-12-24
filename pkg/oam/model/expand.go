@@ -292,10 +292,14 @@ func (c *Compiled) expand(tr *oam.Transformer, sc Scope, naming func(oam.NameReq
 	}
 	sc.filled = sc.filled.clone()
 	// A local that fails does not hide the checks: it may fail for the very reason a check
-	// states. The checks then run over the locals computed so far.
+	// states. The checks then run over the locals computed so far. A limit of the build ends
+	// the run at once.
 	var localErr error
 	for i, v := range c.locals {
 		val, _, err := c.eval("spec.locals["+strconv.Itoa(i)+"].expr", sc, true)
+		if isBuildLimit(err) {
+			return nil, err
+		}
 		if err != nil {
 			localErr = err
 			break
@@ -315,6 +319,10 @@ func (c *Compiled) expand(tr *oam.Transformer, sc Scope, naming func(oam.NameReq
 		base := "spec.components[" + strconv.Itoa(i) + "]"
 		out, err := c.expandComponent(tr, base, p, sc, naming, componentName, len(exp.comps))
 		if err != nil {
+			// A model asked about renders under the inner name, and its checks may fail there.
+			if refused := failedCheck(err, sc.Self.Name, oam.LoweringContext{}); refused != nil {
+				return nil, refused
+			}
 			return nil, err
 		}
 		exp.comps = append(exp.comps, out...)

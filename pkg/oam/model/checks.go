@@ -12,7 +12,7 @@ import (
 // This file runs spec.checks and words their refusal (go-kure/launcher#2072).
 
 // checkError is the refusal of one or more checks of one build, one line each. It names the
-// document and the component by itself, so no caller puts its own prefix before it.
+// document and the component by itself, so a model's rule returns it without its own prefix.
 type checkError struct {
 	doc       string // "model <key>" or "trait <key>"
 	component string // the component the application wrote
@@ -42,6 +42,11 @@ func (e *checkError) add(err error) {
 	e.causes = append(e.causes, err)
 }
 
+// isBuildLimit reports whether err is a limit of the build, which ends the run.
+func isBuildLimit(err error) bool {
+	return errors.Is(err, ErrCostLimit) || errors.Is(err, ErrLimit)
+}
+
 // documentName is how a refusal names m.
 func documentName(m *Model) string {
 	if m.Kind == TraitKind {
@@ -59,16 +64,19 @@ func (c *Compiled) runChecks(sc Scope, localErr error) error {
 	for i, check := range c.checks {
 		path := "spec.checks[" + strconv.Itoa(i) + "]"
 		val, _, err := c.Eval(path+".expr", sc)
-		if err != nil && localErr != nil {
-			continue
-		}
 		// A limit of the build is no answer of the check: it ends the run, after what already failed.
-		if errors.Is(err, ErrCostLimit) || errors.Is(err, ErrLimit) {
-			if len(refused.lines) == 0 {
+		if isBuildLimit(err) {
+			if len(refused.lines) == 0 && localErr == nil {
 				return err
 			}
+			if localErr != nil {
+				refused.add(localErr)
+			}
 			refused.add(err)
-			break
+			return refused
+		}
+		if err != nil && localErr != nil {
+			continue
 		}
 		line := check.Message + " (" + path + ")"
 		if err != nil {

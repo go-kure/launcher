@@ -164,6 +164,76 @@ func TestChecks_QueryFails(t *testing.T) {
 	if err == nil || err.Error() != want {
 		t.Fatalf("EndpointsNamed: %v, want %s", err, want)
 	}
+
+	// With nothing published the output query renders nothing, so it runs no check.
+	_, reg = registered(t, checkedModel("  checks:\n    - {expr: \"${ false }\", message: never}\n"))
+	decls, err := reg.Rule(webappKey).Outputs(comp, lctx)
+	if err != nil || decls != nil {
+		t.Fatalf("Outputs of a model that publishes nothing: %v, %v", decls, err)
+	}
+}
+
+// nestedChecked registers a model whose check always fails and a model that emits it as its entry "db",
+// with the given extra lines of that entry.
+func nestedChecked(t *testing.T, entry string) (*oam.Transformer, *model.Registry, *model.Model) {
+	t.Helper()
+	inner := strings.Replace(checkedModel("  checks:\n    - {expr: \"${ false }\", message: never}\n"),
+		"webapp.acme.example", "inner.acme.example", 1)
+	inner = strings.Replace(inner, "  outputs: {}\n", "  outputs: {config: \"${ components.cfg.name }\"}\n", 1)
+	tr, reg := registered(t, inner)
+	m, err := model.Load([]byte("apiVersion: launcher.gokure.dev/v1alpha1\nkind: Model\nmetadata:\n  name: webapp.acme.example\n  version: v1\n" +
+		"spec:\n  outputs: {}\n  components:\n    - id: db\n      type: " + innerType + "\n      properties: {}\n" + entry))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if err := reg.Register(m); err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+	return tr, reg, m
+}
+
+const nestedRefusal = `model inner.acme.example@v1.0.0: component "web" (part "web-db"): never (spec.checks[0])`
+
+// An entry with forEach is not asked for outputs, so its checks first run in the endpoint query.
+func TestChecks_NestedEndpointQueryNamesTheAuthoredComponent(t *testing.T) {
+	_, reg, _ := nestedChecked(t, "      forEach: {as: item, in: \"${ ['a'] }\"}\n")
+	comp := &oam.Component{Name: "web", Type: webappKey}
+	lctx := oam.LoweringContext{Component: comp, Namer: oam.NewNameAllocator()}
+	_, err := reg.Rule(webappKey).EndpointsNamed(comp, lctx)
+	if err == nil || err.Error() != nestedRefusal {
+		t.Fatalf("EndpointsNamed: %v, want %s", err, nestedRefusal)
+	}
+}
+
+// Expand and ManifestInlines ask a model they emit for its outputs, and that renders it.
+func TestChecks_NestedExpandNamesTheAuthoredComponent(t *testing.T) {
+	tr, _, m := nestedChecked(t, "")
+	c, err := model.Compile(m)
+	if err != nil {
+		t.Fatalf("Compile: %v", err)
+	}
+	sc := model.ModelScope(m, nil, "web", "shop")
+	named := func(id string) (string, error) { return "web-" + id, nil }
+	if _, err := c.Expand(tr, sc, nil, named); err == nil || err.Error() != nestedRefusal {
+		t.Errorf("Expand: %v, want %s", err, nestedRefusal)
+	}
+	if _, err := c.ManifestInlines(tr, sc, nil, named, 0); err == nil || err.Error() != nestedRefusal {
+		t.Errorf("ManifestInlines: %v, want %s", err, nestedRefusal)
+	}
+}
+
+// A trait document is loaded by the same shape rules.
+func TestChecks_LoadTrait(t *testing.T) {
+	_, err := model.LoadTrait([]byte(traitHeader + `  checks:
+    - {expr: "${ true }"}
+  carrierTraits:
+    - id: stamp
+      type: metadata.launcher.gokure.dev@v1
+      properties: {labels: {a: b}}
+`))
+	if err == nil || !strings.Contains(err.Error(), "spec.checks[0].message") {
+		t.Fatalf("got %v, want a refusal naming spec.checks[0].message", err)
+	}
 }
 
 func TestChecks_Load(t *testing.T) {
@@ -263,5 +333,38 @@ func TestChecks_BuildLimitStops(t *testing.T) {
 	}
 	if !errors.Is(err, model.ErrCostLimit) && !errors.Is(err, model.ErrLimit) {
 		t.Fatalf("errors.Is finds no build limit in %v", err)
+	}
+}
+
+const costly = "${ lists.range(10000).map(a, lists.range(10000).map(b, a + b)).size() > 0 }"
+
+// A check that hits a limit after a failed local still ends the run and stays a limit.
+func TestChecks_BuildLimitAfterAFailingLocal(t *testing.T) {
+	doc := checkedModel(failingLocal + `  checks:
+    - {expr: "` + costly + `", message: costly}
+    - {expr: "${ false }", message: after}
+`)
+	err := checkedBuild(t, doc, nil)
+	if !errors.Is(err, model.ErrCostLimit) && !errors.Is(err, model.ErrLimit) {
+		t.Fatalf("errors.Is finds no build limit in %v", err)
+	}
+	if !strings.Contains(err.Error(), "spec.locals[0].expr") || strings.Contains(err.Error(), "after") {
+		t.Fatalf("want the local's error and the limit, and no later check:\n%s", err)
+	}
+}
+
+// A local that hits a limit ends the run before any check.
+func TestChecks_LocalThatHitsALimitStopsTheChecks(t *testing.T) {
+	doc := checkedModel(`  locals:
+    - {name: n, expr: "${ lists.range(10000).map(a, lists.range(10000).map(b, a + b)).size() }"}
+  checks:
+    - {expr: "${ false }", message: after}
+`)
+	err := checkedBuild(t, doc, nil)
+	if !errors.Is(err, model.ErrCostLimit) && !errors.Is(err, model.ErrLimit) {
+		t.Fatalf("errors.Is finds no build limit in %v", err)
+	}
+	if strings.Contains(err.Error(), "after") {
+		t.Fatalf("a check ran after the limit:\n%s", err)
 	}
 }
