@@ -1,6 +1,7 @@
 package oam
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/go-kure/kure/pkg/stack"
@@ -129,6 +130,72 @@ func TestFeature_SchemaErrors(t *testing.T) {
 			err := validateProperties(map[string]PropertySchema{"f": tc.field}, map[string]any{}, "properties")
 			wantError(t, err, `properties: schema declares enabledByDefault on "f", which is not an object with a boolean property "enabled"`)
 		})
+	}
+}
+
+// TestFeature_OnlyOnAProperty: an item of a list and a value of a map are no
+// property of an object, so neither is a feature.
+func TestFeature_OnlyOnAProperty(t *testing.T) {
+	on := true
+	node := PropertySchema{Type: PropertyTypeString, EnabledByDefault: &on}
+	for name, field := range map[string]PropertySchema{
+		"array items": {Type: PropertyTypeArray, Items: &node},
+		"map values":  {Type: PropertyTypeObject, AdditionalPropertiesSchema: &node},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := validateAuthoredTopLevel(map[string]PropertySchema{"f": field}, keyGroups{}, map[string]any{}, "properties")
+			if err == nil || !strings.Contains(err.Error(), "schema declares enabledByDefault on a node that is not a property of an object") {
+				t.Fatalf("error = %v", err)
+			}
+		})
+	}
+}
+
+// TestFeature_SwitchInAnotherLetterCase: an open object of an API type reads its keys
+// in any letter case, the switch of a feature included.
+func TestFeature_SwitchInAnotherLetterCase(t *testing.T) {
+	for _, on := range []bool{false, true} {
+		feature := featureOf(on)
+		feature.GoValue, feature.AdditionalProperties = true, true
+		schema := map[string]PropertySchema{"url": {Type: PropertyTypeString}, "smtp": feature}
+		groups := keyGroups{exclusive: []ExclusiveGroup{{Keys: []string{"url", "smtp"}}}}
+		written := map[string]any{"url": "u", "smtp": map[string]any{"Enabled": false}}
+		if err := validateAuthoredTopLevel(schema, groups, written, "properties"); err != nil {
+			t.Errorf("on by default %v: refused: %v", on, err)
+		}
+	}
+}
+
+// featureTrait is a trait whose url and default-on smtp group are exclusive.
+type featureTrait struct{ groupedTrait }
+
+func (featureTrait) PropertySchema() map[string]PropertySchema {
+	return map[string]PropertySchema{"url": {Type: PropertyTypeString}, "smtp": featureOf(true)}
+}
+
+func (featureTrait) ExclusiveProperties() []ExclusiveGroup {
+	return []ExclusiveGroup{{Keys: []string{"url", "smtp"}}}
+}
+
+func (featureTrait) AtLeastOneProperties() []AtLeastOneGroup { return nil }
+
+// TestFeature_CapabilityMaySwitchItOff: the check of what the author wrote does not
+// count a feature that only its default has on, since a rendering may switch it off.
+// The check of the merged properties does.
+func TestFeature_CapabilityMaySwitchItOff(t *testing.T) {
+	tr := NewTransformer(
+		nil,
+		map[string]TraitHandler{"mail": featureTrait{}},
+	)
+	app := storeApp(Component{Name: "web", Type: "webservice", Traits: []Trait{{Type: "mail", Properties: map[string]any{"url": "u"}}}})
+	off := map[string]CapabilityBinding{"mail": {Rendering: map[string]any{"smtp": map[string]any{"enabled": false}}}}
+	if _, err := tr.ValidateAuthoredPropertiesWithCapabilities(app, off); err != nil {
+		t.Fatalf("refused: %v", err)
+	}
+	silent := map[string]CapabilityBinding{"mail": {Rendering: map[string]any{}}}
+	_, err := tr.ValidateAuthoredPropertiesWithCapabilities(app, silent)
+	if err == nil || !strings.Contains(err.Error(), "mutually exclusive") {
+		t.Fatalf("error = %v, want the two refused together", err)
 	}
 }
 

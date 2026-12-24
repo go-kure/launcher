@@ -59,8 +59,8 @@ On a property:
 | `x-launcher-of` | `Of`: the API kinds a `class` property may name a class of. Such a property is written as a `string` whose `enum` is the aliases of those kinds (`oam.ClassAliases`); a kind with no alias gets no `enum` |
 | `x-launcher-enabled-by-default` | `EnabledByDefault`: the object is a feature that its `enabled` property switches, and the value is the switch while nobody writes it |
 
-Two rules read more than what is written. A key group counts a feature while it is on: written `enabled: true`, or
-on by default and not written `enabled: false`. A conditional requirement whose `const` is the key's default holds
+Two rules read more than what is written. An exclusive group counts a feature while it is on: written
+`enabled: true`, or on by default and not written `enabled: false`. A conditional requirement whose `const` is the key's default holds
 while the key is not written.
 
 A number in `default`, `enum` or a condition's `const` is a `json.Number`, so that it keeps its exact text. A caller
@@ -81,6 +81,7 @@ The schema **refuses** what launcher accepts:
 | a required key in another letter case, on an open object a handler decodes into an API type | launcher reads it as the declared key; JSON Schema has no case-insensitive names |
 | a required key left out that a component's capability default would supply | the schema describes the whole element |
 | no key of a required exclusive group, or of an at-least-one group, at the top level of a type | as above |
+| on a trait, a key beside an unwritten on-by-default feature of its exclusive group, where a capability switches the feature off | as above |
 | `scope`, a string or `null`, on a trait whose closed schema does not declare it | launcher reads it on any trait to pick a capability binding |
 | an unquoted date at a field that takes no string, decoded into an API type and declaring no enum | only authored validation accepts it, and the handler's decode refuses it, as the schema does |
 
