@@ -121,19 +121,18 @@ because YAML would drop it. Examples are `types`, `locals`, `components`, `trait
 `keys` of an exclusive group. A list of free-form items keeps its nulls. Examples are `enum` and
 any list inside a `default` or inside the `properties` of a component or a trait.
 A number, boolean or date key is the text written, in every mapping, so `1` and `01` are two
-keys, and so are `true` and `True`. The YAML decoder refuses two keys with the same spelling.
-`Load` also refuses two keys with different spelling that read as one text, such as `image` and
-`!!binary aW1hZ2U=`, with the path of the mapping. In a map whose keys `Load` decodes into Go
+keys, and so are `true` and `True`. `Load` refuses two keys that read as one text, such as `image`
+written twice, or `image` and `!!binary aW1hZ2U=`, with the line of the second and, below the top
+of the document, the path of the mapping. A null key has no text. In a map whose keys `Load` decodes into Go
 strings (the inputs, the `properties`, `gatedPaths` and `valueGatedPaths` (at both levels) of a
 schema, the `properties` of a component or a trait, and the annotations), a null key is skipped
 with its value, as yaml.v3 skips
 it. A null key is written `~`, `null`, `Null`, `NULL` or with the `!!null` tag. Two null keys
 with different spelling, such as `~` and `null`, are no duplicate there; in a free-form value,
 such as a `default`, they are refused. Two null keys with the same
-spelling are refused by the YAML decoder, like any two keys with the same spelling. The checks
-of decoded values do not look at the value under a null key. The refusal of anchors, aliases
-and merge keys reads the whole document before the decoding, so it applies under a null key
-too.
+spelling are refused by the YAML decoder. The checks of decoded values do not look at the value
+under a null key. The refusal of two keys of one text, and that of anchors, aliases and merge
+keys, read the whole document before the decoding, so they apply under a null key too.
 The path in an error names a key as it decodes: `!!binary aW1hZ2U=` appears as `image`.
 
 ### Class inputs
@@ -953,7 +952,7 @@ identity names one definition: a changed model under the same identity must use 
 | `(*Rule).ContractMetadata()` | The model's contract (`oam.ContractDescriber`): its identity as family and canonical version, level `composite`. |
 | `(*Rule).Outputs(comp, lctx)` | Answers the records of `spec.outputs` as forwarded outputs (`oam.OutputProvider`). |
 | `(*Rule).EndpointsNamed(comp, lctx)` | Answers the endpoints of the emitted components, in the order of `spec.components`, as the endpoints of the model component (`oam.NamedEndpointProvider`). |
-| `model.Load(data)` | Decodes one document and checks it. A failure of a decoded document wraps `model.ErrInvalid` and names the field, for example `spec.components[1].id`. A YAML, `apiVersion` or `kind` failure does not wrap it. A YAML type error, such as a list where a string belongs, names the line of the field and not its path. An explicit tag that does not fit its value, such as `!!bool notabool`, names its line too, when one tagged value is at fault; with two or more, the error has no line. |
+| `model.Load(data)` | Decodes one document and checks it. A failure of a decoded document wraps `model.ErrInvalid` and names the field, for example `spec.components[1].id`. Two keys of one text wrap it too; another YAML failure, and an `apiVersion` or `kind` failure, does not. A YAML type error, such as a list where a string belongs, names the line of the field and not its path. An explicit tag that does not fit its value, such as `!!bool notabool`, names its line too, when one tagged value is at fault; with two or more, the error has no line. |
 | `model.LoadTrait(data)` | The same for a `kind: Trait` document (see "Trait document"): returns a `*model.Trait`, and wraps `model.ErrInvalid` for a failure of a decoded document as `Load` does. It registers nothing. |
 | `(*Registry).RegisterTrait(t)` | Compiles a trait, refuses it as "Trait lowering" says, then registers its rule as a trait lowering rule and declares its type identity-only. |
 | `(*Registry).TraitRule(key)` | Returns the trait rule registered under a `(*Trait).Key()`, or nil. |

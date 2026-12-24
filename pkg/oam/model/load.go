@@ -19,7 +19,8 @@ import (
 )
 
 // ErrInvalid wraps every failure of a decoded model document that breaks a rule
-// of the format. A YAML, apiVersion or kind failure does not wrap it.
+// of the format, and two keys of one text. Another YAML failure, and an apiVersion or kind
+// failure, does not wrap it.
 var ErrInvalid = errors.New("invalid model")
 
 // Load decodes one model document and checks its shape. It never compiles or
