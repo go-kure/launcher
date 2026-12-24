@@ -195,3 +195,15 @@ func TestRoutingScope_InvalidCharacterRefused(t *testing.T) {
 		}
 	}
 }
+
+// A whole name a lowering rule set (oam.Trait.SetObjectName) is held to the
+// name rule, as the trait's `name` is: it is the object's metadata.name.
+func TestTraitObjectName_AWholeNameIsHeldToTheNameRule(t *testing.T) {
+	for _, whole := range []string{"BAD_NAME", strings.Repeat("a", 254)} {
+		trait := &oam.Trait{}
+		trait.SetObjectName(whole)
+		if _, err := traitObjectName(trait, "web", "config"); err == nil || !strings.Contains(err.Error(), "SetObjectName") {
+			t.Errorf("SetObjectName(%q): err = %v, want a refusal that names SetObjectName", whole, err)
+		}
+	}
+}

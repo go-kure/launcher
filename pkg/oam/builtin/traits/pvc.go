@@ -63,10 +63,7 @@ func (h *PVCHandler) Apply(trait *oam.Trait, app *stack.Application, bundle *sta
 		return err
 	}
 	config.selectorLabels = trait.SelectorLabels(app.Name)
-	written := config.Name
-	if config.Name, err = traitObjectName(trait, app.Name, written); err != nil {
-		return err
-	}
+	written, _ := trait.Properties["name"].(string)
 	// No Flux object reads a claim, so it stays in the application's namespace.
 	if err := claimOwnObjectName(trait, pvcKind, app.Namespace, config.Name, written); err != nil {
 		return err
@@ -122,11 +119,17 @@ func (h *PVCHandler) parseProperties(trait *oam.Trait, app *stack.Application) (
 	if errs := validation.IsDNS1123Subdomain(name); len(errs) > 0 {
 		return nil, errors.Errorf("PVC name %q is not a valid DNS-1123 subdomain: %s", name, strings.Join(errs, "; "))
 	}
+	// Composed before the claim is read, so that a refusal of it and a policy's
+	// refusal name one claim.
+	object, err := traitObjectName(trait, app.Name, name)
+	if err != nil {
+		return nil, err
+	}
 	claim, err := components.ParseClaimProperties(props)
 	if err != nil {
-		return nil, errors.Wrapf(err, "PVC %q", name)
+		return nil, errors.Wrapf(err, "PVC %q", object)
 	}
-	config := &PVCTraitConfig{Name: name, componentName: app.Name, Claim: claim}
+	config := &PVCTraitConfig{Name: object, componentName: app.Name, Claim: claim}
 	if components.ClaimAccessModesOmitted(props) {
 		reportFill(&config.BuiltinDefaultLog, "pvc", "accessModes")
 	}
