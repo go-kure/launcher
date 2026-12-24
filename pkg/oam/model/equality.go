@@ -73,7 +73,7 @@ func budgetOf(a interpreter.Activation) *compareBudget {
 func (b *compareBudget) exhausted() bool { return b.left < 0 }
 
 func compareStopError() error {
-	return errors.Errorf("%w: the comparisons and flattens visit more than %d values", ErrCostLimit, maxCompareSteps)
+	return refusal{errors.Errorf("%w: the comparisons and flattens visit more than %d values", ErrCostLimit, maxCompareSteps)}
 }
 
 func compareStop() ref.Val { return types.WrapErr(compareStopError()) }
@@ -378,7 +378,7 @@ func (e *budgetedJoin) run(vals []ref.Val) ref.Val {
 	for i := types.IntZero; i < n; i++ {
 		elem := list.Get(i)
 		if _, ok := elem.(types.String); !ok {
-			return types.WrapErr(errors.Errorf("join: invalid input of type %s", elem.Type().TypeName()))
+			return refusef("join: invalid input of type %s", elem.Type().TypeName())
 		}
 	}
 	var sb strings.Builder
@@ -428,7 +428,7 @@ func (e *budgetedFlatten) run(f *interpreter.ExecutionFrame, vals []ref.Val) ref
 		return types.ValOrErr(c, "no such overload: %v.flatten()", c.Type())
 	}
 	if depth < 0 {
-		return types.WrapErr(errors.New("level must be non-negative"))
+		return refusef("level must be non-negative")
 	}
 	out, ok := budgetOf(f).flatten(list, depth, nil)
 	if !ok {

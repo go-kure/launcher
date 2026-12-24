@@ -203,7 +203,7 @@ func (e *budgetedEncode) run(b *compareBudget, v ref.Val) ref.Val {
 		}
 	}
 	if err != nil {
-		return types.WrapErr(errors.Errorf("%s: %w", e.Function(), err))
+		return refusef("%s: %w", e.Function(), err)
 	}
 	if len(out) > maxValueSize {
 		return chargeStop()
@@ -320,16 +320,16 @@ func (e *budgetedParse) run(b *compareBudget, vals []ref.Val) ref.Val {
 			if !json.Valid([]byte(str)) {
 				return types.OptionalNone
 			}
-			if name, ok := repeatedName(string(str)); ok {
-				return types.NewErr("json.parse: two members of one object have the same name: %.50q", name)
+			if _, ok := repeatedName(string(str)); ok {
+				return refusef("json.parse: two members of one object have the same name")
 			}
 			if hasLongNumber(string(str)) {
-				return types.NewErr("json.parse: a number is written with more than %d characters", maxNumberLength)
+				return refusef("json.parse: a number is written with more than %d characters", maxNumberLength)
 			}
 		}
 		if isYAML {
 			if hasTagDirective(string(str)) {
-				return types.NewErr("yaml.parse: a %%TAG directive is not allowed")
+				return refusef("yaml.parse: a %%TAG directive is not allowed")
 			}
 			// every document is checked, although cel-go gives no value for a text with two: what is
 			// refused gives the error wherever it stands. A text that does not parse is left to
@@ -355,7 +355,7 @@ func (e *budgetedParse) run(b *compareBudget, vals []ref.Val) ref.Val {
 					continue
 				}
 				if err != nil {
-					return types.WrapErr(errors.Errorf("yaml.parse: %w", err))
+					return refusef("yaml.parse: %w", err)
 				}
 			}
 			if noValue {
@@ -510,7 +510,7 @@ func unlessOver(over bool, err error) error {
 // cel-go, only when it found nothing to refuse in the whole node.
 func checkYAMLNode(n *yaml.Node, seen *yamlSeen) error {
 	if n.Kind == yaml.AliasNode {
-		return errors.Errorf("an alias (*%s) is not allowed", n.Value)
+		return errors.New("an alias is not allowed")
 	}
 	if n.Kind == yaml.ScalarNode {
 		if err := checkYAMLScalar(n); err != nil {
@@ -548,7 +548,7 @@ func checkYAMLNode(n *yaml.Node, seen *yamlSeen) error {
 				text = k.Value
 			}
 			if texts[text] {
-				return errors.Errorf("two map keys have the same text: %.50q", text)
+				return errors.New("two map keys have the same text")
 			}
 			texts[text] = true
 		}
@@ -573,17 +573,17 @@ func checkKeyIsText(k *yaml.Node) error {
 	var why string
 	switch {
 	case k.Kind == yaml.AliasNode:
-		why = "*%.64s is an alias"
+		why = "is an alias"
 	case k.Kind != yaml.ScalarNode, k.ShortTag() == "!!null":
 		return nil
 	case k.Anchor != "":
-		why = "%.64q has an anchor"
+		why = "has an anchor"
 	case k.Style&yaml.TaggedStyle != 0:
-		why = "%.64q has a tag"
+		why = "has a tag"
 	default:
 		return nil
 	}
-	return errors.Errorf("line %d: mapping key "+why+": write the key as plain or quoted text", k.Line, k.Value)
+	return errors.Errorf("line %d: a mapping key %s: write the key as plain or quoted text", k.Line, why)
 }
 
 // checkYAMLScalar refuses the two scalars that cel-go would not give as written: it writes the
@@ -598,7 +598,7 @@ func checkYAMLScalar(n *yaml.Node) error {
 	case "!!float":
 		var f float64
 		if n.Decode(&f) == nil && (math.IsInf(f, 0) || math.IsNaN(f)) {
-			return errors.Errorf("%.20q is no number of a document", n.Value)
+			return errors.New("an infinite value or NaN is no number of a document")
 		}
 	}
 	return nil

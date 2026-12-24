@@ -82,8 +82,8 @@ func (e *fixedZoneGetter) Eval(a interpreter.Activation) ref.Val {
 func (e *fixedZoneGetter) Exec(f *interpreter.ExecutionFrame) ref.Val {
 	return execCall(f, e, func(vals []ref.Val) ref.Val {
 		if zone, ok := vals[1].(types.String); ok && zone != "" && zone != "UTC" && !strings.Contains(string(zone), ":") {
-			return types.NewErr("%s: the time zone name %.40q is not read, its rules differ between machines: write 'UTC' or an offset such as '+01:00'",
-				e.Function(), string(zone))
+			return refusef("%s: a time zone name is not read, its rules differ between machines: write 'UTC' or an offset such as '+01:00'",
+				e.Function())
 		}
 		t, ok := vals[0].(types.Timestamp)
 		if !ok {

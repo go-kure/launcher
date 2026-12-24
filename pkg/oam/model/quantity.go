@@ -90,7 +90,7 @@ func (v quantityValue) combine(o resource.Quantity, subtract bool) ref.Val {
 		sum = exact
 	}
 	if _, err := builtin.ParseQuantity(sum.text()); err != nil {
-		return types.WrapErr(err)
+		return refuse(err)
 	}
 	return sum
 }
@@ -158,7 +158,7 @@ func quantityFunctions() []cel.EnvOption {
 			}
 			parsed, err := parseQuantity(string(s))
 			if err != nil {
-				return types.WrapErr(errors.Errorf("quantity: %w", err))
+				return refusef("quantity: %w", err)
 			}
 			return quantityValue{parsed}
 		}))),
@@ -201,7 +201,7 @@ func quantityFunctions() []cel.EnvOption {
 			if !ok {
 				// as in the Kubernetes library, also for 1000m or 1.0: it depends on how the
 				// quantity is held, not only on its value
-				return types.NewErr("asInteger: the quantity %s has no int form: test it with isInteger()", v.text())
+				return refusef("asInteger: the quantity has no int form: test it with isInteger()")
 			}
 			return types.Int(n)
 		}),

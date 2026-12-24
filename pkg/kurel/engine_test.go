@@ -311,6 +311,26 @@ func TestExpand_NameRefusalQuotesNoInput(t *testing.T) {
 	}
 }
 
+// A failed evaluation names its reason and not the value an input gave it, in a check and in a
+// property of a component.
+func TestExpand_EvaluationErrorQuotesNoInput(t *testing.T) {
+	const inputs = "  inputs:\n    token:\n      type: string\n  components:\n    - id: web\n      type: webservice@v1\n      properties:\n        port: 8080\n"
+	for _, tc := range []struct{ name, spec, want string }{
+		{"a check", inputs + "        image: \"nginx:1.27\"\n  checks:\n    - expr: \"${ {'a': 1}[inputs.token] > 0 }\"\n      message: \"the token is a known one\"\n", "spec.checks[0]"},
+		{"a property", inputs + "        image: \"${ {'a': 'b'}[inputs.token] }\"\n", "spec.components[0].properties.image"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := expand(t, tc.spec, "token: sentinel-token\n")
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("refusal = %v, want one naming %s", err, tc.want)
+			}
+			if strings.Contains(err.Error(), "sentinel-token") {
+				t.Errorf("refusal = %q, want the input value left out", err)
+			}
+		})
+	}
+}
+
 // Expand leaves the order of the components to Transform, which refuses a cycle.
 func TestExpand_DependencyCycleIsRefusedByTransform(t *testing.T) {
 	entry := func(id string) string {

@@ -102,7 +102,7 @@ func TestChecks_EvaluationErrorFails(t *testing.T) {
 	if err == nil {
 		t.Fatal("the build was accepted")
 	}
-	for _, want := range []string{`component "web": team a only (spec.checks[0]): `, "no such key: team"} {
+	for _, want := range []string{`component "web": team a only (spec.checks[0]): `, "no such key"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Fatalf("error %q lacks %q", err, want)
 		}

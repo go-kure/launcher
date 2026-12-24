@@ -869,8 +869,46 @@ func textSizeError(path string) error {
 	return errors.Errorf("%w: %s: the text holds more than %d bytes", ErrCostLimit, path, maxValueSize)
 }
 
+// refusal is a failure that this package words itself. Its text holds no value of an input, so
+// siteError passes it on.
+type refusal struct{ error }
+
+func (r refusal) Unwrap() error { return r.error }
+
+// refuse and refusef are the error values of a refusal, for a function inside an expression.
+func refuse(err error) ref.Val { return types.WrapErr(refusal{err}) }
+
+func refusef(format string, args ...any) ref.Val { return refuse(errors.Errorf(format, args...)) }
+
+// celReasons are the failures of cel-go that are reported: the start of its text and what is
+// printed for it. The rest of that text can hold a value of an input.
+var celReasons = []struct{ start, reason string }{
+	{"no such key", "no such key"},
+	{"index ", "index out of bounds"},
+	{"optional index ", "index out of bounds"},
+	{"division by zero", "division by zero"},
+	{"modulus by zero", "modulus by zero"},
+	{"no such overload", "no such overload"},
+	{"integer overflow", "integer overflow"},
+	{"unsigned integer overflow", "integer overflow"},
+	{"type conversion error", "invalid type conversion"},
+	{"invalid RFC 3339 timestamp", "invalid type conversion"},
+	{"lists.range: ", "lists.range: the size is not allowed"},
+	{"illegal base64 data", "illegal base64 data"},
+	{"error parsing regexp", "invalid regular expression"},
+	{"regular expression has more than one capturing group", "regular expression has more than one capturing group"},
+	{"invalid replacement string", "invalid replacement string"},
+	{"replacement string references group", "invalid replacement string"},
+	{"error during formatting", "format: an argument does not fit its clause"},
+	{"could not parse formatting clause", "format: a clause is not read"},
+	{"unexpected end of string", "format: the string ends inside a clause"},
+}
+
 // siteError names the site in an evaluation failure and marks a cost-limit stop. An interrupt
-// names the limit of the build it belongs to, where the evaluation has one.
+// names the limit of the build it belongs to, where the evaluation has one. A failure never
+// quotes a value of an input (docs/kurel/design.md): it says a refusal of this package as
+// written, a failure of cel-go by a reason of celReasons, and any other as "evaluation failed".
+// It does not wrap the cel-go error, so a caller that prints the chain does not show it.
 func siteError(path string, err error, budget *buildBudget) error {
 	if errors.Is(err, interpreter.InterruptError{}) {
 		if budget != nil {
@@ -885,7 +923,16 @@ func siteError(path string, err error, budget *buildBudget) error {
 		}
 		return errors.Errorf("%w: %s: more than %d", ErrCostLimit, path, maxExpressionCost)
 	}
-	return errors.Errorf("model: evaluate %s: %w", path, err)
+	var own refusal
+	if errors.As(err, &own) {
+		return errors.Errorf("model: evaluate %s: %w", path, own)
+	}
+	for _, r := range celReasons {
+		if strings.HasPrefix(err.Error(), r.start) {
+			return errors.Errorf("model: evaluate %s: %s", path, r.reason)
+		}
+	}
+	return errors.Errorf("model: evaluate %s: evaluation failed", path)
 }
 
 // textOf is the text of a value inside mixed text. A double takes the form of CEL

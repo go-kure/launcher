@@ -244,8 +244,8 @@ func TestManifestInlines_ModelScopeMatchesTheEmittedInline(t *testing.T) {
 	}
 
 	byHand := model.Scope{Inputs: properties, Self: model.Self{Name: "orders", Application: "shop"}}
-	if _, err := c.ManifestInlines(expandTransformer(t), byHand, nil, nil, 0); err == nil || !strings.Contains(err.Error(), "no such key: tier") {
-		t.Errorf("a scope built by hand: err = %v, want no such key: tier", err)
+	if _, err := c.ManifestInlines(expandTransformer(t), byHand, nil, nil, 0); err == nil || !strings.Contains(err.Error(), "no such key") {
+		t.Errorf("a scope built by hand: err = %v, want no such key", err)
 	}
 }
 

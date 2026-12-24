@@ -650,15 +650,16 @@ func TestChargeFormatAllowsWhatFits(t *testing.T) {
 
 // A format that cel-go rejects is rejected with the error of cel-go, and never with a stop.
 func TestChargeFormatKeepsItsErrors(t *testing.T) {
-	for _, expr := range []string{
-		"cel.bind(args, ['x'], '%d'.format(args))",
-		"cel.bind(args, ['a'], '%s %s'.format(args))",
-		"cel.bind(args, [1], '%z'.format(args))",
-		"cel.bind(args, [1], '%'.format(args))",
+	for _, tc := range []struct{ expr, reason string }{
+		{"cel.bind(args, ['x'], '%d'.format(args))", "format: an argument does not fit its clause"},
+		{"cel.bind(args, ['a'], '%s %s'.format(args))", "index out of bounds"},
+		{"cel.bind(args, [1], '%z'.format(args))", "format: a clause is not read"},
+		{"cel.bind(args, [1], '%'.format(args))", "format: the string ends inside a clause"},
 		// an operand that is no list or no string, which a dyn-typed map value lets through the compile
-		"cel.bind(m, {'a': 1, 'b': 'x'}, '%s'.format(m['a']))",
-		"cel.bind(m, {'a': 1, 'b': 'x'}, m['a'].format([1]))",
+		{"cel.bind(m, {'a': 1, 'b': 'x'}, '%s'.format(m['a']))", "no such overload"},
+		{"cel.bind(m, {'a': 1, 'b': 'x'}, m['a'].format([1]))", "no such overload"},
 	} {
+		expr := tc.expr
 		t.Run(expr, func(t *testing.T) {
 			env, err := newEnv()
 			if err != nil {
@@ -677,8 +678,8 @@ func TestChargeFormatKeepsItsErrors(t *testing.T) {
 				t.Fatalf("test bug: cel-go accepts %s", expr)
 			}
 			_, err = evalValue(t, expr)
-			if err == nil || errors.Is(err, ErrCostLimit) || !strings.Contains(err.Error(), stockErr.Error()) {
-				t.Errorf("error %v, want one that holds %q and is no cost limit", err, stockErr.Error())
+			if err == nil || errors.Is(err, ErrCostLimit) || !strings.HasSuffix(err.Error(), tc.reason) {
+				t.Errorf("error %v, want the reason %q and no cost limit; cel-go says %q", err, tc.reason, stockErr)
 			}
 		})
 	}
