@@ -89,10 +89,12 @@ func refusePoolerNamedAsCluster(pooler, cluster string) error {
 // Its properties are exactly the top-level fields of cnpgv1.PoolerSpec, under
 // their json names, and the handler adds nothing to what was authored: unlike
 // postgresql's pooler it writes no type, instance count or pool mode of its
-// own, so the operator's defaults apply to whatever is omitted. Deep blocks are
-// open objects decoded strictly into the typed structs (decodeKindSpec), as in
-// cnpg-cluster. TestCnpgPoolerSchema_CoversPoolerSpec keeps the published key
-// set equal to the upstream json tags.
+// own, so the operator's defaults apply to whatever is omitted. The schema
+// publishes the fields below them to full depth (apiDepthKinds), template
+// excepted, which stays an open object; the handler decodes the whole map
+// strictly into the typed structs (decodeKindSpec), as in cnpg-cluster.
+// TestCnpgPoolerSchema_CoversPoolerSpec keeps the published key set equal to
+// the upstream json tags.
 type CnpgPoolerHandler struct{}
 
 // CanHandle returns true for the cnpg-pooler component type.

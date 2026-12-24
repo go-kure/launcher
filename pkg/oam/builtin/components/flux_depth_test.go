@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -358,8 +359,16 @@ func refusedAsRequired(err error, path string) bool {
 	said := strings.ReplaceAll(listIndex.ReplaceAllString(err.Error(), ""), "[k]", ".k")
 	_, choices, _ := strings.Cut(said, parent+": one of ")
 	choices, _, oneOf := strings.Cut(choices, " is required")
-	return strings.Contains(said, dotted+": required") || strings.Contains(said, parent+`: "`+field+`" is required`) ||
-		oneOf && slices.Contains(strings.FieldsFunc(choices, func(r rune) bool { return r == ' ' || r == ':' || r == ',' }), field)
+	return saysAt(said, dotted+": required") || saysAt(said, parent+`: "`+field+`" is required`) ||
+		saysAt(said, parent+": one of ") && oneOf &&
+			slices.Contains(strings.FieldsFunc(choices, func(r rune) bool { return r == ' ' || r == ':' || r == ',' }), field)
+}
+
+// saysAt reports whether message holds want where a path starts: at the
+// beginning or after a space, with or without "properties.". A longer path
+// that ends in want names another field.
+func saysAt(message, want string) bool {
+	return regexp.MustCompile(`(^| )(properties\.)?` + regexp.QuoteMeta(want)).MatchString(message)
 }
 
 // A null at a published path does not turn a refused document into one that
