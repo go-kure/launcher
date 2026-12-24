@@ -226,7 +226,11 @@ func TestAPIRequired_NoBuildFillsARequiredField(t *testing.T) {
 				// The refusal names a map's key as [k], the walk as .k.
 				at = strings.ReplaceAll(at, "[k]", ".k")
 				at, left := listIndex.ReplaceAllString(at, ""), listIndex.ReplaceAllString(strings.Join(path, "."), "")
-				if !strings.HasPrefix(left, at) && !strings.HasPrefix(at, left) {
+				// Whole field names: a refusal of secretRef.namespace is none of
+				// secretRef.name. A refusal may name a parent, or a child.
+				named := at == left || strings.HasPrefix(left, at+".") ||
+					strings.HasPrefix(at, left+".") || strings.HasPrefix(at, left+" ")
+				if !named {
 					t.Errorf("%s: left out, the build refuses another field: %v", name, err)
 				}
 				refused++
