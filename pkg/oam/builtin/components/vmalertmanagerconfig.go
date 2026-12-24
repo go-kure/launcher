@@ -50,16 +50,19 @@ func enforceVMAlertmanagerConfig(spec *vmv1beta1.VMAlertmanagerConfigSpec, p oam
 	return enforceVMWalk(spec, p)
 }
 
+// vmAlertmanagerConfigRequired is the kind's required list: the CRD requires
+// these two and the type leaves an unauthored one out.
+var vmAlertmanagerConfigRequired = map[string]string{
+	"receivers[].webex_configs[].room_id": "the Webex room the notification is sent to",
+	"time_intervals[].name":               "the name a route refers to the time intervals by",
+}
+
 // vmAlertmanagerConfigKindValue is the vm-alertmanager-config kind: see
 // policyHeldKind.
 var vmAlertmanagerConfigKindValue = &policyHeldKind[vmv1beta1.VMAlertmanagerConfigSpec]{
 	policyFreeKind: policyFreeKind[vmv1beta1.VMAlertmanagerConfigSpec]{
-		upstream: "operator.victoriametrics.com/v1beta1 VMAlertmanagerConfigSpec",
-		// The CRD requires these two and the type leaves an unauthored one out.
-		required: map[string]string{
-			"receivers[].webex_configs[].room_id": "the Webex room the notification is sent to",
-			"time_intervals[].name":               "the name a route refers to the time intervals by",
-		},
+		upstream:          "operator.victoriametrics.com/v1beta1 VMAlertmanagerConfigSpec",
+		required:          vmAlertmanagerConfigRequired,
 		generatedRequired: generatedKindRequired("vm-alertmanager-config"),
 		build: func(name, namespace string, spec *vmv1beta1.VMAlertmanagerConfigSpec) client.Object {
 			obj := victoriametrics.CreateVMAlertmanagerConfig(name, namespace)
