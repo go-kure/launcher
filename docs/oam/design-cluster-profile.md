@@ -502,7 +502,8 @@ trait type and the cluster profile in use.
 
 Handlers that do not implement `CapabilityAware`, or whose `CapabilityRequired()` returns
 `false`, proceed where no capability resolves: they take their values from the Application's inline
-properties and, for a `class` property, from the profile's `classes`.
+properties, from the inputs a `Model` or `Trait` document passes them, and, for a property that
+names a class (`class`, `store`), from the profile's `classes`.
 
 ---
 

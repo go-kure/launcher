@@ -183,8 +183,8 @@ func (s defaultSteps) binding(final map[string]any, stamp bool) CapabilityBindin
 // detail names, for each leaf of final, the step that supplied it. A leaf the schema
 // step left as it found it is the profile's, a leaf that step added or changed is the
 // schema's; a leaf the handler step added or changed is the handler's. A handler can
-// rewrite a leaf the profile gave (an empty issuerRef.kind), so presence alone does
-// not decide.
+// rewrite a leaf the profile gave (an empty gatewayNamespace of expose), so
+// presence alone does not decide.
 func (s defaultSteps) detail(final map[string]any) map[string]string {
 	out := map[string]string{}
 	eachLeaf("", final, func(path string, v any) {
