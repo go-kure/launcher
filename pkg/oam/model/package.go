@@ -2,6 +2,7 @@ package model
 
 import (
 	"context"
+	"strconv"
 	"strings"
 
 	"cel.dev/cel-go/cel"
@@ -74,7 +75,11 @@ func CompilePackage(d PackageDocument) (*Package, error) {
 		for _, name := range []string{"self.namespace", "self.package.name", "self.package.version"} {
 			declared[name] = cel.StringType
 		}
-		return CreateCache().compile(m, declared)
+		c, err := CreateCache().compile(m, declared)
+		if err != nil {
+			return nil, err
+		}
+		return c, c.checkLoopNames()
 	}
 	compiled, err := compile()
 	if err != nil {
@@ -83,6 +88,20 @@ func CompilePackage(d PackageDocument) (*Package, error) {
 	compiled.doc = doc
 	compiled.pkg = &packageSelf{name: d.Name, version: d.Version}
 	return &Package{compiled: compiled, inputs: m.Spec.Inputs}, nil
+}
+
+// checkLoopNames refuses an entry with forEach whose name does not hold its loop
+// variable, and one with no name: it would build with a list of one element and
+// fail with two. A model is not held to this.
+func (c *Compiled) checkLoopNames() error {
+	for i, p := range c.components {
+		path := "spec.components[" + strconv.Itoa(i) + "].name"
+		if p.ForEach == nil || p.Name != "" && c.sites[path].readsLoop {
+			continue
+		}
+		return invalid(path, "entry %q has forEach, so its name must hold the loop variable %q", p.ID, p.ForEach.As)
+	}
+	return nil
 }
 
 // Expand evaluates the package for b as Compiled.Expand does a model: the locals,

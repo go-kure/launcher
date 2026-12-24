@@ -140,7 +140,8 @@ subdomain, the namespace a DNS-1123 label. In this order:
 2. The values are checked as `CheckValues` does.
 3. The locals, then `spec.checks`, each failing one reported on its own line, then the components in document
    order. A component whose `when` is false is left out. A component that states no name takes
-   `<name>-<id>`; each name is a DNS-1123 subdomain that no other component has.
+   `<name>-<id>`; each name is a DNS-1123 subdomain that no other component has. The name of a component with
+   `forEach` must read the loop variable: one without it, or with no name, is refused when compiled.
 4. `spec.policies`: only `dependency`, its `rules` naming components by `id`. Each id becomes the names of its
    components: every one of a `forEach` entry, and none of a switched-off one, whose rule or policy goes when
    nothing is left of it.

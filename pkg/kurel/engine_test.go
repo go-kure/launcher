@@ -187,6 +187,11 @@ func TestExpand_Refusals(t *testing.T) {
 		{"a name that is no DNS name", one("    - id: web\n      name: \"Web_1\"\n      type: webservice@v1\n"), []string{`"web"`, `"Web_1"`, "DNS-1123"}},
 		{"an id whose default name is no DNS name", one("    - id: web_app\n      type: webservice@v1\n"), []string{`"web_app"`, `"shop-web_app"`, "DNS-1123"}},
 		{"one name twice", one(web + "    - id: again\n      name: shop-web\n      type: webservice@v1\n"), []string{`"again"`, `"shop-web"`, "twice"}},
+		// one element, so that only the rule of the loop variable can refuse it
+		{"a loop with no name", one("    - id: web\n      type: webservice@v1\n      forEach:\n        as: w\n        in: \"${ [1] }\"\n"), []string{"spec.components[0].name", `"web"`, "loop variable \"w\""}},
+		{"a loop whose name does not hold its variable", one("    - id: web\n      name: \"${ self.name }-x\"\n      type: webservice@v1\n      forEach:\n        as: w\n        in: \"${ [1] }\"\n"), []string{"spec.components[0].name", `"web"`, "loop variable \"w\""}},
+		{"two elements with one name", one("    - id: web\n      name: \"${ self.name }-${ string(w / 10) }\"\n      type: webservice@v1\n      forEach:\n        as: w\n        in: \"${ [1, 2] }\"\n"), []string{`"web"`, `"shop-0"`, "twice"}},
+		{"a dependency that is no text", policy("      type: dependency\n      properties:\n        rules:\n          - component: web\n            dependsOn:\n              - 5\n"), []string{"spec.policies[0].properties.rules[0].dependsOn[0]: want a component id"}},
 		{"another policy type", policy("      type: placement\n"), []string{"spec.policies[0].type", "placement", "dependency"}},
 		{"the components of a policy", policy("      type: dependency\n      properties:\n        components:\n          - web\n"), []string{"spec.policies[0].properties", "rules"}},
 		{"an unknown id in a policy", rules("web", "db"), []string{"spec.policies[0].properties.rules[0].dependsOn[0]", `"db"`}},

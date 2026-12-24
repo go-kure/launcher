@@ -108,9 +108,11 @@ type segment struct {
 type site struct {
 	segs   []segment
 	single bool
-	loop   string    // the loop variable the site reads, or empty
-	out    *cel.Type // the type of the result
-	reads  []componentRead
+	loop   string // the loop variable of the site's scope, or empty
+	// readsLoop is set where an expression of the site reads that variable.
+	readsLoop bool
+	out       *cel.Type // the type of the result
+	reads     []componentRead
 	// inputReads names the input of every read of `inputs.<name>` in the site's expressions,
 	// once per read, and inputPath the input, and the fields below it, that the site is
 	// exactly one read of, or nil (inputReadsOf, inputPathOf). RegisterTrait derives the
@@ -508,6 +510,7 @@ func (w *walker) build(path, text string, spec siteSpec) (*site, error) {
 			s.inputPath = inputPathOf(ast)
 		}
 		s.reads = appendComponentReads(s.reads, ast, w.conds)
+		s.readsLoop = s.readsLoop || spec.loop != "" && readsIdent(ast, spec.loop)
 		s.inputReads = append(s.inputReads, inputReadsOf(ast)...)
 		prog, err := env.Program(ast, cel.CostLimit(maxExpressionCost), cel.CostTrackerOptions(callCosts()...), cel.CustomDecorator(compareDecorator), cel.CustomDecorator(chargeDecorator), cel.InterruptCheckFrequency(interruptCheckFrequency))
 		if err != nil {
@@ -521,6 +524,16 @@ func (w *walker) build(path, text string, spec siteSpec) (*site, error) {
 		}
 	}
 	return s, nil
+}
+
+// readsIdent tells whether ast reads the variable name. A leading dot names the global of
+// that name, which a loop variable never is.
+func readsIdent(ast *cel.Ast, name string) bool {
+	found := false
+	celast.PreOrderVisit(ast.NativeRep().Expr(), celast.NewExprVisitor(func(e celast.Expr) {
+		found = found || e.Kind() == celast.IdentKind && e.AsIdent() == name
+	}))
+	return found
 }
 
 // component compiles the sites of one entry of spec.components.
