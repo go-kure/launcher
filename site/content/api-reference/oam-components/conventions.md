@@ -105,11 +105,25 @@ there. Nor do the other fields whose CRD has none
 The `cnpg-` kinds publish their fields to the full depth too, with descriptions, required marks and
 fixed sets generated from the CRDs of CloudNativePG and its Barman Cloud plugin. A value outside a
 published set (`backup.target`, `configuration.data.compression`) is refused by the schema check,
-and so is a required field left out. Build output does not change for a document that still builds.
-Where a CRD puts no set on a field of a reused Kubernetes type (an affinity, a claim template, a
-Service template), none is published below it; the sets a kind listed before stay. A
-`cnpg-pooler`'s `template` is declared as before, and a `cnpg-objectstore` declares no
-`configuration.serverName`, which it refuses.
+and so is a field marked required and left out. Build output does not change for a document that
+still builds. Where a CRD puts no set on a field of a reused Kubernetes type (an affinity, a claim
+template, a Service template), none is published below it; the sets a kind listed before stay.
+
+Two places are not published to the full depth. A `cnpg-objectstore` declares no
+`configuration.serverName`, which it refuses. A `cnpg-pooler` declares its `template` as before, as
+an open object, which names neither `template.metadata.name` nor the pod fields the kind refuses
+(`template.spec.activeDeadlineSeconds`, `ephemeralContainers`, `overhead` and `priority`).
+
+Below a property, the required marks are those of the CRDs, with these exceptions:
+
+- Marked, though the CRD does not require it: `cluster.name` of `cnpg-database`,
+  `cnpg-databaserole`, `cnpg-publication` and `cnpg-subscription`. Each kind refuses it empty.
+- Required by the CRD and not marked, on `cnpg-cluster`:
+  `postgresql.syncReplicaElectionConstraint.enabled` and
+  `replicationSlots.synchronizeReplicas.enabled`.
+- Required by the CRD and not marked, on `cnpg-pooler` under `template.spec`: `containers`;
+  `restartPolicyRules[].action` and `restartPolicyRules[].exitCodes.operator` of a container or an
+  init container; and `volumes[].projected.sources[].podCertificate.keyType` and `.signerName`.
 
 ### Flux kinds
 

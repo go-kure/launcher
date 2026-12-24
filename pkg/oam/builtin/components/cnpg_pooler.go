@@ -90,9 +90,10 @@ func refusePoolerNamedAsCluster(pooler, cluster string) error {
 // their json names, and the handler adds nothing to what was authored: unlike
 // postgresql's pooler it writes no type, instance count or pool mode of its
 // own, so the operator's defaults apply to whatever is omitted. The schema
-// publishes the fields below them to full depth (apiDepthKinds), template
-// excepted, which stays an open object; the handler decodes the whole map
-// strictly into the typed structs (decodeKindSpec), as in cnpg-cluster.
+// publishes the fields below them to full depth (apiDepthKinds); template the
+// kind declares itself, as an open object (podTemplateFields). The handler
+// decodes the whole map strictly into the typed structs (decodeKindSpec), as in
+// cnpg-cluster.
 // TestCnpgPoolerSchema_CoversPoolerSpec keeps the published key set equal to
 // the upstream json tags.
 type CnpgPoolerHandler struct{}
@@ -198,8 +199,9 @@ var cnpgPoolerDefaultedZeroFields = map[string]string{
 // cluster.name, and pgbouncer, which the Go type would otherwise encode as
 // null; and under an authored parent, every field of cnpgPoolerRequired, those
 // of the template's pod spec included, which the type writes unauthored.
-// Nothing else of the template is read: its value rules are the API server's
-// by the CRD, and the operator's.
+// The template is read further than that: by validate, by ApplyPolicy, by the
+// refusal of a zero the type cannot carry and by the cluster profile's gates.
+// Its other rules are the API server's by the CRD, and the operator's.
 func (h *CnpgPoolerHandler) ToApplicationConfig(component *oam.Component, namespace string) (stack.ApplicationConfig, error) {
 	name := component.ObjectName()
 	if err := validateCnpgPoolerName(name); err != nil {
