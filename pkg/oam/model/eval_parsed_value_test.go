@@ -114,6 +114,31 @@ func TestParsedTextWrittenAgainIsBounded(t *testing.T) {
 	}
 }
 
+// The text written again changes no other string: each has the value it has without a date
+// beside it. The encoder does not write every block as it read it.
+func TestParsedTextWrittenAgainChangesNoString(t *testing.T) {
+	for name, block := range map[string]string{
+		"a literal block that starts with blank lines": "k: |\n\n\n  after blank\n",
+		"a folded block with a line indented further":  "k: >\n  a\n    more\n  b\n",
+		"a block that keeps its end, with a comment":   "k: |+\n  a\n\n\n# end\n",
+		"a folded block that keeps its end":            "k: >+\n  a\n\n  b\n\n",
+		"a string of many lines in a list":             "k: [\"a\\n\\n  b \\n\", 'c\n\n  d']\n",
+		"a long plain string with comments":            "# head\nk: " + strings.Repeat("word ", 40) + "end # line\n# foot\n",
+		"characters that need an escape":               "k: \"\\t\\x01 \\u2028 é\"\n",
+	} {
+		plain, err := evalText(t, "json.encode(yaml.parse(inputs.image).value().k)", block)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		for _, beside := range []string{"d: 2026-01-01\n", "1: x\n"} {
+			got, err := evalText(t, "json.encode(yaml.parse(inputs.image).value().k)", beside+block)
+			if err != nil || got != plain {
+				t.Errorf("%s, beside %q: got %#v, %v, want %#v", name, beside, got, err, plain)
+			}
+		}
+	}
+}
+
 // A date or a time as a value keeps its text, whatever the zone of the machine is.
 func TestTimestampValueDoesNotFollowTheZone(t *testing.T) {
 	local := time.Local
