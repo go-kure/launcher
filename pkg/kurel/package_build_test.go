@@ -11,6 +11,8 @@ import (
 	"testing"
 
 	kio "github.com/go-kure/kure/pkg/io"
+	appsv1 "k8s.io/api/apps/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -298,27 +300,21 @@ func TestPackageBuild_NetworkPolicy(t *testing.T) {
 }
 
 func TestPackageBuild_Namespace(t *testing.T) {
-	object := func(apiVersion, kind, namespace string) []oam.GeneratedApplication {
-		u := &unstructured.Unstructured{}
-		u.SetAPIVersion(apiVersion)
-		u.SetKind(kind)
-		u.SetName("one")
-		u.SetNamespace(namespace)
-		var obj client.Object = u
-		return []oam.GeneratedApplication{{Name: "raw", Component: "raw", Objects: []*client.Object{&obj}}}
+	one := func(apiVersion, kind, namespace string) []oam.GeneratedApplication {
+		return []oam.GeneratedApplication{generated("raw", object(apiVersion, kind, namespace))}
 	}
 	spec := packageProfile(t, "apis: [example.test]").Spec
 	for name, tc := range map[string]struct {
 		apps []oam.GeneratedApplication
 		want []string
 	}{
-		"namespaced, the build's":    {object("v1", "ConfigMap", "shop"), nil},
-		"namespaced, another":        {object("v1", "ConfigMap", "other"), []string{`"other"`, `"shop"`}},
-		"namespaced, none":           {object("v1", "ConfigMap", ""), []string{"no namespace", `"shop"`}},
-		"cluster-scoped":             {object("v1", "Namespace", ""), nil},
-		"unknown scope, none":        {object("example.test/v1", "Widget", ""), nil},
-		"unknown scope, the build's": {object("example.test/v1", "Widget", "shop"), nil},
-		"unknown scope, another":     {object("example.test/v1", "Widget", "other"), []string{`"other"`, "scope", "not known"}},
+		"namespaced, the build's":    {one("v1", "ConfigMap", "shop"), nil},
+		"namespaced, another":        {one("v1", "ConfigMap", "other"), []string{`"other"`, `"shop"`}},
+		"namespaced, none":           {one("v1", "ConfigMap", ""), []string{"no namespace", `"shop"`}},
+		"cluster-scoped":             {one("v1", "Namespace", ""), nil},
+		"unknown scope, none":        {one("example.test/v1", "Widget", ""), nil},
+		"unknown scope, the build's": {one("example.test/v1", "Widget", "shop"), nil},
+		"unknown scope, another":     {one("example.test/v1", "Widget", "other"), []string{`"other"`, "scope", "not known"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			err := NewBuiltinTransformer().CheckPackageObjects(tc.apps, "shop", spec)
@@ -333,6 +329,91 @@ func TestPackageBuild_Namespace(t *testing.T) {
 		app := packageApp("  components:\n" + manifestsInline("raw", "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: one, namespace: other}"))
 		requireRefused(t, buildPackageApp(t, app), `component "raw"`, `"other"`, `"shop"`)
 	})
+}
+
+// object returns an object named "one".
+func object(apiVersion, kind, namespace string) client.Object {
+	u := &unstructured.Unstructured{}
+	u.SetAPIVersion(apiVersion)
+	u.SetKind(kind)
+	u.SetName("one")
+	u.SetNamespace(namespace)
+	return u
+}
+
+// generated returns one component's application holding objects.
+func generated(component string, objects ...client.Object) oam.GeneratedApplication {
+	app := oam.GeneratedApplication{Name: component, Component: component}
+	for _, o := range objects {
+		app.Objects = append(app.Objects, &o)
+	}
+	return app
+}
+
+func TestPackageBuild_FinalObjects(t *testing.T) {
+	check := func(spec []string, apps ...oam.GeneratedApplication) error {
+		return NewBuiltinTransformer().CheckPackageObjects(apps, "shop", packageProfile(t, spec...).Spec)
+	}
+	t.Run("a typed object that states no version", func(t *testing.T) {
+		typed := &appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Name: "one", Namespace: "shop"}}
+		requireAccepted(t, check(nil, generated("raw", typed)))
+	})
+	t.Run("a request type is no resource", func(t *testing.T) {
+		requireRefused(t, check(nil, generated("raw", object("apps/v1", "GetOptions", "shop"))), "apps/v1/GetOptions")
+	})
+	t.Run("a legacy NetworkPolicy", func(t *testing.T) {
+		legacy := generated("raw", object("extensions/v1beta1", "NetworkPolicy", "shop"))
+		requireRefused(t, check(nil, legacy), "does not serve extensions/v1beta1/NetworkPolicy")
+		requireRefused(t, check([]string{"apis: [extensions]", "networkPolicies: unenforced"}, legacy), "unenforced")
+	})
+	t.Run("nil entries", func(t *testing.T) {
+		app := generated("raw", nil, object("helm.toolkit.fluxcd.io/v2", "HelmRelease", "shop"))
+		app.Objects = append([]*client.Object{nil}, app.Objects...)
+		requireRefused(t, check(nil, app), "Helm API")
+	})
+	t.Run("two refusals of one object", func(t *testing.T) {
+		requireRefused(t, check(nil, generated("raw", object("example.test/v1", "Widget", "other"))),
+			"does not serve example.test/v1/Widget", `"other"`, "scope is not known")
+		requireRefused(t, check(nil, generated("raw", object("networking.k8s.io/v1", "NetworkPolicy", ""))),
+			"lists neither", "has no namespace")
+	})
+}
+
+func TestPackageBuild_CRDScope(t *testing.T) {
+	crd := func(group, kind, scope string) client.Object {
+		u := object("apiextensions.k8s.io/v1", "CustomResourceDefinition", "").(*unstructured.Unstructured)
+		u.Object["spec"] = map[string]any{"group": group, "scope": scope, "names": map[string]any{"kind": kind}}
+		return u
+	}
+	list := func(member client.Object) client.Object {
+		u := object("v1", "List", "").(*unstructured.Unstructured)
+		u.Object["items"] = []any{member.(*unstructured.Unstructured).Object}
+		return u
+	}
+	widget := func(namespace string) client.Object { return object("example.test/v1", "Widget", namespace) }
+	namespaced := crd("example.test", "Widget", "Namespaced")
+	spec := packageProfile(t, "apis: [example.test, cert-manager.io]").Spec
+	for name, tc := range map[string]struct {
+		apps []oam.GeneratedApplication
+		want []string
+	}{
+		"after the object, none":  {[]oam.GeneratedApplication{generated("raw", widget(""), namespaced)}, []string{"no namespace", `"shop"`}},
+		"in a later component":    {[]oam.GeneratedApplication{generated("raw", widget("other")), generated("crd", namespaced)}, []string{`"other"`, `not in the build's namespace "shop"`}},
+		"a list member":           {[]oam.GeneratedApplication{generated("raw", widget("")), generated("crd", list(namespaced))}, []string{"no namespace"}},
+		"the build's namespace":   {[]oam.GeneratedApplication{generated("raw", widget("shop"), namespaced)}, nil},
+		"says Cluster, none":      {[]oam.GeneratedApplication{generated("raw", widget(""), crd("example.test", "Widget", "Cluster"))}, nil},
+		"says Cluster, another":   {[]oam.GeneratedApplication{generated("raw", widget("other"), crd("example.test", "Widget", "Cluster"))}, []string{"scope is not known"}},
+		"a known scope wins over": {[]oam.GeneratedApplication{generated("raw", object("cert-manager.io/v1", "ClusterIssuer", ""), crd("cert-manager.io", "ClusterIssuer", "Namespaced"))}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := NewBuiltinTransformer().CheckPackageObjects(tc.apps, "shop", spec)
+			if tc.want == nil {
+				requireAccepted(t, err)
+				return
+			}
+			requireRefused(t, err, append([]string{`component "raw"`}, tc.want...)...)
+		})
+	}
 }
 
 // internalHostsPolicy lets the build reach the test server on its loopback

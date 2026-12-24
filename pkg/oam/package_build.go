@@ -8,6 +8,7 @@ import (
 
 	"github.com/go-kure/kure/pkg/manifest"
 	apiextv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -109,6 +110,7 @@ func (t *Transformer) CheckPackageObjects(apps []GeneratedApplication, namespace
 		return errors.Wrap(err, "registering the API server's kinds")
 	}
 	scopes := t.declaredKindScopes(objectKindSet{})
+	brought := namespacedCRDKinds(apps)
 	var refusals []error
 	positions := map[string]int{}
 	for _, app := range apps {
@@ -122,9 +124,9 @@ func (t *Transformer) CheckPackageObjects(apps []GeneratedApplication, namespace
 		})
 		for _, object := range app.Objects {
 			positions[component]++
-			for _, obj := range kindAppliedObjects(*object) {
-				where, refused := packageObjectRefusal(obj, namespace, spec, served, scopes)
-				if refused == nil {
+			for _, obj := range entryObjects(object) {
+				where, refused := packageObjectRefusal(obj, namespace, spec, served, scopes, brought)
+				if refused.reason == "" {
 					continue
 				}
 				if withheld() {
@@ -138,57 +140,120 @@ func (t *Transformer) CheckPackageObjects(apps []GeneratedApplication, namespace
 	return stderrors.Join(refusals...)
 }
 
+// entryObjects is what Flux applies of one entry of an application's objects: a
+// list by its members, and nothing of a nil entry.
+func entryObjects(object *client.Object) []client.Object {
+	if object == nil || isNullValue(*object) {
+		return nil
+	}
+	return kindAppliedObjects(*object)
+}
+
+// namespacedCRDKinds are the kinds that a CRD among the generated objects
+// declares namespaced, wherever in apps the CRD stands.
+func namespacedCRDKinds(apps []GeneratedApplication) map[schema.GroupKind]bool {
+	namespaced := map[schema.GroupKind]bool{}
+	for _, app := range apps {
+		for _, object := range app.Objects {
+			for _, obj := range entryObjects(object) {
+				if gk, scope, ok := manifest.CRDScope(obj); ok && scope == apiextv1.NamespaceScoped {
+					namespaced[gk] = true
+				}
+			}
+		}
+	}
+	return namespaced
+}
+
 // packageObjectRefusal returns how to name obj and why a package build does not
-// take it, a nil refusal when it does.
-func packageObjectRefusal(obj client.Object, namespace string, spec ClusterProfileSpec, served *runtime.Scheme, scopes map[schema.GroupKind]apiextv1.ResourceScope) (string, *packageRefusal) {
+// take it, the zero refusal when it does.
+func packageObjectRefusal(obj client.Object, namespace string, spec ClusterProfileSpec, served *runtime.Scheme, scopes map[schema.GroupKind]apiextv1.ResourceScope, brought map[schema.GroupKind]bool) (string, packageRefusal) {
 	gvk, ok := objectGroupVersionKind(obj)
 	if !ok {
 		why := "its kind cannot be told"
-		return fmt.Sprintf("%T %q", obj, obj.GetName()), &packageRefusal{why, why}
+		return fmt.Sprintf("%T %q", obj, obj.GetName()), packageRefusal{why, why}
+	}
+	// A typed object may state no version.
+	if registered, found := registeredKind(obj); gvk.Version == "" && found && registered.GroupKind() == gvk.GroupKind() {
+		gvk = registered
 	}
 	gk := gvk.GroupKind()
 	where := fmt.Sprintf("%s %q (%s)", gvk.Kind, obj.GetName(), groupKindLabel(gk))
-	refuse := func(reason, format string, args ...any) (string, *packageRefusal) {
-		return where, &packageRefusal{reason, fmt.Sprintf(format, args...)}
-	}
 	if slices.Contains(fluxHelmKinds(), gk) {
 		why := "a package holds no object of Flux's Helm API"
-		return refuse(why, "%s", why)
-	}
-	api := gvk.Group + "/" + gvk.Version + "/" + gvk.Kind
-	switch {
-	case api == networkPolicyKind && spec.NetworkPolicies == "unenforced":
-		// go-kure/launcher#2080's network rules step leaves the synthesized ones out.
-		why := "the profile states networkPolicies: unenforced, and a package build does not leave a NetworkPolicy out yet"
-		return refuse(why, "%s", why)
-	case api == networkPolicyKind && !spec.ServesAPI(api):
-		why := "this build generates NetworkPolicies; the profile lists neither " + networkPolicyKind + " nor networkPolicies: unenforced"
-		return refuse(why, "%s", why)
-	case api != networkPolicyKind && !served.Recognizes(gvk) && !spec.ServesAPI(api):
-		return refuse("the profile does not serve its API",
-			"the profile does not serve %s; if a controller on the cluster acts on it, add it to the profile's `apis`", api)
+		return where, packageRefusal{why, why}
 	}
 	probe := &unstructured.Unstructured{}
 	probe.SetGroupVersionKind(gvk)
-	got := obj.GetNamespace()
-	switch manifest.Scope(probe, scopes) {
-	case manifest.ScopeNamespaced:
-		if got == "" {
-			return refuse("it is namespaced and has no namespace",
-				"it is namespaced and has no namespace; write the build's namespace %q", namespace)
-		}
-	case manifest.ScopeUnknown:
-		if got != "" && got != namespace {
-			return refuse("its scope is not known and it is not in the build's namespace",
-				"it is in namespace %q and its scope is not known; a package's namespaced objects are in the build's namespace %q", got, namespace)
-		}
-		return where, nil
-	case manifest.ScopeCluster:
-		return where, nil
+	scope := manifest.Scope(probe, scopes)
+	// A CRD the package brings only tightens: it names a scope no one else knows.
+	if scope == manifest.ScopeUnknown && brought[gk] {
+		scope = manifest.ScopeNamespaced
 	}
-	if got != namespace {
-		return refuse("it is not in the build's namespace",
-			"it is in namespace %q, not in the build's namespace %q", got, namespace)
+	return where, apiRefusal(gvk, spec, served).and(namespaceRefusal(obj.GetNamespace(), namespace, scope))
+}
+
+// and joins two refusals of one object. The zero value refuses nothing.
+func (r packageRefusal) and(next packageRefusal) packageRefusal {
+	switch {
+	case r.reason == "":
+		return next
+	case next.reason == "":
+		return r
 	}
-	return where, nil
+	return packageRefusal{r.reason + "; " + next.reason, r.detail + "; " + next.detail}
+}
+
+// apiRefusal refuses an object whose API the profile does not serve.
+func apiRefusal(gvk schema.GroupVersionKind, spec ClusterProfileSpec, served *runtime.Scheme) packageRefusal {
+	api := gvk.Group + "/" + gvk.Version + "/" + gvk.Kind
+	// The extensions group held the NetworkPolicy before networking.k8s.io.
+	networkPolicy := gvk.Kind == "NetworkPolicy" && (gvk.Group == "networking.k8s.io" || gvk.Group == "extensions")
+	var why string
+	switch {
+	case networkPolicy && spec.NetworkPolicies == "unenforced":
+		// go-kure/launcher#2080's network rules step leaves the synthesized ones out.
+		why = "the profile states networkPolicies: unenforced, and a package build does not leave a NetworkPolicy out yet"
+	case api == networkPolicyKind && !spec.ServesAPI(api):
+		why = "this build generates NetworkPolicies; the profile lists neither " + networkPolicyKind + " nor networkPolicies: unenforced"
+	case api != networkPolicyKind && !servedByItself(served, gvk) && !spec.ServesAPI(api):
+		return packageRefusal{"the profile does not serve its API",
+			fmt.Sprintf("the profile does not serve %s; if a controller on the cluster acts on it, add it to the profile's `apis`", api)}
+	}
+	return packageRefusal{why, why}
+}
+
+// servedByItself reports whether an API server serves gvk with no entry in the
+// profile: a type of its schemes with object metadata. The schemes also register
+// request types, such as GetOptions, which are no resources, and the extensions
+// group, which Kubernetes no longer serves.
+func servedByItself(served *runtime.Scheme, gvk schema.GroupVersionKind) bool {
+	if gvk.Group == "extensions" {
+		return false
+	}
+	typed, err := served.New(gvk)
+	if err != nil {
+		return false
+	}
+	_, resource := typed.(metav1.Object)
+	return resource
+}
+
+// namespaceRefusal refuses a namespaced object outside namespace, the build's,
+// and an object of unknown scope in another one.
+func namespaceRefusal(got, namespace string, scope manifest.ScopeResult) packageRefusal {
+	switch {
+	case scope == manifest.ScopeCluster || got == namespace:
+		return packageRefusal{}
+	case scope == manifest.ScopeUnknown && got == "":
+		return packageRefusal{}
+	case scope == manifest.ScopeUnknown:
+		return packageRefusal{"its scope is not known and it is not in the build's namespace",
+			fmt.Sprintf("it is in namespace %q and its scope is not known; a package's namespaced objects are in the build's namespace %q", got, namespace)}
+	case got == "":
+		return packageRefusal{"it is namespaced and has no namespace",
+			fmt.Sprintf("it is namespaced and has no namespace; write the build's namespace %q", namespace)}
+	}
+	return packageRefusal{"it is not in the build's namespace",
+		fmt.Sprintf("it is in namespace %q, not in the build's namespace %q", got, namespace)}
 }
