@@ -905,10 +905,12 @@ var celReasons = []struct{ start, reason string }{
 }
 
 // siteError names the site in an evaluation failure and marks a cost-limit stop. An interrupt
-// names the limit of the build it belongs to, where the evaluation has one. A failure never
-// quotes a value of an input (docs/kurel/design.md): it says a refusal of this package as
-// written, a failure of cel-go by a reason of celReasons, and any other as "evaluation failed".
-// It does not wrap the cel-go error, so a caller that prints the chain does not show it.
+// names the limit of the build it belongs to, where the evaluation has one. The failure of an
+// expression quotes no value of an input (docs/kurel/design.md): it says a refusal of this
+// package as written, a failure of cel-go by a reason of celReasons, and any other as
+// "evaluation failed". It does not wrap the cel-go error, so a caller that prints the chain does
+// not show it. A refusal of a component's output query and of a read of an output does not pass
+// here and can quote one (README.md "Errors").
 func siteError(path string, err error, budget *buildBudget) error {
 	if errors.Is(err, interpreter.InterruptError{}) {
 		if budget != nil {

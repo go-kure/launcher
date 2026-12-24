@@ -147,6 +147,10 @@ subdomain, the namespace a DNS-1123 label. In this order:
    switched-off one, whose rule or policy goes when nothing is left of it. `Expand` does not order the
    components: `Transform` does, and it refuses a cycle.
 
+A failed expression prints no value of an input. Two refusals are not held to that (go-kure/launcher#2131): the
+kind of a component without `forEach`, which is asked for its outputs, words its own refusal and can quote a
+property, and the list of the output keys that a component declares can hold a volume name.
+
 A package gives at most 50 components (`model.MaxComponents`), and at least one. A component whose type is a
 model is lowered later, by `Transform`, under that build's own limits. `Expand` has no limit over the whole
 expansion: each expression has its own cost limit, and a done `ctx` stops a comprehension of the package, so
