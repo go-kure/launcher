@@ -374,12 +374,13 @@ func TestRegister_ClassWiring(t *testing.T) {
 			overVolume(stringInput, "        named:\n          1: \"${ inputs.storage }\"\n"))
 		refusesWiring(t, err, "spec.components[0].properties.named.1")
 	})
-	// The integer 1, written 01, and the text "1" are two keys of one path.
+	// In a document a number key is its text, so 01 and "1" are two keys, and the path names the one
+	// written. A Go map can hold the integer 1 beside the text "1": two keys of one path.
 	t.Run("two keys of one path", func(t *testing.T) {
 		for range 20 {
 			err := registerAfter(t, volumeModel(scKind, volumeParts("${ inputs.storage }")),
 				overVolume(stringInput, "        named:\n          01: \"${ inputs.storage }\"\n          \"1\": null\n"))
-			refusesWiring(t, err, "spec.components[0].properties.named.1")
+			refusesWiring(t, err, "spec.components[0].properties.named.01")
 		}
 		schema := oam.PropertySchema{Type: oam.PropertyTypeObject, AdditionalPropertiesSchema: &oam.PropertySchema{Type: oam.PropertyTypeClass, Of: []string{scKind}}}
 		for range 20 {
