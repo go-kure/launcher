@@ -26,11 +26,12 @@ import (
 // are held by decorator_fill_provenance_test.go and
 // security_context_fill_provenance_test.go.
 
-// traitDoc is the properties of one trait and the capability bindings the
-// transform runs with.
+// traitDoc is the properties of one trait, and the capability bindings and
+// Cluster Profile classes the transform runs with.
 type traitDoc struct {
-	props map[string]any
-	caps  map[string]oam.CapabilityBinding
+	props   map[string]any
+	caps    map[string]oam.CapabilityBinding
+	classes []oam.ClusterClass
 }
 
 // traitFillCase is one fill site of a trait.
@@ -93,17 +94,15 @@ func traitFillCases() []traitFillCase {
 		})
 	}
 
-	issuer := map[string]oam.CapabilityBinding{"certificate": {Rendering: map[string]any{
-		"issuerRef": map[string]any{"name": "letsencrypt", "kind": "ClusterIssuer"},
-	}}}
 	cert := map[string]any{"name": "tls", "dnsNames": []any{"a.example.com"}}
-	add("certificate", "duration", "duration", cert, issuer, "100h", "duration")
-	add("certificate", "renewBefore", "renewBefore", cert, issuer, "10h", "renewBefore")
-	// A binding that went through EvaluateProfile holds the issuer's kind; one
-	// handed to the transform without it leaves the handler to fill it.
-	add("certificate", "issuerRef.kind", "issuerRef.kind", cert,
-		map[string]oam.CapabilityBinding{"certificate": {Rendering: map[string]any{"issuerRef": map[string]any{"name": "letsencrypt"}}}},
-		map[string]any{"name": "own", "kind": "Issuer"}, "issuerRef")
+	issuers := []oam.ClusterClass{{Name: "letsencrypt", Type: "cert-manager.io/v1/ClusterIssuer", Default: true}}
+	addCert := func(property, value string) {
+		add("certificate", property, property, cert, nil, value, property)
+		last := &cases[len(cases)-1]
+		last.omitted.classes, last.written.classes = issuers, issuers
+	}
+	addCert("duration", "100h")
+	addCert("renewBefore", "10h")
 
 	es := map[string]any{
 		"secretName":     "db",
@@ -282,7 +281,7 @@ func traitFillApplication(t *testing.T, c traitFillCase, doc traitDoc) (*oam.App
 	if policy == nil {
 		policy = &defaultsPolicy{}
 	}
-	return validated, oam.TransformContext{Namespace: "default", Policy: policy, Capabilities: doc.caps}
+	return validated, oam.TransformContext{Namespace: "default", Policy: policy, Capabilities: doc.caps, Classes: doc.classes}
 }
 
 // A value the handler filled is reported as built in, at the path the author
@@ -439,20 +438,20 @@ func TestTraitFills_HTTPRouteUnknownMatchTypeIsRefused(t *testing.T) {
 // A value a capability rendered that the handler replaces with its own is a fill
 // as an authored one is: the entry names the fill, not the capability.
 func TestTraitFills_ReplacedCapabilityValueIsBuiltin(t *testing.T) {
-	c := traitFillCase{trait: "certificate"}
+	c := traitFillCase{trait: "external-secret"}
 	prov, _ := traitProvenance(t, c, traitDoc{
-		props: map[string]any{"name": "tls", "dnsNames": []any{"a.example.com"}},
-		caps: map[string]oam.CapabilityBinding{"certificate": {Rendering: map[string]any{
-			"issuerRef": map[string]any{"name": "letsencrypt", "kind": "ClusterIssuer"},
-			"duration":  "",
+		props: map[string]any{"secretName": "db", "data": []any{map[string]any{"secretKey": "password"}}},
+		caps: map[string]oam.CapabilityBinding{"external-secret": {Rendering: map[string]any{
+			"secretStoreRef":  map[string]any{"name": "vault", "kind": "ClusterSecretStore"},
+			"refreshInterval": "",
 		}}},
 	})
-	got := entriesOf(prov, owner{component: "app", trait: "certificate"})
-	if want := (oam.Source{Kind: oam.SourceBuiltin, Ref: "certificate.duration"}); got["duration"] != want {
-		t.Errorf("duration = %+v, want %+v", got["duration"], want)
+	got := entriesOf(prov, owner{component: "app", trait: "external-secret"})
+	if want := (oam.Source{Kind: oam.SourceBuiltin, Ref: "external-secret.refreshInterval"}); got["refreshInterval"] != want {
+		t.Errorf("refreshInterval = %+v, want %+v", got["refreshInterval"], want)
 	}
-	if got["issuerRef.kind"].Kind != oam.SourceCapability {
-		t.Errorf("issuerRef.kind = %+v, want the capability: the handler keeps that value", got["issuerRef.kind"])
+	if got["secretStoreRef.kind"].Kind != oam.SourceCapability {
+		t.Errorf("secretStoreRef.kind = %+v, want the capability: the handler keeps that value", got["secretStoreRef.kind"])
 	}
 }
 

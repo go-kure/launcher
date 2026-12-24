@@ -40,9 +40,9 @@ func TestAuthoredObjectName_UsedAsWrittenOrRefused(t *testing.T) {
 	app := stack.NewApplication("web", "ns", nil)
 	volsync := map[string]any{"sourcePVC": "data", "schedule": "0 3 * * *"}
 	certificate := map[string]any{
-		"name":      "tls",
-		"issuerRef": map[string]any{"name": "ca"},
-		"dnsNames":  []any{"example.com"},
+		"name":     "tls",
+		"class":    "ca",
+		"dnsNames": []any{"example.com"},
 	}
 	externalSecret := map[string]any{
 		"secretName": "creds",

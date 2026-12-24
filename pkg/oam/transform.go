@@ -766,7 +766,7 @@ func (t *Transformer) evaluateProfile(profile *ClusterProfile, stamp bool) (*Clu
 	}
 	// Refused here with the text Transform refuses it with, so that a profile
 	// does not evaluate and then fail every transform.
-	if err := checkNoClaimCapability(profile.Spec.Capabilities); err != nil {
+	if err := checkNoClassCapability(profile.Spec.Capabilities); err != nil {
 		return nil, err
 	}
 	if len(profile.Spec.Capabilities) == 0 {
@@ -1203,9 +1203,10 @@ func (t *Transformer) transform(app *Application, ctx TransformContext, hook *tr
 	if err := checkCapabilityRenderings(ctx.Capabilities); err != nil {
 		return nil, nil, err
 	}
-	// A claim's StorageClass comes from the classes. A `pvc` binding would be
-	// read by nothing, so it is refused rather than passed over.
-	if err := checkNoClaimCapability(ctx.Capabilities); err != nil {
+	// A claim's StorageClass and a certificate's issuer come from the classes. A
+	// `pvc` or `certificate` binding would be read by nothing, so it is refused
+	// rather than passed over.
+	if err := checkNoClassCapability(ctx.Capabilities); err != nil {
 		return nil, nil, err
 	}
 	// The check builds its sets before it looks at a class, so a transform with

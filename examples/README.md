@@ -49,11 +49,11 @@ below.
 
 ## Cluster profiles
 
-| File | Profile name | Capabilities | Use for |
+| File | Profile name | Capabilities and classes | Use for |
 |------|-------------|-------------|---------|
 | [minimal.yaml](cluster-profiles/minimal.yaml) | `staging-minimal` | expose (Traefik ingress) | dev/staging with no TLS or secrets |
-| [nginx-certmanager-vault.yaml](cluster-profiles/nginx-certmanager-vault.yaml) | `prod-nginx` | expose (NGINX), certificate (Let's Encrypt), external-secret (Vault) | production with NGINX and Vault |
-| [gateway-certmanager-aws.yaml](cluster-profiles/gateway-certmanager-aws.yaml) | `prod-gateway` | expose (Gateway API), expose.internal (internal gateway), certificate (internal CA), external-secret (AWS Secrets Manager) | production with Gateway API and AWS |
+| [nginx-certmanager-vault.yaml](cluster-profiles/nginx-certmanager-vault.yaml) | `prod-nginx` | expose (NGINX), a `public` ClusterIssuer class (Let's Encrypt), external-secret (Vault) | production with NGINX and Vault |
+| [gateway-certmanager-aws.yaml](cluster-profiles/gateway-certmanager-aws.yaml) | `prod-gateway` | expose (Gateway API), expose.internal (internal gateway), an `internal` ClusterIssuer class (internal CA), external-secret (AWS Secrets Manager) | production with Gateway API and AWS |
 | [custom-capability.yaml](cluster-profiles/custom-capability.yaml) | `staging-with-redis-sidecar` | expose (NGINX), redis-sidecar (custom) | custom-capability library example only |
 
 ## Custom component model example

@@ -174,8 +174,9 @@ spec:
 	}
 }
 
-// TestBuildCommand_PartialNestedOverrideOfCapability: a certificate trait that
-// authors only issuerRef.kind builds against a profile rendering issuerRef.name.
+// TestBuildCommand_PartialNestedOverrideOfCapability: an external-secret trait
+// that authors only secretStoreRef.kind builds against a profile rendering
+// secretStoreRef.name.
 // The rendering merges into the nested object (go-kure/launcher#750), and build
 // checks nested Required on the merged properties, not as written
 // (go-kure/launcher#765).
@@ -193,13 +194,13 @@ spec:
         image: ghcr.io/example/frontend:v1.0.0
         port: 8080
       traits:
-        - type: certificate
+        - type: external-secret
           properties:
-            name: tls
-            dnsNames:
-              - frontend.example.com
-            issuerRef:
-              kind: Issuer
+            secretName: db
+            data:
+              - secretKey: password
+            secretStoreRef:
+              kind: SecretStore
 `
 	const profileYAML = `apiVersion: launcher.gokure.dev/v1alpha1
 kind: ClusterProfile
@@ -207,11 +208,11 @@ metadata:
   name: test-cluster
 spec:
   capabilities:
-    certificate:
+    external-secret:
       rendering:
-        issuerRef:
-          name: letsencrypt-prod
-          kind: ClusterIssuer
+        secretStoreRef:
+          name: vault-backend
+          kind: ClusterSecretStore
 `
 	dir := t.TempDir()
 	appPath := writeTempFile(t, dir, "app.yaml", appYAML)
@@ -221,8 +222,8 @@ spec:
 		t.Fatalf("build failed: %v\noutput: %s", err, out.String())
 	}
 	got := out.String()
-	if !strings.Contains(got, "name: letsencrypt-prod") || !strings.Contains(got, "kind: Issuer\n") {
-		t.Errorf("want the Certificate's issuerRef to keep the rendered name and the authored kind, got:\n%s", got)
+	if !strings.Contains(got, "name: vault-backend") || !strings.Contains(got, "kind: SecretStore\n") {
+		t.Errorf("want the ExternalSecret's secretStoreRef to keep the rendered name and the authored kind, got:\n%s", got)
 	}
 }
 

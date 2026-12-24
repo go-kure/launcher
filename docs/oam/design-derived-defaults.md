@@ -68,7 +68,7 @@ field.
 ### Traits
 
 A trait decorates the object a kind builds, after the kind parsed. The `certificate` trait
-(`traits/certificate.go`) defaults `issuerRef.kind`, `duration` and `renewBefore`, and reports each
+(`traits/certificate.go`) defaults `duration` and `renewBefore`, and reports each
 fill (`reportFill`). It requires `name` and names the Certificate and its Secret
 `<component>-<name>`. A trait cannot carry a derived default for a required field: the kind has
 already refused the unauthored field by then. A trait

@@ -108,10 +108,7 @@ func ociBuildWaiting(t *testing.T, fluxNS string, wait bool, policies []oam.Appl
 		Metadata:   oam.Metadata{Name: "app", Namespace: "default"},
 		Spec:       oam.ApplicationSpec{Components: comps, Policies: policies},
 	}
-	capabilities := map[string]oam.CapabilityBinding{
-		"certificate": {Rendering: map[string]any{"issuerRef": map[string]any{"name": "letsencrypt-prod", "kind": "ClusterIssuer"}}},
-	}
-	cluster, err := NewBuiltinTransformer().Transform(app, oam.TransformContext{FluxNamespace: fluxNS, GroupsWaitForFluxObjects: wait, Domain: kurelDomain, Capabilities: capabilities})
+	cluster, err := NewBuiltinTransformer().Transform(app, oam.TransformContext{FluxNamespace: fluxNS, GroupsWaitForFluxObjects: wait, Domain: kurelDomain, Classes: prodIssuerClasses()})
 	if err != nil {
 		return nil, err
 	}

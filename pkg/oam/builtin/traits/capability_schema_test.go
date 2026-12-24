@@ -6,8 +6,8 @@ import "testing"
 // PropertySchema: they are supplied by capability rendering (CapabilityRequired),
 // not by the OAM author, and are validated in ValidateAndApplyDefaults. Marking
 // them required makes a consumer's schema preflight reject every valid use of the
-// trait (regression guard for the expose.controllerType / certificate.issuerRef
-// bug shipped in v0.1.0-alpha.9).
+// trait (regression guard for a bug shipped in v0.1.0-alpha.9 on
+// expose.controllerType).
 func TestCapabilityInjectedFieldsNotUserRequired(t *testing.T) {
 	exposeSchema := (&ExposeRule{}).PropertySchema()
 	if exposeSchema["controllerType"].Required {
@@ -15,14 +15,9 @@ func TestCapabilityInjectedFieldsNotUserRequired(t *testing.T) {
 	}
 
 	certSchema := (&CertificateHandler{}).PropertySchema()
-	issuerRef := certSchema["issuerRef"]
-	if issuerRef.Required {
-		t.Error("certificate: issuerRef is capability-injected and must not be user-required")
-	}
-	// If a user does supply issuerRef, its name stays required so `issuerRef: {}`
-	// fails in preflight rather than later in parseProperties.
-	if !issuerRef.Properties["name"].Required {
-		t.Error("certificate: issuerRef.name must remain required when issuerRef is supplied")
+	// Unwritten takes the profile's default class.
+	if certSchema["class"].Required {
+		t.Error("certificate: class must not be user-required")
 	}
 	// Genuinely user-facing fields stay required.
 	for _, k := range []string{"name", "dnsNames"} {

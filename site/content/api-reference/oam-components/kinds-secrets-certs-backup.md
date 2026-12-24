@@ -178,8 +178,8 @@ none; a Secret an issuer refers to is read in the Issuer's namespace, and
 for a ClusterIssuer in the namespace cert-manager is configured with.
 
 **Beside the `certificate` trait.** The trait derives a Certificate for the
-workload it is attached to, from a few properties and the issuer the
-cluster's `certificate` capability names, and names it and its Secret
+workload it is attached to, from a few properties and the ClusterIssuer the
+Cluster Profile's classes resolve its `class` to, and names it and its Secret
 `<component>-<name>`. This kind is the authored object, for what the trait does not
 express: the whole spec, an issuer the author chooses, a Certificate that
 belongs to no workload. A component type and a trait type are two lists, so

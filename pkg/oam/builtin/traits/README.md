@@ -33,8 +33,8 @@ API Reference.
 
 Every built-in trait handler, and the `expose` rule, implements `oam.ContractDescriber`
 (go-kure/launcher#789): family is the Trait Kind, version is `builtin.ContractVersion`
-(`v1alpha1`), and `RequiredCapabilityKeys` is the Trait Kind for the two whose
-`CapabilityRequired` returns `true` (`certificate`, `expose`) and empty for the rest. The
+(`v1alpha1`), and `RequiredCapabilityKeys` is the Trait Kind for the one whose
+`CapabilityRequired` returns `true` (`expose`) and empty for the rest. The
 `expose` rule also implements `oam.LoweringTargetDeclarer`: it lowers into the `ingress` and
 `httproute` traits, so `Transformer.Seal`, which every transform runs first, refuses a
 registry that holds `ExposeRule` without both, with `registry incomplete: lowering rule
@@ -49,9 +49,8 @@ each of its properties lands on the trait it emits, read through
 
 Capability-injected fields are **not** marked `Required` in a handler's schema, because
 they are supplied by capability rendering (validated in `ValidateAndApplyDefaults`), not by
-the OAM author — e.g. `expose.controllerType` and the parent `certificate.issuerRef` are
-optional in the user-facing schema (though `issuerRef.name` stays required when `issuerRef`
-is present). Marking a capability-injected field user-required would make a consumer's schema
+the OAM author — e.g. `expose.controllerType` is optional in the user-facing schema.
+Marking a capability-injected field user-required would make a consumer's schema
 preflight reject every valid use of the trait.
 
 ## Trait catalog
@@ -68,11 +67,35 @@ preflight reject every valid use of the trait.
 ### Security
 | `type` | Produces | Key properties |
 |--------|----------|----------------|
-| `certificate` | cert-manager Certificate | `name`, `dnsNames[]`, `duration`, `renewBefore`, `privateKey` (`algorithm`/`size`/`encoding`/`rotationPolicy`) (issuer from ClusterProfile) |
+| `certificate` | cert-manager Certificate | `name`, `dnsNames[]`, `class` (`public` or `internal`: an alias the Cluster Profile's classes resolve to a ClusterIssuer; see [The certificate trait's issuer](#the-certificate-traits-issuer)), `duration`, `renewBefore`, `privateKey` (`algorithm`/`size`/`encoding`/`rotationPolicy`) |
 | `rbac` | Role/RoleBinding (+ClusterRole/Binding) | `rules[]` (`apiGroups`/`resources`/`verbs`), `clusterWide`, `name` (optional). The binding subject is the account the component's pods run as, via `oam.ServiceAccountNamer`: an authored `serviceAccountName` (for the raw `deployment`, `statefulset` and `daemonset`, the `template.spec.serviceAccountName`), or a `webservice`/`worker`'s generated account. A pod kind (`deployment`, `statefulset`, `daemonset`, `job`, `cronjob`) without `serviceAccountName` generates no account (go-kure/launcher#702), so `rbac` on it is refused (`rbac: component "x" runs as no ServiceAccount of its own; set serviceAccountName to the existing ServiceAccount the rules are granted to`) rather than bound to an account that does not exist. A component that runs no pods keeps the component name as the subject, except a `serviceaccount` component given an `objectName`: the subject is the account under that name. The objects are named after the component unless `name` is authored: the one `name` names the Role, the RoleBinding and, with `clusterWide`, the ClusterRole and the ClusterRoleBinding, and is the `roleRef.name` of both bindings (go-kure/launcher#787; see Conventions). It names neither the subject nor the selector labels, which stay the component's. The `role`, `rolebinding`, `clusterrole` and `clusterrolebinding` kind components (go-kure/launcher#790; `../components/README.md`) are for the grants this trait does not write: a role several bindings share, a binding to a role that already exists, a grant to a user or a group, an aggregated ClusterRole; a kind component's object and this trait's of one kind and name are refused as a name collision. |
 | `external-secret` | ESO ExternalSecret (+ optional envFrom / volume mount) | `secretName`, `data[]`/`dataFrom[]`, `refreshInterval`, `envFrom`, `mountPath` (store from ClusterProfile or `provider`), `workload` and `container`: where `envFrom` and `mountPath` write, see [Target fields](#target-fields-workload-and-container); with neither of the two they are refused, and the ExternalSecret itself is never targeted |
 | `secret` | Secret | A Secret the document carries (go-kure/launcher#786), the `secret` kind's twin. `name` (required, a DNS-1123 subdomain), `stringData` (string values only), `data` (base64; a key may not also appear in `stringData`), `type`, `immutable`. No mount and no `envFrom`: a workload reads it by its whole name, `<component>-<name>`. Every entry is emitted under `data`, never `stringData`. Not encrypted, and refusable by policy — see "The secret trait" below. |
 | `security-context` | (modifies PodSpec) | `psaLevel` (`restricted`\|`baseline`\|`privileged`), optional: `runAsNonRoot`, `allowPrivilegeEscalation`, `readOnlyRootFilesystem`, `runAsUser`, `runAsGroup`, `fsGroup`, and `workload`, which chooses the pod (every container and init container of it); there is no `container`, see [Target fields](#target-fields-workload-and-container). Under `restricted`, `allowPrivilegeEscalation: true` is refused when the trait is applied, and `runAsNonRoot: false` is refused when the build generates the workload (the error names it) unless the pod sets `hostUsers: false` (go-kure/launcher#1201); `readOnlyRootFilesystem: false` is accepted and replaces the read-only default, since the restricted Pod Security Standards profile does not constrain it (go-kure/launcher#998). **Merges into the security contexts the workload already carries** (go-kure/launcher#1171; precedence and the checks in `../components/README.md`, under `securityContext`): a property that differs from an authored value, or from a container's `runAsUser`/`runAsGroup`, fails the build; every field without a property is kept; the result is checked against `psaLevel` at `baseline` and `restricted` (privileged mode, capabilities beyond the level's list, `hostProcess`, `procMount`, `Unconfined` seccomp/AppArmor, SELinux options, unsafe sysctls, and at `restricted` privilege escalation, non-root, `ALL` dropped, seccomp), covering init containers and sidecars and any `manifests`/`helmtemplate` workload; at every level it also refuses `allowPrivilegeEscalation: false` with `privileged: true` or `CAP_SYS_ADMIN`, and `runAsNonRoot: true` with an effective `runAsUser` of 0, which Kubernetes or the kubelet would refuse. **A pod with `hostUsers: false`** (a user namespace) is checked as Pod Security Admission checks it from policy 1.35: `procMount` is allowed at `baseline` only (it stays refused at `restricted`), and at `restricted` `runAsUser: 0` and a non-root requirement (`runAsNonRoot` unset or `false`, pod or container) are allowed; nothing else is relaxed. A namespace pinned to an older policy version still refuses such a pod at deploy time. The `runAsNonRoot: false` trait property follows the same rule: accepted at `restricted` on a pod with `hostUsers: false`, refused on any other. **Pre-GA output change**: the trait used to replace an authored context. An explicit `runAsNonRoot` is now written at every level. Applies to the pod spec of a Deployment, StatefulSet, DaemonSet, ReplicaSet, ReplicationController, Job, CronJob, or a `pod` component's Pod. On a component that generates none of these, `psaLevel` alone is accepted as a declaration and any other property is refused (see [Pod-spec traits on a component without a workload](#pod-spec-traits-on-a-component-without-a-workload)). On a pod whose component set `os.name: windows` only the Windows-legal subset is written and the `psaLevel` check skips only the three restricted controls admission exempts a Windows pod from (see below). |
+
+#### The certificate trait's issuer
+
+The trait names no issuer. The Certificate's `issuerRef` is the `ClusterIssuer` the Cluster
+Profile's [classes](/site/content/api-reference/oam/transform-and-lowering.md) resolve `class` to
+(go-kure/launcher#2074):
+
+- `class: public` needs a `cert-manager.io/v1/ClusterIssuer` class that serves `public`. The default
+  does not stand in.
+- `class: internal` takes the class that serves `internal`, else the default ClusterIssuer class,
+  with a warning.
+- Without `class`, or with a `null`, the trait takes the default ClusterIssuer class.
+- Where that leaves no issuer, the build fails.
+
+`issuerRef` and `scope` are refused, and so is a `certificate` or `certificate.<scope>` capability
+binding. For a namespaced `Issuer`, or an issuer named by its real name, write a `certificate`
+component.
+
+The Certificate and the Secret cert-manager writes are both named `<component>-<name>`, from
+the required `name`, and the Secret is claimed under kind `Secret` with no `Naming` role: a
+required name leaves no default for a hook to replace, and what refers to the Secret (a secret
+volume, an `ingress` trait's `tls[]` entry) is authored apart and would not follow a rename. A
+second owner of that Secret in the document (another `certificate`, or the Secret an
+`external-secret` produces) is refused with both named.
 
 ### Storage
 | `type` | Produces | Key properties |
@@ -230,12 +253,6 @@ not the app — chooses the implementation:
   before.
   Remove the annotation, or set the typed property (`sslRedirect`, `forceSslRedirect`,
   `authSigninURL`) to the value meant.
-- **certificate** → `issuerRef` (cert-manager issuer/cluster-issuer).
-  The Certificate and the Secret cert-manager writes are both named `<component>-<name>`, from
-  the required `name`, and the Secret is claimed under kind `Secret` with no `Naming` role: a
-  required name leaves no default for a hook to replace, and what refers to the Secret (a secret
-  volume, an `ingress` trait's `tls[]` entry) is authored apart and would not follow a rename. A second owner of that Secret in the document (another
-  `certificate`, or the Secret an `external-secret` produces) is refused with both named.
 - **external-secret** → `secretStoreRef` (or the inline `provider` shorthand).
 
   `data[]` entries derive by absence: a bare `- secretKey: FOO` defaults
@@ -1846,7 +1863,7 @@ gets. The rule is the untyped answer, whatever it is:
   entries; `ingress` `rules[]`, `paths[]`, `tls[]`; `external-secret` `data[]` and
   `dataFrom[]`; `rbac` `rules[]`; `trafficSources[]`), and a required or typed-when-present block (the `httproute`
   filter blocks and their `backendRef`s, `ingress`/`httproute` `backendSelector`,
-  `data[].remoteRef`, `certificate` `issuerRef`, `rbac` `apiGroups`/`resources`/`verbs`,
+  `data[].remoteRef`, `rbac` `apiGroups`/`resources`/`verbs`,
   `networkPolicy`, `podSelector`). Before, a typed nil there became a catch-all rule, a
   `/` path, an empty TLS block, or an empty value that let a valid sibling carry the
   document.
@@ -2125,7 +2142,7 @@ a part of a generated name, not a name: its length is never
 refused, because the name it ends is shortened, but a character an object name cannot hold is,
 checked on the name as built so the digest cannot hide it. Beside an authored `name` the scope
 is in no name and is not checked. A property that only refers to an
-object launcher never names (`issuerRef.name`, a `gatewayName`, an `ingress` `tls[].secretName`)
+object launcher never names (a `gatewayName`, an `ingress` `tls[].secretName`)
 is passed through as written.
 
 The same holds for the traffic sources a routing trait retains (`TrafficSources()`):

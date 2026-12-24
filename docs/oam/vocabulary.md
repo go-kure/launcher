@@ -4,7 +4,7 @@
 
 The names that mean the same on every cluster: the aliases an application can ask a class by, and the facts
 a cluster states about itself. A Cluster Profile is refused when it uses another alias or fact name. A build
-resolves the StorageClass aliases; it does not read the facts yet (go-kure/launcher#2074).
+resolves the StorageClass and ClusterIssuer aliases; it does not read the facts yet (go-kure/launcher#2074).
 
 ## Class aliases
 

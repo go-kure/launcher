@@ -53,10 +53,9 @@ func (h *HTTPRouteHandler) ContractMetadata() oam.ContractMetadata {
 	return needing(contract("httproute"), components.GatewayAPIGroup, gatewayRouteKind)
 }
 
-// ContractMetadata implements oam.ContractDescriber. The "certificate"
-// capability is required (CapabilityRequired).
+// ContractMetadata implements oam.ContractDescriber.
 func (h *CertificateHandler) ContractMetadata() oam.ContractMetadata {
-	return needing(contract("certificate", "certificate"), components.CertManagerGroup, "v1/Certificate")
+	return needing(contract("certificate"), components.CertManagerGroup, "v1/Certificate")
 }
 
 // ContractMetadata implements oam.ContractDescriber.

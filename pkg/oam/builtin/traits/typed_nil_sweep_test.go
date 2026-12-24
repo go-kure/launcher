@@ -310,10 +310,6 @@ func TestTypedNilSweepFollowUp(t *testing.T) {
 			return (&RBACHandler{}).parseProperties(map[string]any{"rules": []any{map[string]any{
 				"apiGroups": v, "resources": []any{"pods"}, "verbs": []any{"get"}}}}, sweepApp())
 		}},
-		{"certificate issuerRef", nilMap, func(v any) (any, error) {
-			return (&CertificateHandler{}).parseProperties(map[string]any{
-				"secretName": "tls", "issuerRef": v, "dnsNames": []any{"web.example.com"}}, sweepApp())
-		}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) { sameNullAnswer(t, tc.typed, tc.run) })

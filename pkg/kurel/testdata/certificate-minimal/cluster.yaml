@@ -3,9 +3,5 @@ kind: ClusterProfile
 metadata:
   name: test-cluster
 spec:
-  capabilities:
-    certificate:
-      rendering:
-        issuerRef:
-          name: letsencrypt-prod
-          kind: ClusterIssuer
+  classes:
+    - {name: letsencrypt-prod, type: cert-manager.io/v1/ClusterIssuer, default: true}

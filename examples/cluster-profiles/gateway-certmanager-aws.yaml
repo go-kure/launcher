@@ -3,6 +3,12 @@ kind: ClusterProfile
 metadata:
   name: prod-gateway
 spec:
+  classes:
+    - name: internal-ca
+      type: cert-manager.io/v1/ClusterIssuer
+      default: true
+      serves:
+        - internal
   capabilities:
     expose:
       rendering:
@@ -14,11 +20,6 @@ spec:
         controllerType: gateway
         gatewayName: internal-gateway
         gatewayNamespace: gateway-system
-    certificate:
-      rendering:
-        issuerRef:
-          name: internal-ca
-          kind: ClusterIssuer
     external-secret:
       rendering:
         secretStoreRef:
