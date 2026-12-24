@@ -495,6 +495,7 @@ domain: app.example.com
   rejected immediately
 - An unquoted date or time is its text, as a default or a supplied value, as in every document
   launcher reads. A map key that is a number or a boolean is its text as written
+- A map key is written as plain or quoted text, not as an alias and without an anchor or a tag
 
 ---
 

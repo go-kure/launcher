@@ -19,8 +19,8 @@ import (
 )
 
 // ErrInvalid wraps every failure of a decoded model document that breaks a rule
-// of the format, and two keys of one text. Another YAML failure, and an apiVersion or kind
-// failure, does not wrap it.
+// of the format, and a mapping key that oam.ReadAuthored refuses. Another YAML failure, and an
+// apiVersion or kind failure, does not wrap it.
 var ErrInvalid = errors.New("invalid model")
 
 // Load decodes one model document and checks its shape. It never compiles or
@@ -33,10 +33,10 @@ var ErrInvalid = errors.New("invalid model")
 // not its path. An explicit tag that does not fit its value, such as `!!bool notabool`,
 // names its line when exactly one tagged value is at fault. A null entry in a list of
 // strings or of objects with fixed fields
-// fails with its path, and so does a mapping that holds two keys that read as one
-// text (oam.ReadAuthored) or, in free-form content, as one value. Load returns the
-// first failure, and a nil model with it. The YAML checks come first, two keys of
-// one text among them, then apiVersion and kind, then the null and duplicate-key
+// fails with its path, and so do a mapping key with a tag and a mapping that holds two
+// keys that read as one text (oam.ReadAuthored) or, in free-form content, as one value.
+// Load returns the first failure, and a nil model with it. The YAML checks come first,
+// those of the keys among them, then apiVersion and kind, then the null and duplicate-key
 // checks, then the metadata, then the inputs in alphabetical order of their names
 // (a Go map keeps no document order), then spec.exclusive, then the locals and the
 // components in document order, then spec.traitsTo, then the output keys in
@@ -88,7 +88,7 @@ func decodeDocument(data []byte, v any) (*yaml.Node, error) {
 	}
 	// for the checks of the tree; the decoder below reads the bytes for itself
 	if _, err := oam.ReadAuthored(&root); err != nil {
-		// two keys that read as one text, the one thing it refuses
+		// a key with a tag, or two keys that read as one text
 		return nil, errors.Errorf("%w: %w", ErrInvalid, err)
 	}
 

@@ -531,6 +531,9 @@ func checkYAMLNode(n *yaml.Node, seen *yamlSeen) error {
 			if isMergeKey(k) {
 				return errors.New("a merge key (<<) is not allowed")
 			}
+			if err := checkKeyIsText(k); err != nil {
+				return err
+			}
 			var key any
 			if k.Kind != yaml.ScalarNode || k.Decode(&key) != nil {
 				noValue = errNoValue
@@ -561,6 +564,26 @@ func checkYAMLNode(n *yaml.Node, seen *yamlSeen) error {
 		}
 	}
 	return noValue
+}
+
+// checkKeyIsText is the rule of oam.ReadAuthored for a key, on the nodes of the other yaml.v3: a
+// key is written as plain or quoted text, and not as an alias, with an anchor or with a tag. A null
+// key and a key that is a mapping or a sequence are not its business.
+func checkKeyIsText(k *yaml.Node) error {
+	var why string
+	switch {
+	case k.Kind == yaml.AliasNode:
+		why = "*%.64s is an alias"
+	case k.Kind != yaml.ScalarNode, k.ShortTag() == "!!null":
+		return nil
+	case k.Anchor != "":
+		why = "%.64q has an anchor"
+	case k.Style&yaml.TaggedStyle != 0:
+		why = "%.64q has a tag"
+	default:
+		return nil
+	}
+	return errors.Errorf("line %d: mapping key "+why+": write the key as plain or quoted text", k.Line, k.Value)
 }
 
 // checkYAMLScalar refuses the two scalars that cel-go would not give as written: it writes the

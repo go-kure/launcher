@@ -88,7 +88,9 @@ because they hide duplicate keys. The same text `<<` as a value is the string `<
 An alias whose anchor is not defined earlier in the document is refused by the
 YAML parser, with its own error and no line. A file is read as every authored document is
 (`oam.ReadAuthored`): an unquoted date or time, such as `2026-01-01`, is its text, as a value and
-as a map key, and a map key that is a number or a boolean is its text as written. Each entry of
+as a map key, and a map key that is a number or a boolean is its text as written. A map key with a
+tag, such as `!!str` or `!!binary`, is refused with its line: a key is written as plain or quoted
+text. Each entry of
 `types` must be a known type name, so `types: [""]` is refused. A union needs at least two
 different types, each a scalar type (`string`, `integer`, `number` or `boolean`) or `array`, at every
 depth of a schema. An `array` member takes the `items` of the node that lists it. So
@@ -122,7 +124,7 @@ because YAML would drop it. Examples are `types`, `locals`, `components`, `trait
 any list inside a `default` or inside the `properties` of a component or a trait.
 A number, boolean or date key is the text written, in every mapping, so `1` and `01` are two
 keys, and so are `true` and `True`. `Load` refuses two keys that read as one text, such as `image`
-written twice, or `image` and `!!binary aW1hZ2U=`, with the line of the second and, below the top
+and `"image"`, with the line of the second and, below the top
 of the document, the path of the mapping. A null key has no text. In a map whose keys `Load` decodes into Go
 strings (the inputs, the `properties`, `gatedPaths` and `valueGatedPaths` (at both levels) of a
 schema, the `properties` of a component or a trait, and the annotations), a null key is skipped
@@ -131,9 +133,9 @@ it. A null key is written `~`, `null`, `Null`, `NULL` or with the `!!null` tag. 
 with different spelling, such as `~` and `null`, are no duplicate there; in a free-form value,
 such as a `default`, they are refused. Two null keys with the same
 spelling are refused by the YAML decoder. Neither the decoder nor the checks of decoded values
-look at the value under a null key. The refusal of two keys of one text, and that of anchors,
-aliases and merge keys, read the whole document before the decoding, so they apply there too.
-The path in an error names a key as it decodes: `!!binary aW1hZ2U=` appears as `image`.
+look at the value under a null key. The refusals of a tagged key and of two keys of one text, and
+that of anchors, aliases and merge keys, read the whole document before the decoding, so they apply
+there too.
 
 ### Class inputs
 
@@ -386,9 +388,9 @@ zero is `0`, also where the Kubernetes library gives `NaN` (`quantity('0e999')`)
   to 1,000,000 bytes, and reading it is paid from the steps of the evaluation too.
 - `yaml.parse` gives none for a text with a second document (`---`), so `.orValue({})` hides it.
 - `json.parse` gives none for a text that is no JSON. It refuses an object with two members of one
-  name. `yaml.parse` refuses an alias, a merge key (`<<`), a map with two keys that have the same
-  text, such as `1` and `"1"`, `.inf` and `.nan`, and a `!!binary` value that is not UTF-8
-  text. It gives that error wherever the refused part stands, in a later document and inside a key
+  name. `yaml.parse` refuses an alias, a merge key (`<<`), a map key with an anchor or a tag, a map
+  with two keys that have the same text, such as `1` and `"1"`, `.inf` and `.nan`, and a `!!binary`
+  value that is not UTF-8 text. It gives that error wherever the refused part stands, in a later document and inside a key
   that is a map or a list too. An alias whose anchor does not exist is a text that does not parse,
   so it gives none.
 - The second argument of `json.parse` and `yaml.parse` is `list` or `map`, written as such: the
@@ -952,7 +954,7 @@ identity names one definition: a changed model under the same identity must use 
 | `(*Rule).ContractMetadata()` | The model's contract (`oam.ContractDescriber`): its identity as family and canonical version, level `composite`. |
 | `(*Rule).Outputs(comp, lctx)` | Answers the records of `spec.outputs` as forwarded outputs (`oam.OutputProvider`). |
 | `(*Rule).EndpointsNamed(comp, lctx)` | Answers the endpoints of the emitted components, in the order of `spec.components`, as the endpoints of the model component (`oam.NamedEndpointProvider`). |
-| `model.Load(data)` | Decodes one document and checks it. A failure of a decoded document wraps `model.ErrInvalid` and names the field, for example `spec.components[1].id`. Two keys of one text wrap it too; another YAML failure, and an `apiVersion` or `kind` failure, does not. A YAML type error, such as a list where a string belongs, names the line of the field and not its path. An explicit tag that does not fit its value, such as `!!bool notabool`, names its line too, when one tagged value is at fault; with two or more, the error has no line. |
+| `model.Load(data)` | Decodes one document and checks it. A failure of a decoded document wraps `model.ErrInvalid` and names the field, for example `spec.components[1].id`. A tagged key and two keys of one text wrap it too; another YAML failure, and an `apiVersion` or `kind` failure, does not. A YAML type error, such as a list where a string belongs, names the line of the field and not its path. An explicit tag that does not fit its value, such as `!!bool notabool`, names its line too, when one tagged value is at fault; with two or more, the error has no line. |
 | `model.LoadTrait(data)` | The same for a `kind: Trait` document (see "Trait document"): returns a `*model.Trait`, and wraps `model.ErrInvalid` for a failure of a decoded document as `Load` does. It registers nothing. |
 | `(*Registry).RegisterTrait(t)` | Compiles a trait, refuses it as "Trait lowering" says, then registers its rule as a trait lowering rule and declares its type identity-only. |
 | `(*Registry).TraitRule(key)` | Returns the trait rule registered under a `(*Trait).Key()`, or nil. |

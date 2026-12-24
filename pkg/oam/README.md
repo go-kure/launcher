@@ -194,10 +194,15 @@ Every reader of an authored document reads it the same way: the `Parse` function
 `ParseClusterProfile`, `LoadCapabilityDefinitions`, `model.Load`, `model.LoadTrait`, the component
 definitions and the files of `kurel`. An unquoted date or time, such as `2026-01-01`, is its text,
 as a value and as a map key. A map key that is a number or a boolean is its text as written, so
-`0x10` stays `0x10`. Number and boolean values keep their type. Two keys that become one text are
-refused, with their line. A caller that reads a document of its own uses `DecodeAuthored`,
-`NewAuthoredDecoder` or, on a node tree, `ReadAuthored`. `ResolveParameters` writes a `time.Time`
-that a Go caller supplies for a `string` parameter in RFC 3339.
+`0x10` stays `0x10`. Number and boolean values keep their type.
+
+A map key is written as plain or quoted text. A key that is an alias (`*a`), that has an anchor
+(`&a k`) or that has a tag (`!!str`, `!!binary`, `!local`) is refused, and so are two keys that
+become one text, each with its line. Anchors, aliases and tags on values, the merge key `<<`, null
+keys and keys that are a map or a list are outside this rule. A caller that reads a document of its
+own uses `DecodeAuthored`, `NewAuthoredDecoder` or, on a node tree, `ReadAuthored`.
+`ResolveParameters` writes a `time.Time` that a Go caller supplies for a `string` parameter in
+RFC 3339.
 
 A library caller's own Component Kind is registered with `Transformer.RegisterAuthoredComponent`
 instead of `RegisterComponent`, so that `ParseWithExtraTypes` with that transformer's

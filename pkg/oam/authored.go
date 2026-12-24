@@ -21,24 +21,24 @@ import (
 
 // ReadAuthored makes the node tree of an authored document hold what its author wrote, before it is
 // decoded: an unquoted date or time is a string, as a value and as a key, and a number or boolean
-// key is a string. A number or boolean value keeps its type. Null keys and merge keys are left as
-// they are, and so is a value with a tag it does not fit, for the decoder to report. It reports
-// whether it changed the tree. It refuses two keys of one mapping that read as one text, written
-// alike or not, with the path of the mapping and the line of the second. It compares no null key
-// and no merge key, and it refuses nothing else.
+// key is a string. A number or boolean value keeps its type. A value with a tag it does not fit is
+// left for the decoder to report. It reports whether it changed the tree.
+//
+// A mapping key is written as plain or quoted text. It refuses a key that is an alias, that has an
+// anchor or that has a tag, and two keys of one mapping that read as one text, with the path of the
+// mapping and the line of the key. A null key, the merge key `<<` and a key that is a mapping or a
+// sequence are left as they are. It refuses nothing else.
 //
 // Every read of an authored document in this module calls it: see NewAuthoredDecoder.
 func ReadAuthored(n *yaml.Node) (bool, error) {
-	changed, dup := readAuthored(n, map[*yaml.Node]bool{})
-	if dup != nil {
-		return false, dup
+	changed, refused := readAuthored(n)
+	if refused != nil {
+		return false, refused
 	}
 	return changed, nil
 }
 
-// readAuthored reads the tree under n. replaced holds the anchored keys that a string took the place
-// of: an alias of one still means the value the key was.
-func readAuthored(n *yaml.Node, replaced map[*yaml.Node]bool) (bool, *duplicateKey) {
+func readAuthored(n *yaml.Node) (bool, *refusedKey) {
 	changed := false
 	// an alias is not followed: the node it names is read where that node stands
 	if n.Kind == yaml.ScalarNode && n.ShortTag() == "!!timestamp" && decodes(n) {
@@ -46,123 +46,88 @@ func readAuthored(n *yaml.Node, replaced map[*yaml.Node]bool) (bool, *duplicateK
 		changed = true
 	}
 	if n.Kind == yaml.MappingNode {
-		keysChanged, dup := readAuthoredKeys(n, replaced)
-		if dup != nil {
-			return false, dup
+		keysChanged, refused := readAuthoredKeys(n)
+		if refused != nil {
+			return false, refused
 		}
 		changed = keysChanged
 	}
 	for i, c := range n.Content {
-		// the node it names is no longer in the tree, so the tree could not be written out
-		if c.Kind == yaml.AliasNode && replaced[c.Alias] {
-			value := *c.Alias
-			value.Anchor, value.Line, value.Column = "", c.Line, c.Column
-			n.Content[i] = &value
-			changed = true
-			continue
-		}
-		childChanged, dup := readAuthored(c, replaced)
-		if dup != nil {
-			dup.under(n, i)
-			return false, dup
+		childChanged, refused := readAuthored(c)
+		if refused != nil {
+			refused.under(n, i)
+			return false, refused
 		}
 		changed = changed || childChanged
 	}
 	return changed, nil
 }
 
-// duplicateKey is two keys of one mapping that read as one text.
-type duplicateKey struct {
+// refusedKey is a mapping key that ReadAuthored refuses.
+type refusedKey struct {
 	// the way to the mapping, from the mapping outwards
 	path []string
 	line int
-	key  string
+	why  string
 }
 
 // under adds the step from n to its i'th child to the path.
-func (d *duplicateKey) under(n *yaml.Node, i int) {
+func (r *refusedKey) under(n *yaml.Node, i int) {
 	switch {
 	case n.Kind == yaml.SequenceNode:
-		d.path = append(d.path, "["+strconv.Itoa(i)+"]")
+		r.path = append(r.path, "["+strconv.Itoa(i)+"]")
 	case n.Kind == yaml.MappingNode && i%2 == 1:
-		d.path = append(d.path, "."+keyText(n.Content[i-1]))
+		r.path = append(r.path, "."+n.Content[i-1].Value)
 	}
 }
 
-func (d *duplicateKey) Error() string {
+func (r *refusedKey) Error() string {
 	var path strings.Builder
-	for _, step := range slices.Backward(d.path) {
+	for _, step := range slices.Backward(r.path) {
 		path.WriteString(step)
 	}
-	msg := fmt.Sprintf("line %d: duplicate mapping key %.64q: two keys read as one text, and one would replace the other", d.line, d.key)
+	msg := fmt.Sprintf("line %d: %s", r.line, r.why)
 	if path.Len() == 0 {
 		return msg
 	}
 	return strings.TrimPrefix(path.String(), ".") + ": " + msg
 }
 
-// keyText is the text a key is read as.
-func keyText(key *yaml.Node) string {
-	if key.Kind == yaml.AliasNode && key.Alias != nil {
-		key = key.Alias
-	}
-	var decoded string
-	if key.ShortTag() == "!!binary" && key.Decode(&decoded) == nil {
-		return decoded
-	}
-	return key.Value
-}
+// asText is what the refusal of a key that is not written as text asks for.
+const asText = ": write the key as plain or quoted text"
 
-// readAuthoredKeys makes each number, boolean, time or !!binary key of the mapping a string.
-func readAuthoredKeys(n *yaml.Node, replaced map[*yaml.Node]bool) (bool, *duplicateKey) {
+// readAuthoredKeys refuses a key of the mapping that is not written as text, makes each number,
+// boolean or time key a string, and refuses two keys of one text.
+func readAuthoredKeys(n *yaml.Node) (bool, *refusedKey) {
 	changed := false
 	written := map[string]bool{}
 	for i := 0; i+1 < len(n.Content); i += 2 {
 		key := n.Content[i]
-		target := key
-		if key.Kind == yaml.AliasNode && key.Alias != nil {
-			target = key.Alias
+		refuse := func(format string) *refusedKey {
+			return &refusedKey{line: key.Line, why: fmt.Sprintf(format, key.Value)}
 		}
-		if target.Kind != yaml.ScalarNode {
+		switch {
+		case key.Kind == yaml.AliasNode:
+			return false, refuse("mapping key *%.64s is an alias" + asText)
+		case key.Kind != yaml.ScalarNode, key.ShortTag() == "!!null":
 			continue
+		// yaml.v3 merges at a `<<` scalar with this tag only
+		case key.Value == "<<" && key.ShortTag() == "!!merge":
+			continue
+		case key.Anchor != "":
+			return false, refuse("mapping key %.64q has an anchor" + asText)
+		case key.Style&yaml.TaggedStyle != 0:
+			return false, refuse("mapping key %.64q has a tag" + asText)
 		}
-		text := keyText(target)
-		// a key under any other tag, as `!local a`, reads as its text and takes part
-		switch target.ShortTag() {
-		case "!!null":
-			continue
-		case "!!merge":
-			// yaml.v3 merges at `<<` only, whatever the tag of another key
-			if text == "<<" {
-				continue
-			}
-		case "!!timestamp":
-			if !decodes(target) {
-				continue
-			}
-			// in place: a date is its text also where an alias reads this key as a value
-			target.Tag, target.Style = "!!str", target.Style&^yaml.TaggedStyle
+		if key.ShortTag() != "!!str" {
+			key.Tag = "!!str"
 			changed = true
-		case "!!int", "!!float", "!!bool", "!!binary":
-			if !decodes(target) {
-				continue
-			}
-			// a copy: a value that shares the node through an alias keeps its type. Its
-			// value is the text, which is what yaml.v3 compares keys by
-			str := *target
-			str.Tag, str.Style, str.Anchor, str.Value = "!!str", 0, "", text
-			str.Line, str.Column = key.Line, key.Column
-			n.Content[i] = &str
-			changed = true
-			if key.Kind == yaml.ScalarNode && key.Anchor != "" {
-				replaced[key] = true
-			}
 		}
 		// written alike too: a decode skips some mappings, so it does not see every one
-		if written[text] {
-			return false, &duplicateKey{line: key.Line, key: text}
+		if written[key.Value] {
+			return false, refuse("duplicate mapping key %.64q: two keys read as one text, and one would replace the other")
 		}
-		written[text] = true
+		written[key.Value] = true
 	}
 	return changed, nil
 }
@@ -188,8 +153,8 @@ func NewAuthoredDecoder(data []byte) *AuthoredDecoder {
 
 // Decode decodes the next document into v, which must be a pointer to a zero value: where the
 // document holds a date or a key that is no string, v is set to zero and decoded a second time. It
-// returns io.EOF at the end of the stream. After an unknown field, a type error or two keys of one
-// text, the next call reads the next document; after a syntax error or an unknown anchor, do not
+// returns io.EOF at the end of the stream. After an unknown field, a type error or a refused
+// key, the next call reads the next document; after a syntax error or an unknown anchor, do not
 // call it again.
 //
 // The first decode reads the bytes, so that an unknown field and a type error are reported as ever:
