@@ -120,6 +120,11 @@ func TestReadAuthoredRefusesEveryKeyOfOneText(t *testing.T) {
 		"{!local a: first, !!binary YQ==: second}",
 		"{1: a, '1': b}",
 		"{2026-01-01: a, '2026-01-01': b}",
+		// yaml.v3 merges at `<<` only, whatever tag another key carries
+		"{!!merge a: first, !!binary YQ==: second}",
+		"{a: first, a: second}",
+		// the decoder skips the entry of a null key, so it sees no duplicate in it
+		"{null: {a: first, a: second}, keep: value}",
 	} {
 		var n yaml.Node
 		if err := yaml.Unmarshal([]byte(doc), &n); err != nil {
@@ -154,6 +159,19 @@ func TestReadAuthoredTreeCanBeWritten(t *testing.T) {
 	}
 }
 
+// A !!binary key is compared by the text it decodes to, also beside a key that writes the same
+// characters as its base64.
+func TestDecodeAuthoredKeepsABinaryKeyApartFromItsBase64(t *testing.T) {
+	var v map[string]any
+	if err := oam.DecodeAuthored([]byte("{&n 1234: anchor, m: {*n : first, !!binary 1234: second}}"), &v); err != nil {
+		t.Fatal(err)
+	}
+	m, ok := v["m"].(map[string]any)
+	if !ok || len(m) != 2 || m["1234"] != "first" {
+		t.Errorf("got %#v, want two entries", v["m"])
+	}
+}
+
 // After a document it refuses, the decoder goes on with the next one.
 func TestAuthoredDecoderAfterAnError(t *testing.T) {
 	dec := oam.NewAuthoredDecoder([]byte("bad: 2026-01-01\n---\na: 2026-02-02\n"))
@@ -168,7 +186,7 @@ func TestAuthoredDecoderAfterAnError(t *testing.T) {
 	}
 }
 
-// A refusal of two keys names its line in a parse error, as any refusal of the YAML does.
+// A refusal of two keys names its line in a parse error, as a type error does.
 func TestParseErrorOfTwoKeysHasItsLine(t *testing.T) {
 	_, err := oam.Parse([]byte(`apiVersion: launcher.gokure.dev/v1alpha1
 kind: Application

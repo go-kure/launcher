@@ -61,10 +61,12 @@ func TestLoad_RefusesSameSpellingKeys(t *testing.T) {
 	cases := []struct {
 		name string
 		keys string
+		want string
 	}{
-		{"plain key twice", "        owner: other\n"},
-		{"null twice", "        null: a\n        null: b\n"},
-		{"tilde twice", "        ~: a\n        ~: b\n"},
+		{"plain key twice", "        owner: other\n", "duplicate mapping key"},
+		// a null key has no text, so these two are the YAML decoder's to refuse
+		{"null twice", "        null: a\n        null: b\n", "already defined"},
+		{"tilde twice", "        ~: a\n        ~: b\n", "already defined"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -72,8 +74,8 @@ func TestLoad_RefusesSameSpellingKeys(t *testing.T) {
 			if err == nil {
 				t.Fatalf("Load accepted the document: %+v", m)
 			}
-			if !strings.Contains(err.Error(), "already defined") {
-				t.Fatalf("error %q does not come from the duplicate-key rule of the YAML decoder", err)
+			if !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("error %q, want %q", err, tc.want)
 			}
 		})
 	}
