@@ -257,7 +257,7 @@ func (d *ConfigMapDecorator) Generate(app *stack.Application) ([]*client.Object,
 func (d *ConfigMapDecorator) check(app *stack.Application, t resolvedTarget) error {
 	if d.objectApp != nil && d.MountPath != "" {
 		if err := checkPodNamespace(t, app.Namespace, d.objectApp.Namespace, "configmap mountPath", "mounts", "ConfigMap", d.ConfigMapName,
-			"leave mountPath out, or write the ConfigMap and its mount in the workload's own manifests"); err != nil {
+			"leave mountPath out (with any workload and container), or write the ConfigMap and its mount in the workload's own manifests"); err != nil {
 			return err
 		}
 	}

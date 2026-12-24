@@ -806,7 +806,7 @@ func (d *ExternalSecretDecorator) Generate(app *stack.Application) ([]*client.Ob
 		use := strings.Join(props, " and ")
 		for _, t := range targets {
 			if err := checkPodNamespace(t, app.Namespace, d.objectApp.Namespace, "external-secret "+use, "reads", "Secret", d.SecretName,
-				"leave "+use+" out, or write the ExternalSecret and the reference in the workload's own manifests"); err != nil {
+				"leave "+use+" out (with any workload and container), or write the ExternalSecret and the reference in the workload's own manifests"); err != nil {
 				return nil, err
 			}
 		}
