@@ -175,21 +175,29 @@ func (l LoweringContext) DefaultStorageClass(path string) (string, bool) {
 	return c.Name, ok
 }
 
-// checkNoClaimCapability refuses a `pvc` or `pvc.<scope>` binding: a claim's
-// StorageClass comes from the classes, so nothing would read it. Of several
-// bindings it names the first in key order.
-func checkNoClaimCapability(capabilities map[string]CapabilityBinding) error {
-	first := ""
+// checkNoClassCapability refuses a `pvc` or `certificate` binding, also a
+// scoped one: the trait takes its class from the classes, so nothing would read
+// it. Of several bindings it names the first in key order.
+func checkNoClassCapability(capabilities map[string]CapabilityBinding) error {
+	first, instead := "", ""
 	for key := range capabilities {
-		if typ, _, _ := strings.Cut(key, "."); typ == "pvc" && (first == "" || key < first) {
-			first = key
+		say := ""
+		switch typ, _, _ := strings.Cut(key, "."); typ {
+		case "pvc":
+			say = "state the cluster's StorageClasses under spec.classes"
+		case "certificate":
+			say = "state the cluster's ClusterIssuers under spec.classes, as entries of type cert-manager.io/v1/ClusterIssuer"
+		default:
+			continue
+		}
+		if first == "" || key < first {
+			first, instead = key, say
 		}
 	}
 	if first == "" {
 		return nil
 	}
-	return withCapability(first, errors.Errorf(
-		"ClusterProfile capability %q is not read: state the cluster's StorageClasses under spec.classes", first))
+	return withCapability(first, errors.Errorf("ClusterProfile capability %q is not read: %s", first, instead))
 }
 
 // CheckClassAliases holds every class value inside value to its aliases, at any

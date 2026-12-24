@@ -77,7 +77,8 @@ holds to the rules the profile parser does. A trait property of the schema type 
 (`PropertySchema.Of` names its API kinds) holds an alias of the
 [vocabulary](https://github.com/go-kure/launcher/blob/main/docs/oam/vocabulary.md), in exact
 lower case. The engine replaces it, in the copy the handler or trait lowering rule receives,
-with the name of the class that serves it; `fast` and `bulk` fall back to the default class
+with the name of the class that serves it (a rule that implements `oam.ClassAliasReader` and
+answers true receives the alias, see [Lowering](#lowering)); `fast` and `bulk` fall back to the default class
 with a warning, and `shared` fails without a class that serves it. An unwritten property
 takes the default class. The document keeps the alias. `PolicyResult.Classes` lists each
 class chosen, with the component, trait, property, alias, kind and how it was chosen
@@ -131,7 +132,7 @@ Thirteen traits report the values their handler fills, as `builtin` entries unde
 
 | Trait | Fixed values | Values launcher computes |
 |---|---|---|
-| `certificate` | `duration`, `renewBefore`, `issuerRef.kind` | |
+| `certificate` | `duration`, `renewBefore` | |
 | `external-secret` | `refreshInterval`, `secretStoreRef.kind` (not under the `provider` shorthand, which names a ClusterSecretStore by itself) | `targetSecretName`, where the operator creates the Secret; `data[i].remoteRef.key`, `data[i].remoteRef.property` |
 | `volsync` | `copyMethod`, `pruneIntervalDays`, `retain.daily`, `retain.weekly`, `retain.monthly`; with `restore`: `restore.accessModes`, `restore.trigger`, and `restore.storageClassName` and `restore.volumeSnapshotClassName` where the restore leaves the class out and the trait has one | `name`, `repository`; with `restore`: `restore.name` |
 | `scaler` | `cpuUtilization`, only where the properties hold neither `cpuUtilization` nor `memoryUtilization` | `hpaName`; `pdbName`, with `enablePDB` |
@@ -147,7 +148,7 @@ Thirteen traits report the values their handler fills, as `builtin` entries unde
 
 For a value in the last column, `builtin` means that launcher computes it, from the component or from another property: the value differs per component, and the entry says who supplied it, not what it is. An object name is reported only where launcher's default stood. A name the consumer's `Naming` hook gave is not reported, also when the hook answers with the default word for word: the report has no source kind for the hook, so the path has no entry.
 
-A fill is reported exactly where the handler's value stands: the key is left out, or holds a value the handler replaces with its own (a null or an empty string, where the parser reads one as unset and does not refuse it; the entry then replaces the one at that path). A value a capability rendered is in the properties the handler is handed, so where the handler keeps it, it stays `capability`, and one the handler replaces in the way just described is `builtin`: a `certificate` binding that went through `EvaluateProfile` holds `issuerRef.kind`, and one handed to the transform without it leaves the handler to fill it. A path the policy filled (`minReplicas` and `maxReplicas` of `scaler`, `size` of `pvc`) is `policy`.
+A fill is reported exactly where the handler's value stands: the key is left out, or holds a value the handler replaces with its own (a null or an empty string, where the parser reads one as unset and does not refuse it; the entry then replaces the one at that path). A value a capability rendered is in the properties the handler is handed, so where the handler keeps it, it stays `capability`, and one the handler replaces in the way just described is `builtin`: an `external-secret` binding that went through `EvaluateProfile` holds `secretStoreRef.kind`, and one handed to the transform without it leaves the handler to fill it. A path the policy filled (`minReplicas` and `maxReplicas` of `scaler`, `size` of `pvc`) is `policy`.
 
 The report does not name every value a trait supplies. Not reported:
 
@@ -169,7 +170,7 @@ field, so serialization ignores it):
 |--------|---------|
 | `profile` | The value is in the profile document. A binding no handler, rule or applicable `CapabilityDefinition` claims is all `profile`. |
 | `schema-default` | A `CapabilityDefinition` default for a key the profile left out or set to null. |
-| `handler-default` | The trait handler's or lowering rule's `ValidateAndApplyDefaults` added the leaf or changed its value (an empty `issuerRef.kind` rewritten to `ClusterIssuer` is the handler's, not the profile's). |
+| `handler-default` | The trait handler's or lowering rule's `ValidateAndApplyDefaults` added the leaf or changed its value (an empty `secretStoreRef.kind` rewritten to `ClusterSecretStore` is the handler's, not the profile's). |
 
 An empty `Detail` means not determined, never `profile`: it is empty for a profile
 evaluated with `EvaluateProfile`, for a binding built by hand, for a leaf a

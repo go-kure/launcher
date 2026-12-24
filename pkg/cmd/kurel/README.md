@@ -130,7 +130,7 @@ at its position.
 | `apiservice` | Two APIServices with no namespace, one named by the component, `<version>.<group>`, and one by `objectName`, each handing its group and version to a Service of the `metrics` namespace. Only the environment policy's object kind rules apply to it. |
 | `artifactgenerator` | Two ArtifactGenerators in the build namespace, no Flux namespace being set for the build, one named by `objectName`, with a `pathPattern`, a source of another namespace, a `serviceAccountName`, an `inputsFrom` and an `optional` copy; one artifact names a literal namespace and one a `{capture}` placeholder. No capability is required to build it. |
 | `backendtlspolicy` | A BackendTLSPolicy in the build namespace. No capability is required of the cluster profile to build it. |
-| `certificate` | A Certificate in the build namespace. No capability is required of the cluster profile to build it; the `certificate` trait, which shares the kind's name, still requires its own. |
+| `certificate` | A Certificate in the build namespace. No capability is required of the cluster profile to build it; the `certificate` trait, which shares the kind's name, takes its issuer from the profile's `cert-manager.io/v1/ClusterIssuer` classes. |
 | `cilium-bgpadvertisement` | A CiliumBGPAdvertisement with no namespace. No capability is required to build it. |
 | `cilium-bgpclusterconfig` | A CiliumBGPClusterConfig with no namespace. No capability is required to build it. |
 | `cilium-bgpnodeconfigoverride` | A CiliumBGPNodeConfigOverride with no namespace. No capability is required to build it. |

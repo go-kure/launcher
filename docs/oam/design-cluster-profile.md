@@ -17,7 +17,7 @@ The platform team writes it once per cluster, and every application deployed to 
 is built against it. An application says what it needs; the profile says what that is here.
 
 **A build reads `capabilities`, `kubernetesVersion`, `featureGates` and the `StorageClass`
-entries of `classes`.** `apis`, the other classes, `metrics`, `networkPolicies` and `facts`
+and `ClusterIssuer` entries of `classes`.** `apis`, the other classes, `metrics`, `networkPolicies` and `facts`
 are checked when the profile is read, and nothing acts on them at build time yet. `capabilities` and `gitopsEngine` leave the format when classes take
 over, so build nothing new on them. The whole design is in
 [Kurel Design](https://github.com/go-kure/launcher/blob/main/docs/kurel/design.md), §5.1.
@@ -131,6 +131,12 @@ out, and the cluster's own default applies. A claim that exists keeps its class:
 of the default, or of the class that serves an alias, does not move it, and the API server
 refuses the change of `storageClassName`.
 
+**Issuer classes in a build.** A `certificate` trait writes `class: public` or `internal`, and
+never an issuer name. `public` needs a class that serves it. `internal` takes the class that
+serves it, else the default `ClusterIssuer` class, with a warning. A trait that writes no `class`
+takes the default class. Where that leaves no issuer, the build fails. A `certificate` or
+`certificate.<scope>` capability binding is refused.
+
 ### `networkPolicies`, `metrics` and `facts`
 
 - `networkPolicies: unenforced` says that the cluster stores NetworkPolicies and enforces none.
@@ -155,12 +161,12 @@ stays an empty string.
 | `spec.kubernetesVersion` | string | The Kubernetes release the cluster runs, optional: `1.35`, `v1.35` or `v1.35.2`, the forms `helm template --kube-version` takes; a patch level is read and ignored, and only major `1` is accepted. When set, `kurel build` refuses an authored property whose Kubernetes feature gate is off by default at that release (see "Target Kubernetes version" below). Absent means unknown: nothing is checked and the build is what it was before the field existed. A release newer than the `k8s.io/api` version launcher is built against is a valid target and reads as every known gate on. |
 | `spec.featureGates` | map of string to bool | Optional. Overrides, per gate, the state `spec.kubernetesVersion` implies, for a cluster that sets a gate other than the release default. A gate set `true` is on and a gate set `false` is off, at any version. A name outside the gate table (see "Target Kubernetes version" below) is refused with the known names, and the field needs `spec.kubernetesVersion`: a profile that sets one without the other is refused with `spec.featureGates needs spec.kubernetesVersion`. |
 | `spec.apis` | list of strings | Optional. The APIs a controller on the cluster acts on (above). |
-| `spec.classes` | list | Optional. The cluster's classes (above). A build reads the `StorageClass` entries only. |
+| `spec.classes` | list | Optional. The cluster's classes (above). A build reads the `StorageClass` and `ClusterIssuer` entries only. |
 | `spec.metrics.trafficFrom` | list | Optional. Where the metrics collector connects from. Not read by a build yet. |
 | `spec.networkPolicies` | string | Optional. `unenforced`, or absent. Not read by a build yet. |
 | `spec.facts` | map | Optional. Well-known facts by name, others under `custom`. Not read by a build yet. |
 | `spec.capabilities` | map | Keys are trait types; values are capability bindings |
-| `capabilities.<type>.rendering` | map | Platform values merged into trait properties before handler invocation, and into the listed properties of a component whose handler implements `ComponentCapabilityDefaults`. A value `ComponentCapabilityDefaults` fills into a component is validated against that component's own property schema; a component handler with no schema is refused unless the trait handler or rule registered for the capability's type validates the rendering, by implementing `ValidateAndApplyDefaults` or, for a type that is not built in, through a loaded `CapabilityDefinition` (go-kure/launcher#751, go-kure/launcher#772). A lowering rule may read a binding through `LoweringContext.Capability`, and a component handler through `ComponentCapabilityFiller`. A `pvc` or `pvc.<scope>` binding is refused: a claim's StorageClass comes from `classes` (go-kure/launcher#2074) |
+| `capabilities.<type>.rendering` | map | Platform values merged into trait properties before handler invocation, and into the listed properties of a component whose handler implements `ComponentCapabilityDefaults`. A value `ComponentCapabilityDefaults` fills into a component is validated against that component's own property schema; a component handler with no schema is refused unless the trait handler or rule registered for the capability's type validates the rendering, by implementing `ValidateAndApplyDefaults` or, for a type that is not built in, through a loaded `CapabilityDefinition` (go-kure/launcher#751, go-kure/launcher#772). A lowering rule may read a binding through `LoweringContext.Capability`, and a component handler through `ComponentCapabilityFiller`. A `pvc` or `pvc.<scope>` binding is refused: a claim's StorageClass comes from `classes`. A `certificate` or `certificate.<scope>` binding is refused too: a Certificate's ClusterIssuer comes from `classes` (go-kure/launcher#2074) |
 
 ### Target Kubernetes version
 
@@ -361,25 +367,26 @@ Example:
 
 ```yaml
 # cluster.yaml capability rendering:
-certificate:
+external-secret:
   rendering:
-    issuerRef:
-      name: letsencrypt-prod
-      kind: ClusterIssuer
+    secretStoreRef:
+      name: vault-backend
+      kind: ClusterSecretStore
 
 # Application trait:
 traits:
-- type: certificate
+- type: external-secret
   properties:
-    name: tls
-    dnsNames: [my-app.example.com]
-    # issuerRef not set — comes from platform
+    secretName: db
+    data:
+    - secretKey: password
+    # secretStoreRef not set — comes from platform
 
 # Resolved trait properties (what the handler receives):
 {
-  "name": "tls",
-  "dnsNames": ["my-app.example.com"],
-  "issuerRef": {"name": "letsencrypt-prod", "kind": "ClusterIssuer"}
+  "secretName": "db",
+  "data": [{"secretKey": "password"}],
+  "secretStoreRef": {"name": "vault-backend", "kind": "ClusterSecretStore"}
 }
 ```
 
@@ -403,16 +410,16 @@ kind: ClusterProfile
 metadata:
   name: prod-nginx
 spec:
+  classes:
+    - name: letsencrypt-prod
+      type: cert-manager.io/v1/ClusterIssuer
+      default: true
+      serves: [public]
   capabilities:
     expose:
       rendering:
         controllerType: ingress
         ingressClassName: nginx
-    certificate:
-      rendering:
-        issuerRef:
-          name: letsencrypt-prod
-          kind: ClusterIssuer
     external-secret:
       rendering:
         secretStoreRef:
@@ -428,6 +435,11 @@ kind: ClusterProfile
 metadata:
   name: prod-gateway
 spec:
+  classes:
+    - name: internal-ca
+      type: cert-manager.io/v1/ClusterIssuer
+      default: true
+      serves: [internal]
   capabilities:
     expose:
       rendering:
@@ -439,11 +451,6 @@ spec:
         controllerType: gateway
         gatewayName: internal-gateway
         gatewayNamespace: gateway-system
-    certificate:
-      rendering:
-        issuerRef:
-          name: internal-ca
-          kind: ClusterIssuer
     external-secret:
       rendering:
         secretStoreRef:

@@ -12,7 +12,6 @@ import (
 
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
-	"github.com/go-kure/launcher/pkg/oam/builtin"
 )
 
 // CertificateHandler handles OAM certificate traits.
@@ -23,43 +22,23 @@ func (h *CertificateHandler) CanHandle(traitType string) bool {
 	return traitType == "certificate"
 }
 
-// CapabilityRequired returns true: the certificate trait needs issuerRef from
-// a ClusterProfile capability and cannot produce a valid Certificate CR without it.
-func (h *CertificateHandler) CapabilityRequired() bool { return true }
+const issuerClassHint = "the certificate trait names no issuer: write `class` (public or internal), which the Cluster Profile's classes resolve; for a namespaced Issuer or an issuer by its real name, write a `certificate` component"
 
-// ValidateAndApplyDefaults validates and normalises the certificate capability rendering.
-func (h *CertificateHandler) ValidateAndApplyDefaults(rendering map[string]any) (map[string]any, error) {
-	r, err := builtin.DecodeStrict[builtin.CertificateRendering](rendering)
-	if err != nil {
-		return nil, errors.Wrap(err, "certificate rendering")
+// UnsupportedFieldHint points a written issuerRef or scope at `class`.
+func (h *CertificateHandler) UnsupportedFieldHint(key string) string {
+	if key == "issuerRef" || key == "scope" {
+		return issuerClassHint
 	}
-	if r.IssuerRef.Name == "" {
-		return nil, errors.New("certificate rendering: issuerRef.name is required")
-	}
-	kind := r.IssuerRef.Kind
-	if kind == "" {
-		kind = "ClusterIssuer"
-	}
-	// Normalise to the nested shape with the kind defaulted in place.
-	rendering["issuerRef"] = map[string]any{"name": r.IssuerRef.Name, "kind": kind}
-	return rendering, nil
+	return ""
 }
 
 // PropertySchema declares the certificate trait's user-facing properties.
 func (h *CertificateHandler) PropertySchema() map[string]oam.PropertySchema {
 	return map[string]oam.PropertySchema{
 		"name": {Type: oam.PropertyTypeString, Required: true, Description: "Name of the trait's object: the Certificate, and the Secret that stores the issued certificate and its private key, are both named <component>-<name>, and a reference writes that whole name."},
-		// issuerRef is capability-injected (CapabilityRequired; validated in
-		// ValidateAndApplyDefaults), so the parent is NOT user-required. If a user does
-		// supply issuerRef, its name is still required so `issuerRef: {}` fails in schema
-		// preflight rather than later in parseProperties.
-		"issuerRef": {
-			Type:        oam.PropertyTypeObject,
-			Description: "Reference to the cert-manager issuer that signs the certificate (normally capability-injected).",
-			Properties: map[string]oam.PropertySchema{
-				"name": {Type: oam.PropertyTypeString, Required: true, Description: "Name of the issuer to sign the certificate."},
-				"kind": {Type: oam.PropertyTypeString, Default: "ClusterIssuer", Description: "Issuer kind (Issuer or ClusterIssuer)."},
-			},
+		"class": {
+			Type: oam.PropertyTypeClass, Of: []string{"cert-manager.io/v1/ClusterIssuer"},
+			Description: "Who signs the certificate. Unwritten takes the Cluster Profile's default ClusterIssuer class; with no default the build fails.",
 		},
 		"dnsNames":    {Type: oam.PropertyTypeArray, Required: true, Items: &oam.PropertySchema{Type: oam.PropertyTypeString, Description: "A DNS name (SAN) to include in the certificate."}, Description: "DNS names the certificate is issued for."},
 		"duration":    {Type: oam.PropertyTypeString, Default: "2160h", Description: "Total validity duration of the certificate as a Go duration (e.g. 2160h)."},
@@ -128,22 +107,18 @@ func (h *CertificateHandler) parseProperties(props map[string]any, app *stack.Ap
 	}
 	config.SecretName = name
 
-	issuerRef, ok := props["issuerRef"].(map[string]any)
-	if !ok || issuerRef == nil {
-		return nil, errors.New("required property 'issuerRef' missing or not a map")
+	for _, key := range []string{"issuerRef", "scope"} {
+		if _, written := props[key]; written {
+			return nil, errors.Errorf("%s: %s", key, issuerClassHint)
+		}
 	}
-	issuerName, ok := issuerRef["name"].(string)
-	if !ok || issuerName == "" {
-		return nil, errors.New("required property 'issuerRef.name' missing or not a string")
+	// The engine has replaced the alias of `class` with the ClusterIssuer's name.
+	issuer, _ := props["class"].(string)
+	if issuer == "" {
+		return nil, errors.New("no ClusterIssuer to sign the certificate: give the Cluster Profile a default cert-manager.io/v1/ClusterIssuer class under spec.classes, or write a `class` (public or internal) that one of its classes serves")
 	}
-	config.IssuerName = issuerName
-
+	config.IssuerName = issuer
 	config.IssuerKind = "ClusterIssuer"
-	if kind, ok := issuerRef["kind"].(string); ok && kind != "" {
-		config.IssuerKind = kind
-	} else {
-		reportFill(&config.BuiltinDefaultLog, "certificate", "issuerRef.kind")
-	}
 
 	dnsNamesRaw, ok := props["dnsNames"].([]any)
 	if !ok || len(dnsNamesRaw) == 0 {

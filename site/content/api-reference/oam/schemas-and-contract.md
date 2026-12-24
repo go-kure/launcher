@@ -512,9 +512,9 @@ rule. A kind component's published schema carries the nested fields its build re
 - `ValidateAuthoredPropertiesWithCapabilities(app, capabilities)` does the same for a
   trait no binding matches. For a trait a binding matches, it checks the trait's
   properties as the rendering merges into them, recursively, so a required key the rendering supplies is not refused:
-  a partial override such as `issuerRef: {kind: Issuer}` over a rendered
-  `issuerRef: {name: ca}` is accepted. A missing key is then reported as `"name" is
-  required; neither the trait nor capability "certificate"'s rendering sets it`. A
+  a partial override such as `secretStoreRef: {kind: SecretStore}` over a rendered
+  `secretStoreRef: {name: vault}` is accepted. A missing key is then reported as `"name" is
+  required; neither the trait nor capability "external-secret"'s rendering sets it`. A
   required key inside an array element is always checked as written, because a
   rendering never merges into a list.
 - `ValidateAuthoredPropertiesForTarget(app, capabilities, target)` is the capability
@@ -547,8 +547,9 @@ a missing key, like any other.
 One property is legal on **every** trait regardless of what its handler declares:
 `scope`. It is read by the transform engine rather than by a handler —
 `buildCapabilityKey` builds the `"<traitType>.<scope>"` capability key for every Trait
-Kind, so a `pvc` or `certificate` trait can select a scoped `ClusterProfile` binding
-even though neither handler declares such a property. `expose`, `ingress` and
+Kind, so an `external-secret` or `volsync` trait can select a scoped `ClusterProfile` binding
+even though neither handler declares such a property. The `pvc` and `certificate` traits take
+their class from the profile's `classes`, and refuse `scope` when they are built. `expose`, `ingress` and
 `httproute` do declare it, but for an unrelated reason (sub-application naming), and
 their own declaration wins over the engine default. Engine-owned keys are checked even
 on a trait whose handler or lowering rule declares no `PropertySchema` at all (for
@@ -794,7 +795,7 @@ Every built-in handler and lowering rule implements `ContractDescriber`. The sch
 registered under (`webservice`, `expose`, `placement`), `Version` is
 `builtin.ContractVersion` (`v1alpha1`, one value for all of them), and
 `RequiredCapabilityKeys` is the type name for a built-in whose
-`CapabilityAware.CapabilityRequired` returns `true` (`certificate`, `expose`) and
+`CapabilityAware.CapabilityRequired` returns `true` (`expose`) and
 empty otherwise. No built-in is deprecated. A built-in rule's identity therefore
 reads `component/webservice@v1alpha1`, on `Origin.Rule`, on `LoweringStep.Rule` and
 in a `LoweringError` chain, where it read `component/webservice`.
@@ -869,7 +870,8 @@ one with neither asks for nothing). It asks about no need with a When, such as t
 `expose`, and about no capability binding. An unregistered trait type is an error.
 `pkg/oam/jsonschema` publishes the same kinds on a trait's schema as `x-launcher-api-kinds`
 (go-kure/launcher#2074). A built-in states every kind it can write outside Kubernetes' own
-groups, not what one use writes, so a gap can be too strict:
+groups and none of those groups (`networkpolicy` states none), not what one use writes, so a
+gap can be too strict:
 `monitoring` without rules, on a component with a Service, writes only a VMServiceScrape,
 yet a profile that lists only that kind gets VMRule and VMPodScrape as gaps.
 

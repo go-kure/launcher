@@ -449,48 +449,20 @@ func TestCertificateHandler_CanHandle(t *testing.T) {
 	}
 }
 
-func TestCertificateHandler_CapabilityRequired(t *testing.T) {
-	h := &traits.CertificateHandler{}
-	if !h.CapabilityRequired() {
-		t.Error("expected true")
+func TestCertificateHandler_ReadsNoCapability(t *testing.T) {
+	if _, ok := any(&traits.CertificateHandler{}).(oam.CapabilityAware); ok {
+		t.Error("the certificate trait takes its issuer from the classes, not from a capability")
 	}
 }
 
-func TestCertificateHandler_ValidateAndApplyDefaults_OK(t *testing.T) {
-	h := &traits.CertificateHandler{}
-	rendering := map[string]any{
-		"issuerRef": map[string]any{"name": "letsencrypt-prod"},
+func TestCertificateHandler_Apply_NoClass(t *testing.T) {
+	trait := &oam.Trait{
+		Type:       "certificate",
+		Properties: map[string]any{"name": "my-tls", "dnsNames": []any{"example.com"}},
 	}
-	out, err := h.ValidateAndApplyDefaults(rendering)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	ref, ok := out["issuerRef"].(map[string]any)
-	if !ok {
-		t.Fatalf("expected issuerRef map, got %T", out["issuerRef"])
-	}
-	if ref["kind"] != "ClusterIssuer" {
-		t.Errorf("expected default issuerRef.kind 'ClusterIssuer', got %q", ref["kind"])
-	}
-}
-
-func TestCertificateHandler_ValidateAndApplyDefaults_MissingIssuerRefName(t *testing.T) {
-	h := &traits.CertificateHandler{}
-	_, err := h.ValidateAndApplyDefaults(map[string]any{})
-	if err == nil {
-		t.Fatal("expected error for missing issuerRefName")
-	}
-}
-
-func TestCertificateHandler_ValidateAndApplyDefaults_UnknownField(t *testing.T) {
-	h := &traits.CertificateHandler{}
-	rendering := map[string]any{
-		"issuerRef":    map[string]any{"name": "letsencrypt-prod"},
-		"unknownField": "value",
-	}
-	_, err := h.ValidateAndApplyDefaults(rendering)
-	if err == nil {
-		t.Fatal("expected error for unknown field")
+	err := (&traits.CertificateHandler{}).Apply(trait, newApp("frontend", "default"), newBundle())
+	if err == nil || !strings.Contains(err.Error(), "no ClusterIssuer to sign the certificate") {
+		t.Fatalf("err = %v, want a refusal", err)
 	}
 }
 
@@ -499,9 +471,9 @@ func TestCertificateHandler_Apply_OK(t *testing.T) {
 	trait := &oam.Trait{
 		Type: "certificate",
 		Properties: map[string]any{
-			"name":      "my-tls",
-			"issuerRef": map[string]any{"name": "letsencrypt-prod", "kind": "ClusterIssuer"},
-			"dnsNames":  []any{"example.com"},
+			"name":     "my-tls",
+			"class":    "letsencrypt-prod",
+			"dnsNames": []any{"example.com"},
 		},
 	}
 	app := newApp("frontend", "default")
@@ -519,8 +491,8 @@ func TestCertificateHandler_Apply_MissingName(t *testing.T) {
 	trait := &oam.Trait{
 		Type: "certificate",
 		Properties: map[string]any{
-			"issuerRef": map[string]any{"name": "letsencrypt-prod"},
-			"dnsNames":  []any{"example.com"},
+			"class":    "letsencrypt-prod",
+			"dnsNames": []any{"example.com"},
 		},
 	}
 	app := newApp("frontend", "default")
@@ -535,8 +507,8 @@ func TestCertificateHandler_Apply_MissingDNSNames(t *testing.T) {
 	trait := &oam.Trait{
 		Type: "certificate",
 		Properties: map[string]any{
-			"name":      "my-tls",
-			"issuerRef": map[string]any{"name": "letsencrypt-prod"},
+			"name":  "my-tls",
+			"class": "letsencrypt-prod",
 		},
 	}
 	app := newApp("frontend", "default")
@@ -552,7 +524,7 @@ func TestCertificateConfig_Generate_OK(t *testing.T) {
 		Type: "certificate",
 		Properties: map[string]any{
 			"name":        "my-tls",
-			"issuerRef":   map[string]any{"name": "letsencrypt-prod", "kind": "ClusterIssuer"},
+			"class":       "letsencrypt-prod",
 			"dnsNames":    []any{"example.com"},
 			"duration":    "2160h",
 			"renewBefore": "360h",
@@ -577,9 +549,9 @@ func TestCertificateConfig_Generate_PrivateKey(t *testing.T) {
 	trait := &oam.Trait{
 		Type: "certificate",
 		Properties: map[string]any{
-			"name":      "my-tls",
-			"issuerRef": map[string]any{"name": "letsencrypt-prod", "kind": "ClusterIssuer"},
-			"dnsNames":  []any{"example.com"},
+			"name":     "my-tls",
+			"class":    "letsencrypt-prod",
+			"dnsNames": []any{"example.com"},
 			"privateKey": map[string]any{
 				"algorithm":      "ECDSA",
 				"size":           256,
@@ -619,9 +591,9 @@ func TestCertificateConfig_Generate_NoPrivateKey(t *testing.T) {
 	trait := &oam.Trait{
 		Type: "certificate",
 		Properties: map[string]any{
-			"name":      "my-tls",
-			"issuerRef": map[string]any{"name": "letsencrypt-prod"},
-			"dnsNames":  []any{"example.com"},
+			"name":     "my-tls",
+			"class":    "letsencrypt-prod",
+			"dnsNames": []any{"example.com"},
 		},
 	}
 	app := newApp("frontend", "default")
@@ -656,7 +628,7 @@ func TestCertificateHandler_Apply_PrivateKeyInvalid(t *testing.T) {
 				Type: "certificate",
 				Properties: map[string]any{
 					"name":       "my-tls",
-					"issuerRef":  map[string]any{"name": "letsencrypt-prod"},
+					"class":      "letsencrypt-prod",
 					"dnsNames":   []any{"example.com"},
 					"privateKey": pk,
 				},

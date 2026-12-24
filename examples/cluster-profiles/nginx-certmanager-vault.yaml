@@ -3,16 +3,17 @@ kind: ClusterProfile
 metadata:
   name: prod-nginx
 spec:
+  classes:
+    - name: letsencrypt-prod
+      type: cert-manager.io/v1/ClusterIssuer
+      default: true
+      serves:
+        - public
   capabilities:
     expose:
       rendering:
         controllerType: ingress
         ingressClassName: nginx
-    certificate:
-      rendering:
-        issuerRef:
-          name: letsencrypt-prod
-          kind: ClusterIssuer
     external-secret:
       rendering:
         secretStoreRef:

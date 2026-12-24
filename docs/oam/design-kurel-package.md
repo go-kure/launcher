@@ -268,7 +268,7 @@ runtime:
 | `expose` | yes — `controllerType` | Dispatches to `ingress` or `httproute` based on platform |
 | `ingress` | no | Kubernetes Ingress |
 | `httproute` | no | Gateway API HTTPRoute |
-| `certificate` | yes — `issuerRef` | cert-manager Certificate |
+| `certificate` | no — the ClusterIssuer comes from the profile's `classes`, by `class` | cert-manager Certificate |
 | `external-secret` | no — the store comes from an authored `secretStoreRef`, an optional `secretStoreRef` rendering, or an authored `provider` fallback | ExternalSecrets ExternalSecret |
 | `networkpolicy` | no | Kubernetes NetworkPolicy |
 | `cilium-networkpolicy` | no | CiliumNetworkPolicy |

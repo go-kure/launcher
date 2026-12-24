@@ -21,7 +21,7 @@ A consumer passes its own `*oam.Transformer`. The probes bring their own policie
 | `Probe`, `Fill` | One document, and one fill it shows: path, source in each state, and the value an author can write for it. |
 | `ProbePolicy()`, `NoPolicy()` | The two policy states. |
 | `Run(tr, components, policy)` | Validate, transform with provenance, generate: the report and the marshalled objects. |
-| `RunWith(tr, components, policy, caps)` | `Run` with the capability bindings the transform runs with. A probe states its own in `Probe.Capabilities`. |
+| `RunWith(tr, components, policy, caps)` | `Run` with the capability bindings the transform runs with. A probe states its own in `Probe.Capabilities`, and the Cluster Profile classes it runs with in `Probe.Classes`, which the checks pass too. |
 | `CheckDeclaredDefaults` | Check A. |
 | `CheckReportedFillsAreReal` | Check B. |
 | `CheckProbePolicyCoversEveryDefault` | Check E. |
@@ -76,7 +76,7 @@ no constraints and the report holds no entry; the document with the policy runs 
 holds it), and `provider` and, without a policy default, `replicas` on `postgresql`.
 
 The trait probes put one trait on a raw deployment, with the capability bindings the transform
-runs with (`Probe.Capabilities`), and name the fills the report holds under the trait
+runs with (`Probe.Capabilities` and `Probe.Classes`), and name the fills the report holds under the trait
 (`Fill.Trait`): `certificate`, `external-secret`, `volsync`, `scaler`, `networkpolicy`,
 `ingress`, `httproute` (also the gateway namespace of a platform gateway), `pvc` (also a
 document that mounts the claim, where the report names `strategy.type` too, a field of the
@@ -88,9 +88,8 @@ probes:
 
 - Check A reads declared defaults of components and not of traits, so a declared trait
   default no row names is not seen by it.
-- The `issuerRef.kind` and `gatewayNamespace` rows state sources and no value: an author
-  cannot write that path alone, or the platform owns it, so check B does not show that the
-  library applies them.
+- The `gatewayNamespace` rows state sources and no value: the platform owns that path, so
+  check B does not show that the library applies them.
 - The computed fills (names, backends, a target secret, the repository of a backup) have
   rows that state sources only: no value an author writes is the computed one, so check B
   does not show that the library applies them.

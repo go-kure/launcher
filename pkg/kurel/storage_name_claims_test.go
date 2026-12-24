@@ -84,15 +84,14 @@ func TestStorageClaims_FluxInputClaimedWhereItLands(t *testing.T) {
 }
 
 // certificateRule is a trait lowering rule that emits a certificate trait whose
-// Secret is secretName, as a platform's own rule may. An emitted trait takes no
-// capability rendering, so the rule names the issuer.
+// Secret is secretName, as a platform's own rule may. The emitted trait takes
+// the default issuer class.
 type certificateRule struct{ secretName string }
 
 func (certificateRule) TraitType() string { return "issued-tls" }
 
 func (r certificateRule) LowerTrait(_ *oam.Trait, _ oam.LoweringContext) (oam.LoweringResult, error) {
 	cert := wholeNamed(certificateTrait(r.secretName))
-	cert.Properties["issuerRef"] = map[string]any{"name": "letsencrypt-prod", "kind": "ClusterIssuer"}
 	return oam.LoweringResult{Traits: []oam.Trait{cert}}, nil
 }
 
@@ -108,7 +107,7 @@ func certificateRuleTransformErr(secretName, fluxNamespace string, comps ...oam.
 	}
 	tr := NewBuiltinTransformer()
 	tr.RegisterTraitLowering(certificateRule{secretName: secretName})
-	_, err := tr.Transform(app, oam.TransformContext{FluxNamespace: fluxNamespace, Domain: kurelDomain})
+	_, err := tr.Transform(app, oam.TransformContext{FluxNamespace: fluxNamespace, Domain: kurelDomain, Classes: prodIssuerClasses()})
 	return err
 }
 

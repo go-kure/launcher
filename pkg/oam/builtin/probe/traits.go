@@ -38,9 +38,6 @@ func derived(trait, path string) Fill {
 // not meet is not seen, and a trait with no probe here is not covered.
 func traitProbes() []Probe {
 	tf := traitFill
-	issuer := map[string]oam.CapabilityBinding{"certificate": {Rendering: map[string]any{
-		"issuerRef": map[string]any{"name": "letsencrypt"},
-	}}}
 	peer := map[string]any{"podSelector": map[string]any{"matchLabels": map[string]any{"app": "client"}}}
 	route := func(match map[string]any) map[string]any {
 		return map[string]any{
@@ -76,17 +73,15 @@ func traitProbes() []Probe {
 	baseline := withTrait("deployment with a baseline security context", oam.Trait{Type: "security-context", Properties: map[string]any{
 		"psaLevel": "baseline",
 	}}, nil, nil)
+	certificate := withTrait("deployment with a certificate", oam.Trait{Type: "certificate", Properties: map[string]any{
+		"name": "tls", "dnsNames": []any{"a.example.com"},
+	}}, nil, []Fill{
+		tf("certificate", "duration", "2160h", "100h"),
+		tf("certificate", "renewBefore", "360h", "10h"),
+	})
+	certificate.Classes = []oam.ClusterClass{{Name: "letsencrypt", Type: "cert-manager.io/v1/ClusterIssuer", Default: true}}
 	return []Probe{
-		spread, secure, baseline,
-		withTrait("deployment with a certificate", oam.Trait{Type: "certificate", Properties: map[string]any{
-			"name": "tls", "dnsNames": []any{"a.example.com"},
-		}}, issuer, []Fill{
-			tf("certificate", "duration", "2160h", "100h"),
-			tf("certificate", "renewBefore", "360h", "10h"),
-			// The issuer is rendered without a kind, so the handler fills it. An author
-			// writes the kind with a name, which a lone path cannot: no value is stated.
-			{Component: "app", Trait: "certificate", Path: "issuerRef.kind", WithPolicy: oam.SourceBuiltin, WithoutPolicy: oam.SourceBuiltin},
-		}),
+		spread, secure, baseline, certificate,
 		withTrait("deployment with an external secret", oam.Trait{Type: "external-secret", Properties: map[string]any{
 			"secretName":     "db",
 			"secretStoreRef": map[string]any{"name": "vault"},

@@ -25,11 +25,8 @@ func fluxNSBuild(t *testing.T, hook func(oam.NameRequest) (string, bool), comps 
 		Metadata:   oam.Metadata{Name: "app", Namespace: "default"},
 		Spec:       oam.ApplicationSpec{Components: comps},
 	}
-	capabilities := map[string]oam.CapabilityBinding{
-		"certificate": {Rendering: map[string]any{"issuerRef": map[string]any{"name": "letsencrypt-prod", "kind": "ClusterIssuer"}}},
-	}
 	cluster, err := NewBuiltinTransformer().Transform(app, oam.TransformContext{
-		FluxNamespace: fluxNSTarget, Domain: kurelDomain, Capabilities: capabilities, Naming: hook,
+		FluxNamespace: fluxNSTarget, Domain: kurelDomain, Classes: prodIssuerClasses(), Naming: hook,
 	})
 	if err != nil {
 		return nil, err

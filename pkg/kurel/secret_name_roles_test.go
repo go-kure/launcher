@@ -42,7 +42,7 @@ const namingSecretTraits = `        - type: expose
 
 // withManagedTLS gives ctx the expose capability of an ingress controller with
 // a cert-manager cluster issuer, so the expose trait manages its Ingress's TLS,
-// and the certificate capability's issuer.
+// and a default issuer class for the certificate trait.
 func withManagedTLS(ctx oam.TransformContext) oam.TransformContext {
 	ctx.Capabilities = map[string]oam.CapabilityBinding{
 		"expose": {Rendering: map[string]any{
@@ -50,10 +50,8 @@ func withManagedTLS(ctx oam.TransformContext) oam.TransformContext {
 			"ingressClassName":         "nginx",
 			"certManagerClusterIssuer": "letsencrypt",
 		}},
-		"certificate": {Rendering: map[string]any{
-			"issuerRef": map[string]any{"name": "letsencrypt"},
-		}},
 	}
+	ctx.Classes = prodIssuerClasses()
 	return ctx
 }
 

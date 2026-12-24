@@ -12,12 +12,10 @@ import (
 // creates is named `<component>-<trait name>` (go-kure/launcher#2075), and a
 // property that refers to an object is written with that whole name.
 
-// traitNamesProfile is testClusterYAML with the capability the certificate
+// traitNamesProfile is testClusterYAML with the issuer class the certificate
 // trait needs.
-const traitNamesProfile = testClusterYAML + `    certificate:
-      rendering:
-        issuerRef:
-          name: letsencrypt
+const traitNamesProfile = testClusterYAML + `  classes:
+    - {name: letsencrypt, type: cert-manager.io/v1/ClusterIssuer, default: true}
 `
 
 // namedTraits is one trait of each of the five types, under names every

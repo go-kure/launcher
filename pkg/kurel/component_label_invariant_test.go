@@ -56,6 +56,8 @@ kind: ClusterProfile
 metadata:
   name: test-cluster
 spec:
+  classes:
+    - {name: letsencrypt-prod, type: cert-manager.io/v1/ClusterIssuer, default: true}
   capabilities:
     expose:
       rendering:
@@ -64,11 +66,6 @@ spec:
         networkPolicy:
           trafficSources:
             - namespace: ingress-nginx
-    certificate:
-      rendering:
-        issuerRef:
-          name: letsencrypt-prod
-          kind: ClusterIssuer
     external-secret:
       rendering:
         secretStoreRef:

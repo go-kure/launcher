@@ -3,7 +3,7 @@ package oam
 // The vocabulary is the one list of class aliases and well-known cluster facts (go-kure/launcher#2074).
 // docs/oam/vocabulary.md is written from it. ParseClusterProfile holds a profile's aliases and facts to it.
 
-// ClassFallback says what is to happen when no class of a cluster serves an alias. A build applies it to storage aliases.
+// ClassFallback says what is to happen when no class of a cluster serves an alias. A build applies it to storage and issuer aliases.
 type ClassFallback string
 
 const (
