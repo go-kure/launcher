@@ -2401,9 +2401,10 @@ does not generate itself.
    `self.selector`) uses the application and component labels. A Service with no `selector`, and a
    trait's selector on a part that runs no pods, takes the pods of its own name, else the one part
    with pods emitted beside it, else the one part with pods of the component. An object a trait
-   emits takes the pods that trait emitted, else those of the part the trait is on. More than one
-   is a build error that names them; where what is searched may run pods launcher cannot see (a Helm
-   chart, a passthrough object), it selects the component.
+   emits takes the pods that trait emitted, else those of the part the trait is on; a component a
+   trait emitted that is itself split is searched first. More than one is a build error that names
+   them; where what is searched may run pods launcher cannot see (a Helm chart, a passthrough
+   object), it selects the component.
 
    The domain is `gokure.dev` by default; a platform that builds through the library may give its own.
    `app.kubernetes.io/version` is the package version without its `v`; the image tag can
