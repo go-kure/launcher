@@ -414,9 +414,9 @@ func TestLibraryFunctionRefusals(t *testing.T) {
 		{"NaN", "yaml.encode(0.0 / 0.0)", "NaN"},
 		{"a yaml alias", `yaml.parse('a: &x [1]\nb: *x').hasValue()`, "alias"},
 		{"yaml keys with one text", `yaml.parse('{1: a, "1": b}').hasValue()`, "same text"},
-		{"a bad pattern", "regex.extract('a', '(').hasValue()", "missing closing"},
+		{"a bad pattern", "regex.extract('a', '(').hasValue()", "invalid regular expression"},
 		{"two capture groups", "regex.extract('a', '(a)(b)').hasValue()", "capturing group"},
-		{"a bad replacement", `regex.replace('a', 'a', '\\2')`, "group"},
+		{"a bad replacement", `regex.replace('a', 'a', '\\2')`, "invalid replacement string"},
 		{"a bad base64 text", "base64.decode('!!')", "illegal base64"},
 	}
 	for _, tc := range cases {
@@ -477,7 +477,7 @@ func TestLibraryFunctionsAreBounded(t *testing.T) {
 	// The conditional keeps cel-go from checking the arguments at compile.
 	t.Run("format of an optional", func(t *testing.T) {
 		got, err := evalValue(t, nested4(60, "'%s'.format(true ? [[1, optional.of(d)]] : [])"))
-		if err == nil || !strings.Contains(err.Error(), "optional_type") {
+		if err == nil || !strings.HasSuffix(err.Error(), "format: an argument does not fit its clause") {
 			t.Errorf("got %.100v, %v, want the format error for an optional", got, err)
 		}
 	})

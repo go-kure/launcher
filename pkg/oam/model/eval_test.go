@@ -646,7 +646,7 @@ func TestCostLimit(t *testing.T) {
 // limit is 1,000,000 bytes. Each hostile row builds a result of several megabytes with replace or
 // join, or a list of more than 1,000,000 elements with lists.range. A row passes when the
 // evaluation stops with the stop that row names, or the result is within the limit. replace and
-// join must stop with ErrCostLimit. lists.range(1000001) must stop with the exact refusal of
+// join must stop with ErrCostLimit. lists.range(1000001) must stop with the refusal of
 // cel-go, which has its own cap of 1,000,000 elements: any other error fails the row, and so does a
 // cel-go that lifts the cap. A row that fails shows that nothing bounds it, and then the size check
 // moves to its own overloads in another pull request. format is not tested here: cost does not
@@ -690,9 +690,9 @@ func TestReplaceGrowth(t *testing.T) {
 		})
 	}
 	costStop := func(err error) bool { return errors.Is(err, ErrCostLimit) }
-	// The text is the refusal of cel-go v0.31.0 for a count of 1,000,001.
+	// The reason of a refusal by lists.range itself, which cel-go gives for its cap.
 	rangeCap := func(err error) bool {
-		return strings.Contains(err.Error(), "lists.range: size 1000001 exceeds maximum allowed (1000000)")
+		return strings.Contains(err.Error(), "lists.range: the size is not allowed")
 	}
 	hostile := []struct {
 		name, expr string

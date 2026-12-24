@@ -409,7 +409,7 @@ func (e *budgetedFormat) run(f *interpreter.ExecutionFrame, vals []ref.Val) ref.
 			// order, so a map that holds both would give one of two errors. The quantity is
 			// refused here, after the whole walk.
 			if found.quantity {
-				return types.NewErr("format: a %s value cannot be printed: write string(value)", quantityType.TypeName())
+				return refusef("format: a %s value cannot be printed: write string(value)", quantityType.TypeName())
 			}
 			// cel-go prints any key, also a list, whose text it builds again at each map that
 			// holds it, outside the budget. Only the key types of CEL are printed.
@@ -419,7 +419,7 @@ func (e *budgetedFormat) run(f *interpreter.ExecutionFrame, vals []ref.Val) ref.
 			// cel-go sorts the entries of a map by the printed keys, so two keys that print
 			// alike would keep the order in which the map was read.
 			if found.alikeKeys {
-				return types.NewErr("format: a map holds two keys that print alike, so it has no one printed form")
+				return refusef("format: a map holds two keys that print alike, so it has no one printed form")
 			}
 		}
 	}
@@ -505,7 +505,7 @@ func keyTypeError(name string) ref.Val {
 	case types.DoubleType.TypeName(), types.TimestampType.TypeName(), types.DurationType.TypeName():
 		write = "write string(key)"
 	}
-	return types.NewErr("format: a map key of type %s cannot be printed: %s", name, write)
+	return refusef("format: a map key of type %s cannot be printed: %s", name, write)
 }
 
 // printAlike reports whether two of the keys of a map print as one text, as a string, an int, a
@@ -721,7 +721,7 @@ func sortByKeys(list, keys traits.Lister) ref.Val {
 	}
 	elem := keys.Get(types.IntZero)
 	if _, ok := elem.(traits.Comparer); !ok {
-		return types.NewErr("list elements must be comparable")
+		return refusef("list elements must be comparable")
 	}
 	sortedIndices := make([]ref.Val, 0, listLength)
 	for i := types.IntZero; i < listLength; i++ {
@@ -738,7 +738,7 @@ func sortByKeys(list, keys traits.Lister) ref.Val {
 		return iKey.(traits.Comparer).Compare(jKey) == types.IntNegOne
 	})
 	if err != nil {
-		return types.WrapErr(err)
+		return refuse(err)
 	}
 	sorted := make([]ref.Val, 0, listLength)
 	for _, sortedIdx := range sortedIndices {

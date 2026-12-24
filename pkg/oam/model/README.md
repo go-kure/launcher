@@ -839,6 +839,13 @@ null because the input did not write it (see "The three states of a field"). An 
 absent from `Scope.Inputs` is null. Null in
 mixed text is an error that names the site, never the text `null` and never an empty string.
 
+**Errors.** A failed evaluation names the site and a reason, and never a value of an input: a
+credential written in the wrong place would reach a log. A refusal that this package words (a
+cost limit, a quantity, `json.parse`, `yaml.parse`, a time zone name) is printed as written. A
+failure of cel-go is printed as one of a fixed list of reasons, such as `no such key`, `index out
+of bounds` or `invalid type conversion`, and any other as `evaluation failed`. The error does not
+wrap the cel-go error. The message of a check is the author's own text and stays as written.
+
 **Numbers.** A NaN or an infinity has no place in a document. A single hole, or a list or map
 inside it, that holds one fails with `ErrNonFinite`, and so does a double of that kind in text. An
 explicit `string(1.0 / 0.0)` is text and is not refused: the author asked for the conversion.
