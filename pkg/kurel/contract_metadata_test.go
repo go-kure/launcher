@@ -2,6 +2,7 @@ package kurel
 
 import (
 	"maps"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -122,7 +123,7 @@ func TestNewBuiltinTransformer_PublishesPostgresqlPlatformNeeds(t *testing.T) {
 		{Capability: "postgresql.cnpg.io"},
 		{Capability: "barmancloud.cnpg.io", When: "backup or recovery set"},
 	}
-	if !slices.Equal(got, want) {
+	if !reflect.DeepEqual(got, want) {
 		t.Errorf(`HandlerContracts().Components["postgresql"].PlatformNeeds =
 %+v
 want

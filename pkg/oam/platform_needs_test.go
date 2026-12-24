@@ -120,7 +120,7 @@ func TestHandlerContracts_PlatformNeeds(t *testing.T) {
 		"bare":  &needyComponentHandler{typ: "bare"},
 	}, nil)
 	set := tr.HandlerContracts().Components
-	if !slices.Equal(set["needy"].PlatformNeeds, declared) {
+	if !reflect.DeepEqual(set["needy"].PlatformNeeds, declared) {
 		t.Errorf("needy PlatformNeeds = %+v, want %+v", set["needy"].PlatformNeeds, declared)
 	}
 	if got := set["bare"].PlatformNeeds; got != nil {

@@ -22,6 +22,9 @@ const (
 	// KeyContract holds a type's contract "family", "version" and
 	// "deprecationMessage", each where stated.
 	KeyContract = "x-launcher-contract"
+	// KeyAPIKinds lists, on a type, the API kinds it needs on every use, as
+	// group/version/Kind: the PlatformNeed.Kinds of the needs without a When.
+	KeyAPIKinds = "x-launcher-api-kinds"
 	// KeyPlatformReserved is PropertySchema.PlatformReserved: true where the
 	// property is the platform's to write.
 	KeyPlatformReserved = "x-launcher-platform-reserved"
@@ -132,6 +135,17 @@ func facts(out map[string]any, entry oam.TypeCatalogEntry, contract oam.Contract
 	}
 	if contract.Deprecated {
 		out["deprecated"] = true
+	}
+
+	var kinds []string
+	for _, need := range contract.PlatformNeeds {
+		if need.When == "" {
+			kinds = append(kinds, need.Kinds...)
+		}
+	}
+	if len(kinds) > 0 {
+		slices.Sort(kinds)
+		out[KeyAPIKinds] = list(slices.Compact(kinds))
 	}
 }
 

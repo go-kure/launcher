@@ -2,6 +2,7 @@ package kurel
 
 import (
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -9,6 +10,7 @@ import (
 	"k8s.io/client-go/kubernetes/scheme"
 
 	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/jsonschema"
 )
 
 // The platform needs a built-in declares are the API groups its output needs the
@@ -275,6 +277,162 @@ func TestBuiltins_TraitOptionalObjectsAreDeclared(t *testing.T) {
 				t.Fatalf("the render holds no %s", tc.kind)
 			}
 		})
+	}
+}
+
+// customKinds adds to set each document of docs whose group is not base, as
+// group/version/Kind.
+func customKinds(set map[string]bool, docs []map[string]any) {
+	for _, doc := range docs {
+		if !isBaseGroup(objectGroup(doc)) {
+			apiVersion, _ := doc["apiVersion"].(string)
+			kind, _ := doc["kind"].(string)
+			set[apiVersion+"/"+kind] = true
+		}
+	}
+}
+
+// declaredKinds is the sorted set of the API kinds a built-in declares.
+func declaredKinds(meta oam.ContractMetadata) []string {
+	set := map[string]bool{}
+	for _, need := range meta.PlatformNeeds {
+		for _, kind := range need.Kinds {
+			set[kind] = true
+		}
+	}
+	return slices.Sorted(maps.Keys(set))
+}
+
+// TestBuiltins_TraitPlatformKindsAreWhatTheyEmit holds the API kinds each trait
+// declares to the custom resources it can write, in both directions: the kinds
+// its renders add to the host's output are exactly the declared ones. A render
+// writes one choice, so the traits with a second object have a render for it. A
+// trait rule declares a superset, held to its targets instead.
+func TestBuiltins_TraitPlatformKindsAreWhatTheyEmit(t *testing.T) {
+	contracts := NewBuiltinTransformer().HandlerContracts().Traits
+	rules := builtinTraitLoweringRules()
+	webHost, webProps := webserviceHost()
+	workerProps := map[string]any{"image": "example.com/app:1"}
+	volsync := traitLabelFixtures["volsync"]
+	restore := maps.Clone(volsync.props)
+	restore["restore"] = map[string]any{"capacity": "10Gi"}
+	type render struct {
+		host      string
+		hostProps map[string]any
+		props     map[string]any
+	}
+	more := map[string][]render{
+		"volsync": {{volsync.host, volsync.hostProps, restore}},
+		"monitoring": {
+			{webHost, webProps, map[string]any{"rules": []any{map[string]any{
+				"name": "alerts", "rules": []any{map[string]any{"alert": "Down", "expr": "up == 0"}}}}}},
+			// A host with no Service is scraped through its pods.
+			{"worker", workerProps, map[string]any{"port": 9090}},
+		},
+	}
+	for _, trait := range slices.Sorted(maps.Keys(traitLabelFixtures)) {
+		if _, isRule := rules[trait]; isRule {
+			continue
+		}
+		t.Run(trait, func(t *testing.T) {
+			fx := traitLabelFixtures[trait]
+			first := render{fx.host, fx.hostProps, fx.props}
+			if first.host == "" {
+				first.host, first.hostProps = webHost, webProps
+			}
+			emitted := map[string]bool{}
+			for _, r := range append([]render{first}, more[trait]...) {
+				alone, with := map[string]bool{}, map[string]bool{}
+				customKinds(alone, renderLabelInvariant(t, labelInvariantApp("widget", r.host, r.hostProps, "", nil)))
+				customKinds(with, renderLabelInvariant(t, labelInvariantApp("widget", r.host, r.hostProps, trait, r.props)))
+				for kind := range with {
+					if !alone[kind] {
+						emitted[kind] = true
+					}
+				}
+			}
+			got, want := declaredKinds(contracts[trait]), slices.Sorted(maps.Keys(emitted))
+			if !slices.Equal(got, want) {
+				t.Errorf("%s declares the kinds %v, its renders add %v", trait, got, want)
+			}
+		})
+	}
+	for name, rule := range rules {
+		declarer, ok := rule.(oam.LoweringTargetDeclarer)
+		if !ok {
+			continue // TestBuiltins_TraitRulePlatformNeedsAreTheirTargets fails on it
+		}
+		union := map[string]bool{}
+		for _, target := range declarer.LoweringTargets().TraitTypes {
+			for _, kind := range declaredKinds(contracts[target]) {
+				union[kind] = true
+			}
+		}
+		if got, want := declaredKinds(contracts[name]), slices.Sorted(maps.Keys(union)); !slices.Equal(got, want) {
+			t.Errorf("trait rule %q declares the kinds %v, the traits it lowers into declare %v", name, got, want)
+		}
+	}
+}
+
+// TestBuiltinTransformer_CanFill: what a profile lacks for a built-in trait
+// (go-kure/launcher#2074).
+func TestBuiltinTransformer_CanFill(t *testing.T) {
+	const storageClass = "storage.k8s.io/v1/StorageClass"
+	tr := NewBuiltinTransformer()
+	classed := oam.ClusterProfileSpec{Classes: []oam.ClusterClass{{Name: "gp3", Type: storageClass}}}
+	monitored := oam.ClusterProfileSpec{APIs: []string{"operator.victoriametrics.com"}}
+	for name, tc := range map[string]struct {
+		trait   string
+		profile oam.ClusterProfileSpec
+		want    []oam.FillGap
+	}{
+		"pvc without a StorageClass class": {"pvc", oam.ClusterProfileSpec{APIs: []string{"storage.k8s.io"}},
+			[]oam.FillGap{{Property: "class", Kinds: []string{storageClass}}}},
+		"pvc with one": {"pvc", classed, nil},
+		"monitoring without its API": {"monitoring", classed, []oam.FillGap{
+			{Capability: "operator.victoriametrics.com", Kinds: []string{"operator.victoriametrics.com/v1beta1/VMPodScrape"}},
+			{Capability: "operator.victoriametrics.com", Kinds: []string{"operator.victoriametrics.com/v1beta1/VMRule"}},
+			{Capability: "operator.victoriametrics.com", Kinds: []string{"operator.victoriametrics.com/v1beta1/VMServiceScrape"}},
+		}},
+		"monitoring with its API": {"monitoring", monitored, nil},
+		// The need of expose holds only for one controller type.
+		"expose on an empty profile": {"expose", oam.ClusterProfileSpec{}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := tr.CanFill(tc.trait, tc.profile)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("CanFill(%q) = %+v, want %+v", tc.trait, got, tc.want)
+			}
+		})
+	}
+	if _, err := tr.CanFill("nosuch", classed); err == nil {
+		t.Error("CanFill answers for a trait type that is not registered")
+	}
+}
+
+// TestBuiltinTransform_TraitSchemasPublishTheirAPIKinds: a trait's exported
+// schema carries the API kinds it needs on every use, and none that only one use
+// needs.
+func TestBuiltinTransform_TraitSchemasPublishTheirAPIKinds(t *testing.T) {
+	all, err := jsonschema.Types(NewBuiltinTransformer())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for trait, want := range map[string]any{
+		"monitoring": []any{
+			"operator.victoriametrics.com/v1beta1/VMPodScrape",
+			"operator.victoriametrics.com/v1beta1/VMRule",
+			"operator.victoriametrics.com/v1beta1/VMServiceScrape",
+		},
+		"expose": nil,
+		"pvc":    nil,
+	} {
+		if got := all.Traits[trait][jsonschema.KeyAPIKinds]; !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: %s = %v, want %v", trait, jsonschema.KeyAPIKinds, got, want)
+		}
 	}
 }
 

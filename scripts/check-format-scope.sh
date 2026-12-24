@@ -191,6 +191,9 @@ LEFT_OUT_PATHS=(
   # A listing of the registered types for a client (go-kure/launcher#1631): it reads no document and refuses
   # none.
   pkg/oam/type_catalog.go
+  # What a ClusterProfile lacks for a trait type, for a program that asks (go-kure/launcher#2074):
+  # it reads no document, and no build calls it.
+  pkg/oam/canfill.go
   # The refusal is decided elsewhere (go-kure/launcher#1362, go-kure/launcher#1367).
   pkg/oam/policy_refusal.go
   pkg/oam/hook_group_name.go

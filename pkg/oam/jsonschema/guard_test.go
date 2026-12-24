@@ -18,8 +18,8 @@ var notWritten = map[string]string{
 	"TypeCatalogEntry.ShortName":              "it is the leading label of the qualified name",
 	"ContractMetadata.RequiredCapabilityKeys": "names capability bindings, which the kurel rebuild removes",
 	"ContractMetadata.Prerequisites":          "a fact of a build, not of the type's properties",
-	"ContractMetadata.PlatformNeeds":          "a fact of a build, not of the type's properties",
 	"ContractMetadata.Readiness":              "a fact of a build, not of the type's properties",
+	"PlatformNeed.Capability":                 "the group of its Kinds, which are written",
 }
 
 type contractProbe struct{ md oam.ContractMetadata }
@@ -54,7 +54,7 @@ func TestEveryFieldReachesTheOutput(t *testing.T) {
 	checkFields(t, oam.AtLeastOneGroup{Keys: []string{"a"}}, func(t *testing.T, v oam.AtLeastOneGroup) any {
 		return object(t, nil, nil, []oam.AtLeastOneGroup{v})
 	})
-	checkFields(t, oam.ContractMetadata{}, func(t *testing.T, v oam.ContractMetadata) any {
+	contract := func(t *testing.T, v oam.ContractMetadata) any {
 		tr := oam.NewTransformer(nil, nil)
 		tr.RegisterComponent("probe", contractProbe{v})
 		all, err := Types(tr)
@@ -62,6 +62,11 @@ func TestEveryFieldReachesTheOutput(t *testing.T) {
 			t.Fatal(err)
 		}
 		return all.Components["probe"]
+	}
+	checkFields(t, oam.ContractMetadata{}, contract)
+	// A need with a When is not written, so its other fields are read without one.
+	checkFields(t, oam.PlatformNeed{Kinds: []string{"g/v1/K"}}, func(t *testing.T, v oam.PlatformNeed) any {
+		return contract(t, oam.ContractMetadata{PlatformNeeds: []oam.PlatformNeed{v}})
 	})
 	checkFields(t, oam.TypeCatalogEntry{Position: oam.PositionTrait, Key: "a", QualifiedName: "a@v1"}, func(_ *testing.T, v oam.TypeCatalogEntry) any {
 		out := map[string]any{}
@@ -132,7 +137,9 @@ func other(t *testing.T, v reflect.Value, depth int) {
 	case reflect.Struct:
 		for i := range v.NumField() {
 			// A declaration holds one of Type and Types: a filled one holds Type.
-			both := v.Type() == reflect.TypeFor[oam.PropertySchema]() && v.Type().Field(i).Name == "Types"
+			// A need with a When holds for one use only, and is not written.
+			both := v.Type() == reflect.TypeFor[oam.PropertySchema]() && v.Type().Field(i).Name == "Types" ||
+				v.Type() == reflect.TypeFor[oam.PlatformNeed]() && v.Type().Field(i).Name == "When"
 			if v.Type().Field(i).IsExported() && !both {
 				other(t, v.Field(i), depth+1)
 			}

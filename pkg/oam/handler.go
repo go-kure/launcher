@@ -272,6 +272,10 @@ type PlatformNeed struct {
 	// When says which use of the entity needs it, as text for a reader that
 	// nothing parses, e.g. "backup or recovery set"; "" when every use does.
 	When string
+	// Kinds lists, as group/version/Kind, every object of Capability the entity
+	// can write. A built-in trait states them; Transformer.CanFill reads them,
+	// and pkg/oam/jsonschema publishes those of a need without a When.
+	Kinds []string
 }
 
 // ContractReadiness is one entry of ContractMetadata.Readiness: one kind of

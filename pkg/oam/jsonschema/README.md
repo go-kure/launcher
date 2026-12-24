@@ -33,6 +33,11 @@ On a type:
 | `x-launcher-type` | `name`, the qualified type name; `level`, `base` or `composite`, where the type states one |
 | `x-launcher-contract` | `family`, `version` and `deprecationMessage` of the handler's contract, each where stated |
 | `deprecated` | the standard keyword, `true` where the contract says so |
+| `x-launcher-api-kinds` | the API kinds the type needs on every use, as sorted `group/version/Kind` strings: `oam.PlatformNeed.Kinds` of each need without a `When`. Only traits state any; absent where there is none |
+
+`Transformer.CanFill(traitType, clusterProfileSpec)` answers whether a profile can fill a trait, and says what is
+missing. A program that holds only the schemas asks the same of them: each kind under `x-launcher-api-kinds` is served
+(`ClusterProfileSpec.ServesAPI`), and each property with `x-launcher-of` has a class of one of those kinds.
 
 On a property:
 
@@ -62,8 +67,8 @@ The schema **refuses** what launcher accepts:
 | a required key in another letter case, on an open object a handler decodes into an API type | launcher reads it as the declared key; JSON Schema has no case-insensitive names |
 | a required key left out that a component's capability default would supply | the schema describes the whole element |
 | no key of a required exclusive group, or of an at-least-one group, at the top level of a type | as above |
-| `scope` on a trait whose schema does not declare it | launcher reads it on any trait to pick a capability binding |
-| an unquoted date at a field that takes no string, decoded into an API type and declaring no enum | launcher leaves a date there to the decode; the schema holds it to the declared type |
+| `scope`, a string or `null`, on a trait whose closed schema does not declare it | launcher reads it on any trait to pick a capability binding |
+| an unquoted date at a field that takes no string, decoded into an API type and declaring no enum | only authored validation accepts it, and the handler's decode refuses it, as the schema does |
 
 The schema **accepts** what launcher refuses:
 
