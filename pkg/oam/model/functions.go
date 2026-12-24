@@ -337,11 +337,13 @@ func (e *budgetedParse) run(b *compareBudget, vals []ref.Val) ref.Val {
 			dec := yaml.NewDecoder(strings.NewReader(string(str)))
 			var seen yamlSeen
 			noValue := false
+			documents := 0
 			for {
 				var doc yaml.Node
 				if dec.Decode(&doc) != nil {
 					break
 				}
+				documents++
 				err := checkYAMLNode(&doc, &seen)
 				if errors.Is(err, errNoValue) {
 					noValue = true
@@ -356,7 +358,8 @@ func (e *budgetedParse) run(b *compareBudget, vals []ref.Val) ref.Val {
 			}
 			// a text within maxValueSize has pairs that fit an int after the division
 			b.pay(int(seen.pairs / keyPairsPerStep))
-			if seen.asText {
+			// cel-go gives no value for a text with two documents, as written
+			if seen.asText && documents == 1 {
 				text, fits, err := writtenAgain(string(str))
 				switch {
 				case errors.Is(err, errNoValue):

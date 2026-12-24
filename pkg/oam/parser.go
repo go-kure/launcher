@@ -141,23 +141,26 @@ func ParsePackage(data []byte) (*Package, error) {
 // packageParseError converts a yaml decode error into a ParseError for Package documents.
 // Parallel to yamlParseError but uses "Package" as the document kind.
 func packageParseError(err error) *errors.ParseError {
-	var typeErr *yaml.TypeError
-	if stderrors.As(err, &typeErr) && len(typeErr.Errors) > 0 {
-		line := extractYAMLLine(typeErr.Errors[0])
-		return errors.NewParseError("Package", "", line, 0, err)
-	}
-	return errors.NewParseError("Package", "", 0, 0, err)
+	return errors.NewParseError("Package", "", errorLine(err), 0, err)
 }
 
 // yamlParseError converts a yaml decode error into a ParseError,
-// extracting line information from yaml.TypeError when available.
+// with the line where the error names one.
 func yamlParseError(err error) *errors.ParseError {
+	return errors.NewParseError("Application", "", errorLine(err), 0, err)
+}
+
+// errorLine is the line an error of a decode names, or 0.
+func errorLine(err error) int {
+	var dup *duplicateKey
+	if stderrors.As(err, &dup) {
+		return dup.line
+	}
 	var typeErr *yaml.TypeError
 	if stderrors.As(err, &typeErr) && len(typeErr.Errors) > 0 {
-		line := extractYAMLLine(typeErr.Errors[0])
-		return errors.NewParseError("Application", "", line, 0, err)
+		return extractYAMLLine(typeErr.Errors[0])
 	}
-	return errors.NewParseError("Application", "", 0, 0, err)
+	return 0
 }
 
 // extractYAMLLine parses the line number from a yaml.TypeError error string.
