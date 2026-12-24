@@ -55,7 +55,6 @@ func TestParsedKeysAndDatesAreTheirText(t *testing.T) {
 		"'2026-01-01' in yaml.parse(inputs.image).value()":                      "2026-01-01: x",
 		"'2026-01-01T00:00:00+00:00' in yaml.parse(inputs.image).value()":       "2026-01-01T00:00:00+00:00: x",
 		"'2026-01-01T00:00:00-05:00' in yaml.parse(inputs.image).value()":       "2026-01-01T00:00:00-05:00: x",
-		"'2026-01-02' in yaml.parse(inputs.image).value()":                      "!!timestamp 2026-01-02: x",
 		"yaml.parse(inputs.image).value()['8080'] == 'x'":                       "8080: x",
 		"yaml.parse(inputs.image).value()['0x10'] == 'x'":                       "0x10: x",
 		"yaml.parse(inputs.image).value()['True'] == 'x'":                       "True: x",

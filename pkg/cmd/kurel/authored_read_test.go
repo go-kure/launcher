@@ -1,6 +1,7 @@
 package kurel
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -137,9 +138,74 @@ spec:
 
 // Two keys that read as one text are refused: one would silently replace the other.
 func TestBuildCommand_TwoKeysOfOneTextAreRefused(t *testing.T) {
-	app := modelApp("configmap@v1", "{data: {a: x, !!binary YQ==: y}}")
+	app := modelApp("configmap@v1", `{data: {1: x, "1": y}}`)
 	_, err := buildModelPackage(t, modelPackage(t, app, nil))
-	requireRefused(t, err, "line 10", `"a"`)
+	requireRefused(t, err, "line 10", `"1"`)
+}
+
+// A mapping key is written as plain or quoted text. Each reader of an authored document refuses an
+// alias, an anchor and a tag on a key, at the top of a mapping and below it: the application, the
+// values file, a model, and the text an expression reads with yaml.parse.
+func TestBuildCommand_KeyNotWrittenAsTextIsRefused(t *testing.T) {
+	const (
+		asText = "write the key as plain or quoted text"
+		// a model document refuses an anchor or an alias anywhere, on a key too
+		noIndirection = "YAML anchors, aliases and merge keys are not supported"
+		model         = `apiVersion: launcher.gokure.dev/v1alpha1
+kind: Model
+metadata:
+  name: settings.acme.example
+  version: v1
+spec:
+  inputs:
+    text: {type: string, default: x}
+    database: {type: object, additionalProperties: true, default: %DEFAULT%}
+  outputs: {}
+  components:
+    - id: cm
+      type: configmap@v1
+      properties:
+        data:
+          found: "${ string(yaml.parse(inputs.text).orValue({}).size()) }"
+`
+	)
+	cases := []struct{ name, doc, why, inModel string }{
+		{"alias", "{a: &k b, *k : x}", "mapping key *k is an alias: " + asText, noIndirection},
+		{"alias below", "{a: &k b, m: [{*k : x}]}", "mapping key *k is an alias: " + asText, noIndirection},
+		{"anchor", "{&k a: x}", `mapping key "a" has an anchor: ` + asText, noIndirection},
+		{"anchor below", "{m: [{&k a: x}]}", `mapping key "a" has an anchor: ` + asText, noIndirection},
+		{"tag", "{!!str a: x}", `mapping key "a" has a tag: ` + asText, asText},
+		{"tag below", "{m: [{!local a: x}]}", `mapping key "a" has a tag: ` + asText, asText},
+	}
+	build := func(t *testing.T, props, defaultValue string, values string) error {
+		t.Helper()
+		files := map[string]string{"models/settings.yaml": strings.ReplaceAll(model, "%DEFAULT%", defaultValue)}
+		var args []string
+		if values != "" {
+			files["kurel.yaml"] = packageOf("string", "y")
+			files["values.yaml"] = values
+		}
+		dir := modelPackage(t, modelApp("settings.acme.example@v1", props), files)
+		if values != "" {
+			args = []string{"--values", dir + "/values.yaml"}
+		}
+		_, err := buildModelPackage(t, dir, args...)
+		return err
+	}
+	for _, tc := range cases {
+		t.Run("application/"+tc.name, func(t *testing.T) {
+			requireRefused(t, build(t, "{database: "+tc.doc+"}", "{}", ""), tc.why)
+		})
+		t.Run("values file/"+tc.name, func(t *testing.T) {
+			requireRefused(t, build(t, "{}", "{}", tc.doc+"\n"), tc.why)
+		})
+		t.Run("model/"+tc.name, func(t *testing.T) {
+			requireRefused(t, build(t, "{}", tc.doc, ""), tc.inModel)
+		})
+		t.Run("yaml.parse/"+tc.name, func(t *testing.T) {
+			requireRefused(t, build(t, "{text: '"+tc.doc+"'}", "{}", ""), tc.why)
+		})
+	}
 }
 
 // Helm values with number keys build as before.

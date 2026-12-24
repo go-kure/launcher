@@ -249,9 +249,9 @@ func TestOptionalChoicesSpendTheBudget(t *testing.T) {
 // A parsed text that would give another value than it says is refused.
 func TestParsedTextThatWouldChange(t *testing.T) {
 	for _, tc := range []struct{ parser, text, want string }{
-		{"yaml", `{!!binary YQ==: first, a: second}`, "same text"},
+		{"yaml", `{a: first, "a": second}`, "same text"},
 		{"yaml", "a: !!binary /w==", "not UTF-8"},
-		{"yaml", "? !!binary /w==\n: 1", "not UTF-8"},
+		{"yaml", "? !!binary /w==\n: 1", "has a tag"},
 		// no value of a document, so the parse would give none and hide the whole text
 		{"yaml", "a: .inf", "no number"},
 		{"yaml", "[.NaN]", "no number"},
