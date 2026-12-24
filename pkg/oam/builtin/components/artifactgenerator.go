@@ -49,7 +49,12 @@ func (h *ArtifactGeneratorHandler) ComponentObject() (schema.GroupKind, oam.Obje
 // PropertySchema declares every top-level swv1beta1.ArtifactGeneratorSpec
 // field by its json name.
 func (h *ArtifactGeneratorHandler) PropertySchema() map[string]oam.PropertySchema {
-	return publishNestedRequired("artifactgenerator", h.declaredSchema())
+	return derivedSchema("artifactgenerator", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *ArtifactGeneratorHandler) schema() map[string]oam.PropertySchema {
+	return withAPIDepth("artifactgenerator", publishNestedRequired("artifactgenerator", h.declaredSchema()))
 }
 
 // declaredSchema is PropertySchema before publishNestedRequired.

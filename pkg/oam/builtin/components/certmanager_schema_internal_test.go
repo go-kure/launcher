@@ -49,14 +49,41 @@ func TestWithoutSetsAt_LeavesItsInput(t *testing.T) {
 	}
 }
 
-// Every field published required below the cert-manager kinds is one their CRD
-// requires, so the required lists of the Kubernetes types a solver's pod
-// template holds (apiRequired) add none the API does not ask for.
-func TestCertManagerSchemas_RequireOnlyWhatTheCRDRequires(t *testing.T) {
-	for component, h := range map[string]oam.PropertySchemaProvider{
-		"certificate":   &CertificateHandler{},
-		"clusterissuer": &ClusterIssuerHandler{},
-		"issuer":        &IssuerHandler{},
+// launcherRequired are the fields published required that the kind reads
+// itself, by path: no CRD says them.
+var launcherRequired = map[string][]string{
+	"ocirepository": {"url"},
+	"helmrelease":   {"endpoints[].port", "endpoints[].selector", "endpoints[].selector.matchLabels"},
+}
+
+// Every other field published required below the cert-manager and Flux kinds is
+// one their CRD requires: the required lists of the Kubernetes types they hold
+// (apiRequired) add none the API does not ask for.
+func TestSchemas_RequireOnlyWhatTheCRDRequires(t *testing.T) {
+	for component, c := range map[string]struct {
+		handler oam.PropertySchemaProvider
+		// floor is what the walk meets today: a walk that reaches less proves
+		// less.
+		floor int
+	}{
+		"certificate":              {&CertificateHandler{}, 2},
+		"clusterissuer":            {&ClusterIssuerHandler{}, 2},
+		"issuer":                   {&IssuerHandler{}, 2},
+		"artifactgenerator":        {&ArtifactGeneratorHandler{}, 9},
+		"bucket":                   {&BucketHandler{}, 9},
+		"fluxcd-alert":             {&FluxcdAlertHandler{}, 5},
+		"fluxcd-kustomization":     {&FluxcdKustomizationHandler{}, 17},
+		"fluxcd-provider":          {&FluxcdProviderHandler{}, 4},
+		"fluxcd-receiver":          {&FluxcdReceiverHandler{}, 11},
+		"gitrepository":            {&GitRepositoryHandler{}, 7},
+		"helmchart":                {&HelmChartHandler{}, 7},
+		"helmrelease":              {&HelmReleaseHandler{}, 28},
+		"helmrepository":           {&HelmRepositoryHandler{}, 4},
+		"imagepolicy":              {&ImagePolicyHandler{}, 4},
+		"imagerepository":          {&ImageRepositoryHandler{}, 6},
+		"imageupdateautomation":    {&ImageUpdateAutomationHandler{}, 12},
+		"ocirepository":            {&OCIRepositoryHandler{}, 8},
+		"resourcesetinputprovider": {&ResourceSetInputProviderHandler{}, 8},
 	} {
 		var spec apiextensionsv1.JSONSchemaProps
 		for _, version := range generatedKindCRDOf(t, component).Spec.Versions {
@@ -71,7 +98,7 @@ func TestCertManagerSchemas_RequireOnlyWhatTheCRDRequires(t *testing.T) {
 				child := crd.Properties[name]
 				if field.Required {
 					required++
-					if !slices.Contains(crd.Required, name) {
+					if !slices.Contains(crd.Required, name) && !slices.Contains(launcherRequired[component], path+name) {
 						t.Errorf("%s: %s%s is published required, and its CRD does not require it", component, path, name)
 					}
 				}
@@ -86,10 +113,9 @@ func TestCertManagerSchemas_RequireOnlyWhatTheCRDRequires(t *testing.T) {
 				walk(path+name+".", field, child)
 			}
 		}
-		walk("", oam.PropertySchema{Properties: h.PropertySchema()}, spec)
-		// A walk that reaches nothing proves nothing.
-		if required < 2 {
-			t.Errorf("%s: the walk met %d required fields", component, required)
+		walk("", oam.PropertySchema{Properties: c.handler.PropertySchema()}, spec)
+		if required < c.floor {
+			t.Errorf("%s: the walk met %d required fields, want %d or more", component, required, c.floor)
 		}
 	}
 }

@@ -49,7 +49,12 @@ func (h *ImageUpdateAutomationHandler) ComponentObject() (schema.GroupKind, oam.
 // PropertySchema declares every top-level autov1.ImageUpdateAutomationSpec
 // field by its json name.
 func (h *ImageUpdateAutomationHandler) PropertySchema() map[string]oam.PropertySchema {
-	return publishNestedRequired("imageupdateautomation", h.declaredSchema())
+	return derivedSchema("imageupdateautomation", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *ImageUpdateAutomationHandler) schema() map[string]oam.PropertySchema {
+	return withAPIDepth("imageupdateautomation", publishNestedRequired("imageupdateautomation", h.declaredSchema()))
 }
 
 // declaredSchema is PropertySchema before publishNestedRequired.

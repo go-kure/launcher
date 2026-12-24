@@ -14,8 +14,8 @@ in its schema, so the build refuses a value outside the set and names the proper
 consumer can offer the values as a selection. That holds for every property the schema
 declares, and for the fields one level inside an object or list item it leaves open
 (`strategy.type`, `privateKey.algorithm`, `webhooks[].failurePolicy`): the schema declares
-those fields, and the object stays open for its other keys. A kind of the core Kubernetes API
-or of the Gateway API declares its fixed sets at every depth (below); on another kind, a field
+those fields, and the object stays open for its other keys. A kind of the core Kubernetes API,
+of the Gateway API, of cert-manager, of Flux or of the Flux Operator declares its fixed sets at every depth (below); on another kind, a field
 further down that the schema does not declare is left to the API server. The values are what the API server's
 validation accepts for that field: the CRD's enum, else the constants of the linked API type,
 narrowed where the validation takes fewer (a webhook's `sideEffects` is `None` or
@@ -29,7 +29,8 @@ listener's `protocol`, a Gateway address's `type` and `routability`,
 `emptyDir.medium`, a namespace's `finalizers`, a readiness gate's `conditionType` and a resource
 name (an extended resource is domain-prefixed; a container's `resizePolicy[].resourceName` takes
 `cpu` or `memory`). Nor does the `operator` of a namespace selector's match expression on a
-`gateway` or a `listenerset`: their CRDs put no set on it. The
+`gateway` or a `listenerset`, nor of an `imageupdateautomation`'s `policySelector` or a
+`resourcesetinputprovider`'s `selectors`: their CRDs put no set on it. The
 values are in `fixed_sets.go` and `nested_sets.go`
 (`pkg/oam/builtin/components`), and `TestKindEnums_DeclareEveryFixedSet` fails on a fixed set
 without an `enum` and on an `enum` that differs from its source.
@@ -86,6 +87,23 @@ generated from the cert-manager CRDs of the linked module in the same way
 Kubernetes types are not published below them. `dns01.webhook.config` is any JSON value: the schema
 declares no node for it, and `webhook` stays open. A set launcher states itself (a private key's
 `algorithm`, a certificate's `usages`) lists what it listed.
+
+### Flux kinds
+
+The kinds of Flux and of the Flux Operator publish their fields to the full depth too, with
+descriptions, required marks and fixed sets generated from the CRDs of the linked modules. The
+build takes the documents it took, with two exceptions the schema check now refuses: a value
+outside a published set (`postBuild.substituteFrom[].kind`) and a `null` element of a list
+(`ignore[0].paths[0]`). A required field left out was refused before and is now refused by the
+schema check.
+
+Eight maps of strings declare no value type, because the build writes `""` for a `null` entry and the
+schema check would drop the entry first: `commonMetadata.labels` and `commonMetadata.annotations`
+of `fluxcd-kustomization` and `helmrelease`, `postBuild.substitute`, the `chart.metadata.labels`
+and `chart.metadata.annotations` of a `helmrelease`, and a `helmrepository`'s
+`accessFrom.namespaceSelectors[].matchLabels`. Dropped from that selector, an entry would leave it
+empty, and an empty selector selects every namespace. A `resourcesetinputprovider`'s
+`defaultValues` takes any JSON value per key. The `oci` component publishes what it published.
 
 A property's `Description` says what the property means and what an author may set. It
 never names an issue or a pull request: a consumer publishes each description verbatim, for
@@ -678,7 +696,7 @@ the schema also carries the nested fields the build refuses whenever the kind is
 that parent is authored. A `null` there counts as left out and is refused too: an author whose
 value may be unset leaves out an optional parent instead.
 
-The kinds published to full depth (the core Kubernetes, Gateway API and cert-manager kinds)
+The kinds published to full depth (the core Kubernetes, Gateway API, cert-manager and Flux kinds)
 require, under an optional parent too:
 
 - every generated path and every field a kind's own check refuses (`gateway`

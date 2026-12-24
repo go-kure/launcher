@@ -50,8 +50,13 @@ func (h *ImageRepositoryHandler) ComponentObject() (schema.GroupKind, oam.Object
 // PropertySchema declares every top-level imagev1.ImageRepositorySpec field by
 // its json name.
 func (h *ImageRepositoryHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("imagerepository", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *ImageRepositoryHandler) schema() map[string]oam.PropertySchema {
 	const spec = "ImageRepository spec."
-	return oam.DeclareBounds(map[string]oam.PropertySchema{
+	return withAPIDepth("imagerepository", oam.DeclareBounds(map[string]oam.PropertySchema{
 		"image": fluxSourceRequiredString("Required. " + spec + "image: the name of the image repository whose tags are scanned, such as `ghcr.io/org/app`. Its registry is held to the environment policy's allowed registries; a name with no registry is one of `docker.io`."),
 		"interval": {
 			Type: oam.PropertyTypeString, Required: true,
@@ -70,7 +75,7 @@ func (h *ImageRepositoryHandler) PropertySchema() map[string]oam.PropertySchema 
 		},
 		"provider": withEnum(fluxSourceString(spec+"provider: how the scan authenticates: `generic` (the API's default), `aws`, `azure` or `gcp`."), ociProviders...),
 		"insecure": fluxSourceBool(spec + "insecure: connect to a registry that serves plain HTTP, without TLS."),
-	}, registryBounds("image"))
+	}, registryBounds("image")))
 }
 
 // imageRepositoryKind is the imagerepository kind: see fluxKind. The API

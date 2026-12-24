@@ -235,7 +235,7 @@ functions:
   - id: charts-and-sources
     name: Helm charts and Flux sources
     does: Describe Helm charts, Flux sources and what Flux applies from them, with image updates and notifications.
-    read: 2026-12-19
+    read: 2026-12-24
     surfaces:
       - /component/artifactgenerator
       - /component/bucket

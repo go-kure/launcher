@@ -13,14 +13,16 @@ user-facing properties so the downstream runtime can validate them before invoca
 Kubernetes shapes are modeled field-by-field at full fidelity — closed objects, enums where the
 API has them, and the same value validation real admission applies (ADR-036 L1: one PodSpec/
 Container projection shared by every kind). Every component kind of the core Kubernetes API,
-`apiservice` among them, of the Gateway API, and of cert-manager (`certificate`, `issuer`,
-`clusterissuer`), declares the fields of its API type at every depth, with type, description and
-fixed value sets, derived from the linked types (go-kure/launcher#2069). The Gateway API and
-cert-manager types describe nothing themselves, so their descriptions, and the sets launcher does
-not state itself, are generated from their CRDs (`zz_generated_crd_fields.go`).
+`apiservice` among them, of the Gateway API, of cert-manager (`certificate`, `issuer`,
+`clusterissuer`), and of Flux and the Flux Operator, declares the fields of its API type at every
+depth, with type, description and fixed value sets, derived from the linked types
+(go-kure/launcher#2069). The Gateway API, cert-manager and Flux types describe nothing
+themselves, so their descriptions, and the sets launcher does not state itself, are generated
+from their CRDs (`zz_generated_crd_fields.go`).
 A derived schema is built once per process, and each `PropertySchema()` call returns its own copy,
 so a caller may change what it receives.
-The data maps of `configmap` and `secret` alone declare no value type. The
+The data maps of `configmap` and `secret` declare no value type, and neither do the
+[label, annotation and substitution maps of three Flux kinds](https://github.com/go-kure/launcher/blob/main/site/content/api-reference/oam-components/conventions.md#flux-kinds). The
 derived objects stay open: an unknown key is left to the strict decode. Below a top-level
 property they require the fields the kind's API requires, under an optional parent too, and a
 `null` there is refused as a field left out is (see
@@ -39,21 +41,13 @@ config"). The raw `corev1` `affinity` of the raw kinds is
 a different schema and is not part of that gap — it is the upstream type. (The `deployment`,
 `statefulset`, `daemonset`, `job`, `cronjob`, `replicaset` and `pod` kinds carry no hand-modeled
 schema: each decodes its whole spec into the upstream type, and only `webservice` and `worker`
-are reshaped.) `helmrelease`
-takes the other route to the same strictness: its schema declares exactly the top-level
-`HelmReleaseSpec` keys and leaves the nested Flux blocks open, and its handler decodes the
-whole property map strictly into `HelmReleaseSpec`, refusing an unknown or wrongly typed key at
-any depth (see its entry under "Per-type highlights"). Every property
+are reshaped.) The
+Flux kinds, `helmrelease` and `fluxcd-kustomization` among them, decode the whole property map
+strictly into their spec type the same way, refusing an unknown or wrongly typed key at any
+depth (see their entries under "Per-type highlights"). Every property
 (including nested object fields and array item
 schemas at every depth) carries a `Description`, surfaced in the downstream runtime's generated Handler API
 Reference.
-
-The kind-named Flux source components (`helmrepository`, `ocirepository`, `gitrepository`,
-`bucket`, `helmchart`) reach the same strictness another way: each schema declares exactly the top-level keys
-of its source-controller spec type and leaves the nested Flux blocks open, and each handler
-decodes the whole property map strictly into that type, refusing an unknown or wrongly typed key
-at any depth (see their entry under "Per-type highlights"). `fluxcd-kustomization` does the same
-with kustomize-controller's `KustomizationSpec`.
 
 Every built-in component handler and component lowering rule implements
 `oam.ContractDescriber` (go-kure/launcher#789): family is the component type, version is
@@ -1064,7 +1058,7 @@ the CloudNativePG kinds `cnpg-cluster`, `cnpg-pooler`, `cnpg-objectstore`, `cnpg
 `boundedBy`, which classes an authored value at a property can cause (`bounds.go`,
 go-kure/launcher#1580, go-kure/launcher#1711). No schema fragment carries a bound: each type states its own.
 The source types declare `registry` on the property that names where they are fetched from (a `bucket`
-also on `provider`, for the gcp host; `helmrelease` on its open `chart` node). A document the handler reads
+also on `provider`, for the gcp host; `helmrelease` on its `chart` node). A document the handler reads
 object by object declares the classes of the refusals of those objects (`documentClasses`): `manifests` on
 `inline` and `url`, and `passthrough` on its open `object` node. `helmtemplate` declares `registry` on
 `source.url`, and on its open `values` node the classes of the objects its chart renders
@@ -1339,8 +1333,9 @@ Opening lines of an entry:
   **Action fields (go-kure/launcher#1992):** `helm` and `helmrelease` declare the fields of
   `driftDetection`, `install` and `upgrade` in their property schema, and `helmrelease` those of
   `test`, `rollback` and `uninstall` too: names and types derived from the Flux types, descriptions
-  generated from the HelmRelease CRD (`zz_generated_crd_fields.go`). The objects stay open
-  and no field below them is required. A null entry of a declared list is refused
+  generated from the HelmRelease CRD (`zz_generated_crd_fields.go`). The objects stay open.
+  `helmrelease` requires below them the fields the CRD requires (a `driftDetection.ignore` rule's
+  `paths`, a test filter's `name`, a `strategy.name`); `helm` requires none. A null entry of a declared list is refused
   (`driftDetection.ignore`, a rule's `paths`, `test.filters`), and so is a value outside a
   field's fixed set, among them `install.strategy.name` and `upgrade.strategy.name`
   (`RemediateOnFailure`, `RetryOnFailure`) and `upgrade.remediation.strategy` (`rollback`,

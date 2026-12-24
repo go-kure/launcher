@@ -8,6 +8,15 @@ import (
 	"sync/atomic"
 	"unicode"
 
+	fluxoperatorv1 "github.com/controlplaneio-fluxcd/flux-operator/api/v1"
+	helmv2 "github.com/fluxcd/helm-controller/api/v2"
+	autov1 "github.com/fluxcd/image-automation-controller/api/v1"
+	imagev1 "github.com/fluxcd/image-reflector-controller/api/v1"
+	kustv1 "github.com/fluxcd/kustomize-controller/api/v1"
+	notificationv1 "github.com/fluxcd/notification-controller/api/v1"
+	sourcev1 "github.com/fluxcd/source-controller/api/v1"
+	swv1beta1 "github.com/fluxcd/source-watcher/api/v2/v1beta1"
+
 	certv1 "github.com/cert-manager/cert-manager/pkg/apis/certmanager/v1"
 	admissionregistrationv1 "k8s.io/api/admissionregistration/v1"
 	appsv1 "k8s.io/api/apps/v1"
@@ -245,8 +254,8 @@ func withAPIFields(prop, derived oam.PropertySchema) oam.PropertySchema {
 }
 
 // apiDepthKinds is the API type whose fields each component kind publishes to
-// the full depth: the kinds of the Kubernetes API, of the Gateway API and of
-// cert-manager (go-kure/launcher#2069).
+// the full depth: the kinds of the Kubernetes API, of the Gateway API, of
+// cert-manager, of Flux and of the Flux Operator (go-kure/launcher#2069).
 var apiDepthKinds = map[string]reflect.Type{
 	"backendtlspolicy": reflect.TypeFor[gatewayv1.BackendTLSPolicySpec](),
 	"gateway":          reflect.TypeFor[gatewayv1.GatewaySpec](),
@@ -262,6 +271,22 @@ var apiDepthKinds = map[string]reflect.Type{
 	"certificate":   reflect.TypeFor[certv1.CertificateSpec](),
 	"clusterissuer": reflect.TypeFor[certv1.IssuerSpec](),
 	"issuer":        reflect.TypeFor[certv1.IssuerSpec](),
+
+	"artifactgenerator":        reflect.TypeFor[swv1beta1.ArtifactGeneratorSpec](),
+	"bucket":                   reflect.TypeFor[sourcev1.BucketSpec](),
+	"fluxcd-alert":             reflect.TypeFor[notificationv1.AlertSpec](),
+	"fluxcd-kustomization":     reflect.TypeFor[kustv1.KustomizationSpec](),
+	"fluxcd-provider":          reflect.TypeFor[notificationv1.ProviderSpec](),
+	"fluxcd-receiver":          reflect.TypeFor[notificationv1.ReceiverSpec](),
+	"gitrepository":            reflect.TypeFor[sourcev1.GitRepositorySpec](),
+	"helmchart":                reflect.TypeFor[sourcev1.HelmChartSpec](),
+	"helmrelease":              reflect.TypeFor[helmv2.HelmReleaseSpec](),
+	"helmrepository":           reflect.TypeFor[sourcev1.HelmRepositorySpec](),
+	"imagepolicy":              reflect.TypeFor[imagev1.ImagePolicySpec](),
+	"imagerepository":          reflect.TypeFor[imagev1.ImageRepositorySpec](),
+	"imageupdateautomation":    reflect.TypeFor[autov1.ImageUpdateAutomationSpec](),
+	"ocirepository":            reflect.TypeFor[sourcev1.OCIRepositorySpec](),
+	"resourcesetinputprovider": reflect.TypeFor[fluxoperatorv1.ResourceSetInputProviderSpec](),
 
 	"apiservice":                       reflect.TypeFor[apiregistrationv1.APIServiceSpec](),
 	"clusterrole":                      reflect.TypeFor[rbacv1.ClusterRole](),
@@ -306,14 +331,26 @@ var apiDepthKinds = map[string]reflect.Type{
 	"volumeattributesclass":            reflect.TypeFor[storagev1.VolumeAttributesClass](),
 }
 
-// apiOpenMaps are the maps, as kind.property, that take no value type. The
-// kind's parser refuses a null entry by name, and the schema check drops the
-// null entry of a typed map before the parser reads it.
+// apiOpenMaps are the properties, as kind.property, that stay as declared. The
+// parser of configmap and secret refuses a null entry of these maps by name,
+// and the schema check drops the null entry of a typed map before the parser
+// reads it. An input of a resourcesetinputprovider takes any JSON value.
 var apiOpenMaps = map[string]bool{
-	"configmap.binaryData": true,
-	"configmap.data":       true,
-	"secret.data":          true,
-	"secret.stringData":    true,
+	"configmap.binaryData":                   true,
+	"configmap.data":                         true,
+	"resourcesetinputprovider.defaultValues": true,
+	"secret.data":                            true,
+	"secret.stringData":                      true,
+}
+
+// apiUntypedMaps are the maps of strings below a property, by kind, that take
+// no value type: the build writes "" for a null entry, and the schema check
+// would drop the entry of a typed map, which in a selector selects every
+// namespace.
+var apiUntypedMaps = map[string][]string{
+	"fluxcd-kustomization": {"commonMetadata.annotations", "commonMetadata.labels", "postBuild.substitute"},
+	"helmrelease":          {"chart.metadata.annotations", "chart.metadata.labels", "commonMetadata.annotations", "commonMetadata.labels"},
+	"helmrepository":       {"accessFrom.namespaceSelectors[].matchLabels"},
 }
 
 // withAPIDepth declares below each property of the component kind the fields of
@@ -341,12 +378,30 @@ func withAPIDepth(kind string, schema map[string]oam.PropertySchema) map[string]
 		// A Role takes no non-resource URL (validatePolicyRules).
 		delete(out["rules"].Items.Properties, "nonResourceURLs")
 	case "gateway":
-		selectorTakesAnyOperator(out["allowedListeners"].Properties["namespaces"])
-		selectorTakesAnyOperator(out["listeners"].Items.Properties["allowedRoutes"].Properties["namespaces"])
+		selectorTakesAnyOperator(out["allowedListeners"].Properties["namespaces"].Properties["selector"])
+		selectorTakesAnyOperator(out["listeners"].Items.Properties["allowedRoutes"].Properties["namespaces"].Properties["selector"])
 	case "listenerset":
-		selectorTakesAnyOperator(out["listeners"].Items.Properties["allowedRoutes"].Properties["namespaces"])
+		selectorTakesAnyOperator(out["listeners"].Items.Properties["allowedRoutes"].Properties["namespaces"].Properties["selector"])
+	case "imageupdateautomation":
+		selectorTakesAnyOperator(out["policySelector"])
+	case "resourcesetinputprovider":
+		selector := *out["selectors"].Items
+		selectorTakesAnyOperator(selector)
+		selectorTakesAnyOperator(selector.Properties["namespaceSelector"])
+	case "imagepolicy":
+		// The CRD's set of each order has no "".
+		out = withoutRefusedEmpty(out, defaultedZeroFields{fields: map[string]string{
+			"policy.alphabetical.order": `"asc"`,
+			"policy.numerical.order":    `"asc"`,
+		}})
 	case "clusterissuer", "issuer":
 		out = withoutSetsAt(out, issuerUnsetPaths)
+	}
+	for _, path := range apiUntypedMaps[kind] {
+		out = changedAt(out, path, func(node oam.PropertySchema) oam.PropertySchema {
+			node.AdditionalPropertiesSchema, node.AdditionalProperties = nil, true
+			return node
+		})
 	}
 	// The fields the kind's build refuses unauthored, under an optional parent
 	// too: the node is declared now, so there is no leaf to add.
@@ -357,10 +412,10 @@ func withAPIDepth(kind string, schema map[string]oam.PropertySchema) map[string]
 }
 
 // selectorTakesAnyOperator takes the operator set of the label selector type off
-// the namespace selector of namespaces, which it writes into: the Gateway API
-// CRDs put none there, so the value is the API server's to take.
-func selectorTakesAnyOperator(namespaces oam.PropertySchema) {
-	fields := namespaces.Properties["selector"].Properties["matchExpressions"].Items.Properties
+// selector, which it writes into: the CRD of its kind puts none there, so the
+// value is the API server's to take.
+func selectorTakesAnyOperator(selector oam.PropertySchema) {
+	fields := selector.Properties["matchExpressions"].Items.Properties
 	operator := fields["operator"]
 	operator.Enum = nil
 	fields["operator"] = operator
@@ -380,24 +435,30 @@ var issuerUnsetPaths = []string{
 // withoutSetsAt returns schema with no fixed set at or below the node each of
 // paths names. Neither schema nor any node of it is modified.
 func withoutSetsAt(schema map[string]oam.PropertySchema, paths []string) map[string]oam.PropertySchema {
-	node := oam.PropertySchema{Properties: schema}
 	for _, path := range paths {
-		node = withoutSetAt(node, strings.Split(path, "."))
+		schema = changedAt(schema, path, withoutSets)
 	}
-	return node.Properties
+	return schema
 }
 
-func withoutSetAt(node oam.PropertySchema, path []string) oam.PropertySchema {
+// changedAt returns schema with change applied to the node path names, dotted
+// json names with "[]" after a list. Neither schema nor any node on the way is
+// modified.
+func changedAt(schema map[string]oam.PropertySchema, path string, change func(oam.PropertySchema) oam.PropertySchema) map[string]oam.PropertySchema {
+	return changedNode(oam.PropertySchema{Properties: schema}, strings.Split(path, "."), change).Properties
+}
+
+func changedNode(node oam.PropertySchema, path []string, change func(oam.PropertySchema) oam.PropertySchema) oam.PropertySchema {
 	if len(path) == 0 {
-		return withoutSets(node)
+		return change(node)
 	}
 	name, list := strings.CutSuffix(path[0], "[]")
 	child := node.Properties[name]
 	if list {
-		item := withoutSetAt(*child.Items, path[1:])
+		item := changedNode(*child.Items, path[1:], change)
 		child.Items = &item
 	} else {
-		child = withoutSetAt(child, path[1:])
+		child = changedNode(child, path[1:], change)
 	}
 	node.Properties = maps.Clone(node.Properties)
 	node.Properties[name] = child
@@ -474,29 +535,13 @@ func apiFieldDoc(typ reflect.Type, name string) string {
 // names with "[]" after a list: the kind refuses "" there. schema is not
 // modified.
 func withoutRefusedEmpty(schema map[string]oam.PropertySchema, zeros defaultedZeroFields) map[string]oam.PropertySchema {
-	node := oam.PropertySchema{Properties: schema}
 	for path := range zeros.fields {
-		node = withoutEmptyAt(node, strings.Split(path, "."))
+		schema = changedAt(schema, path, func(node oam.PropertySchema) oam.PropertySchema {
+			node.Enum = slices.DeleteFunc(slices.Clone(node.Enum), func(v any) bool { return v == "" })
+			return node
+		})
 	}
-	return node.Properties
-}
-
-func withoutEmptyAt(node oam.PropertySchema, path []string) oam.PropertySchema {
-	if len(path) == 0 {
-		node.Enum = slices.DeleteFunc(slices.Clone(node.Enum), func(v any) bool { return v == "" })
-		return node
-	}
-	name, list := strings.CutSuffix(path[0], "[]")
-	child := node.Properties[name]
-	if list {
-		item := withoutEmptyAt(*child.Items, path[1:])
-		child.Items = &item
-	} else {
-		child = withoutEmptyAt(child, path[1:])
-	}
-	node.Properties = maps.Clone(node.Properties)
-	node.Properties[name] = child
-	return node
+	return schema
 }
 
 // swaggerDoc is what typ says of its fields, "" holding what it says of itself:

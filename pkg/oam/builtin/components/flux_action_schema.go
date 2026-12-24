@@ -22,7 +22,9 @@ var helmActionTypes = map[string]reflect.Type{
 // helmActionSchema is the schema of the HelmReleaseSpec field key, described by
 // desc: its fields at every depth, derived from its type (apiSchema), each with
 // the description the HelmRelease CRD gives it (crdDescriptions) and its fixed
-// value set. Every object is open and no field is required.
+// value set. Every object is open and no field is required. The helm type
+// publishes these; helmrelease takes its fields from HelmReleaseSpec
+// (withAPIDepth).
 func helmActionSchema(key, desc string) oam.PropertySchema {
 	typ := helmActionTypes[key]
 	s := apiSchema(typ, desc)

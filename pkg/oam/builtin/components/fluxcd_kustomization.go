@@ -54,12 +54,17 @@ func (h *FluxcdKustomizationHandler) CanHandle(componentType string) bool {
 }
 
 // PropertySchema declares every top-level key of kustv1.KustomizationSpec, so
-// authored-property validation admits exactly those keys. The nested Flux
-// shapes stay open objects here: ToApplicationConfig decodes the whole map
+// authored-property validation admits exactly those keys, with the fields of
+// each below it (withAPIDepth). ToApplicationConfig also decodes the whole map
 // strictly into KustomizationSpec, which refuses an unknown or wrongly typed
 // key at any depth. A test ties this key set to the struct.
 func (h *FluxcdKustomizationHandler) PropertySchema() map[string]oam.PropertySchema {
-	return publishNestedRequired("fluxcd-kustomization", h.declaredSchema())
+	return derivedSchema("fluxcd-kustomization", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *FluxcdKustomizationHandler) schema() map[string]oam.PropertySchema {
+	return withAPIDepth("fluxcd-kustomization", publishNestedRequired("fluxcd-kustomization", h.declaredSchema()))
 }
 
 // declaredSchema is PropertySchema before publishNestedRequired.

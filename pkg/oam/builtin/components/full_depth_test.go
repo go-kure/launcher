@@ -56,15 +56,28 @@ var fullDepthLeftOut = map[string]string{
 	"role.rules[].nonResourceURLs":              "refused: a Role takes no non-resource URL",
 	"statefulset.volumeClaimTemplates[].status": "written by the cluster",
 
+	"resourcesetinputprovider.defaultValues": leftOutAnyJSON,
+
+	// Published without a value type (apiUntypedMaps).
+	"fluxcd-kustomization.commonMetadata.annotations":            leftOutNullWritten,
+	"fluxcd-kustomization.commonMetadata.labels":                 leftOutNullWritten,
+	"fluxcd-kustomization.postBuild.substitute":                  leftOutNullWritten,
+	"helmrelease.chart.metadata.annotations":                     leftOutNullWritten,
+	"helmrelease.chart.metadata.labels":                          leftOutNullWritten,
+	"helmrelease.commonMetadata.annotations":                     leftOutNullWritten,
+	"helmrelease.commonMetadata.labels":                          leftOutNullWritten,
+	"helmrepository.accessFrom.namespaceSelectors[].matchLabels": leftOutNullWritten,
+
 	"clusterissuer.acme.solvers[].dns01.webhook.config": leftOutAnyJSON,
 	"issuer.acme.solvers[].dns01.webhook.config":        leftOutAnyJSON,
 }
 
 const (
-	leftOutNullEntry = "a null entry must be refused, and a typed map drops it"
-	leftOutTypeMeta  = "the kind writes apiVersion and kind"
-	leftOutMetadata  = "authored on the component, not in properties"
-	leftOutAnyJSON   = "any JSON value: a node of type object would refuse a scalar the API takes"
+	leftOutNullEntry   = "a null entry must be refused, and a typed map drops it"
+	leftOutNullWritten = "a null entry is written as \"\", and a typed map drops it"
+	leftOutTypeMeta    = "the kind writes apiVersion and kind"
+	leftOutMetadata    = "authored on the component, not in properties"
+	leftOutAnyJSON     = "any JSON value: a node of type object would refuse a scalar the API takes"
 )
 
 // fullDepthPodLeftOut are the paths the pod templates leave out, per component.
