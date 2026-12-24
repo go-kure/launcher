@@ -91,7 +91,23 @@ func completedDocument(kind string, path []string) map[string]any {
 		base = map[string]any{}
 	}
 	root := oam.PropertySchema{Type: oam.PropertyTypeObject, Properties: registry.ComponentHandlers()[kind].(oam.PropertySchemaProvider).PropertySchema()}
-	return completed(base, root, path[:len(path)-1]).(map[string]any)
+	props := completed(base, root, path[:len(path)-1]).(map[string]any)
+	// The build asks a store for these, which the API would default.
+	for _, d := range [][]string{
+		{"provider", "vault", "version", "v2"},
+		{"provider", "openBao", "version", "v2"},
+		{"provider", "vault", "auth", "cert", "path", "cert"},
+		{"provider", "onepasswordSDK", "cache", "ttl", "5m"},
+	} {
+		parent, key := props, d[len(d)-2]
+		for _, name := range d[:len(d)-2] {
+			parent, _ = parent[name].(map[string]any)
+		}
+		if parent != nil && parent[key] == nil {
+			parent[key] = d[len(d)-1]
+		}
+	}
+	return props
 }
 
 // outcome is what a document of kind builds, or the refusal of its build.
@@ -330,6 +346,15 @@ func TestDepth_NullFieldsBuildAsWritten(t *testing.T) {
 					return props
 				}
 				compared++
+				// A null compares nothing where the document is refused without it.
+				// A store's choice of provider is all its document holds, and the
+				// build refuses a generator in a data entry whatever it holds.
+				choice := isStoreProviderPath(kind, "provider") && strings.Count(path, "/") == 1 && strings.HasPrefix(path, "provider/")
+				if slices.Contains(externalSecretKinds, kind) && !choice && !strings.Contains(path, "data[]/sourceRef/generatorRef") {
+					if _, _, err := outcome(kind, completedDocument(kind, strings.Split(path, "/")), false); err != nil {
+						t.Errorf("%s %s: the document without the null is refused: %v", kind, path, err)
+					}
+				}
 				want, _, buildErr := outcome(kind, document(), false)
 				got, checkErr, checkedBuildErr := outcome(kind, document(), true)
 				switch {
@@ -463,7 +488,9 @@ func TestDepth_Refused(t *testing.T) {
 		// The CRD requires both marks of a generator in a data entry, which the
 		// build refuses whatever it holds.
 		{"externalsecret", nil, "data[]/sourceRef", map[string]any{"generatorRef": map[string]any{"name": "g"}}, `"kind" is required`},
+		{"externalsecret", nil, "data[]/sourceRef", map[string]any{"generatorRef": map[string]any{"kind": "Password"}}, `"name" is required`},
 		{"clusterexternalsecret", nil, "externalSecretSpec/data[]/sourceRef", map[string]any{"generatorRef": map[string]any{"kind": "Password"}}, `"name" is required`},
+		{"clusterexternalsecret", nil, "externalSecretSpec/data[]/sourceRef", map[string]any{"generatorRef": map[string]any{"name": "g"}}, `"kind" is required`},
 		{"secretstore", nil, "provider", map[string]any{"aws": map[string]any{"region": "eu-west-1", "service": "S3"}}, "provider.aws.service: value S3 not in allowed set"},
 		{"secretstore", nil, "provider", map[string]any{"azurekv": map[string]any{"vaultUrl": "https://v.example.com", "authType": "Password"}}, "provider.azurekv.authType: value Password not in allowed set"},
 		{"clustersecretstore", nil, "provider", map[string]any{"doppler": map[string]any{"auth": map[string]any{}, "format": "xml"}}, "provider.doppler.format: value xml not in allowed set"},

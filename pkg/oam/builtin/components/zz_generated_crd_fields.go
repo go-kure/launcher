@@ -1229,7 +1229,7 @@ var crdDescriptions = map[string]map[string]string{
 		"apiUrl":    "APIURL is the url of the api to use. Defaults to https://api.scaleway.com",
 		"projectId": "ProjectID is the id of your project, which you can find in the console: https://console.scaleway.com/project/settings",
 		"region":    "Region where your secrets are located: https://developers.scaleway.com/en/quickstart/#region-and-zone",
-		"secretKey": "The secret part of the API key. Name a Secret with secretRef: under a secret store policy, a value written inline is refused.",
+		"secretKey": "The secret part of the API key: value holds it inline, which an environment policy that forbids explicit secrets refuses, and secretRef names a key of a Secret.",
 	},
 	"github.com/external-secrets/external-secrets/apis/externalsecrets/v1.ScalewayProviderSecretRef": {
 		"secretRef": "SecretRef references a key in a secret that will be used as value.",

@@ -132,6 +132,9 @@ func TestComponentSchemas_FullDepth(t *testing.T) {
 			}
 		}
 		schema := p.PropertySchema()
+		for _, name := range slices.Sorted(maps.Keys(schema)) {
+			w.typed(name, schema[name])
+		}
 		types := typesOf[kind]
 		if len(types) != 1 || fullDepthOwnShape[kind] {
 			if len(types) > 1 && !fullDepthOwnShape[kind] {
@@ -141,9 +144,9 @@ func TestComponentSchemas_FullDepth(t *testing.T) {
 				w.shape(name, schema[name])
 			}
 		} else {
-			// The descriptions and types are held on the kinds of the Kubernetes
-			// API, of the Gateway API and of cert-manager, which are complete; the
-			// others follow with their gaps.
+			// The descriptions are held on the kinds of the Kubernetes API, of
+			// the Gateway API, of cert-manager and of External Secrets, which are
+			// complete; the others follow with their gaps.
 			w.described = strings.HasPrefix(types[0].PkgPath(), "k8s.io/") || strings.HasPrefix(types[0].PkgPath(), "sigs.k8s.io/gateway-api/") ||
 				strings.HasPrefix(types[0].PkgPath(), "github.com/cert-manager/") ||
 				strings.HasPrefix(types[0].PkgPath(), "github.com/external-secrets/")
@@ -215,25 +218,33 @@ func readDepthGaps(t *testing.T) map[string]bool {
 type depthWalk struct {
 	t    *testing.T
 	kind string
-	// described asks a type and a description of 1 to descriptionCap bytes of
-	// every node below the component's own properties.
+	// described asks a description of 1 to descriptionCap bytes of every node
+	// below the component's own properties.
 	described bool
 	leftOut   map[string]bool
 	used      map[string]bool
 	open      []string
 }
 
-// typed reports a node that declares no type, which no schema check holds to
-// any.
+// typed reports each published node, node and all below it, that declares no
+// type, which no schema check holds to any.
 func (w *depthWalk) typed(path string, node oam.PropertySchema) {
 	if node.Type == "" && len(node.Types) == 0 {
 		w.t.Errorf("%s %s: no type", w.kind, path)
+	}
+	for name, field := range node.Properties {
+		w.typed(path+"."+name, field)
+	}
+	if node.AdditionalPropertiesSchema != nil {
+		w.typed(path+".*", *node.AdditionalPropertiesSchema)
+	}
+	if node.Items != nil {
+		w.typed(path+"[]", *node.Items)
 	}
 }
 
 // shape holds a node to its own schema, with no Go type to compare with.
 func (w *depthWalk) shape(path string, node oam.PropertySchema) {
-	w.typed(path, node)
 	if node.Type == oam.PropertyTypeObject || slices.Contains(node.Types, oam.PropertyTypeObject) {
 		if len(node.Properties) == 0 && node.AdditionalPropertiesSchema == nil {
 			w.open = append(w.open, path)
@@ -260,7 +271,6 @@ func (w *depthWalk) value(path string, typ reflect.Type, node oam.PropertySchema
 	for typ.Kind() == reflect.Pointer {
 		typ = typ.Elem()
 	}
-	w.typed(path, node)
 	// A top-level list's item is described by the kind itself, which may state
 	// more than the cap holds.
 	if w.described && strings.Contains(path, ".") {
