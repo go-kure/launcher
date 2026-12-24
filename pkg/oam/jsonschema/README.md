@@ -61,7 +61,7 @@ On a property:
 
 Two rules read more than what is written. An exclusive group counts a feature while it is on: written
 `enabled: true`, or on by default and not written `enabled: false`. A conditional requirement whose `const` is the key's default holds
-while the key is not written.
+while the key is not written, or is written `null`.
 
 A number in `default`, `enum` or a condition's `const` is a `json.Number`, so that it keeps its exact text. A caller
 that writes the schema as YAML uses `sigs.k8s.io/yaml`, which goes through JSON and writes a number (an integer
