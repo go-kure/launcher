@@ -1935,7 +1935,9 @@ and by scope, whatever component or trait emits it.
     renames the web port while a probe the operator writes still names `portName`, which
     then names a port the container does not have (go-kure/launcher#963), or names one at
     another number than the web port, which the probe then reaches in its place
-    (go-kure/launcher#2044); a `containers` patch that leaves a target port name of
+    (go-kure/launcher#2044); a `containers` patch whose own `httpGet` or `tcpSocket` probe
+    names `portName` where no port of the container has it, on any of the three probes and
+    under `listenLocal` too (go-kure/launcher#2044); a `containers` patch that leaves a target port name of
     the governing Service the operator creates (`portName`, `mesh-tcp`, `mesh-udp`) on no
     port of the Service port's protocol, or on a port of another number, the
     endpoint controller's first match over the pod's containers in order
@@ -1961,7 +1963,8 @@ and by scope, whatever component or trait emits it.
     loads only the first; a name shared by an init container and a container of the
     pods, generated or listed; a container whose ports name two ports alike, a patch's
     taken as merged into the operator's by number, as its strategic merge does
-    (go-kure/launcher#947); two `volumes` of one name; a `serviceName` that is not a
+    (go-kure/launcher#947; a container the operator gives no port takes the patch's list
+    as written); two `volumes` of one name; a `serviceName` that is not a
     DNS-1123 label, the rule of every Service name here (go-kure/launcher#959, §3.5); a web or cluster TLS
     configuration the operator's own validation refuses; `dnsPolicy: None` without a
     nameserver, and a pod-level HostProcess without `hostNetwork`; a negative request or
@@ -2020,11 +2023,14 @@ and by scope, whatever component or trait emits it.
     run the web port after a `thanos-ruler` patch's ports are merged, and a patch that
     renames the web port, or leaves portName naming another port, is refused unless it
     gives its own readiness probe, which the operator's names portName from v0.96.0 (a
-    handler of the patch's, naming portName or not, is the author's own),
+    handler of the patch's is the author's own, but one naming portName where no port of
+    the container has it is refused, on any of the three probes and under `listenLocal`
+    too),
     and, beside the Service the operator creates (also under `listenLocal`, for `grpc`), one
     whose portName or `grpc` the endpoint controller resolves, over the pod's containers in
     order and TCP ports only, to no port or to a number other than the web or gRPC port's); a patched port that leaves two
-    ports of one name, merged by number; a `serviceName` that is not a DNS-1123 label (§3.5); a
+    ports of one name, merged by number (a container the operator gives no port takes the
+    patch's list as written); a `serviceName` that is not a DNS-1123 label (§3.5); a
     negative `replicas`, which the operator copies into the StatefulSet; the storage
     rules of `alertmanager`, under `thanos-ruler-<name>-data`; an entry of `volumes`
     named as a volume the operator adds (`tls-assets`, `web-config`,
@@ -2106,7 +2112,8 @@ and by scope, whatever component or trait emits it.
     by an init container and a container of the pods, `dnsPolicy: None` without a
     nameserver and a pod-level HostProcess without `hostNetwork`, which the API refuses
     of the pods, a container whose ports, as the operator merges a patch's into its
-    own by number, name two ports alike, two volumes of one name and a `serviceName`
+    own by number (a container it gives no port takes the patch's list as written), name
+    two ports alike, two volumes of one name and a `serviceName`
     that is not a DNS-1123 label (§3.5), and an `externalUrl` Prometheus exits on at startup (one that begins or
     ends with a quote, or that Go's `net/url` cannot parse; no scheme is held). No capability is required and no default is filled. Beside the probe timings, an empty `portName`, `scrapeInterval`,
     `evaluationInterval` or `thanos.blockSize` is refused, which the CRD defaults, and
@@ -2124,7 +2131,9 @@ and by scope, whatever component or trait emits it.
   - **What the operator builds from the spec is checked as on the Alertmanager,** by the
     same shared checks: a `portName` the API refuses on the container or the governing
     Service (`grpc` where `thanos` is set and `serviceName` is not); a `containers` patch
-    that renames the web port while a probe the operator writes still names `portName`, and
+    that renames the web port while a probe the operator writes still names `portName`, one
+    whose own `httpGet` or `tcpSocket` probe names `portName` where no port of the container
+    has it (under `listenLocal` too), and
     one that leaves that name on a port of another number
     (go-kure/launcher#2044); one that leaves the name of a target port of the governing
     Service the operator creates (`portName`, and `grpc` where `thanos` is set) on no TCP
@@ -2192,8 +2201,8 @@ and by scope, whatever component or trait emits it.
     written differently, one writable makes it writable, and they are a directory only
     where every one is; the path to a mount resolves to that mount; a link redirected by a
     later, deeper mount is not modelled (a refusal there may be false, and an admit there
-    may fail at runtime, as an admit of unseen content may)); the web TLS and `googleIAM`
-    credentials' volumes, whose names are hashed, count as
+    may fail at runtime, as an admit of unseen content may)); a further mount of a web TLS
+    or `googleIAM` credential's volume, whose name is hashed, counts as
     writable, so the check refuses only where it knows Prometheus cannot open the file
     for writing: the file or its directory is read-only, its directory is a regular file,
     its path is a directory mounted there or above a mount, or it is absolute and ends in

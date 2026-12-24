@@ -130,7 +130,9 @@ func (s promShape) refusals() []string {
 		sidecar = trMergeByNumber(sidecar, f(s.web()))
 	}
 	out := slices.Concat(pnDuplicateNames("prometheus", ports), pnDuplicateNames("config-reloader", reloader), pnDuplicateNames("thanos-sidecar", sidecar))
-	if !s.listenLocal {
+	// Under listenLocal the operator's probes name no port; the patch's own
+	// naming portName still do.
+	if !s.listenLocal || pnProbes[s.probe].names == "portName" {
 		out = append(out, pnProbes[s.probe].refusals(ports, s.web(), promWebPort, promProbeNames)...)
 	}
 	if !s.ownService {

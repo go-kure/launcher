@@ -458,8 +458,14 @@ it an `httpGet` or a `tcpSocket` naming `portName` on a port of another number,
 as that probe is the author's own choice of port and the kubelet reaches the
 port it names; only the operator's own probe, which the patch leaves without a
 handler, is held to the web port. A handler of the patch's naming `portName`
-where the container has no port of that name is still refused, as the probe
-fails. Where
+where the container has no port of that name is still refused, on any of the
+three probes (`startupProbe` too, which the operator does not write), as the
+probe fails. The same holds under `listenLocal`, where the pods get no web port
+and the operator writes no probe that names one: an `httpGet` or a `tcpSocket`
+naming `portName` is refused unless the entry lists a port of that name
+(`containers[0] "alertmanager": the patch's readiness probe names portName
+"web", which no port of the container has under listenLocal, …`), and there a
+probe with no handler, an `exec` one or one by port number builds. Where
 `serviceName` is unset the governing Service the operator creates, also under
 `listenLocal`, targets `portName` (9093), `mesh-tcp` (9094/TCP, as `tcp-mesh`)
 and `mesh-udp` (9094/UDP, as `udp-mesh`), each by name. The endpoint controller
@@ -812,10 +818,11 @@ it**, as on `alertmanager`, under any policy and none, at
   patch renames the web port and frees that name), is refused unless it gives a
   readiness probe of its own, as on `alertmanager` (a handler of the patch's,
   an `httpGet` or a `tcpSocket` naming `portName` on the `grpc` port say, is the
-  author's own choice of port and builds); and
-  on the container it is judged as the
+  author's own choice of port and builds where the Service check below holds);
+  and on the container it is judged as the
   pods run the web port: a `thanos-ruler` patch that names port 10902 otherwise
-  leaves it out of the container, and one that renames `grpc` frees that name.
+  takes `portName` off that port (it can still add the name on another one), and
+  one that renames `grpc` frees that name.
   The Service's half is held whatever a patch says, and where `serviceName` is
   unset the Service the operator creates, also where `listenLocal` is set,
   targets `portName` and `grpc`, each by name; where `listenLocal` gives the pods
@@ -831,8 +838,13 @@ it**, as on `alertmanager`, under any policy and none, at
   patch of `thanos-ruler` or
   `config-reloader` is merged by port number into the ports the operator gives
   them (`grpc` at 10901/TCP, the web port at 10902/TCP and `reloader-web` at
-  8080/TCP, the last two unless `listenLocal` is set), and a port name that
-  leaves two of one name is refused, as on `alertmanager`. A `serviceName` must
+  8080/TCP, the last two unless `listenLocal` is set; a container the operator
+  then gives no port, `config-reloader`, takes the patch's ports as listed), and
+  a port name that leaves two of one name is refused, as on `alertmanager`. An
+  `httpGet` or a `tcpSocket` of a patch's naming `portName` where no port of the
+  `thanos-ruler` container has it is refused on its `startupProbe` and
+  `livenessProbe` too, which the operator does not write, and on any of the
+  three under `listenLocal`, as on `alertmanager`. A `serviceName` must
   be a DNS-1123 label, the package's Service-name rule; a leading digit is
   refused when `spec.kubernetesVersion` is below 1.36, unless
   `spec.featureGates` sets RelaxedServiceNameValidation on
@@ -1149,7 +1161,9 @@ patch's naming `portName` is the author's own choice of port and builds, as on
 `alertmanager`. The
 operator's probes name `portName` unless `listenLocal` is set, under which each
 is an exec and no web port is given (`BuildProbes` and `buildProbeHandler`,
-`pkg/prometheus/promcfg.go:1398-1451` at prometheus-operator v0.94.1). Where
+`pkg/prometheus/promcfg.go:1398-1451` at prometheus-operator v0.94.1). Under
+`listenLocal`, an `httpGet` or a `tcpSocket` of the patch's naming `portName` is
+refused unless the entry lists a port of that name, as on `alertmanager`. Where
 `serviceName` is unset the governing Service the operator creates targets
 `portName` (9090) and, where `thanos` is set, `grpc` (10901) by name, the
 `grpc` port also under `listenLocal`. The endpoint controller resolves a name

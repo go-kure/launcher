@@ -119,7 +119,9 @@ func (s amShape) refusals() []string {
 		reloader = trMergeByNumber(reloader, f(s.web()))
 	}
 	out := slices.Concat(pnDuplicateNames("alertmanager", ports), pnDuplicateNames("config-reloader", reloader))
-	if !s.listenLocal {
+	// Under listenLocal the operator's probes name no port; the patch's own
+	// naming portName still do.
+	if !s.listenLocal || pnProbes[s.probe].names == "portName" {
 		out = append(out, pnProbes[s.probe].refusals(ports, s.web(), amWebPort, amProbeNames)...)
 	}
 	if !s.ownService {
