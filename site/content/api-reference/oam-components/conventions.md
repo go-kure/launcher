@@ -144,12 +144,12 @@ empty, and an empty selector selects every namespace. A `resourcesetinputprovide
 ### Prometheus operator scrape and rule kinds
 
 `servicemonitor`, `podmonitor`, `prometheus-probe` and `prometheusrule` publish their fields to the
-full depth too, with descriptions and fixed sets generated from the Prometheus operator's CRDs, and
-a required mark on each field the build refuses when it is left out. The build output of a document
-that still builds does not change. A value outside a set the schema did not publish before (a
-monitor endpoint's `relabelings[].action` or `tlsConfig.minVersion`) is now refused by the schema
-check, where the build took it and only the API server refused it. A required field left out was
-refused before and is now refused by the schema check. The other kinds of the operator
+full depth too, with descriptions, fixed sets and the
+[required marks](#required-fields-the-published-schema-carries). The build output of a document that
+still builds does not change. A value outside a set the schema did not publish before is now refused
+by the schema check: a misspelled `relabelings[].action` or `tlsConfig.minVersion` of a monitor
+endpoint built before, and only the API server refused it. A field marked required and left out was
+refused before too, and is now refused by the schema check. The other kinds of the operator
 (`prometheus`, `alertmanager`, `thanosruler`) declare their top-level properties and leave the
 structured ones open.
 
@@ -789,7 +789,9 @@ Secrets, CloudNativePG and Flux kinds, and the Prometheus operator's scrape and 
 require, under an optional parent too:
 
 - every generated path and every field a kind's own check refuses (`gateway`
-  `tls.backend.clientCertificateRef.name`);
+  `tls.backend.clientCertificateRef.name`), except the `username` and `password` of a `basicAuth`
+  on a `servicemonitor`, `podmonitor` or `prometheus-probe`: the build refuses a block that lacks
+  one of them, and the schema marks only the `key` below each;
 - in the core kinds, every nested field the API type declares required and the API server
   refuses an object without (`ingress` `rules[].http.paths[].pathType`, a volume's `name`). A
   field the server accepts an object without, such as a volume's `iscsi.lun`, stays optional.
