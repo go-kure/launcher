@@ -533,6 +533,10 @@ the engine resolves. A rule that passes it on to a trait it emits sets it with
 `Trait.SetStorageClassName`: written back into `class` it is read as an alias. A
 `RawDocumentLoweringRule` cannot set that name, and `LowerRaws` refuses a trait that holds one.
 
+A rule that implements `oam.ClassAliasReader` and answers true receives the alias instead, as the
+document writes it. The alias is still checked against the aliases of the property, and a property
+nobody wrote stays unwritten.
+
 Every rule returns a `LoweringResult`; an entirely empty result is rejected — a
 registered rule that emits nothing is indistinguishable from deleting the authored
 element, which is not permitted. `Transformer.LowerableTypes()` reports every
