@@ -125,6 +125,8 @@ func TestReadAuthoredRefusesEveryKeyOfOneText(t *testing.T) {
 		"{a: first, a: second}",
 		// the decoder skips the entry of a null key, so it sees no duplicate in it
 		"{null: {a: first, a: second}, keep: value}",
+		// an alias of a `<<` scalar is an ordinary key, which merges nothing
+		`{anchor: &m <<, m: {*m : first, "<<": second}}`,
 	} {
 		var n yaml.Node
 		if err := yaml.Unmarshal([]byte(doc), &n); err != nil {
@@ -169,6 +171,18 @@ func TestDecodeAuthoredKeepsABinaryKeyApartFromItsBase64(t *testing.T) {
 	m, ok := v["m"].(map[string]any)
 	if !ok || len(m) != 2 || m["1234"] != "first" {
 		t.Errorf("got %#v, want two entries", v["m"])
+	}
+}
+
+// A !!binary key that decodes to a spelling of null stays apart from a null key, which has no
+// text.
+func TestDecodeAuthoredKeepsABinaryNullApartFromANullKey(t *testing.T) {
+	var v map[string]any
+	if err := oam.DecodeAuthored([]byte("{d: 2026-01-01, null: ignored, !!binary bnVsbA==: kept}"), &v); err != nil {
+		t.Fatal(err)
+	}
+	if v["null"] != "kept" || v["d"] != "2026-01-01" {
+		t.Errorf("got %#v", v)
 	}
 }
 
