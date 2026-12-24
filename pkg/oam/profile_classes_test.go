@@ -85,6 +85,9 @@ func TestParseClusterProfile_Refusals(t *testing.T) {
 		{"auth url with a query", "classes: [{name: a, type: " + icType + ", auth: {url: 'https://a.example.com/x?y=z'}}]", "spec.classes[0].auth.url", "without a query"},
 		{"auth with an empty header", "classes: [{name: a, type: " + icType + ", auth: {url: 'https://a.example.com/x', responseHeaders: [X-User, '']}}]", "spec.classes[0].auth.responseHeaders[1]", "not empty"},
 		{"auth with two headers in one entry", "classes: [{name: a, type: " + icType + ", auth: {url: 'https://a.example.com/x', responseHeaders: ['X-User,X-Email']}}]", "spec.classes[0].auth.responseHeaders[0]", "one header"},
+		{"auth header that is no header name", "classes: [{name: a, type: " + icType + ", auth: {url: 'https://a.example.com/x', responseHeaders: ['X User']}}]", "spec.classes[0].auth.responseHeaders[0]", "not a header name"},
+		{"auth url with a fragment", "classes: [{name: a, type: " + icType + ", auth: {url: 'https://a.example.com/x#part'}}]", "spec.classes[0].auth.url", "without a fragment"},
+		{"auth url of spaces", "classes: [{name: a, type: " + icType + ", auth: {url: ' '}}]", "spec.classes[0].auth.url", "without spaces"},
 		{"auth with an unknown key", "classes: [{name: a, type: " + icType + ", auth: {url: 'https://a.example.com/x', allowedGroups: [a]}}]", "", "field allowedGroups not found"},
 		{"null auth", "classes: [{name: a, type: " + icType + ", auth: null}]", "spec", nullRefusal},
 
@@ -213,6 +216,9 @@ func TestClusterClass_Hosts(t *testing.T) {
 		{"*.example.com", []string{"*.a.example.com"}, false},
 		{"anything.at.all", []string{"*"}, true},
 		{"*.example.org", []string{"*"}, true},
+		// Only a whole leftmost label is a wildcard.
+		{"notexample.com", []string{"*example.com"}, false},
+		{"a.example.com", []string{"*example.com"}, false},
 	} {
 		c := oam.ClusterClass{Name: "r", Type: gwType, Hostnames: tc.names}
 		if got, checked := c.AcceptsHost(tc.host); got != tc.want || !checked {
