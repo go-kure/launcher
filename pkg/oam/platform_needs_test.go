@@ -133,7 +133,10 @@ func TestHandlerContracts_PlatformNeeds(t *testing.T) {
 // capability.
 func TestCanFill_NeedWithNoKinds(t *testing.T) {
 	tr := NewTransformer(nil, nil)
-	tr.RegisterTrait("needy", &needyTraitHandler{needs: []PlatformNeed{{Capability: "x.example.io"}}})
+	tr.RegisterTrait("needy", &needyTraitHandler{
+		stubTraitHandler: stubTraitHandler{typ: "needy"},
+		needs:            []PlatformNeed{{Capability: "x.example.io"}},
+	})
 	missing := []FillGap{{Capability: "x.example.io"}}
 	for name, tc := range map[string]struct {
 		apis []string
