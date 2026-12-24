@@ -3,7 +3,6 @@ package oam
 import (
 	"maps"
 	"slices"
-	"strings"
 
 	"github.com/go-kure/launcher/pkg/errors"
 )
@@ -27,10 +26,10 @@ type FillGap struct {
 //
 // Each class property of the type needs a class of one of its kinds, and each
 // platform need without a When needs every kind it states to be served
-// (ClusterProfileSpec.ServesAPI). A need that states no kinds is held to its
-// Capability: an entry of `apis` for that group, or a class of it. A need that
-// only one use of the type has is not asked about, and neither is a capability
-// binding the type requires (ContractMetadata.RequiredCapabilityKeys).
+// (ClusterProfileSpec.ServesAPI). A need that states no kinds is met only by an
+// `apis` entry that is its Capability as written. A need that only one use of
+// the type has is not asked about, and neither is a capability binding the type
+// requires (ContractMetadata.RequiredCapabilityKeys).
 //
 // The gaps come by class property and then by need, in a fixed order. A trait
 // type that is not registered is an error.
@@ -62,7 +61,7 @@ func (t *Transformer) CanFill(traitType string, profile ClusterProfileSpec) ([]F
 		switch {
 		case need.When != "" || need.Capability == "":
 		case len(need.Kinds) == 0:
-			if !servesGroup(profile, need.Capability) {
+			if !slices.Contains(profile.APIs, need.Capability) {
 				gaps = append(gaps, FillGap{Capability: need.Capability})
 			}
 		default:
@@ -74,11 +73,4 @@ func (t *Transformer) CanFill(traitType string, profile ClusterProfileSpec) ([]F
 		}
 	}
 	return gaps, nil
-}
-
-// servesGroup reports whether the profile names the API group in `apis`, or has
-// a class of it.
-func servesGroup(profile ClusterProfileSpec, group string) bool {
-	return slices.Contains(profile.APIs, group) ||
-		slices.ContainsFunc(profile.Classes, func(c ClusterClass) bool { return strings.HasPrefix(c.Type, group+"/") })
 }

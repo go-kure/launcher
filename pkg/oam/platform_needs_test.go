@@ -128,6 +128,33 @@ func TestHandlerContracts_PlatformNeeds(t *testing.T) {
 	}
 }
 
+// TestCanFill_NeedWithNoKinds: a need that states no kinds, as another
+// program's type may declare, is met only by an `apis` entry that is its
+// capability.
+func TestCanFill_NeedWithNoKinds(t *testing.T) {
+	tr := NewTransformer(nil, nil)
+	tr.RegisterTrait("needy", &needyTraitHandler{needs: []PlatformNeed{{Capability: "x.example.io"}}})
+	missing := []FillGap{{Capability: "x.example.io"}}
+	for name, tc := range map[string]struct {
+		apis []string
+		want []FillGap
+	}{
+		"the group":         {[]string{"x.example.io"}, nil},
+		"one version of it": {[]string{"x.example.io/v1"}, missing},
+		"nothing":           {nil, missing},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := tr.CanFill("needy", ClusterProfileSpec{APIs: tc.apis})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("CanFill = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
 // TestPlatformNeeds_SortedDedupedAndNilWhenNone: two components declaring the same
 // need give one entry, several come sorted, and no declaration gives nil, not an
 // empty list.
