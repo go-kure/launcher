@@ -994,8 +994,8 @@ func validatePropertyValue(schema PropertySchema, value any, path string) (_ any
 	if schema.AdditionalPropertiesSchema != nil && schema.Type != PropertyTypeObject {
 		return value, propertyErrorf(PropertyErrorSchema, path, "schema declares a value schema for open keys on a non-object node; it types the keys of an object")
 	}
-	if len(schema.Of) > 0 && schema.Type != PropertyTypeClass {
-		return value, propertyErrorf(PropertyErrorSchema, path, "schema declares `of` on a node that is not of type class")
+	if len(schema.Of) > 0 && schema.Type != PropertyTypeClass && schema.Type != PropertyTypeString {
+		return value, propertyErrorf(PropertyErrorSchema, path, "schema declares `of` on a node that is not of type class or string")
 	}
 
 	switch schema.Type {

@@ -212,11 +212,11 @@ func TestPodCheck_BuiltInPodWritersStayAccepted(t *testing.T) {
 	traitsOn := []oam.Trait{
 		{Type: "configmap", Properties: map[string]any{"name": "cfg", "data": map[string]any{"k": "v"}, "mountPath": "/etc/cfg"}},
 		{Type: "external-secret", Properties: map[string]any{
-			"secretName":     "db",
-			"secretStoreRef": map[string]any{"name": "vault", "kind": "ClusterSecretStore"},
-			"data":           []any{map[string]any{"secretKey": "PASSWORD", "remoteRef": map[string]any{"key": "secret/db"}}},
-			"envFrom":        true,
-			"mountPath":      "/etc/db",
+			"secretName": "db",
+			"store":      "vault",
+			"data":       []any{map[string]any{"secretKey": "PASSWORD", "remoteRef": map[string]any{"key": "secret/db"}}},
+			"envFrom":    true,
+			"mountPath":  "/etc/db",
 		}},
 		{Type: "security-context", Properties: map[string]any{"psaLevel": "restricted"}},
 		{Type: "metadata", Properties: map[string]any{"labels": map[string]any{"team": "a"}}},
@@ -242,7 +242,7 @@ func TestPodCheck_BuiltInPodWritersStayAccepted(t *testing.T) {
 				Metadata: oam.Metadata{Name: "pkg", Namespace: "default"},
 				Spec:     oam.ApplicationSpec{Components: []oam.Component{comp}},
 			}
-			cluster, err := disruptionTransformer().Transform(app, oam.TransformContext{Namespace: "default", Policy: &strictPodPolicy{}})
+			cluster, err := disruptionTransformer().Transform(app, oam.TransformContext{Namespace: "default", Policy: &strictPodPolicy{}, Classes: []oam.ClusterClass{{Name: "vault", Type: "external-secrets.io/v1/ClusterSecretStore", Default: true}}})
 			if err != nil {
 				t.Fatalf("Transform: %v", err)
 			}

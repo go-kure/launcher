@@ -91,7 +91,7 @@ func mountCases() []mountCase {
 		"name": "cfg", "data": map[string]any{"k": "v"}, "mountPath": "/etc/cfg", "container": "c",
 	}}
 	secret := func(extra map[string]any) oam.Trait {
-		props := map[string]any{"secretName": "creds", "provider": "vault-backend", "container": "c",
+		props := map[string]any{"secretName": "creds", "store": "vault-backend", "container": "c",
 			"data": []any{map[string]any{"secretKey": "DB_PASSWORD"}}}
 		for k, v := range extra {
 			props[k] = v
@@ -135,7 +135,7 @@ func buildManifestsMount(namespace string, trait oam.Trait) (*appsv1.Deployment,
 	tr := oam.NewTransformer(map[string]oam.ComponentHandler{"manifests": &components.ManifestsHandler{}}, nil)
 	tr.RegisterBuiltinTrait("configmap", &traits.ConfigMapHandler{})
 	tr.RegisterBuiltinTrait("external-secret", &traits.ExternalSecretHandler{})
-	cluster, err := tr.Transform(mountApplication("manifests", map[string]any{"inline": inline}, trait), oam.TransformContext{})
+	cluster, err := tr.Transform(mountApplication("manifests", map[string]any{"inline": inline}, trait), oam.TransformContext{Classes: []oam.ClusterClass{{Name: "vault-backend", Type: "external-secrets.io/v1/ClusterSecretStore", Default: true}}})
 	if err != nil {
 		return nil, err
 	}

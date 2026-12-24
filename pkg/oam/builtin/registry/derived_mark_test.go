@@ -209,8 +209,7 @@ func derivedRows() []derivedRow {
 	expose := map[string]any{"hostnames": []any{"a.example.com"}}
 	volsync := map[string]any{"sourcePVC": "data", "schedule": "0 3 * * *", "storageClassName": "fast",
 		"volumeSnapshotClassName": "snap", "restore": map[string]any{"capacity": "1Gi"}}
-	secretStore := map[string]any{"name": "vault"}
-	secret := map[string]any{"secretName": "db", "secretStoreRef": secretStore, "data": []any{map[string]any{"secretKey": "password"}}}
+	secret := map[string]any{"secretName": "db", "store": "vault", "data": []any{map[string]any{"secretKey": "password"}}}
 	rules := []any{map[string]any{"apiGroups": []any{""}, "resources": []any{"pods"}, "verbs": []any{"get"}}}
 	groups := []any{map[string]any{"name": "g", "rules": []any{map[string]any{"alert": "A", "expr": "up == 0"}}}}
 
@@ -380,15 +379,8 @@ func derivedRows() []derivedRow {
 			write: derivedSuffixed("-rules"), other: "elsewhere"},
 		{trait: true, types: []string{"monitoring"}, path: "port", doc: derivedOnTrait(map[string]any{}), write: derivedFixed("http"), other: 9090},
 		{trait: true, types: []string{"external-secret"}, path: "targetSecretName", named: true, doc: derivedOnTrait(secret), write: derivedFixed("db"), other: "elsewhere"},
-		{trait: true, types: []string{"external-secret"}, path: "secretStoreRef",
-			doc: func(typ, name string) []oam.Component {
-				return derivedOnTrait(map[string]any{"secretName": "db", "provider": derivedSource(name),
-					"data": []any{map[string]any{"secretKey": "password"}}})(typ, name)
-			},
-			write: func(n string) any { return map[string]any{"name": derivedSource(n), "kind": "ClusterSecretStore"} },
-			other: map[string]any{"name": "orders-config", "kind": "SecretStore"}},
 		{trait: true, types: []string{"external-secret"}, path: "data",
-			doc:   derivedOnTrait(map[string]any{"secretName": "db", "secretStoreRef": secretStore, "remoteRef": map[string]any{"key": "k"}}),
+			doc:   derivedOnTrait(map[string]any{"secretName": "db", "store": "vault", "remoteRef": map[string]any{"key": "k"}}),
 			holds: derivedContains("secretKey: db\n")},
 		{trait: true, types: []string{"external-secret"}, path: "data[].remoteRef", doc: derivedOnTrait(secret),
 			write: derivedFixed(map[string]any{"key": "default/db", "property": "password"}),
@@ -419,6 +411,7 @@ func derivedObjects(r derivedRow, comps []oam.Component) (string, error) {
 	}
 	cluster, _, err := tr.TransformWithPolicy(validated, oam.TransformContext{
 		Namespace: "default", FluxNamespace: r.flux, Policy: probe.NoPolicy(), Capabilities: r.caps,
+		Classes: []oam.ClusterClass{{Name: "vault", Type: "external-secrets.io/v1/ClusterSecretStore", Default: true}},
 	})
 	if err != nil {
 		return "", err

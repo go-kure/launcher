@@ -49,7 +49,7 @@ func fluxNSObjectsNamed(t *testing.T, naming func(oam.NameRequest) (string, bool
 		Spec:       oam.ApplicationSpec{Components: comps},
 	}
 	cluster, err := NewBuiltinTransformer().Transform(app, oam.TransformContext{
-		FluxNamespace: fluxNSTarget, Domain: kurelDomain, Classes: prodIssuerClasses(), Naming: naming,
+		FluxNamespace: fluxNSTarget, Domain: kurelDomain, Classes: append(prodIssuerClasses(), vaultStoreClasses()...), Naming: naming,
 	})
 	if err != nil {
 		t.Fatalf("Transform: %v", err)
@@ -85,7 +85,7 @@ func configMapTrait(name string) oam.Trait {
 
 func externalSecretTrait(secretName string) oam.Trait {
 	return oam.Trait{Type: "external-secret", Properties: map[string]any{
-		"secretName": secretName, "provider": "vault",
+		"secretName": secretName, "store": "vault",
 		"data": []any{map[string]any{"secretKey": "PASSWORD", "remoteRef": map[string]any{"key": "prod/app", "property": "password"}}},
 	}}
 }

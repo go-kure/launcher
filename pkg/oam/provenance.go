@@ -43,8 +43,8 @@ const (
 	SourceBuiltin SourceKind = "builtin"
 	// SourceClass is a value taken from a class of the Cluster Profile: the name
 	// of a class, or what an alias implies (accessModes under `shared`).
-	// Source.Ref is the alias, empty where none was written, and Source.Detail is
-	// the ClassHow.
+	// Source.Ref is the alias, empty where no alias was written (also where the
+	// property names the class), and Source.Detail is the ClassHow.
 	SourceClass SourceKind = "class"
 )
 

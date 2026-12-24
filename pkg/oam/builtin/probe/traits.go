@@ -80,17 +80,16 @@ func traitProbes() []Probe {
 		tf("certificate", "renewBefore", "360h", "10h"),
 	})
 	certificate.Classes = []oam.ClusterClass{{Name: "letsencrypt", Type: "cert-manager.io/v1/ClusterIssuer", Default: true}}
+	externalSecret := withTrait("deployment with an external secret", oam.Trait{Type: "external-secret", Properties: map[string]any{
+		"secretName": "db",
+		"data":       []any{map[string]any{"secretKey": "password"}},
+	}}, nil, []Fill{
+		tf("external-secret", "refreshInterval", "1h", "30m"),
+		derived("external-secret", "data[0].remoteRef.key"), derived("external-secret", "data[0].remoteRef.property"), derived("external-secret", "targetSecretName"),
+	})
+	externalSecret.Classes = []oam.ClusterClass{{Name: "vault", Type: "external-secrets.io/v1/ClusterSecretStore", Default: true}}
 	return []Probe{
-		spread, secure, baseline, certificate,
-		withTrait("deployment with an external secret", oam.Trait{Type: "external-secret", Properties: map[string]any{
-			"secretName":     "db",
-			"secretStoreRef": map[string]any{"name": "vault"},
-			"data":           []any{map[string]any{"secretKey": "password"}},
-		}}, nil, []Fill{
-			tf("external-secret", "refreshInterval", "1h", "30m"),
-			tf("external-secret", "secretStoreRef.kind", "ClusterSecretStore", "SecretStore"),
-			derived("external-secret", "data[0].remoteRef.key"), derived("external-secret", "data[0].remoteRef.property"), derived("external-secret", "targetSecretName"),
-		}),
+		spread, secure, baseline, certificate, externalSecret,
 		withTrait("deployment with a volsync backup", oam.Trait{Type: "volsync", Properties: map[string]any{
 			"sourcePVC": "data", "schedule": "0 3 * * *",
 		}}, nil, []Fill{

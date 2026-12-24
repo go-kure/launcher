@@ -324,7 +324,7 @@ func TestPodSpecTraits_MixedOutput_ApplyToTheWorkload(t *testing.T) {
 			name: "external-secret envFrom and mountPath",
 			apply: func(app *stack.Application) error {
 				return (&traits.ExternalSecretHandler{}).Apply(&oam.Trait{Type: "external-secret", Properties: map[string]any{
-					"secretName": "creds", "provider": "vault-backend", "envFrom": true, "mountPath": "/etc/creds",
+					"secretName": "creds", "store": "vault-backend", "envFrom": true, "mountPath": "/etc/creds",
 					"container": "app", "data": []any{map[string]any{"secretKey": "DB_PASSWORD"}},
 				}}, app, newBundle())
 			},

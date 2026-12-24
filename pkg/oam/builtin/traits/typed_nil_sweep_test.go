@@ -83,9 +83,9 @@ func TestTypedNilSweep(t *testing.T) {
 	t.Run("external-secret target.template", func(t *testing.T) {
 		sameNullAnswer(t, nilMap, func(v any) (any, error) {
 			return (&ExternalSecretHandler{}).parseProperties(map[string]any{
-				"secretName":     "db",
-				"secretStoreRef": map[string]any{"name": "vault"},
-				"target":         map[string]any{"template": v},
+				"secretName": "db",
+				"store":      "vault",
+				"target":     map[string]any{"template": v},
 			}, sweepApp())
 		})
 	})
@@ -157,8 +157,8 @@ func TestTypedNilSweep(t *testing.T) {
 // merged over it.
 func externalSecretProps(extra map[string]any) map[string]any {
 	props := map[string]any{
-		"secretName":     "db",
-		"secretStoreRef": map[string]any{"name": "vault"},
+		"secretName": "db",
+		"store":      "vault",
 	}
 	for k, v := range extra {
 		props[k] = v

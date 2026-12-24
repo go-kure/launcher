@@ -3,8 +3,7 @@
 [![Go Reference](https://pkg.go.dev/badge/github.com/go-kure/launcher/pkg/oam/builtin.svg)](https://pkg.go.dev/github.com/go-kure/launcher/pkg/oam/builtin)
 
 Package `builtin` holds the rendering-schema types shared by the built-in capability
-handlers (e.g. `ExposeRendering`, `ExternalSecretRendering`,
-`NetworkPolicyRendering`, `ConfigmapRendering`, `SecretRendering`, `TopologySpreadRendering`, `MetadataRendering`,
+handlers (e.g. `ExposeRendering`, `NetworkPolicyRendering`, `ConfigmapRendering`, `SecretRendering`, `TopologySpreadRendering`, `MetadataRendering`,
 `VolSyncRendering`) and the `DecodeStrict[T]` helper used by handlers to decode capability
 properties.
 

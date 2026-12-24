@@ -142,11 +142,11 @@ at its position.
 | `cilium-localredirectpolicy` | A CiliumLocalRedirectPolicy in the build namespace. No capability is required to build it. |
 | `cilium-networkpolicy` | The authored `spec` and `specs`. The kind refuses a policy Cilium would reject when it reads it. |
 | `cilium-nodeconfig` | A CiliumNodeConfig in the build namespace. No capability is required to build it. |
-| `clusterexternalsecret` | A ClusterExternalSecret with no namespace. No capability is required of the cluster profile to build it, and it does not read the profile's `external-secret` capability, which gives the `external-secret` trait its store. |
+| `clusterexternalsecret` | A ClusterExternalSecret with no namespace. No capability is required of the cluster profile to build it, and it does not read the profile's ClusterSecretStore classes, which give the `external-secret` trait its store. |
 | `clusterissuer` | A ClusterIssuer with no namespace. No capability is required of the cluster profile to build it. |
 | `clusterrole` | A ClusterRole with a rule of non-resource URLs and an aggregated one. No capability is required to build it, and no environment policy restricts what it grants. `TestObjectName_CollidesWithAGeneratedName` holds that a component of this type and an `rbac` trait that names the same object are refused. |
 | `clusterrolebinding` | A ClusterRoleBinding with no namespace. No capability is required to build it, and no environment policy restricts what it grants. `TestObjectName_CollidesWithAGeneratedName` holds that a component of this type and an `rbac` trait that names the same object are refused. |
-| `clustersecretstore` | A ClusterSecretStore with no namespace. No capability is required of the cluster profile to build it, and it does not read the profile's `external-secret` capability, which gives the `external-secret` trait its store. |
+| `clustersecretstore` | A ClusterSecretStore with no namespace. No capability is required of the cluster profile to build it, and it does not read the profile's ClusterSecretStore classes, which give the `external-secret` trait its store. |
 | `cnpg-backup` | Two Backup objects in the build namespace, the second named by `objectName`. No capability is required to build it. |
 | `cnpg-clusterimagecatalog` | Two ClusterImageCatalog objects with no namespace, the second named by `objectName`. No capability is required to build it. |
 | `cnpg-databaserole` | Two DatabaseRole objects in the build namespace, the second named by `objectName`. The fixture authors a `validUntil` with an offset and expects it in UTC. No capability is required to build it. |
@@ -156,7 +156,7 @@ at its position.
 | `cnpg-subscription` | Two Subscription objects in the build namespace, the second named by `objectName`. No capability is required to build it. |
 | `csidriver` | Each component emits one object, named after the component unless `objectName` names it, with no namespace. |
 | `endpointslice` | A Service named by `objectName`, an EndpointSlice in the build namespace whose authored `kubernetes.io/service-name` label holds that name as a literal, and a slice that authors only its address type. |
-| `externalsecret` | An ExternalSecret in the build namespace. No capability is required of the cluster profile to build it, and it does not read the profile's `external-secret` capability, which gives the `external-secret` trait its store. |
+| `externalsecret` | An ExternalSecret in the build namespace. No capability is required of the cluster profile to build it, and it does not read the profile's ClusterSecretStore classes, which give the `external-secret` trait its store. |
 | `fluxcd-alert` | Two Alerts in the build namespace, no Flux namespace being set for the build, one named by `objectName` and reading the events of another namespace's Kustomizations. No capability is required to build it. |
 | `fluxcd-provider` | Two Providers in the build namespace, no Flux namespace being set for the build, a chat provider and a git provider named by `objectName`, with its three Secrets, an address, a commit status expression and a timeout of ninety minutes, written `90m0s`. No capability is required to build it. |
 | `fluxcd-receiver` | Two Receivers in the build namespace, no Flux namespace being set for the build, a GitHub receiver with its Secret and a `generic-oidc` receiver named by `objectName`, reconciling every labelled OCIRepository of another namespace, with an OIDC provider and an interval of two hours, written `2h0m0s`. No capability is required to build it. |
@@ -211,7 +211,7 @@ at its position.
 | `rolebinding` | Two RoleBindings in the build namespace, one of them without `roleRef.apiGroup` (written `apiGroup: ""`). No capability is required to build it, and no environment policy restricts what it grants. `TestObjectName_CollidesWithAGeneratedName` holds that a component of this type and an `rbac` trait that names the same object are refused. |
 | `runtimeclass` | Each component emits one object, named after the component unless `objectName` names it, with no namespace. |
 | `secret` | No fixture, which would be a Secret manifest with entries: `secret_twin_test.go` builds it through `kurel build` instead. The kind is the `secret` trait's twin: it emits the same Secret from the same properties, under the component's name, and is refused under a policy that forbids explicit secrets. |
-| `secretstore` | A SecretStore in the build namespace. No capability is required of the cluster profile to build it, and it does not read the profile's `external-secret` capability, which gives the `external-secret` trait its store. |
+| `secretstore` | A SecretStore in the build namespace. No capability is required of the cluster profile to build it, and it does not read the profile's ClusterSecretStore classes, which give the `external-secret` trait its store. |
 | `servicecidr` | A ServiceCIDR with no namespace, holding what was authored. |
 | `servicemonitor` | A ServiceMonitor in the build namespace. No capability is required of the cluster profile to build it. |
 | `storageclass` | Each component emits one object, named after the component unless `objectName` names it, with no namespace. |

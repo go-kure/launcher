@@ -69,24 +69,26 @@ metadata:
   name: api
   namespace: default
 ---
-apiVersion: external-secrets.io/v1
-kind: ExternalSecret
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationSource
 metadata:
   labels:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: api
     launcher.gokure.dev/part: api
-  name: api-credentials
+  name: data-backup
   namespace: default
 spec:
-  data:
-  - remoteRef:
-      key: prod/api/db
-      property: password
-    secretKey: DB_PASSWORD
-  refreshInterval: 1h0m0s
-  secretStoreRef:
-    kind: SecretStore
-    name: team-vault-store
-  target:
-    name: api-credentials
+  restic:
+    copyMethod: Snapshot
+    customCA: {}
+    pruneIntervalDays: 14
+    repository: api-volsync-secret
+    retain:
+      daily: 7
+      monthly: 3
+      weekly: 4
+    storageClassName: team-fast
+  sourcePVC: data
+  trigger:
+    schedule: '@daily'

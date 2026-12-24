@@ -9,6 +9,9 @@ spec:
       default: true
       serves:
         - internal
+    - name: aws-secretsmanager
+      type: external-secrets.io/v1/ClusterSecretStore
+      default: true
   capabilities:
     expose:
       rendering:
@@ -20,9 +23,3 @@ spec:
         controllerType: gateway
         gatewayName: internal-gateway
         gatewayNamespace: gateway-system
-    external-secret:
-      rendering:
-        secretStoreRef:
-          name: aws-secretsmanager
-          kind: ClusterSecretStore
-        refreshInterval: "1h"

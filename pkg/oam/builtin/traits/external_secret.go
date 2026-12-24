@@ -18,7 +18,6 @@ import (
 
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
-	"github.com/go-kure/launcher/pkg/oam/builtin"
 )
 
 // ExternalSecretHandler handles OAM external-secret traits.
@@ -29,26 +28,15 @@ func (h *ExternalSecretHandler) CanHandle(traitType string) bool {
 	return traitType == "external-secret"
 }
 
-// CapabilityRequired returns false: secretStoreRef can be provided inline
-// (via trait properties or the downstream runtime's provider: shorthand) without a ClusterProfile
-// capability. When both inline and capability are absent, parseProperties returns
-// a clear error.
-func (h *ExternalSecretHandler) CapabilityRequired() bool { return false }
+const storeClassHint = "the external-secret trait takes its store from the Cluster Profile's classes: write `store` (the name of a ClusterSecretStore class) or leave it out for the default; for a namespaced SecretStore or a store the profile does not list, write an `externalsecret` component"
 
-// ValidateAndApplyDefaults validates the external-secret capability rendering.
-func (h *ExternalSecretHandler) ValidateAndApplyDefaults(rendering map[string]any) (map[string]any, error) {
-	r, err := builtin.DecodeStrict[builtin.ExternalSecretRendering](rendering)
-	if err != nil {
-		return nil, errors.Wrap(err, "external-secret rendering")
+// UnsupportedFieldHint points a written secretStoreRef, provider or scope at
+// `store`.
+func (h *ExternalSecretHandler) UnsupportedFieldHint(key string) string {
+	if key == "secretStoreRef" || key == "provider" || key == "scope" {
+		return storeClassHint
 	}
-	rawRef, _ := rendering["secretStoreRef"].(map[string]any)
-	if rawRef == nil || r.SecretStoreRef.Name == "" {
-		return nil, errors.New("external-secret rendering: secretStoreRef.name is required")
-	}
-	if r.SecretStoreRef.Kind == "" {
-		rawRef["kind"] = "ClusterSecretStore"
-	}
-	return rendering, nil
+	return ""
 }
 
 // Apply creates an ExternalSecret resource appended to the bundle.
@@ -123,7 +111,6 @@ var externalSecretDerivedNames = map[string]string{
 }
 
 var externalSecretDerivedValues = map[string]string{
-	"secretStoreRef":            "Where neither the document nor a capability gives one: a ClusterSecretStore named by provider.",
 	"data":                      "From the remoteRef shorthand: one entry whose secretKey is secretName.",
 	"data[].remoteRef":          "key <namespace>/<secretName> and property the entry's secretKey.",
 	"data[].remoteRef.key":      "<namespace>/<secretName>.",
@@ -156,15 +143,10 @@ func (h *ExternalSecretHandler) PropertySchema() map[string]oam.PropertySchema {
 	}
 	schema := map[string]oam.PropertySchema{
 		"secretName": {Type: oam.PropertyTypeString, Required: true, Description: "Name of the generated ExternalSecret and the default target Secret."},
-		"secretStoreRef": {
-			Type:        oam.PropertyTypeObject,
-			Description: "Reference to the SecretStore or ClusterSecretStore backing this secret.",
-			Properties: map[string]oam.PropertySchema{
-				"name": {Type: oam.PropertyTypeString, Required: true, Description: "Name of the referenced secret store."},
-				"kind": {Type: oam.PropertyTypeString, Default: "ClusterSecretStore", Description: "Kind of the referenced store (SecretStore or ClusterSecretStore)."},
-			},
+		"store": {
+			Type: oam.PropertyTypeString, Of: []string{"external-secrets.io/v1/ClusterSecretStore"},
+			Description: "Name of a ClusterSecretStore class, as the Cluster Profile lists it under spec.classes. Unwritten takes the default class. The build fails on a name the profile does not list, and where there is no default to take.",
 		},
-		"provider":         {Type: oam.PropertyTypeString, Description: "Shorthand naming a ClusterSecretStore, used when secretStoreRef is not set."},
 		"refreshInterval":  {Type: oam.PropertyTypeString, Default: "1h", Description: "How often the secret is re-fetched from the store (e.g. 1h)."},
 		"targetSecretName": {Type: oam.PropertyTypeString, Description: "Overrides the name of the produced Kubernetes Secret (defaults to secretName)."},
 		"envFrom":          {Type: oam.PropertyTypeBoolean, Description: "When true, the produced Secret is injected wholesale into the named containers via envFrom.secretRef. workload and container say which; they apply only with envFrom or mountPath."},
@@ -223,28 +205,18 @@ func (h *ExternalSecretHandler) parseProperties(props map[string]any, app *stack
 	}
 	config.SecretName = secretName
 
-	rawStoreRef, _ := props["secretStoreRef"].(map[string]any)
-	if rawStoreRef == nil {
-		// Accept the downstream runtime's bare provider: string shorthand.
-		if provider, ok := props["provider"].(string); ok && provider != "" {
-			config.StoreRefName = provider
-			config.StoreRefKind = "ClusterSecretStore"
-		} else {
-			return nil, errors.New("external-secret: secretStoreRef (or provider) is required; set inline or via ClusterProfile capability")
-		}
-	} else {
-		storeName, _ := rawStoreRef["name"].(string)
-		if storeName == "" {
-			return nil, errors.New("external-secret: secretStoreRef.name is required")
-		}
-		config.StoreRefName = storeName
-		config.StoreRefKind = "ClusterSecretStore"
-		if kind, ok := rawStoreRef["kind"].(string); ok && kind != "" {
-			config.StoreRefKind = kind
-		} else {
-			reportFill(&config.BuiltinDefaultLog, "external-secret", "secretStoreRef.kind")
+	for _, key := range []string{"secretStoreRef", "provider", "scope"} {
+		if _, written := props[key]; written {
+			return nil, errors.Errorf("%s: %s", key, storeClassHint)
 		}
 	}
+	// The engine has checked `store` against the classes, and filled it with
+	// the default where it was not written.
+	store, _ := props["store"].(string)
+	if store == "" {
+		return nil, errors.New("no ClusterSecretStore for the ExternalSecret: list the cluster's stores under spec.classes of the Cluster Profile, as entries of type external-secrets.io/v1/ClusterSecretStore")
+	}
+	config.StoreName = store
 
 	if ri, ok := props["refreshInterval"].(string); ok && ri != "" {
 		config.RefreshInterval = ri
@@ -605,8 +577,7 @@ type ExternalSecretConfig struct {
 	selectorLabels   map[string]string
 	SecretName       string
 	componentName    string
-	StoreRefName     string
-	StoreRefKind     string
+	StoreName        string
 	RefreshInterval  string
 	TargetSecretName string
 	// targetSecretAuthored is the authored targetSecretName, "" when the author
@@ -632,9 +603,9 @@ func (c *ExternalSecretConfig) ComponentName() string { return c.componentName }
 // FluxNamespaceInput names the Secret the ExternalSecret produces in its own
 // namespace, so it follows its component's Flux object to the Flux namespace
 // when that object reads the Secret (a helmrepository's secretRef). The remote
-// key it defaults from the application namespace does not change. A namespaced
-// SecretStore it names must then exist in the Flux namespace; a
-// ClusterSecretStore needs nothing. Satisfies pkg/oam.fluxNamespaceInput.
+// key it defaults from the application namespace does not change. Its store is
+// a ClusterSecretStore, which needs nothing in that namespace. Satisfies
+// pkg/oam.fluxNamespaceInput.
 func (c *ExternalSecretConfig) FluxNamespaceInput() (kind, name string) {
 	return "Secret", c.TargetSecretName
 }
@@ -653,8 +624,8 @@ func (c *ExternalSecretConfig) Generate(app *stack.Application) ([]*client.Objec
 
 	es := externalsecrets.CreateExternalSecret(c.SecretName, app.Namespace)
 	es.Spec.SecretStoreRef = esv1.SecretStoreRef{
-		Name: c.StoreRefName,
-		Kind: c.StoreRefKind,
+		Name: c.StoreName,
+		Kind: esv1.ClusterSecretStoreKind,
 	}
 	for key, value := range componentLabels(c.selectorLabels, c.componentName) {
 		kubernetes.AddLabel(es, key, value)

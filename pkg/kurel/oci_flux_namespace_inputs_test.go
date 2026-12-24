@@ -108,7 +108,7 @@ func ociBuildWaiting(t *testing.T, fluxNS string, wait bool, policies []oam.Appl
 		Metadata:   oam.Metadata{Name: "app", Namespace: "default"},
 		Spec:       oam.ApplicationSpec{Components: comps, Policies: policies},
 	}
-	cluster, err := NewBuiltinTransformer().Transform(app, oam.TransformContext{FluxNamespace: fluxNS, GroupsWaitForFluxObjects: wait, Domain: kurelDomain, Classes: prodIssuerClasses()})
+	cluster, err := NewBuiltinTransformer().Transform(app, oam.TransformContext{FluxNamespace: fluxNS, GroupsWaitForFluxObjects: wait, Domain: kurelDomain, Classes: append(prodIssuerClasses(), vaultStoreClasses()...)})
 	if err != nil {
 		return nil, err
 	}
@@ -525,7 +525,7 @@ func TestFluxNamespace_GroupMemberTraitSecretAnotherFluxMemberReads(t *testing.T
 			{Name: "c", Type: "flux-pair", Traits: []oam.Trait{externalSecretTrait("shared")}},
 		}},
 	}
-	cluster, err := tr.Transform(app, oam.TransformContext{FluxNamespace: fluxNSTarget, Domain: kurelDomain})
+	cluster, err := tr.Transform(app, oam.TransformContext{FluxNamespace: fluxNSTarget, Domain: kurelDomain, Classes: storeClasses()})
 	if err != nil {
 		t.Fatalf("Transform: %v", err)
 	}

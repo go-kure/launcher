@@ -512,9 +512,9 @@ rule. A kind component's published schema carries the nested fields its build re
 - `ValidateAuthoredPropertiesWithCapabilities(app, capabilities)` does the same for a
   trait no binding matches. For a trait a binding matches, it checks the trait's
   properties as the rendering merges into them, recursively, so a required key the rendering supplies is not refused:
-  a partial override such as `secretStoreRef: {kind: SecretStore}` over a rendered
-  `secretStoreRef: {name: vault}` is accepted. A missing key is then reported as `"name" is
-  required; neither the trait nor capability "external-secret"'s rendering sets it`. A
+  a partial override of a rendered object, one key written by the trait and the required
+  sibling by the rendering, is accepted. A missing key is then reported as `"name" is
+  required; neither the trait nor capability "<key>"'s rendering sets it`. A
   required key inside an array element is always checked as written, because a
   rendering never merges into a list.
 - `ValidateAuthoredPropertiesForTarget(app, capabilities, target)` is the capability
@@ -547,9 +547,10 @@ a missing key, like any other.
 The authored check accepts one property on **every** trait regardless of what its handler
 declares: `scope`. It is read by the transform engine rather than by a handler —
 `buildCapabilityKey` builds the `"<traitType>.<scope>"` capability key for every Trait
-Kind, so an `external-secret` or `volsync` trait can select a scoped `ClusterProfile` binding
-even though neither handler declares such a property. The `pvc` and `certificate` traits take
-their class from the profile's `classes`, and refuse `scope` when they are built. `expose`, `ingress` and
+Kind, so a `volsync` trait can select a scoped `ClusterProfile` binding
+even though its handler declares no such property. The `pvc`, `certificate` and
+`external-secret` traits take their class from the profile's `classes`, and refuse `scope` when
+they are built. `expose`, `ingress` and
 `httproute` do declare it, but for an unrelated reason (sub-application naming), and
 their own declaration wins over the engine default. Engine-owned keys are checked even
 on a trait whose handler or lowering rule declares no `PropertySchema` at all (for

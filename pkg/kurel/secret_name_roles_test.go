@@ -30,8 +30,7 @@ const namingSecretTraits = `        - type: expose
         - type: external-secret
           properties:
             secretName: web-creds
-            secretStoreRef:
-              name: vault
+            store: vault
             envFrom: true
             mountPath: /secrets
             data:
@@ -51,7 +50,7 @@ func withManagedTLS(ctx oam.TransformContext) oam.TransformContext {
 			"certManagerClusterIssuer": "letsencrypt",
 		}},
 	}
-	ctx.Classes = prodIssuerClasses()
+	ctx.Classes = append(prodIssuerClasses(), vaultStoreClasses()...)
 	return ctx
 }
 
@@ -264,8 +263,8 @@ func TestSecretRoles_HookAnswerCheckedForTheMount(t *testing.T) {
 // exists apart from it: the name refers to that Secret and is neither put to
 // the hook nor changed.
 func TestSecretRoles_MergeTargetNotAsked(t *testing.T) {
-	traits := strings.Replace(namingSecretTraits, "            secretStoreRef:\n",
-		"            target:\n              creationPolicy: Merge\n            secretStoreRef:\n", 1)
+	traits := strings.Replace(namingSecretTraits, "            store: vault\n",
+		"            target:\n              creationPolicy: Merge\n            store: vault\n", 1)
 	var requests []oam.NameRequest
 	_, apps := namingTransform(t, namingApp(traits, ""), withManagedTLS(namingContext(declineEveryName(&requests))))
 	for _, req := range requests {
@@ -295,8 +294,7 @@ func TestSecretRoles_RequiredNamesClaimed(t *testing.T) {
           properties:
             secretName: web-creds
             targetSecretName: other
-            secretStoreRef:
-              name: vault
+            store: vault
             data:
               - secretKey: API_KEY
                 remoteRef:

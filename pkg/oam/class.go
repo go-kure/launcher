@@ -22,6 +22,8 @@ const (
 	ClassFellBack ClassHow = "fallback"
 	// ClassDefaulted: no alias was written, and the default class was taken.
 	ClassDefaulted ClassHow = "default"
+	// ClassNamed: the property names the class by its name in the profile.
+	ClassNamed ClassHow = "named"
 )
 
 // ClassResolution is one class launcher chose for one property.
@@ -149,6 +151,78 @@ func resolveClassAlias(classes []ClusterClass, kinds []string, alias string) (Cl
 	}
 	c, _ := defaultClass(classes, kinds)
 	return c, ClassFellBack, nil
+}
+
+// namesClass reports whether a property names a class by its name: a string with
+// `of`. A property of type class takes an alias instead.
+func namesClass(s PropertySchema) bool {
+	return s.Type == PropertyTypeString && len(s.Of) > 0
+}
+
+// resolveNamedClass returns the class of one of kinds that the property at key
+// names: the one written, and the default where none is written. The trait
+// cannot do without it, so there is no other outcome than an error.
+func resolveNamedClass(classes []ClusterClass, kinds []string, key string, written any) (ClusterClass, ClassHow, error) {
+	path := "properties." + key
+	var listed []ClusterClass
+	var names []string
+	for _, c := range classes {
+		if slices.Contains(kinds, c.Type) {
+			listed = append(listed, c)
+			names = append(names, c.Name)
+		}
+	}
+	list := strings.Join(names, ", ")
+	if !isNullValue(written) {
+		if !isStringValue(written) {
+			return ClusterClass{}, "", propertyErrorf(PropertyErrorType, path, "expected string, got %T", written)
+		}
+		name, _ := unnamedScalar(written).(string)
+		if i := slices.Index(names, name); i >= 0 {
+			return listed[i], ClassNamed, nil
+		}
+		if list == "" {
+			list = "none"
+		}
+		return ClusterClass{}, "", propertyErrorf(PropertyErrorType, path,
+			"the Cluster Profile lists no %s class %q; it lists %s", kindNames(kinds), name, list)
+	}
+	if c, ok := defaultClass(classes, kinds); ok {
+		return c, ClassDefaulted, nil
+	}
+	if list == "" {
+		return ClusterClass{}, "", propertyErrorf(PropertyErrorRequired, path,
+			"the Cluster Profile lists no %s class: list the cluster's %ss under spec.classes", kindNames(kinds), kindNames(kinds))
+	}
+	return ClusterClass{}, "", propertyErrorf(PropertyErrorRequired, path,
+		"the Cluster Profile has no default %s class: mark one `default: true`, or write `%s` (%s)", kindNames(kinds), key, list)
+}
+
+// refuseNestedNamedClass refuses a named-class property below the top level of a
+// trait's properties, where nothing would resolve it. Nothing resolves a string
+// with `of` elsewhere either: not a component's, not a policy's. No built-in one
+// declares such a property, so those are not checked.
+func refuseNestedNamedClass(schema PropertySchema, path string) error {
+	refuse := func(s PropertySchema, at string) error {
+		if namesClass(s) {
+			return propertyErrorf(PropertyErrorSchema, at, "schema declares `of` on a string below the top level, where no class is resolved")
+		}
+		return refuseNestedNamedClass(s, at)
+	}
+	for _, key := range slices.Sorted(maps.Keys(schema.Properties)) {
+		if err := refuse(schema.Properties[key], path+"."+key); err != nil {
+			return err
+		}
+	}
+	if schema.Items != nil {
+		if err := refuse(*schema.Items, path+"[]"); err != nil {
+			return err
+		}
+	}
+	if schema.AdditionalPropertiesSchema != nil {
+		return refuse(*schema.AdditionalPropertiesSchema, path+".*")
+	}
+	return nil
 }
 
 // kindNames writes API kinds by their Kind alone.
@@ -280,9 +354,9 @@ func fellBack(kinds []string, done ClassResolution) string {
 	return fmt.Sprintf("no %s class of the Cluster Profile serves %q; %s", kindNames(kinds), done.Alias, taken)
 }
 
-// checkNoClassCapability refuses a `pvc` or `certificate` binding, also a
-// scoped one: the trait takes its class from the classes, so nothing would read
-// it. Of several bindings it names the first in key order.
+// checkNoClassCapability refuses a `pvc`, `certificate` or `external-secret`
+// binding, also a scoped one: the trait takes its class from the classes, so
+// nothing would read it. Of several bindings it names the first in key order.
 func checkNoClassCapability(capabilities map[string]CapabilityBinding) error {
 	first, instead := "", ""
 	for key := range capabilities {
@@ -292,6 +366,8 @@ func checkNoClassCapability(capabilities map[string]CapabilityBinding) error {
 			say = "state the cluster's StorageClasses under spec.classes"
 		case "certificate":
 			say = "state the cluster's ClusterIssuers under spec.classes, as entries of type cert-manager.io/v1/ClusterIssuer"
+		case "external-secret":
+			say = "state the cluster's ClusterSecretStores under spec.classes, as entries of type external-secrets.io/v1/ClusterSecretStore, and write refreshInterval on the trait"
 		default:
 			continue
 		}
@@ -371,17 +447,21 @@ type classOwner struct {
 
 // resolveTraitClasses replaces each class property at the top level of trait's
 // properties with the name of the class it resolves to, and fills an unwritten
-// one with the default class. It returns a copy and never edits the properties
-// it was handed, and the class each property got.
+// one with the default class: a class property, which holds an alias, and a
+// string with `of`, which holds a class name. It returns a copy and never edits
+// the properties it was handed, and the class each property got.
 func (t *Transformer) resolveTraitClasses(owner classOwner, trait Trait, schema map[string]PropertySchema, ctx TransformContext, rec *ownerRecorder) (Trait, map[string]ClusterClass, error) {
 	resolved := map[string]ClusterClass{}
 	var keys []string
-	for key, s := range schema {
-		if s.Type == PropertyTypeClass {
+	for _, key := range slices.Sorted(maps.Keys(schema)) {
+		s := schema[key]
+		if err := refuseNestedNamedClass(s, "properties."+key); err != nil {
+			return trait, nil, err
+		}
+		if s.Type == PropertyTypeClass || namesClass(s) {
 			keys = append(keys, key)
 		}
 	}
-	slices.Sort(keys)
 	cloned := false
 	set := func(key string, value any, source Source) {
 		if !cloned {
@@ -395,11 +475,24 @@ func (t *Transformer) resolveTraitClasses(owner classOwner, trait Trait, schema 
 	}
 	for _, key := range keys {
 		s := schema[key]
+		done := ClassResolution{Component: owner.component, Trait: owner.trait, Path: key}
+		written := trait.Properties[key]
+		if namesClass(s) {
+			class, how, err := resolveNamedClass(ctx.Classes, s.Of, key, written)
+			if err != nil {
+				return trait, nil, err
+			}
+			resolved[key] = class
+			done.Class, done.Kind, done.How = class.Name, class.Type, how
+			set(key, class.Name, Source{Kind: SourceClass, Detail: string(how)})
+			if ctx.classResolutions != nil {
+				*ctx.classResolutions = append(*ctx.classResolutions, done)
+			}
+			continue
+		}
 		if _, err := ClassSchemaAliases(s); err != nil {
 			return trait, nil, errors.Wrapf(err, "property %q", key)
 		}
-		done := ClassResolution{Component: owner.component, Trait: owner.trait, Path: key}
-		written := trait.Properties[key]
 		var class ClusterClass
 		if isNullValue(written) {
 			if _, named := trait.StorageClassName(); named && slices.Contains(s.Of, storageClassKind) {
