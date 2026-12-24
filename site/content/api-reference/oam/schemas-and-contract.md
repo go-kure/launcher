@@ -127,7 +127,8 @@ optional key it is declared as. The built-in `cilium-networkpolicy` and
 `object` node (or of a handler's top level) it names a sibling key of the same object:
 `RequiredWhen{ Key, Equals }` makes the property mandatory while `Key` is set, or, when `Equals` is
 given, set to that value. A key counts as set when it is present and not a null, as for `Required`
-and `Exclusive`; where `Equals` is given, a key that is not set is compared by its `Default`;
+and `Exclusive` (which counts a feature, below, by whether it is on instead); where `Equals` is given,
+a key that is not set is compared by its `Default`;
 a null or an empty string in the property itself reads as for `Required` (a null is
 absent, an empty string is set). `Equals` is a string or a boolean, of the key's declared type and,
 where the key declares an `Enum`, one of its values. The refusal is the `required` kind and says
@@ -140,8 +141,8 @@ authored document's top level, where it is read with `Required` and so before th
 a key the object does not declare or the property itself, sits on a `Required` property, or has an
 `Equals` of another type (the key's `Type`, or one of its `Types`) or outside the key's `Enum` is a schema error, reported wherever a
 malformed group would be (`CheckSchemaNodeGroups` included, so `model.Load` refuses it). So is a rule
-on a node that is no property of an object, which has no sibling to name: an array's items, the value
-schema of an open object, a model input itself (`CheckSchemaNodeNotProperty`). The two
+on a node that is no property of an object, which has no sibling to name: the items of an array or of a
+union, the value schema of an open object, a model input itself (`CheckSchemaNodeNotProperty`). The two
 flat call sites reject the key at decode time; a model input accepts it. A consumer that does not
 read `RequiredWhen` sees the property as the optional key it is declared as. It states the
 presence of a property and never its value: a handler keeps its own refusal of the rest, and of the
@@ -155,7 +156,9 @@ while `enabled` is not written. The schema declares the rest itself, with the ru
   which it is, and the refusal names both answers: `enabled: true` to use the group, `enabled: false`
   to keep its settings while it is off.
 - a `RequiredWhen{ Key: "enabled", Equals: true }` on each property needed only while the feature is on.
-  With `enabled` defaulting to true, that rule holds while `enabled` is not written.
+  A feature on by default declares `enabled` with `Default: true`, so that rule holds while `enabled`
+  is not written. No such default there, or `Default: true` on a feature that is off by default, is a
+  schema error.
 
 An `Exclusive` group counts a feature while it is on, not while it is written: written `enabled: true`,
 or on by default and not written `enabled: false`. On a trait that a capability binds, a feature that only

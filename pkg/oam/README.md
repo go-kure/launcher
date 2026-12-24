@@ -376,8 +376,9 @@ their accepted behavior.
 `EnabledByDefault` (published as `enabledByDefault`) makes an object property a feature: a group of
 settings that its boolean property `enabled` switches, with the field's value while `enabled` is not
 written (go-kure/launcher#2072). The schema declares `enabled` itself: `Required` where the feature is
-off unless switched on, so a group that is written says which it is, and a `RequiredWhen` on `enabled`
-for each property needed only while the feature is on. An exclusive group counts a feature while it is
+off unless switched on, so a group that is written says which it is, with `Default: true` where the
+feature is on (a default that disagrees with the field is a schema error), and a `RequiredWhen` on
+`enabled` for each property needed only while the feature is on. An exclusive group counts a feature while it is
 on, whether or not it is written. No built-in property is a feature, and a model or trait input refuses
 the key.
 

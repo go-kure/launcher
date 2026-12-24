@@ -464,17 +464,23 @@ func relaxFieldRequired(field PropertySchema) PropertySchema {
 	// A RequiredWhen is Required under a condition, so the rendering that may supply
 	// the property relaxes it too. The pointer is dropped on this copy only.
 	field.RequiredWhen = nil
-	// Nor does a feature that only its default has on count for a group yet: the
-	// rendering may switch it off. The check of the merged properties counts it.
-	if field.EnabledByDefault != nil {
-		off := false
-		field.EnabledByDefault = &off
-	}
 	if field.Type != PropertyTypeObject {
 		return field
 	}
 	if len(field.Properties) > 0 {
 		field.Properties = relaxObjectRequired(field.Properties)
+		// Nor does a feature that only its default has on count for a group yet: the
+		// rendering may switch it off. The check of the merged properties counts it.
+		// The switch's default goes with the mark, which it must agree with
+		// (checkFeatureRules).
+		if field.EnabledByDefault != nil {
+			off := false
+			field.EnabledByDefault = &off
+			if held, declared := field.Properties[featureSwitch]; declared {
+				held.Default = nil
+				field.Properties[featureSwitch] = held
+			}
+		}
 		field.Exclusive = slices.Clone(field.Exclusive)
 		for i := range field.Exclusive {
 			field.Exclusive[i].Required = false
@@ -573,7 +579,7 @@ func ValidateTraitProperties(handler TraitHandler, props map[string]any) (map[st
 		return nil, err
 	}
 	if p, ok := handler.(PropertySchemaProvider); ok {
-		schema, groups := p.PropertySchema(), topGroups(handler)
+		schema, groups := withEngineTraitProperties(p.PropertySchema()), topGroups(handler)
 		if err := checkExclusive(groups.exclusive, schema, out, true, "properties", ""); err != nil {
 			return nil, err
 		}
