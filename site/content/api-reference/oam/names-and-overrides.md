@@ -110,8 +110,11 @@ long (go-kure/launcher#2075). So two components, or two applications, that write
 not write one object. It has no role: the hook is not asked, by design. The trait claims the
 name, so a second owner of it is refused as under any role. A property that refers to the
 object is written with the whole name and is never rewritten; a short name refers to whatever
-else has it. A lowering rule that already holds the whole name sets it with
-`(*Trait).SetObjectName`.
+else has it. A cluster that holds the object under another name keeps nothing of it here: a
+claim under the new name starts empty, and a GitOps tool that prunes removes the old one. A
+lowering rule that already holds the whole name sets it with `(*Trait).SetObjectName`, as
+launcher's own `helm` and role component rules do. A rule outside launcher has to add that
+call itself, or the object is named `<component>-<name>`.
 
 The `volsync` trait's repository Secret has no role either: launcher generates no such Secret,
 it only names it in the ReplicationSource (`spec.restic.repository`). The author sets that

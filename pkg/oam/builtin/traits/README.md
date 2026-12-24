@@ -2013,7 +2013,7 @@ cluster where nothing does. The volume a `configmap` trait mounts keeps the trai
 lowering rule that already holds the whole name sets it with `(*Trait).SetObjectName`, as the
 `helm` rule does for its values ConfigMap and Secret and a role component's rule for its
 volume claims; the name is carried beside the properties, so a rule copies such a trait and
-does not rebuild it.
+does not rebuild it. A rule outside launcher has to add that call itself.
 
 Any other authored name is used as written or refused: it is never shortened and never changed, and
 one that cannot be the name of its object fails the transform with the property in the error
