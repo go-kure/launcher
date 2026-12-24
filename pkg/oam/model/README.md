@@ -455,7 +455,8 @@ field as `null`.
 The groups of an object (`exclusive`, `atLeastOne`, `requiredWhen`, `required`) judge what the
 component wrote, before anything is filled. A filled default does travel with an object passed on,
 and the component that receives it reads it as written. A default whose type does not match its
-field is not checked when the model loads.
+field is not checked when the model loads. A class default is the exception: a value of a
+`type: class` field in a default must be one of the aliases of its kinds.
 
 A local that is exactly one reference to an input or to an earlier local has the declared type
 of that reference. If the input is optional, the local is also nullable, so `locals.x == null`
