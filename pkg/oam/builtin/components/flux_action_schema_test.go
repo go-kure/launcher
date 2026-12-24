@@ -19,14 +19,21 @@ import (
 func publishedActionSchemas() map[string]struct {
 	schema map[string]oam.PropertySchema
 	keys   []string
+	// required are the fields the schema marks, those the CRD requires.
+	required []string
 } {
 	type published = struct {
-		schema map[string]oam.PropertySchema
-		keys   []string
+		schema   map[string]oam.PropertySchema
+		keys     []string
+		required []string
 	}
 	return map[string]published{
-		"helm":        {components.HelmRule{}.PropertySchema(), []string{"driftDetection", "install", "upgrade"}},
-		"helmrelease": {(&components.HelmReleaseHandler{}).PropertySchema(), []string{"driftDetection", "install", "upgrade", "test", "rollback", "uninstall"}},
+		"helm": {components.HelmRule{}.PropertySchema(), []string{"driftDetection", "install", "upgrade"}, nil},
+		"helmrelease": {
+			(&components.HelmReleaseHandler{}).PropertySchema(),
+			[]string{"driftDetection", "install", "upgrade", "test", "rollback", "uninstall"},
+			[]string{"driftDetection.ignore[].paths", "install.strategy.name", "upgrade.strategy.name", "test.filters[].name"},
+		},
 	}
 }
 
@@ -54,8 +61,8 @@ func schemaNode(t *testing.T, schema map[string]oam.PropertySchema, path string)
 }
 
 func TestHelmActionSchema_NamesTheFields(t *testing.T) {
-	var described func(t *testing.T, path string, node oam.PropertySchema)
-	described = func(t *testing.T, path string, node oam.PropertySchema) {
+	var described func(t *testing.T, path string, node oam.PropertySchema, required *[]string)
+	described = func(t *testing.T, path string, node oam.PropertySchema, required *[]string) {
 		if node.Type == "" && len(node.Types) == 0 {
 			t.Errorf("%s declares no type", path)
 		}
@@ -64,25 +71,30 @@ func TestHelmActionSchema_NamesTheFields(t *testing.T) {
 		}
 		for name, child := range node.Properties {
 			if child.Required {
-				t.Errorf("%s.%s is required", path, name)
+				*required = append(*required, path+"."+name)
 			}
-			described(t, path+"."+name, child)
+			described(t, path+"."+name, child, required)
 		}
 		if node.Type == oam.PropertyTypeObject && !node.AdditionalProperties && node.AdditionalPropertiesSchema == nil {
 			t.Errorf("%s is closed", path)
 		}
 		if node.Items != nil {
-			described(t, path+"[]", *node.Items)
+			described(t, path+"[]", *node.Items, required)
 		}
 	}
 	for kind, published := range publishedActionSchemas() {
 		t.Run(kind, func(t *testing.T) {
+			var required []string
 			for _, key := range published.keys {
 				node := published.schema[key]
 				if len(node.Properties) == 0 {
 					t.Fatalf("%s names no field", key)
 				}
-				described(t, key, node)
+				described(t, key, node, &required)
+			}
+			slices.Sort(required)
+			if want := slices.Sorted(slices.Values(published.required)); !slices.Equal(required, want) {
+				t.Errorf("required: %v, want %v", required, want)
 			}
 			for path, want := range map[string]oam.PropertyType{
 				"driftDetection.ignore[].paths[]": oam.PropertyTypeString,

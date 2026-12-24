@@ -169,7 +169,7 @@ func TestAPIRequired_NoBuildFillsARequiredField(t *testing.T) {
 	for _, kind := range slices.Sorted(maps.Keys(enumKindTypes(t))) {
 		provider, ok := handlers[kind].(oam.PropertySchemaProvider)
 		pkg := enumKindTypes(t)[kind][0].PkgPath()
-		if !ok || fullDepthOwnShape[kind] || !(strings.HasPrefix(pkg, "k8s.io/") || strings.HasPrefix(pkg, "sigs.k8s.io/gateway-api/") || strings.HasPrefix(pkg, "github.com/cert-manager/")) {
+		if !ok || fullDepthOwnShape[kind] || !slices.ContainsFunc(requiredPackages, func(prefix string) bool { return strings.HasPrefix(pkg, prefix) }) {
 			continue
 		}
 		root := oam.PropertySchema{Type: oam.PropertyTypeObject, Properties: provider.PropertySchema()}
@@ -181,7 +181,11 @@ func TestAPIRequired_NoBuildFillsARequiredField(t *testing.T) {
 			// The parent is written, with every other field it and its parents
 			// require, and the field is taken out of it again.
 			parent, field := path[:len(path)-1], path[len(path)-1]
-			props := completed(enumBase(kind), root, parent).(map[string]any)
+			base := enumBase(kind)
+			if kind == "helmrelease" && path[0] == "chart" {
+				base = chartTemplate(path)
+			}
+			props := completed(base, root, parent).(map[string]any)
 			if kind == "service" && path[0] == "sessionAffinityConfig" {
 				props["sessionAffinity"] = "ClientIP" // the only affinity that takes it
 			}
@@ -203,7 +207,7 @@ func TestAPIRequired_NoBuildFillsARequiredField(t *testing.T) {
 			if err != nil {
 				// A build that refuses the field fills nothing. One that refuses
 				// another part of the document has checked nothing.
-				at, _, _ := strings.Cut(err.Error(), ": ")
+				at, _, _ := strings.Cut(strings.TrimPrefix(err.Error(), kind+": "), ": ")
 				at, left := listIndex.ReplaceAllString(at, ""), listIndex.ReplaceAllString(strings.Join(path, "."), "")
 				if !strings.HasPrefix(left, at) && !strings.HasPrefix(at, left) {
 					t.Errorf("%s: left out, the build refuses another field: %v", name, err)
@@ -245,6 +249,23 @@ func TestAPIRequired_NoBuildFillsARequiredField(t *testing.T) {
 		t.Errorf("held %d required fields to a built object, want the fields of the pod specs and more", built)
 	}
 	t.Logf("%d required fields held to a built object, %d refused by the build", built, refused)
+}
+
+// requiredPackages are the API modules whose kinds publish required marks.
+var requiredPackages = []string{
+	"k8s.io/", "sigs.k8s.io/gateway-api/", "github.com/cert-manager/",
+	"github.com/fluxcd/", "github.com/controlplaneio-fluxcd/",
+}
+
+// chartTemplate is a HelmRelease that writes a chart template, which stands
+// instead of the fixture's chartRef, of the source kind that reads path.
+func chartTemplate(path []string) map[string]any {
+	if len(path) > 2 && slices.Contains([]string{"certSecretRef", "layerSelector", "proxySecretRef", "secretRef", "url"}, path[2]) {
+		return map[string]any{"chart": map[string]any{"kind": "OCIRepository", "spec": map[string]any{"url": "oci://reg.example.com/c"}}}
+	}
+	return map[string]any{"chart": map[string]any{"spec": map[string]any{
+		"chart": "c", "sourceRef": map[string]any{"kind": "HelmRepository", "name": "r"},
+	}}}
 }
 
 // listIndex is the index of a list element in a refusal, or the mark of one in a

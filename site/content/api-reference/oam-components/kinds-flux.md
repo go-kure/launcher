@@ -786,7 +786,8 @@ trait on a component of a later group that makes a required one is refused.
 
 ### Validation
 
-Nothing else is checked: the enums and the cross-field rules are left to the
+Of the fixed sets and required fields, the schema check holds those the CRD states
+([Flux kinds](conventions.md#flux-kinds)). Nothing else is checked: the cross-field rules are left to the
 Kustomization CRD's own admission, and `wait: true` beside `healthChecks`,
 which `oci` refuses, is emitted as authored (kustomize-controller then
 ignores the list). Whether the source exists is known only on the cluster. The checks run again in `Generate`,
@@ -814,8 +815,8 @@ keys of its source-controller spec type — `HelmRepositorySpec`, `OCIRepository
 **Decoding.** The whole property map is decoded with `builtin.DecodeStrictJSON` into the spec
 type, with no launcher-owned keys. A key the struct does not declare, at any depth
 (`secretRef.namespace`, a stray key in a GitRepository `include` entry), is refused by name, and
-so is a wrongly typed value (`suspend: "yes"`, an unparsable duration). The schema keeps the
-nested Flux blocks as open objects; the strict decode is what checks them. Keys match case-insensitively, as in `encoding/json`; schema
+so is a wrongly typed value (`suspend: "yes"`, an unparsable duration). The schema declares the
+nested fields too, and leaves their objects open: an unknown key is the strict decode's to refuse. Keys match case-insensitively, as in `encoding/json`; schema
 validation, which a `kurel build` runs first, is exact.
 
 **Checks and defaults.** Required: `url` on `helmrepository`, `ocirepository` and
@@ -904,8 +905,9 @@ names none. The refusal does not quote the value. These are build refusals that 
 before this refusal existed did not get. The `oci` component lowers onto an `ocirepository`, so its
 `source.url` is refused the same way, in that kind's words (`ocirepository: url must not carry a
 user or password…`). A config built directly is refused by `Generate`. Only its `ApplyPolicy`
-still checks the host of such a url, without quoting the credential. Nothing else is checked or defaulted: enums (`type`, `provider`, `layerSelector.operation`,
-`verify.mode`, a HelmChart's `sourceRef.kind` and `reconcileStrategy`) and cross-field rules
+still checks the host of such a url, without quoting the credential. The schema check refuses a value
+outside a fixed set (`type`, `provider`, `layerSelector.operation`, `verify.mode`, a HelmChart's
+`sourceRef.kind` and `reconcileStrategy`). Nothing else is checked or defaulted: cross-field rules
 (a Bucket's `sts` against its `provider`, `serviceAccountName` against `secretRef`, a
 HelmChart's `verify` only with a HelmRepository source) are left to the CRD's own admission.
 Nor is the source a `helmchart` names: whether it exists, or is of the kind `sourceRef.kind`

@@ -58,8 +58,13 @@ func (h *FluxcdProviderHandler) ComponentObject() (schema.GroupKind, oam.ObjectS
 // PropertySchema declares every top-level notificationv1.ProviderSpec
 // field by its json name.
 func (h *FluxcdProviderHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("fluxcd-provider", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *FluxcdProviderHandler) schema() map[string]oam.PropertySchema {
 	const spec = "Provider spec."
-	return oam.DeclareBounds(map[string]oam.PropertySchema{
+	return withAPIDepth("fluxcd-provider", oam.DeclareBounds(map[string]oam.PropertySchema{
 		"type":               withEnum(fluxSourceRequiredString("Required. "+spec+"type: the implementation that sends the events, such as `slack`, `generic`, `github` or `alertmanager`; the API lists the values it takes."), orEmpty(fluxAlertProviders)...),
 		"channel":            fluxSourceString(spec + "channel: the channel the events are posted to."),
 		"username":           fluxSourceString(spec + "username: the name the events are posted under."),
@@ -73,7 +78,7 @@ func (h *FluxcdProviderHandler) PropertySchema() map[string]oam.PropertySchema {
 		"commitStatusExpr":   fluxSourceString(spec + "commitStatusExpr: a CEL expression the controller evaluates to the message of a commit status; launcher writes it as authored and does not parse it."),
 		// An address that is itself a credential is refused under a policy that
 		// forbids explicit secrets (enforceProviderPolicy).
-	}, map[string][]oam.RefusalClass{"address": {oam.RefusalExplicitSecret}})
+	}, map[string][]oam.RefusalClass{"address": {oam.RefusalExplicitSecret}}))
 }
 
 // providerAddressRemedy completes refuseFieldUserinfo's message for a

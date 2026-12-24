@@ -60,7 +60,12 @@ func (h *FluxcdReceiverHandler) ComponentObject() (schema.GroupKind, oam.ObjectS
 // PropertySchema declares every top-level notificationv1.ReceiverSpec field by
 // its json name.
 func (h *FluxcdReceiverHandler) PropertySchema() map[string]oam.PropertySchema {
-	return publishNestedRequired("fluxcd-receiver", h.declaredSchema())
+	return derivedSchema("fluxcd-receiver", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *FluxcdReceiverHandler) schema() map[string]oam.PropertySchema {
+	return withAPIDepth("fluxcd-receiver", publishNestedRequired("fluxcd-receiver", h.declaredSchema()))
 }
 
 // declaredSchema is PropertySchema before publishNestedRequired.

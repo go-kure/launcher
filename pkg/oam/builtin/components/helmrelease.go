@@ -110,10 +110,10 @@ func (h *HelmReleaseHandler) CanHandle(componentType string) bool {
 }
 
 // PropertySchema declares every top-level key of helmv2.HelmReleaseSpec, so
-// authored-property validation admits exactly those keys. The
-// nested Flux shapes stay open objects here: ToApplicationConfig decodes the
-// whole map strictly into HelmReleaseSpec, which refuses an unknown or
-// wrongly typed key at any depth. A test ties this key set to the struct.
+// authored-property validation admits exactly those keys, with the fields of
+// each below it (withAPIDepth). ToApplicationConfig also decodes the whole map
+// strictly into HelmReleaseSpec, which refuses an unknown or wrongly typed key
+// at any depth. A test ties this key set to the struct.
 func (h *HelmReleaseHandler) PropertySchema() map[string]oam.PropertySchema {
 	return derivedSchema("helmrelease", h.schema)
 }
@@ -132,7 +132,7 @@ func (h *HelmReleaseHandler) schema() map[string]oam.PropertySchema {
 	boolean := func(desc string) oam.PropertySchema {
 		return oam.PropertySchema{Type: oam.PropertyTypeBoolean, Description: desc}
 	}
-	return oam.DeclareDerived(oam.DeclareBounds(withNestedEnums("helmrelease", map[string]oam.PropertySchema{
+	return withAPIDepth("helmrelease", oam.DeclareDerived(oam.DeclareBounds(withNestedEnums("helmrelease", map[string]oam.PropertySchema{
 		"chart":              object("HelmRelease spec.chart: a chart template; `kind` is the kind of the source object helm-controller generates from it. Kind HelmChart (the default) names a chart (`spec.chart`, required) in an existing HelmRepository, GitRepository or Bucket source (`spec.sourceRef`, required); the OCIRepository fields the template inlines are refused, as helm-controller does not read them for a HelmChart. Kind OCIRepository takes the OCIRepository fields, with the chart's `spec.url` (oci://, required) held to the allowed registries, and helm-controller generates the OCIRepository `<namespace>-<name>` in the HelmRelease's namespace; `spec.chart`, `sourceRef`, `valuesFiles` and `ignoreMissingValuesFiles` are refused, `version` takes only `*` and `reconcileStrategy` only ChartVersion, and `spec.timeout` must be under an hour. Exactly one of chart and chartRef is required."),
 		"chartRef":           object("HelmRelease spec.chartRef: a reference to an existing OCIRepository, ExternalArtifact or HelmChart source. Exactly one of chart and chartRef is required."),
 		"interval":           str("HelmRelease spec.interval as a Flux duration: unsigned, units ms, s, m, h, e.g. 10m or 1h30m; 0s or at least 1ms. Defaults to 60m when unset or zero."),
@@ -146,12 +146,12 @@ func (h *HelmReleaseHandler) schema() map[string]oam.PropertySchema {
 		"maxHistory":         {Type: oam.PropertyTypeInteger, Description: "HelmRelease spec.maxHistory: release revisions Helm keeps."},
 		"serviceAccountName": str("HelmRelease spec.serviceAccountName Helm impersonates."),
 		"persistentClient":   boolean("HelmRelease spec.persistentClient."),
-		"driftDetection":     helmActionSchema("driftDetection", "HelmRelease spec.driftDetection."),
-		"install":            helmActionSchema("install", "HelmRelease spec.install: Helm install options."),
-		"upgrade":            helmActionSchema("upgrade", "HelmRelease spec.upgrade: Helm upgrade options."),
-		"test":               helmActionSchema("test", "HelmRelease spec.test: Helm test options."),
-		"rollback":           helmActionSchema("rollback", "HelmRelease spec.rollback: Helm rollback options."),
-		"uninstall":          helmActionSchema("uninstall", "HelmRelease spec.uninstall: Helm uninstall options."),
+		"driftDetection":     object("HelmRelease spec.driftDetection."),
+		"install":            object("HelmRelease spec.install: Helm install options."),
+		"upgrade":            object("HelmRelease spec.upgrade: Helm upgrade options."),
+		"test":               object("HelmRelease spec.test: Helm test options."),
+		"rollback":           object("HelmRelease spec.rollback: Helm rollback options."),
+		"uninstall":          object("HelmRelease spec.uninstall: Helm uninstall options."),
 		"valuesFrom":         objects("HelmRelease spec.valuesFrom: ConfigMaps or Secrets supplying values, merged in order.", "One values reference (kind, name, valuesKey, targetPath, optional, literal). With literal: true the value at targetPath is set as one string, not parsed as Helm --set syntax; it has no effect without targetPath."),
 		"values":             object("HelmRelease spec.values: the Helm values tree. Must be representable as JSON."),
 		"commonMetadata":     object("HelmRelease spec.commonMetadata: labels and annotations applied to every rendered object."),
@@ -161,14 +161,14 @@ func (h *HelmReleaseHandler) schema() map[string]oam.PropertySchema {
 		"healthCheckExprs":   objects("HelmRelease spec.healthCheckExprs: custom CEL health checks.", "One custom health check."),
 		// Not a HelmReleaseSpec field: launcher's own, split off before the decode.
 		chartEndpointsKey: chartEndpointsSchema(),
-		// The chart is an open node: only a template of kind OCIRepository names a
+		// The bound is on the chart: only a template of kind OCIRepository names a
 		// host, in its spec.url, and that is held to the allowed registries.
 	}), registryBounds("chart")), map[string]string{
 		"releaseName": releaseNameDerived,
 	}, map[string]string{
 		"targetNamespace":  fluxTargetNamespaceDerived,
 		"storageNamespace": "The targetNamespace, when a Flux namespace is configured.",
-	})
+	}))
 }
 
 // fluxTargetNamespaceDerived is the derived mark of `targetNamespace`.

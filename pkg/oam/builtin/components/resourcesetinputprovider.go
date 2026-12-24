@@ -51,8 +51,13 @@ func (h *ResourceSetInputProviderHandler) ComponentObject() (schema.GroupKind, o
 // PropertySchema declares every top-level
 // fluxoperatorv1.ResourceSetInputProviderSpec field by its json name.
 func (h *ResourceSetInputProviderHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("resourcesetinputprovider", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *ResourceSetInputProviderHandler) schema() map[string]oam.PropertySchema {
 	const spec = "ResourceSetInputProvider spec."
-	return oam.DeclareBounds(map[string]oam.PropertySchema{
+	return withAPIDepth("resourcesetinputprovider", oam.DeclareBounds(map[string]oam.PropertySchema{
 		"type": withEnum(fluxSourceRequiredString("Required. "+spec+"type: where the inputs come from, such as `Static`, `GitHubPullRequest`, `GitLabBranch`, `OCIArtifactTag`, `ExternalService` or `ExternalArtifact`; the API lists the values it takes."), orEmpty(inputProviderTypes)...),
 		"url":  fluxSourceString(spec + "url: the `http://`, `https://` or `oci://` address of the provider's API: the repository of a Git provider, the OCI repository of an OCI provider. The API requires it for every type but `Static` and `ExternalArtifact`, which must not set it. Its host is held to the environment policy's allowed registries, whatever the type; a user or password in it is refused."),
 		"serviceAccountName": fluxSourceString(spec + "serviceAccountName: the ServiceAccount, of the namespace the object lands in, that authenticates to a cloud provider by workload identity, or that lists the ExternalArtifacts of an `ExternalArtifact` provider; " +
@@ -75,9 +80,18 @@ func (h *ResourceSetInputProviderHandler) PropertySchema() map[string]oam.Proper
 			Items: &oam.PropertySchema{
 				Type: oam.PropertyTypeObject, AdditionalProperties: true,
 				Description: "One selector: `name`, or `matchLabels` and `matchExpressions`; and `namespace` (`*` for every namespace) or `namespaceSelector`, a label selector over namespaces (empty matches all). With neither, the object's own namespace is listed.",
+				// The CRD describes none of these three.
+				Properties: map[string]oam.PropertySchema{
+					"name":      {Type: oam.PropertyTypeString, Description: "The name of the ExternalArtifact; without one, the selector matches by label."},
+					"namespace": {Type: oam.PropertyTypeString, Description: "The namespace to list; `*` for every namespace."},
+					"namespaceSelector": {
+						Type: oam.PropertyTypeObject, AdditionalProperties: true,
+						Description: "A label selector over namespaces; empty matches all.",
+					},
+				},
 			},
 		},
-	}, registryBounds("url"))
+	}, registryBounds("url")))
 }
 
 // resourceSetInputProviderURLRemedy completes the refusal of a user or

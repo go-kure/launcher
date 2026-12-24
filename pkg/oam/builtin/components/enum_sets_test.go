@@ -81,6 +81,9 @@ var enumOpenSets = map[string]string{
 // set and that takes any value here: its CRD puts no set on it
 // (TestCRDSchemas_SetsTakeWhatTheCRDTakes holds that).
 var enumOpenFields = map[string]bool{
+	"imageupdateautomation.policySelector.matchExpressions[].operator":                      true,
+	"resourcesetinputprovider.selectors[].matchExpressions[].operator":                      true,
+	"resourcesetinputprovider.selectors[].namespaceSelector.matchExpressions[].operator":    true,
 	"gateway.allowedListeners.namespaces.selector.matchExpressions[].operator":              true,
 	"gateway.listeners[].allowedRoutes.namespaces.selector.matchExpressions[].operator":     true,
 	"listenerset.listeners[].allowedRoutes.namespaces.selector.matchExpressions[].operator": true,

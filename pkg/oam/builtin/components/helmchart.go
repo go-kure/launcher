@@ -51,7 +51,12 @@ func (h *HelmChartHandler) CanHandle(componentType string) bool {
 // PropertySchema declares every top-level key of sourcev1.HelmChartSpec. A test
 // ties this key set to the struct.
 func (h *HelmChartHandler) PropertySchema() map[string]oam.PropertySchema {
-	return publishNestedRequired("helmchart", h.declaredSchema())
+	return derivedSchema("helmchart", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *HelmChartHandler) schema() map[string]oam.PropertySchema {
+	return withAPIDepth("helmchart", publishNestedRequired("helmchart", h.declaredSchema()))
 }
 
 // declaredSchema is PropertySchema before publishNestedRequired.

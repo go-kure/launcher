@@ -45,6 +45,11 @@ var nullMapSeeds = []struct {
 	{"validatingadmissionpolicybinding", "paramRef/selector", "paramRef/name", nil},
 	{"persistentvolumeclaim", "selector", "selector/matchExpressions", []any{map[string]any{"key": "tier", "operator": "Exists"}}},
 	{"persistentvolumeclaim", "selector", "size", "1Gi"},
+	// A chart template stands instead of the fixture's chartRef.
+	{"helmrelease", "chart/metadata", "chartRef", nil},
+	{"helmrelease", "chart/metadata", "chart/spec/chart", "podinfo"},
+	{"helmrelease", "chart/metadata", "chart/spec/sourceRef", map[string]any{"kind": "HelmRepository", "name": "podinfo"}},
+	{"imageupdateautomation", "git/", "git/commit/author/email", "bot@example.com"},
 	{"volumeattributesclass", "parameters", "driverName", "csi.example.com"},
 }
 

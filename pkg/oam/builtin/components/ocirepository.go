@@ -33,6 +33,17 @@ func (h *OCIRepositoryHandler) CanHandle(componentType string) bool {
 // PropertySchema declares every top-level key of sourcev1.OCIRepositorySpec. A
 // test ties this key set to the struct.
 func (h *OCIRepositoryHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("ocirepository", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *OCIRepositoryHandler) schema() map[string]oam.PropertySchema {
+	return withAPIDepth("ocirepository", h.declaredSchema())
+}
+
+// declaredSchema is what the kind declares itself, without the depth of its
+// API type: the oci type publishes parts of it.
+func (h *OCIRepositoryHandler) declaredSchema() map[string]oam.PropertySchema {
 	return oam.DeclareBounds(withNestedEnums("ocirepository", map[string]oam.PropertySchema{
 		"url":                fluxSourceRequiredString("OCIRepository spec.url: an oci:// artifact repository URL. When the policy's allowed registries are non-empty, it must be oci://<registry>/<repository> with a registry that is localhost or contains . or : (Flux reads any other first segment as a Docker Hub namespace), and that registry must be in the list. A user or password in it is refused: put the credential in a Secret named by secretRef."),
 		"ref":                fluxSourceObject("OCIRepository spec.ref: the tag, semver range or digest to pull (Flux defaults to the latest tag)."),

@@ -27,7 +27,7 @@ name of the HelmRelease object, see below), `scopeOverrides`,
 template` only, see below), and the HelmRelease keys `interval`, `releaseName`,
 `targetNamespace`, `driftDetection`, `install`, `upgrade`, `valuesFrom`. The
 schema declares the fields of `driftDetection`, `install` and `upgrade` as the
-`helmrelease` schema does.
+`helmrelease` schema does, and requires none of them.
 
 **`scopeOverrides`** states the scope of a kind the chart renders, for
 `delivery: template`: the list of `{apiVersion, kind, scope}` the `helmtemplate`
@@ -500,14 +500,14 @@ suite until the schema follows.
 into `HelmReleaseSpec`. A key the struct does not declare, at any depth
 (`chart.spec.chartVersion`, a stray key inside a `valuesFrom` entry), is refused
 by name, and so is a wrongly typed value (`suspend: "yes"`, `maxHistory: "3"`,
-an unparsable duration). The schema declares the fields of `driftDetection`,
-`install`, `upgrade`, `test`, `rollback` and `uninstall` at every depth, with
-their types, fixed value sets and the descriptions of the HelmRelease CRD. Schema
+an unparsable duration). The schema declares the fields of `HelmReleaseSpec`
+at every depth, with their types, required marks, fixed value sets and the
+descriptions of the HelmRelease CRD ([Flux kinds](conventions.md#flux-kinds)). Schema
 validation refuses a value outside a set (`driftDetection.mode`, `install.crds`,
 `install.strategy.name`, `upgrade.remediation.strategy` and the others); `""`
-stays accepted. These objects stay open and no field below them is required, so
-an unknown key is left to the strict decode. A list they declare takes no null entry: schema validation
-refuses one in `driftDetection.ignore`, a rule's `paths` and `test.filters`.
+stays accepted. The objects stay open, so an unknown key is left to the strict
+decode. A declared list takes no null entry: schema validation refuses one in
+`driftDetection.ignore`, a rule's `paths`, `test.filters` and every other list.
 `valuesMode` is refused like any
 other unknown key; the error adds a pointer to the `helm` component's
 `valuesMode: configMap`, or a `configmap` trait plus a `valuesFrom` entry, which

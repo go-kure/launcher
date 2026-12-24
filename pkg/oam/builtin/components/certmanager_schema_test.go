@@ -153,6 +153,10 @@ func TestCertManagerSchemas_HandSetValuesStillBuild(t *testing.T) {
 			spec["privateKey"].Properties["encoding"], []any{"PKCS1", "PKCS8", ""},
 			map[string]any{"privateKey": map[string]any{"encoding": ""}},
 		},
+		"a rotation policy": {
+			spec["privateKey"].Properties["rotationPolicy"], []any{"Always", "Never", ""},
+			map[string]any{"privateKey": map[string]any{"rotationPolicy": "Never"}},
+		},
 		"an output format": {
 			spec["additionalOutputFormats"].Items.Properties["type"], []any{"CombinedPEM", "DER", ""},
 			map[string]any{"additionalOutputFormats": []any{map[string]any{"type": "CombinedPEM"}}},

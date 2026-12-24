@@ -47,7 +47,12 @@ func (h *ImagePolicyHandler) ComponentObject() (schema.GroupKind, oam.ObjectScop
 // PropertySchema declares every top-level imagev1.ImagePolicySpec field by its
 // json name.
 func (h *ImagePolicyHandler) PropertySchema() map[string]oam.PropertySchema {
-	return publishNestedRequired("imagepolicy", h.declaredSchema())
+	return derivedSchema("imagepolicy", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *ImagePolicyHandler) schema() map[string]oam.PropertySchema {
+	return withAPIDepth("imagepolicy", publishNestedRequired("imagepolicy", h.declaredSchema()))
 }
 
 // declaredSchema is PropertySchema before publishNestedRequired.

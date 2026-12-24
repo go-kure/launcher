@@ -13,6 +13,15 @@ import (
 	"strings"
 	"testing"
 
+	fluxoperatorv1 "github.com/controlplaneio-fluxcd/flux-operator/api/v1"
+	helmv2 "github.com/fluxcd/helm-controller/api/v2"
+	autov1 "github.com/fluxcd/image-automation-controller/api/v1"
+	imagev1 "github.com/fluxcd/image-reflector-controller/api/v1"
+	kustv1 "github.com/fluxcd/kustomize-controller/api/v1"
+	notificationv1 "github.com/fluxcd/notification-controller/api/v1"
+	sourcev1 "github.com/fluxcd/source-controller/api/v1"
+	swv1beta1 "github.com/fluxcd/source-watcher/api/v2/v1beta1"
+
 	certv1 "github.com/cert-manager/cert-manager/pkg/apis/certmanager/v1"
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
@@ -42,6 +51,21 @@ type crdFieldRow struct {
 
 func crdFieldRows() []crdFieldRow {
 	rows := []crdFieldRow{
+		{component: "artifactgenerator", typ: reflect.TypeFor[swv1beta1.ArtifactGeneratorSpec](), sets: true},
+		{component: "bucket", typ: reflect.TypeFor[sourcev1.BucketSpec](), sets: true},
+		{component: "fluxcd-alert", typ: reflect.TypeFor[notificationv1.AlertSpec](), sets: true},
+		{component: "fluxcd-kustomization", typ: reflect.TypeFor[kustv1.KustomizationSpec](), sets: true},
+		{component: "fluxcd-provider", typ: reflect.TypeFor[notificationv1.ProviderSpec](), sets: true},
+		{component: "fluxcd-receiver", typ: reflect.TypeFor[notificationv1.ReceiverSpec](), sets: true},
+		{component: "gitrepository", typ: reflect.TypeFor[sourcev1.GitRepositorySpec](), sets: true},
+		{component: "helmchart", typ: reflect.TypeFor[sourcev1.HelmChartSpec](), sets: true},
+		{component: "helmrelease", typ: reflect.TypeFor[helmv2.HelmReleaseSpec](), sets: true},
+		{component: "helmrepository", typ: reflect.TypeFor[sourcev1.HelmRepositorySpec](), sets: true},
+		{component: "imagepolicy", typ: reflect.TypeFor[imagev1.ImagePolicySpec](), sets: true},
+		{component: "imagerepository", typ: reflect.TypeFor[imagev1.ImageRepositorySpec](), sets: true},
+		{component: "imageupdateautomation", typ: reflect.TypeFor[autov1.ImageUpdateAutomationSpec](), sets: true},
+		{component: "ocirepository", typ: reflect.TypeFor[sourcev1.OCIRepositorySpec](), sets: true},
+		{component: "resourcesetinputprovider", typ: reflect.TypeFor[fluxoperatorv1.ResourceSetInputProviderSpec](), sets: true},
 		{component: "backendtlspolicy", typ: reflect.TypeFor[gatewayv1.BackendTLSPolicySpec](), sets: true},
 		{component: "gateway", typ: reflect.TypeFor[gatewayv1.GatewaySpec](), sets: true},
 		{component: "gatewayclass", typ: reflect.TypeFor[gatewayv1.GatewayClassSpec](), sets: true},
@@ -56,9 +80,6 @@ func crdFieldRows() []crdFieldRow {
 		{component: "clusterissuer", typ: reflect.TypeFor[certv1.IssuerSpec](), sets: true},
 		{component: "issuer", typ: reflect.TypeFor[certv1.IssuerSpec](), sets: true},
 	}
-	for _, key := range slices.Sorted(maps.Keys(helmActionTypes)) {
-		rows = append(rows, crdFieldRow{component: "helmrelease", typ: helmActionTypes[key], under: key})
-	}
 	return rows
 }
 
@@ -69,19 +90,34 @@ func crdFieldRows() []crdFieldRow {
 // open. A set launcher states by hand may list more than the CRD.
 func TestCRDSchemas_SetsTakeWhatTheCRDTakes(t *testing.T) {
 	handlers := map[string]oam.PropertySchemaProvider{
-		"certificate":      &CertificateHandler{},
-		"clusterissuer":    &ClusterIssuerHandler{},
-		"issuer":           &IssuerHandler{},
-		"backendtlspolicy": &BackendTLSPolicyHandler{},
-		"gateway":          &GatewayHandler{},
-		"gatewayclass":     &GatewayClassHandler{},
-		"grpcroute":        &GRPCRouteHandler{},
-		"httproute":        &HTTPRouteHandler{},
-		"listenerset":      &ListenerSetHandler{},
-		"referencegrant":   &ReferenceGrantHandler{},
-		"tcproute":         &TCPRouteHandler{},
-		"tlsroute":         &TLSRouteHandler{},
-		"udproute":         &UDPRouteHandler{},
+		"artifactgenerator":        &ArtifactGeneratorHandler{},
+		"bucket":                   &BucketHandler{},
+		"fluxcd-alert":             &FluxcdAlertHandler{},
+		"fluxcd-kustomization":     &FluxcdKustomizationHandler{},
+		"fluxcd-provider":          &FluxcdProviderHandler{},
+		"fluxcd-receiver":          &FluxcdReceiverHandler{},
+		"gitrepository":            &GitRepositoryHandler{},
+		"helmchart":                &HelmChartHandler{},
+		"helmrelease":              &HelmReleaseHandler{},
+		"helmrepository":           &HelmRepositoryHandler{},
+		"imagepolicy":              &ImagePolicyHandler{},
+		"imagerepository":          &ImageRepositoryHandler{},
+		"imageupdateautomation":    &ImageUpdateAutomationHandler{},
+		"ocirepository":            &OCIRepositoryHandler{},
+		"resourcesetinputprovider": &ResourceSetInputProviderHandler{},
+		"certificate":              &CertificateHandler{},
+		"clusterissuer":            &ClusterIssuerHandler{},
+		"issuer":                   &IssuerHandler{},
+		"backendtlspolicy":         &BackendTLSPolicyHandler{},
+		"gateway":                  &GatewayHandler{},
+		"gatewayclass":             &GatewayClassHandler{},
+		"grpcroute":                &GRPCRouteHandler{},
+		"httproute":                &HTTPRouteHandler{},
+		"listenerset":              &ListenerSetHandler{},
+		"referencegrant":           &ReferenceGrantHandler{},
+		"tcproute":                 &TCPRouteHandler{},
+		"tlsroute":                 &TLSRouteHandler{},
+		"udproute":                 &UDPRouteHandler{},
 	}
 	sets := 0
 	var walk func(published oam.PropertySchema, node apiextensionsv1.JSONSchemaProps, path string)
@@ -306,7 +342,11 @@ func crdTables(t *testing.T) []byte {
 			case len(reading.sets) > 0 && !ok:
 				t.Errorf("%s has two fixed sets: %s", field, readings(reading.sets))
 			case set != "":
-				typeSets = append(typeSets, strconv.Quote(name)+": {"+set+"},\n")
+				entry := strconv.Quote(name) + ": {" + set + "},\n"
+				if strings.Contains(set, `"harbor"`) { // allow-term:harbor
+					entry = "// allow-term:harbor, a value the API takes.\n" + entry
+				}
+				typeSets = append(typeSets, entry)
 			}
 		}
 		fmt.Fprintf(&docs, "%q: {\n%s},\n", key, strings.Join(typeDocs, ""))
