@@ -135,28 +135,40 @@ subdomain, the namespace a DNS-1123 label. In this order:
 1. The input declarations are checked, every expression is compiled and `spec.policies` is read, all before
    the values. A policy is a `dependency` with a name of its own, a DNS-1123 subdomain, and `rules` that name
    components by `id`. An expression reads `inputs.*`, `locals.*`, the loop variable, `self.name`
-   (the application name), `self.namespace`, `self.package.name`, `self.package.version` and the outputs of an
-   earlier component without `forEach`. `files`, `filesBase64` and the `platform.*` functions are not built
-   yet, so a package that uses one is refused.
+   (the application name), `self.namespace`, `self.package.name`, `self.package.version`, the outputs of an
+   earlier component without `forEach`, and the data files of the package (below). The `platform.*` functions
+   are not built yet, so a package that uses one is refused.
 2. The values are checked as `CheckValues` does.
 3. The locals, then `spec.checks`, each failing one reported on its own line, then the components in document
    order. A component whose `when` is false is left out. A component that states no name takes
    `<name>-<id>`; each name is a DNS-1123 subdomain that no other component has. The name of a component with
-   `forEach` must read the loop variable: one without it, or with no name, is refused when compiled.
+   `forEach` must read the loop variable, and not a variable of the same name that a comprehension or
+   `cel.bind` binds: one without it, or with no name, is refused when compiled. So is a loop variable named
+   `files`, `filesBase64` or `platform`.
 4. In the policies, each id becomes the names of its components: every one of a `forEach` entry, and none of a
    switched-off one, whose rule or policy goes when nothing is left of it. `Expand` does not order the
    components: `Transform` does, and it refuses a cycle.
 
-A failed expression prints no value of an input. Two refusals are not held to that (go-kure/launcher#2131): the
-kind of a component without `forEach`, which is asked for its outputs, words its own refusal and can quote a
-property, and the list of the output keys that a component declares can hold a volume name.
+**Data files.** `files['conf/nginx.conf']` is the text of a data file of the package, and
+`filesBase64['conf/nginx.conf']` its bytes, base64-encoded. The path is written as a literal and the two maps are
+used in no other way, so a path that names no data file is refused when the package is compiled. A file is binary
+where its bytes are not UTF-8, on disk and inline alike; `files` refuses a binary file. A file is never
+evaluated. A hole that is one such read and nothing else gives the whole file. A read
+inside a larger expression or in text, or taken from a local, is held to the bound of every value, 1,000,000
+bytes, which a data file (at most 1 MiB) and its base64 form can pass.
+
+A failed expression prints no value of an input and no content of a data file. Some refusals are not held to
+that (go-kure/launcher#2131). They come from asking a component without `forEach` for its outputs: its kind
+words its own refusal and can quote a property; the refusal of an invalid `objectName`, or of a generated name
+for a component whose type is a model, quotes the name; and the list of the output keys that a component declares
+can hold a volume name.
 
 A package gives at most 50 components (`model.MaxComponents`), and at least one. A component whose type is a
 model is lowered later, by `Transform`, under that build's own limits. `Expand` has no limit over the whole
-expansion: each expression has its own cost limit, and a done `ctx` stops a comprehension of the package, so
-a service that expands packages it does not trust sets a deadline. Where a component's type is a model with
-outputs, `Expand` also renders that model to learn them, under the model build's own time limit and not under
-`ctx`.
+expansion: each expression has its own cost limit, and a done `ctx` stops a comprehension of the package at its
+next check, every 100 steps, so a service that expands packages it does not trust sets a deadline. Where the type
+of a component without `forEach` is a model with outputs, `Expand` also renders that model to learn them, under
+the model build's own time limit and not under `ctx`.
 
 ## What it must not do
 

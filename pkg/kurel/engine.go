@@ -3,6 +3,7 @@ package kurel
 import (
 	"context"
 	"fmt"
+	"unicode/utf8"
 
 	"k8s.io/apimachinery/pkg/util/validation"
 
@@ -28,10 +29,11 @@ type Expansion struct {
 // name must be a DNS-1123 subdomain that no other component has. Its policies
 // come last, with the ids of their rules turned into the component names.
 //
-// A failed expression prints no value of an input. The refusal of the kind of a
-// component without forEach, which is asked for its outputs, is printed as that
-// kind words it and can quote a property, and the list of the output keys that a
-// component declares can hold a volume name (go-kure/launcher#2131).
+// A failed expression prints no value of an input and no content of a data file.
+// The refusals of the output query of a component without forEach are not held to
+// that: its kind words its own and can quote a property, the refusal of a name
+// quotes it, and the list of the output keys that a component declares can hold a
+// volume name (go-kure/launcher#2131).
 func Expand(ctx context.Context, t *oam.Transformer, pkg *Package, name, namespace string, values Values, profile ProfileSource) (*Expansion, error) {
 	if t == nil {
 		return nil, errors.New("expanding: no transformer")
@@ -50,7 +52,14 @@ func Expand(ctx context.Context, t *oam.Transformer, pkg *Package, name, namespa
 	if _, err := checkPackageInputs(pkg); err != nil {
 		return nil, err
 	}
+	// A data file is text where its bytes are UTF-8, however it was written: two
+	// packages of one digest expand alike (docs/kurel/design.md §9 item 7).
+	text := make(map[string]bool, len(pkg.Files))
+	for file, content := range pkg.Files {
+		text[file] = utf8.Valid(content)
+	}
 	compiled, err := model.CompilePackage(model.PackageDocument{
+		Files:      text,
 		Name:       pkg.Metadata.Name,
 		Version:    pkg.Metadata.Version,
 		Inputs:     pkg.Spec.Inputs,
@@ -72,7 +81,7 @@ func Expand(ctx context.Context, t *oam.Transformer, pkg *Package, name, namespa
 	}
 
 	used := map[string]bool{}
-	components, ids, err := compiled.Expand(ctx, t, model.PackageBuild{Name: name, Namespace: namespace, Inputs: resolved.written}, func(component string) (string, error) {
+	components, ids, err := compiled.Expand(ctx, t, model.PackageBuild{Name: name, Namespace: namespace, Inputs: resolved.written, Files: pkg.Files}, func(component string) (string, error) {
 		// Neither refusal quotes the name: an input may have gone into it.
 		if len(validation.IsDNS1123Subdomain(component)) > 0 {
 			return "", errors.New("the component name is not a valid DNS-1123 subdomain")

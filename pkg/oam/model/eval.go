@@ -95,6 +95,9 @@ type Scope struct {
 
 	// namespace is `self.namespace`, which only a package reads.
 	namespace string
+
+	// files is what `files` and `filesBase64` hold, which only a package reads.
+	files *fileValues
 }
 
 // segment is one piece of a template: literal text, or a compiled hole when prog is set.
@@ -119,6 +122,10 @@ type site struct {
 	// bounds of an input from them, and checkClassWiring what fills a class property.
 	inputReads []string
 	inputPath  []string
+	// files are the reads of data files of the site's expressions, and file the one
+	// the site is exactly, or nil.
+	files []fileRead
+	file  *fileRead
 }
 
 // Compiled is a model whose expression sites are compiled and typed. It is safe for
@@ -182,11 +189,12 @@ func Compile(m *Model) (*Compiled, error) { return CreateCache().Compile(m) }
 // It reports the first failure, which wraps ErrInvalid and names the site. The order is
 // the locals, the checks, then for each entry of spec.components: when, forEach.in, name, the properties (keys
 // sorted at every level), for each trait its when and then its properties, and the annotations.
-func (c *Cache) Compile(m *Model) (*Compiled, error) { return c.compile(m, scopeTypes(m)) }
+func (c *Cache) Compile(m *Model) (*Compiled, error) { return c.compile(m, scopeTypes(m), nil) }
 
 // compile is Compile for a document whose scope holds the variables of declared.
-func (c *Cache) compile(m *Model, declared map[string]*cel.Type) (*Compiled, error) {
-	w := &walker{cache: c, key: m.Key(), declared: declared, groups: settingsGroups(m.Spec.Inputs), notYet: map[string]bool{}, conds: map[string]condComponent{}, nulls: map[string]bool{}, sites: map[string]*site{}}
+// data names the data files of a package, whose scope holds `files`.
+func (c *Cache) compile(m *Model, declared map[string]*cel.Type, data map[string]bool) (*Compiled, error) {
+	w := &walker{cache: c, key: m.Key(), data: data, declared: declared, groups: settingsGroups(m.Spec.Inputs), notYet: map[string]bool{}, conds: map[string]condComponent{}, nulls: map[string]bool{}, sites: map[string]*site{}}
 	for _, v := range m.Spec.Locals {
 		w.notYet[v.Name] = true
 	}
@@ -358,6 +366,7 @@ type walker struct {
 	nulls    map[string]bool          // for each local: whether its own expression can give null
 	allowed  map[string]bool          // what the when of the entry being walked holds (formScope.allowed)
 	groups   map[string]settingsGroup // the inputs that are settings groups
+	data     map[string]bool          // for a package: its data files, and whether each is text
 	env      *cel.Env
 	sites    map[string]*site
 }
@@ -509,6 +518,21 @@ func (w *walker) build(path, text string, spec siteSpec) (*site, error) {
 			s.out = out
 			s.inputPath = inputPathOf(ast)
 		}
+		if w.declared[filesVar] != nil {
+			reads, err := fileReadsOf(path, ast, w.data)
+			if err != nil {
+				return nil, err
+			}
+			s.files = append(s.files, reads...)
+			if s.single {
+				walkScope(ast.NativeRep().Expr(), func(e celast.Expr, global globalName) bool {
+					if r, ok := fileReadOf(e, global); ok {
+						s.file = &r
+					}
+					return false
+				})
+			}
+		}
 		s.reads = appendComponentReads(s.reads, ast, w.conds)
 		s.readsLoop = s.readsLoop || spec.loop != "" && readsIdent(ast, spec.loop)
 		s.inputReads = append(s.inputReads, inputReadsOf(ast)...)
@@ -526,13 +550,15 @@ func (w *walker) build(path, text string, spec siteSpec) (*site, error) {
 	return s, nil
 }
 
-// readsIdent tells whether ast reads the variable name. A leading dot names the global of
-// that name, which a loop variable never is.
+// readsIdent tells whether ast reads the variable name of the scope, and not one of the
+// same name that a comprehension or cel.bind binds.
 func readsIdent(ast *cel.Ast, name string) bool {
 	found := false
-	celast.PreOrderVisit(ast.NativeRep().Expr(), celast.NewExprVisitor(func(e celast.Expr) {
-		found = found || e.Kind() == celast.IdentKind && e.AsIdent() == name
-	}))
+	walkScope(ast.NativeRep().Expr(), func(e celast.Expr, global globalName) bool {
+		got, ok := global(e)
+		found = found || ok && got == name
+		return true
+	})
 	return found
 }
 
@@ -777,6 +803,14 @@ func (c *Compiled) eval(path string, sc Scope, keepNulls bool) (any, int64, erro
 	if err := s.checkComponentReads(path, sc.Components); err != nil {
 		return nil, 0, err
 	}
+	// A file read alone is the file, converted once for the expansion: no program
+	// runs, so it is neither charged nor held to the bound of a result.
+	if s.file != nil {
+		if err := sc.budget.checkDeadline(); err != nil {
+			return nil, 0, errors.Wrapf(err, "model: evaluate %s", path)
+		}
+		return sc.files.value(*s.file), 0, nil
+	}
 	act := make(map[string]any, len(c.inputs)+len(sc.Locals)+len(sc.Components)+4)
 	for _, n := range c.inputs {
 		act["inputs."+n] = sc.Inputs[n]
@@ -793,6 +827,8 @@ func (c *Compiled) eval(path string, sc Scope, keepNulls bool) (any, int64, erro
 		act["self.namespace"] = sc.namespace
 		act["self.package.name"] = c.pkg.name
 		act["self.package.version"] = c.pkg.version
+		act[filesVar] = sc.files.text
+		act[base64Var] = sc.files.base64
 	}
 	for n, v := range sc.Locals {
 		act["locals."+n] = v
@@ -909,8 +945,8 @@ var celReasons = []struct{ start, reason string }{
 // expression quotes no value of an input (docs/kurel/design.md): it says a refusal of this
 // package as written, a failure of cel-go by a reason of celReasons, and any other as
 // "evaluation failed". It does not wrap the cel-go error, so a caller that prints the chain does
-// not show it. A refusal of a component's output query and of a read of an output does not pass
-// here and can quote one (README.md "Errors").
+// not show it. A refusal of a component's output query (its kind's, or the engine's of a name) and
+// of a read of an output does not pass here and can quote one (README.md "Errors").
 func siteError(path string, err error, budget *buildBudget) error {
 	if errors.Is(err, interpreter.InterruptError{}) {
 		if budget != nil {

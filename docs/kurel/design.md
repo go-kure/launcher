@@ -736,6 +736,10 @@ a load error. A data file is never evaluated. It holds at most 1 MiB, the limit 
 disk and inline alike. A path is relative, with no `.` or `..` element and no control character. An
 inline `.yaml`, `.yml` or `.json` file that holds a package document is refused.
 
+`files` and `filesBase64` are used in no other way than with a literal path, and no `forEach` names its variable
+`files`, `filesBase64` or `platform`. A hole that is one read and nothing else gives the whole file. A read inside
+a larger expression or in text, or through a local, is a value like any other and holds at most 1,000,000 bytes.
+
 A file is on disk in the package directory, or inline for a package stored as one document. A path
 may exist in one of the two places only.
 
@@ -750,8 +754,8 @@ spec:
 
 | The file is | `files['<path>']` gives | `filesBase64['<path>']` gives |
 |---|---|---|
-| Text (valid UTF-8 on disk, or an inline string) | The text | The same bytes, base64-encoded |
-| Binary (not UTF-8 on disk, or an inline `base64:` entry) | An error at load: "binary file, use filesBase64" | The bytes, base64-encoded |
+| Text (valid UTF-8, on disk or inline, an inline `base64:` entry included) | The text | The same bytes, base64-encoded |
+| Binary (not UTF-8) | An error at load: "binary file, use filesBase64" | The bytes, base64-encoded |
 
 The base64 read is what a ConfigMap's `binaryData` wants:
 
