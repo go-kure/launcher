@@ -439,6 +439,47 @@ func TestPartSelector_ServiceReachedFromTheRuleOfAJob(t *testing.T) {
 	}
 }
 
+// sharedSliceLowering is a trait lowering rule that returns one slice both as
+// its traits and as the traits of a config map it emits beside a job.
+type sharedSliceLowering struct{}
+
+func (sharedSliceLowering) TraitType() string { return "bundle" }
+
+func (sharedSliceLowering) LowerTrait(_ *oam.Trait, _ oam.LoweringContext) (oam.LoweringResult, error) {
+	shared := []oam.Trait{{Type: "first-hop"}}
+	return oam.LoweringResult{
+		Components: []oam.Component{
+			{Name: "app-batch", Type: "cronjob", Properties: rawCronjobProps("ghcr.io/org/batch:v1", map[string]any{"restartPolicy": "OnFailure"})},
+			{Name: "app-side", Type: "configmap", Properties: map[string]any{"data": map[string]any{"a": "b"}}, Traits: shared},
+		},
+		Traits: shared,
+	}, nil
+}
+
+// sideServiceLowering emits a Service from a trait on the config map, and a
+// second config map from the one on any other component.
+type sideServiceLowering struct{}
+
+func (sideServiceLowering) TraitType() string { return "first-hop" }
+
+func (sideServiceLowering) LowerTrait(_ *oam.Trait, lctx oam.LoweringContext) (oam.LoweringResult, error) {
+	part := oam.Component{Name: "app-other", Type: "configmap", Properties: map[string]any{"data": map[string]any{"a": "b"}}}
+	if lctx.Component.Name == "app-side" {
+		part = servicePart()
+	}
+	return oam.LoweringResult{Components: []oam.Component{part}}, nil
+}
+
+// A rule that shares one trait slice marks its emitted traits once: the Service
+// from the config map's trait still finds the job.
+func TestPartSelector_TraitSliceSharedWithAnEmittedPart(t *testing.T) {
+	tr := partsTransformer(apiPart(oam.Trait{Type: "bundle"}))
+	tr.RegisterTraitLowering(sharedSliceLowering{})
+	tr.RegisterTraitLowering(sideServiceLowering{})
+	selectors, pods := selectorsAndPods(t, appObjects(t, tr, oam.Component{Name: "app", Type: "parts"}))
+	wantSelects(t, selectors, pods, "app-batch", "app-api")
+}
+
 // A rule keeps the input's name for the workload and names a Service beside it.
 // A trait on the workload makes pods too: the Service selects the workload.
 func TestPartSelector_ServiceBesideThePartThatKeptTheName(t *testing.T) {
