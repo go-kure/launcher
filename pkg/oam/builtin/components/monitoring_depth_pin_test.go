@@ -90,16 +90,55 @@ func monitoringPinSpec(endpoints string) map[string]any {
 	}
 }
 
-// An unquoted date decodes from YAML as a time.Time. A probe's parameter name
-// took one before its schema published the name, and takes one still.
+// A probe's parameter name took an unquoted date before its schema published the
+// name, and takes one still: authored YAML reads it as its text, and a Go
+// caller's time.Time is written as a time.
 func TestMonitoringKinds_DateParamNameBuildsAsBefore(t *testing.T) {
-	got := monitoringCheckedBuild(t, "prometheus-probe", &components.PrometheusProbeHandler{}, map[string]any{
-		"prober":  map[string]any{"url": "blackbox:9115"},
-		"targets": map[string]any{"staticConfig": map[string]any{"static": []any{"https://example.com"}}},
-		"params":  []any{map[string]any{"name": time.Date(2026, time.December, 24, 0, 0, 0, 0, time.UTC), "values": []any{"a"}}},
-	})
-	if want := `"params":[{"name":"2026-12-24T00:00:00Z","values":["a"]}]`; !strings.Contains(got, want) {
-		t.Errorf("builds\n%s\nwant it to hold\n%s", got, want)
+	var authored map[string]any
+	if err := oam.DecodeAuthored([]byte("name: 2026-12-24\n"), &authored); err != nil {
+		t.Fatal(err)
+	}
+	for name, tc := range map[string]struct {
+		value any
+		want  string
+	}{
+		"authored":  {authored["name"], "2026-12-24"},
+		"Go caller": {time.Date(2026, time.December, 24, 0, 0, 0, 0, time.UTC), "2026-12-24T00:00:00Z"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := monitoringCheckedBuild(t, "prometheus-probe", &components.PrometheusProbeHandler{}, map[string]any{
+				"prober":  map[string]any{"url": "blackbox:9115"},
+				"targets": map[string]any{"staticConfig": map[string]any{"static": []any{"https://example.com"}}},
+				"params":  []any{map[string]any{"name": tc.value, "values": []any{"a"}}},
+			})
+			if want := `"params":[{"name":"` + tc.want + `","values":["a"]}]`; !strings.Contains(got, want) {
+				t.Errorf("builds\n%s\nwant it to hold\n%s", got, want)
+			}
+		})
+	}
+}
+
+// A Go caller's bytes under an int-or-string field are written as base64 text,
+// as under a string field.
+func TestMonitoringKinds_BytesUnderIntOrStringBuildAsBefore(t *testing.T) {
+	for name, tc := range map[string]struct {
+		typ     string
+		handler oam.ComponentHandler
+		props   map[string]any
+		want    string
+	}{
+		"a rule's expr": {"prometheusrule", &components.PrometheusRuleHandler{}, map[string]any{
+			"groups": []any{map[string]any{"name": "g", "rules": []any{map[string]any{"alert": "Down", "expr": []byte("up == 0")}}}},
+		}, `"expr":"dXAgPT0gMA=="`},
+		"an endpoint's targetPort": {"servicemonitor", &components.ServiceMonitorHandler{}, map[string]any{
+			"selector": map[string]any{}, "endpoints": []any{map[string]any{"targetPort": []byte("web")}},
+		}, `"targetPort":"d2Vi"`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := monitoringCheckedBuild(t, tc.typ, tc.handler, tc.props); !strings.Contains(got, tc.want) {
+				t.Errorf("builds\n%s\nwant it to hold\n%s", got, tc.want)
+			}
+		})
 	}
 }
 

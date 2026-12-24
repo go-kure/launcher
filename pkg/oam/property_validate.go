@@ -965,9 +965,11 @@ func validatePropertyValue(schema PropertySchema, value any, path string) (any, 
 		// — see the doc comment above.
 		return value, nil
 	}
-	// Under a string with no Enum, Go bytes are left to the decode as well: it
-	// writes them as base64. Under a list they are read as their numbers.
-	if schema.GoValue && schema.Type == PropertyTypeString && len(schema.Enum) == 0 && isByteSlice(value) {
+	// Under a string with no Enum, or a union that lists string, Go bytes are
+	// left to the decode as well: it writes them as base64. Under a list they
+	// are read as their numbers.
+	takesString := schema.Type == PropertyTypeString || slices.Contains(schema.Types, PropertyTypeString)
+	if schema.GoValue && takesString && len(schema.Enum) == 0 && isByteSlice(value) {
 		return value, nil
 	}
 	if schema.GoValue && isGoValue(value) {

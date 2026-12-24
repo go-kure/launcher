@@ -7,6 +7,35 @@ import (
 	"testing"
 )
 
+// Go bytes are left to the decode, which writes them as base64 text, under a
+// string with no fixed set, and so under a union that lists string.
+func TestValidatePropertyValue_GoValueBytes(t *testing.T) {
+	union := []PropertyType{PropertyTypeInteger, PropertyTypeString}
+	for name, tc := range map[string]struct {
+		node    PropertySchema
+		refused bool
+	}{
+		"a string":                     {PropertySchema{Type: PropertyTypeString, GoValue: true}, false},
+		"a union with string":          {PropertySchema{Types: union, GoValue: true}, false},
+		"a union without string":       {PropertySchema{Types: []PropertyType{PropertyTypeInteger, PropertyTypeBoolean}, GoValue: true}, true},
+		"a union with a fixed set":     {PropertySchema{Types: union, Enum: []any{"web"}, GoValue: true}, true},
+		"a union read from a document": {PropertySchema{Types: union}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			value := []byte("web")
+			got, err := validatePropertyValue(tc.node, value, "p")
+			switch {
+			case tc.refused && err == nil:
+				t.Error("accepted")
+			case !tc.refused && err != nil:
+				t.Errorf("refused: %v", err)
+			case !tc.refused && !reflect.DeepEqual(got, value):
+				t.Errorf("got %#v, want it as written", got)
+			}
+		})
+	}
+}
+
 // A GoValue node takes a Go struct or pointer as written and holds a value read
 // from a document to its schema as any other node does (go-kure/launcher#1946).
 func TestValidatePropertyValue_GoValue(t *testing.T) {
