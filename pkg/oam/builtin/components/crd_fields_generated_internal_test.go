@@ -223,7 +223,7 @@ var crdFieldCorrections = map[string]struct{ was, is string }{
 	// Upstream copied the access key's sentence.
 	esTypes + "ScalewayProvider.secretKey": {
 		"SecretKey is the non-secret part of the api key.",
-		"The secret part of the API key. Name a Secret with secretRef: under a secret store policy, a value written inline is refused.",
+		"The secret part of the API key: value holds it inline, which an environment policy that forbids explicit secrets refuses, and secretRef names a key of a Secret.",
 	},
 }
 

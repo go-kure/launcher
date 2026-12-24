@@ -431,9 +431,10 @@ func withAPIDepth(kind string, schema map[string]oam.PropertySchema) map[string]
 	return out
 }
 
-// refusedWholeRequired are the fields the CRD requires of a block the kind's
-// build refuses however it is written, a generator in a data entry: no build
-// reaches them, so neither the generated nor the hand-refused list holds them.
+// refusedWholeRequired are the fields the CRD requires of a generator in a data
+// entry. The handler asks for them by name and then refuses the block however
+// it is written, so they are in no list nestedRequiredPaths reads, and no build
+// could hold a mark of them.
 var refusedWholeRequired = map[string][]string{
 	"externalsecret": {
 		"data[].sourceRef.generatorRef.kind",

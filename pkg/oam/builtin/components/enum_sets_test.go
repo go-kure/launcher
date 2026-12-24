@@ -353,6 +353,18 @@ func TestKindEnums_EmptyStringMatchesTheHandler(t *testing.T) {
 				t.Errorf("%s: no document builds with a listed value: %v", name, controlErr)
 				continue
 			}
+			// Every published set of these kinds refuses a value outside it.
+			if slices.Contains(externalSecretKinds, kind) {
+				var outside any = "outside-the-set"
+				if f.list {
+					outside = []any{outside}
+				}
+				refused := base()
+				setAtPath(refused, f.path, outside)
+				if checkErr, _ := buildDocument(kind, refused); checkErr == nil || !strings.Contains(checkErr.Error(), "not in allowed set") {
+					t.Errorf("%s: the schema check of a value outside %q: %v", name, f.enum, checkErr)
+				}
+			}
 			// Where the handler's answer depends on another property, "" is
 			// accepted when one of the branches accepts it.
 			if branch, ok := enumBranches[name]; ok {
