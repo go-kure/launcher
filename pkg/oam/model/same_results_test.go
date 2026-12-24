@@ -6,17 +6,21 @@ import (
 	"time"
 
 	"cel.dev/cel-go/common/types"
+	"cel.dev/cel-go/common/types/traits"
 )
 
-// Two zone values of one offset make two keys of a Go map for one time. The adapter gives both the
-// same zone, where one entry would be left in the order the map is read, so it refuses the map.
-func TestAdapterRefusesOneTimeAsTwoKeys(t *testing.T) {
-	at := func(name string) time.Time {
-		return time.Date(2026, 3, 28, 0, 0, 0, 0, time.FixedZone(name, 3600))
+// A map with a key that is no string, as YAML gives for `{1: a, at: <time>}`, has its values read
+// at their written offset as any map does.
+func TestAdapterReadsTheValuesOfAnyMap(t *testing.T) {
+	at := time.Date(2026, 3, 28, 0, 0, 0, 0, time.FixedZone("one", 3600))
+	got := offsetAdapter{types.DefaultTypeAdapter}.NativeToValue(map[any]any{1: "a", "at": at})
+	value, ok := got.(traits.Mapper).Find(types.String("at"))
+	if !ok {
+		t.Fatalf("no value at %v", got)
 	}
-	got := offsetAdapter{types.DefaultTypeAdapter}.NativeToValue(map[any]any{at("a"): 1, at("b"): 2})
-	if err, ok := got.(*types.Err); !ok || !strings.Contains(err.Error(), "one time as two of its keys") {
-		t.Fatalf("got %v, want the refusal", got)
+	read, ok := value.(types.Timestamp)
+	if !ok || read.Location() == at.Location() {
+		t.Fatalf("got %v, want the time in the zone of its offset", value)
 	}
 }
 

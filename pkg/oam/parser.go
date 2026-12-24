@@ -18,6 +18,10 @@ import (
 func Parse(data []byte) (*Application, error) {
 	var app Application
 
+	if err := checkApplicationKeys(data); err != nil {
+		return nil, err
+	}
+
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
 
@@ -35,6 +39,10 @@ func Parse(data []byte) (*Application, error) {
 // ParseMulti parses a multi-document YAML stream. Each document is validated
 // independently. Returns an error if no documents are found or any document fails.
 func ParseMulti(data []byte) ([]*Application, error) {
+	if err := checkApplicationKeys(data); err != nil {
+		return nil, err
+	}
+
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
 
@@ -64,6 +72,10 @@ func ParseMulti(data []byte) ([]*Application, error) {
 // from CapabilityDefinition files so they pass validation.
 func ParseWithExtraTraitTypes(data []byte, extraTraitTypes []string) (*Application, error) {
 	var app Application
+
+	if err := checkApplicationKeys(data); err != nil {
+		return nil, err
+	}
 
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
@@ -102,6 +114,10 @@ func ParseWithExtraTraitTypes(data []byte, extraTraitTypes []string) (*Applicati
 // belongs to the raw entry point instead (RawDocumentLoweringRule, lowering_raw.go).
 func ParseWithExtraTypes(data []byte, extraTraitTypes []string, lowerable LowerableTypes) (*Application, error) {
 	var app Application
+
+	if err := checkApplicationKeys(data); err != nil {
+		return nil, err
+	}
 
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
@@ -150,6 +166,14 @@ func ParsePackage(data []byte) (*Package, error) {
 	}
 
 	return &pkg, nil
+}
+
+// checkApplicationKeys is CheckMapKeys with the refusal of an Application document.
+func checkApplicationKeys(data []byte) error {
+	if line, err := CheckMapKeys(data); err != nil {
+		return errors.NewParseError("Application", "", line, 0, err)
+	}
+	return nil
 }
 
 // packageParseError converts a yaml decode error into a ParseError for Package documents.

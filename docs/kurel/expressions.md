@@ -74,6 +74,8 @@ beside it.
 
 `format` prints a map whose keys are strings, ints, uints or bools, no two of which print alike, as
 `1` and `'1'` do. A key of another type is refused: for a double, a timestamp or a duration, write `string(key)`.
+An int key that a document writes, as in `{1: one}`, is not found yet, neither by a lookup nor by
+`format`, which fails: write the key in quotes.
 
 ### Lists and maps
 
@@ -201,6 +203,10 @@ A timestamp keeps the offset its text was written with, on every machine. A time
 because the rules of a named zone differ between machines. The property `timeZone` of a `cronjob`
 component, or of a schedule of a Flux input provider, is another thing: the cluster reads it, and it
 takes zone names.
+
+A map key that is a date or a time goes in quotes, in an application, a model and a trait document.
+Unquoted, as in `2026-01-01: x`, YAML reads it as a time and not as text, and the document is
+refused.
 
 ## Optional values
 

@@ -190,6 +190,10 @@ See [Names and overrides](/site/content/api-reference/oam/names-and-overrides.md
 
 See [Parsing and type identity](/site/content/api-reference/oam/parsing-and-types.md#parsing).
 
+The `Parse` functions of an Application refuse a map key that YAML reads as a timestamp, such as an
+unquoted `2026-01-01`, in any position: the error names the line and the key, and the key goes in
+quotes. `CheckMapKeys` is the check, and `model.Load` and `model.LoadTrait` call it too.
+
 A library caller's own Component Kind is registered with `Transformer.RegisterAuthoredComponent`
 instead of `RegisterComponent`, so that `ParseWithExtraTypes` with that transformer's
 `LowerableTypes()` accepts it (go-kure/launcher#1703). A Kind registered with `RegisterComponent`

@@ -86,7 +86,8 @@ and no `patches`. A file with more than one YAML document is refused. YAML ancho
 an anchor defined earlier and merge keys (`<<` as a mapping key) are refused with their line,
 because they hide duplicate keys. The same text `<<` as a value is the string `<<` and loads.
 An alias whose anchor is not defined earlier in the document is refused by the
-YAML parser, with its own error and no line. Each entry of
+YAML parser, with its own error and no line. A map key that YAML reads as a timestamp, such as
+an unquoted `2026-01-01`, is refused with its line (`oam.CheckMapKeys`): quote it. Each entry of
 `types` must be a known type name, so `types: [""]` is refused. A union needs at least two
 different types, each a scalar type (`string`, `integer`, `number` or `boolean`) or `array`, at every
 depth of a schema. An `array` member takes the `items` of the node that lists it. So

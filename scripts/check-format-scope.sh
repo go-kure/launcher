@@ -125,6 +125,7 @@ ACCEPT_PATHS=(
   pkg/oam/types.go
   pkg/oam/capability.go
   pkg/oam/parser.go
+  pkg/oam/map_keys.go
   pkg/oam/package.go
   pkg/oam/profile.go
   pkg/oam/profile_classes.go
