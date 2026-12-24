@@ -51,16 +51,22 @@ const (
 // setPrefix begins the name a refusal gives a Set entry.
 const setPrefix = "--set "
 
-// merged is the values of all files and Set entries as one tree, and for each
-// dotted path the last source that wrote at or below it.
+// merged is the values of all files and Set entries as one tree, and who wrote it.
 type merged struct {
-	tree    map[string]any
-	writers map[string]string
+	tree  map[string]any
+	wrote wrote
+}
+
+// wrote is the last source that wrote at or below a value, and for a map the same
+// for each of its keys.
+type wrote struct {
+	source string
+	keys   map[string]*wrote
 }
 
 // mergeValues reads and merges values, typing each Set entry by inputs.
 func mergeValues(inputs map[string]oam.PropertySchema, values Values) (*merged, error) {
-	m := &merged{tree: map[string]any{}, writers: map[string]string{}}
+	m := &merged{tree: map[string]any{}, wrote: wrote{keys: map[string]*wrote{}}}
 	for _, f := range values.Files {
 		tree, err := readValuesFile(f)
 		if err != nil {
@@ -71,7 +77,7 @@ func mergeValues(inputs map[string]oam.PropertySchema, values Values) (*merged, 
 				return nil, errors.Errorf("%s: %s: not supported yet", f.Name, key)
 			}
 		}
-		m.add(m.tree, tree, "", f.Name)
+		add(m.tree, tree, &m.wrote, f.Name)
 	}
 	for i, entry := range values.Set {
 		path, text, ok := strings.Cut(entry, "=")
@@ -91,57 +97,53 @@ func mergeValues(inputs map[string]oam.PropertySchema, values Values) (*merged, 
 		for _, segment := range slices.Backward(segments[1:]) {
 			value = map[string]any{segment: value}
 		}
-		m.add(m.tree, map[string]any{segments[0]: value}, "", source)
+		add(m.tree, map[string]any{segments[0]: value}, &m.wrote, source)
 	}
 	return m, nil
 }
 
-// add writes src onto dst, the map at the path at.
-func (m *merged) add(dst, src map[string]any, at, source string) {
+// add writes src onto the map dst, whose writers are w. It does the work of src
+// alone, whatever dst holds: what src replaces is dropped with its writers.
+func add(dst, src map[string]any, w *wrote, source string) {
 	for key, value := range src {
-		path := key
-		if at != "" {
-			path = at + "." + key
-		}
-		if child, ok := value.(map[string]any); ok {
-			under, ok := dst[key].(map[string]any)
-			if !ok {
-				m.forget(path)
-				under = map[string]any{}
-				dst[key] = under
-			}
-			m.writers[path] = source
-			m.add(under, child, path, source)
-			continue
-		}
-		m.forget(path)
 		if value == nil {
 			delete(dst, key)
+			delete(w.keys, key)
 			continue
 		}
-		dst[key] = value
-		m.writers[path] = source
+		child, isMap := value.(map[string]any)
+		if !isMap {
+			dst[key] = value
+			w.keys[key] = &wrote{source: source}
+			continue
+		}
+		under, ok := dst[key].(map[string]any)
+		if !ok {
+			under = map[string]any{}
+			dst[key] = under
+			w.keys[key] = &wrote{keys: map[string]*wrote{}}
+		}
+		w.keys[key].source = source
+		add(under, child, w.keys[key], source)
 	}
 }
 
-// forget drops the writers of path and of everything below it.
-func (m *merged) forget(path string) {
-	maps.DeleteFunc(m.writers, func(at, _ string) bool {
-		return at == path || strings.HasPrefix(at, path+".")
-	})
-}
-
-// writer is who wrote path, or else the nearest map or list that holds it.
+// writer is who wrote path, or else the nearest map or list that holds it. A key
+// may hold a dot, so the longest key that fits is taken at each step.
 func (m *merged) writer(path string) string {
+	at := &m.wrote
 	for {
-		if source, ok := m.writers[path]; ok {
-			return source
+		var found string
+		for key := range at.keys {
+			rest, ok := strings.CutPrefix(path, key)
+			if ok && len(key) > len(found) && (rest == "" || rest[0] == '.' || rest[0] == '[') {
+				found = key
+			}
 		}
-		i := strings.LastIndexAny(path, ".[")
-		if i < 0 {
-			return ""
+		if found == "" {
+			return at.source
 		}
-		path = path[:i]
+		at, path = at.keys[found], strings.TrimPrefix(path[len(found):], ".")
 	}
 }
 
