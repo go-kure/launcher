@@ -1,8 +1,8 @@
 # Full-stack example — exercises every Phase 1 component type and every Phase 1 trait type.
 # Component types: webservice, worker, cronjob, postgresql, helm, daemonset, statefulset, service
-# Trait types: expose (public + scoped internal), ingress, httproute, certificate,
+# Trait types: expose (classes public and internal), ingress, httproute, certificate,
 #              external-secret, configmap, scaler
-# Use with cluster-profiles/gateway-certmanager-aws.yaml to exercise scoped capabilities.
+# Use with cluster-profiles/gateway-certmanager-aws.yaml to exercise two Gateway classes.
 apiVersion: launcher.gokure.dev/v1alpha1
 kind: Application
 metadata:
@@ -66,7 +66,7 @@ spec:
         maxReplicas: 10
         cpuUtilization: 70
 
-  # --- webservice: expose (internal, scoped) ---
+  # --- webservice: expose (class internal) ---
   - name: api
     type: webservice
     properties:

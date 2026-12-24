@@ -156,7 +156,7 @@ The report does not name every value a trait supplies. Not reported:
 - the trait-level `serviceName` and `servicePort` of `ingress` and `httproute`, and the single entry the `remoteRef` shorthand of `external-secret` stands for;
 - the `targetSecretName` of `external-secret` under creationPolicy `Merge` or `None`: the name is then of a Secret the trait does not make;
 - the seccomp profile and `capabilities.drop` that `security-context` at `restricted` writes into the workload: the trait has no property for either (the three it has are in the table above);
-- what the `expose` rule fills before it emits its trait: the emitted trait's properties are reported as the rule's output. The gateway namespace is one case. The rule moves it to `parentRefs[0].namespace` of the `httproute` trait it emits, and the report keeps the source of a rule's input only for a value the output holds at the same path, so the entry reads `rendered` (ref `trait/expose@v1alpha1`, no detail) whoever supplied the namespace: the profile, the `gateway-system` default `EvaluateProfile` writes into the binding (also under `EvaluateProfileWithProvenance`, whose binding records the writer), or the route's own default for a binding that never went through `EvaluateProfile`. The report cannot say that launcher defaulted it;
+- what the `expose` rule fills before it emits its trait: the emitted trait's properties are reported as the rule's output. The gateway namespace is one case. The rule writes the Gateway class's `namespace` to `parentRefs[0].namespace` of the `httproute` trait it emits, and the report keeps the source of a rule's input only for a value the output holds at the same path, so the entry reads `rendered` (ref `trait/expose@v1alpha1`, no detail), not `class`;
 - the fills of a trait not listed above. The `enablePDB` of `scaler` left out is no fill: no object holds a value for it.
 
 A lowered Component Kind has no entry of its own in the report: its rule replaces it by members, and the entries are theirs. `webservice`, `worker`, `oci`, `helm` and `postgresql` declare where each of their keys lands (`LoweringKeyDeclarer`, [Lowering keys](schemas-and-contract.md#lowering-keys)).
@@ -284,7 +284,7 @@ that performs that expansion, reachable from two entry points:
 **Raw-rule contract: a raw rule rewrites authored input; it does not lower.** Emit what a
 person would author — for example an `expose` trait carrying only its `hostnames` — and
 let `Transform` run the in-transform rules and merge capability rendering. A raw rule
-that copies capability rendering (a `PlatformReserved` field such as `controllerType`)
+that copies capability rendering (a `PlatformReserved` field such as `allowedHostnameWildcard`)
 into what it emits is writing platform-reserved values into authored input, and
 `Transform` rejects them with `ErrPlatformReserved`. `ctx TransformContext` is still
 passed to the raw rule, but `LowerRaws` no longer needs an evaluated `ClusterProfile`
@@ -555,6 +555,13 @@ share one property set, an alias is one of theirs in exact lower case, an alias 
 that no class serves is an error, and a default that stands in is a warning. It is false, with no
 error and nothing reported, where the profile lists no class of `kinds` at all.
 `PolicyResult.Classes` lists what it resolved.
+
+`LoweringContext.TraitAlias(property)` is the alias the document wrote in a class property,
+which by then holds the class's name. It is `""` where none was written, and for a
+`ClassAliasReader`. Outside a build, `oam.ClassFor(classes, kinds, alias)` answers which class
+a build gives a class property of `kinds` that holds `alias` (`""` for an unwritten one), for a
+program that holds the classes of a profile. It returns the class and how it was chosen; the
+class is the zero value where the profile has none to give.
 
 `LoweringContext.Warnf` adds a line to the build report, through
 `Transformer.SetWarningHandler`. The line names the component where the rule has one and, for a

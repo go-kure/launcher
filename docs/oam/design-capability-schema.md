@@ -44,26 +44,13 @@ Structs carry dual `yaml:` and `json:` tags so the same type serves the YAML dec
 that wants them, but nothing in the current codebase reads them.
 
 ```go
-// pkg/oam/builtin/expose.go
+// pkg/oam/builtin/volsync.go
 
-// ExposeRendering defines the platform values for the expose capability.
+// VolSyncRendering defines the platform values for the volsync capability.
 // All fields are valid rendering keys; unknown fields are a build error.
-type ExposeRendering struct {
-    // ControllerType selects the ingress implementation.
-    // Required. Must be "ingress" or "gateway".
-    ControllerType string `yaml:"controllerType" json:"controllerType"`
-
-    // IngressClassName is the Kubernetes IngressClass name.
-    // Required when ControllerType is "ingress".
-    IngressClassName string `yaml:"ingressClassName,omitempty" json:"ingressClassName,omitempty"`
-
-    // GatewayName is the name of the Gateway API Gateway resource.
-    // Required when ControllerType is "gateway".
-    GatewayName string `yaml:"gatewayName,omitempty" json:"gatewayName,omitempty"`
-
-    // GatewayNamespace is the namespace of the Gateway resource.
-    // Optional when ControllerType is "gateway"; defaults to "gateway-system".
-    GatewayNamespace string `yaml:"gatewayNamespace,omitempty" json:"gatewayNamespace,omitempty"`
+type VolSyncRendering struct {
+    StorageClassName        string `yaml:"storageClassName,omitempty" json:"storageClassName,omitempty"`
+    VolumeSnapshotClassName string `yaml:"volumeSnapshotClassName,omitempty" json:"volumeSnapshotClassName,omitempty"`
 }
 ```
 
@@ -111,45 +98,28 @@ func decodeStrict[T any](src map[string]any) (*T, error) {
 }
 ```
 
-Example implementation, the expose trait's real current handler (`ExposeRule`, a value
-receiver — not the `*ExposeHandler` this section originally showed; `ExposeHandler` was
-deleted and replaced by `ExposeRule`, `pkg/oam/builtin/traits/expose_rule.go`, when the
-expose trait moved from a directly-dispatched `TraitHandler` to a `TraitLoweringRule`):
+Example implementation, the `volsync` trait's handler
+(`pkg/oam/builtin/traits/volsync.go`), which has no default to apply and no condition to
+check:
 
 ```go
-func (ExposeRule) ValidateAndApplyDefaults(rendering map[string]any) (map[string]any, error) {
-    r, err := builtin.DecodeStrict[builtin.ExposeRendering](rendering)
-    if err != nil {
-        return nil, errors.Wrap(err, "expose rendering")
-    }
-    if r.ControllerType == "" {
-        return nil, errors.New("expose rendering: controllerType is required")
-    }
-    if r.ControllerType != "ingress" && r.ControllerType != "gateway" {
-        return nil, errors.Errorf("expose rendering: controllerType %q must be \"ingress\" or \"gateway\"", r.ControllerType)
-    }
-    // Conditional defaults: only meaningful in the relevant branch
-    if r.ControllerType == "gateway" && r.GatewayNamespace == "" {
-        rendering["gatewayNamespace"] = "gateway-system"
+func (h *VolSyncHandler) ValidateAndApplyDefaults(rendering map[string]any) (map[string]any, error) {
+    if _, err := builtin.DecodeStrict[builtin.VolSyncRendering](rendering); err != nil {
+        return nil, errors.Wrap(err, "volsync rendering")
     }
     return rendering, nil
 }
 ```
 
-(Simplified for illustration — the real method also validates several other
-`controllerType`-conditional fields; see `ExposeRule.ValidateAndApplyDefaults` in
-`expose_rule.go` for the full body.)
-
-**Note on conditional constraints:** Mutual exclusivity and conditional required fields
-(e.g. "gatewayName is required when controllerType is gateway") are expressed as Go code
+**Note on conditional constraints:** Mutual exclusivity and conditional required fields are
+expressed as Go code
 inside `ValidateAndApplyDefaults`. The struct tags themselves cannot express these
 constraints. The published `PropertySchema` (§2.3) is authoritative for simple
 required/optional constraints and does not express conditional ones at all.
 
 **Note on defaults:** Defaults are conditional Go logic, not declarative struct annotations.
-A default is only applied when the relevant condition is true. Applying a gateway default
-when the controller type is ingress would be wrong; the handler's method handles this
-naturally with an `if` statement.
+A default is only applied when the relevant condition is true; the handler's method handles
+this with an `if` statement.
 
 ### 2.3 Machine-readable schema publishing
 
@@ -163,18 +133,16 @@ What launcher actually built instead, as part of the lowering engine (D4,
 full user-facing property vocabulary — not just the rendering keys, and using the package's
 own `PropertySchema` type (`schema.go`), not a JSON-Schema struct reflection — and the engine
 both validates emitted properties against it and publishes it via
-`Transformer.HandlerSchemas()`. `ExposeRule` is a concrete instance:
+`Transformer.HandlerSchemas()`. `ExternalSecretHandler` is a concrete instance:
 
 ```go
-func (ExposeRule) PropertySchema() map[string]oam.PropertySchema {
+func (h *ExternalSecretHandler) PropertySchema() map[string]oam.PropertySchema {
     return map[string]oam.PropertySchema{
-        "controllerType": {Type: oam.PropertyTypeString, Enum: []any{"ingress", "gateway"}, PlatformReserved: true, ...},
+        "secretName": {Type: oam.PropertyTypeString, Required: true, ...},
         // ...
     }
 }
 ```
-
-(`ExposeRule.PropertySchema` in `expose_rule.go` has the full field list.)
 `PropertySchema.PlatformReserved` marks a field as capability-injected only (D3) — a concern the original `RenderingSchema()` design
 never had, since it only ever covered rendering keys, not the full authored-property
 vocabulary.

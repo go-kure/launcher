@@ -502,25 +502,21 @@ func relaxFieldRequired(field PropertySchema) PropertySchema {
 // `scope` selects which ClusterProfile capability binding the trait resolves
 // against: buildCapabilityKey (transform.go) builds "<type>.<scope>" for EVERY Trait
 // Kind, falling back to the bare type key, and both resolveCapability call sites
-// (applyTraits, and the lowering fixpoint) go through it. Three handlers — expose,
-// ingress and httproute — happen to declare `scope` in their own schema, but for an
+// (applyTraits, and the lowering fixpoint) go through it. Two handlers — ingress
+// and httproute — happen to declare `scope` in their own schema, but for an
 // unrelated reason: they use it to disambiguate sub-application names. That
 // coincidence is why the gap was invisible until the authored path was checked at
 // all. Authoring `scope` on any other trait worked before this file existed, so
 // this check accepts it everywhere; a trait that reads no binding (`pvc`,
-// `certificate`) refuses it itself, with what to write instead.
+// `certificate`, `expose`) refuses it itself, with what to write instead.
 //
 // The declared type is deliberately string, matching what buildCapabilityKey
-// requires and what all three of those handlers already declare in their own schemas
-// (expose_rule.go:144, ingress.go:130, httproute.go:111). What this adds is
-// enforcement of that declaration on the AUTHORED path. A non-string `scope` written
-// on an `ingress` or `httproute` trait was silently ignored before — both read it
-// with a comma-ok assertion (ingress.go:192, httproute.go:154), so a `scope: 3` built
-// clean and resolved the unscoped binding — which is precisely the class of silent
-// drop this check exists to eliminate. Only `expose` was already rejected, and only
-// indirectly: it lowers into `ingress`/`httproute`, so the emitted-path check caught
-// the non-string after lowering (`emitted trait "ingress": properties.scope:
-// expected string, got int`) rather than at the line the author wrote.
+// requires and what those two handlers already declare in their own schemas. What
+// this adds is enforcement of that declaration on the AUTHORED path. A non-string
+// `scope` written on an `ingress` or `httproute` trait was silently ignored before —
+// both read it with a comma-ok assertion, so a `scope: 3` built clean and resolved
+// the unscoped binding — which is precisely the class of silent drop this check
+// exists to eliminate.
 //
 // Measured by grepping every non-test file of pkg/oam ITSELF — the engine, not
 // pkg/oam/builtin/..., whose `Properties["…"]` hits are handlers reading properties
@@ -645,7 +641,7 @@ func validateEngineTraitProperties(props map[string]any, path string) error {
 
 // withEngineTraitProperties returns schema plus any engine-read property it does not
 // already declare. The handler's own declaration wins when both describe a key, so a
-// handler that documents `scope` for its own purposes (expose, ingress, httproute)
+// handler that documents `scope` for its own purposes (ingress, httproute)
 // keeps its own description and constraints.
 //
 // The handler's map is never mutated — PropertySchema() may return a shared or cached

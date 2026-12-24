@@ -294,7 +294,7 @@ bindings are what let a trait leave a nested required key to the capability
 rendering (go-kure/launcher#765):
 
 ```text
-Error: validating application file "app.yaml": component "web": trait "expose": properties: unsupported field "tls" (allowed: allowedGroups, allowedHostnameWildcard, annotations, authResponseHeaders, authSigninURL, authURL, certManagerClusterIssuer, controllerType, forceSslRedirect, gatewayName, gatewayNamespace, hostnames, ingressClassName, name, networkPolicy, rules, scope, secretName, serviceName, servicePort, sslRedirect)
+Error: validating application file "app.yaml": component "web": trait "expose": properties: unsupported field "tls" (allowed: allowedGroups, annotations, class, hostnames, httpsRedirect, name, rules, scope, secretName, serviceName, servicePort)
 ```
 
 The same check type-checks every declared property, so a value of the wrong YAML

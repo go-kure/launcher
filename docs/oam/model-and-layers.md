@@ -13,7 +13,7 @@ its own under its own `apiVersion`; this page does not cover it (see the `pkg/oa
 | Kind | Who writes it | What it holds |
 |---|---|---|
 | `Application` | The application author | `components[]`, each with a `type` and `properties`, and `traits[]` that decorate them. |
-| `ClusterProfile` | The platform operator | The choices a cluster makes: for each capability (such as `expose`), how it is rendered. |
+| `ClusterProfile` | The platform operator | The choices a cluster makes: the classes it offers (such as its IngressClasses), and for each capability (such as `external-secret`), how it is rendered. |
 | `CapabilityDefinition` | Whoever defines a capability | The schema of a capability's rendering: the keys a `ClusterProfile` binding for it may hold. |
 | `Package` | A package author | The `kurel.yaml` descriptor: the declarations of the package's build-time parameters. It sits next to the `Application` file (`app.yaml`) in a package directory and holds no template. |
 
@@ -54,7 +54,8 @@ The transform runs in four steps.
 3. **Lower.** *Lowering rules* expand a high-level type into the lower-level types that have
    a handler. A `webservice` lowers into a `role-deployment` and a `service`; a `worker` into a
    `role-deployment`; `postgresql` into the CloudNativePG kinds; an `expose` trait into an
-   `ingress` or an `httproute` trait, which one the profile's `expose` capability selects.
+   `ingress` or an `httproute` trait, which one the type of the class it gets from the profile
+   decides.
    Rules run until nothing is left to expand, and a lowered type may itself be lowered
    again. Four positions have rules: the document, a component, a trait and a policy.
 4. **Generate.** Each terminal type has a *handler* that builds the Kubernetes object through
@@ -97,17 +98,17 @@ kind: ClusterProfile
 metadata:
   name: staging-minimal
 spec:
-  capabilities:
-    expose:
-      rendering:
-        controllerType: ingress
-        ingressClassName: traefik
+  classes:
+    - name: traefik
+      type: networking.k8s.io/v1/IngressClass
+      default: true
+      serves: [public]
 ```
 
 | Step | What happens to `web` |
 |---|---|
 | Authored | Component type `webservice`, trait `expose` |
-| Lowered | `webservice` becomes a `role-deployment` and a `service`, both named `web`; `expose` becomes an `ingress` trait, because the profile says `controllerType: ingress` |
+| Lowered | `webservice` becomes a `role-deployment` and a `service`, both named `web`; `expose` becomes an `ingress` trait, because the default class is an IngressClass |
 | Generated | A `Deployment` and a `Service` named `web`, a `ServiceAccount` named `web`, and an `Ingress` named `web-ingress` |
 
 A cluster that routes through a Gateway says so in its profile instead:
@@ -118,15 +119,16 @@ kind: ClusterProfile
 metadata:
   name: staging-gateway
 spec:
-  capabilities:
-    expose:
-      rendering:
-        controllerType: gateway
-        gatewayName: public
+  classes:
+    - name: public
+      type: gateway.networking.k8s.io/v1/Gateway
+      namespace: gateway-system
+      tls: gateway
+      default: true
+      serves: [public]
 ```
 
-A gateway profile needs `gatewayName` and refuses `ingressClassName`. It builds an `HTTPRoute`
-where the other profile built the `Ingress`. The `rules[].host` and `paths` form above is
+It builds an `HTTPRoute` where the other profile built the `Ingress`. The `rules[].host` and `paths` form above is
 converted only on the ingress path: the gateway path reads the host from the top-level
 `hostnames` list. So a document meant for both clusters writes `hostnames`, and the cluster's
 choice alone then decides the object.

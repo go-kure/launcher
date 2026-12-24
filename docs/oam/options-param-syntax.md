@@ -91,9 +91,9 @@ spec:
           memory: "128Mi"
     traits:
     # `expose` takes no `tls` block: ingress TLS is platform-managed and is
-    # synthesized only when the ClusterProfile grants the expose capability a
-    # cert-manager cluster-issuer. The `certificate` trait below is the other
-    # route, and is what consumes ${tlsSecret} here.
+    # synthesized only where a ClusterIssuer class of the ClusterProfile signs for
+    # the route. The `certificate` trait below is the other route, and is what
+    # consumes ${tlsSecret} here.
     - type: expose
       properties:
         rules:

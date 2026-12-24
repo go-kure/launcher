@@ -12,10 +12,10 @@ spec:
       replicas: 2
     traits:
     # expose does not take a `tls` block. Ingress TLS is platform-managed: it is
-    # synthesized only when the ClusterProfile grants the expose capability a
-    # `certManagerClusterIssuer`, and the trait then accepts at most a `secretName`
-    # to override the generated <component>-tls name. The certificate trait below is
-    # the other route — an explicit cert-manager Certificate this document controls.
+    # synthesized only where a ClusterIssuer class of the ClusterProfile signs for
+    # the route, and the trait then accepts at most a `secretName` to override the
+    # generated <component>-tls name. The certificate trait below is the other
+    # route — an explicit cert-manager Certificate this document controls.
     # Its Certificate and Secret are named <component>-<name>: web-public-tls.
     - type: expose
       properties:

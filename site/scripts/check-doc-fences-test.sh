@@ -26,8 +26,8 @@ export KUREL_BIN
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
-# A profile granting nothing and one granting `expose`, both local to the fixture
-# root so no case depends on examples/ staying as it is.
+# A profile offering nothing and one offering the class `expose` needs, both local
+# to the fixture root so no case depends on examples/ staying as it is.
 cat >"$WORK/empty-profile.yaml" <<'EOF'
 apiVersion: launcher.gokure.dev/v1alpha1
 kind: ClusterProfile
@@ -41,11 +41,11 @@ kind: ClusterProfile
 metadata:
   name: expose
 spec:
-  capabilities:
-    expose:
-      rendering:
-        controllerType: ingress
-        ingressClassName: traefik
+  classes:
+    - name: traefik
+      type: networking.k8s.io/v1/IngressClass
+      default: true
+      serves: [public]
 EOF
 
 pass=0
@@ -139,7 +139,7 @@ spec:
 EOF
 expect "build: the profile is the one named, not a permissive default" 1 "build-needs-grant.md:1: kurel build failed" build-needs-grant.md
 sed 's/empty-profile/expose-profile/' "$WORK/build-needs-grant.md" >"$WORK/build-granted.md"
-expect "build: the same fence passes against a profile granting expose" 0 "" build-granted.md
+expect "build: the same fence passes against a profile with an IngressClass" 0 "" build-granted.md
 
 cat >"$WORK/build-no-profile.md" <<'EOF'
 ```yaml {check="build"}

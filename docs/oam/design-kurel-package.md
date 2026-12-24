@@ -265,7 +265,7 @@ runtime:
 
 | type | requires capability | description |
 |---|---|---|
-| `expose` | yes — `controllerType` | Dispatches to `ingress` or `httproute` based on platform |
+| `expose` | no — the Gateway or IngressClass comes from the profile's `classes`, by `class` | Lowers into `ingress` or `httproute`, by the type of the class |
 | `ingress` | no | Kubernetes Ingress |
 | `httproute` | no | Gateway API HTTPRoute |
 | `certificate` | no — the ClusterIssuer comes from the profile's `classes`, by `class` | cert-manager Certificate |

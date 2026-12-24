@@ -1224,10 +1224,10 @@ as `store`, or takes the default one. A `Model` or `Trait`
 document may declare a class input and pass it to `class`, and passes a store name to `store`
 through a `string` input (`pkg/oam/model`). Elsewhere the profile
 entry is still selected by key name: the engine reads a trait property named `scope` on any
-trait (`pkg/oam/transform.go`, `buildCapabilityKey`), among the built-in traits only `expose`,
-`ingress` and `httproute` declare it and `pvc`, `certificate` and `external-secret` refuse it,
-and a missing entry silently gets
-the default one (`pkg/oam/transform.go`, `resolveCapability`).
+trait (`pkg/oam/transform.go`, `buildCapabilityKey`), among the built-in traits only
+`ingress` and `httproute` declare it and `pvc`, `certificate`, `external-secret` and `expose`
+refuse it, and a missing entry silently gets the default one (`pkg/oam/transform.go`,
+`resolveCapability`).
 
 **Exposure and TLS: two modes per Gateway class.** An Ingress holds its host names and the name of
 its TLS Secret in the application's namespace. With Gateway API, the platform team runs a Gateway,
@@ -1240,7 +1240,7 @@ used; the package is the same in both.
 |---|---|---|---|
 | `gateway` | The Gateway's own listener, set up by the platform team | The HTTPRoute; no Certificate | Each host against the class's `hostnames` |
 | `listenerSet` | The application: a ListenerSet with its own listener per host, and a Certificate, in its own namespace | A ListenerSet, a Certificate and an HTTPRoute that attaches to the ListenerSet | Each host against the `zones` of the issuer class |
-| (an IngressClass class, no `tls` field) | The Ingress's own TLS Secret | An Ingress with a TLS entry and the issuer's annotation, as today; cert-manager makes the Certificate | Each host against the `zones` of the issuer class |
+| (an IngressClass class, no `tls` field) | The Ingress's own TLS Secret | An Ingress with a TLS entry and the issuer's annotation, as today; cert-manager makes the Certificate | Each host against the class's `hostnames`, and against the `zones` of the issuer class |
 
 What kurel writes in mode `listenerSet`, for component `web-app` of application `shop`:
 
@@ -1382,8 +1382,9 @@ more, and say it exactly:
 | A cert-manager ACME issuer class | `spec.acme.solvers[].selector.dnsZones` (a zone and every name below it) and `.dnsNames` (exact names) | The issuer can prove these names. A solver with no selector takes any name. | `zones` on the issuer class; no `zones` means any name |
 
 A host is **usable** for an alias such as `public` when the class that serves it accepts it: in mode
-`gateway` the Gateway's `hostnames`, in mode `listenerSet` and for an Ingress the `zones` of the
-issuer class that serves `public`. A Gateway's `hostnames` are matched by Gateway API's own rule:
+`gateway` the Gateway's `hostnames`, in mode `listenerSet` the `zones` of the issuer class that
+serves `public`, and for an Ingress both the IngressClass's `hostnames` and the issuer's `zones`,
+each where it is stated. `hostnames` are matched by Gateway API's own rule:
 `*.example.com` holds every name below `example.com`, at any depth, and not `example.com` itself.
 An issuer's zone holds its own name and every name below it. Case does not count, and a wildcard
 host passes only where every name it stands for does.
@@ -1421,14 +1422,15 @@ kurel describe ./shop --profile production.yaml
 
   A `preferred` that is not one of the class's wildcards is a profile error.
 
-  An IngressClass class may carry `hostnames` and `preferred` the same way, only for
-  `platform.domain`: an Ingress's hosts are still checked against the issuer's `zones`. An
+  An IngressClass class may carry `hostnames` and `preferred` the same way: `platform.domain`
+  reads them, and an Ingress's hosts are held to them as well as to the issuer's `zones`. An
   IngressClass class without `hostnames` gives the package's default, or the build error.
 - The user may write any host in the values; the build checks it against the list (§5.4). A miss is
   an error that prints the list: "shop.other.org is not usable for public on this cluster; use one
   of: *.example.com, shop.example.net".
-- A class with no `hostnames` (mode `gateway`) or no `zones` (the other modes) is not checked, and
-  the build report says so in one line.
+- Where no list judges a host (no `hostnames` in mode `gateway`, no `zones` in mode
+  `listenerSet`, neither of the two for an Ingress) it is not checked, and the build report says
+  so in one line.
 - `baseDomain` stays a well-known fact, for uses that are not a route (a mail domain, a cookie
   domain).
 
@@ -1595,7 +1597,7 @@ A package never lists what it needs. The build reads it from what was generated.
 | Each generated object outside Kubernetes' own groups | `apis`, the API group and version of a class's type, or a CRD the same build generates | An error that lists every uncovered kind with its component |
 | Each generated object of a kind that only an add-on acts on (`networking.k8s.io/v1/NetworkPolicy`) | Only its exact `group/version/Kind` entry in `apis`: never a class's type, a `group` or a `group/version` entry; or `networkPolicies: unenforced` (§5.1) | An error; with `unenforced`, a synthesized policy is omitted with a report line and an authored one is still an error (§5.1) |
 | Each class value (a literal, an input or an expression): an alias, looked up in the `serves` lists of the classes whose type the property accepts (`of`) | `classes` | The fallback table of §5.1: the default with a report line, or an error that names the classes the profile has |
-| Each host of a route (`expose`, `ingress`, `httproute`) | Mode `gateway`: the Gateway class's `hostnames`. Mode `listenerSet` and an Ingress: the issuer class's `zones` | An error that prints the usable hosts; a class with no list is not checked, with a report line |
+| Each host of a route (`expose`, `ingress`, `httproute`) | Mode `gateway`: the Gateway class's `hostnames`. Mode `listenerSet`: the issuer class's `zones`. An Ingress: both the IngressClass's `hostnames` and the issuer's `zones` | An error that prints the usable hosts; a host that no list judges is not checked, with a report line |
 | Each field behind a feature gate | `kubernetesVersion`, `featureGates` | An error, as today |
 | Each `platform.fact` call | The profile's `facts`, then the values' `facts` for a fact the profile does not state | An error (a fact call may give a default); a well-known name outside the vocabulary is a load error |
 | Each fact in the values | The profile's `facts` | An error that names both sources, where the profile states that fact |

@@ -19,7 +19,6 @@ Values       defaults only
 Classes      web / expose   IngressClass  internal -> nginx  serves (Ingress; cert-manager makes the certificate)
              web / expose   ClusterIssuer internal -> office-ca  serves
 Hosts        hello.dev.example.internal  (platform.domain(inputs.exposure), exposure internal: the only wildcard of class nginx)
-             issuer office-ca has no zones: host not checked
 Restart      checksum/hello-web-config on hello-web
 NetworkPolicies  none for the route: class nginx has no trafficFrom
 Objects (5)  ServiceAccount hello-web, ConfigMap hello-web-config, Deployment hello-web, Service hello-web,
