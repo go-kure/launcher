@@ -189,7 +189,8 @@ func (l LoweringContext) TraitClass(property string) (ClusterClass, bool) {
 // needs a class no property of its element names; "" asks for the default. It
 // resolves as the engine does a class property: an alias with no stand-in that
 // no class serves is an error, and a default that stands in is said in a warning.
-// path is what the report names as the place the class went to.
+// path is what the report names as the place the class went to. It is for a
+// lowering rule; a ComponentCapabilityFiller uses DefaultStorageClass.
 //
 // It is false, with no error and nothing reported, where the profile lists no
 // class of kinds at all, also for an alias with no stand-in: the rule decides
