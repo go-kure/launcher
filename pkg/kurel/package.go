@@ -87,8 +87,9 @@ type PackageExample struct {
 	Name      string   `yaml:"name,omitempty"`
 }
 
-// InlineFile is one entry of spec.files: a string is a text file, and a mapping
-// with the one key base64 is a binary file.
+// InlineFile is one entry of spec.files: a string is the file's text, and a
+// mapping with the one key base64 gives its bytes. Either way the file is text
+// where its bytes are UTF-8, and binary otherwise.
 type InlineFile []byte
 
 // UnmarshalYAML decodes the two forms of an inline file.

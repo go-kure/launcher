@@ -840,10 +840,12 @@ absent from `Scope.Inputs` is null. Null in
 mixed text is an error that names the site, never the text `null` and never an empty string.
 
 **Errors.** A failed expression names the site and a reason, not the text of cel-go and not a
-value of an input: a credential written in the wrong place would reach a log. Two other refusals
-of a build are not held to that (go-kure/launcher#2131): the kind of a component without
-`forEach`, which is asked for its outputs, words its own refusal and can quote a property, and
-the list of the output keys that a component declares can hold a volume name. A refusal that this
+value of an input: a credential written in the wrong place would reach a log. Some other refusals
+of a build are not held to that (go-kure/launcher#2131). They come from asking a component
+without `forEach` for its outputs: its kind words its own refusal and can quote a property; the
+refusal of an invalid `objectName`, or of a generated name for a component whose type is a model,
+quotes the name; and the list of the output keys that a component declares can hold a volume
+name. A refusal that this
 package words for an expression (a
 cost limit, a quantity, `json.parse`, `yaml.parse`, a time zone name) is printed as written. A
 failure of cel-go is printed as one of a fixed list of reasons, such as `no such key`, `index out
@@ -1050,8 +1052,8 @@ identity names one definition: a changed model under the same identity must use 
 | `(*Model).Key()` | The identity with the version in the canonical form (`name@v2.0.0`). The registry returns a version as it was registered, so compare and store this form (`oam.TypeID.Canonical`). |
 | `model.CheckInputs(inputs, groups)` | Holds the input declarations of a document that is no model, and its exclusive groups, to the rules of a model's inputs, with the same refusals, and returns the declarations to use for the values; those given are not changed. A group may be `required: true`, which the caller enforces. For `pkg/kurel`. |
 | `model.FillInputs(schemas, written)` | Returns `written` with every declared default filled in, at every depth, as a build of a model fills them. It validates nothing and does not change `written`. |
-| `model.CompilePackage(d)` | Compiles the expressions of a package document, for `pkg/kurel`. The scope is a model's, except `self`: `self.name` is the application name, with `self.namespace`, `self.package.name` and `self.package.version`, and no `self.application` or `self.selector`. It holds inputs, locals, checks and components to a model's rules, and refuses an entry with `forEach` whose `name` does not read the loop variable. A refusal names the package. |
-| `(*Package).Expand(ctx, tr, build, componentName)` | Fills `build.Inputs` with their defaults and builds the components as `(*Compiled).Expand` does, a component that states no name taking `<application>-<id>`. Returns the components and, for each, the id of its entry. |
+| `model.CompilePackage(d)` | Compiles the expressions of a package document, for `pkg/kurel`. The scope is a model's, except `self`: `self.name` is the application name, with `self.namespace`, `self.package.name` and `self.package.version`, and no `self.application` or `self.selector`. A package also reads the data files `PackageDocument.Files` names, as `files['<path>']` (text only) and `filesBase64['<path>']`, the path a literal and the two maps used in no other way; a model has neither. It holds inputs, locals, checks and components to a model's rules, and refuses an entry with `forEach` whose `name` does not read the loop variable, or whose variable is named `files`, `filesBase64` or `platform`. A refusal names the package. |
+| `(*Package).Expand(ctx, tr, build, componentName)` | Fills `build.Inputs` with their defaults and builds the components as `(*Compiled).Expand` does, a component that states no name taking `<application>-<id>`. Returns the components and, for each, the id of its entry. `build.Files` holds the content of the files that are read; each is converted once. A hole that is one file read gives the whole file, with no program run and no charge; any other read is held to the bounds of every value. |
 | `model.RefuseIndirection(n)` | Fails on the first anchor, alias or merge key of a YAML node tree, naming its line. It is the check `Load` makes, for a loader of another document with the same rule (`pkg/kurel`). |
 | `model.RefuseNullElements(n, doc)` | Fails on a null element of a typed list of the content node `n` (the root of a document, not the document node), which decodes into the type `doc`, and on two keys of free-form content that YAML reads as one. A null element inside free-form content is kept. It is the check `Load` makes, for the same use. |
 

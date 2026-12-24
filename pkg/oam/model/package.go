@@ -2,6 +2,8 @@ package model
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -25,12 +27,17 @@ type PackageDocument struct {
 	Locals        []Local
 	Checks        []Check
 	Components    []Component
+	// Files names every data file of the package by its path, and says whether
+	// it is text, which it is where its bytes are UTF-8. An expression reads one
+	// as files['<path>'], which needs text, or filesBase64['<path>'].
+	Files map[string]bool
 }
 
 // Package is a compiled package document. It is safe for concurrent use.
 type Package struct {
 	compiled *Compiled
 	inputs   map[string]oam.PropertySchema
+	reads    []fileRead
 }
 
 // PackageBuild is what one expansion of a package is given.
@@ -40,6 +47,9 @@ type PackageBuild struct {
 	// Inputs are the input values as written, already held to the declarations.
 	// Expand fills in the defaults.
 	Inputs map[string]any
+	// Files holds the content of the data files by path. It holds every file the
+	// expressions read.
+	Files map[string][]byte
 }
 
 // packageSelf is what `self` holds in a package beside its name.
@@ -69,13 +79,20 @@ func CompilePackage(d PackageDocument) (*Package, error) {
 		if err := validateComponents(m.Spec.Components); err != nil {
 			return nil, err
 		}
+		for i, p := range m.Spec.Components {
+			if p.ForEach != nil && (fileMap(p.ForEach.As) || p.ForEach.As == "platform") {
+				return nil, invalid("spec.components["+strconv.Itoa(i)+"].forEach.as", "%q is a name of the scope of a package", p.ForEach.As)
+			}
+		}
 		declared := scopeTypes(m)
 		delete(declared, "self.application")
 		delete(declared, "self.selector")
 		for _, name := range []string{"self.namespace", "self.package.name", "self.package.version"} {
 			declared[name] = cel.StringType
 		}
-		c, err := CreateCache().compile(m, declared)
+		declared[filesVar] = cel.MapType(cel.StringType, cel.StringType)
+		declared[base64Var] = declared[filesVar]
+		c, err := CreateCache().compile(m, declared, d.Files)
 		if err != nil {
 			return nil, err
 		}
@@ -87,7 +104,11 @@ func CompilePackage(d PackageDocument) (*Package, error) {
 	}
 	compiled.doc = doc
 	compiled.pkg = &packageSelf{name: d.Name, version: d.Version}
-	return &Package{compiled: compiled, inputs: m.Spec.Inputs}, nil
+	var reads []fileRead
+	for _, path := range slices.Sorted(maps.Keys(compiled.sites)) {
+		reads = append(reads, compiled.sites[path].files...)
+	}
+	return &Package{compiled: compiled, inputs: m.Spec.Inputs, reads: reads}, nil
 }
 
 // checkLoopNames refuses an entry with forEach whose name does not hold its loop
@@ -110,8 +131,13 @@ func (c *Compiled) checkLoopNames() error {
 // the entry that gave it. componentName is as for Compiled.Expand; its refusal is
 // returned with the entry's id. A refusal names the package.
 func (p *Package) Expand(ctx context.Context, tr *oam.Transformer, b PackageBuild, componentName func(string) (string, error)) ([]oam.Component, []string, error) {
+	files, err := readFiles(p.reads, b.Files)
+	if err != nil {
+		return nil, nil, packageError(p.compiled.doc, err)
+	}
 	inputs, record := scopeInputs(p.inputs, b.Inputs)
 	sc := Scope{
+		files:     files,
 		Inputs:    inputs,
 		Self:      Self{Name: b.Name, Application: b.Name},
 		Ctx:       ctx,
