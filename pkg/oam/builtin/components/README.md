@@ -30,8 +30,10 @@ property they require the fields the kind's API requires, under an optional pare
 A value outside a fixed set is refused by the schema check. The fields a kind refuses
 are not declared. Only genuine escape-hatch fields (`passthrough.object`,
 `manifests`/`crd` inline content) and key→value maps whose keys are data (`nodeSelector`,
-`resources.requests`/`limits`) stay open by design; the remaining open objects (`probes`,
-`lifecycle`, `volumes`) are a known gap, not the target shape; the
+`resources.requests`/`limits`) take any key by design. The `probes`, `lifecycle` and `volumes`
+of `webservice`, `worker` and `role-deployment` declare every field a document may write below
+them; their objects stay open, and the parser refuses an unknown key (see
+[Workload types](https://github.com/go-kure/launcher/blob/main/site/content/api-reference/oam-components/conventions.md#workload-types)). The
 `volumeMounts` and `volumeDevices` items inside an `initContainers`/`sidecars` entry
 (go-kure/launcher#1172 closed the first), and a sidecar's `ports` items (go-kure/launcher#660), are
 closed, and so is the four-key `affinity` shorthand: its schema declares the four keys and
