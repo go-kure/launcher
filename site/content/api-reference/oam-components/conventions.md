@@ -156,16 +156,12 @@ structured ones open.
 ### MariaDB kinds
 
 `mariadb-backup`, `mariadb-physicalbackup`, `mariadb-restore` and `mariadb-sqljob` publish their
-fields to the full depth too, with required marks and fixed sets generated from the CRDs of the
-linked mariadb-operator module. A field a kind already described keeps its own text; the others
-take the CRD's description, or one this package writes where the CRDs give no single text. The
-sets of `tolerations[].effect`, `tolerations[].operator` and
-`podSecurityContext.fsGroupChangePolicy` are not in the CRDs: they are the ones these kinds
-published before.
+fields to the full depth too, with the required marks of the CRDs of the linked mariadb-operator
+module.
 
-The build takes the documents it took, with one exception the schema check now refuses: a value
-outside a published set under a key written in another letter case (`tolerations[].Effect`), which
-was refused only as `effect` before. A required field left out was refused before and is now
+Documents that built before still build, with one exception: the schema check now refuses a value
+outside a published set under a key written in another letter case (`tolerations[].Effect`);
+before, only `effect` was held to the set. A required field left out was refused before and is now
 refused by the schema check. `mariadb` is not published to full depth.
 
 ### Workload types
