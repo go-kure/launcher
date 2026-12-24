@@ -363,16 +363,80 @@ func TestPartSelector_TraitMadePartLoweredAgain(t *testing.T) {
 	wantSelects(t, selectors, pods, "app-api", "app-worker")
 }
 
-// emitLowering is a trait lowering rule of the type name that emits parts.
+// emitLowering is a trait lowering rule of the type name that emits parts and
+// traits.
 type emitLowering struct {
-	name  string
-	parts []oam.Component
+	name   string
+	parts  []oam.Component
+	traits []oam.Trait
 }
 
 func (l emitLowering) TraitType() string { return l.name }
 
 func (l emitLowering) LowerTrait(_ *oam.Trait, _ oam.LoweringContext) (oam.LoweringResult, error) {
-	return oam.LoweringResult{Components: slices.Clone(l.parts)}, nil
+	return oam.LoweringResult{Components: slices.Clone(l.parts), Traits: slices.Clone(l.traits)}, nil
+}
+
+// forwardLowering is a component lowering rule of the type "forwarding" that
+// emits one config map and puts the traits it was handed on it.
+type forwardLowering struct{}
+
+func (forwardLowering) ComponentType() string { return "forwarding" }
+
+func (forwardLowering) LowerComponent(c *oam.Component, _ oam.LoweringContext) (oam.LoweringResult, error) {
+	return oam.LoweringResult{Components: []oam.Component{{
+		Name: c.Name, Type: "configmap", Properties: map[string]any{"data": map[string]any{"a": "b"}}, Traits: c.Traits,
+	}}}, nil
+}
+
+// A Service finds the job of a trait rule however it is reached from that rule.
+// A trait the author wrote beside the rule's trait is not reached from it.
+func TestPartSelector_ServiceReachedFromTheRuleOfAJob(t *testing.T) {
+	data := map[string]any{"data": map[string]any{"a": "b"}}
+	job := oam.Component{Name: "app-batch", Type: "cronjob", Properties: rawCronjobProps("ghcr.io/org/batch:v1", map[string]any{"restartPolicy": "OnFailure"})}
+	first, second := oam.Trait{Type: "first-hop"}, oam.Trait{Type: "second-hop"}
+	cases := []struct {
+		name  string
+		rules []emitLowering
+		also  []oam.Trait // authored beside the rule's trait
+		want  string
+	}{
+		{"directly", []emitLowering{{name: "bundle", parts: []oam.Component{job, servicePart()}}}, nil, "app-batch"},
+		{"through an emitted trait", []emitLowering{
+			{name: "bundle", parts: []oam.Component{job}, traits: []oam.Trait{first}},
+			{name: "first-hop", parts: []oam.Component{servicePart()}},
+		}, nil, "app-batch"},
+		{"through two emitted traits", []emitLowering{
+			{name: "bundle", parts: []oam.Component{job}, traits: []oam.Trait{first}},
+			{name: "first-hop", traits: []oam.Trait{second}},
+			{name: "second-hop", parts: []oam.Component{servicePart()}},
+		}, nil, "app-batch"},
+		{"through a forwarded trait", []emitLowering{
+			{name: "bundle", parts: []oam.Component{job, {Name: "app-side", Type: "forwarding", Traits: []oam.Trait{first}}}},
+			{name: "first-hop", parts: []oam.Component{servicePart()}},
+		}, nil, "app-batch"},
+		{"through a trait on an emitted component", []emitLowering{
+			{name: "bundle", parts: []oam.Component{job, {Name: "app-side", Type: "configmap", Properties: data, Traits: []oam.Trait{first}}}},
+			{name: "first-hop", parts: []oam.Component{servicePart()}},
+		}, nil, "app-batch"},
+		{"not through an authored trait", []emitLowering{
+			{name: "bundle", parts: []oam.Component{job}},
+			{name: "first-hop", parts: []oam.Component{servicePart()}},
+		}, []oam.Trait{first}, "app-api"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			config := oam.Component{Name: "app-config", Type: "configmap", Properties: data, Traits: append([]oam.Trait{{Type: "bundle"}}, c.also...)}
+			tr := partsTransformer(apiPart(), config)
+			tr.RegisterComponentLowering(forwardLowering{})
+			for _, r := range c.rules {
+				tr.RegisterTraitLowering(r)
+			}
+			selectors, pods := selectorsAndPods(t, appObjects(t, tr, oam.Component{Name: "app", Type: "parts"}))
+			other := map[string]string{"app-api": "app-batch", "app-batch": "app-api"}[c.want]
+			wantSelects(t, selectors, pods, c.want, other)
+		})
+	}
 }
 
 // A rule keeps the input's name for the workload and names a Service beside it.
