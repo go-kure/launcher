@@ -22,7 +22,7 @@ func checkMountableClaim(name string, claim components.PVCConfig) error {
 		return errors.Errorf("name %q cannot name the volume mountPath adds: not a DNS-1123 label: %s", name, strings.Join(errs, "; "))
 	}
 	if claim.VolumeMode == corev1.PersistentVolumeBlock {
-		return errors.Errorf("volumeMode %s: mountPath mounts a filesystem, and a %s claim has none; leave mountPath out", claim.VolumeMode, claim.VolumeMode)
+		return errors.Errorf("volumeMode %s: mountPath mounts a filesystem, and a %s claim has none; leave mountPath out (with any workload and container)", claim.VolumeMode, claim.VolumeMode)
 	}
 	return nil
 }
@@ -115,7 +115,7 @@ func (d *pvcMountDecorator) Generate(app *stack.Application) ([]*client.Object, 
 
 func (d *pvcMountDecorator) check(t resolvedTarget) error {
 	if err := checkPodNamespace(t, d.app.Namespace, d.claimApp.Namespace, "pvc mountPath", "mounts", "claim", d.claimName,
-		"leave mountPath out, or write the claim in the workload's own manifests"); err != nil {
+		"leave mountPath out (with any workload and container), or write the claim in the workload's own manifests"); err != nil {
 		return err
 	}
 	hint := "rename the claim via the 'name' property"

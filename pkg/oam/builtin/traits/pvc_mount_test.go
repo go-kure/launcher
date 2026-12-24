@@ -283,7 +283,13 @@ func TestPVCMount_WorkloadNamespace(t *testing.T) {
 	trait := mountTrait("data", map[string]any{"container": "db"})
 	t.Run("another", func(t *testing.T) {
 		_, err := applyMount(&namespacedConfig{namespace: "jobs"}, "db", trait)
-		wantError(t, err, "pvc mountPath", `namespace "jobs"`, `namespace "default"`, "leave mountPath out")
+		wantError(t, err, "pvc mountPath", `namespace "jobs"`, `namespace "default"`, "leave mountPath out (with any workload and container)")
+	})
+	t.Run("another, the remedy followed", func(t *testing.T) {
+		unmounted := oam.Trait{Type: "pvc", Properties: map[string]any{"name": "data", "size": "1Gi"}}
+		if _, err := applyMount(&namespacedConfig{namespace: "jobs"}, "db", unmounted); err != nil {
+			t.Fatalf("build: %v", err)
+		}
 	})
 	for name, namespace := range map[string]string{"written out": "default", "empty": ""} {
 		t.Run(name, func(t *testing.T) {
@@ -302,7 +308,8 @@ func TestPVCMount_RefusedClaims(t *testing.T) {
 		trait oam.Trait
 		wants []string
 	}{
-		{"block", mountTrait("data", map[string]any{"volumeMode": "Block"}), []string{"volumeMode", "Block", "mountPath"}},
+		{"block", mountTrait("data", map[string]any{"volumeMode": "Block"}),
+			[]string{"volumeMode", "Block", "leave mountPath out (with any workload and container)"}},
 		{"dotted name", mountTrait("da.ta", nil), []string{`"da.ta"`, "mountPath", "DNS-1123 label"}},
 	}
 	for _, tc := range cases {
@@ -311,6 +318,12 @@ func TestPVCMount_RefusedClaims(t *testing.T) {
 			wantError(t, err, tc.wants...)
 		})
 	}
+	t.Run("block, the remedy followed", func(t *testing.T) {
+		unmounted := oam.Trait{Type: "pvc", Properties: map[string]any{"name": "data", "size": "1Gi", "volumeMode": "Block"}}
+		if _, err := buildMount("webservice", mountProps(nil), oam.TransformContext{}, unmounted); err != nil {
+			t.Fatalf("build: %v", err)
+		}
+	})
 }
 
 func rwx() map[string]any { return map[string]any{"accessModes": []any{"ReadWriteMany"}} }

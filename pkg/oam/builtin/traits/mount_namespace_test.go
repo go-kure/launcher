@@ -41,6 +41,49 @@ type mountCase struct {
 	trait oam.Trait
 	// refusal names the source, the object and what to leave out.
 	refusal []string
+	// configMap and secretPath name the mount the trait writes, envFrom the
+	// reference it writes beside or instead of it.
+	configMapPath, secretPath string
+	envFrom                   bool
+}
+
+// wantReferences fails unless the pod holds exactly the references of the case.
+func wantReferences(t *testing.T, pod corev1.PodSpec, tc mountCase) {
+	t.Helper()
+	c := pod.Containers[0]
+	var mounted, envFrom []string
+	for _, v := range pod.Volumes {
+		object := ""
+		switch {
+		case v.ConfigMap != nil:
+			object = "ConfigMap " + v.ConfigMap.Name
+		case v.Secret != nil:
+			object = "Secret " + v.Secret.SecretName
+		}
+		for _, m := range c.VolumeMounts {
+			if m.Name == v.Name {
+				mounted = append(mounted, object+" at "+m.MountPath)
+			}
+		}
+	}
+	for _, e := range c.EnvFrom {
+		if e.SecretRef != nil {
+			envFrom = append(envFrom, e.SecretRef.Name)
+		}
+	}
+	var wantMounted, wantEnvFrom []string
+	if tc.configMapPath != "" {
+		wantMounted = []string{"ConfigMap app-cfg at " + tc.configMapPath}
+	}
+	if tc.secretPath != "" {
+		wantMounted = []string{"Secret creds at " + tc.secretPath}
+	}
+	if tc.envFrom {
+		wantEnvFrom = []string{"creds"}
+	}
+	if !reflect.DeepEqual(mounted, wantMounted) || !reflect.DeepEqual(envFrom, wantEnvFrom) {
+		t.Errorf("mounted %q, envFrom %q; want %q and %q", mounted, envFrom, wantMounted, wantEnvFrom)
+	}
 }
 
 func mountCases() []mountCase {
@@ -55,19 +98,26 @@ func mountCases() []mountCase {
 		}
 		return oam.Trait{Type: "external-secret", Properties: props}
 	}
+	const selectors = " (with any workload and container)"
 	return []mountCase{
-		{"configmap mountPath", configMap,
-			[]string{"configmap mountPath", `ConfigMap "app-cfg"`, "leave mountPath out"}},
-		{"external-secret envFrom", secret(map[string]any{"envFrom": true}),
-			[]string{"external-secret envFrom:", `Secret "creds"`, "leave envFrom out"}},
-		{"external-secret mountPath", secret(map[string]any{"mountPath": "/etc/creds"}),
-			[]string{"external-secret mountPath", `Secret "creds"`, "leave mountPath out"}},
-		{"external-secret both", secret(map[string]any{"envFrom": true, "mountPath": "/etc/creds"}),
-			[]string{"external-secret envFrom and mountPath", `Secret "creds"`, "leave envFrom and mountPath out"}},
+		{name: "configmap mountPath", trait: configMap,
+			refusal:       []string{"configmap mountPath", `ConfigMap "app-cfg"`, "leave mountPath out" + selectors},
+			configMapPath: "/etc/cfg"},
+		{name: "external-secret envFrom", trait: secret(map[string]any{"envFrom": true}),
+			refusal: []string{"external-secret envFrom:", `Secret "creds"`, "leave envFrom out" + selectors},
+			envFrom: true},
+		{name: "external-secret mountPath", trait: secret(map[string]any{"mountPath": "/etc/creds"}),
+			refusal:    []string{"external-secret mountPath", `Secret "creds"`, "leave mountPath out" + selectors},
+			secretPath: "/etc/creds"},
+		{name: "external-secret both", trait: secret(map[string]any{"envFrom": true, "mountPath": "/etc/creds"}),
+			refusal:    []string{"external-secret envFrom and mountPath", `Secret "creds"`, "leave envFrom and mountPath out" + selectors},
+			secretPath: "/etc/creds", envFrom: true},
 		// Under None the trait's ExternalSecret creates no Secret, and the pod
 		// still reads the name in its own namespace only.
-		{"external-secret creationPolicy None", secret(map[string]any{"envFrom": true, "target": map[string]any{"creationPolicy": "None"}}),
-			[]string{"external-secret envFrom:", `Secret "creds"`, "leave envFrom out"}},
+		{name: "external-secret creationPolicy None",
+			trait:   secret(map[string]any{"envFrom": true, "target": map[string]any{"creationPolicy": "None"}}),
+			refusal: []string{"external-secret envFrom:", `Secret "creds"`, "leave envFrom out" + selectors},
+			envFrom: true},
 	}
 }
 
@@ -110,16 +160,24 @@ func TestTraitMount_ManifestsNamespace(t *testing.T) {
 				_, err := buildManifestsMount("jobs", tc.trait)
 				wantError(t, err, append([]string{`Deployment/api is in namespace "jobs"`, `in namespace "default"`}, tc.refusal...)...)
 			})
+			t.Run("the remedy followed", func(t *testing.T) {
+				trait := oam.Trait{Type: tc.trait.Type, Properties: map[string]any{}}
+				for k, v := range tc.trait.Properties {
+					if k != "mountPath" && k != "envFrom" && k != "container" {
+						trait.Properties[k] = v
+					}
+				}
+				if _, err := buildManifestsMount("jobs", trait); err != nil {
+					t.Fatalf("build: %v", err)
+				}
+			})
 			for name, namespace := range map[string]string{"the application's": "default", "none written": ""} {
 				t.Run(name, func(t *testing.T) {
 					dep, err := buildManifestsMount(namespace, tc.trait)
 					if err != nil {
 						t.Fatalf("build: %v", err)
 					}
-					pod := dep.Spec.Template.Spec
-					if len(pod.Volumes)+len(pod.Containers[0].EnvFrom) == 0 {
-						t.Fatalf("no reference written into the pod: %+v", pod)
-					}
+					wantReferences(t, dep.Spec.Template.Spec, tc)
 				})
 			}
 		})
