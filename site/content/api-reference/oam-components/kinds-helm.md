@@ -663,8 +663,8 @@ required (…)`. Which of the three it is stays the CRD's to check. A template o
 kind HelmChart without `chart.spec.sourceRef`, or without `chart.spec.chart`, is
 refused the same way: the API's rules require both for that kind. So, under kind
 HelmChart, are the OCIRepository fields the template inlines, which that kind
-does not read, with any value, `false` and `""` included (a `null` is absent, as
-everywhere in a document, and builds as the line left out): `url`, `ref`,
+does not read, with any value, `false` and `""` included (a `null` under one of
+these names is absent and builds as the line left out): `url`, `ref`,
 `layerSelector`, `provider`, `secretRef`, `serviceAccountName`, `certSecretRef`,
 `proxySecretRef`, `timeout`, `ignore`, `insecure`, `suspend`, and
 `verify.matchOIDCIdentity` and `verify.trustedRootSecretRef`; a source's own
