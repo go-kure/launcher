@@ -1032,8 +1032,9 @@ contract covers declared keys only: a key the CNPG type does not declare is
 refused as an unknown field even when its value is null (`storage: {sise:
 null}`), not dropped with the null. A lowering rule emits JSON-shaped values
 (string-keyed maps, slices, scalars) as for every component; that is the
-supported contract, and the engine's schema check refuses a typed API struct
-where it checks an object or array item (for example an `env` entry), though not
+supported contract. A field derived from the API type takes a Go value as
+written and does not check inside it; elsewhere the engine's schema check
+refuses a typed API struct where it checks an object or array item (for example an `env` entry), though not
 inside an open object's undeclared keys. Because the reading is the
 serialization itself, a direct caller of the handler additionally has a value
 built in Go read exactly as `encoding/json` writes it — a concrete collection
