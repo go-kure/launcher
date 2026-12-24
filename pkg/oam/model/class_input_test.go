@@ -97,6 +97,11 @@ func TestLoad_ClassInputRefused(t *testing.T) {
 			"    storage:\n      type: array\n      default: [fast, quick]\n      items:\n        type: class\n        of: [" + scKind + "]\n",
 			"spec.inputs.storage.default[1]", "unknown class alias",
 		},
+		{
+			"an enum of lists that holds no alias",
+			"    storage:\n      type: array\n      enum: [[fast], [nvme]]\n      items:\n        type: class\n        of: [" + scKind + "]\n",
+			"spec.inputs.storage.enum[1][0]", "unknown class alias",
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -223,8 +228,15 @@ func TestRule_ClassInputRefusesWhatIsNoAlias(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "unknown class alias") || !strings.Contains(err.Error(), "properties.storage") {
 		t.Fatalf("want the alias refused at properties.storage, got %v", err)
 	}
-	if _, err := claimOf(t, tr, comps); err == nil || !strings.Contains(err.Error(), "unknown class alias") {
-		t.Fatalf("want the build to refuse the alias, got %v", err)
+	// Transform alone refuses it too, also where the input fills a plain string, which nothing
+	// else would refuse.
+	plain := strings.Replace(plainParts, "k: v", `k: "${ inputs.storage }"`, 1)
+	for name, parts := range map[string]string{"a class property": volumeParts("${ inputs.storage }"), "a string": plain} {
+		tr, _ := registered(t, classModel(storageInput, parts))
+		_, err := claimOf(t, tr, comps)
+		if err == nil || !strings.Contains(err.Error(), "unknown class alias") || !strings.Contains(err.Error(), "properties.storage") {
+			t.Errorf("%s: want the build to refuse the alias at properties.storage, got %v", name, err)
+		}
 	}
 }
 
@@ -253,6 +265,7 @@ func volumeModel(of, parts string) string {
 	return "apiVersion: launcher.gokure.dev/v1alpha1\nkind: Model\nmetadata:\n  name: volume.acme.example\n  version: v1\nspec:\n  inputs:\n" +
 		"    storage:\n      type: class\n      of: [" + of + "]\n" +
 		"    many:\n      type: array\n      items:\n        type: class\n        of: [" + of + "]\n" +
+		"    named:\n      type: object\n      additionalPropertiesSchema:\n        type: class\n        of: [" + of + "]\n" +
 		"  outputs: {}\n  components:\n" + parts
 }
 
@@ -344,6 +357,21 @@ func TestRegister_ClassWiring(t *testing.T) {
 			overVolume(stringInput, "        many: [fast, \"${ inputs.storage }\"]\n"))
 		refusesWiring(t, err, "spec.components[0].properties.many[1]")
 	})
+	t.Run("a value under a key that is no string", func(t *testing.T) {
+		err := registerAfter(t, volumeModel(scKind, volumeParts("${ inputs.storage }")),
+			overVolume(stringInput, "        named:\n          1: \"${ inputs.storage }\"\n"))
+		refusesWiring(t, err, "spec.components[0].properties.named.1")
+	})
+	t.Run("an open field of an object input", func(t *testing.T) {
+		open := func(value string) string {
+			return "    cfg:\n      type: object\n      additionalPropertiesSchema:\n" + value
+		}
+		err := register(t, classModel(open("        type: string\n"), volumeParts("${ inputs.cfg.storage }")))
+		refusesWiring(t, err, "inputs.cfg.storage")
+		if err := register(t, classModel(open("        type: class\n        of: ["+scKind+"]\n"), volumeParts("${ inputs.cfg.storage }"))); err != nil {
+			t.Errorf("a class value schema: %v", err)
+		}
+	})
 	t.Run("fewer kinds than the property takes", func(t *testing.T) {
 		err := registerAfter(t, volumeModel(gwAndIngress, plainParts),
 			overVolume("    route:\n      type: class\n      of: ["+gatewayKind+"]\n", "        storage: \"${ inputs.route }\"\n"))
@@ -391,6 +419,32 @@ func TestTraitRule_ClassInputRefusesWhatIsNoAlias(t *testing.T) {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("%v\nwant it to say %q", err, want)
 		}
+	}
+}
+
+// The same holds for an alias below the top level of the trait's properties.
+func TestTraitRule_NestedClassInputRefusesWhatIsNoAlias(t *testing.T) {
+	const class = "type: class\n          of: [" + scKind + "]\n"
+	for _, tc := range []struct {
+		name, inputs, read, path string
+		props                    map[string]any
+	}{
+		{
+			"a field", "    cfg:\n      type: object\n      properties:\n        storage:\n          " + class,
+			"${ inputs.cfg.storage }", "properties.cfg.storage", map[string]any{"cfg": map[string]any{"storage": "nvme"}},
+		},
+		{
+			"a list element", "    many:\n      type: array\n      items:\n          " + class,
+			"fast", "properties.many[1]", map[string]any{"many": []any{"fast", "nvme"}},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tr, _ := registeredTrait(t, volumeDoc(tc.inputs, tc.read))
+			_, err := claimOf(t, tr, stamped("orders", tc.props))
+			if err == nil || !strings.Contains(err.Error(), "unknown class alias") || !strings.Contains(err.Error(), tc.path) || strings.Contains(err.Error(), pvcType) {
+				t.Fatalf("want the alias refused at %s of the document's trait, got %v", tc.path, err)
+			}
+		})
 	}
 }
 
