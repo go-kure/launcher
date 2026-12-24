@@ -395,6 +395,11 @@ func TestBuiltinTransformer_CanFill(t *testing.T) {
 			{Capability: "operator.victoriametrics.com", Kinds: []string{"operator.victoriametrics.com/v1beta1/VMServiceScrape"}},
 		}},
 		"monitoring with its API": {"monitoring", monitored, nil},
+		// Each kind is asked for by itself: one exact entry serves one of the three.
+		"monitoring with one of its kinds": {"monitoring", oam.ClusterProfileSpec{APIs: []string{"operator.victoriametrics.com/v1beta1/VMServiceScrape"}}, []oam.FillGap{
+			{Capability: "operator.victoriametrics.com", Kinds: []string{"operator.victoriametrics.com/v1beta1/VMPodScrape"}},
+			{Capability: "operator.victoriametrics.com", Kinds: []string{"operator.victoriametrics.com/v1beta1/VMRule"}},
+		}},
 		// The need of expose holds only for one controller type.
 		"expose on an empty profile": {"expose", oam.ClusterProfileSpec{}, nil},
 	} {
@@ -428,8 +433,8 @@ func TestBuiltinTransformer_CanFill(t *testing.T) {
 }
 
 // TestBuiltinTransform_TraitSchemasPublishTheirAPIKinds: a trait's exported
-// schema carries the API kinds it needs on every use, and none that only one use
-// needs.
+// schema carries every API kind it can write, and no key where its only need is
+// of one use.
 func TestBuiltinTransform_TraitSchemasPublishTheirAPIKinds(t *testing.T) {
 	all, err := jsonschema.Types(NewBuiltinTransformer())
 	if err != nil {
@@ -444,8 +449,14 @@ func TestBuiltinTransform_TraitSchemasPublishTheirAPIKinds(t *testing.T) {
 		"expose": nil,
 		"pvc":    nil,
 	} {
-		if got := all.Traits[trait][jsonschema.KeyAPIKinds]; !reflect.DeepEqual(got, want) {
-			t.Errorf("%s: %s = %v, want %v", trait, jsonschema.KeyAPIKinds, got, want)
+		schema, found := all.Traits[trait]
+		if !found {
+			t.Fatalf("no schema for the trait %s", trait)
+		}
+		// A trait with no kinds has no key at all, not a key holding null.
+		got, stated := schema[jsonschema.KeyAPIKinds]
+		if stated != (want != nil) || !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: %s = %v (stated %t), want %v", trait, jsonschema.KeyAPIKinds, got, stated, want)
 		}
 	}
 }

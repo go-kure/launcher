@@ -75,6 +75,24 @@ func TestEveryFieldReachesTheOutput(t *testing.T) {
 	})
 }
 
+// The kinds of the needs without a When are published sorted, each once.
+func TestAPIKindsAreSortedAndOnce(t *testing.T) {
+	tr := oam.NewTransformer(nil, nil)
+	tr.RegisterComponent("probe", contractProbe{oam.ContractMetadata{PlatformNeeds: []oam.PlatformNeed{
+		{Capability: "g", Kinds: []string{"g/v1/Z", "g/v1/A"}},
+		{Capability: "g", Kinds: []string{"g/v1/A"}},
+		{Capability: "h", When: "one use", Kinds: []string{"h/v1/K"}},
+	}}})
+	all, err := Types(tr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, want := all.Components["probe"][KeyAPIKinds], []any{"g/v1/A", "g/v1/Z"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("%s = %v, want %v", KeyAPIKinds, got, want)
+	}
+}
+
 func checkFields[T any](t *testing.T, base T, write func(*testing.T, T) any) {
 	t.Helper()
 	typ := reflect.TypeFor[T]()

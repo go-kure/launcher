@@ -33,13 +33,16 @@ On a type:
 | `x-launcher-type` | `name`, the qualified type name; `level`, `base` or `composite`, where the type states one |
 | `x-launcher-contract` | `family`, `version` and `deprecationMessage` of the handler's contract, each where stated |
 | `deprecated` | the standard keyword, `true` where the contract says so |
-| `x-launcher-api-kinds` | the API kinds the type needs on every use, as sorted `group/version/Kind` strings: `oam.PlatformNeed.Kinds` of each need without a `When`. Only traits state any; absent where there is none |
+| `x-launcher-api-kinds` | every API kind the type can write, as sorted `group/version/Kind` strings: `oam.PlatformNeed.Kinds` of each need without a `When`. One use of the type may write fewer. Of the built-ins only traits state any; absent where there is none |
 
 `Transformer.CanFill(traitType, clusterProfileSpec)` says what a profile lacks for a trait. A program that holds only
-the schemas asks the same of them: each property with `x-launcher-of` needs a class whose `type` is one of those kinds,
-and each kind under `x-launcher-api-kinds` needs to be served. A kind is served by an entry of the profile's `apis` that
-is its group, its group/version or the kind itself, or by a class whose `type` has the same group and version (a
-`networking.k8s.io` `NetworkPolicy` only by its own entry, and no trait states one).
+the schemas asks the same of them: each top-level property with `x-launcher-of` needs a class whose `type` is one of
+those kinds, and each kind under `x-launcher-api-kinds` needs to be served. A kind is served by an entry of the
+profile's `apis` that is its group, its group/version or the kind itself, or by a class whose `type` has the same group
+and version (`networking.k8s.io/v1/NetworkPolicy` only by its own entry, and no built-in trait states it).
+
+A gap can be too strict: `monitoring` without rules writes only a `VMServiceScrape`, yet a profile that lists only that
+kind gets `VMRule` and `VMPodScrape` as gaps.
 
 Neither answer covers a need that only one use of a type has: the built-in `expose` publishes no kinds, and `CanFill`
 answers nothing for it on a profile without the Gateway API. A trait type that states a need with no kinds publishes

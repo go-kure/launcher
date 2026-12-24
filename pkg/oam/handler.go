@@ -273,8 +273,8 @@ type PlatformNeed struct {
 	// nothing parses, e.g. "backup or recovery set"; "" when every use does.
 	When string
 	// Kinds lists, as group/version/Kind, every object of Capability the entity
-	// can write. A built-in trait states them; Transformer.CanFill reads them,
-	// and pkg/oam/jsonschema publishes those of a need without a When.
+	// can write. A built-in trait states them. Of a need without a When,
+	// Transformer.CanFill asks for them and pkg/oam/jsonschema publishes them.
 	Kinds []string
 }
 
