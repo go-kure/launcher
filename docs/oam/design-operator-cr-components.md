@@ -85,18 +85,19 @@ author of the kind component gets exactly what they wrote.
 
 The component's `PropertySchema` mirrors the upstream spec type:
 
-- **Declare every top-level field.** Each json field of the upstream spec type is
-  a schema key with its type and a description. Scalars are typed (`string`,
-  `integer`, `boolean`); structured fields are `object` or `array` (of objects)
-  with `additionalProperties: true` and a description pointing at the upstream
-  type. The schema does not restate the deep structure: that would be a second,
-  hand-maintained copy of a type the operator versions.
+- **Declare every field.** Each json field of the upstream spec type is a schema
+  key with its type and a description. The fields below it are published to full
+  depth, derived from the upstream type, with descriptions, required marks and
+  fixed sets taken from the CRD (go-kure/launcher#2069), so no second copy of a
+  type the operator versions is written by hand. `cnpg-pooler`'s `template` is
+  the exception: an open object.
 - **Decode strictly into the upstream type.** `ToApplicationConfig` decodes the
   whole property map into the upstream Go struct with unknown fields disallowed
   (`builtin.DecodeStrictJSON`). A misspelt key at any depth, or a value of the
   wrong type, is an error naming it, not a field silently dropped from the
-  emitted object. The strictness the schema does not carry below the top level
-  comes from here. The same decode refuses one field written in two spellings
+  emitted object. The schema check refuses most of these first; the decode holds
+  what the schema leaves open and a direct caller of the handler. The same decode
+  refuses one field written in two spellings
   (`suspend` and `Suspend`) at any depth, since `encoding/json` would keep one
   value and drop the other.
 - **Pin the schema to the type with a coverage test.** A reflection test walks
@@ -298,9 +299,9 @@ Two rules keep a data kind from becoming a trap:
   the kind component directly, and keeps policy and endpoints.
 - A new upstream field is authorable as soon as the dependency is bumped and the
   coverage test is satisfied; no hand-written property parser is involved.
-- The kind's schema documents the top level only. Authors read the operator's
-  API reference for the deep structure; the strict decode is what catches a
-  mistake there.
+- The kind's schema documents the CRD's fields to full depth, `cnpg-pooler`'s
+  `template` excepted. The schema check catches a mistake there first, and the
+  strict decode catches what it does not.
 - Opinions live in one place each: in a semantic component's rule, or in a trait
   that rule attaches. A kind component never grows an opinion to serve one
   semantic component.

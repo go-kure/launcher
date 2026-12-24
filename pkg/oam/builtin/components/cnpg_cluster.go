@@ -64,11 +64,12 @@ func validateCnpgClusterName(name string) error {
 // postgresql belongs in a lowering rule onto this kind
 // (docs/oam/design-operator-cr-components.md).
 //
-// Deep blocks are published as open objects and decoded strictly into the
-// typed cnpgv1 structs (builtin.DecodeStrictJSON), so a misspelt key at any
-// depth or a wrongly typed value is refused rather than dropped, as is an
-// authored 0, false or "" the typed spec would omit and the operator would replace
-// with a non-zero default (refuseUncarriedSpecValues).
+// The schema publishes the fields below them to full depth (apiDepthKinds), and
+// the handler decodes the whole map strictly into the typed cnpgv1 structs
+// (builtin.DecodeStrictJSON), so a misspelt key at any depth or a wrongly typed
+// value is refused rather than dropped, as is an authored 0, false or "" the
+// typed spec would omit and the operator would replace with a non-zero default
+// (refuseUncarriedSpecValues).
 // TestCnpgClusterSchema_CoversClusterSpec keeps the published key set equal to
 // the upstream json tags.
 type CnpgClusterHandler struct{}
@@ -598,7 +599,8 @@ func foldedFieldMaps(m map[string]any, field string) []map[string]any {
 // come back as the JSON the strict decode would have read, and a null is a
 // plain nil. This serves a direct caller only: a lowering rule's output is
 // checked by the engine before dispatch, which accepts JSON-shaped values
-// (string-keyed maps, slices, scalars) and refuses a typed API struct. Numbers
+// (string-keyed maps, slices, scalars) and, on a field derived from the API
+// type, a Go value as written. Numbers
 // decode as json.Number, which the strict decode re-marshals verbatim, so no
 // precision is lost. A value encoding/json cannot serialize is refused.
 //

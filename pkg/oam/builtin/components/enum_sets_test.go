@@ -372,7 +372,7 @@ func TestKindEnums_EmptyStringMatchesTheHandler(t *testing.T) {
 				refused := base()
 				setAtPath(refused, f.path, outside)
 				want := at + ": value outside-the-set not in allowed set"
-				if checkErr, _ := buildDocument(kind, refused); checkErr == nil || !strings.Contains(checkErr.Error(), want) {
+				if checkErr, _ := buildDocument(kind, refused); checkErr == nil || !saysAt(checkErr.Error(), want) {
 					t.Errorf("%s: the schema check of a value outside %q: %v", name, f.enum, checkErr)
 				}
 			}

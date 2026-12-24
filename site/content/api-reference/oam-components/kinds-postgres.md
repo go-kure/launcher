@@ -1032,10 +1032,8 @@ contract covers declared keys only: a key the CNPG type does not declare is
 refused as an unknown field even when its value is null (`storage: {sise:
 null}`), not dropped with the null. A lowering rule emits JSON-shaped values
 (string-keyed maps, slices, scalars) as for every component; that is the
-supported contract. A field derived from the API type takes a Go value as
-written and does not check inside it; elsewhere the engine's schema check
-refuses a typed API struct where it checks an object or array item (for example an `env` entry), though not
-inside an open object's undeclared keys. Because the reading is the
+supported contract. A field derived from the API type also takes a Go value,
+which the engine's schema check does not look inside. Because the reading is the
 serialization itself, a direct caller of the handler additionally has a value
 built in Go read exactly as `encoding/json` writes it — a concrete collection
 type, a nil behind a pointer, a `json.RawMessage` and a custom encoder included.
@@ -1263,7 +1261,7 @@ spec.
 
 ### Validation
 
-The fields each CRD requires are refused when unauthored or empty, by path:
+Each kind refuses these fields when unauthored or empty, by path:
 `cluster.name` and `pgbouncer` on the Pooler (`pgbouncer: {}` selects
 PgBouncer's defaults); `cluster.name`, `name` and `owner` on the Database;
 `configuration.destinationPath` on the ObjectStore. The published schema marks
@@ -1271,8 +1269,8 @@ the top-level property of each as required: `cluster` and `pgbouncer` of a
 `cnpg-pooler`; `cluster`, `name` and `owner` of a `cnpg-database`;
 `configuration` of a `cnpg-objectstore`. That refuses no component that built
 before, since the kind refused each without it already. Below a property, the
-schema marks what the CRD requires there, so the schema check refuses it left
-out. The `template` of a
+schema marks what the CRD requires there, and `cluster.name`, so the schema
+check refuses each left out. The `template` of a
 `cnpg-pooler` is an open object, so its schema names the gated pod fields in
 `gatedPaths`, as the pod template kinds do: a gated field under `template.spec`
 is refused when the ClusterProfile's `kubernetesVersion` is below the release
