@@ -15,7 +15,7 @@ consumer can offer the values as a selection. That holds for every property the 
 declares, and for the fields one level inside an object or list item it leaves open
 (`strategy.type`, `privateKey.algorithm`, `webhooks[].failurePolicy`): the schema declares
 those fields, and the object stays open for its other keys. A kind of the core Kubernetes API,
-of the Gateway API, of cert-manager, of External Secrets, of CloudNativePG, of Flux or of the Flux Operator declares its fixed sets at every depth (below); on another kind, a field
+of the Gateway API, of cert-manager, of External Secrets, of CloudNativePG, of Flux or of the Flux Operator, and a `servicemonitor`, `podmonitor`, `prometheus-probe` or `prometheusrule`, declares its fixed sets at every depth (below); on another kind, a field
 further down that the schema does not declare is left to the API server. The values are what the API server's
 validation accepts for that field: the CRD's enum, else the constants of the linked API type,
 narrowed where the validation takes fewer (a webhook's `sideEffects` is `None` or
@@ -29,8 +29,9 @@ listener's `protocol`, a Gateway address's `type` and `routability`,
 `emptyDir.medium`, a namespace's `finalizers`, a readiness gate's `conditionType` and a resource
 name (an extended resource is domain-prefixed; a container's `resizePolicy[].resourceName` takes
 `cpu` or `memory`). Nor does the `operator` of a namespace selector's match expression on a
-`gateway` or a `listenerset`, nor of an `imageupdateautomation`'s `policySelector` or a
-`resourcesetinputprovider`'s `selectors`: their CRDs put no set on it. The
+`gateway` or a `listenerset`, nor of an `imageupdateautomation`'s `policySelector`, a
+`resourcesetinputprovider`'s `selectors`, a `servicemonitor`'s or `podmonitor`'s `selector` or a
+`prometheus-probe`'s `targets.ingress.selector`: their CRDs put no set on it. The
 values are in `fixed_sets.go` and `nested_sets.go`
 (`pkg/oam/builtin/components`), and `TestKindEnums_DeclareEveryFixedSet` fails on a fixed set
 without an `enum` and on an `enum` that differs from its source.
@@ -139,6 +140,17 @@ and `chart.metadata.annotations` of a `helmrelease`, and a `helmrepository`'s
 `accessFrom.namespaceSelectors[].matchLabels`. Dropped from that selector, an entry would leave it
 empty, and an empty selector selects every namespace. A `resourcesetinputprovider`'s
 `defaultValues` takes any JSON value per key. The `oci` component publishes what it published.
+
+### Prometheus operator scrape and rule kinds
+
+`servicemonitor`, `podmonitor`, `prometheus-probe` and `prometheusrule` publish their fields to the
+full depth too, with descriptions, required marks and fixed sets generated from the Prometheus
+operator's CRDs. The build output of a document that still builds does not change. A value outside a
+set the schema did not publish before (a relabeling rule's `action`, a `tlsConfig`'s `minVersion`
+and `maxVersion`) is now refused by the schema check, where the build took it and only the API
+server refused it. A required field left out was refused before and is now refused by the schema
+check. The other kinds of the operator (`prometheus`, `alertmanager`, `thanosruler`) declare their
+top-level properties and leave the structured ones open.
 
 ### Workload types
 
@@ -772,7 +784,7 @@ that parent is authored. A `null` there counts as left out and is refused too: a
 value may be unset leaves out an optional parent instead.
 
 The kinds published to full depth (the core Kubernetes, Gateway API, cert-manager, External
-Secrets, CloudNativePG and Flux kinds)
+Secrets, CloudNativePG and Flux kinds, and the Prometheus operator's scrape and rule kinds)
 require, under an optional parent too:
 
 - every generated path and every field a kind's own check refuses (`gateway`
@@ -786,8 +798,7 @@ require, under an optional parent too:
   a field a new version declares required needs a verdict.
 
 The other kinds carry the generated paths whose every ancestor is itself a generated path
-(`cilium-bgpclusterconfig` `bgpInstances[].name`), and the fields a kind's own check
-refuses that no generated list holds (the `prober.url` of `prometheus-probe`).
+(`cilium-bgpclusterconfig` `bgpInstances[].name`).
 
 At the top level the schema reads a key by its exact spelling. Below it, a node derived from the
 API type reads a declared key in any letter case, as the build's decoder does, and holds its

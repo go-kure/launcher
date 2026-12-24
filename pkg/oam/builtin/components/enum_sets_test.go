@@ -89,6 +89,10 @@ var enumOpenFields = map[string]bool{
 	"gateway.listeners[].allowedRoutes.namespaces.selector.matchExpressions[].operator":     true,
 	"listenerset.listeners[].allowedRoutes.namespaces.selector.matchExpressions[].operator": true,
 
+	"podmonitor.selector.matchExpressions[].operator":                       true,
+	"prometheus-probe.targets.ingress.selector.matchExpressions[].operator": true,
+	"servicemonitor.selector.matchExpressions[].operator":                   true,
+
 	// The hook parser takes HTTP or HTTPS in any letter case, which a fixed set
 	// would refuse, so none is published (go-kure/launcher#2069).
 	"role-deployment.lifecycle.postStart.httpGet.scheme":                  true,

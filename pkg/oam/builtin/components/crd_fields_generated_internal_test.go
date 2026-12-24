@@ -26,6 +26,7 @@ import (
 	cnpgv1 "github.com/cloudnative-pg/cloudnative-pg/api/v1"
 	barmanv1 "github.com/cloudnative-pg/plugin-barman-cloud/api/v1"
 	esv1 "github.com/external-secrets/external-secrets/apis/externalsecrets/v1"
+	monitoringv1 "github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring/v1"
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 
@@ -69,6 +70,11 @@ func crdFieldRows() []crdFieldRow {
 		{component: "imageupdateautomation", typ: reflect.TypeFor[autov1.ImageUpdateAutomationSpec](), sets: true},
 		{component: "ocirepository", typ: reflect.TypeFor[sourcev1.OCIRepositorySpec](), sets: true},
 		{component: "resourcesetinputprovider", typ: reflect.TypeFor[fluxoperatorv1.ResourceSetInputProviderSpec](), sets: true},
+		// The Prometheus operator kinds that say what to scrape and alert on.
+		{component: "podmonitor", typ: reflect.TypeFor[monitoringv1.PodMonitorSpec](), sets: true},
+		{component: "prometheus-probe", typ: reflect.TypeFor[monitoringv1.ProbeSpec](), sets: true},
+		{component: "prometheusrule", typ: reflect.TypeFor[monitoringv1.PrometheusRuleSpec](), sets: true},
+		{component: "servicemonitor", typ: reflect.TypeFor[monitoringv1.ServiceMonitorSpec](), sets: true},
 		{component: "backendtlspolicy", typ: reflect.TypeFor[gatewayv1.BackendTLSPolicySpec](), sets: true},
 		{component: "gateway", typ: reflect.TypeFor[gatewayv1.GatewaySpec](), sets: true},
 		{component: "gatewayclass", typ: reflect.TypeFor[gatewayv1.GatewayClassSpec](), sets: true},
@@ -234,6 +240,10 @@ func TestCRDSchemas_SetsTakeWhatTheCRDTakes(t *testing.T) {
 		"imageupdateautomation":    &ImageUpdateAutomationHandler{},
 		"ocirepository":            &OCIRepositoryHandler{},
 		"resourcesetinputprovider": &ResourceSetInputProviderHandler{},
+		"podmonitor":               &PodMonitorHandler{},
+		"prometheus-probe":         &PrometheusProbeHandler{},
+		"prometheusrule":           &PrometheusRuleHandler{},
+		"servicemonitor":           &ServiceMonitorHandler{},
 		"clusterexternalsecret":    &ClusterExternalSecretHandler{},
 		"clustersecretstore":       &ClusterSecretStoreHandler{},
 		"externalsecret":           &ExternalSecretHandler{},

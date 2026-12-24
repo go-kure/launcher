@@ -21,6 +21,7 @@ import (
 	swv1beta1 "github.com/fluxcd/source-watcher/api/v2/v1beta1"
 
 	certv1 "github.com/cert-manager/cert-manager/pkg/apis/certmanager/v1"
+	monitoringv1 "github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring/v1"
 	admissionregistrationv1 "k8s.io/api/admissionregistration/v1"
 	appsv1 "k8s.io/api/apps/v1"
 	autoscalingv2 "k8s.io/api/autoscaling/v2"
@@ -259,7 +260,8 @@ func withAPIFields(prop, derived oam.PropertySchema) oam.PropertySchema {
 // apiDepthKinds is the API type whose fields each component kind publishes to
 // the full depth: the kinds of the Kubernetes API, of the Gateway API, of
 // cert-manager, of External Secrets, of Flux, of the Flux Operator, of
-// CloudNativePG and of its Barman Cloud plugin (go-kure/launcher#2069).
+// CloudNativePG and of its Barman Cloud plugin, and the scrape and rule kinds
+// of the Prometheus operator (go-kure/launcher#2069).
 var apiDepthKinds = map[string]reflect.Type{
 	"backendtlspolicy": reflect.TypeFor[gatewayv1.BackendTLSPolicySpec](),
 	"gateway":          reflect.TypeFor[gatewayv1.GatewaySpec](),
@@ -287,6 +289,11 @@ var apiDepthKinds = map[string]reflect.Type{
 	"certificate":   reflect.TypeFor[certv1.CertificateSpec](),
 	"clusterissuer": reflect.TypeFor[certv1.IssuerSpec](),
 	"issuer":        reflect.TypeFor[certv1.IssuerSpec](),
+
+	"podmonitor":       reflect.TypeFor[monitoringv1.PodMonitorSpec](),
+	"prometheus-probe": reflect.TypeFor[monitoringv1.ProbeSpec](),
+	"prometheusrule":   reflect.TypeFor[monitoringv1.PrometheusRuleSpec](),
+	"servicemonitor":   reflect.TypeFor[monitoringv1.ServiceMonitorSpec](),
 
 	"clusterexternalsecret": reflect.TypeFor[esv1.ClusterExternalSecretSpec](),
 	"clustersecretstore":    reflect.TypeFor[esv1.SecretStoreSpec](),
@@ -421,6 +428,12 @@ func withAPIDepth(kind string, schema map[string]oam.PropertySchema) map[string]
 		}})
 	case "clusterissuer", "issuer":
 		out = withoutSetsAt(out, issuerUnsetPaths)
+	// The Prometheus operator's CRDs put no set on a match expression's
+	// operator.
+	case "podmonitor", "servicemonitor":
+		selectorTakesAnyOperator(out["selector"])
+	case "prometheus-probe":
+		selectorTakesAnyOperator(out["targets"].Properties["ingress"].Properties["selector"])
 	// The External Secrets kinds refuse "" where the API server would replace it.
 	case "clustersecretstore", "secretstore":
 		selectorTakesAnyOperator(out["conditions"].Items.Properties["namespaceSelector"])

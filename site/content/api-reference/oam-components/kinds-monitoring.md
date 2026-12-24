@@ -1798,7 +1798,10 @@ handler adds no label, no annotation and no default of its own.
 
 **Authored.** The properties are the top-level json fields of the spec type,
 decoded strictly at every depth: an unknown key is refused wherever it sits (an
-endpoint, a relabeling rule, a rule of a group).
+endpoint, a relabeling rule, a rule of a group). The published schema of these four kinds declares
+those fields at every depth, with their descriptions, required marks and fixed sets (see
+["Prometheus operator scrape and rule
+kinds"](conventions.md#prometheus-operator-scrape-and-rule-kinds)).
 - `servicemonitor` (`ServiceMonitorSpec`): `endpoints`, `selector`,
   `namespaceSelector`, `selectorMechanism`, `jobLabel`, `targetLabels`,
   `podTargetLabels`, `attachMetadata`, `bodySizeLimit`, `serviceDiscoveryRole`,
