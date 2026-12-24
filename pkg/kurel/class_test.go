@@ -125,7 +125,7 @@ func TestClass_PVCTraitResolution(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			spec, warnings := claimSpec(t, claimTrait(tc.props), tc.profile, "data")
+			spec, warnings := claimSpec(t, claimTrait(tc.props), tc.profile, "owner-data")
 			wantStorageClass(t, spec, tc.class)
 			modes := tc.modes
 			if modes == nil {

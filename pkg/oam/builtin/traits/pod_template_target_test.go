@@ -143,8 +143,8 @@ func TestPodTemplateKinds_ConfigMapMounts(t *testing.T) {
 				t.Fatalf("Apply: %v", err)
 			}
 			spec := generatedPodTemplate(t, k, app).Spec
-			if len(spec.Volumes) != 1 || spec.Volumes[0].ConfigMap == nil || spec.Volumes[0].ConfigMap.Name != "cfg" {
-				t.Fatalf("volumes = %+v, want one ConfigMap volume named cfg", spec.Volumes)
+			if len(spec.Volumes) != 1 || spec.Volumes[0].ConfigMap == nil || spec.Volumes[0].ConfigMap.Name != "web-cfg" {
+				t.Fatalf("volumes = %+v, want one volume cfg of ConfigMap web-cfg", spec.Volumes)
 			}
 			mounts := spec.Containers[0].VolumeMounts
 			if len(mounts) != 1 || mounts[0].Name != "cfg" || mounts[0].MountPath != "/etc/cfg" {

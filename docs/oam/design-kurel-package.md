@@ -439,7 +439,7 @@ spec:
         - host: "${domain}"
     - type: certificate
       properties:
-        secretName: "${tlsSecret}"
+        name: "${tlsSecret}"
         dnsNames:
         - "${domain}"
 ```
@@ -463,7 +463,7 @@ replaced by the value's YAML list or map:
   placeholder stays on the substituted node
 
 **Inline string embedding** — when `${name}` is embedded inside a larger string value:
-- `secretName: "${name}-tls"` → `secretName: "webservice-tls"` (always a string)
+- `name: "${name}-tls"` → `name: "webservice-tls"` (always a string)
 
 ### 6.4 Supplying values at build time
 

@@ -490,9 +490,10 @@ spec:
 | A listener of that ListenerSet | the host name, dots as dashes | `shop-example-com` |
 | A NetworkPolicy launcher synthesizes for an exposed component (§6.4) | `<component>-allow-ingress-traffic`, as today | `shop-api-allow-ingress-traffic` |
 
-Today the `configmap` trait uses the name the author wrote, as written
-(`pkg/oam/builtin/traits/configmap.go`), so two applications in one namespace that each write
-a ConfigMap `config` overwrite each other. The rule above makes that impossible.
+The `configmap`, `secret`, `pvc`, `certificate` and `cilium-networkpolicy` traits follow the
+rule for an object a trait creates (built, `pkg/oam/builtin/traits/authored_name.go`), so two
+applications whose components have different names and that each write a ConfigMap `config`
+do not overwrite each other. A reference writes the whole name.
 
 A component's `name` defaults to `"${ self.name }-<id>"`, where `self.name` is the application name
 (`--name`). Two components that ask for one name fail the build. `kurel validate` warns when a name
@@ -2577,7 +2578,7 @@ group only (`pkg/oam/validate.go`). The label domain of §9 item 9 is the other 
 | 24 | Package | `PackagePart` and its merge rules; locals computed in the order their reads need; component order as a topological sort over reads and declared dependencies, smallest `id` first, `forEach` entries in list order, never by document or file (§3.8, §9 item 6). | new; locals are ordered today (`pkg/oam/model/types.go`) |
 | 25 | Library | The content digest of §9 item 7, computed in `Load`. `kurel pack` and `kurel unpack`, `Pack` and `Unpack` (§3.9) come later (§12.3). | new |
 | 26 | Labels | Every selector on `<domain>/application` plus `<domain>/component`, and `<domain>/part` beside them where it means one part's pods, in every built-in kind; the synthesized NetworkPolicies and their component peers on the first two (a peer selector the profile gives is written as it stands); the authoritative rule for the application and part keys; `app.kubernetes.io/*` as plain labels; no `app` label; `TransformContext.ComponentLabelKey` removed (it has no partner for the application key) (§9 item 9). | `pkg/oam/builtin/components/common.go`, `pkg/oam/netpol_synthesis.go`, `pkg/oam/transform.go` |
-| 27 | Traits | An object a trait creates is named `<component>-<trait name>` (§3.4). | `pkg/oam/builtin/traits/configmap.go` |
+| 27 | Traits | An object a trait creates is named `<component>-<trait name>` (§3.4). | built (go-kure/launcher#2075), `pkg/oam/builtin/traits/authored_name.go` |
 | 28 | Traits | Exposure through a Gateway in mode `gateway` (HTTPRoute only) or `listenerSet` (ListenerSet, Certificate, HTTPRoute on the ListenerSet) (§5.1). | new |
 | 29 | Model engine | `components.<own id>` readable in a component's own traits (§3.5). | new |
 | 30 | Profile | A kind that only an add-on acts on (`networking.k8s.io/v1/NetworkPolicy`) counts only with its exact `apis` entry, never through a class type, a `group` or a `group/version` entry; launcher keeps that list (§5.1, §5.4). The domain of a Gateway class: its only wildcard, or `preferred` (§5.1, §5.3). | new |

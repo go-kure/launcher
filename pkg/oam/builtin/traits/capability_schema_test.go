@@ -25,7 +25,7 @@ func TestCapabilityInjectedFieldsNotUserRequired(t *testing.T) {
 		t.Error("certificate: issuerRef.name must remain required when issuerRef is supplied")
 	}
 	// Genuinely user-facing fields stay required.
-	for _, k := range []string{"secretName", "dnsNames"} {
+	for _, k := range []string{"name", "dnsNames"} {
 		if !certSchema[k].Required {
 			t.Errorf("certificate: %s is user-facing and must stay required", k)
 		}

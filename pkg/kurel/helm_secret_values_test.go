@@ -299,7 +299,7 @@ func TestHelmSecretValues_AuthoredSecretTrait(t *testing.T) {
 	apps, err := generateSecretApp("", nil, oam.Component{Name: "settings", Type: "configmap",
 		Properties: map[string]any{"data": map[string]any{"k": "v"}},
 		Traits: []oam.Trait{{Type: "secret", Properties: map[string]any{
-			"name": "settings-creds", "type": "kubernetes.io/basic-auth",
+			"name": "creds", "type": "kubernetes.io/basic-auth",
 			"stringData": map[string]any{"username": "admin", "password": secretSentinel}}}}})
 	if err != nil {
 		t.Fatalf("transform: %v", err)

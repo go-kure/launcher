@@ -67,7 +67,7 @@ spec:
             ingress: []
         - type: configmap
           properties:
-            name: web-config
+            name: config
             data:
               a: "1"
 ` + extraWeb + extraComponents + `

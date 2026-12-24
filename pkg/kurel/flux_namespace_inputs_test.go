@@ -93,8 +93,8 @@ func externalSecretTrait(secretName string) oam.Trait {
 	}}
 }
 
-func certificateTrait(secretName string) oam.Trait {
-	return oam.Trait{Type: "certificate", Properties: map[string]any{"secretName": secretName, "dnsNames": []any{"app.example.com"}}}
+func certificateTrait(name string) oam.Trait {
+	return oam.Trait{Type: "certificate", Properties: map[string]any{"name": name, "dnsNames": []any{"app.example.com"}}}
 }
 
 func secretRef(name string) map[string]any { return map[string]any{"name": name} }
@@ -129,8 +129,8 @@ func TestFluxNamespace_ReadInputsFollow(t *testing.T) {
 		input  string // the trait's object, "Kind/name"
 	}{
 		{"helmrelease valuesFrom ConfigMap", "helmrelease",
-			map[string]any{"valuesFrom": []any{map[string]any{"kind": "ConfigMap", "name": "vals"}}},
-			configMapTrait("vals"), "HelmRelease/c", "ConfigMap/vals"},
+			map[string]any{"valuesFrom": []any{map[string]any{"kind": "ConfigMap", "name": "c-vals"}}},
+			configMapTrait("vals"), "HelmRelease/c", "ConfigMap/c-vals"},
 		{"helmrelease valuesFrom Secret", "helmrelease",
 			map[string]any{"valuesFrom": []any{map[string]any{"kind": "Secret", "name": "creds"}}},
 			es, "HelmRelease/c", "ExternalSecret/creds"},
@@ -138,8 +138,8 @@ func TestFluxNamespace_ReadInputsFollow(t *testing.T) {
 			map[string]any{"kubeConfig": map[string]any{"secretRef": secretRef("creds")}},
 			es, "HelmRelease/c", "ExternalSecret/creds"},
 		{"helmrelease kubeConfig configMapRef", "helmrelease",
-			map[string]any{"kubeConfig": map[string]any{"configMapRef": secretRef("kc")}},
-			configMapTrait("kc"), "HelmRelease/c", "ConfigMap/kc"},
+			map[string]any{"kubeConfig": map[string]any{"configMapRef": secretRef("c-kc")}},
+			configMapTrait("kc"), "HelmRelease/c", "ConfigMap/c-kc"},
 		{"helmrelease chart verify secretRef", "helmrelease",
 			map[string]any{"chart": hrChart(map[string]any{"kind": "HelmRepository", "name": "example"},
 				map[string]any{"provider": "cosign", "secretRef": secretRef("creds")})},
@@ -151,8 +151,8 @@ func TestFluxNamespace_ReadInputsFollow(t *testing.T) {
 			map[string]any{"chart": hrOCIChart(map[string]any{"secretRef": secretRef("creds")})},
 			es, "HelmRelease/c", "ExternalSecret/creds"},
 		{"helmrelease OCI chart certSecretRef from a certificate", "helmrelease",
-			map[string]any{"chart": hrOCIChart(map[string]any{"certSecretRef": secretRef("repo-tls")})},
-			certificateTrait("repo-tls"), "HelmRelease/c", "Certificate/repo-tls"},
+			map[string]any{"chart": hrOCIChart(map[string]any{"certSecretRef": secretRef("c-repo-tls")})},
+			certificateTrait("repo-tls"), "HelmRelease/c", "Certificate/c-repo-tls"},
 		{"helmrelease OCI chart proxySecretRef", "helmrelease",
 			map[string]any{"chart": hrOCIChart(map[string]any{"proxySecretRef": secretRef("creds")})},
 			es, "HelmRelease/c", "ExternalSecret/creds"},
@@ -169,11 +169,11 @@ func TestFluxNamespace_ReadInputsFollow(t *testing.T) {
 			map[string]any{"kubeConfig": map[string]any{"secretRef": secretRef("creds")}},
 			es, "Kustomization/c", "ExternalSecret/creds"},
 		{"fluxcd-kustomization kubeConfig configMapRef", "fluxcd-kustomization",
-			map[string]any{"kubeConfig": map[string]any{"configMapRef": secretRef("kc")}},
-			configMapTrait("kc"), "Kustomization/c", "ConfigMap/kc"},
+			map[string]any{"kubeConfig": map[string]any{"configMapRef": secretRef("c-kc")}},
+			configMapTrait("kc"), "Kustomization/c", "ConfigMap/c-kc"},
 		{"fluxcd-kustomization postBuild substituteFrom ConfigMap", "fluxcd-kustomization",
-			map[string]any{"postBuild": map[string]any{"substituteFrom": []any{map[string]any{"kind": "ConfigMap", "name": "vars"}}}},
-			configMapTrait("vars"), "Kustomization/c", "ConfigMap/vars"},
+			map[string]any{"postBuild": map[string]any{"substituteFrom": []any{map[string]any{"kind": "ConfigMap", "name": "c-vars"}}}},
+			configMapTrait("vars"), "Kustomization/c", "ConfigMap/c-vars"},
 		{"fluxcd-kustomization postBuild substituteFrom Secret", "fluxcd-kustomization",
 			map[string]any{"postBuild": map[string]any{"substituteFrom": []any{map[string]any{"kind": "Secret", "name": "creds"}}}},
 			es, "Kustomization/c", "ExternalSecret/creds"},
@@ -182,14 +182,14 @@ func TestFluxNamespace_ReadInputsFollow(t *testing.T) {
 		{"helmrepository certSecretRef", "helmrepository", map[string]any{"certSecretRef": secretRef("creds")},
 			es, "HelmRepository/c", "ExternalSecret/creds"},
 		// cert-manager writes the Secret beside its Certificate.
-		{"helmrepository certSecretRef from a certificate", "helmrepository", map[string]any{"certSecretRef": secretRef("repo-tls")},
-			certificateTrait("repo-tls"), "HelmRepository/c", "Certificate/repo-tls"},
+		{"helmrepository certSecretRef from a certificate", "helmrepository", map[string]any{"certSecretRef": secretRef("c-repo-tls")},
+			certificateTrait("repo-tls"), "HelmRepository/c", "Certificate/c-repo-tls"},
 		{"ocirepository secretRef", "ocirepository", map[string]any{"secretRef": secretRef("creds")},
 			es, "OCIRepository/c", "ExternalSecret/creds"},
 		{"ocirepository certSecretRef", "ocirepository", map[string]any{"certSecretRef": secretRef("creds")},
 			es, "OCIRepository/c", "ExternalSecret/creds"},
-		{"ocirepository certSecretRef from a certificate", "ocirepository", map[string]any{"certSecretRef": secretRef("repo-tls")},
-			certificateTrait("repo-tls"), "OCIRepository/c", "Certificate/repo-tls"},
+		{"ocirepository certSecretRef from a certificate", "ocirepository", map[string]any{"certSecretRef": secretRef("c-repo-tls")},
+			certificateTrait("repo-tls"), "OCIRepository/c", "Certificate/c-repo-tls"},
 		{"ocirepository proxySecretRef", "ocirepository", map[string]any{"proxySecretRef": secretRef("creds")},
 			es, "OCIRepository/c", "ExternalSecret/creds"},
 		{"ocirepository verify secretRef", "ocirepository",
@@ -250,11 +250,11 @@ func TestFluxNamespace_UnreadTraitObjectsStay(t *testing.T) {
 		traits = append(traits, oam.Trait{Type: typ, Properties: traitLabelFixtures[typ].props})
 	}
 	hr := fluxNSComponent(t, "c", "helmrelease", map[string]any{
-		"valuesFrom": []any{map[string]any{"kind": "ConfigMap", "name": "read"}}}, traits...)
+		"valuesFrom": []any{map[string]any{"kind": "ConfigMap", "name": "c-read"}}}, traits...)
 	got := fluxNSObjects(t, hr)
 	for key, ns := range got {
 		want := "default"
-		if key == "HelmRelease/c" || key == "ConfigMap/read" {
+		if key == "HelmRelease/c" || key == "ConfigMap/c-read" {
 			want = fluxNSTarget
 		}
 		if ns != want {
@@ -262,8 +262,8 @@ func TestFluxNamespace_UnreadTraitObjectsStay(t *testing.T) {
 		}
 	}
 	// Every trait above emitted something, so the loop checked each of them.
-	for _, key := range []string{"ConfigMap/unread", "ExternalSecret/unread-creds", "Certificate/app-tls", "PersistentVolumeClaim/shared-data",
-		"NetworkPolicy/c-allow", "CiliumNetworkPolicy/app-allow", "Ingress/c-ingress", "HTTPRoute/c-httproute"} {
+	for _, key := range []string{"ConfigMap/c-unread", "ExternalSecret/unread-creds", "Certificate/c-app-tls", "PersistentVolumeClaim/c-shared-data",
+		"NetworkPolicy/c-allow", "CiliumNetworkPolicy/c-app-allow", "Ingress/c-ingress", "HTTPRoute/c-httproute"} {
 		if _, ok := got[key]; !ok {
 			t.Errorf("no %s emitted; got %v", key, slices.Sorted(maps.Keys(got)))
 		}
@@ -295,14 +295,14 @@ func TestFluxNamespace_ChartVerifyFollowsHelmChartNamespace(t *testing.T) {
 
 // TestFluxNamespace_NonMovingComponentInputsStay: a component that does not
 // move keeps its trait objects in the application namespace, even when a moving
-// component elsewhere reads an object of the same name.
+// component elsewhere reads its trait's object by name.
 func TestFluxNamespace_NonMovingComponentInputsStay(t *testing.T) {
 	dep := fluxNSComponent(t, "web", "deployment", nil, configMapTrait("vals"))
 	hr := fluxNSComponent(t, "c", "helmrelease",
-		map[string]any{"valuesFrom": []any{map[string]any{"kind": "ConfigMap", "name": "vals"}}})
+		map[string]any{"valuesFrom": []any{map[string]any{"kind": "ConfigMap", "name": "web-vals"}}})
 	got := fluxNSObjects(t, dep, hr)
-	if ns := got["ConfigMap/vals"]; ns != "default" {
-		t.Errorf("deployment's ConfigMap/vals namespace = %q, want %q", ns, "default")
+	if ns := got["ConfigMap/web-vals"]; ns != "default" {
+		t.Errorf("deployment's ConfigMap/web-vals namespace = %q, want %q", ns, "default")
 	}
 	if ns := got["HelmRelease/c"]; ns != fluxNSTarget {
 		t.Errorf("HelmRelease/c namespace = %q, want %q", ns, fluxNSTarget)
@@ -314,11 +314,11 @@ func TestFluxNamespace_NonMovingComponentInputsStay(t *testing.T) {
 // release reads, so the read ConfigMap follows it.
 func TestFluxNamespace_ReadsSurviveDecoration(t *testing.T) {
 	hr := fluxNSComponent(t, "c", "helmrelease",
-		map[string]any{"valuesFrom": []any{map[string]any{"kind": "ConfigMap", "name": "vals"}}},
+		map[string]any{"valuesFrom": []any{map[string]any{"kind": "ConfigMap", "name": "c-vals"}}},
 		oam.Trait{Type: "security-context", Properties: map[string]any{"psaLevel": "baseline"}}, configMapTrait("vals"))
 	got := fluxNSObjects(t, hr)
-	if ns := got["ConfigMap/vals"]; ns != fluxNSTarget {
-		t.Errorf("ConfigMap/vals namespace = %q, want %q", ns, fluxNSTarget)
+	if ns := got["ConfigMap/c-vals"]; ns != fluxNSTarget {
+		t.Errorf("ConfigMap/c-vals namespace = %q, want %q", ns, fluxNSTarget)
 	}
 }
 

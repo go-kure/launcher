@@ -467,11 +467,11 @@ func TestObjectName_CollidesWithAGeneratedName(t *testing.T) {
     - name: cfg
       type: configmap
       properties:
-        objectName: shared
+        objectName: web-shared
         data:
           k: v
 `,
-			want: `name collision: ConfigMap "default/shared" is named by ` +
+			want: `name collision: ConfigMap "default/web-shared" is named by ` +
 				`component "cfg" (role "object", set by properties.objectName) and by ` +
 				`component "web" traits[0] "configmap" (its own object, set by name); give one of them another name`,
 		},

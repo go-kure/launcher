@@ -23,9 +23,10 @@ const secretTraitType = "secret"
 // what a helm component's secretValues lowers to, and is authorable too.
 //
 // The Secret is built by components.ParseSecretProperties and GenerateSecret;
-// the trait adds only what ownership means: the Secret's name (its `name`
-// property), the owner's labels and namespace, and the owner's bundle. It
-// mounts nothing into the owner's workload.
+// the trait adds only what ownership means: the Secret's name
+// (`<component>-<name>`, from its `name` property), the owner's labels and
+// namespace, and the owner's bundle. It mounts nothing into the owner's
+// workload.
 //
 // The Secret is written into the build output with its values base64-encoded,
 // not encrypted, so the output is as sensitive as the document. An environment
@@ -42,7 +43,7 @@ func (h *SecretHandler) CanHandle(traitType string) bool {
 // secret kind's, which the trait reads through the kind's parser, and `name`.
 func (h *SecretHandler) PropertySchema() map[string]oam.PropertySchema {
 	schema := maps.Clone((&components.SecretHandler{}).PropertySchema())
-	schema["name"] = oam.PropertySchema{Type: oam.PropertyTypeString, Required: true, Description: "Name of the Secret to create (a DNS-1123 subdomain)."}
+	schema["name"] = oam.PropertySchema{Type: oam.PropertyTypeString, Required: true, Description: "Name of the trait's object (a DNS-1123 subdomain): the Secret is named <component>-<name>, and a reference writes that whole name."}
 	return schema
 }
 
@@ -65,10 +66,14 @@ func (h *SecretHandler) Apply(trait *oam.Trait, app *stack.Application, bundle *
 	if errs := validation.IsDNS1123Subdomain(name); len(errs) > 0 {
 		return errors.Errorf("secret trait: name %q is not a valid DNS-1123 subdomain: %s", name, strings.Join(errs, "; "))
 	}
-	// The required name is claimed as written, in the namespace the Secret lands
-	// in: the Flux namespace when the component's Flux object reads it
-	// (FluxNamespaceInput), else the application's. The trait generates it.
-	if err := trait.ClaimGeneratedObjectName(secretKind, app.Namespace, name, "name", "Secret", name); err != nil {
+	objectName, err := traitObjectName(trait, app.Name, name)
+	if err != nil {
+		return err
+	}
+	// The name is claimed in the namespace the Secret lands in: the Flux
+	// namespace when the component's Flux object reads it (FluxNamespaceInput),
+	// else the application's. The trait generates it.
+	if err := trait.ClaimGeneratedObjectName(secretKind, app.Namespace, objectName, "name", "Secret", objectName); err != nil {
 		return err
 	}
 
@@ -77,12 +82,12 @@ func (h *SecretHandler) Apply(trait *oam.Trait, app *stack.Application, bundle *
 		return errors.Wrapf(err, "secret trait %q", name)
 	}
 	cfg := &SecretConfig{
-		Name:           name,
+		Name:           objectName,
 		componentName:  app.Name,
 		selectorLabels: trait.SelectorLabels(app.Name),
 		Secret:         secret,
 	}
-	subAppName, err := resolveSubApplicationName(trait, name)
+	subAppName, err := resolveSubApplicationName(trait, objectName)
 	if err != nil {
 		return err
 	}

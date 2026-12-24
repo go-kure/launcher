@@ -77,7 +77,7 @@ metadata:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: api
     launcher.gokure.dev/part: api
-  name: uploads
+  name: api-uploads
   namespace: default
 spec:
   accessModes:
@@ -94,7 +94,7 @@ metadata:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: api
     launcher.gokure.dev/part: api
-  name: archive
+  name: api-archive
   namespace: default
 spec:
   accessModes:

@@ -562,8 +562,8 @@ comes from the EnvironmentPolicy storage default; with neither, the build
 fails with `size: required …`. The policy's maximum storage size applies
 either way. A workload mounts the claim through a `pvc` volume's
 `claimName` (see ["Referencing an existing claim"](common-config.md#referencing-an-existing-claim-pvcclaimname)). A claim name
-another component also generates (for example a `pvc` trait of the same
-name) is refused as a generated-object collision.
+another component also generates (for example the claim a `pvc` trait
+creates, `<component>-<name>`) is refused as a generated-object collision.
 
 Four more claim-spec fields are read, by the kind
 and by the `pvc` trait alike (`claim_spec.go`). Each is written only when

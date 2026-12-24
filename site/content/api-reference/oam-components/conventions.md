@@ -160,10 +160,22 @@ the trait is on; a component a trait emitted that is itself split is searched fi
 is a build error that names them. Where what is searched may run pods
 launcher cannot see (a Helm chart, a `passthrough` object), the selector names the component. Authored values
 are emitted as written: an authored `selector` on a `service` component replaces the generated
-one. A component name is a DNS-1123 subdomain (up to 253 characters), a label value at most 63:
+one.
+
+Two limits are not checked, both reached only with custom handlers or models. A custom Service
+handler that implements neither `ComponentObjectProvider` nor `ServiceAccountNamer` counts as a
+part that may run pods, so its default selector names its own part and matches nothing where the
+workload is a sibling part. And a Service with no `selector` that a trait emits does not see a
+workload made by a trait further down the chain of a part the first trait emitted (a trait emits
+a trait, which emits a ConfigMap carrying a third trait, which emits the Deployment): it selects
+the part the first trait is on. Write the `selector` in either case.
+
+A component name is a DNS-1123 subdomain (up to 253 characters), a label value at most 63:
 the function returns a name of 63 characters or fewer unchanged and projects a longer one onto a
 readable prefix of at most 52 characters (its first 52, with trailing `-` and `.` trimmed) plus
-`-` and a 10-hex-character sha256 digest. Object names are not projected.
+`-` and a 10-hex-character sha256 digest. So one value can come from two names, a longer one and
+the name of 63 that is its projection; a build sees one application, so two applications named
+that way are not caught. Object names are not projected.
 
 The transform adds the three labels to every other object a component's config generates, and to
 its pod templates, where the key is absent. Where a key is there with another value, the

@@ -103,7 +103,7 @@ spec:
             port: 8080
     - type: certificate
       properties:
-        secretName: "${tlsSecret}"
+        name: "${tlsSecret}"
         dnsNames:
         - "${domain}"
     - type: scaler

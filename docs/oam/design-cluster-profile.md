@@ -371,13 +371,13 @@ certificate:
 traits:
 - type: certificate
   properties:
-    secretName: my-app-tls
+    name: tls
     dnsNames: [my-app.example.com]
     # issuerRef not set — comes from platform
 
 # Resolved trait properties (what the handler receives):
 {
-  "secretName": "my-app-tls",
+  "name": "tls",
   "dnsNames": ["my-app.example.com"],
   "issuerRef": {"name": "letsencrypt-prod", "kind": "ClusterIssuer"}
 }

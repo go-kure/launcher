@@ -195,7 +195,7 @@ spec:
       traits:
         - type: certificate
           properties:
-            secretName: frontend-tls
+            name: tls
             dnsNames:
               - frontend.example.com
             issuerRef:

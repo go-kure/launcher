@@ -51,7 +51,7 @@ func (h *PVCHandler) PropertySchema() map[string]oam.PropertySchema {
 		Type: oam.PropertyTypeClass, Of: []string{"storage.k8s.io/v1/StorageClass"},
 		Description: "The kind of storage the claim needs. Unwritten takes the Cluster Profile's default StorageClass class; shared also makes the claim ReadWriteMany.",
 	}
-	schema["name"] = oam.PropertySchema{Type: oam.PropertyTypeString, Required: true, Description: "Name of the PersistentVolumeClaim to create (a DNS-1123 subdomain)."}
+	schema["name"] = oam.PropertySchema{Type: oam.PropertyTypeString, Required: true, Description: "Name of the trait's object (a DNS-1123 subdomain): the PersistentVolumeClaim is named <component>-<name>, and a reference writes that whole name."}
 	// The trait's own bound: the kind this schema is taken from declares none.
 	return oam.DeclareBounds(schema, map[string][]oam.RefusalClass{"size": {oam.RefusalStorageMaximum}})
 }
@@ -63,9 +63,12 @@ func (h *PVCHandler) Apply(trait *oam.Trait, app *stack.Application, bundle *sta
 		return err
 	}
 	config.selectorLabels = trait.SelectorLabels(app.Name)
-	// The required name is claimed as written. No Flux object reads a claim, so
-	// it stays in the application's namespace.
-	if err := claimOwnObjectName(trait, pvcKind, app.Namespace, config.Name, config.Name); err != nil {
+	written := config.Name
+	if config.Name, err = traitObjectName(trait, app.Name, written); err != nil {
+		return err
+	}
+	// No Flux object reads a claim, so it stays in the application's namespace.
+	if err := claimOwnObjectName(trait, pvcKind, app.Namespace, config.Name, written); err != nil {
 		return err
 	}
 

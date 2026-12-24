@@ -87,7 +87,7 @@ func TestFluxNamespace_ClaimsWhereTheObjectLands(t *testing.T) {
 		moved string
 	}{
 		{"external-secret read by secretRef", "secretRef", externalSecretTrait("shared"), "ExternalSecret " + fluxNSTarget + "/shared"},
-		{"certificate read by certSecretRef", "certSecretRef", certificateTrait("shared"), "Certificate " + fluxNSTarget + "/shared"},
+		{"certificate read by certSecretRef", "certSecretRef", wholeNamed(certificateTrait("shared")), "Certificate " + fluxNSTarget + "/shared"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			a := fluxNSComponent(t, "a", "helmrepository", map[string]any{tt.ref: secretRef("shared")}, tt.trait)

@@ -108,8 +108,8 @@ func TestSecretHandler_Generate(t *testing.T) {
 	if !ok {
 		t.Fatalf("object = %T, want *corev1.Secret", *objects[0])
 	}
-	if secret.Name != "creds" || secret.Namespace != "shop" {
-		t.Errorf("Secret %s/%s, want shop/creds", secret.Namespace, secret.Name)
+	if secret.Name != "api-creds" || secret.Namespace != "shop" {
+		t.Errorf("Secret %s/%s, want shop/api-creds", secret.Namespace, secret.Name)
 	}
 	if secret.Kind != "Secret" || secret.APIVersion != "v1" {
 		t.Errorf("TypeMeta = %s %s, want v1 Secret", secret.APIVersion, secret.Kind)
@@ -243,7 +243,7 @@ func TestSecretConfig_ApplyPolicy(t *testing.T) {
 		t.Fatalf("%T does not implement oam.Enforceable", app.Config)
 	}
 	err = enforceable.ApplyPolicy(noExplicitSecrets{&oam.NoopPolicy{}})
-	if err == nil || !strings.Contains(err.Error(), `secret "creds": the environment policy forbids explicit secrets`) {
+	if err == nil || !strings.Contains(err.Error(), `secret "api-creds": the environment policy forbids explicit secrets`) {
 		t.Fatalf("err = %v, want the explicit-secret refusal", err)
 	}
 	if strings.Contains(err.Error(), secretSentinel) {
@@ -268,8 +268,8 @@ func TestSecretConfig_FluxNamespaceInput(t *testing.T) {
 	if !ok {
 		t.Fatalf("%T has no FluxNamespaceInput", app.Config)
 	}
-	if kind, name := input.FluxNamespaceInput(); kind != "Secret" || name != "creds" {
-		t.Errorf("FluxNamespaceInput = %s/%s, want Secret/creds", kind, name)
+	if kind, name := input.FluxNamespaceInput(); kind != "Secret" || name != "api-creds" {
+		t.Errorf("FluxNamespaceInput = %s/%s, want Secret/api-creds", kind, name)
 	}
 }
 
@@ -307,7 +307,7 @@ func TestSecretConfig_Generate_Name(t *testing.T) {
 // authored on (go-kure/launcher#782), and none without them.
 func TestSecretTrait_SubApplicationTakesDeliveryIntent(t *testing.T) {
 	secret := oam.Trait{Type: "secret", Properties: map[string]any{
-		"name": "web-creds", "stringData": map[string]any{"password": secretSentinel}}}
+		"name": "creds", "stringData": map[string]any{"password": secretSentinel}}}
 	cases := []struct {
 		name   string
 		traits []oam.Trait

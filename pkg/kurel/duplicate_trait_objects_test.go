@@ -170,7 +170,7 @@ func TestDuplicateTraitObjects_TwoAuthoredTraits(t *testing.T) {
 	for _, shape := range duplicateShapes {
 		t.Run(shape.name, func(t *testing.T) {
 			err := transformRefusal(t, duplicateApp(webTwoConfigMaps, shape.components, shape.policies))
-			want := `name collision: ConfigMap "default/dup" is named by component "web" traits[0] "configmap" (its own object, set by name) and by component "web" traits[1] "configmap" (its own object, set by name)`
+			want := `name collision: ConfigMap "default/web-dup" is named by component "web" traits[0] "configmap" (its own object, set by name) and by component "web" traits[1] "configmap" (its own object, set by name)`
 			if err == nil || !strings.Contains(err.Error(), want) {
 				t.Fatalf("err = %v, want one containing %q", err, want)
 			}
@@ -203,7 +203,7 @@ func TestDuplicateTraitObjects_HelmValuesAgainstAuthoredTrait(t *testing.T) {
 			traits := `      traits:
         - type: configmap
           properties:
-            name: ` + valuesName + `
+            name: ` + strings.TrimPrefix(valuesName, "web-") + `
             data:
               a: "1"
 `
@@ -219,14 +219,14 @@ func TestDuplicateTraitObjects_HelmValuesAgainstAuthoredTrait(t *testing.T) {
 	}
 }
 
-// A ConfigMap and a PersistentVolumeClaim both named dup are two objects, but
+// A ConfigMap and a PersistentVolumeClaim both named web-dup are two objects, but
 // each trait names its sub-application after its object, and two applications
 // of one name in one bundle are refused (go-kure/launcher#787).
 func TestDuplicateTraitObjects_SameNameOtherKindRefusedByApplicationName(t *testing.T) {
 	for _, shape := range duplicateShapes {
 		t.Run(shape.name, func(t *testing.T) {
 			err := transformRefusal(t, duplicateApp(webConfigMapAndClaim, shape.components, shape.policies))
-			want := `name collision: application "dup" is named by component "web" traits[0] "configmap" (role "sub-application", its default) and by ` +
+			want := `name collision: application "web-dup" is named by component "web" traits[0] "configmap" (role "sub-application", its default) and by ` +
 				`component "web" traits[1] "pvc" (role "sub-application", its default)`
 			if err == nil || !strings.Contains(err.Error(), want) {
 				t.Fatalf("err = %v, want one containing %q", err, want)

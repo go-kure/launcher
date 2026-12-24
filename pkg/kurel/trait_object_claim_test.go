@@ -115,14 +115,6 @@ func TestTraitObjectClaim_TwoTraitsNameOneObject(t *testing.T) {
 				`component "web" traits[0] "monitoring" (role "monitoring-scrape", set by scrapeName) and by ` +
 				`component "api" traits[0] "monitoring" (role "monitoring-scrape", its default); give one of them another name`,
 		},
-		{
-			name: "cilium-networkpolicy",
-			web:  claimCiliumTrait("allow-frontend"), api: claimCiliumTrait("allow-frontend"),
-			off: claimCiliumTrait("web-allow-frontend"),
-			want: `name collision: CiliumNetworkPolicy.cilium.io "default/allow-frontend" is named by ` +
-				`component "web" traits[0] "cilium-networkpolicy" (its own object, set by name) and by ` +
-				`component "api" traits[0] "cilium-networkpolicy" (its own object, set by name); give one of them another name`,
-		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if err := buildErr(t, claimWorkload("web", tc.off)+claimWorkload("api", tc.api)); err != nil {
@@ -136,6 +128,19 @@ func TestTraitObjectClaim_TwoTraitsNameOneObject(t *testing.T) {
 				t.Errorf("err = %v\nwant it to contain %q", err, tc.want)
 			}
 		})
+	}
+}
+
+// TestTraitObjectClaim_SameCiliumNameTwiceOnOneComponent: a
+// `cilium-networkpolicy` trait's object is named after its component, so only
+// two traits of one component can ask for one name.
+func TestTraitObjectClaim_SameCiliumNameTwiceOnOneComponent(t *testing.T) {
+	err := buildErr(t, claimWorkload("web", claimCiliumTrait("allow-frontend")+claimCiliumTrait("allow-frontend")))
+	const want = `name collision: CiliumNetworkPolicy.cilium.io "default/web-allow-frontend" is named by ` +
+		`component "web" traits[0] "cilium-networkpolicy" (its own object, set by name) and by ` +
+		`component "web" traits[1] "cilium-networkpolicy" (its own object, set by name); give one of them another name`
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("err = %v\nwant it to contain %q", err, want)
 	}
 }
 

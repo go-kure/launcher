@@ -285,14 +285,14 @@ func TestSecretRoles_MergeTargetNotAsked(t *testing.T) {
 func TestSecretRoles_RequiredNamesClaimed(t *testing.T) {
 	certificate := `        - type: certificate
           properties:
-            secretName: web-creds
+            name: creds
             dnsNames: [shop.example.com]
 `
 	for _, tt := range []struct {
 		name, traits, want string
 	}{
 		{"the certificate's Secret is the produced Secret", certificate + namingSecretTraits,
-			`name collision: Secret "default/web-creds" is named by component "web" traits[4] "certificate" (its own object, set by secretName)`},
+			`name collision: Secret "default/web-creds" is named by component "web" traits[4] "certificate" (its own object, set by name)`},
 		{"two ExternalSecrets of one name", namingSecretTraits + `        - type: external-secret
           properties:
             secretName: web-creds

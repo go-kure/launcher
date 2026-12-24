@@ -38,7 +38,7 @@ func (h *CiliumNetworkPolicyHandler) ValidateAndApplyDefaults(rendering map[stri
 // kept open (AdditionalProperties on the objects / array items).
 func (h *CiliumNetworkPolicyHandler) PropertySchema() map[string]oam.PropertySchema {
 	return map[string]oam.PropertySchema{
-		"name":             {Type: oam.PropertyTypeString, Required: true, Description: "Name of the generated CiliumNetworkPolicy resource."},
+		"name":             {Type: oam.PropertyTypeString, Required: true, Description: "Name of the trait's object: the CiliumNetworkPolicy is named <component>-<name>."},
 		"endpointSelector": {Type: oam.PropertyTypeObject, Required: true, AdditionalProperties: true, Description: "Cilium endpoint selector matching the pods this policy applies to. Required: no default is synthesized; {} selects every endpoint."},
 		"egress":           {Type: oam.PropertyTypeArray, Description: "Cilium egress rules controlling outbound traffic.", Items: &oam.PropertySchema{Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: "A single Cilium egress rule (opaque api.Rule shape)."}},
 		"ingress":          {Type: oam.PropertyTypeArray, Description: "Cilium ingress rules controlling inbound traffic.", Items: &oam.PropertySchema{Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: "A single Cilium ingress rule (opaque api.Rule shape)."}},
@@ -52,8 +52,11 @@ func (h *CiliumNetworkPolicyHandler) Apply(trait *oam.Trait, app *stack.Applicat
 		return err
 	}
 
-	// `name` is a required property, so the claimed name is always the authored one.
-	if err := claimOwnObjectName(trait, ciliumNetworkPolicyKind, app.Namespace, config.Name, config.Name); err != nil {
+	written := config.Name
+	if config.Name, err = traitObjectName(trait, app.Name, written); err != nil {
+		return err
+	}
+	if err := claimOwnObjectName(trait, ciliumNetworkPolicyKind, app.Namespace, config.Name, written); err != nil {
 		return err
 	}
 	subAppName, err := resolveSubApplicationName(trait, config.Name)

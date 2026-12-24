@@ -16,6 +16,7 @@ spec:
     # `certManagerClusterIssuer`, and the trait then accepts at most a `secretName`
     # to override the generated <component>-tls name. The certificate trait below is
     # the other route — an explicit cert-manager Certificate this document controls.
+    # Its Certificate and Secret are named <component>-<name>: web-public-tls.
     - type: expose
       properties:
         rules:
@@ -25,6 +26,6 @@ spec:
             port: 8080
     - type: certificate
       properties:
-        secretName: my-app-tls
+        name: public-tls
         dnsNames:
         - my-app.example.com

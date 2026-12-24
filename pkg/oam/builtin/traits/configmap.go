@@ -30,7 +30,7 @@ func (h *ConfigMapHandler) CanHandle(traitType string) bool {
 // configmap kind's, plus the ConfigMap's `name` and the optional `mountPath`.
 func (h *ConfigMapHandler) PropertySchema() map[string]oam.PropertySchema {
 	schema := maps.Clone((&components.ConfigMapHandler{}).PropertySchema())
-	schema["name"] = oam.PropertySchema{Type: oam.PropertyTypeString, Required: true, Description: "Name of the ConfigMap resource to create."}
+	schema["name"] = oam.PropertySchema{Type: oam.PropertyTypeString, Required: true, Description: "Name of the trait's object: the ConfigMap is named <component>-<name>, and a reference writes that whole name. The volume it mounts is named <name>."}
 	schema["mountPath"] = oam.PropertySchema{Type: oam.PropertyTypeString, Description: "Path at which the ConfigMap is mounted as a volume; when set, the named containers of the named workloads get the volume mount. workload and container say where; they apply only with mountPath, never to the ConfigMap itself."}
 	maps.Copy(schema, targetProperties(true))
 	return schema
@@ -56,10 +56,14 @@ func (h *ConfigMapHandler) Apply(trait *oam.Trait, app *stack.Application, bundl
 	if err := checkAuthoredObjectName("name", "the ConfigMap", name); err != nil {
 		return err
 	}
-	// The required name is claimed as written, in the namespace the ConfigMap
-	// lands in: the Flux namespace when the component's Flux object reads it
-	// (FluxNamespaceInput), else the application's. The trait generates it.
-	if err := trait.ClaimGeneratedObjectName(configMapKind, app.Namespace, name, "name", "ConfigMap", name); err != nil {
+	objectName, err := traitObjectName(trait, app.Name, name)
+	if err != nil {
+		return err
+	}
+	// The name is claimed in the namespace the ConfigMap lands in: the Flux
+	// namespace when the component's Flux object reads it (FluxNamespaceInput),
+	// else the application's. The trait generates it.
+	if err := trait.ClaimGeneratedObjectName(configMapKind, app.Namespace, objectName, "name", "ConfigMap", objectName); err != nil {
 		return err
 	}
 
@@ -82,12 +86,12 @@ func (h *ConfigMapHandler) Apply(trait *oam.Trait, app *stack.Application, bundl
 		return errors.Wrapf(err, "configmap trait %q", name)
 	}
 	cmConfig := &ConfigMapConfig{
-		Name:           name,
+		Name:           objectName,
 		componentName:  app.Name,
 		selectorLabels: trait.SelectorLabels(app.Name),
 		ConfigMap:      cm,
 	}
-	subAppName, err := resolveSubApplicationName(trait, name)
+	subAppName, err := resolveSubApplicationName(trait, objectName)
 	if err != nil {
 		return err
 	}
@@ -95,7 +99,7 @@ func (h *ConfigMapHandler) Apply(trait *oam.Trait, app *stack.Application, bundl
 	bundle.Applications = append(bundle.Applications, cmApp)
 
 	if mountPath != "" {
-		app.Config = newConfigMapDecorator(app.Config, name, mountPath, spec, trait.ComponentType(), nil)
+		app.Config = newConfigMapDecorator(app.Config, objectName, name, mountPath, spec, trait.ComponentType(), nil)
 	}
 
 	return nil
@@ -150,10 +154,21 @@ type ConfigMapDecorator struct {
 	decoratorBase
 	ConfigMapName string
 	MountPath     string
+	// volumeName names the volume and its mounts when the ConfigMap's name does
+	// not: the trait's `name`, where the ConfigMap is `<component>-<name>`.
+	volumeName    string
 	spec          targetSpec
 	componentType string
 	// specErr is a Target the constructor refused; Generate returns it.
 	specErr error
+}
+
+// volume is the name of the volume the decorator adds.
+func (d *ConfigMapDecorator) volume() string {
+	if d.volumeName != "" {
+		return d.volumeName
+	}
+	return d.ConfigMapName
 }
 
 // NewConfigMapDecorator wraps inner so the named ConfigMap is mounted at mountPath in the
@@ -165,13 +180,14 @@ type ConfigMapDecorator struct {
 func NewConfigMapDecorator(inner stack.ApplicationConfig, configMapName, mountPath string, target ...Target) stack.ApplicationConfig {
 	t := mergeTargets(target)
 	spec, err := t.spec("configmap", true)
-	return newConfigMapDecorator(inner, configMapName, mountPath, spec, t.ComponentType, err)
+	return newConfigMapDecorator(inner, configMapName, "", mountPath, spec, t.ComponentType, err)
 }
 
-func newConfigMapDecorator(inner stack.ApplicationConfig, configMapName, mountPath string, spec targetSpec, componentType string, specErr error) stack.ApplicationConfig {
+func newConfigMapDecorator(inner stack.ApplicationConfig, configMapName, volumeName, mountPath string, spec targetSpec, componentType string, specErr error) stack.ApplicationConfig {
 	dec := &ConfigMapDecorator{
 		decoratorBase: decoratorBase{Inner: inner},
 		ConfigMapName: configMapName,
+		volumeName:    volumeName,
 		MountPath:     mountPath,
 		spec:          spec,
 		componentType: componentType,
@@ -214,7 +230,7 @@ func (d *ConfigMapDecorator) Generate(app *stack.Application) ([]*client.Object,
 	}
 	for _, t := range targets {
 		t.workload.podSpec.Volumes = append(t.workload.podSpec.Volumes, corev1.Volume{
-			Name: d.ConfigMapName,
+			Name: d.volume(),
 			VolumeSource: corev1.VolumeSource{
 				ConfigMap: &corev1.ConfigMapVolumeSource{
 					LocalObjectReference: corev1.LocalObjectReference{Name: d.ConfigMapName},
@@ -223,7 +239,7 @@ func (d *ConfigMapDecorator) Generate(app *stack.Application) ([]*client.Object,
 		})
 		for _, container := range t.containers {
 			container.VolumeMounts = append(container.VolumeMounts,
-				corev1.VolumeMount{Name: d.ConfigMapName, MountPath: d.MountPath})
+				corev1.VolumeMount{Name: d.volume(), MountPath: d.MountPath})
 		}
 	}
 
@@ -234,10 +250,10 @@ func (d *ConfigMapDecorator) Generate(app *stack.Application) ([]*client.Object,
 // for one workload and the containers of it the mount goes to.
 func (d *ConfigMapDecorator) check(t resolvedTarget) error {
 	hint := "rename the configmap via the 'name' property"
-	if err := checkStatefulSetClaimTemplate(t.workload.object, d.ConfigMapName, "configmap mountPath", hint); err != nil {
+	if err := checkStatefulSetClaimTemplate(t.workload.object, d.volume(), "configmap mountPath", hint); err != nil {
 		return err
 	}
-	if err := checkVolumeCollision(t.workload.podSpec, d.ConfigMapName, "configmap mountPath", hint); err != nil {
+	if err := checkVolumeCollision(t.workload.podSpec, d.volume(), "configmap mountPath", hint); err != nil {
 		return err
 	}
 	for _, container := range t.containers {

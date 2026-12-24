@@ -32,27 +32,21 @@ spec:
   components:
 %s`
 
-// sharedConfigMapComponents are two components, %s and %s, of the given
-// types, each with a configmap trait "settings".
-const sharedConfigMapComponents = `    - name: %[1]s
-      type: %[2]s
+// doubledConfigMapComponent is one component with two configmap traits
+// "settings": both make the ConfigMap web-settings.
+const doubledConfigMapComponent = `    - name: web
+      type: webservice
       properties:
-        image: ghcr.io/example/%[1]s:v1.0.0
+        image: ghcr.io/example/web:v1.0.0
       traits:
         - type: configmap
           properties:
             name: settings
             data:
-              KEY: %[1]s
-    - name: %[3]s
-      type: %[4]s
-      properties:
-        image: ghcr.io/example/%[3]s:v1.0.0
-        port: 9090
-      traits:
+              KEY: a
         - type: configmap
           properties:
             name: settings
             data:
-              KEY: %[3]s
+              KEY: b
 `

@@ -76,7 +76,7 @@ metadata:
     launcher.gokure.dev/application: my-app
     launcher.gokure.dev/component: frontend
     launcher.gokure.dev/part: frontend
-  name: frontend-tls
+  name: frontend-frontend-tls
   namespace: default
 spec:
   dnsNames:
@@ -86,4 +86,4 @@ spec:
     kind: ClusterIssuer
     name: letsencrypt-prod
   renewBefore: 360h0m0s
-  secretName: frontend-tls
+  secretName: frontend-frontend-tls

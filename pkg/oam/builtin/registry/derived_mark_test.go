@@ -671,6 +671,11 @@ var derivedWords = regexp.MustCompile(`[Cc]omponent name|<component|[Ll]eft out,
 // derivedExempt names, by "position type path", a property whose description
 // uses those words and that is not derived, with the reason.
 var derivedExempt = map[string]string{
+	"trait certificate name":                           "required; the words say how the object name is composed from it",
+	"trait cilium-networkpolicy name":                  "required; the words say how the object name is composed from it",
+	"trait configmap name":                             "required; the words say how the object name is composed from it",
+	"trait pvc name":                                   "required; the words say how the object name is composed from it",
+	"trait secret name":                                "required; the words say how the object name is composed from it",
 	"trait ingress managedTLS.secretName":              "platform-reserved: no document writes it",
 	"component artifactgenerator artifacts[]":          "the controller applies the default; launcher writes nothing",
 	"component artifactgenerator serviceAccountName":   "the words say what the controller checks without one",

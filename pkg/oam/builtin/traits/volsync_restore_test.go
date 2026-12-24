@@ -381,7 +381,10 @@ func TestVolSyncRestore_DerivedClaimsAreNotTheSource(t *testing.T) {
 // adopts one of that name that has no controller owner, so a claim of the
 // document with either name is refused with both producers named.
 func TestVolSyncRestore_StagingClaimNamesAreClaimed(t *testing.T) {
-	for _, claim := range []string{"volsync-data-restore-dest", "volsync-dst-data-restore-cache"} {
+	// A pvc trait's claim is named after its component, so the component
+	// is "volsync" here.
+	for _, name := range []string{"data-restore-dest", "dst-data-restore-cache"} {
+		claim := "volsync-" + name
 		t.Run(claim, func(t *testing.T) {
 			tr := oam.NewTransformer(
 				map[string]oam.ComponentHandler{"webservice": &renderComponentHandler{typ: "webservice"}},
@@ -389,8 +392,8 @@ func TestVolSyncRestore_StagingClaimNamesAreClaimed(t *testing.T) {
 			)
 			app := &oam.Application{
 				Metadata: oam.Metadata{Name: "myapp", Namespace: "default"},
-				Spec: oam.ApplicationSpec{Components: []oam.Component{{Name: "web", Type: "webservice", Traits: []oam.Trait{
-					{Type: "pvc", Properties: map[string]any{"name": claim, "size": "1Gi"}},
+				Spec: oam.ApplicationSpec{Components: []oam.Component{{Name: "volsync", Type: "webservice", Traits: []oam.Trait{
+					{Type: "pvc", Properties: map[string]any{"name": name, "size": "1Gi"}},
 					{Type: "volsync", Properties: restoreProps(nil, nil)},
 				}}}},
 			}
@@ -587,14 +590,16 @@ func TestVolSyncRestore_CapabilityRenderingClasses(t *testing.T) {
 // built, and the claim's reference resolves to the destination's own name,
 // group and kind.
 func TestVolSyncRestore_ClaimFilledFromTheDestination(t *testing.T) {
+	source := restoreProps(nil, nil)
+	source["sourcePVC"] = "web-data"
 	comp := oam.Component{Name: "web", Type: "webservice", Traits: []oam.Trait{
 		{Type: "pvc", Properties: map[string]any{
 			"name": "data", "size": "10Gi",
 			"dataSourceRef": map[string]any{
-				"apiGroup": "volsync.backube", "kind": "ReplicationDestination", "name": "data-restore",
+				"apiGroup": "volsync.backube", "kind": "ReplicationDestination", "name": "web-data-restore",
 			},
 		}},
-		{Type: "volsync", Properties: restoreProps(nil, nil)},
+		{Type: "volsync", Properties: source},
 	}}
 	objs := transformObjects(t, comp, nil)
 

@@ -79,7 +79,7 @@ func traitProbes() []Probe {
 	return []Probe{
 		spread, secure, baseline,
 		withTrait("deployment with a certificate", oam.Trait{Type: "certificate", Properties: map[string]any{
-			"secretName": "tls", "dnsNames": []any{"a.example.com"},
+			"name": "tls", "dnsNames": []any{"a.example.com"},
 		}}, issuer, []Fill{
 			tf("certificate", "duration", "2160h", "100h"),
 			tf("certificate", "renewBefore", "360h", "10h"),
