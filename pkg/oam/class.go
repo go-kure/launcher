@@ -108,6 +108,20 @@ func ClassSchemaAliases(schema PropertySchema) ([]string, error) {
 	return aliases, nil
 }
 
+// oneClassSet reports whether kinds are class types that share one property set,
+// and at least one is named.
+func oneClassSet(kinds []string) bool {
+	set := ""
+	for _, kind := range kinds {
+		i := slices.IndexFunc(classTypes(), func(t classType) bool { return t.kind == kind })
+		if i < 0 || (set != "" && classTypes()[i].propertySet != set) {
+			return false
+		}
+		set = classTypes()[i].propertySet
+	}
+	return set != ""
+}
+
 // defaultClass returns the default class among those of kinds.
 func defaultClass(classes []ClusterClass, kinds []string) (ClusterClass, bool) {
 	for _, c := range classes {
@@ -178,8 +192,9 @@ func (l LoweringContext) DefaultStorageClass(path string) (string, bool) {
 // TraitClass returns the class the engine resolved for a class property of the
 // trait a TraitLoweringRule is lowering: the entry, since the name the property
 // now holds is not unique across the kinds it may have. It is false where the
-// profile gave the property no class, and for a ClassAliasReader, which the
-// engine resolves nothing for. The class is the profile's own, read-only.
+// profile gave the property no class, and for a ClassAliasReader that answers
+// true, which the engine resolves nothing for. The class is the profile's own,
+// read-only.
 func (l LoweringContext) TraitClass(property string) (ClusterClass, bool) {
 	c, ok := l.traitClasses[property]
 	return c, ok
@@ -187,8 +202,9 @@ func (l LoweringContext) TraitClass(property string) (ClusterClass, bool) {
 
 // ResolveClass resolves an alias against the classes of kinds, for a rule that
 // needs a class no property of its element names; "" asks for the default. It
-// resolves as the engine does a class property: an alias with no stand-in that
-// no class serves is an error, and a default that stands in is said in a warning.
+// resolves as the engine does a class property: kinds share one property set, an
+// alias is one of theirs in exact lower case, an alias with no stand-in that no
+// class serves is an error, and a default that stands in is said in a warning.
 // path is what the report names as the place the class went to. It is for a
 // lowering rule; a ComponentCapabilityFiller uses DefaultStorageClass.
 //
@@ -197,6 +213,14 @@ func (l LoweringContext) TraitClass(property string) (ClusterClass, bool) {
 // what that means. It is false too where no default is there to take or to
 // stand in.
 func (l LoweringContext) ResolveClass(path string, kinds []string, alias string) (ClusterClass, bool, error) {
+	if !oneClassSet(kinds) {
+		return ClusterClass{}, false, errors.Errorf("a class is asked of types of one property set, not of %s", strings.Join(kinds, ", "))
+	}
+	if alias != "" {
+		if _, err := CheckClassAlias(PropertySchema{Type: PropertyTypeClass, Of: kinds}, alias, path); err != nil {
+			return ClusterClass{}, false, err
+		}
+	}
 	if !slices.ContainsFunc(l.classes, func(c ClusterClass) bool { return slices.Contains(kinds, c.Type) }) {
 		return ClusterClass{}, false, nil
 	}

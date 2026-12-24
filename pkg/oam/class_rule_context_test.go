@@ -106,6 +106,9 @@ func TestLoweringContext_ResolveClass(t *testing.T) {
 		{name: "no default to stand in", alias: "internal", classes: []ClusterClass{public}, how: ClassFellBack,
 			warned: "the profile has no default class, so none is named"},
 		{name: "public never falls back", alias: "public", classes: []ClusterClass{fallback}, refused: `serves "public"`},
+		// An alias is held to the list as a class property's is.
+		{name: "an alias in the wrong case", alias: "Public", classes: []ClusterClass{public, fallback}, refused: `write "public"`},
+		{name: "no alias of the kinds", alias: "nope", classes: []ClusterClass{public, fallback}, refused: "unknown class alias"},
 		{name: "no alias", classes: []ClusterClass{public, fallback}, want: "office-ca", how: ClassDefaulted},
 		{name: "no alias and no default", classes: []ClusterClass{public}},
 		// The cluster has no class of the kinds at all: the rule decides what
@@ -147,6 +150,34 @@ func TestLoweringContext_ResolveClass(t *testing.T) {
 				t.Errorf("report lines %v, want one naming the trait and saying %q", fellBack, tc.warned)
 			}
 		})
+	}
+}
+
+func TestLoweringContext_ResolveClassDirect(t *testing.T) {
+	classes := []ClusterClass{
+		{Name: "standard", Type: storageClassKind, Default: true},
+		{Name: "office-ca", Type: clusterIssuerKind, Default: true},
+		{Name: "vault", Type: clusterSecretStoreKind, Default: true},
+	}
+	var lines []string
+	l := LoweringContext{warn: func(line string) { lines = append(lines, line) }}.WithClasses(classes)
+
+	// Two property sets have two defaults: no answer would be the right one.
+	for _, kinds := range [][]string{{storageClassKind, clusterIssuerKind}, {"example.com/v1/Other"}, nil} {
+		if c, ok, err := l.ResolveClass("p", kinds, ""); err == nil || !strings.Contains(err.Error(), "one property set") {
+			t.Errorf("ResolveClass(%v) = %+v, %v, %v; want a refusal", kinds, c, ok, err)
+		}
+	}
+	// A store takes no alias, and its default is still there to take.
+	if c, ok, err := l.ResolveClass("p", []string{clusterSecretStoreKind}, ""); err != nil || !ok || c.Name != "vault" {
+		t.Errorf("the default store = %+v, %v, %v; want vault", c, ok, err)
+	}
+	// A WithClasses copy reports nothing: its classes are not the profile's.
+	if c, ok, err := l.ResolveClass("p", []string{clusterIssuerKind}, "internal"); err != nil || !ok || c.Name != "office-ca" {
+		t.Errorf("internal = %+v, %v, %v; want office-ca", c, ok, err)
+	}
+	if len(lines) != 0 {
+		t.Errorf("the copy reported %v", lines)
 	}
 }
 

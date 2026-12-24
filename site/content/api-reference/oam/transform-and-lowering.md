@@ -541,16 +541,18 @@ neither the document nor a capability rendering sets stays unwritten.
 The name of a class is not unique across kinds, so a `TraitLoweringRule` that needs the class
 itself, with its `namespace`, `hostnames` or `zones`, reads it with
 `LoweringContext.TraitClass(property)`. It is false where the profile gave the property no class,
-and for a `ClassAliasReader`.
+and for a `ClassAliasReader` that answers true.
 
 `LoweringContext.ResolveClass(path, kinds, alias)` resolves a class that no property of the
-element names, with `""` for the default, as the engine resolves a class property: an alias with
-no stand-in that no class serves is an error, and a default that stands in is a warning. It is
-false, with no error and nothing reported, where the profile lists no class of `kinds` at all.
+element names, with `""` for the default, as the engine resolves a class property: the kinds
+share one property set, an alias is one of theirs in exact lower case, an alias with no stand-in
+that no class serves is an error, and a default that stands in is a warning. It is false, with no
+error and nothing reported, where the profile lists no class of `kinds` at all.
 `PolicyResult.Classes` lists what it resolved.
 
 `LoweringContext.Warnf` adds a line to the build report, through
-`Transformer.SetWarningHandler`, naming the component and the trait.
+`Transformer.SetWarningHandler`. The line names the component where the rule has one and, for a
+trait rule, the trait.
 
 Every rule returns a `LoweringResult`; an entirely empty result is rejected — a
 registered rule that emits nothing is indistinguishable from deleting the authored

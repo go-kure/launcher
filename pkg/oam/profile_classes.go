@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"gopkg.in/yaml.v3"
+	"k8s.io/apimachinery/pkg/util/validation"
 
 	"github.com/go-kure/launcher/pkg/errors"
 )
@@ -249,6 +250,13 @@ func validateClusterAuth(path string, auth *ClusterAuth) error {
 	if auth.URL == "" {
 		return refuse(".url", "sign-in needs a url")
 	}
+	if strings.ContainsAny(auth.URL, " \t\r\n") {
+		return refuse(".url", "write the url without spaces")
+	}
+	// The query the groups are added as would be part of the fragment.
+	if strings.Contains(auth.URL, "#") {
+		return refuse(".url", "write the url without a fragment")
+	}
 	if strings.Contains(auth.URL, "?") {
 		return refuse(".url", "write the url without a query")
 	}
@@ -259,6 +267,9 @@ func validateClusterAuth(path string, auth *ClusterAuth) error {
 		}
 		if strings.Contains(header, ",") {
 			return refuse(field, "write one header in each entry")
+		}
+		if errs := validation.IsHTTPHeaderName(header); len(errs) > 0 {
+			return refuse(field, fmt.Sprintf("%q is not a header name: %s", header, strings.Join(errs, "; ")))
 		}
 	}
 	return nil
@@ -280,7 +291,8 @@ func (c ClusterClass) AcceptsHost(host string) (accepted, checked bool) {
 		if name == "*" || name == host {
 			return true, true
 		}
-		if suffix, wildcard := strings.CutPrefix(name, "*"); wildcard &&
+		// The wildcard is the whole leftmost label: "*example.com" is none.
+		if suffix, wildcard := strings.CutPrefix(name, "*"); wildcard && strings.HasPrefix(suffix, ".") &&
 			len(host) > len(suffix) && strings.HasSuffix(host, suffix) {
 			return true, true
 		}
