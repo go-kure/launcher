@@ -15,6 +15,7 @@ import (
 
 	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
+	"github.com/go-kure/launcher/pkg/oam/model"
 )
 
 // ValuesFile is one values file: Name is what a refusal calls it, Data its text.
@@ -263,6 +264,11 @@ func readValuesFile(f ValuesFile) (map[string]any, error) {
 	}
 	if err != nil && !stderrors.Is(err, io.EOF) {
 		return nil, refused(err)
+	}
+	// As for a package document, and before the decode: each alias of a mapping
+	// would be decoded, and its keys compared, again.
+	if err := model.RefuseIndirection(&node); err != nil {
+		return nil, errors.Errorf("%s: %w", f.Name, err)
 	}
 	if line := largeMapping(&node); line > 0 {
 		return nil, errors.Errorf("%s: line %d: a mapping of a values file holds at most %d keys", f.Name, line, maxKeys)
