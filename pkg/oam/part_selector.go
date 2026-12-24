@@ -104,13 +104,13 @@ func makesNoPods(kind schema.GroupKind) bool {
 
 // emission marks one rule invocation a component came out of beside another.
 type emission struct {
-	from  *Origin
-	trait bool // a trait rule's
+	from *Origin
+	on   string // of a trait rule, the component its trait was on; else ""
 }
 
 // madeByTrait reports whether a trait rule's mark is among marks.
 func madeByTrait(marks []emission) bool {
-	return slices.ContainsFunc(marks, func(e emission) bool { return e.trait })
+	return slices.ContainsFunc(marks, func(e emission) bool { return e.on != "" })
 }
 
 // emittedPart is one emitted name of the application: a component, or the
@@ -169,28 +169,36 @@ func resolvePartSelectors(entries []componentEntry) error {
 // podPart returns the part a selector carried by the emitted name means: name
 // itself where pods of that name exist or may, else the one part with pods
 // emitted beside it, else the one with pods of the whole component. "" means
-// the whole component: nothing launcher knows to run pods, or something beside
-// it that may run pods launcher cannot see. Two parts with pods are an error.
+// the whole component: nothing launcher knows to run pods, or something among
+// the parts searched that may run pods launcher cannot see. Two parts with pods
+// are an error.
 func podPart(name string, parts map[string]*emittedPart, names []string) (string, error) {
 	self := parts[name]
 	if self.pods != podsNone {
 		return name, nil
 	}
 	// Beside: at each split or trait rule name came out of, the innermost first,
-	// what came out of it too with no further trait rule in between.
-	var searches []func(*emittedPart) bool
+	// what came out of it too with no further trait rule in between; then, of a
+	// trait rule, the part its trait was on where a trait made that one too.
+	var searches []func(string, *emittedPart) bool
 	for i := len(self.emissions) - 1; i >= 0; i-- {
-		searches = append(searches, func(p *emittedPart) bool {
-			return len(p.emissions) > i && p.emissions[i] == self.emissions[i] && !madeByTrait(p.emissions[i+1:])
+		mark := self.emissions[i]
+		searches = append(searches, func(_ string, p *emittedPart) bool {
+			return len(p.emissions) > i && p.emissions[i] == mark && !madeByTrait(p.emissions[i+1:])
 		})
+		if mark.on != "" {
+			searches = append(searches, func(other string, p *emittedPart) bool {
+				return other == mark.on && madeByTrait(p.emissions)
+			})
+		}
 	}
 	// A part a trait made is not what the component's own objects front.
-	searches = append(searches, func(p *emittedPart) bool { return !madeByTrait(p.emissions) })
+	searches = append(searches, func(_ string, p *emittedPart) bool { return !madeByTrait(p.emissions) })
 	for _, in := range searches {
 		var running []string
 		for _, other := range names {
 			p := parts[other]
-			if other == name || p.component != self.component || !in(p) {
+			if other == name || p.component != self.component || !in(other, p) {
 				continue
 			}
 			switch p.pods {

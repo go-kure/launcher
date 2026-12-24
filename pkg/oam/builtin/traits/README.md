@@ -1977,7 +1977,7 @@ The PodDisruptionBudget (`disruption`, and `scaler` with `enablePDB`), the `moni
 topology spread constraints pick one part of the component and add the part label
 (`Trait.PartSelectorLabels`; `Trait.EntrySelectorLabels` for the scrape of the component's own
 Service). On a component whose own objects run no pods, the part is the one beside it that does; with
-two, the build fails and names them; where launcher cannot see every pod of the component, the
+two, the build fails and names them; where what is searched may run pods launcher cannot see, the
 selector keeps the two component labels
 (`site/content/api-reference/oam/labels-and-ownership.md`). NetworkPolicy selectors keep the two.
 

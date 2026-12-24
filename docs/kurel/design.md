@@ -2400,8 +2400,9 @@ does not generate itself.
    whole component (a NetworkPolicy and its peers, `ComponentEndpoints`, a model's
    `self.selector`) uses the application and component labels. A Service with no `selector`, and a
    trait's selector on a part that runs no pods, takes the pods of its own name, else the one part
-   with pods emitted beside it, else the one part with pods of the component. More than one is a
-   build error that names them; where launcher cannot see every pod of the component (a Helm
+   with pods emitted beside it, else the one part with pods of the component. A trait on a part
+   that a trait made takes that part where the trait emits no pods of its own. More than one is a
+   build error that names them; where what is searched may run pods launcher cannot see (a Helm
    chart, a passthrough object), it selects the component.
 
    The domain is `gokure.dev` by default; a platform that builds through the library may give its own.

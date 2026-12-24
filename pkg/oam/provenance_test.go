@@ -403,9 +403,9 @@ func TestProvenance_OutputEqualityDetectsDifference(t *testing.T) {
 // map the transform keeps for the pod check (podLayers), which this test binary
 // registers through the built-in traits its external tests link, less the two
 // that resolving a component label key cost, plus the one slice the transform
-// keeps for PolicyResult.Classes (go-kure/launcher#2074), plus two net
-// allocations for part selection (go-kure/launcher#2075).
-const transformWithPolicyAllocs = 82
+// keeps for PolicyResult.Classes (go-kure/launcher#2074), plus one net
+// allocation for part selection (go-kure/launcher#2075).
+const transformWithPolicyAllocs = 81
 
 func provAllocApp() *Application {
 	return provApp(Component{Name: "web", Type: "web", Properties: map[string]any{"image": "nginx"},
