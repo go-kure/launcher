@@ -413,6 +413,10 @@ func expandDefault(path string, s oam.PropertySchema, v any, left *int) error {
 			items = *s.Items
 		}
 		for i, e := range x {
+			// A list element is there by being listed, so a class one is never unwritten.
+			if items.Type == oam.PropertyTypeClass && items.Default == nil && oam.IsNullValue(e) {
+				return invalid(path+"["+strconv.Itoa(i)+"]", "a null is no class alias")
+			}
 			if err := expandDefault(path+"["+strconv.Itoa(i)+"]", items, e, left); err != nil {
 				return err
 			}
@@ -545,7 +549,14 @@ func validateSchema(path string, s oam.PropertySchema) error {
 	}
 	// An enum member is allowed as a whole value, so a class anywhere inside it is an alias.
 	for i, v := range s.Enum {
-		if err := oam.CheckClassAliases(s, v, path+".enum["+strconv.Itoa(i)+"]"); err != nil {
+		at := path + ".enum[" + strconv.Itoa(i) + "]"
+		var err error
+		if s.Type == oam.PropertyTypeClass {
+			_, err = oam.CheckClassAlias(s, v, at) // a null member is no alias either
+		} else {
+			err = oam.CheckClassAliases(s, v, at)
+		}
+		if err != nil {
 			return errors.Errorf("%w: %s", ErrInvalid, err.Error())
 		}
 	}

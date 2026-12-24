@@ -194,7 +194,8 @@ func checkNoClaimCapability(capabilities map[string]CapabilityBinding) error {
 
 // CheckClassAliases holds every class value inside value to its aliases, at any
 // depth schema describes: object fields, the values of open keys and list items.
-// A null is not written and is not judged. It checks nothing else of the value.
+// A null is not written and is not judged, except a list element, which is there
+// by being listed. It checks nothing else of the value.
 func CheckClassAliases(schema PropertySchema, value any, path string) error {
 	if isNullValue(value) {
 		return nil
@@ -205,32 +206,44 @@ func CheckClassAliases(schema PropertySchema, value any, path string) error {
 	}
 	if items, ok := asArrayValue(value); ok && schema.Items != nil {
 		for i, item := range items {
-			if err := CheckClassAliases(*schema.Items, item, fmt.Sprintf("%s[%d]", path, i)); err != nil {
+			at := fmt.Sprintf("%s[%d]", path, i)
+			if schema.Items.Type == PropertyTypeClass {
+				if _, err := CheckClassAlias(*schema.Items, item, at); err != nil {
+					return err
+				}
+			} else if err := CheckClassAliases(*schema.Items, item, at); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	member := func(key string, v any) error {
+		field, declared := schema.Properties[key]
+		if !declared {
+			if schema.AdditionalPropertiesSchema == nil {
+				return nil
+			}
+			field = *schema.AdditionalPropertiesSchema
+		}
+		return CheckClassAliases(field, v, path+"."+key)
+	}
+	// yaml.v3 gives a map with a key that is no string as map[any]any. Each entry
+	// is checked on its own: two keys may spell one path.
+	if m, ok := value.(map[any]any); ok {
+		byText := func(a, b any) int { return strings.Compare(fmt.Sprint(a), fmt.Sprint(b)) }
+		for _, k := range slices.SortedFunc(maps.Keys(m), byText) {
+			if err := member(fmt.Sprint(k), m[k]); err != nil {
 				return err
 			}
 		}
 		return nil
 	}
 	object, ok := asObjectValue(value)
-	if m, isAny := value.(map[any]any); isAny {
-		// yaml.v3 gives a map with a key that is no string this way.
-		object, ok = make(map[string]any, len(m)), true
-		for k, v := range m {
-			object[fmt.Sprint(k)] = v
-		}
-	}
 	if !ok {
 		return nil
 	}
 	for _, key := range slices.Sorted(maps.Keys(object)) {
-		field, declared := schema.Properties[key]
-		if !declared {
-			if schema.AdditionalPropertiesSchema == nil {
-				continue
-			}
-			field = *schema.AdditionalPropertiesSchema
-		}
-		if err := CheckClassAliases(field, object[key], path+"."+key); err != nil {
+		if err := member(key, object[key]); err != nil {
 			return err
 		}
 	}

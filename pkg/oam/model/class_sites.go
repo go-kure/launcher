@@ -72,11 +72,15 @@ func (w classWiring) node(path string, s oam.PropertySchema, v any) error {
 		}
 	case map[any]any:
 		// A map with a key that is no string; its site paths spell each key as keyText does.
-		byText := make(map[string]any, len(x))
-		for k, e := range x {
-			byText[keyText(k)] = e
+		// Each entry is walked on its own: two keys may spell one path, with one site between them.
+		byText := func(a, b any) int { return strings.Compare(keyText(a), keyText(b)) }
+		for _, k := range slices.SortedFunc(maps.Keys(x), byText) {
+			if child, ok := member(s, keyText(k)); ok {
+				if err := w.node(path+"."+keyText(k), child, x[k]); err != nil {
+					return err
+				}
+			}
 		}
-		return w.node(path, s, byText)
 	case []any:
 		if s.Items == nil {
 			return nil

@@ -172,8 +172,8 @@ their result to the property's aliases. A class input read into a plain string p
 accepted, and hands over the alias.
 
 **A trait document** is handed the alias (`oam.ClassAliasReader`), where a trait lowering rule
-is otherwise handed the class name: its inputs go to traits of its components, which resolve
-them.
+is otherwise handed the class name: its inputs go to the traits it emits, on its parts or as
+carrier traits, which resolve them.
 
 ## Trait document
 
