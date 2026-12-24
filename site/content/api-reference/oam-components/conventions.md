@@ -215,7 +215,8 @@ published there.
 
 `vm-agent`, `vm-alert`, `vm-alertmanager`, `vm-alertmanager-config`, `vm-auth` and `vm-single`
 publish their fields to the full depth too, with descriptions and the fixed sets of the
-VictoriaMetrics operator's CRDs, and a required mark on each field the build refuses left out.
+VictoriaMetrics operator's CRDs, and a required mark on each published field the build refuses
+left out, under an open object too.
 Those CRDs leave some objects open (`serviceScrapeSpec`, `affinity`). The fields below them are
 published with their types and gain no fixed set from this. The other kinds of the operator
 declare their top-level properties and leave the structured ones open.

@@ -63,6 +63,13 @@ var handRefusedRequired = map[string]map[string]string{
 	"tcproute":   {"rules[].backendRefs": gatewayRouteBackendRefsText},
 	"tlsroute":   {"rules[].backendRefs": gatewayRouteBackendRefsText},
 	"udproute":   {"rules[].backendRefs": gatewayRouteBackendRefsText},
+	// These kinds refuse these through their own required list.
+	"vm-agent":               labelSelectorRequired(vmAgentOpenSelectors...),
+	"vm-alert":               labelSelectorRequired(vmAlertOpenSelectors...),
+	"vm-alertmanager":        labelSelectorRequired(vmAlertmanagerOpenSelectors...),
+	"vm-alertmanager-config": vmAlertmanagerConfigRequired,
+	"vm-auth":                labelSelectorRequired(vmAuthOpenSelectors...),
+	"vm-single":              labelSelectorRequired(vmSingleOpenSelectors...),
 }
 
 const gatewayExternalAuthProtocolText = "the protocol of the external authorization service: HTTP or GRPC"
