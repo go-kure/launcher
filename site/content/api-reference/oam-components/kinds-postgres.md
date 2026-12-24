@@ -1059,7 +1059,8 @@ types (the field is omitted when zero, so the operator would apply its default
 when the Cluster is encoded and the operator applies its CRD default instead.
 For the linked CNPG version they are `managed.roles[].connectionLimit` (default
 `-1`, unlimited), `postgresUID` and `postgresGID` (`26`), `startDelay` (`3600`),
-`stopDelay` (`1800`), `switchoverDelay` (`3600`),
+`stopDelay` (`1800`), `switchoverDelay` (`3600`), `immediateShutdownTimeout`
+(`30`),
 `probes.liveness.isolationCheck.requestTimeout` and `.connectionTimeout`
 (`1000`) and `replicationSlots.updateInterval` (`30`); a test derives the set
 from the CNPG module's CRD and Go types, so a CNPG bump that changes it fails
@@ -1261,16 +1262,22 @@ spec.
 
 ### Validation
 
-Each kind refuses these fields when unauthored or empty, by path:
-`cluster.name` and `pgbouncer` on the Pooler (`pgbouncer: {}` selects
-PgBouncer's defaults); `cluster.name`, `name` and `owner` on the Database;
+Each kind refuses these fields when unauthored, and each string among them when
+empty, by path: `cluster.name` and `pgbouncer` on the Pooler (`pgbouncer` is an
+object, and `pgbouncer: {}` selects PgBouncer's defaults); `cluster.name`, `name`
+and `owner` on the Database;
 `configuration.destinationPath` on the ObjectStore. The published schema marks
 the top-level property of each as required: `cluster` and `pgbouncer` of a
 `cnpg-pooler`; `cluster`, `name` and `owner` of a `cnpg-database`;
 `configuration` of a `cnpg-objectstore`. That refuses no component that built
 before, since the kind refused each without it already. Below a property, the
-schema marks what the CRD requires there, and `cluster.name`, so the schema
-check refuses each left out. The `template` of a
+schema check refuses a marked field left out. The marks of these three kinds are
+what their CRDs require there, and `cluster.name` of a `cnpg-database`, with one
+set of exceptions: under a Pooler's `template.spec` the CRD requires, and the
+schema does not mark, `containers`, `restartPolicyRules[].action` and
+`restartPolicyRules[].exitCodes.operator` of a container or an init container,
+and `volumes[].projected.sources[].podCertificate.keyType` and `.signerName`.
+The `template` of a
 `cnpg-pooler` is an open object, so its schema names the gated pod fields in
 `gatedPaths`, as the pod template kinds do: a gated field under `template.spec`
 is refused when the ClusterProfile's `kubernetesVersion` is below the release

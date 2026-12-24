@@ -89,8 +89,13 @@ The component's `PropertySchema` mirrors the upstream spec type:
   key with its type and a description. The fields below it are published to full
   depth, derived from the upstream type, with descriptions, required marks and
   fixed sets taken from the CRD (go-kure/launcher#2069), so no second copy of a
-  type the operator versions is written by hand. `cnpg-pooler`'s `template` is
-  the exception: an open object.
+  type the operator versions is written by hand. Two places differ:
+  `cnpg-objectstore` does not name `configuration.serverName`, which it refuses;
+  and `cnpg-pooler` declares its `template` itself, as an open object, which
+  names neither `metadata.name` nor the pod fields the kind refuses
+  (`spec.activeDeadlineSeconds`, `spec.ephemeralContainers`, `spec.overhead`,
+  `spec.priority`). Where the required marks below a property differ from the CRD
+  is listed in the component reference, under "CloudNativePG kinds".
 - **Decode strictly into the upstream type.** `ToApplicationConfig` decodes the
   whole property map into the upstream Go struct with unknown fields disallowed
   (`builtin.DecodeStrictJSON`). A misspelt key at any depth, or a value of the
@@ -145,10 +150,11 @@ pins the list: it derives the set from the linked operator module itself —
 the CRD's scalar defaults that are not zero, crossed with the non-pointer
 `omitempty` fields of the Go spec type — and requires the list to equal it,
 default values included, so a dependency bump that adds, removes or changes
-such a field fails CI, naming it. An authored empty string is not refused
-(`storage.size: ""` is a supported value), and two spellings of one field in
-the same object (`size` and `Size`) are refused, since the decoder would keep
-only one.
+such a field fails CI, naming it. An authored empty string on a listed field
+(`backup.target: ""`, `logLevel: ""`) is refused the same way; on another field
+this rule does not refuse it (`storage.size: ""` is a supported value). Two
+spellings of one field in the same object (`size` and `Size`) are refused, since
+the decoder would keep only one.
 
 ### Policy lives on the kind
 
@@ -299,9 +305,9 @@ Two rules keep a data kind from becoming a trap:
   the kind component directly, and keeps policy and endpoints.
 - A new upstream field is authorable as soon as the dependency is bumped and the
   coverage test is satisfied; no hand-written property parser is involved.
-- The kind's schema documents the CRD's fields to full depth, `cnpg-pooler`'s
-  `template` excepted. The schema check catches a mistake there first, and the
-  strict decode catches what it does not.
+- The kind's schema documents the CRD's fields to full depth, but for the places
+  the schema recipe above names. The schema check catches a mistake there first,
+  and the strict decode catches what it does not.
 - Opinions live in one place each: in a semantic component's rule, or in a trait
   that rule attaches. A kind component never grows an opinion to serve one
   semantic component.
