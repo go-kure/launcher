@@ -79,7 +79,9 @@ The trait probes put one trait on a raw deployment, with the capability bindings
 runs with (`Probe.Capabilities`), and name the fills the report holds under the trait
 (`Fill.Trait`): `certificate`, `external-secret`, `volsync`, `scaler`, `networkpolicy`,
 `ingress`, `httproute` (also the gateway namespace of a platform gateway), `pvc`,
-`topology-spread` and `security-context`. A
+`topology-spread` and `security-context`. The
+`certificate` probe writes the trait's `name`, `tls`, so its Certificate and Secret are named
+`app-tls`, from the component and that name. A
 probe row writes its value at the trait at `Fill.TraitIndex`, when that trait has the row's type. Six limits, observed in these
 probes:
 
