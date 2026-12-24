@@ -139,8 +139,8 @@ The path in an error names a key as it decodes: `!!binary aW1hZ2U=` appears as `
 
 An input of `type: class` lets a user pick a class alias and hands it on
 (go-kure/launcher#2074). Its value is the alias, checked where it is written, so a real class
-name is refused. The inputs of a model and of a trait document work alike, and a declared field
-of an object input or an element of a list may be one.
+name is refused, under `Transform` alone too. The inputs of a model and of a trait document
+work alike, and a field of an object input or an element of a list may be one.
 
 ```yaml
 inputs:
@@ -165,9 +165,11 @@ profile's default class.
 trait) is filled by exactly one read of an input, or of a field selected below an object input
 (`${ inputs.storage.class }`), that input or field must be `type: class` with an `of` inside the
 property's. Registration refuses anything else, naming the input and the property; a lazy model
-is refused at its first compile. An expression, a local, a loop variable and a read by key
-(`inputs.storage['class']`) are not judged here: the build holds their result to the property's
-aliases. A class input read into a plain string property is accepted, and hands over the alias.
+is refused at its first compile. A field has the schema of its `properties` entry, or else the
+object's `additionalPropertiesSchema`. An expression, a local, a loop variable, a read by key
+(`inputs.storage['class']`) and a field with neither schema are not judged here: the build holds
+their result to the property's aliases. A class input read into a plain string property is
+accepted, and hands over the alias.
 
 **A trait document** is handed the alias (`oam.ClassAliasReader`), where a trait lowering rule
 is otherwise handed the class name: its inputs go to traits of its components, which resolve

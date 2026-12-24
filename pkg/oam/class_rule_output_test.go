@@ -148,8 +148,15 @@ func TestClass_WhatATraitRuleIsHanded(t *testing.T) {
 			if got != tc.want {
 				t.Errorf("the rule was handed %v, want %v", got, tc.want)
 			}
-			if len(res.Classes) != tc.reports {
-				t.Errorf("Classes = %+v, want %d reported", res.Classes, tc.reports)
+			// The claims report their own storage defaults; only the rule's trait counts.
+			reported := 0
+			for _, c := range res.Classes {
+				if c.Trait == "volume" {
+					reported++
+				}
+			}
+			if reported != tc.reports {
+				t.Errorf("Classes = %+v, want %d reported for the trait", res.Classes, tc.reports)
 			}
 		})
 	}

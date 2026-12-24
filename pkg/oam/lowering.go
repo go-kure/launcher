@@ -2115,7 +2115,8 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 			if declaresSchema {
 				var err error
 				if reader, ok := rule.(ClassAliasReader); ok && reader.ReadsClassAliases() {
-					err = checkClassAliases(p.PropertySchema(), resolvedTrait.Properties)
+					written := PropertySchema{Type: PropertyTypeObject, Properties: p.PropertySchema()}
+					err = CheckClassAliases(written, resolvedTrait.Properties, "properties")
 				} else {
 					owner := classOwner{component: comp.Name, trait: trait.Type}
 					resolvedTrait, err = t.resolveTraitClasses(owner, resolvedTrait, p.PropertySchema(), ctx, inputSources)
