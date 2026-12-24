@@ -839,8 +839,12 @@ null because the input did not write it (see "The three states of a field"). An 
 absent from `Scope.Inputs` is null. Null in
 mixed text is an error that names the site, never the text `null` and never an empty string.
 
-**Errors.** A failed evaluation names the site and a reason, and never a value of an input: a
-credential written in the wrong place would reach a log. A refusal that this package words (a
+**Errors.** A failed expression names the site and a reason, not the text of cel-go and not a
+value of an input: a credential written in the wrong place would reach a log. Two other refusals
+of a build are not held to that (go-kure/launcher#2131): the kind of a component without
+`forEach`, which is asked for its outputs, words its own refusal and can quote a property, and
+the list of the output keys that a component declares can hold a volume name. A refusal that this
+package words for an expression (a
 cost limit, a quantity, `json.parse`, `yaml.parse`, a time zone name) is printed as written. A
 failure of cel-go is printed as one of a fixed list of reasons, such as `no such key`, `index out
 of bounds` or `invalid type conversion`, and any other as `evaluation failed`. The error does not

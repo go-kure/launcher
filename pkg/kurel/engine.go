@@ -27,6 +27,11 @@ type Expansion struct {
 // document order: a component that states no name takes "<name>-<id>", and each
 // name must be a DNS-1123 subdomain that no other component has. Its policies
 // come last, with the ids of their rules turned into the component names.
+//
+// A failed expression prints no value of an input. The refusal of the kind of a
+// component without forEach, which is asked for its outputs, is printed as that
+// kind words it and can quote a property, and the list of the output keys that a
+// component declares can hold a volume name (go-kure/launcher#2131).
 func Expand(ctx context.Context, t *oam.Transformer, pkg *Package, name, namespace string, values Values, profile ProfileSource) (*Expansion, error) {
 	if t == nil {
 		return nil, errors.New("expanding: no transformer")
