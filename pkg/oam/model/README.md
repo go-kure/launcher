@@ -570,7 +570,8 @@ fail-closed:
 - A `when` that guards its own expressions (`when: inputs.db != null` over `${ inputs.db.name }`)
   makes the whole call fail when `db` is null, because the expression runs unguarded. What that
   means is the caller's to decide. An entry behind `inputs.<group>.enabled` is evaluated too where
-  the feature is off: it reads what was written, and `null` for a field nobody wrote.
+  the feature is off: it reads what was written, and for a field nobody wrote its default, or
+  `null` without one.
 - The limits count the entries whose `when` is false, so a model that emits within them can be
   refused here.
 - `Index` is the element of `forEach` and reads 0 for an entry with no `forEach`.
