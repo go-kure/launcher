@@ -210,9 +210,9 @@ when the object also carries the Flux force annotation or its bundle sets `Force
 
 ## Capability-aware traits
 
-The platform — not the app — chooses the implementation of these. `expose` requires (or
-optionally uses) a `ClusterProfile` capability; `external-secret` takes its store from the
-profile's `classes`, and its capability binding is refused:
+The platform — not the app — chooses the implementation of these. `expose` requires a
+`ClusterProfile` capability; `external-secret` takes its store from the profile's `classes`,
+and its capability binding is refused:
 
 - **expose** (a `TraitLoweringRule`, not a dispatchable handler — see above) →
   `controllerType` (ingress vs gateway) + gateway/ingress details.
