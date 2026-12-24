@@ -5,9 +5,9 @@ import (
 	"time"
 )
 
-// An unquoted YAML timestamp is read as a time of the zone of the machine where its offset is that
-// zone's. An expression reads it at its written offset, so the package builds the same everywhere.
-// The test sets the zone of the process, so it does not run in parallel.
+// An unquoted YAML timestamp is its text, so timestamp() reads it at its written offset and the
+// package builds the same everywhere. The test sets the zone of the process, so it does not run in
+// parallel.
 func TestBuildCommand_UnquotedTimestampBuildsTheSameEverywhere(t *testing.T) {
 	const model = `apiVersion: launcher.gokure.dev/v1alpha1
 kind: Model
@@ -26,8 +26,8 @@ spec:
       type: configmap@v1
       properties:
         data:
-          later: "${ string(('start' in inputs.database ? inputs.database.start : inputs.database.since) + duration('48h')) }"
-          listed: "${ 'start' in inputs.database ? string([inputs.database][0].start + duration('48h')) : '-' }"
+          later: "${ string(timestamp('start' in inputs.database ? inputs.database.start : inputs.database.since) + duration('48h')) }"
+          listed: "${ 'start' in inputs.database ? string(timestamp([inputs.database][0].start) + duration('48h')) : '-' }"
 `
 	apps := map[string]string{
 		"written": "{database: {start: 2026-03-28T00:00:00+01:00}}",
