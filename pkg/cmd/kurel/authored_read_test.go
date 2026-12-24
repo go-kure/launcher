@@ -169,13 +169,14 @@ spec:
           found: "${ string(yaml.parse(inputs.text).orValue({}).size()) }"
 `
 	)
-	cases := []struct{ name, doc, why, inModel string }{
-		{"alias", "{a: &k b, *k : x}", "mapping key *k is an alias: " + asText, noIndirection},
-		{"alias below", "{a: &k b, m: [{*k : x}]}", "mapping key *k is an alias: " + asText, noIndirection},
-		{"anchor", "{&k a: x}", `mapping key "a" has an anchor: ` + asText, noIndirection},
-		{"anchor below", "{m: [{&k a: x}]}", `mapping key "a" has an anchor: ` + asText, noIndirection},
-		{"tag", "{!!str a: x}", `mapping key "a" has a tag: ` + asText, asText},
-		{"tag below", "{m: [{!local a: x}]}", `mapping key "a" has a tag: ` + asText, asText},
+	// parsed is the refusal of yaml.parse: its text is a value of an input, so it names no key
+	cases := []struct{ name, doc, why, inModel, parsed string }{
+		{"alias", "{a: &k b, *k : x}", "mapping key *k is an alias: " + asText, noIndirection, "a mapping key is an alias: " + asText},
+		{"alias below", "{a: &k b, m: [{*k : x}]}", "mapping key *k is an alias: " + asText, noIndirection, "a mapping key is an alias: " + asText},
+		{"anchor", "{&k a: x}", `mapping key "a" has an anchor: ` + asText, noIndirection, "a mapping key has an anchor: " + asText},
+		{"anchor below", "{m: [{&k a: x}]}", `mapping key "a" has an anchor: ` + asText, noIndirection, "a mapping key has an anchor: " + asText},
+		{"tag", "{!!str a: x}", `mapping key "a" has a tag: ` + asText, asText, "a mapping key has a tag: " + asText},
+		{"tag below", "{m: [{!local a: x}]}", `mapping key "a" has a tag: ` + asText, asText, "a mapping key has a tag: " + asText},
 	}
 	build := func(t *testing.T, props, defaultValue string, values string) error {
 		t.Helper()
@@ -203,7 +204,7 @@ spec:
 			requireRefused(t, build(t, "{}", tc.doc, ""), tc.inModel)
 		})
 		t.Run("yaml.parse/"+tc.name, func(t *testing.T) {
-			requireRefused(t, build(t, "{text: '"+tc.doc+"'}", "{}", ""), tc.why)
+			requireRefused(t, build(t, "{text: '"+tc.doc+"'}", "{}", ""), tc.parsed)
 		})
 	}
 }
