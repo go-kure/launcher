@@ -181,15 +181,23 @@ func podPart(name string, parts map[string]*emittedPart, names []string) (string
 	}
 	// Beside: at each split or trait rule name came out of, the innermost first,
 	// what came out of it too with no further trait rule in between; then, of a
-	// trait rule, the part its trait was on.
+	// trait rule, what the traits it emitted made, and after that the part its
+	// trait was on.
 	var searches []func(string, *emittedPart) bool
 	for i := len(self.emissions) - 1; i >= 0; i-- {
 		mark := self.emissions[i]
+		cameOut := func(p *emittedPart) bool { return len(p.emissions) > i && p.emissions[i] == mark }
 		searches = append(searches, func(_ string, p *emittedPart) bool {
-			return len(p.emissions) > i && p.emissions[i] == mark && !madeByTrait(p.emissions[i+1:])
+			return cameOut(p) && !madeByTrait(p.emissions[i+1:])
 		})
 		if mark.on != "" {
-			searches = append(searches, func(other string, _ *emittedPart) bool {
+			// A trait the rule emitted sits on the same part as the rule's own;
+			// a trait on a part the rule emitted does not.
+			searches = append(searches, func(_ string, p *emittedPart) bool {
+				return cameOut(p) && !slices.ContainsFunc(p.emissions[i+1:], func(e emission) bool {
+					return e.on != "" && e.on != mark.on
+				})
+			}, func(other string, _ *emittedPart) bool {
 				return other == mark.on
 			})
 		}
