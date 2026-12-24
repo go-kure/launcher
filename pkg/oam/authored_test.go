@@ -32,18 +32,6 @@ func TestDecodeAuthored(t *testing.T) {
 		{"number values", "{a: 8080, b: true, c: 1.5}", map[string]any{"a": 8080, "b": true, "c": 1.5}},
 		{"an alias of a date as a value", "{a: &d 2026-01-01, b: *d}", map[string]any{"a": "2026-01-01", "b": "2026-01-01"}},
 		{
-			"an alias of a date as a key", "{a: &d 2026-01-01, b: {*d : x}}",
-			map[string]any{"a": "2026-01-01", "b": map[string]any{"2026-01-01": "x"}},
-		},
-		{
-			"a date key read again as a value", "{&d 2026-01-01 : x, b: *d}",
-			map[string]any{"2026-01-01": "x", "b": "2026-01-01"},
-		},
-		{
-			"an alias of a number as a key", "{a: &n 8080, b: {*n : x}}",
-			map[string]any{"a": 8080, "b": map[string]any{"8080": "x"}},
-		},
-		{
 			"a merge key", "{m: &m {1: x}, n: {<<: *m, y: 2026-01-01}}",
 			map[string]any{"m": map[string]any{"1": "x"}, "n": map[string]any{"1": "x", "y": "2026-01-01"}},
 		},
@@ -65,9 +53,9 @@ func TestDecodeAuthored(t *testing.T) {
 
 func TestDecodeAuthoredRefuses(t *testing.T) {
 	cases := []struct{ name, doc, want string }{
-		{"a binary key equal to a plain one", "a: 1\n!!binary YQ==: 2\n", `line 2: duplicate mapping key "a"`},
-		{"an alias of a key beside its text", "a: &n 8080\nb:\n  *n : x\n  '8080': y\n", `b: line 4: duplicate mapping key "8080"`},
-		{"keys deep down, named by their path", "a:\n- {!!binary Yg==: {c: 1, !!binary Yw==: 2}}\n", `a[0].b: line 2: duplicate mapping key "c"`},
+		{"a tag on a key", "a: 1\n!!str b: 2\n", `line 2: mapping key "b" has a tag: write the key as plain or quoted text`},
+		{"an alias as a key", "a: &n 8080\nb:\n  *n : x\n", `b: line 3: mapping key *n is an alias: write the key as plain or quoted text`},
+		{"an anchor on a key, named by its path", "a:\n- {b: {&k c: 1}}\n", `a[0].b: line 2: mapping key "c" has an anchor: write the key as plain or quoted text`},
 		{"a number and its text", "{1: a, '1': b}", "already defined"},
 		{"a time that is none", "a: !!timestamp nope", "nope"},
 		{"a number that is none", "a: !!int x", "!!int"},
@@ -113,20 +101,14 @@ func TestAuthoredDecoder(t *testing.T) {
 	}
 }
 
-// Keys under a tag of their own read as text too, and ReadAuthored alone refuses two keys of one
-// text, without a decoder to do it.
-func TestReadAuthoredRefusesEveryKeyOfOneText(t *testing.T) {
+// ReadAuthored alone refuses two keys of one text, without a decoder to do it.
+func TestReadAuthoredRefusesTwoKeysOfOneText(t *testing.T) {
 	for _, doc := range []string{
-		"{!local a: first, !!binary YQ==: second}",
 		"{1: a, '1': b}",
 		"{2026-01-01: a, '2026-01-01': b}",
-		// yaml.v3 merges at `<<` only, whatever tag another key carries
-		"{!!merge a: first, !!binary YQ==: second}",
 		"{a: first, a: second}",
 		// the decoder skips the entry of a null key, so it sees no duplicate in it
-		"{null: {a: first, a: second}, keep: value}",
-		// an alias of a `<<` scalar is an ordinary key, which merges nothing
-		`{anchor: &m <<, m: {*m : first, "<<": second}}`,
+		"{null: {a: first, \"a\": second}, keep: value}",
 	} {
 		var n yaml.Node
 		if err := yaml.Unmarshal([]byte(doc), &n); err != nil {
@@ -138,11 +120,10 @@ func TestReadAuthoredRefusesEveryKeyOfOneText(t *testing.T) {
 	}
 }
 
-// The tree can be written out and read again: an alias of an anchored key that is rewritten keeps
-// the number it named.
+// The tree can be written out and read again: a key that was made a string is one there too.
 func TestReadAuthoredTreeCanBeWritten(t *testing.T) {
 	var n yaml.Node
-	if err := yaml.Unmarshal([]byte("{&n 1: x, a: *n, b: [*n]}"), &n); err != nil {
+	if err := yaml.Unmarshal([]byte("{1: x, True: y, 2026-01-01: z}"), &n); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := oam.ReadAuthored(&n); err != nil {
@@ -152,37 +133,12 @@ func TestReadAuthoredTreeCanBeWritten(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var got map[string]any
+	var got map[any]any
 	if err := yaml.Unmarshal(out, &got); err != nil {
 		t.Fatalf("%v:\n%s", err, out)
 	}
-	if got["1"] != "x" || got["a"] != 1 || got["b"].([]any)[0] != 1 {
+	if want := (map[any]any{"1": "x", "True": "y", "2026-01-01": "z"}); !reflect.DeepEqual(got, want) {
 		t.Errorf("got %#v from:\n%s", got, out)
-	}
-}
-
-// A !!binary key is compared by the text it decodes to, also beside a key that writes the same
-// characters as its base64.
-func TestDecodeAuthoredKeepsABinaryKeyApartFromItsBase64(t *testing.T) {
-	var v map[string]any
-	if err := oam.DecodeAuthored([]byte("{&n 1234: anchor, m: {*n : first, !!binary 1234: second}}"), &v); err != nil {
-		t.Fatal(err)
-	}
-	m, ok := v["m"].(map[string]any)
-	if !ok || len(m) != 2 || m["1234"] != "first" {
-		t.Errorf("got %#v, want two entries", v["m"])
-	}
-}
-
-// A !!binary key that decodes to a spelling of null stays apart from a null key, which has no
-// text.
-func TestDecodeAuthoredKeepsABinaryNullApartFromANullKey(t *testing.T) {
-	var v map[string]any
-	if err := oam.DecodeAuthored([]byte("{d: 2026-01-01, null: ignored, !!binary bnVsbA==: kept}"), &v); err != nil {
-		t.Fatal(err)
-	}
-	if v["null"] != "kept" || v["d"] != "2026-01-01" {
-		t.Errorf("got %#v", v)
 	}
 }
 
@@ -200,8 +156,8 @@ func TestAuthoredDecoderAfterAnError(t *testing.T) {
 	}
 }
 
-// A refusal of two keys names its line in a parse error, as a type error does.
-func TestParseErrorOfTwoKeysHasItsLine(t *testing.T) {
+// A refused key names its line in a parse error, as a type error does.
+func TestParseErrorOfARefusedKeyHasItsLine(t *testing.T) {
 	_, err := oam.Parse([]byte(`apiVersion: launcher.gokure.dev/v1alpha1
 kind: Application
 metadata:
@@ -212,7 +168,7 @@ spec:
       type: webservice
       properties:
         a: first
-        !!binary YQ==: second
+        !!str b: second
 `))
 	var parse *errors.ParseError
 	if !stderrors.As(err, &parse) || parse.Line != 11 {

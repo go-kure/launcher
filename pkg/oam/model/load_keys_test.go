@@ -6,18 +6,18 @@ import (
 	"testing"
 )
 
-// yaml.v3 decodes each struct key into a string. A key tagged !!binary is decoded
-// through base64, so `!!binary dHlwZXM=` names the field `types`. A null entry under
-// that key is dropped like any other, so Load refuses it with the path of the field.
-func TestLoad_RefusesNullUnderBinaryTaggedKey(t *testing.T) {
+// yaml.v3 decodes each struct key into a string, and a key tagged !!binary through base64,
+// so `!!binary dHlwZXM=` would name the field `types`. Load refuses the tag, so a tagged
+// spelling of a field of the format never reaches the checks of that field.
+func TestLoad_RefusesTaggedSpellingOfAField(t *testing.T) {
 	doc := withInputs(t, "  inputs:\n    image:\n      !!binary dHlwZXM=: [string, null]\n")
 	m, err := loadNoPanic(doc)
 	if err == nil {
 		t.Fatalf("Load accepted the document: %+v", m)
 	}
-	const path = "spec.inputs.image.types[1]"
-	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), path) || !strings.Contains(err.Error(), "null") {
-		t.Fatalf("error %q must wrap ErrInvalid, name %s and say null", err, path)
+	const why = `mapping key "dHlwZXM=" has a tag: write the key as plain or quoted text`
+	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "spec.inputs.image: line ") || !strings.Contains(err.Error(), why) {
+		t.Fatalf("error %q must wrap ErrInvalid, name spec.inputs.image and say %q", err, why)
 	}
 }
 
