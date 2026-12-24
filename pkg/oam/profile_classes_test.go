@@ -88,6 +88,11 @@ func TestParseClusterProfile_Refusals(t *testing.T) {
 		{"auth header that is no header name", "classes: [{name: a, type: " + icType + ", auth: {url: 'https://a.example.com/x', responseHeaders: ['X User']}}]", "spec.classes[0].auth.responseHeaders[0]", "not a header name"},
 		{"auth url with a fragment", "classes: [{name: a, type: " + icType + ", auth: {url: 'https://a.example.com/x#part'}}]", "spec.classes[0].auth.url", "without a fragment"},
 		{"auth url of spaces", "classes: [{name: a, type: " + icType + ", auth: {url: ' '}}]", "spec.classes[0].auth.url", "without spaces"},
+		{"auth url that does not parse", "classes: [{name: a, type: " + icType + ", auth: {url: 'https://[broken'}}]", "spec.classes[0].auth.url", "absolute http or https"},
+		{"auth url without a host", "classes: [{name: a, type: " + icType + ", auth: {url: /oauth2/auth}}]", "spec.classes[0].auth.url", "absolute http or https"},
+		{"auth url of a form feed", "classes: [{name: a, type: " + icType + `, auth: {url: "\f"}}]`, "spec.classes[0].auth.url", "absolute http or https"},
+		{"auth sign-in url with a space", "classes: [{name: a, type: " + icType + ", auth: {url: 'https://a.example.com/x', signinURL: 'https://a.example.com/a b'}}]", "spec.classes[0].auth.signinURL", "without spaces"},
+		{"auth sign-in url that does not parse", "classes: [{name: a, type: " + icType + ", auth: {url: 'https://a.example.com/x', signinURL: 'https://[broken'}}]", "spec.classes[0].auth.signinURL", "does not parse"},
 		{"auth with an unknown key", "classes: [{name: a, type: " + icType + ", auth: {url: 'https://a.example.com/x', allowedGroups: [a]}}]", "", "field allowedGroups not found"},
 		{"null auth", "classes: [{name: a, type: " + icType + ", auth: null}]", "spec", nullRefusal},
 
@@ -172,10 +177,13 @@ func TestParseClusterProfile_Accepted(t *testing.T) {
 			"{name: c, type: " + issuerType + ", default: true}, {name: d, type: " + storeType + ", default: true}]",
 		"one alias name in two sets": "classes: [{name: a, " + gwOK + ", serves: [public, internal]}, " +
 			"{name: b, type: " + issuerType + ", serves: [public, internal]}]",
-		"an empty trafficFrom on a class":   "classes: [{name: a, type: " + icType + ", trafficFrom: []}]",
-		"an IngressClass with a domain":     "classes: [{name: a, type: " + icType + ", hostnames: ['*.example.com'], preferred: '*.example.com'}]",
-		"a listener with no hostname":       "classes: [{name: a, " + gwOK + ", hostnames: ['*']}]",
-		"an IngressClass with sign-in":      "classes: [{name: a, type: " + icType + ", auth: {url: 'https://a.example.com/oauth2/auth', signinURL: 'https://a.example.com/oauth2/start?rd=$escaped_request_uri', responseHeaders: [X-User, X-Email]}}]",
+		"an empty trafficFrom on a class": "classes: [{name: a, type: " + icType + ", trafficFrom: []}]",
+		"an IngressClass with a domain":   "classes: [{name: a, type: " + icType + ", hostnames: ['*.example.com'], preferred: '*.example.com'}]",
+		"a listener with no hostname":     "classes: [{name: a, " + gwOK + ", hostnames: ['*']}]",
+		"an IngressClass with sign-in":    "classes: [{name: a, type: " + icType + ", auth: {url: 'https://a.example.com/oauth2/auth', signinURL: 'https://a.example.com/oauth2/start?rd=$escaped_request_uri', responseHeaders: [X-User, X-Email]}}]",
+		// The controller fills its own variables, and the sign-in page may be
+		// on the application's host.
+		"an IngressClass with a variable":   "classes: [{name: a, type: " + icType + ", auth: {url: 'https://$host/oauth2/auth', signinURL: '/oauth2/start?rd=$escaped_request_uri', responseHeaders: [X_User]}}]",
 		"unenforced beside a wider entry":   "apis: [networking.k8s.io/v1]\nclasses: [{name: a, type: " + icType + "}]\nnetworkPolicies: unenforced",
 		"a custom fact":                     "facts: {clusterName: c, custom: {costCenter: cc-1}}",
 		"an empty string reads as left out": "networkPolicies: ''\nfacts: {region: '', custom: {a: ''}}",
