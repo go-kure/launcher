@@ -167,6 +167,8 @@ var nullMapModules = []string{
 // TestFullDepth_NullMapEntries holds a null entry of every typed map to what the
 // parser makes of it. The schema check drops the entry, so a parser that refuses
 // it would never see it, and one that writes it would lose it without a word.
+// The objects of a component kind's map are compared; a trait's maps are held to
+// refusals only.
 func TestFullDepth_NullMapEntries(t *testing.T) {
 	null := map[string]any{"k": nil}
 	compared := 0
