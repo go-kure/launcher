@@ -303,6 +303,14 @@ map order. A map key must be a string. A timestamp, a duration and a type are re
 `NaN` and an infinity are refused. A bytes value is base64 text. `json.encode` writes `<`, `>` and `&`
 as they are. `yaml.encode` indents by two spaces and ends with a newline.
 
+**Times.** A package builds the same on every machine, so nothing is read from the machine's time
+zones. `timestamp` of a text gives a time whose zone is the offset written in the text, so
+`string()` of it, and of a sum or difference with a duration, keeps that offset. (cel-go alone gives
+the machine's zone where the offset is that zone's, and the sum then follows its summer time.) A
+time function with a zone takes `'UTC'`, the empty text or an offset such as `'+01:00'`. A zone name
+such as `'Europe/Brussels'` or `'Local'` is refused when the call runs, because cel-go would read its
+rules from the machine's files.
+
 **Quantities.** The functions are those of the Kubernetes CEL library, ported, with `string` added:
 `string(quantity('80Gi').add(quantity('80Gi')))` gives `160Gi`, the text form of
 `resource.Quantity`. `add` and `sub` take a quantity or an int. A quantity is read as a quantity
@@ -738,7 +746,9 @@ or map argument is walked as a tree. The walk spends one step of the comparison 
 values for one evaluation) for each value it reads, so a shared nest is never walked in full and a
 loop of calls cannot walk without limit. The bound is above the real
 size, so a `format` whose real result is within that slack of 1,000,000 bytes can be refused though
-it would fit. The result and the errors are those of cel-go.
+it would fit. The walk also refuses two things that have no one text: a quantity, and a map with two
+keys that print alike, such as `1` and `'1'`, because cel-go sorts the entries by the printed keys.
+Every other result and error is that of cel-go.
 
 **Comparisons and flatten.** The cost does not bound a comparison of nested lists that share their elements:
 cel-go compares them element by element at every depth and charges the outer length only, so `d == d`

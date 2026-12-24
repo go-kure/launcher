@@ -138,6 +138,14 @@ func chargeDecorator(i interpreter.Interpretable) (interpreter.Interpretable, er
 			if len(x.Args()) == 1 {
 				call = &budgetedExtremum{InterpretableCall: x}
 			}
+		case "timestamp":
+			call = &writtenOffsetTime{InterpretableCall: x}
+		case "getFullYear", "getMonth", "getDayOfYear", "getDate", "getDayOfMonth",
+			"getDayOfWeek", "getHours", "getMinutes", "getSeconds", "getMilliseconds":
+			// with one operand: the zone is UTC, or the value is a duration
+			if len(x.Args()) == 2 {
+				call = &fixedZoneGetter{InterpretableCall: x}
+			}
 		}
 		return &chargedCall{InterpretableCall: call}, nil
 	case interpreter.InterpretableAttribute:
@@ -394,13 +402,18 @@ func (e *budgetedFormat) run(f *interpreter.ExecutionFrame, vals []ref.Val) ref.
 	if str, ok := vals[0].(types.String); ok {
 		if list, ok := vals[1].(traits.Lister); ok {
 			b := budgetOf(f)
-			bound, holdsQuantity := formatBound(str, list, b)
+			bound, found := formatBound(str, list, b)
 			b.pay(bound / compareBytesPerStep)
 			// cel-go prints no quantity and no optional value, and walks a map in no fixed
 			// order, so a map that holds both would give one of two errors. The quantity is
 			// refused here, after the whole walk.
-			if holdsQuantity {
+			if found.quantity {
 				return types.NewErr("format: a %s value cannot be printed: write string(value)", quantityType.TypeName())
+			}
+			// cel-go sorts the entries of a map by the printed keys, so two keys that print
+			// alike would keep the order in which the map was read.
+			if found.alikeKeys {
+				return types.NewErr("format: a map holds two keys that print alike, so it has no one printed form")
 			}
 		}
 	}
@@ -436,24 +449,56 @@ var formatProgram = sync.OnceValues(func() (cel.Program, error) {
 // which is above the real size when the x is only text. A clause with a precision (cel-go allows up
 // to 100 digits), %f (six decimals), %b or %o prints a number in up to 130 bytes, so a format
 // string with such a clause counts every number that wide.
-func formatBound(str types.String, list traits.Lister, budget *compareBudget) (total int, holdsQuantity bool) {
+func formatBound(str types.String, list traits.Lister, budget *compareBudget) (total int, found unprintable) {
 	factor := 1
 	if strings.ContainsAny(string(str), "xX") {
 		factor = 2
 	}
-	pr := printer{factor: factor, scalar: 20, budget: budget, quantity: &holdsQuantity}
+	pr := printer{factor: factor, scalar: 20, budget: budget, found: &found}
 	if hasWideClause(string(str)) {
 		pr.scalar = 130
 	}
 	total = len(str)
 	sz, ok := list.Size().(types.Int)
 	if !ok {
-		return total, holdsQuantity
+		return total, found
 	}
 	for i := types.IntZero; i < sz; i++ {
 		pr.bound(list.Get(i), &total)
 	}
-	return total, holdsQuantity
+	return total, found
+}
+
+// unprintable is what the walk of bound finds that format has no one text for.
+type unprintable struct{ quantity, alikeKeys bool }
+
+// printAlike reports whether two of the keys of a map print as one text. A string prints as it is;
+// any other key is printed by cel-go. A key that cel-go cannot print is left to the format call,
+// which refuses it.
+func printAlike(keys []ref.Val) bool {
+	seen := make(map[types.String]bool, len(keys))
+	for _, k := range keys {
+		text, ok := k.(types.String)
+		if !ok {
+			prog, err := formatProgram()
+			if err != nil {
+				return false
+			}
+			one := types.NewRefValList(types.DefaultTypeAdapter, []ref.Val{k})
+			out, _, err := prog.Eval(map[string]any{"s": types.String("%s"), "a": one})
+			if err != nil {
+				continue
+			}
+			if text, ok = out.(types.String); !ok {
+				continue
+			}
+		}
+		if seen[text] {
+			return true
+		}
+		seen[text] = true
+	}
+	return false
 }
 
 // add adds n to *total and stops the evaluation when that passes maxValueSize. The stop is after
@@ -467,11 +512,11 @@ func (p printer) add(total *int, n int) {
 // printer holds what the walk of bound needs about one format string: factor is how many
 // characters a byte of a string or bytes argument prints, scalar is the most a number prints,
 // budget is the steps of the evaluation, of which the walk spends one for each value it reads, and
-// quantity is set when the walk reads a quantity.
+// found records what the walk reads that format has no one text for.
 type printer struct {
 	factor, scalar int
 	budget         *compareBudget
-	quantity       *bool
+	found          *unprintable
 }
 
 // hasWideClause reports whether str holds a clause that prints a number in more than 20 bytes: a
@@ -516,7 +561,7 @@ func (p printer) bound(v ref.Val, total *int) {
 	case types.Double:
 		p.add(total, 420)
 	case quantityValue:
-		*p.quantity = true
+		p.found.quantity = true
 		p.add(total, p.scalar)
 	case types.Timestamp, types.Duration, *types.Type:
 		p.add(total, 64)
@@ -530,11 +575,19 @@ func (p printer) bound(v ref.Val, total *int) {
 			p.bound(x.Get(i), total)
 		}
 	case traits.Mapper:
+		var keys []ref.Val
+		strs := true // string keys are apart already; any other key can print as another does
 		for it := x.Iterator(); it.HasNext() == types.True; {
 			k := it.Next()
 			p.add(total, 6)
 			p.bound(k, total)
 			p.bound(x.Get(k), total)
+			keys = append(keys, k)
+			_, isString := k.(types.String)
+			strs = strs && isString
+		}
+		if !strs && len(keys) > 1 && printAlike(keys) {
+			p.found.alikeKeys = true
 		}
 	default:
 		p.add(total, p.scalar)
