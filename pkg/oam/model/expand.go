@@ -320,7 +320,8 @@ func (c *Compiled) expand(tr *oam.Transformer, sc Scope, naming func(oam.NameReq
 		out, err := c.expandComponent(tr, base, p, sc, naming, componentName, len(exp.comps))
 		if err != nil {
 			// A model asked about renders under the inner name, and its checks may fail there.
-			if refused := failedCheck(err, sc.Self.Name, oam.LoweringContext{}); refused != nil {
+			// A package's self.name is the application, which is no component to name.
+			if refused := failedCheck(err, sc.Self.Name, oam.LoweringContext{}); refused != nil && c.pkg == nil {
 				return nil, refused
 			}
 			return nil, err
@@ -480,6 +481,9 @@ func (c *Compiled) expandComponent(tr *oam.Transformer, base string, p Component
 // buildComponent evaluates the name, the properties, the traits and the annotations of mc in sc.
 func (c *Compiled) buildComponent(base string, mc Component, sc Scope) (oam.Component, error) {
 	comp := oam.Component{Name: mc.ID, Type: mc.Type}
+	if c.pkg != nil {
+		comp.Name = sc.Self.Name + "-" + mc.ID
+	}
 	if mc.Name != "" {
 		name, _, err := c.Eval(base+".name", sc)
 		if err != nil {

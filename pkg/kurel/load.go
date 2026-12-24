@@ -455,6 +455,7 @@ func (l *loader) decodePackage(src packageSource) *Package {
 		l.failErr(src.path, err.Error())
 		return nil
 	}
+	l.refuseAnnotations(src)
 	// The whole stream is decoded again, so that an error names the line of the file.
 	dec := oam.NewAuthoredDecoder(src.data)
 	for range src.index {
@@ -480,6 +481,26 @@ func (l *loader) decodePackage(src packageSource) *Package {
 	}
 	l.documents = append(l.documents, packageDocument{kind: PackageKind, name: pkg.Metadata.Name, path: src.path, line: src.line, node: src.node})
 	return &pkg
+}
+
+// refuseAnnotations fails for the annotations of a component, which a model's
+// component has and a package's has not (docs/kurel/design.md §3.5).
+func (l *loader) refuseAnnotations(src packageSource) {
+	spec := field(src.node.Content[0], "spec")
+	if spec == nil {
+		return
+	}
+	components := field(spec, "components")
+	if components == nil || components.Kind != yaml.SequenceNode {
+		return
+	}
+	for _, c := range components.Content {
+		for i := 0; c.Kind == yaml.MappingNode && i+1 < len(c.Content); i += 2 {
+			if k := c.Content[i]; k.Value == "annotations" {
+				l.fail(src.path, k.Line, "field annotations not found in component %q of a package: the metadata trait gives a component its labels and annotations", clip(scalarField(c, "id")))
+			}
+		}
+	}
 }
 
 // joinFiles gives pkg the data files of the package: those on disk and those of

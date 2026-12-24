@@ -197,6 +197,15 @@ func TestLoadRefuses(t *testing.T) {
 			map[string]string{"p.yaml": valid + "  celEnv: \"1\"\n"},
 			[]string{"p.yaml: line ", "field celEnv not found"},
 		},
+		// design.md §3.5: labels and annotations come from the metadata trait alone
+		"annotations of a component": {
+			map[string]string{"p.yaml": valid + "      annotations:\n        a: b\n"},
+			[]string{`p.yaml: line 17: field annotations not found in component "web" of a package`, "metadata trait"},
+		},
+		"empty annotations of a component, beside another unknown field": {
+			map[string]string{"p.yaml": valid + "      annotations: {}\n  celEnv: \"1\"\n"},
+			[]string{`field annotations not found in component "web"`, "field celEnv not found"},
+		},
 		"anchor": {
 			map[string]string{"p.yaml": packageHead + "  locals: &l []\n" + packageBody},
 			[]string{"p.yaml: line 7: YAML anchors, aliases and merge keys are not supported"},

@@ -208,7 +208,8 @@ A trait's lines begin with `trait <key>` and name the carrier. In a build a line
 the application wrote; for a model inside a model it adds the inner name where that differs, as in
 `component "web" (part "web-db")`. A direct call of `Compiled.Expand` or `Compiled.ManifestInlines`
 has no application, so its lines name the `self.name` of its scope. The transformer's own prefix
-stays before the first line.
+stays before the first line. The checks of a package (`(*Package).Expand`) name the package and no
+component: `package shop.example.org: <message> (spec.checks[0])`.
 
 A local that fails does not hide the checks: they run over the locals computed before it, a check
 that then errors is left out, and the local's error follows the lines of the failed checks. A check
@@ -1037,6 +1038,8 @@ identity names one definition: a changed model under the same identity must use 
 | `(*Model).Key()` | The identity with the version in the canonical form (`name@v2.0.0`). The registry returns a version as it was registered, so compare and store this form (`oam.TypeID.Canonical`). |
 | `model.CheckInputs(inputs, groups)` | Holds the input declarations of a document that is no model, and its exclusive groups, to the rules of a model's inputs, with the same refusals, and returns the declarations to use for the values; those given are not changed. A group may be `required: true`, which the caller enforces. For `pkg/kurel`. |
 | `model.FillInputs(schemas, written)` | Returns `written` with every declared default filled in, at every depth, as a build of a model fills them. It validates nothing and does not change `written`. |
+| `model.CompilePackage(d)` | Compiles the expressions of a package document, for `pkg/kurel`. The scope is a model's, except `self`: `self.name` is the application name, with `self.namespace`, `self.package.name` and `self.package.version`, and no `self.application` or `self.selector`. It holds inputs, locals, checks and components to a model's rules, and a refusal names the package. |
+| `(*Package).Expand(ctx, tr, build, componentName)` | Fills `build.Inputs` with their defaults and builds the components as `(*Compiled).Expand` does, a component that states no name taking `<application>-<id>`. Returns the components and, for each, the id of its entry. |
 | `model.RefuseIndirection(n)` | Fails on the first anchor, alias or merge key of a YAML node tree, naming its line. It is the check `Load` makes, for a loader of another document with the same rule (`pkg/kurel`). |
 | `model.RefuseNullElements(n, doc)` | Fails on a null element of a typed list of the content node `n` (the root of a document, not the document node), which decodes into the type `doc`, and on two keys of free-form content that YAML reads as one. A null element inside free-form content is kept. It is the check `Load` makes, for the same use. |
 

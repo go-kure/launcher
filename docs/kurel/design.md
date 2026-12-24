@@ -536,7 +536,7 @@ components:
           name: tls
           class: internal
   - id: worker
-    name: "${ self.name }-${ w.name }"
+    name: "${ self.name }-${ string(w.name) }"   # a field of the loop entry is untyped: convert it
     type: worker@v1
     forEach:                                    # one component per list entry
       as: w
@@ -711,9 +711,10 @@ policies:
   - name: order
     type: dependency
     properties:
-      components:            # each comes after the one above it in the output
-        - migrate
-        - api
+      rules:
+        - component: api     # a component id; api comes after migrate in the output
+          dependsOn:
+            - migrate
 ```
 
 - **Output order only, never a wait**. kurel writes YAML and stops.
@@ -894,7 +895,7 @@ workers:
 | Rule | Detail |
 |---|---|
 | Order | Schema default, then which features are on, then the presets picked by the value `presets`, then each `--values` file, then each `--set`. The later one wins. For `facts` there is no order: the values may only add a fact the platform file does not state; a value for a fact the platform file states stops the build (§5.1). |
-| Merge | Maps merge key by key. A list or a scalar replaces. An explicit `null` removes the key, so the default applies again. A default written on an object applies only while nobody writes that object; a default on each field stays. |
+| Merge | Maps merge key by key. A list or a scalar replaces. An explicit `null` removes the key, so the default applies again. A default written on an object applies only while nobody writes that object: writing one key of it drops the whole default, so put the default on each field to keep it. An image input will merge part by part (go-kure/launcher#2079). |
 | `--set path=value` | The schema gives the type, so there is one flag and not Helm's four (below). |
 | Check | The merged values are checked against the schema, then the checks run, before anything is generated. |
 | Plain data | A value is never evaluated. The `secrets` key renames a Secret or a store key (§7); it never holds a secret value. |
@@ -2551,7 +2552,7 @@ transitional `Render` (`pkg/kurel/render.go`). This design adds:
 | `Load(fs.FS)` and `LoadDocuments([][]byte)` | Reads a package from files, or from documents a service stores. Returns the package and its digest (§9 item 7), computed while loading (first release). |
 | `Describe(pkg[, profileSpec])` | Inputs schema, preset groups, the class properties and class inputs with their kinds and aliases, the `secret` traits with their assumed Secret names and store keys, the platform questions (every `platform.*` call with its literal argument, a `platform.domain` over a class input listed once per alias), every `image` input with its default; with a profile, the answer to each question. No values. First release: `kurel describe` prints its result and computes nothing of its own. |
 | `Pack(pkg)`, `Unpack(documents)` | The two forms of §3.9. *Later (§12.3).* |
-| `Expand(pkg, name, namespace, values, profileSpec)` | Checks the values and evaluates the package into an OAM Application. |
+| `Expand(ctx, transformer, pkg, name, namespace, values, profile)` | Checks the values and evaluates the package into an OAM Application. The caller gives the `oam.Transformer`, with its kinds registered and declared. |
 | `Build(...)` | `Expand`, the pipeline with every built-in registered, the checks on the final objects. Returns the objects and a report. |
 | `Transformer.CanFill(traitType, profileSpec)` | Says what a profile lacks for a trait type, nothing when it can fill it: each top-level class property needs a class with a `type` in its `of` list, and each API kind the trait states needs to be served, by `apis` or by a class of the same group and version (a `networking.k8s.io/v1/NetworkPolicy` only by its own `apis` entry). A built-in states every kind it can write outside Kubernetes' own groups, and none of those groups, so none is asked for. A gap can be too strict: `monitoring` without rules, on a component with a Service, writes only a VMServiceScrape, yet a profile that lists only that kind gets VMRule and VMPodScrape as gaps. A need of one use only is not checked. |
 | A JSON Schema conversion | Turns a property schema, and the whole schema of a trait or a component, into JSON Schema 2020-12 (below). |

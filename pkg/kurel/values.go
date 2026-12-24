@@ -143,27 +143,60 @@ func (m *merged) at(keys []string) string {
 }
 
 // writer is who wrote path, or else the nearest map or list that holds it. A key
-// may hold a dot, so the longest key that fits is taken at each step. A key may
-// be empty too, so a dot is always followed by a key.
+// may hold a dot or a bracket, so of the keys that fit at a step the one is taken
+// below which the rest of the path is found in the values, and else the longest.
+// A key may be empty too, so a dot is always followed by a key.
 func (m *merged) writer(path string) string {
-	at := &m.wrote
+	at, values := &m.wrote, m.tree
 	for rest := "." + path; ; {
 		after, more := strings.CutPrefix(rest, ".")
 		if !more {
 			return at.source
 		}
-		found, ok := "", false
+		found, ok, holds := "", false, false
 		for key := range at.keys {
 			left, fits := strings.CutPrefix(after, key)
-			if fits && (!ok || len(key) > len(found)) && (left == "" || left[0] == '.' || left[0] == '[') {
-				found, ok = key, true
+			if !fits || left != "" && left[0] != '.' && left[0] != '[' {
+				continue
+			}
+			leads := reaches(values[key], left)
+			if !ok || leads && !holds || leads == holds && len(key) > len(found) {
+				found, ok, holds = key, true, leads
 			}
 		}
 		if !ok {
 			return at.source
 		}
 		at, rest = at.keys[found], after[len(found):]
+		values, _ = values[found].(map[string]any)
 	}
+}
+
+// reaches tells whether path, the rest of a path below value, names a value in it.
+func reaches(value any, path string) bool {
+	if path == "" {
+		return true
+	}
+	switch v := value.(type) {
+	case map[string]any:
+		after, ok := strings.CutPrefix(path, ".")
+		if !ok {
+			return false
+		}
+		for key, below := range v {
+			if left, fits := strings.CutPrefix(after, key); fits && reaches(below, left) {
+				return true
+			}
+		}
+	case []any:
+		index, left, ok := strings.Cut(path, "]")
+		if !ok || !strings.HasPrefix(index, "[") {
+			return false
+		}
+		i, err := strconv.Atoi(index[1:])
+		return err == nil && i >= 0 && i < len(v) && reaches(v[i], left)
+	}
+	return false
 }
 
 // setValue is the value text stands for at path, by the declaration there. A path
