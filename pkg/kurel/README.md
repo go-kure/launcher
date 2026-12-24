@@ -132,8 +132,9 @@ exp, err := kurel.Expand(ctx, t, pkg, "shop", "apps", values, profile)
 The caller gives the Transformer, with its kinds registered and declared, and both names: the name a DNS-1123
 subdomain, the namespace a DNS-1123 label. In this order:
 
-1. The input declarations are checked and every expression is compiled, so a package that cannot work is
-   refused whatever its values. An expression reads `inputs.*`, `locals.*`, the loop variable, `self.name`
+1. The input declarations are checked, every expression is compiled and `spec.policies` is read, all before
+   the values. A policy is a `dependency` with a name of its own, a DNS-1123 subdomain, and `rules` that name
+   components by `id`. An expression reads `inputs.*`, `locals.*`, the loop variable, `self.name`
    (the application name), `self.namespace`, `self.package.name`, `self.package.version` and the outputs of an
    earlier component without `forEach`. `files`, `filesBase64` and the `platform.*` functions are not built
    yet, so a package that uses one is refused.
@@ -142,9 +143,9 @@ subdomain, the namespace a DNS-1123 label. In this order:
    order. A component whose `when` is false is left out. A component that states no name takes
    `<name>-<id>`; each name is a DNS-1123 subdomain that no other component has. The name of a component with
    `forEach` must read the loop variable: one without it, or with no name, is refused when compiled.
-4. `spec.policies`: only `dependency`, its `rules` naming components by `id`. Each id becomes the names of its
-   components: every one of a `forEach` entry, and none of a switched-off one, whose rule or policy goes when
-   nothing is left of it.
+4. In the policies, each id becomes the names of its components: every one of a `forEach` entry, and none of a
+   switched-off one, whose rule or policy goes when nothing is left of it. `Expand` does not order the
+   components: `Transform` does, and it refuses a cycle.
 
 A package gives at most 50 components (`model.MaxComponents`), and at least one. A component whose type is a
 model is lowered later, by `Transform`, under that build's own limits. `Expand` has no limit over the whole
