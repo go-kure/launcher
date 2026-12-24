@@ -49,6 +49,10 @@ func TestRefuseRenamedProbedPort(t *testing.T) {
 		{"a patch of the web port without a name", patch([]corev1.ContainerPort{{ContainerPort: 9090}}, nil, nil, nil), "", generated, ""},
 		{"a patch that names the port as an authored portName does", patch(rename, nil, nil, nil), "http", []corev1.ContainerPort{{Name: "http", ContainerPort: 9090}}, ""},
 		{"no generated web port (listenLocal)", patch(rename, nil, nil, nil), "", nil, ""},
+		// Under listenLocal only a probe of the patch's own names a port.
+		{"listenLocal, probes with a command or of timing fields", patch(rename, exec, timed, nil), "", nil, ""},
+		{"listenLocal, a probe by portName", patch(rename, nil, nil, http(intstr.FromString("web"))), "", nil, `the patch's readiness probe names portName "web"`},
+		{"listenLocal, a probe by a port the patch names", patch(rename, nil, nil, http(intstr.FromString("http"))), "http", nil, ""},
 		// This helper judges a name on no port only: a port the patch adds
 		// under portName's name, at another number, is held by
 		// refuseProbedPortAtOtherNumber (go-kure/launcher#2044).

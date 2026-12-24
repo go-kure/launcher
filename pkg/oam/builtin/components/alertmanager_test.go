@@ -586,11 +586,11 @@ func alertmanagerRefusals(notA string) []struct {
 			`the Prometheus operator's liveness probe names; that probe then names a port the container does not have and fails, which restarts the container;`},
 		{"a patch that renames the web port and points a probe at portName", container(map[string]any{"name": "alertmanager", "ports": []any{httpPortAt(9093)},
 			"livenessProbe": probeOn("tcpSocket", 9093), "readinessProbe": probeOn("httpGet", "web")}),
-			`the Prometheus operator's readiness probe names;`},
+			`the patch's readiness probe names;`},
 		{"a patch that renames the web port and gives a probe two handler types", container(map[string]any{"name": "alertmanager", "ports": []any{httpPortAt(9093)},
 			"livenessProbe":  map[string]any{"exec": map[string]any{"command": []any{"true"}}, "httpGet": map[string]any{"port": "web"}},
 			"readinessProbe": probeOn("httpGet", 9093)}),
-			`the Prometheus operator's liveness probe names;`},
+			`the patch's liveness probe names;`},
 		{"two patched ports of one name", container(map[string]any{"name": "config-reloader", "ports": []any{
 			map[string]any{"name": "metrics", "containerPort": 9000},
 			map[string]any{"name": "metrics", "containerPort": 9001},

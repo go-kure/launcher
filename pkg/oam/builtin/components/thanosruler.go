@@ -135,7 +135,7 @@ func (h *ThanosRulerHandler) PropertySchema() map[string]oam.PropertySchema {
 			"One reference: ruleNamespace and ruleName, both required."),
 		"logLevel":            withEnum(text("logLevel: the log level of Thanos Ruler: debug, info, warn or error."), orEmpty(monitoringLogLevels)...),
 		"logFormat":           withEnum(text("logFormat: the log format of Thanos Ruler: logfmt or json."), orEmpty(monitoringLogFormats)...),
-		"portName":            text("portName: the name of the web port on the pods and the governing Service. Unset, the API fills web; an empty one is refused, since the API server would replace it. A name the API refuses for a port (not an IANA service name: at most 15 characters, lower-case letters, digits and -) is refused where the operator writes it, and so is grpc, the port the operator adds beside it. On the thanos-ruler container, unless listenLocal is set, both are judged as the pods run the web port once a thanos-ruler entry of containers is merged over it by port number: an entry at 10902 that names the port leaves portName out of the container, and one that renames grpc frees that name. On the governing Service, unless serviceName is set, grpc is refused whatever an entry says. The Service resolves portName and grpc by name over every container of the pod in order, TCP ports only, so each stays on a TCP port at 10902 and 10901 (grpc also where listenLocal is set), and a port an entry makes UDP does not resolve."),
+		"portName":            text("portName: the name of the web port on the pods and the governing Service. Unset, the API fills web; an empty one is refused, since the API server would replace it. A name the API refuses for a port (not an IANA service name: at most 15 characters, lower-case letters, digits and -) is refused where the operator writes it, and so is grpc, the port the operator adds beside it. On the thanos-ruler container, unless listenLocal is set, both are judged as the pods run the web port once a thanos-ruler entry of containers is merged over it by port number: an entry at 10902 that names the port takes portName off that port (it can still add the name on another one), and one that renames grpc frees that name. On the governing Service, unless serviceName is set, grpc is refused whatever an entry says. The Service resolves portName and grpc by name over every container of the pod in order, TCP ports only, so each stays on a TCP port at 10902 and 10901 (grpc also where listenLocal is set), and a port an entry makes UDP does not resolve."),
 		"evaluationInterval":  text("evaluationInterval: the interval between two evaluations of the rules. Unset, the API fills 15s; an empty one is refused, since the API server would replace it." + duration),
 		"resendDelay":         text("resendDelay: the least time before an alert is sent to Alertmanager again." + duration),
 		"ruleOutageTolerance": text("ruleOutageTolerance: the longest outage of the query endpoints after which the for state of an alert is still restored. Refused below Thanos v0.30.0, where the operator drops it." + duration),
@@ -403,8 +403,9 @@ func thanosRulerServicePorts(spec *monitoringv1.ThanosRulerSpec) []servicePort {
 // pods run the ports). So the
 // container's web port is judged as the pods run it, after a thanos-ruler patch's ports are merged
 // into the operator's by number (:494, runPorts): a patch that names port
-// 10902 otherwise leaves portName out of the container, and one that renames
-// the grpc port frees that name. Where the patch renames neither, a portName
+// 10902 otherwise takes portName off that port (it can still add the name on
+// another one), and one that renames the grpc port frees that name. Where the
+// patch renames neither, a portName
 // that is not a port name, or is the name another port of the container has,
 // is refused; a clash with a port the patch adds is the shared port check's
 // (refuseDuplicatePortNames). The Service's half is held whatever the patch

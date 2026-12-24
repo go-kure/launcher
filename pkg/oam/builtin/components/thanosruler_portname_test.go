@@ -200,11 +200,11 @@ func (s trShape) refusals() []string {
 		out = append(out, "the Service has two ports named grpc")
 	}
 
-	// The readiness probe, unless listenLocal makes it an exec probe. One that
-	// names portName needs a port of that name in the container; the
-	// operator's own, which a patch that sets no handler leaves, needs it at
-	// the web port. A handler of the patch's names its port itself.
-	if p := trProbes[s.probe]; !s.listenLocal && (p.kind == "" || p.names == "portName") {
+	// The readiness probe. One that names portName needs a port of that name in
+	// the container; the operator's own, which a patch that sets no handler
+	// leaves, needs it at the web port, and is an exec probe under listenLocal.
+	// A handler of the patch's names its port itself.
+	if p := trProbes[s.probe]; p.names == "portName" || p.kind == "" && !s.listenLocal {
 		first := slices.IndexFunc(ruler, func(q trPort) bool { return q.name == web })
 		switch {
 		case first < 0:
@@ -358,6 +358,10 @@ func TestThanosRuler_ServicePortOverThePod(t *testing.T) {
 			map[string]any{"containers": []any{renamed, listed("first", port("web", 10902, "")), listed("second", port("web", 9000, ""))}}, ""},
 		{"the first listed container with web is at 9000",
 			map[string]any{"containers": []any{renamed, listed("first", port("web", 9000, "")), listed("second", port("web", 10902, ""))}},
+			"the first TCP port of the pod with that name is at 9000, so it reaches the wrong port"},
+		{"a listed container's grpc before a restartable init container's",
+			map[string]any{"listenLocal": true, "containers": []any{grpcRenamed, listed("first", port("grpc", 9000, ""))},
+				"initContainers": []any{map[string]any{"name": "side", "image": image, "restartPolicy": "Always", "ports": []any{port("grpc", 10901, "")}}}},
 			"the first TCP port of the pod with that name is at 9000, so it reaches the wrong port"},
 		{"grpc on a restartable init container",
 			map[string]any{"listenLocal": true, "containers": []any{grpcRenamed},
