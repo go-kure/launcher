@@ -97,13 +97,17 @@ var (
 
 // traitObjectName is the name of the object a configmap, secret, pvc,
 // certificate or cilium-networkpolicy trait creates: `<component>-<name>`, name
-// being the trait's `name`, so that two components, or two applications, that
+// being the trait's `name`, so that two components with different names that
 // write one name do not write one object (go-kure/launcher#2075). It is
 // composed, so it is shortened with a digest when it is too long, as every
 // default is. A lowering rule that set the whole name keeps it
-// (oam.Trait.SetObjectName).
+// (oam.Trait.SetObjectName), or is refused when no object can carry it.
 func traitObjectName(trait *oam.Trait, component, name string) (string, error) {
 	if whole := trait.ObjectName(); whole != "" {
+		if errs := validation.IsDNS1123Subdomain(whole); len(errs) > 0 {
+			return "", errors.Errorf("the object name %q that a lowering rule set (oam.Trait.SetObjectName) is not a valid DNS-1123 subdomain: %s",
+				whole, strings.Join(errs, "; "))
+		}
 		return whole, nil
 	}
 	return oam.GeneratedName(component, name)

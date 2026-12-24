@@ -1303,10 +1303,10 @@ traits:
       dataSourceRef:
         apiGroup: volsync.backube
         kind: ReplicationDestination
-        name: data-restore          # <sourcePVC>-restore
+        name: db-data-restore       # <sourcePVC>-restore
   - type: volsync
     properties:
-      sourcePVC: data
+      sourcePVC: db-data            # the whole claim name: component "db", name "data"
       schedule: "@daily"
       restore:
         capacity: 10Gi
@@ -2004,8 +2004,11 @@ the name before the suffix, a `-`, 10 hex characters of its sha256, and the suff
 
 **The object a `configmap`, `secret`, `pvc`, `certificate` or `cilium-networkpolicy` trait
 creates is named `<component>-<name>`** (go-kure/launcher#2075), `name` being the trait's
-required property, so two components, or two applications, that write one `name` do not write
-one object. It is shortened as above when it is too long. A property that refers to the object
+required property, so two components with different names that write one `name` do not write
+one object. It does not keep apart two applications in one namespace with a same-named
+component, or two pairs that join to one string (`shop` + `api-data`, `shop-api` + `data`): one
+build refuses such a pair, two separate builds do not see each other. It is shortened as above
+when it is too long. A property that refers to the object
 (a volume's `claimName`, `configMapName` or `secretName`, `envFrom`, `valueFrom`, a `volsync`
 `sourcePVC`, a Flux `valuesFrom`, an `ingress` `tls[].secretName`) is written with the whole
 name and is not rewritten: a short name refers to whatever else has it, and waits in the

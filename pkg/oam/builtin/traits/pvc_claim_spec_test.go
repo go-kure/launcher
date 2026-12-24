@@ -76,11 +76,11 @@ func TestPVCHandler_Apply_RejectsClaimSpecFields(t *testing.T) {
 		props map[string]any
 		want  string
 	}{
-		"dataSource":          {map[string]any{"dataSource": map[string]any{"kind": "PersistentVolumeClaim", "name": "golden"}}, `PVC "disk": dataSource: not authorable — superseded by dataSourceRef`},
-		"empty selector":      {map[string]any{"selector": map[string]any{}}, `PVC "disk": selector: empty selector`},
-		"invalid volume name": {map[string]any{"volumeName": "PV_Archive"}, `PVC "disk": volumeName: invalid name "PV_Archive"`},
-		"data source ref":     {map[string]any{"dataSourceRef": map[string]any{"kind": "VolumeSnapshot", "name": "nightly"}}, `PVC "disk": dataSourceRef: kind must be PersistentVolumeClaim`},
-		"attributes class":    {map[string]any{"volumeAttributesClassName": "Gold_Class"}, `PVC "disk": volumeAttributesClassName: invalid name "Gold_Class"`},
+		"dataSource":          {map[string]any{"dataSource": map[string]any{"kind": "PersistentVolumeClaim", "name": "golden"}}, `PVC "api-disk": dataSource: not authorable — superseded by dataSourceRef`},
+		"empty selector":      {map[string]any{"selector": map[string]any{}}, `PVC "api-disk": selector: empty selector`},
+		"invalid volume name": {map[string]any{"volumeName": "PV_Archive"}, `PVC "api-disk": volumeName: invalid name "PV_Archive"`},
+		"data source ref":     {map[string]any{"dataSourceRef": map[string]any{"kind": "VolumeSnapshot", "name": "nightly"}}, `PVC "api-disk": dataSourceRef: kind must be PersistentVolumeClaim`},
+		"attributes class":    {map[string]any{"volumeAttributesClassName": "Gold_Class"}, `PVC "api-disk": volumeAttributesClassName: invalid name "Gold_Class"`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			props := map[string]any{"name": "disk", "size": "5Gi"}

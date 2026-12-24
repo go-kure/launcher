@@ -106,8 +106,12 @@ them apart across applications is the consumer's job, through the `Naming` hook.
 The object a `configmap`, `secret`, `pvc`, `certificate` or `cilium-networkpolicy` trait
 creates is named `<component>-<name>`, from the component's name and the trait's required
 `name` (the Certificate and the Secret it writes both), shortened with a digest when it is too
-long (go-kure/launcher#2075). So two components, or two applications, that write one `name` do
-not write one object. It has no role: the hook is not asked, by design. The trait claims the
+long (go-kure/launcher#2075). So two components with different names that write one `name` do
+not write one object. The object is only as unique as the two parts make it: two applications in
+one namespace that each have a component `web` still write one `web-config`, and the parts are
+joined with `-`, so component `shop` with `name: api-data` and component `shop-api` with
+`name: data` make one name. One build refuses such a pair; two separate builds do not see each
+other. It has no role: the hook is not asked, by design. The trait claims the
 name, so a second owner of it is refused as under any role. A property that refers to the
 object is written with the whole name and is never rewritten; a short name refers to whatever
 else has it. A cluster that holds the object under another name keeps nothing of it here: a
