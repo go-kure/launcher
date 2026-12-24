@@ -28,8 +28,7 @@ func (h *PrometheusRuleHandler) CanHandle(componentType string) bool {
 }
 
 // PropertySchema declares every top-level monitoringv1.PrometheusRuleSpec
-// field by its json name. A group is an open object whose content is checked
-// by the strict decode, not by this schema.
+// field by its json name, and every field below one (go-kure/launcher#2069).
 func (h *PrometheusRuleHandler) PropertySchema() map[string]oam.PropertySchema {
 	return derivedSchema("prometheusrule", h.schema)
 }

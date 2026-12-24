@@ -28,8 +28,7 @@ func (h *ServiceMonitorHandler) CanHandle(componentType string) bool {
 }
 
 // PropertySchema declares every top-level monitoringv1.ServiceMonitorSpec
-// field by its json name. Structured fields are open objects whose content is
-// checked by the strict decode, not by this schema.
+// field by its json name, and every field below one (go-kure/launcher#2069).
 func (h *ServiceMonitorHandler) PropertySchema() map[string]oam.PropertySchema {
 	return derivedSchema("servicemonitor", h.schema)
 }
