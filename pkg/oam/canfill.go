@@ -27,11 +27,13 @@ type FillGap struct {
 // Each class property at the top level of the type's properties needs a class of
 // one of its kinds, and each platform need without a When needs every kind it
 // states to be served (ClusterProfileSpec.ServesAPI). A need that states no
-// kinds is met only by an `apis` entry that is its Capability as written.
+// kinds is met only by an `apis` entry that is its Capability as written; one
+// that states neither asks for nothing.
 //
-// The kinds of a need are all the type can write, so a gap can be too strict:
-// `monitoring` without rules writes only a VMServiceScrape, yet a profile that
-// lists only that kind gets VMRule and VMPodScrape as gaps.
+// A built-in trait states every kind of a need it can write, not what one use
+// writes, so a gap can be too strict: `monitoring` without rules, on a component
+// with a Service, writes only a VMServiceScrape, yet a profile that lists only
+// that kind gets VMRule and VMPodScrape as gaps.
 //
 // An empty answer covers those alone. A need with a When, which only one use of
 // the type has, is not checked: today that is the built-in `expose`, which a

@@ -22,9 +22,10 @@ const (
 	// KeyContract holds a type's contract "family", "version" and
 	// "deprecationMessage", each where stated.
 	KeyContract = "x-launcher-contract"
-	// KeyAPIKinds lists, on a type, every API kind it can write, as
-	// group/version/Kind: the PlatformNeed.Kinds of the needs without a When. One
-	// use of the type may write fewer.
+	// KeyAPIKinds lists, on a type, the API kinds its needs state, as
+	// group/version/Kind: the PlatformNeed.Kinds of the needs without a When. A
+	// built-in trait states every kind it can write outside Kubernetes' own
+	// groups, so one use of it may write fewer.
 	KeyAPIKinds = "x-launcher-api-kinds"
 	// KeyPlatformReserved is PropertySchema.PlatformReserved: true where the
 	// property is the platform's to write.
