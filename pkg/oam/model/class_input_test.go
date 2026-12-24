@@ -491,6 +491,71 @@ func TestTraitRule_UnwrittenClassInputIsResolvedOnce(t *testing.T) {
 	}
 }
 
+// A class field of a group that is switched off, left out or written null, is no error and
+// chooses no class: the part the group gates is not built.
+func TestClassInput_InASwitchedOffGroup(t *testing.T) {
+	const inputs = "    cfg:\n      type: object\n      properties:\n        enabled:\n          type: boolean\n" +
+		"        storage:\n          type: class\n          of: [" + scKind + "]\n"
+	// A field of an object input reads as dyn, so the gate compares it to be a bool.
+	const when = "      when: \"${ inputs.cfg.enabled == true }\"\n"
+	gatedModel := classModel(inputs, strings.Replace(volumeParts("${ inputs.cfg.storage }"),
+		"      name: app\n", "      name: app\n"+when, 1)+plainParts)
+	gatedTrait := strings.Replace(volumeDoc(inputs, "${ inputs.cfg.storage }"),
+		"      name: extra\n", "      name: extra\n"+when, 1) + plainParts
+	for _, doc := range []struct {
+		name     string
+		register func(t *testing.T) *oam.Transformer
+		comps    func(props map[string]any) []oam.Component
+	}{
+		{
+			"a model",
+			func(t *testing.T) *oam.Transformer { tr, _ := registered(t, gatedModel); return tr },
+			func(props map[string]any) []oam.Component {
+				return []oam.Component{{Name: "orders", Type: webappType, Properties: props}}
+			},
+		},
+		{
+			"a trait document",
+			func(t *testing.T) *oam.Transformer { tr, _ := registeredTrait(t, gatedTrait); return tr },
+			func(props map[string]any) []oam.Component { return stamped("orders", props) },
+		},
+	} {
+		for _, tc := range []struct {
+			name    string
+			cfg     map[string]any
+			classes []string
+		}{
+			{"off, left out", map[string]any{"enabled": false}, nil},
+			{"off, null", map[string]any{"enabled": false, "storage": nil}, nil},
+			// The control: the same documents choose a class once the group is on.
+			{"on", map[string]any{"enabled": true, "storage": "fast"}, []string{"nvme"}},
+		} {
+			t.Run(doc.name+", "+tc.name, func(t *testing.T) {
+				tr := doc.register(t)
+				app := &oam.Application{
+					APIVersion: oam.SupportedAPIVersion, Kind: "Application",
+					Metadata: oam.Metadata{Name: "shop", Namespace: "demo"},
+					Spec:     oam.ApplicationSpec{Components: doc.comps(map[string]any{"cfg": tc.cfg})},
+				}
+				if _, err := tr.ValidateAuthoredProperties(app); err != nil {
+					t.Fatalf("ValidateAuthoredProperties: %v", err)
+				}
+				_, res, err := tr.TransformWithPolicy(app, oam.TransformContext{Namespace: "demo", Classes: storageClasses()})
+				if err != nil {
+					t.Fatalf("TransformWithPolicy: %v", err)
+				}
+				var got []string
+				for _, c := range res.Classes {
+					got = append(got, c.Class)
+				}
+				if !reflect.DeepEqual(got, tc.classes) {
+					t.Errorf("classes = %v, want %v", got, tc.classes)
+				}
+			})
+		}
+	}
+}
+
 // A trait document gets the alias its user wrote, not the class name the engine resolves for a
 // trait that builds objects: its parts resolve the alias themselves.
 func TestTraitRule_ClassInputReachesAClaim(t *testing.T) {
