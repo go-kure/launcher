@@ -2,6 +2,7 @@ package kurel
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"reflect"
 	"strings"
@@ -262,6 +263,43 @@ func TestCheckValues_Facts(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			requireRefusal(t, CheckValues(context.Background(), pkg, tc.values, stated), tc.want...)
 		})
+	}
+}
+
+// A platform service takes a values file from a user, so merging costs in step with
+// its size: two files of about 1 MiB of short keys, then one that replaces every
+// small map by a scalar.
+func TestMergeValues_LargeFiles(t *testing.T) {
+	const groups, maps = 100, 100
+	var full, flat strings.Builder
+	for g := range groups {
+		fmt.Fprintf(&full, "g%d:\n", g)
+		fmt.Fprintf(&flat, "g%d:\n", g)
+		for m := range maps {
+			fmt.Fprintf(&full, " m%d: {a: 1, b: 1, c: 1, d: 1, e: 1, f: 1, g: 1, h: 1, i: 1, j: 1, k: 1, l: 1, m: 1, n: 1, o: 1, p: 1}\n", m)
+			fmt.Fprintf(&flat, " m%d: 2\n", m)
+		}
+	}
+	got, err := mergeValues(nil, Values{Files: files(full.String(), full.String(), flat.String())})
+	if err != nil {
+		t.Fatalf("mergeValues: %v", err)
+	}
+	if len(got.tree) != groups {
+		t.Fatalf("%d groups, want %d", len(got.tree), groups)
+	}
+	for name, group := range got.tree {
+		under, ok := group.(map[string]any)
+		if !ok || len(under) != maps {
+			t.Fatalf("%s = %v", name, group)
+		}
+		for key, value := range under {
+			if value != 2 {
+				t.Fatalf("%s.%s = %v, want 2", name, key, value)
+			}
+		}
+	}
+	if source := got.writer("g7.m7.a"); source != "c.yaml" {
+		t.Errorf("writer of g7.m7.a = %q, want c.yaml", source)
 	}
 }
 

@@ -91,8 +91,8 @@ func (m *merged) blame(err error, groups []oam.ExclusiveGroup) error {
 	for _, g := range groups {
 		var written []string
 		for _, key := range slices.Sorted(slices.Values(g.Keys)) {
-			if source, ok := m.writers[key]; ok {
-				written = append(written, key+" from "+source)
+			if at, ok := m.wrote.keys[key]; ok {
+				written = append(written, key+" from "+at.source)
 			}
 		}
 		if len(written) > 1 {
