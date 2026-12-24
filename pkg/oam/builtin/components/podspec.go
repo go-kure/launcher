@@ -785,7 +785,8 @@ func parseLabelMap(raw map[string]any, label string) (map[string]string, error) 
 	slices.Sort(keys)
 	for _, k := range keys {
 		// The key is checked before the null skip, so an invalid key is refused
-		// whatever its value rather than dropped with a null one.
+		// here whatever its value. A build does not get that far with a null
+		// one: the schema check drops it, as it does under any typed map.
 		if errs := validation.IsQualifiedName(k); len(errs) > 0 {
 			return nil, errors.Errorf("%s: invalid label key %q: %s", label, k, strings.Join(errs, "; "))
 		}

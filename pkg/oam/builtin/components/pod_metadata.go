@@ -58,8 +58,8 @@ func schemaPodMetadata(kind string) oam.PropertySchema {
 			"annotations over the size the API server accepts, the application or the component label with another value than launcher's." +
 			" A key the platform reserves is refused as on any pod template.",
 		Properties: map[string]oam.PropertySchema{
-			"labels":      {Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: "Labels for the pod template, as a map of strings."},
-			"annotations": {Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: "Annotations for the pod template, as a map of strings."},
+			"labels":      withStringValues(oam.PropertySchema{Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: "Labels for the pod template, as a map of strings."}),
+			"annotations": withStringValues(oam.PropertySchema{Type: oam.PropertyTypeObject, AdditionalProperties: true, Description: "Annotations for the pod template, as a map of strings."}),
 		},
 	}
 }

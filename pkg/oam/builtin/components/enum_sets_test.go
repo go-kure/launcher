@@ -78,8 +78,9 @@ var enumOpenSets = map[string]string{
 }
 
 // enumOpenFields lists, per "<component>.<path>", a field whose type has a fixed
-// set and that takes any value here: its CRD puts no set on it
-// (TestCRDSchemas_SetsTakeWhatTheCRDTakes holds that).
+// set and that publishes none: its CRD puts no set on it
+// (TestCRDSchemas_SetsTakeWhatTheCRDTakes holds that), or the reason stands
+// beside the entry.
 var enumOpenFields = map[string]bool{
 	"imageupdateautomation.policySelector.matchExpressions[].operator":                      true,
 	"resourcesetinputprovider.selectors[].matchExpressions[].operator":                      true,
@@ -87,6 +88,13 @@ var enumOpenFields = map[string]bool{
 	"gateway.allowedListeners.namespaces.selector.matchExpressions[].operator":              true,
 	"gateway.listeners[].allowedRoutes.namespaces.selector.matchExpressions[].operator":     true,
 	"listenerset.listeners[].allowedRoutes.namespaces.selector.matchExpressions[].operator": true,
+
+	// The hook parser takes HTTP or HTTPS in any letter case, which a fixed set
+	// would refuse, so none is published (go-kure/launcher#2069).
+	"role-deployment.lifecycle.postStart.httpGet.scheme":                  true,
+	"role-deployment.lifecycle.preStop.httpGet.scheme":                    true,
+	"role-deployment.initContainers[].lifecycle.postStart.httpGet.scheme": true,
+	"role-deployment.initContainers[].lifecycle.preStop.httpGet.scheme":   true,
 }
 
 // enumOpenBelow lists, per "<component>.<path>", a node at and below which every

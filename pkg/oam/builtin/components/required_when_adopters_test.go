@@ -46,7 +46,10 @@ func TestRequiredWhenAdopters_VolumeSourceObjects(t *testing.T) {
 			}
 		})
 	}
-	for _, typ := range []string{"emptyDir", "configMap", "secret", "hostPath", "pvc"} {
+	t.Run("hostPath without a path", func(t *testing.T) {
+		wantErrContaining(t, site.transform(volume(map[string]any{"type": "hostPath"})), requiredWhenSentence("path", "type", "hostPath"))
+	})
+	for _, typ := range []string{"emptyDir", "configMap", "secret", "pvc"} {
 		t.Run("control: "+typ+" takes no object", func(t *testing.T) {
 			err := site.transform(volume(map[string]any{"type": typ}))
 			if err != nil && strings.Contains(err.Error(), "is required when") {

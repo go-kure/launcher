@@ -1,0 +1,356 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    launcher.gokure.dev/application: shop
+    launcher.gokure.dev/component: web
+    launcher.gokure.dev/part: web
+  name: web
+  namespace: demo
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      launcher.gokure.dev/application: shop
+      launcher.gokure.dev/component: web
+      launcher.gokure.dev/part: web
+  strategy: {}
+  template:
+    metadata:
+      annotations:
+        note: b
+      labels:
+        launcher.gokure.dev/application: shop
+        launcher.gokure.dev/component: web
+        launcher.gokure.dev/part: web
+        team: a
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - key: zone
+                operator: In
+                values:
+                - a
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - podAffinityTerm:
+              labelSelector:
+                matchLabels:
+                  launcher.gokure.dev/application: shop
+                  launcher.gokure.dev/component: web
+                  launcher.gokure.dev/part: web
+              topologyKey: kubernetes.io/hostname
+            weight: 100
+      containers:
+      - image: example.com/app:1.0.0
+        lifecycle:
+          postStart:
+            exec:
+              command:
+              - /bin/ready
+          preStop:
+            sleep:
+              seconds: 5
+        livenessProbe:
+          tcpSocket:
+            host: example.com
+            port: 9000
+          terminationGracePeriodSeconds: 10
+        name: web
+        readinessProbe:
+          failureThreshold: 4
+          httpGet:
+            host: example.com
+            httpHeaders:
+            - name: X-Check
+              value: "1"
+            - name: X-Empty
+              value: ""
+            path: /ready
+            port: 9300
+            scheme: HTTP
+          initialDelaySeconds: 1
+          periodSeconds: 2
+          successThreshold: 2
+          timeoutSeconds: 3
+        resources:
+          limits:
+            memory: 128Mi
+          requests:
+            cpu: 100m
+            memory: 128Mi
+        startupProbe:
+          grpc:
+            port: 9001
+            service: health
+        volumeMounts:
+        - mountPath: /mnt/host
+          name: host
+        - mountPath: /mnt/scratch
+          name: scratch
+        - mountPath: /mnt/memory
+          name: memory
+        - mountPath: /mnt/data
+          name: data
+        - mountPath: /mnt/shared
+          name: shared
+        - mountPath: /mnt/config
+          name: config
+        - mountPath: /mnt/keys
+          name: keys
+        - mountPath: /mnt/token
+          name: token
+        - mountPath: /mnt/cert
+          name: cert
+        - mountPath: /mnt/store
+          name: store
+        - mountPath: /mnt/info
+          name: info
+        - mountPath: /mnt/cache
+          name: cache
+        - mountPath: /mnt/model
+          name: model
+        - mountPath: /mnt/all
+          name: all
+      - image: example.com/proxy:1.0.0
+        lifecycle:
+          postStart:
+            exec:
+              command:
+              - /bin/ready
+          preStop:
+            sleep:
+              seconds: 5
+        livenessProbe:
+          tcpSocket:
+            host: example.com
+            port: 9000
+          terminationGracePeriodSeconds: 10
+        name: proxy
+        readinessProbe:
+          failureThreshold: 4
+          httpGet:
+            host: example.com
+            httpHeaders:
+            - name: X-Check
+              value: "1"
+            - name: X-Empty
+              value: ""
+            path: /ready
+            port: 9100
+            scheme: HTTP
+          initialDelaySeconds: 1
+          periodSeconds: 2
+          successThreshold: 2
+          timeoutSeconds: 3
+        resources:
+          limits:
+            memory: 128Mi
+          requests:
+            cpu: 100m
+            memory: 128Mi
+        startupProbe:
+          grpc:
+            port: 9001
+            service: health
+      initContainers:
+      - image: example.com/agent:1.0.0
+        lifecycle:
+          postStart:
+            exec:
+              command:
+              - /bin/ready
+          preStop:
+            sleep:
+              seconds: 5
+        livenessProbe:
+          tcpSocket:
+            host: example.com
+            port: 9000
+          terminationGracePeriodSeconds: 10
+        name: agent
+        readinessProbe:
+          failureThreshold: 4
+          httpGet:
+            host: example.com
+            httpHeaders:
+            - name: X-Check
+              value: "1"
+            - name: X-Empty
+              value: ""
+            path: /ready
+            port: 9200
+            scheme: HTTP
+          initialDelaySeconds: 1
+          periodSeconds: 2
+          successThreshold: 2
+          timeoutSeconds: 3
+        resources:
+          limits:
+            memory: 128Mi
+          requests:
+            cpu: 100m
+            memory: 128Mi
+        restartPolicy: Always
+        startupProbe:
+          grpc:
+            port: 9001
+            service: health
+      nodeSelector:
+        disk: fast
+      serviceAccountName: web
+      topologySpreadConstraints:
+      - labelSelector:
+          matchLabels:
+            app: web
+        maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: ScheduleAnyway
+      volumes:
+      - hostPath:
+          path: /var/log
+          type: ""
+        name: host
+      - emptyDir:
+          sizeLimit: 1Gi
+        name: scratch
+      - emptyDir:
+          medium: Memory
+          sizeLimit: 64Mi
+        name: memory
+      - name: data
+        persistentVolumeClaim:
+          claimName: web-store
+      - name: shared
+        persistentVolumeClaim:
+          claimName: existing
+      - configMap:
+          name: settings
+        name: config
+      - configMap:
+          defaultMode: 288
+          items:
+          - key: a
+            mode: 256
+            path: a
+          name: settings
+          optional: true
+        name: keys
+      - name: token
+        secret:
+          secretName: token
+      - name: cert
+        secret:
+          items:
+          - key: a
+            mode: 256
+            path: a
+          optional: false
+          secretName: cert
+      - csi:
+          driver: csi.example.com
+          fsType: ext4
+          nodePublishSecretRef:
+            name: creds
+          readOnly: true
+          volumeAttributes:
+            a: b
+        name: store
+      - downwardAPI:
+          defaultMode: 288
+          items:
+          - fieldRef:
+              apiVersion: v1
+              fieldPath: metadata.name
+            path: name
+          - path: cpu
+            resourceFieldRef:
+              containerName: web
+              divisor: 1m
+              resource: limits.cpu
+        name: info
+      - ephemeral:
+          volumeClaimTemplate:
+            metadata:
+              annotations:
+                c: d
+              labels:
+                a: b
+            spec:
+              accessModes:
+              - ReadWriteOnce
+              resources:
+                requests:
+                  storage: 1Gi
+              selector:
+                matchLabels:
+                  disk: fast
+              storageClassName: fast
+              volumeMode: Filesystem
+        name: cache
+      - image:
+          pullPolicy: IfNotPresent
+          reference: example.com/model:1.0.0
+        name: model
+      - name: all
+        projected:
+          defaultMode: 288
+          sources:
+          - configMap:
+              items:
+              - key: a
+                mode: 256
+                path: a
+              name: settings
+          - secret:
+              name: token
+              optional: true
+          - downwardAPI:
+              items:
+              - fieldRef:
+                  apiVersion: v1
+                  fieldPath: metadata.name
+                path: name
+              - path: cpu
+                resourceFieldRef:
+                  containerName: web
+                  divisor: 1m
+                  resource: limits.cpu
+          - serviceAccountToken:
+              audience: api
+              expirationSeconds: 3600
+              path: sa
+status: {}
+---
+apiVersion: v1
+automountServiceAccountToken: false
+kind: ServiceAccount
+metadata:
+  labels:
+    launcher.gokure.dev/application: shop
+    launcher.gokure.dev/component: web
+    launcher.gokure.dev/part: web
+  name: web
+  namespace: demo
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  labels:
+    launcher.gokure.dev/application: shop
+    launcher.gokure.dev/component: web
+    launcher.gokure.dev/part: web
+  name: web-store
+  namespace: demo
+spec:
+  accessModes:
+  - ReadWriteMany
+  resources:
+    requests:
+      storage: 1Gi
+  storageClassName: fast
+status: {}

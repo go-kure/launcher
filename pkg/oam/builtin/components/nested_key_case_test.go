@@ -11,6 +11,7 @@ import (
 	helmv2 "github.com/fluxcd/helm-controller/api/v2"
 	appsv1 "k8s.io/api/apps/v1"
 	batchv1 "k8s.io/api/batch/v1"
+	corev1 "k8s.io/api/core/v1"
 
 	"github.com/go-kure/launcher/pkg/oam"
 	"github.com/go-kure/launcher/pkg/oam/builtin/registry"
@@ -104,6 +105,9 @@ var nestedKeyOtherTypes = map[string]reflect.Type{
 	"hardened-statefulset": reflect.TypeFor[appsv1.StatefulSetSpec](),
 	"helm":                 reflect.TypeFor[helmv2.HelmReleaseSpec](),
 	"tls-certificate":      reflect.TypeFor[certv1.CertificateSpec](),
+	// The source objects of a volume are fields of corev1.Volume.
+	"webservice": reflect.TypeFor[corev1.PodSpec](),
+	"worker":     reflect.TypeFor[corev1.PodSpec](),
 }
 
 // foldingNodes returns the paths under schema whose declared keys the document

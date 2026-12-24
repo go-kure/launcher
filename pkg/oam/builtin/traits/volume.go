@@ -47,11 +47,10 @@ var pvcOnlyVolumeKeys = map[string]oam.PropertySchema{
 	"claimObjectName": {Type: oam.PropertyTypeString, Description: "Not supported in a trait: it names a claim, which this trait does not add."},
 }
 
-// PropertySchema declares the entry's own properties, the keys of a flat source that the
-// component's schema leaves open, and the two target fields. `mountPath` is required, but
-// Apply checks it after the refusal of a claim and the schema does not mark it: the only
-// entry that has none is a block device, which is a claim, and it must reach that refusal.
-// The keys of a claim are declared too, as not supported.
+// PropertySchema declares the entry's own properties and the two target fields.
+// `mountPath` is required, but Apply checks it after the refusal of a claim and the schema
+// does not mark it: the only entry that has none is a block device, which is a claim, and it
+// must reach that refusal. The keys of a claim are declared as not supported.
 func (h *VolumeHandler) PropertySchema() map[string]oam.PropertySchema {
 	props := components.VolumeEntrySchema().Properties
 	mountPath := props["mountPath"]
@@ -60,10 +59,6 @@ func (h *VolumeHandler) PropertySchema() map[string]oam.PropertySchema {
 	delete(props, "devicePath")
 	delete(props, "volumeMode")
 	maps.Copy(props, pvcOnlyVolumeKeys)
-	props["path"] = oam.PropertySchema{Type: oam.PropertyTypeString, Description: "hostPath only: the absolute path on the node. The environment policy decides whether a hostPath volume is allowed."}
-	props["sizeLimit"] = oam.PropertySchema{Type: oam.PropertyTypeString, Description: "emptyDir only: the size limit, as a quantity."}
-	props["configMapName"] = oam.PropertySchema{Type: oam.PropertyTypeString, Description: "configMap only: the name of the ConfigMap."}
-	props["secretName"] = oam.PropertySchema{Type: oam.PropertyTypeString, Description: "secret only: the name of the Secret."}
 	maps.Copy(props, targetProperties(true))
 	// The classes the policy refuses a volume source by (the pod check, pod_check.go): the
 	// component's own schema declares them on its `volumes` items, and the trait carries one
