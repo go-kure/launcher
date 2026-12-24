@@ -2147,6 +2147,9 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 			names := make([]string, len(result.Traits))
 			// What this rule emits came out of the rules its trait came out of.
 			marks := append(slices.Clip(trait.emissions), emission{from: &traitOrigin, on: comp.Name})
+			// The rule may share this slice with a part it emits, or keep it for
+			// another run: what is marked here is the engine's own copy.
+			result.Traits = slices.Clone(result.Traits)
 			for j := range result.Traits {
 				result.Traits[j].emissions = marks
 				result.Traits[j].origin = &traitOrigin
