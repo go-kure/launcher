@@ -153,6 +153,14 @@ refused before too, and is now refused by the schema check. The other kinds of t
 (`prometheus`, `alertmanager`, `thanosruler`) declare their top-level properties and leave the
 structured ones open.
 
+### MariaDB kinds
+
+`mariadb-backup`, `mariadb-physicalbackup`, `mariadb-restore` and `mariadb-sqljob` publish their
+fields to the full depth too, with descriptions, required marks and fixed sets generated from the
+CRDs of the linked mariadb-operator module. The build takes the documents it took. A required field
+left out was refused before and is now refused by the schema check. `mariadb` publishes its
+top-level fields, the nested fields its build requires and a few nested sets.
+
 ### Workload types
 
 `webservice`, `worker` and `role-deployment` declare their own properties rather than an API
@@ -785,7 +793,8 @@ that parent is authored. A `null` there counts as left out and is refused too: a
 value may be unset leaves out an optional parent instead.
 
 The kinds published to full depth (the core Kubernetes, Gateway API, cert-manager, External
-Secrets, CloudNativePG and Flux kinds, and the Prometheus operator's scrape and rule kinds)
+Secrets, CloudNativePG, Flux and MariaDB job kinds, and the Prometheus operator's scrape and rule
+kinds)
 require, under an optional parent too:
 
 - every generated path and every field a kind's own check refuses (`gateway`

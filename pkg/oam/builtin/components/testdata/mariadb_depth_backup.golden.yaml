@@ -1,0 +1,152 @@
+---
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: Backup
+metadata:
+  labels:
+    launcher.gokure.dev/application: shop
+    launcher.gokure.dev/component: web
+    launcher.gokure.dev/part: web
+  name: web
+  namespace: demo
+spec:
+  affinity:
+    antiAffinityEnabled: true
+    nodeAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+      - preference:
+          matchExpressions:
+          - key: disk
+            operator: Exists
+        weight: 5
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+        - matchExpressions:
+          - key: disk
+            operator: Exists
+    podAntiAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+      - podAffinityTerm:
+          labelSelector:
+            matchExpressions:
+            - key: app
+              operator: In
+              values:
+              - db
+            matchLabels:
+              team: a
+          topologyKey: kubernetes.io/hostname
+        weight: 10
+      requiredDuringSchedulingIgnoredDuringExecution:
+      - labelSelector:
+          matchExpressions:
+          - key: app
+            operator: In
+            values:
+            - db
+          matchLabels:
+            team: a
+        topologyKey: kubernetes.io/hostname
+  args:
+  - --single-transaction
+  backoffLimit: 3
+  compression: gzip
+  compressionThreads: 2
+  databases:
+  - shop
+  failedJobsHistoryLimit: 3
+  ignoreGlobalPriv: true
+  imagePullSecrets:
+  - name: registry
+  inheritMetadata:
+    annotations:
+      team: a
+    labels:
+      team: a
+  logLevel: debug
+  mariaDbRef:
+    kind: MariaDB
+    name: db
+    waitForIt: true
+  maxRetention: 24h0m0s
+  nodeSelector:
+    team: a
+  podMetadata:
+    annotations:
+      team: a
+    labels:
+      team: a
+  podSecurityContext:
+    fsGroup: 999
+    runAsNonRoot: true
+    supplementalGroups:
+    - 1000
+  priorityClassName: high
+  resources:
+    limits:
+      cpu: 100m
+      memory: 64Mi
+    requests:
+      cpu: 100m
+      memory: 64Mi
+  restartPolicy: Never
+  schedule:
+    cron: 0 2 * * *
+    suspend: false
+  securityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop:
+      - ALL
+    readOnlyRootFilesystem: true
+    runAsGroup: 999
+    runAsNonRoot: true
+    runAsUser: 999
+  serviceAccountName: backup
+  stagingStorage:
+    persistentVolumeClaim:
+      accessModes:
+      - ReadWriteOnce
+      resources:
+        requests:
+          storage: 1Gi
+      selector:
+        matchExpressions:
+        - key: app
+          operator: In
+          values:
+          - db
+        matchLabels:
+          team: a
+      storageClassName: fast
+  storage:
+    s3:
+      accessKeyIdSecretKeyRef:
+        key: key
+        name: s3-id
+      bucket: backups
+      endpoint: s3.example.com
+      prefix: db/
+      region: eu
+      secretAccessKeySecretKeyRef:
+        key: key
+        name: s3-secret
+      sessionTokenSecretKeyRef:
+        key: key
+        name: s3-token
+      ssec:
+        customerKeySecretKeyRef:
+          key: key
+          name: s3-ssec
+      tls:
+        caSecretKeyRef:
+          key: key
+          name: s3-ca
+        enabled: true
+  successfulJobsHistoryLimit: 2
+  timeZone: Europe/Brussels
+  tolerations:
+  - effect: NoSchedule
+    key: db
+    operator: Equal
+    value: "yes"
+status: {}

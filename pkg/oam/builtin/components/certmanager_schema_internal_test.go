@@ -56,8 +56,8 @@ var launcherRequired = map[string][]string{
 	"helmrelease":   {"endpoints[].port", "endpoints[].selector", "endpoints[].selector.matchLabels"},
 }
 
-// Every other field published required below the cert-manager and Flux kinds is
-// one their CRD requires: the required lists of the Kubernetes types they hold
+// Every other field published required below the cert-manager, Flux and
+// mariadb-operator job kinds is one their CRD requires: the required lists of the Kubernetes types they hold
 // (apiRequired) add none the API does not ask for.
 func TestSchemas_RequireOnlyWhatTheCRDRequires(t *testing.T) {
 	for component, c := range map[string]struct {
@@ -84,6 +84,11 @@ func TestSchemas_RequireOnlyWhatTheCRDRequires(t *testing.T) {
 		"imageupdateautomation":    {&ImageUpdateAutomationHandler{}, 12},
 		"ocirepository":            {&OCIRepositoryHandler{}, 8},
 		"resourcesetinputprovider": {&ResourceSetInputProviderHandler{}, 8},
+
+		"mariadb-backup":         {&MariadbBackupHandler{}, 46},
+		"mariadb-physicalbackup": {&MariadbPhysicalBackupHandler{}, 31},
+		"mariadb-restore":        {&MariadbRestoreHandler{}, 42},
+		"mariadb-sqljob":         {&MariadbSqlJobHandler{}, 27},
 	} {
 		var spec apiextensionsv1.JSONSchemaProps
 		for _, version := range generatedKindCRDOf(t, component).Spec.Versions {

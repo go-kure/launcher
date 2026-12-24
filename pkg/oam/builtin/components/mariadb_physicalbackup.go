@@ -28,14 +28,18 @@ func (h *MariadbPhysicalBackupHandler) CanHandle(componentType string) bool {
 }
 
 // PropertySchema declares every top-level PhysicalBackupSpec field by its json
-// name, and publishes the nested fields the build refuses unauthored
-// (publishNestedRequired).
+// name and, below each, the fields of the operator's types (withAPIDepth).
 func (h *MariadbPhysicalBackupHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("mariadb-physicalbackup", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *MariadbPhysicalBackupHandler) schema() map[string]oam.PropertySchema {
 	schema := mariadbSchema("PhysicalBackup", mariadbPhysicalBackupProps, mariadbJobNotes)
 	// A backup of volume snapshots takes an empty compression (defaultedZerosFor).
 	schema["compression"] = withEnum(schema["compression"], orEmpty(mariadbCompressions)...)
-	return publishNestedRequired("mariadb-physicalbackup", oam.DeclareBounds(schema,
-		mariadbBounds(reflect.TypeFor[mdbv1.PhysicalBackupSpec](), nil)))
+	return withAPIDepth("mariadb-physicalbackup", publishNestedRequired("mariadb-physicalbackup", oam.DeclareBounds(schema,
+		mariadbBounds(reflect.TypeFor[mdbv1.PhysicalBackupSpec](), nil))))
 }
 
 var mariadbPhysicalBackupKind = &policyHeldKind[mdbv1.PhysicalBackupSpec]{

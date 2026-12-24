@@ -147,12 +147,13 @@ func TestComponentSchemas_FullDepth(t *testing.T) {
 		} else {
 			// The descriptions are held on the kinds of the Kubernetes API, of
 			// the Gateway API, of cert-manager, of External Secrets, of
-			// CloudNativePG and of the Prometheus operator, which are complete;
-			// the others follow with their gaps.
+			// CloudNativePG, of the mariadb-operator and of the Prometheus operator,
+			// which are complete; the others follow with their gaps.
 			w.described = strings.HasPrefix(types[0].PkgPath(), "k8s.io/") || strings.HasPrefix(types[0].PkgPath(), "sigs.k8s.io/gateway-api/") ||
 				strings.HasPrefix(types[0].PkgPath(), "github.com/cert-manager/") ||
 				strings.HasPrefix(types[0].PkgPath(), "github.com/external-secrets/") ||
 				strings.HasPrefix(types[0].PkgPath(), "github.com/cloudnative-pg/") ||
+				strings.HasPrefix(types[0].PkgPath(), "github.com/mariadb-operator/") ||
 				strings.HasPrefix(types[0].PkgPath(), "github.com/prometheus-operator/")
 			props := map[string]oam.PropertySchema{}
 			for name, node := range schema {
