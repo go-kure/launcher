@@ -6,6 +6,7 @@ import (
 	"math"
 	"regexp"
 	"strconv"
+	"time"
 
 	"gopkg.in/yaml.v3"
 
@@ -138,6 +139,9 @@ func coerceValue(v any, decl *ParameterDecl) (any, error) {
 		switch v.(type) {
 		case map[string]any, []any:
 			return nil, errors.Errorf("parameter %q (type string): got %T, expected a string scalar value", decl.Name, v)
+		case map[any]any, time.Time:
+			// printed, a time holds the name of the zone of the machine
+			return nil, errors.Errorf("parameter %q (type string): got %T, expected a string: write the value in quotes", decl.Name, v)
 		case nil:
 			return nil, errors.Errorf("parameter %q (type string): null is not a valid string value", decl.Name)
 		default:
@@ -363,6 +367,11 @@ func substituteScalar(node *yaml.Node, schema map[string]*ParameterDecl, effecti
 			var repl yaml.Node
 			if err := repl.Encode(val); err != nil {
 				return errors.Wrapf(err, "parameter %q (type %s): encoding the value", name, decl.Type)
+			}
+			// Here, and not only in the application's check: written inside a flow mapping, a
+			// time key is quoted and reads as text.
+			if key := timestampKey(&repl); key != nil {
+				return errors.Wrapf(timestampKeyError(key.Value), "parameter %q (type %s)", name, decl.Type)
 			}
 			// The anchor stays on the node, so an alias to it resolves to the
 			// substituted value.

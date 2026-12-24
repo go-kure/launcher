@@ -19,7 +19,7 @@ The implementation, history and tests of each section below are on the
 
 The `Parse` functions of an Application refuse a map key that YAML reads as a timestamp, such as an
 unquoted `2026-01-01`, in any position: the error names the line and the key, and the key goes in
-quotes. `CheckMapKeys` is the check.
+quotes, with no `!!timestamp` tag. `CheckMapKeys` is the check.
 
 Standalone parsing validates each trait's `type` against this package's own allowlist
 of built-in Trait Kinds (the `security-context`, `topology-spread`, `force-replace`,

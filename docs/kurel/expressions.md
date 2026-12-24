@@ -204,9 +204,10 @@ because the rules of a named zone differ between machines. The property `timeZon
 component, or of a schedule of a Flux input provider, is another thing: the cluster reads it, and it
 takes zone names.
 
-A map key that is a date or a time goes in quotes, in an application, a model and a trait document.
-Unquoted, as in `2026-01-01: x`, YAML reads it as a time and not as text, and the document is
-refused.
+A map key that is a date or a time goes in quotes, with no `!!timestamp` tag, in an application, a
+model and a trait document and in the value of a package parameter. Unquoted, as in `2026-01-01: x`,
+YAML reads it as a time and not as text, and the build is refused. A `string` package parameter takes
+no unquoted date or time either, as a default or a supplied value: write it in quotes.
 
 ## Optional values
 
