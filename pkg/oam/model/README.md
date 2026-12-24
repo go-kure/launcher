@@ -211,9 +211,13 @@ the application wrote; for a model inside a model it adds the inner name, as in
 A local that fails does not hide the checks: they run over the locals computed before it, a check
 that then errors is left out, and the local's error is the last line. A check that hits a build
 limit stops the run: the failures found before it are reported, and the limit's error is the last
-line.
-The queries `Outputs` and `EndpointsNamed` render the model, so a failing check fails them.
-`Compiled.ManifestInlines` runs no check.
+line. A local that hits a build limit ends the run before any check.
+
+A check is part of the expansion, so `Transform` runs it; `ValidateAuthoredProperties` does not.
+The queries `Outputs` and `EndpointsNamed` render the model, so a failing check fails them, except
+that `Outputs` of a model with `outputs: {}` renders nothing. `Compiled.ManifestInlines` runs none
+of the model's own checks. A component it asks for outputs is rendered, so where that component is
+a model, that model's checks run and can fail the call.
 
 ## Trait document
 

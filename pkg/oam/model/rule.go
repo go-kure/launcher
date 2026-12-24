@@ -195,6 +195,9 @@ func (r *Rule) EndpointsNamed(comp *oam.Component, lctx oam.LoweringContext) ([]
 			err = budget.checkDeadline()
 		}
 		if err != nil {
+			if refused := failedCheck(err, comp.Name, lctx); refused != nil {
+				return nil, refused
+			}
 			return nil, errors.Wrapf(err, "model: %s: spec.components entry %q", r.m.Key(), exp.ids[i])
 		}
 		who := fmt.Sprintf("%q (component %q)", exp.ids[i], emitted.Name)

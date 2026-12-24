@@ -346,8 +346,8 @@ parse) and refuses them with its own text.
 - The model format can refuse two inputs set together (`spec.exclusive`), and this model declares one
   group, `replicas` and `scaling`. `exposure` and `port` are read in `service` mode only and are not
   read in another.
-  `monitoring.port` is required in `worker` and `job` mode. A check of the model (`spec.checks`) says so:
-  without it the build fails with `monitoring.port is required in worker and job mode`.
+  With `monitoring` enabled, `monitoring.port` is required in `worker` and `job` mode. A check of the model
+  (`spec.checks`) says so: without it the build fails with `monitoring.port is required in worker and job mode`.
 - The model switches its components on by the switch of each feature, such as
   `when: ${ inputs.database.enabled }`; a feature's fields are there whether it was written or not.
 - The scrape selects the application and component labels (`self.selector`), so it does not depend
