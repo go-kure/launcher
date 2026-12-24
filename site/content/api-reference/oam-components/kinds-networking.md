@@ -733,7 +733,8 @@ the API server refuses it.
 **Not checked**, and the API server's to refuse:
 - an authored empty value in a required field (`bgpInstances: []`, an instance's
   `name: ""`). It is a value. An advertisement's `interface.name` and
-  `service.addresses` are the exception: the type leaves an empty one out;
+  `service.addresses` are the exception: the type leaves an empty one out. A match expression's empty
+  `operator` is refused by the schema check;
 - every other value rule of the API: the ranges of
   an ASN, a port, a timer, an aggregation length and `ebgpMultihop`, the forms
   of an address, a router ID and a community, the number of instances (one to
@@ -904,7 +905,8 @@ server refuses it.
 - what a `cilium-nodeconfig`'s `defaults` means: any key is taken, a key Cilium
   does not know included, and a value is held to being a string and no more;
 - an authored empty value in a required field (`selectors: []`, a `serviceName:
-  ""`). It is a value;
+  ""`). It is a value. A match expression's empty `operator` is refused by the schema check, except
+  on a `cilium-nodeconfig`;
 - every other value rule of the API: the forms of a CIDR, an address, a port and
   a port name, and the number of `egressGateways` (at most 64);
 - what Cilium itself decides of an object the API server has admitted: a

@@ -168,8 +168,9 @@ refused by the schema check. `mariadb` is not published to full depth.
 
 The `cilium-` kinds other than the two network policies, the `metallb-` kinds, `garage-bucket` and
 `garage-key` publish their fields to the full depth too, with descriptions, required marks and fixed
-sets generated from the CRDs of the linked modules. The schema check now refuses a value outside
-these sets, which the build took and only the API server refused:
+sets generated from the CRDs of the linked modules. One required mark is not a CRD's:
+`garage-key`'s `importKey.secretRef.name`, which the Garage operator's validation requires. The
+schema check now refuses a value outside these sets, which the build took and only the API server refused:
 `advertisements[].attributes.communities.wellKnown[]`, `advertisements[].service.addresses[]`, an
 `autoDiscovery`'s `mode`, the `addressFamily` of a `defaultGateway`, the `protocol` of a redirect
 policy's frontend port and the `operator` of a match expression of the Cilium kinds other than
