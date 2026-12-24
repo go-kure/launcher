@@ -273,6 +273,10 @@ func readValuesFile(f ValuesFile) (map[string]any, error) {
 	if line := largeMapping(&node); line > 0 {
 		return nil, errors.Errorf("%s: line %d: a mapping of a values file holds at most %d keys", f.Name, line, maxKeys)
 	}
+	// As every document an author writes: a date and a key are the text written.
+	if _, err := oam.ReadAuthored(&node); err != nil {
+		return nil, errors.Errorf("%s: %w", f.Name, err)
+	}
 	var document any
 	// An empty file parses to no node.
 	if node.Kind != 0 {
