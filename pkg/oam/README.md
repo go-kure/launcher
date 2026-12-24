@@ -389,8 +389,9 @@ feature is on (a default that disagrees with the field is a schema error), and a
 on, whether or not it is written. No built-in property is a feature. An input of a model or a trait
 document may be one (the engine writes `enabled` itself there, see [`pkg/oam/model`](model/README.md)),
 and no property below an input may. `CheckFeatureSwitches` gives a rule that reads properties no
-document check saw the same refusal of a feature written without its required switch; it reads the
-properties of the schema alone, not what is below them.
+document check saw the refusals that decide what is built: a feature written without its required
+switch, as no object, or with a switch that is no boolean. It reads the schema's own features and
+their switches, not the other properties.
 
 `Types` declares a union, a property that takes more than one type (a Kubernetes int-or-string field, or
 a name or a list of names). It lists at least two distinct members, each a scalar type (`string`,

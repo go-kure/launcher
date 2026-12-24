@@ -34,7 +34,7 @@ func checkSettingsGroup(path string, s oam.PropertySchema) error {
 	switch {
 	case s.Type != oam.PropertyTypeObject:
 		return invalid(path, "enabledByDefault is only for an object")
-	case s.AdditionalProperties || s.AdditionalPropertiesSchema != nil:
+	case s.AdditionalProperties || s.AdditionalPropertiesSchema != nil || len(s.Properties) == 0:
 		return invalid(path, "enabledByDefault is only for an object with declared fields, not for a map or an open object")
 	case s.Default != nil:
 		return invalid(path, "default and enabledByDefault are both set, want one: %q switches a feature", switchField)

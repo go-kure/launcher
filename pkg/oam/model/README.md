@@ -455,7 +455,8 @@ group, and it is there in every expression: a group nobody wrote reads its defau
 declares `enabledByDefault` is a feature, switched by the boolean field `enabled` that the loader
 adds; a group may not declare that field itself. A feature that is off by default and written says
 `enabled: true` or `enabled: false`, an empty group included, and the document check and the build
-refuse it otherwise. A `required` field of a feature is required only while it is on. A feature may
+refuse it otherwise. Both also refuse a feature written as no object, and an `enabled` that is no
+boolean. A `required` field of a feature is required only while it is on. A feature may
 not be declared `required` or with a `default`, and a group that must always be written may not be a
 key of `spec.exclusive`.
 
@@ -572,7 +573,8 @@ fail-closed:
 
 - A `when` that guards its own expressions (`when: inputs.db != null` over `${ inputs.db.name }`)
   makes the whole call fail when `db` is null, because the expression runs unguarded. What that
-  means is the caller's to decide.
+  means is the caller's to decide. An entry behind `inputs.<group>.enabled` is evaluated too where
+  the feature is off: it reads what was written, and `null` for a field nobody wrote.
 - The limits count the entries whose `when` is false, so a model that emits within them can be
   refused here.
 - `Index` is the element of `forEach` and reads 0 for an entry with no `forEach`.

@@ -89,6 +89,8 @@ func TestFeature_LoadRefuses(t *testing.T) {
 		{"no object", "    g: {type: string, enabledByDefault: false}\n", "spec.inputs.g", "enabledByDefault is only for an object"},
 		{"an open object", "    g: {type: object, enabledByDefault: false, additionalProperties: true}\n", "spec.inputs.g", "enabledByDefault is only for an object with declared fields"},
 		{"a map", "    g: {type: object, enabledByDefault: false, additionalPropertiesSchema: {type: string}}\n", "spec.inputs.g", "enabledByDefault is only for an object with declared fields"},
+		{"no fields", "    g: {type: object, enabledByDefault: false}\n", "spec.inputs.g", "enabledByDefault is only for an object with declared fields"},
+		{"an empty field list", "    g: {type: object, enabledByDefault: true, properties: {}}\n", "spec.inputs.g", "enabledByDefault is only for an object with declared fields"},
 		{"a declared switch", "    g: {type: object, enabledByDefault: true, properties: {enabled: {type: boolean}}}\n", "spec.inputs.g.properties.enabled", "enabledByDefault adds this field"},
 		{"a switch and no enabledByDefault", "    g: {type: object, properties: {enabled: {type: boolean}}}\n", "spec.inputs.g.properties.enabled", "declares no enabledByDefault"},
 		{"below an input", "    g: {type: object, properties: {sub: {type: object, enabledByDefault: false, properties: {a: {type: string}}}}}\n", "spec.inputs.g.properties.sub", "enabledByDefault is only for an input itself"},
@@ -202,6 +204,30 @@ func TestFeature_TransformRefusesAForgottenSwitch(t *testing.T) {
 			comps[0].Properties = map[string]any{"smtp": smtp}
 			_, err := objects(t, tr, comps, nil)
 			wantForgottenSwitch(t, err)
+		})
+	}
+}
+
+// The switch decides what is built, so a library caller that only calls Transform gets no
+// build from one that is no boolean: it would read as off, a default-on feature included.
+func TestFeature_TransformRefusesASwitchOfAnotherType(t *testing.T) {
+	tr, _ := registered(t, inputsDoc(featureInputs, dataPart("          x: \"y\"\n")))
+	for name, tc := range map[string]struct {
+		props map[string]any
+		want  string
+	}{
+		"a string":             {map[string]any{"smtp": map[string]any{"enabled": "true", "host": "h"}}, "properties.smtp.enabled: expected boolean, got string"},
+		"a string, default on": {map[string]any{"metrics": map[string]any{"enabled": "false"}}, "properties.metrics.enabled: expected boolean, got string"},
+		"a number":             {map[string]any{"metrics": map[string]any{"enabled": 0}}, "properties.metrics.enabled: expected boolean, got int"},
+		"no object":            {map[string]any{"metrics": "on"}, "properties.metrics: expected object, got string"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			comps := orders()
+			comps[0].Properties = tc.props
+			_, err := objects(t, tr, comps, nil)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("want a refusal holding %q, got %v", tc.want, err)
+			}
 		})
 	}
 }
