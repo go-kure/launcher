@@ -896,8 +896,8 @@ workers:
 | `--set path=value` | The schema gives the type, so there is one flag and not Helm's four (below). |
 | Check | The merged values are checked against the schema, then the checks run, before anything is generated. |
 | Plain data | A value is never evaluated. The `secrets` key renames a Secret or a store key (§7); it never holds a secret value. |
-| Refusals | A refusal names the path and the file or `--set` path that wrote it, and never prints the value of an input: a credential written in the wrong place would reach a log. A stated fact is the one value printed (§5.1). |
-| A file | A mapping or nothing, one document, at most 1 MiB, at most 10000 keys in one mapping at any depth, no anchors, aliases or merge keys, no NaN or Inf. A date or a time, and a number or boolean key, is the text written; a key with a tag, a null, a mapping or a list as a key, and two keys of one text are refused. |
+| Refusals | A refusal names the path and the file or `--set` path that wrote it (a group inside an object names none), and never prints the value of an input: a credential written in the wrong place would reach a log. A stated fact is the one value printed (§5.1). |
+| A file | A mapping or nothing, one document, at most 1 MiB, at most 10000 keys in one mapping at any depth, no anchors, aliases or merge keys, no NaN or Inf. A date or a time, and a number or boolean key, is the text written; a key with a tag, a null, a mapping or a list as a key, and two keys of one text are refused. A path is at most 4096 bytes: the keys from the top and one for each level, lists included. |
 
 `--set` reads its argument by these rules:
 

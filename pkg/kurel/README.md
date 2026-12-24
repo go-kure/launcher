@@ -100,7 +100,8 @@ It holds, in this order:
    depth, no anchors, aliases or merge keys (as in a package document), no NaN or Inf. The key and alias rules
    bound the time to read a file: the YAML library compares every pair of keys of a mapping, again for each
    alias of it. A date or a time is its text, quoted or not, and so is a number or boolean key. Every other key is
-   refused: one with a tag, a null, a mapping or a list, as are two keys of one text.
+   refused: one with a tag, a null, a mapping or a list, as are two keys of one text. A path is at most 4096
+   bytes, the keys from the top and one for each level, lists included: a check writes the path of every value.
 3. The files and then each `Set` entry, merged. The keys `presets` and `secrets` are refused: not supported yet.
 4. The facts of the values: a well-known name or `facts.custom.<name>`, a non-empty string, and none that the
    profile states, even with the same value.
@@ -108,9 +109,10 @@ It holds, in this order:
    written on an object applies only while nobody writes that object; a default on each field stays.
 
 The merge and `--set` rules are `docs/kurel/design.md` §4. The first failure is returned. A file that is not read is
-named, with the line where one is at fault. Any other refusal names the path and, where a file or a `Set` entry wrote
-it, which one. No refusal prints a value the user gave, which may be a credential written in the wrong place
-(go-kure/launcher#1878), with one exception: a refused change of a stated fact prints both values.
+named, with the line where one is known. Any other refusal names the path and, where a file or a `Set` entry wrote
+it, which one; a group inside an object names none. No refusal prints a value the user gave, which may be a
+credential written in the wrong place (go-kure/launcher#1878), with one exception: a refused change of a stated fact
+prints both values.
 
 ## What it must not do
 
