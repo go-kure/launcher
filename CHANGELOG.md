@@ -1,6 +1,225 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+## [0.2.0-beta.24] - 2026-12-24
+
+### Added
+
+- Export property schemas and type facts as JSON Schema 2020-12
+- Give a loaded package a content digest
+- State each trait's API kinds and what a profile lacks for it
+- Refuse what a package build does not take
+- Close gaps in the package build's object check
+- Refuse a package object check with no namespace
+
+### Build
+
+- Update dependency hugo to v0.173.0
+- Rule the two label files out of the format-scope check
+- Give golangci-lint 30 minutes in make lint
+- Give golangci-lint 25 minutes in make lint, not 30
+- Update dependency hugo to v0.173.1
+
+### CI
+
+- Give the test job 60 minutes per package
+- Remove the Codecov upload
+- Start no second CI run when a label is added
+- Say that docs-skip works on a fork pull request
+
+### Changed
+
+- Handle the class type in every property type switch
+- Name the no-pods case in the part switch
+- Merge values in time in step with their size
+- Refuse a mapping of more than 10000 keys in a values file
+- Use the input declarations the input check returns
+- Refuse anchors, aliases and merge keys in a values file
+- Read a values file as an authored document
+
+### Document Format
+
+- Load a kurel package from any file layout
+- Close gaps in the package loader found in review
+- Judge a document header as YAML reads it
+- Refuse a document name that is not a string
+- **Breaking:** Kind Model and kind Trait documents drop spec.celEnv
+- State the whole order of the loader checks
+- Restore the space in the has() refusal
+- A Cluster Profile states what the cluster serves
+- Refuse a null in what a Cluster Profile says it serves
+- Publish Gateway API kinds' fields to full depth
+- Leave a Gateway namespace selector's operator without a set
+- **Breaking:** Select pods by application and component labels, not app
+- Refuse a selector or label domain that would lose a selector label
+- Refuse a selector that rules out both selector labels
+- Carry the selector labels everywhere a selector is made
+- Correct what the labels reference says about the two labels
+- Keep the old app-label anchor on the components page
+- Require the nested fields the API requires in published schemas
+- Expressions can use encoders, math and regex functions
+- Bound yaml.parse and make the parse and encode results stable
+- Record the measured time of a dense YAML parse
+- Refuse %TAG in yaml.parse and keep one error order
+- Charge optional choices and refuse parsed values that change
+- Price a match by its program and by the matches there are
+- Record the measured times of the regex limits
+- Keep refusals and errors of the parsers the same everywhere
+- Refuse parsed values that cost or change behind the author
+- **Breaking:** Resolve StorageClass aliases from the Cluster Profile classes
+- Publish class properties and document class resolution
+- Say where the loader and the build treat classes
+- Take the default class for rule-built claims
+- Read a typed claim a rule builds as its JSON
+- Keep a rule's claim name out where a written class resolves to none
+- Add sha256 and quantity functions and the Expressions page
+- Subtract the smallest int exactly and give one format refusal
+- Stop the size walk at its limit and give a zero quantity the float 0
+- Publish every CRD field of the cert-manager kinds
+- Describe fixed-set fields with their type's own text
+- **Breaking:** Every declared input field is there at every depth
+- **Breaking:** Export model.ModelScope, the filled scope of a model
+- Check defaults at load and keep each expansion's record
+- Bound what the inputs of one scope are filled to
+- Leave filled nulls out of json.encode and yaml.encode
+- Count the keys of a default and check defaults as they fill
+- **Breaking:** Label each emitted part and select by it
+- Pick the part beside a Service by the rule that emitted it
+- Keep parts beside each other across renames, and know more pod-free kinds
+- Do not let one trait's Service take another trait's job
+- Let a trait on a trait-made part find that part again
+- Take the part a trait is on for what the trait emits
+- Let a Service from an emitted trait find that rule's job
+- Mark a copy of the traits a trait rule emits
+- Let a trait's Service find the workload of a trait it emits
+- **Breaking:** Give the same result on every machine
+- **Breaking:** Read a written time at its offset, format CEL key types only
+- Read a timestamp map key at its offset too
+- **Breaking:** Refuse a timestamp as a map key
+- **Breaking:** Refuse a time for a string parameter
+- Let an object property be a feature that "enabled" switches
+- Count a default-on feature only once no rendering can switch it off
+- Let only a boolean switch a feature off
+- Publish every CRD field of the Flux kinds
+- Take a date in a selector and require sourceRef.kind
+- **Breaking:** Name a trait's object after its component
+- Refuse a rule's unusable object name, name the claim in full
+- **Breaking:** Publish webservice, worker and role-deployment to full depth
+- Publish only what each workload type and trait takes
+- Correct two derived descriptions and the list of new refusals
+- Publish every CRD field of the External Secrets kinds
+- Mark every required generator field and correct two texts
+- Hold each External Secrets null, set and type to a case
+- **Breaking:** Class inputs on models and trait documents
+- Hold class inputs to their aliases and wiring at every depth
+- Refuse a null class alias, and check both keys of one spelling
+- **Breaking:** Read authored YAML the same way in every document
+- Keep every other string when yaml.parse writes its text again
+- Name the path of two keys that read as one text
+- Refuse every two keys of one text, and keep the reading whole after an error
+- Refuse two keys of one text also where the decoder does not look
+- Check the keys of a string map again where nothing read the node first
+- **Breaking:** Write a mapping key as plain or quoted text
+- Hold a feature's schema to one answer on every check
+- **Breaking:** Build settings groups and features in models
+- Leave the declared inputs alone when checking them
+- Refuse a feature switch that is no boolean, and a bare feature
+- Publish the CloudNativePG kinds' fields to full depth
+- Correct backup.target's text and tighten the CNPG checks
+- Match refusal paths whole and correct the CNPG texts
+- Name every exception the CNPG schema texts leave out
+- Mount the claim of a pvc trait at mountPath
+- Name the probe that mounts a pvc claim
+- Run spec.checks of a model and a trait
+- Name the application's component in every refused check
+- Correct what is said about check lines and calls
+- Publish every CRD field of the Prometheus scrape and rule kinds
+- Take an unquoted date as a probe parameter name again
+- Check a kurel Package's inputs and the values given for them
+- Read a package's features as a model's in the input check
+- Refuse a values key that is no text, and name what a refusal is about
+- Name the right writer of an empty name, and drop a nameless fact
+- Bound the paths of a values file, and blame only the group refused
+- Find the writer of an empty key anywhere along a path
+- Refuse a configmap or external-secret mount across namespaces
+- Say to leave out workload and container with a refused mount
+- **Breaking:** Take a class on the certificate trait
+- Publish every CRD field of the MariaDB job kinds
+
+### Documentation
+
+- Say exactly what the digest leaves out and how a scalar stands
+- Leave the ClusterProfile line as it is on main
+- Name the ClusterProfile classes file again
+- Move the package fields paragraph above "What it does"
+- Keep the storage function sentence within 120 characters
+- Bound what the published API kinds and CanFill claim
+- Say which null an inert chart field reads as absent
+- Say what an outside rule and an existing cluster must expect
+- Say what the certificate probe's objects are named
+- Say what the workload types publish below probes, hooks and volumes
+- Say what a refused class schema and a null pvc class give
+- Move the null pvc class sentence below the storage table
+- Finish the class sentences on export, model defaults and lowering
+- Say a default-held condition also holds on a written null
+- Say what a switched-off feature reads, and that a Go value is no switch
+- Fix the model README link and two sentences on feature switches
+- Say which required fields the monitoring schemas leave unmarked
+- Say which calls read the cluster statements
+- Say that reading a profile checks its statements
+- Say which MariaDB job fields keep their own description
+- Shorten the MariaDB job depth paragraphs
+
+### Fixed
+
+- Refuse Type with Types in the JSON Schema export, and name more differences
+- Derive each kind's schema once per process
+- Say how to repair a selector that misses its template
+- Meet a need with no kinds by its capability alone, and test it
+- Answer CanFill for every name of a trait, and say what an empty answer leaves out
+- Ask for a need's kinds without a capability, and say they are all a trait can write
+- Refuse a wrong class alias at the trait document's own property
+- Take the classes in RunWith
+- Correct MariaDB job field descriptions and the depth docs
+
+### Testing
+
+- Expected results of the two reference packages
+- Split the reference checker and report three more shapes
+- Give the prod notes expectation its default StorageClass
+- Report a hidden open peer and a scrape with no port name
+- Name the letter-case differences of the JSON Schema export
+- Make the JSON Schema export tests fail where they could pass
+- Name the examples the export test cannot read, and close three gaps
+- Prove each known difference of the JSON Schema export, and check five more examples
+- Hold a set of numbers on a document, and say which sets are the CRDs'
+- Hold the build-once and compare set members as JSON
+- Hold each required field at every position it is published
+- Pin that a YAML text with no document has no value
+- Keep an end-to-end case for a scoped capability binding
+- Expect the application and component labels in the new fixtures
+- Hold launcher's own field texts and the whole hand-stated sets
+- Refuse a default on a required trait input
+- Ask CanFill by every name a trait may be written with
+- Give the fake trait its type name, so it registers
+- Expect the part label on the objects a transform emits
+- Cover two traits of a split part
+- Cover a trait on an authored part
+- Cover a Service reached through the traits of a trait rule
+- Expect the part label in the fixtures main added
+- Class inputs on models and trait documents
+- Alias and wiring gaps of class inputs
+- A class field in a switched-off group chooses no class
+- Look for the claim under its new name in the class-input tests
+- Expect authored YAML to be read the same way everywhere
+- Expect yaml.parse to change no other string
+- Expect the reading to hold for tagged keys, written trees and errors
+- Expect no value, not a cost refusal, for two documents
+- Expect every two keys of one text to be refused
+- Expect a binary null, an alias of a merge scalar and the exported key check to hold
+- Expect a mapping key to be written as plain or quoted text
+- 01 and "1" are two keys in a document
+
 ## [0.2.0-beta.23] - 2026-12-23
 
 ### Added
