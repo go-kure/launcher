@@ -4,6 +4,11 @@ metadata:
   name: prod-nginx
 spec:
   classes:
+    - name: nginx
+      type: networking.k8s.io/v1/IngressClass
+      default: true
+      serves:
+        - public
     - name: letsencrypt-prod
       type: cert-manager.io/v1/ClusterIssuer
       default: true
@@ -12,8 +17,3 @@ spec:
     - name: vault-backend
       type: external-secrets.io/v1/ClusterSecretStore
       default: true
-  capabilities:
-    expose:
-      rendering:
-        controllerType: ingress
-        ingressClassName: nginx

@@ -24,19 +24,22 @@ const (
 	kClusterIssuer    = "cert-manager.io/cluster-issuer"
 	kSSLRedirect      = "nginx.ingress.kubernetes.io/ssl-redirect"
 	kForceSSLRedirect = "nginx.ingress.kubernetes.io/force-ssl-redirect"
+	kAuthURL          = "nginx.ingress.kubernetes.io/auth-url"
+	kAuthSignin       = "nginx.ingress.kubernetes.io/auth-signin"
+	kAuthRespHdrs     = "nginx.ingress.kubernetes.io/auth-response-headers"
 )
 
-// exposeCapability is an expose capability rendering that offers everything the
-// rule writes an annotation from.
-func exposeCapability() map[string]oam.CapabilityBinding {
-	return map[string]oam.CapabilityBinding{"expose": {Rendering: map[string]any{
-		"controllerType":           "ingress",
-		"ingressClassName":         "nginx",
-		"certManagerClusterIssuer": "letsencrypt-prod",
-		"authURL":                  "http://oauth2-proxy.oauth2-proxy.svc.cluster.local:4180/oauth2/auth",
-		"authSigninURL":            "https://auth-proxy.example.net/oauth2/start",
-		"authResponseHeaders":      "X-Auth-Request-User",
-	}}}
+// exposeClasses are classes that offer everything the rule writes an annotation
+// from.
+func exposeClasses() []oam.ClusterClass {
+	return []oam.ClusterClass{
+		{Name: "nginx", Type: "networking.k8s.io/v1/IngressClass", Default: true, Serves: []string{"public"}, Auth: &oam.ClusterAuth{
+			URL:             "http://oauth2-proxy.oauth2-proxy.svc.cluster.local:4180/oauth2/auth",
+			SigninURL:       "https://auth-proxy.example.net/oauth2/start",
+			ResponseHeaders: []string{"X-Auth-Request-User"},
+		}},
+		{Name: "letsencrypt-prod", Type: "cert-manager.io/v1/ClusterIssuer", Default: true, Serves: []string{"public"}},
+	}
 }
 
 func platformAnnotationsTransformer() *oam.Transformer {
@@ -66,10 +69,8 @@ func webWithTrait(trait oam.Trait) *oam.Application {
 // all six of its annotations; annotations are the authored ones beside them.
 func exposeEveryAnnotation(annotations map[string]any) oam.Trait {
 	props := map[string]any{
-		"hostnames":        []any{"shop.example.com"},
-		"sslRedirect":      true,
-		"forceSslRedirect": false,
-		"allowedGroups":    []any{"admins"},
+		"hostnames":     []any{"shop.example.com"},
+		"allowedGroups": []any{"admins"},
 	}
 	if annotations != nil {
 		props["annotations"] = annotations
@@ -103,7 +104,7 @@ func generatedIngress(t *testing.T, app *oam.Application, ctx oam.TransformConte
 var exposeWritten = map[string]string{
 	kClusterIssuer:    "letsencrypt-prod",
 	kSSLRedirect:      "true",
-	kForceSSLRedirect: "false",
+	kForceSSLRedirect: "true",
 	kAuthURL:          "http://oauth2-proxy.oauth2-proxy.svc.cluster.local:4180/oauth2/auth?allowed_groups=admins",
 	kAuthSignin:       "https://auth-proxy.example.net/oauth2/start",
 	kAuthRespHdrs:     "X-Auth-Request-User",
@@ -118,39 +119,21 @@ var reservedIngressPrefixes = []string{"nginx.ingress.kubernetes.io/", "cert-man
 // the authored map is left as written.
 func TestExposeRule_WritesPlatformAnnotations(t *testing.T) {
 	authored := map[string]any{"example.com/owner": "team-a"}
-	trait := exposeEveryAnnotation(authored)
-	maps.Copy(trait.Properties, exposeCapability()["expose"].Rendering)
-	result, err := (traits.ExposeRule{}).LowerTrait(&trait, oam.LoweringContext{Component: &oam.Component{Name: "web"}})
+	ing, err := generatedIngress(t, webWithTrait(exposeEveryAnnotation(authored)),
+		oam.TransformContext{Namespace: "default", Classes: exposeClasses()})
 	if err != nil {
-		t.Fatalf("LowerTrait: %v", err)
-	}
-	emitted := result.Traits[0]
-	platform, ok := emitted.Properties["platformAnnotations"].(map[string]any)
-	if !ok {
-		t.Fatalf("platformAnnotations = %#v, want the rule's annotations", emitted.Properties["platformAnnotations"])
-	}
-	if len(platform) != len(exposeWritten) {
-		t.Errorf("platformAnnotations = %v, want exactly %v", platform, exposeWritten)
+		t.Fatalf("transform and generate: %v", err)
 	}
 	for k, want := range exposeWritten {
-		if got := platform[k]; got != want {
-			t.Errorf("platformAnnotations[%s] = %v, want %q", k, got, want)
+		if got := ing.Annotations[k]; got != want {
+			t.Errorf("annotation %s = %q, want %q", k, got, want)
 		}
 	}
-	if got := emitted.Properties["annotations"]; len(authored) != 1 || len(got.(map[string]any)) != 1 {
-		t.Errorf("authored annotations = %v (emitted %v), want them as written", authored, got)
+	if len(ing.Annotations) != len(exposeWritten)+1 || ing.Annotations["example.com/owner"] != "team-a" {
+		t.Errorf("annotations = %v, want the rule's and the authored one", ing.Annotations)
 	}
-
-	// A trait that makes the rule write none carries no such property.
-	plain := oam.Trait{Type: "expose", Properties: map[string]any{
-		"controllerType": "ingress", "ingressClassName": "nginx", "hostnames": []any{"shop.example.com"},
-	}}
-	result, err = (traits.ExposeRule{}).LowerTrait(&plain, oam.LoweringContext{Component: &oam.Component{Name: "web"}})
-	if err != nil {
-		t.Fatalf("LowerTrait: %v", err)
-	}
-	if _, has := result.Traits[0].Properties["platformAnnotations"]; has {
-		t.Error("an expose trait that writes no annotation emits platformAnnotations")
+	if len(authored) != 1 {
+		t.Errorf("authored annotations = %v, want them as written", authored)
 	}
 }
 
@@ -165,15 +148,9 @@ func (exposeCarrierRule) ComponentType() string { return "expose-carrier" }
 
 func (exposeCarrierRule) LowerComponent(comp *oam.Component, _ oam.LoweringContext) (oam.LoweringResult, error) {
 	expose := oam.Trait{Type: "expose", Properties: map[string]any{
-		"ingressClassName": "nginx",
-		"hostnames":        []any{"shop.example.com"},
-		"sslRedirect":      true,
+		"hostnames":     []any{"shop.example.com"},
+		"httpsRedirect": true,
 	}}
-	for key, value := range map[string]string{"controllerType": "ingress", "certManagerClusterIssuer": "letsencrypt-prod"} {
-		if err := expose.RenderReserved(key, value); err != nil {
-			return oam.LoweringResult{}, err
-		}
-	}
 	return oam.LoweringResult{Components: []oam.Component{{
 		Name:       comp.Name,
 		Type:       "webservice",
@@ -197,7 +174,7 @@ func TestExposeRule_PlatformAnnotationsOnAnUnsynthesizedTrait(t *testing.T) {
 			Name: "web", Type: "expose-carrier", Properties: map[string]any{},
 		}}},
 	}
-	cluster, err := tr.Transform(app, oam.TransformContext{Namespace: "default", ReservedMetadataKeys: reservedIngressPrefixes})
+	cluster, err := tr.Transform(app, oam.TransformContext{Namespace: "default", Classes: exposeClasses(), ReservedMetadataKeys: reservedIngressPrefixes})
 	if err != nil {
 		t.Fatalf("Transform: %v", err)
 	}
@@ -229,7 +206,7 @@ func TestExposeRule_PlatformAnnotationsOnAnUnsynthesizedTrait(t *testing.T) {
 // the same. A hand-written annotation under a reserved prefix is
 // refused, naming the component, the Ingress, the key and the prefix.
 func TestExposeRule_PlatformAnnotationsPassReservedKeys(t *testing.T) {
-	ctx := oam.TransformContext{Namespace: "default", Capabilities: exposeCapability(), ReservedMetadataKeys: reservedIngressPrefixes}
+	ctx := oam.TransformContext{Namespace: "default", Classes: exposeClasses(), ReservedMetadataKeys: reservedIngressPrefixes}
 
 	for name, annotations := range map[string]map[string]any{
 		"the rule's annotations alone":           nil,
@@ -262,13 +239,15 @@ func TestExposeRule_PlatformAnnotationsPassReservedKeys(t *testing.T) {
 		}
 	}
 
-	// Without the typed property the rule writes no ssl-redirect, so the same
-	// annotation written by hand is an authored one, and refused.
+	// Without an issuer there is no TLS and the rule writes no ssl-redirect, so
+	// the same annotation written by hand is an authored one, and refused.
 	handWritten := oam.Trait{Type: "expose", Properties: map[string]any{
 		"hostnames":   []any{"shop.example.com"},
 		"annotations": map[string]any{kSSLRedirect: "true"},
 	}}
-	_, err = generatedIngress(t, webWithTrait(handWritten), ctx)
+	noIssuer := ctx
+	noIssuer.Classes = exposeClasses()[:1]
+	_, err = generatedIngress(t, webWithTrait(handWritten), noIssuer)
 	if !stderrors.Is(err, oam.ErrReservedMetadataKey) || !strings.Contains(err.Error(), `annotation "`+kSSLRedirect+`"`) {
 		t.Fatalf("a hand-written ssl-redirect: %v, want ErrReservedMetadataKey naming it", err)
 	}
@@ -334,7 +313,7 @@ func (w *wrappedIngressConfig) WrappedApplicationConfig() stack.ApplicationConfi
 // of a consumer's own that wraps that config, saying so, does not hide the
 // platform's pairs from the check either.
 func TestExposeRule_PlatformAnnotationsOnADecoratedSubApplication(t *testing.T) {
-	ctx := oam.TransformContext{Namespace: "default", Capabilities: exposeCapability(), ReservedMetadataKeys: reservedIngressPrefixes}
+	ctx := oam.TransformContext{Namespace: "default", Classes: exposeClasses(), ReservedMetadataKeys: reservedIngressPrefixes}
 	build := func(t *testing.T, decorators ...string) *stack.Application {
 		t.Helper()
 		tr := platformAnnotationsTransformer()
@@ -419,15 +398,15 @@ func countShared(a map[string]any, b map[string]string) int {
 // naming the annotation and where the rule's value comes from.
 func TestExposeRule_AuthoredAnnotationAgainstThePlatform(t *testing.T) {
 	for key, source := range map[string]string{
-		kClusterIssuer:    "certManagerClusterIssuer",
-		kSSLRedirect:      "sslRedirect",
-		kForceSSLRedirect: "forceSslRedirect",
+		kClusterIssuer:    "ClusterIssuer",
+		kSSLRedirect:      "httpsRedirect",
+		kForceSSLRedirect: "httpsRedirect",
 		kAuthURL:          "allowedGroups",
-		kAuthSignin:       "authSigninURL",
-		kAuthRespHdrs:     "authResponseHeaders",
+		kAuthSignin:       "auth.signinURL",
+		kAuthRespHdrs:     "auth.responseHeaders",
 	} {
 		t.Run(key, func(t *testing.T) {
-			ctx := oam.TransformContext{Namespace: "default", Capabilities: exposeCapability()}
+			ctx := oam.TransformContext{Namespace: "default", Classes: exposeClasses()}
 			_, err := generatedIngress(t, webWithTrait(exposeEveryAnnotation(map[string]any{key: "authored"})), ctx)
 			var ve *pkgerrors.ValidationError
 			if !stderrors.As(err, &ve) {
@@ -451,12 +430,12 @@ func TestExposeRule_AuthoredAnnotationAgainstThePlatform(t *testing.T) {
 // silently when it was no string; one whose text is the rule's value stays, and
 // a null is not compared at all.
 func TestExposeRule_AuthoredNonStringAgainstThePlatform(t *testing.T) {
-	ctx := oam.TransformContext{Namespace: "default", Capabilities: exposeCapability()}
+	ctx := oam.TransformContext{Namespace: "default", Classes: exposeClasses()}
 
 	for key, authored := range map[string]any{
 		kClusterIssuer:    123,
 		kSSLRedirect:      false,
-		kForceSSLRedirect: true,
+		kForceSSLRedirect: false,
 		kAuthRespHdrs:     42,
 	} {
 		t.Run("differs/"+key, func(t *testing.T) {
@@ -473,7 +452,7 @@ func TestExposeRule_AuthoredNonStringAgainstThePlatform(t *testing.T) {
 
 	for key, authored := range map[string]any{
 		kSSLRedirect:      true,
-		kForceSSLRedirect: false,
+		kForceSSLRedirect: true,
 	} {
 		t.Run("same text/"+key, func(t *testing.T) {
 			ing, err := generatedIngress(t, webWithTrait(exposeEveryAnnotation(map[string]any{key: authored})), ctx)
@@ -497,24 +476,6 @@ func TestExposeRule_AuthoredNonStringAgainstThePlatform(t *testing.T) {
 				t.Errorf("annotation %s = %q, want the rule's %q", key, got, want)
 			}
 		})
-	}
-}
-
-// TestExposeRule_PlatformAnnotationsNotAuthorable: platformAnnotations is the
-// ingress trait's property, which only the rule writes. On an expose trait it is
-// refused on either rendering, not handed on.
-func TestExposeRule_PlatformAnnotationsNotAuthorable(t *testing.T) {
-	for _, base := range []map[string]any{
-		{"controllerType": "ingress", "ingressClassName": "nginx", "hostnames": []any{"shop.example.com"}},
-		{"controllerType": "gateway", "gatewayName": "public", "hostnames": []any{"shop.example.com"}},
-	} {
-		props := maps.Clone(base)
-		props["platformAnnotations"] = map[string]any{kSSLRedirect: "false"}
-		err := applyExpose(&oam.Trait{Type: "expose", Properties: props}, newWebApp("web", "default"), &stack.Bundle{})
-		var ve *pkgerrors.ValidationError
-		if !stderrors.As(err, &ve) || ve.Field != "platformAnnotations" || ve.Component != "web" {
-			t.Errorf("controllerType %v: want *ValidationError on platformAnnotations of web, got %v", base["controllerType"], err)
-		}
 	}
 }
 

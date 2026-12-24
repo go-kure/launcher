@@ -4,6 +4,8 @@ import (
 	stderrors "errors"
 	"testing"
 
+	"github.com/go-kure/kure/pkg/stack"
+
 	"github.com/go-kure/launcher/pkg/oam"
 )
 
@@ -92,13 +94,33 @@ func TestWorkerRule_ParseErrorPrefix(t *testing.T) {
 // forwards authored traits next to the topology-spread trait it synthesizes, so
 // the forwarded ones must stay authored traits — still subject to the
 // required-capability check — rather than being sealed as the rule's own
-// output. expose on a worker, with no expose capability in the profile, must
-// fail with ErrMissingCapability exactly as it did before worker was a rule.
+// output. A trait that requires a capability, on a worker under a profile that
+// binds none, must fail with ErrMissingCapability exactly as it did before worker
+// was a rule.
 func TestWorkerRule_ForwardedTraitKeepsCapabilityEnforcement(t *testing.T) {
-	app := workerApp(map[string]any{"image": "nginx:1"},
-		oam.Trait{Type: "expose", Properties: map[string]any{"hostnames": []any{"w.example.com"}}})
-	_, err := NewBuiltinTransformer().Transform(app, oam.TransformContext{Namespace: "ns", Domain: kurelDomain})
+	app := workerApp(map[string]any{"image": "nginx:1"}, oam.Trait{Type: requiredTraitType})
+	_, err := requiringTransformer().Transform(app, oam.TransformContext{Namespace: "ns", Domain: kurelDomain})
 	if !stderrors.Is(err, oam.ErrMissingCapability) {
-		t.Errorf("expected ErrMissingCapability for expose on a worker with no capability, got: %v", err)
+		t.Errorf("expected ErrMissingCapability for a trait that requires a capability, got: %v", err)
 	}
+}
+
+// requiredTrait is a custom trait that requires a capability binding, which no
+// built-in trait does.
+type requiredTrait struct{}
+
+const requiredTraitType = "required"
+
+func (requiredTrait) CanHandle(traitType string) bool                           { return traitType == requiredTraitType }
+func (requiredTrait) Apply(*oam.Trait, *stack.Application, *stack.Bundle) error { return nil }
+func (requiredTrait) CapabilityRequired() bool                                  { return true }
+func (requiredTrait) ValidateAndApplyDefaults(r map[string]any) (map[string]any, error) {
+	return r, nil
+}
+
+// requiringTransformer is the built-in transformer with requiredTrait registered.
+func requiringTransformer() *oam.Transformer {
+	t := NewBuiltinTransformer()
+	t.RegisterTrait(requiredTraitType, requiredTrait{})
+	return t
 }

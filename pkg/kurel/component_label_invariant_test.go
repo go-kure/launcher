@@ -47,26 +47,19 @@ const kurelComponentLabel = kurelDomain + "/component"
 // component (go-kure/launcher#2075).
 const kurelPartLabel = kurelDomain + "/part"
 
-// labelInvariantProfile carries every capability a fixture below needs. The
-// expose rendering also injects networkPolicy.trafficSources, so the routing
-// traits exercise the synthesized ingress NetworkPolicy and its component
-// selector.
+// labelInvariantProfile carries every capability and class a fixture below
+// needs. The IngressClass states trafficFrom, so the expose trait exercises the
+// synthesized ingress NetworkPolicy and its component selector.
 const labelInvariantProfile = `apiVersion: launcher.gokure.dev/v1alpha1
 kind: ClusterProfile
 metadata:
   name: test-cluster
 spec:
   classes:
-    - {name: letsencrypt-prod, type: cert-manager.io/v1/ClusterIssuer, default: true}
+    - {name: letsencrypt-prod, type: cert-manager.io/v1/ClusterIssuer, default: true, serves: [public]}
+    - {name: nginx, type: networking.k8s.io/v1/IngressClass, default: true, serves: [public],
+       trafficFrom: [{namespace: ingress-nginx}]}
     - {name: vault-cluster-store, type: external-secrets.io/v1/ClusterSecretStore, default: true}
-  capabilities:
-    expose:
-      rendering:
-        controllerType: ingress
-        ingressClassName: nginx
-        networkPolicy:
-          trafficSources:
-            - namespace: ingress-nginx
 `
 
 // chartSourceNameRefusal is the refusal of a HelmRelease with a chart template

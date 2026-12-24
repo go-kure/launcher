@@ -31,14 +31,13 @@ func TestSchemaNetworkPolicy_ReservationComesFromTheCallSite(t *testing.T) {
 }
 
 // TestNetworkPolicy_ReservedAtEveryDeclaration pins the state ADR-035 ratified: every
-// schema that shares the fragment states its own reservation, and today all three say
+// schema that shares the fragment states its own reservation, and today both say
 // true. A new sharer that forgets to say anything cannot exist — the parameter is
 // required — but one that says `false` would land here as a deliberate, visible diff.
 func TestNetworkPolicy_ReservedAtEveryDeclaration(t *testing.T) {
 	declarations := map[string]oam.PropertySchemaProvider{
 		"ingress":   &IngressHandler{},
 		"httproute": &HTTPRouteHandler{},
-		"expose":    &ExposeRule{},
 	}
 
 	for name, provider := range declarations {

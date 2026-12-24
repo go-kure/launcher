@@ -51,7 +51,7 @@ func writeEnvironmentFixture(t *testing.T) string {
 		}
 	}
 	writeTempFile(t, dir, "profiles/staging.yaml", testClusterYAML)
-	writeTempFile(t, dir, "profiles/prod.yaml", strings.Replace(testClusterYAML, "ingressClassName: nginx", "ingressClassName: traefik", 1))
+	writeTempFile(t, dir, "profiles/prod.yaml", strings.Replace(testClusterYAML, "name: nginx,", "name: traefik,", 1))
 	writeTempFile(t, dir, "values/staging.yaml", "image: myregistry/app:staging\nreplicas: 1\n")
 	writeTempFile(t, dir, "values/prod.yaml", "image: myregistry/app:v2.0.0\nreplicas: 3\n")
 	return dir

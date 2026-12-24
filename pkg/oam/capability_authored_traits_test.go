@@ -74,7 +74,7 @@ func (h bindingHandler) Apply(trait *Trait, _ *stack.Application, _ *stack.Bundl
 }
 
 var exposeCapabilities = map[string]CapabilityBinding{
-	"expose": {Rendering: map[string]any{"class": "platform"}},
+	"publish": {Rendering: map[string]any{"class": "platform"}},
 }
 
 // runAuthoredTraitCase transforms one component "web" through a rule registered
@@ -85,7 +85,7 @@ func runAuthoredTraitCase(t *testing.T, rule ComponentLoweringRule, authoredTrai
 	var got map[string]any
 	tr := NewTransformer(
 		map[string]ComponentHandler{"part": &pipelineComponentHandler{typ: "part"}},
-		map[string]TraitHandler{"expose": bindingHandler{typ: "expose", got: &got}},
+		map[string]TraitHandler{"publish": bindingHandler{typ: "publish", got: &got}},
 	)
 	comp := Component{Name: "web", Type: "part", Properties: map[string]any{}}
 	if rule != nil {
@@ -100,7 +100,7 @@ func runAuthoredTraitCase(t *testing.T, rule ComponentLoweringRule, authoredTrai
 }
 
 func exposeTrait(props map[string]any) *Trait {
-	return &Trait{Type: "expose", Properties: props}
+	return &Trait{Type: "publish", Properties: props}
 }
 
 // T1: the capability rendering is merged into the trait.
@@ -114,7 +114,7 @@ func TestAuthoredEmit_CapabilityRenderingIsMerged(t *testing.T) {
 		t.Fatalf("authored control got %v, want %v", control, want)
 	}
 
-	rule := authoredEmitRule{schemaEmitRule{typ: "bundle", trait: "expose", props: map[string]any{"host": "a.example"}}}
+	rule := authoredEmitRule{schemaEmitRule{typ: "bundle", trait: "publish", props: map[string]any{"host": "a.example"}}}
 	got, _, err := runAuthoredTraitCase(t, rule, nil, exposeCapabilities)
 	if err != nil {
 		t.Fatalf("authored-emitting rule: %v", err)
@@ -132,13 +132,13 @@ func TestAuthoredEmit_MissingBindingIsRefused(t *testing.T) {
 		t.Fatalf("authored control: want ErrMissingCapability, got %v", err)
 	}
 
-	rule := authoredEmitRule{schemaEmitRule{typ: "bundle", trait: "expose"}}
+	rule := authoredEmitRule{schemaEmitRule{typ: "bundle", trait: "publish"}}
 	_, _, err = runAuthoredTraitCase(t, rule, nil, nil)
 	if !errors.Is(err, ErrMissingCapability) {
 		t.Fatalf("emitted trait: want ErrMissingCapability, got %v", err)
 	}
 	msg := err.Error()
-	if !strings.Contains(msg, `component "web"`) || !strings.Contains(msg, `trait "expose"`) {
+	if !strings.Contains(msg, `component "web"`) || !strings.Contains(msg, `trait "publish"`) {
 		t.Errorf("refusal must name the component and the trait, got: %s", msg)
 	}
 }
@@ -149,11 +149,11 @@ func TestAuthoredEmit_ConsumptionIsRecorded(t *testing.T) {
 	if err != nil {
 		t.Fatalf("authored control: %v", err)
 	}
-	if want := []string{"expose"}; !reflect.DeepEqual(control.ConsumedCapabilities, want) {
+	if want := []string{"publish"}; !reflect.DeepEqual(control.ConsumedCapabilities, want) {
 		t.Fatalf("authored control consumed %v, want %v", control.ConsumedCapabilities, want)
 	}
 
-	rule := authoredEmitRule{schemaEmitRule{typ: "bundle", trait: "expose"}}
+	rule := authoredEmitRule{schemaEmitRule{typ: "bundle", trait: "publish"}}
 	_, got, err := runAuthoredTraitCase(t, rule, nil, exposeCapabilities)
 	if err != nil {
 		t.Fatalf("emitted trait: %v", err)
@@ -171,12 +171,12 @@ func TestAuthoredEmit_ReservedPropertyIsRefused(t *testing.T) {
 		t.Fatalf("authored control: want ErrPlatformReserved, got %v", err)
 	}
 
-	rule := authoredEmitRule{schemaEmitRule{typ: "bundle", trait: "expose", props: props}}
+	rule := authoredEmitRule{schemaEmitRule{typ: "bundle", trait: "publish", props: props}}
 	_, _, err = runAuthoredTraitCase(t, rule, nil, exposeCapabilities)
 	if !errors.Is(err, ErrPlatformReserved) {
 		t.Fatalf("emitted trait: want ErrPlatformReserved, got %v", err)
 	}
-	if n := strings.Count(err.Error(), `trait "expose"`); n != 1 {
+	if n := strings.Count(err.Error(), `trait "publish"`); n != 1 {
 		t.Errorf("the refusal must name the trait once, named it %d times: %v", n, err)
 	}
 	if !strings.Contains(err.Error(), `component "web"`) {
@@ -188,7 +188,7 @@ func TestAuthoredEmit_ReservedPropertyIsRefused(t *testing.T) {
 // no missing-binding refusal, nothing consumed. The same trait that the three
 // tests above refuse passes, so the marker is what changes behaviour.
 func TestAuthoredEmit_UnmarkedRuleStaysSealed(t *testing.T) {
-	rule := schemaEmitRule{typ: "bundle", trait: "expose", props: map[string]any{"class": "kept"}}
+	rule := schemaEmitRule{typ: "bundle", trait: "publish", props: map[string]any{"class": "kept"}}
 
 	got, result, err := runAuthoredTraitCase(t, rule, nil, exposeCapabilities)
 	if err != nil {
@@ -221,7 +221,7 @@ func TestAuthoredEmit_ReservedNullIsRefused(t *testing.T) {
 		t.Fatalf("authored control: want ErrPlatformReserved, got %v", err)
 	}
 
-	rule := authoredEmitRule{schemaEmitRule{typ: "bundle", trait: "expose", props: props}}
+	rule := authoredEmitRule{schemaEmitRule{typ: "bundle", trait: "publish", props: props}}
 	_, _, err = runAuthoredTraitCase(t, rule, nil, exposeCapabilities)
 	if !errors.Is(err, ErrPlatformReserved) {
 		t.Fatalf("emitted trait: want ErrPlatformReserved, got %v", err)

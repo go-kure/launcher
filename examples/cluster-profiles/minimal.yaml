@@ -3,8 +3,9 @@ kind: ClusterProfile
 metadata:
   name: staging-minimal
 spec:
-  capabilities:
-    expose:
-      rendering:
-        controllerType: ingress
-        ingressClassName: traefik
+  classes:
+    - name: traefik
+      type: networking.k8s.io/v1/IngressClass
+      default: true
+      serves:
+        - public

@@ -10,39 +10,28 @@ import (
 // trait no checked rule emitted (go-kure/launcher#611). ExposeRule and WorkerRule
 // both declare a schema, so the sealed traits they emit (expose's ingress/httproute,
 // worker's topology-spread when topologySpread is set) are synthesized. That matters
-// for expose: it forwards a capability-rendered networkPolicy, which the ingress and
-// httproute schemas reserve, into the trait it emits. The "platform keys" cases
-// render networkPolicy and the reserved keys ExposeRule consumes itself.
+// for expose: it renders a networkPolicy from the class's trafficFrom, which the
+// ingress and httproute schemas reserve, into the trait it emits. The "platform
+// keys" cases have classes that make the rule write every reserved key it can.
 func TestBuiltinChains_SealedTraitsPassReservedCheck(t *testing.T) {
 	ingressWithPlatformKeys := []byte(`apiVersion: launcher.gokure.dev/v1alpha1
 kind: ClusterProfile
 metadata:
   name: test-cluster
 spec:
-  capabilities:
-    expose:
-      rendering:
-        controllerType: ingress
-        ingressClassName: nginx
-        allowedHostnameWildcard: "*.example.com"
-        certManagerClusterIssuer: letsencrypt
-        networkPolicy:
-          trafficSources:
-            - namespace: ingress-nginx
+  classes:
+    - {name: nginx, type: networking.k8s.io/v1/IngressClass, default: true, serves: [public],
+       hostnames: ["*.example.com"], trafficFrom: [{namespace: ingress-nginx}]}
+    - {name: letsencrypt, type: cert-manager.io/v1/ClusterIssuer, default: true, serves: [public]}
 `)
 	gatewayWithPlatformKeys := []byte(`apiVersion: launcher.gokure.dev/v1alpha1
 kind: ClusterProfile
 metadata:
   name: test-cluster
 spec:
-  capabilities:
-    expose:
-      rendering:
-        controllerType: gateway
-        gatewayName: my-gateway
-        networkPolicy:
-          trafficSources:
-            - namespace: gateway-system
+  classes:
+    - {name: my-gateway, type: gateway.networking.k8s.io/v1/Gateway, namespace: gateway-system, tls: gateway,
+       default: true, serves: [public], trafficFrom: [{namespace: gateway-system}]}
 `)
 
 	cases := []struct {

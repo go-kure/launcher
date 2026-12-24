@@ -333,32 +333,44 @@ func TestTraitRule_PolicyJudgesTheTraitsItAsksFor(t *testing.T) {
 }
 
 // A trait on an emitted part of a trait document is sealed at trait position, so it takes no
-// capability step: a binding of the profile is not merged into it, a missing binding is not
-// refused, and a trait that needs the platform's rendering (expose) fails for what it lacks. This
-// pins the engine as it is (the document says so in the model README), as the trait rule does
-// not change it; a part's trait that needs no capability (metadata) is not affected.
+// capability step: a binding of the profile is not merged into it and a missing binding is not
+// refused. This pins the engine as it is (the document says so in the model README), as the
+// trait rule does not change it; a part's trait that needs no capability (metadata) is not
+// affected.
 func TestTraitRule_PartTraitsAreSealed(t *testing.T) {
-	tr, _ := registeredTrait(t, traitHeader+`  components:
+	for name, caps := range map[string]map[string]oam.CapabilityBinding{
+		"no binding": nil,
+		"a binding":  boundCapabilities(),
+	} {
+		t.Run(name, func(t *testing.T) {
+			tr, bound := boundTransformer(t)
+			reg := model.NewRegistry(tr)
+			tt, err := model.LoadTrait([]byte(traitHeader + `  components:
     - id: app
       name: app
-      type: `+webType+`
+      type: ` + webType + `
       properties:
         image: registry.example/app:1
         port: 8080
       traits:
-        - type: expose.launcher.gokure.dev@v1
+        - type: ` + boundIdentity + `
           properties:
             scope: internal
-            hostnames: [app.example]
-`)
-	for name, caps := range map[string]map[string]oam.CapabilityBinding{
-		"no binding": nil,
-		"a binding":  exposeCapabilities(),
-	} {
-		t.Run(name, func(t *testing.T) {
-			_, err := objectsBound(t, tr, stamped("orders", nil), caps)
-			if err == nil || errors.Is(err, oam.ErrMissingCapability) || !strings.Contains(err.Error(), "controllerType") {
-				t.Fatalf("want the failure of expose without its rendering (not ErrMissingCapability), got %v", err)
+`))
+			if err != nil {
+				t.Fatalf("LoadTrait: %v", err)
+			}
+			if err := reg.RegisterTrait(tt); err != nil {
+				t.Fatalf("RegisterTrait: %v", err)
+			}
+			if _, err := objectsBound(t, tr, stamped("orders", nil), caps); err != nil {
+				t.Fatalf("Transform: %v", err)
+			}
+			if bound.applied == nil {
+				t.Fatal("the part's trait was not applied")
+			}
+			if owner, merged := bound.applied["owner"]; merged {
+				t.Errorf("a binding was merged into the part's trait: owner = %v", owner)
 			}
 		})
 	}

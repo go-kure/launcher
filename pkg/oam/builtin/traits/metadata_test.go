@@ -248,7 +248,7 @@ func TestMetadata_ReservedKeysAreRefusedByTheOwnershipCheck(t *testing.T) {
 		}
 	})
 	t.Run("a platform annotation pair is not borrowed", func(t *testing.T) {
-		ctx := oam.TransformContext{Capabilities: exposeCapability(), ReservedMetadataKeys: reservedIngressPrefixes}
+		ctx := oam.TransformContext{Classes: exposeClasses(), ReservedMetadataKeys: reservedIngressPrefixes}
 		comp := mdWebservice(exposeEveryAnnotation(nil), metadataTrait(map[string]any{
 			"annotations": strMap(map[string]string{kClusterIssuer: "letsencrypt-prod"}),
 		}))

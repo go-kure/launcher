@@ -14,8 +14,7 @@ import (
 
 // traitNamesProfile is testClusterYAML with the issuer class the certificate
 // trait needs.
-const traitNamesProfile = testClusterYAML + `  classes:
-    - {name: letsencrypt, type: cert-manager.io/v1/ClusterIssuer, default: true}
+const traitNamesProfile = testClusterYAML + `    - {name: letsencrypt, type: cert-manager.io/v1/ClusterIssuer, default: true, serves: [public]}
 `
 
 // namedTraits is one trait of each of the five types, under names every

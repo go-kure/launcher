@@ -27,10 +27,11 @@ const noDefaultIssuerProfile = classProfileHead + `  classes:
     - {name: letsencrypt, type: cert-manager.io/v1/ClusterIssuer, serves: [public]}
 `
 
-// prodIssuerClasses is one default issuer, letsencrypt-prod, for the tests of
-// other subjects whose documents hold a certificate trait.
+// prodIssuerClasses is one default issuer, letsencrypt-prod, which serves
+// public, for the tests of other subjects whose documents hold a certificate or
+// an expose trait.
 func prodIssuerClasses() []oam.ClusterClass {
-	return []oam.ClusterClass{{Name: "letsencrypt-prod", Type: "cert-manager.io/v1/ClusterIssuer", Default: true}}
+	return []oam.ClusterClass{{Name: "letsencrypt-prod", Type: "cert-manager.io/v1/ClusterIssuer", Default: true, Serves: []string{"public"}}}
 }
 
 func certificateApp(props string) string {

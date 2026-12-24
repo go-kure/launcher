@@ -194,8 +194,7 @@ func TestPVCTwin_SameClaimBothWays(t *testing.T) {
 
 // twinClassClusterYAML is testClusterYAML plus a default StorageClass class and
 // one that serves `fast`.
-const twinClassClusterYAML = testClusterYAML + `  classes:
-    - name: platform-ssd
+const twinClassClusterYAML = testClusterYAML + `    - name: platform-ssd
       type: storage.k8s.io/v1/StorageClass
       default: true
     - name: fast-csi

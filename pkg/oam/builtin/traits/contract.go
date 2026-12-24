@@ -147,17 +147,17 @@ func (h *InitContainerHandler) ContractMetadata() oam.ContractMetadata {
 	return contract("init-container")
 }
 
-// ContractMetadata implements oam.ContractDescriber. The "expose" capability is
-// required (CapabilityRequired): it chooses between the two targets. Like a
-// component rule, it declares the superset of what it may lower into: the Gateway
-// API group of the "httproute" target, which only a gateway controller type
-// emits (the "ingress" target is of a base group). A build reports the need of
-// the trait it lowered into, so an expose that lowered into an ingress adds no
-// need of its own.
+// ContractMetadata implements oam.ContractDescriber. `expose` takes a class of
+// the Cluster Profile, which chooses between the two targets, and no capability.
+// Like a component rule, it declares the superset of what it may lower into: the
+// Gateway API group of the "httproute" target, which only a Gateway class emits
+// (the "ingress" target is of a base group). A build reports the need of the
+// trait it lowered into, so an expose that lowered into an ingress adds no need
+// of its own.
 func (ExposeRule) ContractMetadata() oam.ContractMetadata {
-	meta := contract("expose", "expose")
+	meta := contract("expose")
 	route := need(components.GatewayAPIGroup, gatewayRouteKind)
-	route.When = "controllerType gateway"
+	route.When = "a Gateway class"
 	meta.PlatformNeeds = []oam.PlatformNeed{route}
 	return meta
 }
@@ -167,7 +167,7 @@ func (ExposeRule) ContractMetadata() oam.ContractMetadata {
 const gatewayRouteKind = "v1/HTTPRoute"
 
 // LoweringTargets implements oam.LoweringTargetDeclarer: the trait of the
-// exposure the "expose" capability selects.
+// exposure the class of an "expose" trait selects.
 func (ExposeRule) LoweringTargets() oam.LoweringTargets {
 	return oam.LoweringTargets{TraitTypes: []string{"ingress", "httproute"}}
 }

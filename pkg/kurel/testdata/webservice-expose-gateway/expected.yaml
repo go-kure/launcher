@@ -1,3 +1,4 @@
+warning: component "web" trait "expose": the class "my-gateway" states no trafficFrom, so no NetworkPolicy admits its traffic
 apiVersion: apps/v1
 kind: Deployment
 metadata:

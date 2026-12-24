@@ -49,9 +49,9 @@ func transformWorkload(t *testing.T, props map[string]any, traits ...oam.Trait) 
 		Metadata:   oam.Metadata{Name: "shop", Namespace: "default"},
 		Spec:       oam.ApplicationSpec{Components: []oam.Component{{Name: "orders", Type: "workload@v1", Properties: props, Traits: traits}}},
 	}
-	return tr.Transform(app, oam.TransformContext{Capabilities: map[string]oam.CapabilityBinding{
-		"expose": {Rendering: map[string]any{"controllerType": "ingress", "ingressClassName": "internal"}},
-	}})
+	return tr.Transform(app, oam.TransformContext{Classes: []oam.ClusterClass{{
+		Name: "internal", Type: "networking.k8s.io/v1/IngressClass", Serves: []string{"public"}, Default: true,
+	}}})
 }
 
 // traitedWorkload is the objects of a workload@v1 component that carries traits.

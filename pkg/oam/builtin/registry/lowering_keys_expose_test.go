@@ -10,6 +10,7 @@ import (
 	"github.com/go-kure/launcher/pkg/oam"
 	"github.com/go-kure/launcher/pkg/oam/builtin/probe"
 	"github.com/go-kure/launcher/pkg/oam/builtin/registry"
+	"github.com/go-kure/launcher/pkg/oam/builtin/traits"
 )
 
 // traitRulesWithoutKeyMap is rulesWithoutKeyMap for the built-in trait lowering
@@ -51,12 +52,39 @@ func TestLoweringKeys_EveryBuiltinTraitRuleHasAMapOrAReason(t *testing.T) {
 	}
 }
 
-// exposeRoutes is the trait the expose rule emits under each controllerType.
-var exposeRoutes = map[string]string{"ingress": "ingress", "gateway": "httproute"}
+// exposeRoutes are the traits the expose rule emits, one for each type of class.
+var exposeRoutes = []string{"ingress", "httproute"}
 
-// The expose map and schema hold the same keys. Every place has no member, names
-// a trait the rule declares it lowers into, and is conditioned on the
-// controllerType that emits that trait and on nothing else.
+// exposeClasses are the classes under which the rule emits the trait trait. The
+// default class serves public and a second one internal, so a document that
+// writes `class` differs from one that does not. On an ingress only the default
+// class offers a sign-in and only public has a ClusterIssuer.
+func exposeClasses(trait string) []oam.ClusterClass {
+	from := func(namespace string) []oam.ClusterTrafficSource {
+		return []oam.ClusterTrafficSource{{Namespace: namespace}}
+	}
+	if trait == "httproute" {
+		const gateway = "gateway.networking.k8s.io/v1/Gateway"
+		return []oam.ClusterClass{
+			{Type: gateway, Name: "gw", Namespace: "gateways", TLS: "gateway", Serves: []string{"public"}, Default: true, TrafficFrom: from("edge")},
+			{Type: gateway, Name: "gw-private", Namespace: "private", TLS: "gateway", Serves: []string{"internal"}, TrafficFrom: from("vpn")},
+		}
+	}
+	const ingressClass = "networking.k8s.io/v1/IngressClass"
+	return []oam.ClusterClass{
+		{Type: ingressClass, Name: "nginx", Serves: []string{"public"}, Default: true, TrafficFrom: from("edge"), Auth: &oam.ClusterAuth{
+			URL:             "https://auth.example.org/oauth2/auth",
+			SigninURL:       "https://auth.example.org/signin",
+			ResponseHeaders: []string{"X-User"},
+		}},
+		{Type: ingressClass, Name: "haproxy", Serves: []string{"internal"}, TrafficFrom: from("vpn")},
+		{Type: "cert-manager.io/v1/ClusterIssuer", Name: "letsencrypt", Serves: []string{"public"}},
+	}
+}
+
+// The expose map and schema hold the same keys. Every place has no member and no
+// condition, the type of the class being no property, and names a trait the rule
+// declares it lowers into.
 func TestLoweringKeys_EveryTraitSchemaKeyHasAnEntry(t *testing.T) {
 	d, ok := keyedTraitRules()["expose"]
 	if !ok {
@@ -69,6 +97,9 @@ func TestLoweringKeys_EveryTraitSchemaKeyHasAnEntry(t *testing.T) {
 	}
 	targets := d.(oam.LoweringTargetDeclarer).LoweringTargets()
 	for key, places := range keys {
+		if len(places) == 0 {
+			t.Errorf("%q declares no place", key)
+		}
 		for _, p := range places {
 			if p.Member != "" {
 				t.Errorf("%s: a trait place names the member %q, want none", key, p.Member)
@@ -76,9 +107,8 @@ func TestLoweringKeys_EveryTraitSchemaKeyHasAnEntry(t *testing.T) {
 			if !slices.Contains(targets.TraitTypes, p.Trait) {
 				t.Errorf("%s: trait %q is not a trait type the rule lowers into (%v)", key, p.Trait, targets.TraitTypes)
 			}
-			if len(p.When) != 1 || p.When[0].Key != "controllerType" || len(p.When[0].Values) != 1 ||
-				exposeRoutes[p.When[0].Values[0]] != p.Trait {
-				t.Errorf("%s: %v is not conditioned on the controllerType that emits %q alone", key, p, p.Trait)
+			if len(p.When) != 0 {
+				t.Errorf("%s: %v is conditional, and no property chooses the trait", key, p)
 			}
 			// The rule hands a value on as written only under the key's own name.
 			if p.Unchanged != (p.Path == key) {
@@ -86,48 +116,84 @@ func TestLoweringKeys_EveryTraitSchemaKeyHasAnEntry(t *testing.T) {
 			}
 		}
 	}
-	// "controllerType" chooses the trait and "allowedHostnameWildcard" is only
-	// checked against the hostnames: neither lands anywhere.
-	for _, key := range []string{"controllerType", "allowedHostnameWildcard"} {
-		if places := keys[key]; len(places) != 0 {
-			t.Errorf("%q declares %v, want no place", key, places)
-		}
-	}
 	if got := newTransformer().TraitLoweringKeys()["expose"]; !reflect.DeepEqual(got, keys) {
 		t.Errorf("Transformer.TraitLoweringKeys()[\"expose\"] = %v, the rule declares %v", got, keys)
 	}
 }
 
-// exposeLeaves lowers an expose trait with the merged properties props through
-// the rule alone, and returns every leaf of the trait it emits. The leaves have
-// no member: the emitted trait stays on whichever member holds it.
-func exposeLeaves(t *testing.T, props map[string]any) (map[reportedAt]any, map[string]map[string]any) {
+// recordingExpose is the expose rule with its answer kept aside, so a test reads
+// the trait the rule emits under a set of classes, which only a transform hands
+// a rule.
+type recordingExpose struct {
+	traits.ExposeRule
+	ran    *bool
+	result *oam.LoweringResult
+	err    *error
+}
+
+func (r recordingExpose) LowerTrait(trait *oam.Trait, lctx oam.LoweringContext) (oam.LoweringResult, error) {
+	res, err := r.ExposeRule.LowerTrait(trait, lctx)
+	*r.ran, *r.result, *r.err = true, res, err
+	return res, err
+}
+
+// lowerExpose transforms a webservice with an expose trait of props under
+// classes and returns what the rule answered. What the transform does with the
+// emitted trait afterwards is not read.
+func lowerExpose(t *testing.T, props map[string]any, classes []oam.ClusterClass) (oam.LoweringResult, error) {
 	t.Helper()
-	ctx := lowerContext()
-	ctx.Component = &oam.Component{Name: "app", Type: "webservice"}
-	res, err := registry.TraitLoweringRules()["expose"].LowerTrait(&oam.Trait{Type: "expose", Properties: props}, ctx)
-	if err != nil {
-		t.Fatalf("LowerTrait(%v): %v", props, err)
+	var (
+		ran     bool
+		result  oam.LoweringResult
+		ruleErr error
+	)
+	tr := oam.NewTransformer(registry.ComponentHandlers(), nil)
+	for _, r := range registry.ComponentLoweringRules() {
+		tr.RegisterBuiltinComponentLowering(r)
 	}
-	if len(res.Traits) != 1 || len(res.Components) != 0 {
-		t.Fatalf("LowerTrait(%v) emits %d traits and %d components, want one trait", props, len(res.Traits), len(res.Components))
+	for name, h := range registry.TraitHandlers() {
+		tr.RegisterBuiltinTrait(name, h)
 	}
-	leaves := map[reportedAt]any{}
-	flattenLeaves(leaves, "", res.Traits[0].Type, "", res.Traits[0].Properties)
-	return leaves, map[string]map[string]any{"": res.Traits[0].Properties}
+	for name, h := range registry.PolicyHandlers() {
+		tr.RegisterPolicy(name, h)
+	}
+	tr.RegisterBuiltinTraitLowering(recordingExpose{ran: &ran, result: &result, err: &ruleErr})
+	comp := oam.Component{Name: "app", Type: "webservice", Properties: map[string]any{"image": "ghcr.io/org/app:v1"},
+		Traits: []oam.Trait{{Type: "expose", Properties: props}}}
+	_, _, err := probe.RunWith(tr, []oam.Component{comp}, probe.NoPolicy(), nil, classes...)
+	if !ran {
+		t.Fatalf("the expose rule did not run for %v: %v", props, err)
+	}
+	return result, ruleErr
 }
 
-func exposeLoweredType() loweredType {
-	return loweredType{
-		lower:    exposeLeaves,
-		variants: exposeKeyVariants(),
-		switches: map[string]string{"controllerType": "chooses the trait the rule emits"},
+// exposeLeaves lowers an expose trait with the authored properties props under
+// the classes that lead to the trait trait, and returns every leaf of the trait
+// the rule emits. The leaves have no member: the emitted trait stays on
+// whichever member holds it.
+func exposeLeaves(trait string) func(*testing.T, map[string]any) (map[reportedAt]any, map[string]map[string]any) {
+	return func(t *testing.T, props map[string]any) (map[reportedAt]any, map[string]map[string]any) {
+		t.Helper()
+		res, err := lowerExpose(t, props, exposeClasses(trait))
+		if err != nil {
+			t.Fatalf("LowerTrait(%v): %v", props, err)
+		}
+		if len(res.Traits) != 1 || len(res.Components) != 0 || res.Traits[0].Type != trait {
+			t.Fatalf("LowerTrait(%v) emits %d traits and %d components, want one %s trait", props, len(res.Traits), len(res.Components), trait)
+		}
+		leaves := map[reportedAt]any{}
+		flattenLeaves(leaves, "", trait, "", res.Traits[0].Properties)
+		return leaves, map[string]map[string]any{"": res.Traits[0].Properties}
 	}
 }
 
-// exposeKeyVariants holds the variants of every expose schema key that is no
-// switch. The properties are the merged ones the rule is handed.
-func exposeKeyVariants() map[string][]keyVariant {
+func exposeLoweredType(trait string) loweredType {
+	return loweredType{lower: exposeLeaves(trait), variants: exposeKeyVariants(trait)}
+}
+
+// exposeKeyVariants holds the variants of every expose schema key that has a
+// place on the trait trait. The properties are the authored ones.
+func exposeKeyVariants(trait string) map[string][]keyVariant {
 	with := func(base map[string]any, more ...any) map[string]any {
 		out := maps.Clone(base)
 		for i := 0; i < len(more); i += 2 {
@@ -136,161 +202,144 @@ func exposeKeyVariants() map[string][]keyVariant {
 		return out
 	}
 	var (
-		ing     = map[string]any{"controllerType": "ingress"}
-		gw      = map[string]any{"controllerType": "gateway", "gatewayName": "gw", "gatewayNamespace": "gateways"}
-		hosts   = []any{"a.example.org"}
-		rules   = []any{map[string]any{"host": "a.example.org", "paths": []any{map[string]any{}}}}
-		routes  = []any{map[string]any{"backendRefs": []any{map[string]any{"name": "other", "port": 80}}}}
-		issued  = with(ing, "certManagerClusterIssuer", "issuer")
-		groups  = []any{"ops"}
-		authed  = with(ing, "allowedGroups", groups, "authURL", "https://auth.example.org/oauth2/auth")
-		netpol  = map[string]any{"trafficSources": []any{map[string]any{"namespace": "edge"}}}
-		ingress = func(path string) reportedAt { return reportedAt{trait: "ingress", path: path} }
-		route   = func(path string) reportedAt { return reportedAt{trait: "httproute", path: path} }
-	)
-	// A key the rule hands to either trait under its own name.
-	both := func(key string, value any) []keyVariant {
-		return []keyVariant{
-			{name: "ingress", base: ing, value: value, moves: []reportedAt{ingress(key)}},
-			{name: "gateway", base: gw, value: value, moves: []reportedAt{route(key)}},
+		hosts  = []any{"a.example.org"}
+		bare   = map[string]any{}
+		hosted = map[string]any{"hostnames": hosts}
+		rules  = []any{map[string]any{"host": "a.example.org", "paths": []any{map[string]any{}}}}
+		routes = []any{map[string]any{"backendRefs": []any{map[string]any{"name": "other", "port": 80}}}}
+		at     = func(paths ...string) []reportedAt {
+			out := make([]reportedAt, len(paths))
+			for i, path := range paths {
+				out[i] = reportedAt{trait: trait, path: path}
+			}
+			return out
 		}
+		// A key the rule hands to the trait under its own name.
+		same = func(key string, value any) []keyVariant {
+			return []keyVariant{{name: trait, base: hosted, value: value, moves: at(key)}}
+		}
+	)
+	out := map[string][]keyVariant{
+		"annotations": same("annotations", map[string]any{"example.org/a": "b"}),
+		"servicePort": same("servicePort", 8080),
+		"serviceName": same("serviceName", "other"),
+		"name":        same("name", "web"),
 	}
-	// A typed property or capability value the rule turns into an annotation.
-	annotation := func(base map[string]any, value any) []keyVariant {
-		return []keyVariant{{name: "ingress", base: base, value: value, moves: []reportedAt{ingress("platformAnnotations")}}}
+	if trait == "httproute" {
+		out["class"] = []keyVariant{{name: "the other gateway", base: hosted, value: "internal",
+			moves: at("parentRefs", "networkPolicy.trafficSources")}}
+		out["rules"] = []keyVariant{{name: "gateway", base: bare, value: routes, moves: at("rules")}}
+		out["hostnames"] = []keyVariant{
+			{name: "gateway", base: bare, value: hosts, moves: at("hostnames", "rules")},
+			{name: "gateway beside rules", base: map[string]any{"rules": routes}, value: hosts,
+				moves: at("hostnames"), idle: at("rules")},
+		}
+		return out
 	}
-	// An external-auth value, which writes nothing without allowedGroups.
-	auth := func(value any) []keyVariant {
-		return append(annotation(authed, value), keyVariant{name: "ingress without allowedGroups", base: ing,
-			value: value, idle: []reportedAt{ingress("platformAnnotations")}})
+	internal := map[string]any{"class": "internal"}
+	out["class"] = []keyVariant{{name: "a class with no issuer", base: hosted, value: "internal",
+		moves: at("ingressClassName", "platformAnnotations", "managedTLS", "networkPolicy.trafficSources")}}
+	out["rules"] = []keyVariant{
+		{name: "with an issuer", base: bare, value: rules, moves: at("rules", "managedTLS.hosts", "platformAnnotations")},
+		{name: "without one", base: internal, value: rules, moves: at("rules"), idle: at("managedTLS.hosts", "platformAnnotations")},
 	}
-	return map[string][]keyVariant{
-		"annotations":   both("annotations", map[string]any{"example.org/a": "b"}),
-		"servicePort":   both("servicePort", 8080),
-		"serviceName":   both("serviceName", "other"),
-		"name":          both("name", "web"),
-		"scope":         both("scope", "public"),
-		"networkPolicy": both("networkPolicy", netpol),
-		"rules": {
-			{name: "ingress with an issuer", base: issued, value: rules,
-				moves: []reportedAt{ingress("rules"), ingress("managedTLS.hosts")}},
-			{name: "ingress without one", base: ing, value: rules,
-				moves: []reportedAt{ingress("rules")}, idle: []reportedAt{ingress("managedTLS.hosts")}},
-			{name: "gateway", base: gw, value: routes, moves: []reportedAt{route("rules")}},
-		},
-		"hostnames": {
-			{name: "ingress with an issuer", base: issued, value: hosts,
-				moves: []reportedAt{ingress("rules"), ingress("managedTLS.hosts")}},
-			{name: "ingress without one", base: ing, value: hosts,
-				moves: []reportedAt{ingress("rules")}, idle: []reportedAt{ingress("managedTLS.hosts")}},
-			{name: "ingress beside rules", base: with(issued, "rules", rules), value: hosts,
-				idle: []reportedAt{ingress("rules"), ingress("managedTLS.hosts")}},
-			{name: "gateway", base: gw, value: hosts, moves: []reportedAt{route("hostnames"), route("rules")}},
-			{name: "gateway beside rules", base: with(gw, "rules", routes), value: hosts,
-				moves: []reportedAt{route("hostnames")}, idle: []reportedAt{route("rules")}},
-		},
-		"certManagerClusterIssuer": {{name: "ingress", base: with(ing, "rules", rules), value: "issuer",
-			moves: []reportedAt{ingress("platformAnnotations"), ingress("managedTLS")}}},
-		"secretName": {{name: "ingress", base: with(issued, "rules", rules), value: "tls-a",
-			moves: []reportedAt{ingress("managedTLS.secretName")}}},
-		"ingressClassName": {{name: "ingress", base: ing, value: "nginx", moves: []reportedAt{ingress("ingressClassName")}}},
-		"sslRedirect":      annotation(ing, true),
-		"forceSslRedirect": annotation(ing, true),
-		"allowedGroups":    annotation(with(ing, "authURL", "https://auth.example.org/oauth2/auth"), groups),
-		// The base holds authURL already: allowedGroups without it is refused.
-		"authURL":                 auth("https://other.example.org/oauth2/auth"),
-		"authSigninURL":           auth("https://auth.example.org/signin"),
-		"authResponseHeaders":     auth("X-User"),
-		"gatewayName":             {{name: "gateway", base: gw, value: "other", moves: []reportedAt{route("parentRefs")}}},
-		"gatewayNamespace":        {{name: "gateway", base: gw, value: "other", moves: []reportedAt{route("parentRefs")}}},
-		"allowedHostnameWildcard": {{name: "ingress", base: with(ing, "rules", rules), value: "*.example.org"}},
+	out["hostnames"] = []keyVariant{
+		{name: "with an issuer", base: bare, value: hosts, moves: at("rules", "managedTLS.hosts", "platformAnnotations")},
+		{name: "without one", base: internal, value: hosts, moves: at("rules"), idle: at("managedTLS.hosts", "platformAnnotations")},
+		{name: "beside rules", base: map[string]any{"rules": rules}, value: []any{"b.example.org"},
+			idle: at("rules", "managedTLS.hosts", "platformAnnotations")},
 	}
+	out["secretName"] = []keyVariant{{name: trait, base: hosted, value: "tls-a", moves: at("managedTLS.secretName")}}
+	out["httpsRedirect"] = []keyVariant{
+		{name: "with an issuer", base: hosted, value: false, moves: at("platformAnnotations")},
+		{name: "without one", base: with(hosted, "class", "internal"), value: false, idle: at("platformAnnotations")},
+	}
+	out["allowedGroups"] = []keyVariant{{name: trait, base: hosted, value: []any{"ops"}, moves: at("platformAnnotations")}}
+	return out
 }
 
-// A key with no place under a controllerType reaches no trait of a document that
-// builds: handed the key there, the rule emits the same trait, or refuses, or
-// keeps a property the emitted trait's schema does not have, which the transform
-// refuses. The last group is listed, so a key that joins or leaves it fails.
+// exposePlaces returns the places of places on the trait trait.
+func exposePlaces(places []oam.LoweredKey, trait string) []oam.LoweredKey {
+	var out []oam.LoweredKey
+	for _, p := range places {
+		if p.Trait == trait {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// A key with no place on a trait reaches no such trait of a document that
+// builds: handed the key under a class that leads there, the rule refuses, or
+// emits the same trait. The refused ones are listed, so a key that joins or
+// leaves them fails.
 func TestLoweringKeys_ExposeKeyWithNoPlaceReachesNoTrait(t *testing.T) {
 	d, ok := keyedTraitRules()["expose"]
 	if !ok {
 		t.Fatal(`trait rule "expose" does not implement oam.LoweringKeyDeclarer`)
 	}
 	keys := d.LoweringKeys()
-	bindings := map[string]map[string]any{
-		"ingress": {"controllerType": "ingress", "ingressClassName": "nginx"},
-		"gateway": {"controllerType": "gateway", "gatewayName": "gw", "gatewayNamespace": "gateways"},
-	}
-	refusedByTransform := map[string][]string{
-		"ingress": {"gatewayName", "gatewayNamespace"},
-		"gateway": {"authResponseHeaders", "authURL", "ingressClassName"},
-	}
-	for _, controllerType := range slices.Sorted(maps.Keys(bindings)) {
-		binding := bindings[controllerType]
-		var kept []string
+	wantRefused := map[string][]string{"ingress": nil, "httproute": {"allowedGroups", "secretName"}}
+	for _, trait := range exposeRoutes {
+		base := map[string]any{"hostnames": []any{"a.example.org"}}
+		var refused []string
 		for _, key := range slices.Sorted(maps.Keys(keys)) {
-			if key == "controllerType" || slices.ContainsFunc(keys[key], func(p oam.LoweredKey) bool { return p.LiveFor(binding) }) {
+			if len(exposePlaces(keys[key], trait)) != 0 {
 				continue
 			}
-			variants := exposeKeyVariants()[key]
+			other := "ingress"
+			variants := exposeKeyVariants(other)[key]
 			if len(variants) == 0 {
 				t.Fatalf("no variant gives a value for %q", key)
 			}
-			// A value the binding does not hold already.
-			var value any = "other-value"
-			if _, isString := variants[0].value.(string); !isString {
-				value = variants[0].value
-			}
-			with := maps.Clone(binding)
-			with[key] = value
-			ctx := lowerContext()
-			ctx.Component = &oam.Component{Name: "app", Type: "webservice"}
-			rule := registry.TraitLoweringRules()["expose"]
-			got, err := rule.LowerTrait(&oam.Trait{Type: "expose", Properties: with}, ctx)
+			with := maps.Clone(base)
+			with[key] = variants[0].value
+			got, err := lowerExpose(t, with, exposeClasses(trait))
 			if err != nil {
+				refused = append(refused, key)
 				continue
 			}
-			base, err := rule.LowerTrait(&oam.Trait{Type: "expose", Properties: binding}, ctx)
+			plain, err := lowerExpose(t, base, exposeClasses(trait))
 			if err != nil {
-				t.Fatalf("LowerTrait(%v): %v", binding, err)
+				t.Fatalf("LowerTrait(%v): %v", base, err)
 			}
-			if reflect.DeepEqual(got.Traits[0].Properties, base.Traits[0].Properties) {
-				continue
-			}
-			kept = append(kept, key)
-			comp := oam.Component{Name: "app", Type: "webservice", Properties: map[string]any{"image": "ghcr.io/org/app:v1"},
-				Traits: []oam.Trait{{Type: "expose", Properties: map[string]any{"hostnames": []any{"a.example.org"}}}}}
-			_, _, err = probe.RunWith(newTransformer(), []oam.Component{comp}, probe.NoPolicy(),
-				map[string]oam.CapabilityBinding{"expose": {Rendering: with}})
-			if want := `unsupported field "` + key + `"`; err == nil || !strings.Contains(err.Error(), want) {
-				t.Errorf("%s: %q is kept on the emitted trait and has no place; the transform answers %v, want %s", controllerType, key, err, want)
+			if !reflect.DeepEqual(got.Traits[0].Properties, plain.Traits[0].Properties) {
+				t.Errorf("%s: %q has no place and changes the emitted trait: %v", trait, key, got.Traits[0].Properties)
 			}
 		}
-		if !slices.Equal(kept, refusedByTransform[controllerType]) {
-			t.Errorf("%s: keys the rule keeps with no place = %v, want %v", controllerType, kept, refusedByTransform[controllerType])
+		if !slices.Equal(refused, wantRefused[trait]) {
+			t.Errorf("%s: keys the rule refuses = %v, want %v", trait, refused, wantRefused[trait])
 		}
 	}
 }
 
 // TestLoweringKeys_AuthoredValueReachesTheDeclaredPlaces for the trait rule: the
-// expose variants run through the same loweredVariants.
+// expose variants run through the same loweredVariants, once for each trait the
+// key has a place on.
 func TestLoweringKeys_TraitValueReachesTheDeclaredPlaces(t *testing.T) {
 	d, ok := keyedTraitRules()["expose"]
 	if !ok {
 		t.Fatal(`trait rule "expose" does not implement oam.LoweringKeyDeclarer`)
 	}
 	keys := d.LoweringKeys()
-	for _, key := range slices.Sorted(maps.Keys(d.(oam.PropertySchemaProvider).PropertySchema())) {
-		t.Run("expose/"+key, func(t *testing.T) {
-			loweredVariants(t, "expose", key, exposeLoweredType(), keys[key])
-		})
+	for _, trait := range exposeRoutes {
+		for _, key := range slices.Sorted(maps.Keys(d.(oam.PropertySchemaProvider).PropertySchema())) {
+			places := exposePlaces(keys[key], trait)
+			if len(places) == 0 {
+				continue
+			}
+			t.Run("expose/"+trait+"/"+key, func(t *testing.T) {
+				loweredVariants(t, "expose", key, exposeLoweredType(trait), places)
+			})
+		}
 	}
 }
 
 // The report names an expose trait's places under whichever member of the
 // component holds the emitted trait, so a trait place is matched by component,
-// trait and path. When is read on the properties after the capability merge:
-// controllerType comes from the binding's rendering.
+// trait and path. What the class supplies reads as rendered by the rule: the
+// IngressClass name, and the namespace of the Gateway, which the rule moves to
+// the parent reference.
 func TestLoweringKeys_ExposeInTheReport(t *testing.T) {
 	d, ok := keyedTraitRules()["expose"]
 	if !ok {
@@ -299,20 +348,8 @@ func TestLoweringKeys_ExposeInTheReport(t *testing.T) {
 	keys := d.LoweringKeys()
 	const image = "ghcr.io/org/app:v1"
 	annotations := map[string]any{"example.org/a": "b"}
-	bindings := map[string]struct {
-		rendering map[string]any
-		// landed are keys whose every live place holds an entry in this document.
-		landed []string
-	}{
-		"ingress": {
-			rendering: map[string]any{"controllerType": "ingress", "ingressClassName": "nginx", "certManagerClusterIssuer": "issuer"},
-			landed:    []string{"annotations", "certManagerClusterIssuer", "hostnames", "ingressClassName"},
-		},
-		"gateway": {
-			rendering: map[string]any{"controllerType": "gateway", "gatewayName": "gw", "gatewayNamespace": "gateways"},
-			landed:    []string{"annotations", "gatewayName", "gatewayNamespace", "hostnames"},
-		},
-	}
+	// supplied is one path of each trait that only the class can have supplied.
+	supplied := map[string]string{"ingress": "ingressClassName", "httproute": "parentRefs[0].namespace"}
 	components := map[string]struct {
 		typ    string
 		props  map[string]any
@@ -325,51 +362,47 @@ func TestLoweringKeys_ExposeInTheReport(t *testing.T) {
 		"worker with an account": {typ: "worker", props: map[string]any{"image": image, "serviceAccountName": "existing"},
 			expose: map[string]any{"servicePort": 80}, member: ""},
 	}
-	for _, bindingName := range slices.Sorted(maps.Keys(bindings)) {
-		binding := bindings[bindingName]
+	for _, trait := range exposeRoutes {
 		for _, name := range slices.Sorted(maps.Keys(components)) {
 			c := components[name]
-			t.Run(bindingName+"/"+name, func(t *testing.T) {
+			t.Run(trait+"/"+name, func(t *testing.T) {
 				authored := map[string]any{"hostnames": []any{"a.example.org"}, "annotations": annotations}
 				maps.Copy(authored, c.expose)
-				merged := maps.Clone(binding.rendering)
-				maps.Copy(merged, authored)
 				comp := oam.Component{Name: "app", Type: c.typ, Properties: c.props,
 					Traits: []oam.Trait{{Type: "expose", Properties: authored}}}
-				prov, _, err := probe.RunWith(newTransformer(), []oam.Component{comp}, probe.NoPolicy(),
-					map[string]oam.CapabilityBinding{"expose": {Rendering: binding.rendering}})
+				prov, _, err := probe.RunWith(newTransformer(), []oam.Component{comp}, probe.NoPolicy(), nil, exposeClasses(trait)...)
 				if err != nil {
 					t.Fatalf("transform: %v", err)
 				}
-				trait := exposeRoutes[bindingName]
+				var sawSupplied bool
 				for _, e := range prov.Entries {
-					for _, other := range exposeRoutes {
-						if e.Trait == other && other != trait {
-							t.Errorf("the report holds %q under %q, which this binding does not emit", e.Path, e.Trait)
-						}
+					if e.Trait != trait && slices.Contains(exposeRoutes, e.Trait) {
+						t.Errorf("the report holds %q under %q, which these classes do not lead to", e.Path, e.Trait)
 					}
-					if e.Trait == trait && e.Member != c.member {
+					if e.Trait != trait {
+						continue
+					}
+					if e.Member != c.member {
 						t.Errorf("entry %q of %q is under member %q, want %q", e.Path, e.Trait, e.Member, c.member)
 					}
+					if e.Path == supplied[trait] {
+						sawSupplied = true
+						if want := (oam.Source{Kind: oam.SourceRendered, Ref: "trait/expose@v1alpha1"}); e.Source != want {
+							t.Errorf("%s = %+v, want %+v", e.Path, e.Source, want)
+						}
+					}
 				}
-				landed := slices.Clone(binding.landed)
-				for key := range c.expose {
-					landed = append(landed, key)
+				if !sawSupplied {
+					t.Errorf("the report holds no %s under the %s trait", supplied[trait], trait)
 				}
+				// The keys whose every place of this trait holds an entry here.
+				landed := append(slices.Collect(maps.Keys(c.expose)), "annotations", "class", "hostnames")
 				for _, key := range landed {
-					var live int
-					for _, p := range keys[key] {
-						// Without the merge no condition can be met.
-						if p.LiveFor(authored) {
-							t.Errorf("%q: %v is live for the authored properties alone", key, p)
-						}
-						if !p.LiveFor(merged) {
-							continue
-						}
-						live++
-						if p.Trait != trait {
-							t.Errorf("%q: %v is live under the %s binding", key, p, bindingName)
-						}
+					places := exposePlaces(keys[key], trait)
+					if len(places) == 0 {
+						t.Errorf("%q has no place on the %s trait: %v", key, trait, keys[key])
+					}
+					for _, p := range places {
 						// The entry's member is left out of the match: it was
 						// checked above, and the place names none.
 						var found, copied bool
@@ -381,13 +414,10 @@ func TestLoweringKeys_ExposeInTheReport(t *testing.T) {
 						}
 						switch {
 						case !found:
-							t.Errorf("%q: the report holds no entry at the live place %v", key, p)
+							t.Errorf("%q: the report holds no entry at the place %v", key, p)
 						case p.Unchanged && !copied:
 							t.Errorf("%q: no entry at the unchanged place %v is copied", key, p)
 						}
-					}
-					if live == 0 {
-						t.Errorf("%q has no live place under the %s binding: %v", key, bindingName, keys[key])
 					}
 				}
 			})

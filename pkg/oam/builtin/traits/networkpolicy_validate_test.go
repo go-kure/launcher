@@ -90,8 +90,8 @@ func TestValidateTrafficSources_NoNetworkPolicy(t *testing.T) {
 }
 
 // TestValidateTrafficSources_MatchesApply holds the exported check to the one
-// each routing trait (ingress, httproute, and expose on either rendering)
-// applies when it renders: the same values are refused, at the same field path.
+// each routing trait (ingress and httproute) applies when it renders: the same
+// values are refused, at the same field path.
 func TestValidateTrafficSources_MatchesApply(t *testing.T) {
 	routers := []struct {
 		name  string
@@ -108,20 +108,6 @@ func TestValidateTrafficSources_MatchesApply(t *testing.T) {
 				"networkPolicy": np,
 			}}
 			return (&traits.HTTPRouteHandler{}).Apply(trait, newWebApp("my-app", "default"), newBundle())
-		}},
-		{"expose ingress", func(np any) error {
-			trait := &oam.Trait{Type: "expose", Properties: map[string]any{
-				"controllerType": "ingress", "ingressClassName": "nginx",
-				"hostnames": []any{"shop.example.com"}, "networkPolicy": np,
-			}}
-			return applyExpose(trait, newWebApp("my-app", "default"), newBundle())
-		}},
-		{"expose gateway", func(np any) error {
-			trait := &oam.Trait{Type: "expose", Properties: map[string]any{
-				"controllerType": "gateway", "gatewayName": "public",
-				"hostnames": []any{"shop.example.com"}, "networkPolicy": np,
-			}}
-			return applyExpose(trait, newWebApp("my-app", "default"), newBundle())
 		}},
 	}
 	for _, r := range routers {
