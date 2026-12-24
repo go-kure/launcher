@@ -142,28 +142,28 @@ func TestCertManagerSchemas_HandSetValuesStillBuild(t *testing.T) {
 	spec := (&components.CertificateHandler{}).PropertySchema()
 	for name, tc := range map[string]struct {
 		node  oam.PropertySchema
-		value string
+		set   []any
 		extra map[string]any
 	}{
 		"an algorithm behind a feature gate": {
-			spec["privateKey"].Properties["algorithm"], "MLDSA",
+			spec["privateKey"].Properties["algorithm"], []any{"ECDSA", "Ed25519", "MLDSA", "RSA", ""},
 			map[string]any{"privateKey": map[string]any{"algorithm": "MLDSA"}},
 		},
 		"an empty encoding": {
-			spec["privateKey"].Properties["encoding"], "",
+			spec["privateKey"].Properties["encoding"], []any{"PKCS1", "PKCS8", ""},
 			map[string]any{"privateKey": map[string]any{"encoding": ""}},
 		},
 		"an output format": {
-			spec["additionalOutputFormats"].Items.Properties["type"], "CombinedPEM",
+			spec["additionalOutputFormats"].Items.Properties["type"], []any{"CombinedPEM", "DER", ""},
 			map[string]any{"additionalOutputFormats": []any{map[string]any{"type": "CombinedPEM"}}},
 		},
 		"a renewal policy": {
-			spec["renewal"].Properties["policy"], "Disabled",
+			spec["renewal"].Properties["policy"], []any{"Disabled", "RenewBefore", ""},
 			map[string]any{"renewal": map[string]any{"policy": "Disabled"}},
 		},
 	} {
-		if !slices.Contains(tc.node.Enum, any(tc.value)) {
-			t.Errorf("%s: the set %v does not list %q", name, tc.node.Enum, tc.value)
+		if !slices.Equal(tc.node.Enum, tc.set) {
+			t.Errorf("%s: the set is %q, want %q", name, tc.node.Enum, tc.set)
 		}
 		props := map[string]any{
 			"secretName": "web-tls",

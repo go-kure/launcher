@@ -15,6 +15,7 @@ var (
 	// The descriptions of a node declared for its fixed set alone.
 	ListedValueText  = listedValueText
 	ListedValuesText = listedValuesText
+	OwnFieldTexts    = ownFieldTexts
 	BaseType         = baseType
 	EachJSONField    = eachJSONField
 )

@@ -10,6 +10,37 @@ import (
 	"github.com/go-kure/launcher/pkg/oam/builtin/registry"
 )
 
+// Each entry of ownFieldTexts is what its field publishes, in place of the
+// type's text. The texts are spelled out here, so that a removed or changed
+// entry fails.
+func TestAPIDescriptions_OwnTextsArePublished(t *testing.T) {
+	handlers := registry.ComponentHandlers()
+	published := func(kind string) map[string]oam.PropertySchema {
+		return handlers[kind].(oam.PropertySchemaProvider).PropertySchema()
+	}
+	cases := map[string]struct {
+		node oam.PropertySchema
+		want string
+	}{
+		"AzureDiskVolumeSource.cachingMode": {
+			published("persistentvolume")["azureDisk"].Properties["cachingMode"],
+			"The host caching mode, one of the listed values.",
+		},
+		"Validation.reason": {
+			published("validatingadmissionpolicy")["validations"].Items.Properties["reason"],
+			"Why the validation failed, one of the listed values.",
+		},
+	}
+	for key, tc := range cases {
+		if tc.node.Description != tc.want {
+			t.Errorf("%s: published as %q, want %q", key, tc.node.Description, tc.want)
+		}
+	}
+	if got, want := slices.Sorted(maps.Keys(components.OwnFieldTexts)), slices.Sorted(maps.Keys(cases)); !slices.Equal(got, want) {
+		t.Errorf("ownFieldTexts holds %v, and this test holds %v to their text", got, want)
+	}
+}
+
 // A node a full-depth kind publishes says what its API type says of the field,
 // where the type has a text, never only that the value is one of its set
 // (go-kure/launcher#2069).
