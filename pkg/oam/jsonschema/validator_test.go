@@ -84,6 +84,11 @@ func TestSchemaAgainstValidator(t *testing.T) {
 	}
 	defaulted := map[string]S{"mode": {Type: oam.PropertyTypeString, Default: "named"}, "name": {Type: oam.PropertyTypeString, RequiredWhen: &oam.RequiredWhen{Key: "mode", Equals: "named"}}}
 
+	// The same rule on a key with no type, which alone takes a written null.
+	untyped := func(held any) map[string]S {
+		return map[string]S{"mode": {Default: held}, "name": {Type: oam.PropertyTypeString, RequiredWhen: &oam.RequiredWhen{Key: "mode", Equals: "named"}}}
+	}
+
 	const (
 		stricterNull = "stricter: launcher treats a null there as not written"
 		stricterAll  = "stricter: the schema describes the whole element"
@@ -130,6 +135,10 @@ func TestSchemaAgainstValidator(t *testing.T) {
 		{"required-when on any value, key left out", one(object(whenWritten)), value(map[string]any{"mode": "other"}), false, false, ""},
 		{"required-when on the key's default, nothing written", one(object(defaulted)), value(map[string]any{}), false, false, ""},
 		{"required-when on the key's default, another value", one(object(defaulted)), value(map[string]any{"mode": "other"}), true, true, ""},
+		{"required-when on an untyped key's default, a null written", one(object(untyped("named"))), value(map[string]any{"mode": nil}), false, false, ""},
+		{"required-when on an untyped key's default, a null and the key", one(object(untyped("named"))), value(map[string]any{"mode": nil, "name": "n"}), true, true, ""},
+		{"required-when on an untyped key with no default, a null written", one(object(untyped(nil))), value(map[string]any{"mode": nil}), true, true, ""},
+		{"required-when on an untyped key with another default, a null written", one(object(untyped("other"))), value(map[string]any{"mode": nil}), true, true, ""},
 		{"a feature off by default, written without its switch", one(feature(false)), value(map[string]any{"host": "h"}), false, false, ""},
 		{"a feature off by default, switched off", one(feature(false)), value(map[string]any{"enabled": false}), true, true, ""},
 		{"a feature switched on without its field", one(feature(false)), value(map[string]any{"enabled": true}), false, false, ""},

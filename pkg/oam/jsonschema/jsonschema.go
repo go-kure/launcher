@@ -354,10 +354,11 @@ func rules(s oam.PropertySchema) ([]any, error) {
 				if err != nil {
 					return nil, errors.Wrapf(err, "property %q: default", when.Key)
 				}
-				// A key nobody wrote holds its default, so where that is the value
-				// the rule names, only another written value turns it off.
+				// A key nobody wrote holds its default, and so does one written null,
+				// so where that is the value the rule names, only another written
+				// value turns it off.
 				if fallback == value {
-					condition = map[string]any{"properties": map[string]any{when.Key: map[string]any{"const": value}}}
+					condition = map[string]any{"properties": map[string]any{when.Key: map[string]any{"enum": []any{value, nil}}}}
 				}
 			}
 		}

@@ -271,3 +271,110 @@ func TestValidateTraitProperties_TopGroups(t *testing.T) {
 		t.Fatalf("refused: %v", err)
 	}
 }
+
+// TestFeature_SwitchDefaultMatchesTheMark: the default of "enabled" and
+// EnabledByDefault say the same thing, or the published schema and the build disagree.
+func TestFeature_SwitchDefaultMatchesTheMark(t *testing.T) {
+	tests := []struct {
+		name    string
+		on      bool
+		written any
+		want    string
+	}{
+		{name: "on by default, the switch without a default", on: true, want: `properties: schema declares enabledByDefault true on "f", whose "enabled" needs default true`},
+		{name: "on by default, the switch off", on: true, written: false, want: `properties: schema declares enabledByDefault true on "f", whose "enabled" needs default true`},
+		{name: "off by default, the switch on", written: true, want: `properties: schema declares enabledByDefault false on "f", whose "enabled" declares default true`},
+		{name: "off by default, the switch off", written: false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			field := featureOf(tc.on)
+			field.Properties["enabled"] = PropertySchema{Type: PropertyTypeBoolean, Default: tc.written}
+			err := validateProperties(map[string]PropertySchema{"f": field}, map[string]any{}, "properties")
+			if tc.want == "" {
+				if err != nil {
+					t.Fatalf("refused: %v", err)
+				}
+				return
+			}
+			wantError(t, err, tc.want)
+		})
+	}
+}
+
+// offFeatureTrait has an smtp group that is off by default.
+type offFeatureTrait struct{ featureTrait }
+
+func (offFeatureTrait) PropertySchema() map[string]PropertySchema {
+	return map[string]PropertySchema{"url": {Type: PropertyTypeString}, "smtp": featureOf(false)}
+}
+
+// TestFeature_CapabilityPathNamesBothForms: the check of the merged properties words
+// a missing switch as the check of the authored ones does.
+func TestFeature_CapabilityPathNamesBothForms(t *testing.T) {
+	tr := NewTransformer(nil, map[string]TraitHandler{"mail": offFeatureTrait{}})
+	app := storeApp(Component{Name: "web", Type: "webservice", Traits: []Trait{{Type: "mail", Properties: map[string]any{"smtp": map[string]any{}}}}})
+	_, err := tr.ValidateAuthoredPropertiesWithCapabilities(app, map[string]CapabilityBinding{"mail": {Rendering: map[string]any{}}})
+	if err == nil {
+		t.Fatal("accepted a written group without its switch")
+	}
+	for _, named := range []string{"enabled: true", "enabled: false", `neither the trait nor capability "mail"'s rendering sets it`} {
+		if !strings.Contains(err.Error(), named) {
+			t.Errorf("the refusal does not name %q: %v", named, err)
+		}
+	}
+}
+
+// TestFeature_UnionItemsRefused: the items of a union are no property of an object
+// either, and what an object below them declares is checked.
+func TestFeature_UnionItemsRefused(t *testing.T) {
+	on := true
+	str := PropertySchema{Type: PropertyTypeString}
+	tests := []struct {
+		name  string
+		items PropertySchema
+		want  string
+	}{
+		{name: "enabledByDefault", items: PropertySchema{Type: PropertyTypeString, EnabledByDefault: &on}, want: "schema declares enabledByDefault on a node that is not a property of an object"},
+		{name: "requiredWhen", items: PropertySchema{Type: PropertyTypeString, RequiredWhen: &RequiredWhen{Key: "a"}}, want: "schema declares requiredWhen on a node that is not a property of an object"},
+		{
+			name:  "a rule below the items",
+			items: PropertySchema{Type: PropertyTypeObject, Properties: map[string]PropertySchema{"a": str, "f": {Type: PropertyTypeString, EnabledByDefault: &on}}},
+			want:  `which is not an object with a boolean property "enabled"`,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			field := PropertySchema{Types: []PropertyType{PropertyTypeString, PropertyTypeArray}, Items: &tc.items}
+			err := validateProperties(map[string]PropertySchema{"p": field}, map[string]any{}, "properties")
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("error = %v, want %q", err, tc.want)
+			}
+		})
+	}
+}
+
+// scopeGroupTrait groups its own key with the engine's "scope", which it declares not.
+type scopeGroupTrait struct{ groupedTrait }
+
+func (scopeGroupTrait) PropertySchema() map[string]PropertySchema {
+	return map[string]PropertySchema{"a": {Type: PropertyTypeString}}
+}
+
+func (scopeGroupTrait) ExclusiveProperties() []ExclusiveGroup {
+	return []ExclusiveGroup{{Keys: []string{"a", "scope"}}}
+}
+
+func (scopeGroupTrait) AtLeastOneProperties() []AtLeastOneGroup {
+	return []AtLeastOneGroup{{Keys: []string{"a", "scope"}}}
+}
+
+// TestFeature_ValidateTraitPropertiesScopeGroup: the check of merged properties knows
+// "scope" as the check of the document does.
+func TestFeature_ValidateTraitPropertiesScopeGroup(t *testing.T) {
+	if _, err := ValidateTraitProperties(scopeGroupTrait{}, map[string]any{"a": "x"}); err != nil {
+		t.Fatalf("refused: %v", err)
+	}
+	_, err := ValidateTraitProperties(scopeGroupTrait{}, map[string]any{})
+	wantError(t, err, `properties: at least one of "a" and "scope" is required`)
+}

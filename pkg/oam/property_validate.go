@@ -463,7 +463,12 @@ func quoteScalar(v any) string {
 // requiredError is the refusal of a missing Required key: the plain wording, or the
 // wording that names the capability whose rendering did not supply it either.
 func requiredError(path, key, capability string) error {
-	e := propertyErrorf(PropertyErrorRequired, path, "%q is required", key).withKey(key)
+	return underCapability(propertyErrorf(PropertyErrorRequired, path, "%q is required", key).withKey(key), capability)
+}
+
+// underCapability words e for a key checkNestedRequired found missing under
+// capability, and returns it as it is outside it, where capability is "".
+func underCapability(e *PropertyError, capability string) error {
 	if capability != "" {
 		e.msg = fmt.Sprintf("%s; neither the trait nor capability %q's rendering sets it", e.msg, capability)
 		return withCapability(capability, e)
@@ -486,6 +491,10 @@ func checkRequiredIn(field PropertySchema, value any, path, capability string) e
 		}
 		if len(field.Properties) > 0 {
 			obj = asDeclared(field.Properties, obj, foldsKeys(field))
+			// Before the Required keys, so that a missing switch says what to write.
+			if err := checkFeatureSwitch(field, obj, path, capability); err != nil {
+				return err
+			}
 			for _, key := range slices.Sorted(maps.Keys(field.Properties)) {
 				if !field.Properties[key].Required {
 					continue
@@ -616,13 +625,13 @@ func setsExclusive(field PropertySchema, v any) (on, byDefault bool) {
 
 // checkFeatureSwitch refuses a feature that is written without the switch its
 // schema requires, so that the message says both ways out before the plain
-// "is required" does.
-func checkFeatureSwitch(field PropertySchema, obj map[string]any, path string) error {
+// "is required" does. capability is checkNestedRequired's, "" outside it.
+func checkFeatureSwitch(field PropertySchema, obj map[string]any, path, capability string) error {
 	if field.EnabledByDefault == nil || !field.Properties[featureSwitch].Required ||
 		!isNullValue(asDeclared(field.Properties, obj, foldsKeys(field))[featureSwitch]) {
 		return nil
 	}
-	return propertyErrorf(PropertyErrorRequired, path, "%q is required: write enabled: true to use this group, or enabled: false to keep its settings while it is off", featureSwitch).withKey(featureSwitch)
+	return underCapability(propertyErrorf(PropertyErrorRequired, path, "%q is required: write enabled: true to use this group, or enabled: false to keep its settings while it is off", featureSwitch).withKey(featureSwitch), capability)
 }
 
 // featureSwitch is the property that switches a feature
@@ -630,7 +639,8 @@ func checkFeatureSwitch(field PropertySchema, obj map[string]any, path string) e
 const featureSwitch = "enabled"
 
 // checkFeatureRules reports a property of schema that declares EnabledByDefault
-// and is no object with a boolean switch, in sorted order.
+// and is no object with a boolean switch, or whose switch has a default that says
+// otherwise, in sorted order.
 func checkFeatureRules(schema map[string]PropertySchema, path string) error {
 	for _, name := range slices.Sorted(maps.Keys(schema)) {
 		field := schema[name]
@@ -639,6 +649,14 @@ func checkFeatureRules(schema map[string]PropertySchema, path string) error {
 		}
 		if field.Type != PropertyTypeObject || field.Properties[featureSwitch].Type != PropertyTypeBoolean {
 			return propertyErrorf(PropertyErrorSchema, path, "schema declares enabledByDefault on %q, which is not an object with a boolean property %q", name, featureSwitch)
+		}
+		// The published schema and the groups read EnabledByDefault, the build reads
+		// the switch's own default.
+		switch held := field.Properties[featureSwitch].Default; {
+		case *field.EnabledByDefault && held != true:
+			return propertyErrorf(PropertyErrorSchema, path, "schema declares enabledByDefault true on %q, whose %q needs default true", name, featureSwitch)
+		case !*field.EnabledByDefault && held == true:
+			return propertyErrorf(PropertyErrorSchema, path, "schema declares enabledByDefault false on %q, whose %q declares default true", name, featureSwitch)
 		}
 	}
 	return nil
@@ -829,7 +847,8 @@ func checkFieldGroups(field PropertySchema, path string) error {
 			}
 			return checkFieldGroups(*field.AdditionalPropertiesSchema, path+".*")
 		}
-	case field.Type == PropertyTypeArray && field.Items != nil:
+	// An array's elements, and what a union (Types) holds as a list.
+	case (field.Type == PropertyTypeArray || len(field.Types) > 0) && field.Items != nil:
 		if err := CheckSchemaNodeNotProperty(*field.Items, path+"[]"); err != nil {
 			return err
 		}
@@ -1046,7 +1065,7 @@ func validatePropertyValue(schema PropertySchema, value any, path string) (any, 
 			}
 			return value, propertyErrorf(PropertyErrorType, path, "expected object, got %T", value)
 		}
-		if err := checkFeatureSwitch(schema, obj, path); err != nil {
+		if err := checkFeatureSwitch(schema, obj, path, ""); err != nil {
 			return value, err
 		}
 		// Run unconditionally, even when schema.Properties is nil: a nil map has no
