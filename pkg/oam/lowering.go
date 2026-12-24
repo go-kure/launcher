@@ -2164,7 +2164,7 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 			newTraits = append(newTraits, result.Traits...)
 			for j := range result.Components {
 				result.Components[j].origin = &traitOrigin
-				result.Components[j].emissions = append(slices.Clip(comp.emissions), emission{from: &traitOrigin, trait: true})
+				result.Components[j].emissions = append(slices.Clip(comp.emissions), emission{from: &traitOrigin, on: comp.Name})
 				result.Components[j].ruleInput = traitInput
 				result.Components[j].synthesized = inputChecked
 				// A trait rule never forms a sibling group; a by-value copy of the

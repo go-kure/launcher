@@ -459,6 +459,21 @@ func TestPartSelector_TwoTraitsOfASplitPart(t *testing.T) {
 	}
 }
 
+// A trait on a part a trait made takes that part where its own output holds no
+// pods, also when what was emitted beside the part may run pods.
+func TestPartSelector_TraitOnATraitMadePart(t *testing.T) {
+	worker := oam.Component{Name: "app-worker", Type: "deployment", Properties: rawDeploymentProps("app-worker", "ghcr.io/org/worker:v1"), Traits: []oam.Trait{{Type: "expose-lowered"}}}
+	for name, beside := range map[string]oam.Component{"a Helm release beside": helmPart(), "a second workload beside": dbPart()} {
+		t.Run(name, func(t *testing.T) {
+			tr := partsTransformer(apiPart(oam.Trait{Type: "bundle-lowered"}))
+			tr.RegisterTraitLowering(emitLowering{name: "expose-lowered", parts: []oam.Component{servicePart()}})
+			tr.RegisterTraitLowering(emitLowering{name: "bundle-lowered", parts: []oam.Component{worker, beside}})
+			selectors, pods := selectorsAndPods(t, appObjects(t, tr, oam.Component{Name: "app", Type: "parts"}))
+			wantSelects(t, selectors, pods, "app-worker", "app-api")
+		})
+	}
+}
+
 // A Service and a Job that one trait rule emits together find each other.
 func TestPartSelector_ServiceAndJobOfOneTrait(t *testing.T) {
 	job := oam.Component{Name: "app-batch", Type: "cronjob", Properties: rawCronjobProps("ghcr.io/org/batch:v1", map[string]any{"restartPolicy": "OnFailure"})}

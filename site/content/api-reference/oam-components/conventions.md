@@ -137,14 +137,17 @@ the authored component. The third names the component launcher emitted, which is
 where a component lowers into parts. A workload kind writes all three on its pod template
 itself, and a derived `spec.selector` matches them. This package writes no `app` label.
 
-A handler that builds a workload, a Service or a budget reads them from
-`Component.PartSelectorLabels()`. `Component.SelectorLabels()` returns the first two, for what
-means the whole component: a NetworkPolicy and an endpoint.
+A handler that builds a workload reads them from `Component.PartSelectorLabels()`, and one that
+builds a budget from `Trait.PartSelectorLabels(name)`. A config that fronts the pods of another
+part, as a Service does, implements `oam.DefaultSelectorSetter`: the transform hands it the
+selector. `Component.SelectorLabels()` returns the first two labels, for what means the whole
+component: a NetworkPolicy and an endpoint.
 
 A Service with no `selector`, and a trait's selector on a part that runs no pods, takes the pods
 of its own name, else the one part with pods emitted beside it, else the one part with pods of
-the component. More than one is a build error that names them. Where launcher cannot see every
-pod of the component (a Helm chart, a `passthrough` object), the selector names the component. Authored values
+the component. A trait on a part that a trait made takes that part where the trait emits no pods
+of its own. More than one is a build error that names them. Where what is searched may run pods
+launcher cannot see (a Helm chart, a `passthrough` object), the selector names the component. Authored values
 are emitted as written: an authored `selector` on a `service` component replaces the generated
 one. A component name is a DNS-1123 subdomain (up to 253 characters), a label value at most 63:
 the function returns a name of 63 characters or fewer unchanged and projects a longer one onto a
