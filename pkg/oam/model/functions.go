@@ -340,11 +340,16 @@ func (e *budgetedParse) run(b *compareBudget, vals []ref.Val) ref.Val {
 			documents := 0
 			for {
 				var doc yaml.Node
-				if dec.Decode(&doc) != nil {
+				err := dec.Decode(&doc)
+				if errors.Is(err, io.EOF) {
 					break
 				}
+				// one that does not parse counts too
 				documents++
-				err := checkYAMLNode(&doc, &seen)
+				if err != nil {
+					break
+				}
+				err = checkYAMLNode(&doc, &seen)
 				if errors.Is(err, errNoValue) {
 					noValue = true
 					continue
@@ -358,7 +363,7 @@ func (e *budgetedParse) run(b *compareBudget, vals []ref.Val) ref.Val {
 			}
 			// a text within maxValueSize has pairs that fit an int after the division
 			b.pay(int(seen.pairs / keyPairsPerStep))
-			// cel-go gives no value for a text with two documents, as written
+			// cel-go gets a text of two documents as it is written, and gives no value for it
 			if seen.asText && documents == 1 {
 				text, fits, err := writtenAgain(string(str))
 				switch {

@@ -23,10 +23,9 @@ import (
 // decoded: an unquoted date or time is a string, as a value and as a key, and a number or boolean
 // key is a string. A number or boolean value keeps its type. Null keys and merge keys are left as
 // they are, and so is a value with a tag it does not fit, for the decoder to report. It reports
-// whether it changed the tree. It refuses two keys of one mapping that read as one text, of which a
-// decode would silently keep one, with the path of the mapping and the line of the second. Two keys
-// written alike, with one tag, it leaves to the decoder, which refuses them. It refuses nothing
-// else.
+// whether it changed the tree. It refuses two keys of one mapping that read as one text, written
+// alike or not, with the path of the mapping and the line of the second. It compares no null key
+// and no merge key, and it refuses nothing else.
 //
 // Every read of an authored document in this module calls it: see NewAuthoredDecoder.
 func ReadAuthored(n *yaml.Node) (bool, error) {
@@ -114,17 +113,10 @@ func keyText(key *yaml.Node) string {
 	return key.Value
 }
 
-// writtenKey is a key as its author wrote it.
-type writtenKey struct {
-	kind       yaml.Kind
-	tag, value string
-}
-
-// readAuthoredKeys makes each number, boolean or time key of the mapping a string.
+// readAuthoredKeys makes each number, boolean, time or !!binary key of the mapping a string.
 func readAuthoredKeys(n *yaml.Node, replaced map[*yaml.Node]bool) (bool, *duplicateKey) {
 	changed := false
-	// the key each text was first written with
-	written := map[string]writtenKey{}
+	written := map[string]bool{}
 	for i := 0; i+1 < len(n.Content); i += 2 {
 		key := n.Content[i]
 		target := key
@@ -135,15 +127,13 @@ func readAuthoredKeys(n *yaml.Node, replaced map[*yaml.Node]bool) (bool, *duplic
 			continue
 		}
 		text := keyText(target)
-		// before the key is changed
-		as := writtenKey{kind: key.Kind, tag: target.ShortTag(), value: key.Value}
 		// a key under any other tag, as `!local a`, reads as its text and takes part
-		switch as.tag {
-		case "!!null", "!!merge":
+		switch target.ShortTag() {
+		case "!!null":
 			continue
-		case "!!binary":
-			var decoded string
-			if target.Decode(&decoded) != nil {
+		case "!!merge":
+			// yaml.v3 merges at `<<` only, whatever the tag of another key
+			if text == "<<" {
 				continue
 			}
 		case "!!timestamp":
@@ -153,13 +143,14 @@ func readAuthoredKeys(n *yaml.Node, replaced map[*yaml.Node]bool) (bool, *duplic
 			// in place: a date is its text also where an alias reads this key as a value
 			target.Tag, target.Style = "!!str", target.Style&^yaml.TaggedStyle
 			changed = true
-		case "!!int", "!!float", "!!bool":
+		case "!!int", "!!float", "!!bool", "!!binary":
 			if !decodes(target) {
 				continue
 			}
-			// a copy: a value that shares the node through an alias keeps its type
+			// a copy: a value that shares the node through an alias keeps its type. Its
+			// value is the text, which is what yaml.v3 compares keys by
 			str := *target
-			str.Tag, str.Style, str.Anchor = "!!str", 0, ""
+			str.Tag, str.Style, str.Anchor, str.Value = "!!str", 0, "", text
 			str.Line, str.Column = key.Line, key.Column
 			n.Content[i] = &str
 			changed = true
@@ -167,11 +158,11 @@ func readAuthoredKeys(n *yaml.Node, replaced map[*yaml.Node]bool) (bool, *duplic
 				replaced[key] = true
 			}
 		}
-		// two keys written alike are the decoder's to refuse
-		if first, ok := written[text]; ok && first != as {
+		// written alike too: a decode skips some mappings, so it does not see every one
+		if written[text] {
 			return false, &duplicateKey{line: key.Line, key: text}
 		}
-		written[text] = as
+		written[text] = true
 	}
 	return changed, nil
 }
@@ -197,8 +188,9 @@ func NewAuthoredDecoder(data []byte) *AuthoredDecoder {
 
 // Decode decodes the next document into v, which must be a pointer to a zero value: where the
 // document holds a date or a key that is no string, v is set to zero and decoded a second time. It
-// returns io.EOF at the end of the stream. After a document it refuses for what it holds, the next
-// call reads the next document.
+// returns io.EOF at the end of the stream. After an unknown field, a type error or two keys of one
+// text, the next call reads the next document; after a syntax error or an unknown anchor, do not
+// call it again.
 //
 // The first decode reads the bytes, so that an unknown field and a type error are reported as ever:
 // yaml.v3 refuses no unknown field when it decodes a node.

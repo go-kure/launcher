@@ -145,12 +145,12 @@ func packageParseError(err error) *errors.ParseError {
 }
 
 // yamlParseError converts a yaml decode error into a ParseError,
-// with the line where the error names one.
+// with the line that errorLine finds.
 func yamlParseError(err error) *errors.ParseError {
 	return errors.NewParseError("Application", "", errorLine(err), 0, err)
 }
 
-// errorLine is the line an error of a decode names, or 0.
+// errorLine is the line of a type error or of two keys of one text, and 0 for another error.
 func errorLine(err error) int {
 	var dup *duplicateKey
 	if stderrors.As(err, &dup) {

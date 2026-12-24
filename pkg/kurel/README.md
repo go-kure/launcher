@@ -63,7 +63,7 @@ counts as it is written, so `1.5` and `1.50` differ. A date or a time is its tex
 - A `.yaml` file that does not parse is a data file, unless it names `launcher.gokure.dev`.
 - In a package document anchors, aliases, merge keys, keys that are not strings, tags of its own, NaN and Inf
   are refused. An unquoted number, boolean or date key counts as a key that is not a string, also in a `Model`
-  or `Trait` document, although `model.Load` reads such a key as its text.
+  or `Trait` document, although `model.Load` and `model.LoadTrait` read such a key as its text.
   The `Package` is also decoded strictly: an unknown field is refused. Its input declarations
   (`spec.inputs`) are kept as written and not checked yet. A document of another kind is checked for its group,
   kind, name and path annotation only. No expression is evaluated.
