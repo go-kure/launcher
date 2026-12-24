@@ -210,12 +210,21 @@ func TestRule_ClassInputReachesAClaim(t *testing.T) {
 	}
 }
 
-// The value a user writes on the model's component is held to the input's aliases.
+// The value a user writes on the model's component is held to the input's aliases: at that
+// property by the authored check, as for every input, and by the build in any case.
 func TestRule_ClassInputRefusesWhatIsNoAlias(t *testing.T) {
 	tr, _ := registered(t, classModel(storageInput, volumeParts("${ inputs.storage }")))
-	_, err := claimOf(t, tr, []oam.Component{{Name: "orders", Type: webappType, Properties: map[string]any{"storage": "nvme"}}})
+	comps := []oam.Component{{Name: "orders", Type: webappType, Properties: map[string]any{"storage": "nvme"}}}
+	_, err := tr.ValidateAuthoredProperties(&oam.Application{
+		APIVersion: oam.SupportedAPIVersion, Kind: "Application",
+		Metadata: oam.Metadata{Name: "shop", Namespace: "demo"},
+		Spec:     oam.ApplicationSpec{Components: comps},
+	})
 	if err == nil || !strings.Contains(err.Error(), "unknown class alias") || !strings.Contains(err.Error(), "properties.storage") {
 		t.Fatalf("want the alias refused at properties.storage, got %v", err)
+	}
+	if _, err := claimOf(t, tr, comps); err == nil || !strings.Contains(err.Error(), "unknown class alias") {
+		t.Fatalf("want the build to refuse the alias, got %v", err)
 	}
 }
 

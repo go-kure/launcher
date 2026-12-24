@@ -102,7 +102,7 @@ func TestClass_RawRuleCannotCarryAStorageClassName(t *testing.T) {
 }
 
 // volumeRule is a trait rule with one class property. It records what it is
-// handed and emits nothing.
+// handed; what it emits is only there because a rule must emit.
 type volumeRule struct{ got *any }
 
 func (volumeRule) TraitType() string { return "volume" }
@@ -111,7 +111,7 @@ func (volumeRule) PropertySchema() map[string]PropertySchema {
 }
 func (r volumeRule) LowerTrait(trait *Trait, _ LoweringContext) (LoweringResult, error) {
 	*r.got = trait.Properties["class"]
-	return LoweringResult{}, nil
+	return LoweringResult{Components: []Component{{Name: "extra", Type: "claim", Properties: map[string]any{"who": "extra"}}}}, nil
 }
 
 // volumeAliasRule is volumeRule as a ClassAliasReader.

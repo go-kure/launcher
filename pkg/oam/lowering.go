@@ -2112,11 +2112,15 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 			}
 			// The rule receives class names, as a handler does (applyTraits),
 			// unless it reads the aliases itself (ClassAliasReader).
-			reader, ok := rule.(ClassAliasReader)
-			if declaresSchema && (!ok || !reader.ReadsClassAliases()) {
+			if declaresSchema {
 				var err error
-				owner := classOwner{component: comp.Name, trait: trait.Type}
-				if resolvedTrait, err = t.resolveTraitClasses(owner, resolvedTrait, p.PropertySchema(), ctx, inputSources); err != nil {
+				if reader, ok := rule.(ClassAliasReader); ok && reader.ReadsClassAliases() {
+					err = checkClassAliases(p.PropertySchema(), resolvedTrait.Properties)
+				} else {
+					owner := classOwner{component: comp.Name, trait: trait.Type}
+					resolvedTrait, err = t.resolveTraitClasses(owner, resolvedTrait, p.PropertySchema(), ctx, inputSources)
+				}
+				if err != nil {
 					return false, steps, atOrigin(err, traitOrigin)
 				}
 			}

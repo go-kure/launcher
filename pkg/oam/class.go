@@ -192,6 +192,22 @@ func checkNoClaimCapability(capabilities map[string]CapabilityBinding) error {
 		"ClusterProfile capability %q is not read: state the cluster's StorageClasses under spec.classes", first))
 }
 
+// checkClassAliases holds each written class property at the top level of props
+// to its aliases, for a ClassAliasReader, whose properties are not resolved: a
+// wrong one is refused at the property that wrote it, not at what the rule emits.
+func checkClassAliases(schema map[string]PropertySchema, props map[string]any) error {
+	for _, key := range slices.Sorted(maps.Keys(schema)) {
+		s := schema[key]
+		if s.Type != PropertyTypeClass || isNullValue(props[key]) {
+			continue
+		}
+		if _, err := CheckClassAlias(s, props[key], "properties."+key); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // classOwner is the trait a class resolution is made for.
 type classOwner struct {
 	component string
