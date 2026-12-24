@@ -16,13 +16,14 @@ Container projection shared by every kind). Every component kind of the core Kub
 `apiservice` among them, of the Gateway API, of cert-manager (`certificate`, `issuer`,
 `clusterissuer`), of External Secrets (`secretstore`, `clustersecretstore`, `externalsecret`,
 `clusterexternalsecret`), of CloudNativePG and its Barman Cloud plugin (the `cnpg-` kinds), of Flux and
-the Flux Operator, and the scrape and rule kinds of the Prometheus operator (`servicemonitor`,
-`podmonitor`, `prometheus-probe`, `prometheusrule`), declares the fields of its API type at every
-depth, with type, description and fixed value sets, derived from the linked types
+the Flux Operator, of Cilium (the two network policy kinds excepted), of MetalLB, of the Garage
+operator (`garage-bucket`, `garage-key`), and the scrape and rule kinds of the Prometheus operator
+(`servicemonitor`, `podmonitor`, `prometheus-probe`, `prometheusrule`), declares the fields of its
+API type at every depth, with type, description and fixed value sets, derived from the linked types
 (go-kure/launcher#2069). The Gateway API, cert-manager, External Secrets, CloudNativePG, Barman
-Cloud, Flux and Prometheus operator types say nothing, or not all, about their fields, so their
-descriptions, and the sets launcher does not state itself, are generated from their CRDs
-(`zz_generated_crd_fields.go`).
+Cloud, Flux, Cilium, MetalLB, Garage operator and Prometheus operator types say nothing, or not all,
+about their fields, so their descriptions, and the sets launcher does not state itself, are
+generated from their CRDs (`zz_generated_crd_fields.go`).
 A derived schema is built once per process, and each `PropertySchema()` call returns its own copy,
 so a caller may change what it receives.
 The data maps of `configmap` and `secret` declare no value type, and neither do the

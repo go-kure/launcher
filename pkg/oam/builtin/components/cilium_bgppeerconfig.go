@@ -29,9 +29,20 @@ func (h *CiliumBGPPeerConfigHandler) CanHandle(componentType string) bool {
 }
 
 // PropertySchema declares every top-level ciliumv2.CiliumBGPPeerConfigSpec
-// field by its json name. Structured fields are open objects whose content is
-// checked by the strict decode, not by this schema.
+// field by its json name. Below each are the fields of its type
+// (withAPIDepth); the objects stay open, and an unknown key is left to the
+// strict decode.
 func (h *CiliumBGPPeerConfigHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("cilium-bgppeerconfig", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *CiliumBGPPeerConfigHandler) schema() map[string]oam.PropertySchema {
+	return withAPIDepth("cilium-bgppeerconfig", h.declaredSchema())
+}
+
+// declaredSchema is PropertySchema before withAPIDepth.
+func (h *CiliumBGPPeerConfigHandler) declaredSchema() map[string]oam.PropertySchema {
 	return withNestedEnums("cilium-bgppeerconfig", map[string]oam.PropertySchema{
 		"transport": {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true,

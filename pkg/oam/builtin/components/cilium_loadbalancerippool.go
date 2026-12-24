@@ -29,10 +29,20 @@ func (h *CiliumLoadBalancerIPPoolHandler) CanHandle(componentType string) bool {
 }
 
 // PropertySchema declares every top-level
-// ciliumv2.CiliumLoadBalancerIPPoolSpec field by its json name. Structured
-// fields are open objects whose content is checked by the strict decode, not
-// by this schema.
+// ciliumv2.CiliumLoadBalancerIPPoolSpec field by its json name. Below each are
+// the fields of its type (withAPIDepth); the objects stay open, and an unknown
+// key is left to the strict decode.
 func (h *CiliumLoadBalancerIPPoolHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("cilium-loadbalancerippool", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *CiliumLoadBalancerIPPoolHandler) schema() map[string]oam.PropertySchema {
+	return withAPIDepth("cilium-loadbalancerippool", h.declaredSchema())
+}
+
+// declaredSchema is PropertySchema before withAPIDepth.
+func (h *CiliumLoadBalancerIPPoolHandler) declaredSchema() map[string]oam.PropertySchema {
 	return map[string]oam.PropertySchema{
 		"serviceSelector": {
 			Type: oam.PropertyTypeObject, AdditionalProperties: true,

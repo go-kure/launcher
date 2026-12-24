@@ -81,10 +81,15 @@ func (h *GarageKeyHandler) ComponentObject() (schema.GroupKind, oam.ObjectScope)
 const garageClusterRefText = "the GarageCluster the object belongs to: name (required) and namespace (unset, the object's own; another namespace needs a GarageReferenceGrant there). The API refuses a change once the object exists, and refuses adding or dropping the namespace then."
 
 // PropertySchema declares every top-level garagev1beta1.GarageBucketSpec field
-// by its json name. Structured fields are open objects whose content is checked
-// by the strict decode, not by this schema.
+// by its json name. Below each are the fields of its type (withAPIDepth); the
+// objects stay open, and an unknown key is left to the strict decode.
 func (h *GarageBucketHandler) PropertySchema() map[string]oam.PropertySchema {
-	return publishNestedRequired("garage-bucket", h.declaredSchema())
+	return derivedSchema("garage-bucket", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *GarageBucketHandler) schema() map[string]oam.PropertySchema {
+	return withAPIDepth("garage-bucket", publishNestedRequired("garage-bucket", h.declaredSchema()))
 }
 
 // declaredSchema is PropertySchema before publishNestedRequired.
@@ -119,10 +124,15 @@ func (h *GarageBucketHandler) declaredSchema() map[string]oam.PropertySchema {
 }
 
 // PropertySchema declares every top-level garagev1beta1.GarageKeySpec field by
-// its json name. Structured fields are open objects whose content is checked by
-// the strict decode, not by this schema.
+// its json name. Below each are the fields of its type (withAPIDepth); the
+// objects stay open, and an unknown key is left to the strict decode.
 func (h *GarageKeyHandler) PropertySchema() map[string]oam.PropertySchema {
-	return oam.DeclareBounds(publishNestedRequired("garage-key", h.declaredSchema()), map[string][]oam.RefusalClass{
+	return derivedSchema("garage-key", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *GarageKeyHandler) schema() map[string]oam.PropertySchema {
+	return oam.DeclareBounds(withAPIDepth("garage-key", publishNestedRequired("garage-key", h.declaredSchema())), map[string][]oam.RefusalClass{
 		"importKey":      {oam.RefusalExplicitSecret},
 		"secretTemplate": {oam.RefusalExplicitSecret},
 	})

@@ -220,6 +220,18 @@ func schemaEqual(a, b oam.PropertySchema) bool {
 	return equalSchemas(a.Properties, b.Properties)
 }
 
+// handRefusedBases is the base of a handRefusedRequired entry that the kind's
+// base in the harness cannot author, by kind and path: an advertisement takes
+// `interface` or `service` by its type alone.
+var handRefusedBases = map[string]map[string]any{
+	"cilium-bgpadvertisement advertisements[].interface.name": {"advertisements": []any{map[string]any{
+		"advertisementType": "Interface", "interface": map[string]any{"name": "lo"},
+	}}},
+	"cilium-bgpadvertisement advertisements[].service.addresses": {"advertisements": []any{map[string]any{
+		"advertisementType": "Service", "service": map[string]any{"addresses": []any{"ClusterIP"}},
+	}}},
+}
+
 // TestHandRefusedRequired_RefusedByBuild holds each handRefusedRequired entry
 // to the kind's own refusal: the document that builds with the field refuses
 // without it, naming it. An entry the kind no longer refuses fails here, so the
@@ -231,12 +243,15 @@ func TestHandRefusedRequired_RefusedByBuild(t *testing.T) {
 			t.Fatalf("%s is not measured by requiredWrittenKinds", component)
 		}
 		schema := k.schema(t)
-		base := pinCopy(k.base)
-		pinFill(base, schema, "")
-		if _, err := pinBuild(k, base); err != nil {
-			t.Fatalf("%s: the base does not build: %v", component, err)
-		}
 		for _, path := range slices.Sorted(maps.Keys(handRefusedRequired[component])) {
+			base := pinCopy(k.base)
+			if own, ok := handRefusedBases[component+" "+path]; ok {
+				base = pinCopy(own)
+			}
+			pinFill(base, schema, "")
+			if _, err := pinBuild(k, base); err != nil {
+				t.Fatalf("%s: the base of %s does not build: %v", component, path, err)
+			}
 			with, err := pinControl(k, base, path, schema)
 			if err != nil {
 				t.Errorf("%s: no document builds with %s authored: %v", component, path, err)

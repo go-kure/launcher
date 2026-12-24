@@ -21,8 +21,12 @@ import (
 	swv1beta1 "github.com/fluxcd/source-watcher/api/v2/v1beta1"
 
 	certv1 "github.com/cert-manager/cert-manager/pkg/apis/certmanager/v1"
+	ciliumv2 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2"
 	mdbv1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
 	monitoringv1 "github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring/v1"
+	garagev1beta1 "github.com/rajsinghtech/garage-operator/api/v1beta1"
+	metallbv1beta1 "go.universe.tf/metallb/api/v1beta1"
+	metallbv1beta2 "go.universe.tf/metallb/api/v1beta2"
 	admissionregistrationv1 "k8s.io/api/admissionregistration/v1"
 	appsv1 "k8s.io/api/apps/v1"
 	autoscalingv2 "k8s.io/api/autoscaling/v2"
@@ -107,7 +111,7 @@ func apiSchema(typ reflect.Type, desc string) oam.PropertySchema {
 		s.Type = oam.PropertyTypeString
 	case reflect.Bool:
 		s.Type = oam.PropertyTypeBoolean
-	case reflect.Int, reflect.Int32, reflect.Int64, reflect.Uint8, reflect.Uint32:
+	case reflect.Int, reflect.Int16, reflect.Int32, reflect.Int64, reflect.Uint8, reflect.Uint32:
 		s.Type = oam.PropertyTypeInteger
 	default:
 		// No field of a published type is of another kind: the node declares no
@@ -261,10 +265,28 @@ func withAPIFields(prop, derived oam.PropertySchema) oam.PropertySchema {
 // apiDepthKinds is the API type whose fields each component kind publishes to
 // the full depth: the kinds of the Kubernetes API, of the Gateway API, of
 // cert-manager, of External Secrets, of Flux, of the Flux Operator, of
-// CloudNativePG and of its Barman Cloud plugin, of the mariadb-operator, and
-// the scrape and rule kinds of the Prometheus operator
-// (go-kure/launcher#2069).
+// CloudNativePG and of its Barman Cloud plugin, of the mariadb-operator, of
+// Cilium, of MetalLB and of the Garage operator, and the scrape and rule kinds
+// of the Prometheus operator (go-kure/launcher#2069).
 var apiDepthKinds = map[string]reflect.Type{
+	"cilium-bgpadvertisement":      reflect.TypeFor[ciliumv2.CiliumBGPAdvertisementSpec](),
+	"cilium-bgpclusterconfig":      reflect.TypeFor[ciliumv2.CiliumBGPClusterConfigSpec](),
+	"cilium-bgpnodeconfigoverride": reflect.TypeFor[ciliumv2.CiliumBGPNodeConfigOverrideSpec](),
+	"cilium-bgppeerconfig":         reflect.TypeFor[ciliumv2.CiliumBGPPeerConfigSpec](),
+	"cilium-egressgatewaypolicy":   reflect.TypeFor[ciliumv2.CiliumEgressGatewayPolicySpec](),
+	"cilium-loadbalancerippool":    reflect.TypeFor[ciliumv2.CiliumLoadBalancerIPPoolSpec](),
+	"cilium-localredirectpolicy":   reflect.TypeFor[ciliumv2.CiliumLocalRedirectPolicySpec](),
+	"cilium-nodeconfig":            reflect.TypeFor[ciliumv2.CiliumNodeConfigSpec](),
+
+	"garage-bucket": reflect.TypeFor[garagev1beta1.GarageBucketSpec](),
+	"garage-key":    reflect.TypeFor[garagev1beta1.GarageKeySpec](),
+
+	"metallb-bgpadvertisement": reflect.TypeFor[metallbv1beta1.BGPAdvertisementSpec](),
+	"metallb-bgppeer":          reflect.TypeFor[metallbv1beta2.BGPPeerSpec](),
+	"metallb-community":        reflect.TypeFor[metallbv1beta1.CommunitySpec](),
+	"metallb-ipaddresspool":    reflect.TypeFor[metallbv1beta1.IPAddressPoolSpec](),
+	"metallb-l2advertisement":  reflect.TypeFor[metallbv1beta1.L2AdvertisementSpec](),
+
 	"backendtlspolicy": reflect.TypeFor[gatewayv1.BackendTLSPolicySpec](),
 	"gateway":          reflect.TypeFor[gatewayv1.GatewaySpec](),
 	"gatewayclass":     reflect.TypeFor[gatewayv1.GatewayClassSpec](),
@@ -458,6 +480,28 @@ func withAPIDepth(kind string, schema map[string]oam.PropertySchema) map[string]
 		// The shared Barman type carries a server name, which an ObjectStore's
 		// CRD forbids (CnpgObjectStoreConfig.validate).
 		delete(out["configuration"].Properties, "serverName")
+	// The Garage kinds refuse "" where the API server would replace it.
+	case "garage-bucket":
+		out = withoutRefusedEmpty(out, garageBucketDefaultedZeros)
+	case "garage-key":
+		out = withoutRefusedEmpty(out, garageKeyDefaultedZeros)
+	// The CRDs of MetalLB and of a CiliumNodeConfig put no set on a
+	// selector's operator.
+	case "cilium-nodeconfig":
+		selectorTakesAnyOperator(out["nodeSelector"])
+	case "metallb-bgppeer":
+		selectorTakesAnyOperator(*out["nodeSelectors"].Items)
+	case "metallb-bgpadvertisement", "metallb-l2advertisement":
+		for _, name := range []string{"ipAddressPoolSelectors", "nodeSelectors", "serviceSelectors"} {
+			selectorTakesAnyOperator(*out[name].Items)
+		}
+		if preferred, ok := out["preferredNodeSelectors"]; ok {
+			selectorTakesAnyOperator(preferred.Items.Properties["preference"])
+		}
+	case "metallb-ipaddresspool":
+		allocation := out["serviceAllocation"].Properties
+		selectorTakesAnyOperator(*allocation["namespaceSelectors"].Items)
+		selectorTakesAnyOperator(*allocation["serviceSelectors"].Items)
 	}
 	out = withoutSetsAt(out, cnpgUnsetPaths[kind])
 	// A CloudNativePG kind refuses "" where the operator would replace it.

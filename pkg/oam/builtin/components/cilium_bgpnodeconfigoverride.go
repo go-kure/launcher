@@ -29,11 +29,16 @@ func (h *CiliumBGPNodeConfigOverrideHandler) CanHandle(componentType string) boo
 }
 
 // PropertySchema declares every top-level
-// ciliumv2.CiliumBGPNodeConfigOverrideSpec field by its json name. An entry is
-// an open object whose content is checked by the strict decode, not by this
-// schema.
+// ciliumv2.CiliumBGPNodeConfigOverrideSpec field by its json name. Below each
+// are the fields of its type (withAPIDepth); the objects stay open, and an
+// unknown key is left to the strict decode.
 func (h *CiliumBGPNodeConfigOverrideHandler) PropertySchema() map[string]oam.PropertySchema {
-	return publishNestedRequired("cilium-bgpnodeconfigoverride", h.declaredSchema())
+	return derivedSchema("cilium-bgpnodeconfigoverride", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *CiliumBGPNodeConfigOverrideHandler) schema() map[string]oam.PropertySchema {
+	return withAPIDepth("cilium-bgpnodeconfigoverride", publishNestedRequired("cilium-bgpnodeconfigoverride", h.declaredSchema()))
 }
 
 // declaredSchema is PropertySchema before publishNestedRequired.

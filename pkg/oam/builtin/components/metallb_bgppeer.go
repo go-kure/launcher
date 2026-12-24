@@ -44,9 +44,19 @@ func (h *MetalLBBGPPeerHandler) ComponentObject() (schema.GroupKind, oam.ObjectS
 }
 
 // PropertySchema declares every top-level metallbv1beta2.BGPPeerSpec field by
-// its json name. Structured fields are open objects whose content is checked
-// by the strict decode, not by this schema.
+// its json name. Below each are the fields of its type (withAPIDepth); the
+// objects stay open, and an unknown key is left to the strict decode.
 func (h *MetalLBBGPPeerHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("metallb-bgppeer", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *MetalLBBGPPeerHandler) schema() map[string]oam.PropertySchema {
+	return withAPIDepth("metallb-bgppeer", h.declaredSchema())
+}
+
+// declaredSchema is PropertySchema before withAPIDepth.
+func (h *MetalLBBGPPeerHandler) declaredSchema() map[string]oam.PropertySchema {
 	const spec = "BGPPeer spec."
 	const sameAsUnset = " Unset and 0 are the same peer: MetalLB's type holds one value for both, and the field is left out."
 	const duration = ", as a Go duration (\"90s\"). The object carries it in Go's own spelling (1m30s)."

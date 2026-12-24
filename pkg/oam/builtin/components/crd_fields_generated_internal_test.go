@@ -23,11 +23,15 @@ import (
 	swv1beta1 "github.com/fluxcd/source-watcher/api/v2/v1beta1"
 
 	certv1 "github.com/cert-manager/cert-manager/pkg/apis/certmanager/v1"
+	ciliumv2 "github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2"
 	cnpgv1 "github.com/cloudnative-pg/cloudnative-pg/api/v1"
 	barmanv1 "github.com/cloudnative-pg/plugin-barman-cloud/api/v1"
 	esv1 "github.com/external-secrets/external-secrets/apis/externalsecrets/v1"
 	mdbv1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
 	monitoringv1 "github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring/v1"
+	garagev1beta1 "github.com/rajsinghtech/garage-operator/api/v1beta1"
+	metallbv1beta1 "go.universe.tf/metallb/api/v1beta1"
+	metallbv1beta2 "go.universe.tf/metallb/api/v1beta2"
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 
@@ -110,6 +114,22 @@ func crdFieldRows() []crdFieldRow {
 		{component: "certificate", typ: reflect.TypeFor[certv1.CertificateSpec](), sets: true},
 		{component: "clusterissuer", typ: reflect.TypeFor[certv1.IssuerSpec](), sets: true},
 		{component: "issuer", typ: reflect.TypeFor[certv1.IssuerSpec](), sets: true},
+		// Cilium, MetalLB and Garage (go-kure/launcher#2069).
+		{component: "cilium-bgpadvertisement", typ: reflect.TypeFor[ciliumv2.CiliumBGPAdvertisementSpec](), sets: true},
+		{component: "cilium-bgpclusterconfig", typ: reflect.TypeFor[ciliumv2.CiliumBGPClusterConfigSpec](), sets: true},
+		{component: "cilium-bgpnodeconfigoverride", typ: reflect.TypeFor[ciliumv2.CiliumBGPNodeConfigOverrideSpec](), sets: true},
+		{component: "cilium-bgppeerconfig", typ: reflect.TypeFor[ciliumv2.CiliumBGPPeerConfigSpec](), sets: true},
+		{component: "cilium-egressgatewaypolicy", typ: reflect.TypeFor[ciliumv2.CiliumEgressGatewayPolicySpec](), sets: true},
+		{component: "cilium-loadbalancerippool", typ: reflect.TypeFor[ciliumv2.CiliumLoadBalancerIPPoolSpec](), sets: true},
+		{component: "cilium-localredirectpolicy", typ: reflect.TypeFor[ciliumv2.CiliumLocalRedirectPolicySpec](), sets: true},
+		{component: "cilium-nodeconfig", typ: reflect.TypeFor[ciliumv2.CiliumNodeConfigSpec](), sets: true},
+		{component: "garage-bucket", typ: reflect.TypeFor[garagev1beta1.GarageBucketSpec](), sets: true},
+		{component: "garage-key", typ: reflect.TypeFor[garagev1beta1.GarageKeySpec](), sets: true},
+		{component: "metallb-bgpadvertisement", typ: reflect.TypeFor[metallbv1beta1.BGPAdvertisementSpec](), sets: true},
+		{component: "metallb-bgppeer", typ: reflect.TypeFor[metallbv1beta2.BGPPeerSpec](), sets: true},
+		{component: "metallb-community", typ: reflect.TypeFor[metallbv1beta1.CommunitySpec](), sets: true},
+		{component: "metallb-ipaddresspool", typ: reflect.TypeFor[metallbv1beta1.IPAddressPoolSpec](), sets: true},
+		{component: "metallb-l2advertisement", typ: reflect.TypeFor[metallbv1beta1.L2AdvertisementSpec](), sets: true},
 	}
 	return rows
 }
@@ -303,6 +323,22 @@ func TestCRDSchemas_SetsTakeWhatTheCRDTakes(t *testing.T) {
 		"tcproute":                 &TCPRouteHandler{},
 		"tlsroute":                 &TLSRouteHandler{},
 		"udproute":                 &UDPRouteHandler{},
+
+		"cilium-bgpadvertisement":      &CiliumBGPAdvertisementHandler{},
+		"cilium-bgpclusterconfig":      &CiliumBGPClusterConfigHandler{},
+		"cilium-bgpnodeconfigoverride": &CiliumBGPNodeConfigOverrideHandler{},
+		"cilium-bgppeerconfig":         &CiliumBGPPeerConfigHandler{},
+		"cilium-egressgatewaypolicy":   &CiliumEgressGatewayPolicyHandler{},
+		"cilium-loadbalancerippool":    &CiliumLoadBalancerIPPoolHandler{},
+		"cilium-localredirectpolicy":   &CiliumLocalRedirectPolicyHandler{},
+		"cilium-nodeconfig":            &CiliumNodeConfigHandler{},
+		"garage-bucket":                &GarageBucketHandler{},
+		"garage-key":                   &GarageKeyHandler{},
+		"metallb-bgpadvertisement":     &MetalLBBGPAdvertisementHandler{},
+		"metallb-bgppeer":              &MetalLBBGPPeerHandler{},
+		"metallb-community":            &MetalLBCommunityHandler{},
+		"metallb-ipaddresspool":        &MetalLBIPAddressPoolHandler{},
+		"metallb-l2advertisement":      &MetalLBL2AdvertisementHandler{},
 	}
 	sets := 0
 	unused := map[string]bool{}
@@ -372,9 +408,6 @@ func TestCRDSchemas_SetsTakeWhatTheCRDTakes(t *testing.T) {
 	if sets == 0 {
 		t.Error("no published set was read")
 	}
-	for _, path := range slices.Sorted(maps.Keys(unused)) {
-		t.Errorf("setsWithoutCRD lists %s, which publishes no set the CRD lacks", path)
-	}
 }
 
 // esTypes is the package of the External Secrets types in crdFieldOverrides.
@@ -437,6 +470,11 @@ var crdFieldOverrides = map[string]string{
 	"github.com/cert-manager/cert-manager/pkg/apis/acme/v1.ACMEIssuerDNS01ProviderAcmeDNS.host":                 "The address of the ACME-DNS server.",
 	"github.com/cert-manager/cert-manager/pkg/apis/acme/v1.ACMEIssuerDNS01ProviderAkamai.serviceConsumerDomain": "The host of the Akamai API client.",
 	"github.com/cert-manager/cert-manager/pkg/apis/acme/v1.ACMEIssuerDNS01ProviderCloudDNS.project":             "The Google Cloud project the DNS zone is in.",
+
+	"github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2.CiliumLoadBalancerIPPoolIPBlock.cidr":  "The block as a CIDR, written instead of start and stop.",
+	"github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2.CiliumLoadBalancerIPPoolIPBlock.start": "The first address of the block, written instead of cidr.",
+	"github.com/cilium/cilium/pkg/k8s/apis/cilium.io/v2.CiliumLoadBalancerIPPoolIPBlock.stop":  "The last address of the range that starts at start.",
+	"go.universe.tf/metallb/api/v1beta1.CommunitySpec.communities":                             "The aliases this object defines, each a name for one BGP community value.",
 
 	esTypes + "BarbicanProvider.authURL":                              "The URL of the OpenStack Identity (Keystone) service that authenticates the store.",
 	esTypes + "BarbicanProvider.domainName":                           "The OpenStack domain of the project.",

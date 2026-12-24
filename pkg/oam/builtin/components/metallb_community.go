@@ -30,9 +30,19 @@ func (h *MetalLBCommunityHandler) CanHandle(componentType string) bool {
 }
 
 // PropertySchema declares every top-level metallbv1beta1.CommunitySpec field
-// by its json name. The aliases are open objects whose content is checked by
-// the strict decode, not by this schema.
+// by its json name. Below each are the fields of its type (withAPIDepth); the
+// objects stay open, and an unknown key is left to the strict decode.
 func (h *MetalLBCommunityHandler) PropertySchema() map[string]oam.PropertySchema {
+	return derivedSchema("metallb-community", h.schema)
+}
+
+// schema derives what PropertySchema publishes.
+func (h *MetalLBCommunityHandler) schema() map[string]oam.PropertySchema {
+	return withAPIDepth("metallb-community", h.declaredSchema())
+}
+
+// declaredSchema is PropertySchema before withAPIDepth.
+func (h *MetalLBCommunityHandler) declaredSchema() map[string]oam.PropertySchema {
 	return map[string]oam.PropertySchema{
 		"communities": {
 			Type:        oam.PropertyTypeArray,
