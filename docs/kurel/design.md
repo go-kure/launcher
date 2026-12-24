@@ -128,7 +128,8 @@ Smaller rules, each closing one trap:
   in `kurel validate`. This catches a model whose `apiVersion` has a typo.
 - In a package document anchors, aliases, merge keys, keys that are not strings, tags of its own,
   NaN and Inf are refused, each with its line. A document with an anchor, an alias or a merge key
-  gets one error, for the first of them, and its other values are judged once it has none.
+  gets one error for that, for the first of them, and its other values are judged once it has none.
+  Its path annotation and name are still checked, and can add more.
 - The errors of a load are collected and ordered by path and line.
 - A `ClusterProfile` document may sit in a package only at a path that an example names (§3.2). It
   is loaded as a profile for that example, never as part of the package. For the digest it is a
@@ -893,9 +894,22 @@ workers:
 |---|---|
 | Order | Schema default, then which features are on, then the presets picked by the value `presets`, then each `--values` file, then each `--set`. The later one wins. For `facts` there is no order: the values may only add a fact the platform file does not state; a value for a fact the platform file states stops the build (§5.1). |
 | Merge | Maps merge key by key. A list or a scalar replaces. An explicit `null` removes the key, so the default applies again. |
-| `--set path=value` | The schema gives the type, so there is one flag and not Helm's four. |
+| `--set path=value` | The schema gives the type, so there is one flag and not Helm's four (below). |
 | Check | The merged values are checked against the schema, then the checks run, before anything is generated. |
 | Plain data | A value is never evaluated. The `secrets` key renames a Secret or a store key (§7); it never holds a secret value. |
+| Refusals | A refusal names the path and the file or `--set` path that wrote it, and never prints the value of an input: a credential written in the wrong place would reach a log. A stated fact is the one value printed (§5.1). |
+| A file | A mapping or nothing, one document, at most 1 MiB, no NaN or Inf. |
+
+`--set` reads its argument by these rules:
+
+- The path ends at the first `=` and splits at every dot; `a.b=1` merges as the map `{a: {b: 1}}`, by the merge
+  rule of a file. So a key that holds a dot, such as a label `app.kubernetes.io/name`, cannot be given this way,
+  and neither can an element of a list, a list or a whole object: use a values file.
+- The declared type reads the text: a string as written, an integer in base 10, a finite decimal number, `true`
+  or `false`, a class alias as written. Where several types are declared, integer, number and boolean are tried
+  in that order and string last, whatever the order in the declaration.
+- In an object with open keys, the value schema types a key; a key with no schema takes a string.
+- `x=null` removes the key, and `x=` is the empty string.
 
 ---
 
@@ -2406,7 +2420,8 @@ the order of item 6.
    text as written (`!!int 0x1A`, `!!float 1.50`, `!!bool True`), because the same text loads
    differently into a text field and a number field. So `0x1A` and `26` differ. That text is the
    scalar as YAML reads it, without quotes and with its escapes resolved: `!!int "\x31"` stands as
-   `!!int 1`. The type is the one `gopkg.in/yaml.v3` gives the scalar, or the tag written on it; a
+   `!!int 1`. The type is the one `gopkg.in/yaml.v3` gives the scalar, or the tag written on it, in
+   its short form (`!!int`) also where the long form is written; a
    value tagged `!!merge`, which a plain `<<` is, counts as a string. `metadata.annotations` of any
    document, and `spec` of the `Package`, are left out where they are empty or null, or held only
    what is removed. The digest is written `sha256:<64 hex>`. No name or path holds a newline or

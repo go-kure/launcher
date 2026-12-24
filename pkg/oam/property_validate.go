@@ -958,7 +958,8 @@ func quotedKeys(keys []string) string {
 // path. The `case "":` branch checks nothing at all, so an untyped Items schema
 // accepted a null element too. Both are why the array-level guard is a guard and
 // not a comment.
-func validatePropertyValue(schema PropertySchema, value any, path string) (any, error) {
+func validatePropertyValue(schema PropertySchema, value any, path string) (_ any, err error) {
+	defer func() { describeWanted(err, schema) }()
 	if isNullValue(value) {
 		// Absent/null. Presence is enforced by Required at the caller; a nil under
 		// an optional field constrains nothing. Never reached for an array element
