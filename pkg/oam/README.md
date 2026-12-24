@@ -15,7 +15,7 @@ consumer-owned group via `RawDocumentAPIVersioner` (see [Lowering](/site/content
 |------|------|---------|
 | `Application` | `Application` | The app: `components[]` (each with `type` + `properties`) and `traits[]`. |
 | `Package` | `Package` | A package's `kurel.yaml` descriptor: the declarations of its build-time parameters (`ParameterDecl`). The application is the separate `app.yaml`. |
-| `ClusterProfile` | `ClusterProfile` | Platform choices (trait implementations, capabilities) supplied at build time, and the cluster's Kubernetes release and per-gate feature-gate overrides (`spec.kubernetesVersion`, `spec.featureGates`; a library caller passes the overrides to `ValidateAuthoredPropertiesForTargetWithGates` and `TransformContext.FeatureGates`, see [Property schemas and contract metadata](/site/content/api-reference/oam/schemas-and-contract.md)). It can also state what the cluster serves (`apis`, `classes`, `metrics`, `networkPolicies`, `facts`), which `ParseClusterProfile` checks and no build reads yet; `ClusterProfileSpec.ServesAPI` answers for one `group/version/Kind`, and `Transformer.CanFill` says what a profile lacks for a trait type. |
+| `ClusterProfile` | `ClusterProfile` | Platform choices (trait implementations, capabilities) supplied at build time, and the cluster's Kubernetes release and per-gate feature-gate overrides (`spec.kubernetesVersion`, `spec.featureGates`; a library caller passes the overrides to `ValidateAuthoredPropertiesForTargetWithGates` and `TransformContext.FeatureGates`, see [Property schemas and contract metadata](/site/content/api-reference/oam/schemas-and-contract.md)). It can also state what the cluster serves (`apis`, `classes`, `metrics`, `networkPolicies`, `facts`), which `ParseClusterProfile` checks and no command reads yet (the [package build refusals](#package-build-refusals) read `apis`, `classes` and `networkPolicies`); `ClusterProfileSpec.ServesAPI` answers for one `group/version/Kind`, and `Transformer.CanFill` says what a profile lacks for a trait type. |
 | `CapabilityDefinition` | `CapabilityDefinition` | Declares the schema of a capability's rendering: the keys a `ClusterProfile` binding for it may hold. |
 
 ## Vocabulary
@@ -245,6 +245,27 @@ declared type that is registered under another key, as their other collisions do
 ### Registering the builtins
 
 See [Transform, extension and lowering](/site/content/api-reference/oam/transform-and-lowering.md#registering-the-builtins).
+
+## Package build refusals
+
+A library caller can ask for what a package build refuses (go-kure/launcher#2080). The package
+build's `Build`, which does not exist yet, is the caller these are written for; no command asks.
+
+1. **Before generation.** With `TransformContext.PackageBuild`, `Transform` asks every component
+   and policy handler that implements `PackageBuildRefuser`, after lowering and before any handler
+   runs, so before anything is rendered or fetched. It also refuses the `<domain>/tier` annotation.
+2. **On the final objects.** `Transformer.CheckPackageObjects(apps, namespace, spec)` reads what
+   `GenerateApplications` returned, a list by its members, and refuses:
+   - a `HelmRelease`, `HelmRepository` or `HelmChart` of Flux's Helm API, whatever wrote it;
+   - an object whose API the profile does not serve (`spec.ServesAPI`). The kinds an API server
+     serves by itself need no entry; a CRD the package brings does not count as one. A
+     `NetworkPolicy` needs its exact entry, and under `networkPolicies: unenforced` it is refused;
+   - a namespaced object outside `namespace` or with none. An object of unknown scope may have
+     none.
+
+Each stage returns all its refusals together. The check does not compare a kind's version with
+`kubernetesVersion`, and does not read what a layout augmenter adds or a `HelmRelease` held inside
+another object's text.
 
 ## Lowering
 

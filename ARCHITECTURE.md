@@ -75,6 +75,9 @@ files and flags, and `Render` in `pkg/kurel/render.go`, which takes the parsed d
    fill report too.
 5. Call `GenerateApplications` and `CheckInDocumentCollisions` on the result. `Transform` does not compare
    objects across applications.
+6. A package build adds two refusals: `TransformContext.PackageBuild`, which `Transform` answers
+   before any handler renders or fetches, and `Transformer.CheckPackageObjects` on the result of
+   step 5. Its `Build` does not exist yet (go-kure/launcher#2080).
 
 **3. Parameters and environments (inputs read before step 1 above).**
 

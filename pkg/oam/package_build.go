@@ -1,0 +1,194 @@
+package oam
+
+import (
+	stderrors "errors"
+	"fmt"
+	"slices"
+	"sync"
+
+	"github.com/go-kure/kure/pkg/manifest"
+	apiextv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
+	apiregistrationv1 "k8s.io/kube-aggregator/pkg/apis/apiregistration/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	"github.com/go-kure/launcher/pkg/errors"
+)
+
+// What a package build refuses, in two stages: what the document asks for,
+// before any object is generated and before anything is fetched
+// (TransformContext.PackageBuild), and what the generated objects are
+// (CheckPackageObjects). The caller of both is the package build's Build
+// (go-kure/launcher#2080); no command asks for either.
+
+// PackageBuildRefuser is an optional interface of a ComponentHandler and of a
+// PolicyHandler. Under TransformContext.PackageBuild it is asked, after
+// lowering and before any handler runs, whether a package build takes the
+// component or the policy with these properties.
+type PackageBuildRefuser interface {
+	// RefusePackageBuild returns why a package build does not take it, nil when
+	// it does.
+	RefusePackageBuild(properties map[string]any) error
+}
+
+// refusePackageBuild returns everything in the lowered document app that a
+// package build does not take, joined.
+func (t *Transformer) refusePackageBuild(app *Application, domain string) error {
+	var refusals []error
+	seen := map[string]bool{}
+	refuse := func(subject string, reason any) {
+		message := fmt.Sprintf("%s is refused in a package build: %v", subject, reason)
+		if !seen[message] {
+			seen[message] = true
+			refusals = append(refusals, errors.New(message))
+		}
+	}
+	tierKey := TierAnnotationKey(domain)
+	for _, c := range app.Spec.Components {
+		if _, set := c.Annotations[tierKey]; set {
+			refuse(fmt.Sprintf("component %q: the annotation %q", authoredComponent(c), tierKey),
+				"a package orders its components by what they read and declare, not by a tier")
+		}
+		if r, ok := t.findComponentHandler(c.Type).(PackageBuildRefuser); ok {
+			if err := r.RefusePackageBuild(c.Properties); err != nil {
+				refuse(refusedComponent(c), err)
+			}
+		}
+	}
+	for _, p := range app.Spec.Policies {
+		if r, ok := t.findPolicyHandler(p.Type).(PackageBuildRefuser); ok {
+			if err := r.RefusePackageBuild(p.Properties); err != nil {
+				refuse(fmt.Sprintf("policy %q: type %q%s", p.Name, p.Type, emittedBy(p.origin)), err)
+			}
+		}
+	}
+	return stderrors.Join(refusals...)
+}
+
+// refusedComponent names a refused component by what the author wrote, and by
+// the type that is refused where a model or a rule emitted it.
+func refusedComponent(c Component) string {
+	if origin, ok := c.Origin(); ok && origin.ComponentType != "" && origin.ComponentType != c.Type {
+		return fmt.Sprintf("component %q (type %q): type %q", authoredComponent(c), origin.ComponentType, c.Type)
+	}
+	return fmt.Sprintf("component %q: type %q", authoredComponent(c), c.Type)
+}
+
+// apiServerScheme holds the kinds a Kubernetes API server serves by itself. It
+// is not kure's scheme, which holds the custom resources of add-ons too.
+var apiServerScheme = sync.OnceValues(func() (*runtime.Scheme, error) {
+	scheme := runtime.NewScheme()
+	builder := runtime.NewSchemeBuilder(clientgoscheme.AddToScheme, apiextv1.AddToScheme, apiregistrationv1.AddToScheme)
+	return scheme, builder.AddToScheme(scheme)
+})
+
+// fluxHelmKinds are the kinds of Flux's Helm API, at any version.
+func fluxHelmKinds() []schema.GroupKind {
+	return []schema.GroupKind{
+		{Group: "helm.toolkit.fluxcd.io", Kind: "HelmRelease"},
+		{Group: "source.toolkit.fluxcd.io", Kind: "HelmRepository"},
+		{Group: "source.toolkit.fluxcd.io", Kind: "HelmChart"},
+	}
+}
+
+// packageRefusal is why a package build does not take one object. reason holds
+// nothing read from the object, and detail may.
+type packageRefusal struct{ reason, detail string }
+
+// CheckPackageObjects refuses the generated objects a package build does not
+// take: an object of Flux's Helm API whatever wrote it, an object whose API the
+// profile does not serve, and a namespaced object outside namespace, the
+// build's. A list is read by its members, which Flux applies. It returns every
+// refusal, joined, and reads apps as GenerateApplications returned them.
+func (t *Transformer) CheckPackageObjects(apps []GeneratedApplication, namespace string, spec ClusterProfileSpec) error {
+	served, err := apiServerScheme()
+	if err != nil {
+		return errors.Wrap(err, "registering the API server's kinds")
+	}
+	scopes := t.declaredKindScopes(objectKindSet{})
+	var refusals []error
+	positions := map[string]int{}
+	for _, app := range apps {
+		component := app.componentOrName()
+		withheld := sync.OnceValue(func() bool {
+			if app.sensitive == nil {
+				return false
+			}
+			_, sensitive := app.sensitive.RenderWithoutSensitiveValues()
+			return sensitive
+		})
+		for _, object := range app.Objects {
+			positions[component]++
+			for _, obj := range kindAppliedObjects(*object) {
+				where, refused := packageObjectRefusal(obj, namespace, spec, served, scopes)
+				if refused == nil {
+					continue
+				}
+				if withheld() {
+					// The name, and what the object states, can repeat a sensitive value.
+					where, refused.detail = fmt.Sprintf("object %d of its output", positions[component]), refused.reason
+				}
+				refusals = append(refusals, errors.Errorf("component %q: %s is refused in a package build: %s", component, where, refused.detail))
+			}
+		}
+	}
+	return stderrors.Join(refusals...)
+}
+
+// packageObjectRefusal returns how to name obj and why a package build does not
+// take it, a nil refusal when it does.
+func packageObjectRefusal(obj client.Object, namespace string, spec ClusterProfileSpec, served *runtime.Scheme, scopes map[schema.GroupKind]apiextv1.ResourceScope) (string, *packageRefusal) {
+	gvk, ok := objectGroupVersionKind(obj)
+	if !ok {
+		why := "its kind cannot be told"
+		return fmt.Sprintf("%T %q", obj, obj.GetName()), &packageRefusal{why, why}
+	}
+	gk := gvk.GroupKind()
+	where := fmt.Sprintf("%s %q (%s)", gvk.Kind, obj.GetName(), groupKindLabel(gk))
+	refuse := func(reason, format string, args ...any) (string, *packageRefusal) {
+		return where, &packageRefusal{reason, fmt.Sprintf(format, args...)}
+	}
+	if slices.Contains(fluxHelmKinds(), gk) {
+		why := "a package holds no object of Flux's Helm API"
+		return refuse(why, "%s", why)
+	}
+	api := gvk.Group + "/" + gvk.Version + "/" + gvk.Kind
+	switch {
+	case api == networkPolicyKind && spec.NetworkPolicies == "unenforced":
+		// go-kure/launcher#2080's network rules step leaves the synthesized ones out.
+		why := "the profile states networkPolicies: unenforced, and a package build does not leave a NetworkPolicy out yet"
+		return refuse(why, "%s", why)
+	case api == networkPolicyKind && !spec.ServesAPI(api):
+		why := "this build generates NetworkPolicies; the profile lists neither " + networkPolicyKind + " nor networkPolicies: unenforced"
+		return refuse(why, "%s", why)
+	case api != networkPolicyKind && !served.Recognizes(gvk) && !spec.ServesAPI(api):
+		return refuse("the profile does not serve its API",
+			"the profile does not serve %s; if a controller on the cluster acts on it, add it to the profile's `apis`", api)
+	}
+	probe := &unstructured.Unstructured{}
+	probe.SetGroupVersionKind(gvk)
+	got := obj.GetNamespace()
+	switch manifest.Scope(probe, scopes) {
+	case manifest.ScopeNamespaced:
+		if got == "" {
+			return refuse("it is namespaced and has no namespace",
+				"it is namespaced and has no namespace; write the build's namespace %q", namespace)
+		}
+	case manifest.ScopeUnknown:
+		if got != "" && got != namespace {
+			return refuse("its scope is not known and it is not in the build's namespace",
+				"it is in namespace %q and its scope is not known; a package's namespaced objects are in the build's namespace %q", got, namespace)
+		}
+		return where, nil
+	case manifest.ScopeCluster:
+		return where, nil
+	}
+	if got != namespace {
+		return refuse("it is not in the build's namespace",
+			"it is in namespace %q, not in the build's namespace %q", got, namespace)
+	}
+	return where, nil
+}

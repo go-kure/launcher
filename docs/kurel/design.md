@@ -2338,6 +2338,20 @@ does not generate itself.
 
 ## 9. Build guarantees
 
+These are guarantees of the package build (`Build`, row 10 of §12.1), which is not built. The
+library has the checks of items 2, 3 and 4 for it to call (`pkg/oam/package_build.go`,
+go-kure/launcher#2080). They settle these points too:
+
+- A package build refuses the `placement` policy and the `<domain>/tier` annotation: components are
+  ordered by what they read and declare (item 6).
+- A namespaced object with no namespace is refused, as one with another namespace is.
+- A CRD the package brings does not make its API served: the profile lists it in `apis`.
+- While no network rules step leaves them out, a `NetworkPolicy` is refused under
+  `networkPolicies: unenforced`.
+
+Still to come: `Build` itself, the check of route hosts, the network rules, the build report and
+the order of item 6.
+
 1. **A pure function.** A build depends only on the package, the merged values, the Cluster
    Profile, the application name, the namespace and, through the library, the label domain
    (item 9). No config file, no environment variable.
@@ -2547,7 +2561,7 @@ group only (`pkg/oam/validate.go`). The label domain of §9 item 9 is the other 
 | 5 | Models | `spec.traitsTo`; forward outer traits; object-wide traits to every component of any model. A code comment at the routing site names the routing table per trait kind as the planned extension (§6.2). | built (go-kure/launcher#2058), `pkg/oam/model/traits.go` |
 | 6 | Profile | Add `apis` (three precisions) and `facts` (well-known, and `custom`); replace `capabilities` by `classes`, a list of entries with `name`, full `type`, `serves`, `default` and the type's settings (`namespace`, `tls`, `hostnames` on a Gateway; `zones` on an issuer; `keyPattern` on a store); a class's type counts as a served API; the `reloader` section; the `metrics` section with `trafficFrom`; remove `gitopsEngine`. | `pkg/oam/profile.go` |
 | 7 | Traits, schema | The schema type `class` with `of`, on trait properties, model properties and package inputs. Each built-in trait declares its class property this way; `scope` and the `CapabilityDefaults` key lists go. Aliases from the vocabulary per API kind; the fallback table; an alias outside the list is a load error. Alias `shared` sets ReadWriteMany unless `accessModes` is written. The `pvc` trait gains `mountPath` and mounts its claim, as `configmap` does. `postgresql` gains `storage.class`. | `pkg/oam/transform.go`, `pkg/oam/builtin/components/persistentvolumeclaim.go`; the `pvc` trait only creates the claim (`pkg/oam/builtin/traits/pvc.go`) |
-| 8 | Build | Check final objects against `apis` and the class types; one namespace; refuse fetches, the Helm kinds and Flux's Helm objects in a package build; check each route host against the Gateway class's `hostnames` or the issuer class's `zones`, by TLS mode. | `pkg/oam/pipeline.go` |
+| 8 | Build | Check final objects against `apis` and the class types; one namespace; refuse fetches, the Helm kinds and Flux's Helm objects in a package build; check each route host against the Gateway class's `hostnames` or the issuer class's `zones`, by TLS mode. | partly: the checks a package build will call are in `pkg/oam/package_build.go`; no command runs them, and the route host check is new |
 | 9 | Package | The new `Package` document; the any-layout loader; the `platform.hasAPI`, `platform.hasClass` (API kind and alias), `platform.domain` and `platform.fact` functions with literal arguments; `files` (text and base64, inline and on disk), `examples` (with profile, name and namespace), `self.*`; preset groups selected by the value `presets`, with the no-overlap check, and presets that fill only enabled features; the `secrets` value with `store`, `secretName`, `remoteKey` and `properties`; the `facts` value, which may add a fact the profile does not state and is refused for a fact the profile states, with the source of each fact in the report. | `pkg/oam/package.go` |
 | 10 | Library | `Load` (with the digest, row 25), `LoadDocuments`, `Describe`, `Expand`, `Build`, the report, the conformance suite; the fill check. `kurel describe` consumes `Describe` and the report. | `pkg/kurel/render.go` |
 | 11 | Command | `build` takes a package only; new `validate`, `describe` (with `--name`, `-n`), `explain`, `init`. | `pkg/cmd/kurel/` |

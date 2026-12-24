@@ -65,6 +65,11 @@ type TransformContext struct {
 	// transform holds it to the rules ParseClusterProfile does. Non-authorable
 	// platform input, like Capabilities.
 	Classes []ClusterClass
+	// PackageBuild asks for what a package build refuses before anything is
+	// generated or fetched (PackageBuildRefuser, and the tier annotation). Its
+	// caller is the package build's Build (go-kure/launcher#2080), which checks
+	// the generated objects with CheckPackageObjects; unset, nothing changes.
+	PackageBuild bool
 	// classResolutions collects what PolicyResult.Classes reports.
 	classResolutions *[]ClassResolution
 	// TargetVersion is the Kubernetes release of the cluster the objects are for,
@@ -1274,6 +1279,13 @@ func (t *Transformer) transform(app *Application, ctx TransformContext, hook *tr
 	// objects is refused with both named.
 	if err := ctx.nameClaims.claimLowered(namespace, ctx.FluxNamespace); err != nil {
 		return nil, nil, &TransformError{Message: "generated name", Cause: err}
+	}
+
+	// Before any handler runs: ApplyPolicy of a component can render or fetch.
+	if ctx.PackageBuild {
+		if err := t.refusePackageBuild(app, ctx.Domain); err != nil {
+			return nil, nil, err
+		}
 	}
 
 	// Phase 1: create applications, apply Enforceable policy, read tier annotations.
