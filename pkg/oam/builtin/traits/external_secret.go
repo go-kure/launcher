@@ -112,7 +112,7 @@ func (h *ExternalSecretHandler) Apply(trait *oam.Trait, app *stack.Application, 
 
 	if pod {
 		app.Config = newExternalSecretDecorator(
-			app.Config, config.TargetSecretName, config.mountPath, config.envFrom, spec, trait.ComponentType(), nil)
+			app.Config, esApp, config.TargetSecretName, config.mountPath, config.envFrom, spec, trait.ComponentType(), nil)
 	}
 	return nil
 }
@@ -734,6 +734,10 @@ type ExternalSecretDecorator struct {
 	componentType string
 	// specErr is a Target the constructor refused; Generate returns it.
 	specErr error
+	// objectApp is the trait's sub-application, whose namespace at Generate is
+	// the Secret's. nil on a decorator built by hand, which injects a Secret of
+	// a namespace it does not know.
+	objectApp *stack.Application
 }
 
 // NewExternalSecretDecorator wraps inner so the named Secret reaches the containers of the
@@ -741,16 +745,18 @@ type ExternalSecretDecorator struct {
 // workload of a component and the main container of a webservice or worker
 // (Target.ComponentType); several are read as one holding all their names. A target is held to
 // the rules of a document's properties, and refused by Generate: a name used twice, or one with
-// neither envFrom nor mountPath to write.
+// neither envFrom nor mountPath to write. The namespace of the Secret is not known here, so it
+// is not compared with the workload's: a pod reads a Secret of its own namespace only.
 func NewExternalSecretDecorator(inner stack.ApplicationConfig, secretName, mountPath string, envFrom bool, target ...Target) stack.ApplicationConfig {
 	t := mergeTargets(target)
 	spec, err := t.spec("external-secret", true)
-	return newExternalSecretDecorator(inner, secretName, mountPath, envFrom, spec, t.ComponentType, err)
+	return newExternalSecretDecorator(inner, nil, secretName, mountPath, envFrom, spec, t.ComponentType, err)
 }
 
-func newExternalSecretDecorator(inner stack.ApplicationConfig, secretName, mountPath string, envFrom bool, spec targetSpec, componentType string, specErr error) stack.ApplicationConfig {
+func newExternalSecretDecorator(inner stack.ApplicationConfig, objectApp *stack.Application, secretName, mountPath string, envFrom bool, spec targetSpec, componentType string, specErr error) stack.ApplicationConfig {
 	dec := &ExternalSecretDecorator{
 		decoratorBase: decoratorBase{Inner: inner},
+		objectApp:     objectApp,
 		SecretName:    secretName,
 		MountPath:     mountPath,
 		EnvFrom:       envFrom,
@@ -794,6 +800,16 @@ func (d *ExternalSecretDecorator) Generate(app *stack.Application) ([]*client.Ob
 	targets, err := d.spec.resolve(ctx, objects)
 	if err != nil {
 		return nil, err
+	}
+	// envFrom and mountPath both write the Secret's name into the pod.
+	if d.objectApp != nil && len(props) > 0 {
+		use := strings.Join(props, " and ")
+		for _, t := range targets {
+			if err := checkPodNamespace(t, app.Namespace, d.objectApp.Namespace, "external-secret "+use, "reads", "Secret", d.SecretName,
+				"leave "+use+" out, or write the ExternalSecret and the reference in the workload's own manifests"); err != nil {
+				return nil, err
+			}
+		}
 	}
 	if d.MountPath != "" {
 		for _, t := range targets {

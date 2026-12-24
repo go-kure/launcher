@@ -230,6 +230,25 @@ func (d decoratorBase) EnvWriters() []envWriter {
 	return nil
 }
 
+// checkPodNamespace refuses to write into a pod a reference to an object of
+// another namespace: a pod reads a claim, a ConfigMap or a Secret of its own
+// namespace only, so the reference would leave it pending or give it another
+// object of that name. A workload that writes no namespace, as one of a
+// manifests source may, takes appNamespace. source names the trait and its
+// properties, verb and object say what the pod does with what, and remedy is
+// what the author does instead.
+func checkPodNamespace(t resolvedTarget, appNamespace, objectNamespace, source, verb, object, name, remedy string) error {
+	ns := t.workload.namespace
+	if ns == "" {
+		ns = appNamespace
+	}
+	if ns == objectNamespace {
+		return nil
+	}
+	return errors.Errorf("%s: %s/%s is in namespace %q and the %s %q in namespace %q: a pod %s a %s of its own namespace only; %s",
+		source, t.workload.kind, t.workload.name, ns, object, name, objectNamespace, verb, object, remedy)
+}
+
 // checkVolumeCollision returns an error if podSpec already has a Volume named
 // name. Both ExternalSecretDecorator and ConfigMapDecorator add a Volume named
 // after their target resource (the Secret or ConfigMap), and decorators can
