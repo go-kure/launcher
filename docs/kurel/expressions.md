@@ -73,7 +73,7 @@ beside it.
 | `strings.quote('a"b')` | `'"a\\"b"'` |
 
 `format` prints a map whose keys are strings, ints, uints or bools, no two of which print alike, as
-`1` and `'1'` do. A key of another type is refused: write `string(key)`.
+`1` and `'1'` do. A key of another type is refused: for a double, a timestamp or a duration, write `string(key)`.
 
 ### Lists and maps
 

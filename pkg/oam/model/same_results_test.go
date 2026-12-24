@@ -4,7 +4,21 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"cel.dev/cel-go/common/types"
 )
+
+// Two zone values of one offset make two keys of a Go map for one time. The adapter gives both the
+// same zone, where one entry would be left in the order the map is read, so it refuses the map.
+func TestAdapterRefusesOneTimeAsTwoKeys(t *testing.T) {
+	at := func(name string) time.Time {
+		return time.Date(2026, 3, 28, 0, 0, 0, 0, time.FixedZone(name, 3600))
+	}
+	got := offsetAdapter{types.DefaultTypeAdapter}.NativeToValue(map[any]any{at("a"): 1, at("b"): 2})
+	if err, ok := got.(*types.Err); !ok || !strings.Contains(err.Error(), "one time as two of its keys") {
+		t.Fatalf("got %v, want the refusal", got)
+	}
+}
 
 // inZone makes name the time zone of the machine for the rest of the test. cel-go reads it, so no
 // test that calls this runs in parallel.
