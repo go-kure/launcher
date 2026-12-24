@@ -725,7 +725,9 @@ reworded. **Checked:**
 **Fixed sets.** The schema check refuses a value outside the set the CRD gives a
 field, at any depth: `afi`, `safi`, a service address type, a well-known
 community, an `autoDiscovery`'s `mode`, the `addressFamily` of a
-`defaultGateway`, and a match expression's `operator`.
+`defaultGateway`, and a match expression's `operator`. An empty string passes
+the schema check wherever the build takes it, though the CRD's set does not
+hold it.
 
 **Not checked**, and the API server's to refuse:
 - an authored empty value in a required field (`bgpInstances: []`, an instance's
@@ -884,7 +886,8 @@ that is added or reworded.
 **Fixed sets.** The schema check refuses a value outside the set the CRD gives a
 field, at any depth: `allowFirstLastIPs`, the `protocol` of a redirect policy's
 port (`TCP` or `UDP`, in that spelling) and a match expression's `operator`,
-which a `cilium-nodeconfig`'s CRD gives no set.
+which a `cilium-nodeconfig`'s CRD gives no set. An empty string passes the
+schema check wherever the build takes it, though the CRD's set does not hold it.
 
 **Not checked**, and the API server's to refuse:
 - a gateway's `egressIP` being an IP address, the CRD's rule on
@@ -895,8 +898,8 @@ which a `cilium-nodeconfig`'s CRD gives no set.
   object exists. Each compares the object with the stored one, and a build has
   none: such a change builds here and is refused at apply, until the object is
   deleted and created again;
-- a `cilium-nodeconfig`'s `defaults`: no key and no value is read. A key Cilium
-  does not know builds;
+- what a `cilium-nodeconfig`'s `defaults` means: any key is taken, a key Cilium
+  does not know included, and a value is held to being a string and no more;
 - an authored empty value in a required field (`selectors: []`, a `serviceName:
   ""`). It is a value;
 - every other value rule of the API: the forms of a CIDR, an address, a port and
