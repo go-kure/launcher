@@ -3,6 +3,7 @@ package components_test
 import (
 	"encoding/json"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -109,6 +110,10 @@ func TestNetworkSchemas_RefuseAValueOutsideACRDSet(t *testing.T) {
 		"a discovery mode in another case": {"cilium-bgpclusterconfig", bgpCluster(map[string]any{
 			"name": "gateway", "AutoDiscovery": map[string]any{"Mode": "Multicast"},
 		}), "peers[0].AutoDiscovery.Mode"},
+		// The set was published before, under afi only.
+		"a family identifier in another case": {"cilium-bgppeerconfig", map[string]any{"families": []any{map[string]any{
+			"AFI": "bogus", "safi": "unicast",
+		}}}, "families[0].AFI"},
 		"a gateway address family": {
 			"cilium-bgpclusterconfig", discovered("DefaultGateway", "ipx"),
 			"bgpInstances[0].peers[0].autoDiscovery.defaultGateway.addressFamily",
@@ -170,14 +175,39 @@ func TestNetworkSchemas_StillTake(t *testing.T) {
 	}
 }
 
+// tierEntries adds to found every key "tier" at or below v, by its path, with
+// its value.
+func tierEntries(path string, v any, found map[string]any) {
+	switch v := v.(type) {
+	case map[string]any:
+		for key, value := range v {
+			if key == "tier" {
+				found[path+".tier"] = value
+			}
+			tierEntries(path+"."+key, value, found)
+		}
+	case []any:
+		for i, value := range v {
+			tierEntries(path+"["+strconv.Itoa(i)+"]", value, found)
+		}
+	}
+}
+
 // The decode drops a null entry of a map at any depth, and the schema check
 // holds only the other entries to the value type: a document with one builds the
 // objects it builds without it, as it did where the object above the map was
 // open. An entry written as "" is kept, which the last case of a kind holds.
 func TestNetworkSchemas_StillTakeANullMapEntry(t *testing.T) {
 	labels := func(entries map[string]any) map[string]any { return map[string]any{"matchLabels": entries} }
-	// holders is how many maps of each document hold the entries.
-	holders := map[string]int{"cilium-egressgatewaypolicy": 2, "cilium-nodeconfig": 2, "metallb-l2advertisement": 1}
+	// holders is the maps of the built objects that hold the entries.
+	holders := map[string][]string{
+		"cilium-egressgatewaypolicy": {
+			"[0].spec.egressGateway.nodeSelector.matchLabels",
+			"[0].spec.selectors[0].podSelector.matchLabels",
+		},
+		"cilium-nodeconfig":       {"[0].spec.defaults", "[0].spec.nodeSelector.matchLabels"},
+		"metallb-l2advertisement": {"[0].spec.nodeSelectors[0].matchLabels"},
+	}
 	for kind, document := range map[string]func(map[string]any) map[string]any{
 		"cilium-egressgatewaypolicy": func(entries map[string]any) map[string]any {
 			return map[string]any{
@@ -219,13 +249,28 @@ func TestNetworkSchemas_StillTakeANullMapEntry(t *testing.T) {
 			})
 		}
 		t.Run(kind+" an empty string is an entry", func(t *testing.T) {
-			built, err := json.Marshal(build(t, map[string]any{"tier": ""}))
-			if err != nil {
-				t.Fatal(err)
+			held := func(entries map[string]any) map[string]any {
+				built, err := json.Marshal(build(t, entries))
+				if err != nil {
+					t.Fatal(err)
+				}
+				var decoded any
+				if err := json.Unmarshal(built, &decoded); err != nil {
+					t.Fatal(err)
+				}
+				found := map[string]any{}
+				tierEntries("", decoded, found)
+				return found
 			}
-			// Each map of the document holds the entry, with its value.
-			if got, want := strings.Count(string(built), `tier":""`), holders[kind]; got != want {
-				t.Errorf(`%d maps hold tier: "", want %d: %s`, got, want, built)
+			want := map[string]any{}
+			for _, path := range holders[kind] {
+				want[path+".tier"] = ""
+			}
+			if got := held(map[string]any{"tier": ""}); !reflect.DeepEqual(got, want) {
+				t.Errorf(`tier: "" builds the entries %v, want %v`, got, want)
+			}
+			if got := held(map[string]any{}); len(got) != 0 {
+				t.Errorf("a document with no entry builds the entries %v", got)
 			}
 		})
 	}
