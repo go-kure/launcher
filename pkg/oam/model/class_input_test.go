@@ -159,7 +159,8 @@ func storageClasses() []oam.ClusterClass {
 	}
 }
 
-// claimOf builds comps on a cluster with storageClasses and returns the claim named data.
+// claimOf builds comps on a cluster with storageClasses and returns the claim the pvc trait
+// named data: <component>-data, after the part that carries it. Each build here has one.
 func claimOf(t *testing.T, tr *oam.Transformer, comps []oam.Component) (map[string]any, error) {
 	t.Helper()
 	app := &oam.Application{
@@ -178,7 +179,7 @@ func claimOf(t *testing.T, tr *oam.Transformer, comps []oam.Component) (map[stri
 	for _, a := range apps {
 		for _, o := range a.Objects {
 			claim, ok := (*o).(*corev1.PersistentVolumeClaim)
-			if !ok || claim.Name != "data" {
+			if !ok || !strings.HasSuffix(claim.Name, "-data") {
 				continue
 			}
 			raw, err := json.Marshal(claim)
@@ -192,7 +193,7 @@ func claimOf(t *testing.T, tr *oam.Transformer, comps []oam.Component) (map[stri
 			return out, nil
 		}
 	}
-	t.Fatalf("the build made no claim named data")
+	t.Fatalf("the build made no claim named <component>-data")
 	return nil, nil
 }
 
