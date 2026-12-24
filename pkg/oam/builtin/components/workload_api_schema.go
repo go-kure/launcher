@@ -73,6 +73,10 @@ func handlerNode(typ reflect.Type, description string, handlers []string, others
 			headers.Items, headers.GoValue = &item, false
 			handler.Properties["httpHeaders"] = headers
 		case "exec":
+			// The API's text for command speaks of health, which a hook has none of.
+			if typ == reflect.TypeFor[corev1.LifecycleHandler]() {
+				describe(handler, "command", "Command line run in the container, from its root directory. It is not run in a shell, so shell syntax needs a shell as the command. An exit status other than 0 fails the hook.")
+			}
 			markRequired(handler, "command")
 		case "sleep":
 			markRequired(handler, "seconds")
@@ -81,6 +85,13 @@ func handlerNode(typ reflect.Type, description string, handlers []string, others
 	}
 	node.Exclusive = []oam.ExclusiveGroup{{Keys: slices.Clone(handlers)}}
 	return node
+}
+
+// describe replaces the description of the field name of node, which node holds.
+func describe(node oam.PropertySchema, name, description string) {
+	field := node.Properties[name]
+	field.Description = description
+	node.Properties[name] = field
 }
 
 // markRequired marks the field name of node, which node holds, as required.
@@ -98,7 +109,10 @@ func probeSchema(kind, description string) oam.PropertySchema {
 		if kind == "readiness" {
 			numbers = slices.DeleteFunc(numbers, func(key string) bool { return key == "terminationGracePeriodSeconds" })
 		}
-		return handlerNode(reflect.TypeFor[corev1.Probe](), description+" Set exactly one of httpGet, tcpSocket, exec or grpc.", probeHandlerKeys, numbers...)
+		node := handlerNode(reflect.TypeFor[corev1.Probe](), description+" Set exactly one of httpGet, tcpSocket, exec or grpc.", probeHandlerKeys, numbers...)
+		// The API's text speaks of liveness probes for all three.
+		describe(node, "initialDelaySeconds", "Seconds after the container has started before the probe is first run.")
+		return node
 	})
 }
 
@@ -131,11 +145,36 @@ func volumeSourceFields() map[string]oam.PropertySchema {
 
 		// The set stays the API's: the parser refuses Block with its own text.
 		spec := node.Properties["ephemeral"].Properties["volumeClaimTemplate"].Properties["spec"]
-		mode := spec.Properties["volumeMode"]
-		mode.Description = "Filesystem (when left out). Block is not supported on this volume, which is mounted at mountPath."
-		spec.Properties["volumeMode"] = mode
+		describe(spec, "volumeMode", "Filesystem (when left out). Block is not supported on this volume, which is mounted at mountPath.")
+
+		describe(node.Properties["emptyDir"], "medium", `Storage medium of the volume: "" (the node's default), Memory, HugePages or HugePages-<size>.`)
+
+		// The API's text calls fieldRef required, and names a part of the
+		// resources resourceFieldRef reads.
+		for _, items := range []*oam.PropertySchema{
+			node.Properties["downwardAPI"].Properties["items"].Items,
+			sources.Items.Properties["downwardAPI"].Properties["items"].Items,
+		} {
+			describe(*items, "fieldRef", "A field of the pod: an annotation, a label, the name, the namespace or the UID. An item takes exactly one of fieldRef and resourceFieldRef.")
+			describe(*items, "resourceFieldRef", "A resource limit or request of a container, such as limits.cpu or requests.memory. An item takes exactly one of fieldRef and resourceFieldRef.")
+		}
 		return node
 	}).Properties
+}
+
+// podVolumes is schemaVolumes for a pod kind, which generates no claim
+// (parsePodVolumesAt): a pvc volume names an existing one, and the keys of a
+// generated claim are not published.
+func podVolumes() oam.PropertySchema {
+	volumes := schemaVolumes()
+	fields := volumes.Items.Properties
+	for _, key := range []string{"size", "storageClass", claimObjectNameProperty} {
+		delete(fields, key)
+	}
+	claim := fields["claimName"]
+	claim.Description = "pvc only: required, the name of the existing claim to mount."
+	fields["claimName"] = claim
+	return volumes
 }
 
 // flatVolumeKeys are the keys a volume entry holds beside name, type and the

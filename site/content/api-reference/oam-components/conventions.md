@@ -111,8 +111,12 @@ empty, and an empty selector selects every namespace. A `resourcesetinputprovide
 type's. Their `probes`, `lifecycle` and `volumes`, those of a sidecar and of an init container,
 and the entry of the `volume`, `sidecar` and `init-container` traits declare every field a
 document may write below them, derived from the Kubernetes types and cut to the keys the parser
-takes. `nodeSelector`, `podMetadata.labels`, `podMetadata.annotations`,
-`affinity.nodeSelector` and a topology spread constraint's `matchLabels` declare a string value.
+takes. `nodeSelector`, `podMetadata.labels`, `podMetadata.annotations`, the
+`affinity.nodeSelector` of `webservice` and `worker`, and a topology spread constraint's
+`matchLabels` declare a string value. `role-deployment` generates no claim, so its volumes declare
+no `size`, `storageClass` or `claimObjectName`; the `volume` trait refuses an image volume and
+declares nothing below `image`. A claim template's `metadata` declares `labels` and
+`annotations` only, as elsewhere.
 A probe takes at most one of `httpGet`, `tcpSocket`, `exec` and `grpc`, and a hook at most one of
 `httpGet`, `exec` and `sleep`; a `readiness` probe declares no `terminationGracePeriodSeconds`.
 `httpGet.scheme` declares no fixed set, as the build takes `HTTP` and `HTTPS` in any letter case.
@@ -120,8 +124,9 @@ The objects stay open, so the parser refuses an unknown key as before.
 
 A build writes what it wrote before. The schema check now refuses, with its own text, a wrong
 type, a missing field or a second handler below these properties, which the build refused before.
-It also newly refuses a volume source that leaves out a field the API server requires, which the
-build took: the `key` or `path` of a `configMap` or `secret` item; the `path` of a downward API
+It also newly refuses what the API server refuses and the build took: a value outside a fixed set
+below a volume source (an image's `pullPolicy`, a claim template's `accessModes`, `volumeMode` and
+selector `operator`), and a volume source that leaves out a field the API server requires: the `key` or `path` of a `configMap` or `secret` item; the `path` of a downward API
 item, its `fieldRef.fieldPath` and `resourceFieldRef.resource`; the `path` of a projected token or
 cluster trust bundle; a pod certificate's `keyType` and `signerName`; an ephemeral claim
 template's `spec`; and the `kind` and `name` of its data source. A `null` handler beside another
