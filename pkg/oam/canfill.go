@@ -21,23 +21,30 @@ type FillGap struct {
 	Kinds []string
 }
 
-// CanFill reports what profile lacks for the trait type registered as
-// traitType: nothing when the profile can fill it (go-kure/launcher#2074).
+// CanFill reports what profile lacks for the trait type that traitType names,
+// by any name an application may write for it (go-kure/launcher#2074).
 //
 // Each class property of the type needs a class of one of its kinds, and each
 // platform need without a When needs every kind it states to be served
 // (ClusterProfileSpec.ServesAPI). A need that states no kinds is met only by an
-// `apis` entry that is its Capability as written. A need that only one use of
-// the type has is not asked about, and neither is a capability binding the type
-// requires (ContractMetadata.RequiredCapabilityKeys).
+// `apis` entry that is its Capability as written.
 //
-// The gaps come by class property and then by need, in a fixed order. A trait
-// type that is not registered is an error.
+// An empty answer covers those alone. A need with a When, which only one use of
+// the type has, is not checked: today that is the built-in `expose`, which a
+// profile without the Gateway API answers with nothing. Neither is a capability
+// binding the type requires (ContractMetadata.RequiredCapabilityKeys).
+//
+// The gaps come by class property and then by need, in a fixed order. A name
+// that resolves to no registered trait type is an error.
 func (t *Transformer) CanFill(traitType string, profile ClusterProfileSpec) ([]FillGap, error) {
+	key, _, err := resolveRef(t.traitTypes, traitType, byKey)
+	if err != nil {
+		return nil, err
+	}
 	var registered any
-	if rule, ok := t.traitLoweringRules[traitType]; ok {
+	if rule, ok := t.traitLoweringRules[key]; ok {
 		registered = rule
-	} else if handler, ok := t.traitHandlers[traitType]; ok {
+	} else if handler, ok := t.traitHandlers[key]; ok {
 		registered = handler
 	} else {
 		return nil, errors.Errorf("no trait type %q is registered", traitType)

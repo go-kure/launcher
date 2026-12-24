@@ -2494,19 +2494,19 @@ transitional `Render` (`pkg/kurel/render.go`). This design adds:
 | `Pack(pkg)`, `Unpack(documents)` | The two forms of §3.9. *Later (§12.3).* |
 | `Expand(pkg, name, namespace, values, profileSpec)` | Checks the values and evaluates the package into an OAM Application. |
 | `Build(...)` | `Expand`, the pipeline with every built-in registered, the checks on the final objects. Returns the objects and a report. |
-| A fill check (its name is settled in the build) | Answers whether a profile can fill a trait type: true when a class of the profile has a `type` in the `of` list of the trait's class property, or, for a trait with no class property, when the API it needs stands in `apis`. |
+| `Transformer.CanFill(traitType, profileSpec)` | Says what a profile lacks for a trait type, nothing when it can fill it: each class property needs a class with a `type` in its `of` list, and each API kind the trait needs on every use needs to be served, by `apis` or by a class of the same group and version. A need of one use only is not checked. |
 | A JSON Schema conversion | Turns a property schema, and the whole schema of a trait or a component, into JSON Schema 2020-12 (below). |
 
 **The JSON Schema.** Launcher publishes the JSON Schema of what it defines, so a consumer copies no
-schema field by field. Launcher publishes the facts it owns under `x-launcher-*` keys; the exact key
-names are settled in the build. The facts:
+schema field by field. Launcher publishes the facts it owns under `x-launcher-*` keys, each a constant
+of `pkg/oam/jsonschema`. The facts:
 
 - the type's qualified name and level;
 - the contract's family, version and deprecation;
 - the platform-reserved flag, on exactly the nodes where launcher enforces it (a declared property,
   an object's value schema and an array item's properties), `BoundedBy`, `Derived` and `DerivedKind`;
-- a class property's `of`, and a trait's API kinds: the `group/version/Kind`s it writes outside
-  Kubernetes' own groups.
+- a class property's `of` (`x-launcher-of`), and a trait's API kinds (`x-launcher-api-kinds`): the
+  `group/version/Kind`s outside Kubernetes' own groups that it needs on every use.
 
 JSON Schema has no class type, so a class property appears as `type: string` plus the key that
 carries its `of` list. A consumer adds its own facts by walking the output, under its own keys.
@@ -2577,7 +2577,7 @@ group only (`pkg/oam/validate.go`). The label domain of §9 item 9 is the other 
 | 36 | Inputs | `enabledByDefault` on the input only, refused in a `Schema` (§3.3.2); an image string replaces every part (§3.3.1); `kurel images` lists a built-in model's own image (§3.3.1). | |
 | 37 | Traits, build | The `monitoring` trait selects by the two selector labels; the synthesized `<component>-allow-metrics` from the profile's `metrics.trafficFrom` on the scrape's pod port, wherever a written NetworkPolicy selects the component's pods; omitted with a report line under `unenforced`; a build error without `metrics.trafficFrom`; `trafficFrom: []` a profile error (§5.1, §6.3, §6.4). | `pkg/oam/builtin/traits/monitoring.go` (selector); no allowance today |
 | 38 | Package | `platform.domain` takes a class input as its first argument; `describe` lists it once per alias (§5.3). | new |
-| 39 | Library | The JSON Schema conversion with its `x-launcher-*` keys (§11). The class step adds the keys for a class property's `of` and a trait's API kinds. | new |
+| 39 | Library | The JSON Schema conversion with its `x-launcher-*` keys (§11). The class step adds `x-launcher-of` for a class property's `of` and `x-launcher-api-kinds` for a trait's API kinds, and the fill check `Transformer.CanFill`. | new |
 
 ### 12.2 Order
 
@@ -2623,7 +2623,6 @@ terms page (row 13) exists for the names in use today (go-kure/launcher#2050).
 
 Each line is decided in the pull request that builds it, against the code.
 
-- The names of the `x-launcher-*` keys and of the fill check (§11).
 - Whether Renovate's Helm values manager finds an image map below `inputs.<name>.default` (§3.3.1).
 - Whether a map with true and false as keys works in a launcher expression (§3.6).
 - The file `unpack` writes for a `PackagePart` that has no path annotation: a part has no name

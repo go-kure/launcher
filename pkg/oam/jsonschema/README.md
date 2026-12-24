@@ -35,9 +35,15 @@ On a type:
 | `deprecated` | the standard keyword, `true` where the contract says so |
 | `x-launcher-api-kinds` | the API kinds the type needs on every use, as sorted `group/version/Kind` strings: `oam.PlatformNeed.Kinds` of each need without a `When`. Only traits state any; absent where there is none |
 
-`Transformer.CanFill(traitType, clusterProfileSpec)` answers whether a profile can fill a trait, and says what is
-missing. A program that holds only the schemas asks the same of them: each kind under `x-launcher-api-kinds` is served
-(`ClusterProfileSpec.ServesAPI`), and each property with `x-launcher-of` has a class of one of those kinds.
+`Transformer.CanFill(traitType, clusterProfileSpec)` says what a profile lacks for a trait. A program that holds only
+the schemas asks the same of them: each property with `x-launcher-of` needs a class whose `type` is one of those kinds,
+and each kind under `x-launcher-api-kinds` needs to be served. A kind is served by an entry of the profile's `apis` that
+is its group, its group/version or the kind itself, or by a class whose `type` has the same group and version (a
+`networking.k8s.io` `NetworkPolicy` only by its own entry, and no trait states one).
+
+Neither answer covers a need that only one use of a type has: the built-in `expose` publishes no kinds, and `CanFill`
+answers nothing for it on a profile without the Gateway API. A trait type that states a need with no kinds publishes
+none either, while `CanFill` still asks `apis` for its capability.
 
 On a property:
 
