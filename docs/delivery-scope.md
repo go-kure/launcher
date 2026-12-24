@@ -1467,7 +1467,7 @@ and by scope, whatever component or trait emits it.
   The two cluster kinds are cluster-scoped. All four are built on `policyHeldKind`.
   - **No capability is required and none gates them:** on a cluster without the
     operator's CRDs the component builds and the object is refused at apply. The
-    cluster's `external-secret` capability is the trait's; the kinds do not read it,
+    cluster's ClusterSecretStore classes are the trait's; the kinds do not read them,
     and an `externalsecret` names its own store.
   - The required lists follow the rule of the Prometheus operator's kinds, read from the
     Go source of the linked

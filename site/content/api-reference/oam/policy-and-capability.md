@@ -521,7 +521,7 @@ them.
 
 ## Capability system
 
-Capability-aware traits (e.g. `expose`, `external-secret`) declare
+A capability-aware trait (`expose`) declares
 required platform inputs; the `ClusterProfile` provides them, and
 `CapabilityDefinition` rendering schemas validate the bindings of custom capabilities
 (`--strict-capabilities` turns warnings into errors).

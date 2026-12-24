@@ -102,7 +102,7 @@ func TestPodComponent_ExternalSecretInjects(t *testing.T) {
 	if err := (&traits.ExternalSecretHandler{}).Apply(
 		&oam.Trait{Type: "external-secret", Properties: map[string]any{
 			"secretName": "creds",
-			"provider":   "vault-backend",
+			"store":      "vault-backend",
 			"envFrom":    true,
 			"mountPath":  "/etc/creds",
 			"container":  "app",

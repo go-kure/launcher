@@ -43,7 +43,9 @@ func generatePodViews(t *testing.T, comp oam.Component) (map[string]podView, err
 		Metadata:   oam.Metadata{Name: "pkg", Namespace: "default"},
 		Spec:       oam.ApplicationSpec{Components: []oam.Component{comp}},
 	}
-	cluster, err := disruptionTransformer().Transform(app, oam.TransformContext{Namespace: "default"})
+	// The external-secret cases name the store "aws".
+	classes := []oam.ClusterClass{{Name: "aws", Type: "external-secrets.io/v1/ClusterSecretStore"}}
+	cluster, err := disruptionTransformer().Transform(app, oam.TransformContext{Namespace: "default", Classes: classes})
 	if err != nil {
 		return nil, err
 	}
@@ -104,7 +106,7 @@ func podTraits() []podTrait {
 		},
 		{
 			name: "external-secret", takesContainer: true,
-			props: map[string]any{"secretName": "db", "provider": "aws", "envFrom": true, "mountPath": "/etc/db",
+			props: map[string]any{"secretName": "db", "store": "aws", "envFrom": true, "mountPath": "/etc/db",
 				"data": []any{map[string]any{"secretKey": "PASSWORD", "remoteRef": map[string]any{"key": "prod/db"}}}},
 			wrote: func(p podView, c string) bool {
 				for _, ct := range append(append([]corev1.Container{}, p.spec.Containers...), p.spec.InitContainers...) {
@@ -327,7 +329,7 @@ func TestPodTraits_ATargetWithNoPodWriteIsRefused(t *testing.T) {
 			[]string{"configmap", "mountPath"},
 		},
 		"external-secret without envFrom or mountPath": {
-			oam.Trait{Type: "external-secret", Properties: map[string]any{"secretName": "db", "provider": "aws", "remoteRef": map[string]any{"key": "k"}, "container": "app"}},
+			oam.Trait{Type: "external-secret", Properties: map[string]any{"secretName": "db", "store": "aws", "remoteRef": map[string]any{"key": "k"}, "container": "app"}},
 			[]string{"external-secret", "envFrom", "mountPath"},
 		},
 		"metadata without podMetadata": {

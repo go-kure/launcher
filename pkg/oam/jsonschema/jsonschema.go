@@ -44,9 +44,10 @@ const (
 	KeyDerived = "x-launcher-derived"
 	// KeyDerivedKind is PropertySchema.DerivedKind.
 	KeyDerivedKind = "x-launcher-derived-kind"
-	// KeyOf is PropertySchema.Of: the API kinds a class property may name a
-	// class of. The property is a string whose enum is the aliases of those
-	// kinds.
+	// KeyOf is PropertySchema.Of: the API kinds the property may name a class
+	// of. A class property is a string whose enum is the aliases of those
+	// kinds; a string property with the key holds a class name of the Cluster
+	// Profile and has no such enum.
 	KeyOf = "x-launcher-of"
 	// KeyEnabledByDefault is PropertySchema.EnabledByDefault: the object is a
 	// feature that its "enabled" property switches, and the value is the switch

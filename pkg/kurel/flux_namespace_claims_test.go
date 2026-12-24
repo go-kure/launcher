@@ -26,7 +26,7 @@ func fluxNSBuild(t *testing.T, hook func(oam.NameRequest) (string, bool), comps 
 		Spec:       oam.ApplicationSpec{Components: comps},
 	}
 	cluster, err := NewBuiltinTransformer().Transform(app, oam.TransformContext{
-		FluxNamespace: fluxNSTarget, Domain: kurelDomain, Classes: prodIssuerClasses(), Naming: hook,
+		FluxNamespace: fluxNSTarget, Domain: kurelDomain, Classes: append(prodIssuerClasses(), vaultStoreClasses()...), Naming: hook,
 	})
 	if err != nil {
 		return nil, err

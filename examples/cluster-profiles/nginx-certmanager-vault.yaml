@@ -9,13 +9,11 @@ spec:
       default: true
       serves:
         - public
+    - name: vault-backend
+      type: external-secrets.io/v1/ClusterSecretStore
+      default: true
   capabilities:
     expose:
       rendering:
         controllerType: ingress
         ingressClassName: nginx
-    external-secret:
-      rendering:
-        secretStoreRef:
-          name: vault-backend
-          kind: ClusterSecretStore

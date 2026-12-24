@@ -35,12 +35,12 @@ func TestBuildCommand_DateInATraitIsItsText(t *testing.T) {
 		},
 		{
 			name: "external secret template data",
-			app:  webApp("external-secret", "{secretName: creds, secretStoreRef: {name: store}, data: [{secretKey: A, remoteRef: {key: a}}], target: {template: {data: {since: "+at+"}}}}"),
+			app:  webApp("external-secret", "{secretName: creds, store: store, data: [{secretKey: A, remoteRef: {key: a}}], target: {template: {data: {since: "+at+"}}}}"),
 			want: []string{`since: "` + at + `"`},
 		},
 		{
 			name: "external secret tags",
-			app:  webApp("external-secret", "{secretName: creds, secretStoreRef: {name: store}, dataFrom: [{find: {tags: {day: 2026-01-01}}}]}"),
+			app:  webApp("external-secret", "{secretName: creds, store: store, dataFrom: [{find: {tags: {day: 2026-01-01}}}]}"),
 			want: []string{`day: "2026-01-01"`},
 		},
 		{
@@ -52,7 +52,8 @@ func TestBuildCommand_DateInATraitIsItsText(t *testing.T) {
 	inBothZones(t, func(zone string) {
 		for _, tc := range cases {
 			t.Run(zone+"/"+tc.name, func(t *testing.T) {
-				out, err := buildModelPackage(t, modelPackage(t, tc.app, nil))
+				// The external-secret trait takes its store from the profile's classes.
+				out, err := runKurel(t, "build", modelPackage(t, tc.app, nil), "--profile", "testdata/store-profile.yaml")
 				requireBuilt(t, out, err, tc.want...)
 			})
 		}

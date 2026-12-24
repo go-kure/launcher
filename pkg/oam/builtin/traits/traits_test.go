@@ -1248,47 +1248,12 @@ func TestExternalSecretHandler_CanHandle(t *testing.T) {
 	}
 }
 
-func TestExternalSecretHandler_CapabilityRequired(t *testing.T) {
-	h := &traits.ExternalSecretHandler{}
-	if h.CapabilityRequired() {
-		t.Error("expected CapabilityRequired to return false: inline provider/secretStoreRef is supported")
-	}
-}
-
-func TestExternalSecretHandler_ValidateAndApplyDefaults_ValidWithName(t *testing.T) {
-	h := &traits.ExternalSecretHandler{}
-	rendering := map[string]any{
-		"secretStoreRef": map[string]any{
-			"name": "vault-store",
-		},
-	}
-	got, err := h.ValidateAndApplyDefaults(rendering)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	ref, _ := got["secretStoreRef"].(map[string]any)
-	if ref["kind"] != "ClusterSecretStore" {
-		t.Errorf("expected default kind ClusterSecretStore, got %v", ref["kind"])
-	}
-}
-
-func TestExternalSecretHandler_ValidateAndApplyDefaults_MissingSecretStoreRef(t *testing.T) {
-	h := &traits.ExternalSecretHandler{}
-	_, err := h.ValidateAndApplyDefaults(map[string]any{})
-	if err == nil {
-		t.Fatal("expected error for missing secretStoreRef")
-	}
-}
-
 func TestExternalSecretHandler_Apply_MissingSecretName(t *testing.T) {
 	h := &traits.ExternalSecretHandler{}
 	trait := &oam.Trait{
 		Type: "external-secret",
 		Properties: map[string]any{
-			"secretStoreRef": map[string]any{
-				"name": "vault-store",
-				"kind": "ClusterSecretStore",
-			},
+			"store": "vault-store",
 		},
 	}
 	err := h.Apply(trait, newApp("api", "default"), newBundle())
@@ -1303,10 +1268,7 @@ func TestExternalSecretHandler_Apply_AppendsToBundleAndNamedCorrectly(t *testing
 		Type: "external-secret",
 		Properties: map[string]any{
 			"secretName": "my-secret",
-			"secretStoreRef": map[string]any{
-				"name": "vault-store",
-				"kind": "ClusterSecretStore",
-			},
+			"store":      "vault-store",
 		},
 	}
 	bundle := newBundle()
@@ -1765,10 +1727,7 @@ func TestExternalSecretHandler_Apply_RemoteRefShorthand(t *testing.T) {
 		Type: "external-secret",
 		Properties: map[string]any{
 			"secretName": "my-creds",
-			"secretStoreRef": map[string]any{
-				"name": "vault",
-				"kind": "ClusterSecretStore",
-			},
+			"store":      "vault",
 			"remoteRef": map[string]any{
 				"key": "prod/my-app/db",
 			},
@@ -1795,9 +1754,9 @@ func TestExternalSecretHandler_Apply_RemoteRefConflictsWithData(t *testing.T) {
 	err := h.Apply(&oam.Trait{
 		Type: "external-secret",
 		Properties: map[string]any{
-			"secretName":     "my-creds",
-			"secretStoreRef": map[string]any{"name": "vault", "kind": "ClusterSecretStore"},
-			"remoteRef":      map[string]any{"key": "prod/x"},
+			"secretName": "my-creds",
+			"store":      "vault",
+			"remoteRef":  map[string]any{"key": "prod/x"},
 			"data": []any{
 				map[string]any{
 					"secretKey": "K",
@@ -1817,9 +1776,9 @@ func TestExternalSecretHandler_Apply_RemoteRefDecodingStrategy(t *testing.T) {
 	if err := h.Apply(&oam.Trait{
 		Type: "external-secret",
 		Properties: map[string]any{
-			"secretName":     "my-creds",
-			"secretStoreRef": map[string]any{"name": "vault", "kind": "ClusterSecretStore"},
-			"remoteRef":      map[string]any{"key": "prod/x", "decodingStrategy": "Base64"},
+			"secretName": "my-creds",
+			"store":      "vault",
+			"remoteRef":  map[string]any{"key": "prod/x", "decodingStrategy": "Base64"},
 		},
 	}, newApp("api", "default"), bundle); err != nil {
 		t.Fatalf("Apply: %v", err)
@@ -1835,9 +1794,9 @@ func TestExternalSecretHandler_Apply_RemoteRefMissingKey(t *testing.T) {
 	err := h.Apply(&oam.Trait{
 		Type: "external-secret",
 		Properties: map[string]any{
-			"secretName":     "my-creds",
-			"secretStoreRef": map[string]any{"name": "vault", "kind": "ClusterSecretStore"},
-			"remoteRef":      map[string]any{},
+			"secretName": "my-creds",
+			"store":      "vault",
+			"remoteRef":  map[string]any{},
 		},
 	}, newApp("api", "default"), newBundle())
 	if err == nil {
@@ -1973,10 +1932,7 @@ func TestExternalSecretConfig_Generate(t *testing.T) {
 		Type: "external-secret",
 		Properties: map[string]any{
 			"secretName": "my-secret",
-			"secretStoreRef": map[string]any{
-				"name": "vault",
-				"kind": "ClusterSecretStore",
-			},
+			"store":      "vault",
 			"data": []any{
 				map[string]any{
 					"secretKey": "DB_PASS",
@@ -2005,10 +1961,7 @@ func TestExternalSecretConfig_Generate_WithDataFromAndTemplate(t *testing.T) {
 		Properties: map[string]any{
 			"secretName":       "bulk-secret",
 			"targetSecretName": "my-k8s-secret",
-			"secretStoreRef": map[string]any{
-				"name": "vault",
-				"kind": "ClusterSecretStore",
-			},
+			"store":            "vault",
 			"target": map[string]any{
 				"creationPolicy": "Merge",
 				"deletionPolicy": "Retain",

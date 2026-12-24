@@ -64,8 +64,7 @@ func (h *ScalerHandler) ContractMetadata() oam.ContractMetadata { return contrac
 // ContractMetadata implements oam.ContractDescriber.
 func (h *PVCHandler) ContractMetadata() oam.ContractMetadata { return contract("pvc") }
 
-// ContractMetadata implements oam.ContractDescriber. The "external-secret"
-// capability is read when present and not required (CapabilityRequired).
+// ContractMetadata implements oam.ContractDescriber.
 func (h *ExternalSecretHandler) ContractMetadata() oam.ContractMetadata {
 	return needing(contract("external-secret"), components.ExternalSecretsGroup, "v1/ExternalSecret")
 }

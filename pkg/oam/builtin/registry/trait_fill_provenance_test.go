@@ -82,6 +82,11 @@ func with(base map[string]any, v any, keys ...string) map[string]any {
 	return out
 }
 
+// storeClasses is one default ClusterSecretStore, vault.
+func storeClasses() []oam.ClusterClass {
+	return []oam.ClusterClass{{Name: "vault", Type: "external-secrets.io/v1/ClusterSecretStore", Default: true}}
+}
+
 func traitFillCases() []traitFillCase {
 	var cases []traitFillCase
 	// add appends a case whose written document is the omitted one with value
@@ -105,12 +110,10 @@ func traitFillCases() []traitFillCase {
 	addCert("renewBefore", "10h")
 
 	es := map[string]any{
-		"secretName":     "db",
-		"secretStoreRef": map[string]any{"name": "vault"},
-		"data":           []any{map[string]any{"secretKey": "password"}},
+		"secretName": "db",
+		"data":       []any{map[string]any{"secretKey": "password"}},
 	}
 	add("external-secret", "refreshInterval", "refreshInterval", es, nil, "30m", "refreshInterval")
-	add("external-secret", "secretStoreRef.kind", "secretStoreRef.kind", es, nil, "SecretStore", "secretStoreRef", "kind")
 
 	vs := map[string]any{"sourcePVC": "data", "schedule": "0 3 * * *"}
 	add("volsync", "copyMethod", "copyMethod", vs, nil, "Direct", "copyMethod")
@@ -243,6 +246,11 @@ func traitFillCases() []traitFillCase {
 	})
 	add("httproute", "", "rules[0].backendRefs[0].port",
 		with(pathMatch, []any{map[string]any{}}, "rules", "backendRefs"), nil, 8080, "rules", "backendRefs", "port")
+	for i := range cases {
+		if cases[i].trait == "external-secret" {
+			cases[i].omitted.classes, cases[i].written.classes = storeClasses(), storeClasses()
+		}
+	}
 	return cases
 }
 
@@ -392,18 +400,6 @@ func TestTraitFills_ScalerMemoryTargetAloneFillsNoCPUTarget(t *testing.T) {
 	}
 }
 
-// The provider shorthand of external-secret names a ClusterSecretStore: the kind
-// is what the shorthand means, not a value filled at secretStoreRef.kind.
-func TestTraitFills_ExternalSecretProviderShorthandFillsNoKind(t *testing.T) {
-	c := traitFillCase{trait: "external-secret"}
-	prov, _ := traitProvenance(t, c, traitDoc{props: map[string]any{
-		"secretName": "db", "provider": "vault", "data": []any{map[string]any{"secretKey": "password"}},
-	}})
-	if got, ok := entriesOf(prov, owner{component: "app", trait: "external-secret"})["secretStoreRef.kind"]; ok {
-		t.Errorf("secretStoreRef.kind = %+v, want no entry: the author wrote no secretStoreRef", got)
-	}
-}
-
 // An httproute match type the generator does not know, the empty string
 // included, is refused (go-kure/launcher#1592): no document renders with the
 // default type in the word's place, so the report has no such fill to name.
@@ -438,20 +434,20 @@ func TestTraitFills_HTTPRouteUnknownMatchTypeIsRefused(t *testing.T) {
 // A value a capability rendered that the handler replaces with its own is a fill
 // as an authored one is: the entry names the fill, not the capability.
 func TestTraitFills_ReplacedCapabilityValueIsBuiltin(t *testing.T) {
-	c := traitFillCase{trait: "external-secret"}
+	c := traitFillCase{trait: "httproute"}
 	prov, _ := traitProvenance(t, c, traitDoc{
-		props: map[string]any{"secretName": "db", "data": []any{map[string]any{"secretKey": "password"}}},
-		caps: map[string]oam.CapabilityBinding{"external-secret": {Rendering: map[string]any{
-			"secretStoreRef":  map[string]any{"name": "vault", "kind": "ClusterSecretStore"},
-			"refreshInterval": "",
+		props: map[string]any{"servicePort": 8080, "rules": []any{map[string]any{}}},
+		caps: map[string]oam.CapabilityBinding{"httproute": {Rendering: map[string]any{
+			"gatewayName":      "gw",
+			"gatewayNamespace": "",
 		}}},
 	})
-	got := entriesOf(prov, owner{component: "app", trait: "external-secret"})
-	if want := (oam.Source{Kind: oam.SourceBuiltin, Ref: "external-secret.refreshInterval"}); got["refreshInterval"] != want {
-		t.Errorf("refreshInterval = %+v, want %+v", got["refreshInterval"], want)
+	got := entriesOf(prov, owner{component: "app", trait: "httproute"})
+	if want := (oam.Source{Kind: oam.SourceBuiltin, Ref: "httproute.gatewayNamespace"}); got["gatewayNamespace"] != want {
+		t.Errorf("gatewayNamespace = %+v, want %+v", got["gatewayNamespace"], want)
 	}
-	if got["secretStoreRef.kind"].Kind != oam.SourceCapability {
-		t.Errorf("secretStoreRef.kind = %+v, want the capability: the handler keeps that value", got["secretStoreRef.kind"])
+	if got["gatewayName"].Kind != oam.SourceCapability {
+		t.Errorf("gatewayName = %+v, want the capability: the handler keeps that value", got["gatewayName"])
 	}
 }
 
@@ -581,11 +577,10 @@ func TestTraitFills_ExternalSecretTargetNotCreatedIsNotReported(t *testing.T) {
 		t.Run(policy, func(t *testing.T) {
 			c := traitFillCase{trait: "external-secret"}
 			prov, _ := traitProvenance(t, c, traitDoc{props: map[string]any{
-				"secretName":     "db",
-				"secretStoreRef": map[string]any{"name": "vault"},
-				"target":         map[string]any{"creationPolicy": policy},
-				"data":           []any{map[string]any{"secretKey": "password"}},
-			}})
+				"secretName": "db",
+				"target":     map[string]any{"creationPolicy": policy},
+				"data":       []any{map[string]any{"secretKey": "password"}},
+			}, classes: storeClasses()})
 			entries := entriesOf(prov, owner{component: "app", trait: "external-secret"})
 			if got, ok := entries["targetSecretName"]; ok {
 				t.Errorf("targetSecretName = %+v, want no entry: the trait creates no Secret", got)

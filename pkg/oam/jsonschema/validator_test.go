@@ -250,8 +250,8 @@ func TestSchemaAcceptsGatedProperty(t *testing.T) {
 // refusedAsWritten names each entry of a document that launcher accepts and the
 // schema refuses, with the one key it is refused for.
 var refusedAsWritten = map[string]struct{ key, reason string }{
-	"../../kurel/testdata/external-secret-trait-scoped/app.yaml: component api trait external-secret": {
-		"scope", "launcher reads scope on any trait to pick a capability binding, and external-secret does not declare it",
+	"../../kurel/testdata/volsync-trait-scoped/app.yaml: component api trait volsync": {
+		"scope", "launcher reads scope on any trait to pick a capability binding, and volsync does not declare it",
 	},
 }
 

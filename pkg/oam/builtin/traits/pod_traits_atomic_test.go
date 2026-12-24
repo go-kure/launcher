@@ -79,7 +79,7 @@ func TestExternalSecret_ARefusedTargetRegistersNothing(t *testing.T) {
 	app := stack.NewApplication("web", "default", twoDeployments(nil))
 	bundle := newBundle()
 	err := (&traits.ExternalSecretHandler{}).Apply(&oam.Trait{Type: "external-secret", Properties: map[string]any{
-		"secretName": "creds", "provider": "vault-backend", "container": "app",
+		"secretName": "creds", "store": "vault-backend", "container": "app",
 		"data": []any{map[string]any{"secretKey": "K", "remoteRef": map[string]any{"key": "k"}}},
 	}}, app, bundle)
 	if err == nil || !strings.Contains(err.Error(), "envFrom or mountPath") {

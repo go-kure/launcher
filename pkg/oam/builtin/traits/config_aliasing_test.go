@@ -105,7 +105,7 @@ func TestExternalSecretTrait_GenerationDoesNotShareConfig(t *testing.T) {
 			Type: "external-secret",
 			Properties: map[string]any{
 				"secretName": "creds",
-				"provider":   "vault-backend",
+				"store":      "vault-backend",
 				"target": map[string]any{"template": map[string]any{
 					"data": map[string]any{"config.yaml": "token: {{ .token }}"},
 				}},

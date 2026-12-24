@@ -92,8 +92,8 @@ func TestTraitConfigs_ComponentName(t *testing.T) {
 			handler: &traits.ExternalSecretHandler{},
 			app:     newApp(component, "default"),
 			trait: &oam.Trait{Type: "external-secret", Properties: map[string]any{
-				"secretName":     "my-secret",
-				"secretStoreRef": map[string]any{"name": "vault", "kind": "ClusterSecretStore"},
+				"secretName": "my-secret",
+				"store":      "vault",
 				"data": []any{map[string]any{
 					"secretKey": "DB_PASS",
 					"remoteRef": map[string]any{"key": "prod/db", "property": "password"},

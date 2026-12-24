@@ -46,7 +46,7 @@ func TestAuthoredObjectName_UsedAsWrittenOrRefused(t *testing.T) {
 	}
 	externalSecret := map[string]any{
 		"secretName": "creds",
-		"provider":   "vault",
+		"store":      "vault",
 		"remoteRef":  map[string]any{"key": "prod/db"},
 	}
 	cilium := map[string]any{

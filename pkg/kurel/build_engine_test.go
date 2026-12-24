@@ -174,59 +174,6 @@ spec:
 	}
 }
 
-// TestBuildCommand_PartialNestedOverrideOfCapability: an external-secret trait
-// that authors only secretStoreRef.kind builds against a profile rendering
-// secretStoreRef.name.
-// The rendering merges into the nested object (go-kure/launcher#750), and build
-// checks nested Required on the merged properties, not as written
-// (go-kure/launcher#765).
-func TestBuildCommand_PartialNestedOverrideOfCapability(t *testing.T) {
-	const appYAML = `apiVersion: launcher.gokure.dev/v1alpha1
-kind: Application
-metadata:
-  name: my-app
-  namespace: default
-spec:
-  components:
-    - name: frontend
-      type: webservice
-      properties:
-        image: ghcr.io/example/frontend:v1.0.0
-        port: 8080
-      traits:
-        - type: external-secret
-          properties:
-            secretName: db
-            data:
-              - secretKey: password
-            secretStoreRef:
-              kind: SecretStore
-`
-	const profileYAML = `apiVersion: launcher.gokure.dev/v1alpha1
-kind: ClusterProfile
-metadata:
-  name: test-cluster
-spec:
-  capabilities:
-    external-secret:
-      rendering:
-        secretStoreRef:
-          name: vault-backend
-          kind: ClusterSecretStore
-`
-	dir := t.TempDir()
-	appPath := writeTempFile(t, dir, "app.yaml", appYAML)
-	profilePath := writeTempFile(t, dir, "cluster.yaml", profileYAML)
-	var out bytes.Buffer
-	if err := buildInto(&out, &out, appPath, profilePath, ""); err != nil {
-		t.Fatalf("build failed: %v\noutput: %s", err, out.String())
-	}
-	got := out.String()
-	if !strings.Contains(got, "name: vault-backend") || !strings.Contains(got, "kind: SecretStore\n") {
-		t.Errorf("want the ExternalSecret's secretStoreRef to keep the rendered name and the authored kind, got:\n%s", got)
-	}
-}
-
 // TestBuildCommand_HelmtemplateUndeclaredPropertyRejected: a release-identity
 // property helmtemplate does not declare (targetNamespace) is a build error
 // naming it, before any chart is fetched — authored-property validation runs

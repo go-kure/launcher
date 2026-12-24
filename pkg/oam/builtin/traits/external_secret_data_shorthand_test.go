@@ -21,9 +21,9 @@ func esFromData(t *testing.T, data []any) *esv1.ExternalSecret {
 	trait := &oam.Trait{
 		Type: "external-secret",
 		Properties: map[string]any{
-			"secretName":     "app-secrets",
-			"secretStoreRef": map[string]any{"name": "vault", "kind": "ClusterSecretStore"},
-			"data":           data,
+			"secretName": "app-secrets",
+			"store":      "vault",
+			"data":       data,
 		},
 	}
 	if err := h.Apply(trait, app, bundle); err != nil {
@@ -51,9 +51,9 @@ func esDataErr(t *testing.T, data []any) string {
 	trait := &oam.Trait{
 		Type: "external-secret",
 		Properties: map[string]any{
-			"secretName":     "app-secrets",
-			"secretStoreRef": map[string]any{"name": "vault", "kind": "ClusterSecretStore"},
-			"data":           data,
+			"secretName": "app-secrets",
+			"store":      "vault",
+			"data":       data,
 		},
 	}
 	err := h.Apply(trait, app, bundle)
@@ -205,10 +205,10 @@ func TestExternalSecret_TopLevelRemoteRef_StillExclusiveWithData(t *testing.T) {
 	trait := &oam.Trait{
 		Type: "external-secret",
 		Properties: map[string]any{
-			"secretName":     "app-secrets",
-			"secretStoreRef": map[string]any{"name": "vault", "kind": "ClusterSecretStore"},
-			"remoteRef":      map[string]any{"key": "secret/db"},
-			"data":           []any{map[string]any{"secretKey": "X"}},
+			"secretName": "app-secrets",
+			"store":      "vault",
+			"remoteRef":  map[string]any{"key": "secret/db"},
+			"data":       []any{map[string]any{"secretKey": "X"}},
 		},
 	}
 	err := h.Apply(trait, app, bundle)

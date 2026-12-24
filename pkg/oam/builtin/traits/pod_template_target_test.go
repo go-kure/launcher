@@ -164,7 +164,7 @@ func TestPodTemplateKinds_ExternalSecretInjects(t *testing.T) {
 			if err := (&traits.ExternalSecretHandler{}).Apply(
 				&oam.Trait{Type: "external-secret", Properties: map[string]any{
 					"secretName": "creds",
-					"provider":   "vault-backend",
+					"store":      "vault-backend",
 					"envFrom":    true,
 					"mountPath":  "/etc/creds",
 					"container":  "app",
@@ -251,7 +251,7 @@ func TestPodTemplateComponent_IsNoPodSpecTraitTarget(t *testing.T) {
 		"external-secret envFrom": {
 			apply: func(app *stack.Application) error {
 				return (&traits.ExternalSecretHandler{}).Apply(&oam.Trait{Type: "external-secret", Properties: map[string]any{
-					"secretName": "creds", "provider": "vault-backend", "envFrom": true,
+					"secretName": "creds", "store": "vault-backend", "envFrom": true,
 					"data": []any{map[string]any{"secretKey": "DB_PASSWORD"}},
 				}}, app, newBundle())
 			},

@@ -164,91 +164,8 @@ func (s *stubVolumeCollisionConfig) Generate(app *stack.Application) ([]*client.
 	return []*client.Object{&obj}, nil
 }
 
-// Inline secretStoreRef in trait properties works without a capability.
-func TestExternalSecretHandler_InlineSecretStoreRef(t *testing.T) {
-	h := &traits.ExternalSecretHandler{}
-	app := stack.NewApplication("myapp", "default", nil)
-	bundle := &stack.Bundle{}
-	trait := &oam.Trait{
-		Type: "external-secret",
-		Properties: map[string]any{
-			"secretName": "db-password",
-			"secretStoreRef": map[string]any{
-				"name": "vault-backend",
-				"kind": "ClusterSecretStore",
-			},
-			"remoteRef": map[string]any{"key": "secret/db"},
-		},
-	}
-	if err := h.Apply(trait, app, bundle); err != nil {
-		t.Fatalf("Apply with inline secretStoreRef: %v", err)
-	}
-	if len(bundle.Applications) != 1 {
-		t.Fatalf("expected 1 app, got %d", len(bundle.Applications))
-	}
-	// Verify the inline secretStoreRef is used correctly in the generated ExternalSecret.
-	esApp := bundle.Applications[0]
-	objs, err := esApp.Config.Generate(esApp)
-	if err != nil {
-		t.Fatalf("Generate: %v", err)
-	}
-	if len(objs) != 1 {
-		t.Fatalf("expected 1 object, got %d", len(objs))
-	}
-	es, ok := (*objs[0]).(*esv1.ExternalSecret)
-	if !ok {
-		t.Fatal("expected *esv1.ExternalSecret")
-	}
-	if es.Spec.SecretStoreRef.Name != "vault-backend" {
-		t.Errorf("SecretStoreRef.Name = %q, want %q", es.Spec.SecretStoreRef.Name, "vault-backend")
-	}
-	if es.Spec.SecretStoreRef.Kind != "ClusterSecretStore" {
-		t.Errorf("SecretStoreRef.Kind = %q, want %q", es.Spec.SecretStoreRef.Kind, "ClusterSecretStore")
-	}
-}
-
-// provider: string shorthand maps to ClusterSecretStore (downstream backward-compat).
-func TestExternalSecretHandler_ProviderShorthand(t *testing.T) {
-	h := &traits.ExternalSecretHandler{}
-	app := stack.NewApplication("myapp", "default", nil)
-	bundle := &stack.Bundle{}
-	trait := &oam.Trait{
-		Type: "external-secret",
-		Properties: map[string]any{
-			"secretName": "cloud-secret",
-			"provider":   "aws-secretsmanager",
-			"remoteRef":  map[string]any{"key": "prod/db"},
-		},
-	}
-	if err := h.Apply(trait, app, bundle); err != nil {
-		t.Fatalf("Apply with provider shorthand: %v", err)
-	}
-	if len(bundle.Applications) != 1 {
-		t.Fatalf("expected 1 app, got %d", len(bundle.Applications))
-	}
-	// Verify the provider name is used as StoreRefName.
-	esApp := bundle.Applications[0]
-	objs, err := esApp.Config.Generate(esApp)
-	if err != nil {
-		t.Fatalf("Generate: %v", err)
-	}
-	if len(objs) != 1 {
-		t.Fatalf("expected 1 object, got %d", len(objs))
-	}
-	es, ok := (*objs[0]).(*esv1.ExternalSecret)
-	if !ok {
-		t.Fatal("expected *esv1.ExternalSecret")
-	}
-	if es.Spec.SecretStoreRef.Name != "aws-secretsmanager" {
-		t.Errorf("SecretStoreRef.Name = %q, want %q", es.Spec.SecretStoreRef.Name, "aws-secretsmanager")
-	}
-	if es.Spec.SecretStoreRef.Kind != "ClusterSecretStore" {
-		t.Errorf("SecretStoreRef.Kind = %q, want %q", es.Spec.SecretStoreRef.Kind, "ClusterSecretStore")
-	}
-}
-
-// Inline secretStoreRef with output assertion.
-func TestExternalSecretHandler_InlineSecretStoreRef_WithOutputAssertion(t *testing.T) {
+// The store the trait names is a ClusterSecretStore.
+func TestExternalSecretHandler_Store(t *testing.T) {
 	h := &traits.ExternalSecretHandler{}
 	app := stack.NewApplication("myapp", "default", nil)
 	bundle := &stack.Bundle{}
@@ -256,11 +173,8 @@ func TestExternalSecretHandler_InlineSecretStoreRef_WithOutputAssertion(t *testi
 		Type: "external-secret",
 		Properties: map[string]any{
 			"secretName": "my-secret",
-			"secretStoreRef": map[string]any{
-				"name": "inline-store",
-				"kind": "ClusterSecretStore",
-			},
-			"remoteRef": map[string]any{"key": "secret/val"},
+			"store":      "inline-store",
+			"remoteRef":  map[string]any{"key": "secret/val"},
 		},
 	}
 	if err := h.Apply(trait, app, bundle); err != nil {
@@ -278,10 +192,13 @@ func TestExternalSecretHandler_InlineSecretStoreRef_WithOutputAssertion(t *testi
 	if es.Spec.SecretStoreRef.Name != "inline-store" {
 		t.Errorf("SecretStoreRef.Name = %q, want %q", es.Spec.SecretStoreRef.Name, "inline-store")
 	}
+	if es.Spec.SecretStoreRef.Kind != "ClusterSecretStore" {
+		t.Errorf("SecretStoreRef.Kind = %q, want %q", es.Spec.SecretStoreRef.Kind, "ClusterSecretStore")
+	}
 }
 
-// Neither inline nor capability → error with clear message.
-func TestExternalSecretHandler_NoStoreRef_Error(t *testing.T) {
+// A trait the engine gave no store is refused.
+func TestExternalSecretHandler_NoStore_Error(t *testing.T) {
 	h := &traits.ExternalSecretHandler{}
 	app := stack.NewApplication("myapp", "default", nil)
 	bundle := &stack.Bundle{}
@@ -293,183 +210,12 @@ func TestExternalSecretHandler_NoStoreRef_Error(t *testing.T) {
 		},
 	}
 	if err := h.Apply(trait, app, bundle); err == nil {
-		t.Fatal("expected error when no secretStoreRef or provider")
+		t.Fatal("expected error when no store")
 	}
 }
 
-// Capability-only path: secretStoreRef comes exclusively from the ClusterProfile capability
-// rendering and is merged into trait properties before Apply is called.
-func TestExternalSecretHandler_CapabilityOnly(t *testing.T) {
-	transformer := oam.NewTransformer(nil, nil)
-	registerWebservice(transformer)
-	transformer.RegisterBuiltinTrait("external-secret", &traits.ExternalSecretHandler{})
-
-	app := &oam.Application{
-		APIVersion: oam.SupportedAPIVersion,
-		Kind:       "Application",
-		Metadata:   oam.Metadata{Name: "myapp", Namespace: "default"},
-		Spec: oam.ApplicationSpec{
-			Components: []oam.Component{{
-				Name: "api",
-				Type: "webservice",
-				Properties: map[string]any{
-					"image": "myimage:v1.0.0",
-				},
-				Traits: []oam.Trait{{
-					Type: "external-secret",
-					Properties: map[string]any{
-						"secretName": "db-secret",
-						"remoteRef":  map[string]any{"key": "secret/db"},
-						// No secretStoreRef here — comes exclusively from capability
-					},
-				}},
-			}},
-		},
-	}
-
-	ctx := oam.TransformContext{
-		Capabilities: map[string]oam.CapabilityBinding{
-			"external-secret": {Rendering: map[string]any{
-				"secretStoreRef": map[string]any{
-					"name": "cap-store",
-					"kind": "ClusterSecretStore",
-				},
-			}},
-		},
-	}
-
-	cluster, err := transformer.Transform(app, ctx)
-	if err != nil {
-		t.Fatalf("Transform: %v", err)
-	}
-
-	// Walk leaf bundle to find the external-secret app and generate its ExternalSecret.
-	found := false
-	var collectApps func(node *stack.Node)
-	collectApps = func(node *stack.Node) {
-		if node == nil {
-			return
-		}
-		if node.Bundle != nil && !node.Bundle.IsUmbrella() {
-			for _, bundleApp := range node.Bundle.Applications {
-				if !strings.Contains(bundleApp.Name, "-external-secret-db-secret") {
-					continue
-				}
-				objs, err := bundleApp.Config.Generate(bundleApp)
-				if err != nil {
-					t.Fatalf("Generate: %v", err)
-				}
-				for _, op := range objs {
-					es, ok := (*op).(*esv1.ExternalSecret)
-					if !ok {
-						continue
-					}
-					found = true
-					if es.Spec.SecretStoreRef.Name != "cap-store" {
-						t.Errorf("SecretStoreRef.Name = %q, want %q", es.Spec.SecretStoreRef.Name, "cap-store")
-					}
-				}
-			}
-		}
-		for _, child := range node.Children {
-			collectApps(child)
-		}
-	}
-	collectApps(cluster.Node)
-
-	if !found {
-		t.Error("no ExternalSecret found in cluster")
-	}
-}
-
-// Inline secretStoreRef overrides the capability rendering (inline wins).
-func TestExternalSecretHandler_InlineOverridesCapability_Real(t *testing.T) {
-	transformer := oam.NewTransformer(nil, nil)
-	registerWebservice(transformer)
-	transformer.RegisterBuiltinTrait("external-secret", &traits.ExternalSecretHandler{})
-
-	app := &oam.Application{
-		APIVersion: oam.SupportedAPIVersion,
-		Kind:       "Application",
-		Metadata:   oam.Metadata{Name: "myapp", Namespace: "default"},
-		Spec: oam.ApplicationSpec{
-			Components: []oam.Component{{
-				Name:       "api",
-				Type:       "webservice",
-				Properties: map[string]any{"image": "myimage:v1.0.0"},
-				Traits: []oam.Trait{{
-					Type: "external-secret",
-					Properties: map[string]any{
-						"secretName": "db-secret",
-						"remoteRef":  map[string]any{"key": "secret/db"},
-						// Inline secretStoreRef — should win over capability
-						"secretStoreRef": map[string]any{
-							"name": "inline-store",
-							"kind": "ClusterSecretStore",
-						},
-					},
-				}},
-			}},
-		},
-	}
-
-	ctx := oam.TransformContext{
-		Capabilities: map[string]oam.CapabilityBinding{
-			"external-secret": {Rendering: map[string]any{
-				"secretStoreRef": map[string]any{
-					"name": "cap-store",
-					"kind": "ClusterSecretStore",
-				},
-			}},
-		},
-	}
-
-	cluster, err := transformer.Transform(app, ctx)
-	if err != nil {
-		t.Fatalf("Transform: %v", err)
-	}
-
-	found := false
-	var collectApps func(node *stack.Node)
-	collectApps = func(node *stack.Node) {
-		if node == nil {
-			return
-		}
-		if node.Bundle != nil && !node.Bundle.IsUmbrella() {
-			for _, bundleApp := range node.Bundle.Applications {
-				if !strings.Contains(bundleApp.Name, "-external-secret-db-secret") {
-					continue
-				}
-				objs, err := bundleApp.Config.Generate(bundleApp)
-				if err != nil {
-					t.Fatalf("Generate: %v", err)
-				}
-				for _, op := range objs {
-					es, ok := (*op).(*esv1.ExternalSecret)
-					if !ok {
-						continue
-					}
-					found = true
-					if es.Spec.SecretStoreRef.Name != "inline-store" {
-						t.Errorf("SecretStoreRef.Name = %q, want %q (inline should override capability)", es.Spec.SecretStoreRef.Name, "inline-store")
-					}
-				}
-			}
-		}
-		for _, child := range node.Children {
-			collectApps(child)
-		}
-	}
-	collectApps(cluster.Node)
-
-	if !found {
-		t.Error("no ExternalSecret found in cluster")
-	}
-}
-
-// Two traits with provider: shorthand → two ExternalSecret CRs with different stores.
-// Uses h.Apply() directly since provider: shorthand is self-contained (no capability needed).
-func TestExternalSecretHandler_MultiProvider(t *testing.T) {
+// Two traits that name two stores make two ExternalSecrets.
+func TestExternalSecretHandler_TwoStores(t *testing.T) {
 	h := &traits.ExternalSecretHandler{}
 	app := stack.NewApplication("api", "default", nil)
 	bundle := &stack.Bundle{}
@@ -479,7 +225,7 @@ func TestExternalSecretHandler_MultiProvider(t *testing.T) {
 			Type: "external-secret",
 			Properties: map[string]any{
 				"secretName": "vault-secret",
-				"provider":   "vault-backend",
+				"store":      "vault-backend",
 				"remoteRef":  map[string]any{"key": "secret/vault"},
 			},
 		},
@@ -487,7 +233,7 @@ func TestExternalSecretHandler_MultiProvider(t *testing.T) {
 			Type: "external-secret",
 			Properties: map[string]any{
 				"secretName": "aws-secret",
-				"provider":   "aws-secretsmanager",
+				"store":      "aws-secretsmanager",
 				"remoteRef":  map[string]any{"key": "secret/aws"},
 			},
 		},
@@ -537,7 +283,7 @@ func TestExternalSecret_EnvFrom_AddsSecretRefToDeployment(t *testing.T) {
 	app := stack.NewApplication("worker", "default", newWorkerStubConfig(t))
 	tr := &oam.Trait{Type: "external-secret", Properties: map[string]any{
 		"secretName": "worker-creds",
-		"provider":   "vault-backend",
+		"store":      "vault-backend",
 		"envFrom":    true,
 		"container":  "worker",
 		"data": []any{
@@ -659,7 +405,7 @@ func TestExternalSecret_NoConsumption_LeavesConfigUnwrapped(t *testing.T) {
 	originalConfig := app.Config
 	trait := &oam.Trait{Type: "external-secret", Properties: map[string]any{
 		"secretName": "worker-creds",
-		"provider":   "vault-backend",
+		"store":      "vault-backend",
 		"remoteRef":  map[string]any{"key": "secret/creds"},
 	}}
 	if err := h.Apply(trait, app, &stack.Bundle{}); err != nil {
@@ -677,7 +423,7 @@ func TestExternalSecret_TargetSecretNameOverride_UsedInEnvFrom(t *testing.T) {
 	tr := &oam.Trait{Type: "external-secret", Properties: map[string]any{
 		"secretName":       "worker-creds",
 		"targetSecretName": "worker-creds-target",
-		"provider":         "vault-backend",
+		"store":            "vault-backend",
 		"envFrom":          true,
 		"container":        "worker",
 		"data": []any{
@@ -740,7 +486,7 @@ func TestExternalSecret_EnvFromWithShorthand_Rejected(t *testing.T) {
 	app := stack.NewApplication("worker", "default", newWorkerStubConfig(t))
 	tr := &oam.Trait{Type: "external-secret", Properties: map[string]any{
 		"secretName": "my-worker-credentials",
-		"provider":   "vault-backend",
+		"store":      "vault-backend",
 		"envFrom":    true,
 		"remoteRef":  map[string]any{"key": "prod/my-worker/credentials"},
 	}}
@@ -761,28 +507,28 @@ func TestExternalSecret_EnvFromValidation(t *testing.T) {
 	}{
 		{
 			name: "valid authored keys",
-			props: map[string]any{"secretName": "creds", "provider": "vault-backend", "envFrom": true,
+			props: map[string]any{"secretName": "creds", "store": "vault-backend", "envFrom": true,
 				"data": []any{map[string]any{"secretKey": "DB_PASSWORD"}}},
 		},
 		{
 			name: "dataFrom only is allowed",
-			props: map[string]any{"secretName": "creds", "provider": "vault-backend", "envFrom": true,
+			props: map[string]any{"secretName": "creds", "store": "vault-backend", "envFrom": true,
 				"dataFrom": []any{map[string]any{"extract": map[string]any{"key": "prod/creds"}}}},
 		},
 		{
 			name: "invalid secretKey rejected",
-			props: map[string]any{"secretName": "creds", "provider": "vault-backend", "envFrom": true,
+			props: map[string]any{"secretName": "creds", "store": "vault-backend", "envFrom": true,
 				"data": []any{map[string]any{"secretKey": "1BAD"}}},
 			wantErr: "data[0].secretKey",
 		},
 		{
 			name: "envFrom false skips validation",
-			props: map[string]any{"secretName": "creds", "provider": "vault-backend",
+			props: map[string]any{"secretName": "creds", "store": "vault-backend",
 				"data": []any{map[string]any{"secretKey": "1BAD"}}},
 		},
 		{
 			name: "invalid template data key rejected",
-			props: map[string]any{"secretName": "creds", "provider": "vault-backend", "envFrom": true,
+			props: map[string]any{"secretName": "creds", "store": "vault-backend", "envFrom": true,
 				"target": map[string]any{"template": map[string]any{
 					"data": map[string]any{"1BAD": "value"},
 				}}},
@@ -790,7 +536,7 @@ func TestExternalSecret_EnvFromValidation(t *testing.T) {
 		},
 		{
 			name: "mountPath with dotted target rejected",
-			props: map[string]any{"secretName": "creds", "provider": "vault-backend",
+			props: map[string]any{"secretName": "creds", "store": "vault-backend",
 				"targetSecretName": "creds.prod", "mountPath": "/etc/creds"},
 			wantErr: "targetSecretName",
 		},
@@ -825,30 +571,30 @@ func TestExternalSecret_EnvFromMountPath_TypeValidation(t *testing.T) {
 	}{
 		{
 			name: "envFrom non-bool string rejected",
-			props: map[string]any{"secretName": "creds", "provider": "vault-backend",
+			props: map[string]any{"secretName": "creds", "store": "vault-backend",
 				"envFrom": "yes", "remoteRef": map[string]any{"key": "prod/creds"}},
 			wantErr: "envFrom",
 		},
 		{
 			name: "mountPath non-string int rejected",
-			props: map[string]any{"secretName": "creds", "provider": "vault-backend",
+			props: map[string]any{"secretName": "creds", "store": "vault-backend",
 				"mountPath": 123, "remoteRef": map[string]any{"key": "prod/creds"}},
 			wantErr: "mountPath",
 		},
 		{
 			name: "mountPath non-string bool rejected",
-			props: map[string]any{"secretName": "creds", "provider": "vault-backend",
+			props: map[string]any{"secretName": "creds", "store": "vault-backend",
 				"mountPath": true, "remoteRef": map[string]any{"key": "prod/creds"}},
 			wantErr: "mountPath",
 		},
 		{
 			name: "envFrom true happy path unchanged",
-			props: map[string]any{"secretName": "creds", "provider": "vault-backend",
+			props: map[string]any{"secretName": "creds", "store": "vault-backend",
 				"envFrom": true, "data": []any{map[string]any{"secretKey": "DB_PASSWORD"}}},
 		},
 		{
 			name: "mountPath string happy path unchanged",
-			props: map[string]any{"secretName": "creds", "provider": "vault-backend",
+			props: map[string]any{"secretName": "creds", "store": "vault-backend",
 				"mountPath": "/etc/x", "remoteRef": map[string]any{"key": "prod/creds"}},
 		},
 	}

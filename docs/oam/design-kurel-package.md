@@ -269,7 +269,7 @@ runtime:
 | `ingress` | no | Kubernetes Ingress |
 | `httproute` | no | Gateway API HTTPRoute |
 | `certificate` | no — the ClusterIssuer comes from the profile's `classes`, by `class` | cert-manager Certificate |
-| `external-secret` | no — the store comes from an authored `secretStoreRef`, an optional `secretStoreRef` rendering, or an authored `provider` fallback | ExternalSecrets ExternalSecret |
+| `external-secret` | no — the store is a ClusterSecretStore of the profile's `classes`: `store` by name, else the default one; a binding is refused | ExternalSecrets ExternalSecret |
 | `networkpolicy` | no | Kubernetes NetworkPolicy |
 | `cilium-networkpolicy` | no | CiliumNetworkPolicy |
 | `rbac` | no | Role/RoleBinding (or ClusterRole/ClusterRoleBinding) bound to the ServiceAccount the pods run as: the authored `serviceAccountName`, or the account a `webservice`/`worker` generates; refused on a pod kind with no `serviceAccountName` (go-kure/launcher#702) |

@@ -16,12 +16,8 @@ kind: ClusterProfile
 metadata:
   name: test-cluster
 spec:
-  capabilities:
-    external-secret:
-      rendering:
-        secretStoreRef:
-          name: vault-cluster-store
-          kind: ClusterSecretStore
+  classes:
+    - {name: vault-cluster-store, type: external-secrets.io/v1/ClusterSecretStore, default: true}
 `
 
 const nullMapValueNoCapabilityProfile = `apiVersion: launcher.gokure.dev/v1alpha1

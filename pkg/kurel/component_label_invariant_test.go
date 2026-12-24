@@ -58,6 +58,7 @@ metadata:
 spec:
   classes:
     - {name: letsencrypt-prod, type: cert-manager.io/v1/ClusterIssuer, default: true}
+    - {name: vault-cluster-store, type: external-secrets.io/v1/ClusterSecretStore, default: true}
   capabilities:
     expose:
       rendering:
@@ -66,11 +67,6 @@ spec:
         networkPolicy:
           trafficSources:
             - namespace: ingress-nginx
-    external-secret:
-      rendering:
-        secretStoreRef:
-          name: vault-cluster-store
-          kind: ClusterSecretStore
 `
 
 // chartSourceNameRefusal is the refusal of a HelmRelease with a chart template

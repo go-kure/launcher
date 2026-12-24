@@ -145,6 +145,13 @@ serves it, else the default `ClusterIssuer` class, with a warning. A trait that 
 takes the default class. Where that leaves no issuer, the build fails. A `certificate` or
 `certificate.<scope>` capability binding is refused.
 
+**Store classes in a build.** An `external-secret` trait writes `store`, the name of a
+`ClusterSecretStore` class, or nothing. The written name must be a listed one; a trait that writes
+none takes the default class. Where that leaves no store, the build fails. A store has no aliases,
+and `keyPattern` is not read by a build yet. The trait names a ClusterSecretStore only: for a
+namespaced SecretStore, write an `externalsecret` component. A written `scope` is refused, and so
+is an `external-secret` or `external-secret.<scope>` capability binding.
+
 ### `networkPolicies`, `metrics` and `facts`
 
 - `networkPolicies: unenforced` says that the cluster stores NetworkPolicies and enforces none.
@@ -169,12 +176,12 @@ stays an empty string.
 | `spec.kubernetesVersion` | string | The Kubernetes release the cluster runs, optional: `1.35`, `v1.35` or `v1.35.2`, the forms `helm template --kube-version` takes; a patch level is read and ignored, and only major `1` is accepted. When set, `kurel build` refuses an authored property whose Kubernetes feature gate is off by default at that release (see "Target Kubernetes version" below). Absent means unknown: nothing is checked and the build is what it was before the field existed. A release newer than the `k8s.io/api` version launcher is built against is a valid target and reads as every known gate on. |
 | `spec.featureGates` | map of string to bool | Optional. Overrides, per gate, the state `spec.kubernetesVersion` implies, for a cluster that sets a gate other than the release default. A gate set `true` is on and a gate set `false` is off, at any version. A name outside the gate table (see "Target Kubernetes version" below) is refused with the known names, and the field needs `spec.kubernetesVersion`: a profile that sets one without the other is refused with `spec.featureGates needs spec.kubernetesVersion`. |
 | `spec.apis` | list of strings | Optional. The APIs a controller on the cluster acts on (above). |
-| `spec.classes` | list | Optional. The cluster's classes (above). A build reads the `StorageClass` and `ClusterIssuer` entries only. |
+| `spec.classes` | list | Optional. The cluster's classes (above). A build reads the `StorageClass`, `ClusterIssuer` and `ClusterSecretStore` entries only. |
 | `spec.metrics.trafficFrom` | list | Optional. Where the metrics collector connects from. Not read by a build yet. |
 | `spec.networkPolicies` | string | Optional. `unenforced`, or absent. Not read by a build yet. |
 | `spec.facts` | map | Optional. Well-known facts by name, others under `custom`. Not read by a build yet. |
 | `spec.capabilities` | map | Keys are trait types; values are capability bindings |
-| `capabilities.<type>.rendering` | map | Platform values merged into trait properties before handler invocation, and into the listed properties of a component whose handler implements `ComponentCapabilityDefaults`. A value `ComponentCapabilityDefaults` fills into a component is validated against that component's own property schema; a component handler with no schema is refused unless the trait handler or rule registered for the capability's type validates the rendering, by implementing `ValidateAndApplyDefaults` or, for a type that is not built in, through a loaded `CapabilityDefinition` (go-kure/launcher#751, go-kure/launcher#772). A lowering rule may read a binding through `LoweringContext.Capability`, and a component handler through `ComponentCapabilityFiller`. A `pvc` or `pvc.<scope>` binding is refused: a claim's StorageClass comes from `classes`. A `certificate` or `certificate.<scope>` binding is refused too: a Certificate's ClusterIssuer comes from `classes` (go-kure/launcher#2074) |
+| `capabilities.<type>.rendering` | map | Platform values merged into trait properties before handler invocation, and into the listed properties of a component whose handler implements `ComponentCapabilityDefaults`. A value `ComponentCapabilityDefaults` fills into a component is validated against that component's own property schema; a component handler with no schema is refused unless the trait handler or rule registered for the capability's type validates the rendering, by implementing `ValidateAndApplyDefaults` or, for a type that is not built in, through a loaded `CapabilityDefinition` (go-kure/launcher#751, go-kure/launcher#772). A lowering rule may read a binding through `LoweringContext.Capability`, and a component handler through `ComponentCapabilityFiller`. A `pvc` or `pvc.<scope>` binding is refused: a claim's StorageClass comes from `classes`. A `certificate` or `certificate.<scope>` binding is refused too: a Certificate's ClusterIssuer comes from `classes`. So is an `external-secret` or `external-secret.<scope>` binding: an ExternalSecret's store comes from `classes` (go-kure/launcher#2074) |
 
 ### Target Kubernetes version
 
@@ -375,26 +382,24 @@ Example:
 
 ```yaml
 # cluster.yaml capability rendering:
-external-secret:
+httproute:
   rendering:
-    secretStoreRef:
-      name: vault-backend
-      kind: ClusterSecretStore
+    gatewayName: prod-gateway
+    gatewayNamespace: gateway-system
 
 # Application trait:
 traits:
-- type: external-secret
+- type: httproute
   properties:
-    secretName: db
-    data:
-    - secretKey: password
-    # secretStoreRef not set — comes from platform
+    rules:
+    - {}
+    # gatewayName not set — comes from platform
 
 # Resolved trait properties (what the handler receives):
 {
-  "secretName": "db",
-  "data": [{"secretKey": "password"}],
-  "secretStoreRef": {"name": "vault-backend", "kind": "ClusterSecretStore"}
+  "rules": [{}],
+  "gatewayName": "prod-gateway",
+  "gatewayNamespace": "gateway-system"
 }
 ```
 
@@ -423,16 +428,14 @@ spec:
       type: cert-manager.io/v1/ClusterIssuer
       default: true
       serves: [public]
+    - name: vault-backend
+      type: external-secrets.io/v1/ClusterSecretStore
+      default: true
   capabilities:
     expose:
       rendering:
         controllerType: ingress
         ingressClassName: nginx
-    external-secret:
-      rendering:
-        secretStoreRef:
-          name: vault-backend
-          kind: ClusterSecretStore
 ```
 
 ### Gateway API + cert-manager (internal CA) + AWS Secrets Manager
@@ -448,6 +451,9 @@ spec:
       type: cert-manager.io/v1/ClusterIssuer
       default: true
       serves: [internal]
+    - name: aws-secretsmanager
+      type: external-secrets.io/v1/ClusterSecretStore
+      default: true
   capabilities:
     expose:
       rendering:
@@ -459,12 +465,6 @@ spec:
         controllerType: gateway
         gatewayName: internal-gateway
         gatewayNamespace: gateway-system
-    external-secret:
-      rendering:
-        secretStoreRef:
-          name: aws-secretsmanager
-          kind: ClusterSecretStore
-        refreshInterval: "1h"
 ```
 
 ### Minimal (ingress only)

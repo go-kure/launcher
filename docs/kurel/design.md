@@ -1219,14 +1219,14 @@ nothing is released, so the list can still change freely. The initial list is th
 
 Today a class property is built for StorageClasses and ClusterIssuers only: the `pvc` and
 `certificate` traits take `class`, and the engine resolves it against the profile's `classes`
-(`pkg/oam/class.go`). A `Model` or `Trait`
+(`pkg/oam/class.go`). The `external-secret` trait names a ClusterSecretStore class by its own name,
+as `store`, or takes the default one. A `Model` or `Trait`
 document may declare a class input and pass it to that property (`pkg/oam/model`); a `Package`
 has no loader yet. Elsewhere the profile
 entry is still selected by key name: the engine reads a trait property named `scope` on any
 trait (`pkg/oam/transform.go`, `buildCapabilityKey`), among the built-in traits only `expose`,
 `ingress` and `httproute` declare it and `pvc` refuses it, and a missing entry silently gets
-the default one (`pkg/oam/transform.go`, `resolveCapability`). The store setting is the `secretStoreRef` the existing
-`external-secret` trait reads from a capability rendering (`pkg/oam/builtin/traits/external_secret.go`).
+the default one (`pkg/oam/transform.go`, `resolveCapability`).
 
 **Exposure and TLS: two modes per Gateway class.** An Ingress holds its host names and the name of
 its TLS Secret in the application's namespace. With Gateway API, the platform team runs a Gateway,
@@ -1992,8 +1992,8 @@ environment variable.
 - A secret with `optional: true` is delivered only when the user's values name it
   (a `secrets.smtp` entry, empty or not); without that it generates nothing.
 - **Relation to today's code.** Launcher has an `external-secret` trait that writes an
-  `ExternalSecret` with `data` entries of `remoteRef` key and property, takes `secretStoreRef` from
-  a capability rendering, and delivers the whole Secret through `envFrom` or `mountPath`
+  `ExternalSecret` with `data` entries of `remoteRef` key and property, takes its store from the
+  profile's classes, and delivers the whole Secret through `envFrom` or `mountPath`
   (`pkg/oam/builtin/traits/external_secret.go`).
   `secret@v1` builds on that code for the store case. Delivering single keys as `env` and `file`
   is new: the existing trait has no per-key delivery. The `external-secret` trait stays for an author who wants to write the `ExternalSecret`

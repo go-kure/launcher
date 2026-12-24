@@ -9,13 +9,13 @@ import (
 
 // FillGap is one thing a Cluster Profile lacks for a trait type.
 type FillGap struct {
-	// Property is the class property no class of the profile can fill; "" for a
-	// platform need.
+	// Property is the property with `of` that no class of the profile can fill;
+	// "" for a platform need.
 	Property string
 	// Capability is what a platform need names (PlatformNeed.Capability); "" for
-	// a class property, and for a need that states kinds and no capability.
+	// a property, and for a need that states kinds and no capability.
 	Capability string
-	// Kinds are API kinds as group/version/Kind. For a class property, a class of
+	// Kinds are API kinds as group/version/Kind. For a property, a class of
 	// any one of them would fill it. For a need, the one kind the profile does
 	// not serve; empty when the need states no kinds.
 	Kinds []string
@@ -24,11 +24,12 @@ type FillGap struct {
 // CanFill reports what profile lacks for the trait type that traitType names,
 // by any name an application may write for it (go-kure/launcher#2074).
 //
-// Each class property at the top level of the type's properties needs a class of
-// one of its kinds, and each platform need without a When needs every kind it
-// states to be served (ClusterProfileSpec.ServesAPI). A need that states no
-// kinds is met only by an `apis` entry that is its Capability as written; one
-// that states neither asks for nothing.
+// Each property with `of` at the top level of the type's properties, a class
+// property or a string that names a class, needs a class of one of its kinds,
+// and each platform need without a When needs every kind it states to be served
+// (ClusterProfileSpec.ServesAPI). A need that states no kinds is met only by an
+// `apis` entry that is its Capability as written; one that states neither asks
+// for nothing.
 //
 // A built-in trait states every kind of a need it can write, not what one use
 // writes, so a gap can be too strict: `monitoring` without rules, on a component
@@ -61,7 +62,7 @@ func (t *Transformer) CanFill(traitType string, profile ClusterProfileSpec) ([]F
 		schema := p.PropertySchema()
 		for _, key := range slices.Sorted(maps.Keys(schema)) {
 			s := schema[key]
-			if s.Type == PropertyTypeClass && !slices.ContainsFunc(profile.Classes, func(c ClusterClass) bool { return slices.Contains(s.Of, c.Type) }) {
+			if len(s.Of) > 0 && !slices.ContainsFunc(profile.Classes, func(c ClusterClass) bool { return slices.Contains(s.Of, c.Type) }) {
 				gaps = append(gaps, FillGap{Property: key, Kinds: slices.Clone(s.Of)})
 			}
 		}
