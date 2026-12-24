@@ -170,9 +170,10 @@ func refuseDuplicateStringKeys(n *yaml.Node, path string) error {
 // refuseDuplicateKeys fails on a mapping of free-form content that holds two keys
 // which YAML resolves to one value. yaml.v3 compares the spelling of two keys to find
 // a duplicate. When one key of a mapping is not a string, it decodes the mapping into
-// a map keyed by the resolved value. Then `{1: a, 01: b}` and `{true: a, True: b}`
-// become one key and the later entry silently replaces the earlier one. A mapping
-// whose keys are all strings decodes into string keys and loses nothing.
+// a map keyed by the resolved value. Then `~` and `null` become one key and the later
+// entry silently replaces the earlier one. A number, boolean or time key is a string
+// here already (oam.ReadAuthored). A mapping whose keys are all strings decodes into
+// string keys and loses nothing.
 //
 // The check uses the equality of the Go map that yaml.v3 fills: it decodes each key
 // into an `any` and looks it up in a map of its own. So 0.0 and -0.0 count as one key,

@@ -79,7 +79,7 @@ spec:
       type: configmap@v1
       properties:
         data:
-          found: "${ inputs.database.byDate.map(k, k + '=' + string(inputs.database.byDate[k])).join(' ') }"
+          found: "${ '%s'.format([inputs.database.byDate]) }"
 `
 	const outer = `apiVersion: launcher.gokure.dev/v1alpha1
 kind: Model
@@ -97,9 +97,9 @@ spec:
 `
 	models := map[string]string{"models/settings.yaml": open, "models/outer.yaml": outer}
 	cases := []struct{ name, app, want string }{
-		{"written", modelApp("settings.acme.example@v1", "{database: {byDate: {2026-03-28T00:00:00+01:00: written}}}"), "found: 2026-03-28T00:00:00+01:00=written"},
-		{"default", modelApp("settings.acme.example@v1", "{}"), "found: 2026-01-01=default"},
-		{"passed to a model", modelApp("outer.acme.example@v1", "{}"), "found: 2026-03-28T00:00:00+01:00=passed"},
+		{"written", modelApp("settings.acme.example@v1", "{database: {byDate: {2026-03-28T00:00:00+01:00: written}}}"), "found: '{2026-03-28T00:00:00+01:00: written}'"},
+		{"default", modelApp("settings.acme.example@v1", "{}"), "found: '{2026-01-01: default}'"},
+		{"passed to a model", modelApp("outer.acme.example@v1", "{}"), "found: '{2026-03-28T00:00:00+01:00: passed}'"},
 	}
 	inBothZones(t, func(zone string) {
 		for _, tc := range cases {

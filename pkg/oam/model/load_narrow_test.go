@@ -91,66 +91,23 @@ func TestLoad_KeepsNullInFreeFormContent(t *testing.T) {
 	}
 }
 
-// yaml.v3 compares the spelling of two keys to find a duplicate. In free-form content
-// (a value of type any) a mapping with a key that is not a string is keyed by the
-// resolved value, so 1 and 01 (or true and True) become one key and the later entry
-// silently replaces the earlier one. Load refuses that mapping and wraps ErrInvalid.
-func TestLoad_RefusesSameKeyWrittenTwice(t *testing.T) {
-	cases := []struct {
-		name string
-		doc  func(t *testing.T) []byte
-		path string
-	}{
-		{"default with 1 and 01", func(t *testing.T) []byte {
-			return withInputs(t, "  inputs:\n    image:\n      type: object\n      default: {1: first, 01: second}\n")
-		}, "spec.inputs.image.default"},
-		{"default with true and True", func(t *testing.T) []byte {
-			return withInputs(t, "  inputs:\n    image:\n      type: object\n      default: {true: first, True: second}\n")
-		}, "spec.inputs.image.default"},
-		{"enum element", func(t *testing.T) []byte {
-			return withInputs(t, "  inputs:\n    image:\n      type: object\n      enum:\n        - {1: first, 01: second}\n")
-		}, "spec.inputs.image.enum[0]"},
-		{"value of a part property", func(t *testing.T) []byte {
-			return replace(t, "        data: {}\n", "        data:\n          1: first\n          01: second\n")
-		}, "spec.components[1].properties.data"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			m, err := loadNoPanic(tc.doc(t))
-			if err == nil {
-				t.Fatalf("Load accepted the document: %+v", m)
-			}
-			if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), tc.path) ||
-				!strings.Contains(err.Error(), "duplicate mapping key") || !strings.Contains(err.Error(), "line ") {
-				t.Fatalf("error %q must wrap ErrInvalid, name %s, say duplicate mapping key and name the line", err, tc.path)
-			}
-		})
-	}
-}
-
-// Controls. Keys that stay distinct after YAML resolves them still load. They pass
-// before and after the change, so they discriminate nothing against the unfixed code.
-//
-// The mapping {"1": first, 01: second} passes the yaml.v3 spelling check, because the
-// values "1" and "01" differ. It decodes into a map[any]any with the string "1" and the
-// integer 1, and both stay. This pin does not fail on the unfixed code. It fails on a
-// wrong fix that compares keys by their printed value alone, because both print as 1.
-//
-// Under a map[string]any target, as the properties of a part are, YAML keeps 1 and 01 as
-// the two strings "1" and "01", so nothing is lost there either.
+// A number or boolean key is the text written, so two spellings of one number are two keys and
+// both stay.
 func TestLoad_KeepsDistinctKeys(t *testing.T) {
-	for _, def := range []string{"{1: first, 2: second}", "{a: first, A: second}"} {
-		if _, err := loadNoPanic(withInputs(t, "  inputs:\n    image:\n      type: object\n      default: "+def+"\n")); err != nil {
+	for def, keys := range map[string][2]string{
+		"{1: first, 01: second}":      {"1", "01"},
+		"{true: first, True: second}": {"true", "True"},
+		"{\"1\": first, 01: second}":  {"1", "01"},
+		"{a: first, A: second}":       {"a", "A"},
+	} {
+		m, err := loadNoPanic(withInputs(t, "  inputs:\n    image:\n      type: object\n      default: "+def+"\n"))
+		if err != nil {
 			t.Fatalf("default: %s was refused: %v", def, err)
 		}
-	}
-	mixed, err := loadNoPanic(withInputs(t, "  inputs:\n    image:\n      type: object\n      default: {\"1\": first, 01: second}\n"))
-	if err != nil {
-		t.Fatalf("a string key \"1\" and an integer key 01 were refused: %v", err)
-	}
-	def, ok := mixed.Spec.Inputs["image"].Default.(map[any]any)
-	if !ok || len(def) != 2 || def["1"] != "first" || def[1] != "second" {
-		t.Fatalf("default = %#v, want the string key \"1\" and the integer key 1, both kept", mixed.Spec.Inputs["image"].Default)
+		got, ok := m.Spec.Inputs["image"].Default.(map[string]any)
+		if !ok || len(got) != 2 || got[keys[0]] != "first" || got[keys[1]] != "second" {
+			t.Fatalf("default: %s is %#v, want the two string keys", def, m.Spec.Inputs["image"].Default)
+		}
 	}
 	m, err := loadNoPanic(replace(t, "      properties:\n        data: {}\n", "      properties:\n        1: first\n        01: second\n"))
 	if err != nil {

@@ -122,7 +122,6 @@ func TestDigestTellsScalarsApart(t *testing.T) {
 		{"1", `"1"`},
 		{"1", "1.0"},
 		{"1", "!!float 1"},
-		{"2026-01-01", `"2026-01-01"`},
 		{"~", `"~"`},
 		// Only the keys the digest removes something under read null as absent.
 		{"~", "{}"},
@@ -135,6 +134,10 @@ func TestDigestTellsScalarsApart(t *testing.T) {
 				t.Errorf("one digest: %q", got)
 			}
 		})
+	}
+	// an unquoted date is its text
+	if got, want := digestOf("2026-01-01"), digestOf(`"2026-01-01"`); got != want {
+		t.Errorf("a date quoted and not: %q and %q", got, want)
 	}
 }
 
