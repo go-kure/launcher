@@ -452,11 +452,16 @@ func formatBound(str types.String, list traits.Lister, budget *compareBudget) (t
 	}
 	for i := types.IntZero; i < sz; i++ {
 		pr.bound(list.Get(i), &total)
-		if total > maxValueSize {
-			chargeStop()
-		}
 	}
 	return total, holdsQuantity
+}
+
+// add adds n to *total and stops the evaluation when that passes maxValueSize. The stop is after
+// each addition, so the sum cannot wrap an int of 32 bits.
+func (p printer) add(total *int, n int) {
+	if *total += n; *total > maxValueSize {
+		chargeStop()
+	}
 }
 
 // printer holds what the walk of bound needs about one format string: factor is how many
@@ -496,7 +501,7 @@ func hasWideClause(str string) bool {
 // A list or map is walked as a tree, and the walk spends one step of the budget of the evaluation
 // for each value it reads and stops the evaluation when the budget is gone, so a shared nest, which
 // holds many more values than it has elements, is never walked in full, and neither is a loop of
-// calls that walk the same nest. formatBound checks the total after each argument.
+// calls that walk the same nest. The walk stops at the addition that passes maxValueSize (add).
 // TestFormatBoundIsAnUpperBound compares the bound with what cel-go prints, so a cel-go that prints
 // more fails it.
 func (p printer) bound(v ref.Val, total *int) {
@@ -505,34 +510,34 @@ func (p printer) bound(v ref.Val, total *int) {
 	}
 	switch x := v.(type) {
 	case types.String:
-		*total += p.factor * len(x)
+		p.add(total, p.factor*len(x))
 	case types.Bytes:
-		*total += p.factor * len(x)
+		p.add(total, p.factor*len(x))
 	case types.Double:
-		*total += 420
+		p.add(total, 420)
 	case quantityValue:
 		*p.quantity = true
-		*total += p.scalar
+		p.add(total, p.scalar)
 	case types.Timestamp, types.Duration, *types.Type:
-		*total += 64
+		p.add(total, 64)
 	case traits.Lister:
 		sz, ok := x.Size().(types.Int)
 		if !ok {
 			return
 		}
 		for i := types.IntZero; i < sz; i++ {
-			*total += 4
+			p.add(total, 4)
 			p.bound(x.Get(i), total)
 		}
 	case traits.Mapper:
 		for it := x.Iterator(); it.HasNext() == types.True; {
 			k := it.Next()
-			*total += 6
+			p.add(total, 6)
 			p.bound(k, total)
 			p.bound(x.Get(k), total)
 		}
 	default:
-		*total += p.scalar
+		p.add(total, p.scalar)
 	}
 }
 
