@@ -144,5 +144,10 @@ func traitProbes() []Probe {
 		withTrait("deployment with a claim", oam.Trait{Type: "pvc", Properties: map[string]any{
 			"name": "data", "size": "1Gi",
 		}}, nil, []Fill{tf("pvc", "accessModes", []any{"ReadWriteOnce"}, []any{"ReadWriteMany"})}),
+		// Mounted, the ReadWriteOnce claim also sets the strategy, a field of the
+		// Deployment, stated as a source only.
+		withTrait("deployment mounting a claim", oam.Trait{Type: "pvc", Properties: map[string]any{
+			"name": "data", "size": "1Gi", "mountPath": "/data", "container": "app",
+		}}, nil, []Fill{derived("pvc", "accessModes"), derived("pvc", "strategy.type")}),
 	}
 }

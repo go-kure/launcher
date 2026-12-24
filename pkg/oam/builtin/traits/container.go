@@ -176,8 +176,9 @@ func (c *containerConfig) check(w workloadRef, objs []*client.Object) error {
 		return err
 	}
 	modes, unknown := podVolumeModes(w, objs)
-	// A claim the component only references has a mode this build does not see: a name that
-	// stands for one is left out of the check, never read as a filesystem volume.
+	// A claim that is not among the objects and that no container mounts has a mode this build
+	// does not see: a name that stands for one is left out of the check, never read as a
+	// filesystem volume.
 	checked := corev1.Container{Name: c.container.Name}
 	for _, m := range c.container.VolumeMounts {
 		if !unknown[m.Name] {
@@ -198,8 +199,8 @@ func (c *containerConfig) check(w workloadRef, objs []*client.Object) error {
 // podVolumeModes maps each volume of the workload's pod to whether it is Block, read from
 // what the component built: a volume a container of the pod attaches as a device, a claim it
 // generated, a claim template of a StatefulSet and an ephemeral volume's template. A volume of
-// any other source is a filesystem. unknown names a volume whose claim is not among the
-// objects, so its mode is not seen here.
+// any other source is a filesystem. A claim that is not among the objects is a filesystem where
+// a container mounts it; else unknown names its volume, whose mode is not seen here.
 func podVolumeModes(w workloadRef, objs []*client.Object) (modes, unknown map[string]bool) {
 	// A claim is named in its namespace: two generated claims of one name in two namespaces
 	// are two claims.
@@ -213,11 +214,14 @@ func podVolumeModes(w workloadRef, objs []*client.Object) (modes, unknown map[st
 		}
 	}
 	modes, unknown = map[string]bool{}, map[string]bool{}
-	attached := map[string]bool{}
+	attached, mounted := map[string]bool{}, map[string]bool{}
 	for _, list := range [][]corev1.Container{w.podSpec.Containers, w.podSpec.InitContainers} {
 		for _, c := range list {
 			for _, d := range c.VolumeDevices {
 				attached[d.Name] = true
+			}
+			for _, m := range c.VolumeMounts {
+				mounted[m.Name] = true
 			}
 		}
 	}
@@ -228,6 +232,10 @@ func podVolumeModes(w workloadRef, objs []*client.Object) (modes, unknown map[st
 		case v.PersistentVolumeClaim != nil:
 			if block, generated := claims[w.namespace+"/"+v.PersistentVolumeClaim.ClaimName]; generated {
 				modes[v.Name] = block
+			} else if mounted[v.Name] {
+				// A claim a container mounts has a filesystem. The pvc trait's
+				// claim is one: its sub-application holds it, not objs.
+				modes[v.Name] = false
 			} else {
 				unknown[v.Name] = true
 			}

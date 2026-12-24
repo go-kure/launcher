@@ -869,7 +869,9 @@ or `worker` with a non-RWX claim and no authored `strategy` also reports
 `strategy.type`: the `Recreate` strategy is decided when the object is generated, by the
 predicate the report shares with the generator. `ClaimAccessModesOmitted` is the test of a
 claim's `accessModes` being left out, exported for the `pvc` trait, which reports the same
-fill for the claim it builds through `ParseClaimProperties`.
+fill for the claim it builds through `ParseClaimProperties`. `NonRWXClaim` and
+`ApplyNonRWXConstraint` are the single-pod rule of a component's own claim, exported for
+the `pvc` trait's `mountPath`, which mounts its claim into a Deployment already built.
 
 Full text: [Policy defaults, endpoints and outputs](/site/content/api-reference/oam-components/policy-and-endpoints.md#policy-defaults--enforcement-ordering).
 

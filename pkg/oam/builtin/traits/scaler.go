@@ -136,9 +136,7 @@ func (c *ScalerConfig) defaultPDBName() string {
 func (h *ScalerHandler) parseProperties(props map[string]any, app *stack.Application) (*ScalerConfig, error) {
 	config := &ScalerConfig{
 		componentName: app.Name,
-	}
-	if c, ok := app.Config.(nonRWXClaimer); ok {
-		config.nonRWXClaim = c.NonRWXClaim()
+		component:     app,
 	}
 
 	// minReplicas/maxReplicas are optional at parse time: a policy default may
@@ -306,9 +304,22 @@ type ScalerConfig struct {
 	hpaNameFilled bool
 	pdbNameFilled bool
 
-	// nonRWXClaim is the component's single-pod claim (see nonRWXClaimer),
-	// captured at Apply; "" when the component has none.
-	nonRWXClaim string
+	// component is the component's application, whose config names its
+	// single-pod claim (nonRWXClaim); nil on a config built directly.
+	component *stack.Application
+}
+
+// nonRWXClaim is the component's single-pod claim (see nonRWXClaimer), "" when
+// it has none. Read when it is needed, not at Apply: a pvc trait listed after
+// the scaler mounts its claim then too.
+func (c *ScalerConfig) nonRWXClaim() string {
+	if c.component == nil {
+		return ""
+	}
+	if n, ok := c.component.Config.(nonRWXClaimer); ok {
+		return n.NonRWXClaim()
+	}
+	return ""
 }
 
 // ComponentName returns the OAM component this sub-app belongs to, for resource
@@ -400,8 +411,10 @@ func (c *ScalerConfig) validateEffective() error {
 	// The component's own non-RWX guard reads only its authored replicas, but
 	// the HPA scales the same Deployment up to maxReplicas, so the limit has to
 	// hold here too. Checked on the effective value, after any policy default.
-	if c.nonRWXClaim != "" && c.MaxReplicas > 1 {
-		return errors.Errorf("trait %q: maxReplicas %d would scale the Deployment past one pod, but volume %q is a non-RWX claim that allows at most one replica; set maxReplicas to 1 or request ReadWriteMany on the claim", "scaler", c.MaxReplicas, c.nonRWXClaim)
+	if c.MaxReplicas > 1 {
+		if claim := c.nonRWXClaim(); claim != "" {
+			return errors.Errorf("trait %q: maxReplicas %d would scale the Deployment past one pod, but volume %q is a non-RWX claim that allows at most one replica; set maxReplicas to 1 or request ReadWriteMany on the claim", "scaler", c.MaxReplicas, claim)
+		}
 	}
 	return nil
 }

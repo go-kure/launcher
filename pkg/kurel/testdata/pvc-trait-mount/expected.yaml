@@ -1,0 +1,94 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    launcher.gokure.dev/application: my-app
+    launcher.gokure.dev/component: api
+    launcher.gokure.dev/part: api
+  name: api
+  namespace: default
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      launcher.gokure.dev/application: my-app
+      launcher.gokure.dev/component: api
+      launcher.gokure.dev/part: api
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        launcher.gokure.dev/application: my-app
+        launcher.gokure.dev/component: api
+        launcher.gokure.dev/part: api
+    spec:
+      containers:
+      - image: ghcr.io/example/api:v1.0.0
+        name: api
+        ports:
+        - containerPort: 8080
+          name: http
+          protocol: TCP
+        resources:
+          limits:
+            memory: 128Mi
+          requests:
+            cpu: 100m
+            memory: 128Mi
+        volumeMounts:
+        - mountPath: /var/lib/api
+          name: shared-data
+      serviceAccountName: api
+      volumes:
+      - name: shared-data
+        persistentVolumeClaim:
+          claimName: api-shared-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    launcher.gokure.dev/application: my-app
+    launcher.gokure.dev/component: api
+    launcher.gokure.dev/part: api
+  name: api
+  namespace: default
+spec:
+  ports:
+  - name: http
+    port: 8080
+    protocol: TCP
+    targetPort: 8080
+  selector:
+    launcher.gokure.dev/application: my-app
+    launcher.gokure.dev/component: api
+    launcher.gokure.dev/part: api
+  type: ClusterIP
+---
+apiVersion: v1
+automountServiceAccountToken: false
+kind: ServiceAccount
+metadata:
+  labels:
+    launcher.gokure.dev/application: my-app
+    launcher.gokure.dev/component: api
+    launcher.gokure.dev/part: api
+  name: api
+  namespace: default
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  labels:
+    launcher.gokure.dev/application: my-app
+    launcher.gokure.dev/component: api
+    launcher.gokure.dev/part: api
+  name: api-shared-data
+  namespace: default
+spec:
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi

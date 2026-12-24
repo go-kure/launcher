@@ -1015,13 +1015,13 @@ PersistentVolumeClaim objects with `spec.volumeMode`.
   `volumeDevices` name must be a Block volume this component declares (a
   `volumes` pvc entry); a `volumeMounts` name must **not**
   be one. A `volumeMounts` name the component does not declare at all stays
-  accepted, because the `configmap` and `external-secret` traits add their
-  volumes after the component is generated — and neither adds a Block volume.
+  accepted, because the `configmap`, `pvc` and `external-secret` traits add their
+  volumes after the component is generated — and none adds a Block volume.
 - **Name and path rules** mirror `ValidateVolumeDevices`, per container: a
   volume is named at most once in `volumeDevices` and not in both
   `volumeMounts` and `volumeDevices`; a `devicePath` is unique, contains no
   `..` element, and is not also a `mountPath`. The
-  `configmap` and `external-secret` traits likewise refuse a volume name the
+  `configmap`, `pvc` and `external-secret` traits likewise refuse a volume name the
   main container already attaches as a device, and a mount at a path it
   already uses as a `devicePath`.
 
@@ -1502,9 +1502,10 @@ only the component's effective replica count (authored, or the policy default),
 so it cannot account for later HPA scaling. The `scaler` trait covers
 that gap itself: `webservice` and `worker` report their first non-RWX claim to the
 trait (`NonRWXClaim`), and the trait refuses an effective `maxReplicas` above 1 when
-one is present (see "Non-RWX volumes"). The raw `deployment` reports no claim and
-the scaler adds no such check for it: it has no `pvc` volume type, so launcher
-reads no access mode from its volumes. `scaler` is available on `statefulset`
+one is present (see "Non-RWX volumes"). The raw `deployment` has no `pvc` volume
+type, so launcher reads no access mode from its volumes and reports no claim for
+them; a single-pod claim that the `pvc` trait's `mountPath` mounts into it is
+reported, and held to the same `maxReplicas` limit. `scaler` is available on `statefulset`
 too, with the HPA's `scaleTargetRef` naming a `StatefulSet`.
 That kind reports no non-RWX claim and the scaler adds no such check for it: its
 claims come from `volumeClaimTemplates`, one per pod, so scaling does not make pods
@@ -1624,7 +1625,8 @@ That refusal reaches `webservice` and `worker` only now that they publish
 `strategy` at all; previously those two substituted `Recreate`
 silently, because there was no authored value to contradict. `webservice` and
 `worker` run the one `applyNonRWXConstraint`; the raw `deployment` has no `pvc`
-volume type, so it runs none.
+volume type, so it runs none for its own volumes. A `pvc` trait with `mountPath`
+runs the same rule on each Deployment it mounts such a claim into.
 
 That guard checks the component's effective replica count, but a `scaler`
 trait's HPA scales the same Deployment up to `maxReplicas`, which the guard
@@ -1640,6 +1642,7 @@ Lifecycle). On
 `deployment` the combination was never accepted, because `scaler` was not
 admitted there: the trait was newly admitted with this safeguard in place, and
 the raw `deployment` has since dropped the safeguard with its `pvc` volume type.
+It applies there again to a claim that a `pvc` trait's `mountPath` mounts.
 
 **Replicas under a `scaler`**. The HorizontalPodAutoscaler
 owns the replica count of the Deployment or StatefulSet it scales, so with a
