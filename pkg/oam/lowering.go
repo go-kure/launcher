@@ -361,6 +361,8 @@ type LoweringContext struct {
 	// traitClasses is the class the engine resolved for each class property of
 	// the trait being lowered, read through TraitClass.
 	traitClasses map[string]ClusterClass
+	// traitAliases is the alias the document wrote in each of those properties.
+	traitAliases map[string]string
 	// trait is the Trait Kind of the trait being lowered, empty at every other
 	// position: what ResolveClass and Warnf name beside the component.
 	trait string
@@ -2132,6 +2134,7 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 			// The rule receives class names, as a handler does (applyTraits),
 			// unless it reads the aliases itself (ClassAliasReader).
 			var traitClasses map[string]ClusterClass
+			var traitAliases map[string]string
 			if declaresSchema {
 				var err error
 				if reader, ok := rule.(ClassAliasReader); ok && reader.ReadsClassAliases() {
@@ -2142,7 +2145,7 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 					}
 				} else {
 					owner := classOwner{component: comp.Name, trait: trait.Type}
-					resolvedTrait, traitClasses, err = t.resolveTraitClasses(owner, resolvedTrait, p.PropertySchema(), ctx, inputSources)
+					resolvedTrait, traitClasses, traitAliases, err = t.resolveTraitClasses(owner, resolvedTrait, p.PropertySchema(), ctx, inputSources)
 				}
 				if err != nil {
 					return false, steps, atOrigin(err, traitOrigin)
@@ -2165,7 +2168,7 @@ func (t *Transformer) lowerDocumentBody(doc *Application, ctx TransformContext, 
 			}
 			lctx := ctx.loweringContext()
 			lctx.Document, lctx.Component, lctx.Origin, lctx.Namer = doc, &comp, traitOrigin, namer
-			lctx.trait, lctx.traitClasses = trait.Type, traitClasses
+			lctx.trait, lctx.traitClasses, lctx.traitAliases = trait.Type, traitClasses, traitAliases
 			lctx.forComponent(&comp)
 			result, err := rule.LowerTrait(&resolvedTrait, lctx)
 			if err != nil {
