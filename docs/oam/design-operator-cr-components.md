@@ -121,7 +121,8 @@ nulls are removed. A lowering rule emits the same JSON-shaped values as for
 every component (string-keyed maps, slices, scalars); that is the supported
 contract. The engine checks them against the schema before the handler runs
 and refuses a typed API struct where the schema checks an object or array item,
-but it does not descend into an open object's undeclared keys, so the contract
+except on a field derived from the API type, which takes a Go value as written.
+It does not descend into an open object's undeclared keys either, so the contract
 is not enforced at every depth. The serialization read additionally makes a
 direct caller of the handler read exactly as it encodes — concrete collection
 types, nils behind pointers, raw JSON, custom encoders — with no separate walk

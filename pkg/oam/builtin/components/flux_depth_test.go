@@ -346,6 +346,22 @@ serviceTemplate: {metadata: {labels: {team: platform, unset: null}}, spec: {type
 	}
 }
 
+// refusedAsRequired reports whether err says that the field at path, the names
+// of a walk joined by "/", is required: as `parent: "field" is required`, the
+// schema check's words, as `parent.field: required`, the build's, or as one of
+// the fields `parent: one of ... is required` names.
+func refusedAsRequired(err error, path string) bool {
+	dotted := strings.ReplaceAll(strings.ReplaceAll(path, "[]", ""), "/", ".")
+	at := strings.LastIndex(dotted, ".")
+	parent, field := dotted[:at], dotted[at+1:]
+	// A refusal writes a list's index and a map's key in brackets.
+	said := strings.ReplaceAll(listIndex.ReplaceAllString(err.Error(), ""), "[k]", ".k")
+	_, choices, _ := strings.Cut(said, parent+": one of ")
+	choices, _, oneOf := strings.Cut(choices, " is required")
+	return strings.Contains(said, dotted+": required") || strings.Contains(said, parent+`: "`+field+`" is required`) ||
+		oneOf && slices.Contains(strings.FieldsFunc(choices, func(r rune) bool { return r == ' ' || r == ':' || r == ',' }), field)
+}
+
 // A null at a published path does not turn a refused document into one that
 // builds, and does not change what it builds. The inert fields of a HelmChart
 // template are the exception, held by TestFluxDepth_InertChartFields.
@@ -369,6 +385,10 @@ func TestDepth_NullFieldsBuildAsWritten(t *testing.T) {
 			}
 			if node.Items != nil {
 				walk(path+"[]", *node.Items)
+			}
+			// "k" is the key completedDocument writes in a typed map.
+			if node.AdditionalPropertiesSchema != nil {
+				walk(path+"/k", *node.AdditionalPropertiesSchema)
 			}
 		}
 		// A top-level field was declared before, so its null was dropped before.
@@ -420,17 +440,16 @@ func TestDepth_NullFieldsBuildAsWritten(t *testing.T) {
 				case checkErr != nil && buildErr == nil && slices.Contains(completedKinds, kind):
 					t.Errorf("%s %s: a null builds as written and the schema check refuses it: %v", kind, path, checkErr)
 				case checkErr != nil || checkedBuildErr != nil && buildErr != nil:
-					// A refused null says why: the field is required. That holds
-					// for the fields completedDocument supplies too, since the
-					// null overwrites them.
+					// A refused null says why: that field, at its path, is
+					// required. That holds for the fields completedDocument
+					// supplies too, since the null overwrites them.
 					if slices.Contains(completedKinds, kind) && !choice && !strings.Contains(path, "data[]/sourceRef/generatorRef") {
-						field := strings.TrimSuffix(path[strings.LastIndex(path, "/")+1:], "[]")
 						err := checkErr
 						if err == nil {
 							err = checkedBuildErr
 						}
-						if refusal := err.Error(); !strings.Contains(refusal, field) || !strings.Contains(refusal, "required") {
-							t.Errorf("%s %s: a null is refused for another reason than that the field is required: %s", kind, path, refusal)
+						if !refusedAsRequired(err, path) {
+							t.Errorf("%s %s: a null is refused for another reason than that the field is required: %v", kind, path, err)
 						}
 					}
 				case checkedBuildErr != nil:

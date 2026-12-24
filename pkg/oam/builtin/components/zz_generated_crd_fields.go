@@ -429,7 +429,7 @@ var crdDescriptions = map[string]map[string]string{
 	"github.com/cloudnative-pg/cloudnative-pg/api/v1.BackupConfiguration": {
 		"barmanObjectStore": "The configuration for the barman-cloud tool suite",
 		"retentionPolicy":   "RetentionPolicy is the retention policy to be used for backups and WALs (i.e. '60d'). The retention policy is expressed in the form of `XXu` where `XX` is a positive integer and `u` is in `[dwm]` - days, weeks, months. It's currently only applicable when using the BarmanObjectStore method.",
-		"target":            "The policy to decide which instance should perform backups. Available options are empty string, which will default to `prefer-standby` policy, `primary` to have backups run always on primary instances, `prefer-standby` to have backups run preferably on the most updated standby, if available.",
+		"target":            "Which instance performs backups: `primary` runs them on the primary, `prefer-standby` (the operator's default) on the most updated standby where one is available. An empty string is refused.",
 		"volumeSnapshot":    "VolumeSnapshot provides the configuration for the execution of volume snapshot backups.",
 	},
 	"github.com/cloudnative-pg/cloudnative-pg/api/v1.BackupPluginConfiguration": {

@@ -2,6 +2,7 @@ package kurel
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -38,14 +39,41 @@ func TestPostgresqlFullDocumentPassesTheMemberSchemas(t *testing.T) {
 	if err != nil {
 		t.Fatalf("build: %v", err)
 	}
+	specs := map[string]map[string]any{}
 	var kinds []string
 	for _, obj := range objs {
 		kind, _ := obj["kind"].(string)
 		kinds = append(kinds, kind)
+		specs[kind], _ = obj["spec"].(map[string]any)
 	}
-	for _, want := range []string{"Cluster", "ObjectStore", "Pooler", "Database", "ScheduledBackup"} {
-		if !slices.Contains(kinds, want) {
-			t.Errorf("no %s among the emitted %v", want, kinds)
+	slices.Sort(kinds)
+	if want := []string{"Cluster", "Database", "ObjectStore", "Pooler", "ScheduledBackup"}; !slices.Equal(kinds, want) {
+		t.Fatalf("emitted %v, want one of each of %v", kinds, want)
+	}
+	for _, tc := range []struct {
+		kind, path string
+		want       any
+	}{
+		{"Cluster", "instances", 3},
+		{"Cluster", "storage.size", "5Gi"},
+		{"Cluster", "postgresql.parameters.max_connections", "200"},
+		{"Database", "name", "orders"},
+		{"Database", "owner", "app"},
+		{"ObjectStore", "configuration.destinationPath", "s3://bucket/db/"},
+		{"ObjectStore", "configuration.wal.compression", "zstd"},
+		{"ObjectStore", "configuration.data.jobs", 2},
+		{"Pooler", "pgbouncer.poolMode", "transaction"},
+		{"Pooler", "instances", 2},
+		{"ScheduledBackup", "schedule", "0 0 1 * * *"},
+		{"ScheduledBackup", "target", "primary"},
+	} {
+		var got any = specs[tc.kind]
+		for _, key := range strings.Split(tc.path, ".") {
+			node, _ := got.(map[string]any)
+			got = node[key]
+		}
+		if got != tc.want {
+			t.Errorf("%s spec.%s is %v, want %v", tc.kind, tc.path, got, tc.want)
 		}
 	}
 }

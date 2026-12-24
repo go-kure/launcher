@@ -369,6 +369,11 @@ func CRDHoldsNoSet(t *testing.T, component, path string) bool {
 // crdFieldCorrections are launcher's texts for a field whose CRD text misleads,
 // each with that text, so that a changed CRD is read again.
 var crdFieldCorrections = map[string]struct{ was, is string }{
+	// Offers the empty string, which cnpg-cluster refuses.
+	cnpgTypes + "BackupConfiguration.target": {
+		"The policy to decide which instance should perform backups. Available options are empty string, which will default to `prefer-standby` policy, `primary` to have backups run always on primary instances, `prefer-standby` to have backups run preferably on the most updated standby, if available.",
+		"Which instance performs backups: `primary` runs them on the primary, `prefer-standby` (the operator's default) on the most updated standby where one is available. An empty string is refused.",
+	},
 	// Cut off upstream.
 	esTypes + "FindName.regexp": {"Finds secrets base", "The regular expression a secret's name must match to be found."},
 	// Upstream copied the access key's sentence.
