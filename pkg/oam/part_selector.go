@@ -168,7 +168,9 @@ func resolvePartSelectors(entries []componentEntry) error {
 
 // podPart returns the part a selector carried by the emitted name means: name
 // itself where pods of that name exist or may, else the one part with pods
-// emitted beside it, else the one with pods of the whole component. "" means
+// emitted beside it, else the one with pods of the whole component. An object a
+// trait emits takes the pods that trait emitted, else those of the part the
+// trait is on. "" means
 // the whole component: nothing launcher knows to run pods, or something among
 // the parts searched that may run pods launcher cannot see. Two parts with pods
 // are an error.
@@ -179,7 +181,7 @@ func podPart(name string, parts map[string]*emittedPart, names []string) (string
 	}
 	// Beside: at each split or trait rule name came out of, the innermost first,
 	// what came out of it too with no further trait rule in between; then, of a
-	// trait rule, the part its trait was on where a trait made that one too.
+	// trait rule, the part its trait was on.
 	var searches []func(string, *emittedPart) bool
 	for i := len(self.emissions) - 1; i >= 0; i-- {
 		mark := self.emissions[i]
@@ -187,8 +189,8 @@ func podPart(name string, parts map[string]*emittedPart, names []string) (string
 			return len(p.emissions) > i && p.emissions[i] == mark && !madeByTrait(p.emissions[i+1:])
 		})
 		if mark.on != "" {
-			searches = append(searches, func(other string, p *emittedPart) bool {
-				return other == mark.on && madeByTrait(p.emissions)
+			searches = append(searches, func(other string, _ *emittedPart) bool {
+				return other == mark.on
 			})
 		}
 	}
