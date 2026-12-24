@@ -62,6 +62,7 @@ func TestParsedKeysAndDatesAreTheirText(t *testing.T) {
 		"yaml.parse(inputs.image).value()['1.0'] == 1":                          "1.0: 1.0",
 		"yaml.parse(inputs.image).value()['-0.0'] == 'a'":                       "{-0.0: a, \"-0\": b}",
 		"yaml.parse(inputs.image).value()['0x1'] == 'b'":                        "{1: a, 0x1: b}",
+		"yaml.parse(inputs.image).value().size() == 2":                          "{-0.0: a, 0.0: b}",
 		"yaml.parse(inputs.image).value().d == '2026-01-01'":                    "d: 2026-01-01",
 		"yaml.parse(inputs.image).value()[1].l[0] == '2026-01-01'":              "[1, {l: [2026-01-01]}]",
 		"yaml.parse(inputs.image, map).value().n == 8":                          "{n: 010, 2026-01-01: x}",

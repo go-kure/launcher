@@ -21,19 +21,17 @@ func TestLoad_RefusesNullUnderBinaryTaggedKey(t *testing.T) {
 	}
 }
 
-// Go treats the map keys 0.0 and -0.0 as one key, so the later entry of this mapping
-// silently replaces the earlier one. The two spellings differ, so yaml.v3 does not see
-// a duplicate. Load refuses the mapping and wraps ErrInvalid.
-func TestLoad_RefusesZeroAndNegativeZeroKeys(t *testing.T) {
+// Go treats the numbers 0.0 and -0.0 as one map key. As map keys they are the text written,
+// so both entries stay.
+func TestLoad_KeepsZeroAndNegativeZeroKeys(t *testing.T) {
 	doc := withInputs(t, "  inputs:\n    image:\n      type: object\n      default: {0.0: first, -0.0: second}\n")
 	m, err := loadNoPanic(doc)
-	if err == nil {
-		t.Fatalf("Load accepted the document: %+v", m)
+	if err != nil {
+		t.Fatal(err)
 	}
-	const path = "spec.inputs.image.default"
-	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), path) ||
-		!strings.Contains(err.Error(), "duplicate mapping key") || !strings.Contains(err.Error(), "line ") {
-		t.Fatalf("error %q must wrap ErrInvalid, name %s, say duplicate mapping key and name the line", err, path)
+	def, ok := m.Spec.Inputs["image"].Default.(map[string]any)
+	if !ok || len(def) != 2 || def["0.0"] != "first" || def["-0.0"] != "second" {
+		t.Fatalf("default = %#v, want both keys as written", m.Spec.Inputs["image"].Default)
 	}
 }
 

@@ -32,13 +32,14 @@ var ErrInvalid = errors.New("invalid model")
 // not its path. An explicit tag that does not fit its value, such as `!!bool notabool`,
 // names its line when exactly one tagged value is at fault. A null entry in a list of
 // strings or of objects with fixed fields
-// fails with its path, and so does a free-form mapping that holds two keys YAML
-// reads as one. Load returns the first
-// failure, and a nil model with it. The YAML, apiVersion and kind checks come
-// first, then the null and duplicate-key checks, then the metadata, then the inputs in
-// alphabetical order of their names (a Go map keeps no document order), then
-// spec.exclusive, then the locals and the components in document order, then
-// spec.traitsTo, then the output keys in alphabetical order.
+// fails with its path, and so does a mapping that holds two keys that read as one
+// text (oam.ReadAuthored) or, in free-form content, as one value. Load returns the
+// first failure, and a nil model with it. The YAML checks come first, two keys of
+// one text among them, then apiVersion and kind, then the null and duplicate-key
+// checks, then the metadata, then the inputs in alphabetical order of their names
+// (a Go map keeps no document order), then spec.exclusive, then the locals and the
+// components in document order, then spec.traitsTo, then the output keys in
+// alphabetical order.
 func Load(data []byte) (*Model, error) {
 	var m Model
 	root, err := decodeDocument(data, &m)
@@ -86,7 +87,8 @@ func decodeDocument(data []byte, v any) (*yaml.Node, error) {
 	}
 	// for the checks of the tree; the decoder below reads the bytes for itself
 	if _, err := oam.ReadAuthored(&root); err != nil {
-		return nil, errors.Errorf("model: %w", err)
+		// two keys that read as one text, the one thing it refuses
+		return nil, errors.Errorf("%w: %w", ErrInvalid, err)
 	}
 
 	if err := oam.NewAuthoredDecoder(data).Decode(v); err != nil {

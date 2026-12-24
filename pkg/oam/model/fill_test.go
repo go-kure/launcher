@@ -339,8 +339,8 @@ func TestLoad_ANullUnderAValueSchemaExpandsToNothing(t *testing.T) {
 // refuses it as a default.
 func TestLoad_RefusesADefaultWithAKeyThatIsNoString(t *testing.T) {
 	for name, schema := range map[string]string{
-		"declared fields": "{type: object, default: {1: x}, properties: {host: {type: string}}}",
-		"a value schema":  "{type: object, default: {1: x}, additionalPropertiesSchema: {type: string}}",
+		"declared fields": "{type: object, default: {~: x}, properties: {host: {type: string}}}",
+		"a value schema":  "{type: object, default: {~: x}, additionalPropertiesSchema: {type: string}}",
 	} {
 		t.Run(name, func(t *testing.T) {
 			wantInvalid(t, loadInput(schema), "spec.inputs.v.default", "key that is not a string")

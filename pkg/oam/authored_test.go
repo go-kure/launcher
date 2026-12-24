@@ -64,8 +64,9 @@ func TestDecodeAuthored(t *testing.T) {
 
 func TestDecodeAuthoredRefuses(t *testing.T) {
 	cases := []struct{ name, doc, want string }{
-		{"a binary key equal to a plain one", "a: 1\n!!binary YQ==: 2\n", `line 2: two map keys read as "a"`},
-		{"an alias of a key beside its text", "a: &n 8080\nb:\n  *n : x\n  '8080': y\n", `line 4: two map keys read as "8080"`},
+		{"a binary key equal to a plain one", "a: 1\n!!binary YQ==: 2\n", `line 2: duplicate mapping key "a"`},
+		{"an alias of a key beside its text", "a: &n 8080\nb:\n  *n : x\n  '8080': y\n", `b: line 4: duplicate mapping key "8080"`},
+		{"keys deep down, named by their path", "a:\n- {!!binary Yg==: {c: 1, !!binary Yw==: 2}}\n", `a[0].b: line 2: duplicate mapping key "c"`},
 		{"a number and its text", "{1: a, '1': b}", "already defined"},
 		{"a time that is none", "a: !!timestamp nope", "nope"},
 		{"a number that is none", "a: !!int x", "!!int"},

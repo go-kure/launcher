@@ -3,8 +3,12 @@ package oam
 import (
 	"bytes"
 	stderrors "errors"
+	"fmt"
 	"io"
 	"reflect"
+	"slices"
+	"strconv"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 
@@ -20,10 +24,19 @@ import (
 // key is a string. A number or boolean value keeps its type. Null keys and merge keys are left as
 // they are, and so is a value with a tag it does not fit, for the decoder to report. It reports
 // whether it changed the tree. It refuses two keys of one mapping that read as one text, of which a
-// decode would silently keep one, with the line of the second.
+// decode would silently keep one, with the path of the mapping and the line of the second. It
+// refuses nothing else.
 //
 // Every read of an authored document in this module calls it: see NewAuthoredDecoder.
 func ReadAuthored(n *yaml.Node) (bool, error) {
+	changed, dup := readAuthored(n)
+	if dup != nil {
+		return false, dup
+	}
+	return changed, nil
+}
+
+func readAuthored(n *yaml.Node) (bool, *duplicateKey) {
 	changed := false
 	// an alias is not followed: the node it names is read where that node stands
 	if n.Kind == yaml.ScalarNode && n.ShortTag() == "!!timestamp" && decodes(n) {
@@ -31,24 +44,67 @@ func ReadAuthored(n *yaml.Node) (bool, error) {
 		changed = true
 	}
 	if n.Kind == yaml.MappingNode {
-		keysChanged, err := readAuthoredKeys(n)
-		if err != nil {
-			return false, err
+		keysChanged, dup := readAuthoredKeys(n)
+		if dup != nil {
+			return false, dup
 		}
 		changed = keysChanged
 	}
-	for _, c := range n.Content {
-		childChanged, err := ReadAuthored(c)
-		if err != nil {
-			return false, err
+	for i, c := range n.Content {
+		childChanged, dup := readAuthored(c)
+		if dup != nil {
+			dup.under(n, i)
+			return false, dup
 		}
 		changed = changed || childChanged
 	}
 	return changed, nil
 }
 
+// duplicateKey is two keys of one mapping that read as one text.
+type duplicateKey struct {
+	// the way to the mapping, from the mapping outwards
+	path []string
+	line int
+	key  string
+}
+
+// under adds the step from n to its i'th child to the path.
+func (d *duplicateKey) under(n *yaml.Node, i int) {
+	switch {
+	case n.Kind == yaml.SequenceNode:
+		d.path = append(d.path, "["+strconv.Itoa(i)+"]")
+	case n.Kind == yaml.MappingNode && i%2 == 1:
+		d.path = append(d.path, "."+keyText(n.Content[i-1]))
+	}
+}
+
+func (d *duplicateKey) Error() string {
+	var path strings.Builder
+	for _, step := range slices.Backward(d.path) {
+		path.WriteString(step)
+	}
+	msg := fmt.Sprintf("line %d: duplicate mapping key %.64q: two keys read as one text, and one would replace the other", d.line, d.key)
+	if path.Len() == 0 {
+		return msg
+	}
+	return strings.TrimPrefix(path.String(), ".") + ": " + msg
+}
+
+// keyText is the text a key is read as.
+func keyText(key *yaml.Node) string {
+	if key.Kind == yaml.AliasNode && key.Alias != nil {
+		key = key.Alias
+	}
+	var decoded string
+	if key.ShortTag() == "!!binary" && key.Decode(&decoded) == nil {
+		return decoded
+	}
+	return key.Value
+}
+
 // readAuthoredKeys makes each number, boolean or time key of the mapping a string.
-func readAuthoredKeys(n *yaml.Node) (bool, error) {
+func readAuthoredKeys(n *yaml.Node) (bool, *duplicateKey) {
 	changed := false
 	// the key each text was first written with
 	written := map[string]*yaml.Node{}
@@ -61,15 +117,14 @@ func readAuthoredKeys(n *yaml.Node) (bool, error) {
 		if target.Kind != yaml.ScalarNode {
 			continue
 		}
-		text := target.Value
+		text := keyText(target)
 		switch target.ShortTag() {
 		case "!!str":
 		case "!!binary":
 			var decoded string
-			if key.Decode(&decoded) != nil {
+			if target.Decode(&decoded) != nil {
 				continue
 			}
-			text = decoded
 		case "!!timestamp":
 			if !decodes(target) {
 				continue
@@ -92,7 +147,7 @@ func readAuthoredKeys(n *yaml.Node) (bool, error) {
 		}
 		// two keys written alike are the decoder's to refuse
 		if first, ok := written[text]; ok && (first.Kind != key.Kind || first.Value != key.Value) {
-			return false, errors.Errorf("line %d: two map keys read as %.64q: one would replace the other", key.Line, text)
+			return false, &duplicateKey{line: key.Line, key: text}
 		}
 		written[text] = key
 	}

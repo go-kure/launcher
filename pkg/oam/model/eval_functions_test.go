@@ -368,12 +368,6 @@ func TestYAMLParseOfAHostileText(t *testing.T) {
 			t.Errorf("got %v, %v, want true", got, err)
 		}
 	})
-	// yaml.v3 keeps one of the two: they are one key of a Go map
-	t.Run("zero and minus zero", func(t *testing.T) {
-		if _, err := eval(t, "{-0.0: a, 0.0: b}"); err == nil || !strings.Contains(err.Error(), "same text") {
-			t.Errorf("got %v, want the refusal of the two keys", err)
-		}
-	})
 }
 
 // cel-go selects a field of an optional value without syntax of its own, and gives no value

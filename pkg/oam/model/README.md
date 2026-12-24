@@ -120,16 +120,16 @@ A null entry in a list of strings or of objects with fixed fields is refused wit
 because YAML would drop it. Examples are `types`, `locals`, `components`, `traits`, `exclusive` and the
 `keys` of an exclusive group. A list of free-form items keeps its nulls. Examples are `enum` and
 any list inside a `default` or inside the `properties` of a component or a trait.
-In a free-form value, such as a `default`, the keys of a mapping must differ after YAML
-resolves them, so `{1: a, 01: b}`, `{true: a, True: b}` and `{0.0: a, -0.0: b}` are refused.
-In every map whose keys `Load` decodes into Go strings, two keys that decode to the same string
-are also refused. Examples are the inputs, the `properties`, `gatedPaths` and `valueGatedPaths` (at both levels) of a schema, the
-`properties` of a component or a trait, and the annotations. The YAML decoder refuses two keys with
-the same spelling. `Load` also refuses two keys with different spelling that decode to one
-string, such as `image` and `!!binary aW1hZ2U=`. Keys that decode to different strings, such as
-`1` and `01`, stay apart. In such a map, a null key is skipped with its value, as yaml.v3 skips
+A number, boolean or date key is the text written, in every mapping, so `1` and `01` are two
+keys, and so are `true` and `True`. The YAML decoder refuses two keys with the same spelling.
+`Load` also refuses two keys with different spelling that read as one text, such as `image` and
+`!!binary aW1hZ2U=`, with the path of the mapping. In a map whose keys `Load` decodes into Go
+strings (the inputs, the `properties`, `gatedPaths` and `valueGatedPaths` (at both levels) of a
+schema, the `properties` of a component or a trait, and the annotations), a null key is skipped
+with its value, as yaml.v3 skips
 it. A null key is written `~`, `null`, `Null`, `NULL` or with the `!!null` tag. Two null keys
-with different spelling, such as `~` and `null`, are no duplicate. Two null keys with the same
+with different spelling, such as `~` and `null`, are no duplicate there; in a free-form value,
+such as a `default`, they are refused. Two null keys with the same
 spelling are refused by the YAML decoder, like any two keys with the same spelling. The checks
 of decoded values do not look at the value under a null key. The refusal of anchors, aliases
 and merge keys reads the whole document before the decoding, so it applies under a null key

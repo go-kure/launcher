@@ -28,7 +28,7 @@ func TestLoad_ErrorPathNamesDecodedKey(t *testing.T) {
 		},
 		{
 			"part property key with a duplicate key below it",
-			replace(t, `        replicas: "${inputs.replicas}"`, "        !!binary cmVwbGljYXM=: {1: a, 01: b}"),
+			replace(t, `        replicas: "${inputs.replicas}"`, "        !!binary cmVwbGljYXM=: {a: x, !!binary YQ==: y}"),
 			"properties.replicas", "cmVwbGljYXM=",
 		},
 	}
