@@ -40,6 +40,7 @@ var flatSiteDecisions = map[string]flatSiteDecision{
 	"valueGates":                 {sample: `valueGates: {}`},
 	"boundedBy":                  {sample: `boundedBy: []`},
 	"requiredWhen":               {sample: `requiredWhen: {key: mode}`},
+	"enabledByDefault":           {sample: `enabledByDefault: true`},
 	"derived":                    {sample: `derived: The component name.`},
 	"derivedKind":                {sample: `derivedKind: name`},
 	"of":                         {sample: `of: [storage.k8s.io/v1/StorageClass]`},

@@ -348,7 +348,7 @@ func checkRequiredWhen(schema map[string]PropertySchema, props map[string]any, p
 		if v, present := props[key]; present && !isNullValue(v) {
 			continue
 		}
-		if !requiredWhenHolds(rule, props) {
+		if !requiredWhenHolds(rule, schema, props) {
 			continue
 		}
 		return requiredWhenError(path, key, rule, capability)
@@ -359,11 +359,14 @@ func checkRequiredWhen(schema map[string]PropertySchema, props map[string]any, p
 // requiredWhenHolds reports whether the rule's key is set, and set to Equals when
 // that is given. A key is set when Required would count it present. A value is
 // compared by kind, as validatePropertyValue reads it, so a named string type
-// equals its string.
-func requiredWhenHolds(rule *RequiredWhen, props map[string]any) bool {
+// equals its string. Against Equals, a key nobody wrote holds its Default.
+func requiredWhenHolds(rule *RequiredWhen, schema map[string]PropertySchema, props map[string]any) bool {
 	v, present := props[rule.Key]
 	if !present || isNullValue(v) {
-		return false
+		if rule.Equals == nil || isNullValue(schema[rule.Key].Default) {
+			return false
+		}
+		v = schema[rule.Key].Default
 	}
 	rv := reflect.ValueOf(v)
 	switch want := rule.Equals.(type) {
@@ -563,14 +566,22 @@ func checkExclusive(groups []ExclusiveGroup, schema map[string]PropertySchema, p
 	}
 	for _, group := range groups {
 		var set []string
+		// unwritten names a key of set that counts though the document never
+		// says so: a feature that is on by default.
+		var unwritten string
 		for _, key := range group.Keys {
-			if v, present := props[key]; present && !isNullValue(v) {
-				set = append(set, key)
+			on, byDefault := setsExclusive(schema[key], props[key])
+			if !on {
+				continue
+			}
+			set = append(set, key)
+			if byDefault {
+				unwritten = fmt.Sprintf("; %q is on unless %s.enabled is false", key, key)
 			}
 		}
 		if len(set) > 1 {
 			if capability == "" {
-				return propertyErrorf(PropertyErrorExclusive, path, "%s are mutually exclusive", quotedKeys(set))
+				return propertyErrorf(PropertyErrorExclusive, path, "%s are mutually exclusive%s", quotedKeys(set), unwritten)
 			}
 			return withCapability(capability, propertyErrorf(PropertyErrorExclusive, path, "%s are mutually exclusive; the trait merged with capability %q's rendering sets them together", quotedKeys(set), capability))
 		}
@@ -584,7 +595,53 @@ func checkExclusive(groups []ExclusiveGroup, schema map[string]PropertySchema, p
 	return nil
 }
 
-// checkAtLeastOne holds props to groups, the at-least-one groups of the object
+// setsExclusive reports whether v, what the document writes for the property
+// field declares, sets its key for an exclusive group. A feature is set while it
+// is on; byDefault says that nothing written made it so. Any other property is
+// set when written and not null.
+func setsExclusive(field PropertySchema, v any) (on, byDefault bool) {
+	if field.EnabledByDefault == nil {
+		return !isNullValue(v), false
+	}
+	if obj, ok := asObjectValue(v); ok {
+		if written, has := obj[featureSwitch]; has && !isNullValue(written) {
+			rv := reflect.ValueOf(written)
+			return rv.Kind() == reflect.Bool && rv.Bool(), false
+		}
+	}
+	return *field.EnabledByDefault, *field.EnabledByDefault
+}
+
+// checkFeatureSwitch refuses a feature that is written without the switch its
+// schema requires, so that the message says both ways out before the plain
+// "is required" does.
+func checkFeatureSwitch(field PropertySchema, obj map[string]any, path string) error {
+	if field.EnabledByDefault == nil || !field.Properties[featureSwitch].Required || !isNullValue(obj[featureSwitch]) {
+		return nil
+	}
+	return propertyErrorf(PropertyErrorRequired, path, "%q is required: write enabled: true to use this group, or enabled: false to keep its settings while it is off", featureSwitch).withKey(featureSwitch)
+}
+
+// featureSwitch is the property that switches a feature
+// (PropertySchema.EnabledByDefault).
+const featureSwitch = "enabled"
+
+// checkFeatureRules reports a property of schema that declares EnabledByDefault
+// and is no object with a boolean switch, in sorted order.
+func checkFeatureRules(schema map[string]PropertySchema, path string) error {
+	for _, name := range slices.Sorted(maps.Keys(schema)) {
+		field := schema[name]
+		if field.EnabledByDefault == nil {
+			continue
+		}
+		if field.Type != PropertyTypeObject || field.Properties[featureSwitch].Type != PropertyTypeBoolean {
+			return propertyErrorf(PropertyErrorSchema, path, "schema declares enabledByDefault on %q, which is not an object with a boolean property %q", name, featureSwitch)
+		}
+	}
+	return nil
+}
+
+// checkAtLeastOne holds props to groups,the at-least-one groups of the object
 // schema declares: at least one key of each group set (setsAtLeastOne). It is
 // called only where ExclusiveGroup.Required is enforced.
 //
@@ -662,6 +719,9 @@ func checkAtLeastOneGroups(groups []AtLeastOneGroup, schema map[string]PropertyS
 // RequiredWhen among schema's properties first (checkRequiredWhenRules).
 func checkExclusiveGroups(groups []ExclusiveGroup, schema map[string]PropertySchema, path string) error {
 	if err := checkRequiredWhenRules(schema, path); err != nil {
+		return err
+	}
+	if err := checkFeatureRules(schema, path); err != nil {
 		return err
 	}
 	seen := make(map[string]bool)
@@ -978,6 +1038,9 @@ func validatePropertyValue(schema PropertySchema, value any, path string) (any, 
 				return value, nil
 			}
 			return value, propertyErrorf(PropertyErrorType, path, "expected object, got %T", value)
+		}
+		if err := checkFeatureSwitch(schema, obj, path); err != nil {
+			return value, err
 		}
 		// Run unconditionally, even when schema.Properties is nil: a nil map has no
 		// declared keys, so every key in obj is "not declared" by definition, and
@@ -1652,6 +1715,10 @@ func enumMemberHoldsStrippedNull(schema PropertySchema, member any, depth int) b
 	}
 	switch schema.Type {
 	case "":
+		// A union reads a list as Type array does, with the union's own Items.
+		if _, isList := asArrayValue(member); isList && slices.Contains(schema.Types, PropertyTypeArray) {
+			return enumMemberHoldsStrippedNull(PropertySchema{Type: PropertyTypeArray, Items: schema.Items}, member, depth)
+		}
 		return exceedsEnumMemberDepth(member, depth)
 	case PropertyTypeArray:
 		items, ok := asArrayValue(member)

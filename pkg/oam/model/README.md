@@ -106,7 +106,8 @@ or set to `equals` (a string or a boolean). The loader refuses a malformed rule 
 object: a key the object does not declare, the property itself, a `required` property, or an `equals`
 of another type than the key's or outside its `enum`. It refuses a `requiredWhen` on a node that is
 no property of an object (an input itself, an array's `items`, an `additionalPropertiesSchema`), which
-has no sibling to name. A node that sets both `default` and `required: true` is refused with its
+has no sibling to name. A rule with `equals` reads the sibling's `default` while the sibling is not
+written. The loader refuses `enabledByDefault` at any depth (go-kure/launcher#2072). A node that sets both `default` and `required: true` is refused with its
 path: a field with a default is never missing. For the same reason a `default` that leaves out a
 `required` field of an object in it is refused. So is a default that has a key that is no string
 in an object with declared fields or a value schema. The defaults of all inputs, expanded with the

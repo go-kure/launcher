@@ -48,6 +48,10 @@ const (
 	// class of. The property is a string whose enum is the aliases of those
 	// kinds.
 	KeyOf = "x-launcher-of"
+	// KeyEnabledByDefault is PropertySchema.EnabledByDefault: the object is a
+	// feature that its "enabled" property switches, and the value is the switch
+	// while nobody writes it.
+	KeyEnabledByDefault = "x-launcher-enabled-by-default"
 )
 
 // TypeSchemas holds the schema of every registered type, by registered key.
@@ -291,6 +295,9 @@ func writeFacts(out map[string]any, s oam.PropertySchema) {
 	if len(s.Of) > 0 {
 		out[KeyOf] = list(s.Of)
 	}
+	if s.EnabledByDefault != nil {
+		out[KeyEnabledByDefault] = *s.EnabledByDefault
+	}
 	if len(s.GatedPaths) > 0 {
 		out[KeyGatedPaths] = stringMap(s.GatedPaths)
 	}
@@ -316,7 +323,7 @@ func writeFacts(out map[string]any, s oam.PropertySchema) {
 func rules(s oam.PropertySchema) ([]any, error) {
 	var out []any
 	for _, group := range s.Exclusive {
-		if rule := exclusive(group); rule != nil {
+		if rule := exclusive(group, s.Properties); rule != nil {
 			out = append(out, rule)
 		}
 	}
@@ -342,19 +349,48 @@ func rules(s oam.PropertySchema) ([]any, error) {
 				return nil, errors.Wrapf(err, "property %q: requiredWhen", key)
 			}
 			condition = requires(when.Key, map[string]any{"const": value})
+			if held := s.Properties[when.Key].Default; held != nil {
+				fallback, err := plain(held)
+				if err != nil {
+					return nil, errors.Wrapf(err, "property %q: default", when.Key)
+				}
+				// A key nobody wrote holds its default, so where that is the value
+				// the rule names, only another written value turns it off.
+				if fallback == value {
+					condition = map[string]any{"properties": map[string]any{when.Key: map[string]any{"const": value}}}
+				}
+			}
 		}
 		out = append(out, map[string]any{"if": condition, "then": set(key)})
 	}
 	return out, nil
 }
 
-// exclusive returns the rule of one group: exactly one key set where the group
-// is required, else no two.
-func exclusive(group oam.ExclusiveGroup) map[string]any {
+// exclusive returns the rule of one group of the keys of properties: exactly one
+// key set where the group is required, else no two. A feature is set while it is
+// on.
+func exclusive(group oam.ExclusiveGroup, properties map[string]oam.PropertySchema) map[string]any {
+	counts := func(key string) map[string]any {
+		onByDefault := properties[key].EnabledByDefault
+		if onByDefault == nil {
+			return set(key)
+		}
+		switched := func(to bool) map[string]any {
+			return requires(key, map[string]any{
+				"type":       "object",
+				"required":   []any{"enabled"},
+				"properties": map[string]any{"enabled": map[string]any{"const": to}},
+			})
+		}
+		if *onByDefault {
+			return map[string]any{"not": switched(false)}
+		}
+		return switched(true)
+	}
 	alternatives := []any{}
 	if group.Required {
 		for _, key := range group.Keys {
-			alternatives = append(alternatives, set(key))
+			alternatives = append(alternatives, counts(key))
 		}
 		if len(alternatives) == 0 {
 			return nil
@@ -363,7 +399,7 @@ func exclusive(group oam.ExclusiveGroup) map[string]any {
 	}
 	for i := range group.Keys {
 		for j := i + 1; j < len(group.Keys); j++ {
-			alternatives = append(alternatives, map[string]any{"allOf": []any{set(group.Keys[i]), set(group.Keys[j])}})
+			alternatives = append(alternatives, map[string]any{"allOf": []any{counts(group.Keys[i]), counts(group.Keys[j])}})
 		}
 	}
 	if len(alternatives) == 0 {

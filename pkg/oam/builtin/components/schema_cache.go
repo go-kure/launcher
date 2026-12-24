@@ -67,6 +67,10 @@ func cloneSchema(s oam.PropertySchema) oam.PropertySchema {
 		when.Equals = cloneValue(when.Equals)
 		s.RequiredWhen = &when
 	}
+	if s.EnabledByDefault != nil {
+		on := *s.EnabledByDefault
+		s.EnabledByDefault = &on
+	}
 	return s
 }
 

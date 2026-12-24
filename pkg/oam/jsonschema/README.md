@@ -57,6 +57,11 @@ On a property:
 | `x-launcher-bounded-by` | `BoundedBy` |
 | `x-launcher-derived`, `x-launcher-derived-kind` | `Derived`, `DerivedKind` |
 | `x-launcher-of` | `Of`: the API kinds a `class` property may name a class of. Such a property is written as a `string` whose `enum` is the aliases of those kinds (`oam.ClassAliases`); a kind with no alias gets no `enum` |
+| `x-launcher-enabled-by-default` | `EnabledByDefault`: the object is a feature that its `enabled` property switches, and the value is the switch while nobody writes it |
+
+Two rules read more than what is written. A key group counts a feature while it is on: written `enabled: true`, or
+on by default and not written `enabled: false`. A conditional requirement whose `const` is the key's default holds
+while the key is not written.
 
 A number in `default`, `enum` or a condition's `const` is a `json.Number`, so that it keeps its exact text. A caller
 that writes the schema as YAML uses `sigs.k8s.io/yaml`, which goes through JSON and writes a number (an integer

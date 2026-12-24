@@ -364,13 +364,22 @@ single schema vocabulary — the same type also backs `kurel.yaml` parameters (`
 `Types`, `Description`, `Required`, `Default`, `Enum`, nested `Properties`, `Items`, `AdditionalProperties`
 (default false; escape-hatch fields set it true), `AdditionalPropertiesSchema`, `Exclusive` (at most or
 exactly one of a group of keys), `AtLeastOne` (at least one of a group of keys, an empty array not
-counted) and `RequiredWhen`
-(a property required while a sibling key is set, or set to a value; see "Property schemas" in the API
-reference). The rich fields
-(`Types`, `Enum`, `Properties`, `Items`, `AdditionalProperties`, `AdditionalPropertiesSchema`, `Exclusive`, `AtLeastOne`, `RequiredWhen`) are
+counted), `RequiredWhen`
+(a property required while a sibling key is set, or set to a value, a key nobody wrote holding its
+default for that comparison; see "Property schemas" in the API reference) and `EnabledByDefault`
+(below). The rich fields
+(`Types`, `Enum`, `Properties`, `Items`, `AdditionalProperties`, `AdditionalPropertiesSchema`, `Exclusive`, `AtLeastOne`, `RequiredWhen`, `EnabledByDefault`) are
 meaningful only for handler properties: the two flat call sites (kurel
 parameters, capability rendering) reject them at decode time, so unifying the type does not widen
 their accepted behavior.
+
+`EnabledByDefault` (published as `enabledByDefault`) makes an object property a feature: a group of
+settings that its boolean property `enabled` switches, with the field's value while `enabled` is not
+written (go-kure/launcher#2072). The schema declares `enabled` itself: `Required` where the feature is
+off unless switched on, so a group that is written says which it is, and a `RequiredWhen` on `enabled`
+for each property needed only while the feature is on. An exclusive group counts a feature while it is
+on, whether or not it is written. No built-in property is a feature, and a model or trait input refuses
+the key.
 
 `Types` declares a union, a property that takes more than one type (a Kubernetes int-or-string field, or
 a name or a list of names). It lists at least two distinct members, each a scalar type (`string`,
@@ -428,7 +437,9 @@ Full text: [Property schemas and contract metadata](/site/content/api-reference/
 document check does, and returns the normalised copy (a string type of its own becomes a string, a null is absent, an
 undeclared key is refused by name); `props` is never changed. A trait handler that parses an entry of its own calls it
 in `Apply`: the properties it gets there are the document's merged with a profile rendering, which the document check
-never saw (go-kure/launcher#102). The `env`, `env-from`, `volume`, `sidecar` and `init-container` traits use it.
+never saw (go-kure/launcher#102). Because the merge is done, it holds the handler's top-level key groups in full: a
+required exclusive group and an at-least-one group, which the document check leaves to the merge. The `env`,
+`env-from`, `volume`, `sidecar` and `init-container` traits use it.
 
 ### What an explicit `null` means on the emitted path
 

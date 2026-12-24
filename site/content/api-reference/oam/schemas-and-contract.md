@@ -13,8 +13,8 @@ to declare a constrained schema for their user-facing properties. `PropertySchem
 single schema vocabulary — the same type also backs `kurel.yaml` parameters (`ParameterDecl`) and
 `CapabilityDefinition` rendering properties. It has `Type` (string/integer/boolean/number/array/object),
 `Types`, `Description`, `Required`, `Default`, `Enum`, nested `Properties`, `Items`, `AdditionalProperties`
-(default false; escape-hatch fields set it true), `AdditionalPropertiesSchema`, `Exclusive`, `AtLeastOne` and `RequiredWhen`. The rich fields
-(`Types`, `Enum`, `Properties`, `Items`, `AdditionalProperties`, `AdditionalPropertiesSchema`, `Exclusive`, `AtLeastOne`, `RequiredWhen`) are
+(default false; escape-hatch fields set it true), `AdditionalPropertiesSchema`, `Exclusive`, `AtLeastOne`, `RequiredWhen` and `EnabledByDefault`. The rich fields
+(`Types`, `Enum`, `Properties`, `Items`, `AdditionalProperties`, `AdditionalPropertiesSchema`, `Exclusive`, `AtLeastOne`, `RequiredWhen`, `EnabledByDefault`) are
 meaningful only for handler properties: the two flat call sites (kurel
 parameters, capability rendering) reject them at decode time, so unifying the type does not widen
 their accepted behavior.
@@ -127,7 +127,8 @@ optional key it is declared as. The built-in `cilium-networkpolicy` and
 `object` node (or of a handler's top level) it names a sibling key of the same object:
 `RequiredWhen{ Key, Equals }` makes the property mandatory while `Key` is set, or, when `Equals` is
 given, set to that value. A key counts as set when it is present and not a null, as for `Required`
-and `Exclusive`; a null or an empty string in the property itself reads as for `Required` (a null is
+and `Exclusive`; where `Equals` is given, a key that is not set is compared by its `Default`;
+a null or an empty string in the property itself reads as for `Required` (a null is
 absent, an empty string is set). `Equals` is a string or a boolean, of the key's declared type and,
 where the key declares an `Enum`, one of its values. The refusal is the `required` kind and says
 why: `"csi" is required when "type" is "csi"`, `"volumeMode" is required when "devicePath" is set`.
@@ -145,6 +146,21 @@ flat call sites reject the key at decode time; a model input accepts it. A consu
 read `RequiredWhen` sees the property as the optional key it is declared as. It states the
 presence of a property and never its value: a handler keeps its own refusal of the rest, and of the
 same case, so a caller that skips validation gets the handler's wording.
+
+`EnabledByDefault` (published as `enabledByDefault`) makes an object property a **feature**: a group of
+settings that its boolean property `enabled` switches (go-kure/launcher#2072). The value is the switch
+while `enabled` is not written. The schema declares the rest itself, with the rules above:
+
+- `enabled`, `Required` where the feature is off unless switched on. A group that is written then says
+  which it is, and the refusal names both answers: `enabled: true` to use the group, `enabled: false`
+  to keep its settings while it is off.
+- a `RequiredWhen{ Key: "enabled", Equals: true }` on each property needed only while the feature is on.
+  With `enabled` defaulting to true, that rule holds while `enabled` is not written.
+
+An `Exclusive` group counts a feature while it is on, not while it is written: written `enabled: true`,
+or on by default and not written `enabled: false`. `EnabledByDefault` on anything but an object with a
+boolean `enabled` property is a schema error. No built-in property is a feature. The two flat call sites
+and a model or trait input refuse the key.
 
 `Description` is optional (`json:"description,omitempty"`) but every built-in property populates it —
 including nested object fields and array item schemas at every depth — so the downstream runtime can surface prose in

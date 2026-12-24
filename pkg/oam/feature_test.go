@@ -1,0 +1,194 @@
+package oam
+
+import (
+	"testing"
+
+	"github.com/go-kure/kure/pkg/stack"
+)
+
+// Features (go-kure/launcher#2072): PropertySchema.EnabledByDefault makes an object
+// property a group of settings that its boolean "enabled" switches.
+
+// featureOf is a feature as a loader builds it: "enabled" carries the default and is
+// required where the feature is off unless switched on, and "host" is required while
+// the feature is on.
+func featureOf(on bool) PropertySchema {
+	return PropertySchema{
+		Type:             PropertyTypeObject,
+		EnabledByDefault: &on,
+		Properties: map[string]PropertySchema{
+			"enabled": {Type: PropertyTypeBoolean, Default: on, Required: !on},
+			"host":    {Type: PropertyTypeString, RequiredWhen: &RequiredWhen{Key: "enabled", Equals: true}},
+		},
+	}
+}
+
+func TestFeature_ItsFields(t *testing.T) {
+	const switchIt = `properties.smtp: "enabled" is required: write enabled: true to use this group, or enabled: false to keep its settings while it is off`
+	const needsHost = `properties.smtp: "host" is required when "enabled" is true`
+	tests := []struct {
+		name string
+		on   bool
+		obj  map[string]any
+		want string // "" accepts
+	}{
+		{name: "off by default, written empty", obj: map[string]any{}, want: switchIt},
+		{name: "off by default, a field and no switch", obj: map[string]any{"host": "h"}, want: switchIt},
+		{name: "off by default, a null switch", obj: map[string]any{"enabled": nil}, want: switchIt},
+		{name: "off by default, switched off without the field", obj: map[string]any{"enabled": false}},
+		{name: "off by default, switched off with the field", obj: map[string]any{"enabled": false, "host": "h"}},
+		{name: "off by default, switched on without the field", obj: map[string]any{"enabled": true}, want: needsHost},
+		{name: "off by default, switched on with the field", obj: map[string]any{"enabled": true, "host": "h"}},
+		{name: "on by default, written empty", on: true, obj: map[string]any{}, want: needsHost},
+		{name: "on by default, the field and no switch", on: true, obj: map[string]any{"host": "h"}},
+		{name: "on by default, switched off", on: true, obj: map[string]any{"enabled": false}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			schema := map[string]PropertySchema{"smtp": featureOf(tc.on)}
+			err := validateProperties(schema, map[string]any{"smtp": tc.obj}, "properties")
+			if tc.want == "" {
+				if err != nil {
+					t.Fatalf("refused: %v", err)
+				}
+				return
+			}
+			wantError(t, err, tc.want)
+		})
+	}
+}
+
+func TestFeature_Exclusive(t *testing.T) {
+	schema := map[string]PropertySchema{
+		"url":  {Type: PropertyTypeString},
+		"off":  featureOf(false),
+		"onIt": featureOf(true),
+	}
+	const urlAndOnIt = `properties: "url" and "onIt" are mutually exclusive`
+	tests := []struct {
+		name  string
+		keys  []string
+		props map[string]any
+		want  string
+	}{
+		{name: "a feature switched off does not count", keys: []string{"url", "off"}, props: map[string]any{"url": "u", "off": map[string]any{"enabled": false}}},
+		{name: "a feature off by default and not written does not count", keys: []string{"url", "off"}, props: map[string]any{"url": "u"}},
+		{
+			name:  "a feature switched on counts",
+			keys:  []string{"url", "off"},
+			props: map[string]any{"url": "u", "off": map[string]any{"enabled": true, "host": "h"}},
+			want:  `properties: "url" and "off" are mutually exclusive`,
+		},
+		{
+			name:  "a feature on by default counts while not written",
+			keys:  []string{"url", "onIt"},
+			props: map[string]any{"url": "u"},
+			want:  urlAndOnIt + `; "onIt" is on unless onIt.enabled is false`,
+		},
+		{
+			name:  "a feature on by default and written without its switch counts",
+			keys:  []string{"url", "onIt"},
+			props: map[string]any{"url": "u", "onIt": map[string]any{"host": "h"}},
+			want:  urlAndOnIt + `; "onIt" is on unless onIt.enabled is false`,
+		},
+		{
+			name:  "a feature on by default and switched on counts",
+			keys:  []string{"url", "onIt"},
+			props: map[string]any{"url": "u", "onIt": map[string]any{"enabled": true, "host": "h"}},
+			want:  urlAndOnIt,
+		},
+		{name: "a feature on by default and switched off does not count", keys: []string{"url", "onIt"}, props: map[string]any{"url": "u", "onIt": map[string]any{"enabled": false}}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			groups := keyGroups{exclusive: []ExclusiveGroup{{Keys: tc.keys}}}
+			err := validateAuthoredTopLevel(schema, groups, tc.props, "properties")
+			if tc.want == "" {
+				if err != nil {
+					t.Fatalf("refused: %v", err)
+				}
+				return
+			}
+			wantError(t, err, tc.want)
+		})
+	}
+}
+
+func TestFeature_SchemaErrors(t *testing.T) {
+	on := true
+	tests := []struct {
+		name  string
+		field PropertySchema
+	}{
+		{name: "not an object", field: PropertySchema{Type: PropertyTypeString, EnabledByDefault: &on}},
+		{name: "no switch", field: PropertySchema{Type: PropertyTypeObject, EnabledByDefault: &on}},
+		{name: "a switch that is no boolean", field: PropertySchema{Type: PropertyTypeObject, EnabledByDefault: &on, Properties: map[string]PropertySchema{"enabled": {Type: PropertyTypeString}}}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			err := validateProperties(map[string]PropertySchema{"f": tc.field}, map[string]any{}, "properties")
+			wantError(t, err, `properties: schema declares enabledByDefault on "f", which is not an object with a boolean property "enabled"`)
+		})
+	}
+}
+
+// TestRequiredWhen_KeyDefault: a key holds its default while nobody wrote it.
+func TestRequiredWhen_KeyDefault(t *testing.T) {
+	schema := map[string]PropertySchema{
+		"mode": {Type: PropertyTypeString, Default: "named"},
+		"name": {Type: PropertyTypeString, RequiredWhen: &RequiredWhen{Key: "mode", Equals: "named"}},
+		"any":  {Type: PropertyTypeString, RequiredWhen: &RequiredWhen{Key: "mode"}},
+	}
+	wantError(t, validateProperties(schema, map[string]any{}, "properties"), `properties: "name" is required when "mode" is "named"`)
+	// Another value written: the default no longer counts. "any" then has a written key.
+	if err := validateProperties(schema, map[string]any{"mode": "other", "any": "x"}, "properties"); err != nil {
+		t.Fatalf("refused: %v", err)
+	}
+	// Without equals the rule asks whether the key is written, which a default is not.
+	delete(schema, "name")
+	if err := validateProperties(schema, map[string]any{}, "properties"); err != nil {
+		t.Fatalf("refused: %v", err)
+	}
+}
+
+// TestEnumMemberHoldingNull_UnionList: a union reads a list as Type array does, so a
+// member that lists a null never matches (go-kure/launcher#102).
+func TestEnumMemberHoldingNull_UnionList(t *testing.T) {
+	schema := map[string]PropertySchema{"p": {
+		Types: []PropertyType{PropertyTypeString, PropertyTypeArray},
+		Items: &PropertySchema{Type: PropertyTypeString},
+		Enum:  []any{"a", []any{"x", nil}},
+	}}
+	wantError(t, validateProperties(schema, map[string]any{"p": "a"}, "properties"), "properties.p: schema declares Enum member 1 holding a null, which no validated value can match")
+}
+
+// groupedTrait is a trait handler with a required exclusive group and an
+// at-least-one group at the top level.
+type groupedTrait struct{}
+
+func (groupedTrait) CanHandle(string) bool                                 { return true }
+func (groupedTrait) Apply(*Trait, *stack.Application, *stack.Bundle) error { return nil }
+func (groupedTrait) PropertySchema() map[string]PropertySchema {
+	str := PropertySchema{Type: PropertyTypeString}
+	return map[string]PropertySchema{"a": str, "b": str, "c": str, "d": str}
+}
+
+func (groupedTrait) ExclusiveProperties() []ExclusiveGroup {
+	return []ExclusiveGroup{{Keys: []string{"a", "b"}, Required: true}}
+}
+
+func (groupedTrait) AtLeastOneProperties() []AtLeastOneGroup {
+	return []AtLeastOneGroup{{Keys: []string{"c", "d"}}}
+}
+
+// TestValidateTraitProperties_TopGroups: it reads merged properties, so the groups
+// hold in full (go-kure/launcher#102).
+func TestValidateTraitProperties_TopGroups(t *testing.T) {
+	_, err := ValidateTraitProperties(groupedTrait{}, map[string]any{"c": "x"})
+	wantError(t, err, `properties: exactly one of "a" and "b" is required`)
+	_, err = ValidateTraitProperties(groupedTrait{}, map[string]any{"a": "x"})
+	wantError(t, err, `properties: at least one of "c" and "d" is required`)
+	if _, err := ValidateTraitProperties(groupedTrait{}, map[string]any{"a": "x", "d": "y"}); err != nil {
+		t.Fatalf("refused: %v", err)
+	}
+}

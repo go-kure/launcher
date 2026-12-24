@@ -559,11 +559,21 @@ func validateAuthoredTraitAgainst(handler any, props map[string]any, path string
 // (resolveCapability), and the document check ran on the document alone, so a key the
 // rendering added beside a selector would otherwise reach the parser unchecked and be dropped
 // by it (go-kure/launcher#102). A handler that declares no schema is checked for the engine's
-// own keys only, as in a document. Required is enforced, since the merge is already done.
+// own keys only, as in a document. Required is enforced, since the merge is already done, and
+// so are the top level's key groups in full: a Required exclusive group and an at-least-one group.
 func ValidateTraitProperties(handler TraitHandler, props map[string]any) (map[string]any, error) {
 	out := copyPropertyMap(props)
 	if err := validateAuthoredTraitAgainst(handler, out, "properties"); err != nil {
 		return nil, err
+	}
+	if p, ok := handler.(PropertySchemaProvider); ok {
+		schema, groups := p.PropertySchema(), topGroups(handler)
+		if err := checkExclusive(groups.exclusive, schema, out, true, "properties", ""); err != nil {
+			return nil, err
+		}
+		if err := checkAtLeastOne(groups.atLeastOne, schema, out, "properties", ""); err != nil {
+			return nil, err
+		}
 	}
 	for key, value := range out {
 		if isNullValue(value) {

@@ -749,7 +749,8 @@ pod (the `os` fields, a resize policy under `Never`, a lifecycle sleep against t
 protocol, the requests and the memory limit), for the trait to report. The
 parser assumes an entry already held to its schema: a trait gets that from `oam.ValidateTraitProperties`, which also
 covers a profile rendering merged into the entry (a `value` that is not a string, or a key beside a `valueFrom`
-selector, is refused there, not here).
+selector, is refused there, not here; so is a merged entry that leaves a required or at-least-one key group of its
+trait unset).
 
 ### Referencing an existing claim (`pvc.claimName`)
 

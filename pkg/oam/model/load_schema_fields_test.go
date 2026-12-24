@@ -50,6 +50,9 @@ var inputFieldDecisions = map[string]inputFieldDecision{
 	// it, and nothing holds one a model document states (go-kure/launcher#1956).
 	"derived":     {body: []string{"type: string", "derived: The component name."}},
 	"derivedKind": {body: []string{"type: string", "derivedKind: name"}},
+	// enabledByDefault is refused until the loader builds a feature from it: an
+	// input that only carried it would have no switch (go-kure/launcher#2072).
+	"enabledByDefault": {body: []string{"type: object", "properties: {enabled: {type: boolean}}", "enabledByDefault: true"}},
 	// A rule sits on a property of an object and names a sibling, so the body is
 	// an object whose property b is required when its sibling a is set.
 	"requiredWhen": {accepted: true, body: []string{"type: object", "properties: {a: {type: string}, b: {type: string, requiredWhen: {key: a}}}"}},

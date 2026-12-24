@@ -300,6 +300,14 @@ type PropertySchema struct {
 	// follows Required wherever that one is relaxed. A property carries at most
 	// one rule and never both RequiredWhen and Required.
 	RequiredWhen *RequiredWhen `json:"requiredWhen,omitempty" yaml:"requiredWhen,omitempty"`
+	// EnabledByDefault makes an object property a feature: a group of settings
+	// that its boolean property "enabled" switches (go-kure/launcher#2072). The
+	// value is the switch while nobody writes it. An exclusive group counts a
+	// feature while it is on, not while it is written. The schema declares the
+	// switch itself: "enabled" with Required where the value is false, so that a
+	// written group says it, and each field needed only while the feature is on
+	// with a RequiredWhen on "enabled". Nil: no feature.
+	EnabledByDefault *bool `json:"enabledByDefault,omitempty" yaml:"enabledByDefault,omitempty"`
 }
 
 // DerivedKind is the class of a derived property (PropertySchema.DerivedKind).
