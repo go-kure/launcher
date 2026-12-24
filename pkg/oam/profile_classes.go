@@ -230,6 +230,26 @@ func validateTrafficSources(path string, sources []ClusterTrafficSource) error {
 	return nil
 }
 
+// Fact returns what f states for name, a name of WellKnownFacts or
+// "custom.<name>", and false where it states nothing. f may be nil.
+func (f *ClusterFacts) Fact(name string) (string, bool) {
+	if f == nil {
+		return "", false
+	}
+	if custom, ok := strings.CutPrefix(name, "custom."); ok {
+		value, ok := f.Custom[custom]
+		return value, ok && value != ""
+	}
+	value := map[string]string{
+		"clusterName": f.ClusterName,
+		"environment": f.Environment,
+		"region":      f.Region,
+		"baseDomain":  f.BaseDomain,
+		"provider":    f.Provider,
+	}[name]
+	return value, value != ""
+}
+
 // refuseNulls refuses a null, as a key or as a value, in the fields that state
 // what the cluster serves. The typed decode reads a null as a key left out, and
 // drops a null list entry or a null map key: a `podSelector:` with no value

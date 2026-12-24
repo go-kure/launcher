@@ -62,6 +62,8 @@ type PropertyError struct {
 	Field string
 
 	msg string
+	// wanted says what the schema takes where a value is refused, holding no value.
+	wanted string
 	// The location as the refusal text spells it: the path, and a key below it. keyed
 	// says there is one, because an empty key is a key.
 	at, key string
@@ -83,6 +85,48 @@ func (e *PropertyError) Unwrap() error { return e.cause }
 // propertyErrorf is a refusal at path, worded "<path>: <text>".
 func propertyErrorf(kind PropertyErrorKind, path, format string, args ...any) *PropertyError {
 	return &PropertyError{Kind: kind, at: path, msg: path + ": " + fmt.Sprintf(format, args...)}
+}
+
+// describeWanted records on err, where it refuses a value, what schema takes. The
+// innermost schema records first and is kept.
+func describeWanted(err error, schema PropertySchema) {
+	var pe *PropertyError
+	if !errors.As(err, &pe) || pe.wanted != "" || !refusesValue(pe.Kind) {
+		return
+	}
+	pe.wanted = "wants type " + string(schema.Type)
+	switch {
+	case len(schema.Enum) > 0:
+		pe.wanted = fmt.Sprintf("wants one of %v", schema.Enum)
+	case len(schema.Types) > 0:
+		pe.wanted = "wants one of the types " + joinPropertyTypes(schema.Types)
+	case schema.Type == PropertyTypeClass:
+		if aliases, err := ClassSchemaAliases(schema); err == nil {
+			pe.wanted = "wants a class alias: " + strings.Join(aliases, ", ")
+		}
+	}
+	if pe.Kind == PropertyErrorRange {
+		pe.wanted += ", in range"
+	}
+}
+
+// refusesValue says whether a refusal of this kind is about the value written, and
+// so may print it.
+func refusesValue(kind PropertyErrorKind) bool {
+	return kind == PropertyErrorType || kind == PropertyErrorEnum || kind == PropertyErrorRange
+}
+
+// withoutValue rewords err, where it is about a value, from the schema alone.
+func withoutValue(err error) {
+	var pe *PropertyError
+	if !errors.As(err, &pe) || !refusesValue(pe.Kind) {
+		return
+	}
+	wanted := pe.wanted
+	if wanted == "" {
+		wanted = "is not a value this input takes"
+	}
+	pe.msg = pe.at + ": " + wanted
 }
 
 // withKey records the key the refusal names below its path.

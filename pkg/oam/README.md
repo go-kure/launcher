@@ -22,7 +22,8 @@ consumer-owned group via `RawDocumentAPIVersioner` (see [Lowering](/site/content
 
 `ClassAliases()` and `WellKnownFacts()` return the one table of class aliases and well-known cluster
 facts, listed in [Vocabulary](https://github.com/go-kure/launcher/blob/main/docs/oam/vocabulary.md).
-`ParseClusterProfile` holds a profile's aliases and facts to it.
+`ParseClusterProfile` holds a profile's aliases and facts to it. `(*ClusterFacts).Fact(name)` returns what a
+profile states for a well-known name or `custom.<name>`, and false where it states nothing.
 
 ## Parts
 
@@ -452,6 +453,11 @@ in `Apply`: the properties it gets there are the document's merged with a profil
 never saw (go-kure/launcher#102). Because the merge is done, it holds the handler's top-level key groups in full: a
 required exclusive group and an at-least-one group, which the document check leaves to the merge. The `env`,
 `env-from`, `volume`, `sidecar` and `init-container` traits use it.
+
+`ValidateInputValues(schema, groups, values)` does the same for the values a user gives a package: `values` against
+its input declarations and exclusive groups, required groups included. A refusal is a `*PropertyError` whose path
+starts at `inputs`, and its text holds no value: where a value is refused it says what the schema takes, because a
+credential written in the wrong place would otherwise reach a log (go-kure/launcher#1878).
 
 ### What an explicit `null` means on the emitted path
 

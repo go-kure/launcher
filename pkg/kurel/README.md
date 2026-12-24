@@ -64,9 +64,9 @@ counts as it is written, so `1.5` and `1.50` differ. A date or a time is its tex
 - In a package document anchors, aliases, merge keys, keys that are not strings, tags of its own, NaN and Inf
   are refused. An unquoted number, boolean or date key counts as a key that is not a string, also in a `Model`
   or `Trait` document, although `model.Load` and `model.LoadTrait` read such a key as its text.
-  The `Package` is also decoded strictly: an unknown field is refused. Its input declarations
-  (`spec.inputs`) are kept as written and not checked yet. A document of another kind is checked for its group,
-  kind, name and path annotation only. No expression is evaluated.
+  The `Package` is also decoded strictly: an unknown field is refused, one of an input declaration included.
+  The rules of the declarations are held by `CheckValues` (below), not by the load. A document of another kind
+  is checked for its group, kind, name and path annotation only. No expression is evaluated.
 - Two documents of one kind and name are refused. The `launcher.gokure.dev/path` annotation of a document
   must be a path inside the package.
 - An inline `.yaml`, `.yml` or `.json` file is data too: one that holds a package document is refused. So is
@@ -74,6 +74,36 @@ counts as it is written, so `1.5` and `1.50` differ. A date or a time is its tex
   key.
 - A file system error ends the load at once. Otherwise the error joins every failure the load found, ordered
   by path and line. A `Package` that fails a check of its YAML is not decoded, so fixing it can show more.
+
+## Checking values
+
+`CheckValues` reports whether what a user gives fits a loaded package. It builds nothing.
+
+```go
+err := kurel.CheckValues(ctx, pkg,
+    kurel.Values{
+        Files: []kurel.ValuesFile{{Name: "values/prod.yaml", Data: data}},
+        Set:   []string{"replicas=3"},
+    },
+    kurel.ProfileSource{Name: "production.yaml", Profile: profile}, // a nil Profile is the empty profile
+)
+```
+
+It holds, in this order:
+
+1. The input declarations of the package to the rules of a model's inputs, in the same words. An input cannot be
+   named `facts`, `presets` or `secrets`, which are keys of the values. The type `image` is refused: image inputs
+   are not built yet, and the step that builds them moves these rules to the load.
+2. Each values file: a mapping or nothing, one document, at most 1 MiB, no NaN or Inf.
+3. The files and then each `Set` entry, merged. The keys `presets` and `secrets` are refused: not supported yet.
+4. The facts of the values: a well-known name or `facts.custom.<name>`, a non-empty string, and none that the
+   profile states, even with the same value.
+5. The merged values to the declarations and `spec.exclusive`, as `oam.ValidateInputValues` does.
+
+The merge and `--set` rules are `docs/kurel/design.md` §4. The first failure is returned. It names the path and,
+where a file or a `Set` entry wrote it, which one. It never prints a value the user gave, which may be a
+credential written in the wrong place (go-kure/launcher#1878), with one exception: a refused change of a stated
+fact prints both values.
 
 ## What it must not do
 
@@ -91,4 +121,5 @@ workload, datastore and s3-access models that build one application document. Th
 exit codes and output destinations stay in `pkg/cmd/kurel`. So do the tests of a build from a directory
 (a `models/` or `definitions/` directory, an environment, the trait documents, the example directories): the
 directory is read by the command today. `load_test.go` tests `Load` and `LoadDocuments` on packages built in
-memory and on the two example packages under `docs/kurel/examples/`; `digest_test.go` tests the digest.
+memory and on the two example packages under `docs/kurel/examples/`; `digest_test.go` tests the digest and
+`values_test.go` tests `CheckValues`.

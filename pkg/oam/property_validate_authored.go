@@ -595,6 +595,33 @@ func ValidateTraitProperties(handler TraitHandler, props map[string]any) (map[st
 	return out, nil
 }
 
+// ValidateInputValues holds values, what a user gives a package, to the input
+// declarations schema and their exclusive groups, and returns the normalised copy,
+// as ValidateTraitProperties does for a trait: Required and a Required group are
+// enforced, and a null is absent. values is never changed.
+//
+// A refusal is a *PropertyError whose path starts at "inputs" and whose Field is
+// the path below it. Its text holds no value: a user may write a credential in the
+// wrong place, and a refusal reaches logs (go-kure/launcher#1878).
+func ValidateInputValues(schema map[string]PropertySchema, groups []ExclusiveGroup, values map[string]any) (map[string]any, error) {
+	const prefix = "inputs"
+	out := copyPropertyMap(values)
+	err := validateAuthoredTopLevel(schema, keyGroups{exclusive: groups}, out, prefix)
+	if err == nil {
+		err = checkExclusive(groups, schema, out, true, prefix, "")
+	}
+	if err != nil {
+		withoutValue(err)
+		return nil, locate(err, prefix, PropertyError{})
+	}
+	for key, value := range out {
+		if isNullValue(value) {
+			delete(out, key)
+		}
+	}
+	return out, nil
+}
+
 // validateEngineTraitProperties checks only the engineTraitProperties keys present
 // in props, for a trait whose handler declares no schema. Any other key is left
 // alone. Values are written back exactly as validateAuthoredProperties writes them

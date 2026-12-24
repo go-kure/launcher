@@ -64,10 +64,10 @@ type PackageMetadata struct {
 
 // PackageSpec is the body of a Package document.
 type PackageSpec struct {
-	// Inputs maps an input name to its declaration, as written. The loader does
-	// not check inside a declaration.
-	Inputs    map[string]any       `yaml:"inputs,omitempty"`
-	Exclusive []oam.ExclusiveGroup `yaml:"exclusive,omitempty"`
+	// Inputs maps an input name to its declaration. The loader refuses an unknown
+	// field of one; CheckValues holds them to the rules of an input.
+	Inputs    map[string]oam.PropertySchema `yaml:"inputs,omitempty"`
+	Exclusive []oam.ExclusiveGroup          `yaml:"exclusive,omitempty"`
 	// Files holds the inline data files as written. It is nil on a loaded
 	// package: Package.Files holds them.
 	Files      map[string]*InlineFile    `yaml:"files,omitempty"`
