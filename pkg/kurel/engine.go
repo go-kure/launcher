@@ -68,11 +68,12 @@ func Expand(ctx context.Context, t *oam.Transformer, pkg *Package, name, namespa
 
 	used := map[string]bool{}
 	components, ids, err := compiled.Expand(ctx, t, model.PackageBuild{Name: name, Namespace: namespace, Inputs: resolved.written}, func(component string) (string, error) {
+		// Neither refusal quotes the name: an input may have gone into it.
 		if len(validation.IsDNS1123Subdomain(component)) > 0 {
-			return "", errors.Errorf("the component name %q is not a valid DNS-1123 subdomain", component)
+			return "", errors.New("the component name is not a valid DNS-1123 subdomain")
 		}
 		if used[component] {
-			return "", errors.Errorf("the component name %q is used twice", component)
+			return "", errors.New("the component name is that of an earlier component")
 		}
 		used[component] = true
 		return component, nil
@@ -115,8 +116,19 @@ func parsePolicies(t *oam.Transformer, pkg *Package) ([]packagePolicy, error) {
 		ids[c.ID] = true
 	}
 	var policies []packagePolicy
+	names := map[string]bool{}
 	for i, p := range pkg.Spec.Policies {
 		at := indexed("spec.policies", i)
+		// The names of an Application's policies, which a Transform does not check.
+		switch {
+		case p.Name == "":
+			return nil, errors.Errorf("%s.name: is required", at)
+		case len(validation.IsDNS1123Subdomain(p.Name)) > 0:
+			return nil, errors.Errorf("%s.name: %q is not a valid DNS-1123 subdomain", at, p.Name)
+		case names[p.Name]:
+			return nil, errors.Errorf("%s.name: %q is used twice", at, p.Name)
+		}
+		names[p.Name] = true
 		if !isDependency(t, p.Type) {
 			return nil, errors.Errorf("%s.type: %q is not supported in a package, only %q", at, p.Type, dependencyType)
 		}

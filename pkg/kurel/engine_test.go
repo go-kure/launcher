@@ -172,6 +172,7 @@ func TestExpand_Refusals(t *testing.T) {
 	rules := func(component, dep string) string {
 		return policy("      type: dependency\n      properties:\n        rules:\n          - component: " + component + "\n            dependsOn:\n              - " + dep + "\n")
 	}
+	order := "    - name: order\n      type: dependency\n      properties:\n        rules:\n          - component: web\n            dependsOn: [db]\n"
 	tests := []struct {
 		name string
 		spec string
@@ -184,13 +185,16 @@ func TestExpand_Refusals(t *testing.T) {
 		{"a check with no message", one(web) + "  checks:\n    - expr: \"${ true }\"\n      message: \" \"\n", []string{"spec.checks[0].message", "is required"}},
 		{"a check with a hole in its message", one(web) + "  checks:\n    - expr: \"${ true }\"\n      message: \"${ self.name }\"\n", []string{"spec.checks[0].message", "plain text"}},
 		{"a type with no version", one("    - id: web\n      type: webservice\n"), []string{"spec.components[0].type"}},
-		{"a name that is no DNS name", one("    - id: web\n      name: \"Web_1\"\n      type: webservice@v1\n"), []string{`"web"`, `"Web_1"`, "DNS-1123"}},
-		{"an id whose default name is no DNS name", one("    - id: web_app\n      type: webservice@v1\n"), []string{`"web_app"`, `"shop-web_app"`, "DNS-1123"}},
-		{"one name twice", one(web + "    - id: again\n      name: shop-web\n      type: webservice@v1\n"), []string{`"again"`, `"shop-web"`, "twice"}},
+		{"a name that is no DNS name", one("    - id: web\n      name: \"Web_1\"\n      type: webservice@v1\n"), []string{`"web"`, "DNS-1123"}},
+		{"an id whose default name is no DNS name", one("    - id: web_app\n      type: webservice@v1\n"), []string{`"web_app"`, "DNS-1123"}},
+		{"one name twice", one(web + "    - id: again\n      name: shop-web\n      type: webservice@v1\n"), []string{`"again"`, "earlier component"}},
+		{"a policy with no name", one(web) + "  policies:\n    - type: dependency\n", []string{"spec.policies[0].name", "required"}},
+		{"a policy name that is no DNS name", one(web) + "  policies:\n    - name: Bad_Name\n      type: dependency\n", []string{"spec.policies[0].name", "DNS-1123"}},
+		{"one policy name twice", one(web+"    - id: db\n      type: webservice@v1\n") + "  policies:\n" + order + order, []string{"spec.policies[1].name", "twice"}},
 		// one element, so that only the rule of the loop variable can refuse it
 		{"a loop with no name", one("    - id: web\n      type: webservice@v1\n      forEach:\n        as: w\n        in: \"${ [1] }\"\n"), []string{"spec.components[0].name", `"web"`, "loop variable \"w\""}},
 		{"a loop whose name does not hold its variable", one("    - id: web\n      name: \"${ self.name }-x\"\n      type: webservice@v1\n      forEach:\n        as: w\n        in: \"${ [1] }\"\n"), []string{"spec.components[0].name", `"web"`, "loop variable \"w\""}},
-		{"two elements with one name", one("    - id: web\n      name: \"${ self.name }-${ string(w / 10) }\"\n      type: webservice@v1\n      forEach:\n        as: w\n        in: \"${ [1, 2] }\"\n"), []string{`"web"`, `"shop-0"`, "twice"}},
+		{"two elements with one name", one("    - id: web\n      name: \"${ self.name }-${ string(w / 10) }\"\n      type: webservice@v1\n      forEach:\n        as: w\n        in: \"${ [1, 2] }\"\n"), []string{`"web"`, "earlier component"}},
 		{"a dependency that is no text", policy("      type: dependency\n      properties:\n        rules:\n          - component: web\n            dependsOn:\n              - 5\n"), []string{"spec.policies[0].properties.rules[0].dependsOn[0]: want a component id"}},
 		{"another policy type", policy("      type: placement\n"), []string{"spec.policies[0].type", "placement", "dependency"}},
 		{"the components of a policy", policy("      type: dependency\n      properties:\n        components:\n          - web\n"), []string{"spec.policies[0].properties", "rules"}},
@@ -281,6 +285,47 @@ func TestExpand_ErrorsIs(t *testing.T) {
 	_, err := expand(t, "  components:\n    - id: web\n      type: webservice\n")
 	if !errors.Is(err, model.ErrInvalid) {
 		t.Errorf("refusal = %v, want model.ErrInvalid", err)
+	}
+}
+
+// A name computed from an input is not quoted back.
+func TestExpand_NameRefusalQuotesNoInput(t *testing.T) {
+	spec := "  inputs:\n    token:\n      type: string\n  components:\n    - id: web\n      name: \"${ inputs.token }\"\n      type: webservice@v1\n      properties:\n        image: \"nginx:1.27\"\n        port: 8080\n"
+	for name, components := range map[string]string{
+		"not a name": spec,
+		"used twice": spec + "    - id: again\n      name: \"${ inputs.token }\"\n      type: webservice@v1\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			token := "sentinel-token"
+			if name == "not a name" {
+				token = "Sentinel_Token"
+			}
+			_, err := expand(t, components, "token: "+token+"\n")
+			if err == nil || !strings.Contains(err.Error(), "component name") {
+				t.Fatalf("refusal = %v, want one about the component name", err)
+			}
+			if strings.Contains(err.Error(), token) {
+				t.Errorf("refusal = %q, want the input value left out", err)
+			}
+		})
+	}
+}
+
+// Expand leaves the order of the components to Transform, which refuses a cycle.
+func TestExpand_DependencyCycleIsRefusedByTransform(t *testing.T) {
+	entry := func(id string) string {
+		return "    - id: " + id + "\n      type: webservice@v1\n      properties:\n        image: \"nginx:1.27\"\n        port: 8080\n"
+	}
+	rule := func(a, b string) string {
+		return "          - component: " + a + "\n            dependsOn: [" + b + "]\n"
+	}
+	got, err := expand(t, "  components:\n"+entry("api")+entry("db")+"  policies:\n    - name: order\n      type: dependency\n      properties:\n        rules:\n"+rule("api", "db")+rule("db", "api"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = kurel.NewBuiltinTransformer().Transform(got.Application, oam.TransformContext{})
+	if err == nil || !strings.Contains(err.Error(), "circular dependency") {
+		t.Errorf("Transform = %v, want a refused cycle", err)
 	}
 }
 
