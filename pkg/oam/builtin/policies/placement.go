@@ -62,6 +62,12 @@ func (h *PlacementHandler) Apply(policy *oam.ApplicationPolicy, components []str
 	return nil
 }
 
+// RefusePackageBuild implements oam.PackageBuildRefuser: a package build takes
+// no placement.
+func (h *PlacementHandler) RefusePackageBuild(map[string]any) error {
+	return errors.New("a package orders its components by what they read and declare, not by tiers")
+}
+
 // PropertySchema declares the placement policy's property surface.
 func (h *PlacementHandler) PropertySchema() map[string]oam.PropertySchema {
 	tiers := make([]any, 0, len(oam.TierOrder))

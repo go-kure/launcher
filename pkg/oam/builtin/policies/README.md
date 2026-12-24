@@ -77,6 +77,10 @@ any. The tier must be one of `infra`, `services`, `apps`, and the component must
 second `placement` policy for the same component is an error if it names a different
 tier, rather than silently overriding the first; repeating the same tier is accepted.
 
+A package build refuses `placement`, and the `<domain>/tier` annotation: it orders components by
+what they read and declare (`TransformContext.PackageBuild`, go-kure/launcher#2080; no command
+sets it).
+
 Tiers deploy in order, `infra`, then `services`, then `apps`: every component of a
 populated tier comes after every component of the populated tier before it. A tier whose
 components make up a whole group names it, `<application>-<tier>`; the group depends on

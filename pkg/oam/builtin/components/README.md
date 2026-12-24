@@ -962,6 +962,17 @@ mounts into is not read for a credential header, as a chart's rendered pod is no
 container a trait writes keeps a missing limit. The refusal names the trait and, for a trait a trait document asked for,
 that document. The pod read is the one the application emits, so a pod a later trait corrected is not refused. The traits README, "The pod check after each trait", describes what it reads.
 
+## What a package build refuses
+
+These types implement `oam.PackageBuildRefuser`, asked only under
+`TransformContext.PackageBuild` (go-kure/launcher#2080; no command sets it):
+
+| Type | Refused |
+|---|---|
+| `helmtemplate` | always: kurel renders no Helm chart |
+| `helmrelease`, `helmrepository`, `helmchart` (so `helm` too, which lowers to them) | always: a package holds no object of Flux's Helm API |
+| `manifests`, `crd` | with `url`: a package build does not fetch, so the content is copied into the package |
+
 ## Policy refusal classes
 
 See [Policy defaults, endpoints and outputs](/site/content/api-reference/oam-components/policy-and-endpoints.md#policy-refusal-classes).

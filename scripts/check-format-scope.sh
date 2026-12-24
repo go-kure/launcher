@@ -214,6 +214,9 @@ LEFT_OUT_PATHS=(
   # nothing in a document.
   pkg/oam/plain_labels.go
   pkg/oam/selector_labels.go
+  # Refusals only the Go API asks for, until the package build's Build reads a package
+  # (go-kure/launcher#2080).
+  pkg/oam/package_build.go
 )
 
 # The builtin component, trait and policy handlers refuse and build in one method, and their
