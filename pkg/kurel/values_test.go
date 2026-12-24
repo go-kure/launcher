@@ -415,6 +415,55 @@ func TestCheckValues_Features(t *testing.T) {
 	requireRefusal(t, err, "database", `"enabled" is required`, "a.yaml")
 }
 
+// Every key of a values file is text: no other key reaches the decode, which
+// would print what a mapping key holds, write one message for every two null keys
+// and read the mapping in a form no check looks into.
+func TestReadValuesFile_KeysAreText(t *testing.T) {
+	const want = "a key of a values file is plain or quoted text"
+	for name, tc := range map[string]struct{ text, line, want string }{
+		"a mapping as a key": {"greeting: {? {token: s3cr3t} : x}\n", "line 1:", want},
+		"a list as a key":    {"a: 1\n? [s3cr3t]\n: x\n", "line 2:", want},
+		"null keys":          {"a:\n" + strings.Repeat("  null: s3cr3t\n", 64), "line 2:", want},
+		"NaN under a null":   {"extra: {nested: {!!null null: .nan}}\n", "line 1:", want},
+		"NaN":                {"a: 1\nratio: .nan\n", "line 2:", "NaN and Inf are not supported"},
+		"Inf in a list":      {"hosts: [a, -.inf]\n", "line 1:", "NaN and Inf are not supported"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := readValuesFile(ValuesFile{Name: "a.yaml", Data: []byte(tc.text)})
+			requireRefusal(t, err, "a.yaml", tc.line, tc.want)
+			if err != nil && (strings.Contains(err.Error(), "s3cr3t") || len(err.Error()) > 200) {
+				t.Errorf("the refusal prints what the file holds, or a message for each key: %v", err)
+			}
+		})
+	}
+}
+
+// A custom fact has a name, and one the profile writes empty is not stated.
+func TestCheckValues_CustomFactNames(t *testing.T) {
+	pkg := valuesPkg(t, valuesPackage)
+	err := CheckValues(context.Background(), pkg, Values{Files: files("facts: {custom: {'': core}}\n")}, ProfileSource{})
+	requireRefusal(t, err, "a.yaml", "facts.custom", "a fact has a name")
+
+	profile := ProfileSource{Name: "p.yaml", Profile: &oam.ClusterProfile{Spec: oam.ClusterProfileSpec{
+		Facts: &oam.ClusterFacts{Custom: map[string]string{"team": ""}},
+	}}}
+	got := requireValues(t, pkg, Values{Set: []string{"facts.custom.team=core"}}, profile)
+	if team := got.facts["custom.team"]; team.value != "core" {
+		t.Errorf("facts.custom.team = %+v", team)
+	}
+}
+
+// The refusal of an exclusive group names who wrote the keys of that group, and
+// not of another whose keys are written too.
+func TestCheckValues_ExclusiveBlame(t *testing.T) {
+	pkg := valuesPkg(t, "apiVersion: launcher.gokure.dev/v1alpha1\nkind: Package\nmetadata: {name: p.example.org, version: v1.0.0}\n"+
+		"spec:\n  inputs:\n    db: {type: object, enabledByDefault: false, properties: {size: {type: string}}}\n"+
+		"    host: {type: string}\n    a: {type: string}\n    b: {type: string}\n"+
+		"  exclusive: [{keys: [db, host]}, {keys: [a, b]}]\n  components: [{id: web, type: webservice@v1}]\n")
+	err := CheckValues(context.Background(), pkg, Values{Files: files("db: {enabled: false}\nhost: x\n", "a: x\nb: x\n")}, ProfileSource{})
+	requireRefusal(t, err, "mutually exclusive", "(a from b.yaml, b from b.yaml)")
+}
+
 // A loaded package is checked any number of times, and no check writes into its
 // declarations.
 func TestCheckValues_LeavesThePackage(t *testing.T) {

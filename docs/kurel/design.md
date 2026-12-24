@@ -129,7 +129,8 @@ Smaller rules, each closing one trap:
 - In a package document anchors, aliases, merge keys, keys that are not strings, tags of its own,
   NaN and Inf are refused, each with its line. A document with an anchor, an alias or a merge key
   gets one error for that, for the first of them, and its other values are judged once it has none.
-  Its path annotation and name are still checked, and can add more.
+  Its path annotation is still checked, and the name of a document that is no `Package`, and can add
+  more.
 - The errors of a load are collected and ordered by path and line.
 - A `ClusterProfile` document may sit in a package only at a path that an example names (§3.2). It
   is loaded as a profile for that example, never as part of the package. For the digest it is a
@@ -896,13 +897,14 @@ workers:
 | Check | The merged values are checked against the schema, then the checks run, before anything is generated. |
 | Plain data | A value is never evaluated. The `secrets` key renames a Secret or a store key (§7); it never holds a secret value. |
 | Refusals | A refusal names the path and the file or `--set` path that wrote it, and never prints the value of an input: a credential written in the wrong place would reach a log. A stated fact is the one value printed (§5.1). |
-| A file | A mapping or nothing, one document, at most 1 MiB, at most 10000 keys in one mapping at any depth, no anchors, aliases or merge keys, no NaN or Inf. A date or a time, and a number or boolean key, is the text written; a key with a tag and two keys of one text are refused. |
+| A file | A mapping or nothing, one document, at most 1 MiB, at most 10000 keys in one mapping at any depth, no anchors, aliases or merge keys, no NaN or Inf. A date or a time, and a number or boolean key, is the text written; a key with a tag, a null, a mapping or a list as a key, and two keys of one text are refused. |
 
 `--set` reads its argument by these rules:
 
 - The path ends at the first `=` and splits at every dot; `a.b=1` merges as the map `{a: {b: 1}}`, by the merge
   rule of a file. So a key that holds a dot, such as a label `app.kubernetes.io/name`, cannot be given this way,
-  and neither can an element of a list, a list or a whole object: use a values file.
+  and neither can an element of a list, a list or a whole object: use a values file. A `[` in the path is read as
+  the start of a list element, so a key that holds one needs a values file too.
 - The declared type reads the text: a string as written, an integer in base 10, a finite decimal number, `true`
   or `false`, a class alias as written. Where several types are declared, integer, number and boolean are tried
   in that order and string last, whatever the order in the declaration.

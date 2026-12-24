@@ -129,6 +129,19 @@ func add(dst, src map[string]any, w *wrote, source string) {
 	}
 }
 
+// at is who wrote the value under keys, or else the nearest map that holds it.
+func (m *merged) at(keys []string) string {
+	w := &m.wrote
+	for _, key := range keys {
+		next, ok := w.keys[key]
+		if !ok {
+			break
+		}
+		w = next
+	}
+	return w.source
+}
+
 // writer is who wrote path, or else the nearest map or list that holds it. A key
 // may hold a dot, so the longest key that fits is taken at each step.
 func (m *merged) writer(path string) string {
@@ -245,6 +258,34 @@ func largeMapping(n *yaml.Node) int {
 	return 0
 }
 
+// unreadable is the line of the first node at or below n that a values file does
+// not hold, and why, or 0. It is asked after oam.ReadAuthored, which makes every
+// number, boolean and date key a string. A key that is still none is refused
+// before the decode: the decode would print what a mapping key holds, write one
+// message for every two null keys, and read the mapping in a form no later check
+// looks into.
+func unreadable(n *yaml.Node) (int, string) {
+	if n.Kind == yaml.MappingNode {
+		for i := 0; i < len(n.Content); i += 2 {
+			if key := n.Content[i]; key.Kind != yaml.ScalarNode || key.ShortTag() != "!!str" {
+				return key.Line, "a key of a values file is plain or quoted text"
+			}
+		}
+	}
+	if n.Kind == yaml.ScalarNode && n.ShortTag() == "!!float" {
+		var f float64
+		if n.Decode(&f) == nil && (math.IsNaN(f) || math.IsInf(f, 0)) {
+			return n.Line, "NaN and Inf are not supported"
+		}
+	}
+	for _, child := range n.Content {
+		if line, why := unreadable(child); line > 0 {
+			return line, why
+		}
+	}
+	return 0, ""
+}
+
 // readValuesFile reads one values file: a mapping, or nothing.
 func readValuesFile(f ValuesFile) (map[string]any, error) {
 	if len(f.Data) > maxDataFile {
@@ -277,6 +318,9 @@ func readValuesFile(f ValuesFile) (map[string]any, error) {
 	if _, err := oam.ReadAuthored(&node); err != nil {
 		return nil, errors.Errorf("%s: %w", f.Name, err)
 	}
+	if line, why := unreadable(&node); line > 0 {
+		return nil, errors.Errorf("%s: line %d: %s", f.Name, line, why)
+	}
 	var document any
 	// An empty file parses to no node.
 	if node.Kind != 0 {
@@ -291,27 +335,7 @@ func readValuesFile(f ValuesFile) (map[string]any, error) {
 	if !ok {
 		return nil, errors.Errorf("%s: a values file is a mapping of names to values", f.Name)
 	}
-	if !finite(tree) {
-		return nil, errors.Errorf("%s: NaN and Inf are not supported", f.Name)
-	}
 	return tree, nil
-}
-
-// finite says whether no number at or below v is NaN or Inf.
-func finite(v any) bool {
-	switch x := v.(type) {
-	case float64:
-		return !math.IsNaN(x) && !math.IsInf(x, 0)
-	case map[string]any:
-		for _, e := range x {
-			if !finite(e) {
-				return false
-			}
-		}
-	case []any:
-		return !slices.ContainsFunc(x, func(e any) bool { return !finite(e) })
-	}
-	return true
 }
 
 // resolveFacts joins the facts of the values to those the profile states. The
@@ -331,8 +355,11 @@ func resolveFacts(m *merged, profile ProfileSource) (map[string]fact, error) {
 		}
 	}
 	if stated != nil {
-		for custom, value := range stated.Custom {
-			facts["custom."+custom] = fact{value, name}
+		for custom := range stated.Custom {
+			// An empty one is not stated, as Fact says.
+			if value, ok := stated.Fact("custom." + custom); ok {
+				facts["custom."+custom] = fact{value, name}
+			}
 		}
 	}
 
@@ -356,6 +383,9 @@ func resolveFacts(m *merged, profile ProfileSource) (map[string]fact, error) {
 				return nil, refuse(factsKey+".custom", "is a mapping of fact names to strings")
 			}
 			for name, value := range custom {
+				if name == "" {
+					return nil, refuse(factsKey+".custom", "a fact has a name")
+				}
 				added["custom."+name] = value
 			}
 		case slices.Contains(known, key):
@@ -376,7 +406,8 @@ func resolveFacts(m *merged, profile ProfileSource) (map[string]fact, error) {
 			return nil, errors.Errorf("fact %s is stated by the profile %s (%s);\n%s may not change it (%s)",
 				key, was.source, was.value, m.writer(path), value)
 		}
-		facts[key] = fact{value, m.writer(path)}
+		// By the keys themselves: writer searches every sibling, once per fact here.
+		facts[key] = fact{value, m.at(append([]string{factsKey}, strings.SplitN(key, ".", 2)...))}
 	}
 	return facts, nil
 }
