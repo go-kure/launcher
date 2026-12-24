@@ -480,6 +480,28 @@ func TestPartSelector_TraitSliceSharedWithAnEmittedPart(t *testing.T) {
 	wantSelects(t, selectors, pods, "app-batch", "app-api")
 }
 
+// A Service a trait rule emits takes the workload of a trait that rule emits, not
+// the part its own trait is on. A workload the rule emits itself comes first.
+func TestPartSelector_ServiceBesideTheWorkloadOfAnEmittedTrait(t *testing.T) {
+	direct := oam.Component{Name: "app-batch", Type: "deployment", Properties: rawDeploymentProps("app-batch", "ghcr.io/org/batch:v1")}
+	nested := oam.Component{Name: "app-worker", Type: "deployment", Properties: rawDeploymentProps("app-worker", "ghcr.io/org/worker:v1")}
+	for name, c := range map[string]struct {
+		parts []oam.Component
+		want  string
+	}{
+		"only the emitted trait's": {[]oam.Component{servicePart()}, "app-worker"},
+		"the rule's own first":     {[]oam.Component{servicePart(), direct}, "app-batch"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tr := partsTransformer(apiPart(oam.Trait{Type: "bundle"}))
+			tr.RegisterTraitLowering(emitLowering{name: "bundle", parts: c.parts, traits: []oam.Trait{{Type: "first-hop"}}})
+			tr.RegisterTraitLowering(emitLowering{name: "first-hop", parts: []oam.Component{nested}})
+			selectors, pods := selectorsAndPods(t, appObjects(t, tr, oam.Component{Name: "app", Type: "parts"}))
+			wantSelects(t, selectors, pods, c.want, "app-api")
+		})
+	}
+}
+
 // A rule keeps the input's name for the workload and names a Service beside it.
 // A trait on the workload makes pods too: the Service selects the workload.
 func TestPartSelector_ServiceBesideThePartThatKeptTheName(t *testing.T) {

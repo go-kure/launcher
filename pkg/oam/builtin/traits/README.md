@@ -1976,8 +1976,9 @@ Service). On a component whose own objects run no pods, the part is the one besi
 two, the build fails and names them; where what is searched may run pods launcher cannot see, the
 selector keeps the two component labels
 (`site/content/api-reference/oam/labels-and-ownership.md`). An object a trait emits takes the pods
-that trait emitted, else those of the part the trait is on; a component a trait emitted that is
-itself split is searched first. NetworkPolicy selectors keep the two.
+that trait emitted (its own before those of the traits it emitted), else those of the part the
+trait is on; a component a trait emitted that is itself split is searched first. NetworkPolicy
+selectors keep the two.
 
 The functions are the ones the component handlers label their pods with, so a trait's selector
 matches them. A component name may be up to 253 characters and a label value at most
