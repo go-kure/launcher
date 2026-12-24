@@ -156,9 +156,10 @@ structured ones open.
 ### MariaDB kinds
 
 `mariadb-backup`, `mariadb-physicalbackup`, `mariadb-restore` and `mariadb-sqljob` publish their
-fields to the full depth too, with descriptions, required marks and fixed sets generated from the
-CRDs of the linked mariadb-operator module. Where a CRD has no description, this package writes
-one. The sets of `tolerations[].effect`, `tolerations[].operator` and
+fields to the full depth too, with required marks and fixed sets generated from the CRDs of the
+linked mariadb-operator module. A field a kind already described keeps its own text; the others
+take the CRD's description, or one this package writes where the CRDs give no single text. The
+sets of `tolerations[].effect`, `tolerations[].operator` and
 `podSecurityContext.fsGroupChangePolicy` are not in the CRDs: they are the ones these kinds
 published before.
 

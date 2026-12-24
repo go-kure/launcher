@@ -89,7 +89,9 @@ func TestMariadbDepth_SetReadsAnyKeyCase(t *testing.T) {
 	exact, _ := buildDocument("mariadb-backup", with("effect", "Custom"))
 	folded, _ := buildDocument("mariadb-backup", with("Effect", "Custom"))
 	// The two messages differ only in the path, which names the key as written.
-	if exact == nil || folded == nil || !strings.Contains(exact.Error(), "not in allowed set") ||
+	const refusal = ": value Custom not in allowed set"
+	if exact == nil || folded == nil ||
+		!strings.Contains(exact.Error(), ".effect"+refusal) || !strings.Contains(folded.Error(), ".Effect"+refusal) ||
 		strings.Replace(folded.Error(), ".Effect:", ".effect:", 1) != exact.Error() {
 		t.Errorf("schema check of a value outside the set:\neffect: %v\nEffect: %v", exact, folded)
 	}
