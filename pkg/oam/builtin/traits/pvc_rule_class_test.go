@@ -35,6 +35,28 @@ func TestPVC_ApplyWithOnlyAClassName(t *testing.T) {
 	}
 }
 
+// A nil of a pointer type is no class: a direct caller's claim keeps the name the
+// rule set.
+func TestPVC_ApplyWithATypedNilClassKeepsTheRuleName(t *testing.T) {
+	trait := &oam.Trait{Type: "pvc", Properties: map[string]any{"name": "data", "size": "1Gi", "class": (*string)(nil)}}
+	trait.SetStorageClassName("hand-picked")
+	bundle := &stack.Bundle{}
+	if err := (&traits.PVCHandler{}).Apply(trait, stack.NewApplication("shop", "demo", stubConfig{}), bundle); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	objects, err := bundle.Applications[0].Config.Generate(bundle.Applications[0])
+	if err != nil {
+		t.Fatalf("Generate: %v", err)
+	}
+	data, err := json.Marshal(*objects[0])
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	if !strings.Contains(string(data), `"storageClassName":"hand-picked"`) {
+		t.Errorf("the rule's name is gone: %s", data)
+	}
+}
+
 // namedAndAliasedRule emits a pvc trait that holds both a real StorageClass name
 // and a class alias.
 type namedAndAliasedRule struct{}

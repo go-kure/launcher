@@ -101,6 +101,91 @@ func TestClass_RawRuleCannotCarryAStorageClassName(t *testing.T) {
 	}
 }
 
+// volumeRule is a trait rule with one class property. It records what it is
+// handed and emits nothing.
+type volumeRule struct{ got *any }
+
+func (volumeRule) TraitType() string { return "volume" }
+func (volumeRule) PropertySchema() map[string]PropertySchema {
+	return map[string]PropertySchema{"class": {Type: PropertyTypeClass, Of: []string{storageClassKind}}}
+}
+func (r volumeRule) LowerTrait(trait *Trait, _ LoweringContext) (LoweringResult, error) {
+	*r.got = trait.Properties["class"]
+	return LoweringResult{}, nil
+}
+
+// volumeAliasRule is volumeRule as a ClassAliasReader.
+type volumeAliasRule struct{ volumeRule }
+
+func (volumeAliasRule) ReadsClassAliases() bool { return true }
+
+// A trait rule is handed the class name, and a ClassAliasReader the alias as
+// written; a value that is no alias is refused for both, at the rule's own
+// property.
+func TestClass_WhatATraitRuleIsHanded(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		reader  bool
+		written any
+		want    any
+		reports int
+	}{
+		{"a rule, an alias", false, "fast", "nvme", 1},
+		{"a rule, unwritten", false, nil, "standard", 1},
+		{"a reader, an alias", true, "fast", "fast", 0},
+		{"a reader, unwritten", true, nil, nil, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var got any
+			var rule TraitLoweringRule = volumeRule{&got}
+			if tc.reader {
+				rule = volumeAliasRule{volumeRule{&got}}
+			}
+			res, err := transformVolume(t, rule, tc.written)
+			if err != nil {
+				t.Fatalf("TransformWithPolicy: %v", err)
+			}
+			if got != tc.want {
+				t.Errorf("the rule was handed %v, want %v", got, tc.want)
+			}
+			if len(res.Classes) != tc.reports {
+				t.Errorf("Classes = %+v, want %d reported", res.Classes, tc.reports)
+			}
+		})
+	}
+	for _, reader := range []bool{false, true} {
+		var got any
+		var rule TraitLoweringRule = volumeRule{&got}
+		if reader {
+			rule = volumeAliasRule{volumeRule{&got}}
+		}
+		_, err := transformVolume(t, rule, "nvme")
+		if err == nil || !strings.Contains(err.Error(), "unknown class alias") || !strings.Contains(err.Error(), "properties.class") {
+			t.Errorf("reader %v: err = %v, want the alias refused at properties.class", reader, err)
+		}
+	}
+}
+
+func transformVolume(t *testing.T, rule TraitLoweringRule, written any) (*PolicyResult, error) {
+	t.Helper()
+	tr := NewTransformer(map[string]ComponentHandler{"claim": claimFillerHandler{map[string]claimSeen{}}}, map[string]TraitHandler{})
+	tr.RegisterTraitLowering(rule)
+	w := makeComponent("w", "claim")
+	w.Properties = map[string]any{"who": "w"}
+	trait := Trait{Type: "volume", Properties: map[string]any{}}
+	if written != nil {
+		trait.Properties["class"] = written
+	}
+	w.Traits = []Trait{trait}
+	app := makeApp("myapp", w)
+	app.APIVersion, app.Kind = SupportedAPIVersion, terminalDocumentKind
+	_, res, err := tr.TransformWithPolicy(app, TransformContext{Classes: []ClusterClass{
+		{Name: "standard", Type: storageClassKind, Default: true},
+		{Name: "nvme", Type: storageClassKind, Serves: []string{"fast"}},
+	}})
+	return res, err
+}
+
 func TestClass_EvaluateProfileRefusesAClaimCapability(t *testing.T) {
 	tr := NewTransformer(map[string]ComponentHandler{}, map[string]TraitHandler{})
 	for _, key := range []string{"pvc", "pvc.fast"} {

@@ -368,6 +368,14 @@ func expandDefault(path string, s oam.PropertySchema, v any, left *int) error {
 			return nil
 		}
 	}
+	// A default is filled into the document as written, so a class default is
+	// held to its aliases here and not only where the value is used.
+	if s.Type == oam.PropertyTypeClass {
+		if _, err := oam.CheckClassAlias(s, v, path); err != nil {
+			return errors.Errorf("%w: %s", ErrInvalid, err.Error())
+		}
+		return nil
+	}
 	switch x := v.(type) {
 	case map[string]any:
 		for _, k := range slices.Sorted(maps.Keys(s.Properties)) {
@@ -450,13 +458,15 @@ func validateNonProperty(path string, s oam.PropertySchema) error {
 // It refuses boundedBy, an empty list included: a bound is published where a
 // test holds it (oam.PropertySchema.BoundedBy), and nothing holds one a model
 // document states (go-kure/launcher#1580). A null is the key left out. It
-// refuses derived for the same reason (go-kure/launcher#1956), and of, which
-// belongs to a class property that an input cannot be (go-kure/launcher#2074).
+// refuses derived for the same reason (go-kure/launcher#1956).
+// A node of type class holds an alias: its `of` must be one pkg/oam takes, and
+// so must each value of its enum (go-kure/launcher#2074). No other type states
+// `of`, and class is no member of types.
 // A node sets a default or required, never both: a field has one of three
 // states (go-kure/launcher#2072).
 func validateSchema(path string, s oam.PropertySchema) error {
-	if s.Of != nil {
-		return invalid(path, "of is not supported on an input of a model or a trait: an input cannot be a class property")
+	if s.Of != nil && s.Type != oam.PropertyTypeClass {
+		return invalid(path, "`of` is only for type: class, the type that names class kinds")
 	}
 	if s.Required && s.Default != nil {
 		return invalid(path, "default and required are both set, want one: a field with a default is never missing")
@@ -487,8 +497,17 @@ func validateSchema(path string, s oam.PropertySchema) error {
 		switch t {
 		case oam.PropertyTypeString, oam.PropertyTypeInteger, oam.PropertyTypeBoolean,
 			oam.PropertyTypeNumber, oam.PropertyTypeArray, oam.PropertyTypeObject:
+		case oam.PropertyTypeClass:
+			if s.Type != t {
+				return invalid(path, "types member %q: a class is stated as type, with `of`", t)
+			}
 		default:
-			return invalid(path, "type %q is not string, integer, boolean, number, array or object", t)
+			return invalid(path, "type %q is not string, integer, boolean, number, array, object or class", t)
+		}
+	}
+	if s.Type == oam.PropertyTypeClass {
+		if err := validateClass(path, s); err != nil {
+			return err
 		}
 	}
 	if err := validateUnion(path, s.Types, s.Items); err != nil {
@@ -520,6 +539,20 @@ func validateSchema(path string, s oam.PropertySchema) error {
 	}
 	if s.Items != nil {
 		return validateNonProperty(path+".items", *s.Items)
+	}
+	return nil
+}
+
+// validateClass holds a node of type class to what pkg/oam asks of a class
+// property: an `of` that takes aliases, and an enum of aliases only.
+func validateClass(path string, s oam.PropertySchema) error {
+	if _, err := oam.ClassSchemaAliases(s); err != nil {
+		return invalid(path, "%s", err.Error())
+	}
+	for i, v := range s.Enum {
+		if _, err := oam.CheckClassAlias(s, v, path+".enum["+strconv.Itoa(i)+"]"); err != nil {
+			return errors.Errorf("%w: %s", ErrInvalid, err.Error())
+		}
 	}
 	return nil
 }
