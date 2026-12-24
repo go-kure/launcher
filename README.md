@@ -36,4 +36,7 @@ See [DEVELOPMENT.md](DEVELOPMENT.md) for setup and workflow.
 
 Contributions are welcome. Please open an issue before submitting a pull request for significant changes.
 
+Read the [contribution rules](https://github.com/go-kure/.github/blob/main/CONTRIBUTING.md) before you open a pull request; they
+also cover changes written with AI tools.
+
 This project follows [Conventional Commits](https://www.conventionalcommits.org/). Linear history is enforced — use rebase, not merge commits.
