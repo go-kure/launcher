@@ -8,6 +8,7 @@ import (
 
 	"github.com/go-kure/kure/pkg/stack"
 
+	"github.com/go-kure/launcher/pkg/errors"
 	"github.com/go-kure/launcher/pkg/oam"
 	"github.com/go-kure/launcher/pkg/oam/builtin/traits"
 	"github.com/go-kure/launcher/pkg/oam/jsonschema"
@@ -229,10 +230,43 @@ func TestExternalSecretStoreFromClasses(t *testing.T) {
 			}}},
 		}
 		_, _, err := tr.TransformWithPolicy(app, oam.TransformContext{Namespace: "demo", Classes: storeClasses()})
-		if err == nil || !strings.Contains(err.Error(), "below the top level") {
+		if err == nil || !strings.Contains(err.Error(), "where no class is resolved") {
 			t.Errorf("err = %v, want a refusal of `of` below the top level", err)
 		}
 	})
+
+	t.Run("a named-class property of a rule that reads aliases is a schema error", func(t *testing.T) {
+		tr := NewBuiltinTransformer()
+		tr.RegisterTraitLowering(aliasStoreRule{})
+		app := &oam.Application{
+			APIVersion: oam.SupportedAPIVersion, Kind: "Application",
+			Metadata: oam.Metadata{Name: "shop", Namespace: "demo"},
+			Spec: oam.ApplicationSpec{Components: []oam.Component{{
+				Name: "settings", Type: "configmap",
+				Properties: map[string]any{"data": map[string]any{"k": "v"}},
+				Traits:     []oam.Trait{{Type: "alias-store", Properties: map[string]any{"store": "nowhere"}}},
+			}}},
+		}
+		_, _, err := tr.TransformWithPolicy(app, oam.TransformContext{Namespace: "demo", Classes: storeClasses()})
+		if err == nil || !strings.Contains(err.Error(), "where no class is resolved") {
+			t.Errorf("err = %v, want a refusal of `of` on a rule that reads aliases", err)
+		}
+	})
+}
+
+// aliasStoreRule is a ClassAliasReader that declares a named-class property,
+// which the engine resolves for no such rule.
+type aliasStoreRule struct{}
+
+func (aliasStoreRule) TraitType() string       { return "alias-store" }
+func (aliasStoreRule) ReadsClassAliases() bool { return true }
+
+func (aliasStoreRule) PropertySchema() map[string]oam.PropertySchema {
+	return map[string]oam.PropertySchema{"store": {Type: oam.PropertyTypeString, Of: []string{storeKind}}}
+}
+
+func (aliasStoreRule) LowerTrait(*oam.Trait, oam.LoweringContext) (oam.LoweringResult, error) {
+	return oam.LoweringResult{}, errors.New("the rule must not be handed an unchecked store")
 }
 
 // nestedStoreTrait declares a named-class property below the top level, which no

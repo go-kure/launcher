@@ -198,14 +198,15 @@ func resolveNamedClass(classes []ClusterClass, kinds []string, key string, writt
 		"the Cluster Profile has no default %s class: mark one `default: true`, or write `%s` (%s)", kindNames(kinds), key, list)
 }
 
-// refuseNestedNamedClass refuses a named-class property below the top level of a
-// trait's properties, where nothing would resolve it. Nothing resolves a string
-// with `of` elsewhere either: not a component's, not a policy's. No built-in one
-// declares such a property, so those are not checked.
+// refuseNestedNamedClass refuses a named-class property among what schema holds,
+// at any depth, where nothing would resolve it: below the top level of a trait's
+// properties, and anywhere in those of a ClassAliasReader. Nothing resolves a
+// string with `of` of a component or a policy either. No built-in one declares
+// such a property, so those are not checked.
 func refuseNestedNamedClass(schema PropertySchema, path string) error {
 	refuse := func(s PropertySchema, at string) error {
 		if namesClass(s) {
-			return propertyErrorf(PropertyErrorSchema, at, "schema declares `of` on a string below the top level, where no class is resolved")
+			return propertyErrorf(PropertyErrorSchema, at, "schema declares `of` on a string where no class is resolved: only a top-level property of a trait that does not read class aliases takes a class by its name")
 		}
 		return refuseNestedNamedClass(s, at)
 	}
