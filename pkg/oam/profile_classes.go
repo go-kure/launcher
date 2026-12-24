@@ -266,7 +266,7 @@ func validateClusterAuth(path string, auth *ClusterAuth) error {
 		return refuse(".url", "write the url without a query")
 	}
 	if u, err := url.Parse(auth.URL); err != nil || (u.Scheme != "http" && u.Scheme != "https") ||
-		u.Host == "" || strings.Contains(u.Host, "..") {
+		u.Hostname() == "" || strings.Contains(u.Host, "..") {
 		return refuse(".url", "write the url as an absolute http or https address")
 	}
 	if strings.ContainsAny(auth.SigninURL, " \t\r\n") {
