@@ -106,7 +106,7 @@ A class is one real instance on the cluster, under its real name. Its `type` is 
 |---|---|---|
 | `storage.k8s.io/v1/StorageClass` | none | storage |
 | `gateway.networking.k8s.io/v1/Gateway` | `namespace` (required), `tls` (required), `hostnames`, `preferred`, `trafficFrom` | route |
-| `networking.k8s.io/v1/IngressClass` | `hostnames`, `preferred`, `trafficFrom` | route |
+| `networking.k8s.io/v1/IngressClass` | `hostnames`, `preferred`, `trafficFrom`, `auth` | route |
 | `cert-manager.io/v1/ClusterIssuer` | `zones` | issuer |
 | `external-secrets.io/v1/ClusterSecretStore` | `keyPattern` | store |
 
@@ -122,6 +122,10 @@ A class is one real instance on the cluster, under its real name. Its `type` is 
 - `preferred` is one of the class's own `*.` wildcards in `hostnames`.
 - `trafficFrom` lists where the router connects from: each source a `namespace` and, optionally,
   a `podSelector` with `matchLabels`.
+- `auth` is the external sign-in of an IngressClass: `url` (required, without a query),
+  `signinURL` and `responseHeaders`, one header in each entry. **It works only with the
+  ingress-nginx controller: with another controller the application stays open.** A build
+  does not read it yet.
 - A setting that the type does not take is refused, also when it is an empty list.
 
 **Storage classes in a build.** A `pvc` trait writes `class: fast`, `bulk` or `shared`.

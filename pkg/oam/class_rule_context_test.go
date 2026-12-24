@@ -1,0 +1,163 @@
+package oam
+
+import (
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// What a trait rule reads of the classes and writes to the report through its
+// LoweringContext (go-kure/launcher#2076).
+
+// routeSeen is what routeProbeRule got from its context.
+type routeSeen struct {
+	class       ClusterClass
+	classFound  bool
+	issuer      ClusterClass
+	issuerFound bool
+}
+
+// routeProbeRule is a trait rule with a route class property that asks for an
+// issuer class as a rule with no property for it does.
+type routeProbeRule struct {
+	alias string
+	seen  *routeSeen
+}
+
+func (routeProbeRule) TraitType() string { return "route" }
+func (routeProbeRule) PropertySchema() map[string]PropertySchema {
+	return map[string]PropertySchema{"class": {Type: PropertyTypeClass, Of: []string{gatewayKind, ingressClassKind}}}
+}
+
+func (r routeProbeRule) LowerTrait(_ *Trait, lctx LoweringContext) (LoweringResult, error) {
+	r.seen.class, r.seen.classFound = lctx.TraitClass("class")
+	var err error
+	if r.seen.issuer, r.seen.issuerFound, err = lctx.ResolveClass("issuer", []string{clusterIssuerKind}, r.alias); err != nil {
+		return LoweringResult{}, err
+	}
+	lctx.Warnf("%d host not checked", 1)
+	return LoweringResult{Components: []Component{{Name: "extra", Type: "claim", Properties: map[string]any{"who": "extra"}}}}, nil
+}
+
+func transformRoute(t *testing.T, alias string, written any, classes []ClusterClass) (routeSeen, *PolicyResult, []string, error) {
+	t.Helper()
+	var seen routeSeen
+	var lines []string
+	tr := NewTransformer(map[string]ComponentHandler{"claim": claimFillerHandler{map[string]claimSeen{}}}, map[string]TraitHandler{})
+	tr.RegisterTraitLowering(routeProbeRule{alias: alias, seen: &seen})
+	tr.SetWarningHandler(func(line string) { lines = append(lines, line) })
+	w := makeComponent("w", "claim")
+	w.Properties = map[string]any{"who": "w"}
+	trait := Trait{Type: "route", Properties: map[string]any{}}
+	if written != nil {
+		trait.Properties["class"] = written
+	}
+	w.Traits = []Trait{trait}
+	app := makeApp("myapp", w)
+	app.APIVersion, app.Kind = SupportedAPIVersion, terminalDocumentKind
+	_, res, err := tr.TransformWithPolicy(app, TransformContext{Classes: classes})
+	return seen, res, lines, err
+}
+
+func TestLoweringContext_TraitClass(t *testing.T) {
+	// One name for two classes: the rule needs the entry, not the name.
+	gateway := ClusterClass{Name: "edge", Type: gatewayKind, Namespace: "gw", Serves: []string{"public"}}
+	ingress := ClusterClass{Name: "edge", Type: ingressClassKind, Serves: []string{"internal"}, Default: true}
+	for _, tc := range []struct {
+		name    string
+		written any
+		classes []ClusterClass
+		want    ClusterClass
+		found   bool
+	}{
+		{"an alias", "public", []ClusterClass{gateway, ingress}, gateway, true},
+		{"unwritten", nil, []ClusterClass{gateway, ingress}, ingress, true},
+		{"no class of the kinds", nil, nil, ClusterClass{}, false},
+	} {
+		seen, _, _, err := transformRoute(t, "", tc.written, tc.classes)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if seen.classFound != tc.found || !reflect.DeepEqual(seen.class, tc.want) {
+			t.Errorf("%s: TraitClass = %+v, %v; want %+v, %v", tc.name, seen.class, seen.classFound, tc.want, tc.found)
+		}
+	}
+	if c, ok := (LoweringContext{}).TraitClass("class"); ok {
+		t.Errorf("an empty context gave the class %+v", c)
+	}
+}
+
+func TestLoweringContext_ResolveClass(t *testing.T) {
+	public := ClusterClass{Name: "acme", Type: clusterIssuerKind, Serves: []string{"public"}}
+	fallback := ClusterClass{Name: "office-ca", Type: clusterIssuerKind, Default: true}
+	for _, tc := range []struct {
+		name    string
+		alias   string
+		classes []ClusterClass
+		want    string // the class, "" for none
+		how     ClassHow
+		warned  string
+		refused string
+	}{
+		{name: "served", alias: "public", classes: []ClusterClass{public, fallback}, want: "acme", how: ClassServes},
+		{name: "the default stands in", alias: "internal", classes: []ClusterClass{public, fallback}, want: "office-ca", how: ClassFellBack,
+			warned: `no ClusterIssuer class of the Cluster Profile serves "internal"; the default class "office-ca" stands in`},
+		{name: "no default to stand in", alias: "internal", classes: []ClusterClass{public}, how: ClassFellBack,
+			warned: "the profile has no default class, so none is named"},
+		{name: "public never falls back", alias: "public", classes: []ClusterClass{fallback}, refused: `serves "public"`},
+		{name: "no alias", classes: []ClusterClass{public, fallback}, want: "office-ca", how: ClassDefaulted},
+		{name: "no alias and no default", classes: []ClusterClass{public}},
+		// The cluster has no class of the kinds at all: the rule decides what
+		// that means, also for an alias that never falls back.
+		{name: "no class of the kinds", alias: "public", classes: []ClusterClass{{Name: "standard", Type: storageClassKind, Default: true}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			seen, res, lines, err := transformRoute(t, tc.alias, nil, tc.classes)
+			if tc.refused != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.refused) {
+					t.Fatalf("err = %v, want it to say %s", err, tc.refused)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("TransformWithPolicy: %v", err)
+			}
+			if seen.issuer.Name != tc.want || seen.issuerFound != (tc.want != "") {
+				t.Errorf("ResolveClass = %q, %v; want %q", seen.issuer.Name, seen.issuerFound, tc.want)
+			}
+			var reported []ClassResolution
+			for _, r := range res.Classes {
+				if r.Path == "issuer" {
+					reported = append(reported, r)
+				}
+			}
+			var want []ClassResolution
+			if tc.how != "" {
+				want = []ClassResolution{{Component: "w", Trait: "route", Path: "issuer", Alias: tc.alias, Kind: clusterIssuerKind, Class: tc.want, How: tc.how}}
+			}
+			if !reflect.DeepEqual(reported, want) {
+				t.Errorf("reported %+v, want %+v", reported, want)
+			}
+			fellBack := slices.DeleteFunc(slices.Clone(lines), func(l string) bool { return !strings.Contains(l, "ClusterIssuer") })
+			switch {
+			case tc.warned == "" && len(fellBack) != 0:
+				t.Errorf("report lines %v, want none of the issuer", fellBack)
+			case tc.warned != "" && (len(fellBack) != 1 || !strings.HasPrefix(fellBack[0], `component "w" trait "route": `) || !strings.Contains(fellBack[0], tc.warned)):
+				t.Errorf("report lines %v, want one naming the trait and saying %q", fellBack, tc.warned)
+			}
+		})
+	}
+}
+
+func TestLoweringContext_Warnf(t *testing.T) {
+	_, _, lines, err := transformRoute(t, "", nil, nil)
+	if err != nil {
+		t.Fatalf("TransformWithPolicy: %v", err)
+	}
+	if want := `component "w" trait "route": 1 host not checked`; !slices.Contains(lines, want) {
+		t.Errorf("report lines %v, want %q", lines, want)
+	}
+	// A context no transform made has nowhere to write to.
+	LoweringContext{}.Warnf("nothing")
+}

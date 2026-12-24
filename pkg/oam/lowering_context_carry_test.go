@@ -18,6 +18,8 @@ func TestLoweringContext_CarriesEveryFieldARuleReads(t *testing.T) {
 		"sourceLevel":          true,
 		"reservedKeys":         true,
 		"Classes":              true,
+		"classResolutions":     true,
+		"warn":                 true,
 	}
 	notRead := map[string]string{
 		"ClusterID":                "generation input; LoweringContext has no accessor for it",
@@ -49,7 +51,6 @@ func TestLoweringContext_CarriesEveryFieldARuleReads(t *testing.T) {
 		"podLayers":                "engine state of the generation step",
 		"generatedSourceReaders":   "engine state of the generation step",
 		"subAppOrigins":            "engine state of the generation step",
-		"classResolutions":         "engine state: the resolutions the transform reports",
 	}
 
 	rt := reflect.TypeOf(TransformContext{})
@@ -80,7 +81,11 @@ func TestLoweringContext_CarriesEveryFieldARuleReads(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parsing the reserved keys: %v", err)
 	}
+	var resolutions []ClassResolution
+	var lines []string
 	ctx := TransformContext{
+		classResolutions:     &resolutions,
+		warn:                 func(line string) { lines = append(lines, line) },
 		Capabilities:         map[string]CapabilityBinding{"cap": {Rendering: map[string]any{"k": "v"}}},
 		consumedCapabilities: consumed,
 		imageLevel:           ImageLevelDigest,
@@ -112,6 +117,13 @@ func TestLoweringContext_CarriesEveryFieldARuleReads(t *testing.T) {
 	}
 	if err := lctx.CheckHelmValues("values", map[string]any{"platform.example/zone": "a"}); err == nil {
 		t.Error("reservedKeys not carried: CheckHelmValues refused nothing")
+	}
+
+	if _, ok, err := lctx.ResolveClass("p", []string{storageClassKind}, ""); err != nil || !ok || len(resolutions) != 1 {
+		t.Errorf("classResolutions not carried as the same list: ResolveClass = %v, %v, list %+v", ok, err, resolutions)
+	}
+	if lctx.Warnf("line"); len(lines) != 1 {
+		t.Errorf("warn not carried: Warnf wrote %v", lines)
 	}
 
 	// Nothing of the element being lowered comes from the transform context.
