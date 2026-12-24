@@ -46,8 +46,14 @@ var vmAuthBoundsExtra = map[string][]oam.RefusalClass{
 	"response_headers": {oam.RefusalExplicitSecret},
 }
 
-// PropertySchema declares every top-level VMAuthSpec field by its json name.
+// PropertySchema declares every top-level VMAuthSpec field by its json name,
+// and every field below it.
 func (h *VMAuthHandler) PropertySchema() map[string]oam.PropertySchema {
+	return vmDepthSchema("vm-auth", h.declaredSchema)
+}
+
+// declaredSchema declares the top-level fields.
+func (h *VMAuthHandler) declaredSchema() map[string]oam.PropertySchema {
 	notes := map[string]string{
 		"replicaCount":    "Held to the policy's replica maximum.",
 		"hpa":             "maxReplicas and minReplicas are held to the policy's replica maximum.",

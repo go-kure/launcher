@@ -122,6 +122,12 @@ func vmSchema(kind string, spec reflect.Type, notes map[string]string) map[strin
 	return withTypedEnums(spec, out)
 }
 
+// vmDepthSchema is declared, the top-level properties of kind, with every field
+// below them (withAPIDepth), derived once per process.
+func vmDepthSchema(kind string, declared func() map[string]oam.PropertySchema) map[string]oam.PropertySchema {
+	return derivedSchema(kind, func() map[string]oam.PropertySchema { return withAPIDepth(kind, declared()) })
+}
+
 func vmPropertySchema(t reflect.Type) oam.PropertySchema {
 	for t.Kind() == reflect.Pointer {
 		t = t.Elem()

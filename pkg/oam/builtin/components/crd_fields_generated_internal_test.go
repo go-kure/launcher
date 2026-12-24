@@ -29,6 +29,7 @@ import (
 	cnpgv1 "github.com/cloudnative-pg/cloudnative-pg/api/v1"
 	barmanv1 "github.com/cloudnative-pg/plugin-barman-cloud/api/v1"
 	esv1 "github.com/external-secrets/external-secrets/apis/externalsecrets/v1"
+	vmv1beta1 "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/api/v1beta1"
 	mdbv1 "github.com/mariadb-operator/mariadb-operator/v26/api/v1alpha1"
 	monitoringv1 "github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring/v1"
 	garagev1beta1 "github.com/rajsinghtech/garage-operator/api/v1beta1"
@@ -36,6 +37,7 @@ import (
 	metallbv1beta2 "go.universe.tf/metallb/api/v1beta2"
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
+	"sigs.k8s.io/yaml"
 
 	"github.com/go-kure/launcher/pkg/oam"
 )
@@ -58,6 +60,29 @@ type crdFieldRow struct {
 	// sets says the CRD's enums are published. The Helm action blocks state
 	// their sets themselves (helmActionSchema).
 	sets bool
+	// file is the CRD of a row that is of no component here, in place of
+	// component's.
+	file string
+}
+
+// vmServiceScrapeCRD is the shipped CRD of a VMServiceScrape.
+const vmServiceScrapeCRD = "../../shipped/content/definitions/crds/vmservicescrapes.yaml"
+
+// rowCRD is the CRD row reads and the version of it.
+func rowCRD(t *testing.T, row crdFieldRow) (*apiextensionsv1.CustomResourceDefinition, string) {
+	t.Helper()
+	if row.file == "" {
+		return generatedKindCRDOf(t, row.component), generatedKindCRDVersion(row.component)
+	}
+	data, err := os.ReadFile(row.file)
+	if err != nil {
+		t.Fatalf("read the CRD of %s: %v", row.component, err)
+	}
+	crd := &apiextensionsv1.CustomResourceDefinition{}
+	if err := yaml.Unmarshal(data, crd); err != nil {
+		t.Fatalf("decode the CRD of %s: %v", row.component, err)
+	}
+	return crd, "v1beta1"
 }
 
 func crdFieldRows() []crdFieldRow {
@@ -139,6 +164,16 @@ func crdFieldRows() []crdFieldRow {
 		{component: "metallb-community", typ: reflect.TypeFor[metallbv1beta1.CommunitySpec](), sets: true},
 		{component: "metallb-ipaddresspool", typ: reflect.TypeFor[metallbv1beta1.IPAddressPoolSpec](), sets: true},
 		{component: "metallb-l2advertisement", typ: reflect.TypeFor[metallbv1beta1.L2AdvertisementSpec](), sets: true},
+		// The VictoriaMetrics operator kinds.
+		{component: "vm-agent", typ: reflect.TypeFor[vmv1beta1.VMAgentSpec](), sets: true},
+		{component: "vm-alert", typ: reflect.TypeFor[vmv1beta1.VMAlertSpec](), sets: true},
+		{component: "vm-alertmanager", typ: reflect.TypeFor[vmv1beta1.VMAlertmanagerSpec](), sets: true},
+		{component: "vm-alertmanager-config", typ: reflect.TypeFor[vmv1beta1.VMAlertmanagerConfigSpec](), sets: true},
+		{component: "vm-auth", typ: reflect.TypeFor[vmv1beta1.VMAuthSpec](), sets: true},
+		{component: "vm-single", typ: reflect.TypeFor[vmv1beta1.VMSingleSpec](), sets: true},
+		// The serviceScrapeSpec of those kinds, which their CRDs leave open, is
+		// described by the CRD of the scrape it makes.
+		{component: "vm-service-scrape", typ: reflect.TypeFor[vmv1beta1.VMServiceScrapeSpec](), file: vmServiceScrapeCRD},
 	}
 	return rows
 }
@@ -354,6 +389,55 @@ var setsWithoutCRD = map[string][]string{
 		"tolerations[].effect",
 		"tolerations[].operator",
 	},
+	"vm-agent": {
+		"daemonSetUpdateStrategy",
+		"dnsPolicy",
+		"image.pullPolicy",
+		"persistentVolumeClaimRetentionPolicy.whenDeleted",
+		"persistentVolumeClaimRetentionPolicy.whenScaled",
+		"statefulRollingUpdateStrategy",
+		"tolerations[].effect",
+		"tolerations[].operator",
+		"volumeMounts[].mountPropagation",
+		"volumeMounts[].recursiveReadOnly",
+	},
+	"vm-alert": {
+		"dnsPolicy",
+		"image.pullPolicy",
+		"tolerations[].effect",
+		"tolerations[].operator",
+		"volumeMounts[].mountPropagation",
+		"volumeMounts[].recursiveReadOnly",
+	},
+	"vm-alertmanager": {
+		"dnsPolicy",
+		"image.pullPolicy",
+		"persistentVolumeClaimRetentionPolicy.whenDeleted",
+		"persistentVolumeClaimRetentionPolicy.whenScaled",
+		"rollingUpdateStrategy",
+		"tolerations[].effect",
+		"tolerations[].operator",
+		"volumeMounts[].mountPropagation",
+		"volumeMounts[].recursiveReadOnly",
+	},
+	"vm-auth": {
+		"dnsPolicy",
+		"image.pullPolicy",
+		"tolerations[].effect",
+		"tolerations[].operator",
+		"volumeMounts[].mountPropagation",
+		"volumeMounts[].recursiveReadOnly",
+	},
+	"vm-single": {
+		"dnsPolicy",
+		"image.pullPolicy",
+		"storage.accessModes[]",
+		"storage.volumeMode",
+		"tolerations[].effect",
+		"tolerations[].operator",
+		"volumeMounts[].mountPropagation",
+		"volumeMounts[].recursiveReadOnly",
+	},
 }
 
 // TestMariadbServerUnsetPaths_EachTakesASetOff fails an entry of mariadb's list
@@ -407,6 +491,12 @@ func TestCRDSchemas_SetsTakeWhatTheCRDTakes(t *testing.T) {
 		"mariadb-physicalbackup":   &MariadbPhysicalBackupHandler{},
 		"mariadb-restore":          &MariadbRestoreHandler{},
 		"mariadb-sqljob":           &MariadbSqlJobHandler{},
+		"vm-agent":                 &VMAgentHandler{},
+		"vm-alert":                 &VMAlertHandler{},
+		"vm-alertmanager":          &VMAlertmanagerHandler{},
+		"vm-alertmanager-config":   &VMAlertmanagerConfigHandler{},
+		"vm-auth":                  &VMAuthHandler{},
+		"vm-single":                &VMSingleHandler{},
 		"clusterexternalsecret":    &ClusterExternalSecretHandler{},
 		"clustersecretstore":       &ClusterSecretStoreHandler{},
 		"externalsecret":           &ExternalSecretHandler{},
@@ -541,6 +631,10 @@ const cnpgTypes = "github.com/cloudnative-pg/cloudnative-pg/api/v1."
 // readCRDs holds, by component, the CRD CRDHoldsNoSet has decoded.
 var readCRDs sync.Map
 
+// vmTypes is the package of the VictoriaMetrics v1beta1 types in
+// crdFieldOverrides.
+const vmTypes = vmTypesPrefix + "api/v1beta1."
+
 // CRDHoldsNoSet reports whether the CRD of component has the field at path,
 // below spec, and puts no fixed set on it: dotted json names, "[]" after a list.
 func CRDHoldsNoSet(t *testing.T, component, path string) bool {
@@ -572,6 +666,15 @@ func CRDHoldsNoSet(t *testing.T, component, path string) bool {
 		node = *node.Items.Schema
 	}
 	return len(node.Enum) == 0
+}
+
+// VMCRDPutsNoSet reports whether component is a VictoriaMetrics kind whose CRD
+// puts no fixed set at path (crdSetPaths).
+func VMCRDPutsNoSet(component, path string) bool {
+	typ, ok := apiDepthKinds[component]
+	return ok && strings.HasPrefix(typ.PkgPath(), vmTypesPrefix) &&
+		!slices.Contains(crdSetPaths[component], path) &&
+		!slices.Contains(crdSetPaths[component], strings.TrimSuffix(path, "[]"))
 }
 
 // mdbTypes is the package of the mariadb-operator types in crdFieldOverrides.
@@ -641,6 +744,120 @@ var crdFieldCorrections = map[string]struct{ was, is string }{
 // the CRD leaves without one, or that two CRD schemas describe in different
 // words. An entry neither of the two needs fails the generator.
 var crdFieldOverrides = map[string]string{
+	vmTypes + "ArbitraryFSAccessThroughSMsConfig.deny":            "Whether scrape objects are refused access to files of the pod, such as a token or a TLS key.",
+	vmTypes + "ContainerSecurityContext.allowPrivilegeEscalation": "Whether a process may gain more privileges than its parent.",
+	vmTypes + "ContainerSecurityContext.capabilities":             "The Linux capabilities added to or dropped from the containers.",
+	vmTypes + "ContainerSecurityContext.privileged":               "Whether the containers run privileged.",
+	vmTypes + "ContainerSecurityContext.procMount":                "How /proc is mounted in the containers.",
+	vmTypes + "ContainerSecurityContext.readOnlyRootFilesystem":   "Whether the root filesystem of the containers is read-only.",
+	vmTypes + "EmbeddedHPA.maxReplicas":                           "The most replicas the autoscaler scales to.",
+	vmTypes + "EmbeddedHPA.metrics":                               "The metrics the autoscaler scales on.",
+	vmTypes + "EmbeddedHPA.minReplicas":                           "The fewest replicas the autoscaler scales to.",
+	vmTypes + "ImageConfig.alt":                                   "The alternative text of the image.",
+	vmTypes + "ImageConfig.href":                                  "The URL the image links to.",
+	vmTypes + "ImageConfig.source":                                "The URL of the image.",
+	vmTypes + "IncidentioConfig.http_config":                      "Settings of the HTTP client that sends the notification.",
+	vmTypes + "LinkConfig.href":                                   "The URL of the link.",
+	vmTypes + "LinkConfig.text":                                   "The text shown for the link.",
+	vmTypes + "MSTeamsV2Config.http_config":                       "Settings of the HTTP client that sends the notification.",
+	vmTypes + "MattermostAttachment.author_icon":                  "The URL of the icon beside the author name.",
+	vmTypes + "MattermostAttachment.author_link":                  "The URL the author name links to.",
+	vmTypes + "MattermostAttachment.author_name":                  "The author name shown in the attachment.",
+	vmTypes + "MattermostAttachment.color":                        "The colour of the bar beside the attachment.",
+	vmTypes + "MattermostAttachment.fallback":                     "The plain text shown where the attachment cannot be rendered.",
+	vmTypes + "MattermostAttachment.fields":                       "Titled values shown in the attachment.",
+	vmTypes + "MattermostAttachment.footer":                       "The text of the footer.",
+	vmTypes + "MattermostAttachment.footer_icon":                  "The URL of the icon beside the footer.",
+	vmTypes + "MattermostAttachment.image_url":                    "The URL of an image shown in the attachment.",
+	vmTypes + "MattermostAttachment.pretext":                      "The text shown above the attachment.",
+	vmTypes + "MattermostAttachment.text":                         "The text of the attachment.",
+	vmTypes + "MattermostAttachment.thumb_url":                    "The URL of a thumbnail shown beside the text.",
+	vmTypes + "MattermostAttachment.title":                        "The title of the attachment.",
+	vmTypes + "MattermostAttachment.title_link":                   "The URL the title links to.",
+	vmTypes + "MattermostConfig.http_config":                      "Settings of the HTTP client that sends the notification.",
+	vmTypes + "MattermostConfig.priority":                         "The priority of the posted message.",
+	vmTypes + "MattermostConfig.props":                            "Further properties of the posted message.",
+	vmTypes + "MattermostField.short":                             "Whether the value is short enough to stand beside another.",
+	vmTypes + "MattermostField.title":                             "The title of the value.",
+	vmTypes + "MattermostField.value":                             "The value shown.",
+	vmTypes + "MattermostPriority.persistent_notifications":       "Whether the mentioned users are notified again until they react.",
+	vmTypes + "MattermostPriority.priority":                       "The priority level of the message.",
+	vmTypes + "MattermostPriority.requested_ack":                  "Whether readers are asked to acknowledge the message.",
+	vmTypes + "MattermostProps.card":                              "The text of the card shown with the message.",
+	vmTypes + "Receiver.discord_configs":                          "Notifications sent to Discord.",
+	vmTypes + "Receiver.incidentio_configs":                       "Notifications sent to incident.io.",
+	vmTypes + "Receiver.jira_configs":                             "Issues opened in Jira.",
+	vmTypes + "Receiver.msteams_configs":                          "Notifications sent to Microsoft Teams.",
+	vmTypes + "Receiver.msteamsv2_configs":                        "Notifications sent to Microsoft Teams through a workflow webhook.",
+	vmTypes + "Receiver.rocketchat_configs":                       "Notifications sent to Rocket.Chat.",
+	vmTypes + "Receiver.sns_configs":                              "Notifications sent to Amazon SNS.",
+	vmTypes + "Receiver.telegram_configs":                         "Notifications sent to Telegram.",
+	vmTypes + "Receiver.webex_configs":                            "Notifications sent to Webex.",
+	vmTypes + "RocketchatAttachmentAction.msg":                    "The message the button posts.",
+	vmTypes + "RocketchatAttachmentAction.text":                   "The label of the button.",
+	vmTypes + "RocketchatAttachmentAction.type":                   "The type of the action, such as button.",
+	vmTypes + "RocketchatAttachmentAction.url":                    "The URL the button opens.",
+	vmTypes + "RocketchatAttachmentField.short":                   "Whether the value is short enough to stand beside another.",
+	vmTypes + "RocketchatAttachmentField.title":                   "The title of the value.",
+	vmTypes + "RocketchatAttachmentField.value":                   "The value shown.",
+	vmTypes + "RocketchatConfig.actions":                          "Buttons shown in the message.",
+	vmTypes + "RocketchatConfig.api_url":                          "The URL of the Rocket.Chat server.",
+	vmTypes + "RocketchatConfig.color":                            "The colour of the bar beside the message.",
+	vmTypes + "RocketchatConfig.emoji":                            "The emoji used as the avatar of the sender.",
+	vmTypes + "RocketchatConfig.fields":                           "Titled values shown in the message.",
+	vmTypes + "RocketchatConfig.http_config":                      "Settings of the HTTP client that sends the notification.",
+	vmTypes + "RocketchatConfig.icon_url":                         "The URL of the image used as the avatar of the sender.",
+	vmTypes + "RocketchatConfig.image_url":                        "The URL of an image shown in the message.",
+	vmTypes + "RocketchatConfig.link_names":                       "Whether names written in the message are turned into mentions.",
+	vmTypes + "RocketchatConfig.short_fields":                     "Whether the values are short enough to stand beside each other.",
+	vmTypes + "RocketchatConfig.text":                             "The text of the message.",
+	vmTypes + "RocketchatConfig.thumb_url":                        "The URL of a thumbnail shown in the message.",
+	vmTypes + "RocketchatConfig.title":                            "The title of the message.",
+	vmTypes + "RocketchatConfig.title_link":                       "The URL the title links to.",
+	vmTypes + "SlackAction.name":                                  "The name sent back when the action is used.",
+	vmTypes + "SlackAction.style":                                 "The style of the button, such as primary or danger.",
+	vmTypes + "SlackAction.text":                                  "The label of the button.",
+	vmTypes + "SlackAction.type":                                  "The type of the action, such as button.",
+	vmTypes + "SlackAction.url":                                   "The URL the button opens.",
+	vmTypes + "SlackAction.value":                                 "The value sent back when the action is used.",
+	vmTypes + "SlackConfig.callback_id":                           "The identifier sent back when an action of the message is used.",
+	vmTypes + "SlackConfig.color":                                 "The colour of the bar beside the message.",
+	vmTypes + "SlackConfig.fallback":                              "The plain text shown where the message cannot be rendered.",
+	vmTypes + "SlackConfig.footer":                                "The text of the footer.",
+	vmTypes + "SlackConfig.icon_emoji":                            "The emoji used as the icon of the sender.",
+	vmTypes + "SlackConfig.icon_url":                              "The URL of the image used as the icon of the sender.",
+	vmTypes + "SlackConfig.image_url":                             "The URL of an image shown in the message.",
+	vmTypes + "SlackConfig.link_names":                            "Whether names written in the message are turned into mentions.",
+	vmTypes + "SlackConfig.mrkdwn_in":                             "The parts of the message that are read as Slack markup.",
+	vmTypes + "SlackConfig.pretext":                               "The text shown above the message.",
+	vmTypes + "SlackConfig.short_fields":                          "Whether the values are short enough to stand beside each other.",
+	vmTypes + "SlackConfig.text":                                  "The text of the message.",
+	vmTypes + "SlackConfig.thumb_url":                             "The URL of a thumbnail shown beside the text.",
+	vmTypes + "SlackConfig.title":                                 "The title of the message.",
+	vmTypes + "SlackConfig.title_link":                            "The URL the title links to.",
+	vmTypes + "SlackConfig.username":                              "The name the message is posted under.",
+	vmTypes + "SlackConfirmationField.dismiss_text":               "The label of the button that cancels.",
+	vmTypes + "SlackConfirmationField.ok_text":                    "The label of the button that confirms.",
+	vmTypes + "SlackConfirmationField.text":                       "The question asked before the action runs.",
+	vmTypes + "SlackConfirmationField.title":                      "The title of the confirmation dialog.",
+	vmTypes + "SlackField.short":                                  "Whether the value is short enough to stand beside another.",
+	vmTypes + "SlackField.title":                                  "The title of the value.",
+	vmTypes + "SlackField.value":                                  "The value shown.",
+	vmTypes + "StreamAggrRule.ignore_first_intervals":             "The number of intervals after a start whose output is left out.",
+	vmTypes + "TargetRef.hosts":                                   "The host names routed to this target.",
+	vmTypes + "VMBackup.extraEnvs":                                "Further environment variables of the backup container.",
+	vmTypes + "VMScrapeParams.no_stale_markers":                   "Whether no staleness marker is written when a series disappears.",
+	vmTypes + "VMScrapeParams.scrape_align_interval":              "The interval the scrape times of the target are aligned to.",
+	vmTypes + "VMScrapeParams.scrape_offset":                      "The offset of the scrape time within each interval.",
+	vmTypes + "VMScrapeParams.stream_parse":                       "Whether a response is parsed while it is read, which saves memory for a large target.",
+	vmTypes + "VMUserIPFilters.allow_list":                        "The addresses and ranges allowed to send requests.",
+	vmTypes + "VMUserIPFilters.deny_list":                         "The addresses and ranges refused.",
+	vmTypes + "WechatConfig.agent_id":                             "The ID of the WeChat Work application that sends the message.",
+	vmTypes + "WechatConfig.message_type":                         "The type of the message, such as text or markdown.",
+	vmTypes + "WechatConfig.to_party":                             "The departments that receive the message.",
+	vmTypes + "WechatConfig.to_tag":                               "The tags whose members receive the message.",
+	vmTypes + "WechatConfig.to_user":                              "The users that receive the message.",
+
 	"github.com/cert-manager/cert-manager/pkg/apis/acme/v1.ACMEIssuerDNS01ProviderAcmeDNS.host":                 "The address of the ACME-DNS server.",
 	"github.com/cert-manager/cert-manager/pkg/apis/acme/v1.ACMEIssuerDNS01ProviderAkamai.serviceConsumerDomain": "The host of the Akamai API client.",
 	"github.com/cert-manager/cert-manager/pkg/apis/acme/v1.ACMEIssuerDNS01ProviderCloudDNS.project":             "The Google Cloud project the DNS zone is in.",
@@ -787,6 +1004,40 @@ type crdFieldReader struct {
 	t *testing.T
 	// found is by type and then json name, "" being the type as a list item.
 	found map[string]map[string]*crdFieldReading
+	// setPaths, for a VictoriaMetrics row, gathers the paths of the row's CRD
+	// that have a fixed set; nil for another row.
+	setPaths map[string]bool
+	// component is the row's, which starts each path walk is given.
+	component string
+}
+
+// isVMType says typ, or what it is a pointer, list or map of, is a type of the
+// VictoriaMetrics operator.
+func isVMType(typ reflect.Type) bool {
+	for typ.Kind() == reflect.Pointer || typ.Kind() == reflect.Slice || typ.Kind() == reflect.Map {
+		typ = typ.Elem()
+	}
+	return strings.HasPrefix(typ.PkgPath(), vmTypesPrefix)
+}
+
+// unread records the fields of the VictoriaMetrics type typ, and of those below
+// it, that sit at a node the CRD leaves open: they have no text from there, so
+// one the CRD gives nowhere else comes from crdFieldOverrides.
+func (r crdFieldReader) unread(typ reflect.Type) {
+	for typ.Kind() == reflect.Pointer || typ.Kind() == reflect.Slice || typ.Kind() == reflect.Map {
+		typ = typ.Elem()
+	}
+	if typ.Kind() != reflect.Struct {
+		return
+	}
+	eachJSONField(typ, func(owner reflect.Type, name string, f reflect.StructField) {
+		if !describesItself(owner) {
+			r.at(owner, name)
+		}
+		if isVMType(f.Type) {
+			r.unread(f.Type)
+		}
+	})
 }
 
 func (r crdFieldReader) at(typ reflect.Type, name string) *crdFieldReading {
@@ -811,6 +1062,9 @@ func record(seen map[string]string, value, path string) {
 func (r crdFieldReader) walk(typ reflect.Type, node apiextensionsv1.JSONSchemaProps, path string, sets bool) {
 	typ = baseType(typ)
 	switch {
+	case freeJSON(typ):
+	case isVMType(typ) && len(node.Properties) == 0 && node.Items == nil && node.AdditionalProperties == nil:
+		r.unread(typ)
 	case typ.Kind() == reflect.Slice && node.Items != nil && node.Items.Schema != nil:
 		elem, item := baseType(typ.Elem()), *node.Items.Schema
 		if elem.Kind() == reflect.Struct && !describesItself(elem) && item.Description != "" {
@@ -827,12 +1081,22 @@ func (r crdFieldReader) walk(typ reflect.Type, node apiextensionsv1.JSONSchemaPr
 			child, ok := node.Properties[name]
 			at := path + "." + name
 			if !ok {
+				// A VictoriaMetrics CRD leaves a node open to fields it does
+				// not name; such a field is one of those without a text.
+				if isVMType(owner) && node.XPreserveUnknownFields != nil && *node.XPreserveUnknownFields {
+					r.at(owner, name)
+					r.unread(f.Type)
+					return
+				}
 				if !describesItself(owner) {
 					r.t.Errorf("the CRD does not name %s", at)
 				}
 				return
 			}
 			named[name] = true
+			if r.setPaths != nil && r.set(child) != "" {
+				r.setPaths[strings.TrimPrefix(at, r.component+".")] = true
+			}
 			if !describesItself(owner) {
 				reading := r.at(owner, name)
 				record(reading.docs, crdText(child.Description), at)
@@ -893,9 +1157,9 @@ func crdText(doc string) string {
 func crdTables(t *testing.T) []byte {
 	t.Helper()
 	reader := crdFieldReader{t: t, found: map[string]map[string]*crdFieldReading{}}
+	var paths strings.Builder
 	for _, row := range crdFieldRows() {
-		crd := generatedKindCRDOf(t, row.component)
-		version := generatedKindCRDVersion(row.component)
+		crd, version := rowCRD(t, row)
 		at := slices.IndexFunc(crd.Spec.Versions, func(v apiextensionsv1.CustomResourceDefinitionVersion) bool { return v.Name == version })
 		if at < 0 {
 			t.Fatalf("the CRD of %s serves no %s", row.component, version)
@@ -904,7 +1168,18 @@ func crdTables(t *testing.T) []byte {
 		if row.under != "" {
 			node, path = node.Properties[row.under], path+"."+row.under
 		}
+		reader.component, reader.setPaths = row.component, nil
+		if isVMType(row.typ) {
+			reader.setPaths = map[string]bool{}
+		}
 		reader.walk(row.typ, node, path, row.sets)
+		if len(reader.setPaths) > 0 {
+			fmt.Fprintf(&paths, "%q: {\n", row.component)
+			for _, at := range slices.Sorted(maps.Keys(reader.setPaths)) {
+				fmt.Fprintf(&paths, "%q,\n", at)
+			}
+			paths.WriteString("},\n")
+		}
 	}
 
 	used := map[string]bool{}
@@ -968,7 +1243,11 @@ func crdTables(t *testing.T) []byte {
 		"// describes the type as the item of a list.\n" +
 		"var crdDescriptions = map[string]map[string]string{\n" + docs.String() + "}\n\n" +
 		"// crdFieldSets are the CRDs' enums of those fields, keyed the same way.\n" +
-		"var crdFieldSets = map[string]map[string][]any{\n" + sets.String() + "}\n"
+		"var crdFieldSets = map[string]map[string][]any{\n" + sets.String() + "}\n\n" +
+		"// crdSetPaths are, by VictoriaMetrics kind, the paths below its spec at which\n" +
+		"// its CRD has an enum, dotted json names with \"[]\" after a list and \".*\" after\n" +
+		"// a map.\n" +
+		"var crdSetPaths = map[string][]string{\n" + paths.String() + "}\n"
 	formatted, err := format.Source([]byte(source))
 	if err != nil {
 		t.Fatalf("format %s: %v", crdFieldsFile, err)

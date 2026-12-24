@@ -691,6 +691,12 @@ func (w *enumWalk) set(path string, owner reflect.Type, field string, typ reflec
 	if len(enum) == 0 && crdDecides && components.CRDHoldsNoSet(w.t, w.kind, path) {
 		return
 	}
+	// A VictoriaMetrics kind gains no set below a property but its CRD's. The
+	// sets it declares besides are rows of setsWithoutCRD, which fails on a
+	// row that publishes none.
+	if len(enum) == 0 && components.VMCRDPutsNoSet(w.kind, path) {
+		return
+	}
 	key := w.kind + "." + path
 	open := enumOpenFields[key]
 	for _, below := range enumOpenBelow {

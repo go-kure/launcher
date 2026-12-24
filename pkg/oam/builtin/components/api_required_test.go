@@ -17,6 +17,9 @@ import (
 	"github.com/go-kure/launcher/pkg/oam/builtin/registry"
 )
 
+// vmTypesPath starts the package path of each VictoriaMetrics API type.
+const vmTypesPath = "github.com/go-kure/kure/pkg/kubernetes/victoriametrics/"
+
 // requiredBelow appends the path of every required field at or below node, "[]"
 // after the key of a list and "k" for the key of a map.
 func requiredBelow(path []string, node oam.PropertySchema, out *[][]string) {
@@ -109,7 +112,8 @@ func completed(value any, node oam.PropertySchema, path []string) any {
 // marked Required wherever a full-depth kind publishes it below a top-level
 // property, and that each row is published somewhere. It walks the Go types, so
 // it takes nothing from the marks it checks. It skips the fields listed in
-// apiUnchecked.
+// apiUnchecked, and the VictoriaMetrics kinds, which mark the fields of their
+// CRD's required lists alone (TestVMKinds_KeepSetsAndMarks).
 func TestAPIRequired_IsPublishedAtEveryPosition(t *testing.T) {
 	handlers := registry.ComponentHandlers()
 	published := map[string]bool{}
@@ -142,6 +146,9 @@ func TestAPIRequired_IsPublishedAtEveryPosition(t *testing.T) {
 		}
 	}
 	for _, kind := range slices.Sorted(maps.Keys(components.APIDepthKinds)) {
+		if strings.HasPrefix(components.APIDepthKinds[kind].PkgPath(), vmTypesPath) {
+			continue
+		}
 		provider, ok := handlers[kind].(oam.PropertySchemaProvider)
 		if !ok {
 			t.Fatalf("%s: no component handler with a schema", kind)
