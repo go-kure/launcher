@@ -79,6 +79,25 @@ func TestLoad_Valid(t *testing.T) {
 	}
 }
 
+// The strict decode reads the text for itself, so a date is its text there too: in a default of
+// a model and of a trait document.
+func TestLoadReadsADateAsItsText(t *testing.T) {
+	m, err := Load([]byte(strings.Replace(validModel, "default: 2\n", "default: 2\n    day:\n      type: string\n      default: 2026-01-01\n", 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := m.Spec.Inputs["day"].Default; got != "2026-01-01" {
+		t.Errorf("model default = %#v", got)
+	}
+	tr, err := LoadTrait([]byte(strings.Replace(validTrait, "default: /metrics", "default: 2026-01-01", 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := tr.Spec.Inputs["path"].Default; got != "2026-01-01" {
+		t.Errorf("trait default = %#v", got)
+	}
+}
+
 func TestModel_Identity(t *testing.T) {
 	m, err := Load([]byte(validModel))
 	if err != nil {

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/go-kure/launcher/pkg/errors"
@@ -64,6 +65,18 @@ func scrubJSONDecodeError[T any](err error, data []byte) error {
 	// tree of it: a key given twice in a value that serializes itself is one key in
 	// a tree, and the first of the two is the one the decoder may have refused.
 	inputs := unreadableStrings(data)
+	// A time field of a Kubernetes type: the parser's own text names no field and gives the
+	// form as Go's layout.
+	var badTime *time.ParseError
+	if errors.As(err, &badTime) {
+		if path, _, found := failingJSONFieldPath(owner, tree); found && path != "" {
+			const form = "a date and time is written in RFC 3339 form, as in 2030-01-01T00:00:00Z"
+			if quotesAny(err.Error(), inputs) {
+				return errors.Errorf("%s: %s", path, form)
+			}
+			return errors.Errorf("%s: %s: %w", path, form, err)
+		}
+	}
 	var typed *json.UnmarshalTypeError
 	if errors.As(err, &typed) {
 		quoted := typed.Value

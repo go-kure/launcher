@@ -56,6 +56,8 @@ a token with a space and a percent-encoded name are not.
   strings and the field are read from the JSON text the decoder read, so a member a value holds
   twice is seen, and a string of fewer than four characters is not taken to be quoted, since a
   decoder's own text holds `:` and `/` anyway.
+- A date and time that a Kubernetes time type does not read is refused with the path of its field
+  and the form to write: RFC 3339, as in `2030-01-01T00:00:00Z`. A date with no time is one such.
 - An unknown key is quoted only where it is Readable, and is `[a key that could not be read]`
   otherwise. `UnknownJSONFieldPath` writes keys the same way, so a caller that prints its path prints
   no key either, and so do the refusals of a key given twice and of two spellings of one field where

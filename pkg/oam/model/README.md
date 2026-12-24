@@ -86,8 +86,9 @@ and no `patches`. A file with more than one YAML document is refused. YAML ancho
 an anchor defined earlier and merge keys (`<<` as a mapping key) are refused with their line,
 because they hide duplicate keys. The same text `<<` as a value is the string `<<` and loads.
 An alias whose anchor is not defined earlier in the document is refused by the
-YAML parser, with its own error and no line. A map key that YAML reads as a timestamp, such as
-an unquoted `2026-01-01`, is refused with its line (`oam.CheckMapKeys`): quote it, with no `!!timestamp` tag. Each entry of
+YAML parser, with its own error and no line. A file is read as every authored document is
+(`oam.ReadAuthored`): an unquoted date or time, such as `2026-01-01`, is its text, as a value and
+as a map key, and a map key that is a number or a boolean is its text as written. Each entry of
 `types` must be a known type name, so `types: [""]` is refused. A union needs at least two
 different types, each a scalar type (`string`, `integer`, `number` or `boolean`) or `array`, at every
 depth of a schema. An `array` member takes the `items` of the node that lists it. So
@@ -348,7 +349,8 @@ as they are. `yaml.encode` indents by two spaces and ends with a newline.
 **Times.** A package builds the same on every machine, so nothing is read from the machine's time
 zones. `timestamp` of a text gives a time whose zone is the offset written in the text, so
 `string()` of it, and of a sum or difference with a duration, keeps that offset. The same holds for a
-time that a property or a default holds, as an unquoted YAML timestamp does. (cel-go alone gives the
+`time.Time` that a Go program puts in a property or a default; a document gives a date or a time as
+its text. (cel-go alone gives the
 machine's zone where the offset is that zone's, and the sum then follows its summer time.) A time
 function with a zone takes `'UTC'`, the empty text or an offset such as `'+01:00'`. A zone name
 such as `'Europe/Brussels'` or `'Local'` is refused when the call runs, because cel-go would read its
@@ -379,13 +381,14 @@ zero is `0`, also where the Kubernetes library gives `NaN` (`quantity('0e999')`)
 - `json.parse` reads a `\u` escape of half a surrogate pair as U+FFFD.
 - `json.parse` refuses a number written with more than 100 characters: its text is converted again
   at every read, which the price of the parse does not cover.
-- `yaml.parse` gives an unquoted date as a time text: `d: 2026-01-01` gives
-  `2026-01-01T00:00:00Z`. Quote the date in the text to keep it as written. A map key that YAML
-  reads as a date or a time is refused: quote it.
+- `yaml.parse` reads a date, and a map key that is a number or a boolean, as a document does: each
+  is its text, so `d: 2026-01-01` gives `2026-01-01` and `010: x` has the key `010`. For such a text
+  cel-go reads a copy written again, with block collections indented by two spaces. The copy is held
+  to 1,000,000 bytes, and reading it is paid from the steps of the evaluation too.
 - `yaml.parse` gives none for a text with a second document (`---`), so `.orValue({})` hides it.
 - `json.parse` gives none for a text that is no JSON. It refuses an object with two members of one
   name. `yaml.parse` refuses an alias, a merge key (`<<`), a map with two keys that have the same
-  text or value, such as `1` and `"1"`, `.inf` and `.nan`, and a `!!binary` value that is not UTF-8
+  text, such as `1` and `"1"`, `.inf` and `.nan`, and a `!!binary` value that is not UTF-8
   text. It gives that error wherever the refused part stands, in a later document and inside a key
   that is a map or a list too. An alias whose anchor does not exist is a text that does not parse,
   so it gives none.

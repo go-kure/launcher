@@ -34,12 +34,12 @@ func TestBuildCommand_DateInATraitIsItsText(t *testing.T) {
 		},
 		{
 			name: "external secret template data",
-			app:  webApp("external-secret", "{secretName: creds, data: [{secretKey: A}], target: {template: {data: {since: "+at+"}}}}"),
+			app:  webApp("external-secret", "{secretName: creds, secretStoreRef: {name: store}, data: [{secretKey: A, remoteRef: {key: a}}], target: {template: {data: {since: "+at+"}}}}"),
 			want: []string{`since: "` + at + `"`},
 		},
 		{
 			name: "external secret tags",
-			app:  webApp("external-secret", "{secretName: creds, dataFrom: [{find: {tags: {day: 2026-01-01}}}]}"),
+			app:  webApp("external-secret", "{secretName: creds, secretStoreRef: {name: store}, dataFrom: [{find: {tags: {day: 2026-01-01}}}]}"),
 			want: []string{`day: "2026-01-01"`},
 		},
 		{

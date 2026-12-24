@@ -921,8 +921,8 @@ func validatePropertyValue(schema PropertySchema, value any, path string) (any, 
 		return value, nil
 	}
 	if schema.GoValue && isGoValue(value) {
-		// An unquoted date is a time.Time, written as a string that no fixed
-		// set holds, so under an Enum it goes on to the type check.
+		// A time.Time, which only a Go program gives, is written as a string that
+		// no fixed set holds, so under an Enum it goes on to the type check.
 		if _, date := value.(time.Time); !date || len(schema.Enum) == 0 {
 			return value, nil
 		}
@@ -1159,8 +1159,8 @@ func isByteSlice(value any) bool {
 }
 
 // isGoValue reports a value that says itself how it is written: a struct or a
-// pointer, a json.Marshaler (a json.RawMessage among them) or a json.Number. Of
-// these a document decodes only to a time.Time, from an unquoted date.
+// pointer, a json.Marshaler (a json.RawMessage among them) or a json.Number. A
+// document decodes to none of these (ReadAuthored).
 func isGoValue(value any) bool {
 	switch value.(type) {
 	case json.Marshaler, json.Number:

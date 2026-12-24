@@ -474,6 +474,10 @@ component, and a late component making the source a Flux object names, are admit
 | `--model` | [Component model](#component-models) or [trait](#trait-documents) file (repeatable). Loaded with the package's `models/` directory, each document after the documents it names. |
 | `--strict-capabilities` | Error (instead of warn) on unvalidated custom capabilities. |
 
+Every document, the values file and the `EnvironmentSet` file are read the same way: an unquoted
+date or time, such as `2026-01-01`, is its text, and a map key that is a number or a boolean is its
+text as written, so `0x10` stays `0x10`. Number and boolean values keep their type.
+
 With `--output`, the written file is named `<app.Metadata.Name>.yaml` inside that
 directory. `Metadata.Name` is safe to use unescaped here because parsing already
 rejects any Application whose name fails `validation.IsDNS1123Subdomain` (see the

@@ -137,15 +137,12 @@ func coerceValue(v any, decl *ParameterDecl) (any, error) {
 		}
 	case "string":
 		switch v.(type) {
-		case map[string]any, []any:
+		case map[string]any, map[any]any, []any:
 			return nil, errors.Errorf("parameter %q (type string): got %T, expected a string scalar value", decl.Name, v)
-		case map[any]any, time.Time:
-			// printed, a time holds the name of the zone of the machine
-			return nil, errors.Errorf("parameter %q (type string): got %T, expected a string: write the value in quotes", decl.Name, v)
 		case nil:
 			return nil, errors.Errorf("parameter %q (type string): null is not a valid string value", decl.Name)
 		default:
-			return fmt.Sprintf("%v", v), nil
+			return scalarText(v), nil
 		}
 	case "array", "object":
 		if _, isStr := v.(string); isStr {
@@ -264,7 +261,7 @@ func buildEffectiveValues(schema []ParameterDecl, coerced map[string]any) (map[s
 						"only earlier parameters may be referenced in defaults", p.Name, name)
 				return match
 			}
-			return fmt.Sprintf("%v", val)
+			return scalarText(val)
 		})
 		if resolveErr != nil {
 			return nil, resolveErr
@@ -302,6 +299,16 @@ func coerceStringToType(s, paramType, paramName string) (any, error) {
 	default:
 		return s, nil
 	}
+}
+
+// scalarText is a parameter value as the text put into a string. A document gives no time.Time, but
+// a caller of ResolveParameters can: it is written RFC 3339 with its own offset, since printed it
+// would hold the name of a zone.
+func scalarText(v any) string {
+	if t, ok := v.(time.Time); ok {
+		return t.Format(time.RFC3339Nano)
+	}
+	return fmt.Sprintf("%v", v)
 }
 
 // substituteNodes walks a yaml.Node tree and substitutes ${name} placeholders in scalar nodes.
@@ -368,11 +375,6 @@ func substituteScalar(node *yaml.Node, schema map[string]*ParameterDecl, effecti
 			if err := repl.Encode(val); err != nil {
 				return errors.Wrapf(err, "parameter %q (type %s): encoding the value", name, decl.Type)
 			}
-			// Here, and not only in the application's check: written inside a flow mapping, a
-			// time key is quoted and reads as text.
-			if key := timestampKey(&repl); key != nil {
-				return errors.Wrapf(timestampKeyError(key.Value), "parameter %q (type %s)", name, decl.Type)
-			}
 			// The anchor stays on the node, so an alias to it resolves to the
 			// substituted value.
 			repl.Anchor = node.Anchor
@@ -387,7 +389,7 @@ func substituteScalar(node *yaml.Node, schema map[string]*ParameterDecl, effecti
 			node.Tag = "!!bool"
 			node.Style = 0
 		default: // "string"
-			node.Value = fmt.Sprintf("%v", val)
+			node.Value = scalarText(val)
 			node.Tag = "!!str"
 			node.Style = yaml.DoubleQuotedStyle
 		}
@@ -416,7 +418,7 @@ func substituteScalar(node *yaml.Node, schema map[string]*ParameterDecl, effecti
 				"parameter %q (type %s) cannot be used in inline string substitution", name, decl.Type)
 			return match
 		}
-		return fmt.Sprintf("%v", val)
+		return scalarText(val)
 	})
 	if inlineErr != nil {
 		return inlineErr

@@ -2391,7 +2391,8 @@ the order of item 6.
    a string, `"` and `\` are written `\"` and `\\`; backspace, form feed, newline, carriage return and
    tab as `\b`, `\f`, `\n`, `\r` and `\t`; any other character below U+0020, and U+2028 and U+2029,
    as `\u` and four lowercase hex digits; every other character stands as itself, `<`, `>` and `&`
-   included. A null is `null`. A number, a boolean or a date stands as its YAML type, a space and its
+   included. A null is `null`. A date or a time is a string, quoted or not, as in every document
+   launcher reads. A number or a boolean stands as its YAML type, a space and its
    text as written (`!!int 0x1A`, `!!float 1.50`, `!!bool True`), because the same text loads
    differently into a text field and a number field. So `0x1A` and `26` differ. That text is the
    scalar as YAML reads it, without quotes and with its escapes resolved: `!!int "\x31"` stands as

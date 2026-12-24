@@ -652,9 +652,8 @@ every map, slice, array and interface that it reaches in the properties and in e
 properties. A write to one of these stays in the answer and never reaches the document or the
 lowering. A pointer is shared, with everything behind it. A struct is copied by value, so a scalar
 field of a struct is not shared, but a pointer, a map or a slice inside a struct is. A document
-parsed from YAML or JSON holds no pointer, but it can hold a struct: an unquoted timestamp becomes
-a `time.Time`, and the copy shares the pointer inside it. A component that a Go program builds can
-also hold a pointer, and a provider that writes through a pointer, or through a map or a slice
+parsed from YAML or JSON holds no pointer and no struct. A component that a Go program builds can
+hold a pointer, and a provider that writes through a pointer, or through a map or a slice
 inside a struct, changes the caller's value. A provider must not do this. The copy that authored
 validation makes of the document (`ValidateAuthoredPropertiesWithCapabilities` and the
 feature-gate check) follows the same rule: it shares a pointer, and what a struct holds by

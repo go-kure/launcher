@@ -353,6 +353,13 @@ func (l *loader) addDocument(name string, data []byte, index int, node *yaml.Nod
 	} else {
 		checkValues(node, func(line int, format string, args ...any) { l.fail(name, line, format, args...) })
 	}
+	// After the check, which refuses a key that is no string: here only a date changes, to its
+	// text, so that a quoted and an unquoted date are one content.
+	if len(l.failures) == before {
+		if _, err := oam.ReadAuthored(node); err != nil {
+			l.failErr(name, err.Error())
+		}
+	}
 	passed := len(l.failures) == before
 	// The path annotation says where a packed document goes back to.
 	metadata := field(node.Content[0], "metadata")
@@ -449,11 +456,9 @@ func (l *loader) decodePackage(src packageSource) *Package {
 		return nil
 	}
 	// The whole stream is decoded again, so that an error names the line of the file.
-	dec := yaml.NewDecoder(bytes.NewReader(src.data))
-	dec.KnownFields(true)
+	dec := oam.NewAuthoredDecoder(src.data)
 	for range src.index {
-		var skipped yaml.Node
-		if err := dec.Decode(&skipped); err != nil {
+		if err := dec.Skip(); err != nil {
 			l.failErr(src.path, err.Error())
 			return nil
 		}

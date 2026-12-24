@@ -183,8 +183,7 @@ func fsCRD(fsys fs.FS, dir string) crdReader {
 // its handler.
 func parse(data []byte, name string, readCRD crdReader) (*Handler, error) {
 	var doc document
-	dec := yaml.NewDecoder(bytes.NewReader(data))
-	dec.KnownFields(true)
+	dec := oam.NewAuthoredDecoder(data)
 	if err := dec.Decode(&doc); err != nil {
 		return nil, errors.Wrapf(err, "parsing component definition %q", name)
 	}

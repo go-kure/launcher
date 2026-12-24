@@ -48,21 +48,29 @@ func TestLongYAMLNumberIsReadOnce(t *testing.T) {
 	}
 }
 
-// yaml.v3 reads an unquoted date or time as a timestamp, and cel-go names a map key by the
-// text Go prints for it, which names the time zone of the machine for an offset.
-func TestTimestampKeyIsRefused(t *testing.T) {
-	for _, key := range []string{
-		"2026-01-01",
-		"2026-01-01T00:00:00Z",
-		"2026-01-01T00:00:00+00:00",
-		"2026-01-01T00:00:00-05:00",
-		"!!timestamp 2026-01-01",
-		"{a: 1, 2026-01-01: 2}\n# ",
+// yaml.parse reads a date, and a map key that is a number or a boolean, as a document does: each
+// is its text.
+func TestParsedKeysAndDatesAreTheirText(t *testing.T) {
+	for expr, text := range map[string]string{
+		"'2026-01-01' in yaml.parse(inputs.image).value()":                      "2026-01-01: x",
+		"'2026-01-01T00:00:00+00:00' in yaml.parse(inputs.image).value()":       "2026-01-01T00:00:00+00:00: x",
+		"'2026-01-01T00:00:00-05:00' in yaml.parse(inputs.image).value()":       "2026-01-01T00:00:00-05:00: x",
+		"'2026-01-02' in yaml.parse(inputs.image).value()":                      "!!timestamp 2026-01-02: x",
+		"yaml.parse(inputs.image).value()['8080'] == 'x'":                       "8080: x",
+		"yaml.parse(inputs.image).value()['0x10'] == 'x'":                       "0x10: x",
+		"yaml.parse(inputs.image).value()['True'] == 'x'":                       "True: x",
+		"yaml.parse(inputs.image).value()['1.0'] == 1":                          "1.0: 1.0",
+		"yaml.parse(inputs.image).value()['-0.0'] == 'a'":                       "{-0.0: a, \"-0\": b}",
+		"yaml.parse(inputs.image).value()['0x1'] == 'b'":                        "{1: a, 0x1: b}",
+		"yaml.parse(inputs.image).value().d == '2026-01-01'":                    "d: 2026-01-01",
+		"yaml.parse(inputs.image).value()[1].l[0] == '2026-01-01'":              "[1, {l: [2026-01-01]}]",
+		"yaml.parse(inputs.image, map).value().n == 8":                          "{n: 010, 2026-01-01: x}",
+		"!yaml.parse(inputs.image).hasValue()":                                  "a: 2026-01-01\n---\nb: 2",
+		"yaml.parse(inputs.image).value().s == 'a long  text\\nwith two lines'": "{1: x, s: \"a long  text\\nwith two lines\"}",
 	} {
-		text := key + ": x"
-		got, err := evalText(t, "yaml.parse(inputs.image).orValue({}).size()", text)
-		if err == nil || errors.Is(err, ErrCostLimit) || !strings.Contains(err.Error(), "quote it") {
-			t.Errorf("%q: got %v, %v, want the refusal", text, got, err)
+		got, err := evalText(t, expr, text)
+		if err != nil || got != true {
+			t.Errorf("%s of %q: got %v, %v, want true", expr, text, got, err)
 		}
 	}
 	for expr, text := range map[string]string{
@@ -77,12 +85,41 @@ func TestTimestampKeyIsRefused(t *testing.T) {
 	}
 }
 
-// A timestamp as a value keeps the offset of its text, whatever the zone of the machine is.
+// The text that cel-go reads in place of a text with a date can be far longer, since a block is
+// indented: it is held to the size of a value.
+func TestParsedTextWrittenAgainIsBounded(t *testing.T) {
+	// maps inside one another, indented by one space, which the written text indents by two
+	nest := func(depth int, value string) string {
+		var b strings.Builder
+		for i := range depth {
+			b.WriteString(strings.Repeat(" ", i) + "a:\n")
+		}
+		b.WriteString(strings.Repeat(" ", depth) + "d: " + value + "\n")
+		return b.String()
+	}
+	for _, tc := range []struct {
+		name, expr, text string
+		stops            bool
+	}{
+		{"the written text is too long", "yaml.parse(inputs.image).hasValue()", nest(1200, "2026-01-01"), true},
+		{"and is not written for a string", "yaml.parse(inputs.image).hasValue()", nest(1200, "x"), false},
+		// the price of the call counts the text of the expression, half as long as what is read
+		{"the written text is paid for", "lists.range(15).all(i, yaml.parse(inputs.image).hasValue())", nest(600, "2026-01-01"), true},
+		{"and a string alone is not", "lists.range(15).all(i, yaml.parse(inputs.image).hasValue())", nest(600, "x"), false},
+	} {
+		got, err := evalText(t, tc.expr, tc.text)
+		if stopped := errors.Is(err, ErrCostLimit); stopped != tc.stops || !tc.stops && (err != nil || got != true) {
+			t.Errorf("%s: got %v, %v", tc.name, got, err)
+		}
+	}
+}
+
+// A date or a time as a value keeps its text, whatever the zone of the machine is.
 func TestTimestampValueDoesNotFollowTheZone(t *testing.T) {
 	local := time.Local
 	t.Cleanup(func() { time.Local = local })
 	const text = "[2026-01-01T00:00:00-05:00, 2026-07-01T00:00:00+01:00, 2026-01-01T00:00:00+00:00, 2026-01-01]"
-	want := `["2026-01-01T00:00:00-05:00","2026-07-01T00:00:00+01:00","2026-01-01T00:00:00Z","2026-01-01T00:00:00Z"]`
+	want := `["2026-01-01T00:00:00-05:00","2026-07-01T00:00:00+01:00","2026-01-01T00:00:00+00:00","2026-01-01"]`
 	for _, name := range []string{"America/New_York", "Europe/London"} {
 		zone, err := time.LoadLocation(name)
 		if errors.Is(err, os.ErrNotExist) {

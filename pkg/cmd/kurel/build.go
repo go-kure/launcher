@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
-	"gopkg.in/yaml.v3"
 
 	"github.com/go-kure/launcher/pkg/errors"
 	libkurel "github.com/go-kure/launcher/pkg/kurel"
@@ -228,7 +227,7 @@ func loadSuppliedValues(opts *buildOptions) (map[string]any, error) {
 			return nil, errors.Wrapf(err, "reading values file %q", opts.valuesPath)
 		}
 		var raw any
-		if err := yaml.Unmarshal(data, &raw); err != nil {
+		if err := oam.DecodeAuthored(data, &raw); err != nil {
 			return nil, errors.Wrapf(err, "parsing values file %q", opts.valuesPath)
 		}
 		if raw == nil {

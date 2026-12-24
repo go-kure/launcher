@@ -84,13 +84,12 @@ func decodeDocument(data []byte, v any) (*yaml.Node, error) {
 	if err := refuseIndirection(&root); err != nil {
 		return nil, err
 	}
-	if line, err := oam.CheckMapKeys(data); err != nil {
-		return nil, errors.Errorf("model: line %d: %w", line, err)
+	// for the checks of the tree; the decoder below reads the bytes for itself
+	if _, err := oam.ReadAuthored(&root); err != nil {
+		return nil, errors.Errorf("model: %w", err)
 	}
 
-	strict := yaml.NewDecoder(bytes.NewReader(data))
-	strict.KnownFields(true)
-	if err := strict.Decode(v); err != nil {
+	if err := oam.NewAuthoredDecoder(data).Decode(v); err != nil {
 		if located := locateTagError(&root, err); located != nil {
 			return nil, located
 		}
