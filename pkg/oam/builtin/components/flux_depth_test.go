@@ -161,8 +161,8 @@ values: {replicaCount: 2}
 }
 
 // A null at a published path does not turn a refused document into one that
-// builds, and does not change what it builds: a handler that refuses a field
-// whatever its value must still see it, so such a field is not published.
+// builds, and does not change what it builds. The inert fields of a HelmChart
+// template are the exception, held by TestFluxDepth_InertChartFields.
 func TestFluxDepth_NullFieldsBuildAsWritten(t *testing.T) {
 	build := func(kind string, props map[string]any) (string, error) {
 		config, err := registry.ComponentHandlers()[kind].ToApplicationConfig(&oam.Component{Name: "web", Type: kind, Properties: props}, "data")
@@ -221,9 +221,10 @@ func TestFluxDepth_NullFieldsBuildAsWritten(t *testing.T) {
 				if strings.HasPrefix(path, "chart") && kind != "helmrelease" && kind != "helmchart" {
 					continue
 				}
-				// Held by TestFluxDepth_InertChartFields: the handler refuses a
-				// null handed to it directly, which no document does.
-				if _, inert := fluxInertChartFields[strings.TrimPrefix(path, "chart/spec/")]; inert && kind == "helmrelease" {
+				// A HelmChart template refuses a null handed to the handler
+				// directly, which the schema check drops first. A template of
+				// kind OCIRepository reads these fields, and is compared.
+				if _, inert := fluxInertChartFields[strings.TrimPrefix(path, "chart/spec/")]; inert && kind == "helmrelease" && helmChartTemplate(base()) {
 					continue
 				}
 				document := func() map[string]any {
@@ -248,6 +249,13 @@ func TestFluxDepth_NullFieldsBuildAsWritten(t *testing.T) {
 	if compared < 500 {
 		t.Errorf("compared %d paths, want every nested path of the Flux kinds", compared)
 	}
+}
+
+// helmChartTemplate reports whether props writes a chart template of kind
+// HelmChart, the default.
+func helmChartTemplate(props map[string]any) bool {
+	chart, ok := props["chart"].(map[string]any)
+	return ok && chart["kind"] == nil
 }
 
 // fluxInertChartFields are the fields below chart.spec that a chart template of
