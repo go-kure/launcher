@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
+
 	"github.com/go-kure/launcher/pkg/oam"
 )
 
@@ -301,6 +303,19 @@ func TestHandRefusedRequired_RefusedByBuild(t *testing.T) {
 			t.Fatalf("%s is not measured by requiredWrittenKinds", component)
 		}
 		schema := k.schema(t)
+		// A CRD types no path below an object it leaves open, so a sample of a
+		// match expression there is typed here: Exists takes no values.
+		for path := range handRefusedRequired[component] {
+			if _, typed := schema.props[path]; typed {
+				continue
+			}
+			switch {
+			case strings.HasSuffix(path, ".matchExpressions[].key"):
+				schema.props[path] = apiextensionsv1.JSONSchemaProps{Type: "string"}
+			case strings.HasSuffix(path, ".matchExpressions[].operator"):
+				schema.props[path] = apiextensionsv1.JSONSchemaProps{Type: "string", Enum: []apiextensionsv1.JSON{{Raw: []byte(`"Exists"`)}}}
+			}
+		}
 		for _, path := range slices.Sorted(maps.Keys(handRefusedRequired[component])) {
 			base := pinCopy(k.base)
 			if own, ok := handRefusedBases[component+" "+path]; ok {
