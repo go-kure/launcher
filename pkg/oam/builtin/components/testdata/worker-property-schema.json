@@ -613,7 +613,7 @@
                   "properties": {
                     "command": {
                       "type": "array",
-                      "description": "Command is the command line to execute inside the container, the working directory for the command  is root ('/') in the container's filesystem. The command is simply exec'd, it is not run inside a shell, so traditional shell instructions ('|', etc) won't work. To use a shell, you need to explicitly call out to that shell. Exit status of 0 is treated as live/healthy and non-zero is unhealthy.",
+                      "description": "Command line run in the container, from its root directory. It is not run in a shell, so shell syntax needs a shell as the command. An exit status other than 0 fails the hook.",
                       "required": true,
                       "items": {
                         "type": "string",
@@ -708,7 +708,7 @@
                   "properties": {
                     "command": {
                       "type": "array",
-                      "description": "Command is the command line to execute inside the container, the working directory for the command  is root ('/') in the container's filesystem. The command is simply exec'd, it is not run inside a shell, so traditional shell instructions ('|', etc) won't work. To use a shell, you need to explicitly call out to that shell. Exit status of 0 is treated as live/healthy and non-zero is unhealthy.",
+                      "description": "Command line run in the container, from its root directory. It is not run in a shell, so shell syntax needs a shell as the command. An exit status other than 0 fails the hook.",
                       "required": true,
                       "items": {
                         "type": "string",
@@ -923,7 +923,7 @@
                 },
                 "initialDelaySeconds": {
                   "type": "integer",
-                  "description": "Number of seconds after the container has started before liveness probes are initiated. More info: https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle#container-probes"
+                  "description": "Seconds after the container has started before the probe is first run."
                 },
                 "periodSeconds": {
                   "type": "integer",
@@ -1067,7 +1067,7 @@
                 },
                 "initialDelaySeconds": {
                   "type": "integer",
-                  "description": "Number of seconds after the container has started before liveness probes are initiated. More info: https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle#container-probes"
+                  "description": "Seconds after the container has started before the probe is first run."
                 },
                 "periodSeconds": {
                   "type": "integer",
@@ -1207,7 +1207,7 @@
                 },
                 "initialDelaySeconds": {
                   "type": "integer",
-                  "description": "Number of seconds after the container has started before liveness probes are initiated. More info: https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle#container-probes"
+                  "description": "Seconds after the container has started before the probe is first run."
                 },
                 "periodSeconds": {
                   "type": "integer",
@@ -1679,7 +1679,7 @@
             "properties": {
               "command": {
                 "type": "array",
-                "description": "Command is the command line to execute inside the container, the working directory for the command  is root ('/') in the container's filesystem. The command is simply exec'd, it is not run inside a shell, so traditional shell instructions ('|', etc) won't work. To use a shell, you need to explicitly call out to that shell. Exit status of 0 is treated as live/healthy and non-zero is unhealthy.",
+                "description": "Command line run in the container, from its root directory. It is not run in a shell, so shell syntax needs a shell as the command. An exit status other than 0 fails the hook.",
                 "required": true,
                 "items": {
                   "type": "string",
@@ -1774,7 +1774,7 @@
             "properties": {
               "command": {
                 "type": "array",
-                "description": "Command is the command line to execute inside the container, the working directory for the command  is root ('/') in the container's filesystem. The command is simply exec'd, it is not run inside a shell, so traditional shell instructions ('|', etc) won't work. To use a shell, you need to explicitly call out to that shell. Exit status of 0 is treated as live/healthy and non-zero is unhealthy.",
+                "description": "Command line run in the container, from its root directory. It is not run in a shell, so shell syntax needs a shell as the command. An exit status other than 0 fails the hook.",
                 "required": true,
                 "items": {
                   "type": "string",
@@ -2251,7 +2251,7 @@
           },
           "initialDelaySeconds": {
             "type": "integer",
-            "description": "Number of seconds after the container has started before liveness probes are initiated. More info: https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle#container-probes"
+            "description": "Seconds after the container has started before the probe is first run."
           },
           "periodSeconds": {
             "type": "integer",
@@ -2395,7 +2395,7 @@
           },
           "initialDelaySeconds": {
             "type": "integer",
-            "description": "Number of seconds after the container has started before liveness probes are initiated. More info: https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle#container-probes"
+            "description": "Seconds after the container has started before the probe is first run."
           },
           "periodSeconds": {
             "type": "integer",
@@ -2535,7 +2535,7 @@
           },
           "initialDelaySeconds": {
             "type": "integer",
-            "description": "Number of seconds after the container has started before liveness probes are initiated. More info: https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle#container-probes"
+            "description": "Seconds after the container has started before the probe is first run."
           },
           "periodSeconds": {
             "type": "integer",
@@ -3185,7 +3185,7 @@
                   "properties": {
                     "command": {
                       "type": "array",
-                      "description": "Command is the command line to execute inside the container, the working directory for the command  is root ('/') in the container's filesystem. The command is simply exec'd, it is not run inside a shell, so traditional shell instructions ('|', etc) won't work. To use a shell, you need to explicitly call out to that shell. Exit status of 0 is treated as live/healthy and non-zero is unhealthy.",
+                      "description": "Command line run in the container, from its root directory. It is not run in a shell, so shell syntax needs a shell as the command. An exit status other than 0 fails the hook.",
                       "required": true,
                       "items": {
                         "type": "string",
@@ -3280,7 +3280,7 @@
                   "properties": {
                     "command": {
                       "type": "array",
-                      "description": "Command is the command line to execute inside the container, the working directory for the command  is root ('/') in the container's filesystem. The command is simply exec'd, it is not run inside a shell, so traditional shell instructions ('|', etc) won't work. To use a shell, you need to explicitly call out to that shell. Exit status of 0 is treated as live/healthy and non-zero is unhealthy.",
+                      "description": "Command line run in the container, from its root directory. It is not run in a shell, so shell syntax needs a shell as the command. An exit status other than 0 fails the hook.",
                       "required": true,
                       "items": {
                         "type": "string",
@@ -3495,7 +3495,7 @@
                 },
                 "initialDelaySeconds": {
                   "type": "integer",
-                  "description": "Number of seconds after the container has started before liveness probes are initiated. More info: https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle#container-probes"
+                  "description": "Seconds after the container has started before the probe is first run."
                 },
                 "periodSeconds": {
                   "type": "integer",
@@ -3639,7 +3639,7 @@
                 },
                 "initialDelaySeconds": {
                   "type": "integer",
-                  "description": "Number of seconds after the container has started before liveness probes are initiated. More info: https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle#container-probes"
+                  "description": "Seconds after the container has started before the probe is first run."
                 },
                 "periodSeconds": {
                   "type": "integer",
@@ -3779,7 +3779,7 @@
                 },
                 "initialDelaySeconds": {
                   "type": "integer",
-                  "description": "Number of seconds after the container has started before liveness probes are initiated. More info: https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle#container-probes"
+                  "description": "Seconds after the container has started before the probe is first run."
                 },
                 "periodSeconds": {
                   "type": "integer",
@@ -4561,7 +4561,7 @@
                 "properties": {
                   "fieldRef": {
                     "type": "object",
-                    "description": "Required: Selects a field of the pod: only annotations, labels, name, namespace and uid are supported.",
+                    "description": "A field of the pod: an annotation, a label, the name, the namespace or the UID. An item takes exactly one of fieldRef and resourceFieldRef.",
                     "properties": {
                       "apiVersion": {
                         "type": "string",
@@ -4586,7 +4586,7 @@
                   },
                   "resourceFieldRef": {
                     "type": "object",
-                    "description": "Selects a resource of the container: only resources limits and requests (limits.cpu, limits.memory, requests.cpu and requests.memory) are currently supported.",
+                    "description": "A resource limit or request of a container, such as limits.cpu or requests.memory. An item takes exactly one of fieldRef and resourceFieldRef.",
                     "properties": {
                       "containerName": {
                         "type": "string",
@@ -4629,7 +4629,7 @@
           "properties": {
             "medium": {
               "type": "string",
-              "description": "medium represents what type of storage medium should back this directory. The default is \"\" which means to use the node's default medium. Must be an empty string (default) or Memory. More info: https://kubernetes.io/docs/concepts/storage/volumes#emptydir"
+              "description": "Storage medium of the volume: \"\" (the node's default), Memory, HugePages or HugePages-\u003csize\u003e."
             },
             "mode": {
               "type": "integer",
@@ -5071,7 +5071,7 @@
                           "properties": {
                             "fieldRef": {
                               "type": "object",
-                              "description": "Required: Selects a field of the pod: only annotations, labels, name, namespace and uid are supported.",
+                              "description": "A field of the pod: an annotation, a label, the name, the namespace or the UID. An item takes exactly one of fieldRef and resourceFieldRef.",
                               "properties": {
                                 "apiVersion": {
                                   "type": "string",
@@ -5096,7 +5096,7 @@
                             },
                             "resourceFieldRef": {
                               "type": "object",
-                              "description": "Selects a resource of the container: only resources limits and requests (limits.cpu, limits.memory, requests.cpu and requests.memory) are currently supported.",
+                              "description": "A resource limit or request of a container, such as limits.cpu or requests.memory. An item takes exactly one of fieldRef and resourceFieldRef.",
                               "properties": {
                                 "containerName": {
                                   "type": "string",

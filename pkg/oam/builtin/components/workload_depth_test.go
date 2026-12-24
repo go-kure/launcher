@@ -130,12 +130,32 @@ func TestWorkloadSchemas_PublishWhatTheParserTakes(t *testing.T) {
 	}
 	for _, name := range slices.Sorted(maps.Keys(volumes)) {
 		entry := volumes[name]
-		for _, key := range []string{"path", "sizeLimit", "configMapName", "secretName", "size", "storageClass", "accessModes", "claimName", "claimObjectName"} {
+		keys := []string{"path", "sizeLimit", "configMapName", "secretName", "accessModes", "claimName"}
+		// role-deployment generates no claim, so it publishes none of the keys
+		// of one it would generate.
+		generating := []string{"size", "storageClass", "claimObjectName"}
+		if strings.HasPrefix(name, "role-deployment") {
+			for _, key := range generating {
+				if _, declared := entry[key]; declared {
+					t.Errorf("%s.%s: published, but the type refuses it", name, key)
+				}
+			}
+		} else {
+			keys = append(keys, generating...)
+		}
+		for _, key := range keys {
 			if field := entry[key]; field.Type == "" || field.Description == "" {
 				t.Errorf("%s.%s: not published with a type and a description", name, key)
 			}
 		}
 		for _, source := range []string{"configMap", "csi", "downwardAPI", "emptyDir", "ephemeral", "image", "projected", "secret"} {
+			// The trait refuses an image volume, so it publishes nothing of one.
+			if name == "trait volume" && source == "image" {
+				if len(entry[source].Properties) != 0 {
+					t.Errorf("%s.%s: publishes fields, but the trait refuses it", name, source)
+				}
+				continue
+			}
 			if len(entry[source].Properties) == 0 {
 				t.Errorf("%s.%s: no fields", name, source)
 			}
@@ -222,6 +242,8 @@ func TestWorkloadDepth_Documents(t *testing.T) {
 		{"a source field of the wrong type", volume("configMap", map[string]any{"configMap": map[string]any{"name": "a", "defaultMode": "0644"}}), "defaultMode"},
 		{"an unknown source field", volume("secret", map[string]any{"secret": map[string]any{"secretName": "a", "mode": 1}}), "mode"},
 		{"a source field in another letter case", volume("secret", map[string]any{"secret": map[string]any{"SecretName": "a"}}), ""},
+		// Refused before as well: the empty string cannot be carried.
+		{"an empty image pull policy", volume("image", map[string]any{"image": map[string]any{"reference": "example.com/model:1.0.0", "pullPolicy": ""}}), "pullPolicy"},
 		{"a ConfigMap without a name", volume("configMap", map[string]any{"configMap": map[string]any{}}), "name"},
 		{"a Secret without a name", volume("secret", map[string]any{"secret": map[string]any{}}), "secretName"},
 		{"a Block claim template", volume("ephemeral", map[string]any{"ephemeral": map[string]any{"volumeClaimTemplate": map[string]any{"spec": map[string]any{"volumeMode": "Block"}}}}), "Block is not supported"},

@@ -75,7 +75,7 @@ func (h *RoleDeploymentHandler) PropertySchema() map[string]oam.PropertySchema {
 		"lifecycle":       schemaLifecycle(false),
 		"securityContext": schemaSecurityContext(false),
 		"workingDir":      schemaWorkingDir(false),
-		"volumes":         schemaVolumes(),
+		"volumes":         podVolumes(),
 		"initContainers":  schemaInitContainers(),
 		"sidecars":        schemaSidecars(),
 		// The three raw pod-level scheduling shapes (go-kure/launcher#412).

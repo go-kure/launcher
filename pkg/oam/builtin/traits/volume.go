@@ -59,6 +59,13 @@ func (h *VolumeHandler) PropertySchema() map[string]oam.PropertySchema {
 	delete(props, "devicePath")
 	delete(props, "volumeMode")
 	maps.Copy(props, pvcOnlyVolumeKeys)
+	// Apply refuses an image volume, so nothing below the object is declared.
+	props["image"] = oam.PropertySchema{
+		Type:                 oam.PropertyTypeObject,
+		AdditionalProperties: true,
+		RequiredWhen:         props["image"].RequiredWhen,
+		Description:          "Not supported in a trait: an image volume's reference is held to the policy's image reference level, which a trait does not see. Set it on the component.",
+	}
 	maps.Copy(props, targetProperties(true))
 	// The classes the policy refuses a volume source by (the pod check, pod_check.go): the
 	// component's own schema declares them on its `volumes` items, and the trait carries one
