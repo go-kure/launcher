@@ -17,10 +17,11 @@ The platform team writes it once per cluster, and every application deployed to 
 is built against it. An application says what it needs; the profile says what that is here.
 
 **A build reads `capabilities`, `kubernetesVersion`, `featureGates` and the `StorageClass`
-and `ClusterIssuer` entries of `classes`.** `apis`, the other classes and `networkPolicies` are
-read only by the library calls `Transformer.CheckPackageObjects` and `Transformer.CanFill`, which
-no command makes; `metrics` and `facts` are checked when the profile is read, and nothing acts on
-them yet. `capabilities` and `gitopsEngine` leave the format when classes take
+and `ClusterIssuer` entries of `classes`.** `apis`, `classes`, `networkPolicies`, `metrics` and
+`facts` are checked whenever the profile is read, by `kurel build` too. Beyond that check, the library
+call `Transformer.CheckPackageObjects` reads `apis`, `classes` and `networkPolicies`, and
+`Transformer.CanFill` reads `apis` and `classes`; no command makes either call, and nothing acts
+on `metrics` or `facts` yet. `capabilities` and `gitopsEngine` leave the format when classes take
 over, so build nothing new on them. The whole design is in
 [Kurel Design](https://github.com/go-kure/launcher/blob/main/docs/kurel/design.md), §5.1.
 
