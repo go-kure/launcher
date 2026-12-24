@@ -78,6 +78,10 @@ func TestSchemaAgainstValidator(t *testing.T) {
 			exclusive:  []oam.ExclusiveGroup{{Keys: []string{"url", "p"}, Required: required}},
 		}
 	}
+	// nested puts a type's properties and exclusive group on one object property.
+	nested := func(p probe) probe {
+		return one(S{Type: oam.PropertyTypeObject, Properties: p.properties, Exclusive: p.exclusive})
+	}
 	defaulted := map[string]S{"mode": {Type: oam.PropertyTypeString, Default: "named"}, "name": {Type: oam.PropertyTypeString, RequiredWhen: &oam.RequiredWhen{Key: "mode", Equals: "named"}}}
 
 	const (
@@ -136,7 +140,9 @@ func TestSchemaAgainstValidator(t *testing.T) {
 		{"exclusive, a feature switched on beside a value", besideURL(false, false), map[string]any{"url": "u", "p": map[string]any{"enabled": true, "host": "h"}}, false, false, ""},
 		{"exclusive, a feature on by default beside a value", besideURL(true, false), map[string]any{"url": "u"}, false, false, ""},
 		{"exclusive, a default-on feature switched off beside a value", besideURL(true, false), map[string]any{"url": "u", "p": map[string]any{"enabled": false}}, true, true, ""},
-		{"required exclusive, a default-on feature alone and not written", besideURL(true, true), map[string]any{}, true, true, ""},
+		// Nested, so that launcher holds the group's minimum too.
+		{"required exclusive, a default-on feature alone and not written", nested(besideURL(true, true)), value(map[string]any{}), true, true, ""},
+		{"required exclusive, a default-on feature switched off and nothing else", nested(besideURL(true, true)), value(map[string]any{"p": map[string]any{"enabled": false}}), false, false, ""},
 		{"undeclared key of a closed object", one(object(ab)), value(map[string]any{"c": "1"}), false, false, ""},
 		{"any key of an open object", one(S{Type: oam.PropertyTypeObject, AdditionalProperties: true}), value(map[string]any{"c": "1"}), true, true, ""},
 		{"a key in another letter case", one(object(ab)), value(map[string]any{"A": "1"}), false, false, ""},

@@ -157,8 +157,10 @@ while `enabled` is not written. The schema declares the rest itself, with the ru
   With `enabled` defaulting to true, that rule holds while `enabled` is not written.
 
 An `Exclusive` group counts a feature while it is on, not while it is written: written `enabled: true`,
-or on by default and not written `enabled: false`. `EnabledByDefault` on anything but an object with a
-boolean `enabled` property is a schema error. No built-in property is a feature. The two flat call sites
+or on by default and not written `enabled: false`. On a trait that a capability binds, a feature that only
+its default has on is counted after the rendering is merged, since the rendering may switch it off.
+`EnabledByDefault` on anything but a property of an object that is itself an object with a boolean
+`enabled` property is a schema error. No built-in property is a feature. The two flat call sites
 and a model or trait input refuse the key.
 
 `Description` is optional (`json:"description,omitempty"`) but every built-in property populates it —

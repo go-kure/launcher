@@ -604,6 +604,7 @@ func setsExclusive(field PropertySchema, v any) (on, byDefault bool) {
 		return !isNullValue(v), false
 	}
 	if obj, ok := asObjectValue(v); ok {
+		obj = asDeclared(field.Properties, obj, foldsKeys(field))
 		if written, has := obj[featureSwitch]; has && !isNullValue(written) {
 			rv := reflect.ValueOf(written)
 			return rv.Kind() == reflect.Bool && rv.Bool(), false
@@ -616,7 +617,8 @@ func setsExclusive(field PropertySchema, v any) (on, byDefault bool) {
 // schema requires, so that the message says both ways out before the plain
 // "is required" does.
 func checkFeatureSwitch(field PropertySchema, obj map[string]any, path string) error {
-	if field.EnabledByDefault == nil || !field.Properties[featureSwitch].Required || !isNullValue(obj[featureSwitch]) {
+	if field.EnabledByDefault == nil || !field.Properties[featureSwitch].Required ||
+		!isNullValue(asDeclared(field.Properties, obj, foldsKeys(field))[featureSwitch]) {
 		return nil
 	}
 	return propertyErrorf(PropertyErrorRequired, path, "%q is required: write enabled: true to use this group, or enabled: false to keep its settings while it is off", featureSwitch).withKey(featureSwitch)
@@ -764,15 +766,19 @@ func checkObjectGroups(schema map[string]PropertySchema, groups keyGroups, path 
 	return nil
 }
 
-// CheckSchemaNodeNotProperty reports a RequiredWhen on a node that is not a property
-// of an object: a rule names a sibling key, and an array's items, the value schema of
-// an open object and a model input have none, so the rule would never be read. A
+// CheckSchemaNodeNotProperty reports a RequiredWhen or an EnabledByDefault on a node
+// that is not a property of an object: a rule names a sibling key and a feature is a
+// property of an object, and an array's items, the value schema of an open object and
+// a model input are neither, so either would never be read. A
 // caller that owns a walk calls it for those nodes (checkFieldGroups does, and the
 // loader of a model for an input, its items and its value schema); the properties of
 // an object are held to their rules by CheckSchemaNodeGroups on the object.
 func CheckSchemaNodeNotProperty(field PropertySchema, path string) error {
 	if field.RequiredWhen != nil {
 		return propertyErrorf(PropertyErrorSchema, path, "schema declares requiredWhen on a node that is not a property of an object; a rule names a sibling key")
+	}
+	if field.EnabledByDefault != nil {
+		return propertyErrorf(PropertyErrorSchema, path, "schema declares enabledByDefault on a node that is not a property of an object")
 	}
 	return nil
 }

@@ -464,6 +464,12 @@ func relaxFieldRequired(field PropertySchema) PropertySchema {
 	// A RequiredWhen is Required under a condition, so the rendering that may supply
 	// the property relaxes it too. The pointer is dropped on this copy only.
 	field.RequiredWhen = nil
+	// Nor does a feature that only its default has on count for a group yet: the
+	// rendering may switch it off. The check of the merged properties counts it.
+	if field.EnabledByDefault != nil {
+		off := false
+		field.EnabledByDefault = &off
+	}
 	if field.Type != PropertyTypeObject {
 		return field
 	}
