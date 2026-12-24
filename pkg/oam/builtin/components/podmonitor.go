@@ -27,8 +27,7 @@ func (h *PodMonitorHandler) CanHandle(componentType string) bool {
 }
 
 // PropertySchema declares every top-level monitoringv1.PodMonitorSpec field by
-// its json name. Structured fields are open objects whose content is checked
-// by the strict decode, not by this schema.
+// its json name, and every field below one (go-kure/launcher#2069).
 func (h *PodMonitorHandler) PropertySchema() map[string]oam.PropertySchema {
 	return derivedSchema("podmonitor", h.schema)
 }

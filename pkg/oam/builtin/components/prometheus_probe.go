@@ -30,9 +30,8 @@ func (h *PrometheusProbeHandler) CanHandle(componentType string) bool {
 }
 
 // PropertySchema declares every top-level monitoringv1.ProbeSpec field by its
-// json name, the HTTP client settings the type embeds included. Structured
-// fields are open objects whose content is checked by the strict decode, not
-// by this schema.
+// json name, the HTTP client settings the type embeds included, and every field
+// below one (go-kure/launcher#2069).
 func (h *PrometheusProbeHandler) PropertySchema() map[string]oam.PropertySchema {
 	return derivedSchema("prometheus-probe", h.schema)
 }
@@ -80,6 +79,11 @@ func (h *PrometheusProbeHandler) declaredSchema() map[string]oam.PropertySchema 
 			Items: &oam.PropertySchema{
 				Type: oam.PropertyTypeObject, AdditionalProperties: true,
 				Description: "One parameter: name (required by the API) and values.",
+				Properties: map[string]oam.PropertySchema{
+					// GoValue, as on the derived nodes beside it: an unquoted date
+					// is written as the name, as the decode takes it.
+					"name": {Type: oam.PropertyTypeString, GoValue: true, Description: "Required: " + probeParamNameRequired},
+				},
 			},
 		},
 		"authorization": {

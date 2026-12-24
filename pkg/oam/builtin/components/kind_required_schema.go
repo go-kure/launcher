@@ -110,7 +110,6 @@ var nestedRequiredTypes = map[string]oam.PropertyType{
 	"cnpg-databaserole cluster.name":                                   oam.PropertyTypeString,
 	"cnpg-publication cluster.name":                                    oam.PropertyTypeString,
 	"cnpg-subscription cluster.name":                                   oam.PropertyTypeString,
-	"prometheus-probe params[].name":                                   oam.PropertyTypeString,
 	"prometheus-probe prober.url":                                      oam.PropertyTypeString,
 	"tcproute rules[].backendRefs":                                     oam.PropertyTypeArray,
 	"tlsroute rules[].backendRefs":                                     oam.PropertyTypeArray,
