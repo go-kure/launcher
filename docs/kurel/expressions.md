@@ -4,8 +4,7 @@ An expression is a small formula in a `Model` or `Trait` document, written betwe
 The build computes it and puts the result in its place. The formula language is
 [CEL](https://cel.dev), the language Kubernetes uses for its validation rules. It can compare,
 calculate, and pick from lists and maps. It cannot loop forever, read a clock, make a random number,
-call the cluster or look up an environment variable. Time zones are the one thing that can be read
-from the machine that builds (see "Times and durations").
+call the cluster or look up an environment variable.
 
 This page describes what works now. The page "Kurel Design" describes what is planned.
 
@@ -28,9 +27,14 @@ This page describes what works now. The page "Kurel Design" describes what is pl
 | `components.<id>.name`, `components.<id>.<key>.name` | The name of an object an earlier component generates. Not readable from a local |
 | the loop variable | The element, in the name, properties, annotations and traits of a component with `forEach`; not in a `when` |
 
-Test an optional input without a default with `inputs.x == null`. CEL's `has()` is refused. A default applies to the input itself, not to a key
-inside an object input: a key that was not written is not there, so test it with `in`, as in
-`'size' in inputs.database ? inputs.database.size : '10Gi'`.
+Test an optional input without a default with `inputs.x == null`. CEL's `has()` is refused.
+
+Every declared key of an object input is there too, at every depth: it holds the value written, its
+default or `null`, so `'size' in inputs.database` is always true for a declared `size`. An object
+nobody wrote, with no default of its own, is `null` as a whole. To give such a key a value of your own,
+test both, as in
+`inputs.database == null || inputs.database.size == null ? '10Gi' : inputs.database.size`.
+A boolean inside an object input has no checked type, so a `when` compares it: `${ inputs.database.enabled == true }`.
 
 ## Functions
 
@@ -181,16 +185,18 @@ Kubernetes quantities, with the functions of the Kubernetes CEL library, ported,
 | `timestamp('2026-03-04T05:06:07.008Z').getMinutes()` | `6` |
 | `timestamp('2026-03-04T05:06:07.008Z').getSeconds()` | `7` |
 | `timestamp('2026-03-04T05:06:07.008Z').getMilliseconds()` | `8` |
+| `timestamp('2026-03-04T05:06:07.008Z').getHours('+01:00')` | `6` |
+| `string(timestamp('2026-03-28T00:00:00+01:00') + duration('48h'))` | `'2026-03-30T00:00:00+01:00'` |
 | `string(duration('90m'))` | `'5400s'` |
 
 An expression cannot ask for the current time. A timestamp or a duration goes into a document as
 `string(value)`.
 
-Two things read the time zones of the machine that builds, so their result can differ between
-machines: a zone name other than `'UTC'` as the argument of a time function (`'Europe/Brussels'`,
-`'Local'`), and `string()` of a sum or difference of a duration and a timestamp whose text has a
-numeric offset.
-A numeric offset such as `'+01:00'` as the zone argument does not.
+A timestamp keeps the offset its text was written with, on every machine. A time function takes
+`'UTC'` or an offset such as `'+01:00'` as its zone, and no zone name such as `'Europe/Brussels'`,
+because the rules of a named zone differ between machines. The property `timeZone` of a `cronjob`
+component, or of a schedule of a Flux input provider, is another thing: the cluster reads it, and it
+takes zone names.
 
 ## Optional values
 
@@ -212,7 +218,7 @@ CEL's optional syntax (`.?key`, `[?key]`) is refused: each would give a default 
 
 | A Helm author writes | In kurel |
 |---|---|
-| `default`, `empty`, `coalesce` | A default in the schema; `x == null ? a : x` for an input that may stay unset, and `'k' in m ? m.k : a` for a key that may not be there |
+| `default`, `empty`, `coalesce` | A default in the schema; `x == null ? a : x` for an input or a declared key that may stay unset, and `'k' in m ? m.k : a` for a key of a map or of a parsed value that may not be there |
 | `ternary`, `if` | `cond ? a : b`; `when` on a component or a trait |
 | `upper`, `lower`, `trim`, `replace`, `split`, `join`, `substr`, `contains`, `hasPrefix`, `hasSuffix`, `quote`, `printf` | `upperAscii`, `lowerAscii`, `trim`, `replace`, `split`, `join`, `substring`, `contains`, `startsWith`, `endsWith`, `strings.quote`, `format` |
 | `first`, `last`, `rest`, `uniq`, `sortAlpha`, `concat`, `until`, `has` on a list | `x[0]`, `x[size(x) - 1]`, `slice`, `distinct`, `sort`, `+`, `lists.range`, `in` |
@@ -222,7 +228,7 @@ CEL's optional syntax (`.?key`, `[?key]`) is refused: each would give a default 
 | `fromYaml`, `fromJson`, `toYaml`, `toJson` | `yaml.parse`, `json.parse`, `yaml.encode`, `json.encode` |
 | `sha256sum` | `sha256` |
 | `indent`, `nindent` | Never needed: an expression stands in a value, not in YAML text |
-| `now`, `randAlphaNum`, `uuidv4`, `lookup`, `env` | Never: no clock, no random number, no cluster call and no environment variable to look up. For time zones, see "Times and durations" |
+| `now`, `randAlphaNum`, `uuidv4`, `lookup`, `env` | Never: no clock, no random number, no cluster call and no environment variable to look up |
 | `tpl`, `include` | Never: a value is data, and a model replaces `include` |
 
 ## Limits
