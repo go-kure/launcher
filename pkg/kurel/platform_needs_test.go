@@ -433,8 +433,8 @@ func TestBuiltinTransformer_CanFill(t *testing.T) {
 }
 
 // TestBuiltinTransform_TraitSchemasPublishTheirAPIKinds: a trait's exported
-// schema carries every API kind it can write, and no key where its only need is
-// of one use.
+// schema carries the API kinds it can write outside Kubernetes' own groups, and
+// has no key where there is none or its only need is of one use.
 func TestBuiltinTransform_TraitSchemasPublishTheirAPIKinds(t *testing.T) {
 	all, err := jsonschema.Types(NewBuiltinTransformer())
 	if err != nil {

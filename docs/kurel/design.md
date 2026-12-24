@@ -2494,7 +2494,7 @@ transitional `Render` (`pkg/kurel/render.go`). This design adds:
 | `Pack(pkg)`, `Unpack(documents)` | The two forms of §3.9. *Later (§12.3).* |
 | `Expand(pkg, name, namespace, values, profileSpec)` | Checks the values and evaluates the package into an OAM Application. |
 | `Build(...)` | `Expand`, the pipeline with every built-in registered, the checks on the final objects. Returns the objects and a report. |
-| `Transformer.CanFill(traitType, profileSpec)` | Says what a profile lacks for a trait type, nothing when it can fill it: each class property needs a class with a `type` in its `of` list, and each API kind the trait can write needs to be served, by `apis` or by a class of the same group and version. A gap can be too strict: `monitoring` without rules writes only a VMServiceScrape, yet a profile that lists only that kind gets VMRule and VMPodScrape as gaps. A need of one use only is not checked. |
+| `Transformer.CanFill(traitType, profileSpec)` | Says what a profile lacks for a trait type, nothing when it can fill it: each top-level class property needs a class with a `type` in its `of` list, and each API kind the trait can write outside Kubernetes' own groups needs to be served, by `apis` or by a class of the same group and version (a `networking.k8s.io/v1/NetworkPolicy` only by its own `apis` entry). A gap can be too strict: `monitoring` without rules, on a component with a Service, writes only a VMServiceScrape, yet a profile that lists only that kind gets VMRule and VMPodScrape as gaps. A need of one use only is not checked. |
 | A JSON Schema conversion | Turns a property schema, and the whole schema of a trait or a component, into JSON Schema 2020-12 (below). |
 
 **The JSON Schema.** Launcher publishes the JSON Schema of what it defines, so a consumer copies no
@@ -2506,8 +2506,8 @@ of `pkg/oam/jsonschema`. The facts:
 - the platform-reserved flag, on exactly the nodes where launcher enforces it (a declared property,
   an object's value schema and an array item's properties), `BoundedBy`, `Derived` and `DerivedKind`;
 - a class property's `of` (`x-launcher-of`), and a trait's API kinds (`x-launcher-api-kinds`): the
-  `group/version/Kind`s outside Kubernetes' own groups that it can write, those of a need of one use
-  only left out.
+  `group/version/Kind`s its needs state, for a built-in trait those it can write outside Kubernetes'
+  own groups; a need of one use only is left out.
 
 JSON Schema has no class type, so a class property appears as `type: string` plus the key that
 carries its `of` list. A consumer adds its own facts by walking the output, under its own keys.

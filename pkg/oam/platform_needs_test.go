@@ -159,17 +159,27 @@ func TestCanFill_NeedWithNoKinds(t *testing.T) {
 }
 
 // TestCanFill_KindsWithoutCapability: the kinds a need states are asked for even
-// where it names no capability, as the schema publishes them too.
+// where it names no capability, and a need that states nothing asks for nothing.
 func TestCanFill_KindsWithoutCapability(t *testing.T) {
+	const widget = "x.example.io/v1/Widget"
 	tr := NewTransformer(nil, nil)
 	tr.RegisterTrait("needy", &needyTraitHandler{
 		stubTraitHandler: stubTraitHandler{typ: "needy"},
-		needs:            []PlatformNeed{{Kinds: []string{"x.example.io/v1/Widget"}}, {}},
+		needs:            []PlatformNeed{{Kinds: []string{widget}}, {}},
 	})
-	got, err := tr.CanFill("needy", ClusterProfileSpec{})
-	want := []FillGap{{Kinds: []string{"x.example.io/v1/Widget"}}}
-	if err != nil || !reflect.DeepEqual(got, want) {
-		t.Errorf("CanFill = %+v, %v, want %+v", got, err, want)
+	for name, tc := range map[string]struct {
+		apis []string
+		want []FillGap
+	}{
+		"nothing served":  {nil, []FillGap{{Kinds: []string{widget}}}},
+		"the kind served": {[]string{widget}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := tr.CanFill("needy", ClusterProfileSpec{APIs: tc.apis})
+			if err != nil || !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("CanFill = %+v, %v, want %+v", got, err, tc.want)
+			}
+		})
 	}
 }
 
