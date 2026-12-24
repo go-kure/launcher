@@ -52,6 +52,8 @@ type TraitSpec struct {
 	Exclusive []oam.ExclusiveGroup `yaml:"exclusive,omitempty"`
 	// Locals are computed in order. A local reads inputs and earlier locals only.
 	Locals []Local `yaml:"locals,omitempty"`
+	// Checks must each be true, as Spec.Checks.
+	Checks []Check `yaml:"checks,omitempty"`
 	// Components are the components the trait expands to. They are components only: an entry of
 	// a Trait Kind is refused when the trait is registered.
 	Components []Component `yaml:"components"`

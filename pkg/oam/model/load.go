@@ -38,8 +38,8 @@ var ErrInvalid = errors.New("invalid model")
 // Load returns the first failure, and a nil model with it. The YAML checks come first,
 // those of the keys among them, then apiVersion and kind, then the null and duplicate-key
 // checks, then the metadata, then the inputs in alphabetical order of their names
-// (a Go map keeps no document order), then spec.exclusive, then the locals and the
-// components in document order, then spec.traitsTo, then the output keys in
+// (a Go map keeps no document order), then spec.exclusive, then the locals, the checks and
+// the components in document order, then spec.traitsTo, then the output keys in
 // alphabetical order.
 func Load(data []byte) (*Model, error) {
 	var m Model
@@ -228,6 +228,9 @@ func validate(m *Model) error {
 		return err
 	}
 	if err := validateLocals(m.Spec.Locals); err != nil {
+		return err
+	}
+	if err := validateChecks(m.Spec.Checks); err != nil {
 		return err
 	}
 	if err := validateComponents(m.Spec.Components); err != nil {
@@ -634,6 +637,22 @@ func validateLocals(locals []Local) error {
 		seen[v.Name] = true
 		if v.Expr == "" {
 			return invalid(base+".expr", "is required")
+		}
+	}
+	return nil
+}
+
+func validateChecks(checks []Check) error {
+	for i, c := range checks {
+		base := "spec.checks[" + strconv.Itoa(i) + "]"
+		if c.Expr == "" {
+			return invalid(base+".expr", "is required")
+		}
+		if strings.TrimSpace(c.Message) == "" {
+			return invalid(base+".message", "is required")
+		}
+		if strings.Contains(c.Message, "${") {
+			return invalid(base+".message", "is plain text and holds no ${ }")
 		}
 	}
 	return nil

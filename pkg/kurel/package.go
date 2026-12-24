@@ -72,16 +72,10 @@ type PackageSpec struct {
 	// package: Package.Files holds them.
 	Files      map[string]*InlineFile    `yaml:"files,omitempty"`
 	Locals     []model.Local             `yaml:"locals,omitempty"`
-	Checks     []PackageCheck            `yaml:"checks,omitempty"`
+	Checks     []model.Check             `yaml:"checks,omitempty"`
 	Components []model.Component         `yaml:"components"`
 	Policies   []oam.ApplicationPolicy   `yaml:"policies,omitempty"`
 	Examples   map[string]PackageExample `yaml:"examples,omitempty"`
-}
-
-// PackageCheck is one rule a build of the package must hold.
-type PackageCheck struct {
-	Expr    string `yaml:"expr"`
-	Message string `yaml:"message"`
 }
 
 // PackageExample is one named example build of a package. Values and Profile

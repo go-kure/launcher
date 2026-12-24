@@ -153,6 +153,9 @@ func (r *Rule) Outputs(comp *oam.Component, lctx oam.LoweringContext) ([]oam.Out
 		err = budget.checkDeadline()
 	}
 	if err != nil {
+		if refused := failedCheck(err, comp.Name, lctx); refused != nil {
+			return nil, refused
+		}
 		return nil, errors.Wrapf(err, "model: %s", r.m.Key())
 	}
 	decls, err := c.publish(exp)
@@ -177,6 +180,9 @@ func (r *Rule) EndpointsNamed(comp *oam.Component, lctx oam.LoweringContext) ([]
 		err = budget.checkDeadline()
 	}
 	if err != nil {
+		if refused := failedCheck(err, comp.Name, lctx); refused != nil {
+			return nil, refused
+		}
 		return nil, errors.Wrapf(err, "model: %s", r.m.Key())
 	}
 	var eps []netpol.Endpoint
@@ -329,6 +335,9 @@ func (r *Rule) renderFor(name string, props map[string]any, self Self, lctx oam.
 	}
 	exp, err := c.expand(r.t, sc, lctx.NamingHook(), componentName)
 	if err != nil {
+		if refused := failedCheck(err, name, lctx); refused != nil {
+			return nil, nil, refused
+		}
 		return nil, nil, errors.Wrapf(err, "model: %s", r.m.Key())
 	}
 	return exp, budget, nil

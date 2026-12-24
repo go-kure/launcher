@@ -177,6 +177,10 @@ spec:
   # A trait on a workload component goes to the workload entry of spec.components its mode emits (the
   # four exclude each other by `when`); an object-wide trait goes to every component the model emits.
   traitsTo: [svc, svcx, wrk, job]
+  checks:
+    # Outside service mode there is no port to default to.
+    - expr: ${ !inputs.monitoring.enabled || (inputs.mode == 'service' || inputs.monitoring.port != null) }
+      message: monitoring.port is required in worker and job mode
   components:
     - id: claim
       name: data
@@ -354,13 +358,9 @@ spec:
       properties:
         selector:
           matchLabels: "${ self.selector }"
-        # Outside service mode there is no port to default to. A model cannot state a check yet
-        # (spec.checks, go-kure/launcher#2072), so a missing port is read as a key that names the
-        # reason: the build fails with "no such key: port is required in worker and job mode".
         podMetricsEndpoints:
           - >-
-            ${ inputs.monitoring.port == null ? inputs.monitoring['port is required in worker and job mode'] :
-            type(inputs.monitoring.port) == int ?
+            ${ type(inputs.monitoring.port) == int ?
             {'portNumber': inputs.monitoring.port,
              'path': inputs.monitoring.path, 'interval': inputs.monitoring.interval} :
             {'port': inputs.monitoring.port,

@@ -37,6 +37,7 @@ func traitModel(t *Trait) *Model {
 		Spec: Spec{
 			Inputs:        t.Spec.Inputs,
 			Locals:        t.Spec.Locals,
+			Checks:        t.Spec.Checks,
 			Outputs:       map[string]string{},
 			Exclusive:     t.Spec.Exclusive,
 			Components:    t.Spec.Components,

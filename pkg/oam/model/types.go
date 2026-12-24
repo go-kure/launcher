@@ -33,6 +33,9 @@ type Spec struct {
 	Inputs map[string]oam.PropertySchema `yaml:"inputs,omitempty"`
 	// Locals are computed in order. A local reads inputs and earlier locals only.
 	Locals []Local `yaml:"locals,omitempty"`
+	// Checks must each be true, or the build fails with their messages. A check reads inputs,
+	// self and locals, and runs after the last local.
+	Checks []Check `yaml:"checks,omitempty"`
 	// Outputs maps an output key to the one read of the name of a record of an entry of
 	// spec.components (`${ components.<id>.name }` or `${ components.<id>.<key>.name }`) the
 	// model publishes under that key. The key is mandatory: nil (left out, or null) is refused when the model is
@@ -66,6 +69,14 @@ type Local struct {
 	Name string `yaml:"name"`
 	// Expr is a `${ }` expression text. Loading does not compile it.
 	Expr string `yaml:"expr"`
+}
+
+// Check is one condition of a document and what to tell the user when it does not hold.
+type Check struct {
+	// Expr is a `${ }` expression text that gives a bool. Loading does not compile it.
+	Expr string `yaml:"expr"`
+	// Message is plain text: it holds no `${ }`.
+	Message string `yaml:"message"`
 }
 
 // Component is one entry of spec.components. It may repeat (ForEach), may be skipped

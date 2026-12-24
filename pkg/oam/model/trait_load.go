@@ -16,7 +16,7 @@ import (
 // failure of a decoded document wraps ErrInvalid and names the field. The checks run in this
 // order: the YAML, apiVersion and kind checks, the null and duplicate-key checks, the metadata,
 // spec.supports, the inputs in alphabetical order of their names, the exclusive groups, the
-// locals in document order, then that the document has an entry of spec.components or a carrier
+// locals and the checks in document order, then that the document has an entry of spec.components or a carrier
 // trait, then the components and the carrier traits in document order.
 func LoadTrait(data []byte) (*Trait, error) {
 	var t Trait
@@ -49,6 +49,9 @@ func validateTrait(t *Trait) error {
 		return err
 	}
 	if err := validateLocals(t.Spec.Locals); err != nil {
+		return err
+	}
+	if err := validateChecks(t.Spec.Checks); err != nil {
 		return err
 	}
 	if len(t.Spec.Components) == 0 && len(t.Spec.CarrierTraits) == 0 {

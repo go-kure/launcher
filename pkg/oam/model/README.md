@@ -62,6 +62,7 @@ spec:
 | `metadata.version` | `v<major>`, `v<major>.<minor>` or `v<major>.<minor>.<patch>`. A short version is exact: `v2` is `v2.0.0`. |
 | `spec.inputs` | Map of input name to `oam.PropertySchema`. Each name is a CEL identifier. Each schema has a `type` or `types`. A schema may set `additionalPropertiesSchema`, the schema of the values of an object's open keys, on an object only; the loader checks it as it checks `properties` and `items`. A schema may not set `boundedBy`, at any depth, `additionalPropertiesSchema` included, an empty list included: a bound is published where a test holds it, and nothing holds one a model states (go-kure/launcher#1580). It may not set `derived` or `derivedKind` either (go-kure/launcher#1956). A schema of `type: class` holds a class alias (go-kure/launcher#2074): it names the class kinds in `of`, its `default` and each `enum` value are aliases of those kinds, and `class` is not a member of `types`. No other type sets `of`. See "Class inputs" below. |
 | `spec.locals` | Ordered list of `{name, expr}`. A local reads inputs and earlier locals only. Each name is a CEL identifier and is unique. |
+| `spec.checks` | Optional list of `{expr, message}`, each of which must be true. `expr` is exactly one `${ }` hole that gives a bool. `message` is required plain text with no `${ }`. See "Checks" below. |
 | `spec.outputs` | Required: the key must be there, and a model with no `outputs` (left out, or `null`) is refused when it is registered, naming the model. `outputs: {}` says the model publishes nothing. Otherwise a map of output key to exactly one `${ }` hole that is one read of the name of a record of an entry of `spec.components`, `${ components.<id>.name }` or `${ components.<id>.<key>.name }` (see `components[].id`); text around the hole, a computed name, a read of a record itself and an entry with `when` or `forEach` are refused when the model compiles, and the error names `spec.outputs.<key>` and the two forms. A key is a CEL identifier and is neither `name` nor `kind`. The model publishes each as an output of its own component, with the kind and the name the emitted component publishes: a model that emits this one reads it as `components.<id>.<key>.name`. The build holds each against the component the model emitted. Computed outputs are not supported: a string carries no provenance, so the build could not tell two objects of one name apart. |
 | `spec.exclusive` | Optional list of groups `{keys: [a, b]}` of top-level input names, of which a component sets at most one. The shape and the rules are those of an exclusive group of an input's `properties` (`oam.ExclusiveGroup`): at least two keys, each a declared input, no key in two groups, no key `required`. A group's own `required` is refused at load, naming `spec.exclusive[i].required`: the engine enforces at most one at the top level of a component and does not enforce "exactly one". The model publishes the groups (`oam.ExclusivePropertiesProvider`), so the engine refuses a component that sets two keys of a group, naming both: `ValidateAuthoredProperties` (which `kurel build` runs) refuses an authored component before any component is evaluated, and the lowering refuses a component another model emits before it lowers it. `Transform` alone does not run the authored check, for a model or for any handler. Where the emitted model publishes `outputs` and the entry that emits it has no `forEach`, the outer model's expansion asks for them first, and that query renders the model, so a component that fails when it is evaluated is reported before the group is refused; the group is refused all the same. An entry with `forEach` is not queried, so the group is refused before the model is rendered. A group is checked on what the author wrote, so an input that only has a default does not count as set, and a `null` counts as not set. `HandlerSchemas().Exclusive` lists the groups. |
 | `spec.components` | At least one entry. A model that expands to nothing is an error. |
@@ -179,6 +180,41 @@ accepted, and hands over the alias.
 is otherwise handed the class name: its inputs go to the traits it emits, on its parts or as
 carrier traits, which resolve them.
 
+## Checks
+
+A check says what a schema cannot: a rule over more than one input, or over a computed value.
+
+```yaml
+spec:
+  inputs:
+    mode: {type: string, default: service, enum: [service, worker]}
+    port: {type: integer}
+  checks:
+    - expr: ${ inputs.mode != 'service' || inputs.port != null }
+      message: port is required in service mode
+```
+
+A check runs after the last local and before the first entry of `spec.components`. It reads the
+inputs, `self` and the locals, and no component. A check that gives `true` passes. `false` or
+`null` fails it, and so does an error of its expression, which follows the message.
+
+All failing checks of one component are reported together, one line each:
+
+```text
+model webapp.example.test@v1.0.0: component "web": port is required in service mode (spec.checks[0])
+```
+
+A trait's lines begin with `trait <key>` and name the carrier. A line always names the component
+the application wrote; for a model inside a model it adds the inner name, as in
+`component "web" (part "web-db")`. The transformer's own prefix stays before the first line.
+
+A local that fails does not hide the checks: they run over the locals computed before it, a check
+that then errors is left out, and the local's error is the last line. A check that hits a build
+limit stops the run: the failures found before it are reported, and the limit's error is the last
+line.
+The queries `Outputs` and `EndpointsNamed` render the model, so a failing check fails them.
+`Compiled.ManifestInlines` runs no check.
+
 ## Trait document
 
 A trait is its own document kind, `kind: Trait` under `launcher.gokure.dev/v1alpha1`
@@ -211,7 +247,7 @@ spec:
         labels: {team: acme}
 ```
 
-`metadata`, `spec.inputs`, `spec.exclusive`, `spec.locals` and `spec.components` take the
+`metadata`, `spec.inputs`, `spec.exclusive`, `spec.locals`, `spec.checks` and `spec.components` take the
 rules of the table above, including the refusal of `boundedBy` and `derived` on an input: neither a
 model nor a trait document can state what bounds an input or whether launcher computes it, because
 nothing holds such a statement (go-kure/launcher#1956). A trait has no `spec.traitsTo`, and it
@@ -227,7 +263,7 @@ differs from a model in three more fields:
 aliases or merge keys, an unknown field refused with its name and line, a null entry in a typed
 list refused with its path. Its checks run in this order: the metadata,
 `spec.supports`, the inputs in alphabetical order of their names, the exclusive groups, the
-locals, then that the document has an entry of `spec.components` or a carrier trait, then the
+locals and the checks, then that the document has an entry of `spec.components` or a carrier trait, then the
 entries of `spec.components` and the carrier traits.
 
 ### Trait lowering
@@ -513,7 +549,7 @@ The four numbers are start values. Raising a limit later breaks no model. Loweri
 
 `model.Compile(m)` compiles every expression site of a loaded model. `Compiled.Eval(path, scope)`
 runs one site and returns the Go value, the actual cost and an error. A site is named by its
-path: `spec.locals[0].expr`, `spec.components[0].when`, `spec.components[0].forEach.in`,
+path: `spec.locals[0].expr`, `spec.checks[0].expr`, `spec.components[0].when`, `spec.components[0].forEach.in`,
 `spec.components[0].name`, `spec.components[0].properties.a.b`, `spec.components[0].properties.list[1]`,
 `spec.components[0].traits[0].properties.a` and `spec.components[0].annotations.k`. Every string in
 `properties`, in `traits[].properties` and in `annotations` is a site, with or without a hole. An
@@ -527,13 +563,13 @@ the path segment, so the key `1` gives `.1`. The integer key `1` and the string 
 path, so a map that holds both is refused.
 
 `Compile` returns the first failure, which wraps `ErrInvalid` and names the site. The order is the
-locals, then for each entry of `spec.components`: `when`, `forEach.in`, `name`, the properties (keys sorted at every
+locals, the checks, then for each entry of `spec.components`: `when`, `forEach.in`, `name`, the properties (keys sorted at every
 level), for each trait its `when` and then its properties, and the annotations. The scope of a site is the inputs, `self`, the
 earlier locals, the earlier entries that have no `forEach` (`components.<id>`; one with a `when` only where its `when` holds) and, for `name`, the properties, the traits and the annotations of a `forEach`
 entry, the loop variable. `when` (of an entry and of a trait) and `forEach.in` do not see the loop variable. The loop variable
 has the element type of `forEach.in`.
 
-**Components.** `Compiled.Expand(tr, scope, naming, componentName)` evaluates the locals, then each entry of
+**Components.** `Compiled.Expand(tr, scope, naming, componentName)` evaluates the locals, the checks, then each entry of
 `spec.components` in document order. An entry whose `when` is false emits nothing, and a trait whose `when` is false is not put on its component. An entry with `forEach` emits one component for
 each element. An entry without a `name` takes its id. After it builds an entry that has no
 `forEach`, `Expand` asks the Transformer for the outputs of that component
@@ -997,5 +1033,5 @@ identity names one definition: a changed model under the same identity must use 
 
 `Load` returns the first failure. The YAML, `apiVersion` and `kind` checks come first. Then come the
 null and duplicate-key checks, the metadata, the inputs in alphabetical order of
-their names (a Go map keeps no document order), `spec.exclusive`, the locals and the entries of
+their names (a Go map keeps no document order), `spec.exclusive`, the locals, the checks and the entries of
 `spec.components` in document order, `spec.traitsTo`, then the output keys in alphabetical order.
