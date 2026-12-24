@@ -321,8 +321,11 @@ func (c *Compiled) expand(tr *oam.Transformer, sc Scope, naming func(oam.NameReq
 		if err != nil {
 			// A model asked about renders under the inner name, and its checks may fail there.
 			// A package's self.name is the application, which is no component to name.
-			if refused := failedCheck(err, sc.Self.Name, oam.LoweringContext{}); refused != nil && c.pkg == nil {
-				return nil, refused
+			if c.pkg == nil {
+				// failedCheck renames the error, so it is not asked for a package
+				if refused := failedCheck(err, sc.Self.Name, oam.LoweringContext{}); refused != nil {
+					return nil, refused
+				}
 			}
 			return nil, err
 		}

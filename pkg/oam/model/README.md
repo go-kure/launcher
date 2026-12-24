@@ -844,7 +844,8 @@ credential written in the wrong place would reach a log. A refusal that this pac
 cost limit, a quantity, `json.parse`, `yaml.parse`, a time zone name) is printed as written. A
 failure of cel-go is printed as one of a fixed list of reasons, such as `no such key`, `index out
 of bounds` or `invalid type conversion`, and any other as `evaluation failed`. The error does not
-wrap the cel-go error. The message of a check is the author's own text and stays as written.
+wrap the cel-go error. The message of a check is the author's own text: it is printed on one line,
+with each run of spaces and line breaks as one space.
 
 **Numbers.** A NaN or an infinity has no place in a document. A single hole, or a list or map
 inside it, that holds one fails with `ErrNonFinite`, and so does a double of that kind in text. An
