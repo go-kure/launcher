@@ -45,7 +45,18 @@ func (a offsetAdapter) NativeToValue(v any) ref.Val {
 	case map[string]any:
 		return types.NewStringInterfaceMap(a, x)
 	case map[any]any:
-		return types.NewDynamicMap(a, x)
+		// a key is looked up as the Go value it is, so a time key takes the zone too
+		keyed := make(map[any]any, len(x))
+		for k, item := range x {
+			if t, ok := k.(time.Time); ok {
+				k = atWrittenOffset(t)
+			}
+			keyed[k] = item
+		}
+		if len(keyed) < len(x) {
+			return types.NewErr("a map holds one time as two of its keys")
+		}
+		return types.NewDynamicMap(a, keyed)
 	case []any:
 		return types.NewDynamicList(a, x)
 	}
