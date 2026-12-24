@@ -367,6 +367,39 @@ func TestReadValuesFile_Indirection(t *testing.T) {
 	}
 }
 
+// A values file is read as a document an author writes: an unquoted date is the
+// text written, and an unquoted number, boolean or date key is that text, so it
+// merges with the same key quoted. A number value keeps its type.
+func TestCheckValues_DatesAndKeys(t *testing.T) {
+	got := requireValues(t, valuesPkg(t, valuesPackage), Values{Files: files(
+		"replicas: 2\ngreeting: 2026-12-24\nlabels: {1: a, true: b, 2026-12-24: c}\nfacts: {custom: {since: 2026-12-24}}\n",
+		"labels: {'1': d}\n",
+	)}, ProfileSource{})
+	for name, want := range map[string]any{
+		"replicas": 2,
+		"greeting": "2026-12-24",
+		"labels":   map[string]any{"1": "d", "true": "b", "2026-12-24": "c"},
+	} {
+		if !reflect.DeepEqual(got.inputs[name], want) {
+			t.Errorf("%s = %#v, want %#v", name, got.inputs[name], want)
+		}
+	}
+	if since := got.facts["custom.since"].value; since != "2026-12-24" {
+		t.Errorf("facts.custom.since = %q", since)
+	}
+
+	for text, want := range map[string]string{
+		"labels: {!!str k: s3cr3t}\n":   "has a tag",
+		"labels: {1: a, '1': s3cr3t}\n": "duplicate mapping key",
+	} {
+		_, err := readValuesFile(ValuesFile{Name: "a.yaml", Data: []byte(text)})
+		requireRefusal(t, err, "a.yaml", "labels: line 1:", want)
+		if err != nil && strings.Contains(err.Error(), "s3cr3t") {
+			t.Errorf("the refusal prints a value: %v", err)
+		}
+	}
+}
+
 // A loaded package is checked any number of times, and no check writes into its
 // declarations.
 func TestCheckValues_LeavesThePackage(t *testing.T) {
