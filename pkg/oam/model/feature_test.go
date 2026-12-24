@@ -107,6 +107,36 @@ func TestFeature_LoadRefuses(t *testing.T) {
 	}
 }
 
+// A caller may check the same declarations again, as a package does with its inputs: the
+// check gives the same answer each time and leaves what it was given.
+func TestFeature_CheckLeavesTheDeclarations(t *testing.T) {
+	declared := func() map[string]oam.PropertySchema {
+		field := map[string]oam.PropertySchema{"size": {Type: oam.PropertyTypeString, Required: true}}
+		return map[string]oam.PropertySchema{
+			"smtp":  {Type: oam.PropertyTypeObject, EnabledByDefault: new(bool), Properties: field},
+			"store": {Type: oam.PropertyTypeObject, Properties: field},
+		}
+	}
+	inputs := declared()
+	first, err := model.CheckInputs(inputs)
+	if err != nil {
+		t.Fatalf("first check: %v", err)
+	}
+	second, err := model.CheckInputs(inputs)
+	if err != nil {
+		t.Fatalf("second check: %v", err)
+	}
+	if !reflect.DeepEqual(first, second) {
+		t.Errorf("the checks differ:\n%+v\n%+v", first, second)
+	}
+	if !reflect.DeepEqual(inputs, declared()) {
+		t.Errorf("the check changed its argument: %+v", inputs)
+	}
+	if _, added := first["smtp"].Properties["enabled"]; !added || !first["store"].Required {
+		t.Errorf("the result is not expanded: %+v", first)
+	}
+}
+
 // A group that must always be written cannot be one of keys of which at most one is.
 func TestFeature_LoadRefusesAWrittenGroupInExclusive(t *testing.T) {
 	doc := strings.Replace(inputsDoc("    url: {type: string}\n    g: {type: object, properties: {a: {type: string, required: true}}}\n", dataPart("          x: \"y\"\n")),
